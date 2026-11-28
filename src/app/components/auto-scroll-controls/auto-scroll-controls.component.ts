@@ -698,11 +698,13 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const { box, point } = reading
     // Where the reader scrolled to (sticky): the text stays as they left it
     // while the verse heard is in view, then the glide takes over.
+    // Only the reading going on down, past the card, moves it: not the
+    // bars or the card settling after the scroll, nor a verse half above.
     if (this.anchored) {
+      const fitsClear = box.height <= clear.bottom - clear.top
       const shown =
-        box.height <= clear.bottom - clear.top
-          ? box.top >= clear.top - 1 && box.bottom <= clear.bottom + 1
-          : point >= clear.top && point <= clear.bottom
+        (fitsClear ? box.bottom : point) <= clear.bottom + 1 &&
+        box.bottom > view.top
       this.lastHeard = this.player.position()
       if (shown) return
       this.anchored = false
