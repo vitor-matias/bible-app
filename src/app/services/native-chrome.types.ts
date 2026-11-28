@@ -36,6 +36,8 @@ export type NativeChromeAction =
         | "podcast-next"
         /** One speed button: the next speed, round to the slowest. */
         | "podcast-speed"
+        /** 🔗: the audio follows the reader's scrolling, or not. */
+        | "podcast-sticky"
         /** ⇅: scroll the text instead of listening. */
         | "podcast-scroll"
         /** ✕ «Terminar»: stop listening; a day under way ends, not read. */
@@ -243,6 +245,11 @@ export interface PodcastChrome {
    * so the card always has a way out in its first slot.
    */
   canClose: boolean
+  /**
+   * sticky: the 🔗 switch: true/false its state; null where it isn't offered
+   * (a plan day, or a chapter without verse timings).
+   */
+  sticky: boolean | null
 }
 
 /**

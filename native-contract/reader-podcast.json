@@ -45,7 +45,8 @@
     "previousLabel": "Voltar a Génesis 1",
     "nextLabel": "Saltar para Salmo 19",
     "canScroll": false,
-    "canClose": true
+    "canClose": true,
+    "sticky": null
   },
   "subtitle": "As bem-aventuranças",
   "pageColor": "#121212"

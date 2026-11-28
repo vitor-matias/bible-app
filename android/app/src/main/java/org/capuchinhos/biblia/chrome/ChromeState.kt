@@ -110,6 +110,8 @@ data class PodcastState(
     val canScroll: Boolean,
     /** ✕ shows (podcast-close) where ⇅ doesn't: in a plan day, and in pages. */
     val canClose: Boolean,
+    /** The audio follows the reading (podcast-sticky): the switch's state; null hides it (a plan day, or no verse timings). */
+    val sticky: Boolean? = null,
 ) {
     companion object {
         fun from(json: JSONObject) = PodcastState(
@@ -129,6 +131,8 @@ data class PodcastState(
             nextLabel = json.optNullableString("nextLabel"),
             canScroll = json.optBoolean("canScroll"),
             canClose = json.optBoolean("canClose"),
+            // optBoolean would turn null into false, and show the switch off.
+            sticky = if (json.isNull("sticky")) null else json.getBoolean("sticky"),
         )
     }
 }

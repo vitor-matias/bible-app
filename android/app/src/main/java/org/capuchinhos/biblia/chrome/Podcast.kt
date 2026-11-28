@@ -18,6 +18,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -121,7 +122,7 @@ internal fun PodcastCard(
         shadowElevation = 3.dp,
     ) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Header(chrome, passage, passageAccessibility, podcast.context, enabled)
+            Header(chrome, passage, passageAccessibility, podcast.context, podcast.sticky, enabled)
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val style = MaterialTheme.typography.labelSmall
                 val color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -186,7 +187,7 @@ internal fun PodcastCard(
  * first where the room runs out.
  */
 @Composable
-private fun Header(chrome: ChromeController, passage: String, spoken: String, context: String?, enabled: Boolean) {
+private fun Header(chrome: ChromeController, passage: String, spoken: String, context: String?, sticky: Boolean?, enabled: Boolean) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.weight(1f))
         Box(
@@ -215,6 +216,19 @@ private fun Header(chrome: ChromeController, passage: String, spoken: String, co
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            // The bottom row has no room for a seventh button at 360 dp. This end
+            // is free: the context shows in a plan day, the switch never does.
+            if (sticky != null) {
+                IconToggleButton(
+                    checked = sticky,
+                    onCheckedChange = { chrome.send("podcast-sticky") },
+                    enabled = enabled,
+                    colors = IconButtonDefaults.iconToggleButtonColors(checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    modifier = Modifier.align(Alignment.CenterEnd).semantics { role = Role.Switch },
+                ) {
+                    Icon(painterResource(R.drawable.ic_link), contentDescription = "O áudio segue a leitura")
+                }
             }
         }
     }

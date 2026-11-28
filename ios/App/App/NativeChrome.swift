@@ -194,6 +194,9 @@ struct PodcastState: Equatable {
     var context: String?
     /// ✕ «Terminar», in ⇅'s slot when there is no ⇅.
     var canClose: Bool
+    /// The audio follows the reading: on or off; nil hides the switch (a plan
+    /// day, or a chapter without verse timings).
+    var sticky: Bool?
 
     init(_ object: JSObject) {
         // Whole numbers and fractions both arrive as NSNumber.
@@ -214,6 +217,7 @@ struct PodcastState: Equatable {
         canScroll = object["canScroll"] as? Bool ?? false
         context = object["context"] as? String
         canClose = object["canClose"] as? Bool ?? false
+        sticky = object["sticky"] as? Bool
     }
 }
 

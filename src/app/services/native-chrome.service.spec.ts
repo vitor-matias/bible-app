@@ -978,6 +978,7 @@ describe("NativeChromeService", () => {
         nextLabel: null,
         canScroll: true,
         canClose: false,
+        sticky: null,
       }
       service.trackScroll(scroller)
       service.setPodcast(podcast)
@@ -1018,6 +1019,7 @@ describe("NativeChromeService", () => {
         nextLabel: null,
         canScroll: false,
         canClose: true,
+        sticky: null,
       }
       service.trackScroll(scroller)
       service.setPodcast(podcast)
@@ -1050,6 +1052,7 @@ describe("NativeChromeService", () => {
         nextLabel: null,
         canScroll: false,
         canClose: true,
+        sticky: null,
       })
       expect(collapsed()).toBe(false)
     })

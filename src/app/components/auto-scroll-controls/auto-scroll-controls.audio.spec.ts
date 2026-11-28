@@ -1545,6 +1545,173 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(stream.currentTime).toBe(280.8)
   })
 
+  describe("sticky", () => {
+    const timed: ChapterEpisode = {
+      ...day3,
+      end: 76,
+      verses: [
+        [1, 58],
+        [2, 64],
+        [3, 70],
+      ],
+    }
+    const sticky = () => byLabel("O áudio segue a leitura")
+    let seek: ReturnType<typeof vi.spyOn>
+    let scroller: HTMLElement
+
+    beforeEach(() => {
+      localStorage.removeItem("audioSticky")
+      seek = vi.spyOn(TestBed.inject(PodcastPlayerService), "seek")
+      // A 300px window on three 200px verses: the reading line is at 37.5.
+      scroller = document.createElement("div")
+      scroller.style.cssText =
+        "position:fixed;top:0;left:0;width:300px;height:300px;overflow:auto"
+      const text = document.createElement("div")
+      for (const number of [1, 2, 3]) {
+        const verse = document.createElement("div")
+        verse.id = String(number)
+        verse.style.height = "200px"
+        text.append(verse)
+      }
+      scroller.append(
+        text,
+        Object.assign(document.createElement("div"), {
+          style: "height:600px",
+        }),
+      )
+      document.body.append(scroller)
+      fixture.componentRef.setInput("scrollElement", scroller)
+      fixture.componentRef.setInput("lineHeightElement", text)
+    })
+    afterEach(() => {
+      scroller.remove()
+      localStorage.removeItem("audioSticky")
+    })
+
+    // Setting scrollTop fires the browser's own scroll event a frame later:
+    // let it pass, or it lands mid-wait and restarts the 500 ms (a flake).
+    const settledAt = async (top: number) => {
+      scroller.scrollTop = top
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+
+    // The reader scrolls 250px: verse 2 (200 to 400) is at the line now.
+    const scrollAndRest = async () => {
+      await settledAt(250)
+      scroller.dispatchEvent(new WheelEvent("wheel"))
+      await vi.advanceTimersByTimeAsync(500)
+    }
+
+    it("shows the switch for a chapter with verse timings only", async () => {
+      await listen([timed])
+      expect(sticky()).not.toBeNull()
+      expect(sticky()?.getAttribute("aria-pressed")).toBe("false")
+    })
+
+    it("shows no switch for a chapter without verse timings", async () => {
+      await listen([day3])
+      expect(sticky()).toBeNull()
+    })
+
+    it("shows no switch in a plan day", async () => {
+      await listen([timed])
+      tap(toggle())
+      expect(sticky()).not.toBeNull()
+      TestBed.inject(Mais365Service).active.set({
+        day: 3,
+        url: day3.url,
+        readings: [],
+        reflection: 0,
+      } as never)
+      fixture.detectChanges()
+      expect(sticky()).toBeNull()
+    })
+
+    it("remembers the switch across components and launches", async () => {
+      await listen([timed])
+      tap(sticky())
+      expect(sticky()?.getAttribute("aria-pressed")).toBe("true")
+      expect(localStorage.getItem("audioSticky")).toBe("true")
+      // A launch: a new player reads it back.
+      expect(
+        TestBed.runInInjectionContext(
+          () => new PodcastPlayerService(),
+        ).sticky(),
+      ).toBe(true)
+    })
+
+    it("moves the audio to the verse at the reading line once the reader stops scrolling", async () => {
+      await listen([timed])
+      tap(sticky())
+      tap(toggle())
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+      await scrollAndRest()
+      expect(seek).toHaveBeenCalledExactlyOnceWith(64)
+    })
+
+    it("waits for the scrolling to stop: not before 500 ms", async () => {
+      await listen([timed])
+      tap(sticky())
+      tap(toggle())
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+      await settledAt(250)
+      scroller.dispatchEvent(new WheelEvent("wheel"))
+      await vi.advanceTimersByTimeAsync(400)
+      expect(seek).not.toHaveBeenCalled()
+      // A scroll event of the swipe's momentum restarts the wait.
+      scroller.dispatchEvent(new Event("scroll"))
+      await vi.advanceTimersByTimeAsync(400)
+      expect(seek).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(100)
+      expect(seek).toHaveBeenCalledOnce()
+    })
+
+    // Salmo 119 in parts: the verse scrolled to was in the next part, and
+    // only the part playing was looked through.
+    it("moves into another part of a chapter read in parts", async () => {
+      const first: ChapterEpisode = {
+        ...day3,
+        range: [1, 2],
+        start: 58,
+        end: 70,
+        verses: [
+          [1, 58],
+          [2, 64],
+        ],
+      }
+      const second: ChapterEpisode = {
+        ...day3,
+        day: 4,
+        url: "https://anchor.fm/s/x/podcast/play/4.m4a",
+        range: [3, 3],
+        start: 500,
+        end: 520,
+        verses: [[3, 502]],
+      }
+      const into = vi.spyOn(TestBed.inject(PodcastPlayerService), "seekInPart")
+      await listen([first, second])
+      tap(sticky())
+      tap(toggle())
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+      // Verse 3 (400 to 600) at the line.
+      await settledAt(450)
+      scroller.dispatchEvent(new WheelEvent("wheel"))
+      await vi.advanceTimersByTimeAsync(500)
+      expect(into).toHaveBeenCalledOnce()
+      expect(into.mock.calls[0][0].range).toEqual([3, 3])
+      expect(into.mock.calls[0][1]).toBe(502)
+    })
+
+    it("does nothing with the switch off", async () => {
+      await listen([timed])
+      tap(toggle())
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+      await scrollAndRest()
+      expect(seek).not.toHaveBeenCalled()
+    })
+  })
+
   describe("read-along", () => {
     const withVerses: ChapterEpisode = {
       ...day3,

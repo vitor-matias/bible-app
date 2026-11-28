@@ -79,6 +79,9 @@ const WIDTH_KEY = "audioCardWidth"
  * edge (its speed the distance left over GLIDE_SECONDS, down to
  * GLIDE_MIN_SPEED): a short, gentle landing.
  */
+/** Sticky: the rest after the last scroll, and how long a swipe's momentum may run on. */
+const STICKY_REST_MS = 500
+const STICKY_MOMENTUM_MS = 1500
 const GLIDE_SECONDS = 1
 const GLIDE_MAX_SPEED = 45
 const GLIDE_ACCEL = 45
@@ -631,6 +634,28 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   /** Where the audio was last frame: a jump (a seek, ±15 s) catches up at once. */
   private lastHeard?: number
 
+  /** The scroller as shown, and the reading area in it (clear of the card and the bars). */
+  private readingArea(page: HTMLElement): {
+    view: DOMRect
+    area: { top: number; bottom: number }
+  } {
+    const view = this.underNativeBars(page.getBoundingClientRect())
+    const card = this.host.nativeElement
+      .querySelector(".audio-player")
+      ?.getBoundingClientRect()
+    const text = this.lineHeightElement()?.getBoundingClientRect()
+    const covers =
+      card && text && card.left < text.right && card.right > text.left
+    // The card covers the text's bottom, or, dragged up on a desktop, its top.
+    const cardBelow = card && card.top + card.bottom > view.top + view.bottom
+    const top =
+      covers && !cardBelow ? Math.max(view.top, card.bottom) : view.top
+    const bottom =
+      covers && cardBelow ? Math.min(view.bottom, card.top) : view.bottom
+    const margin = ((bottom - top) * (1 - READING_AREA)) / 2
+    return { view, area: { top: top + margin, bottom: bottom - margin } }
+  }
+
   /**
    * One frame of read-along. A verse wholly inside the reading area: the
    * text stays still. Once it isn't, the text eases up until the verse's
@@ -652,21 +677,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const page = this.scrollElement()
     const reading = this.reading()
     if (!page || !reading) return
-    const view = this.underNativeBars(page.getBoundingClientRect())
-    const card = this.host.nativeElement
-      .querySelector(".audio-player")
-      ?.getBoundingClientRect()
-    const text = this.lineHeightElement()?.getBoundingClientRect()
-    const covers =
-      card && text && card.left < text.right && card.right > text.left
-    // The card covers the text's bottom, or, dragged up on a desktop, its top.
-    const cardBelow = card && card.top + card.bottom > view.top + view.bottom
-    const top =
-      covers && !cardBelow ? Math.max(view.top, card.bottom) : view.top
-    const bottom =
-      covers && cardBelow ? Math.min(view.bottom, card.top) : view.bottom
-    const margin = ((bottom - top) * (1 - READING_AREA)) / 2
-    const area = { top: top + margin, bottom: bottom - margin }
+    const { view, area } = this.readingArea(page)
     const { box, point } = reading
     // A seek or ±15 s: no rest first, and a verse off the screen is jumped
     // to rather than eased toward, which took seconds or never got there.
@@ -1006,6 +1017,74 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   /** The reader moving the text: read-along stands back for a while. */
   private noteReaderMoved = () => {
     this.readerMovedAt = Date.now()
+    this.armSticky()
+  }
+
+  private stickyTimer?: ReturnType<typeof setTimeout>
+
+  /** Sticky: once the reader stops scrolling, the audio goes where they are. */
+  private armSticky(): void {
+    clearTimeout(this.stickyTimer)
+    if (!this.player.sticky() || !this.stickyOffered() || !this.audioMode()) {
+      return
+    }
+    this.stickyTimer = setTimeout(() => this.stickySeek(), STICKY_REST_MS)
+  }
+
+  /** The scroll events of a swipe's momentum, which no wheel or touch announces. */
+  private noteScrolled = () => {
+    if (Date.now() - this.readerMovedAt < STICKY_MOMENTUM_MS) this.armSticky()
+  }
+
+  private stickySeek(): void {
+    // Every part's verses in a chapter read in parts: the verse scrolled to
+    // may be in another part than the one playing.
+    const parts = this.parts()
+    const entry = this.entry()
+    const verses = (parts ?? (entry ? [entry] : [])).flatMap((part) =>
+      (part.verses ?? []).map(([number, time]) => ({ part, number, time })),
+    )
+    const page = this.scrollElement()
+    if (
+      !verses.length ||
+      !page ||
+      !this.player.sticky() ||
+      !this.stickyOffered() ||
+      !this.audioMode() ||
+      !this.loaded()
+    ) {
+      return
+    }
+    const paged = this.paged()
+    const line = paged ? 0 : this.readingArea(page).area.top
+    const shown = paged
+      ? (
+          page.querySelector(".paged-view-container") ??
+          document.documentElement
+        ).getBoundingClientRect()
+      : undefined
+    for (const { part, number, time: start } of verses) {
+      const verse = page.querySelector(`[id="${number}"]`)
+      if (!verse) continue
+      const found = shown
+        ? Array.from(verse.getClientRects()).some(
+            (rect) =>
+              rect.width > 0 &&
+              rect.right > shown.left &&
+              rect.left < shown.right,
+          )
+        : verse.getBoundingClientRect().bottom > line
+      if (!found) continue
+      const heard = this.verseNow()
+      if (!this.player.isCurrent(part)) {
+        this.player.seekInPart(part, start, parts ?? [part])
+      } else if (heard !== number) {
+        this.player.seek(start)
+      }
+      // Read-along carries on from where the audio now is, at once.
+      this.readerMovedAt = 0
+      return
+    }
   }
 
   /**
@@ -1269,6 +1348,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     if (!element) return
     this.ngZone.runOutsideAngular(() => {
       element.addEventListener("wheel", this.noteReaderMoved, { passive: true })
+      element.addEventListener("scroll", this.noteScrolled, { passive: true })
       element.addEventListener("touchmove", this.noteReaderMoved, {
         passive: true,
       })
@@ -1280,6 +1360,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     this.destroyRef.onDestroy(() => {
       element.removeEventListener("pointerdown", this.noteScrollbar)
       element.removeEventListener("wheel", this.noteReaderMoved)
+      element.removeEventListener("scroll", this.noteScrolled)
+      clearTimeout(this.stickyTimer)
       element.removeEventListener("touchmove", this.noteReaderMoved)
       window.removeEventListener("keydown", this.noteReaderKey)
       document.removeEventListener("click", this.noteArrowTap, true)
@@ -1333,6 +1415,11 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     return `+365 · Dia ${day.day}${what ? ` · ${what}` : ""}`
   }
 
+  /** Sticky is offered for a chapter's audio with verse timings, not a plan day. */
+  protected readonly stickyOffered = computed(
+    () => !this.inPlan() && !!this.entry()?.verses?.length,
+  )
+
   /** The +365 player as the apps draw it (PodcastChrome). */
   private readonly podcastChrome = computed((): PodcastChrome => {
     const start = this.chapterStart()
@@ -1362,6 +1449,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       nextLabel: this.episodeLabels().next,
       canScroll: !this.paged() && !inPlan,
       canClose: this.paged() || inPlan,
+      sticky: this.stickyOffered() ? this.player.sticky() : null,
     }
   })
 
@@ -1400,6 +1488,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         break
       case "podcast-speed":
         this.player.cycleRate()
+        break
+      case "podcast-sticky":
+        this.player.toggleSticky()
         break
       case "podcast-seek":
         this.seekTo(this.chapterStart() + action.seconds)

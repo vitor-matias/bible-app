@@ -137,6 +137,7 @@ const PODCAST: PodcastChrome = {
   nextLabel: "Saltar para Salmo 19",
   canScroll: false,
   canClose: true,
+  sticky: null,
 }
 
 /**

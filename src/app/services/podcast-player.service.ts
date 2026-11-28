@@ -10,6 +10,7 @@ import {
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { catchError, map, type Observable, of } from "rxjs"
 import { apiBaseUrl } from "../config"
+import { safeLocalStorage } from "../utils/web-storage"
 import { AnalyticsService } from "./analytics.service"
 import { KeepAwakeService } from "./keep-awake.service"
 import { NativeChromeService } from "./native-chrome.service"
@@ -43,6 +44,7 @@ export interface ChapterEpisode {
 /** Where the app's tabs tell each other one of them started playing. */
 export const TABS_CHANNEL = "bible-app-audio"
 
+const STICKY_KEY = "audioSticky"
 const RATES = [0.5, 0.75, 1, 1.1, 1.25, 1.5, 2]
 
 /**
@@ -148,6 +150,14 @@ const partAt = (
   return null
 }
 
+function readSticky(): boolean {
+  try {
+    return safeLocalStorage()?.getItem(STICKY_KEY) === "true"
+  } catch {
+    return false
+  }
+}
+
 /**
  * Plays +365 podcast episodes (EJNS Portugal, a Bible-in-a-year reading),
  * streamed from the podcast's own host. One player for the whole app, so the
@@ -203,6 +213,8 @@ export class PodcastPlayerService {
   readonly duration = signal(0)
   /** What the floating control does: scroll the text, or play +365. */
   readonly mode = signal<"scroll" | "audio">("scroll")
+  /** Sticky: scrolling the text itself moves the audio to the verse reached. */
+  readonly sticky = signal(readSticky())
   /** «Ouvir» tucked into a small pill, the card out of the text's way. */
   readonly collapsed = signal(false)
   /**
@@ -314,6 +326,16 @@ export class PodcastPlayerService {
     const next = this.nextPart()
     if (next) this.prepare(next, true)
     else this.emptyStandby()
+  }
+
+  /**
+   * To a second of one of a chapter's parts (sticky: the verse the reader
+   * scrolled to may be in another part than the one playing).
+   */
+  seekInPart(part: ChapterEpisode, at: number, parts: ChapterEpisode[]): void {
+    this.adoptParts(parts)
+    if (this.isCurrent(part)) this.seek(at)
+    else this.jumpTo(part, at, this.playing())
   }
 
   /**
@@ -621,6 +643,15 @@ export class PodcastPlayerService {
 
   readonly canSlower = () => this.rate() > RATES[0]
   readonly canFaster = () => this.rate() < RATES[RATES.length - 1]
+
+  toggleSticky(): void {
+    this.sticky.update((on) => !on)
+    try {
+      safeLocalStorage()?.setItem(STICKY_KEY, String(this.sticky()))
+    } catch {
+      // Storage full or blocked: the switch still works until the app closes.
+    }
+  }
 
   /**
    * The next speed, round from the fastest to the slowest: one button for

@@ -395,7 +395,7 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
 
   const lastPodcast = () => lastCall(vi.mocked(nativeChrome.setPodcast))[0]
   /** Génesis 30, which +365 reads from 60 s to 300 s in. */
-  const withEpisode = async () => {
+  const withEpisode = async (verses?: [number, number][]) => {
     fixture.componentRef.setInput("bookId", "gen")
     fixture.componentRef.setInput("chapter", 30)
     fixture.componentRef.setInput("bookName", "Génesis")
@@ -410,6 +410,7 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
             url: "https://anchor.fm/s/x/15.m4a",
             start: 60,
             end: 300,
+            verses,
           },
         ],
       })
@@ -608,6 +609,27 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
       actions.next({ id: "podcast-speed" })
       expect(player.rate()).toBe(rate)
     }
+  })
+
+  it("hands the apps the 🔗 switch: its state with verse timings, null without, and toggles it", async () => {
+    await withEpisode([
+      [1, 62],
+      [2, 70],
+    ])
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()?.sticky).toBe(false)
+    actions.next({ id: "podcast-sticky" })
+    TestBed.tick()
+    expect(TestBed.inject(PodcastPlayerService).sticky()).toBe(true)
+    expect(lastPodcast()?.sticky).toBe(true)
+  })
+
+  it("hands the apps no 🔗 for a chapter without verse timings", async () => {
+    await withEpisode()
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()?.sticky).toBeNull()
   })
 
   it("offers 🎧 where +365 reads the chapter", async () => {

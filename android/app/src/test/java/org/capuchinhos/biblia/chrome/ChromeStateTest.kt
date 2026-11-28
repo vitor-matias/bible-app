@@ -929,4 +929,14 @@ class PodcastPositionTest {
         assertEquals("1:03", podcastClock(63.9))
         assertEquals("62:03", podcastClock(3723.0))
     }
+
+    // optBoolean would read a null (or missing) sticky as false, and show the switch off.
+    @Test
+    fun readsStickyAsOnOffOrHidden() {
+        fun sticky(extra: String) = PodcastState.from(org.json.JSONObject("{$extra}")).sticky
+        assertEquals(true, sticky("\"sticky\":true"))
+        assertEquals(false, sticky("\"sticky\":false"))
+        assertEquals(null, sticky("\"sticky\":null"))
+        assertEquals(null, sticky(""))
+    }
 }

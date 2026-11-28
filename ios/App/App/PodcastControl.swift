@@ -49,6 +49,8 @@ final class PodcastControl: UIView {
     private lazy var playButton = playToggle()
     private lazy var forward15Button = button("goforward.15", "Avançar 15 segundos", "podcast-skip", ["seconds": 15])
     private lazy var nextButton = button("forward.end.fill", "", "podcast-next")
+    /// 🔗 The audio follows the reading; filled like play while on.
+    private lazy var stickyButton = button("link", "O áudio segue a leitura", "podcast-sticky")
     /// "1×", "1,25×": a tap goes on to the next speed, round to the slowest.
     private lazy var speedButton: UIButton = {
         var config = UIButton.Configuration.plain()
@@ -141,7 +143,10 @@ final class PodcastControl: UIView {
         let transport = UIStackView(arrangedSubviews: [previousButton, back15Button, playButton,
                                                        forward15Button, nextButton])
         transport.alignment = .center
-        let speed = speedButton
+        // Beside the speed, at the trailing end; hidden, the stack gives its room back.
+        let trailing = UIStackView(arrangedSubviews: [stickyButton, speedButton])
+        trailing.alignment = .center
+        let speed = trailing
         let buttons = UIView()
         for view in [scrollButton, closeButton, transport, speed] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -199,7 +204,7 @@ final class PodcastControl: UIView {
         ])
         speedButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         speedButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        for button in [scrollButton, closeButton, previousButton, back15Button, forward15Button, nextButton] {
+        for button in [scrollButton, closeButton, stickyButton, previousButton, back15Button, forward15Button, nextButton] {
             // Just under required: hidden, the stack holds ⏮ ⏭ at zero width.
             let width = button.widthAnchor.constraint(equalToConstant: 42)
             width.priority = .required - 1
@@ -237,6 +242,9 @@ final class PodcastControl: UIView {
         // "Velocidade do +365, 1,25 vezes".
         speedButton.accessibilityValue = state.rateAccessibilityLabel
         speedButton.largeContentTitle = speed
+        stickyButton.isHidden = state.sticky == nil
+        stickyButton.isEnabled = enabled
+        showSticky(state.sticky == true)
         scrollButton.isHidden = !state.canScroll
         scrollButton.isEnabled = enabled
         closeButton.isHidden = state.canScroll || !state.canClose
@@ -372,6 +380,19 @@ final class PodcastControl: UIView {
         formatter.minimumFractionDigits = 0
         formatter.maximumFractionDigits = 2
         return (formatter.string(from: NSNumber(value: rate)) ?? "\(rate)") + "×"
+    }
+
+    /// On: filled as play is, so it reads at a glance; off: the plain glyph.
+    private func showSticky(_ on: Bool) {
+        guard var config = stickyButton.configuration else { return }
+        config.baseForegroundColor = on ? ChromeViewController.onSelection : .label
+        config.baseBackgroundColor = ChromeViewController.selectionFill
+        config.background.backgroundColor = on ? ChromeViewController.selectionFill : .clear
+        config.background.cornerRadius = 16
+        config.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0)
+        stickyButton.configuration = config
+        stickyButton.isSelected = on
+        stickyButton.accessibilityTraits = on ? [.button, .selected] : .button
     }
 
     private func button(_ symbol: String, _ label: String, _ action: String,

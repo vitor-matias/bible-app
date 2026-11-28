@@ -95,6 +95,18 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertFalse(podcast?.canClose ?? true)
     }
 
+    func testTheStickySwitchIsOnOffOrAbsent() {
+        func sticky(_ value: Any?) -> Bool? {
+            var podcast: [String: Any] = ["caption": "Génesis 2"]
+            if let value { podcast["sticky"] = value }
+            return state(["mode": "reader", "podcast": podcast]).podcast?.sticky
+        }
+        XCTAssertEqual(sticky(true), true)
+        XCTAssertEqual(sticky(false), false)
+        XCTAssertNil(sticky(NSNull()))
+        XCTAssertNil(sticky(nil))
+    }
+
     // MARK: The player's speed
 
     func testATapOnTheTimelineSeeksThatFarAlongIt() {
