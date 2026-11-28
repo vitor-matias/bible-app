@@ -1731,6 +1731,46 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(seek).not.toHaveBeenCalled()
     })
 
+    // Paged: a wheel, PageDown or a vertical swipe turns no page, and the
+    // verse carried over onto it took the audio back.
+    it("in pages, follows a page turned, not a wheel that turned none", async () => {
+      const pages = document.createElement("div")
+      pages.className = "paged-view-container"
+      pages.style.cssText = "width:300px;height:100px;overflow:hidden"
+      pages.append(
+        Object.assign(document.createElement("div"), {
+          style: "width:900px;height:1px",
+        }),
+      )
+      scroller.prepend(pages)
+      // Verse 2 ends on the page shown; verse 3 is wholly on the next one.
+      for (const [number, left] of [
+        [1, -600],
+        [2, 10],
+        [3, 400],
+      ]) {
+        vi.spyOn(
+          scroller.querySelector(`[id="${number}"]`) as HTMLElement,
+          "getClientRects",
+        ).mockReturnValue([
+          new DOMRect(left, 0, 200, 100),
+        ] as unknown as DOMRectList)
+      }
+      fixture.componentRef.setInput("paged", true)
+      await listen([timed])
+      tap(sticky())
+      tap(toggle())
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+      scroller.dispatchEvent(new WheelEvent("wheel"))
+      await vi.advanceTimersByTimeAsync(500)
+      expect(seek).not.toHaveBeenCalled()
+
+      scroller.dispatchEvent(new WheelEvent("wheel"))
+      pages.scrollLeft = 300
+      await vi.advanceTimersByTimeAsync(500)
+      expect(seek).toHaveBeenCalledExactlyOnceWith(64)
+    })
+
     // +15 s pressed just after a scroll was undone by the scroll's seek.
     it("lets the reader's own seek on the card win", async () => {
       await listen([timed])

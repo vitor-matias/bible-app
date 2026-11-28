@@ -1040,9 +1040,16 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       return
     }
     // Where the text was as the reader began: a wheel or key that moves
-    // nothing (at the chapter's end) mustn't move the audio.
-    this.stickyFrom ??= this.scrollElement()?.scrollTop
+    // nothing (at the chapter's end, or no page turned) mustn't move the audio.
+    this.stickyFrom ??= this.textAt()
     this.stickyTimer = setTimeout(() => this.stickySeek(), STICKY_REST_MS)
+  }
+
+  /** How far the text is scrolled: down, or across the pages when paged. */
+  private textAt(): number | undefined {
+    const page = this.scrollElement()
+    if (!this.paged()) return page?.scrollTop
+    return page?.querySelector(".paged-view-container")?.scrollLeft
   }
 
   /** The scroll events of a swipe's momentum, which no wheel or touch announces. */
@@ -1061,9 +1068,10 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const page = this.scrollElement()
     const from = this.stickyFrom
     this.stickyFrom = undefined
-    // The text didn't move (a page turn moves it too): nothing to follow.
-    if (page && from !== undefined && Math.abs(page.scrollTop - from) < 2) {
-      if (!this.paged()) return
+    // The text didn't move: nothing to follow.
+    const now = this.textAt()
+    if (now !== undefined && from !== undefined && Math.abs(now - from) < 2) {
+      return
     }
     if (
       !verses.length ||
