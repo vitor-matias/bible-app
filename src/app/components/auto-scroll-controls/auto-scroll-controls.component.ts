@@ -605,6 +605,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   private stopGlide(): void {
     if (this.glideFrame !== undefined) cancelAnimationFrame(this.glideFrame)
     this.glideFrame = undefined
+    this.returning = false
     this.settling = false
     this.landingAt = undefined
   }
@@ -638,6 +639,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   /** Easing the text up toward the reading area's upper edge. */
   private settling = false
+  /** Scrolling smoothly back to the verse heard, off the screen. */
+  private returning = false
   /** Where the text lands once its slowdown has begun (a scrollTop). */
   private landingAt?: number
   /** When it last came to rest, to rest a while before setting off again. */
@@ -721,10 +724,18 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       this.landingAt = undefined
     }
     // Off the screen, however it got there (a scrub's small steps aren't a
-    // jump): there at once. Easing at 45 px/s took 7–30 s to come into view.
-    if (box.bottom < view.top || box.top > view.bottom) {
+    // jump): there in one smooth scroll. Easing at 45 px/s took 7–30 s to
+    // come into view; scrollTop set at once made the page jump.
+    const offScreen = box.bottom < view.top || box.top > view.bottom
+    if (this.returning) {
+      if (offScreen) return
+      this.returning = false
+    }
+    if (offScreen) {
       const fitsArea = box.height <= area.bottom - area.top
-      page.scrollTop += (fitsArea ? box.top : point) - area.top
+      const top = page.scrollTop + (fitsArea ? box.top : point) - area.top
+      this.returning = !reduced
+      page.scrollTo({ top, behavior: reduced ? "instant" : "smooth" })
       this.settling = false
       this.landingAt = undefined
       this.landedAt = Date.now()
@@ -1050,6 +1061,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   /** The reader moving the text: read-along stands back for a while. */
   private noteReaderMoved = () => {
     this.readerMovedAt = Date.now()
+    this.returning = false
     this.armSticky()
   }
 
