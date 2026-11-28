@@ -1091,28 +1091,37 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
           document.documentElement
         ).getBoundingClientRect()
       : undefined
-    for (const { part, number, time: start } of verses) {
-      const verse = page.querySelector(`[id="${number}"]`)
-      if (!verse) continue
-      const found = shown
-        ? Array.from(verse.getClientRects()).some(
-            (rect) =>
-              rect.width > 0 &&
-              rect.right > shown.left &&
-              rect.left < shown.right,
-          )
-        : verse.getBoundingClientRect().bottom > line
-      if (!found) continue
-      const heard = this.verseNow()
-      if (!this.player.isCurrent(part)) {
-        this.player.seekInPart(part, start, parts ?? [part])
-      } else if (heard !== number) {
-        this.player.seek(start)
-      }
-      // Read-along carries on from where the audio now is, at once.
-      this.readerMovedAt = 0
-      return
+    // Paged: the first verse wholly on the page, not the end of one carried
+    // over from the page before; else the first with any of it there.
+    const onPage = (verse: Element, shown: DOMRect, wholly: boolean) => {
+      const rects = Array.from(verse.getClientRects()).filter(
+        (rect) => rect.width > 0,
+      )
+      const inside = (rect: DOMRect) =>
+        rect.right > shown.left && rect.left < shown.right
+      return wholly
+        ? rects.length > 0 && rects.every(inside)
+        : rects.some(inside)
     }
+    const at = (wholly: boolean) =>
+      verses.find(({ number }) => {
+        const verse = page.querySelector(`[id="${number}"]`)
+        if (!verse) return false
+        return shown
+          ? onPage(verse, shown, wholly)
+          : verse.getBoundingClientRect().bottom > line
+      })
+    const target = shown ? (at(true) ?? at(false)) : at(false)
+    if (!target) return
+    const { part, number, time: start } = target
+    const heard = this.verseNow()
+    if (!this.player.isCurrent(part)) {
+      this.player.seekInPart(part, start, parts ?? [part])
+    } else if (heard !== number) {
+      this.player.seek(start)
+    }
+    // Read-along carries on from where the audio now is, at once.
+    this.readerMovedAt = 0
   }
 
   /**

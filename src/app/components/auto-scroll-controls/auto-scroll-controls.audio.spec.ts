@@ -1771,6 +1771,42 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(seek).toHaveBeenCalledExactlyOnceWith(64)
     })
 
+    // A page turned: the audio goes to the first verse wholly on it, not the
+    // end of the one carried over from the page before.
+    it("in pages, goes to the first verse wholly on the page turned to", async () => {
+      const pages = document.createElement("div")
+      pages.className = "paged-view-container"
+      pages.style.cssText = "width:300px;height:100px;overflow:hidden"
+      pages.append(
+        Object.assign(document.createElement("div"), {
+          style: "width:900px;height:1px",
+        }),
+      )
+      scroller.prepend(pages)
+      // Verse 1 ends on this page (its start on the one before), verse 2 is
+      // all here, verse 3 begins here and goes on to the next.
+      const rects: Record<number, DOMRect[]> = {
+        1: [new DOMRect(-290, 0, 200, 100), new DOMRect(10, 0, 200, 20)],
+        2: [new DOMRect(10, 30, 200, 40)],
+        3: [new DOMRect(10, 80, 200, 20), new DOMRect(310, 0, 200, 50)],
+      }
+      for (const [number, list] of Object.entries(rects)) {
+        vi.spyOn(
+          scroller.querySelector(`[id="${number}"]`) as HTMLElement,
+          "getClientRects",
+        ).mockReturnValue(list as unknown as DOMRectList)
+      }
+      fixture.componentRef.setInput("paged", true)
+      await listen([timed])
+      tap(sticky())
+      tap(toggle())
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+      scroller.dispatchEvent(new WheelEvent("wheel"))
+      pages.scrollLeft = 300
+      await vi.advanceTimersByTimeAsync(500)
+      expect(seek).toHaveBeenCalledExactlyOnceWith(64)
+    })
+
     // +15 s pressed just after a scroll was undone by the scroll's seek.
     it("lets the reader's own seek on the card win", async () => {
       await listen([timed])
