@@ -388,12 +388,24 @@ final class NowPlayingCenter {
         ]
         all.forEach { $0.isEnabled = media != nil }
         let center = MPNowPlayingInfoCenter.default()
-        center.nowPlayingInfo = media?.info
+        var info = media?.info
+        // The Dynamic Island and the lock screen show it: without, nothing.
+        if info != nil, let artwork = Self.artwork { info?[MPMediaItemPropertyArtwork] = artwork }
+        center.nowPlayingInfo = info
         center.playbackState = media == nil ? .stopped : (media!.playing ? .playing : .paused)
         playing = media?.playing ?? false
     }
 
     private var playing = false
+
+    /// The app's icon, as the web's media session used: the bundled web app's.
+    private static let artwork: MPMediaItemArtwork? = {
+        guard
+            let path = Bundle.main.path(forResource: "public/icons/maskable_icon_x512", ofType: "png"),
+            let image = UIImage(contentsOfFile: path)
+        else { return nil }
+        return MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    }()
 
     private func wire(_ commands: MPRemoteCommandCenter) {
         guard !wired else { return }
