@@ -47,6 +47,8 @@ export interface ChapterEpisode {
 export const TABS_CHANNEL = "bible-app-audio"
 
 const STICKY_KEY = "audioSticky"
+/** The speed last used, kept for the next time. */
+const RATE_KEY = "audioRate"
 const RATES = [0.5, 0.75, 1, 1.1, 1.25, 1.5, 2]
 
 /**
@@ -152,6 +154,16 @@ const partAt = (
   return null
 }
 
+/** The speed last used, if it is still one of RATES; else 1×. */
+function readRate(): number {
+  try {
+    const rate = Number(safeLocalStorage()?.getItem(RATE_KEY))
+    return RATES.includes(rate) ? rate : 1
+  } catch {
+    return 1
+  }
+}
+
 function readSticky(): boolean {
   try {
     return safeLocalStorage()?.getItem(STICKY_KEY) === "true"
@@ -213,7 +225,7 @@ export class PodcastPlayerService {
   /** The episode loaded in the player, playing or paused. */
   readonly current = signal<ChapterEpisode | null>(null)
   readonly playing = signal(false)
-  readonly rate = signal(1)
+  readonly rate = signal(readRate())
   /** Where the stream is, and how long it lasts, in seconds; 0 until known. */
   readonly position = signal(0)
   readonly duration = signal(0)
@@ -711,6 +723,11 @@ export class PodcastPlayerService {
       void this.analytics.track("podcast_speed", { rate: next })
     }
     this.rate.set(next)
+    try {
+      safeLocalStorage()?.setItem(RATE_KEY, String(next))
+    } catch {
+      // Storage full or blocked: the speed holds until the app closes.
+    }
     for (const audio of [this.audio, this.standby]) {
       if (!audio) continue
       // The default survives a new src, which resets playbackRate to it.

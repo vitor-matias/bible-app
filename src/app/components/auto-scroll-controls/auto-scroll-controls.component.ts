@@ -89,6 +89,10 @@ const GLIDE_ACCEL = 45
 const GLIDE_MIN_SPEED = 8
 /** How long the text rests after landing before another ease may start. */
 const GLIDE_REST_MS = 3000
+/** Back to a verse off the screen: 0.6 s, a little more per px, 1.5 s at most. */
+const RETURN_MIN_MS = 600
+const RETURN_MS_PER_PX = 0.4
+const RETURN_MAX_MS = 1500
 
 /** A page a chapter's audio plays on in: search, or a chapter's (the reader). */
 export const keepsChapterAudio = (url: string): boolean => {
@@ -605,7 +609,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   private stopGlide(): void {
     if (this.glideFrame !== undefined) cancelAnimationFrame(this.glideFrame)
     this.glideFrame = undefined
-    this.returning = false
+    this.returning = undefined
     this.settling = false
     this.landingAt = undefined
   }
@@ -639,8 +643,13 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   /** Easing the text up toward the reading area's upper edge. */
   private settling = false
-  /** Scrolling smoothly back to the verse heard, off the screen. */
-  private returning = false
+  /** Scrolling back, eased, to the verse heard, off the screen. */
+  private returning?: {
+    from: number
+    to: number
+    startedAt: number
+    duration: number
+  }
   /** Where the text lands once its slowdown has begun (a scrollTop). */
   private landingAt?: number
   /** When it last came to rest, to rest a while before setting off again. */
@@ -724,18 +733,34 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       this.landingAt = undefined
     }
     // Off the screen, however it got there (a scrub's small steps aren't a
-    // jump): there in one smooth scroll. Easing at 45 px/s took 7–30 s to
-    // come into view; scrollTop set at once made the page jump.
-    const offScreen = box.bottom < view.top || box.top > view.bottom
+    // jump): brought back in one eased scroll, longer the further it goes.
+    // Easing at 45 px/s took 7–30 s; scrollTop at once, or the browser's
+    // quick smooth scroll, made the page jump.
     if (this.returning) {
-      if (offScreen) return
-      this.returning = false
+      const { from, to, startedAt, duration } = this.returning
+      const done = Math.min(1, (Date.now() - startedAt) / duration)
+      // Ease in and out: no lurch at either end.
+      const eased = done < 0.5 ? 4 * done ** 3 : 1 - (-2 * done + 2) ** 3 / 2
+      page.scrollTop = from + (to - from) * eased
+      if (done < 1) return
+      this.returning = undefined
+      this.landedAt = Date.now()
+      return
     }
-    if (offScreen) {
+    if (box.bottom < view.top || box.top > view.bottom) {
       const fitsArea = box.height <= area.bottom - area.top
-      const top = page.scrollTop + (fitsArea ? box.top : point) - area.top
-      this.returning = !reduced
-      page.scrollTo({ top, behavior: reduced ? "instant" : "smooth" })
+      const to = page.scrollTop + (fitsArea ? box.top : point) - area.top
+      if (reduced) page.scrollTop = to
+      else
+        this.returning = {
+          from: page.scrollTop,
+          to,
+          startedAt: Date.now(),
+          duration: Math.min(
+            RETURN_MAX_MS,
+            RETURN_MIN_MS + Math.abs(to - page.scrollTop) * RETURN_MS_PER_PX,
+          ),
+        }
       this.settling = false
       this.landingAt = undefined
       this.landedAt = Date.now()
@@ -1061,7 +1086,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   /** The reader moving the text: read-along stands back for a while. */
   private noteReaderMoved = () => {
     this.readerMovedAt = Date.now()
-    this.returning = false
+    this.returning = undefined
     this.armSticky()
   }
 

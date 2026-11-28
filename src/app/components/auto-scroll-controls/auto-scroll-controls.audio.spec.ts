@@ -1706,6 +1706,21 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(sticky()).toBeNull()
     })
 
+    it("remembers the speed for the next launch", async () => {
+      await listen([timed])
+      const player = TestBed.inject(PodcastPlayerService)
+      player.cycleRate()
+      expect(localStorage.getItem("audioRate")).toBe("1.1")
+      expect(
+        TestBed.runInInjectionContext(() => new PodcastPlayerService()).rate(),
+      ).toBe(1.1)
+      // Not a speed the player has: 1×.
+      localStorage.setItem("audioRate", "3")
+      expect(
+        TestBed.runInInjectionContext(() => new PodcastPlayerService()).rate(),
+      ).toBe(1)
+    })
+
     it("remembers the switch across components and launches", async () => {
       await listen([timed])
       tap(sticky())
@@ -2066,40 +2081,45 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         expect(page.scrollTop).toBe(rested)
       })
 
-      // One smooth scroll to verse 3's top at the area's edge (362.5): the
-      // page jumped there (scrollTop at once), or eased for seconds.
-      const scrolledBack = (to: ReturnType<typeof vi.spyOn>) => {
-        expect(to).toHaveBeenCalledOnce()
-        const [{ top, behavior }] = to.mock.calls[0] as [ScrollToOptions]
-        expect(behavior).toBe("smooth")
-        expect(Math.abs((top ?? 0) - 362.5)).toBeLessThanOrEqual(1)
+      // One eased scroll to verse 3's top at the area's edge (362.5): the
+      // page jumped there (scrollTop at once), or rushed (the browser's
+      // smooth scroll), or eased for seconds.
+      const scrollsBack = () => {
+        const from = page.scrollTop
+        vi.advanceTimersByTime(100)
+        // Setting off gently: not a jump.
+        expect(page.scrollTop - from).toBeLessThan(40)
+        vi.advanceTimersByTime(450)
+        // Halfway or so, well under way.
+        expect(page.scrollTop).toBeGreaterThan(from + 60)
+        expect(page.scrollTop).toBeLessThan(362.5)
+        vi.advanceTimersByTime(1000)
+        expect(Math.abs(page.scrollTop - 362.5)).toBeLessThanOrEqual(1)
       }
 
-      // A seek or ±15 s far off: there in one smooth scroll.
-      it("scrolls smoothly to a verse a seek left off the screen", async () => {
+      // A seek or ±15 s far off: there in one eased scroll.
+      it("eases back to a verse a seek left off the screen", async () => {
         await playAt(59)
         vi.advanceTimersByTime(500)
         expect(page.scrollTop).toBe(0)
-        const to = vi.spyOn(page, "scrollTo")
         // Verse 3, at 400 to 600px: below the 300px window.
         audio().currentTime = 71
         audio().dispatchEvent(new Event("timeupdate"))
-        vi.advanceTimersByTime(200)
-        scrolledBack(to)
+        vi.advanceTimersByTime(20)
+        scrollsBack()
       })
 
       // A scrub moves in steps under 2 s, no jump: it eased at 45 px/s.
-      it("scrolls smoothly to a verse a scrub's small steps left off the screen", async () => {
+      it("eases back to a verse a scrub's small steps left off the screen", async () => {
         await playAt(59)
         vi.advanceTimersByTime(500)
-        const to = vi.spyOn(page, "scrollTo")
         for (let at = 60.5; at <= 71; at += 1.5) {
           audio().currentTime = at
           audio().dispatchEvent(new Event("timeupdate"))
-          vi.advanceTimersByTime(50)
+          if (at < 71) vi.advanceTimersByTime(50)
         }
-        vi.advanceTimersByTime(100)
-        scrolledBack(to)
+        vi.advanceTimersByTime(20)
+        scrollsBack()
       })
 
       // At 2× the reading runs twice as fast: so does the glide, or it lags.

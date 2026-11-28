@@ -7,4 +7,6 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
+  // The player keeps its speed for next time: not into the next spec.
+  localStorage.removeItem("audioRate")
 })
