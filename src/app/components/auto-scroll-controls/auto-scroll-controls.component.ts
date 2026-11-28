@@ -365,6 +365,15 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     )
   })
 
+  /**
+   * 🎧 offered while scrolling: an episode, or the last chapter's while the
+   * next one's is looked up, so turning chapters doesn't flash it away.
+   */
+  protected readonly listenable = computed(() => {
+    const settled = this.lastSettledEntry()
+    return !!this.entry() || (this.episodes.isLoading() && !!settled)
+  })
+
   protected readonly playingThis = computed(() => {
     const entry = this.entry()
     return !!entry && this.player.isCurrent(entry) && this.player.playing()
@@ -442,6 +451,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       this.audioMode()
       this.podcastChrome()
       this.entry()
+      this.listenable()
       untracked(() => this.syncNativeChrome())
     })
     // While it plays, the text follows the reading: eased up when scrolling,
@@ -1562,7 +1572,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       canSlower: this.canSlower,
       canFaster: this.canFaster,
       canPlay: !this.atEnd,
-      canListen: !!this.entry(),
+      canListen: this.listenable(),
     })
   }
 

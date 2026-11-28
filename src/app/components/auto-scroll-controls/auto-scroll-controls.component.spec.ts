@@ -651,6 +651,21 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     expect(lastState()).toEqual(expect.objectContaining({ canListen: true }))
   })
 
+  // Turning chapters on iOS flickered 🎧 off and on for the round trip.
+  it("keeps 🎧 while the next chapter's audio is looked up", async () => {
+    await withEpisode()
+    fixture.componentRef.setInput("chapter", 31)
+    fixture.detectChanges()
+    TestBed.tick()
+    expect(lastState()).toEqual(expect.objectContaining({ canListen: true }))
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${apiBaseUrl}/audio/gen/31`)
+      .flush({ episodes: [] })
+    await fixture.whenStable()
+    TestBed.tick()
+    expect(lastState()).toEqual(expect.objectContaining({ canListen: false }))
+  })
+
   it("hands the +365 player to the app, and plays, seeks and swaps back from it", async () => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
       this: HTMLMediaElement,
