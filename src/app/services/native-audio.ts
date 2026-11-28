@@ -30,6 +30,8 @@ export class NativeAudio extends EventTarget {
   private state: NativeAudioEvent["readyState"] = 0
   private length = 0
   private isPaused = true
+  /** A seek asked for and not yet landed (the player's "seeked"). */
+  private seekingTo?: number
   private ready: Promise<void>
 
   constructor(private readonly plugin: NativeAudioPlugin) {
@@ -46,6 +48,7 @@ export class NativeAudio extends EventTarget {
 
   set src(value: string) {
     this.source = value
+    this.seekingTo = undefined
     this.state = 0
     this.length = 0
     this.isPaused = true
@@ -80,6 +83,7 @@ export class NativeAudio extends EventTarget {
   }
 
   set currentTime(seconds: number) {
+    this.seekingTo = seconds
     this.setTime(seconds)
     this.call(() => this.plugin.seek({ id: this.id, seconds }))
   }
@@ -141,7 +145,13 @@ export class NativeAudio extends EventTarget {
 
   /** The player's report: its state, then the event, as the element's. */
   private report(event: NativeAudioEvent): void {
-    this.setTime(event.time)
+    // Reports sent before a seek lands still carry the old time: read-along
+    // would scroll back to the verse left, then forward again (a jolt).
+    const landed = ["seeked", "loadedmetadata", "ended", "error"].includes(
+      event.type,
+    )
+    if (landed) this.seekingTo = undefined
+    this.setTime(this.seekingTo ?? event.time)
     this.length = event.duration
     this.state = event.readyState
     this.isPaused = event.paused

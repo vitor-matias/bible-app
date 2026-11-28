@@ -105,6 +105,19 @@ describe("NativeAudio", () => {
     })
   })
 
+  // The verse left flashed back after a sticky seek: a report sent before it.
+  it("keeps a seek's time over reports sent before it landed", () => {
+    const audio = create()
+    audio.src = "https://x/1.m4a"
+    report(audio, "timeupdate", { time: 10 })
+    audio.currentTime = 70
+    report(audio, "timeupdate", { time: 10.25 })
+    expect(audio.currentTime).toBe(70)
+    report(audio, "seeked", { time: 70 })
+    report(audio, "timeupdate", { time: 70.25 })
+    expect(audio.currentTime).toBe(70.25)
+  })
+
   it("only listens to its own player", () => {
     const audio = create()
     const other = create()
