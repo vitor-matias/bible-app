@@ -189,7 +189,23 @@ internal fun PodcastCard(
 @Composable
 private fun Header(chrome: ChromeController, passage: String, spoken: String, context: String?, sticky: Boolean?, enabled: Boolean) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.weight(1f))
+        // Top left, across from what plays: the audio locked to the reading.
+        Box(Modifier.weight(1f)) {
+            if (sticky != null) {
+                IconToggleButton(
+                    checked = sticky,
+                    onCheckedChange = { chrome.send("podcast-sticky") },
+                    enabled = enabled,
+                    colors = IconButtonDefaults.iconToggleButtonColors(checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    modifier = Modifier.align(Alignment.CenterStart).semantics { role = Role.Switch },
+                ) {
+                    Icon(
+                        painterResource(if (sticky) R.drawable.ic_lock else R.drawable.ic_lock_open),
+                        contentDescription = "O áudio segue a leitura",
+                    )
+                }
+            }
+        }
         Box(
             Modifier
                 .clip(MaterialTheme.shapes.small)
@@ -216,19 +232,6 @@ private fun Header(chrome: ChromeController, passage: String, spoken: String, co
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            // The bottom row has no room for a seventh button at 360 dp. This end
-            // is free: the context shows in a plan day, the switch never does.
-            if (sticky != null) {
-                IconToggleButton(
-                    checked = sticky,
-                    onCheckedChange = { chrome.send("podcast-sticky") },
-                    enabled = enabled,
-                    colors = IconButtonDefaults.iconToggleButtonColors(checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    modifier = Modifier.align(Alignment.CenterEnd).semantics { role = Role.Switch },
-                ) {
-                    Icon(painterResource(R.drawable.ic_link), contentDescription = "O áudio segue a leitura")
-                }
             }
         }
     }

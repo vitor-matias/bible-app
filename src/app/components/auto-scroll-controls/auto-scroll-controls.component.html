@@ -24,6 +24,13 @@
     <mat-icon class="audio-grip" aria-hidden="true" title="Arraste para mover; duplo clique para voltar ao canto">drag_indicator</mat-icon>
     }
     <div class="audio-caption" (dblclick)="dock()">{{ caption() }}</div>
+    @if (stickyOffered()) {
+    <!-- Top left, across from ⌄: the audio locked to the reading, or not. -->
+    <button type="button" mat-icon-button class="audio-sticky" aria-label="O áudio segue a leitura"
+      title="O áudio segue a leitura" [attr.aria-pressed]="player.sticky()" (click)="player.toggleSticky()">
+      <mat-icon>{{ player.sticky() ? 'lock' : 'lock_open' }}</mat-icon>
+    </button>
+    }
     <button type="button" mat-icon-button class="audio-collapse" aria-label="Esconder o leitor do +365"
       (click)="tuck(true)">
       <mat-icon>expand_more</mat-icon>
@@ -84,12 +91,6 @@
         }
       </div>
       <div class="audio-rate">
-        @if (stickyOffered()) {
-        <button type="button" mat-icon-button class="audio-sticky" aria-label="O áudio segue a leitura"
-          title="O áudio segue a leitura" [attr.aria-pressed]="player.sticky()" (click)="player.toggleSticky()">
-          <mat-icon>{{ player.sticky() ? 'link' : 'link_off' }}</mat-icon>
-        </button>
-        }
         <!-- One button, as the apps': on through the speeds, round to the
              slowest. Screen readers hear the speed in words. -->
         <button type="button" mat-button class="audio-speed" [attr.aria-label]="'Velocidade do +365: ' + rateSpoken()"

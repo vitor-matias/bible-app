@@ -49,8 +49,9 @@ final class PodcastControl: UIView {
     private lazy var playButton = playToggle()
     private lazy var forward15Button = button("goforward.15", "Avançar 15 segundos", "podcast-skip", ["seconds": 15])
     private lazy var nextButton = button("forward.end.fill", "", "podcast-next")
-    /// 🔗 The audio follows the reading; filled like play while on.
-    private lazy var stickyButton = button("link", "O áudio segue a leitura", "podcast-sticky")
+    /// 🔒 The audio locked to the reading, top left across from the passage;
+    /// filled like play while on.
+    private lazy var stickyButton = button("lock.open", "O áudio segue a leitura", "podcast-sticky")
     /// "1×", "1,25×": a tap goes on to the next speed, round to the slowest.
     private lazy var speedButton: UIButton = {
         var config = UIButton.Configuration.plain()
@@ -112,7 +113,7 @@ final class PodcastControl: UIView {
         context.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         // The passage centred on the card; what plays hangs off its right.
         let headerRow = UIView()
-        for view in [passageButton, context] as [UIView] {
+        for view in [stickyButton, passageButton, context] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             headerRow.addSubview(view)
         }
@@ -143,10 +144,7 @@ final class PodcastControl: UIView {
         let transport = UIStackView(arrangedSubviews: [previousButton, back15Button, playButton,
                                                        forward15Button, nextButton])
         transport.alignment = .center
-        // Beside the speed, at the trailing end; hidden, the stack gives its room back.
-        let trailing = UIStackView(arrangedSubviews: [stickyButton, speedButton])
-        trailing.alignment = .center
-        let speed = trailing
+        let speed = speedButton
         let buttons = UIView()
         for view in [scrollButton, closeButton, transport, speed] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -180,6 +178,10 @@ final class PodcastControl: UIView {
                 return centre
             }(),
             passageButton.leadingAnchor.constraint(greaterThanOrEqualTo: headerRow.leadingAnchor),
+            // A long name gives way to the lock too, not under it.
+            passageButton.leadingAnchor.constraint(greaterThanOrEqualTo: stickyButton.trailingAnchor),
+            stickyButton.leadingAnchor.constraint(equalTo: headerRow.leadingAnchor),
+            stickyButton.centerYAnchor.constraint(equalTo: passageButton.centerYAnchor),
             passageButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             passageButton.topAnchor.constraint(equalTo: headerRow.topAnchor),
             passageButton.bottomAnchor.constraint(equalTo: headerRow.bottomAnchor),
@@ -385,6 +387,7 @@ final class PodcastControl: UIView {
     /// On: filled as play is, so it reads at a glance; off: the plain glyph.
     private func showSticky(_ on: Bool) {
         guard var config = stickyButton.configuration else { return }
+        config.image = UIImage(systemName: on ? "lock.fill" : "lock.open")
         config.baseForegroundColor = on ? ChromeViewController.onSelection : .label
         config.baseBackgroundColor = ChromeViewController.selectionFill
         config.background.backgroundColor = on ? ChromeViewController.selectionFill : .clear
