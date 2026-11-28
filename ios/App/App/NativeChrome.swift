@@ -12,6 +12,7 @@ final class MainViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(chromePlugin)
+        bridge?.registerPluginInstance(NativeAudioPlugin())
         // A reminder's tap that opened the app, held till now (AppDelegate).
         if let router = bridge?.notificationRouter {
             NotificationRelay.shared.attach(router)
@@ -238,9 +239,21 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "showReport", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "finishReport", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setMedia", returnType: CAPPluginReturnPromise),
     ]
 
     weak var chrome: ChromeViewController?
+
+    private lazy var nowPlaying = NowPlayingCenter { [weak self] action, extra in self?.send(action, extra) }
+
+    /// The lock screen's and Control Center's now playing, for the +365 audio; null clears it.
+    @objc func setMedia(_ call: CAPPluginCall) {
+        let media = NowPlaying(call.getObject("media"))
+        DispatchQueue.main.async {
+            self.nowPlaying.update(media)
+            call.resolve()
+        }
+    }
 
     /// Applies the state and resolves with the space the bars cover, which the
     /// page pads its scrolling content by.

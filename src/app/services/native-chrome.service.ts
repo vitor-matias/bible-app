@@ -650,9 +650,13 @@ export class NativeChromeService {
     this.plugin.setProgress({ value }).catch(() => {})
   }
 
-  /** The Android system's media session shows `media`; null ends it. */
+  /**
+   * The system's media session (lock screen, Control Center, the shade)
+   * shows `media`; null ends it. Both apps play natively (NativeAudio), so
+   * neither web view has the session to show.
+   */
   setMedia(media: MediaChrome | null): void {
-    if (!this.android) return
+    if (!this.enabled) return
     const sent = JSON.stringify(media)
     if (sent === this.sentMedia) return
     this.sentMedia = sent

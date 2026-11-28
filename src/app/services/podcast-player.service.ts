@@ -10,9 +10,11 @@ import {
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { catchError, map, type Observable, of } from "rxjs"
 import { apiBaseUrl } from "../config"
+import { NATIVE_AUDIO_PLUGIN } from "../tokens"
 import { safeLocalStorage } from "../utils/web-storage"
 import { AnalyticsService } from "./analytics.service"
 import { KeepAwakeService } from "./keep-awake.service"
+import { NativeAudio } from "./native-audio"
 import { NativeChromeService } from "./native-chrome.service"
 import type { NativeChromeAction } from "./native-chrome.types"
 import { ToastService } from "./toast.service"
@@ -168,6 +170,8 @@ export class PodcastPlayerService {
   private http = inject(HttpClient)
   private readonly nativeChrome = inject(NativeChromeService)
   private readonly toast = inject(ToastService)
+  /** The apps' player: their speed changes have none of WebKit's gap. */
+  private readonly nativeAudio = inject(NATIVE_AUDIO_PLUGIN)
   private audio?: HTMLAudioElement
   /**
    * A chapter read in parts, over several days' episodes (Salmo 119,
@@ -938,7 +942,11 @@ export class PodcastPlayerService {
 
   private createAudio(): HTMLAudioElement {
     this.handleMediaSession()
-    const audio = new Audio()
+    // shortcut: NativeAudio covers only the element's members used here;
+    // anything new this service reads of one must be added there too.
+    const audio = this.nativeAudio
+      ? (new NativeAudio(this.nativeAudio) as unknown as HTMLAudioElement)
+      : new Audio()
     // The standby element never sounds: iOS once resumed it on its own, with
     // the part after next, over the one playing. Muted, it is being unlocked.
     audio.addEventListener("playing", () => {

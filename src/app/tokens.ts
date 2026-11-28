@@ -1,12 +1,13 @@
 import { DOCUMENT } from "@angular/common"
 import { InjectionToken, inject } from "@angular/core"
 import { App } from "@capacitor/app"
-import { registerPlugin, SystemBars } from "@capacitor/core"
+import { Capacitor, registerPlugin, SystemBars } from "@capacitor/core"
 import { Haptics } from "@capacitor/haptics"
 import { LocalNotifications } from "@capacitor/local-notifications"
 import { Network } from "@capacitor/network"
 import { SplashScreen } from "@capacitor/splash-screen"
 import { type StoreApps, storeApps } from "./config"
+import type { NativeAudioPlugin } from "./services/native-audio.types"
 import type { NativeChromePlugin } from "./services/native-chrome.types"
 
 function createNoopNgOnDestroyProxy<T extends object>(plugin: T): T {
@@ -81,6 +82,23 @@ export const NATIVE_CHROME_PLUGIN = new InjectionToken<NativeChromePlugin>(
   {
     providedIn: "root",
     factory: () => createNoopNgOnDestroyProxy(NativeChrome),
+  },
+)
+
+/**
+ * The apps' own audio player (NativeAudio.swift, NativeAudioPlugin.kt): null
+ * on the web, which plays through an audio element.
+ */
+export const NATIVE_AUDIO_PLUGIN = new InjectionToken<NativeAudioPlugin | null>(
+  "Native Audio Plugin",
+  {
+    providedIn: "root",
+    factory: () =>
+      Capacitor.isNativePlatform()
+        ? createNoopNgOnDestroyProxy(
+            registerPlugin<NativeAudioPlugin>("NativeAudio"),
+          )
+        : null,
   },
 )
 

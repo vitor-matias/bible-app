@@ -1,0 +1,162 @@
+import type { NativeAudioEvent, NativeAudioPlugin } from "./native-audio.types"
+
+let created = 0
+
+/** "https://…/15.m4a#t=60.5" → the stream and where it starts. */
+const parseSource = (src: string): { url: string; at: number } => {
+  const [url, fragment] = src.split("#")
+  const at = Number(/(?:^|&)t=([\d.]+)/.exec(fragment ?? "")?.[1] ?? 0)
+  return { url, at: Number.isFinite(at) ? at : 0 }
+}
+
+/**
+ * The apps' native player (NativeAudioPlugin) in an HTMLAudioElement's
+ * shape, as far as PodcastPlayerService uses one: its src (with #t=),
+ * play/pause, currentTime, rate, mute and events. What the player reports
+ * is cached, as the service reads it synchronously; currentTime runs on
+ * between reports while playing, so read-along glides.
+ */
+export class NativeAudio extends EventTarget {
+  readonly id = `audio-${++created}`
+  preload = "none"
+  defaultPlaybackRate = 1
+
+  private source = ""
+  private time = 0
+  /** When `time` was reported (performance.now()). */
+  private timeAt = 0
+  private rate = 1
+  private isMuted = false
+  private state: NativeAudioEvent["readyState"] = 0
+  private length = 0
+  private isPaused = true
+  private ready: Promise<void>
+
+  constructor(private readonly plugin: NativeAudioPlugin) {
+    super()
+    this.ready = plugin.create({ id: this.id })
+    void plugin.addListener("audio", (event) => {
+      if (event.id === this.id) this.report(event)
+    })
+  }
+
+  get src(): string {
+    return this.source
+  }
+
+  set src(value: string) {
+    this.source = value
+    this.state = 0
+    this.length = 0
+    this.isPaused = true
+    const { url, at } = parseSource(value)
+    this.setTime(at)
+    // The default survives a new src, as on the element.
+    this.rate = this.defaultPlaybackRate
+    this.call(() => this.plugin.load({ id: this.id, url, at }))
+    this.call(() => this.plugin.setRate({ id: this.id, rate: this.rate }))
+  }
+
+  getAttribute(name: string): string | null {
+    return name === "src" && this.source ? this.source : null
+  }
+
+  removeAttribute(name: string): void {
+    if (name !== "src") return
+    this.source = ""
+    this.state = 0
+    this.length = 0
+    this.call(() => this.plugin.load({ id: this.id, url: "", at: 0 }))
+  }
+
+  /** The element's reset: the src set after it does the loading. */
+  load(): void {}
+
+  get currentTime(): number {
+    if (this.isPaused || this.state < 1) return this.time
+    const ran = ((performance.now() - this.timeAt) / 1000) * this.rate
+    const at = this.time + ran
+    return this.length > 0 ? Math.min(this.length, at) : at
+  }
+
+  set currentTime(seconds: number) {
+    this.setTime(seconds)
+    this.call(() => this.plugin.seek({ id: this.id, seconds }))
+  }
+
+  get playbackRate(): number {
+    return this.rate
+  }
+
+  set playbackRate(rate: number) {
+    // From now on at the new speed.
+    this.setTime(this.currentTime)
+    this.rate = rate
+    this.call(() => this.plugin.setRate({ id: this.id, rate }))
+  }
+
+  get muted(): boolean {
+    return this.isMuted
+  }
+
+  set muted(muted: boolean) {
+    this.isMuted = muted
+    this.call(() => this.plugin.setMuted({ id: this.id, muted }))
+  }
+
+  get paused(): boolean {
+    return this.isPaused
+  }
+
+  get readyState(): number {
+    return this.state
+  }
+
+  get duration(): number {
+    return this.length > 0 ? this.length : Number.NaN
+  }
+
+  play(): Promise<void> {
+    if (!this.source) return Promise.reject(new Error("No source"))
+    // At once, as the element: paused reads false before it sounds.
+    this.isPaused = false
+    this.setTime(this.time)
+    const source = this.source
+    return this.ready
+      .then(() => this.plugin.play({ id: this.id }))
+      .catch((error: unknown) => {
+        // Paused or given another stream before it sounded: the element's
+        // AbortError, no failure (the service then says nothing).
+        if (this.isPaused || this.source !== source)
+          throw new DOMException("Play aborted", "AbortError")
+        throw error
+      })
+  }
+
+  pause(): void {
+    if (!this.isPaused) this.setTime(this.currentTime)
+    this.isPaused = true
+    this.call(() => this.plugin.pause({ id: this.id }))
+  }
+
+  /** The player's report: its state, then the event, as the element's. */
+  private report(event: NativeAudioEvent): void {
+    this.setTime(event.time)
+    this.length = event.duration
+    this.state = event.readyState
+    this.isPaused = event.paused
+    this.dispatchEvent(new Event(event.type))
+  }
+
+  private setTime(seconds: number): void {
+    this.time = seconds
+    this.timeAt = performance.now()
+  }
+
+  /** In order, after create(): a failed call is reported as an error event. */
+  private call(run: () => Promise<void>): void {
+    this.ready = this.ready.then(run).catch(() => {
+      this.dispatchEvent(new Event("error"))
+    })
+  }
+}

@@ -1548,7 +1548,7 @@ describe("NativeChromeService", () => {
     })
   })
 
-  // Android's WebView doesn't bridge navigator.mediaSession.
+  // The apps play natively: no web view shows the session.
   describe("the system media session", () => {
     const media = {
       title: "Génesis 2",
@@ -1571,9 +1571,10 @@ describe("NativeChromeService", () => {
       expect(plugin.setMedia).toHaveBeenLastCalledWith({ media: null })
     })
 
-    it("is left to the iOS web view, which bridges it", () => {
+    // iOS plays natively too (NativeAudio): its web view has no session.
+    it("is sent in the iOS app too", () => {
       create("ios").setMedia(media)
-      expect(plugin.setMedia).not.toHaveBeenCalled()
+      expect(plugin.setMedia).toHaveBeenCalledWith({ media })
     })
   })
 })
