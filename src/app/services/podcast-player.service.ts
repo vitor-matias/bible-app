@@ -425,7 +425,18 @@ export class PodcastPlayerService {
 
   private readonly analytics = inject(AnalyticsService)
 
+  /** Gone (an injector torn down): its streams' late events reach nothing. */
+  private destroyed = false
+
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true
+      // A stream still loading (preload) stops fetching.
+      for (const audio of [this.audio, this.standby]) {
+        audio?.pause()
+        audio?.removeAttribute("src")
+      }
+    })
     // Another tab of the app starting to play pauses this one: two voices
     // at once otherwise. Paused, not stopped: it goes on from there.
     if (typeof BroadcastChannel !== "undefined") {
@@ -956,7 +967,7 @@ export class PodcastPlayerService {
     // loading the next part (or unlocked, muted, for it).
     const on = (type: string, listener: () => void) =>
       audio.addEventListener(type, () => {
-        if (audio === this.audio) listener()
+        if (audio === this.audio && !this.destroyed) listener()
       })
     audio.preload = "none"
     audio.defaultPlaybackRate = this.rate()

@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
@@ -19,6 +18,9 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import androidx.media.AudioAttributesCompat
+import androidx.media.AudioFocusRequestCompat
+import androidx.media.AudioManagerCompat
 
 /**
  * The +365 audio's own player (native-audio.types.ts), one MediaPlayer per
@@ -123,7 +125,7 @@ class NativeAudioPlugin : Plugin() {
         private var muted = false
         private var playCall: PluginCall? = null
         private var wantPlay = false
-        private var focus: AudioFocusRequest? = null
+        private var focus: AudioFocusRequestCompat? = null
         private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         private val wake = context.checkSelfPermission(android.Manifest.permission.WAKE_LOCK) ==
             PackageManager.PERMISSION_GRANTED
@@ -307,22 +309,23 @@ class NativeAudioPlugin : Plugin() {
                 }
                 listening = false
             }
-            focus?.let { audio.abandonAudioFocusRequest(it) }
+            focus?.let { AudioManagerCompat.abandonAudioFocusRequest(audio, it) }
             focus = null
         }
 
         private fun focus() {
             if (focus != null) return
-            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            // The compat request: AudioFocusRequest itself needs Android 8 (min is 7).
+            val request = AudioFocusRequestCompat.Builder(AudioManagerCompat.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    AudioAttributesCompat.Builder()
+                        .setUsage(AudioAttributesCompat.USAGE_MEDIA)
+                        .setContentType(AudioAttributesCompat.CONTENT_TYPE_SPEECH)
                         .build(),
                 )
                 .setOnAudioFocusChangeListener(onFocus)
                 .build()
-            audio.requestAudioFocus(request)
+            AudioManagerCompat.requestAudioFocus(audio, request)
             focus = request
         }
 

@@ -1594,6 +1594,20 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       tap(toggle())
       expect(set).toHaveBeenCalledTimes(2)
     })
+
+    // CI: a stream made ready failed after its spec ended, into a torn-down
+    // player (its toast mocked away), as an unhandled error.
+    it("stops loading it, and hears nothing of it, once the player is gone", async () => {
+      const set = vi.spyOn(HTMLMediaElement.prototype, "src", "set")
+      const show = vi.spyOn(TestBed.inject(ToastService), "show")
+      await listen()
+      tap(toggle())
+      const loaded = set.mock.contexts[0] as HTMLAudioElement
+      TestBed.resetTestingModule()
+      expect(loaded.getAttribute("src")).toBeNull()
+      loaded.dispatchEvent(new Event("error"))
+      expect(show).not.toHaveBeenCalled()
+    })
   })
 
   describe("sticky", () => {
