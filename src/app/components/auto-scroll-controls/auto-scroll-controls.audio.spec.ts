@@ -1559,6 +1559,43 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(stream.currentTime).toBe(280.8)
   })
 
+  // ▶ waited for the stream to load from scratch.
+  describe("made ready before ▶", () => {
+    it("loads the chapter's stream at its start as the card shows, and plays it as is", async () => {
+      const set = vi.spyOn(HTMLMediaElement.prototype, "src", "set")
+      const load = vi.spyOn(HTMLMediaElement.prototype, "load")
+      await listen()
+      expect(set).toHaveBeenCalledExactlyOnceWith(`${day3.url}#t=56.5`)
+      const loaded = set.mock.contexts[0] as HTMLAudioElement
+      expect(loaded.preload).toBe("auto")
+      tap(toggle())
+      expect(audio()).toBe(loaded)
+      expect(set).toHaveBeenCalledOnce()
+      expect(load).not.toHaveBeenCalled()
+    })
+
+    it("leaves a stream paused in the player as it is", async () => {
+      await listen()
+      tap(toggle())
+      tap(toggle())
+      const set = vi.spyOn(HTMLMediaElement.prototype, "src", "set")
+      render("exo", 6)
+      await answer([genesis6], 6)
+      expect(set).not.toHaveBeenCalled()
+    })
+
+    it("says nothing when the stream made ready fails, and loads it again on ▶", async () => {
+      const show = vi.spyOn(TestBed.inject(ToastService), "show")
+      const set = vi.spyOn(HTMLMediaElement.prototype, "src", "set")
+      await listen()
+      const loaded = set.mock.contexts[0] as HTMLAudioElement
+      loaded.dispatchEvent(new Event("error"))
+      expect(show).not.toHaveBeenCalled()
+      tap(toggle())
+      expect(set).toHaveBeenCalledTimes(2)
+    })
+  })
+
   describe("sticky", () => {
     const timed: ChapterEpisode = {
       ...day3,

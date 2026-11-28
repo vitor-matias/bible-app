@@ -180,6 +180,8 @@ export class PodcastPlayerService {
   private readonly unlocked = new WeakSet<HTMLAudioElement>()
   /** The part loaded on the standby element; none once it's emptied or swapped. */
   private standbyHolds?: ChapterEpisode
+  /** The stream preload() made ready, before any ▶: its src. */
+  private preloaded?: string
 
   /** The part after the one playing, in a chapter read in parts. */
   private nextPart(): ChapterEpisode | undefined {
@@ -304,12 +306,21 @@ export class PodcastPlayerService {
     const loaded =
       this.current()?.url === episode.url &&
       audio.readyState >= HTMLMediaElement.HAVE_METADATA
+    // Made ready as the card showed: already loading at the chapter's start.
+    const preloaded =
+      !!this.preloaded &&
+      this.preloaded === streamUrl(episode) &&
+      audio.getAttribute("src") === this.preloaded
+    this.preloaded = undefined
     this.current.set(episode)
     this.chain = parts
     if (loaded) {
       audio.currentTime = episode.start ?? 0
       // The seek lands with a later timeupdate; till then the last chapter's
       // place would show, clamped into this one's span.
+      this.position.set(episode.start ?? 0)
+    } else if (preloaded) {
+      this.loadingAt = undefined
       this.position.set(episode.start ?? 0)
     } else {
       // Reloading also replaces the fragment of a stream still loading, which
@@ -326,6 +337,20 @@ export class PodcastPlayerService {
     const next = this.nextPart()
     if (next) this.prepare(next, true)
     else this.emptyStandby()
+  }
+
+  /**
+   * Loads a chapter's stream at its start before ▶, so it plays at once
+   * when tapped. Only with nothing in the player: one paused there stays.
+   */
+  preload(episode: ChapterEpisode): void {
+    if (this.current() || typeof window === "undefined") return
+    const src = streamUrl(episode)
+    if (this.preloaded === src) return
+    this.audio ??= this.createAudio()
+    this.audio.preload = "auto"
+    this.audio.src = src
+    this.preloaded = src
   }
 
   /**
@@ -965,6 +990,11 @@ export class PodcastPlayerService {
     // ended one at 0:00 and keep failing on a broken load.
     on("ended", () => this.forget())
     on("error", () => {
+      // Only made ready (preload): nothing played, nothing to say; ▶ loads it again.
+      if (!this.current()) {
+        this.preloaded = undefined
+        return
+      }
       this.forget()
       this.unavailable()
     })

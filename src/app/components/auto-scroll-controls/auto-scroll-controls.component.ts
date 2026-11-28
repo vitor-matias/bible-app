@@ -488,6 +488,14 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         shown = chapter
       })
     })
+    // The card shown, its chapter's stream loads at once: ▶ plays straight
+    // away. Not a day of the plan's, which plays its own stream.
+    effect(() => {
+      const entry = this.entry()
+      if (!entry || !this.audioMode() || this.loaded() || this.planEntry())
+        return
+      untracked(() => this.player.preload(entry))
+    })
     // ⏮ ⏭ while playing: the chapter turned to plays on, once its episode
     // is found (none: nothing to play).
     effect(() => {
