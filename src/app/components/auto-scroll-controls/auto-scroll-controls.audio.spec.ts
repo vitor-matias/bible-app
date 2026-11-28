@@ -1665,6 +1665,20 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(seek).toHaveBeenCalledExactlyOnceWith(64)
     })
 
+    // Verse 2 half scrolled away above: the reader is on verse 3, wholly in view.
+    it("goes to the first verse wholly in view, past one partly scrolled away", async () => {
+      ;(scroller.querySelector('[id="3"]') as HTMLElement).style.height =
+        "100px"
+      await listen([timed])
+      tap(sticky())
+      tap(toggle())
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+      scroller.dispatchEvent(new WheelEvent("wheel"))
+      await settledAt(220)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(seek).toHaveBeenCalledExactlyOnceWith(70)
+    })
+
     it("waits for the scrolling to stop: not before 500 ms", async () => {
       await listen([timed])
       tap(sticky())

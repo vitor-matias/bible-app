@@ -641,6 +641,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   private readingArea(page: HTMLElement): {
     view: DOMRect
     area: { top: number; bottom: number }
+    /** All of the text in view, clear of the card and the bars. */
+    clear: { top: number; bottom: number }
   } {
     const view = this.underNativeBars(page.getBoundingClientRect())
     const card = this.host.nativeElement
@@ -656,7 +658,11 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const bottom =
       covers && cardBelow ? Math.min(view.bottom, card.top) : view.bottom
     const margin = ((bottom - top) * (1 - READING_AREA)) / 2
-    return { view, area: { top: top + margin, bottom: bottom - margin } }
+    return {
+      view,
+      area: { top: top + margin, bottom: bottom - margin },
+      clear: { top, bottom },
+    }
   }
 
   /**
@@ -1094,15 +1100,18 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       return
     }
     const paged = this.paged()
-    const line = paged ? 0 : this.readingArea(page).area.top
+    const { area, clear } = paged
+      ? { area: undefined, clear: undefined }
+      : this.readingArea(page)
     const shown = paged
       ? (
           page.querySelector(".paged-view-container") ??
           document.documentElement
         ).getBoundingClientRect()
       : undefined
-    // Paged: the first verse wholly on the page, not the end of one carried
-    // over from the page before; else the first with any of it there.
+    // The first verse wholly in view (on the page, or between the bars and
+    // the card), not the end of one carried over from before; else the
+    // first with any of it there.
     const onPage = (verse: Element, shown: DOMRect, wholly: boolean) => {
       const rects = Array.from(verse.getClientRects()).filter(
         (rect) => rect.width > 0,
@@ -1117,11 +1126,14 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       verses.find(({ number }) => {
         const verse = page.querySelector(`[id="${number}"]`)
         if (!verse) return false
-        return shown
-          ? onPage(verse, shown, wholly)
-          : verse.getBoundingClientRect().bottom > line
+        if (shown) return onPage(verse, shown, wholly)
+        const box = verse.getBoundingClientRect()
+        if (!area || !clear) return false
+        return wholly
+          ? box.top >= clear.top - 1 && box.bottom <= clear.bottom + 1
+          : box.bottom > area.top
       })
-    const target = shown ? (at(true) ?? at(false)) : at(false)
+    const target = at(true) ?? at(false)
     if (!target) return
     const { part, number, time: start } = target
     const heard = this.verseNow()
