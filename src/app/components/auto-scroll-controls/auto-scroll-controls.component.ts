@@ -694,8 +694,20 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const page = this.scrollElement()
     const reading = this.reading()
     if (!page || !reading) return
-    const { view, area } = this.readingArea(page)
+    const { view, area, clear } = this.readingArea(page)
     const { box, point } = reading
+    // Where the reader scrolled to (sticky): the text stays as they left it
+    // while the verse heard is in view, then the glide takes over.
+    if (this.anchored) {
+      const shown =
+        box.height <= clear.bottom - clear.top
+          ? box.top >= clear.top - 1 && box.bottom <= clear.bottom + 1
+          : point >= clear.top && point <= clear.bottom
+      this.lastHeard = this.player.position()
+      if (shown) return
+      this.anchored = false
+      this.landedAt = Date.now()
+    }
     // A seek or ±15 s: no rest first, and a verse off the screen is jumped
     // to rather than eased toward, which took seconds or never got there.
     const heard = this.player.position()
@@ -1041,6 +1053,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   private stickyTimer?: ReturnType<typeof setTimeout>
   private stickyFrom?: number
+  /** The text left where a sticky scroll put it, till the verse heard leaves the view. */
+  private anchored = false
+
   /** Where ▶ starts, scrolled to with the lock on before playing. */
   private startAt?: { chapter: string; part: ChapterEpisode; start: number }
 
@@ -1160,8 +1175,10 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     } else if (heard !== number) {
       this.player.seek(start)
     }
-    // Read-along carries on from where the audio now is, at once.
+    // Read-along carries on from where the audio now is, at once, but from
+    // the text where the reader left it: no jolt to the reading area's top.
     this.readerMovedAt = 0
+    this.anchored = true
   }
 
   /**
@@ -1265,6 +1282,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     this.startAt = undefined
     if (!starting || !at || at.chapter !== this.chapterKey()) return
     // From the verse scrolled to with the lock on, not the chapter's top.
+    this.anchored = true
     if (this.player.isCurrent(at.part)) this.player.seekLoading(at.start)
     else
       this.player.seekInPart(

@@ -1716,6 +1716,25 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(seek).toHaveBeenCalledExactlyOnceWith(70)
     })
 
+    // The text jolted to the reading area's top just after the scroll.
+    it("leaves the text where the reader scrolled it while that verse is heard", async () => {
+      ;(scroller.querySelector('[id="3"]') as HTMLElement).style.height =
+        "100px"
+      await listen([timed])
+      tap(sticky())
+      tap(toggle())
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+      scroller.dispatchEvent(new WheelEvent("wheel"))
+      await settledAt(220)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(seek).toHaveBeenCalledExactlyOnceWith(70)
+      audio().currentTime = 70.5
+      audio().dispatchEvent(new Event("timeupdate"))
+      for (let frame = 0; frame < 60; frame++)
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+      expect(scroller.scrollTop).toBe(220)
+    })
+
     // Scrolled to with the lock on before ▶: playing starts there.
     it("starts ▶ at the verse scrolled to before playing", async () => {
       ;(scroller.querySelector('[id="3"]') as HTMLElement).style.height =
