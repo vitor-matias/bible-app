@@ -401,7 +401,7 @@ final class NowPlayingCenter {
     /// The app's icon, as the web's media session used: the bundled web app's.
     private static let artwork: MPMediaItemArtwork? = {
         guard
-            let path = Bundle.main.path(forResource: "public/icons/maskable_icon_x512", ofType: "png"),
+            let path = Bundle.main.path(forResource: "maskable_icon_x512", ofType: "png", inDirectory: "public/icons"),
             let image = UIImage(contentsOfFile: path)
         else { return nil }
         return MPMediaItemArtwork(boundsSize: image.size) { _ in image }
