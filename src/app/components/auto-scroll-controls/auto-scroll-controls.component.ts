@@ -1041,6 +1041,12 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   private stickyTimer?: ReturnType<typeof setTimeout>
   private stickyFrom?: number
+  /** Where ▶ starts, scrolled to with the lock on before playing. */
+  private startAt?: { chapter: string; part: ChapterEpisode; start: number }
+
+  private chapterKey(): string {
+    return `${this.bookId()}/${this.chapter()}`
+  }
 
   /**
    * The reader using the card (±15 s, the slider, the speed): their own
@@ -1102,8 +1108,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       !page ||
       !this.player.sticky() ||
       !this.stickyOffered() ||
-      !this.audioMode() ||
-      !this.loaded()
+      !this.audioMode()
     ) {
       return
     }
@@ -1144,6 +1149,11 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const target = at(true) ?? at(false)
     if (!target) return
     const { part, number, time: start } = target
+    // Not playing yet: ▶ starts there.
+    if (!this.loaded()) {
+      this.startAt = { chapter: this.chapterKey(), part, start }
+      return
+    }
     const heard = this.verseNow()
     if (!this.player.isCurrent(part)) {
       this.player.seekInPart(part, start, parts ?? [part])
@@ -1246,12 +1256,22 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       this.player.toggle(entry)
       return
     }
-    if (entry) {
-      this.player.toggle(
-        { ...entry, title: this.chapterTitle() },
-        this.namedParts(),
+    if (!entry) return
+    const starting = !this.loaded()
+    const parts = this.namedParts()
+    const episode = { ...entry, title: this.chapterTitle() }
+    this.player.toggle(episode, parts)
+    const at = this.startAt
+    this.startAt = undefined
+    if (!starting || !at || at.chapter !== this.chapterKey()) return
+    // From the verse scrolled to with the lock on, not the chapter's top.
+    if (this.player.isCurrent(at.part)) this.player.seekLoading(at.start)
+    else
+      this.player.seekInPart(
+        at.part,
+        at.start,
+        parts.length ? parts : [at.part],
       )
-    }
   }
 
   /**

@@ -1716,6 +1716,22 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(seek).toHaveBeenCalledExactlyOnceWith(70)
     })
 
+    // Scrolled to with the lock on before ▶: playing starts there.
+    it("starts ▶ at the verse scrolled to before playing", async () => {
+      ;(scroller.querySelector('[id="3"]') as HTMLElement).style.height =
+        "100px"
+      await listen([timed])
+      tap(sticky())
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+      scroller.dispatchEvent(new WheelEvent("wheel"))
+      await settledAt(220)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(seek).not.toHaveBeenCalled()
+      const set = vi.spyOn(HTMLMediaElement.prototype, "src", "set")
+      tap(toggle())
+      expect(set).toHaveBeenLastCalledWith(`${timed.url}#t=70`)
+    })
+
     it("waits for the scrolling to stop: not before 500 ms", async () => {
       await listen([timed])
       tap(sticky())
