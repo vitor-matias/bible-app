@@ -1021,13 +1021,32 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   }
 
   private stickyTimer?: ReturnType<typeof setTimeout>
+  private stickyFrom?: number
+
+  /**
+   * The reader using the card (±15 s, the slider, the speed): their own
+   * seek wins over the scroll's, still waiting its half second.
+   */
+  protected cancelSticky(): void {
+    clearTimeout(this.stickyTimer)
+    this.stickyFrom = undefined
+  }
 
   /** Sticky: once the reader stops scrolling, the audio goes where they are. */
   private armSticky(): void {
     clearTimeout(this.stickyTimer)
-    if (!this.player.sticky() || !this.stickyOffered() || !this.audioMode()) {
+    // Collapsed, the switch isn't there to see or turn off: it rests.
+    if (
+      !this.player.sticky() ||
+      !this.stickyOffered() ||
+      !this.audioMode() ||
+      this.player.collapsed()
+    ) {
       return
     }
+    // Where the text was as the reader began: a wheel or key that moves
+    // nothing (at the chapter's end) mustn't move the audio.
+    this.stickyFrom ??= this.scrollElement()?.scrollTop
     this.stickyTimer = setTimeout(() => this.stickySeek(), STICKY_REST_MS)
   }
 
@@ -1045,6 +1064,12 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       (part.verses ?? []).map(([number, time]) => ({ part, number, time })),
     )
     const page = this.scrollElement()
+    const from = this.stickyFrom
+    this.stickyFrom = undefined
+    // The text didn't move (a page turn moves it too): nothing to follow.
+    if (page && from !== undefined && Math.abs(page.scrollTop - from) < 2) {
+      if (!this.paged()) return
+    }
     if (
       !verses.length ||
       !page ||

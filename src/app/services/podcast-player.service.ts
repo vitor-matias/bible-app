@@ -675,6 +675,33 @@ export class PodcastPlayerService {
     }
   }
 
+  /**
+   * To a second of a stream toggle() has just started loading: WebKit
+   * applies the source's #t= after a currentTime written now («Continuar em
+   * 7:06» went on from the reading's start). Loaded again from that second,
+   * as jumpTo does, playing on if it was (within the tap that asked for it).
+   * A stream already loaded is simply sought.
+   */
+  seekLoading(seconds: number): void {
+    const audio = this.audio
+    const current = this.current()
+    if (
+      !audio ||
+      !current ||
+      audio.readyState >= HTMLMediaElement.HAVE_METADATA ||
+      !audio.getAttribute("src")
+    ) {
+      this.seek(seconds)
+      return
+    }
+    const within = this.withinChapter(seconds)
+    const playing = !audio.paused
+    this.loadingAt = within
+    reload(audio, `${current.url}#t=${within}`)
+    this.position.set(within)
+    if (playing) this.play(audio, current)
+  }
+
   /** Moves the episode in the player to a second of it. */
   seek(seconds: number): void {
     if (!this.audio || !this.current()) return

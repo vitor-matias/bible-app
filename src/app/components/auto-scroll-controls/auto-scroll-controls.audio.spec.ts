@@ -271,6 +271,20 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     }
   })
 
+  // WebKit applied the new stream's #t= after a currentTime written as it
+  // loaded: «Continuar em 7:06» went on from the reading's start.
+  it("starts a stream just loaded at the second asked, playing on", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    await listen()
+    player.toggle(day3)
+    const stream = audio()
+    expect(stream.readyState).toBe(HTMLMediaElement.HAVE_NOTHING)
+    player.seekLoading(120)
+    expect(stream.src).toContain("#t=120")
+    expect(player.position()).toBe(120)
+    expect(stream.paused).toBe(false)
+  })
+
   it("cycles the speed from ½× to 2× with one button, in fractions", async () => {
     await listen()
     tap(toggle())
@@ -1598,8 +1612,9 @@ describe("AutoScrollControlsComponent +365 mode", () => {
 
     // The reader scrolls 250px: verse 2 (200 to 400) is at the line now.
     const scrollAndRest = async () => {
-      await settledAt(250)
+      // The wheel first, as a reader's: then the text moves.
       scroller.dispatchEvent(new WheelEvent("wheel"))
+      await settledAt(250)
       await vi.advanceTimersByTimeAsync(500)
     }
 
@@ -1655,8 +1670,9 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       tap(sticky())
       tap(toggle())
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
-      await settledAt(250)
+      // The wheel first, as a reader's: then the text moves.
       scroller.dispatchEvent(new WheelEvent("wheel"))
+      await settledAt(250)
       await vi.advanceTimersByTimeAsync(400)
       expect(seek).not.toHaveBeenCalled()
       // A scroll event of the swipe's momentum restarts the wait.
@@ -1695,12 +1711,51 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       tap(toggle())
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
       // Verse 3 (400 to 600) at the line.
-      await settledAt(450)
+      // The wheel first, as a reader's: then the text moves.
       scroller.dispatchEvent(new WheelEvent("wheel"))
+      await settledAt(450)
       await vi.advanceTimersByTimeAsync(500)
       expect(into).toHaveBeenCalledOnce()
       expect(into.mock.calls[0][0].range).toEqual([3, 3])
       expect(into.mock.calls[0][1]).toBe(502)
+    })
+
+    // At the chapter's end a wheel moves nothing: it jumped 47 s back.
+    it("leaves the audio when the wheel doesn't move the text", async () => {
+      await listen([timed])
+      tap(sticky())
+      tap(toggle())
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+      scroller.dispatchEvent(new WheelEvent("wheel"))
+      await vi.advanceTimersByTimeAsync(500)
+      expect(seek).not.toHaveBeenCalled()
+    })
+
+    // +15 s pressed just after a scroll was undone by the scroll's seek.
+    it("lets the reader's own seek on the card win", async () => {
+      await listen([timed])
+      tap(sticky())
+      tap(toggle())
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+      // The wheel first, as a reader's: then the text moves.
+      scroller.dispatchEvent(new WheelEvent("wheel"))
+      await settledAt(250)
+      find(".audio-player")?.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true }),
+      )
+      await vi.advanceTimersByTimeAsync(500)
+      expect(seek).not.toHaveBeenCalled()
+    })
+
+    // Collapsed, the switch can't be seen or turned off.
+    it("rests while the card is collapsed", async () => {
+      await listen([timed])
+      tap(sticky())
+      tap(toggle())
+      TestBed.inject(PodcastPlayerService).collapsed.set(true)
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+      await scrollAndRest()
+      expect(seek).not.toHaveBeenCalled()
     })
 
     it("does nothing with the switch off", async () => {

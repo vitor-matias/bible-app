@@ -188,18 +188,19 @@
 /* 🔗 beside the speed: two buttons in a cell a phone leaves 69px, so a little
    smaller, and let into the card's padding. */
 .audio-rate:has(.audio-sticky) {
-  margin-right: -8px;
+  margin-right: -4px;
 }
 
 .audio-sticky {
-  width: 36px;
-  height: 36px;
-  padding: 6px;
+  width: 32px;
+  height: 32px;
+  padding: 4px;
   border-radius: 50%;
 }
 
+/* On: filled, and the link whole (off, it's crossed out). */
 .audio-sticky[aria-pressed="true"] {
-  background-color: color-mix(in srgb, var(--ink) 16%, transparent);
+  background-color: color-mix(in srgb, var(--ink) 24%, transparent);
 }
 
 /* Round and 40px, as the buttons beside it: it was a 64px pill. */

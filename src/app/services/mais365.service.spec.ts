@@ -167,6 +167,7 @@ describe("Mais365Service", () => {
     stop: ReturnType<typeof vi.fn>
     isCurrent: ReturnType<typeof vi.fn>
     seek?: ReturnType<typeof vi.fn>
+    seekLoading?: ReturnType<typeof vi.fn>
   }
   let navigate: ReturnType<typeof vi.fn>
   /** Where the reader is: the plan's page, unless a spec moves it. */
@@ -916,7 +917,7 @@ describe("Mais365Service", () => {
           player.position.set(episode.start ?? 0)
           player.playing.set(true)
         })
-        player.seek = vi.fn((at: number) => player.position.set(at))
+        player.seekLoading = vi.fn((at: number) => player.position.set(at))
         const plan = await create()
         const day = find(plan, 1)
         const [, second] = day.readings.map((r) => r.episode)
@@ -936,7 +937,7 @@ describe("Mais365Service", () => {
           "mais365Position",
           JSON.stringify({ day: 1, at: 700 }),
         )
-        player.seek = vi.fn((at: number) => player.position.set(at))
+        player.seekLoading = vi.fn((at: number) => player.position.set(at))
         const plan = await create()
         const day = find(plan, 1)
         expect(plan.resumeAt(day)).toEqual({ at: 2, seconds: 700 })
@@ -955,7 +956,7 @@ describe("Mais365Service", () => {
           player.position.set(episode.start ?? 0)
           player.playing.set(true)
         })
-        player.seek = vi.fn((at: number) => player.position.set(at))
+        player.seekLoading = vi.fn((at: number) => player.position.set(at))
         const plan = await create()
         const day = find(plan, 1)
         await start(plan, day)
@@ -992,7 +993,7 @@ describe("Mais365Service", () => {
           player.position.set(episode.start ?? 0)
           player.playing.set(true)
         })
-        player.seek = vi.fn((at: number) => player.position.set(at))
+        player.seekLoading = vi.fn((at: number) => player.position.set(at))
         const plan = await create()
         const day = find(plan, 1)
         expect(plan.resumeAt(day)).toEqual({ at: 0, seconds: 20 })

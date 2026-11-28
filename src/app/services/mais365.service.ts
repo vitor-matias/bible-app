@@ -913,7 +913,7 @@ export class Mais365Service {
    * held at the reading's start (its #t=), over any place set before it.
    */
   private seekLeftAt(seconds: number | undefined): void {
-    if (seconds !== undefined) this.player.seek(seconds)
+    if (seconds !== undefined) this.player.seekLoading(seconds)
   }
 
   /**
