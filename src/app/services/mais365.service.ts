@@ -916,24 +916,6 @@ export class Mais365Service {
     if (seconds !== undefined) this.player.seekLoading(seconds)
   }
 
-  /**
-   * Where a chapter stands in its episode's day, outside a day being played:
-   * what ⏮ ⏭ step to (the episode's readings, not the chapter's neighbours).
-   * Needs the days loaded (load()).
-   */
-  episodeReadings(
-    day: number,
-    bookId: string,
-    chapter: number,
-  ): { day: PlanDay; index: number } | null {
-    const listed = this.days().find((d) => d.day === day)
-    const index =
-      listed?.readings.findIndex(
-        (r) => r.bookId === bookId && r.chapter === chapter,
-      ) ?? -1
-    return listed && index >= 0 ? { day: listed, index } : null
-  }
-
   /** What follows the reading being heard: the next one, or the reflection. */
   readonly next = computed((): PlanReading | "reflection" | null => {
     const day = this.active()

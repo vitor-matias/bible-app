@@ -530,7 +530,7 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     }
   })
 
-  it("steps ⏮ ⏭ through the episode's readings, and skips by the app's seconds", async () => {
+  it("steps ⏮ ⏭ to the book's chapters outside a day, and skips by the app's seconds", async () => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
       this: HTMLMediaElement,
     ) {
@@ -539,62 +539,24 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     })
     const plan = TestBed.inject(Mais365Service)
     const start = vi.spyOn(plan, "start").mockResolvedValue()
+    fixture.componentRef.setInput("chapterCount", 50)
     await withEpisode()
     actions.next({ id: "auto-scroll-listen" })
-    TestBed.tick()
-    // Listening, the days are asked for: Génesis 30 is Dia 15's second reading.
-    const reading = (chapter: number) => ({
-      bookId: "gen",
-      bookName: "Génesis",
-      chapter,
-      episode: { day: 15, title: "Dia 15", url: "u", start: 0, end: 10 },
-    })
-    TestBed.inject(HttpTestingController)
-      .expectOne(`${apiBaseUrl}/mais365`)
-      .flush({
-        days: [
-          {
-            day: 15,
-            title: "Dia 15",
-            theme: "Dia 15",
-            url: "u",
-            duration: 1300,
-            // Génesis 29 untimed (no heading found): ⏮ steps over it.
-            readings: [
-              reading(28),
-              {
-                ...reading(29),
-                episode: { ...reading(29).episode, start: null },
-              },
-              reading(30),
-              reading(31),
-            ],
-            reflection: 900,
-          },
-        ],
-      })
-    await fixture.whenStable()
     TestBed.tick()
     expect(lastPodcast()).toEqual(
       expect.objectContaining({
         inPlan: false,
-        previousLabel: "Voltar a Génesis 28",
+        previousLabel: "Voltar a Génesis 29",
         nextLabel: "Saltar para Génesis 31",
       }),
     )
-    // Joined from the episode, onto its first reading too.
+    const steps: number[] = []
+    fixture.componentInstance.chapterStep.subscribe((by) => steps.push(by))
     actions.next({ id: "podcast-previous" })
-    expect(start).toHaveBeenCalledWith(
-      expect.objectContaining({ day: 15 }),
-      0,
-      "episode",
-    )
     actions.next({ id: "podcast-next" })
-    expect(start).toHaveBeenCalledWith(
-      expect.objectContaining({ day: 15 }),
-      3,
-      "episode",
-    )
+    expect(steps).toEqual([-1, 1])
+    // Not a day of the plan: the episode isn't started from its reading.
+    expect(start).not.toHaveBeenCalled()
 
     actions.next({ id: "podcast-toggle" })
     const audio = vi.mocked(HTMLMediaElement.prototype.play).mock
@@ -609,6 +571,58 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
       actions.next({ id: "podcast-speed" })
       expect(player.rate()).toBe(rate)
     }
+  })
+
+  it("plays the chapter ⏭ turns to when one was playing, and not when paused", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("play"))
+      return Promise.resolve()
+    })
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("pause"))
+    })
+    fixture.componentRef.setInput("chapterCount", 50)
+    await withEpisode()
+    actions.next({ id: "auto-scroll-listen" })
+    actions.next({ id: "podcast-toggle" })
+    TestBed.tick()
+    const player = TestBed.inject(PodcastPlayerService)
+    expect(player.playing()).toBe(true)
+    const http = TestBed.inject(HttpTestingController)
+    const turnTo = async (chapter: number, start: number) => {
+      fixture.componentRef.setInput("chapter", chapter)
+      fixture.detectChanges()
+      http.expectOne(`${apiBaseUrl}/audio/gen/${chapter}`).flush({
+        episodes: [
+          {
+            day: 15,
+            title: "Dia 15",
+            url: "https://anchor.fm/s/x/15.m4a",
+            start,
+            end: start + 200,
+          },
+        ],
+      })
+      await fixture.whenStable()
+      fixture.detectChanges()
+    }
+
+    // The reader turns the chapter on chapterStep; the next one plays on.
+    actions.next({ id: "podcast-next" })
+    await turnTo(31, 300)
+    expect(player.playing()).toBe(true)
+    expect(player.current()?.start).toBe(300)
+
+    // Paused, ⏭ only turns it.
+    player.pause()
+    actions.next({ id: "podcast-next" })
+    await turnTo(32, 500)
+    expect(player.playing()).toBe(false)
+    expect(player.current()?.start).toBe(300)
   })
 
   it("hands the apps the 🔗 switch: its state with verse timings, null without, and toggles it", async () => {

@@ -128,6 +128,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   /** The chapter shown, whose +365 episode the control can play instead. */
   readonly bookId = input<string>()
   readonly chapter = input<number>()
+  /** Its book's chapter count: the apps' ⏭ stops at its last one. */
+  readonly chapterCount = input(0)
   /** Its book's short name, "Génesis", for the «Ouvir» card's caption. */
   readonly bookName = input("")
   /** The paged view: nothing to scroll, so the control only plays +365. */
@@ -146,49 +148,32 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       : `Saltar para ${readingLabel(next)}`
   })
 
-  /**
-   * The chapter heard outside a day of the plan, placed in its episode's
-   * day: what the apps' ⏮ ⏭ step to (the episode's readings).
-   */
-  private readonly inEpisode = computed(() => {
-    const entry = this.entry()
-    const bookId = this.bookId()
-    const chapter = this.chapter()
-    if (this.inPlan() || !entry || !bookId || !chapter) return null
-    return this.plan.episodeReadings(entry.day, bookId, chapter)
-  })
-
-  /** The apps' ⏮ ⏭ labels: the plan day's, else the episode's. */
+  /** The apps' ⏮ ⏭ labels: a plan day's readings, else the book's chapters. */
   private readonly episodeLabels = computed(() => {
     if (this.inPlan()) {
       return { previous: this.backLabel(), next: this.skipLabel() }
     }
-    const before = this.neighbour(-1)?.reading
-    const after = this.neighbour(1)?.reading
+    const chapter = this.chapter() ?? 0
+    const book = this.bookName()
     return {
-      previous: before ? `Voltar a ${readingLabel(before)}` : null,
-      next: after ? `Saltar para ${readingLabel(after)}` : null,
+      previous: chapter > 1 ? `Voltar a ${book} ${chapter - 1}` : null,
+      next:
+        chapter < this.chapterCount()
+          ? `Saltar para ${book} ${chapter + 1}`
+          : null,
     }
   })
 
-  /** ⏮ ⏭ outside a plan day: its episode's day, started at that reading. */
-  private stepInEpisode(by: -1 | 1): void {
-    const at = this.inEpisode()
-    const to = this.neighbour(by)
-    if (at && to) void this.plan.start(at.day, to.index, "episode")
+  /** ⏮ ⏭ outside a plan day: the reader turns the chapter (chapterStep). */
+  private stepChapter(by: -1 | 1): void {
+    this.playOnArrival = this.playingThis()
+      ? `${this.bookId()}/${this.chapter()}`
+      : null
+    this.chapterStep.emit(by)
   }
 
-  /** The nearest reading before or after with timings: untimed ones can't be sought. */
-  private neighbour(by: -1 | 1) {
-    const at = this.inEpisode()
-    if (!at) return null
-    const { readings } = at.day
-    for (let i = at.index + by; i >= 0 && i < readings.length; i += by) {
-      if (readings[i].episode.start != null)
-        return { reading: readings[i], index: i }
-    }
-    return null
-  }
+  /** Where ⏮ ⏭ left from while playing: the next chapter plays once found. */
+  private playOnArrival: string | null = null
 
   /** A day of the plan playing, its intro, readings or reflection: ⏮ ⏭ in the transport. */
   protected readonly inPlan = computed(() => {
@@ -451,10 +436,6 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         { injector: this.injector },
       )
     })
-    // Listening in the apps, ⏮ ⏭ step through the episode's day: the days.
-    effect(() => {
-      if (this.native && this.audioMode()) untracked(() => this.plan.load())
-    })
     // The apps draw the player: what it shows goes to them as it changes.
     effect(() => {
       if (!this.native) return
@@ -495,6 +476,18 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         )
           this.player.pause()
         shown = chapter
+      })
+    })
+    // ⏮ ⏭ while playing: the chapter turned to plays on, once its episode
+    // is found (none: nothing to play).
+    effect(() => {
+      const chapter = `${this.bookId()}/${this.chapter()}`
+      const left = this.playOnArrival
+      if (!left || left === chapter || this.episodes.isLoading()) return
+      const entry = this.entry()
+      untracked(() => {
+        this.playOnArrival = null
+        if (entry && !this.playingThis()) this.toggleAudio()
       })
     })
     // «Ouvir» can return without toggleMode(): a chapter with an episode comes
@@ -971,6 +964,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   readonly pageTurn = output<"next" | HTMLElement>()
   /** The apps' ✕ closed the player: what a +365 day held on screen can go. */
   readonly playerClosed = output<void>()
+  /** The apps' ⏮ ⏭ outside a plan day: the previous or next chapter. */
+  readonly chapterStep = output<-1 | 1>()
   private turnedAt = 0
 
   /**
@@ -1499,11 +1494,11 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         break
       case "podcast-previous":
         if (this.inPlan()) this.plan.back()
-        else this.stepInEpisode(-1)
+        else this.stepChapter(-1)
         break
       case "podcast-next":
         if (this.inPlan()) this.plan.skip()
-        else this.stepInEpisode(1)
+        else this.stepChapter(1)
         break
       case "podcast-close":
         this.closePlayer()

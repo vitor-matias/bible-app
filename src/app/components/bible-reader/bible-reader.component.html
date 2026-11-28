@@ -152,8 +152,9 @@
   @if (!indexPage && chapter && (showAutoScrollControls || heldByPlan()) && drawerContent && bookBlock) {
   <app-auto-scroll-controls [scrollElement]="drawerContent.nativeElement" [lineHeightElement]="bookBlock"
     [bookId]="chapter.bookId" [chapter]="chapter.number"
-    [bookName]="bookName(chapter.bookId)" [paged]="effectiveViewMode === 'paged'"
-    (readingVerse)="onReadingVerse($event)" (pageTurn)="onPageTurn($event)" (playerClosed)="onPlayerClosed()">
+    [bookName]="bookName(chapter.bookId)" [chapterCount]="book.chapterCount" [paged]="effectiveViewMode === 'paged'"
+    (readingVerse)="onReadingVerse($event)" (pageTurn)="onPageTurn($event)" (playerClosed)="onPlayerClosed()"
+    (chapterStep)="$event < 0 ? goToPreviousChapter() : goToNextChapter()">
   </app-auto-scroll-controls>
   }
 </div>

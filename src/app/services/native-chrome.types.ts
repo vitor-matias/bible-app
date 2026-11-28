@@ -228,9 +228,9 @@ export interface PodcastChrome {
   canSlower: boolean
   canFaster: boolean
   /**
-   * ⏮ ⏭ step through the episode's readings: in a day of the plan, its own
-   * (and on to the reflection); listening to a chapter, the readings of its
-   * episode's day, which starts that day there. Each label is the button's
+   * ⏮ ⏭ step: in a day of the plan, through its readings (and on to the
+   * reflection); listening to a chapter, to the book's previous or next
+   * chapter, which plays on if it was playing. Each label is the button's
    * accessibility label ("Voltar a Génesis 1", "Saltar para Salmo 19"),
    * null where there is none (shown disabled). The web's own card shows
    * them only `inPlan`.
