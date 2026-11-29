@@ -169,7 +169,7 @@ final class CoverArtTests: XCTestCase {
             let row = CVPixelBufferGetBytesPerRow(frame)
             let data = try XCTUnwrap(still.dataProvider?.data as Data?)
             var worst = 0
-            for (x, y) in [(110, 105), (375, 375), (700, 700), (75, 940), (570, 150), (225, 240), (375, 990)] {
+            for (x, y) in [(158, 151), (540, 540), (1008, 1008), (108, 1354), (821, 216), (324, 346), (540, 1426)] {
                 let p = y * still.bytesPerRow + x * 4
                 let q = y * row + x * 4
                 // The still is RGBA or BGRA by platform: compare the sum, which doesn't care.
@@ -222,7 +222,7 @@ final class CoverArtTests: XCTestCase {
         let tracks = try await asset.loadTracks(withMediaType: .video)
         let track = try XCTUnwrap(tracks.first)
         let size = try await track.load(.naturalSize)
-        XCTAssertEqual(size, CGSize(width: 600, height: 800))
+        XCTAssertEqual(size, CGSize(width: 900, height: 1200))
         let again = await CoverMotion.video(art)
         XCTAssertEqual(again, url)
     }

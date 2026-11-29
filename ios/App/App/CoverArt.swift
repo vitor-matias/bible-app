@@ -281,10 +281,10 @@ enum CoverArtRenderer {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
-        // 750 × 1000: exactly 3:4, which 1000 × 1333.3 can't be in whole pixels.
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 750, height: 1000), format: format)
+        // 1080 × 1440: exactly 3:4, which 1000 × 1333.3 can't be in whole pixels.
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1080, height: 1440), format: format)
         return renderer.image { context in
-            context.cgContext.scaleBy(x: 0.75, y: 0.75)
+            context.cgContext.scaleBy(x: 1.08, y: 1.08)
             draw(art, phase: 0, tall: true, in: context.cgContext)
         }
     }
@@ -536,10 +536,11 @@ enum CoverArtRenderer {
 
 enum CoverMotion {
     static let seconds = 8
-    static let fps = 30
+    static let fps = 24
     /// 3:4, the only shape the iPhone's lock screen animates.
-    static let width = 600
-    static let height = 800
+    // About the phone's width (owner: the +365 covers looked low-res at 600 × 800).
+    static let width = 900
+    static let height = 1200
 
     private static let folder: URL = {
         let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -633,7 +634,7 @@ enum CoverMotion {
             mediaType: .video,
             outputSettings: [
                 AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
-                AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 2_500_000],
+                AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 4_000_000],
             ])
         input.expectsMediaDataInRealTime = false
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(
