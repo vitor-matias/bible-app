@@ -123,12 +123,17 @@ export const readingsHeardIn = (
   return day.readings.flatMap(({ episode: { start, end } }, index) => {
     if (start == null || end == null) return []
     const before = entered.get(index)
+    // Entered near its start and still in it when the page slept: it goes
+    // on from there. Not one left by ⏭ (Génesis 3 skipped after 3 s counted).
+    const sleptIn =
+      before != null &&
+      before <= start + 5 &&
+      from != null &&
+      from >= start &&
+      from < end
     const begun = (stretch: NativePlayed) =>
       stretch.from <= start + 5 ||
-      (before != null &&
-        before <= start + 5 &&
-        from != null &&
-        stretch.from <= from + 0.5)
+      (sleptIn && stretch.from >= start - 0.5 && stretch.from <= from + 0.5)
     return joined.some((stretch) => begun(stretch) && stretch.to >= end - 0.25)
       ? [index]
       : []
@@ -653,7 +658,8 @@ export class Mais365Service {
             // Scrubbed or skipped ahead within it: no longer heard from its start.
             const within =
               start != null && previousAt >= start && previousAt < (end ?? at)
-            if (within && at - previousAt >= 3 && at < (end ?? at + 1)) {
+            // ⏭ lands on its end exactly (the next reading's start): left too.
+            if (within && at - previousAt >= 3 && at <= (end ?? at + 1)) {
               this.enteredAt.delete(index)
             }
             // Gone back to its start (−15 s, the slider): heard from there

@@ -1188,7 +1188,13 @@ export class PodcastPlayerService {
     // ended one at 0:00 and keep failing on a broken load.
     // Moved on by its schedule (the apps' player): a chapter's next part.
     on("segment", () => this.onSegment(audio))
-    on("ended", () => this.forget())
+    // The apps' player, ended while the page slept: its queued "ended" can
+    // come before the page asks what was played, and forgetting the stream
+    // then ended a +365 day with its readings not yet counted. Asked first.
+    on("ended", () => {
+      if (this.nativeAudio) void this.wake().then(() => this.forget())
+      else this.forget()
+    })
     on("error", () => {
       // Only made ready (preload): nothing played, nothing to say; ▶ loads it again.
       if (!this.current()) {

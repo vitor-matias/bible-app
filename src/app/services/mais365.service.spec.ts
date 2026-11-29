@@ -1262,6 +1262,27 @@ describe("Mais365Service", () => {
     expect(plan.heardOf(day)).toContain(0)
   })
 
+  // Android run 3: Génesis 3 entered, ⏭ after 3 s, the page asleep later:
+  // the stretch played after it counted it as heard, the day as read.
+  it("doesn't count a reading left by ⏭ from what's played after it asleep", async () => {
+    const plan = await create()
+    const day = find(plan, 1)
+    await start(plan, day)
+    const [first, second] = day.readings.map((r) => r.episode)
+    at(first.start as number)
+    at((first.start as number) + 3)
+    // ⏭: to the next one's start, which is this one's end here.
+    at(second.start as number)
+    const from = second.start as number
+    player.woke.next({
+      played: [{ url: day.url, from, to: day.reflection + 30 }],
+      time: day.reflection + 30,
+    })
+    at(day.reflection + 30)
+    expect(plan.heardOf(day)).not.toContain(0)
+    expect(plan.done()).toEqual([])
+  })
+
   it("schedules a day's stages for the apps' player, titled as the reader names them", async () => {
     const plan = await create()
     const day = find(plan, 1)

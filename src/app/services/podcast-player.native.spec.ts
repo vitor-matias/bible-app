@@ -221,4 +221,31 @@ describe("PodcastPlayerService in the apps", () => {
       expect.objectContaining({ seconds: 500 }),
     )
   })
+
+  // Android: a +365 day ended asleep; its queued "ended" came before the
+  // page asked what was played, and the day ended with nothing counted.
+  it("asks its player what it played before forgetting a stream that ended", async () => {
+    const first = part(180, 60)
+    const player = TestBed.inject(PodcastPlayerService)
+    player.toggle(first)
+    await settle()
+    const played = [{ url: first.url, from: 60, to: 360 }]
+    plugin.snapshot.mockResolvedValue({
+      ...event(playerId(), "timeupdate", {
+        url: first.url,
+        time: 900,
+        paused: true,
+      }),
+      seq: seq + 50,
+      played,
+    })
+    let heldAtWake: unknown
+    player.woke.subscribe(() => {
+      heldAtWake = player.current()
+    })
+    listener(event(playerId(), "ended", { time: 900, paused: true }))
+    await settle()
+    expect(heldAtWake).toBeTruthy()
+    expect(player.current()).toBeNull()
+  })
 })

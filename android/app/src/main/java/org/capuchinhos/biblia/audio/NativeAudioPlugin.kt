@@ -447,6 +447,9 @@ class NativeAudioPlugin : Plugin() {
                     } else {
                         stopped()
                         emit("ended")
+                        // The lock screen and the shade too: they stayed on
+                        // PLAYING, the service in the foreground, with no sound.
+                        updateSession()
                     }
                 }
                 player.setOnInfoListener { _, what, _ ->
