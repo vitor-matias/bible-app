@@ -40,7 +40,10 @@ import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NetworkService } from "../../services/network.service"
 import { OfflineDataService } from "../../services/offline-data.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
-import { PodcastPlayerService } from "../../services/podcast-player.service"
+import {
+  type ChapterEpisode,
+  PodcastPlayerService,
+} from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
 import { CHAPTER_STEP } from "../../services/toast.service"
@@ -2505,6 +2508,17 @@ describe("BibleReaderComponent", () => {
       component.chapterNumber = 2
       reader.lookUpChapterAudio()
       expect(reader.nativePagedPlayer()).toBe(true)
+      // Stepping on (⏭), the player stays while the next chapter is asked
+      // about: unmounted, it lost the step and paused (review).
+      const pending = new Subject<ChapterEpisode[]>()
+      vi.mocked(
+        TestBed.inject(PodcastPlayerService).episodesFor,
+      ).mockReturnValue(pending)
+      component.chapter = { bookId: "exo", number: 3, verses: [] } as Chapter
+      reader.lookUpChapterAudio()
+      expect(reader.nativePagedPlayer()).toBe(true)
+      pending.next([])
+      expect(reader.nativePagedPlayer()).toBe(false)
       component.viewMode = "scrolling"
       expect(reader.nativePagedPlayer()).toBe(false)
       TestBed.inject(PodcastPlayerService).closedInPages.set(null)

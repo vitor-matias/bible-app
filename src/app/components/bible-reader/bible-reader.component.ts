@@ -233,8 +233,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   }
 
   private lookUpChapterAudio(): void {
-    this.chapterAudio.set(null)
     const chapter = this.chapter
+    // The apps' pages keep the last answer while the next is asked: cleared,
+    // the player unmounted mid-⏭ and the chapter stepped to paused.
+    if (!this.nativeChrome.enabled || !chapter) this.chapterAudio.set(null)
     if (!chapter) return
     if (this.effectiveViewMode !== "paged") return
     this.player
