@@ -172,6 +172,16 @@ describe("NativeAudio", () => {
     expect(audio.getAttribute("src")).toBe("https://x/2.m4a")
   })
 
+  it("takes a new stream's url only from a move of its own", () => {
+    const audio = create()
+    audio.src = "https://x/2.m4a#t=10"
+    // A report from before the new src, on its way: not the source.
+    report(audio, "timeupdate", { url: "https://x/1.m4a", time: 5 })
+    expect(audio.getAttribute("src")).toBe("https://x/2.m4a#t=10")
+    report(audio, "segment", { url: "https://x/3.m4a", segment: 1, time: 0 })
+    expect(audio.getAttribute("src")).toBe("https://x/3.m4a")
+  })
+
   it("says ended when the snapshot finds it stopped at the stream's end", async () => {
     const audio = create()
     audio.src = "https://x/1.m4a"

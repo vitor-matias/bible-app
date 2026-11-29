@@ -1196,6 +1196,72 @@ describe("Mais365Service", () => {
     expect(plan.done()).toEqual([1])
   })
 
+  // A pause from the lock screen splits what the player recorded in two.
+  it("counts a reading played asleep in two stretches split by a pause", async () => {
+    const plan = await create()
+    const day = find(plan, 1)
+    const [first] = day.readings.map((r) => r.episode)
+    const from = first.start as number
+    const to = first.end as number
+    const middle = (from + to) / 2
+    expect(
+      readingsHeardIn(day, [
+        { url: day.url, from: middle, to: to + 1 },
+        { url: day.url, from, to: middle },
+      ]),
+    ).toContain(0)
+    // Not when something was skipped between them.
+    expect(
+      readingsHeardIn(day, [
+        { url: day.url, from, to: middle },
+        { url: day.url, from: middle + 20, to: to + 1 },
+      ]),
+    ).not.toContain(0)
+  })
+
+  // Entered awake at its start, the page asleep half-way: the stretch played
+  // begins where the page was, past the first words.
+  it("counts a reading entered awake and heard out asleep", async () => {
+    const plan = await create()
+    const day = find(plan, 1)
+    await start(plan, day)
+    const [first] = day.readings.map((r) => r.episode)
+    const from = first.start as number
+    const to = first.end as number
+    const middle = (from + to) / 2
+    play(from, middle)
+    player.woke.next({
+      played: [{ url: day.url, from: middle, to: to + 2 }],
+      time: to + 2,
+    })
+    at(to + 2)
+    expect(plan.heardOf(day)).toContain(0)
+  })
+
+  // Woken twice in one reading: the second waking's stretch starts where
+  // the first left it.
+  it("counts a reading split between two wakings", async () => {
+    const plan = await create()
+    const day = find(plan, 1)
+    await start(plan, day)
+    const [first] = day.readings.map((r) => r.episode)
+    const from = first.start as number
+    const to = first.end as number
+    const middle = (from + to) / 2
+    at(from)
+    player.woke.next({
+      played: [{ url: day.url, from, to: middle }],
+      time: middle,
+    })
+    at(middle)
+    player.woke.next({
+      played: [{ url: day.url, from: middle, to: to + 2 }],
+      time: to + 2,
+    })
+    at(to + 2)
+    expect(plan.heardOf(day)).toContain(0)
+  })
+
   it("schedules a day's stages for the apps' player, titled as the reader names them", async () => {
     const plan = await create()
     const day = find(plan, 1)

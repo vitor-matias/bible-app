@@ -187,6 +187,7 @@ export class NativeAudio extends EventTarget {
     const wasPaused = this.isPaused
     const moved = snapshot.segment !== this.segment
     this.apply(snapshot)
+    this.takeUrl(snapshot.url)
     if (moved) this.dispatchEvent(new Event("segment"))
     this.dispatchEvent(new Event("timeupdate"))
     if (wasPaused !== snapshot.paused)
@@ -210,6 +211,8 @@ export class NativeAudio extends EventTarget {
     )
     if (landed) this.seekingTo = undefined
     this.apply(event)
+    // Only a move of its own: a stale report after src= would flip it back.
+    if (event.type === "segment") this.takeUrl(event.url)
     this.dispatchEvent(new Event(event.type))
   }
 
@@ -219,9 +222,11 @@ export class NativeAudio extends EventTarget {
     this.state = event.readyState
     this.isPaused = event.paused
     this.segment = event.segment
-    // Moved on to another part's stream by the schedule: that's the source.
-    if (event.url && parseSource(this.source).url !== event.url)
-      this.source = event.url
+  }
+
+  /** Moved on to another part's stream by the schedule: that's the source. */
+  private takeUrl(url: string): void {
+    if (url && parseSource(this.source).url !== url) this.source = url
   }
 
   private setTime(seconds: number): void {

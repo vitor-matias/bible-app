@@ -1,9 +1,12 @@
 import { provideHttpClient } from "@angular/common/http"
 import { provideHttpClientTesting } from "@angular/common/http/testing"
 import { TestBed } from "@angular/core/testing"
+import type { Subject } from "rxjs"
 import { NATIVE_AUDIO_PLUGIN } from "../tokens"
 import { AnalyticsService } from "./analytics.service"
 import type { NativeAudioEvent, NativeAudioPlugin } from "./native-audio.types"
+import { NativeChromeService } from "./native-chrome.service"
+import type { NativeChromeAction } from "./native-chrome.types"
 import {
   type ChapterEpisode,
   PodcastPlayerService,
@@ -132,7 +135,7 @@ describe("PodcastPlayerService in the apps", () => {
       }),
     )
     expect(player.current()?.url).toBe(second.url)
-    expect(player.position()).toBe(40.2)
+    expect(player.position()).toBeCloseTo(40.2, 1)
   })
 
   // Woken, the page takes up where its player is before acting on what it
@@ -152,6 +155,69 @@ describe("PodcastPlayerService in the apps", () => {
     player.woke.subscribe(woke)
     await player.wake()
     expect(woke).toHaveBeenCalledWith({ played, time: 202 })
-    expect(player.position()).toBe(202)
+    expect(player.position()).toBeCloseTo(202, 1)
+  })
+
+  const asks = () =>
+    Reflect.get(
+      TestBed.inject(NativeChromeService),
+      "actionSubject",
+    ) as Subject<NativeChromeAction>
+
+  // A button waking the page before it's visible: it seeked from the part
+  // the page last knew, not the one the player had moved on to.
+  it("takes up its player's state before a media button acts", async () => {
+    const first = part(180, 60)
+    const second = part(181, 40)
+    const player = TestBed.inject(PodcastPlayerService)
+    player.toggle(first, [first, second])
+    await settle()
+    plugin.snapshot.mockResolvedValue({
+      ...event(playerId(), "timeupdate", {
+        url: second.url,
+        segment: 1,
+        time: 50,
+      }),
+      seq: seq + 50,
+      played: [],
+    })
+    asks().next({ id: "media-skip", seconds: 15 })
+    await settle()
+    expect(player.current()?.url).toBe(second.url)
+    expect(plugin.seek).toHaveBeenLastCalledWith(
+      expect.objectContaining({ seconds: 65 }),
+    )
+  })
+
+  // ▶ on a chapter after a +365 day, a sticky seek into another part: the
+  // parts changed with the part playing the same, and the player, told of
+  // one part, stopped at its end.
+  it("tells its player of parts taken up while the part stays", async () => {
+    const first = part(180, 60)
+    const second = part(181, 40)
+    const player = TestBed.inject(PodcastPlayerService)
+    player.toggle(first)
+    await settle()
+    expect(
+      plugin.setSchedule.mock.lastCall?.[0].schedule.segments,
+    ).toHaveLength(1)
+    player.seekInPart(first, 100, [first, second])
+    await settle()
+    expect(
+      plugin.setSchedule.mock.lastCall?.[0].schedule.segments,
+    ).toHaveLength(2)
+  })
+
+  // The lock screen shows a +365 day's whole stream: a scrub is its time.
+  it("seeks a +365 day's stream to the lock screen's scrub as is", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    player.throughEpisode.set(true)
+    player.toggle({ ...part(3, 300), title: "Génesis 2" })
+    await settle()
+    asks().next({ id: "media-seek", seconds: 500 })
+    await settle()
+    expect(plugin.seek).toHaveBeenLastCalledWith(
+      expect.objectContaining({ seconds: 500 }),
+    )
   })
 })

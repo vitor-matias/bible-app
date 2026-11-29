@@ -99,25 +99,41 @@ export const planScheduleOf = (day: PlanDay): NativeSchedule => {
 }
 
 /**
- * The readings a stretch played went through whole, from near their start
+ * The readings what was played went through whole, from near their start
  * (as heard live: entered within 5 s of it, then across its end in one go).
+ * Stretches that meet (split by a pause, or by two snapshots) are one; a
+ * reading entered near its start before (`entered`, live or at an earlier
+ * waking) goes on from where the page last was (`from`).
  */
 export const readingsHeardIn = (
   day: PlanDay,
   played: NativePlayed[],
-): number[] =>
-  day.readings.flatMap(({ episode: { start, end } }, index) =>
-    start != null &&
-    end != null &&
-    played.some(
-      (stretch) =>
-        stretch.url === day.url &&
-        stretch.from <= start + 5 &&
-        stretch.to >= end - 0.25,
-    )
+  entered: ReadonlyMap<number, number> = new Map(),
+  from?: number,
+): number[] => {
+  const joined: NativePlayed[] = []
+  for (const stretch of played
+    .filter((each) => each.url === day.url)
+    .sort((a, b) => a.from - b.from)) {
+    const last = joined.at(-1)
+    if (last && Math.abs(stretch.from - last.to) <= 0.5)
+      last.to = Math.max(last.to, stretch.to)
+    else joined.push({ ...stretch })
+  }
+  return day.readings.flatMap(({ episode: { start, end } }, index) => {
+    if (start == null || end == null) return []
+    const before = entered.get(index)
+    const begun = (stretch: NativePlayed) =>
+      stretch.from <= start + 5 ||
+      (before != null &&
+        before <= start + 5 &&
+        from != null &&
+        stretch.from <= from + 0.5)
+    return joined.some((stretch) => begun(stretch) && stretch.to >= end - 0.25)
       ? [index]
-      : [],
-  )
+      : []
+  })
+}
 
 /**
  * A day's readings in a line: "Génesis 1–2 · Salmo 19", a book's chapters
@@ -593,9 +609,11 @@ export class Mais365Service {
       .pipe(takeUntilDestroyed())
       .subscribe(({ played, time }) => {
         const day = this.active()
+        // Where the page last was: a reading entered by then goes on from it.
+        const lastAt = previousAt
         previousAt = time
         if (!day || this.player.current()?.url !== day.url) return
-        const heard = readingsHeardIn(day, played)
+        const heard = readingsHeardIn(day, played, this.enteredAt, lastAt)
         day.readings.forEach(({ episode: { start } }, index) => {
           const begun = played.find(
             (stretch) =>

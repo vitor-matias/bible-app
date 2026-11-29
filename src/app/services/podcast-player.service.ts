@@ -437,6 +437,10 @@ export class PodcastPlayerService {
       return false
     }
     this.chain = parts
+    // The apps' player keeps to the parts itself: told of them, or it
+    // stops at this part's end (current, which the schedule follows, stays).
+    if (this.nativeAudio)
+      this.sendSchedule(current, this.throughEpisode(), this.planSchedule())
     return true
   }
 
@@ -972,6 +976,8 @@ export class PodcastPlayerService {
         ({ seekTime }) => {
           if (seekTime == null) return
           if (this.chainTime(0)) this.seekChapter(seekTime)
+          // A +365 day shows its whole stream (syncMediaSession).
+          else if (this.throughEpisode()) this.seek(seekTime)
           else this.seek((this.current()?.start ?? 0) + seekTime)
         },
       ],
@@ -1002,6 +1008,14 @@ export class PodcastPlayerService {
 
   /** The Android system's session (MediaChrome), asking as navigator.mediaSession does. */
   private onNativeMedia(action: NativeChromeAction): void {
+    // A button can wake the page before it's visible: where the apps' player
+    // is first (a part it moved on to), or ±15 s seeks from the old one.
+    if (this.nativeAudio && action.id.startsWith("media-"))
+      void this.wake().then(() => this.runNativeMedia(action))
+    else this.runNativeMedia(action)
+  }
+
+  private runNativeMedia(action: NativeChromeAction): void {
     const handlers = new Map(this.mediaHandlers())
     const run = (name: MediaSessionAction, details?: object) =>
       handlers.get(name)?.({ action: name, ...details })
