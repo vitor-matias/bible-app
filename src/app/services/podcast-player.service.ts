@@ -250,6 +250,11 @@ export class PodcastPlayerService {
   /** «Ouvir» tucked into a small pill, the card out of the text's way. */
   readonly collapsed = signal(false)
   /**
+   * The apps' pages: the chapter ("gen/3") whose player ✕ put away. Kept here,
+   * not in the reader, so a trip to search and back doesn't bring it back.
+   */
+  readonly closedInPages = signal<string | null>(null)
+  /**
    * A +365 day plays straight through (Mais365Service): its readings one
    * after another, then the reflection, without stopping at a chapter's end.
    */

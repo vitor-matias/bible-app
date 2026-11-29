@@ -325,12 +325,18 @@ internal fun PodcastMini(chrome: ChromeController, state: ChromeState, enabled: 
                 IconButton(onClick = toggle, modifier = Modifier.semantics { contentDescription = toggleLabel }) {
                     Icon(painterResource(icon), contentDescription = null)
                 }
+                // The passage brings the card back, as ⌃ does (playtest: the
+                // chip looked like one button and only ⌃ answered).
                 Text(
                     state.passageLabel,
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).clearAndSetSemantics {},
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .clickable(enabled = enabled) { chrome.send("podcast-expand") }
+                        .padding(vertical = 16.dp)
+                        .clearAndSetSemantics {},
                 )
                 IconButton(onClick = { if (enabled) chrome.send("podcast-expand") }) {
                     Icon(painterResource(R.drawable.ic_expand_less), contentDescription = "Mostrar o leitor do +365")

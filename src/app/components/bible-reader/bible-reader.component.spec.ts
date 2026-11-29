@@ -2497,11 +2497,17 @@ describe("BibleReaderComponent", () => {
       expect(reader.nativePagedPlayer()).toBe(true)
       component.onPlayerClosed()
       expect(reader.nativePagedPlayer()).toBe(false)
+      // Looked up again (back from search, a new reader): still put away.
+      reader.lookUpChapterAudio()
+      expect(reader.nativePagedPlayer()).toBe(false)
       // Another chapter: offered again.
+      component.chapter = { bookId: "exo", number: 2, verses: [] } as Chapter
+      component.chapterNumber = 2
       reader.lookUpChapterAudio()
       expect(reader.nativePagedPlayer()).toBe(true)
       component.viewMode = "scrolling"
       expect(reader.nativePagedPlayer()).toBe(false)
+      TestBed.inject(PodcastPlayerService).closedInPages.set(null)
       Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
     })
 

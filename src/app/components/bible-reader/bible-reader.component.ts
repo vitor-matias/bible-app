@@ -214,26 +214,26 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     return nothingHere ? null : shown
   }
 
-  /** The apps' pages: ✕ put the chapter's player away, until another chapter. */
-  protected readonly pagedPlayerClosed = signal(false)
-
   /**
    * The apps' pages show a chapter's +365 player, as the web's do: there's no
    * auto-scroll there, and nothing else opened it (owner, Android tablet).
    */
+  /** "gen/3": the chapter shown. */
+  private chapterKey(): string | null {
+    return this.chapter ? `${this.chapter.bookId}/${this.chapter.number}` : null
+  }
+
   protected nativePagedPlayer(): boolean {
     return (
       this.nativeChrome.enabled &&
       this.effectiveViewMode === "paged" &&
       !!this.chapterAudio() &&
-      !this.pagedPlayerClosed()
+      this.player.closedInPages() !== this.chapterKey()
     )
   }
 
   private lookUpChapterAudio(): void {
     this.chapterAudio.set(null)
-    // Another chapter, or the view turned: its player is offered again.
-    this.pagedPlayerClosed.set(false)
     const chapter = this.chapter
     if (!chapter) return
     if (this.effectiveViewMode !== "paged") return
@@ -1383,8 +1383,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   /** ✕ in the apps: a control only the day held goes, not left as auto-scroll's. */
   onPlayerClosed(): void {
     this.heldByPlan.set(false)
+    // Put away for this chapter: another one offers its own again.
     if (this.nativeChrome.enabled && this.effectiveViewMode === "paged") {
-      this.pagedPlayerClosed.set(true)
+      this.player.closedInPages.set(this.chapterKey())
     }
     if (!this.showAutoScrollControls) this.readingVerse.set(null)
   }

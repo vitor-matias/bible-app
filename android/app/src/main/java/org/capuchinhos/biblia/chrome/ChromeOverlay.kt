@@ -288,8 +288,8 @@ private fun ToastHost(chrome: ChromeController, modifier: Modifier) {
 }
 
 /**
- * The pages' copyright sits just above the bottom inset (over the +365 card,
- * or in the arrows' row): a toast goes over it, not on it (playtest).
+ * The pages' copyright sits just above the bottom inset while the +365 card or
+ * its pill shows: a toast goes over it, not on it (playtest).
  */
 internal fun pagedFooter(state: ChromeState): Float =
-    if (state.mode == ChromeMode.Reader && state.viewMode == "paged" && state.podcast?.collapsed == false) 56f else 0f
+    if (state.mode == ChromeMode.Reader && state.viewMode == "paged" && state.podcast != null) 56f else 0f

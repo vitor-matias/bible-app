@@ -339,7 +339,7 @@ class ChromeInsetsTest {
         val card = reader.copy(viewMode = "paged", podcast = podcast)
         assertEquals(56f, pagedFooter(card))
         assertEquals(0f, pagedFooter(card.copy(viewMode = "scrolling")))
-        assertEquals(0f, pagedFooter(card.copy(podcast = podcast.copy(collapsed = true))))
+        assertEquals(56f, pagedFooter(card.copy(podcast = podcast.copy(collapsed = true))))
         assertEquals(0f, pagedFooter(card.copy(podcast = null)))
     }
 
