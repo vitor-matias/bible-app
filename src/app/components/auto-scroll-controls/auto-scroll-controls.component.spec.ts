@@ -694,6 +694,35 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     expect(lastPodcast()?.sticky).toBeNull()
   })
 
+  // The lock screen said «Salmos 19», the reader «Salmo 19 (18)».
+  it("names a psalm as the reader does", async () => {
+    fixture.componentRef.setInput("bookId", "psa")
+    fixture.componentRef.setInput("chapter", 19)
+    fixture.componentRef.setInput("bookName", "Salmos")
+    fixture.detectChanges()
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${apiBaseUrl}/audio/psa/19`)
+      .flush({
+        episodes: [
+          {
+            day: 100,
+            title: "Dia 100",
+            url: "u",
+            start: 10,
+            end: 120,
+            verses: [[1, 12]],
+          },
+        ],
+      })
+    await fixture.whenStable()
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()?.caption).toBe("Salmo 19 (18)")
+    // Before ▶: its length, known from the episode (it said −0:00).
+    expect(lastPodcast()?.loaded).toBe(false)
+    expect(lastPodcast()?.length).toBe(110)
+  })
+
   it("offers 🎧 where +365 reads the chapter", async () => {
     await withEpisode()
     expect(lastState()).toEqual(expect.objectContaining({ canListen: true }))

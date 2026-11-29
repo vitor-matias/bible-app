@@ -785,7 +785,7 @@ describe("Mais365Component", () => {
 
     plan.previous.set(day1.readings[2])
     fixture.detectChanges()
-    button("Voltar a Salmo 19")?.click()
+    button("Voltar a Salmo 19 (18)")?.click()
     expect(plan.back).toHaveBeenCalled()
     // Back 15 s near its start stays in the reflection.
     player.position.set(692)

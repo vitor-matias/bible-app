@@ -13,6 +13,7 @@ import { rxResource } from "@angular/core/rxjs-interop"
 import { NavigationEnd, Router } from "@angular/router"
 import { filter, firstValueFrom, map } from "rxjs"
 import { apiBaseUrl } from "../config"
+import { passageLabel } from "../utils/passage-label"
 import { AnalyticsService } from "./analytics.service"
 import { BookService } from "./book.service"
 import { isPanelEntry, pageDepth } from "./depth-location-strategy"
@@ -41,15 +42,21 @@ export interface PlanReading {
 
 /** "Génesis 12", or "Provérbios 1,1-7" for part of a chapter. */
 export const readingLabel = ({
+  bookId,
   bookName,
   chapter,
   range,
   label,
 }: PlanReading) =>
+  // As the reader names it: "Salmo 19 (18)", not "Salmos 19".
   label ??
-  (range
-    ? `${bookName} ${chapter},${range[0]}${range[1] === range[0] ? "" : `-${range[1]}`}`
-    : `${bookName} ${chapter}`)
+  passageLabel(
+    { id: bookId, shortName: bookName },
+    chapter,
+    range
+      ? `${range[0]}${range[1] === range[0] ? "" : `-${range[1]}`}`
+      : undefined,
+  )
 
 /**
  * A day's readings in a line: "Génesis 1–2 · Salmo 19", a book's chapters

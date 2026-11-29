@@ -24,7 +24,7 @@ import org.json.JSONObject
 
 /**
  * What the web app's player sends (MediaChrome in native-chrome.types.ts):
- * the +365 audio loaded, which the WebView doesn't show to the system.
+ * the +365 audio loaded (NativeAudioPlugin plays it), shown to the system.
  */
 data class MediaState(
     val title: String,
@@ -79,8 +79,10 @@ internal fun mediaSkipSeconds(forward: Boolean): Int = if (forward) MEDIA_SKIP_S
  * The system's media session and its notification while +365 audio is loaded:
  * lock screen, shade and headset buttons. It only shows; the web player
  * plays, and is asked back through [send] (media-play, media-pause,
- * media-skip, media-seek). No foreground service: the audio plays in the web
- * view, which already keeps the app alive; the notification goes with the audio.
+ * media-skip, media-seek). No foreground service: the audio plays in the app's
+ * own process (NativeAudioPlugin, with a partial wake lock); the notification
+ * goes with the audio. Untested with the screen off: if playback stops there,
+ * a media foreground service is the fix.
  */
 internal class MediaSessionBridge(
     private val context: Context,

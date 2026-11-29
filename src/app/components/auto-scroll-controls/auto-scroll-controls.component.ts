@@ -47,6 +47,7 @@ import {
 } from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { focusIfLost } from "../../utils/focus"
+import { passageLabel } from "../../utils/passage-label"
 
 /**
  * How close to the slowest or fastest speed counts as there. The service
@@ -199,7 +200,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   /** "+365 · Dia 1 · Génesis 1" while a day of the plan plays here. */
   protected readonly caption = computed(() => {
-    const chapter = `${this.bookName()} ${this.chapter()}`
+    const chapter = this.chapterTitle()
     const day = this.plan.active()
     if (day && this.reflection()) {
       return day.readings.length
@@ -416,8 +417,12 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   )
 
   /** Named for the system's player: the chapter, not the episode's day. */
+  /** As the reader names it: "Salmo 19 (18)", not "Salmos 19". */
   private chapterTitle(): string {
-    return `${this.bookName()} ${this.chapter()}`
+    return passageLabel(
+      { id: this.bookId() ?? "", shortName: this.bookName() },
+      this.chapter() ?? 0,
+    )
   }
 
   /** The chapter's parts as the player takes them up, by the chapter's name. */
@@ -557,7 +562,15 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     clock(this.sliderValue() - this.chapterStart()),
   )
   protected readonly remaining = computed(() =>
-    clock(this.seekable() ? this.chapterEnd() - this.sliderValue() : 0),
+    clock(this.spanKnown() ? this.chapterEnd() - this.sliderValue() : 0),
+  )
+
+  /**
+   * The chapter's length, known from its episode before it loads: before
+   * ▶ the card said −0:00. Seeking still waits for the stream (seekable).
+   */
+  private readonly spanKnown = computed(
+    () => this.chapterEnd() > this.chapterStart(),
   )
 
   /** For screen readers, into the chapter's reading: "1:03 de 3:44". */
@@ -1577,7 +1590,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   /** The +365 player as the apps draw it (PodcastChrome). */
   private readonly podcastChrome = computed((): PodcastChrome => {
     const start = this.chapterStart()
-    const length = this.seekable() ? this.chapterEnd() - start : 0
+    // Known before it loads; the apps' scrubber waits for `loaded` anyway.
+    const length = this.spanKnown() ? this.chapterEnd() - start : 0
     const inPlan = this.inPlan()
     const day = this.plan.active()
     const reflection = !!this.reflection()

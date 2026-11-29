@@ -754,7 +754,7 @@ describe("Mais365Service", () => {
       play((second.end as number) - 2, (third.start as number) + 1)
       expect(navigate).not.toHaveBeenCalled()
       expect(lastCall(toast.showOpen).slice(0, 2)).toEqual([
-        "+365 · Agora: Salmo 19",
+        "+365 · Agora: Salmo 19 (18)",
         "Abrir",
       ])
       lastCall(toast.showOpen)[2]()
