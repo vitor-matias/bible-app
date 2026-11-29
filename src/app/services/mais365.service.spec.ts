@@ -1453,6 +1453,30 @@ describe("Mais365Service", () => {
     expect(plan.stage()).toBe(0)
   })
 
+  // In the half second before the first timed reading, the stage was the
+  // untimed first one, and the reader turned to its chapter.
+  it("never makes an untimed first reading the stage", async () => {
+    const plan = await create()
+    const untimed: PlanDay = {
+      ...find(plan, 3),
+      readings: find(plan, 3).readings.map((r, i) =>
+        i === 0
+          ? { ...r, episode: { ...r.episode, start: null, end: null } }
+          : r,
+      ),
+    }
+    const started = plan.start(untimed)
+    http.expectOne(`${apiBaseUrl}/mais365/3`).flush(full(untimed))
+    await started
+    const second = untimed.readings[1].episode.start as number
+    at(second - 0.3)
+    TestBed.tick()
+    expect(plan.stage()).toBe(1)
+    at(second + 1)
+    TestBed.tick()
+    expect(plan.stage()).toBe(1)
+  })
+
   it("plays an introduction where it is, done only once heard out", async () => {
     const plan = await create()
     const intro = find(plan, 0)

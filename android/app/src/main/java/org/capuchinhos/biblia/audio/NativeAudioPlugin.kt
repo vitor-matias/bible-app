@@ -154,6 +154,8 @@ class NativeAudioPlugin : Plugin() {
         private var cur: Slot? = null
         private var standby: Slot? = null
         private var pendingSwitch = -1
+        /** A seek dropped the switch it was waiting on: play on from where it lands. */
+        private var resumeAfterSeek = false
         private var schedule: Schedule? = null
         private var seg = -1
         private var seq = 0
@@ -432,6 +434,10 @@ class NativeAudioPlugin : Plugin() {
                         }
                     } else if (slot === cur) {
                         jumping = false
+                        if (resumeAfterSeek) {
+                            resumeAfterSeek = false
+                            if (wantPlay && !playing()) start(slot)
+                        }
                         follow()
                         emit("seeked")
                         emit("timeupdate")
@@ -632,6 +638,11 @@ class NativeAudioPlugin : Plugin() {
             if (recorder.isOpen) {
                 recorder.tick(pos())
                 recorder.begin(c.url, seconds)
+            }
+            // Waiting on the next stream: the seek wins, the switch is re-decided where it lands.
+            if (pendingSwitch >= 0) {
+                pendingSwitch = -1
+                resumeAfterSeek = wantPlay
             }
             emit("seeking")
             seekTo(c.mp, seconds)

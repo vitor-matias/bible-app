@@ -548,8 +548,9 @@ export class Mais365Service {
     // The episode's opening, before its first reading: no reading yet.
     const first = day.readings.find(({ episode }) => episode.start != null)
     if (first && at < (first.episode.start ?? 0) - 0.5) return null
-    let reading = 0
-    // Readings without timings (no heading found) can't be placed: skipped.
+    // Readings without timings (no heading found) can't be placed: skipped,
+    // the first one too (in the half second before the first timed one).
+    let reading = first ? day.readings.indexOf(first) : 0
     day.readings.forEach(({ episode }, index) => {
       if (episode.start != null && episode.start <= at) reading = index
     })
