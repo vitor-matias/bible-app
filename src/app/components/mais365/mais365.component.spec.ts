@@ -1,3 +1,4 @@
+import { Location } from "@angular/common"
 import { signal } from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { MatDialog } from "@angular/material/dialog"
@@ -648,6 +649,26 @@ describe("Mais365Component", () => {
       expect(side.scrollWidth).toBeLessThanOrEqual(side.clientWidth)
     } finally {
       await page.viewport(800, 600)
+    }
+  })
+
+  // Playtest: a reading only skipped past showed ✓ while the day played, and
+  // lost it after a relaunch. ✓ is what was heard through, kept.
+  it("ticks only readings heard through, not those skipped past", () => {
+    plan.days.set([day1])
+    plan.active.set(day1)
+    plan.stage.set(2)
+    try {
+      fixture.detectChanges()
+      const host = fixture.nativeElement as HTMLElement
+      expect(
+        Array.from(host.querySelectorAll(".readings li"), (li) =>
+          li.classList.contains("passed"),
+        ).slice(0, 3),
+      ).toEqual([false, false, false])
+    } finally {
+      plan.active.set(null)
+      plan.stage.set(null)
     }
   })
 
@@ -1328,6 +1349,39 @@ describe("Mais365Component", () => {
         more.click()
         fixture.detectChanges()
         expect(visibleRows()).toBe(3)
+      } finally {
+        await page.viewport(800, 600)
+      }
+    })
+
+    // Playtest: the address bar kept a bare /mais365, so a copied link
+    // opened the default card, not the day picked.
+    it("puts the day picked in the address, replacing it", () => {
+      const replace = vi.spyOn(TestBed.inject(Location), "replaceState")
+      plan.days.set([intro, day1, day2])
+      fixture.detectChanges()
+      pick("Dia 2")
+      expect(replace).toHaveBeenLastCalledWith("/mais365", "dia=2")
+    })
+
+    it("says «+ 1 leitura» for one more, not «leituras»", async () => {
+      const four: PlanDay = {
+        ...many,
+        day: 176,
+        title: "Quatro leituras",
+        readings: many.readings.slice(0, 4),
+      }
+      plan.days.set([intro, day1, four])
+      fixture.detectChanges()
+      await page.viewport(375, 667)
+      try {
+        pick("Quatro leituras")
+        expect(host().querySelector(".more-row button")?.textContent).toContain(
+          "+ 1 leitura",
+        )
+        expect(
+          host().querySelector(".more-row button")?.textContent,
+        ).not.toContain("leituras")
       } finally {
         await page.viewport(800, 600)
       }

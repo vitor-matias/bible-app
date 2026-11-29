@@ -146,7 +146,8 @@
         <button type="button" [attr.aria-expanded]="expandedDay() === day.day"
           (click)="expandedDay.set(expandedDay() === day.day ? null : day.day)">
           <mat-icon aria-hidden="true">{{ expandedDay() === day.day ? 'expand_less' : 'expand_more' }}</mat-icon>
-          {{ expandedDay() === day.day ? 'Menos leituras' : '+ ' + (day.readings.length - shownReadings) + ' leituras' }}
+          @let more = day.readings.length - shownReadings;
+          {{ expandedDay() === day.day ? 'Menos leituras' : '+ ' + more + (more === 1 ? ' leitura' : ' leituras') }}
         </button>
       </li>
       }

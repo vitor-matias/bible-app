@@ -1,5 +1,6 @@
 import { HttpClient } from "@angular/common/http"
 import {
+  computed,
   DestroyRef,
   effect,
   Injectable,
@@ -234,6 +235,10 @@ export class PodcastPlayerService {
   /** The episode loaded in the player, playing or paused. */
   readonly current = signal<ChapterEpisode | null>(null)
   readonly playing = signal(false)
+  /** Asked to play and not sounding yet (loading, or a stall). */
+  private readonly waiting = signal(false)
+  /** Playing, but waiting for the stream: the ▶ shows it's loading. */
+  readonly buffering = computed(() => this.playing() && this.waiting())
   readonly rate = signal(readRate())
   /** Where the stream is, and how long it lasts, in seconds; 0 until known. */
   readonly position = signal(0)
@@ -1204,7 +1209,12 @@ export class PodcastPlayerService {
       })
     audio.preload = "none"
     audio.defaultPlaybackRate = this.rate()
-    on("play", () => this.playing.set(true))
+    on("play", () => {
+      this.playing.set(true)
+      this.waiting.set(true)
+    })
+    on("waiting", () => this.waiting.set(true))
+    on("playing", () => this.waiting.set(false))
     on("pause", () => {
       this.clearEndTimer()
       this.playing.set(false)

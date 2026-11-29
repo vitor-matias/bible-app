@@ -190,9 +190,21 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   protected readonly inPlan = computed(() => {
     // Its intro too (no reading yet, stage null): the day's own stream.
     const day = this.plan.active()
-    return (
+    const held =
       this.plan.stage() !== null ||
       (!!day && this.player.current()?.url === day.url)
+    if (!held) return false
+    // Paused, on a chapter the day doesn't read (search, a link): the card is
+    // that chapter's. It named the chapter and played the day (playtest).
+    const chapter = this.chapter()
+    return (
+      this.player.playing() ||
+      !this.bookId() ||
+      !chapter ||
+      !!day?.readings.some(
+        (reading) =>
+          reading.bookId === this.bookId() && reading.chapter === chapter,
+      )
     )
   })
 
@@ -389,6 +401,11 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const entry = this.entry()
     return !!entry && this.player.isCurrent(entry) && this.player.playing()
   })
+
+  /** Asked to play, the stream still loading: ▶ shows a ring turning. */
+  protected readonly bufferingThis = computed(
+    () => this.playingThis() && this.player.buffering(),
+  )
 
   /** The entry is in the player, playing or paused. */
   protected readonly loaded = computed(() => {
@@ -1601,7 +1618,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
    * it plays when that isn't the chapter open (the passage names that one).
    */
   private planContext(day: PlanDay, reflection: boolean): string {
-    if (!day.readings.length) return "+365"
+    // An introduction, named: the passage beside it is the page open.
+    if (!day.readings.length) return `+365 · ${day.title}`
     const what = reflection
       ? "Reflexão"
       : this.plan.introUntil() !== null

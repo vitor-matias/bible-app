@@ -1,3 +1,4 @@
+import { Location } from "@angular/common"
 import {
   afterNextRender,
   afterRenderEffect,
@@ -73,6 +74,7 @@ export class Mais365Component implements OnInit, OnDestroy {
   protected readonly nativeChrome = inject(NativeChromeService)
   private readonly themeService = inject(ThemeService)
   private readonly router = inject(Router)
+  private readonly location = inject(Location)
   private readonly analytics = inject(AnalyticsService)
   private readonly dialog = inject(MatDialog)
   protected readonly reminder = inject(Mais365ReminderService)
@@ -503,6 +505,10 @@ export class Mais365Component implements OnInit, OnDestroy {
     // The card stays in sight, on a phone too: it changes where it is.
     this.engaged = true
     this.selected.set(day)
+    // The address says the day picked, so it's what a copied link opens
+    // (playtest: copied from the address bar, it opened the default card).
+    // Replaced, not pushed: Back leaves the page, not the days picked.
+    this.location.replaceState("/mais365", `dia=${day.day}`)
     // An introduction (6.5 in the data) is no «Dia».
     this.announced.set(`${this.label(day)}: ${day.title}`)
   }
@@ -742,11 +748,10 @@ export class Mais365Component implements OnInit, OnDestroy {
 
   /** A reading of the day under way that the podcast has gone past. */
   protected passed(day: PlanDay, index: number): boolean {
-    // Heard through, now or before: a checkpoint «Continuar» goes on from.
-    if (this.plan.heardOf(day).includes(index)) return true
-    if (!this.plan.isActive(day)) return false
-    const stage = this.plan.stage()
-    return stage === "reflection" || (stage !== null && index < stage)
+    // Heard through, now or before: what's kept, so the ✓ a reading shows
+    // while the day plays is still there after a relaunch. Not one only
+    // skipped past (playtest: «Mateus 5 ✓» was gone after a relaunch).
+    return this.plan.heardOf(day).includes(index)
   }
 
   protected playingDay(day: PlanDay): boolean {

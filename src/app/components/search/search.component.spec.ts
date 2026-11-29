@@ -31,11 +31,13 @@ import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
 import { NetworkService } from "../../services/network.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
+import { PodcastPlayerService } from "../../services/podcast-player.service"
 import { SearchMemoryService } from "../../services/search-memory.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { contrastRatio } from "../../testing/contrast"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
+import { NowPlayingComponent } from "../now-playing/now-playing.component"
 import { firstLine, SearchComponent, TYPING_PAUSE_MS } from "./search.component"
 
 // How the edition sets Psalm 23,1 and 94,1.
@@ -2684,6 +2686,7 @@ describe("SearchComponent in the iOS app", () => {
     show: Mock
     hide: Mock
     toast: Mock
+    setMedia: Mock
   }
   let location: SpyObj<Location>
   let apiService: SpyObj<BibleApiService>
@@ -2698,6 +2701,8 @@ describe("SearchComponent in the iOS app", () => {
       show: vi.fn().mockName("show"),
       hide: vi.fn().mockName("hide"),
       toast: vi.fn().mockName("toast"),
+      // The +365 pill's player tells the shell what plays.
+      setMedia: vi.fn().mockName("setMedia"),
     }
     location = createSpyObj("Location", ["back", "replaceState"])
     apiService = createSpyObj("BibleApiService", [
@@ -2765,8 +2770,9 @@ describe("SearchComponent in the iOS app", () => {
         },
       ],
     })
+      // The +365 pill stays: it takes its place under the apps' bars.
       .overrideComponent(SearchComponent, {
-        set: { schemas: [NO_ERRORS_SCHEMA], imports: [] },
+        set: { schemas: [NO_ERRORS_SCHEMA], imports: [NowPlayingComponent] },
       })
       .compileComponents()
 
@@ -2843,6 +2849,39 @@ describe("SearchComponent in the iOS app", () => {
     await fixture.whenStable()
 
     expect(nativeChrome.toast).not.toHaveBeenCalled()
+  })
+
+  // Playtest (iOS, large text): the +365 pill floated over the page's first
+  // lines and the first result. It now takes its place under the bars.
+  it("starts the page under the +365 pill in the apps", async () => {
+    document.body.classList.add("native-chrome")
+    document.documentElement.style.setProperty("--app-chrome-top", "100px")
+    const player = TestBed.inject(PodcastPlayerService)
+    try {
+      player.current.set({
+        day: 0,
+        title: "Introdução à Criação do Mundo",
+        url: "u",
+        start: 0,
+        end: null,
+      })
+      player.playing.set(true)
+      TestBed.tick()
+      await fixture.whenStable()
+      fixture.detectChanges()
+      const element = fixture.nativeElement as HTMLElement
+      const pill = element.querySelector(".now-playing") as HTMLElement
+      const empty = element.querySelector(".empty-state") as HTMLElement
+      expect(pill.getBoundingClientRect().top).toBeGreaterThanOrEqual(100)
+      expect(empty.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        pill.getBoundingClientRect().bottom,
+      )
+    } finally {
+      player.playing.set(false)
+      player.current.set(null)
+      document.body.classList.remove("native-chrome")
+      document.documentElement.style.removeProperty("--app-chrome-top")
+    }
   })
 
   it("lists the results as an iOS grouped list, matches in bold", async () => {

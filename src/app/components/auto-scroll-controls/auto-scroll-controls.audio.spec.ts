@@ -541,6 +541,28 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(keepsChapterAudio("/mais365?dia=3")).toBe(false)
   })
 
+  // Playtest: on a weak signal ⏸ showed at 0:00 for seconds with nothing heard.
+  it("shows ▶ loading until the stream sounds, and again while it stalls", async () => {
+    await listen()
+    tap(toggle())
+    fixture.detectChanges()
+    const button = () => find(".audio-player .audio-toggle") as HTMLElement
+    expect(button().classList).toContain("buffering")
+    expect(button().getAttribute("aria-busy")).toBe("true")
+    audio().dispatchEvent(new Event("playing"))
+    TestBed.tick()
+    fixture.detectChanges()
+    expect(button().classList).not.toContain("buffering")
+    audio().dispatchEvent(new Event("waiting"))
+    TestBed.tick()
+    fixture.detectChanges()
+    expect(button().classList).toContain("buffering")
+    // Paused, nothing is loading for it.
+    tap(toggle())
+    fixture.detectChanges()
+    expect(button().classList).not.toContain("buffering")
+  })
+
   // The web draws the card the apps draw (cover-art-canvas.ts): the icon until it's ready.
   it("shows the system's player the chapter's drawn card, not the app's icon", async () => {
     await listen()
@@ -2569,7 +2591,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         for (const part of fixture.nativeElement.querySelectorAll(
           ".audio-player :is(button, mat-slider, .audio-time, .audio-caption)",
         ) as NodeListOf<HTMLElement>) {
-          // Left out here (✕: the card's ⌄ tucks it away).
+          // Left out here (⇅ in a day of the plan, which has ✕).
           if (!part.checkVisibility()) continue
           const inner = part.getBoundingClientRect()
           expect(inner.left).toBeGreaterThanOrEqual(card.left)
@@ -2588,6 +2610,20 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         expect(box(".skip-back").right).toBeLessThanOrEqual(play.left)
         expect(box(".skip-forward").left).toBeGreaterThanOrEqual(play.right)
         expect(box(".audio-speed").top).toBeGreaterThanOrEqual(play.bottom)
+        // A day of the plan can be ended here too (playtest): ✕ ⏮ speed ⏭.
+        if (inPlan) {
+          expect(find(".plan-close")?.checkVisibility()).toBe(true)
+          const row = [
+            ".plan-close",
+            ".plan-back",
+            ".audio-speed",
+            ".plan-skip",
+          ].map(box)
+          for (const [i, button] of row.entries()) {
+            expect(button.top).toBeGreaterThanOrEqual(play.bottom)
+            if (i) expect(button.left).toBeGreaterThanOrEqual(row[i - 1].right)
+          }
+        }
       } finally {
         await page.viewport(800, 600)
         scroller.remove()

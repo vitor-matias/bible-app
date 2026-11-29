@@ -738,10 +738,37 @@ bible-reader:has(.mat-drawer.mat-drawer-opened) .auto-scroll-controls {
     justify-self: center;
   }
 
-  /* No room for ✕ in three-to-a-row: the card's ⌄ tucks it away here. */
-  body .auto-scroll-controls .audio-buttons > :is(span:first-child, .plan-close) {
+  /* No room for ⇅'s placeholder in three-to-a-row. */
+  body .auto-scroll-controls .audio-buttons > span:first-child {
     display: none;
   }
+
+  /* A day of the plan: ✕ «Terminar» too (playtest: the day couldn't be
+     ended sideways). Twelve columns, ±15 s ▶ four each, then ✕ ⏮ speed ⏭
+     three each. */
+  body .auto-scroll-controls .in-plan .audio-buttons {
+    grid-template-columns: repeat(12, 1fr);
+  }
+
+  /* Four 40px buttons: the room, inside its 1px border, comes from its padding. */
+  body .auto-scroll-controls.audio .audio-player.in-plan {
+    padding-inline: 7px;
+  }
+
+  body .auto-scroll-controls .in-plan .audio-buttons > *,
+  body .auto-scroll-controls .in-plan .audio-transport > * {
+    grid-column: span 4;
+  }
+
+  body .auto-scroll-controls .in-plan :is(.plan-close, .plan-back, .audio-rate, .plan-skip) {
+    grid-column: span 3;
+    justify-self: center;
+  }
+
+  body .auto-scroll-controls .in-plan .plan-close {
+    order: 1;
+  }
+
 
   body .auto-scroll-controls .audio-rate {
     order: 2;
@@ -1413,4 +1440,36 @@ html:has(mat-snack-bar-container) .footnotes-container {
    Firefox; Safari has no text-justify. */
 .bookBlock verse-section .section.besideChapterNumber:not(.center) {
   text-justify: none;
+}
+
+/* The +365 ▶ asked to play while the stream loads (a weak signal took 3 s
+   in the playtest, with ⏸ showing and nothing heard): a ring turns round it.
+   Here, not in the card's stylesheet, which is at its size budget. */
+.auto-scroll-controls .audio-toggle.buffering {
+  position: relative;
+  overflow: visible;
+}
+
+.auto-scroll-controls .audio-toggle.buffering::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  border-top-color: var(--ink, currentColor);
+  animation: audio-buffering 0.9s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes audio-buffering {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auto-scroll-controls .audio-toggle.buffering::after {
+    animation: none;
+    border-color: color-mix(in srgb, var(--ink, currentColor) 40%, transparent);
+  }
 }

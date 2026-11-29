@@ -145,17 +145,25 @@
 :host-context(.native-chrome) .search-container {
   height: 100vh;
   height: 100dvh;
+  /* What clears the apps' top bar: the +365 pill, when it shows, takes that
+     space itself, and the page starts under it (it covered the first result,
+     playtest at large text). */
+  --search-top: var(--app-chrome-top);
+}
+
+:host-context(.native-chrome) .search-container:has(> now-playing:not(:empty)) {
+  --search-top: 0px;
 }
 
 :host-context(.native-chrome) .results-section {
-  padding-top: calc(20px + var(--app-chrome-top));
+  padding-top: calc(20px + var(--search-top));
   padding-bottom: calc(20px + var(--app-chrome-bottom));
 }
 
 /* Near the top, not mid-page: the keyboard and the field above it cover the
    lower half while people type. */
 :host-context(.native-chrome) .empty-state {
-  margin-top: var(--app-chrome-top);
+  margin-top: var(--search-top);
   justify-content: flex-start;
   height: auto;
   padding-top: 48px;
@@ -278,7 +286,7 @@
 }
 
 :host-context(.native-chrome) .passage-suggestion {
-  margin-top: calc(20px + var(--app-chrome-top));
+  margin-top: calc(20px + var(--search-top));
 }
 
 :host-context(.native-chrome) .passage-suggestion + .passage-suggestion,

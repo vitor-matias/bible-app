@@ -522,6 +522,49 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     TestBed.tick()
   })
 
+  // Playtest: a paused day's card named the chapter open (Lucas 15) and ▶
+  // played the day's introduction. Paused, it's the open chapter's card.
+  it("gives the card to the chapter open while a day it doesn't read is paused", async () => {
+    vi.spyOn(TestBed.inject(ToastService), "showOpen").mockImplementation(
+      () => {},
+    )
+    await withEpisode()
+    const plan = TestBed.inject(Mais365Service)
+    plan.active.set({
+      day: 0,
+      title: "Introdução à Criação do Mundo",
+      theme: "Introdução à Criação do Mundo",
+      url: "u0",
+      duration: 2269,
+      readings: [],
+      reflection: 0,
+    })
+    const player = TestBed.inject(PodcastPlayerService)
+    player.mode.set("audio")
+    player.current.set({
+      day: 0,
+      title: "Introdução",
+      url: "u0",
+      start: 0,
+      end: null,
+    })
+    player.position.set(55)
+    player.playing.set(false)
+    TestBed.tick()
+    expect(lastPodcast()?.inPlan).toBe(false)
+    expect(lastPodcast()?.context).toBeNull()
+    expect(lastPodcast()?.loaded).toBe(false)
+    // Playing, the day is the card's, named beside the chapter open.
+    player.playing.set(true)
+    TestBed.tick()
+    expect(lastPodcast()?.inPlan).toBe(true)
+    expect(lastPodcast()?.context).toBe("+365 · Introdução à Criação do Mundo")
+    player.playing.set(false)
+    player.current.set(null)
+    plan.active.set(null)
+    TestBed.tick()
+  })
+
   it("leaves listening on ✕, a day under way ended", async () => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
       this: HTMLMediaElement,
