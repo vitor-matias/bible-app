@@ -156,6 +156,25 @@ describe("NativeAudio", () => {
     await expect(played).rejects.toMatchObject({ name: "AbortError" })
   })
 
+  // Android rejects a play replaced by another: ▶ twice made the service
+  // forget a stream that went on playing.
+  it("rejects a play replaced by a later one as AbortError", async () => {
+    let refuse: (error: Error) => void = () => {}
+    plugin.play.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        refuse = reject
+      }),
+    )
+    const audio = create()
+    audio.src = "https://x/1.m4a"
+    const first = audio.play()
+    const second = audio.play()
+    await sent()
+    refuse(new Error("replaced"))
+    await expect(first).rejects.toMatchObject({ name: "AbortError" })
+    await expect(second).resolves.toBeUndefined()
+  })
+
   it("reports a failed call as an error event", async () => {
     plugin.seek.mockRejectedValue(new Error("gone"))
     const audio = create()

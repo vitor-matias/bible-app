@@ -406,6 +406,17 @@ describe("Mais365Component", () => {
     expect(text()).not.toContain("em atraso")
   })
 
+  // Chrome's autofill sends a keydown with no key: it threw.
+  it("lets a keydown with no key pass", () => {
+    plan.active.set(day1)
+    expect(() =>
+      fixture.componentInstance.onPlayKey(
+        new Event("keydown") as KeyboardEvent,
+      ),
+    ).not.toThrow()
+    expect(plan.toggle).not.toHaveBeenCalled()
+  })
+
   // A desktop's K, on the plan's page too.
   it("plays and pauses a day of the plan with K", () => {
     plan.active.set(day1)

@@ -30,6 +30,8 @@ export class NativeAudio extends EventTarget {
   private state: NativeAudioEvent["readyState"] = 0
   private length = 0
   private isPaused = true
+  /** play() calls so far: a later one supersedes those before it. */
+  private plays = 0
   /** A seek asked for and not yet landed (the player's "seeked"). */
   private seekingTo?: number
   private ready: Promise<void>
@@ -128,12 +130,14 @@ export class NativeAudio extends EventTarget {
     this.isPaused = false
     this.setTime(this.time)
     const source = this.source
+    const play = ++this.plays
     return this.ready
       .then(() => this.plugin.play({ id: this.id }))
       .catch((error: unknown) => {
-        // Paused or given another stream before it sounded: the element's
-        // AbortError, no failure (the service then says nothing).
-        if (this.isPaused || this.source !== source)
+        // Paused, given another stream, or played again (Android rejects the
+        // play replaced) before it sounded: the element's AbortError, no
+        // failure (the service then says nothing).
+        if (this.isPaused || this.source !== source || play !== this.plays)
           throw new DOMException("Play aborted", "AbortError")
         throw error
       })

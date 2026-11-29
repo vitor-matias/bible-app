@@ -581,6 +581,16 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(stream.currentTime).toBe(56.5)
   })
 
+  // Chrome's autofill sends a keydown with no key: it threw.
+  it("lets a keydown with no key pass", async () => {
+    await listen()
+    expect(() =>
+      fixture.componentInstance.onPlayKey(
+        new Event("keydown") as KeyboardEvent,
+      ),
+    ).not.toThrow()
+  })
+
   // A desktop's shortcut, as video and podcast sites have it.
   it("plays and pauses with K, but not while typing", async () => {
     await listen()

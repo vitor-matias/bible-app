@@ -1250,7 +1250,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   onPlayKey(event: KeyboardEvent): void {
     const target = event.target instanceof HTMLElement ? event.target : null
     if (
-      event.key.toLowerCase() !== "k" ||
+      event.key?.toLowerCase() !== "k" ||
       event.repeat ||
       event.altKey ||
       event.ctrlKey ||
