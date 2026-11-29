@@ -882,6 +882,24 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(stream.paused).toBe(true)
   })
 
+  // Played then paused on the lock screen under a note: closing it resumed.
+  it("stays paused after a footnote when the reader paused meanwhile", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    const handlers = new Map<string, MediaSessionActionHandler>()
+    vi.spyOn(navigator.mediaSession, "setActionHandler").mockImplementation(
+      (action, handler) => {
+        if (handler) handlers.set(action, handler)
+      },
+    )
+    await listen()
+    tap(toggle())
+    const release = player.hold()
+    handlers.get("play")?.({ action: "play" })
+    handlers.get("pause")?.({ action: "pause" })
+    release()
+    expect(audio().paused).toBe(true)
+  })
+
   // Resumed by the footnote closing, it silenced the tab the reader chose.
   it("stays paused after a footnote when another tab played meanwhile", async () => {
     const player = TestBed.inject(PodcastPlayerService)

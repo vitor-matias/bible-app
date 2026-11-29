@@ -948,14 +948,23 @@ export class PodcastPlayerService {
       ],
       // Play and pause on the part playing: left to the browser, they could
       // reach the other element, loading the next part (the lock screen did).
+      // The reader's own play or pause, under a footnote (hold()), is
+      // their last word: the note closing doesn't resume over it.
       [
         "play",
         () => {
+          this.resumeAfterHolds = false
           const current = this.current()
           if (current && !this.playing()) this.toggle(current)
         },
       ],
-      ["pause", () => this.pause()],
+      [
+        "pause",
+        () => {
+          this.resumeAfterHolds = false
+          this.pause()
+        },
+      ],
       // The app's own ±15 s where the system names no offset.
       ["seekbackward", ({ seekOffset }) => this.skip(-(seekOffset ?? 15))],
       ["seekforward", ({ seekOffset }) => this.skip(seekOffset ?? 15)],
