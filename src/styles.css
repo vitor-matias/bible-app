@@ -1188,6 +1188,12 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index, mais365) {
   font-size: calc(18px * var(--copyright-scale));
 }
 
+/* The +365 card in the arrows' place: the copyright above it, not in the
+   row under it (it ran behind the card on a tablet, playtest). */
+.platform-android.native-chrome.native-podcast bible-reader .copyright-footer {
+  margin-bottom: 0;
+}
+
 .platform-android.native-chrome bible-reader .copyright-footer .copyright-details {
   font-size: calc(13px * var(--copyright-scale));
 }

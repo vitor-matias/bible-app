@@ -979,6 +979,7 @@ describe("NativeChromeService", () => {
         canScroll: true,
         canClose: false,
         sticky: null,
+        collapsed: false,
       }
       service.trackScroll(scroller)
       service.setPodcast(podcast)
@@ -994,9 +995,13 @@ describe("NativeChromeService", () => {
       expect(collapsed()).toBe(true)
       service.setPodcast({ ...podcast, playing: false, elapsed: 1 })
       expect(collapsed()).toBe(false)
+      // The page knows the card is up (styles.css keeps Android's copyright
+      // above it): tablet playtest.
+      expect(body.classList).toContain("native-podcast")
       service.setPodcast({ ...podcast, playing: true })
       service.setPodcast(null)
       expect(collapsed()).toBe(false)
+      expect(body.classList).not.toContain("native-podcast")
     })
 
     // «Continuar» on the plan's page starts the audio a moment after the
@@ -1020,6 +1025,7 @@ describe("NativeChromeService", () => {
         canScroll: false,
         canClose: true,
         sticky: null,
+        collapsed: false,
       }
       service.trackScroll(scroller)
       service.setPodcast(podcast)
@@ -1053,6 +1059,7 @@ describe("NativeChromeService", () => {
         canScroll: false,
         canClose: true,
         sticky: null,
+        collapsed: false,
       })
       expect(collapsed()).toBe(false)
     })

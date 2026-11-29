@@ -46,7 +46,8 @@
     "nextLabel": "Saltar para Salmo 19",
     "canScroll": false,
     "canClose": true,
-    "sticky": null
+    "sticky": null,
+    "collapsed": false
   },
   "subtitle": "As bem-aventuranças",
   "pageColor": "#121212"

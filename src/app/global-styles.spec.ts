@@ -367,6 +367,25 @@ describe("global styles", () => {
       )
     })
 
+    // Tablet playtest: with the +365 card up, the copyright ran behind it.
+    it("sits above the +365 card, which takes the arrows' row", () => {
+      document.body.classList.add(
+        "native-chrome",
+        "platform-android",
+        "native-podcast",
+      )
+      try {
+        const copyright = rect(".fixed-footer")
+        expect(copyright.bottom).toBeCloseTo(screen().bottom - BOTTOM, 0)
+        expect(rect(".paged-view-container").bottom).toBeCloseTo(
+          copyright.top - 8,
+          0,
+        )
+      } finally {
+        document.body.classList.remove("native-podcast")
+      }
+    })
+
     it("pushes the page up when it is taller than the arrows", () => {
       document.body.classList.add("native-chrome", "platform-android")
       // As at the largest text sizes.

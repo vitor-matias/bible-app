@@ -112,6 +112,8 @@ data class PodcastState(
     val canClose: Boolean,
     /** The audio follows the reading (podcast-sticky): the switch's state; null hides it (a plan day, or no verse timings). */
     val sticky: Boolean? = null,
+    /** Tucked by its ⌄ (podcast-collapse): a pill in the arrows' row, the text taking the card's room back. */
+    val collapsed: Boolean = false,
 ) {
     companion object {
         fun from(json: JSONObject) = PodcastState(
@@ -133,6 +135,7 @@ data class PodcastState(
             canClose = json.optBoolean("canClose"),
             // optBoolean would turn null into false, and show the switch off.
             sticky = if (json.isNull("sticky")) null else json.getBoolean("sticky"),
+            collapsed = json.optBoolean("collapsed"),
         )
     }
 }
@@ -283,7 +286,12 @@ fun chromeInsets(
     return ChromeInsets(
         top = systemTop + readerBar,
         // Before the card is first drawn, its ▶'s row at least.
-        bottom = systemBottom + if (state.podcast != null) maxOf(card, row) else arrows,
+        // Tucked into its pill, only the arrows' row the pill sits in.
+        bottom = systemBottom + when {
+            state.podcast == null -> arrows
+            state.podcast.collapsed -> row
+            else -> maxOf(card, row)
+        },
         collapsed = collapsed,
     )
 }
@@ -294,11 +302,13 @@ fun chromeInsets(
  * paused. Never over a web panel.
  */
 fun podcastCardShows(state: ChromeState, collapsed: Boolean): Boolean =
-    state.mode == ChromeMode.Reader && state.podcast != null && !state.inert && (state.podcast.playing || !collapsed)
+    state.mode == ChromeMode.Reader && state.podcast != null && !state.inert && !state.podcast.collapsed &&
+        (state.podcast.playing || !collapsed)
 
-/** Paused with the bars away, the card leaves "▶ Génesis 12" in its place, to resume. */
+/** Paused with the bars away, or tucked by its ⌄, the card leaves "▶ Génesis 12" in its place. */
 fun podcastMiniShows(state: ChromeState, collapsed: Boolean): Boolean =
-    state.mode == ChromeMode.Reader && state.podcast != null && !state.inert && !state.podcast.playing && collapsed
+    state.mode == ChromeMode.Reader && state.podcast != null && !state.inert &&
+        (state.podcast.collapsed || (!state.podcast.playing && collapsed))
 
 /**
  * Where the +365 scrubber is [seconds] after the last state ([elapsed]):

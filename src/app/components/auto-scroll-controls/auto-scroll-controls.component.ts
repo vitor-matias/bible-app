@@ -1667,6 +1667,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       canScroll: !this.paged() && !inPlan,
       canClose: this.paged() || inPlan,
       sticky: this.stickyOffered() ? this.player.sticky() : null,
+      collapsed: this.player.collapsed(),
     }
   })
 
@@ -1699,6 +1700,12 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         break
       case "podcast-close":
         this.closePlayer()
+        break
+      case "podcast-collapse":
+        this.player.collapsed.set(true)
+        break
+      case "podcast-expand":
+        this.player.collapsed.set(false)
         break
       case "podcast-skip":
         this.player.skip(action.seconds)

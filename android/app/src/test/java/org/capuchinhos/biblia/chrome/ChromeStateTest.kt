@@ -319,6 +319,20 @@ class ChromeInsetsTest {
         assertFalse(podcastMiniShows(reader.copy(chapterNavigation = true), collapsed = true))
     }
 
+    // Tucked by its ⌄ (tablet playtest: the card took the page's foot): the pill
+    // instead, playing or paused, bars up or away, and only its row is kept clear.
+    @Test
+    fun tucksTheCardIntoItsPillAndGivesTheTextItsRoom() {
+        val tucked = reader.copy(chapterNavigation = true, podcast = podcast.copy(playing = true, collapsed = true))
+        for (barsAway in listOf(false, true)) {
+            assertFalse(podcastCardShows(tucked, collapsed = barsAway))
+            assertTrue(podcastMiniShows(tucked, collapsed = barsAway))
+        }
+        assertEquals(ChromeInsets(88f, 48f + 16f + 56f), chromeInsets(tucked, collapsed = false, 24f, 48f, podcastCard = 150f))
+        assertTrue(PodcastState.from(org.json.JSONObject("""{"collapsed":true}""")).collapsed)
+        assertFalse(PodcastState.from(org.json.JSONObject("{}")).collapsed)
+    }
+
     // Large text makes the bar taller, a phone on its side shorter: the page
     // starts under the bar as it is drawn.
     @Test

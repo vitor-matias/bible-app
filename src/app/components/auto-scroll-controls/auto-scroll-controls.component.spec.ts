@@ -747,6 +747,24 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     expect(player.current()?.start).toBe(300)
   })
 
+  // Tablet playtest: the apps' card couldn't be tucked away for the text.
+  it("tucks the apps' card into its pill on ⌄, and back on ⌃", async () => {
+    await withEpisode([
+      [1, 62],
+      [2, 70],
+    ])
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()?.collapsed).toBe(false)
+    actions.next({ id: "podcast-collapse" })
+    TestBed.tick()
+    expect(TestBed.inject(PodcastPlayerService).collapsed()).toBe(true)
+    expect(lastPodcast()?.collapsed).toBe(true)
+    actions.next({ id: "podcast-expand" })
+    TestBed.tick()
+    expect(lastPodcast()?.collapsed).toBe(false)
+  })
+
   it("hands the apps the 🔗 switch: its state with verse timings, null without, and toggles it", async () => {
     await withEpisode([
       [1, 62],

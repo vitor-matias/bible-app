@@ -713,6 +713,12 @@ export class NativeChromeService {
         state.mode === "reader" && state.collapsed,
       )
     }
+    // The +365 card over the reader's bottom: the page keeps what it put in
+    // the arrows' row (Android's copyright) above it (styles.css).
+    this.document.body.classList.toggle(
+      "native-podcast",
+      state.mode === "reader" && !!state.podcast,
+    )
     // Pages ask for the same bars several times as they start; each push has
     // the shell rebuild them.
     const sent = JSON.stringify(state)

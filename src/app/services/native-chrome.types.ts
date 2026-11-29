@@ -43,6 +43,10 @@ export type NativeChromeAction =
         | "podcast-scroll"
         /** ✕ «Terminar»: stop listening; a day under way ends, not read. */
         | "podcast-close"
+        /** ⌄ on the card: tucked into its pill, the text takes the room back. */
+        | "podcast-collapse"
+        /** The pill's ⌃: the card back. */
+        | "podcast-expand"
         /** The menu's «+365»: the reading plan's page. */
         | "plan"
         /** The page's bell (TitledPageChrome.reminder): its daily reminder. */
@@ -253,6 +257,12 @@ export interface PodcastChrome {
    * (a plan day, or a chapter without verse timings).
    */
   sticky: boolean | null
+  /**
+   * Tucked by its ⌄ (the web card's too: one state): the card shows as a
+   * pill, ▶/⏸ and the passage with ⌃, in the arrows' row, and the page's
+   * bottom inset is that row's, not the card's.
+   */
+  collapsed: boolean
 }
 
 /**

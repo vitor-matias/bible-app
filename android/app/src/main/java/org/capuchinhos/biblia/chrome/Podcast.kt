@@ -21,6 +21,9 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -222,16 +225,22 @@ private fun Header(chrome: ChromeController, passage: String, spoken: String, co
         ) {
             Text(passage, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Box(Modifier.weight(1f)) {
-            context?.let {
-                Text(
-                    "· $it",
-                    Modifier.semantics { contentDescription = it },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                context?.let {
+                    Text(
+                        "· $it",
+                        Modifier.semantics { contentDescription = it },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            // ⌄ tucks the card into its pill: the text takes its room back.
+            IconButton(onClick = { chrome.send("podcast-collapse") }, enabled = enabled) {
+                Icon(painterResource(R.drawable.ic_expand_more), contentDescription = "Esconder o leitor do +365")
             }
         }
     }
@@ -293,18 +302,38 @@ private fun Speed(chrome: ChromeController, podcast: PodcastState, enabled: Bool
  */
 @Composable
 internal fun PodcastMini(chrome: ChromeController, state: ChromeState, enabled: Boolean) {
-    val canPlay = enabled && state.podcast?.canPlay == true
-    ExtendedFloatingActionButton(
-        // Nothing to play yet (the next chapter's episode still loading): the
-        // bars instead, as on iOS, rather than a ▶ that does nothing.
-        onClick = { if (canPlay) chrome.send("podcast-toggle") else if (enabled) chrome.send("show-bars") },
-        icon = { Icon(painterResource(R.drawable.ic_play_arrow_filled), contentDescription = null) },
-        text = { Text(state.passageLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        elevation = FloatingActionButtonDefaults.loweredElevation(),
-        modifier = Modifier.semantics {
-            contentDescription = if (canPlay) "${podcastToggleLabel(false)}, ${state.passageAccessibilityLabel}" else "Mostrar os controlos, ${state.passageAccessibilityLabel}"
-        },
-    )
+    val podcast = state.podcast
+    val canPlay = enabled && podcast?.canPlay == true
+    val playing = podcast?.playing == true
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ExtendedFloatingActionButton(
+            // Nothing to play yet (the next chapter's episode still loading): the
+            // bars instead, as on iOS, rather than a ▶ that does nothing.
+            onClick = { if (canPlay) chrome.send("podcast-toggle") else if (enabled) chrome.send("show-bars") },
+            icon = {
+                Icon(
+                    painterResource(if (playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled),
+                    contentDescription = null,
+                )
+            },
+            text = { Text(state.passageLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            elevation = FloatingActionButtonDefaults.loweredElevation(),
+            modifier = Modifier.weight(1f, fill = false).semantics {
+                contentDescription = if (canPlay) "${podcastToggleLabel(playing)}, ${state.passageAccessibilityLabel}" else "Mostrar os controlos, ${state.passageAccessibilityLabel}"
+            },
+        )
+        // Tucked by its ⌄: ⌃ brings the card back.
+        if (podcast?.collapsed == true) {
+            SmallFloatingActionButton(
+                onClick = { if (enabled) chrome.send("podcast-expand") },
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                elevation = FloatingActionButtonDefaults.loweredElevation(),
+            ) {
+                Icon(painterResource(R.drawable.ic_expand_less), contentDescription = "Mostrar o leitor do +365")
+            }
+        }
+    }
 }
