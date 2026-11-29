@@ -1,3 +1,4 @@
+import MediaPlayer
 import AVFoundation
 import XCTest
 
@@ -110,18 +111,20 @@ final class CoverArtTests: XCTestCase {
         XCTAssertNotNil(NowPlaying(["art": ["kind": "plan", "stage": "reading", "title": "T"]])?.art)
     }
 
-    /// The Dynamic Island asks for a small image: it gets the mark (the +365 star, the chapter's number).
-    func testSmallRequestsGetTheIslandMark() throws {
-        for art in [
-            CoverArt.plan(day: 1, stage: "reading", title: "Génesis 1", subtitle: nil),
-            .chapter(colourway: "wisdom", book: "Salmo", chapter: 23, liturgical: "22"),
-        ] {
-            let artwork = try XCTUnwrap(CoverArtRenderer.artwork(art))
-            let small = try XCTUnwrap(artwork.image(at: CGSize(width: 72, height: 72)))
-            let large = try XCTUnwrap(artwork.image(at: CGSize(width: 600, height: 600)))
-            XCTAssertEqual(small.pngData(), CoverArtRenderer.islandImage(art).pngData())
-            XCTAssertEqual(large.pngData(), CoverArtRenderer.image(art).pngData())
-            XCTAssertNotEqual(small.pngData(), large.pngData())
+    /// With the animated artwork, the still is the island mark; without (older iOS), it stays the cover.
+    func testTheStillBecomesTheMarkBesideTheLoop() throws {
+        let art = CoverArt.plan(day: 1, stage: "reading", title: "Génesis 1", subtitle: nil)
+        var info: [String: Any] = [MPMediaItemPropertyArtwork: try XCTUnwrap(CoverArtRenderer.artwork(art))]
+        CoverMotion.add(art, to: &info)
+        let still = try XCTUnwrap(info[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)
+        let image = try XCTUnwrap(still.image(at: CGSize(width: 768, height: 768)))
+        if #available(iOS 26.0, *),
+            MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork)
+        {
+            XCTAssertNotNil(info[MPNowPlayingInfoProperty3x4AnimatedArtwork])
+            XCTAssertEqual(image.pngData(), CoverArtRenderer.islandImage(art).pngData())
+        } else {
+            XCTAssertEqual(image.pngData(), CoverArtRenderer.image(art).pngData())
         }
     }
 

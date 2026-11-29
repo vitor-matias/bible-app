@@ -452,8 +452,17 @@ enum CoverArtRenderer {
 
     // MARK: Island mark (SPEC §2.3, §3.3): what the Dynamic Island shows, too small for the cover
 
-    /// Asked for at most this many pixels wide, the system gets the island mark.
-    static let islandMax: CGFloat = 160
+    private static let islandArtworks = NSCache<NSString, MPMediaItemArtwork>()
+
+    /// The mark as now-playing artwork. (The system asks for one size, ~768 px, and scales it for the
+    /// island itself: the size can't pick the mark.)
+    static func islandArtwork(_ art: CoverArt) -> MPMediaItemArtwork {
+        let key = art.key as NSString
+        if let hit = islandArtworks.object(forKey: key) { return hit }
+        let artwork = MPMediaItemArtwork(boundsSize: CGSize(width: side, height: side)) { _ in islandImage(art) }
+        islandArtworks.setObject(artwork, forKey: key)
+        return artwork
+    }
 
     static func renderIsland(_ art: CoverArt) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
@@ -522,10 +531,7 @@ enum CoverArtRenderer {
         guard let art else { return nil }
         let key = art.key as NSString
         if let hit = artworks.object(forKey: key) { return hit }
-        let artwork = MPMediaItemArtwork(boundsSize: CGSize(width: side, height: side)) { size in
-            NSLog("CoverArt: artwork asked at %.0f × %.0f", size.width, size.height)
-            return max(size.width, size.height) <= islandMax ? islandImage(art) : image(art)
-        }
+        let artwork = MPMediaItemArtwork(boundsSize: CGSize(width: side, height: side)) { _ in image(art) }
         artworks.setObject(artwork, forKey: key)
         return artwork
     }
@@ -684,10 +690,12 @@ enum CoverMotion {
         return artwork
     }
 
-    /// Adds the animated artwork to now-playing info, where there is one.
+    /// Adds the animated artwork to now-playing info, where there is one. The lock screen then shows the loop
+    /// (or its first frame) and the still artwork is only seen small, in the Dynamic Island: it becomes the mark.
     static func add(_ art: CoverArt?, to info: inout [String: Any]) {
         guard #available(iOS 26.0, *), let artwork = artwork(art), let art else { return }
         info[MPNowPlayingInfoProperty3x4AnimatedArtwork] = artwork
+        info[MPMediaItemPropertyArtwork] = CoverArtRenderer.islandArtwork(art)
         // Written ahead, so it's there when the lock screen asks.
         prepare([art])
     }
