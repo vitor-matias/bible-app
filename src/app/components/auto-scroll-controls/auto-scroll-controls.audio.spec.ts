@@ -285,6 +285,18 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(stream.paused).toBe(false)
   })
 
+  // ±15 s as «Continuar em» loads was undone once the stream's length came.
+  it("keeps ±15 s made while a stream asked to start mid-way loads", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    await listen()
+    player.toggle(day3)
+    player.seekLoading(120)
+    player.skip(15)
+    audio().dispatchEvent(new Event("loadedmetadata"))
+    expect(audio().currentTime).toBe(135)
+    expect(player.position()).toBe(135)
+  })
+
   it("cycles the speed from ½× to 2× with one button, in fractions", async () => {
     await listen()
     tap(toggle())

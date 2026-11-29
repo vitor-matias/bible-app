@@ -128,6 +128,26 @@ private final class AudioSlot {
         }
     }
 
+    /// To where the stream is to start, once ready. A seek asked for while
+    /// this one is under way (±15 s, a scrub, as it loads) goes on after it:
+    /// it was dropped, the stream starting at the first place.
+    private func firstSeek(_ item: AVPlayerItem, to target: Double) {
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
+            [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self, item === self.player.currentItem else { return }
+                if let again = self.pendingAt {
+                    self.pendingAt = nil
+                    return self.firstSeek(item, to: again)
+                }
+                self.ready = true
+                self.send("loadedmetadata")
+                self.send("durationchange")
+                if self.wantsPlay { self.start() }
+            }
+        }
+    }
+
     private func itemChanged(_ item: AVPlayerItem, at: Double) {
         guard item === player.currentItem else { return }
         switch item.status {
@@ -135,16 +155,7 @@ private final class AudioSlot {
             guard !ready else { return }
             let target = pendingAt ?? at
             pendingAt = nil
-            player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
-                [weak self] _ in
-                DispatchQueue.main.async {
-                    guard let self, item === self.player.currentItem else { return }
-                    self.ready = true
-                    self.send("loadedmetadata")
-                    self.send("durationchange")
-                    if self.wantsPlay { self.start() }
-                }
-            }
+            firstSeek(item, to: target)
         case .failed:
             send("error")
             let calls = playCalls

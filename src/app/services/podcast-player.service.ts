@@ -522,7 +522,8 @@ export class PodcastPlayerService {
       )
       return
     }
-    audio.currentTime = this.withinChapter(from + seconds)
+    // As seek(): a stream still loading (seekLoading, jumpTo) starts there too.
+    this.seek(from + seconds)
   }
 
   /**
@@ -629,6 +630,9 @@ export class PodcastPlayerService {
     this.standbyHolds = part
     if (!unlock) return
     this.unlocked.add(standby)
+    // Unlocking is Safari's rule: the apps' players play when told. Played
+    // muted, Android's took audio focus from the part playing and paused it.
+    if (this.nativeAudio) return
     standby.muted = true
     const unmute = () => {
       standby.muted = false
