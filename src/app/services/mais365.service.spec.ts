@@ -1577,6 +1577,20 @@ describe("Mais365Service", () => {
         expect(plan.streak()).toBe(3)
       })
 
+      it("dates a day heard through after a mis-tap was unmarked as read today", async () => {
+        vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+        vi.setSystemTime(new Date(2026, 10, 26, 10))
+        readOn({ 1: "2026-11-24", 2: "2026-11-25" })
+        const plan = await create()
+        plan.markDone(2, false)
+        plan.markDone(2, true, "heard")
+        expect(plan.doneOn()[2]).toBe("2026-11-26")
+        // Heard again once done: its date stays.
+        vi.setSystemTime(new Date(2026, 10, 27, 10))
+        plan.markDone(2, true, "heard")
+        expect(plan.doneOn()[2]).toBe("2026-11-26")
+      })
+
       it("keeps the run over a midnight with nothing read, ends it at the second", async () => {
         vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
         vi.setSystemTime(new Date(2026, 10, 26, 23, 59))

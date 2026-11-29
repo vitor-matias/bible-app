@@ -1228,7 +1228,8 @@ export class Mais365Service {
     done: boolean,
     how: "heard" | "marked" = "marked",
   ): void {
-    if (this.done().includes(day) !== done) {
+    const wasDone = this.done().includes(day)
+    if (wasDone !== done) {
       void this.analytics.track("plan_day_done", {
         day,
         how: done ? how : "unmarked",
@@ -1238,8 +1239,8 @@ export class Mais365Service {
     this.done.set(done ? [...days, day] : days)
     if (done) this.keepPosition(day, null)
     // The day it was first read keeps its date, even unmarked: marked again,
-    // it isn't read anew.
-    if (done && !this.doneOn()[day]) {
+    // it isn't read anew. Heard through after an unmarking, it was read now.
+    if (done && (!this.doneOn()[day] || (how === "heard" && !wasDone))) {
       this.doneOn.set({ ...this.doneOn(), [day]: localDay(new Date()) })
     }
     try {
