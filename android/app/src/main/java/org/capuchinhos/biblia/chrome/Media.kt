@@ -1,6 +1,7 @@
 package org.capuchinhos.biblia.chrome
 
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -9,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -17,7 +19,9 @@ import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.media.app.NotificationCompat.MediaStyle
 import org.capuchinhos.biblia.R
 import org.json.JSONObject
@@ -50,6 +54,9 @@ data class MediaState(
 
 internal const val NOTIFICATION_ID = 365
 
+/** The notification a foreground start of [MediaCleanupService] shows. */
+private const val EXTRA_NOTIFICATION = "notification"
+
 /** The skip the player's buttons and the shade's make, in seconds. */
 internal const val MEDIA_SKIP_SECONDS = 15
 
@@ -72,17 +79,48 @@ internal fun mediaSpeed(state: MediaState): Float = if (state.playing) state.rat
 /** Unknown length is -1 in the metadata, not 0. */
 internal fun mediaDurationMs(state: MediaState): Long = if (state.duration > 0) (state.duration * 1000).toLong() else -1L
 
+/**
+ * About a minute after the app leaves the screen, Chromium stops running its
+ * hidden, silent page (the native player plays, not the page): a media
+ * button's action then waits for the app to be opened. The page is shown for
+ * the button, the app staying off screen, and hidden again once the web has
+ * answered (its next setMedia).
+ */
+internal class PageWake {
+    private var stopped = false
+    private var woken = false
+
+    fun start() {
+        stopped = false
+        woken = false
+    }
+
+    fun stop() {
+        stopped = true
+    }
+
+    /** A button pressed: whether to show the page first. */
+    fun press(): Boolean {
+        if (stopped) woken = true
+        return stopped
+    }
+
+    /** The web answered: whether to hide the page again. */
+    fun answered(): Boolean = woken.also { woken = false }
+}
+
 /** The web's action for the system's request: ids of NativeChromeAction ("media-…"). */
 internal fun mediaSkipSeconds(forward: Boolean): Int = if (forward) MEDIA_SKIP_SECONDS else -MEDIA_SKIP_SECONDS
 
 /**
  * The system's media session and its notification while +365 audio is loaded:
  * lock screen, shade and headset buttons. It only shows; the web player
- * plays, and is asked back through [send] (media-play, media-pause,
- * media-skip, media-seek). No foreground service: the audio plays in the app's
- * own process (NativeAudioPlugin, with a partial wake lock); the notification
- * goes with the audio. Untested with the screen off: if playback stops there,
- * a media foreground service is the fix.
+ * decides, and is asked back through [send] (media-play, media-pause,
+ * media-skip, media-seek). The notification is a foreground service's, playing
+ * or paused, until listening ends: without one, about two minutes into the
+ * background Android freezes the app and its WebView renderer, and the paused
+ * native player's stream, calling into the frozen app, gets it killed when a
+ * button thaws it. (Chromium stops the hidden page itself sooner: [PageWake].)
  */
 internal class MediaSessionBridge(
     private val context: Context,
@@ -91,6 +129,7 @@ internal class MediaSessionBridge(
     private var session: MediaSessionCompat? = null
     private var listening = false
     private var shown = false
+    private var foreground = false
 
     private val actions = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -145,6 +184,7 @@ internal class MediaSessionBridge(
 
     fun end() {
         last = null
+        foreground = false
         session?.apply {
             isActive = false
             release()
@@ -231,12 +271,18 @@ internal class MediaSessionBridge(
             .build()
         manager.notify(NOTIFICATION_ID, notification)
         shown = true
-        // A started service is told when the task is swiped away, which the
-        // process may not outlive; it takes the notification down then.
+        // Once per session: later notifications on the same id update the
+        // service's. Started, it is also told when the task is swiped away.
+        if (foreground) return
         try {
-            context.startService(Intent(context, MediaCleanupService::class.java))
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, MediaCleanupService::class.java).putExtra(EXTRA_NOTIFICATION, notification),
+            )
+            foreground = true
         } catch (_: IllegalStateException) {
-            // Started from the background: the next launch cancels it instead.
+            // Not allowed from the background: the next update tries again,
+            // and the next launch cancels a notification left behind.
         }
     }
 
@@ -249,14 +295,24 @@ internal class MediaSessionBridge(
 }
 
 /**
- * Exists only to hear the task swiped from recents (a started service with
- * stopWithTask off gets onTaskRemoved) and take the notification down, since
- * the process can die without running any other cleanup.
+ * Keeps the app from being frozen while +365 audio is loaded (a media
+ * playback foreground service, the media notification its own), and hears the
+ * task swiped from recents (a started service with stopWithTask off gets
+ * onTaskRemoved) to take the notification down, since the process can die
+ * without any other cleanup.
  */
 internal class MediaCleanupService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_NOT_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val notification = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_NOTIFICATION, Notification::class.java) }
+        if (notification != null) {
+            // Types are Android 10+; ServiceCompat drops it below.
+            val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        }
+        return START_NOT_STICKY
+    }
 
     // Only when the task goes: Android also stops an idle started service
     // about a minute into the background, which, cancelling here, took a

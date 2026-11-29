@@ -50,12 +50,16 @@
         <service
             android:name=".chrome.MediaCleanupService"
             android:exported="false"
+            android:foregroundServiceType="mediaPlayback"
             android:stopWithTask="false" />
     </application>
 
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The +365 audio's service (MediaCleanupService), foreground while it is loaded. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- The +365 reminder is scheduled inexact: no exact alarms, so no
          "Alarms & reminders" permission (local-notifications declares it). -->
     <uses-permission

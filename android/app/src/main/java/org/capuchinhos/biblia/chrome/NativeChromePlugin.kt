@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.Build
+import android.view.View
 import androidx.activity.result.ActivityResult
 import androidx.core.content.ContextCompat
 import com.getcapacitor.JSObject
@@ -29,10 +30,12 @@ import com.getcapacitor.annotation.CapacitorPlugin
 class NativeChromePlugin : Plugin() {
     private lateinit var chrome: ChromeController
     private lateinit var media: MediaSessionBridge
+    private val wake = PageWake()
 
     override fun load() {
         chrome = ChromeController(activity, bridge.webView, ::send, ::sendInsets, ::sendPalette)
         media = MediaSessionBridge(context) { action, seconds ->
+            if (wake.press()) bridge.webView.dispatchWindowVisibilityChanged(View.VISIBLE)
             send(action, JSObject().apply { if (seconds != null) put("seconds", seconds) })
         }
     }
@@ -40,6 +43,16 @@ class NativeChromePlugin : Plugin() {
     override fun handleOnConfigurationChanged(newConfig: Configuration) {
         super.handleOnConfigurationChanged(newConfig)
         chrome.onConfigurationChanged()
+    }
+
+    override fun handleOnStart() {
+        super.handleOnStart()
+        wake.start()
+    }
+
+    override fun handleOnStop() {
+        super.handleOnStop()
+        wake.stop()
     }
 
     override fun handleOnDestroy() {
@@ -74,6 +87,7 @@ class NativeChromePlugin : Plugin() {
         val state = call.getObject("media", null)?.let(MediaState::from)
         activity.runOnUiThread {
             media.update(state)
+            if (wake.answered()) bridge.webView.dispatchWindowVisibilityChanged(View.GONE)
             call.resolve()
         }
     }
