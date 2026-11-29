@@ -78,6 +78,19 @@
   .readings:not(.open) .extra {
     display: none;
   }
+
+  /* Taller than its room (a phone on its side, 200 % zoom), the card
+     scrolls in place: its actions stay at its foot, not behind the list. */
+  .today .actions {
+    position: sticky;
+    bottom: 0;
+    background: var(--card);
+  }
+
+  /* A reading tabbed to is brought out above them. */
+  .today-column {
+    scroll-padding-bottom: 48px;
+  }
 }
 
 /* And on a short screen, tighter still. */
