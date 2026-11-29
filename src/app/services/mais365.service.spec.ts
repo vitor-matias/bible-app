@@ -1331,6 +1331,30 @@ describe("Mais365Service", () => {
     expect(plan).toBeTruthy()
   })
 
+  it("schedules an introduction as one segment, with the plan's tagline artwork", async () => {
+    const plan = await create()
+    for (const [number, day] of [
+      [0, { day: 0 }],
+      [6.5, {}],
+    ] as const) {
+      const intro = find(plan, number)
+      expect(planScheduleOf(intro).segments).toEqual([
+        expect.objectContaining({
+          url: intro.url,
+          start: 0,
+          title: intro.title,
+          art: {
+            kind: "plan",
+            ...day,
+            stage: "intro",
+            title: "Introdução",
+            subtitle: "A Bíblia inteira, um dia de cada vez.",
+          },
+        }),
+      ])
+    }
+  })
+
   it("hears a reading only played from near its start across its end", async () => {
     const plan = await create()
     const day = find(plan, 1)

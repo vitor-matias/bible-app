@@ -95,7 +95,8 @@ export const planScheduleOf = (day: PlanDay): NativeSchedule => {
   })
   const segments: NativeSegment[] = []
   const first = timed[0]?.episode.start ?? day.reflection
-  if (first > 0)
+  // An introduction (no readings, reflection 0) is this one segment.
+  if (first > 0 || !timed.length)
     segments.push(
       segment(0, timed.length ? "Introdução" : day.title, {
         stage: "intro",
