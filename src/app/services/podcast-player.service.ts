@@ -12,6 +12,7 @@ import { catchError, map, type Observable, of, Subject } from "rxjs"
 import { apiBaseUrl } from "../config"
 import { NATIVE_AUDIO_PLUGIN } from "../tokens"
 import type { CoverArt } from "../utils/cover-art"
+import { renderCoverArt } from "../utils/cover-art-canvas"
 import { safeLocalStorage } from "../utils/web-storage"
 import { AnalyticsService } from "./analytics.service"
 import { KeepAwakeService } from "./keep-awake.service"
@@ -881,6 +882,51 @@ export class PodcastPlayerService {
     this.current.set(null)
   }
 
+  /** The browser's card for what plays (cover-art-canvas.ts): the art it's of, and its drawing once done. */
+  private sessionArt: { key: string; url?: string } = { key: "" }
+
+  /** The drawn card, or the app's icon while it draws (and in the apps, which draw their own). */
+  private sessionArtwork(): MediaImage[] {
+    return this.sessionArt.url
+      ? [{ src: this.sessionArt.url, sizes: "512x512", type: "image/png" }]
+      : [
+          {
+            src: "/icons/maskable_icon_x512.png",
+            sizes: "512x512",
+            type: "image/png",
+          },
+        ]
+  }
+
+  /** Draws the card for `art`, then shows it if it's still what plays. */
+  private drawSessionArt(art: CoverArt | undefined, key: string): void {
+    if (this.sessionArt.url) URL.revokeObjectURL(this.sessionArt.url)
+    this.sessionArt = { key }
+    // The apps draw the system's artwork themselves (NativeChrome.setMedia).
+    if (!art || this.nativeAudio || typeof URL.createObjectURL !== "function")
+      return
+    void renderCoverArt(art)
+      .then((blob) => {
+        const session = navigator.mediaSession
+        if (
+          !blob ||
+          this.destroyed ||
+          this.sessionArt.key !== key ||
+          !session?.metadata
+        )
+          return
+        this.sessionArt.url = URL.createObjectURL(blob)
+        const { title, artist, album } = session.metadata
+        session.metadata = new MediaMetadata({
+          title,
+          artist,
+          album,
+          artwork: this.sessionArtwork(),
+        })
+      })
+      .catch(() => undefined)
+  }
+
   private syncMediaSession(
     current: ChapterEpisode | null,
     position: number,
@@ -907,25 +953,28 @@ export class PodcastPlayerService {
         ? `+365 · Dia ${current.day}`
         : "+365"
       : "Bíblia Sagrada"
+    // A +365 day: its stage's card, as its schedule has it; a chapter, its own.
+    const art = this.throughEpisode()
+      ? [...(this.planSchedule()?.segments ?? [])]
+          .reverse()
+          .find((segment) => segment.start <= position + 0.25)?.art
+      : current.art
     if (session) session.playbackState = playing ? "playing" : "paused"
+    const artKey = art ? JSON.stringify(art) : ""
     if (
       session &&
       (this.retellSession ||
         session.metadata?.title !== current.title ||
-        session.metadata?.artist !== artist)
+        session.metadata?.artist !== artist ||
+        this.sessionArt.key !== artKey)
     ) {
       this.retellSession = false
+      if (this.sessionArt.key !== artKey) this.drawSessionArt(art, artKey)
       session.metadata = new MediaMetadata({
         title: current.title,
         artist,
         album: "Bíblia Sagrada",
-        artwork: [
-          {
-            src: "/icons/maskable_icon_x512.png",
-            sizes: "512x512",
-            type: "image/png",
-          },
-        ],
+        artwork: this.sessionArtwork(),
       })
     }
     // A +365 day as its stream, start to end, as the apps' player shows it
@@ -939,12 +988,6 @@ export class PodcastPlayerService {
         ? duration
         : (current.end ?? duration) - start
     const at = whole ? whole.elapsed : position - start
-    // A +365 day: its stage's card, as its schedule has it; a chapter, its own.
-    const art = this.throughEpisode()
-      ? [...(this.planSchedule()?.segments ?? [])]
-          .reverse()
-          .find((segment) => segment.start <= position + 0.25)?.art
-      : current.art
     this.nativeChrome.setMedia({
       title: current.title,
       artist,

@@ -541,6 +541,27 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(keepsChapterAudio("/mais365?dia=3")).toBe(false)
   })
 
+  // The web draws the card the apps draw (cover-art-canvas.ts): the icon until it's ready.
+  it("shows the system's player the chapter's drawn card, not the app's icon", async () => {
+    await listen()
+    tap(toggle())
+    const stream = audio()
+    stream.currentTime = 200
+    stream.dispatchEvent(new Event("timeupdate"))
+    TestBed.tick()
+    expect(navigator.mediaSession.metadata?.artwork[0]?.src).toContain(
+      "maskable_icon_x512.png",
+    )
+    await vi.waitFor(
+      () =>
+        expect(navigator.mediaSession.metadata?.artwork[0]?.src).toMatch(
+          /^blob:/,
+        ),
+      { timeout: 5000 },
+    )
+    expect(navigator.mediaSession.metadata?.title).toBe("Êxodo 5")
+  })
+
   it("shows the system's player the chapter's own time, and seeks within it", async () => {
     const position = vi.spyOn(navigator.mediaSession, "setPositionState")
     const handlers = new Map<string, MediaSessionActionHandler | null>()
