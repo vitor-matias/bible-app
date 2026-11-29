@@ -739,24 +739,6 @@ describe("Mais365Component", () => {
     }
   })
 
-  // Another day picked during a reflection: the two cards touched.
-  it("sets another day's card apart from the reflection's", () => {
-    plan.active.set(day1)
-    plan.stage.set("reflection")
-    player.position.set(700)
-    fixture.detectChanges()
-    button("Introdução à Criação do Mundo")?.click()
-    fixture.detectChanges()
-    const host = fixture.nativeElement as HTMLElement
-    const reflection = (
-      host.querySelector(".reflection") as HTMLElement
-    ).getBoundingClientRect()
-    const picked = (
-      host.querySelector(".today") as HTMLElement
-    ).getBoundingClientRect()
-    expect(picked.top - reflection.bottom).toBeGreaterThanOrEqual(16)
-  })
-
   // «Ouvir e ler» opens with the episode's welcome: heard here, as the reflection.
   it("plays the episode's intro on the page, with a way past it", () => {
     plan.active.set(day1)
@@ -858,7 +840,7 @@ describe("Mais365Component", () => {
     button("Terminar")?.click()
     expect(plan.end).toHaveBeenCalled()
 
-    // Another day picked (here today's, Dia 0): shown under the player.
+    // Another day picked (here today's, Dia 0): its card alone, never two.
     button("No princípio")?.click()
     fixture.detectChanges()
     const picked = () =>
@@ -867,7 +849,7 @@ describe("Mais365Component", () => {
     expect(picked()).toBeUndefined()
     button("Introdução à Criação do Mundo")?.click()
     fixture.detectChanges()
-    expect(text()).toContain("Dia 1 · Reflexão")
+    expect(text()).not.toContain("Dia 1 · Reflexão")
     expect(picked()).toBe("Introdução à Criação do Mundo")
   })
 
@@ -1351,6 +1333,30 @@ describe("Mais365Component", () => {
         expect(visibleRows()).toBe(3)
       } finally {
         await page.viewport(800, 600)
+      }
+    })
+
+    // Owner: never two cards. The day playing keeps its mark in the list;
+    // another day picked shows its card alone.
+    it("shows one card: the day picked, the player's only for the day playing", () => {
+      plan.days.set([intro, day1, day2])
+      plan.active.set(day1)
+      plan.stage.set("reflection")
+      try {
+        fixture.detectChanges()
+        expect(host().querySelectorAll("section.card")).toHaveLength(1)
+        expect(host().querySelector("section.card.reflection")).not.toBeNull()
+        pick("Dia 2")
+        expect(host().querySelectorAll("section.card")).toHaveLength(1)
+        expect(
+          host().querySelector("section.card.today")?.textContent,
+        ).toContain("Dia 2")
+        pick(day1.title)
+        expect(host().querySelectorAll("section.card")).toHaveLength(1)
+        expect(host().querySelector("section.card.reflection")).not.toBeNull()
+      } finally {
+        plan.active.set(null)
+        plan.stage.set(null)
       }
     })
 

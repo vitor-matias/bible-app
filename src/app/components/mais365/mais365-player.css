@@ -62,3 +62,35 @@ button:focus-visible {
   outline: 2px solid var(--text-color);
   outline-offset: 2px;
 }
+
+/* Android: as the reader's card the app draws (Podcast.kt), so the player
+   looks one in the reader and here: a filled 56dp ▶ in the scheme's primary,
+   Material 3's thick slider with its bar of a handle. */
+:host-context(.platform-android.native-chrome) .card .play {
+  --mat-fab-container-color: var(--android-primary);
+  --mat-fab-foreground-color: var(--android-on-primary);
+  width: 56px;
+  height: 56px;
+  box-shadow: none;
+}
+
+:host-context(.platform-android.native-chrome) .card .play .mat-icon {
+  color: var(--android-on-primary);
+}
+
+:host-context(.platform-android.native-chrome) .position mat-slider {
+  --mat-slider-active-track-color: var(--android-primary);
+  --mat-slider-inactive-track-color: var(--android-secondary-container);
+  --mat-slider-inactive-track-opacity: 1;
+  --mat-slider-active-track-height: 16px;
+  --mat-slider-inactive-track-height: 16px;
+  --mat-slider-active-track-shape: 8px;
+  --mat-slider-inactive-track-shape: 8px;
+  --mat-slider-handle-color: var(--android-primary);
+  --mat-slider-focus-handle-color: var(--android-primary);
+  --mat-slider-hover-handle-color: var(--android-primary);
+  --mat-slider-handle-height: 44px;
+  --mat-slider-handle-width: 4px;
+  --mat-slider-handle-shape: 2px;
+  --mat-slider-handle-elevation: none;
+}

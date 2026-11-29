@@ -2474,6 +2474,37 @@ describe("BibleReaderComponent", () => {
       expect(component["readingVerse"]()).toBeNull()
     })
 
+    // Owner (Android tablet): the apps' pages had no way to open a chapter's
+    // player. A chapter +365 reads offers it; ✕ puts it away till another.
+    it("offers a chapter's player in the apps' pages, until its ✕", () => {
+      fixture.detectChanges()
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
+      component.showAutoScrollControls = false
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      component.chapterNumber = 1
+      vi.spyOn(
+        TestBed.inject(PodcastPlayerService),
+        "episodesFor",
+      ).mockReturnValue(
+        of([{ day: 3, title: "Dia 3", url: "u", start: 0, end: 10 }]),
+      )
+      const reader = component as unknown as {
+        lookUpChapterAudio: () => void
+        nativePagedPlayer: () => boolean
+      }
+      component.viewMode = "paged"
+      reader.lookUpChapterAudio()
+      expect(reader.nativePagedPlayer()).toBe(true)
+      component.onPlayerClosed()
+      expect(reader.nativePagedPlayer()).toBe(false)
+      // Another chapter: offered again.
+      reader.lookUpChapterAudio()
+      expect(reader.nativePagedPlayer()).toBe(true)
+      component.viewMode = "scrolling"
+      expect(reader.nativePagedPlayer()).toBe(false)
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
+    })
+
     it("leaves «Mostrar o leitor» out of the menu in pages +365 doesn't read", () => {
       fixture.detectChanges()
       component.showAutoScrollControls = false

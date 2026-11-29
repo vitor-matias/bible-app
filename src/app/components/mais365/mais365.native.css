@@ -108,6 +108,36 @@
   border-radius: 12px;
 }
 
+/* Material 3's buttons, as the app's own bars and sheets have them: a filled
+   one in the scheme's primary, tonal icon buttons, no outlines. */
+:host-context(.platform-android.native-chrome) .mais365 {
+  --button: var(--android-primary);
+  --on-button: var(--android-on-primary);
+}
+
+:host-context(.platform-android.native-chrome) .actions .mat-mdc-button-base {
+  border: 0;
+}
+
+:host-context(.platform-android.native-chrome) .actions .main {
+  height: 40px;
+  border-radius: 20px;
+}
+
+:host-context(.platform-android.native-chrome) .actions :is(.restart, .listen) {
+  background: var(--android-secondary-container);
+}
+
+/* The readings as a list's items: 56dp rows, no dividers. */
+:host-context(.platform-android.native-chrome) .readings {
+  border-top: 0;
+}
+
+:host-context(.platform-android.native-chrome) .readings a {
+  min-height: 56px;
+  border-bottom: 0;
+}
+
 /* Title small, as a list's subheader. */
 :host-context(.platform-android.native-chrome) :is(.kicker, .period h3) {
   font-size: 0.875em;

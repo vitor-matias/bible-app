@@ -94,6 +94,8 @@ fun ChromeOverlay(chrome: ChromeController) {
             "surfaceContainerLow" to colors.surfaceContainerLow.toArgb(),
             "primary" to colors.primary.toArgb(),
             "onPrimary" to colors.onPrimary.toArgb(),
+            // The +365 page's slider, as the reader card's track.
+            "secondaryContainer" to colors.secondaryContainer.toArgb(),
             "onSurfaceVariant" to colors.onSurfaceVariant.toArgb(),
         )
         SideEffect { chrome.onPalette(palette) }

@@ -584,6 +584,16 @@ export class Mais365Component implements OnInit, OnDestroy {
     return until === null ? null : { day, from: 0, to: until, intro: true }
   })
 
+  /**
+   * The player's card, but only for the day picked: never two cards. Another
+   * day picked, its card shows alone, the one playing marked in the list.
+   */
+  protected readonly shownHere = computed(() => {
+    const here = this.here()
+    const picked = this.selected()
+    return here && (!picked || picked.day === here.day.day) ? here : null
+  })
+
   /** Held while the thumb is dragged, so playback doesn't pull it back. */
   protected readonly dragging = signal(false)
   protected readonly sliderValue = linkedSignal<

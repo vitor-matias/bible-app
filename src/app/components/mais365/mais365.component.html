@@ -42,7 +42,7 @@
   <div class="today-column">
   <!-- Said once a day is picked, not as the card loads or changes by itself. -->
   <span class="visually-hidden" aria-live="polite">{{ announced() }}</span>
-  @if (here(); as here) {
+  @if (shownHere(); as here) {
   @let day = here.day;
   <!-- After the day's readings, the reflection; or an introduction, all of it;
        or, before the readings, the episode's opening. -->
@@ -116,7 +116,7 @@
   }
   <!-- Another day picked while one plays: shown under the player. -->
   @if (selected(); as day) {
-  @if (!here() || !plan.isActive(day)) {
+  @if (!shownHere() || !plan.isActive(day)) {
   <section class="card today" aria-labelledby="day-title">
     <p class="kicker"><span>{{ label(day) }}@if (day.day === plan.today()?.day && !isDone(day)) { · {{ readToday() ? 'A seguir' : 'Hoje' }}}@if (isDone(day)) { · Lido ✓}</span>
       <span class="kicker-end">

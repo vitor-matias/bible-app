@@ -457,13 +457,27 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     expect(lastState()).toBeNull()
   })
 
-  // A day let go keeps the control mounted in pages: no player left there
-  // that nothing could dismiss, even on a chapter +365 reads.
-  it("shows no player in pages without a day under way", async () => {
+  // Owner (Android tablet): in pages a chapter's player couldn't be opened.
+  // Pages make it the +365 player (audioMode), with ✕ to put it away.
+  it("shows a chapter's player in pages, which ✕ can put away", async () => {
     await withEpisode()
-    // Pages make it the +365 player (audioMode) on a chapter +365 reads.
     fixture.componentRef.setInput("paged", true)
     fixture.detectChanges()
+    TestBed.tick()
+    expect(lastPodcast()).not.toBeNull()
+    expect(lastPodcast()?.canClose).toBe(true)
+    expect(lastState()).toBeNull()
+  })
+
+  it("shows no player in pages on a chapter +365 doesn't read", async () => {
+    fixture.componentRef.setInput("bookId", "gen")
+    fixture.componentRef.setInput("chapter", 30)
+    fixture.componentRef.setInput("paged", true)
+    fixture.detectChanges()
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${apiBaseUrl}/audio/gen/30`)
+      .flush({ episodes: [] })
+    await fixture.whenStable()
     TestBed.tick()
     expect(lastPodcast()).toBeNull()
     expect(lastState()).toBeNull()

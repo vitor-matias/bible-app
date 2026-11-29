@@ -410,6 +410,8 @@ export interface NativePalette {
   primary?: string
   onPrimary?: string
   onSurfaceVariant?: string
+  /** The +365 page's slider track, as the reader card's. */
+  secondaryContainer?: string
 }
 
 export interface NativeChromePlugin {
