@@ -844,6 +844,10 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       chrome,
       "actionSubject",
     ) as Subject<NativeChromeAction>
+    // The artwork names the book in full.
+    vi.spyOn(TestBed.inject(BookService), "findBookById").mockImplementation(
+      (id) => (id === "exo" ? ({ name: "Livro do Êxodo" } as Book) : undefined),
+    )
     await listen()
     tap(toggle())
     const stream = audio()
@@ -858,7 +862,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       art: {
         kind: "chapter",
         colourway: "pentateuch",
-        book: "Êxodo",
+        book: "Livro do Êxodo",
         chapter: 5,
       },
       playing: true,

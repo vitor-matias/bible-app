@@ -27,6 +27,7 @@ import { MatSliderModule } from "@angular/material/slider"
 import { Router } from "@angular/router"
 import { AnalyticsService } from "../../services/analytics.service"
 import { AutoScrollService } from "../../services/auto-scroll.service"
+import { BookService } from "../../services/book.service"
 import {
   Mais365Service,
   type PlanDay,
@@ -145,6 +146,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   readonly paged = input(false)
 
   protected readonly player = inject(PodcastPlayerService)
+  private readonly books = inject(BookService)
   protected readonly plan = inject(Mais365Service)
   private readonly router = inject(Router)
 
@@ -439,8 +441,15 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     return {
       ...part,
       title: this.chapterTitle(),
+      // The book's full name on the artwork: "Livro do Génesis".
       ...(bookId &&
-        chapter && { art: chapterArt(bookId, this.bookName(), chapter) }),
+        chapter && {
+          art: chapterArt(
+            bookId,
+            this.books.findBookById(bookId)?.name ?? this.bookName(),
+            chapter,
+          ),
+        }),
     }
   }
 
