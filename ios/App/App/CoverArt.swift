@@ -273,13 +273,38 @@ enum CoverArtRenderer {
         return renderer.image { context in draw(art, phase: 0, in: context.cgContext) }
     }
 
-    /// The art at `phase` (0 to 1) of its loop, in a UIKit-oriented 1000 × 1000 context. Phase 0 is the still.
-    static func draw(_ art: CoverArt, phase: CGFloat, in ctx: CGContext) {
+    /// The tall (3:4) art's height: the square's 1000 wide, its content in the middle.
+    static let tallHeight: CGFloat = side * 4 / 3
+
+    /// The 3:4 still, as the lock screen's full-screen artwork shows it.
+    static func renderTall(_ art: CoverArt) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        // 750 × 1000: exactly 3:4, which 1000 × 1333.3 can't be in whole pixels.
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 750, height: 1000), format: format)
+        return renderer.image { context in
+            context.cgContext.scaleBy(x: 0.75, y: 0.75)
+            draw(art, phase: 0, tall: true, in: context.cgContext)
+        }
+    }
+
+    /// The art at `phase` (0 to 1) of its loop, in a UIKit-oriented 1000-wide context: 1000 high, or 1333 when tall,
+    /// the background filling it and the square's content in the middle. Phase 0 is the still.
+    static func draw(_ art: CoverArt, phase: CGFloat, tall: Bool = false, in ctx: CGContext) {
+        if tall {
+            if case .plan = art {
+                ctx.interpolationQuality = .low
+                UIImage(named: "CoverBackground")?.draw(
+                    in: CGRect(x: (side - tallHeight) / 2, y: 0, width: tallHeight, height: tallHeight))
+            }
+            ctx.translateBy(x: 0, y: (tallHeight - side) / 2)
+        }
         switch art {
         case .chapter(let colourway, let book, let chapter, let liturgical):
             drawChapter(ctx, colourway: colourway, book: book, chapter: chapter, liturgical: liturgical, phase: phase)
         case .plan(let day, let stage, let title, let subtitle):
-            drawPlan(ctx, day: day, intro: stage == "intro", title: title, subtitle: subtitle, phase: phase)
+            drawPlan(ctx, day: day, intro: stage == "intro", title: title, subtitle: subtitle, phase: phase, tall: tall)
         }
     }
 
@@ -356,11 +381,12 @@ enum CoverArtRenderer {
         .flatMap { UIImage(contentsOfFile: $0) }
 
     private static func drawPlan(
-        _ ctx: CGContext, day: Int?, intro: Bool, title: String, subtitle: String?, phase: CGFloat
+        _ ctx: CGContext, day: Int?, intro: Bool, title: String, subtitle: String?, phase: CGFloat, tall: Bool = false
     ) {
         let cream = color(Self.cream)
         ctx.interpolationQuality = .low  // bilinear, as the SPEC draws the 48 px background
-        UIImage(named: "CoverBackground")?.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+        // Tall, the background was drawn whole already.
+        if !tall { UIImage(named: "CoverBackground")?.draw(in: CGRect(x: 0, y: 0, width: side, height: side)) }
         if phase > 0 {
             // A soft light drifting over the background, and sparkles: none in the still.
             let light = Motion.glowCentre(phase, around: CGPoint(x: 700, y: 260))
@@ -376,7 +402,9 @@ enum CoverArtRenderer {
         let logo = UIImage(named: "CoverLogo")
         logo?.draw(in: logoRect)
         if let glint = Motion.glint(phase), let logo {
-            drawGlint(ctx, at: glint, in: logoRect, strength: 0.6) { _ in logo.draw(in: logoRect) }
+            drawGlint(ctx, at: glint, in: logoRect, strength: 0.6) { _ in
+                logo.draw(in: logoRect, blendMode: .destinationIn, alpha: 1)
+            }
         }
         if let day { draw("DIA \(day)", serif(96, weight: 500), cream, x: 285, baseline: 308, kern: 2, in: ctx) }
 
@@ -427,6 +455,16 @@ enum CoverArtRenderer {
     private static let images = NSCache<NSString, UIImage>()
     private static let artworks = NSCache<NSString, MPMediaItemArtwork>()
 
+    private static let tallImages = NSCache<NSString, UIImage>()
+
+    static func tallImage(_ art: CoverArt) -> UIImage {
+        let key = art.key as NSString
+        if let hit = tallImages.object(forKey: key) { return hit }
+        let image = renderTall(art)
+        tallImages.setObject(image, forKey: key)
+        return image
+    }
+
     static func image(_ art: CoverArt) -> UIImage {
         let key = art.key as NSString
         if let hit = images.object(forKey: key) { return hit }
@@ -452,7 +490,9 @@ enum CoverArtRenderer {
 enum CoverMotion {
     static let seconds = 8
     static let fps = 30
-    static let pixels = 720
+    /// 3:4, the only shape the iPhone's lock screen animates.
+    static let width = 600
+    static let height = 800
 
     private static let folder: URL = {
         let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -464,7 +504,7 @@ enum CoverMotion {
     /// One file per art and version of the loop; the name hashes the art's key.
     static func file(_ art: CoverArt) -> URL {
         var hash: UInt64 = 1_469_598_103_934_665_603
-        for byte in "v1|\(art.key)".utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
+        for byte in "v2|\(art.key)".utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
         return folder.appendingPathComponent(String(hash, radix: 36)).appendingPathExtension("mp4")
     }
 
@@ -499,9 +539,9 @@ enum CoverMotion {
         else { return }
         // UIKit's orientation and the art's 1000-point square.
         ctx.translateBy(x: 0, y: CGFloat(height))
-        ctx.scaleBy(x: CGFloat(width) / CoverArtRenderer.side, y: -CGFloat(height) / CoverArtRenderer.side)
+        ctx.scaleBy(x: CGFloat(width) / CoverArtRenderer.side, y: -CGFloat(height) / CoverArtRenderer.tallHeight)
         UIGraphicsPushContext(ctx)
-        CoverArtRenderer.draw(art, phase: CGFloat(index) / CGFloat(count), in: ctx)
+        CoverArtRenderer.draw(art, phase: CGFloat(index) / CGFloat(count), tall: true, in: ctx)
         UIGraphicsPopContext()
     }
 
@@ -510,7 +550,7 @@ enum CoverMotion {
         let input = AVAssetWriterInput(
             mediaType: .video,
             outputSettings: [
-                AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: pixels, AVVideoHeightKey: pixels,
+                AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
                 AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 2_500_000],
             ])
         input.expectsMediaDataInRealTime = false
@@ -518,7 +558,7 @@ enum CoverMotion {
             assetWriterInput: input,
             sourcePixelBufferAttributes: [
                 kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                kCVPixelBufferWidthKey as String: pixels, kCVPixelBufferHeightKey as String: pixels,
+                kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
             ])
         writer.add(input)
         guard writer.startWriting() else { return false }
@@ -543,22 +583,17 @@ enum CoverMotion {
     }
 
     private static let artworks = NSCache<NSString, AnyObject>()
-    private static var logged = false
 
-    /// The 1:1 animated artwork, where the system shows one; nil art or an older iOS leaves the still.
+    /// The 3:4 animated artwork, where the system shows one; nil art or an older iOS leaves the still.
     static func artwork(_ art: CoverArt?) -> Any? {
-        if #available(iOS 26.0, *), !logged {
-            logged = true
-            NSLog("CoverMotion: supported animated artwork keys %@", "\(MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys)")
-        }
         guard #available(iOS 26.0, *), let art,
-            MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(MPNowPlayingInfoProperty1x1AnimatedArtwork)
+            MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork)
         else { return nil }
         let key = art.key as NSString
         if let hit = artworks.object(forKey: key) { return hit }
         let artwork = MPMediaItemAnimatedArtwork(
-            artworkID: "v1|\(art.key)",
-            previewImageRequestHandler: { _ in CoverArtRenderer.image(art) },
+            artworkID: "v2|\(art.key)",
+            previewImageRequestHandler: { _ in CoverArtRenderer.tallImage(art) },
             videoAssetFileURLRequestHandler: { _ in await video(art) })
         artworks.setObject(artwork, forKey: key)
         return artwork
@@ -566,7 +601,9 @@ enum CoverMotion {
 
     /// Adds the animated artwork to now-playing info, where there is one.
     static func add(_ art: CoverArt?, to info: inout [String: Any]) {
-        guard #available(iOS 26.0, *), let artwork = artwork(art) else { return }
-        info[MPNowPlayingInfoProperty1x1AnimatedArtwork] = artwork
+        guard #available(iOS 26.0, *), let artwork = artwork(art), let art else { return }
+        info[MPNowPlayingInfoProperty3x4AnimatedArtwork] = artwork
+        // Written ahead, so it's there when the lock screen asks.
+        Task.detached(priority: .utility) { _ = await video(art) }
     }
 }

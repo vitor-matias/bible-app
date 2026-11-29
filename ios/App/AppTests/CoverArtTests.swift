@@ -139,9 +139,10 @@ final class CoverArtTests: XCTestCase {
             .plan(day: 12, stage: "reading", title: "Génesis 1–2", subtitle: "1.ª de 3 leituras"),
         ]
         for art in samples {
-            let still = try XCTUnwrap(CoverArtRenderer.render(art).cgImage)
+            let still = try XCTUnwrap(CoverArtRenderer.renderTall(art).cgImage)
+            XCTAssertEqual(still.width * 4, still.height * 3)
             var buffer: CVPixelBuffer?
-            CVPixelBufferCreate(nil, 1000, 1000, kCVPixelFormatType_32BGRA, nil, &buffer)
+            CVPixelBufferCreate(nil, still.width, still.height, kCVPixelFormatType_32BGRA, nil, &buffer)
             let frame = try XCTUnwrap(buffer)
             CoverMotion.frame(art, index: 0, count: 240, into: frame)
             CVPixelBufferLockBaseAddress(frame, .readOnly)
@@ -150,7 +151,7 @@ final class CoverArtTests: XCTestCase {
             let row = CVPixelBufferGetBytesPerRow(frame)
             let data = try XCTUnwrap(still.dataProvider?.data as Data?)
             var worst = 0
-            for (x, y) in [(150, 140), (500, 500), (900, 900), (100, 850), (760, 200), (300, 320)] {
+            for (x, y) in [(110, 105), (375, 375), (700, 700), (75, 940), (570, 150), (225, 240), (375, 990)] {
                 let p = y * still.bytesPerRow + x * 4
                 let q = y * row + x * 4
                 // The still is RGBA or BGRA by platform: compare the sum, which doesn't care.
@@ -160,6 +161,14 @@ final class CoverArtTests: XCTestCase {
             }
             XCTAssertLessThanOrEqual(worst, 9, "\(art)")
         }
+    }
+
+    func testWritesThePlanLoop() async throws {
+        let art = CoverArt.plan(day: 12, stage: "reading", title: "Génesis 1–2", subtitle: "1.ª de 3 leituras")
+        try? FileManager.default.removeItem(at: CoverMotion.file(art))
+        let written = await CoverMotion.video(art)
+        let url = try XCTUnwrap(written)
+        NSLog("CoverMotion test: wrote %@", url.path)
     }
 
     func testWritesTheLoopOnce() async throws {
@@ -175,7 +184,7 @@ final class CoverArtTests: XCTestCase {
         let tracks = try await asset.loadTracks(withMediaType: .video)
         let track = try XCTUnwrap(tracks.first)
         let size = try await track.load(.naturalSize)
-        XCTAssertEqual(size, CGSize(width: 720, height: 720))
+        XCTAssertEqual(size, CGSize(width: 600, height: 800))
         let again = await CoverMotion.video(art)
         XCTAssertEqual(again, url)
     }
