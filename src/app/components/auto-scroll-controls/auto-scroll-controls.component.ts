@@ -154,9 +154,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   protected readonly skipLabel = computed(() => {
     const next = this.plan.next()
     if (!next) return null
-    return next === "reflection"
-      ? "Saltar para a reflexão"
-      : `Saltar para ${readingLabel(next)}`
+    if (next === "reflection") return "Saltar para a reflexão"
+    if (next === "prayer") return "Saltar para o Magnificat"
+    return `Saltar para ${readingLabel(next)}`
   })
 
   /** The apps' ⏮ ⏭ labels: a plan day's readings, else the book's chapters. */
@@ -210,6 +210,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   /** "Voltar a Génesis 1"; null on the day's first reading. */
   protected readonly backLabel = computed(() => {
+    if (this.plan.inPrayer()) return "Voltar à reflexão"
     const previous = this.plan.previous()
     return previous ? `Voltar a ${readingLabel(previous)}` : null
   })
@@ -220,7 +221,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const day = this.plan.active()
     if (day && this.reflection()) {
       return day.readings.length
-        ? `+365 · Dia ${day.day} · Reflexão`
+        ? `+365 · Dia ${day.day} · ${this.plan.inPrayer() ? "Magnificat" : "Reflexão"}`
         : `+365 · ${day.title}`
     }
     if (day && this.plan.introUntil() !== null) {
@@ -1621,7 +1622,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     // An introduction, named: the passage beside it is the page open.
     if (!day.readings.length) return `+365 · ${day.title}`
     const what = reflection
-      ? "Reflexão"
+      ? this.plan.inPrayer()
+        ? "Magnificat"
+        : "Reflexão"
       : this.plan.introUntil() !== null
         ? "Introdução"
         : this.heardHere()

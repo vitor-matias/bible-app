@@ -1428,6 +1428,40 @@ describe("Mais365Service", () => {
     expect(plan.done()).toEqual([1])
   })
 
+  // Owner: the closing prayer (the Magnificat) is a section of its own.
+  it("makes the Magnificat a section of its own: ⏭ to it, ⏮ back, its own segment", async () => {
+    player.seek = vi.fn((seconds: number) => at(seconds))
+    const plan = await create()
+    const listed = find(plan, 3)
+    const prayer = listed.reflection + 120
+    const withPrayer: PlanDay = { ...listed, prayer }
+    const started = plan.start(withPrayer)
+    http.expectOne(`${apiBaseUrl}/mais365/3`).flush(full(withPrayer))
+    await started
+    at(listed.reflection + 10)
+    TestBed.tick()
+    expect(plan.stage()).toBe("reflection")
+    expect(plan.inPrayer()).toBe(false)
+    expect(plan.next()).toBe("prayer")
+    plan.skip()
+    expect(player.seek).toHaveBeenLastCalledWith(prayer)
+    expect(plan.inPrayer()).toBe(true)
+    expect(plan.next()).toBeNull()
+    plan.back()
+    expect(player.seek).toHaveBeenLastCalledWith(listed.reflection)
+    const segments = planScheduleOf(withPrayer).segments
+    expect(segments.at(-1)).toEqual(
+      expect.objectContaining({
+        start: prayer,
+        title: "Magnificat",
+        art: expect.objectContaining({ stage: "prayer", title: "Magnificat" }),
+      }),
+    )
+    expect(segments.at(-2)?.end).toBe(prayer)
+    // A day without it heard: no section.
+    expect(planScheduleOf(listed).segments.at(-1)?.title).toContain("Reflexão")
+  })
+
   it("passes over a reading without timings in ⏮ ⏭ and the stage", async () => {
     player.seek = vi.fn((seconds: number) => at(seconds))
     const plan = await create()

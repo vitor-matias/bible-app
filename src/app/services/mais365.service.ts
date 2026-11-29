@@ -120,6 +120,15 @@ export const planScheduleOf = (day: PlanDay): NativeSchedule => {
         subtitle: day.theme,
       }),
     )
+  // The closing prayer, a section of its own (owner).
+  if (timed.length && day.prayer != null && day.prayer > day.reflection)
+    segments.push(
+      segment(day.prayer, "Magnificat", {
+        stage: "prayer",
+        title: "Magnificat",
+        subtitle: "Oração final",
+      }),
+    )
   // Each to the next one's start; the last to the stream's end.
   segments.forEach((each, index) => {
     const next = segments[index + 1]
@@ -247,6 +256,8 @@ export interface PlanDay {
    * (Dia 0 and the like) has no readings: all of it is "reflection".
    */
   reflection: number
+  /** Where the closing prayer (the Magnificat) starts, after the reflection; none if not heard. */
+  prayer?: number
 }
 
 const PROGRESS_KEY = "mais365Progress"
@@ -1144,12 +1155,27 @@ export class Mais365Service {
     if (seconds !== undefined) this.player.seekLoading(seconds)
   }
 
-  /** What follows the reading being heard: the next one, or the reflection. */
-  readonly next = computed((): PlanReading | "reflection" | null => {
+  /**
+   * In the reflection, past the closing prayer's start: the Magnificat, a
+   * section of its own (owner), its own title and slider.
+   */
+  readonly inPrayer = computed(() => {
+    const prayer = this.active()?.prayer
+    return (
+      this.stage() === "reflection" &&
+      prayer != null &&
+      this.player.position() >= prayer
+    )
+  })
+
+  /** What follows the reading being heard: the next one, the reflection, then the prayer. */
+  readonly next = computed((): PlanReading | "reflection" | "prayer" | null => {
     const day = this.active()
     const stage = this.stage()
-    // In the intro (stage null) its first reading: ⏭ skips the intro.
-    if (!day || stage === "reflection") return null
+    if (!day) return null
+    if (stage === "reflection") {
+      return day.prayer != null && !this.inPrayer() ? "prayer" : null
+    }
     const at = stage ?? -1
     return (
       day.readings.find((r, i) => i > at && r.episode.start != null) ??
@@ -1170,8 +1196,13 @@ export class Mais365Service {
     return timed.at(-1) ?? null
   })
 
-  /** Back to the start of the day's previous reading. */
+  /** Back to the start of the day's previous reading; from the prayer, to the reflection. */
   back(): void {
+    const day = this.active()
+    if (day && this.inPrayer()) {
+      this.player.seek(day.reflection)
+      return
+    }
     const previous = this.previous()
     if (!previous) return
     // ⏮ is the one way from the reflection back into its readings.
@@ -1185,7 +1216,11 @@ export class Mais365Service {
     const next = this.next()
     if (!day || !next) return
     this.player.seek(
-      next === "reflection" ? day.reflection : (next.episode.start ?? 0),
+      next === "reflection"
+        ? day.reflection
+        : next === "prayer"
+          ? (day.prayer ?? day.duration)
+          : (next.episode.start ?? 0),
     )
   }
 

@@ -450,7 +450,7 @@ enum CoverArtRenderer {
         band.draw(in: rect, blendMode: .screen, alpha: 1)
     }
 
-    // MARK: Island mark (SPEC §2.3, §3.3): what the Dynamic Island shows, too small for the cover
+    // MARK: Island mark: what the Dynamic Island shows, too small for the cover (a chapter: the app's icon; +365: its star, SPEC §3.3)
 
     private static let islandArtworks = NSCache<NSString, MPMediaItemArtwork>()
 
@@ -472,20 +472,14 @@ enum CoverArtRenderer {
         return renderer.image { context in
             let ctx = context.cgContext
             switch art {
-            case .chapter(let name, _, let chapter, _):
-                let way = colourways[name] ?? colourways["pentateuch"]!
-                let space = CGColorSpace(name: CGColorSpace.sRGB)!
-                let glow = CGGradient(
-                    colorsSpace: space, colors: way.stops.map { color($0) } as CFArray, locations: [0, way.mid, 1])!
-                let light = CGPoint(x: 760, y: 200)
-                ctx.drawRadialGradient(
-                    glow, startCenter: light, startRadius: 0, endCenter: light, endRadius: 1050,
-                    options: [.drawsAfterEndLocation])
-                let numeral = String(chapter)
-                let size: CGFloat = numeral.count >= 3 ? 450 : numeral.count == 2 ? 640 : 760
-                let font = serif(size, weight: 700)
-                let x = 500 - serifWidth(numeral, size, weight: 700) / 2
-                draw(numeral, font, color(way.text), x: x, baseline: 500 + cap * size / 2, in: ctx)
+            case .chapter:
+                // A chapter's audio is the Bible's: the app's icon (owner).
+                if let icon = appIcon {
+                    icon.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+                } else {
+                    UIColor.systemBackground.setFill()
+                    ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))
+                }
             case .plan:
                 ctx.interpolationQuality = .low
                 UIImage(named: "CoverBackground")?.draw(in: CGRect(x: 0, y: 0, width: side, height: side))

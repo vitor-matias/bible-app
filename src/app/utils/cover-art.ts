@@ -20,7 +20,7 @@ export type CoverArt =
       kind: "plan"
       /** "DIA 15"; none for an introduction (a fractional day). */
       day?: number
-      stage: "intro" | "reading" | "reflection"
+      stage: "intro" | "reading" | "reflection" | "prayer"
       /** "Génesis 30", "Reflexão", "Introdução". */
       title: string
       /** "2.ª de 3 leituras", the day's theme, the podcast's tagline. */

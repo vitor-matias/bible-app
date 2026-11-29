@@ -578,10 +578,29 @@ export class Mais365Component implements OnInit, OnDestroy {
     const day = this.plan.active()
     if (!day) return null
     if (this.plan.stage() === "reflection") {
-      return { day, from: day.reflection, to: day.duration, intro: false }
+      // The closing prayer, a section of its own (owner): its own slider.
+      const prayer = day.prayer
+      if (prayer != null && this.plan.inPrayer()) {
+        return {
+          day,
+          from: prayer,
+          to: day.duration,
+          intro: false,
+          prayer: true,
+        }
+      }
+      return {
+        day,
+        from: day.reflection,
+        to: prayer ?? day.duration,
+        intro: false,
+        prayer: false,
+      }
     }
     const until = this.plan.introUntil()
-    return until === null ? null : { day, from: 0, to: until, intro: true }
+    return until === null
+      ? null
+      : { day, from: 0, to: until, intro: true, prayer: false }
   })
 
   /**

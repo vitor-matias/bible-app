@@ -69,8 +69,9 @@ describe("Mais365Component", () => {
     active: signal<PlanDay | null>(null),
     stage: signal<number | "reflection" | null>(null),
     previous: signal<PlanDay["readings"][0] | null>(null),
-    next: signal<PlanDay["readings"][0] | "reflection" | null>(null),
+    next: signal<PlanDay["readings"][0] | "reflection" | "prayer" | null>(null),
     introUntil: signal<number | null>(null),
+    inPrayer: signal(false),
     skip: vi.fn(),
     back: vi.fn(),
     link: (reading: PlanDay["readings"][0]) => [
@@ -736,6 +737,39 @@ describe("Mais365Component", () => {
       expect(button("Marcar como não lido")).toBeDefined()
     } finally {
       await page.viewport(800, 600)
+    }
+  })
+
+  // Owner: the closing prayer is a section of its own, after the reflection.
+  it("plays the Magnificat as a section of its own after the reflection", () => {
+    const prayer = 1240
+    plan.active.set({ ...day1, prayer })
+    plan.stage.set("reflection")
+    plan.next.set("prayer")
+    player.position.set(700)
+    try {
+      fixture.detectChanges()
+      expect(text()).toContain("Dia 1 · Reflexão")
+      const slider = () =>
+        (fixture.nativeElement as HTMLElement).querySelector(
+          "input[matSliderThumb]",
+        ) as HTMLInputElement
+      expect(slider().max).toBe(String(prayer))
+      button("Saltar para o Magnificat")?.click()
+      expect(plan.skip).toHaveBeenCalled()
+      plan.inPrayer.set(true)
+      plan.next.set(null)
+      player.position.set(prayer + 3)
+      fixture.detectChanges()
+      expect(text()).toContain("Dia 1 · Magnificat")
+      expect(slider().min).toBe(String(prayer))
+      expect(slider().getAttribute("aria-label")).toBe("Posição no Magnificat")
+      expect(button("Voltar à reflexão")).toBeDefined()
+    } finally {
+      plan.inPrayer.set(false)
+      plan.next.set(null)
+      plan.stage.set(null)
+      plan.active.set(null)
     }
   })
 

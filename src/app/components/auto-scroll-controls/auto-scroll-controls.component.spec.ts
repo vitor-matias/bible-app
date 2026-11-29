@@ -579,6 +579,52 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     TestBed.tick()
   })
 
+  // Owner: the closing prayer is a section of its own: the card says so.
+  it("names the Magnificat after the reflection, with ⏮ back to it", async () => {
+    vi.spyOn(TestBed.inject(ToastService), "showOpen").mockImplementation(
+      () => {},
+    )
+    await withEpisode()
+    const plan = TestBed.inject(Mais365Service)
+    plan.active.set({
+      day: 15,
+      title: "Dia 15",
+      theme: "Dia 15",
+      url: "u",
+      duration: 1300,
+      readings: [
+        {
+          bookId: "gen",
+          bookName: "Génesis",
+          chapter: 30,
+          episode: { day: 15, title: "Dia 15", url: "u", start: 60, end: 300 },
+        },
+      ],
+      reflection: 900,
+      prayer: 1200,
+    })
+    const player = TestBed.inject(PodcastPlayerService)
+    player.mode.set("audio")
+    player.current.set({
+      day: 15,
+      title: "Reflexão",
+      url: "u",
+      start: 900,
+      end: null,
+    })
+    player.position.set(950)
+    TestBed.tick()
+    expect(lastPodcast()?.context).toBe("+365 · Dia 15 · Reflexão")
+    expect(lastPodcast()?.nextLabel).toBe("Saltar para o Magnificat")
+    player.position.set(1210)
+    TestBed.tick()
+    expect(lastPodcast()?.context).toBe("+365 · Dia 15 · Magnificat")
+    expect(lastPodcast()?.previousLabel).toBe("Voltar à reflexão")
+    player.current.set(null)
+    plan.active.set(null)
+    TestBed.tick()
+  })
+
   it("leaves listening on ✕, a day under way ended", async () => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
       this: HTMLMediaElement,
