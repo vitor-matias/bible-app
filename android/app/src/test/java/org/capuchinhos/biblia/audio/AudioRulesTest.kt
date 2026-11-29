@@ -15,6 +15,13 @@ class AudioRulesTest {
     }
 
     @Test
+    fun pausedIsFalseFromThePlayAskedFor() {
+        assertEquals(true, audioPaused(wantPlay = false, playing = false))
+        assertEquals(false, audioPaused(wantPlay = true, playing = false))
+        assertEquals(false, audioPaused(wantPlay = false, playing = true))
+    }
+
+    @Test
     fun rateIsAppliedOnlyWhilePlaying() {
         assertEquals(1.5f, speedToApply(playing = true, rate = 1.5f))
         assertNull(speedToApply(playing = false, rate = 1.5f))

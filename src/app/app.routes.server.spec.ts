@@ -21,6 +21,13 @@ describe("server routes", () => {
     expect(search?.renderMode).toBe(RenderMode.Client)
   })
 
+  // A reader's own plan (progress kept on the device): nothing to prerender,
+  // and without its own route /mais365 fell to :book/:chapter's.
+  it("keeps the +365 plan client-rendered", () => {
+    const plan = serverRoutes.find((route) => route.path === "mais365")
+    expect(plan?.renderMode).toBe(RenderMode.Client)
+  })
+
   it("prerenders the chapter routes", () => {
     const chapter = serverRoutes.find(
       (route) => route.path === ":book/:chapter",

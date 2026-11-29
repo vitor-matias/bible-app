@@ -8,6 +8,13 @@ internal fun audioReadyState(prepared: Boolean, playing: Boolean): Int = when {
 }
 
 /**
+ * HTMLMediaElement's paused, as iOS reports it: false from the play asked for
+ * on, not only once it sounds. Reported as playing() alone, a play that then
+ * failed read as cut short by a pause, and the web said nothing of it.
+ */
+internal fun audioPaused(wantPlay: Boolean, playing: Boolean): Boolean = !(wantPlay || playing)
+
+/**
  * The speed to hand MediaPlayer, or null to leave it alone: setPlaybackParams
  * on a paused player starts it, so the rate is only applied while playing.
  */

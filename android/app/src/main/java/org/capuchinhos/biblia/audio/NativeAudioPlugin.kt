@@ -163,7 +163,7 @@ class NativeAudioPlugin : Plugin() {
                     put("type", type)
                     put("time", if (prepared && player != null) msToSeconds(player.currentPosition) else 0.0)
                     put("duration", if (prepared && player != null) msToSeconds(player.duration) else 0.0)
-                    put("paused", !isPlaying)
+                    put("paused", audioPaused(wantPlay, isPlaying))
                     put("readyState", audioReadyState(prepared, isPlaying))
                     put("rate", rate.toDouble())
                 },
@@ -267,10 +267,15 @@ class NativeAudioPlugin : Plugin() {
         }
 
         private fun start(player: MediaPlayer) {
-            focus()
-            player.start()
-            // After start: on a paused player setPlaybackParams would start it itself.
-            applyRate(player)
+            try {
+                focus()
+                player.start()
+                // After start: on a paused player setPlaybackParams would start it itself.
+                applyRate(player)
+            } catch (e: Exception) {
+                // Said as an error: the web forgets the stream and says so.
+                return fail()
+            }
             if (!listening) {
                 ContextCompat.registerReceiver(
                     context,
