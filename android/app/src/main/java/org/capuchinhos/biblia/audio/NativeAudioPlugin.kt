@@ -582,7 +582,12 @@ class NativeAudioPlugin : Plugin() {
             val c = cur
             if (c != null && playing()) c.mp.pause()
             stopped()
-            if (c != null) emit("pause")
+            if (c != null) {
+                emit("pause")
+                // A headphone unplug or a lost focus pauses with the page asleep:
+                // the lock screen and the shade must say so themselves.
+                updateSession()
+            }
         }
 
         /** Whatever ended the playing: no ticks, no focus, no headphone listener. */
