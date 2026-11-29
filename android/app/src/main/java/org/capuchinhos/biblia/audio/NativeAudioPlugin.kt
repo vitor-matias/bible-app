@@ -272,7 +272,8 @@ class NativeAudioPlugin : Plugin() {
             val sched = schedule ?: return
             val g = sched.segments.getOrNull(seg) ?: return
             MediaHook.update?.invoke(
-                MediaState(g.title, g.artist, playing(), sessionPosition(g, at), sessionLength(g, sched), rate.toDouble(), g.art),
+                MediaState(g.title, g.artist, playing(), sessionPosition(g, at), sessionLength(g, sched), rate.toDouble(), g.art,
+                    tracks = g.span != null),
             )
         }
 

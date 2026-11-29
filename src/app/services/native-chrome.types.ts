@@ -85,7 +85,7 @@ export type NativeChromeAction =
   /** The +365 scrubber let go: seconds into the part (PodcastChrome.length). */
   | { id: "podcast-seek"; seconds: number }
   /** The Android system's media session (MediaChrome): play, pause, ±15 s, seek. */
-  | { id: "media-play" | "media-pause" }
+  | { id: "media-play" | "media-pause" | "media-previous" | "media-next" }
   | { id: "media-skip"; seconds: number }
   | { id: "media-seek"; seconds: number }
   | { id: "search-submit"; text: string }
@@ -199,6 +199,12 @@ export interface MediaChrome {
   /** Seconds; 0 while unknown. */
   duration: number
   rate: number
+  /**
+   * ⏮ ⏭ step through what plays (a +365 day's parts: media-previous,
+   * media-next) in place of ±15 s on iOS's lock screen; beside them on
+   * Android's notification (owner).
+   */
+  tracks?: boolean
 }
 
 /**

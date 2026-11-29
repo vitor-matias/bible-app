@@ -138,6 +138,10 @@ final class NativeAudioTests: XCTestCase {
             NowPlaying.segment(AudioSchedule(segments: [reading], length: 500), index: 0, time: 17.5, playing: true, rate: 1))
         XCTAssertEqual(media.info[MPMediaItemPropertyPlaybackDuration] as? Double, 8)
         XCTAssertEqual(try XCTUnwrap(media.info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double), 7.5, accuracy: 0.001)
+        // A day's parts: ⏮ ⏭ on the lock screen (owner); a chapter's parts keep ±15 s.
+        XCTAssertTrue(media.tracks)
+        XCTAssertFalse(try XCTUnwrap(NowPlaying.segment(schedule, index: 1, time: 22.3, playing: true, rate: 1)).tracks)
+        XCTAssertTrue(try XCTUnwrap(NowPlaying(["title": "t", "tracks": true])).tracks)
     }
 
     // Provérbios 1 in the background: the switch to the next part's stream,

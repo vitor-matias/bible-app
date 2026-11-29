@@ -657,6 +657,10 @@ export class Mais365Service {
     // The apps' player woke the page: the readings it played through while
     // the page slept are heard, one begun near its start is entered there,
     // and the jump to where it is now is no scrub to un-count them by.
+    // ⏮ ⏭ from the lock screen or a headset: the card's ⏮ ⏭ through the day.
+    this.player.stepped
+      .pipe(takeUntilDestroyed())
+      .subscribe((step) => (step > 0 ? this.skip() : this.back()))
     this.player.woke
       .pipe(takeUntilDestroyed())
       .subscribe(({ played, time }) => {

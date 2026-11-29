@@ -1010,6 +1010,7 @@ export class PodcastPlayerService {
       title: current.title,
       artist,
       ...(art && { art }),
+      ...(stage && { tracks: true }),
       playing,
       position: span > 0 ? Math.round(Math.min(span, Math.max(0, at))) : 0,
       duration: span > 0 ? Math.round(span) : 0,
@@ -1075,8 +1076,14 @@ export class PodcastPlayerService {
       // The app's own ±15 s where the system names no offset.
       ["seekbackward", ({ seekOffset }) => this.skip(-(seekOffset ?? 15))],
       ["seekforward", ({ seekOffset }) => this.skip(seekOffset ?? 15)],
+      // A +365 day's parts (Mais365Service takes the steps).
+      ["previoustrack", () => this.throughEpisode() && this.stepped.next(-1)],
+      ["nexttrack", () => this.throughEpisode() && this.stepped.next(1)],
     ]
   }
+
+  /** ⏮ ⏭ from the system's player in a +365 day: to its previous or next part. */
+  readonly stepped = new Subject<1 | -1>()
 
   /** The Android system's session (MediaChrome), asking as navigator.mediaSession does. */
   private onNativeMedia(action: NativeChromeAction): void {
@@ -1095,7 +1102,9 @@ export class PodcastPlayerService {
     else if (action.id === "media-pause") run("pause")
     else if (action.id === "media-seek") {
       run("seekto", { seekTime: action.seconds })
-    } else if (action.id === "media-skip") {
+    } else if (action.id === "media-previous") run("previoustrack")
+    else if (action.id === "media-next") run("nexttrack")
+    else if (action.id === "media-skip") {
       run(action.seconds < 0 ? "seekbackward" : "seekforward", {
         seekOffset: Math.abs(action.seconds),
       })

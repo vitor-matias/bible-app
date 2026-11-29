@@ -2,6 +2,7 @@ package org.capuchinhos.biblia.chrome
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,6 +21,13 @@ class MediaStateTest {
         assertEquals(12.0, state.position, 0.0)
         assertEquals(224.0, state.duration, 0.0)
         assertEquals(1.25, state.rate, 0.0)
+    }
+
+    // Owner: ⏮ ⏭ through a +365 day's parts on the lock screen.
+    @Test
+    fun readsWhetherItStepsThroughParts() {
+        assertFalse(fixture().tracks)
+        assertTrue(MediaState.from(org.json.JSONObject("""{"title":"t","tracks":true}""")).tracks)
     }
 
     @Test

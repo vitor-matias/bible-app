@@ -772,6 +772,14 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     ) as Subject<NativeChromeAction>
     asks.next({ id: "media-seek", seconds: 30 })
     expect(stream.currentTime).toBe(930)
+    // ⏮ ⏭ on the lock screen step through the day's parts (owner).
+    expect(lastCall(setMedia)[0]?.tracks).toBe(true)
+    asks.next({ id: "media-previous" })
+    expect(stream.currentTime).toBe(56.5)
+    stream.dispatchEvent(new Event("timeupdate"))
+    TestBed.tick()
+    asks.next({ id: "media-next" })
+    expect(stream.currentTime).toBe(900)
   })
 
   it("names a chapter's card by the chapter, saying nothing of timings it has", async () => {

@@ -47,6 +47,8 @@ data class MediaState(
     val rate: Double,
     /** The card drawn as the session's artwork (CoverArt.kt); none: no artwork. */
     val art: CoverArtSpec? = null,
+    /** ⏮ ⏭ through what plays (a +365 day's parts), beside ±15 s (owner). */
+    val tracks: Boolean = false,
 ) {
     companion object {
         fun from(json: JSONObject) = MediaState(
@@ -57,6 +59,7 @@ data class MediaState(
             duration = json.optDouble("duration", 0.0),
             rate = json.optDouble("rate", 1.0),
             art = CoverArtSpec.from(json.optJSONObject("art")),
+            tracks = json.optBoolean("tracks"),
         )
     }
 }
@@ -162,6 +165,8 @@ internal class MediaSessionBridge(
                 PLAY_PAUSE -> send(if (last?.playing == true) "media-pause" else "media-play", null)
                 BACK -> send("media-skip", mediaSkipSeconds(false))
                 FORWARD -> send("media-skip", mediaSkipSeconds(true))
+                PREVIOUS -> send("media-previous", null)
+                NEXT -> send("media-next", null)
             }
         }
     }
@@ -202,7 +207,13 @@ internal class MediaSessionBridge(
         )
         session.setPlaybackState(
             PlaybackStateCompat.Builder()
-                .setActions(MEDIA_ACTIONS)
+                .setActions(
+                    if (state.tracks) {
+                        MEDIA_ACTIONS or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+                    } else {
+                        MEDIA_ACTIONS
+                    },
+                )
                 // Android 13+ draws the session's buttons, not the
                 // notification's: ±15 s are custom actions there.
                 .addCustomAction(
@@ -252,6 +263,8 @@ internal class MediaSessionBridge(
                 override fun onRewind() = send("media-skip", mediaSkipSeconds(false))
                 override fun onFastForward() = send("media-skip", mediaSkipSeconds(true))
                 override fun onSeekTo(pos: Long) = send("media-seek", (pos / 1000).toInt())
+                override fun onSkipToPrevious() = send("media-previous", null)
+                override fun onSkipToNext() = send("media-next", null)
                 override fun onCustomAction(action: String?, extras: Bundle?) {
                     when (action) {
                         BACK -> send("media-skip", mediaSkipSeconds(false))
@@ -265,6 +278,8 @@ internal class MediaSessionBridge(
             addAction(PLAY_PAUSE)
             addAction(BACK)
             addAction(FORWARD)
+            addAction(PREVIOUS)
+            addAction(NEXT)
         }
         ContextCompat.registerReceiver(context, actions, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         listening = true
@@ -292,7 +307,7 @@ internal class MediaSessionBridge(
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
             PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE)
         }
-        val notification = NotificationCompat.Builder(context, CHANNEL)
+        val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_headphones)
             .setContentTitle(state.title)
             .setContentText(state.artist)
@@ -302,6 +317,9 @@ internal class MediaSessionBridge(
             .setOngoing(state.playing)
             .setSilent(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        // A +365 day's parts: ⏮ and ⏭ either side of ±15 s.
+        if (state.tracks) builder.addAction(R.drawable.ic_skip_previous_filled, "Parte anterior", intent(PREVIOUS))
+        builder
             .addAction(R.drawable.ic_replay_15, "Recuar 15 segundos", intent(BACK))
             .addAction(
                 if (state.playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled,
@@ -309,7 +327,11 @@ internal class MediaSessionBridge(
                 intent(PLAY_PAUSE),
             )
             .addAction(R.drawable.ic_forward_15, "Avançar 15 segundos", intent(FORWARD))
-            .setStyle(MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1, 2))
+        if (state.tracks) builder.addAction(R.drawable.ic_skip_next_filled, "Parte seguinte", intent(NEXT))
+        // Compact: −15 ▶ +15, the same three with ⏮ ⏭ around them.
+        val compact = if (state.tracks) intArrayOf(1, 2, 3) else intArrayOf(0, 1, 2)
+        val notification = builder
+            .setStyle(MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(*compact))
             .build()
         manager.notify(NOTIFICATION_ID, notification)
         shown = true
@@ -333,6 +355,8 @@ internal class MediaSessionBridge(
         const val PLAY_PAUSE = "org.capuchinhos.biblia.MEDIA_PLAY_PAUSE"
         const val BACK = "org.capuchinhos.biblia.MEDIA_BACK"
         const val FORWARD = "org.capuchinhos.biblia.MEDIA_FORWARD"
+        const val PREVIOUS = "org.capuchinhos.biblia.MEDIA_PREVIOUS"
+        const val NEXT = "org.capuchinhos.biblia.MEDIA_NEXT"
     }
 }
 

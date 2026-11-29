@@ -166,6 +166,7 @@ describe("Mais365Service", () => {
       played: { url: string; from: number; to: number }[]
       time: number
     }>
+    stepped: Subject<1 | -1>
     mode: ReturnType<typeof signal<string>>
     collapsed: ReturnType<typeof signal<boolean>>
     toggle: ReturnType<typeof vi.fn>
@@ -247,6 +248,7 @@ describe("Mais365Service", () => {
       throughFrom: signal(0),
       planSchedule: signal<unknown>(null),
       woke: new Subject(),
+      stepped: new Subject<1 | -1>(),
       mode: signal("scroll"),
       collapsed: signal(true),
       // Loads what it's given, as the real player does.
@@ -1468,6 +1470,23 @@ describe("Mais365Service", () => {
     expect(segments.at(-2)?.end).toBe(prayer)
     // A day without it heard: no section.
     expect(planScheduleOf(listed).segments.at(-1)?.title).toContain("Reflexão")
+  })
+
+  // Owner: the lock screen's ⏮ ⏭ step through the day's parts.
+  it("steps through the day's parts on the system player's ⏮ ⏭", async () => {
+    player.seek = vi.fn((seconds: number) => at(seconds))
+    const plan = await create()
+    const day = find(plan, 3)
+    const started = plan.start(day)
+    http.expectOne(`${apiBaseUrl}/mais365/3`).flush(full(day))
+    await started
+    TestBed.tick()
+    const [first, second] = day.readings.map((r) => r.episode)
+    at((first.start as number) + 5)
+    player.stepped.next(1)
+    expect(player.seek).toHaveBeenLastCalledWith(second.start)
+    player.stepped.next(-1)
+    expect(player.seek).toHaveBeenLastCalledWith(first.start)
   })
 
   it("passes over a reading without timings in ⏮ ⏭ and the stage", async () => {

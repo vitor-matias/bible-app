@@ -764,6 +764,8 @@ struct NowPlaying: Equatable {
     var duration = 0.0
     var rate = 1.0
     var art: CoverArt?
+    /// ⏮ ⏭ through what plays (a +365 day's parts) in place of ±15 s (owner).
+    var tracks = false
 
     /// The skip the buttons make, in seconds.
     static let skipSeconds = 15.0
@@ -778,10 +780,13 @@ struct NowPlaying: Equatable {
     static func segment(_ schedule: AudioSchedule, index: Int, time: Double, playing: Bool, rate: Double) -> NowPlaying? {
         guard schedule.segments.indices.contains(index) else { return nil }
         let segment = schedule.segments[index]
-        return NowPlaying(
+        var media = NowPlaying(
             title: segment.title, artist: segment.artist, playing: playing,
             position: (segment.span == nil ? segment.offset : 0) + (time - segment.start),
             duration: segment.span ?? schedule.length, rate: rate, art: segment.art)
+        // A day's parts each shown on their own: ⏮ ⏭ step through them.
+        media.tracks = segment.span != nil
+        return media
     }
 
     init?(_ object: [String: Any]?) {
@@ -794,6 +799,7 @@ struct NowPlaying: Equatable {
         duration = max(0, number("duration", 0))
         rate = number("rate", 1)
         art = CoverArt(object["art"] as? [String: Any])
+        tracks = object["tracks"] as? Bool ?? false
     }
 
     var info: [String: Any] {
@@ -825,6 +831,13 @@ final class NowPlayingCenter {
             commands.skipBackwardCommand, commands.skipForwardCommand, commands.changePlaybackPositionCommand,
         ]
         all.forEach { $0.isEnabled = media != nil }
+        // The lock screen shows ±15 s or ⏮ ⏭, never both: a +365 day's parts
+        // take the pair (owner); the app keeps ±15 s.
+        let tracks = media?.tracks == true
+        commands.skipBackwardCommand.isEnabled = media != nil && !tracks
+        commands.skipForwardCommand.isEnabled = media != nil && !tracks
+        commands.previousTrackCommand.isEnabled = tracks
+        commands.nextTrackCommand.isEnabled = tracks
         let center = MPNowPlayingInfoCenter.default()
         var info = media?.info
         // The Dynamic Island and the lock screen show it: without, nothing.
@@ -862,6 +875,8 @@ final class NowPlayingCenter {
         commands.skipForwardCommand.addTarget { [weak self] _ in
             self?.reply("media-skip", ["seconds": NowPlaying.skipSeconds]) ?? .commandFailed
         }
+        commands.previousTrackCommand.addTarget { [weak self] _ in self?.reply("media-previous") ?? .commandFailed }
+        commands.nextTrackCommand.addTarget { [weak self] _ in self?.reply("media-next") ?? .commandFailed }
         commands.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             return self?.reply("media-seek", ["seconds": event.positionTime]) ?? .commandFailed
