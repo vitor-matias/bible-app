@@ -279,10 +279,37 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     player.toggle(day3)
     const stream = audio()
     expect(stream.readyState).toBe(HTMLMediaElement.HAVE_NOTHING)
-    player.seekLoading(120)
-    expect(stream.src).toContain("#t=120")
-    expect(player.position()).toBe(120)
+    // Hundredths: Safari wouldn't start "#t=120.1234567".
+    player.seekLoading(120.1234567)
+    expect(stream.src).toMatch(/#t=120\.12$/)
+    expect(player.position()).toBe(120.12)
     expect(stream.paused).toBe(false)
+  })
+
+  // A search result in another chapter, opened while one played on: a new
+  // reader, which didn't pause it, and nothing on screen could.
+  it("pauses another chapter's audio when a new reader opens on this one", async () => {
+    await listen()
+    tap(toggle())
+    const player = TestBed.inject(PodcastPlayerService)
+    expect(player.playing()).toBe(true)
+    // The same chapter again (back from search): it plays on.
+    const same = TestBed.createComponent(AutoScrollControlsComponent)
+    same.componentRef.setInput("bookId", "exo")
+    same.componentRef.setInput("chapter", 5)
+    same.componentRef.setInput("bookName", "Êxodo")
+    same.detectChanges()
+    TestBed.tick()
+    expect(player.playing()).toBe(true)
+    const other = TestBed.createComponent(AutoScrollControlsComponent)
+    other.componentRef.setInput("bookId", "exo")
+    other.componentRef.setInput("chapter", 6)
+    other.componentRef.setInput("bookName", "Êxodo")
+    other.detectChanges()
+    TestBed.tick()
+    expect(player.playing()).toBe(false)
+    for (const request of http.match(() => true))
+      request.flush({ episodes: [] })
   })
 
   // ±15 s as «Continuar em» loads was undone once the stream's length came.

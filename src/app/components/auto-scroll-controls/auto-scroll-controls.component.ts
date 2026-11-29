@@ -490,12 +490,18 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     effect(() => {
       const chapter = `${this.bookId()}/${this.chapter()}`
       untracked(() => {
-        if (
-          shown !== undefined &&
-          shown !== chapter &&
-          !this.player.throughEpisode()
-        )
-          this.player.pause()
+        // A new reader too (a search result opened while another chapter
+        // played on): that chapter's audio, with no control left for it.
+        const held = this.player.current()
+        const another =
+          shown === undefined
+            ? !!held &&
+              !!this.bookId() &&
+              !!this.chapter() &&
+              this.player.playing() &&
+              held.title !== this.chapterTitle()
+            : shown !== chapter
+        if (another && !this.player.throughEpisode()) this.player.pause()
         shown = chapter
       })
     })

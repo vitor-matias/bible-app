@@ -761,7 +761,8 @@ export class PodcastPlayerService {
       this.seek(seconds)
       return
     }
-    const within = this.withinChapter(seconds)
+    // Hundredths, as partAt(): Safari wouldn't start "#t=426.5378941".
+    const within = Math.round(this.withinChapter(seconds) * 100) / 100
     const playing = !audio.paused
     this.loadingAt = within
     reload(audio, `${current.url}#t=${within}`)
