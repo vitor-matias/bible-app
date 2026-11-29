@@ -1271,6 +1271,38 @@ describe("BibleReaderComponent", () => {
       })
     }
 
+    // In pages, ‹ › turn a page, not the chapter: named as such.
+    for (const [mode, tag, names] of [
+      ["scrolling", "A", ["Capítulo anterior", "Capítulo seguinte"]],
+      ["paged", "BUTTON", ["Página anterior", "Página seguinte"]],
+    ] as const) {
+      it(`names the ‹ › arrows for what they do (${mode})`, async () => {
+        TestBed.resetTestingModule()
+        await setUpTestBed({ imports: [RouterLink] })
+        const navFixture = TestBed.createComponent(BibleReaderComponent)
+        navFixture.detectChanges()
+        await navFixture.whenStable()
+        const reader = navFixture.componentInstance
+        reader.viewMode = mode
+        reader.chapter = { bookId: "gen", number: 2 } as Chapter
+        reader.chapterNumber = 2
+        // Past the first page, where ‹ turns back a page.
+        reader.isFirstPage = false
+        ;(reader as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+        navFixture.detectChanges()
+
+        const arrows = [
+          ...(navFixture.nativeElement as HTMLElement).querySelectorAll(
+            ".floating-nav-button:is(.prev-chapter, .next-chapter)",
+          ),
+        ]
+        expect(arrows.map((arrow) => arrow.tagName)).toEqual([tag, tag])
+        expect(arrows.map((arrow) => arrow.getAttribute("aria-label"))).toEqual(
+          names,
+        )
+      })
+    }
+
     it("closes the open book drawer on the Android back button", () => {
       const drawer = createSpyObj<MatDrawer>("MatDrawer", ["close"], {
         opened: true,
