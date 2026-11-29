@@ -2,6 +2,7 @@ import { provideHttpClient } from "@angular/common/http"
 import { provideHttpClientTesting } from "@angular/common/http/testing"
 import { TestBed } from "@angular/core/testing"
 import type { Subject } from "rxjs"
+import { lastCall } from "../testing/spy-obj"
 import { NATIVE_AUDIO_PLUGIN } from "../tokens"
 import { AnalyticsService } from "./analytics.service"
 import type { NativeAudioEvent, NativeAudioPlugin } from "./native-audio.types"
@@ -101,7 +102,7 @@ describe("PodcastPlayerService in the apps", () => {
     player.toggle({ ...first, skip: [100, 110] }, [first, second])
     await settle()
     expect(plugin.reset).toHaveBeenCalled()
-    const { schedule } = plugin.setSchedule.mock.lastCall?.[0]
+    const { schedule } = lastCall(plugin.setSchedule)[0]
     expect(schedule.length).toBe(600)
     expect(schedule.segments).toEqual([
       expect.objectContaining({
