@@ -18,6 +18,7 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import org.capuchinhos.biblia.chrome.CoverArt
 import org.capuchinhos.biblia.chrome.MediaHook
 import org.capuchinhos.biblia.chrome.MediaState
 import org.json.JSONArray
@@ -280,6 +281,8 @@ class NativeAudioPlugin : Plugin() {
         fun setSchedule(value: Schedule?) {
             schedule = value
             seg = -1
+            // Each part's card drawn now: at a part's start it's swapped in at once.
+            value?.let { sched -> CoverArt.prepare(context, sched.segments.mapNotNull { it.art }) }
             if (value == null) {
                 if (pendingSwitch < 0) releaseStandby()
                 return

@@ -570,11 +570,19 @@ enum CoverMotion {
 
     /// Writes the loops of what is about to play, while the app is open to encode them.
     static func prepare(_ arts: [CoverArt]) {
-        guard #available(iOS 26.0, *) else { return }
         var seen = Set<String>()
-        for art in arts where seen.insert(art.key).inserted {
-            queue.async { _ = make(art) }
+        let unique = arts.filter { seen.insert($0.key).inserted }
+        // The stills first, all of them, quickly: at a part's start its cover
+        // is swapped in at once, not drawn then (owner: a smoother change).
+        DispatchQueue.global(qos: .userInitiated).async {
+            for art in unique {
+                _ = CoverArtRenderer.image(art)
+                _ = CoverArtRenderer.tallImage(art)
+                _ = CoverArtRenderer.islandImage(art)
+            }
         }
+        guard #available(iOS 26.0, *) else { return }
+        for art in unique { queue.async { _ = make(art) } }
     }
 
     private static func make(_ art: CoverArt) -> URL? {

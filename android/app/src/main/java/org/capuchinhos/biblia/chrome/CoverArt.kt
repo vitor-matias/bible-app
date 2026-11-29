@@ -20,14 +20,25 @@ class CoverBitmaps(val full: Bitmap, val small: Bitmap)
 
 /**
  * Draws the system's artwork for what plays (cover-art/SPEC.md §2.1 and §3.1)
- * from what the web sends. Main thread; a card is drawn once and kept.
+ * from what the web sends. A card is drawn once and kept; a day's are drawn
+ * ahead ([prepare]), so the session switches to the next part's at once.
  */
 object CoverArt {
     private const val SIDE = 1000
     private const val SMALL = 512
-    private val cache = LruCache<CoverArtSpec, CoverBitmaps>(3)
+    // A +365 day's parts (intro, readings, reflection, Magnificat) all kept.
+    private val cache = LruCache<CoverArtSpec, CoverBitmaps>(12)
+    private val drawing = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    /** Draws [specs] off the main thread, ahead of the parts they're for. */
+    fun prepare(context: Context, specs: List<CoverArtSpec>) {
+        val app = context.applicationContext
+        for (spec in specs.distinct()) drawing.execute { bitmaps(app, spec) }
+    }
+
     private var faces: Map<Face, Typeface>? = null
 
+    @Synchronized
     fun bitmaps(context: Context, spec: CoverArtSpec): CoverBitmaps? = cache[spec] ?: try {
         val full = render(context.applicationContext, spec)
         CoverBitmaps(full, Bitmap.createScaledBitmap(full, SMALL, SMALL, true)).also { cache.put(spec, it) }
