@@ -3,11 +3,15 @@ import {
   Component,
   computed,
   inject,
+  linkedSignal,
 } from "@angular/core"
 import { MatIconButton } from "@angular/material/button"
 import { MatIcon } from "@angular/material/icon"
-import { Mais365Service } from "../../services/mais365.service"
-import { PodcastPlayerService } from "../../services/podcast-player.service"
+import { Mais365Service, type PlanDay } from "../../services/mais365.service"
+import {
+  type ChapterEpisode,
+  PodcastPlayerService,
+} from "../../services/podcast-player.service"
 
 /**
  * +365 playing on a page without the reader's player (search): what plays,
@@ -73,12 +77,27 @@ export class NowPlayingComponent {
   protected readonly player = inject(PodcastPlayerService)
   private readonly plan = inject(Mais365Service)
 
-  /** Playing, or a day of the plan paused: not audio left behind after ✕. */
-  protected readonly shown = computed(() => {
-    const current = this.player.current()
-    return current && (this.player.playing() || this.plan.active())
-      ? current
-      : null
+  /**
+   * Playing, or a day of the plan paused, or paused here (it stays, to be
+   * resumed: review): not audio left behind after ✕, which clears it.
+   */
+  protected readonly shown = linkedSignal<
+    {
+      current: ChapterEpisode | null
+      playing: boolean
+      active: PlanDay | null
+    },
+    ChapterEpisode | null
+  >({
+    source: () => ({
+      current: this.player.current(),
+      playing: this.player.playing(),
+      active: this.plan.active(),
+    }),
+    computation: ({ current, playing, active }, previous) =>
+      current && (playing || active || previous?.value === current)
+        ? current
+        : null,
   })
 
   protected readonly context = computed(() => {

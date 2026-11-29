@@ -72,5 +72,15 @@ describe("NowPlayingComponent", () => {
       .querySelector<HTMLButtonElement>('button[aria-label="Pausar o +365"]')
       ?.click()
     expect(player.toggle).toHaveBeenCalledWith(episode)
+    // Paused, it stays, to be resumed there (review).
+    player.playing.set(false)
+    fixture.detectChanges()
+    expect(
+      host().querySelector('button[aria-label="Ouvir o +365"]'),
+    ).not.toBeNull()
+    // Let go (✕ elsewhere): gone.
+    player.current.set(null)
+    fixture.detectChanges()
+    expect(host().querySelector("button")).toBeNull()
   })
 })
