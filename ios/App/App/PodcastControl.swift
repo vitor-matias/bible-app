@@ -444,7 +444,8 @@ final class PodcastPill: UIView {
     var send: ((String, [String: Any]) -> Void)?
 
     private let background: UIVisualEffectView
-    private let passage = UILabel()
+    /// The passage brings the card back too, as ⌃ does: testers tapped it.
+    private lazy var passage = button(nil, "Mostrar o leitor do +365", "podcast-expand")
     private lazy var playButton = button("play.fill", "Ouvir o +365", "podcast-toggle")
     private lazy var expandButton = button("chevron.up", "Mostrar o leitor do +365", "podcast-expand")
 
@@ -460,10 +461,13 @@ final class PodcastPill: UIView {
         addSubview(background)
         background.addInteraction(UILargeContentViewerInteraction())
 
-        passage.font = limitedFont(.systemFont(ofSize: 15, weight: .medium), .subheadline, limit: 23 / 17)
-        passage.textColor = .label
-        passage.lineBreakMode = .byTruncatingTail
+        let font = limitedFont(.systemFont(ofSize: 15, weight: .medium), .subheadline, limit: 23 / 17)
+        passage.configuration?.titleTextAttributesTransformer = .init { $0.merging(.init([.font: font])) }
+        passage.configuration?.titleLineBreakMode = .byTruncatingTail
+        passage.contentHorizontalAlignment = .leading
         passage.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // One element for VoiceOver: the passage says the same as ⌃.
+        expandButton.isAccessibilityElement = false
         let row = UIStackView(arrangedSubviews: [playButton, passage, expandButton])
         row.alignment = .center
         row.spacing = 4
@@ -493,8 +497,10 @@ final class PodcastPill: UIView {
     }
 
     func configure(_ state: PodcastState, passage text: String, passageAccessibility: String, enabled: Bool) {
-        passage.text = text
-        passage.accessibilityLabel = passageAccessibility
+        passage.configuration?.title = text
+        passage.accessibilityValue = passageAccessibility
+        passage.largeContentTitle = text
+        passage.isEnabled = enabled
         playButton.isEnabled = enabled && (state.playing || state.canPlay)
         playButton.configuration?.image = UIImage(systemName: state.playing ? "pause.fill" : "play.fill")
         playButton.accessibilityLabel = state.playing ? "Pausar o +365" : "Ouvir o +365"
@@ -502,9 +508,9 @@ final class PodcastPill: UIView {
         expandButton.isEnabled = enabled
     }
 
-    private func button(_ symbol: String, _ label: String, _ action: String) -> UIButton {
+    private func button(_ symbol: String?, _ label: String, _ action: String) -> UIButton {
         var config = UIButton.Configuration.plain()
-        config.image = UIImage(systemName: symbol)
+        config.image = symbol.flatMap { UIImage(systemName: $0) }
         config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
         config.baseForegroundColor = .label
         config.contentInsets = .zero

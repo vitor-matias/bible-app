@@ -66,6 +66,16 @@ extension ChromeViewController {
         return max(0, card - toolbar) + PodcastControl.gap
     }
 
+    /// While the reader listens the card takes the toolbar's place: its
+    /// passage, and ⏮ ⏭ through the episode in the arrows' stead. Tucked into
+    /// the pill, the arrows come back either side of it; in the vertical bar
+    /// they are in its column, and the floating toolbar would be empty.
+    static func toolbarShows(_ state: ChromeState, verticalBar: Bool) -> Bool {
+        guard state.mode == .reader, !state.filterOpen else { return false }
+        guard let podcast = state.podcast else { return true }
+        return podcast.collapsed && !verticalBar
+    }
+
     /// The +365 card in the reader, or the pill its ⌄ leaves in its place.
     static func podcastShows(_ state: ChromeState) -> (card: Bool, pill: Bool) {
         guard state.mode == .reader, let podcast = state.podcast else { return (false, false) }
@@ -261,7 +271,7 @@ extension ChromeViewController {
     /// pages with the +365 card up, above the copyright over it too (playtest).
     func placeToast() {
         let pagedFooter: CGFloat =
-            state.mode == .reader && state.viewMode == "paged" && state.podcast?.collapsed == false ? 48 : 0
+            state.mode == .reader && state.viewMode == "paged" && state.podcast != nil ? 48 : 0
         toastBottom.constant = -(insets.bottom + 12 + pagedFooter)
     }
 }

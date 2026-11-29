@@ -40,6 +40,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     private var bottomBarsLeft: NSLayoutConstraint!
     private var toolbarLeft: NSLayoutConstraint!
     private var toolbarRight: NSLayoutConstraint!
+    /// Narrower by the arrows either side, while they flank it (configureReader).
+    var podcastPillWidth: NSLayoutConstraint!
 
     private(set) var state = ChromeState()
     /// The buttons are in the navigation controller's bars, which iOS 27.1
@@ -95,7 +97,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         searchField.onSubmit = { [weak self] text in self?.plugin.send("search-submit", ["text": text]) }
         searchField.onChange = { [weak self] text in self?.plugin.send("search-input", ["text": text]) }
 
-        for bar in [topBar, autoScrollControl, podcastControl, podcastPill, toolbar, compactPassage, searchField] as [UIView] {
+        // The pill over the toolbar, whose arrows flank it: its taps reach it.
+        for bar in [topBar, autoScrollControl, podcastControl, toolbar, podcastPill, compactPassage, searchField] as [UIView] {
             bar.translatesAutoresizingMaskIntoConstraints = false
             bar.alpha = 0
             bar.isHidden = true
@@ -133,6 +136,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         bottomBarsLeft = bottomBars.leftAnchor.constraint(equalTo: safeArea.leftAnchor)
         toolbarLeft = toolbar.leftAnchor.constraint(equalTo: bottomBars.leftAnchor)
         toolbarRight = toolbar.rightAnchor.constraint(equalTo: bottomBars.rightAnchor)
+        podcastPillWidth = podcastPill.widthAnchor.constraint(lessThanOrEqualTo: bottomBars.widthAnchor,
+                                                              constant: -2 * Glass.barMargin)
         NSLayoutConstraint.activate([
             bottomBarsLeft,
             bottomBars.rightAnchor.constraint(equalTo: safeArea.rightAnchor),
@@ -188,8 +193,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             podcastPill.bottomAnchor.constraint(equalTo: toolbar.bottomAnchor),
             podcastPill.heightAnchor.constraint(equalTo: toolbar.heightAnchor),
             podcastPill.centerXAnchor.constraint(equalTo: toolbar.centerXAnchor),
-            podcastPill.widthAnchor.constraint(lessThanOrEqualTo: bottomBars.widthAnchor,
-                                               constant: -2 * Glass.barMargin),
+            podcastPillWidth,
             searchField.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor, constant: 16),
             searchField.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor, constant: -16),
             // Rests above the home indicator, and rides up with the keyboard.
@@ -364,9 +368,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         collapsed = collapse
         let systemBars = usesVerticalBar && next.mode != .none
         setShown(topBar, next.mode != .none && !systemBars, animated: animated)
-        // While the reader listens the player takes the toolbar's place: its
-        // passage, and ⏮ ⏭ through the episode in the arrows' stead.
-        setShown(toolbar, next.mode == .reader && !next.filterOpen && next.podcast == nil, animated: animated)
+        setShown(toolbar, Self.toolbarShows(next, verticalBar: usesVerticalBar), animated: animated)
         setShown(compactPassage, next.mode == .reader && !next.filterOpen, animated: animated)
         navigationController?.setNavigationBarHidden(!systemBars, animated: animated)
         let systemToolbar = next.mode == .reader && !next.filterOpen

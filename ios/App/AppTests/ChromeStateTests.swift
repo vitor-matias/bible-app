@@ -150,6 +150,19 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertTrue(ChromeViewController.podcastShows(reader) == (card: false, pill: false))
     }
 
+    func testTheArrowsComeBackEitherSideOfThePill() throws {
+        var reader = try fixture("reader-podcast")
+        XCTAssertFalse(ChromeViewController.toolbarShows(reader, verticalBar: false), "the card has the toolbar's place")
+        reader.podcast?.collapsed = true
+        XCTAssertTrue(ChromeViewController.toolbarShows(reader, verticalBar: false))
+        // In the vertical bar the arrows are in its column: no empty glass.
+        XCTAssertFalse(ChromeViewController.toolbarShows(reader, verticalBar: true))
+        reader.podcast = nil
+        XCTAssertTrue(ChromeViewController.toolbarShows(reader, verticalBar: true))
+        reader.filterOpen = true
+        XCTAssertFalse(ChromeViewController.toolbarShows(reader, verticalBar: false))
+    }
+
     func testTheCardsChevronTucksItAndThePillsBringsItBack() throws {
         var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
         var sent: [String] = []
@@ -164,12 +177,17 @@ final class ChromeStateTests: XCTestCase {
         pill.send = { id, _ in sent.append(id) }
         pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
         let buttons = views(UIButton.self, in: pill)
-        XCTAssertTrue(views(UILabel.self, in: pill).contains { $0.text == "Génesis 2" })
         let pause = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "Pausar o +365" })
         pause.sendActions(for: .primaryActionTriggered)
-        try XCTUnwrap(buttons.first { $0.accessibilityLabel == "Mostrar o leitor do +365" })
-            .sendActions(for: .primaryActionTriggered)
-        XCTAssertEqual(sent, ["podcast-collapse", "podcast-toggle", "podcast-expand"])
+        // The passage and ⌃ both bring the card back; VoiceOver finds one button.
+        let passage = try XCTUnwrap(buttons.first { $0.configuration?.title == "Génesis 2" })
+        XCTAssertEqual(passage.accessibilityLabel, "Mostrar o leitor do +365")
+        XCTAssertEqual(passage.accessibilityValue, "Génesis, capítulo 2")
+        passage.sendActions(for: .primaryActionTriggered)
+        let chevron = try XCTUnwrap(buttons.first { $0.configuration?.image != nil && $0 !== pause })
+        XCTAssertFalse(chevron.isAccessibilityElement)
+        chevron.sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(sent, ["podcast-collapse", "podcast-toggle", "podcast-expand", "podcast-expand"])
 
         podcast.playing = false
         pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
