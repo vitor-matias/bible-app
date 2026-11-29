@@ -89,6 +89,8 @@ const GLIDE_ACCEL = 45
 const GLIDE_MIN_SPEED = 8
 /** How long the text rests after landing before another ease may start. */
 const GLIDE_REST_MS = 3000
+/** How long ⏮ ⏭'s chapter has to arrive to play on: a step that never lands won't play a later one. */
+const ARRIVAL_MS = 10_000
 /** Back to a verse off the screen: 0.6 s, a little more per px, 1.5 s at most. */
 const RETURN_MIN_MS = 600
 const RETURN_MS_PER_PX = 0.4
@@ -171,13 +173,13 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   /** ⏮ ⏭ outside a plan day: the reader turns the chapter (chapterStep). */
   private stepChapter(by: -1 | 1): void {
     this.playOnArrival = this.playingThis()
-      ? `${this.bookId()}/${this.chapter()}`
+      ? { from: `${this.bookId()}/${this.chapter()}`, at: Date.now() }
       : null
     this.chapterStep.emit(by)
   }
 
-  /** Where ⏮ ⏭ left from while playing: the next chapter plays once found. */
-  private playOnArrival: string | null = null
+  /** Where and when ⏮ ⏭ left while playing: the next chapter plays once found. */
+  private playOnArrival: { from: string; at: number } | null = null
 
   /** A day of the plan playing, its intro, readings or reflection: ⏮ ⏭ in the transport. */
   protected readonly inPlan = computed(() => {
@@ -505,10 +507,13 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     effect(() => {
       const chapter = `${this.bookId()}/${this.chapter()}`
       const left = this.playOnArrival
-      if (!left || left === chapter || this.episodes.isLoading()) return
+      if (!left || left.from === chapter || this.episodes.isLoading()) return
       const entry = this.entry()
       untracked(() => {
         this.playOnArrival = null
+        // A step that never landed (offline, a failed load): a chapter
+        // turned to long after isn't what ⏭ asked to play.
+        if (Date.now() - left.at > ARRIVAL_MS) return
         if (entry && !this.playingThis()) this.toggleAudio()
       })
     })
@@ -1144,9 +1149,13 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   private stickySeek(): void {
     // Every part's verses in a chapter read in parts: the verse scrolled to
     // may be in another part than the one playing.
-    const parts = this.parts()
+    // Named as ▶ names them: the lock screen says the chapter, not the day.
+    const named = this.namedParts()
+    const parts = named.length ? named : undefined
     const entry = this.entry()
-    const verses = (parts ?? (entry ? [entry] : [])).flatMap((part) =>
+    const verses = (
+      parts ?? (entry ? [{ ...entry, title: this.chapterTitle() }] : [])
+    ).flatMap((part) =>
       (part.verses ?? []).map(([number, time]) => ({ part, number, time })),
     )
     const page = this.scrollElement()
@@ -1328,6 +1337,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         at.part,
         at.start,
         parts.length ? parts : [at.part],
+        true,
       )
   }
 

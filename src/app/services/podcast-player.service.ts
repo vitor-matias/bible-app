@@ -373,10 +373,16 @@ export class PodcastPlayerService {
    * To a second of one of a chapter's parts (sticky: the verse the reader
    * scrolled to may be in another part than the one playing).
    */
-  seekInPart(part: ChapterEpisode, at: number, parts: ChapterEpisode[]): void {
+  seekInPart(
+    part: ChapterEpisode,
+    at: number,
+    parts: ChapterEpisode[],
+    // Within ▶'s own tap, playing() hasn't caught up with play() yet.
+    play = this.playing(),
+  ): void {
     this.adoptParts(parts)
     if (this.isCurrent(part)) this.seek(at)
-    else this.jumpTo(part, at, this.playing())
+    else this.jumpTo(part, at, play)
   }
 
   /**

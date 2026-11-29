@@ -573,6 +573,54 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     }
   })
 
+  // ⏭ whose chapter never came (offline) played a chapter turned to later.
+  it("doesn't play a chapter turned to long after a ⏭ that never landed", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("play"))
+      return Promise.resolve()
+    })
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("pause"))
+    })
+    fixture.componentRef.setInput("chapterCount", 50)
+    await withEpisode()
+    actions.next({ id: "auto-scroll-listen" })
+    actions.next({ id: "podcast-toggle" })
+    TestBed.tick()
+    const player = TestBed.inject(PodcastPlayerService)
+    expect(player.playing()).toBe(true)
+    const http = TestBed.inject(HttpTestingController)
+    const turnTo = async (chapter: number, start: number) => {
+      fixture.componentRef.setInput("chapter", chapter)
+      fixture.detectChanges()
+      http.expectOne(`${apiBaseUrl}/audio/gen/${chapter}`).flush({
+        episodes: [
+          {
+            day: 15,
+            title: "Dia 15",
+            url: "https://anchor.fm/s/x/15.m4a",
+            start,
+            end: start + 200,
+          },
+        ],
+      })
+      await fixture.whenStable()
+      fixture.detectChanges()
+    }
+
+    vi.useFakeTimers({ toFake: ["Date"] })
+    actions.next({ id: "podcast-next" })
+    player.pause()
+    vi.advanceTimersByTime(60_000)
+    await turnTo(31, 300)
+    expect(player.playing()).toBe(false)
+    expect(player.current()?.start).toBe(60)
+  })
+
   it("plays the chapter ⏭ turns to when one was playing, and not when paused", async () => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
       this: HTMLMediaElement,

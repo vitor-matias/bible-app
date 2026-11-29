@@ -1845,6 +1845,43 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(into).toHaveBeenCalledOnce()
       expect(into.mock.calls[0][0].range).toEqual([3, 3])
       expect(into.mock.calls[0][1]).toBe(502)
+      // Named as ▶ names it: the lock screen said "Dia 3 - …", the API's.
+      const player = TestBed.inject(PodcastPlayerService)
+      expect(player.current()?.title).toBe("Êxodo 5")
+    })
+
+    // ▶ after a sticky scroll into a later part loaded it, paused.
+    it("plays from a later part scrolled to before ▶", async () => {
+      const first: ChapterEpisode = {
+        ...day3,
+        range: [1, 2],
+        start: 58,
+        end: 70,
+        verses: [
+          [1, 58],
+          [2, 64],
+        ],
+      }
+      const second: ChapterEpisode = {
+        ...day3,
+        day: 4,
+        url: "https://anchor.fm/s/x/podcast/play/4.m4a",
+        range: [3, 3],
+        start: 500,
+        end: 520,
+        verses: [[3, 502]],
+      }
+      await listen([first, second])
+      tap(sticky())
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+      scroller.dispatchEvent(new WheelEvent("wheel"))
+      await settledAt(450)
+      await vi.advanceTimersByTimeAsync(500)
+      tap(toggle())
+      expect(audio().src).toBe(`${second.url}#t=502`)
+      expect(TestBed.inject(PodcastPlayerService).current()?.title).toBe(
+        "Êxodo 5",
+      )
     })
 
     // At the chapter's end a wheel moves nothing: it jumped 47 s back.
