@@ -590,6 +590,7 @@ final class AudioSlot {
         else { return }
         var info = media.info
         if let artwork = CoverArtRenderer.artwork(media.art) ?? NowPlayingCenter.artwork { info[MPMediaItemPropertyArtwork] = artwork }
+        CoverMotion.add(media.art, to: &info)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
@@ -822,6 +823,7 @@ final class NowPlayingCenter {
         var info = media?.info
         // The Dynamic Island and the lock screen show it: without, nothing.
         if info != nil, let artwork = CoverArtRenderer.artwork(media?.art) ?? Self.artwork { info?[MPMediaItemPropertyArtwork] = artwork }
+        if info != nil { CoverMotion.add(media?.art, to: &info!) }
         center.nowPlayingInfo = info
         center.playbackState = media == nil ? .stopped : (media!.playing ? .playing : .paused)
         playing = media?.playing ?? false

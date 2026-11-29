@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreText
 import MediaPlayer
 import UIKit
@@ -34,6 +35,35 @@ enum CoverArt: Equatable {
 struct TitleFit: Equatable {
     var size: CGFloat
     var lines: [String]
+}
+
+/// The loop's movements, each periodic in phase (0 to 1) and at rest at phase 0, so the still is the first frame.
+enum Motion {
+    /// The glow's centre: once round a small circle.
+    static func glowCentre(_ phase: CGFloat, around centre: CGPoint = CGPoint(x: 760, y: 200)) -> CGPoint {
+        let angle = 2 * .pi * phase
+        return CGPoint(x: centre.x + 70 * sin(angle), y: centre.y + 45 * (1 - cos(angle)))
+    }
+
+    /// 0 at phase 0 and 1, 1 half-way.
+    static func swell(_ phase: CGFloat) -> CGFloat { (1 - cos(2 * .pi * phase)) / 2 }
+
+    /// A sparkle's opacity (times its own) and how far it has risen: each twinkles twice a loop, out of step.
+    static func sparkle(_ index: Int, _ phase: CGFloat, fadeIn: Bool) -> (opacity: CGFloat, rise: CGFloat) {
+        let offset = CGFloat(index) * 0.137
+        let wave = (1 - cos(2 * .pi * (2 * phase + offset))) / 2 - (1 - cos(2 * .pi * offset)) / 2
+        let rise = 14 * sin(2 * .pi * phase + CGFloat(index))  - 14 * sin(CGFloat(index))
+        if fadeIn { return (swell(phase) * (0.5 + 0.5 * (1 - cos(2 * .pi * (2 * phase + offset))) / 2), rise) }
+        return (min(1, max(0.25, 1 - 0.75 * abs(wave))), rise)
+    }
+
+    /// Where the glint is across the logo (0 to 1) while it passes, late in the loop; nil otherwise.
+    static func glint(_ phase: CGFloat) -> CGFloat? {
+        let from: CGFloat = 0.6, to: CGFloat = 0.85
+        guard phase > from, phase < to else { return nil }
+        let t = (phase - from) / (to - from)
+        return t * t * (3 - 2 * t)
+    }
 }
 
 enum CoverArtRenderer {
@@ -240,27 +270,38 @@ enum CoverArtRenderer {
         format.scale = 1
         format.opaque = true
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
-        return renderer.image { context in
-            let ctx = context.cgContext
-            switch art {
-            case .chapter(let colourway, let book, let chapter, let liturgical):
-                drawChapter(ctx, colourway: colourway, book: book, chapter: chapter, liturgical: liturgical)
-            case .plan(let day, let stage, let title, let subtitle):
-                drawPlan(ctx, day: day, intro: stage == "intro", title: title, subtitle: subtitle)
-            }
+        return renderer.image { context in draw(art, phase: 0, in: context.cgContext) }
+    }
+
+    /// The art at `phase` (0 to 1) of its loop, in a UIKit-oriented 1000 × 1000 context. Phase 0 is the still.
+    static func draw(_ art: CoverArt, phase: CGFloat, in ctx: CGContext) {
+        switch art {
+        case .chapter(let colourway, let book, let chapter, let liturgical):
+            drawChapter(ctx, colourway: colourway, book: book, chapter: chapter, liturgical: liturgical, phase: phase)
+        case .plan(let day, let stage, let title, let subtitle):
+            drawPlan(ctx, day: day, intro: stage == "intro", title: title, subtitle: subtitle, phase: phase)
         }
     }
 
-    private static func drawChapter(_ ctx: CGContext, colourway name: String, book: String, chapter: Int, liturgical: String?) {
+    private static func drawChapter(
+        _ ctx: CGContext, colourway name: String, book: String, chapter: Int, liturgical: String?, phase: CGFloat
+    ) {
         let way = colourways[name] ?? colourways["pentateuch"]!
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         let stops = way.stops.map { color($0) }
         let glow = CGGradient(colorsSpace: space, colors: stops as CFArray, locations: [0, way.mid, 1])!
+        let light = Motion.glowCentre(phase)
         ctx.drawRadialGradient(
-            glow, startCenter: CGPoint(x: 760, y: 200), startRadius: 0, endCenter: CGPoint(x: 760, y: 200), endRadius: 1050,
-            options: [.drawsAfterEndLocation])
-        drawDots(ctx, way.dots)
+            glow, startCenter: light, startRadius: 0, endCenter: light, endRadius: 1050, options: [.drawsAfterEndLocation])
+        drawDots(ctx, way.dots, phase: phase)
         drawTopRow(ctx, light: way.light, text: color(way.text))
+        if let glint = Motion.glint(phase) {
+            let rect = CGRect(x: 90, y: 84, width: 112, height: 112)
+            drawGlint(ctx, at: glint, in: rect, strength: way.light ? 0.55 : 0.4) { shape in
+                shape.addPath(UIBezierPath(roundedRect: rect, cornerRadius: 25).cgPath)
+                shape.fillPath()
+            }
+        }
         let text = color(way.text)
 
         let title = chapterTitle(book)
@@ -280,14 +321,15 @@ enum CoverArtRenderer {
         }
     }
 
-    private static func drawDots(_ ctx: CGContext, _ hex: String) {
+    private static func drawDots(_ ctx: CGContext, _ hex: String, phase: CGFloat, fadeIn: Bool = false) {
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         let gradient = CGGradient(
             colorsSpace: space, colors: [color(hex, 1), color(hex, 0.6), color(hex, 0)] as CFArray, locations: [0, 0.35, 1])!
-        for (x, y, r, opacity) in dots {
+        for (i, (x, y, r, base)) in dots.enumerated() {
+            let (opacity, rise) = Motion.sparkle(i, phase, fadeIn: fadeIn)
             ctx.saveGState()
-            ctx.setAlpha(opacity)
-            let centre = CGPoint(x: x, y: y)
+            ctx.setAlpha(base * opacity)
+            let centre = CGPoint(x: x, y: y - rise)
             ctx.drawRadialGradient(gradient, startCenter: centre, startRadius: 0, endCenter: centre, endRadius: r, options: [])
             ctx.restoreGState()
         }
@@ -313,11 +355,29 @@ enum CoverArtRenderer {
     static let appIcon: UIImage? = Bundle.main.path(forResource: "maskable_icon_x512", ofType: "png", inDirectory: "public/icons")
         .flatMap { UIImage(contentsOfFile: $0) }
 
-    private static func drawPlan(_ ctx: CGContext, day: Int?, intro: Bool, title: String, subtitle: String?) {
+    private static func drawPlan(
+        _ ctx: CGContext, day: Int?, intro: Bool, title: String, subtitle: String?, phase: CGFloat
+    ) {
         let cream = color(Self.cream)
         ctx.interpolationQuality = .low  // bilinear, as the SPEC draws the 48 px background
         UIImage(named: "CoverBackground")?.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
-        UIImage(named: "CoverLogo")?.draw(in: CGRect(x: 71.7, y: 371.7, width: 857.3, height: 354))
+        if phase > 0 {
+            // A soft light drifting over the background, and sparkles: none in the still.
+            let light = Motion.glowCentre(phase, around: CGPoint(x: 700, y: 260))
+            let space = CGColorSpace(name: CGColorSpace.sRGB)!
+            let strength = Motion.swell(phase) * 0.22
+            let warm = CGGradient(
+                colorsSpace: space, colors: [color(Self.cream, strength), color(Self.cream, 0)] as CFArray,
+                locations: [0, 1])!
+            ctx.drawRadialGradient(warm, startCenter: light, startRadius: 0, endCenter: light, endRadius: 620, options: [])
+            drawDots(ctx, Self.cream, phase: phase, fadeIn: true)
+        }
+        let logoRect = CGRect(x: 71.7, y: 371.7, width: 857.3, height: 354)
+        let logo = UIImage(named: "CoverLogo")
+        logo?.draw(in: logoRect)
+        if let glint = Motion.glint(phase), let logo {
+            drawGlint(ctx, at: glint, in: logoRect, strength: 0.6) { _ in logo.draw(in: logoRect) }
+        }
         if let day { draw("DIA \(day)", serif(96, weight: 500), cream, x: 285, baseline: 308, kern: 2, in: ctx) }
 
         let layout = planLayout(title: title, subtitle: subtitle, intro: intro)
@@ -332,6 +392,34 @@ enum CoverArtRenderer {
             let back = CGFloat(lines.count - 1 - i) * 1.08 * layout.title.size
             draw(lineText, serif(layout.title.size, weight: 700), cream, x: 285, baseline: last - back, in: ctx)
         }
+    }
+
+    /// A bright diagonal band at `at` (0 to 1 across) over `rect`, kept to the shape `mask` draws.
+    private static func drawGlint(
+        _ ctx: CGContext, at: CGFloat, in rect: CGRect, strength: CGFloat, mask: (CGContext) -> Void
+    ) {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let band = UIGraphicsImageRenderer(bounds: rect, format: format).image { context in
+            let layer = context.cgContext
+            let width = rect.width * 0.35 + rect.height * 0.3
+            let x = rect.minX - width + at * (rect.width + 2 * width)
+            let space = CGColorSpace(name: CGColorSpace.sRGB)!
+            let shine = CGGradient(
+                colorsSpace: space,
+                colors: [color("#FFFFFF", 0), color("#FFFFFF", strength), color("#FFFFFF", 0)] as CFArray,
+                locations: [0, 0.5, 1])!
+            // The band leans as the promo's glint does: its start and end points apart in x and y.
+            let lean = rect.height * 0.5
+            layer.drawLinearGradient(
+                shine, start: CGPoint(x: x - width / 2, y: rect.minY + lean),
+                end: CGPoint(x: x + width / 2, y: rect.minY - lean + rect.height * 0.2), options: [])
+            layer.setBlendMode(.destinationIn)
+            layer.setFillColor(UIColor.white.cgColor)
+            mask(layer)
+        }
+        band.draw(in: rect, blendMode: .screen, alpha: 1)
     }
 
     // MARK: Caches
@@ -355,5 +443,130 @@ enum CoverArtRenderer {
         let artwork = MPMediaItemArtwork(boundsSize: CGSize(width: side, height: side)) { _ in image(art) }
         artworks.setObject(artwork, forKey: key)
         return artwork
+    }
+}
+
+// MARK: Animated artwork (iOS 26: the lock screen loops a short local video)
+
+
+enum CoverMotion {
+    static let seconds = 8
+    static let fps = 30
+    static let pixels = 720
+
+    private static let folder: URL = {
+        let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("cover-motion", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }()
+
+    /// One file per art and version of the loop; the name hashes the art's key.
+    static func file(_ art: CoverArt) -> URL {
+        var hash: UInt64 = 1_469_598_103_934_665_603
+        for byte in "v1|\(art.key)".utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
+        return folder.appendingPathComponent(String(hash, radix: 36)).appendingPathExtension("mp4")
+    }
+
+    private static let writing = NSLock()
+
+    /// The loop's video, written once and kept in Caches; nil if it can't be.
+    static func video(_ art: CoverArt) async -> URL? {
+        let url = file(art)
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        return await Task.detached(priority: .userInitiated) { () -> URL? in
+            writing.lock()
+            defer { writing.unlock() }
+            if FileManager.default.fileExists(atPath: url.path) { return url }
+            let partial = url.deletingPathExtension().appendingPathExtension("partial.mp4")
+            try? FileManager.default.removeItem(at: partial)
+            guard write(art, to: partial) else { return nil }
+            try? FileManager.default.moveItem(at: partial, to: url)
+            return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        }.value
+    }
+
+    /// Frame `index` of `count` drawn into a pixel buffer.
+    static func frame(_ art: CoverArt, index: Int, count: Int, into buffer: CVPixelBuffer) {
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
+        guard
+            let ctx = CGContext(
+                data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8,
+                bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return }
+        // UIKit's orientation and the art's 1000-point square.
+        ctx.translateBy(x: 0, y: CGFloat(height))
+        ctx.scaleBy(x: CGFloat(width) / CoverArtRenderer.side, y: -CGFloat(height) / CoverArtRenderer.side)
+        UIGraphicsPushContext(ctx)
+        CoverArtRenderer.draw(art, phase: CGFloat(index) / CGFloat(count), in: ctx)
+        UIGraphicsPopContext()
+    }
+
+    private static func write(_ art: CoverArt, to url: URL) -> Bool {
+        guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else { return false }
+        let input = AVAssetWriterInput(
+            mediaType: .video,
+            outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: pixels, AVVideoHeightKey: pixels,
+                AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 2_500_000],
+            ])
+        input.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: input,
+            sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: pixels, kCVPixelBufferHeightKey as String: pixels,
+            ])
+        writer.add(input)
+        guard writer.startWriting() else { return false }
+        writer.startSession(atSourceTime: .zero)
+        let count = seconds * fps
+        for index in 0..<count {
+            while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.002) }
+            guard let pool = adaptor.pixelBufferPool else { return false }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+            guard let buffer else { return false }
+            frame(art, index: index, count: count, into: buffer)
+            if !adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: CMTimeScale(fps))) {
+                return false
+            }
+        }
+        input.markAsFinished()
+        let done = DispatchSemaphore(value: 0)
+        writer.finishWriting { done.signal() }
+        done.wait()
+        return writer.status == .completed
+    }
+
+    private static let artworks = NSCache<NSString, AnyObject>()
+    private static var logged = false
+
+    /// The 1:1 animated artwork, where the system shows one; nil art or an older iOS leaves the still.
+    static func artwork(_ art: CoverArt?) -> Any? {
+        if #available(iOS 26.0, *), !logged {
+            logged = true
+            NSLog("CoverMotion: supported animated artwork keys %@", "\(MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys)")
+        }
+        guard #available(iOS 26.0, *), let art,
+            MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(MPNowPlayingInfoProperty1x1AnimatedArtwork)
+        else { return nil }
+        let key = art.key as NSString
+        if let hit = artworks.object(forKey: key) { return hit }
+        let artwork = MPMediaItemAnimatedArtwork(
+            artworkID: "v1|\(art.key)",
+            previewImageRequestHandler: { _ in CoverArtRenderer.image(art) },
+            videoAssetFileURLRequestHandler: { _ in await video(art) })
+        artworks.setObject(artwork, forKey: key)
+        return artwork
+    }
+
+    /// Adds the animated artwork to now-playing info, where there is one.
+    static func add(_ art: CoverArt?, to info: inout [String: Any]) {
+        guard #available(iOS 26.0, *), let artwork = artwork(art) else { return }
+        info[MPNowPlayingInfoProperty1x1AnimatedArtwork] = artwork
     }
 }

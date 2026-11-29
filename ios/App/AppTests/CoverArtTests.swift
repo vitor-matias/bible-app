@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 
 @testable import App
@@ -107,5 +108,75 @@ final class CoverArtTests: XCTestCase {
         XCTAssertNotNil(segment.art)
         XCTAssertNil(AudioSegment(["url": "u", "start": 0])?.art)
         XCTAssertNotNil(NowPlaying(["art": ["kind": "plan", "stage": "reading", "title": "T"]])?.art)
+    }
+
+    // MARK: Motion: the still is the loop's first frame, and the loop closes on it.
+
+    func testEveryMotionRestsAtPhaseZeroAndLoops() {
+        XCTAssertEqual(Motion.glowCentre(0), CGPoint(x: 760, y: 200))
+        XCTAssertNil(Motion.glint(0))
+        XCTAssertNotNil(Motion.glint(0.7))
+        XCTAssertEqual(Motion.swell(0), 0)
+        for i in 0..<CoverArtRenderer.dots.count {
+            XCTAssertEqual(Motion.sparkle(i, 0, fadeIn: false).opacity, 1, accuracy: 1e-9)
+            XCTAssertEqual(Motion.sparkle(i, 0, fadeIn: false).rise, 0, accuracy: 1e-9)
+            XCTAssertEqual(Motion.sparkle(i, 0, fadeIn: true).opacity, 0, accuracy: 1e-9)
+            for fadeIn in [false, true] {
+                let start = Motion.sparkle(i, 0, fadeIn: fadeIn), end = Motion.sparkle(i, 1, fadeIn: fadeIn)
+                XCTAssertEqual(start.opacity, end.opacity, accuracy: 1e-6)
+                XCTAssertEqual(start.rise, end.rise, accuracy: 1e-6)
+            }
+        }
+        let a = Motion.glowCentre(0), b = Motion.glowCentre(1)
+        XCTAssertEqual(a.x, b.x, accuracy: 1e-6)
+        XCTAssertEqual(a.y, b.y, accuracy: 1e-6)
+    }
+
+    /// Apple drops the animation when the preview isn't the video's first frame.
+    func testFrameZeroIsTheStill() throws {
+        let samples: [CoverArt] = [
+            .chapter(colourway: "gospels", book: "Evangelho segundo São Marcos", chapter: 6, liturgical: nil),
+            .plan(day: 12, stage: "reading", title: "Génesis 1–2", subtitle: "1.ª de 3 leituras"),
+        ]
+        for art in samples {
+            let still = try XCTUnwrap(CoverArtRenderer.render(art).cgImage)
+            var buffer: CVPixelBuffer?
+            CVPixelBufferCreate(nil, 1000, 1000, kCVPixelFormatType_32BGRA, nil, &buffer)
+            let frame = try XCTUnwrap(buffer)
+            CoverMotion.frame(art, index: 0, count: 240, into: frame)
+            CVPixelBufferLockBaseAddress(frame, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(frame, .readOnly) }
+            let pixels = CVPixelBufferGetBaseAddress(frame)!.assumingMemoryBound(to: UInt8.self)
+            let row = CVPixelBufferGetBytesPerRow(frame)
+            let data = try XCTUnwrap(still.dataProvider?.data as Data?)
+            var worst = 0
+            for (x, y) in [(150, 140), (500, 500), (900, 900), (100, 850), (760, 200), (300, 320)] {
+                let p = y * still.bytesPerRow + x * 4
+                let q = y * row + x * 4
+                // The still is RGBA or BGRA by platform: compare the sum, which doesn't care.
+                let s = Int(data[p]) + Int(data[p + 1]) + Int(data[p + 2])
+                let f = Int(pixels[q]) + Int(pixels[q + 1]) + Int(pixels[q + 2])
+                worst = max(worst, abs(s - f))
+            }
+            XCTAssertLessThanOrEqual(worst, 9, "\(art)")
+        }
+    }
+
+    func testWritesTheLoopOnce() async throws {
+        let art = CoverArt.chapter(colourway: "gospels", book: "Evangelho segundo São Marcos", chapter: 6, liturgical: nil)
+        try? FileManager.default.removeItem(at: CoverMotion.file(art))
+        let started = Date()
+        let written = await CoverMotion.video(art)
+        let url = try XCTUnwrap(written)
+        NSLog("CoverMotion test: wrote %@ in %.1f s", url.path, Date().timeIntervalSince(started))
+        let asset = AVURLAsset(url: url)
+        let duration = try await asset.load(.duration)
+        XCTAssertEqual(duration.seconds, Double(CoverMotion.seconds), accuracy: 0.1)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(tracks.first)
+        let size = try await track.load(.naturalSize)
+        XCTAssertEqual(size, CGSize(width: 720, height: 720))
+        let again = await CoverMotion.video(art)
+        XCTAssertEqual(again, url)
     }
 }
