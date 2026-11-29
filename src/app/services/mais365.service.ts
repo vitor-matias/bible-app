@@ -146,7 +146,8 @@ export const readingsHeardIn = (
     .filter((each) => each.url === day.url)
     .sort((a, b) => a.from - b.from)) {
     const last = joined.at(-1)
-    if (last && Math.abs(stretch.from - last.to) <= 0.5)
+    // Meeting or overlapping (a rewind replays what was heard): one stretch.
+    if (last && stretch.from <= last.to + 0.5)
       last.to = Math.max(last.to, stretch.to)
     else joined.push({ ...stretch })
   }

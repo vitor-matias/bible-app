@@ -1219,6 +1219,22 @@ describe("Mais365Service", () => {
     ).not.toContain(0)
   })
 
+  // −15 s from the lock screen: the player records the replay as its own stretch.
+  it("counts a reading played asleep with a rewind inside it", async () => {
+    const plan = await create()
+    const day = find(plan, 1)
+    const [first] = day.readings.map((r) => r.episode)
+    const from = first.start as number
+    const to = first.end as number
+    const middle = (from + to) / 2
+    expect(
+      readingsHeardIn(day, [
+        { url: day.url, from, to: middle },
+        { url: day.url, from: middle - 15, to: to + 1 },
+      ]),
+    ).toContain(0)
+  })
+
   // Entered awake at its start, the page asleep half-way: the stretch played
   // begins where the page was, past the first words.
   it("counts a reading entered awake and heard out asleep", async () => {
