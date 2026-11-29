@@ -198,6 +198,9 @@ struct PodcastState: Equatable {
     /// The audio follows the reading: on or off; nil hides the switch (a plan
     /// day, or a chapter without verse timings).
     var sticky: Bool?
+    /// Tucked by its ⌄ (podcast-collapse): a pill in the toolbar's place, the
+    /// text taking the card's room back.
+    var collapsed: Bool
 
     init(_ object: JSObject) {
         // Whole numbers and fractions both arrive as NSNumber.
@@ -219,6 +222,7 @@ struct PodcastState: Equatable {
         context = object["context"] as? String
         canClose = object["canClose"] as? Bool ?? false
         sticky = object["sticky"] as? Bool
+        collapsed = object["collapsed"] as? Bool ?? false
     }
 }
 

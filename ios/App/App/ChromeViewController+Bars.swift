@@ -32,10 +32,12 @@ extension ChromeViewController {
         if bar === autoScrollControl { return state.inert || autoScrollTucked || toastCoversAutoScroll ? 0 : 1 }
         // So does the player's, while it plays.
         if bar === podcastControl { return state.inert || podcastTucked ? 0 : 1 }
+        // Tucked by its ⌄, the pill stays, the bars shown or not.
+        if bar === podcastPill { return state.inert ? 0 : 1 }
         // Not over a panel, which hides the bars too.
         // Nor while the player shows the passage itself.
         if bar === compactPassage {
-            let playerHasIt = state.podcast != nil && !podcastTucked
+            let playerHasIt = state.podcast.map { $0.collapsed || !podcastTucked } ?? false
             return collapsed && !state.inert && !playerHasIt ? 1 : 0
         }
         return collapsed && bar !== searchField ? 0 : 1
@@ -53,10 +55,21 @@ extension ChromeViewController {
     /// dialog too, as the toolbar's room is kept while hidden: the paged
     /// view, sized by it, laid its pages out again each time the bars hid.
     private var podcastInset: CGFloat {
-        // In the toolbar's place: only what it stands taller than the toolbar,
-        // and the gap above it, as Android's floatingGap.
-        state.podcast == nil ? 0
-            : max(0, podcastControl.bounds.height - toolbar.bounds.height) + PodcastControl.gap
+        Self.podcastInset(state.podcast, card: podcastControl.bounds.height, toolbar: toolbar.bounds.height)
+    }
+
+    /// In the toolbar's place: only what the card stands taller than the
+    /// toolbar, and the gap above it, as Android's floatingGap. Tucked into its
+    /// pill, which is the toolbar's height, nothing more than the toolbar.
+    static func podcastInset(_ podcast: PodcastState?, card: CGFloat, toolbar: CGFloat) -> CGFloat {
+        guard let podcast, !podcast.collapsed else { return 0 }
+        return max(0, card - toolbar) + PodcastControl.gap
+    }
+
+    /// The +365 card in the reader, or the pill its ⌄ leaves in its place.
+    static func podcastShows(_ state: ChromeState) -> (card: Bool, pill: Bool) {
+        guard state.mode == .reader, let podcast = state.podcast else { return (false, false) }
+        return (!podcast.collapsed, podcast.collapsed)
     }
 
     /// Slides the top bar off screen and shrinks the toolbar into the small
@@ -71,7 +84,7 @@ extension ChromeViewController {
             self.topBar.transform = slide ? CGAffineTransform(translationX: 0, y: -self.insets.top) : .identity
             self.toolbar.transform = slide ? morph.toolbar : .identity
             self.compactPassage.transform = motion && !self.collapsed ? morph.pill : .identity
-            for bar in [self.topBar, self.autoScrollControl, self.podcastControl] { bar.alpha = self.targetAlpha(bar) }
+            for bar in [self.topBar, self.autoScrollControl, self.podcastControl, self.podcastPill] { bar.alpha = self.targetAlpha(bar) }
             self.view.layoutIfNeeded()
         }
         // The bar going fades in the first part of the move, and the one

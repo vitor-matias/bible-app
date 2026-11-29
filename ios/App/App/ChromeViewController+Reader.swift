@@ -64,6 +64,8 @@ extension ChromeViewController {
         if let podcast = state.podcast {
             podcastControl.configure(podcast, passage: state.passageLabel,
                                      passageAccessibility: state.passageAccessibilityLabel, enabled: enabled)
+            podcastPill.configure(podcast, passage: state.passageLabel,
+                                  passageAccessibility: state.passageAccessibilityLabel, enabled: enabled)
         } else {
             // Gone (the page left, the player closed): its scrubber stops
             // running on, though the card only fades and stays in the window.

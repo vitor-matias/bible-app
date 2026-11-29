@@ -52,6 +52,8 @@ final class PodcastControl: UIView {
     /// 🔒 The audio locked to the reading, top left across from the passage;
     /// filled like play while on.
     private lazy var stickyButton = button("lock.open", "O áudio segue a leitura", "podcast-sticky")
+    /// ⌄ tucks the card into a pill (PodcastPill), top right across from 🔒.
+    private lazy var collapseButton = button("chevron.down", "Esconder o leitor do +365", "podcast-collapse")
     /// "1×", "1,25×": a tap goes on to the next speed, round to the slowest.
     private lazy var speedButton: UIButton = {
         var config = UIButton.Configuration.plain()
@@ -113,7 +115,7 @@ final class PodcastControl: UIView {
         context.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         // The passage centred on the card; what plays hangs off its right.
         let headerRow = UIView()
-        for view in [stickyButton, passageButton, context] as [UIView] {
+        for view in [stickyButton, passageButton, context, collapseButton] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             headerRow.addSubview(view)
         }
@@ -186,7 +188,10 @@ final class PodcastControl: UIView {
             passageButton.topAnchor.constraint(equalTo: headerRow.topAnchor),
             passageButton.bottomAnchor.constraint(equalTo: headerRow.bottomAnchor),
             context.leadingAnchor.constraint(equalTo: passageButton.trailingAnchor, constant: 2),
-            context.trailingAnchor.constraint(lessThanOrEqualTo: headerRow.trailingAnchor),
+            context.trailingAnchor.constraint(lessThanOrEqualTo: collapseButton.leadingAnchor),
+            passageButton.trailingAnchor.constraint(lessThanOrEqualTo: collapseButton.leadingAnchor),
+            collapseButton.trailingAnchor.constraint(equalTo: headerRow.trailingAnchor),
+            collapseButton.centerYAnchor.constraint(equalTo: passageButton.centerYAnchor),
             context.centerYAnchor.constraint(equalTo: passageButton.centerYAnchor),
             scrubber.leadingAnchor.constraint(equalTo: column.leadingAnchor, constant: 4),
             scrubber.trailingAnchor.constraint(equalTo: column.trailingAnchor, constant: -4),
@@ -206,7 +211,7 @@ final class PodcastControl: UIView {
         ])
         speedButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         speedButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        for button in [scrollButton, closeButton, stickyButton, previousButton, back15Button, forward15Button, nextButton] {
+        for button in [scrollButton, closeButton, stickyButton, collapseButton, previousButton, back15Button, forward15Button, nextButton] {
             // Just under required: hidden, the stack holds ⏮ ⏭ at zero width.
             let width = button.widthAnchor.constraint(equalToConstant: 42)
             width.priority = .required - 1
@@ -246,6 +251,7 @@ final class PodcastControl: UIView {
         speedButton.largeContentTitle = speed
         stickyButton.isHidden = state.sticky == nil
         stickyButton.isEnabled = enabled
+        collapseButton.isEnabled = enabled
         showSticky(state.sticky == true)
         scrollButton.isHidden = !state.canScroll
         scrollButton.isEnabled = enabled
@@ -428,6 +434,85 @@ final class PodcastControl: UIView {
         button.largeContentTitle = button.accessibilityLabel
         button.showsLargeContentViewer = true
         button.addAction(UIAction { [weak self] _ in self?.send?("podcast-toggle", [:]) }, for: .primaryActionTriggered)
+        return button
+    }
+}
+
+/// The +365 card tucked by its ⌄, in the toolbar's place: ▶ or ⏸, the
+/// passage and ⌃ to bring the card back. The text takes the card's room back.
+final class PodcastPill: UIView {
+    var send: ((String, [String: Any]) -> Void)?
+
+    private let background: UIVisualEffectView
+    private let passage = UILabel()
+    private lazy var playButton = button("play.fill", "Ouvir o +365", "podcast-toggle")
+    private lazy var expandButton = button("chevron.up", "Mostrar o leitor do +365", "podcast-expand")
+
+    init() {
+        if #available(iOS 26.0, *) {
+            background = UIVisualEffectView(effect: UIGlassEffect())
+        } else {
+            background = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
+        }
+        super.init(frame: .zero)
+        background.clipsToBounds = true
+        background.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(background)
+        background.addInteraction(UILargeContentViewerInteraction())
+
+        passage.font = limitedFont(.systemFont(ofSize: 15, weight: .medium), .subheadline, limit: 23 / 17)
+        passage.textColor = .label
+        passage.lineBreakMode = .byTruncatingTail
+        passage.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let row = UIStackView(arrangedSubviews: [playButton, passage, expandButton])
+        row.alignment = .center
+        row.spacing = 4
+        row.translatesAutoresizingMaskIntoConstraints = false
+        background.contentView.addSubview(row)
+        NSLayoutConstraint.activate([
+            background.leadingAnchor.constraint(equalTo: leadingAnchor),
+            background.trailingAnchor.constraint(equalTo: trailingAnchor),
+            background.topAnchor.constraint(equalTo: topAnchor),
+            background.bottomAnchor.constraint(equalTo: bottomAnchor),
+            row.leadingAnchor.constraint(equalTo: background.contentView.leadingAnchor, constant: 4),
+            row.trailingAnchor.constraint(equalTo: background.contentView.trailingAnchor, constant: -4),
+            row.centerYAnchor.constraint(equalTo: background.contentView.centerYAnchor),
+        ])
+        for button in [playButton, expandButton] {
+            button.widthAnchor.constraint(equalToConstant: 44).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        background.layer.cornerRadius = bounds.height / 2
+    }
+
+    func configure(_ state: PodcastState, passage text: String, passageAccessibility: String, enabled: Bool) {
+        passage.text = text
+        passage.accessibilityLabel = passageAccessibility
+        playButton.isEnabled = enabled && (state.playing || state.canPlay)
+        playButton.configuration?.image = UIImage(systemName: state.playing ? "pause.fill" : "play.fill")
+        playButton.accessibilityLabel = state.playing ? "Pausar o +365" : "Ouvir o +365"
+        playButton.largeContentTitle = playButton.accessibilityLabel
+        expandButton.isEnabled = enabled
+    }
+
+    private func button(_ symbol: String, _ label: String, _ action: String) -> UIButton {
+        var config = UIButton.Configuration.plain()
+        config.image = UIImage(systemName: symbol)
+        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
+        config.baseForegroundColor = .label
+        config.contentInsets = .zero
+        let button = UIButton(configuration: config)
+        button.accessibilityLabel = label
+        button.largeContentTitle = label
+        button.showsLargeContentViewer = true
+        button.addAction(UIAction { [weak self] _ in self?.send?(action, [:]) }, for: .primaryActionTriggered)
         return button
     }
 }

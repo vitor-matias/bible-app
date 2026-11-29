@@ -129,6 +129,53 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(PodcastControl.speedTitle(1.3), "1,3×")
     }
 
+    func testThePlayerIsTuckedOnlyWhenSaidSo() throws {
+        XCTAssertFalse(try XCTUnwrap(try fixture("reader-podcast").podcast).collapsed)
+        XCTAssertFalse(state(["mode": "reader", "podcast": ["caption": "Génesis 2"]]).podcast?.collapsed ?? true)
+        XCTAssertTrue(state(["mode": "reader", "podcast": ["caption": "Génesis 2", "collapsed": true]])
+            .podcast?.collapsed ?? false)
+    }
+
+    func testTuckedThePlayerLeavesAPillAndGivesTheTextTheCardsRoom() throws {
+        var reader = try fixture("reader-podcast")
+        XCTAssertTrue(ChromeViewController.podcastShows(reader) == (card: true, pill: false))
+        let podcast = try XCTUnwrap(reader.podcast)
+        XCTAssertEqual(ChromeViewController.podcastInset(podcast, card: 160, toolbar: 48), 112 + PodcastControl.gap)
+        XCTAssertEqual(ChromeViewController.podcastInset(nil, card: 160, toolbar: 48), 0)
+
+        reader.podcast?.collapsed = true
+        XCTAssertTrue(ChromeViewController.podcastShows(reader) == (card: false, pill: true))
+        XCTAssertEqual(ChromeViewController.podcastInset(reader.podcast, card: 160, toolbar: 48), 0)
+        reader.mode = .search
+        XCTAssertTrue(ChromeViewController.podcastShows(reader) == (card: false, pill: false))
+    }
+
+    func testTheCardsChevronTucksItAndThePillsBringsItBack() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        var sent: [String] = []
+        let control = PodcastControl()
+        control.send = { id, _ in sent.append(id) }
+        control.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
+        try XCTUnwrap(views(UIButton.self, in: control).first { $0.accessibilityLabel == "Esconder o leitor do +365" })
+            .sendActions(for: .primaryActionTriggered)
+
+        podcast.collapsed = true
+        let pill = PodcastPill()
+        pill.send = { id, _ in sent.append(id) }
+        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
+        let buttons = views(UIButton.self, in: pill)
+        XCTAssertTrue(views(UILabel.self, in: pill).contains { $0.text == "Génesis 2" })
+        let pause = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "Pausar o +365" })
+        pause.sendActions(for: .primaryActionTriggered)
+        try XCTUnwrap(buttons.first { $0.accessibilityLabel == "Mostrar o leitor do +365" })
+            .sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(sent, ["podcast-collapse", "podcast-toggle", "podcast-expand"])
+
+        podcast.playing = false
+        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
+        XCTAssertEqual(pause.accessibilityLabel, "Ouvir o +365")
+    }
+
     // MARK: The player's passage row and left slot
 
     private func views<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {

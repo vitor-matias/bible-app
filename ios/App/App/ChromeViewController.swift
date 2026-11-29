@@ -27,6 +27,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// The +365 player, in auto-scroll's place while the reader listens: above
     /// the toolbar, the width of its glass.
     let podcastControl = PodcastControl()
+    /// The player tucked by its ⌄, in the card's place.
+    let podcastPill = PodcastPill()
     let searchField = SearchFieldView()
     let toast = ToastView()
     var toastBottom: NSLayoutConstraint!
@@ -79,6 +81,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         autoScrollControl.send = { [weak self] id in self?.plugin.send(id) }
         autoScrollControl.onMoved = { [weak self] in self?.fadeAutoScrollForToast() }
         podcastControl.send = { [weak self] id, extra in self?.plugin.send(id, extra) }
+        podcastPill.send = { [weak self] id, extra in self?.plugin.send(id, extra) }
         // As the toolbar's passage: used, the tip is done with.
         podcastControl.onPassage = { [weak self] in
             self?.endPassageHint()
@@ -92,7 +95,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         searchField.onSubmit = { [weak self] text in self?.plugin.send("search-submit", ["text": text]) }
         searchField.onChange = { [weak self] text in self?.plugin.send("search-input", ["text": text]) }
 
-        for bar in [topBar, autoScrollControl, podcastControl, toolbar, compactPassage, searchField] as [UIView] {
+        for bar in [topBar, autoScrollControl, podcastControl, podcastPill, toolbar, compactPassage, searchField] as [UIView] {
             bar.translatesAutoresizingMaskIntoConstraints = false
             bar.alpha = 0
             bar.isHidden = true
@@ -182,6 +185,11 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
                                                     constant: Glass.barMargin),
             podcastControl.trailingAnchor.constraint(lessThanOrEqualTo: bottomBars.trailingAnchor,
                                                      constant: -Glass.barMargin),
+            podcastPill.bottomAnchor.constraint(equalTo: toolbar.bottomAnchor),
+            podcastPill.heightAnchor.constraint(equalTo: toolbar.heightAnchor),
+            podcastPill.centerXAnchor.constraint(equalTo: toolbar.centerXAnchor),
+            podcastPill.widthAnchor.constraint(lessThanOrEqualTo: bottomBars.widthAnchor,
+                                               constant: -2 * Glass.barMargin),
             searchField.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor, constant: 16),
             searchField.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor, constant: -16),
             // Rests above the home indicator, and rides up with the keyboard.
@@ -267,7 +275,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         if next.mode != .none {
             view.window?.overrideUserInterfaceStyle = Self.interfaceStyle(next.themeMode)
         }
-        for bar in [topBar, autoScrollControl, podcastControl, toolbar, compactPassage, searchField] as [UIView] {
+        for bar in [topBar, autoScrollControl, podcastControl, podcastPill, toolbar, compactPassage, searchField] as [UIView] {
             bar.isUserInteractionEnabled = !next.inert
             bar.accessibilityElementsHidden = next.inert
         }
@@ -372,12 +380,15 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         // One at a time: the +365 player while the reader listens.
         setShown(autoScrollControl, next.mode == .reader && next.autoScroll != nil && next.podcast == nil,
                  animated: animated)
-        setShown(podcastControl, next.mode == .reader && next.podcast != nil, animated: animated)
+        let podcast = Self.podcastShows(next)
+        setShown(podcastControl, podcast.card, animated: animated)
+        setShown(podcastPill, podcast.pill, animated: animated)
         // Playing or paused, auto-scroll's controls and the player stay or go
         // with the bars.
         if collapseChanged || previous.inert != next.inert
             || previous.autoScroll?.playing != next.autoScroll?.playing
-            || previous.podcast?.playing != next.podcast?.playing {
+            || previous.podcast?.playing != next.podcast?.playing
+            || previous.podcast?.collapsed != next.podcast?.collapsed {
             animateCollapse(animated: animated)
         }
         // The insets depend on the collapse too, which no layout pass
