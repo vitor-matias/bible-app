@@ -18,9 +18,9 @@ final class NativeAudioTests: XCTestCase {
     }
 
     func testEventDictionaryHasTheContractFields() {
-        let event = AudioEvent(id: "a", type: "pause", time: 3, duration: 9, paused: true, readyState: 1, rate: 1.5)
+        let event = AudioEvent(id: "a", seq: 4, url: "u", segment: 1, type: "pause", time: 3, duration: 9, paused: true, readyState: 1, rate: 1.5)
         XCTAssertEqual(
-            Set(event.dictionary.keys), ["id", "type", "time", "duration", "paused", "readyState", "rate"])
+            Set(event.dictionary.keys), ["id", "seq", "url", "segment", "type", "time", "duration", "paused", "readyState", "rate"])
     }
 
     func testNowPlayingInfoIsStoppedWhilePaused() throws {
@@ -32,5 +32,102 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertEqual(playing.info[MPNowPlayingInfoPropertyPlaybackRate] as? Double, 1.5)
         XCTAssertEqual(playing.info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double, 3)
         XCTAssertNil(NowPlaying(nil))
+    }
+
+    // MARK: schedule
+
+    private let schedule = AudioSchedule(
+        segments: [
+            AudioSegment(url: "a", start: 10, end: 20, title: "One", artist: "X", offset: 0),
+            AudioSegment(url: "a", start: 20.3, end: 30, skip: .init(from: 24, to: 26), title: "Two", artist: "X", offset: 10),
+            AudioSegment(url: "b", start: 5, end: 8, title: "Three", artist: "X", offset: 20),
+            AudioSegment(url: "b", start: 50, title: "Four", artist: "X", offset: 23),
+        ], length: 100)
+
+    func testSegmentLookupByUrlAndPosition() {
+        XCTAssertEqual(schedule.index(url: "a", time: 10), 0)
+        XCTAssertEqual(schedule.index(url: "a", time: 19.99), 0)
+        XCTAssertEqual(schedule.index(url: "a", time: 25), 1)
+        XCTAssertEqual(schedule.index(url: "b", time: 6), 2)
+        XCTAssertEqual(schedule.index(url: "b", time: 999), 3)  // no end: the stream's own
+        XCTAssertEqual(schedule.index(url: "a", time: 5), -1)
+        XCTAssertEqual(schedule.index(url: "c", time: 12), -1)
+    }
+
+    func testAtEndStopsPlaysOnOrSwitches() {
+        XCTAssertEqual(schedule.action(at: 0, time: 19.97), .playOn(1))  // same url, 0.3 s on
+        XCTAssertEqual(schedule.action(at: 1, time: 30.01), .switchTo(2))  // another url
+        XCTAssertEqual(schedule.action(at: 2, time: 8), .switchTo(3))  // same url, far on: a jump
+        XCTAssertEqual(schedule.action(at: 0, time: 15), .none)
+        let last = AudioSchedule(segments: [AudioSegment(url: "a", start: 0, end: 9)], length: 9)
+        XCTAssertEqual(last.action(at: 0, time: 9.2), .stop(at: 9))
+        XCTAssertEqual(last.action(at: 0, time: 8), .none)
+        XCTAssertEqual(last.action(at: 3, time: 8), .none)
+    }
+
+    func testSkipJumpsAtItsStartOnly() {
+        XCTAssertEqual(schedule.action(at: 1, time: 24.01), .skip(to: 26))
+        XCTAssertEqual(schedule.action(at: 1, time: 23), .none)
+        XCTAssertEqual(schedule.action(at: 1, time: 26), .none)
+        XCTAssertEqual(schedule.boundaries(at: 1, time: 21), [24, 30])
+        XCTAssertEqual(schedule.boundaries(at: 1, time: 27), [30])
+        XCTAssertEqual(schedule.boundaries(at: 3, time: 60), [])
+    }
+
+    func testScheduleParsesFromTheBridge() throws {
+        let parsed = try XCTUnwrap(
+            AudioSchedule([
+                "length": 50,
+                "segments": [
+                    ["url": "a", "start": 1, "end": 2, "skip": [1.5, 1.7], "title": "T", "artist": "A", "offset": 3],
+                    ["url": "b", "start": 0, "title": "U", "artist": "A", "offset": 4],
+                ],
+            ]))
+        XCTAssertEqual(parsed.segments[0].skip, .init(from: 1.5, to: 1.7))
+        XCTAssertNil(parsed.segments[1].end)
+        XCTAssertEqual(parsed.length, 50)
+        XCTAssertNil(AudioSchedule(nil))
+    }
+
+    func testPlayedRecorderSplitsAndDrains() {
+        var recorder = PlayedRecorder()
+        recorder.record(url: "a", time: 10)
+        recorder.record(url: "a", time: 11)
+        recorder.record(url: "a", time: 12)
+        recorder.close()  // a seek
+        recorder.record(url: "a", time: 40)
+        recorder.record(url: "a", time: 41)
+        recorder.record(url: "b", time: 5)  // another url
+        recorder.record(url: "b", time: 6)
+        XCTAssertEqual(recorder.drain(), [Played(url: "a", from: 10, to: 12), Played(url: "a", from: 40, to: 41), Played(url: "b", from: 5, to: 6)])
+        XCTAssertEqual(recorder.drain(), [])
+        recorder.record(url: "b", time: 8)  // the open one went on
+        XCTAssertEqual(recorder.drain(), [Played(url: "b", from: 6, to: 8)])
+        recorder.record(url: "b", time: 3)  // behind: a jump
+        recorder.record(url: "b", time: 4)
+        XCTAssertEqual(recorder.drain(), [Played(url: "b", from: 3, to: 4)])
+    }
+
+    func testSeqRisesWithEveryEventAndSnapshot() {
+        let slot = AudioSlot(id: "s")
+        var seen: [Int] = []
+        slot.emit = { seen.append($0.seq) }
+        slot.send("play")
+        slot.send("pause")
+        let (event, played) = slot.snapshot()
+        XCTAssertEqual(seen, [1, 2])
+        XCTAssertEqual(event.seq, 3)
+        XCTAssertEqual(event.type, "timeupdate")
+        XCTAssertTrue(played.isEmpty)
+        slot.destroy()
+    }
+
+    func testNowPlayingPerSegment() throws {
+        let media = try XCTUnwrap(NowPlaying.segment(schedule, index: 1, time: 22.3, playing: true, rate: 1.5))
+        XCTAssertEqual(media.title, "Two")
+        XCTAssertEqual(media.info[MPMediaItemPropertyPlaybackDuration] as? Double, 100)
+        XCTAssertEqual(try XCTUnwrap(media.info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double), 12, accuracy: 0.001)
+        XCTAssertEqual(media.info[MPNowPlayingInfoPropertyPlaybackRate] as? Double, 1.5)
+        XCTAssertNil(NowPlaying.segment(schedule, index: -1, time: 0, playing: false, rate: 1))
     }
 }

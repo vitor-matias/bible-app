@@ -13,7 +13,10 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -24,6 +27,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.media.app.NotificationCompat.MediaStyle
 import org.capuchinhos.biblia.R
+import org.capuchinhos.biblia.audio.PAUSED_FOREGROUND_MS
+import org.capuchinhos.biblia.audio.shouldStopForeground
 import org.json.JSONObject
 
 /**
@@ -50,6 +55,15 @@ data class MediaState(
             rate = json.optDouble("rate", 1.0),
         )
     }
+}
+
+/**
+ * How the native audio player (NativeAudioPlugin) retitles the media session
+ * on its own, the page asleep: set by NativeChromePlugin while it is loaded.
+ * Main thread only.
+ */
+internal object MediaHook {
+    var update: ((MediaState) -> Unit)? = null
 }
 
 internal const val NOTIFICATION_ID = 365
@@ -130,6 +144,13 @@ internal class MediaSessionBridge(
     private var listening = false
     private var shown = false
     private var foreground = false
+    private var pausedSince: Long? = null
+    private val handler = Handler(Looper.getMainLooper())
+
+    // Paused for good: the notification's ▶ no longer resumes, the service goes.
+    private val idleCheck = Runnable {
+        if (shouldStopForeground(pausedSince, SystemClock.elapsedRealtime())) end()
+    }
 
     private val actions = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -153,6 +174,13 @@ internal class MediaSessionBridge(
             return
         }
         last = state
+        if (state.playing) {
+            pausedSince = null
+            handler.removeCallbacks(idleCheck)
+        } else if (pausedSince == null) {
+            pausedSince = SystemClock.elapsedRealtime()
+            handler.postDelayed(idleCheck, PAUSED_FOREGROUND_MS)
+        }
         val session = session ?: start()
         session.setMetadata(
             MediaMetadataCompat.Builder()
@@ -184,6 +212,8 @@ internal class MediaSessionBridge(
 
     fun end() {
         last = null
+        pausedSince = null
+        handler.removeCallbacks(idleCheck)
         foreground = false
         session?.apply {
             isActive = false

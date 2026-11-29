@@ -10,6 +10,9 @@ import MediaPlayer
 /// What an `audio` event says, as NativeAudioEvent in native-audio.types.ts.
 struct AudioEvent: Equatable {
     var id: String
+    var seq: Int
+    var url: String
+    var segment: Int
     var type: String
     var time: Double
     var duration: Double
@@ -18,7 +21,7 @@ struct AudioEvent: Equatable {
     var rate: Double
 
     var dictionary: [String: Any] {
-        ["id": id, "type": type, "time": time, "duration": duration, "paused": paused, "readyState": readyState, "rate": rate]
+        ["id": id, "seq": seq, "url": url, "segment": segment, "type": type, "time": time, "duration": duration, "paused": paused, "readyState": readyState, "rate": rate]
     }
 
     /// HTMLMediaElement's: 0 nothing yet, 1 length and seeking known, 4 playing.
@@ -31,10 +34,142 @@ struct AudioEvent: Equatable {
     }
 }
 
+/// One part of a schedule (NativeSegment in native-audio.types.ts).
+struct AudioSegment: Equatable {
+    struct Skip: Equatable { var from: Double; var to: Double }
+    var url: String
+    var start: Double
+    var end: Double?
+    var skip: Skip?
+    var title: String
+    var artist: String
+    var offset: Double
+
+    init(url: String, start: Double, end: Double? = nil, skip: Skip? = nil, title: String = "", artist: String = "", offset: Double = 0) {
+        (self.url, self.start, self.end, self.skip) = (url, start, end, skip)
+        (self.title, self.artist, self.offset) = (title, artist, offset)
+    }
+
+    init?(_ object: [String: Any]) {
+        guard let url = object["url"] as? String, let start = (object["start"] as? NSNumber)?.doubleValue else { return nil }
+        var skip: Skip?
+        if let pair = object["skip"] as? [Any], pair.count == 2, let from = (pair[0] as? NSNumber)?.doubleValue,
+            let to = (pair[1] as? NSNumber)?.doubleValue
+        {
+            skip = Skip(from: from, to: to)
+        }
+        self.init(
+            url: url, start: start, end: (object["end"] as? NSNumber)?.doubleValue, skip: skip,
+            title: object["title"] as? String ?? "", artist: object["artist"] as? String ?? "",
+            offset: (object["offset"] as? NSNumber)?.doubleValue ?? 0)
+    }
+}
+
+/// What the player does when a boundary is crossed.
+enum BoundaryAction: Equatable {
+    case none
+    case skip(to: Double)
+    case stop(at: Double)
+    case playOn(Int)
+    case switchTo(Int)
+}
+
+/// What to play (NativeSchedule): which segment a position is in, and what each boundary means.
+struct AudioSchedule: Equatable {
+    var segments: [AudioSegment]
+    var length: Double
+
+    /// Boundary observers fire at or just after the time asked: this much early counts as there.
+    static let tolerance = 0.05
+    /// A next segment of the same stream this near the end is the same play-through.
+    static let joinGap = 0.5
+
+    init(segments: [AudioSegment], length: Double) { (self.segments, self.length) = (segments, length) }
+
+    init?(_ object: [String: Any]?) {
+        guard let object, let list = object["segments"] as? [[String: Any]] else { return nil }
+        segments = list.compactMap(AudioSegment.init)
+        length = (object["length"] as? NSNumber)?.doubleValue ?? 0
+    }
+
+    /// The first segment of the stream holding the position; -1 none.
+    func index(url: String, time: Double) -> Int {
+        segments.firstIndex {
+            $0.url == url && time >= $0.start - Self.tolerance && ($0.end.map { time < $0 } ?? true)
+        } ?? -1
+    }
+
+    func action(at index: Int, time: Double) -> BoundaryAction {
+        guard segments.indices.contains(index) else { return .none }
+        let segment = segments[index]
+        if let skip = segment.skip, skip.to > skip.from, segment.end.map({ skip.from < $0 }) ?? true,
+            time >= skip.from - Self.tolerance, time < skip.to
+        {
+            return .skip(to: skip.to)
+        }
+        guard let end = segment.end, time >= end - Self.tolerance else { return .none }
+        guard segments.indices.contains(index + 1) else { return .stop(at: end) }
+        let next = segments[index + 1]
+        return next.url == segment.url && abs(next.start - end) <= Self.joinGap ? .playOn(index + 1) : .switchTo(index + 1)
+    }
+
+    /// The times a boundary observer must watch from `time` on: the segment's end, a skip's start.
+    func boundaries(at index: Int, time: Double) -> [Double] {
+        guard segments.indices.contains(index) else { return [] }
+        let segment = segments[index]
+        var times: [Double] = []
+        if let skip = segment.skip, skip.from >= time { times.append(skip.from) }
+        if let end = segment.end { times.append(end) }
+        return times
+    }
+}
+
+/// A stretch played continuously.
+struct Played: Equatable {
+    var url: String
+    var from: Double
+    var to: Double
+
+    var dictionary: [String: Any] { ["url": url, "from": from, "to": to] }
+}
+
+/// Records the stretches played: a seek (`close`), another url or a position behind the last one splits.
+struct PlayedRecorder {
+    private var closed: [Played] = []
+    private var open: Played?
+
+    mutating func record(url: String, time: Double) {
+        if var stretch = open, stretch.url == url, time >= stretch.to {
+            stretch.to = time
+            open = stretch
+        } else {
+            close()
+            open = Played(url: url, from: time, to: time)
+        }
+    }
+
+    mutating func close() {
+        if let stretch = open, stretch.to > stretch.from { closed.append(stretch) }
+        open = nil
+    }
+
+    /// The stretches since the last drain, the open one up to now (it stays open, from there).
+    mutating func drain() -> [Played] {
+        var out = closed
+        closed = []
+        if let stretch = open, stretch.to > stretch.from {
+            out.append(stretch)
+            open?.from = stretch.to
+        }
+        return out
+    }
+}
+
 /// One player. Used on the main thread only.
-private final class AudioSlot {
+final class AudioSlot {
     let id: String
-    let player = AVPlayer()
+    /// A queue, so the next part's stream can be ready (and sought to its start) before it is due.
+    let player = AVQueuePlayer()
     var emit: ((AudioEvent) -> Void)?
     /// What the web asked for, which AVPlayer forgets on pause.
     var rate = 1.0
@@ -43,17 +178,30 @@ private final class AudioSlot {
     /// A seek asked before the item was ready, done once it is.
     var pendingAt: Double?
     var playCalls: [CAPPluginCall] = []
+    private(set) var seq = 0
+    private(set) var url = ""
+    private(set) var schedule: AudioSchedule?
+    private(set) var segment = -1
+    private var played = PlayedRecorder()
     private var timeObserver: Any?
+    private var boundaryObserver: Any?
     private var observations: [NSKeyValueObservation] = []
     private var itemObservation: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
+    /// The next segment's stream, queued behind the current item and sought to its start.
+    private var standby: AVPlayerItem?
+    private var standbyIndex = -1
+    private var standbyReady = false
+    private var standbyObservation: NSKeyValueObservation?
 
     init(id: String) {
         self.id = id
         player.automaticallyWaitsToMinimizeStalling = true
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) {
             [weak self] _ in
-            if self?.player.timeControlStatus == .playing { self?.send("timeupdate") }
+            guard let self, self.player.timeControlStatus == .playing else { return }
+            self.played.record(url: self.url, time: self.time)
+            self.send("timeupdate")
         }
         observations.append(
             player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
@@ -65,14 +213,29 @@ private final class AudioSlot {
 
     func event(_ type: String, time: Double? = nil) -> AudioEvent {
         let item = player.currentItem
+        seq += 1
         return AudioEvent(
-            id: id, type: type, time: time ?? self.time,
+            id: id, seq: seq, url: url, segment: segment, type: type, time: time ?? self.time,
             duration: item.map { AudioEvent.seconds($0.duration) } ?? 0,
             paused: !wantsPlay, readyState: AudioEvent.readyState(itemReady: ready, playing: player.timeControlStatus == .playing),
             rate: rate)
     }
 
     func send(_ type: String, time: Double? = nil) { emit?(event(type, time: time)) }
+
+    /// The state now and the stretches played since the last snapshot.
+    func snapshot() -> (AudioEvent, [Played]) {
+        if player.timeControlStatus == .playing { played.record(url: url, time: time) }
+        return (event("timeupdate"), played.drain())
+    }
+
+    /// Ends the stretch being played: at `at`, else where the player is if it plays.
+    private func closeStretch(at: Double? = nil) {
+        if let at { played.record(url: url, time: at) } else if player.timeControlStatus == .playing {
+            played.record(url: url, time: time)
+        }
+        played.close()
+    }
 
     private func statusChanged() {
         switch player.timeControlStatus {
@@ -87,6 +250,7 @@ private final class AudioSlot {
             // Stopped by the system (interruption, route, the end) rather than asked.
             if wantsPlay && ready && !atEnd {
                 wantsPlay = false
+                played.close()
                 send("pause")
             }
         }
@@ -94,31 +258,58 @@ private final class AudioSlot {
 
     private var atEnd = false
 
+    private func makeItem(_ source: URL) -> AVPlayerItem {
+        let item = AVPlayerItem(url: source)
+        item.audioTimePitchAlgorithm = .timeDomain  // pitch kept at any rate
+        return item
+    }
+
     func load(url: String, at: Double) {
         let wasPlaying = wantsPlay
+        closeStretch()
         wantsPlay = false
         ready = false
         atEnd = false
         pendingAt = nil
         itemObservation = nil
+        dropStandby()
+        removeBoundaries()
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
         playCalls.forEach { $0.reject("The stream was replaced") }
         playCalls = []
         player.pause()
         guard !url.isEmpty, let source = URL(string: url) else {
-            player.replaceCurrentItem(with: nil)
+            self.url = ""
+            segment = -1
+            player.removeAllItems()
             if wasPlaying { send("pause") }
             return
         }
-        let item = AVPlayerItem(url: source)
-        item.audioTimePitchAlgorithm = .timeDomain  // pitch kept at any rate
-        player.replaceCurrentItem(with: item)
+        self.url = url
+        let item = makeItem(source)
+        player.removeAllItems()
+        player.insert(item, after: nil)
+        locate(time: at)
         if wasPlaying { send("pause") }
         send("loadstart", time: 0)
+        attach(item, at: at)
+        refresh()
+    }
+
+    /// The end and status of the current item.
+    private func attach(_ item: AVPlayerItem, at: Double) {
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) {
             [weak self] _ in
             guard let self else { return }
+            // The stream's own end, with another stream to go on to: the queue has moved on by itself.
+            if let schedule = self.schedule, schedule.segments.indices.contains(self.segment + 1),
+                schedule.segments[self.segment + 1].url != self.url
+            {
+                return self.switchTo(self.segment + 1, advance: false)
+            }
+            self.closeStretch()
             self.wantsPlay = false
             self.atEnd = true
             self.send("ended")
@@ -141,6 +332,8 @@ private final class AudioSlot {
                     return self.firstSeek(item, to: again)
                 }
                 self.ready = true
+                self.locate(time: target)
+                self.refresh()
                 self.send("loadedmetadata")
                 self.send("durationchange")
                 if self.wantsPlay { self.start() }
@@ -187,6 +380,7 @@ private final class AudioSlot {
 
     func pause() {
         let was = wantsPlay
+        closeStretch()
         wantsPlay = false
         player.pause()
         // "pause" first: a play() rejected before the web hears of the pause
@@ -198,6 +392,7 @@ private final class AudioSlot {
 
     func seek(_ seconds: Double, done: @escaping () -> Void) {
         atEnd = false
+        closeStretch()
         send("seeking", time: seconds)
         guard ready else {
             pendingAt = seconds
@@ -207,6 +402,8 @@ private final class AudioSlot {
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
             [weak self] _ in
             DispatchQueue.main.async {
+                self?.locate(time: seconds)
+                self?.refresh()
                 self?.send("seeked")
                 self?.send("timeupdate")
                 done()
@@ -220,16 +417,176 @@ private final class AudioSlot {
         send("ratechange")
     }
 
+    // MARK: schedule
+
+    func setSchedule(_ schedule: AudioSchedule?) {
+        self.schedule = schedule
+        locate(time: pendingAt ?? time)
+        refresh()
+        updateNowPlaying()
+    }
+
+    /// Which segment the position is in, from the stream and the position.
+    private func locate(time: Double) {
+        let found = schedule?.index(url: url, time: time) ?? -1
+        guard found != segment else { return }
+        segment = found
+        updateNowPlaying()
+    }
+
+    private func removeBoundaries() {
+        if let boundaryObserver { player.removeTimeObserver(boundaryObserver) }
+        boundaryObserver = nil
+    }
+
+    /// Boundary observers for what the segment has ahead, and the next stream made ready.
+    private func refresh() {
+        removeBoundaries()
+        guard let schedule, segment >= 0, player.currentItem != nil else { return dropStandby() }
+        let times = schedule.boundaries(at: segment, time: time).map {
+            NSValue(time: CMTime(seconds: $0, preferredTimescale: 600))
+        }
+        if !times.isEmpty {
+            boundaryObserver = player.addBoundaryTimeObserver(forTimes: times, queue: .main) { [weak self] in self?.boundaryHit() }
+        }
+        let next = segment + 1
+        if schedule.segments.indices.contains(next), schedule.segments[next].url != url {
+            makeStandby(next)
+        } else {
+            dropStandby()
+        }
+    }
+
+    private func dropStandby() {
+        standbyObservation = nil
+        if let standby { player.remove(standby) }
+        standby = nil
+        standbyIndex = -1
+        standbyReady = false
+    }
+
+    private func makeStandby(_ index: Int) {
+        guard standbyIndex != index, let schedule else { return }
+        dropStandby()
+        let target = schedule.segments[index]
+        guard let source = URL(string: target.url), let current = player.currentItem else { return }
+        let item = makeItem(source)
+        player.insert(item, after: current)
+        standby = item
+        standbyIndex = index
+        standbyObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+            guard item.status == .readyToPlay else { return }
+            item.seek(to: CMTime(seconds: target.start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
+                _ in
+                DispatchQueue.main.async { if self?.standby === item { self?.standbyReady = true } }
+            }
+        }
+    }
+
+    func boundaryHit() {
+        guard let schedule, segment >= 0 else { return }
+        let now = time
+        switch schedule.action(at: segment, time: now) {
+        case .none: break
+        case .skip(let to):
+            closeStretch()
+            player.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
+                [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.refresh()
+                    self?.send("timeupdate")
+                    self?.boundaryHit()  // the jump may land on the segment's end
+                }
+            }
+        case .stop(let end):
+            closeStretch(at: min(now, end))
+            wantsPlay = false
+            player.pause()
+            let stopped = {
+                [weak self] in
+                guard let self else { return }
+                self.playCalls.forEach { $0.reject("Paused") }
+                self.playCalls = []
+                self.send("pause", time: end)
+            }
+            if now - end > 0.05 {
+                player.seek(to: CMTime(seconds: end, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { _ in
+                    DispatchQueue.main.async(execute: stopped)
+                }
+            } else {
+                stopped()
+            }
+        case .playOn(let next):
+            segment = next
+            enteredSegment(at: schedule.segments[next].start)
+        case .switchTo(let next):
+            switchTo(next, advance: true)
+        }
+    }
+
+    private func switchTo(_ index: Int, advance: Bool) {
+        guard let schedule, schedule.segments.indices.contains(index) else { return }
+        let target = schedule.segments[index]
+        if advance {
+            closeStretch(at: schedule.segments.indices.contains(segment) ? schedule.segments[segment].end.map { min(time, $0) } : nil)
+        } else {
+            played.close()  // the queue moved on: the player's time is the new stream's
+        }
+        segment = index
+        if target.url == url {
+            // Not at hand: the same stream, a place on.
+            player.seek(to: CMTime(seconds: target.start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
+                [weak self] _ in DispatchQueue.main.async { self?.enteredSegment(at: target.start) }
+            }
+            return
+        }
+        let isReady = standbyIndex == index && standbyReady
+        if advance {
+            if standbyIndex != index { makeStandby(index) }
+            standbyObservation = nil
+            player.advanceToNextItem()
+        }
+        standby = nil
+        standbyIndex = -1
+        standbyReady = false
+        url = target.url
+        guard let item = player.currentItem else { return }
+        ready = isReady
+        atEnd = false
+        itemObservation = nil
+        pendingAt = nil
+        attach(item, at: target.start)
+        if wantsPlay && isReady { start() }
+        enteredSegment(at: target.start)
+    }
+
+    private func enteredSegment(at start: Double) {
+        refresh()
+        updateNowPlaying()
+        send("segment", time: start)
+        boundaryHit()  // a skip may begin where it does
+    }
+
+    func updateNowPlaying() {
+        guard let schedule, let media = NowPlaying.segment(schedule, index: segment, time: time, playing: wantsPlay, rate: rate)
+        else { return }
+        var info = media.info
+        if let artwork = NowPlayingCenter.artwork { info[MPMediaItemPropertyArtwork] = artwork }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
     func destroy() {
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
+        removeBoundaries()
+        dropStandby()
         observations = []
         itemObservation = nil
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         playCalls.forEach { $0.reject("Destroyed") }
         playCalls = []
         player.pause()
-        player.replaceCurrentItem(with: nil)
+        player.removeAllItems()
     }
 }
 
@@ -246,6 +603,9 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setRate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setMuted", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "destroy", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setSchedule", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "snapshot", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "reset", returnType: CAPPluginReturnPromise),
     ]
 
     private var slots: [String: AudioSlot] = [:]
@@ -328,6 +688,29 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    @objc func setSchedule(_ call: CAPPluginCall) {
+        let schedule = AudioSchedule(call.getObject("schedule"))
+        with(call) { slot in
+            slot.setSchedule(schedule)
+            call.resolve()
+        }
+    }
+
+    @objc func snapshot(_ call: CAPPluginCall) {
+        with(call) { slot in
+            let (event, played) = slot.snapshot()
+            call.resolve(event.dictionary.merging(["played": played.map(\.dictionary)]) { $1 })
+        }
+    }
+
+    @objc func reset(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.slots.values.forEach { $0.destroy() }
+            self.slots = [:]
+            call.resolve()
+        }
+    }
+
     /// An interruption or a lost output (headphones out) pauses, as Music does;
     /// nothing resumes by itself.
     private func observe() {
@@ -359,6 +742,20 @@ struct NowPlaying: Equatable {
 
     /// The skip the buttons make, in seconds.
     static let skipSeconds = 15.0
+
+    init(title: String, artist: String, playing: Bool, position: Double, duration: Double, rate: Double) {
+        (self.title, self.artist, self.playing) = (title, artist, playing)
+        (self.position, self.duration, self.rate) = (max(0, position), max(0, duration), rate)
+    }
+
+    /// The lock screen's while in a segment: its title, the schedule's length, the position in it.
+    static func segment(_ schedule: AudioSchedule, index: Int, time: Double, playing: Bool, rate: Double) -> NowPlaying? {
+        guard schedule.segments.indices.contains(index) else { return nil }
+        let segment = schedule.segments[index]
+        return NowPlaying(
+            title: segment.title, artist: segment.artist, playing: playing,
+            position: segment.offset + (time - segment.start), duration: schedule.length, rate: rate)
+    }
 
     init?(_ object: [String: Any]?) {
         guard let object else { return nil }
@@ -412,7 +809,7 @@ final class NowPlayingCenter {
     private var playing = false
 
     /// The app's icon, as the web's media session used: the bundled web app's.
-    private static let artwork: MPMediaItemArtwork? = {
+    static let artwork: MPMediaItemArtwork? = {
         guard
             let path = Bundle.main.path(forResource: "maskable_icon_x512", ofType: "png", inDirectory: "public/icons"),
             let image = UIImage(contentsOfFile: path)

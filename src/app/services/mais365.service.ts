@@ -9,7 +9,7 @@ import {
   signal,
   untracked,
 } from "@angular/core"
-import { rxResource } from "@angular/core/rxjs-interop"
+import { rxResource, takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { NavigationEnd, Router } from "@angular/router"
 import { filter, firstValueFrom, map } from "rxjs"
 import { apiBaseUrl } from "../config"
@@ -17,6 +17,11 @@ import { passageLabel } from "../utils/passage-label"
 import { AnalyticsService } from "./analytics.service"
 import { BookService } from "./book.service"
 import { isPanelEntry, pageDepth } from "./depth-location-strategy"
+import type {
+  NativePlayed,
+  NativeSchedule,
+  NativeSegment,
+} from "./native-audio.types"
 import {
   type ChapterEpisode,
   PodcastPlayerService,
@@ -56,6 +61,62 @@ export const readingLabel = ({
     range
       ? `${range[0]}${range[1] === range[0] ? "" : `-${range[1]}`}`
       : undefined,
+  )
+
+/** How a day's episode is named to the system's player: "+365 · Dia 3". */
+export const planArtist = (day: Pick<PlanDay, "day">): string =>
+  Number.isInteger(day.day) ? `+365 · Dia ${day.day}` : "+365"
+
+/**
+ * A day as the apps' player retitles it by itself, the page asleep: its
+ * intro, each reading timed (to the next one's start, its jingle with it),
+ * then the reflection to the episode's end, on the stream's own clock.
+ */
+export const planScheduleOf = (day: PlanDay): NativeSchedule => {
+  const artist = planArtist(day)
+  const timed = day.readings.filter(({ episode }) => episode.start != null)
+  const segment = (start: number, title: string): NativeSegment => ({
+    url: day.url,
+    start,
+    title,
+    artist,
+    offset: start,
+  })
+  const segments: NativeSegment[] = []
+  const first = timed[0]?.episode.start ?? day.reflection
+  if (first > 0)
+    segments.push(segment(0, timed.length ? "Introdução" : day.title))
+  for (const reading of timed)
+    segments.push(segment(reading.episode.start ?? 0, readingLabel(reading)))
+  if (timed.length)
+    segments.push(segment(day.reflection, `Reflexão: ${day.title}`))
+  // Each to the next one's start; the last to the stream's end.
+  segments.forEach((each, index) => {
+    const next = segments[index + 1]
+    if (next) each.end = next.start
+  })
+  return { segments, length: day.duration }
+}
+
+/**
+ * The readings a stretch played went through whole, from near their start
+ * (as heard live: entered within 5 s of it, then across its end in one go).
+ */
+export const readingsHeardIn = (
+  day: PlanDay,
+  played: NativePlayed[],
+): number[] =>
+  day.readings.flatMap(({ episode: { start, end } }, index) =>
+    start != null &&
+    end != null &&
+    played.some(
+      (stretch) =>
+        stretch.url === day.url &&
+        stretch.from <= start + 5 &&
+        stretch.to >= end - 0.25,
+    )
+      ? [index]
+      : [],
   )
 
 /**
@@ -459,6 +520,8 @@ export class Mais365Service {
   private readonly heard = new Set<number>()
   /** Where each reading was entered, to tell playing it from landing late. */
   private readonly enteredAt = new Map<number, number>()
+  /** Readings the apps' player began while the page slept: where. */
+  private readonly wokeEntered = new Map<number, number>()
   /** «Continuar em»: where the reading resumed into had been entered. */
   private resumedEntry?: { stage: number; entered: number }
   /** The last place the day was at: stage() is null once its stream is gone. */
@@ -523,6 +586,45 @@ export class Mais365Service {
     // the day. A reading heard: played across its end in one go, having been
     // entered near its start (⏭ and «Ouvir e ler» land on it).
     let previousAt = 0
+    // The apps' player woke the page: the readings it played through while
+    // the page slept are heard, one begun near its start is entered there,
+    // and the jump to where it is now is no scrub to un-count them by.
+    this.player.woke
+      .pipe(takeUntilDestroyed())
+      .subscribe(({ played, time }) => {
+        const day = this.active()
+        previousAt = time
+        if (!day || this.player.current()?.url !== day.url) return
+        const heard = readingsHeardIn(day, played)
+        day.readings.forEach(({ episode: { start } }, index) => {
+          const begun = played.find(
+            (stretch) =>
+              stretch.url === day.url &&
+              start != null &&
+              stretch.from <= start + 5 &&
+              stretch.to > start,
+          )
+          if (begun) {
+            const entered = Math.max(begun.from, start ?? 0)
+            this.enteredAt.set(index, entered)
+            // The stage it's in now is entered next (below): there, not here.
+            this.wokeEntered.set(index, entered)
+          }
+        })
+        if (!heard.length) return
+        for (const index of heard) this.heard.add(index)
+        this.saveProgress(
+          day.day,
+          [...this.heard].sort((a, b) => a - b),
+        )
+      })
+    // The day's stages, for the apps' player to retitle asleep.
+    effect(() => {
+      const day = this.active()
+      untracked(() =>
+        this.player.planSchedule.set(day ? planScheduleOf(day) : null),
+      )
+    })
     effect(() => {
       const day = this.active()
       const at = this.player.position()
@@ -622,11 +724,16 @@ export class Mais365Service {
           // Resumed where it was left: entered where it was then, so a
           // reading begun at its start still counts as heard through.
           const resumed = this.resumedEntry
+          // Begun while the page slept: where the apps' player says.
+          const woke = this.wokeEntered.get(stage)
           this.enteredAt.set(
             stage,
-            resumed?.stage === stage ? resumed.entered : this.player.position(),
+            resumed?.stage === stage
+              ? resumed.entered
+              : (woke ?? this.player.position()),
           )
           this.resumedEntry = undefined
+          this.wokeEntered.clear()
         }
         // Named for the system's player: the chapter, not the whole day.
         this.player.adopt({ ...reading.episode, title: readingLabel(reading) })

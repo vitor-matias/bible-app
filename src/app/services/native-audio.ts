@@ -1,4 +1,9 @@
-import type { NativeAudioEvent, NativeAudioPlugin } from "./native-audio.types"
+import type {
+  NativeAudioEvent,
+  NativeAudioPlugin,
+  NativeAudioSnapshot,
+  NativeSchedule,
+} from "./native-audio.types"
 
 let created = 0
 
@@ -34,6 +39,10 @@ export class NativeAudio extends EventTarget {
   private plays = 0
   /** A seek asked for and not yet landed (the player's "seeked"). */
   private seekingTo?: number
+  /** The latest report's seq: one older (a snapshot came since) is dropped. */
+  private seenSeq = -1
+  /** The schedule's segment the player said it's in; -1 none. */
+  segment = -1
   private ready: Promise<void>
 
   constructor(private readonly plugin: NativeAudioPlugin) {
@@ -149,19 +158,70 @@ export class NativeAudio extends EventTarget {
     this.call(() => this.plugin.pause({ id: this.id }))
   }
 
+  /** What the player does at its own boundaries (native-audio.types.ts). */
+  setSchedule(schedule: NativeSchedule | null): void {
+    this.call(() => this.plugin.setSchedule({ id: this.id, schedule }))
+  }
+
+  /**
+   * The player's state now, with the stretches it played since the last
+   * one: what a page waking up takes up (adopt()) before it acts. Reports
+   * sent before it, still on their way, are dropped from now on.
+   */
+  async snapshot(): Promise<NativeAudioSnapshot | null> {
+    await this.ready
+    try {
+      const snapshot = await this.plugin.snapshot({ id: this.id })
+      this.seenSeq = Math.max(this.seenSeq, snapshot.seq)
+      return snapshot
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * A snapshot taken up: its state, then what changed as events (a segment
+   * moved on, a pause or the end reached while the page slept).
+   */
+  adopt(snapshot: NativeAudioSnapshot): void {
+    const wasPaused = this.isPaused
+    const moved = snapshot.segment !== this.segment
+    this.apply(snapshot)
+    if (moved) this.dispatchEvent(new Event("segment"))
+    this.dispatchEvent(new Event("timeupdate"))
+    if (wasPaused !== snapshot.paused)
+      this.dispatchEvent(new Event(snapshot.paused ? "pause" : "play"))
+    // Ended while asleep: its "ended" may never have reached the page.
+    const atEnd =
+      snapshot.duration > 0 && snapshot.time >= snapshot.duration - 0.25
+    if (snapshot.paused && atEnd && !wasPaused)
+      this.dispatchEvent(new Event("ended"))
+  }
+
   /** The player's report: its state, then the event, as the element's. */
   private report(event: NativeAudioEvent): void {
+    // Older than a snapshot taken since: what it says is already known.
+    if (event.seq <= this.seenSeq) return
+    this.seenSeq = event.seq
     // Reports sent before a seek lands still carry the old time: read-along
     // would scroll back to the verse left, then forward again (a jolt).
     const landed = ["seeked", "loadedmetadata", "ended", "error"].includes(
       event.type,
     )
     if (landed) this.seekingTo = undefined
+    this.apply(event)
+    this.dispatchEvent(new Event(event.type))
+  }
+
+  private apply(event: NativeAudioEvent): void {
     this.setTime(this.seekingTo ?? event.time)
     this.length = event.duration
     this.state = event.readyState
     this.isPaused = event.paused
-    this.dispatchEvent(new Event(event.type))
+    this.segment = event.segment
+    // Moved on to another part's stream by the schedule: that's the source.
+    if (event.url && parseSource(this.source).url !== event.url)
+      this.source = event.url
   }
 
   private setTime(seconds: number): void {

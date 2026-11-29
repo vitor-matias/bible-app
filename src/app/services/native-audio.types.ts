@@ -28,10 +28,75 @@ export interface NativeAudioPlugin {
   setMuted(options: { id: string; muted: boolean }): Promise<void>
   /** Stopped and released. */
   destroy(options: { id: string }): Promise<void>
+  /**
+   * What the player does at its boundaries by itself, the page awake or not
+   * (Android stops running a hidden, silent page about a minute after Home):
+   * it stops at the last segment's end, goes on from one segment to the
+   * next, jumps a segment's skip, and retitles the system's media session
+   * (lock screen, notification) as each segment begins. The web no longer
+   * times these. Null clears it: the stream plays on to its own end.
+   */
+  setSchedule(options: {
+    id: string
+    schedule: NativeSchedule | null
+  }): Promise<void>
+  /**
+   * Its state now and the stretches played since the last snapshot (then
+   * forgotten): what a page waking up adopts before it acts. Events with a
+   * `seq` up to the snapshot's are older than it and are dropped.
+   */
+  snapshot(options: { id: string }): Promise<NativeAudioSnapshot>
+  /**
+   * Stops and releases every player: a new page's first call, as players a
+   * page before it left (its renderer gone) have no one left to answer to.
+   */
+  reset(): Promise<void>
   addListener(
     eventName: "audio",
     listener: (event: NativeAudioEvent) => void,
   ): Promise<{ remove: () => Promise<void> }>
+}
+
+/**
+ * What to play, as a list of segments in order: a chapter, or its parts
+ * over several days' episodes; or a day of the plan, its stages.
+ */
+export interface NativeSchedule {
+  segments: NativeSegment[]
+  /** The media session's length: all the segments as one, s. */
+  length: number
+}
+
+export interface NativeSegment {
+  url: string
+  /** Where it begins in the stream, s. */
+  start: number
+  /**
+   * Where it ends, s; none, the stream's own end. Past the last segment's
+   * end the player pauses there (a "pause" event at `end`). Then the next:
+   * the same url beginning within 0.5 s of this end plays on, only the
+   * title changing; any other loads at its start and plays, best made
+   * ready ahead so there is no gap.
+   */
+  end?: number
+  /** Jumped over, to the millisecond: [from, to] in the stream. */
+  skip?: [number, number]
+  /** The media session's, while in it. */
+  title: string
+  artist: string
+  /** Where it begins in the media session's length, s. */
+  offset: number
+}
+
+/** A stretch played continuously: no seek or jump inside it. */
+export interface NativePlayed {
+  url: string
+  from: number
+  to: number
+}
+
+export interface NativeAudioSnapshot extends NativeAudioEvent {
+  played: NativePlayed[]
 }
 
 /** The media element's event names the web app listens for. */
@@ -49,9 +114,17 @@ export type NativeAudioEventType =
   | "ratechange"
   | "ended"
   | "error"
+  /** The schedule moved on to another segment, by itself. */
+  | "segment"
 
 export interface NativeAudioEvent {
   id: string
+  /** Rising with every event and snapshot of this player. */
+  seq: number
+  /** The stream it holds ("" none): the schedule may move it on. */
+  url: string
+  /** The schedule's segment it's in; -1 none, or no schedule. */
+  segment: number
   type: NativeAudioEventType
   /** Where it is, at the moment of the event. */
   time: number

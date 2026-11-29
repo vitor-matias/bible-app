@@ -38,6 +38,7 @@ class NativeChromePlugin : Plugin() {
             if (wake.press()) bridge.webView.dispatchWindowVisibilityChanged(View.VISIBLE)
             send(action, JSObject().apply { if (seconds != null) put("seconds", seconds) })
         }
+        MediaHook.update = { media.update(it) }
     }
 
     override fun handleOnConfigurationChanged(newConfig: Configuration) {
@@ -57,6 +58,7 @@ class NativeChromePlugin : Plugin() {
 
     override fun handleOnDestroy() {
         chrome.destroy()
+        MediaHook.update = null
         media.end()
         super.handleOnDestroy()
     }

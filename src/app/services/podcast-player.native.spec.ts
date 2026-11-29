@@ -3,7 +3,7 @@ import { provideHttpClientTesting } from "@angular/common/http/testing"
 import { TestBed } from "@angular/core/testing"
 import { NATIVE_AUDIO_PLUGIN } from "../tokens"
 import { AnalyticsService } from "./analytics.service"
-import type { NativeAudioPlugin } from "./native-audio.types"
+import type { NativeAudioEvent, NativeAudioPlugin } from "./native-audio.types"
 import {
   type ChapterEpisode,
   PodcastPlayerService,
@@ -12,6 +12,7 @@ import {
 /** The player on the apps' own (NativeAudio): what differs from the web's. */
 describe("PodcastPlayerService in the apps", () => {
   let plugin: { [K in keyof NativeAudioPlugin]: ReturnType<typeof vi.fn> }
+  let listener: (event: NativeAudioEvent) => void = () => {}
 
   beforeEach(() => {
     const done = () => vi.fn().mockResolvedValue(undefined)
@@ -24,9 +25,13 @@ describe("PodcastPlayerService in the apps", () => {
       setRate: done(),
       setMuted: done(),
       destroy: done(),
-      addListener: vi.fn(() =>
-        Promise.resolve({ remove: () => Promise.resolve() }),
-      ),
+      setSchedule: done(),
+      snapshot: done(),
+      reset: done(),
+      addListener: vi.fn((_name, handler) => {
+        listener = handler
+        return Promise.resolve({ remove: () => Promise.resolve() })
+      }),
     }
     TestBed.configureTestingModule({
       providers: [
@@ -38,28 +43,115 @@ describe("PodcastPlayerService in the apps", () => {
     })
   })
 
+  const part = (day: number, start: number): ChapterEpisode => ({
+    day,
+    title: "Salmo 119",
+    url: `https://x/${day}.m4a`,
+    start,
+    end: start + 300,
+  })
+  const settle = async () => {
+    TestBed.tick()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  const event = (
+    id: string,
+    type: NativeAudioEvent["type"],
+    state: Partial<NativeAudioEvent> = {},
+  ): NativeAudioEvent => ({
+    id,
+    seq: ++seq,
+    url: "",
+    segment: -1,
+    type,
+    time: 0,
+    duration: 900,
+    paused: false,
+    readyState: 4,
+    rate: 1,
+    ...state,
+  })
+  let seq = 0
+  const playerId = () => plugin.create.mock.calls[0][0].id as string
+
   // Android: the next part, played muted to unlock it (Safari's rule), took
-  // audio focus from the part playing, which paused.
-  it("plays only the part heard, not the next one made ready", async () => {
-    const part = (day: number, start: number): ChapterEpisode => ({
-      day,
-      title: "Salmo 119",
-      url: `https://x/${day}.m4a`,
-      start,
-      end: start + 300,
-    })
+  // audio focus from the part playing, which paused. Its own player makes
+  // the next part ready itself (the schedule).
+  it("plays only the part heard: no standby player at all", async () => {
     const first = part(180, 60)
     const player = TestBed.inject(PodcastPlayerService)
     player.toggle(first, [first, part(181, 40)])
-    await vi.waitFor(() =>
-      expect(plugin.load).toHaveBeenCalledWith(
-        expect.objectContaining({ url: "https://x/181.m4a" }),
-      ),
-    )
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await settle()
+    expect(plugin.create).toHaveBeenCalledOnce()
     expect(plugin.play).toHaveBeenCalledOnce()
     expect(plugin.setMuted).not.toHaveBeenCalledWith(
       expect.objectContaining({ muted: true }),
     )
+  })
+
+  // A hidden page stops running a minute after Home: its timers stopped a
+  // chapter at its end, or chained its parts, and stopped doing so.
+  it("hands its player the chapter's parts to keep to by itself", async () => {
+    const first = part(180, 60)
+    const second = part(181, 40)
+    const player = TestBed.inject(PodcastPlayerService)
+    player.toggle({ ...first, skip: [100, 110] }, [first, second])
+    await settle()
+    expect(plugin.reset).toHaveBeenCalled()
+    const { schedule } = plugin.setSchedule.mock.lastCall?.[0]
+    expect(schedule.length).toBe(600)
+    expect(schedule.segments).toEqual([
+      expect.objectContaining({
+        url: "https://x/180.m4a",
+        start: 60,
+        end: 360.05,
+        title: "Salmo 119",
+        offset: 0,
+      }),
+      expect.objectContaining({
+        url: "https://x/181.m4a",
+        start: 40,
+        // The last one's own end: it stops there.
+        end: 340,
+        offset: 300,
+      }),
+    ])
+  })
+
+  it("takes up the next part its player moved on to", async () => {
+    const first = part(180, 60)
+    const second = part(181, 40)
+    const player = TestBed.inject(PodcastPlayerService)
+    player.toggle(first, [first, second])
+    await settle()
+    listener(
+      event(playerId(), "segment", {
+        url: second.url,
+        segment: 1,
+        time: 40.2,
+      }),
+    )
+    expect(player.current()?.url).toBe(second.url)
+    expect(player.position()).toBe(40.2)
+  })
+
+  // Woken, the page takes up where its player is before acting on what it
+  // last knew (24 s, when the player was at 142).
+  it("takes up its player's state on waking, with what it played", async () => {
+    const first = part(180, 60)
+    const player = TestBed.inject(PodcastPlayerService)
+    player.toggle(first)
+    await settle()
+    const played = [{ url: first.url, from: 60, to: 202 }]
+    plugin.snapshot.mockResolvedValue({
+      ...event(playerId(), "timeupdate", { url: first.url, time: 202 }),
+      seq: seq + 50,
+      played,
+    })
+    const woke = vi.fn()
+    player.woke.subscribe(woke)
+    await player.wake()
+    expect(woke).toHaveBeenCalledWith({ played, time: 202 })
+    expect(player.position()).toBe(202)
   })
 })

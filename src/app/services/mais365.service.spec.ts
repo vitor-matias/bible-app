@@ -16,8 +16,10 @@ import {
   localDay,
   Mais365Service,
   type PlanDay,
+  planScheduleOf,
   planSections,
   readingLabel,
+  readingsHeardIn,
   readingsSummary,
   streakOf,
   streakRun,
@@ -159,6 +161,11 @@ describe("Mais365Service", () => {
     playing: ReturnType<typeof signal<boolean>>
     throughEpisode: ReturnType<typeof signal<boolean>>
     throughFrom: ReturnType<typeof signal<number>>
+    planSchedule: ReturnType<typeof signal<unknown>>
+    woke: Subject<{
+      played: { url: string; from: number; to: number }[]
+      time: number
+    }>
     mode: ReturnType<typeof signal<string>>
     collapsed: ReturnType<typeof signal<boolean>>
     toggle: ReturnType<typeof vi.fn>
@@ -238,6 +245,8 @@ describe("Mais365Service", () => {
       playing: signal(false),
       throughEpisode: signal(false),
       throughFrom: signal(0),
+      planSchedule: signal<unknown>(null),
+      woke: new Subject(),
       mode: signal("scroll"),
       collapsed: signal(true),
       // Loads what it's given, as the real player does.
@@ -1139,6 +1148,95 @@ describe("Mais365Service", () => {
     at((third.end as number) + 0.5)
     expect(plan.stage()).toBe("reflection")
     expect(plan.done()).toEqual([])
+  })
+
+  // The page asleep (Android stops it ~60 s after Home), the apps' player
+  // played on: what it played counts once the page wakes.
+  it("counts the readings the apps' player played while the page slept", async () => {
+    const plan = await create()
+    const day = find(plan, 1)
+    await start(plan, day)
+    const [first, ...rest] = day.readings.map((r) => r.episode)
+    at(first.start as number)
+    // Woken at the reflection, every reading played through meanwhile.
+    player.woke.next({
+      played: [
+        {
+          url: day.url,
+          from: first.start as number,
+          to: day.reflection + 30,
+        },
+      ],
+      time: day.reflection + 30,
+    })
+    at(day.reflection + 30)
+    expect(plan.stage()).toBe("reflection")
+    expect(plan.done()).toEqual([1])
+    expect(rest.length).toBeGreaterThan(0)
+  })
+
+  it("counts a reading begun asleep once heard to its end awake", async () => {
+    const plan = await create()
+    const day = find(plan, 1)
+    await start(plan, day)
+    const [first, ...rest] = day.readings.map((r) => r.episode)
+    at(first.start as number)
+    const middle = ((first.start as number) + (first.end as number)) / 2
+    // Woken half-way through the first: begun at its start, not yet heard.
+    player.woke.next({
+      played: [{ url: day.url, from: first.start as number, to: middle }],
+      time: middle,
+    })
+    at(middle)
+    play(middle, (first.end as number) + 0.5)
+    for (const episode of rest) {
+      play(episode.start as number, (episode.end as number) + 0.5)
+    }
+    expect(plan.stage()).toBe("reflection")
+    expect(plan.done()).toEqual([1])
+  })
+
+  it("schedules a day's stages for the apps' player, titled as the reader names them", async () => {
+    const plan = await create()
+    const day = find(plan, 1)
+    const schedule = planScheduleOf(day)
+    const timed = day.readings.filter((r) => r.episode.start != null)
+    expect(schedule.length).toBe(day.duration)
+    expect(schedule.segments.map((s) => s.title)).toEqual([
+      ...((timed[0].episode.start ?? 0) > 0 ? ["Introdução"] : []),
+      ...timed.map(readingLabel),
+      `Reflexão: ${day.title}`,
+    ])
+    // Back to back on the stream's clock; the last to its end.
+    const segments = schedule.segments
+    for (let i = 0; i < segments.length - 1; i++)
+      expect(segments[i].end).toBe(segments[i + 1].start)
+    expect(segments.at(-1)?.end).toBeUndefined()
+    expect(segments.every((s) => s.artist === "+365 · Dia 1")).toBe(true)
+    expect(plan).toBeTruthy()
+  })
+
+  it("hears a reading only played from near its start across its end", async () => {
+    const plan = await create()
+    const day = find(plan, 1)
+    const [first] = day.readings.map((r) => r.episode)
+    const from = first.start as number
+    const to = first.end as number
+    const heard = (played: { from: number; to: number }[]) =>
+      readingsHeardIn(
+        day,
+        played.map((stretch) => ({ url: day.url, ...stretch })),
+      ).includes(0)
+    expect(heard([{ from, to }])).toBe(true)
+    expect(heard([{ from: from + 4, to }])).toBe(true)
+    // Begun past its first words, or left before its end: not heard.
+    expect(heard([{ from: from + 10, to }])).toBe(false)
+    expect(heard([{ from, to: to - 5 }])).toBe(false)
+    // Another stream's, not the day's.
+    expect(readingsHeardIn(day, [{ url: "other", from, to }]).includes(0)).toBe(
+      false,
+    )
+    expect(plan).toBeTruthy()
   })
 
   it("leaves a day unread when a reading entered at its start was scrubbed through", async () => {

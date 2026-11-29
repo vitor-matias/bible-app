@@ -8,13 +8,18 @@ import {
   untracked,
 } from "@angular/core"
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
-import { catchError, map, type Observable, of } from "rxjs"
+import { catchError, map, type Observable, of, Subject } from "rxjs"
 import { apiBaseUrl } from "../config"
 import { NATIVE_AUDIO_PLUGIN } from "../tokens"
 import { safeLocalStorage } from "../utils/web-storage"
 import { AnalyticsService } from "./analytics.service"
 import { KeepAwakeService } from "./keep-awake.service"
 import { NativeAudio } from "./native-audio"
+import type {
+  NativePlayed,
+  NativeSchedule,
+  NativeSegment,
+} from "./native-audio.types"
 import { NativeChromeService } from "./native-chrome.service"
 import type { NativeChromeAction } from "./native-chrome.types"
 import { ToastService } from "./toast.service"
@@ -247,6 +252,18 @@ export class PodcastPlayerService {
   readonly throughFrom = signal(0)
 
   /**
+   * A +365 day's stages as the apps' player retitles them by itself (the
+   * page may sleep): set by Mais365Service while the day plays.
+   */
+  readonly planSchedule = signal<NativeSchedule | null>(null)
+  /**
+   * The apps' player woke the page up with what it played while it slept:
+   * stretches of the streams, and where it is now. Mais365Service counts the
+   * readings heard from them.
+   */
+  readonly woke = new Subject<{ played: NativePlayed[]; time: number }>()
+
+  /**
    * Makes another chapter's entry of the same stream the one in the player,
    * without seeking: a +365 day moving on to its next reading.
    */
@@ -447,6 +464,7 @@ export class PodcastPlayerService {
   private destroyed = false
 
   constructor() {
+    if (this.nativeAudio) this.followNativePlayer(this.nativeAudio)
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true
       // A stream still loading (preload) stops fetching.
@@ -570,7 +588,9 @@ export class PodcastPlayerService {
   }
 
   private guardChapter(audio: HTMLAudioElement): void {
-    if (this.throughEpisode()) return
+    // The apps' player keeps to its schedule itself (sendSchedule), page
+    // asleep or not: no timer here to race it.
+    if (this.throughEpisode() || this.nativeAudio) return
     const end = this.endOfPart()
     // Not while a part loads at its #t=: it reads 0 till then.
     if (
@@ -640,6 +660,8 @@ export class PodcastPlayerService {
    * muted for a moment, within the user's tap, so it may play later.
    */
   private prepare(part: ChapterEpisode, unlock = false): void {
+    // The apps' player makes the next part ready itself (its schedule).
+    if (this.nativeAudio) return
     this.standby ??= this.createAudio()
     const standby = this.standby
     standby.preload = "auto"
@@ -899,10 +921,16 @@ export class PodcastPlayerService {
         ],
       })
     }
-    const start = current.start ?? 0
+    // A +365 day as its stream, start to end, as the apps' player shows it
+    // asleep (planSchedule): its title follows the stage.
+    const start = this.throughEpisode() ? 0 : (current.start ?? 0)
     // A chapter in parts, as one: all of it, not the part.
     const whole = this.chainTime(position)
-    const span = whole ? whole.length : (current.end ?? duration) - start
+    const span = whole
+      ? whole.length
+      : this.throughEpisode()
+        ? duration
+        : (current.end ?? duration) - start
     const at = whole ? whole.elapsed : position - start
     this.nativeChrome.setMedia({
       title: current.title,
@@ -988,6 +1016,106 @@ export class PodcastPlayerService {
     }
   }
 
+  /** The parts the schedule last sent stands for, in its order. */
+  private scheduled: ChapterEpisode[] = []
+
+  /**
+   * The apps' player: a page before this one leaves none playing, it's told
+   * what to do at its boundaries (it keeps to them asleep), and a page
+   * waking up takes up where it is before it acts.
+   */
+  private followNativePlayer(plugin: NonNullable<typeof this.nativeAudio>) {
+    void plugin.reset().catch(() => {})
+    effect(() => {
+      const current = this.current()
+      const through = this.throughEpisode()
+      const plan = this.planSchedule()
+      untracked(() => this.sendSchedule(current, through, plan))
+    })
+    if (typeof document === "undefined") return
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void this.wake()
+    }
+    document.addEventListener("visibilitychange", onVisible)
+    inject(DestroyRef).onDestroy(() =>
+      document.removeEventListener("visibilitychange", onVisible),
+    )
+  }
+
+  private sendSchedule(
+    current: ChapterEpisode | null,
+    through: boolean,
+    plan: NativeSchedule | null,
+  ): void {
+    const audio = this.audio as unknown as NativeAudio | undefined
+    if (!audio?.setSchedule) return
+    if (!current) {
+      this.scheduled = []
+      audio.setSchedule(null)
+      return
+    }
+    if (through) {
+      this.scheduled = []
+      audio.setSchedule(
+        plan && plan.segments[0]?.url === current.url ? plan : null,
+      )
+      return
+    }
+    // A chapter, or all its parts: stopped at the last one's end.
+    const parts = this.chain.some((part) => samePart(part, current))
+      ? this.chain
+      : [current]
+    let offset = 0
+    const segments = parts.map((part, index): NativeSegment => {
+      const start = part.start ?? 0
+      const last = index === parts.length - 1
+      const end =
+        part.end == null ? undefined : last ? part.end : part.end + PART_TAIL
+      const segment: NativeSegment = {
+        url: part.url,
+        start,
+        end,
+        title: current.title,
+        artist: "Bíblia Sagrada",
+        offset,
+        ...(part.skip && { skip: part.skip }),
+      }
+      offset += (part.end ?? start) - start
+      return segment
+    })
+    this.scheduled = parts
+    audio.setSchedule({ segments, length: offset })
+  }
+
+  /** The apps' player moved on to a segment of the schedule by itself. */
+  private onSegment(audio: HTMLAudioElement): void {
+    const at = audio.currentTime
+    this.loadingAt = undefined
+    this.position.set(at)
+    if (this.throughEpisode()) return
+    const part =
+      this.scheduled[(audio as unknown as NativeAudio).segment] ?? undefined
+    if (part && !this.isCurrent(part)) {
+      this.current.set(part)
+      this.duration.set(Number.isFinite(audio.duration) ? audio.duration : 0)
+      // The system's player follows: the part's span and place.
+      this.retellSession = true
+    }
+  }
+
+  /**
+   * The page back from sleep: the apps' player's state and what it played
+   * meanwhile, taken up before anything here acts on its old idea of it.
+   */
+  async wake(): Promise<void> {
+    const audio = this.audio as unknown as NativeAudio | undefined
+    if (!audio?.snapshot || !this.current()) return
+    const snapshot = await audio.snapshot()
+    if (!snapshot) return
+    this.woke.next({ played: snapshot.played, time: snapshot.time })
+    audio.adopt(snapshot)
+  }
+
   private createAudio(): HTMLAudioElement {
     this.handleMediaSession()
     // shortcut: NativeAudio covers only the element's members used here;
@@ -1044,6 +1172,8 @@ export class PodcastPlayerService {
     )
     // A stream that ended or failed is not resumed: play() would restart an
     // ended one at 0:00 and keep failing on a broken load.
+    // Moved on by its schedule (the apps' player): a chapter's next part.
+    on("segment", () => this.onSegment(audio))
     on("ended", () => this.forget())
     on("error", () => {
       // Only made ready (preload): nothing played, nothing to say; ▶ loads it again.
