@@ -22,6 +22,7 @@ import {
 } from "../../services/podcast-player.service"
 import { ToastService } from "../../services/toast.service"
 import { lastCall } from "../../testing/spy-obj"
+import { STICKY_AUDIO_SHOWN } from "../../tokens"
 import {
   AutoScrollControlsComponent,
   keepsChapterAudio,
@@ -87,6 +88,8 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         { provide: AnalyticsService, useValue: { track: vi.fn() } },
         // The plan's links ask it for a book's address; no book list here.
         { provide: BookService, useValue: { findBookById: () => undefined } },
+        // The lock is hidden in the app for now; these specs keep it working.
+        { provide: STICKY_AUDIO_SHOWN, useValue: true },
       ],
     })
     http = TestBed.inject(HttpTestingController)

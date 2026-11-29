@@ -46,6 +46,7 @@ import {
   SCROLL_KEYS,
 } from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
+import { STICKY_AUDIO_SHOWN } from "../../tokens"
 import { chapterArt } from "../../utils/cover-art"
 import { focusIfLost } from "../../utils/focus"
 import { passageLabel } from "../../utils/passage-label"
@@ -1603,8 +1604,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   }
 
   /** Sticky is offered for a chapter's audio with verse timings, not a plan day. */
+  private readonly stickyShown = inject(STICKY_AUDIO_SHOWN)
   protected readonly stickyOffered = computed(
-    () => !this.inPlan() && !!this.entry()?.verses?.length,
+    () => this.stickyShown && !this.inPlan() && !!this.entry()?.verses?.length,
   )
 
   /** The +365 player as the apps draw it (PodcastChrome). */

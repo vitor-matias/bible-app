@@ -19,6 +19,7 @@ import { PodcastPlayerService } from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { ToastService } from "../../services/toast.service"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
+import { STICKY_AUDIO_SHOWN } from "../../tokens"
 import { AutoScrollControlsComponent } from "./auto-scroll-controls.component"
 
 /** A page with a screenful of text below: half way through, not at its end. */
@@ -91,6 +92,35 @@ describe("AutoScrollControlsComponent", () => {
 
   it("should create", () => {
     expect(component).toBeTruthy()
+  })
+
+  // Hidden for the time being: no 🔒, even for a chapter with verse timings.
+  it("offers no audio lock by default", async () => {
+    fixture.componentRef.setInput("bookId", "gen")
+    fixture.componentRef.setInput("chapter", 30)
+    fixture.componentRef.setInput("bookName", "Génesis")
+    fixture.detectChanges()
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${apiBaseUrl}/audio/gen/30`)
+      .flush({
+        episodes: [
+          {
+            day: 15,
+            title: "Dia 15",
+            url: "https://anchor.fm/s/x/15.m4a",
+            start: 60,
+            end: 300,
+            verses: [
+              [1, 62],
+              [2, 70],
+            ],
+          },
+        ],
+      })
+    await fixture.whenStable()
+    const offered = (component as unknown as { stickyOffered: () => boolean })
+      .stickyOffered
+    expect(offered()).toBe(false)
   })
 
   // In landscape, Android's 3-button navigation bar covered the + button.
@@ -367,6 +397,7 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
         provideHttpClientTesting(),
         { provide: NativeChromeService, useValue: nativeChrome },
         { provide: AutoScrollService, useValue: autoScroll },
+        { provide: STICKY_AUDIO_SHOWN, useValue: true },
         {
           provide: PreferencesService,
           useValue: {

@@ -89,6 +89,15 @@ export const NATIVE_CHROME_PLUGIN = new InjectionToken<NativeChromePlugin>(
  * The apps' own audio player (NativeAudio.swift, NativeAudioPlugin.kt): null
  * on the web, which plays through an audio element.
  */
+/**
+ * Whether the audio's lock (sticky: scrolling moves the audio) is offered.
+ * Hidden for the time being (owner, Nov 2026); its specs turn it on.
+ */
+export const STICKY_AUDIO_SHOWN = new InjectionToken<boolean>(
+  "Sticky audio shown",
+  { providedIn: "root", factory: () => false },
+)
+
 export const NATIVE_AUDIO_PLUGIN = new InjectionToken<NativeAudioPlugin | null>(
   "Native Audio Plugin",
   {
