@@ -930,13 +930,15 @@ describe("Mais365Service", () => {
         const kept = () =>
           JSON.parse(localStorage.getItem("mais365Position") ?? "null")
         // Every 10 s heard, not every timeupdate.
-        expect(kept().at).toBeGreaterThanOrEqual(first + 15)
-        expect(kept().at).toBeLessThanOrEqual(first + 25)
+        expect(kept()[1].at).toBeGreaterThanOrEqual(first + 15)
+        expect(kept()[1].at).toBeLessThanOrEqual(first + 25)
         at(first + 27)
         player.playing.set(false)
         TestBed.tick()
         // With where the reading was entered: its start, here.
-        expect(kept()).toEqual({ day: 1, at: first + 27, entered: first })
+        expect(kept()).toEqual({
+          1: { day: 1, at: first + 27, entered: first },
+        })
       })
 
       it("goes on from that second, in the reading it was in", async () => {
@@ -1037,6 +1039,35 @@ describe("Mais365Service", () => {
         expect(lastCall(player.toggle)[0].title).toBe("Introdução")
         // The intro stays on the plan's page.
         expect(navigate).not.toHaveBeenCalled()
+      })
+
+      // Dia 3 started for a moment took Dia 2's «Continuar em 6:42» away.
+      it("keeps each day's own place", async () => {
+        const plan = await create()
+        const day1 = find(plan, 1)
+        const day3 = find(plan, 3)
+        await start(plan, day1)
+        const first = day1.readings[0].episode.start as number
+        play(first, first + 100)
+        plan.end()
+        TestBed.tick()
+        await start(plan, day3)
+        const third = day3.readings[0].episode.start as number
+        play(third, third + 3)
+        plan.end()
+        TestBed.tick()
+        expect(plan.resumeAt(day1)?.seconds).toBe(first + 100)
+        expect(plan.resumeAt(day3)?.seconds).toBe(third + 3)
+        // Over a reload too; a day read drops its own, not the other's.
+        TestBed.resetTestingModule()
+        const again = await create()
+        again.markDone(3, true)
+        expect(again.resumeAt(find(again, 1))?.seconds).toBe(first + 100)
+        expect(
+          Object.keys(
+            JSON.parse(localStorage.getItem("mais365Position") ?? "{}"),
+          ),
+        ).toEqual(["1"])
       })
 
       it("forgets it once the day is read", async () => {

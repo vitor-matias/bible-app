@@ -137,7 +137,10 @@ export interface PlanDay {
 }
 
 const PROGRESS_KEY = "mais365Progress"
-/** Where a day was left, to the second: { day, at } (seconds into it). */
+/**
+ * Where each day was left, to the second: day → { day, at } (seconds into
+ * it). Kept by one day only before: a single { day, at }.
+ */
 const POSITION_KEY = "mais365Position"
 /**
  * Where a day was left, and where the reading it was in had been entered:
@@ -358,8 +361,8 @@ export class Mais365Service {
    * keeps its own: hearing another, or marking it read, takes none away.
    */
   readonly progress = signal<Record<number, number[]>>(this.storedProgress())
-  /** Where the last day was left, to the second, while not read. */
-  readonly leftAt = signal<LeftAt | null>(this.storedPosition())
+  /** Where each day was left, to the second, while not read. */
+  readonly leftAt = signal<Record<number, LeftAt>>(this.storedPosition())
   /** The local day, refreshed past midnight and on coming back to the app. */
   readonly clockDay = signal(localDay(new Date()))
   private readonly run = computed(() => {
@@ -736,8 +739,8 @@ export class Mais365Service {
   resumeAt(day: PlanDay): { at: number; seconds?: number } | null {
     if (this.done().includes(day.day)) return null
     // Left mid-way: there, to the second, in the reading it was in.
-    const left = this.leftAt()
-    if (left?.day === day.day && left.at >= 5) {
+    const left = this.leftAt()[day.day]
+    if (left && left.at >= 5) {
       const at = day.readings.reduce(
         (found, { episode: { start } }, index) =>
           start != null && start <= left.at ? index : found,
@@ -780,21 +783,24 @@ export class Mais365Service {
       at === null || this.done().includes(day)
         ? null
         : { day, at, ...(entered !== undefined && { entered }) }
-    if (value === null && this.leftAt()?.day !== day) return
-    this.leftAt.set(value)
+    if (value === null && !this.leftAt()[day]) return
+    // Each day keeps its own; days read since (another tab) drop theirs.
+    const kept = Object.values(this.leftAt()).filter(
+      (left) => left.day !== day && !this.done().includes(left.day),
+    )
+    if (value) kept.push(value)
+    this.leftAt.set(Object.fromEntries(kept.map((left) => [left.day, left])))
     try {
-      if (value) localStorage.setItem(POSITION_KEY, JSON.stringify(value))
-      else localStorage.removeItem(POSITION_KEY)
+      if (kept.length) {
+        localStorage.setItem(POSITION_KEY, JSON.stringify(this.leftAt()))
+      } else localStorage.removeItem(POSITION_KEY)
     } catch {
       // Not kept: until the app closes.
     }
   }
 
-  private storedPosition(): LeftAt | null {
-    try {
-      const stored: unknown = JSON.parse(
-        localStorage.getItem(POSITION_KEY) ?? "null",
-      )
+  private storedPosition(): Record<number, LeftAt> {
+    const leftAt = (stored: unknown): LeftAt | null => {
       const { day, at, entered } = (stored ?? {}) as {
         day?: unknown
         at?: unknown
@@ -802,8 +808,25 @@ export class Mais365Service {
       }
       if (typeof day !== "number" || typeof at !== "number") return null
       return typeof entered === "number" ? { day, at, entered } : { day, at }
+    }
+    try {
+      const stored: unknown = JSON.parse(
+        localStorage.getItem(POSITION_KEY) ?? "{}",
+      )
+      if (!stored || typeof stored !== "object") return {}
+      // Kept by one day only before: { day, at }.
+      const values =
+        typeof (stored as { day?: unknown }).day === "number"
+          ? [stored]
+          : Object.values(stored)
+      return Object.fromEntries(
+        values.flatMap((value) => {
+          const left = leftAt(value)
+          return left ? [[left.day, left]] : []
+        }),
+      )
     } catch {
-      return null
+      return {}
     }
   }
 
@@ -871,11 +894,9 @@ export class Mais365Service {
     this.enteredAt.clear()
     // A day before's reading isn't this one's: a reader on it chose it.
     this.opened = null
-    const left = this.leftAt()
+    const left = this.leftAt()[day.day]
     this.resumedEntry =
-      seconds !== undefined &&
-      left?.day === day.day &&
-      left.entered !== undefined
+      seconds !== undefined && left?.entered !== undefined
         ? { stage: at, entered: left.entered }
         : undefined
     // The day before's stage would stand for this one's if it never plays.
