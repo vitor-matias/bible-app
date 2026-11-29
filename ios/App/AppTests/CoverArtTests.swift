@@ -163,6 +163,26 @@ final class CoverArtTests: XCTestCase {
         }
     }
 
+    /// Caches keeps the newest loops only; a half-written file left by a killed write goes too.
+    func testKeepsTheNewestLoops() async throws {
+        let art = CoverArt.chapter(colourway: "letters", book: "Carta aos Romanos", chapter: 8, liturgical: nil)
+        let folder = CoverMotion.file(art).deletingLastPathComponent()
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for i in 0..<(CoverMotion.kept + 5) {
+            let old = folder.appendingPathComponent("old\(i).mp4")
+            try Data([0]).write(to: old)
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date(timeIntervalSinceNow: Double(-1000 - i))], ofItemAtPath: old.path)
+        }
+        let written = await CoverMotion.video(art)
+        let url = try XCTUnwrap(written)
+        let left = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        XCTAssertEqual(left.count, CoverMotion.kept)
+        XCTAssertTrue(left.contains(url.lastPathComponent))
+        XCTAssertFalse(left.contains { $0.hasSuffix("partial.mp4") })
+    }
+
     func testWritesThePlanLoop() async throws {
         let art = CoverArt.plan(day: 12, stage: "reading", title: "Génesis 1–2", subtitle: "1.ª de 3 leituras")
         try? FileManager.default.removeItem(at: CoverMotion.file(art))

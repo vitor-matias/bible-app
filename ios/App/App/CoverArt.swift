@@ -508,22 +508,49 @@ enum CoverMotion {
         return folder.appendingPathComponent(String(hash, radix: 36)).appendingPathExtension("mp4")
     }
 
-    private static let writing = NSLock()
+    /// One loop written at a time, off the cooperative pool (the writer blocks).
+    private static let queue = DispatchQueue(label: "org.capuchinhos.biblia.cover-motion", qos: .utility)
+    /// How many loops Caches keeps, the newest.
+    static let kept = 40
 
-    /// The loop's video, written once and kept in Caches; nil if it can't be.
+    /// The loop's video, written once and kept in Caches; nil if it can't be (the app in the background has no
+    /// video encoder: the loop must have been written while it was open, as `prepare` does).
     static func video(_ art: CoverArt) async -> URL? {
         let url = file(art)
         if FileManager.default.fileExists(atPath: url.path) { return url }
-        return await Task.detached(priority: .userInitiated) { () -> URL? in
-            writing.lock()
-            defer { writing.unlock() }
-            if FileManager.default.fileExists(atPath: url.path) { return url }
-            let partial = url.deletingPathExtension().appendingPathExtension("partial.mp4")
+        return await withCheckedContinuation { done in queue.async { done.resume(returning: make(art)) } }
+    }
+
+    /// Writes the loops of what is about to play, while the app is open to encode them.
+    static func prepare(_ arts: [CoverArt]) {
+        guard #available(iOS 26.0, *) else { return }
+        var seen = Set<String>()
+        for art in arts where seen.insert(art.key).inserted {
+            queue.async { _ = make(art) }
+        }
+    }
+
+    private static func make(_ art: CoverArt) -> URL? {
+        let url = file(art)
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        let partial = url.deletingPathExtension().appendingPathExtension("partial.mp4")
+        try? FileManager.default.removeItem(at: partial)
+        guard write(art, to: partial) else {
             try? FileManager.default.removeItem(at: partial)
-            guard write(art, to: partial) else { return nil }
-            try? FileManager.default.moveItem(at: partial, to: url)
-            return FileManager.default.fileExists(atPath: url.path) ? url : nil
-        }.value
+            return nil
+        }
+        try? FileManager.default.moveItem(at: partial, to: url)
+        prune()
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// Keeps the newest `kept` loops; half-written ones go too.
+    private static func prune() {
+        let keys: [URLResourceKey] = [.contentModificationDateKey]
+        guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys)
+        else { return }
+        let dated = files.map { ($0, (try? $0.resourceValues(forKeys: Set(keys)).contentModificationDate) ?? .distantPast) }
+        for (url, _) in dated.sorted(by: { $0.1 > $1.1 }).dropFirst(kept) { try? FileManager.default.removeItem(at: url) }
     }
 
     /// Frame `index` of `count` drawn into a pixel buffer.
@@ -565,7 +592,15 @@ enum CoverMotion {
         writer.startSession(atSourceTime: .zero)
         let count = seconds * fps
         for index in 0..<count {
-            while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.002) }
+            // In the background the encoder never gets ready: give up rather than wait for ever.
+            let deadline = Date().addingTimeInterval(3)
+            while !input.isReadyForMoreMediaData {
+                if writer.status != .writing || Date() > deadline {
+                    writer.cancelWriting()
+                    return false
+                }
+                Thread.sleep(forTimeInterval: 0.002)
+            }
             guard let pool = adaptor.pixelBufferPool else { return false }
             var buffer: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
@@ -578,7 +613,10 @@ enum CoverMotion {
         input.markAsFinished()
         let done = DispatchSemaphore(value: 0)
         writer.finishWriting { done.signal() }
-        done.wait()
+        if done.wait(timeout: .now() + 10) == .timedOut {
+            writer.cancelWriting()
+            return false
+        }
         return writer.status == .completed
     }
 
@@ -604,6 +642,6 @@ enum CoverMotion {
         guard #available(iOS 26.0, *), let artwork = artwork(art), let art else { return }
         info[MPNowPlayingInfoProperty3x4AnimatedArtwork] = artwork
         // Written ahead, so it's there when the lock screen asks.
-        Task.detached(priority: .utility) { _ = await video(art) }
+        prepare([art])
     }
 }

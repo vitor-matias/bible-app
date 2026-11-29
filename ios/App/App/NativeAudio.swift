@@ -438,6 +438,8 @@ final class AudioSlot {
 
     func setSchedule(_ schedule: AudioSchedule?) {
         self.schedule = schedule
+        // Every stage's loop now, while the app is open: the lock screen asks once it's in the background.
+        CoverMotion.prepare(schedule?.segments.compactMap(\.art) ?? [])
         locate(time: pendingAt ?? time)
         refresh()
         updateNowPlaying()
