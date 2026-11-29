@@ -450,12 +450,56 @@ enum CoverArtRenderer {
         band.draw(in: rect, blendMode: .screen, alpha: 1)
     }
 
+    // MARK: Island mark (SPEC §2.3, §3.3): what the Dynamic Island shows, too small for the cover
+
+    /// Asked for at most this many pixels wide, the system gets the island mark.
+    static let islandMax: CGFloat = 160
+
+    static func renderIsland(_ art: CoverArt) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
+        return renderer.image { context in
+            let ctx = context.cgContext
+            switch art {
+            case .chapter(let name, _, let chapter, _):
+                let way = colourways[name] ?? colourways["pentateuch"]!
+                let space = CGColorSpace(name: CGColorSpace.sRGB)!
+                let glow = CGGradient(
+                    colorsSpace: space, colors: way.stops.map { color($0) } as CFArray, locations: [0, way.mid, 1])!
+                let light = CGPoint(x: 760, y: 200)
+                ctx.drawRadialGradient(
+                    glow, startCenter: light, startRadius: 0, endCenter: light, endRadius: 1050,
+                    options: [.drawsAfterEndLocation])
+                let numeral = String(chapter)
+                let size: CGFloat = numeral.count >= 3 ? 450 : numeral.count == 2 ? 640 : 760
+                let font = serif(size, weight: 700)
+                let x = 500 - serifWidth(numeral, size, weight: 700) / 2
+                draw(numeral, font, color(way.text), x: x, baseline: 500 + cap * size / 2, in: ctx)
+            case .plan:
+                ctx.interpolationQuality = .low
+                UIImage(named: "CoverBackground")?.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+                UIImage(named: "CoverStar")?.draw(in: CGRect(x: 251.6, y: 170, width: 496.8, height: 660))
+            }
+        }
+    }
+
     // MARK: Caches
 
     private static let images = NSCache<NSString, UIImage>()
     private static let artworks = NSCache<NSString, MPMediaItemArtwork>()
 
     private static let tallImages = NSCache<NSString, UIImage>()
+    private static let islandImages = NSCache<NSString, UIImage>()
+
+    static func islandImage(_ art: CoverArt) -> UIImage {
+        let key = art.key as NSString
+        if let hit = islandImages.object(forKey: key) { return hit }
+        let image = renderIsland(art)
+        islandImages.setObject(image, forKey: key)
+        return image
+    }
 
     static func tallImage(_ art: CoverArt) -> UIImage {
         let key = art.key as NSString
@@ -478,7 +522,10 @@ enum CoverArtRenderer {
         guard let art else { return nil }
         let key = art.key as NSString
         if let hit = artworks.object(forKey: key) { return hit }
-        let artwork = MPMediaItemArtwork(boundsSize: CGSize(width: side, height: side)) { _ in image(art) }
+        let artwork = MPMediaItemArtwork(boundsSize: CGSize(width: side, height: side)) { size in
+            NSLog("CoverArt: artwork asked at %.0f × %.0f", size.width, size.height)
+            return max(size.width, size.height) <= islandMax ? islandImage(art) : image(art)
+        }
         artworks.setObject(artwork, forKey: key)
         return artwork
     }

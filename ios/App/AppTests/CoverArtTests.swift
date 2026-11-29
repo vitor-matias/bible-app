@@ -110,6 +110,21 @@ final class CoverArtTests: XCTestCase {
         XCTAssertNotNil(NowPlaying(["art": ["kind": "plan", "stage": "reading", "title": "T"]])?.art)
     }
 
+    /// The Dynamic Island asks for a small image: it gets the mark (the +365 star, the chapter's number).
+    func testSmallRequestsGetTheIslandMark() throws {
+        for art in [
+            CoverArt.plan(day: 1, stage: "reading", title: "Génesis 1", subtitle: nil),
+            .chapter(colourway: "wisdom", book: "Salmo", chapter: 23, liturgical: "22"),
+        ] {
+            let artwork = try XCTUnwrap(CoverArtRenderer.artwork(art))
+            let small = try XCTUnwrap(artwork.image(at: CGSize(width: 72, height: 72)))
+            let large = try XCTUnwrap(artwork.image(at: CGSize(width: 600, height: 600)))
+            XCTAssertEqual(small.pngData(), CoverArtRenderer.islandImage(art).pngData())
+            XCTAssertEqual(large.pngData(), CoverArtRenderer.image(art).pngData())
+            XCTAssertNotEqual(small.pngData(), large.pngData())
+        }
+    }
+
     // MARK: Motion: the still is the loop's first frame, and the loop closes on it.
 
     func testEveryMotionRestsAtPhaseZeroAndLoops() {
