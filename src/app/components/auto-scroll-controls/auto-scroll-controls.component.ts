@@ -1230,7 +1230,10 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       })
     const target = at(true) ?? at(false)
     if (!target) return
-    const { part, number, time: start } = target
+    const { part, number, time } = target
+    // A part's first verse: from its start, its heading («Salmo 119, 1 a
+    // 56») and what comes before the verse («Alef»), not past them.
+    const start = part.verses?.[0]?.[0] === number ? (part.start ?? time) : time
     // Not playing yet: ▶ starts there.
     if (!this.loaded()) {
       this.startAt = { chapter: this.chapterKey(), part, start }

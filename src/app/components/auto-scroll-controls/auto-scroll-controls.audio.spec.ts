@@ -1346,6 +1346,31 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(stream.currentTime).toBe(1010)
     })
 
+    // Salmo 119: «Alef», said before verse 1, timed by the API as verse 0.
+    // The skip past "1 a 56" went through it to verse 1.
+    it("skips the verses named only up to a stanza's letter before verse 1", async () => {
+      await listen([
+        {
+          ...first,
+          titleStart: 1000.6,
+          titleEnd: 1002,
+          verses: [
+            [0, 1003.5],
+            [1, 1004.8],
+          ],
+        },
+        second,
+      ])
+      tap(toggle())
+      const stream = play.mock.contexts.find((element: unknown) =>
+        (element as HTMLAudioElement).src.startsWith(first.url),
+      ) as HTMLAudioElement
+      stream.currentTime = 1001.9
+      stream.dispatchEvent(new Event("timeupdate"))
+      // To just before «Alef» (PART_LEAD), not to verse 1.
+      expect(stream.currentTime).toBe(1002.7)
+    })
+
     // Without the API's titleEnd: as before, at the first verse.
     it("starts the first part at its first verse too, past the day's announcement", async () => {
       await listen([{ ...first, verses: [[1, 1004.8]] }, second])
@@ -1832,6 +1857,21 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     })
 
     // Scrolled to with the lock on before ▶: playing starts there.
+    // Salmo 119: back at the top, ▶ began at verse 1, past the heading and
+    // the «Alef» said before it (a verse 0, untimed).
+    it("starts ▶ at the part's start, its heading, when scrolled to its first verse", async () => {
+      await listen([timed])
+      tap(sticky())
+      await settledAt(100)
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+      scroller.dispatchEvent(new WheelEvent("wheel"))
+      await settledAt(0)
+      await vi.advanceTimersByTimeAsync(500)
+      const set = vi.spyOn(HTMLMediaElement.prototype, "src", "set")
+      tap(toggle())
+      expect(set).toHaveBeenLastCalledWith(`${timed.url}#t=56.5`)
+    })
+
     it("starts ▶ at the verse scrolled to before playing", async () => {
       ;(scroller.querySelector('[id="3"]') as HTMLElement).style.height =
         "100px"
@@ -1899,7 +1939,8 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       await vi.advanceTimersByTimeAsync(500)
       expect(into).toHaveBeenCalledOnce()
       expect(into.mock.calls[0][0].range).toEqual([3, 3])
-      expect(into.mock.calls[0][1]).toBe(502)
+      // Its first verse: from the part's start (here just before the verse).
+      expect(into.mock.calls[0][1]).toBe(501.2)
       // Named as ▶ names it: the lock screen said "Dia 3 - …", the API's.
       const player = TestBed.inject(PodcastPlayerService)
       expect(player.current()?.title).toBe("Êxodo 5")
@@ -1933,7 +1974,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       await settledAt(450)
       await vi.advanceTimersByTimeAsync(500)
       tap(toggle())
-      expect(audio().src).toBe(`${second.url}#t=502`)
+      expect(audio().src).toBe(`${second.url}#t=501.2`)
       expect(TestBed.inject(PodcastPlayerService).current()?.title).toBe(
         "Êxodo 5",
       )
