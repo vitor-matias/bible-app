@@ -1316,6 +1316,14 @@ describe("Mais365Service", () => {
       expect(segments[i].end).toBe(segments[i + 1].start)
     expect(segments.at(-1)?.end).toBeUndefined()
     expect(segments.every((s) => s.artist === "+365 · Dia 1")).toBe(true)
+    // The lock screen counts each stage as the card: a reading to its own end.
+    for (const reading of timed) {
+      const segment = segments.find((s) => s.start === reading.episode.start)
+      expect(segment?.span).toBeCloseTo(
+        (reading.episode.end as number) - (reading.episode.start as number),
+      )
+    }
+    expect(segments.at(-1)?.span).toBeCloseTo(day.duration - day.reflection)
     // The artwork the apps draw for each stage (cover-art/SPEC.md §3.1).
     expect(segments.map((s) => s.art)).toEqual([
       ...((timed[0].episode.start ?? 0) > 0

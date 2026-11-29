@@ -15,6 +15,8 @@ internal data class Segment(
     val offset: Double,
     /** The card the media session shows in this segment (CoverArt.kt). */
     val art: CoverArtSpec? = null,
+    /** Shown on its own (a +365 day's reading…): the media session counts from [start] over it, as the app's card. */
+    val span: Double? = null,
 )
 
 internal data class Schedule(val segments: List<Segment>, val length: Double) {
@@ -34,6 +36,7 @@ internal data class Schedule(val segments: List<Segment>, val length: Double) {
                         artist = s.optString("artist"),
                         offset = s.optDouble("offset", 0.0),
                         art = CoverArtSpec.from(s.optJSONObject("art")),
+                        span = if (s.has("span") && !s.isNull("span")) s.getDouble("span") else null,
                     )
                 },
                 json.optDouble("length", 0.0),
@@ -97,7 +100,10 @@ internal fun pollDelayMs(seg: Segment, pos: Double, rate: Float): Long? {
 }
 
 /** Seconds into the media session's whole length. */
-internal fun sessionPosition(seg: Segment, pos: Double): Double = seg.offset + (pos - seg.start)
+internal fun sessionPosition(seg: Segment, pos: Double): Double = (if (seg.span != null) 0.0 else seg.offset) + (pos - seg.start)
+
+/** The media session's length in [seg]: its own span, or the schedule's. */
+internal fun sessionLength(seg: Segment, sched: Schedule): Double = seg.span ?: sched.length
 
 /** Stretches played without a seek, jump or change of stream (NativePlayed). */
 internal data class Played(val url: String, val from: Double, val to: Double)

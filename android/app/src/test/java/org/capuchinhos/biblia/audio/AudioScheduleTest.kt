@@ -100,6 +100,18 @@ class AudioScheduleTest {
         assertEquals(107.5, sessionPosition(seg("a", 10.0, 20.0, offset = 100.0), 17.5), 1e-9)
     }
 
+    // Owner: a +365 day's stage on the lock screen as on the app's card.
+    @Test
+    fun aSegmentWithASpanIsShownOnItsOwn() {
+        val reading = seg("a", 10.0, 20.0, offset = 100.0).copy(span = 8.0)
+        assertEquals(7.5, sessionPosition(reading, 17.5), 1e-9)
+        assertEquals(8.0, sessionLength(reading, Schedule(listOf(reading), 500.0)), 1e-9)
+        val part = seg("a", 10.0, 20.0, offset = 100.0)
+        assertEquals(500.0, sessionLength(part, Schedule(listOf(part), 500.0)), 1e-9)
+        val parsed = Schedule.from(org.json.JSONObject("""{"segments":[{"url":"a","start":10,"span":8}],"length":500}"""))
+        assertEquals(8.0, parsed.segments[0].span!!, 1e-9)
+    }
+
     @Test
     fun recorderKeepsOneStretchWhilePlayingOn() {
         val r = PlayedRecorder()

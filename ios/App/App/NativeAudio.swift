@@ -51,6 +51,8 @@ struct AudioSegment: Equatable {
     var artist: String
     var offset: Double
     var art: CoverArt?
+    /// Shown on its own (a +365 day's reading…): the lock screen counts from `start` over it, as the app's card.
+    var span: Double?
 
     init(
         url: String, start: Double, end: Double? = nil, skip: Skip? = nil, title: String = "", artist: String = "", offset: Double = 0,
@@ -72,6 +74,7 @@ struct AudioSegment: Equatable {
             url: url, start: start, end: (object["end"] as? NSNumber)?.doubleValue, skip: skip,
             title: object["title"] as? String ?? "", artist: object["artist"] as? String ?? "",
             offset: (object["offset"] as? NSNumber)?.doubleValue ?? 0, art: CoverArt(object["art"] as? [String: Any]))
+        span = (object["span"] as? NSNumber)?.doubleValue
     }
 }
 
@@ -777,7 +780,8 @@ struct NowPlaying: Equatable {
         let segment = schedule.segments[index]
         return NowPlaying(
             title: segment.title, artist: segment.artist, playing: playing,
-            position: segment.offset + (time - segment.start), duration: schedule.length, rate: rate, art: segment.art)
+            position: (segment.span == nil ? segment.offset : 0) + (time - segment.start),
+            duration: segment.span ?? schedule.length, rate: rate, art: segment.art)
     }
 
     init?(_ object: [String: Any]?) {

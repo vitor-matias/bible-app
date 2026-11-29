@@ -729,6 +729,51 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(closed).toHaveBeenCalled()
   })
 
+  // Owner: the lock screen counted the whole day (1:31 / −20:54) while the
+  // card counted the reading (0:47 / −4:12). By stage, as the card.
+  it("shows the system's player a day's stage, as the card does, and seeks in it", async () => {
+    await listen()
+    const chrome = TestBed.inject(NativeChromeService)
+    const setMedia = vi.spyOn(chrome, "setMedia")
+    const player = TestBed.inject(PodcastPlayerService)
+    player.throughEpisode.set(true)
+    const plan = TestBed.inject(Mais365Service)
+    plan.active.set({
+      day: 3,
+      title: "A Arca de Noé",
+      theme: "A Arca de Noé",
+      url: day3.url,
+      duration: 1103,
+      readings: [
+        { bookId: "exo", bookName: "Êxodo", chapter: 5, episode: day3 },
+      ],
+      reflection: 900,
+    })
+    player.toggle(day3)
+    const stream = audio()
+    const at = (seconds: number) => {
+      stream.currentTime = seconds
+      stream.dispatchEvent(new Event("timeupdate"))
+      TestBed.tick()
+    }
+    at(200)
+    // The reading: 56.5 to 280.8.
+    expect(lastCall(setMedia)[0]).toEqual(
+      expect.objectContaining({ position: 144, duration: 224 }),
+    )
+    at(950)
+    // The reflection: 900 to the end.
+    expect(lastCall(setMedia)[0]).toEqual(
+      expect.objectContaining({ position: 50, duration: 203 }),
+    )
+    const asks = Reflect.get(
+      chrome,
+      "actionSubject",
+    ) as Subject<NativeChromeAction>
+    asks.next({ id: "media-seek", seconds: 30 })
+    expect(stream.currentTime).toBe(930)
+  })
+
   it("names a chapter's card by the chapter, saying nothing of timings it has", async () => {
     await listen([
       {

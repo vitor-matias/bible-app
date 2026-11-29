@@ -90,6 +90,12 @@ export interface NativeSegment {
   artist: string
   /** Where it begins in the media session's length, s. */
   offset: number
+  /**
+   * Shown on its own (a +365 day's reading, reflection…): the lock screen
+   * counts from its start over this many seconds, as the app's card does,
+   * instead of over the schedule's whole length.
+   */
+  span?: number
 }
 
 /** A stretch played continuously: no seek or jump inside it. */

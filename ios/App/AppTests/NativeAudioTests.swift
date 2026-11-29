@@ -131,6 +131,15 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertNil(NowPlaying.segment(schedule, index: -1, time: 0, playing: false, rate: 1))
     }
 
+    /// Owner: a +365 day's stage on the lock screen as on the app's card.
+    func testNowPlayingShowsASpannedSegmentOnItsOwn() throws {
+        let reading = try XCTUnwrap(AudioSegment(["url": "a", "start": 10, "offset": 100, "span": 8]))
+        let media = try XCTUnwrap(
+            NowPlaying.segment(AudioSchedule(segments: [reading], length: 500), index: 0, time: 17.5, playing: true, rate: 1))
+        XCTAssertEqual(media.info[MPMediaItemPropertyPlaybackDuration] as? Double, 8)
+        XCTAssertEqual(try XCTUnwrap(media.info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double), 7.5, accuracy: 0.001)
+    }
+
     // Provérbios 1 in the background: the switch to the next part's stream,
     // not yet loaded, paused the player a moment, and that read as a stop.
     func testASwitchStillLoadingIsNoStop() {

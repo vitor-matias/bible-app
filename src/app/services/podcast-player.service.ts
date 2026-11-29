@@ -892,6 +892,13 @@ export class PodcastPlayerService {
     this.current.set(null)
   }
 
+  /** The +365 day's stage at `position`: its schedule's segment. */
+  private stageAt(position: number): NativeSegment | undefined {
+    return [...(this.planSchedule()?.segments ?? [])]
+      .reverse()
+      .find((segment) => segment.start <= position + 0.25)
+  }
+
   /** The browser's card for what plays (cover-art-canvas.ts): the art it's of, and its drawing once done. */
   private sessionArt: { key: string; url?: string } = { key: "" }
 
@@ -987,15 +994,16 @@ export class PodcastPlayerService {
         artwork: this.sessionArtwork(),
       })
     }
-    // A +365 day as its stream, start to end, as the apps' player shows it
-    // asleep (planSchedule): its title follows the stage.
-    const start = this.throughEpisode() ? 0 : (current.start ?? 0)
+    // A +365 day by its stage, as the app's card and the apps' player asleep
+    // (planSchedule's spans) show it: the reading, the reflection…
+    const stage = this.throughEpisode() ? this.stageAt(position) : null
+    const start = stage ? stage.start : (current.start ?? 0)
     // A chapter in parts, as one: all of it, not the part.
     const whole = this.chainTime(position)
     const span = whole
       ? whole.length
-      : this.throughEpisode()
-        ? duration
+      : stage
+        ? (stage.span ?? duration - stage.start)
         : (current.end ?? duration) - start
     const at = whole ? whole.elapsed : position - start
     this.nativeChrome.setMedia({
@@ -1039,9 +1047,10 @@ export class PodcastPlayerService {
         ({ seekTime }) => {
           if (seekTime == null) return
           if (this.chainTime(0)) this.seekChapter(seekTime)
-          // A +365 day shows its whole stream (syncMediaSession).
-          else if (this.throughEpisode()) this.seek(seekTime)
-          else this.seek((this.current()?.start ?? 0) + seekTime)
+          // A +365 day shows its stage (syncMediaSession).
+          else if (this.throughEpisode()) {
+            this.seek((this.stageAt(this.position())?.start ?? 0) + seekTime)
+          } else this.seek((this.current()?.start ?? 0) + seekTime)
         },
       ],
       // Play and pause on the part playing: left to the browser, they could

@@ -129,10 +129,14 @@ export const planScheduleOf = (day: PlanDay): NativeSchedule => {
         subtitle: "Oração final",
       }),
     )
-  // Each to the next one's start; the last to the stream's end.
+  // Each to the next one's start; the last to the stream's end. Its span on
+  // the lock screen as the app's card has it: a reading to its own end.
   segments.forEach((each, index) => {
     const next = segments[index + 1]
     if (next) each.end = next.start
+    const reading = timed.find(({ episode }) => episode.start === each.start)
+    const end = reading?.episode.end ?? each.end ?? day.duration
+    each.span = Math.max(0, end - each.start)
   })
   return { segments, length: day.duration }
 }
