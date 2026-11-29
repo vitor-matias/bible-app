@@ -1073,6 +1073,24 @@ describe("Mais365Service", () => {
     expect(plan.done()).toEqual([])
   })
 
+  // +15 s then back to the start: heard in full after, yet never counted.
+  it("counts a reading skipped ahead in, then gone back to its start and heard", async () => {
+    const plan = await create()
+    const day = find(plan, 1)
+    await start(plan, day)
+    const [first, ...rest] = day.readings.map((r) => r.episode)
+    at(first.start as number)
+    at((first.start as number) + 10)
+    at((first.start as number) + 25)
+    at(first.start as number)
+    play(first.start as number, (first.end as number) + 0.5)
+    for (const episode of rest) {
+      play(episode.start as number, (episode.end as number) + 0.5)
+    }
+    expect(plan.stage()).toBe("reflection")
+    expect(plan.done()).toEqual([1])
+  })
+
   it("passes over a reading without timings in ⏮ ⏭ and the stage", async () => {
     player.seek = vi.fn((seconds: number) => at(seconds))
     const plan = await create()

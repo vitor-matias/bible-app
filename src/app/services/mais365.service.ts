@@ -532,6 +532,17 @@ export class Mais365Service {
             if (within && at - previousAt >= 3 && at < (end ?? at + 1)) {
               this.enteredAt.delete(index)
             }
+            // Gone back to its start (−15 s, the slider): heard from there
+            // on again. Only a change of stage re-entered it, so a skip
+            // ahead and back left it never heard.
+            if (
+              start != null &&
+              Math.abs(at - previousAt) >= 3 &&
+              at >= start - 1 &&
+              at <= start + 5
+            ) {
+              this.enteredAt.set(index, at)
+            }
             const entered = this.enteredAt.get(index)
             const fromStart =
               entered != null && start != null && entered <= start + 5
