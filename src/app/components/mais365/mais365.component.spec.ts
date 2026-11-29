@@ -1257,7 +1257,7 @@ describe("Mais365Component", () => {
         plan.previous.set(day1.readings[2])
         fixture.detectChanges()
         const host = fixture.nativeElement as HTMLElement
-        expect(host.querySelectorAll(".transport button").length).toBe(6)
+        expect(host.querySelectorAll(".transport button").length).toBe(7)
         expect(rows().size).toBe(1)
         // Play in the middle, as the reader's card: ⏭ there though off.
         const centre = (selector: string) => {
@@ -1272,10 +1272,10 @@ describe("Mais365Component", () => {
         expect(
           (host.querySelector(".skip-intro") as HTMLButtonElement).disabled,
         ).toBe(true)
-        // «Terminar» is in the kicker's line, named for screen readers.
-        const finish = host.querySelector(".kicker button") as HTMLElement
+        // «Terminar» in the first slot, as the reader's card (owner: one look).
+        const finish = host.querySelector(".transport .finish") as HTMLElement
         expect(finish.getAttribute("aria-label")).toBe("Terminar")
-        expect(host.querySelector(".transport .finish")).toBeNull()
+        expect(host.querySelector(".kicker button")).toBeNull()
         const scrolls = host.scrollWidth
         expect(scrolls).toBeLessThanOrEqual(host.clientWidth)
       } finally {

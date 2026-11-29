@@ -238,7 +238,8 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 .padding(bottom = FloatingToolbarDefaults.ScreenOffset),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            if (state.chapterNavigation && state.podcast == null) {
+            // The +365 card takes the arrows' row; tucked into its pill, they're back beside it.
+            if (state.chapterNavigation && (state.podcast == null || state.podcast.collapsed)) {
                 Box(
                     Modifier
                         .graphicsLayer { translationY = away * bottomPx }

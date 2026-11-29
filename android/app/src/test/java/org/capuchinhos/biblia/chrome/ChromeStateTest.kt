@@ -333,6 +333,16 @@ class ChromeInsetsTest {
         assertFalse(PodcastState.from(org.json.JSONObject("{}")).collapsed)
     }
 
+    // Playtest: in the pages the toast covered the copyright over the +365 card.
+    @Test
+    fun liftsTheToastOverThePagesCopyrightWhileTheCardShows() {
+        val card = reader.copy(viewMode = "paged", podcast = podcast)
+        assertEquals(56f, pagedFooter(card))
+        assertEquals(0f, pagedFooter(card.copy(viewMode = "scrolling")))
+        assertEquals(0f, pagedFooter(card.copy(podcast = podcast.copy(collapsed = true))))
+        assertEquals(0f, pagedFooter(card.copy(podcast = null)))
+    }
+
     // Large text makes the bar taller, a phone on its side shorter: the page
     // starts under the bar as it is drawn.
     @Test

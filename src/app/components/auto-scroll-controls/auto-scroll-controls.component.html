@@ -8,7 +8,7 @@
       [attr.aria-label]="playingThis() ? 'Pausar o +365' : 'Ouvir o +365'" [attr.aria-pressed]="playingThis()"
       [class.buffering]="bufferingThis()" [attr.aria-busy]="bufferingThis()"
       [disabled]="!entry()" (click)="toggleAudio()">
-      <mat-icon>{{ playingThis() ? 'pause' : 'play_arrow' }}</mat-icon>
+      <mat-icon class="filled">{{ playingThis() ? 'pause' : 'play_arrow' }}</mat-icon>
     </button>
     <button type="button" mat-icon-button class="audio-expand" aria-label="Mostrar o leitor do +365"
       (click)="tuck(false)">
@@ -78,7 +78,7 @@
           aria-keyshortcuts="K" [title]="(playingThis() ? 'Pausar' : 'Ouvir') + ' (K)'"
           [class.buffering]="bufferingThis()" [attr.aria-busy]="bufferingThis()"
           [disabled]="!entry()" (click)="toggleAudio()">
-          <mat-icon>{{ playingThis() ? 'pause' : 'play_arrow' }}</mat-icon>
+          <mat-icon class="filled">{{ playingThis() ? 'pause' : 'play_arrow' }}</mat-icon>
         </button>
         <button type="button" mat-icon-button class="skip-forward" aria-label="Avançar 15 segundos"
           [disabled]="!loaded()" (click)="player.skip(15)">
@@ -105,7 +105,7 @@
   <button class="position-relative floating-nav-button auto-scroll-toggle" type="button" mat-mini-fab
     [attr.aria-label]="autoScrollEnabled ? 'Pausar deslocamento automático' : 'Ativar deslocamento automático'"
     [attr.aria-pressed]="autoScrollEnabled" [disabled]="!autoScrollEnabled && atEnd" (click)="toggleAutoScroll()">
-    <mat-icon>{{ autoScrollEnabled ? 'pause' : 'play_arrow' }}</mat-icon>
+    <mat-icon class="filled">{{ autoScrollEnabled ? 'pause' : 'play_arrow' }}</mat-icon>
   </button>
   <div class="auto-scroll-speed">
     @if (listenable()) {

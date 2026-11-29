@@ -2873,6 +2873,8 @@ describe("SearchComponent in the iOS app", () => {
       const pill = element.querySelector(".now-playing") as HTMLElement
       const empty = element.querySelector(".empty-state") as HTMLElement
       expect(pill.getBoundingClientRect().top).toBeGreaterThanOrEqual(100)
+      // A pill, not a bar across a tablet (playtest).
+      expect(pill.getBoundingClientRect().width).toBeLessThanOrEqual(480)
       expect(empty.getBoundingClientRect().top).toBeGreaterThanOrEqual(
         pill.getBoundingClientRect().bottom,
       )

@@ -240,7 +240,7 @@ private fun ToastHost(chrome: ChromeController, modifier: Modifier) {
         host,
         modifier
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-            .padding(start = 16.dp, end = 16.dp, bottom = (chrome.insets.bottom + 12).dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = (chrome.insets.bottom + 12 + pagedFooter(chrome.state)).dp),
     ) { data ->
         val visuals = data.visuals as? ToastVisuals
         // Dark in either theme: Material's inverse colours are light over a
@@ -286,3 +286,10 @@ private fun ToastHost(chrome: ChromeController, modifier: Modifier) {
         }
     }
 }
+
+/**
+ * The pages' copyright sits just above the bottom inset (over the +365 card,
+ * or in the arrows' row): a toast goes over it, not on it (playtest).
+ */
+internal fun pagedFooter(state: ChromeState): Float =
+    if (state.mode == ChromeMode.Reader && state.viewMode == "paged" && state.podcast?.collapsed == false) 56f else 0f

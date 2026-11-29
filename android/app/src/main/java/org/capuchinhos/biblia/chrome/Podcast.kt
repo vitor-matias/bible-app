@@ -21,6 +21,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.IconButton
@@ -305,35 +306,46 @@ internal fun PodcastMini(chrome: ChromeController, state: ChromeState, enabled: 
     val podcast = state.podcast
     val canPlay = enabled && podcast?.canPlay == true
     val playing = podcast?.playing == true
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ExtendedFloatingActionButton(
-            // Nothing to play yet (the next chapter's episode still loading): the
-            // bars instead, as on iOS, rather than a ▶ that does nothing.
-            onClick = { if (canPlay) chrome.send("podcast-toggle") else if (enabled) chrome.send("show-bars") },
-            icon = {
-                Icon(
-                    painterResource(if (playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled),
-                    contentDescription = null,
-                )
-            },
-            text = { Text(state.passageLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+    val toggleLabel = if (canPlay) "${podcastToggleLabel(playing)}, ${state.passageAccessibilityLabel}" else "Mostrar os controlos, ${state.passageAccessibilityLabel}"
+    // Nothing to play yet (the next chapter's episode still loading): the
+    // bars instead, as on iOS, rather than a ▶ that does nothing.
+    val toggle = { if (canPlay) chrome.send("podcast-toggle") else if (enabled) chrome.send("show-bars") }
+    val icon = if (playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled
+    if (podcast?.collapsed == true) {
+        // Tucked by its ⌄: one pill, ▶/⏸ the passage ⌃, between the chapter
+        // arrows (24dp in, 56dp wide, and a gap).
+        Surface(
+            shape = RoundedCornerShape(percent = 50),
+            color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            elevation = FloatingActionButtonDefaults.loweredElevation(),
-            modifier = Modifier.weight(1f, fill = false).semantics {
-                contentDescription = if (canPlay) "${podcastToggleLabel(playing)}, ${state.passageAccessibilityLabel}" else "Mostrar os controlos, ${state.passageAccessibilityLabel}"
-            },
-        )
-        // Tucked by its ⌄: ⌃ brings the card back.
-        if (podcast?.collapsed == true) {
-            SmallFloatingActionButton(
-                onClick = { if (enabled) chrome.send("podcast-expand") },
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                elevation = FloatingActionButtonDefaults.loweredElevation(),
-            ) {
-                Icon(painterResource(R.drawable.ic_expand_less), contentDescription = "Mostrar o leitor do +365")
+            shadowElevation = 1.dp,
+            modifier = Modifier.padding(horizontal = 72.dp).heightIn(min = 56.dp),
+        ) {
+            Row(Modifier.padding(horizontal = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = toggle, modifier = Modifier.semantics { contentDescription = toggleLabel }) {
+                    Icon(painterResource(icon), contentDescription = null)
+                }
+                Text(
+                    state.passageLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).clearAndSetSemantics {},
+                )
+                IconButton(onClick = { if (enabled) chrome.send("podcast-expand") }) {
+                    Icon(painterResource(R.drawable.ic_expand_less), contentDescription = "Mostrar o leitor do +365")
+                }
             }
         }
+        return
     }
+    ExtendedFloatingActionButton(
+        onClick = toggle,
+        icon = { Icon(painterResource(icon), contentDescription = null) },
+        text = { Text(state.passageLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        elevation = FloatingActionButtonDefaults.loweredElevation(),
+        modifier = Modifier.semantics { contentDescription = toggleLabel },
+    )
 }

@@ -275,10 +275,9 @@ progress::-moz-progress-bar {
   border-radius: 50%;
 }
 
-/* In the kicker's line, as an icon (named for screen readers): the
-   transport has no room for it. */
-.kicker .finish {
-  margin: -12px -12px -12px 0;
+/* ✕ in the transport's first slot, as the reader's card. */
+.transport .finish {
+  justify-self: start;
   border: 0;
 }
 

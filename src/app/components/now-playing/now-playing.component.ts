@@ -21,7 +21,7 @@ import { PodcastPlayerService } from "../../services/podcast-player.service"
     <div class="now-playing" role="group" aria-label="+365">
       <button type="button" mat-icon-button [attr.aria-label]="player.playing() ? 'Pausar o +365' : 'Ouvir o +365'"
         (click)="toggle()">
-        <mat-icon>{{ player.playing() ? 'pause' : 'play_arrow' }}</mat-icon>
+        <mat-icon class="filled">{{ player.playing() ? 'pause' : 'play_arrow' }}</mat-icon>
       </button>
       <span class="what">
         <span class="title">{{ current.title }}</span>
@@ -43,7 +43,11 @@ import { PodcastPlayerService } from "../../services/podcast-player.service"
     /* The apps' bars cover the page's top: just under them, in the page's
        flow, so what follows starts below it (search.component.css). */
     :host-context(.native-chrome) .now-playing {
-      margin: calc(var(--app-chrome-top, 0px) + 8px) 16px 0;
+      /* A pill, as the reader's tucked card: not stretched across a tablet. */
+      box-sizing: border-box;
+      width: fit-content;
+      max-width: min(480px, calc(100% - 32px));
+      margin: calc(var(--app-chrome-top, 0px) + 8px) auto 0;
       background: color-mix(in srgb, var(--background-color) 85%, var(--text-color) 15%);
       box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
     }

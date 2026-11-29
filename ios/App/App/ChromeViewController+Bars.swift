@@ -257,8 +257,11 @@ extension ChromeViewController {
         return shown.insetBy(dx: -8, dy: -8).intersects(autoScrollControl.glassFrame(in: view))
     }
 
-    /// Just above whatever is at the bottom: the toolbar, the search field.
+    /// Just above whatever is at the bottom: the toolbar, the search field; in the
+    /// pages with the +365 card up, above the copyright over it too (playtest).
     func placeToast() {
-        toastBottom.constant = -(insets.bottom + 12)
+        let pagedFooter: CGFloat =
+            state.mode == .reader && state.viewMode == "paged" && state.podcast?.collapsed == false ? 48 : 0
+        toastBottom.constant = -(insets.bottom + 12 + pagedFooter)
     }
 }

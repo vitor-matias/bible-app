@@ -49,9 +49,6 @@
   <section class="card reflection" aria-labelledby="reflection-title">
     <p class="kicker">
       <span>{{ label(day) }} · {{ here.prayer ? 'Magnificat' : day.readings.length && !here.intro ? 'Reflexão' : 'Introdução' }}</span>
-      <button type="button" mat-icon-button class="finish" aria-label="Terminar" title="Terminar" (click)="plan.end()">
-        <mat-icon>close</mat-icon>
-      </button>
     </p>
     <h2 id="reflection-title">{{ day.theme }}</h2>
     @if (day.priest) { <p class="priest">Com o {{ day.priest }}</p> }
@@ -73,7 +70,10 @@
     <!-- As the reader's card: the transport centred, ⏮ ⏭ always there (off
          with nowhere to go), the speed on its own at the end. -->
     <div class="actions transport">
-      <span></span>
+      <!-- ✕ in the first slot, as the reader's card has it. -->
+      <button type="button" mat-icon-button class="finish" aria-label="Terminar" title="Terminar" (click)="plan.end()">
+        <mat-icon>close</mat-icon>
+      </button>
       <div class="controls">
         @let previous = plan.previous();
         @let backTo = here.prayer ? 'Voltar à reflexão' : previous ? 'Voltar a ' + readingLabel(previous) : null;
@@ -87,7 +87,7 @@
         </button>
         <button type="button" mat-fab class="play" [attr.aria-label]="player.playing() ? 'Pausar' : 'Ouvir'"
           (click)="plan.toggle()">
-          <mat-icon>{{ player.playing() ? 'pause' : 'play_arrow' }}</mat-icon>
+          <mat-icon class="filled">{{ player.playing() ? 'pause' : 'play_arrow' }}</mat-icon>
         </button>
         <button type="button" mat-icon-button aria-label="Avançar 15 segundos" (click)="player.skip(15)">
           <span class="skip-15 forward" aria-hidden="true"><mat-icon>replay</mat-icon><span>15</span></span>
@@ -158,7 +158,7 @@
     <div class="actions">
       @if (plan.isActive(day)) {
       <button type="button" mat-flat-button class="main" (click)="plan.toggle()">
-        <mat-icon>{{ playingDay(day) ? 'pause' : 'play_arrow' }}</mat-icon>
+        <mat-icon class="filled">{{ playingDay(day) ? 'pause' : 'play_arrow' }}</mat-icon>
         {{ playingDay(day) ? 'Pausar' : 'Continuar' }}
       </button>
       } @else if (after) {
