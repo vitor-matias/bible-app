@@ -114,7 +114,12 @@ data class PodcastState(
     val sticky: Boolean? = null,
     /** Tucked by its ⌄ (podcast-collapse): a pill in the arrows' row, the text taking the card's room back. */
     val collapsed: Boolean = false,
+    /** Asked to play, the stream still loading: ⏸ shows, the scrubber holds still. */
+    val buffering: Boolean = false,
 ) {
+    /** The scrubber runs on by itself: playing, the voice heard (not the load counted). */
+    val running: Boolean get() = playing && !buffering
+
     companion object {
         fun from(json: JSONObject) = PodcastState(
             caption = json.optString("caption"),
@@ -136,6 +141,7 @@ data class PodcastState(
             // optBoolean would turn null into false, and show the switch off.
             sticky = if (json.isNull("sticky")) null else json.getBoolean("sticky"),
             collapsed = json.optBoolean("collapsed"),
+            buffering = json.optBoolean("buffering"),
         )
     }
 }

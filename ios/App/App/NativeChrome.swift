@@ -170,6 +170,8 @@ struct PodcastState: Equatable {
     /// "Génesis 2", or "+365 · Dia 1 · Génesis 2" in a day of the plan.
     var caption: String
     var playing: Bool
+    /// Asked to play, the stream still loading: ⏸ shows, the scrubber holds still.
+    var buffering: Bool
     /// The chapter's episode is known.
     var canPlay: Bool
     /// In the player: ±10 s and the scrubber work.
@@ -202,11 +204,15 @@ struct PodcastState: Equatable {
     /// text taking the card's room back.
     var collapsed: Bool
 
+    /// The scrubber runs on by itself: playing, the voice heard (not the load counted).
+    var running: Bool { playing && !buffering }
+
     init(_ object: JSObject) {
         // Whole numbers and fractions both arrive as NSNumber.
         let number = { (key: String) in (object[key] as? NSNumber)?.doubleValue ?? 0 }
         caption = object["caption"] as? String ?? ""
         playing = object["playing"] as? Bool ?? false
+        buffering = object["buffering"] as? Bool ?? false
         canPlay = object["canPlay"] as? Bool ?? false
         loaded = object["loaded"] as? Bool ?? false
         elapsed = number("elapsed")

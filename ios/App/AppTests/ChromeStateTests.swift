@@ -84,6 +84,19 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertTrue(podcast.canClose)
     }
 
+    /// Owner: the card counted the stream's load as heard (0:03 as the voice began).
+    func testThePodcastScrubberHoldsWhileTheStreamLoads() throws {
+        let podcast = { (extra: [String: Any]) in
+            self.state(["mode": "reader", "podcast": ["caption": "Génesis 2", "playing": true].merging(extra) { $1 }]).podcast
+        }
+        XCTAssertEqual(podcast(["buffering": true])?.running, false)
+        XCTAssertEqual(podcast(["buffering": true])?.playing, true)
+        XCTAssertEqual(podcast(["buffering": false])?.running, true)
+        // An older web app, which doesn't say: as before.
+        XCTAssertEqual(podcast([:])?.running, true)
+        XCTAssertFalse(try XCTUnwrap(try fixture("reader-podcast").podcast).buffering)
+    }
+
     func testThePodcastPlayerWithNowhereToGoHasNoLabels() {
         let podcast = state(["mode": "reader", "podcast": ["caption": "Génesis 2", "context": NSNull(), "previousLabel": NSNull(),
                                                          "nextLabel": NSNull(), "elapsed": 0, "length": 0]]).podcast

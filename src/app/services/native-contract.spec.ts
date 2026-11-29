@@ -124,6 +124,7 @@ const PODCAST: PodcastChrome = {
   caption: "+365 · Dia 1 · Génesis 2",
   context: "+365 · Dia 1",
   playing: true,
+  buffering: false,
   canPlay: true,
   loaded: true,
   elapsed: 40,

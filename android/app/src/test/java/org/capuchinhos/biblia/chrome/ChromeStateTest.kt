@@ -319,6 +319,17 @@ class ChromeInsetsTest {
         assertFalse(podcastMiniShows(reader.copy(chapterNavigation = true), collapsed = true))
     }
 
+    // Owner: the card counted the stream's load as heard (0:03 as the voice began).
+    @Test
+    fun theScrubberHoldsWhileTheStreamLoads() {
+        fun podcast(extra: String) = PodcastState.from(org.json.JSONObject("""{"playing":true$extra}"""))
+        assertFalse(podcast(""","buffering":true""").running)
+        assertTrue(podcast(""","buffering":true""").playing)
+        assertTrue(podcast(""","buffering":false""").running)
+        // An older web app, which doesn't say: as before.
+        assertTrue(podcast("").running)
+    }
+
     // Tucked by its ⌄ (tablet playtest: the card took the page's foot): the pill
     // instead, playing or paused, bars up or away, and only its row is kept clear.
     @Test

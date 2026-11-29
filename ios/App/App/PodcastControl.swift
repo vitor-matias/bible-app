@@ -273,10 +273,10 @@ final class PodcastControl: UIView {
             let part = previous.map { $0.caption == state.caption && $0.length == state.length } ?? false
             position = Self.resting(shown: part ? shownPosition(at: now) : nil, elapsed: state.elapsed,
                                     length: state.length)
-            since = state.playing ? now : nil
+            since = state.running ? now : nil
             showPosition(position)
         }
-        tick(state.playing)
+        tick(state.running)
     }
 
     /// Where to show the scrubber when a state arrives: the one shown, while
@@ -333,7 +333,7 @@ final class PodcastControl: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil { tick(false) } else { tick(state?.playing == true) }
+        if window == nil { tick(false) } else { tick(state?.running == true) }
     }
 
     /// Dragged, the times follow the thumb; set without a drag (VoiceOver's

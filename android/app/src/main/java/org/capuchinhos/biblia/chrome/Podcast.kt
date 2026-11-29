@@ -102,21 +102,21 @@ internal fun PodcastCard(
     var since by remember { mutableLongStateOf(System.nanoTime()) }
     var now by remember { mutableLongStateOf(since) }
     var dragging by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(podcast.elapsed, podcast.playing, podcast.rate) {
+    LaunchedEffect(podcast.elapsed, podcast.running, podcast.rate) {
         if (dragging == null) {
             base = podcast.elapsed
             since = System.nanoTime()
             now = since
         }
     }
-    LaunchedEffect(podcast.playing) {
-        while (podcast.playing) {
+    LaunchedEffect(podcast.running) {
+        while (podcast.running) {
             delay(250)
             now = System.nanoTime()
         }
     }
     val position = dragging?.toDouble()
-        ?: podcastPosition(base, (now - since).coerceAtLeast(0) / 1e9, podcast.rate, length, podcast.playing)
+        ?: podcastPosition(base, (now - since).coerceAtLeast(0) / 1e9, podcast.rate, length, podcast.running)
 
     Surface(
         modifier = modifier,

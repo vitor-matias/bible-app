@@ -223,6 +223,11 @@ export interface PodcastChrome {
    */
   context: string | null
   playing: boolean
+  /**
+   * Asked to play, the stream still loading: ⏸ shows, but the scrubber
+   * holds still till the voice begins (it counted the load as heard).
+   */
+  buffering: boolean
   /** Play can be pressed: the chapter's episode is known. */
   canPlay: boolean
   /** In the player: ±15 s and the scrubber work. */

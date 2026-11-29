@@ -536,6 +536,37 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     TestBed.tick()
   })
 
+  // Owner (iPhone): turned to the next chapter mid-read, the card kept the
+  // last one's time (Génesis 7 at 3:25 of 3:25, Génesis 6 paused at 4:50 of
+  // another day's episode) till ▶ played it.
+  it("starts the next chapter's card at 0:00, the last one's episode still held", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    player.mode.set("audio")
+    player.current.set({
+      day: 14,
+      title: "Génesis 29",
+      url: "https://anchor.fm/s/x/14.m4a",
+      start: 50,
+      end: 400,
+    })
+    player.duration.set(1400)
+    player.position.set(350)
+    await withEpisode()
+    TestBed.tick()
+    expect(lastPodcast()?.loaded).toBe(false)
+    expect(lastPodcast()?.elapsed).toBe(0)
+    // On again, its lookup still out: no episode's time either.
+    fixture.componentRef.setInput("chapter", 31)
+    fixture.detectChanges()
+    TestBed.tick()
+    expect(lastPodcast()?.elapsed).toBe(0)
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${apiBaseUrl}/audio/gen/31`)
+      .flush({ episodes: [] })
+    player.current.set(null)
+    TestBed.tick()
+  })
+
   // Playtest: a paused day's card named the chapter open (Lucas 15) and ▶
   // played the day's introduction. Paused, it's the open chapter's card.
   it("gives the card to the chapter open while a day it doesn't read is paused", async () => {
@@ -936,6 +967,33 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     TestBed.tick()
     expect(lastPodcast()).toBeNull()
     expect(lastState()).toEqual(expect.objectContaining({ canListen: true }))
+  })
+
+  // Owner (iPhone): the card counted the stream's load as listening, 0:03
+  // when the voice began, then fell back to 0:01: the start seemed skipped.
+  it("tells the app the stream is loading, so its scrubber waits for the voice", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("play"))
+      return Promise.resolve()
+    })
+    await withEpisode()
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()?.buffering).toBe(false)
+    actions.next({ id: "podcast-toggle" })
+    TestBed.tick()
+    expect(lastPodcast()).toEqual(
+      expect.objectContaining({ playing: true, buffering: true }),
+    )
+    const audio = vi.mocked(HTMLMediaElement.prototype.play).mock
+      .contexts[0] as HTMLMediaElement
+    audio.dispatchEvent(new Event("playing"))
+    TestBed.tick()
+    expect(lastPodcast()).toEqual(
+      expect.objectContaining({ playing: true, buffering: false }),
+    )
   })
 
   // Read-along glides in the apps too: a swipe of the reader's holds it off.

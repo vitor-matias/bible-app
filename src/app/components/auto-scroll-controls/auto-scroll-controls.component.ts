@@ -1652,12 +1652,14 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       // An introduction is all of its "reflection": just +365.
       context: day && inPlan ? this.planContext(day, reflection) : null,
       playing: this.playingThis(),
+      buffering: this.bufferingThis(),
       canPlay: !!this.entry(),
       loaded: this.loaded(),
       // Whole seconds: one bridge message a second at most while playing.
+      // As the web card's: 0:00 till this chapter is the one in the player.
       elapsed: Math.min(
         Math.floor(length),
-        Math.max(0, Math.floor(this.here() - start)),
+        Math.max(0, Math.floor(this.sliderValue() - start)),
       ),
       length: Math.round(length * 10) / 10,
       rate: this.player.rate(),
