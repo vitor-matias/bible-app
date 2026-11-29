@@ -396,6 +396,39 @@ describe("Mais365Service", () => {
     expect((await create()).done()).toEqual([1, 0])
   })
 
+  // A tab left open wrote its own list over the days read in another.
+  it("keeps up with what another tab reads", async () => {
+    const plan = await create()
+    const today = localDay(new Date())
+    localStorage.setItem("mais365Done", JSON.stringify([1, 2, 3]))
+    localStorage.setItem(
+      "mais365DoneOn",
+      JSON.stringify({ 1: today, 2: today, 3: today }),
+    )
+    localStorage.setItem(
+      "mais365Position",
+      JSON.stringify({ day: 6.5, at: 400 }),
+    )
+    window.dispatchEvent(new StorageEvent("storage", { key: "mais365Done" }))
+    window.dispatchEvent(new StorageEvent("storage", { key: "mais365DoneOn" }))
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: "mais365Position" }),
+    )
+    expect(plan.resumeAt(find(plan, 6.5))?.seconds).toBe(400)
+    plan.markDone(4, true)
+    expect(JSON.parse(localStorage.getItem("mais365Done") ?? "[]")).toEqual([
+      1, 2, 3, 4,
+    ])
+    expect(
+      Object.keys(JSON.parse(localStorage.getItem("mais365DoneOn") ?? "{}")),
+    ).toEqual(["1", "2", "3", "4"])
+    // Storage cleared elsewhere (key null): nothing read is left over.
+    localStorage.removeItem("mais365Done")
+    localStorage.removeItem("mais365DoneOn")
+    window.dispatchEvent(new StorageEvent("storage", { key: null }))
+    expect(plan.done()).toEqual([])
+  })
+
   it("starts a day from its first reading even when that reading is paused further on", async () => {
     player.seek = vi.fn()
     const plan = await create()

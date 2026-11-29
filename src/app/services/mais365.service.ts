@@ -515,6 +515,7 @@ export class Mais365Service {
       })
     }
     this.keepTodayFresh()
+    this.keepInStepWithOtherTabs()
     // First, so the stage below sees a last reading heard before it ends
     // the day. A reading heard: played across its end in one go, having been
     // entered near its start (⏭ and «Ouvir e ler» land on it).
@@ -686,6 +687,28 @@ export class Mais365Service {
       document.removeEventListener("visibilitychange", onVisible)
       window.removeEventListener("focus", refresh)
     })
+  }
+
+  /**
+   * What another tab reads, taken up here: each writes all it holds, so a
+   * tab left open wrote its own days over those read in the other.
+   */
+  private keepInStepWithOtherTabs(): void {
+    if (typeof window === "undefined") return
+    const onStorage = ({ key }: StorageEvent) => {
+      // null: storage cleared.
+      if (key === null || key === DONE_KEY) this.done.set(this.storedDone())
+      if (key === null || key === DONE_ON_KEY) {
+        this.doneOn.set(this.storedDoneOn())
+      }
+      if (key === null || key === POSITION_KEY) {
+        this.leftAt.set(this.storedPosition())
+      }
+    }
+    window.addEventListener("storage", onStorage)
+    inject(DestroyRef).onDestroy(() =>
+      window.removeEventListener("storage", onStorage),
+    )
   }
 
   /**
