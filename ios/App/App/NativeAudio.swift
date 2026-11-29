@@ -186,12 +186,14 @@ private final class AudioSlot {
     }
 
     func pause() {
-        playCalls.forEach { $0.reject("Paused") }
-        playCalls = []
         let was = wantsPlay
         wantsPlay = false
         player.pause()
+        // "pause" first: a play() rejected before the web hears of the pause
+        // read as a failure (the episode dropped, a +365 day ended) on a call.
         if was { send("pause") }
+        playCalls.forEach { $0.reject("Paused") }
+        playCalls = []
     }
 
     func seek(_ seconds: Double, done: @escaping () -> Void) {

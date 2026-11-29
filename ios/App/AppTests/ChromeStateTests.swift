@@ -591,7 +591,11 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertTrue(swipe.delegate === picker)
 
         back.sendActions(for: .primaryActionTriggered)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        // Up to 3 s for the pop: a fixed 0.6 s fell short on a busy CI runner.
+        let deadline = Date().addingTimeInterval(3)
+        while picker.viewControllers.count > 1, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
         XCTAssertEqual(picker.viewControllers.count, 1)
         // Nothing to go back to from the books.
         XCTAssertFalse(picker.gestureRecognizerShouldBegin(swipe))
