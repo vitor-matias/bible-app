@@ -417,6 +417,24 @@ describe("Mais365Component", () => {
     expect(plan.toggle).not.toHaveBeenCalled()
   })
 
+  // Dia 0 heard on day one said «1 dia em atraso» at once.
+  it("doesn't start the pace from an introduction", () => {
+    const text = () => (fixture.nativeElement as HTMLElement).textContent ?? ""
+    const day = (n: number) => ({ ...day1, day: n, title: `Dia ${n}` })
+    plan.days.set([intro, day1, day(2), day(3), day(4), day(5)])
+    plan.done.set([0])
+    plan.doneOn.set({ 0: "2026-11-27" })
+    plan.clockDay.set("2026-11-27")
+    fixture.detectChanges()
+    expect(text()).not.toContain("em atraso")
+
+    // Dia 0 a week before Dia 1: due from Dia 1's day, not Dia 0's.
+    plan.done.set([0, 1])
+    plan.doneOn.set({ 0: "2026-11-20", 1: "2026-11-25" })
+    fixture.detectChanges()
+    expect(text()).toContain("1 dia em atraso")
+  })
+
   // A desktop's K, on the plan's page too.
   it("plays and pauses a day of the plan with K", () => {
     plan.active.set(day1)

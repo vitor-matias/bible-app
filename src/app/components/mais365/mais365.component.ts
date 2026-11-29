@@ -462,11 +462,13 @@ export class Mais365Component implements OnInit, OnDestroy {
    */
   protected readonly behind = computed(() => {
     // The earliest of the days read now ("YYYY-MM-DD" sorts as dates do):
-    // a day unmarked keeps its date, but isn't read.
+    // a day unmarked keeps its date, but isn't read. An introduction (Dia 0)
+    // has no readings: heard first, it would start a pace read() never meets.
     const dates = this.plan.doneOn()
     const [first] = this.plan
-      .done()
-      .flatMap((day) => dates[day] ?? [])
+      .days()
+      .filter((day) => day.readings.length && this.isDone(day))
+      .flatMap((day) => dates[day.day] ?? [])
       .sort()
     if (!first) return 0
     const due = Math.max(1, daysBetween(first, this.plan.clockDay()))
