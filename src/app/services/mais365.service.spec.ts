@@ -429,6 +429,26 @@ describe("Mais365Service", () => {
     expect(plan.done()).toEqual([])
   })
 
+  // Its readings heard in two tabs: the second's write kept only its own.
+  it("keeps the readings another tab heard", async () => {
+    const plan = await create()
+    const day = find(plan, 1)
+    localStorage.setItem("mais365Progress", JSON.stringify({ 1: [0] }))
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: "mais365Progress" }),
+    )
+    const started = plan.start(day, 1)
+    http.expectOne(`${apiBaseUrl}/mais365/1`).flush(full(day))
+    await started
+    TestBed.tick()
+    const second = day.readings[1].episode
+    play(second.start as number, (second.end as number) + 0.5)
+    expect(plan.heardOf(day)).toEqual([0, 1])
+    expect(JSON.parse(localStorage.getItem("mais365Progress") ?? "{}")).toEqual(
+      { 1: [0, 1] },
+    )
+  })
+
   it("starts a day from its first reading even when that reading is paused further on", async () => {
     player.seek = vi.fn()
     const plan = await create()

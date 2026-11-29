@@ -707,6 +707,9 @@ export class Mais365Service {
       if (key === null || key === POSITION_KEY) {
         this.leftAt.set(this.storedPosition())
       }
+      if (key === null || key === PROGRESS_KEY) {
+        this.progress.set(this.storedProgress())
+      }
     }
     window.addEventListener("storage", onStorage)
     inject(DestroyRef).onDestroy(() =>
