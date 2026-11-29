@@ -851,6 +851,13 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(lastCall(setMedia)[0]).toEqual({
       title: "Êxodo 5",
       artist: "Bíblia Sagrada",
+      // Drawn by the apps (cover-art/SPEC.md): the Pentateuch's colour.
+      art: {
+        kind: "chapter",
+        colourway: "pentateuch",
+        book: "Êxodo",
+        chapter: 5,
+      },
       playing: true,
       position: 144,
       duration: 224,

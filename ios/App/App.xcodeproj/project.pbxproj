@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C0FE00A02FEC00000072D4E8 /* CoverArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FE00A12FEC00000072D4E8 /* CoverArt.swift */; };
+		C0FE00A22FEC00000072D4E8 /* Literata.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0FE00A32FEC00000072D4E8 /* Literata.ttf */; };
+		C0FE00A42FEC00000072D4E8 /* Literata-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0FE00A52FEC00000072D4E8 /* Literata-Italic.ttf */; };
+		C0FE00A62FEC00000072D4E8 /* CoverArtTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FE00A72FEC00000072D4E8 /* CoverArtTests.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
@@ -51,6 +55,10 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		C0FE00A12FEC00000072D4E8 /* CoverArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverArt.swift; sourceTree = "<group>"; };
+		C0FE00A32FEC00000072D4E8 /* Literata.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fonts/Literata.ttf; sourceTree = "<group>"; };
+		C0FE00A52FEC00000072D4E8 /* Literata-Italic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Fonts/Literata-Italic.ttf"; sourceTree = "<group>"; };
+		C0FE00A72FEC00000072D4E8 /* CoverArtTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverArtTests.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -131,6 +139,9 @@
 			children = (
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				9582B6902FE9A0000072D4E8 /* NativeChrome.swift */,
+				C0FE00A12FEC00000072D4E8 /* CoverArt.swift */,
+				C0FE00A32FEC00000072D4E8 /* Literata.ttf */,
+				C0FE00A52FEC00000072D4E8 /* Literata-Italic.ttf */,
 				9582B8A22FEB00000072D4E8 /* NativeAudio.swift */,
 				9582B69C2FE9A0000072D4E8 /* Toast.swift */,
 				9582B6A22FE9A0000072D4E8 /* AutoScrollControl.swift */,
@@ -166,6 +177,7 @@
 			children = (
 				9582B7A62FEA00000072D4E8 /* ChromeStateTests.swift */,
 				9582B8A42FEB00000072D4E8 /* NativeAudioTests.swift */,
+				C0FE00A72FEC00000072D4E8 /* CoverArtTests.swift */,
 			);
 			path = AppTests;
 			sourceTree = "<group>";
@@ -264,6 +276,8 @@
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
 				9582B6A12FE9A0000072D4E8 /* PrivacyInfo.xcprivacy in Resources */,
+				C0FE00A22FEC00000072D4E8 /* Literata.ttf in Resources */,
+				C0FE00A42FEC00000072D4E8 /* Literata-Italic.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -286,6 +300,7 @@
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				9582B6912FE9A0000072D4E8 /* NativeChrome.swift in Sources */,
 				9582B8A12FEB00000072D4E8 /* NativeAudio.swift in Sources */,
+				C0FE00A02FEC00000072D4E8 /* CoverArt.swift in Sources */,
 				9582B69D2FE9A0000072D4E8 /* Toast.swift in Sources */,
 				9582B6A32FE9A0000072D4E8 /* AutoScrollControl.swift in Sources */,
 				9582B6C12FE9A0000072D4E8 /* PodcastControl.swift in Sources */,
@@ -311,6 +326,7 @@
 			files = (
 				9582B7A52FEA00000072D4E8 /* ChromeStateTests.swift in Sources */,
 				9582B8A32FEB00000072D4E8 /* NativeAudioTests.swift in Sources */,
+				C0FE00A62FEC00000072D4E8 /* CoverArtTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

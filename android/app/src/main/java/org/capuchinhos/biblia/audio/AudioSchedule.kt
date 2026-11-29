@@ -1,5 +1,6 @@
 package org.capuchinhos.biblia.audio
 
+import org.capuchinhos.biblia.chrome.CoverArtSpec
 import org.json.JSONObject
 import kotlin.math.roundToLong
 
@@ -12,6 +13,8 @@ internal data class Segment(
     val title: String,
     val artist: String,
     val offset: Double,
+    /** The card the media session shows in this segment (CoverArt.kt). */
+    val art: CoverArtSpec? = null,
 )
 
 internal data class Schedule(val segments: List<Segment>, val length: Double) {
@@ -30,6 +33,7 @@ internal data class Schedule(val segments: List<Segment>, val length: Double) {
                         title = s.optString("title"),
                         artist = s.optString("artist"),
                         offset = s.optDouble("offset", 0.0),
+                        art = CoverArtSpec.from(s.optJSONObject("art")),
                     )
                 },
                 json.optDouble("length", 0.0),

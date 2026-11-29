@@ -46,6 +46,7 @@ import {
   SCROLL_KEYS,
 } from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
+import { chapterArt } from "../../utils/cover-art"
 import { focusIfLost } from "../../utils/focus"
 import { passageLabel } from "../../utils/passage-label"
 
@@ -427,8 +428,19 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   /** The chapter's parts as the player takes them up, by the chapter's name. */
   private namedParts(): ChapterEpisode[] {
-    const title = this.chapterTitle()
-    return (this.parts() ?? []).map((part) => ({ ...part, title }))
+    return (this.parts() ?? []).map((part) => this.named(part))
+  }
+
+  /** Named, and given its artwork, for the system's player: the chapter's. */
+  private named(part: ChapterEpisode): ChapterEpisode {
+    const bookId = this.bookId()
+    const chapter = this.chapter()
+    return {
+      ...part,
+      title: this.chapterTitle(),
+      ...(bookId &&
+        chapter && { art: chapterArt(bookId, this.bookName(), chapter) }),
+    }
   }
 
   /** The slider, or the apps' scrubber: within the part, or across the parts. */
@@ -1172,10 +1184,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const named = this.namedParts()
     const parts = named.length ? named : undefined
     const entry = this.entry()
-    const verses = (
-      parts ?? (entry ? [{ ...entry, title: this.chapterTitle() }] : [])
-    ).flatMap((part) =>
-      (part.verses ?? []).map(([number, time]) => ({ part, number, time })),
+    const verses = (parts ?? (entry ? [this.named(entry)] : [])).flatMap(
+      (part) =>
+        (part.verses ?? []).map(([number, time]) => ({ part, number, time })),
     )
     const page = this.scrollElement()
     const from = this.stickyFrom
@@ -1346,7 +1357,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     if (!entry) return
     const starting = !this.loaded()
     const parts = this.namedParts()
-    const episode = { ...entry, title: this.chapterTitle() }
+    const episode = this.named(entry)
     this.player.toggle(episode, parts)
     const at = this.startAt
     this.startAt = undefined

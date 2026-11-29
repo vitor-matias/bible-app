@@ -50,10 +50,14 @@ struct AudioSegment: Equatable {
     var title: String
     var artist: String
     var offset: Double
+    var art: CoverArt?
 
-    init(url: String, start: Double, end: Double? = nil, skip: Skip? = nil, title: String = "", artist: String = "", offset: Double = 0) {
+    init(
+        url: String, start: Double, end: Double? = nil, skip: Skip? = nil, title: String = "", artist: String = "", offset: Double = 0,
+        art: CoverArt? = nil
+    ) {
         (self.url, self.start, self.end, self.skip) = (url, start, end, skip)
-        (self.title, self.artist, self.offset) = (title, artist, offset)
+        (self.title, self.artist, self.offset, self.art) = (title, artist, offset, art)
     }
 
     init?(_ object: [String: Any]) {
@@ -67,7 +71,7 @@ struct AudioSegment: Equatable {
         self.init(
             url: url, start: start, end: (object["end"] as? NSNumber)?.doubleValue, skip: skip,
             title: object["title"] as? String ?? "", artist: object["artist"] as? String ?? "",
-            offset: (object["offset"] as? NSNumber)?.doubleValue ?? 0)
+            offset: (object["offset"] as? NSNumber)?.doubleValue ?? 0, art: CoverArt(object["art"] as? [String: Any]))
     }
 }
 
@@ -585,7 +589,7 @@ final class AudioSlot {
         guard let schedule, let media = NowPlaying.segment(schedule, index: segment, time: time, playing: wantsPlay, rate: rate)
         else { return }
         var info = media.info
-        if let artwork = NowPlayingCenter.artwork { info[MPMediaItemPropertyArtwork] = artwork }
+        if let artwork = CoverArtRenderer.artwork(media.art) ?? NowPlayingCenter.artwork { info[MPMediaItemPropertyArtwork] = artwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
@@ -753,11 +757,13 @@ struct NowPlaying: Equatable {
     var position = 0.0
     var duration = 0.0
     var rate = 1.0
+    var art: CoverArt?
 
     /// The skip the buttons make, in seconds.
     static let skipSeconds = 15.0
 
-    init(title: String, artist: String, playing: Bool, position: Double, duration: Double, rate: Double) {
+    init(title: String, artist: String, playing: Bool, position: Double, duration: Double, rate: Double, art: CoverArt? = nil) {
+        self.art = art
         (self.title, self.artist, self.playing) = (title, artist, playing)
         (self.position, self.duration, self.rate) = (max(0, position), max(0, duration), rate)
     }
@@ -768,7 +774,7 @@ struct NowPlaying: Equatable {
         let segment = schedule.segments[index]
         return NowPlaying(
             title: segment.title, artist: segment.artist, playing: playing,
-            position: segment.offset + (time - segment.start), duration: schedule.length, rate: rate)
+            position: segment.offset + (time - segment.start), duration: schedule.length, rate: rate, art: segment.art)
     }
 
     init?(_ object: [String: Any]?) {
@@ -780,6 +786,7 @@ struct NowPlaying: Equatable {
         position = max(0, number("position", 0))
         duration = max(0, number("duration", 0))
         rate = number("rate", 1)
+        art = CoverArt(object["art"] as? [String: Any])
     }
 
     var info: [String: Any] {
@@ -814,7 +821,7 @@ final class NowPlayingCenter {
         let center = MPNowPlayingInfoCenter.default()
         var info = media?.info
         // The Dynamic Island and the lock screen show it: without, nothing.
-        if info != nil, let artwork = Self.artwork { info?[MPMediaItemPropertyArtwork] = artwork }
+        if info != nil, let artwork = CoverArtRenderer.artwork(media?.art) ?? Self.artwork { info?[MPMediaItemPropertyArtwork] = artwork }
         center.nowPlayingInfo = info
         center.playbackState = media == nil ? .stopped : (media!.playing ? .playing : .paused)
         playing = media?.playing ?? false

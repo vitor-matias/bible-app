@@ -13,6 +13,7 @@ import { rxResource, takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { NavigationEnd, Router } from "@angular/router"
 import { filter, firstValueFrom, map } from "rxjs"
 import { apiBaseUrl } from "../config"
+import type { CoverArt } from "../utils/cover-art"
 import { passageLabel } from "../utils/passage-label"
 import { AnalyticsService } from "./analytics.service"
 import { BookService } from "./book.service"
@@ -63,6 +64,9 @@ export const readingLabel = ({
       : undefined,
   )
 
+/** The podcast's tagline, its introductions' artwork's subtitle. */
+const PLAN_TAGLINE = "A Bíblia inteira, um dia de cada vez."
+
 /** How a day's episode is named to the system's player: "+365 · Dia 3". */
 export const planArtist = (day: Pick<PlanDay, "day">): string =>
   Number.isInteger(day.day) ? `+365 · Dia ${day.day}` : "+365"
@@ -75,21 +79,46 @@ export const planArtist = (day: Pick<PlanDay, "day">): string =>
 export const planScheduleOf = (day: PlanDay): NativeSchedule => {
   const artist = planArtist(day)
   const timed = day.readings.filter(({ episode }) => episode.start != null)
-  const segment = (start: number, title: string): NativeSegment => ({
+  // The artwork's day: none for an introduction (Dia 0.5 and the like).
+  const dayNumber = Number.isInteger(day.day) ? { day: day.day } : {}
+  const segment = (
+    start: number,
+    title: string,
+    art: Omit<Extract<CoverArt, { kind: "plan" }>, "kind" | "day">,
+  ): NativeSegment => ({
     url: day.url,
     start,
     title,
     artist,
     offset: start,
+    art: { kind: "plan", ...dayNumber, ...art },
   })
   const segments: NativeSegment[] = []
   const first = timed[0]?.episode.start ?? day.reflection
   if (first > 0)
-    segments.push(segment(0, timed.length ? "Introdução" : day.title))
-  for (const reading of timed)
-    segments.push(segment(reading.episode.start ?? 0, readingLabel(reading)))
+    segments.push(
+      segment(0, timed.length ? "Introdução" : day.title, {
+        stage: "intro",
+        title: "Introdução",
+        subtitle: PLAN_TAGLINE,
+      }),
+    )
+  for (const [index, reading] of timed.entries())
+    segments.push(
+      segment(reading.episode.start ?? 0, readingLabel(reading), {
+        stage: "reading",
+        title: readingLabel(reading),
+        subtitle: `${index + 1}.ª de ${timed.length} leituras`,
+      }),
+    )
   if (timed.length)
-    segments.push(segment(day.reflection, `Reflexão: ${day.title}`))
+    segments.push(
+      segment(day.reflection, `Reflexão: ${day.title}`, {
+        stage: "reflection",
+        title: "Reflexão",
+        subtitle: day.theme,
+      }),
+    )
   // Each to the next one's start; the last to the stream's end.
   segments.forEach((each, index) => {
     const next = segments[index + 1]

@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -44,6 +45,8 @@ data class MediaState(
     /** Seconds; 0 while unknown. */
     val duration: Double,
     val rate: Double,
+    /** The card drawn as the session's artwork (CoverArt.kt); none: no artwork. */
+    val art: CoverArtSpec? = null,
 ) {
     companion object {
         fun from(json: JSONObject) = MediaState(
@@ -53,6 +56,7 @@ data class MediaState(
             position = json.optDouble("position", 0.0),
             duration = json.optDouble("duration", 0.0),
             rate = json.optDouble("rate", 1.0),
+            art = CoverArtSpec.from(json.optJSONObject("art")),
         )
     }
 }
@@ -182,11 +186,18 @@ internal class MediaSessionBridge(
             handler.postDelayed(idleCheck, PAUSED_FOREGROUND_MS)
         }
         val session = session ?: start()
+        val art = state.art?.let { CoverArt.bitmaps(context, it) }
         session.setMetadata(
             MediaMetadataCompat.Builder()
                 .putString(MediaMetadataCompat.METADATA_KEY_TITLE, state.title)
                 .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, state.artist)
                 .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, mediaDurationMs(state))
+                .apply {
+                    if (art != null) {
+                        putBitmap(MediaMetadataCompat.METADATA_KEY_ART, art.full)
+                        putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art.full)
+                    }
+                }
                 .build(),
         )
         session.setPlaybackState(
@@ -207,7 +218,7 @@ internal class MediaSessionBridge(
                 )
                 .build(),
         )
-        notify(session, state)
+        notify(session, state, art?.small)
     }
 
     fun end() {
@@ -271,7 +282,7 @@ internal class MediaSessionBridge(
     // No POST_NOTIFICATIONS check: Android 13+ exempts a MediaStyle notification
     // carrying a media session token (as this one does) from that permission.
     @SuppressLint("MissingPermission")
-    private fun notify(session: MediaSessionCompat, state: MediaState) {
+    private fun notify(session: MediaSessionCompat, state: MediaState, art: Bitmap?) {
         val manager = NotificationManagerCompat.from(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -286,6 +297,7 @@ internal class MediaSessionBridge(
             .setContentTitle(state.title)
             .setContentText(state.artist)
             .setContentIntent(open)
+            .setLargeIcon(art)
             .setOnlyAlertOnce(true)
             .setOngoing(state.playing)
             .setSilent(true)

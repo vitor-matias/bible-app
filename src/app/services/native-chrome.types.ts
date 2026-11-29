@@ -2,6 +2,7 @@ import type { PluginListenerHandle } from "@capacitor/core"
 import type { OnboardingResult } from "../components/onboarding/onboarding.component"
 import type { NativeOnboardingStep } from "../components/onboarding/onboarding-content"
 import type { TextSize } from "../directives/unified-gesture.directive"
+import type { CoverArt } from "../utils/cover-art"
 import type { PassagePickerData } from "../utils/passage-picker"
 import type { ThemeMode } from "./theme.service"
 
@@ -186,6 +187,8 @@ export interface AutoScrollChrome {
  */
 export interface MediaChrome {
   title: string
+  /** Drawn by the app as the session's artwork (cover-art/SPEC.md); else its icon. */
+  art?: CoverArt
   artist: string
   playing: boolean
   position: number

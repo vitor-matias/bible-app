@@ -99,7 +99,14 @@ describe("PodcastPlayerService in the apps", () => {
     const first = part(180, 60)
     const second = part(181, 40)
     const player = TestBed.inject(PodcastPlayerService)
-    player.toggle({ ...first, skip: [100, 110] }, [first, second])
+    const art = {
+      kind: "chapter" as const,
+      colourway: "wisdom" as const,
+      book: "Salmo",
+      chapter: 119,
+      liturgical: "118",
+    }
+    player.toggle({ ...first, skip: [100, 110], art }, [first, second])
     await settle()
     expect(plugin.reset).toHaveBeenCalled()
     const { schedule } = lastCall(plugin.setSchedule)[0]
@@ -111,6 +118,8 @@ describe("PodcastPlayerService in the apps", () => {
         end: 360.05,
         title: "Salmo 119",
         offset: 0,
+        // The chapter's artwork, the app draws it (cover-art/SPEC.md).
+        art,
       }),
       expect.objectContaining({
         url: "https://x/181.m4a",

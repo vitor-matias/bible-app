@@ -1300,6 +1300,34 @@ describe("Mais365Service", () => {
       expect(segments[i].end).toBe(segments[i + 1].start)
     expect(segments.at(-1)?.end).toBeUndefined()
     expect(segments.every((s) => s.artist === "+365 · Dia 1")).toBe(true)
+    // The artwork the apps draw for each stage (cover-art/SPEC.md §3.1).
+    expect(segments.map((s) => s.art)).toEqual([
+      ...((timed[0].episode.start ?? 0) > 0
+        ? [
+            {
+              kind: "plan",
+              day: 1,
+              stage: "intro",
+              title: "Introdução",
+              subtitle: "A Bíblia inteira, um dia de cada vez.",
+            },
+          ]
+        : []),
+      ...timed.map((reading, index) => ({
+        kind: "plan",
+        day: 1,
+        stage: "reading",
+        title: readingLabel(reading),
+        subtitle: `${index + 1}.ª de ${timed.length} leituras`,
+      })),
+      {
+        kind: "plan",
+        day: 1,
+        stage: "reflection",
+        title: "Reflexão",
+        subtitle: day.theme,
+      },
+    ])
     expect(plan).toBeTruthy()
   })
 

@@ -11,6 +11,7 @@ import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { catchError, map, type Observable, of, Subject } from "rxjs"
 import { apiBaseUrl } from "../config"
 import { NATIVE_AUDIO_PLUGIN } from "../tokens"
+import type { CoverArt } from "../utils/cover-art"
 import { safeLocalStorage } from "../utils/web-storage"
 import { AnalyticsService } from "./analytics.service"
 import { KeepAwakeService } from "./keep-awake.service"
@@ -46,6 +47,8 @@ export interface ChapterEpisode {
   skip?: [number, number]
   /** [verse, seconds] where each verse starts, for following the reading. */
   verses?: [number, number][]
+  /** What the system's artwork shows while it plays (cover-art.ts). */
+  art?: CoverArt
 }
 
 /** Where the app's tabs tell each other one of them started playing. */
@@ -936,9 +939,16 @@ export class PodcastPlayerService {
         ? duration
         : (current.end ?? duration) - start
     const at = whole ? whole.elapsed : position - start
+    // A +365 day: its stage's card, as its schedule has it; a chapter, its own.
+    const art = this.throughEpisode()
+      ? [...(this.planSchedule()?.segments ?? [])]
+          .reverse()
+          .find((segment) => segment.start <= position + 0.25)?.art
+      : current.art
     this.nativeChrome.setMedia({
       title: current.title,
       artist,
+      ...(art && { art }),
       playing,
       position: span > 0 ? Math.round(Math.min(span, Math.max(0, at))) : 0,
       duration: span > 0 ? Math.round(span) : 0,
@@ -1092,6 +1102,7 @@ export class PodcastPlayerService {
         title: current.title,
         artist: "Bíblia Sagrada",
         offset,
+        ...(current.art && { art: current.art }),
         ...(part.skip && { skip: part.skip }),
       }
       offset += (part.end ?? start) - start

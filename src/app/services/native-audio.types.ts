@@ -1,3 +1,5 @@
+import type { CoverArt } from "../utils/cover-art"
+
 /**
  * The apps' own audio player (iOS: AVPlayer, Android: MediaPlayer), which
  * changes speed without the gap WebKit's media element leaves. The web app
@@ -69,6 +71,8 @@ export interface NativeSchedule {
 
 export interface NativeSegment {
   url: string
+  /** The artwork the media session shows while in it (cover-art/SPEC.md). */
+  art?: CoverArt
   /** Where it begins in the stream, s. */
   start: number
   /**
