@@ -15,7 +15,8 @@ default-src 'self'; img-src 'self' blob:; script-src 'self' 'sha256-gnBbdaetSnVq
 
 | Directive | Allows | Why |
 | --- | --- | --- |
-| `default-src 'self'` | everything else from the page's own origin | covers images, the self-hosted fonts (`media/`), the manifest, the service worker (`app-worker.js`, which imports `ngsw-worker.js`) and Vercel Speed Insights (`/_vercel/…`, preview only). `'self'` also keeps it host-neutral. |
+| `default-src 'self'` | everything else from the page's own origin | covers the self-hosted fonts (`media/`), the manifest, the service worker (`app-worker.js`, which imports `ngsw-worker.js`) and Vercel Speed Insights (`/_vercel/…`, preview only). `'self'` also keeps it host-neutral. |
+| `img-src 'self' blob:` | the site's images and ones the page draws | the player's cover for the browser's media controls is drawn on a canvas and handed over as a `blob:` URL (`cover-art-canvas.ts`). |
 | `script-src` | the bundle, one inline script by hash, Umami's `script.js` | the inline script is the theme script in `src/index.html` (dark theme before the bundle arrives). It is identical on all ~1,400 prerendered pages, so one hash covers them. Event replay is off and hydration state is a JSON data block, which CSP does not govern, so no other inline script exists and no nonce is needed. |
 | `style-src 'self' 'unsafe-inline'` | the stylesheet plus inline styles | Angular adds every component's styles as `<style>` elements at runtime, and the prerendered HTML carries `style="…"` attributes (about a hundred on a chapter page). A nonce would have to be minted per response, which static nginx and the service worker's cached `index.csr.html` cannot do, and nonces never cover attributes. Inline CSS cannot run code. |
 | `connect-src` | `/v1`, `build-info.json`, `ngsw.json`, Umami's `/api/send` | the API is relative (`v1`) on the web. |
