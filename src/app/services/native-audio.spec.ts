@@ -89,6 +89,19 @@ describe("NativeAudio", () => {
     expect(plugin.setRate).toHaveBeenLastCalledWith({ id: audio.id, rate: 1.5 })
   })
 
+  // iOS stalling over a slow network: not paused, not sounding either.
+  it("holds the time while asked to play but not yet sounding", () => {
+    vi.useFakeTimers({ toFake: ["performance"] })
+    const audio = create()
+    audio.src = "https://x/1.m4a"
+    report(audio, "waiting", { time: 10, paused: false, readyState: 1 })
+    vi.advanceTimersByTime(3000)
+    expect(audio.currentTime).toBe(10)
+    report(audio, "playing", { time: 10, paused: false, readyState: 4 })
+    vi.advanceTimersByTime(1000)
+    expect(audio.currentTime).toBeCloseTo(11)
+  })
+
   it("seeks, and empties on removeAttribute", async () => {
     const audio = create()
     audio.src = "https://x/1.m4a"

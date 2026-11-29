@@ -76,7 +76,9 @@ export class NativeAudio extends EventTarget {
   load(): void {}
 
   get currentTime(): number {
-    if (this.isPaused || this.state < 1) return this.time
+    // Only while it sounds (4): asked to play but loading or stalled (1),
+    // the time stands, or read-along ran ahead of the voice.
+    if (this.isPaused || this.state < 4) return this.time
     const ran = ((performance.now() - this.timeAt) / 1000) * this.rate
     const at = this.time + ran
     return this.length > 0 ? Math.min(this.length, at) : at
