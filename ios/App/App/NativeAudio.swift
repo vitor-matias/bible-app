@@ -25,6 +25,12 @@ struct AudioEvent: Equatable {
     }
 
     /// HTMLMediaElement's: 0 nothing yet, 1 length and seeking known, 4 playing.
+    /// A pause the player wasn't asked for: the system's (a call, the route), not
+    /// a switch to the next part's stream still loading, nor the stream's end.
+    static func systemStopped(wantsPlay: Bool, ready: Bool, atEnd: Bool, switching: Bool) -> Bool {
+        wantsPlay && ready && !atEnd && !switching
+    }
+
     static func readyState(itemReady: Bool, playing: Bool) -> Int { itemReady ? (playing ? 4 : 1) : 0 }
 
     /// Seconds, 0 when unknown, indefinite (a live stream) or negative.
@@ -240,6 +246,7 @@ final class AudioSlot {
     private func statusChanged() {
         switch player.timeControlStatus {
         case .playing:
+            switching = false
             send("playing")
             let calls = playCalls
             playCalls = []
@@ -248,7 +255,10 @@ final class AudioSlot {
             if wantsPlay && ready { send("waiting") }
         default:
             // Stopped by the system (interruption, route, the end) rather than asked.
-            if wantsPlay && ready && !atEnd {
+            // Not the moment a switch to the next part's stream leaves it
+            // paused while that loads: taken as a stop, nothing started it again
+            // (Provérbios 1 stopped in the background, the next file not ready).
+            if AudioEvent.systemStopped(wantsPlay: wantsPlay, ready: ready, atEnd: atEnd, switching: switching) {
                 wantsPlay = false
                 played.close()
                 send("pause")
@@ -257,6 +267,8 @@ final class AudioSlot {
     }
 
     private var atEnd = false
+    /// Moving on to another stream (switchTo) until it plays.
+    private var switching = false
 
     private func makeItem(_ source: URL) -> AVPlayerItem {
         let item = AVPlayerItem(url: source)
@@ -382,6 +394,7 @@ final class AudioSlot {
         let was = wantsPlay
         closeStretch()
         wantsPlay = false
+        switching = false
         player.pause()
         // "pause" first: a play() rejected before the web hears of the pause
         // read as a failure (the episode dropped, a +365 day ended) on a call.
@@ -541,6 +554,7 @@ final class AudioSlot {
             return
         }
         let isReady = standbyIndex == index && standbyReady
+        if wantsPlay { switching = true }
         if advance {
             if standbyIndex != index { makeStandby(index) }
             standbyObservation = nil

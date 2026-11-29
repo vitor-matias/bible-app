@@ -130,4 +130,13 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertEqual(media.info[MPNowPlayingInfoPropertyPlaybackRate] as? Double, 1.5)
         XCTAssertNil(NowPlaying.segment(schedule, index: -1, time: 0, playing: false, rate: 1))
     }
+
+    // Provérbios 1 in the background: the switch to the next part's stream,
+    // not yet loaded, paused the player a moment, and that read as a stop.
+    func testASwitchStillLoadingIsNoStop() {
+        XCTAssertTrue(AudioEvent.systemStopped(wantsPlay: true, ready: true, atEnd: false, switching: false))
+        XCTAssertFalse(AudioEvent.systemStopped(wantsPlay: true, ready: true, atEnd: false, switching: true))
+        XCTAssertFalse(AudioEvent.systemStopped(wantsPlay: false, ready: true, atEnd: false, switching: false))
+        XCTAssertFalse(AudioEvent.systemStopped(wantsPlay: true, ready: true, atEnd: true, switching: false))
+    }
 }
