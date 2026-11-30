@@ -385,6 +385,8 @@ export interface NativeToastOptions {
   onTap?: () => void
   /** An SF Symbol before the button's label. */
   symbol?: string
+  /** Taken down by the app itself (Android, the reader read on): told, as no tap is. */
+  onHidden?: () => void
   /**
    * The way back to where the reader was ("Voltar para …"): in the Android
    * app it also goes once they have read on a screen's height, as a snackbar

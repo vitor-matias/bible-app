@@ -365,6 +365,7 @@ describe("ToastService", () => {
         onTap: expect.any(Function),
         // Android takes the way back down once the reader reads on.
         returnToPage: true,
+        onHidden: expect.any(Function),
       })
       lastCall(vi.mocked(nativeChrome.toast))[1].onTap()
       expect(navigate).toHaveBeenCalledWith(["gn", 3], {
@@ -423,6 +424,18 @@ describe("ToastService", () => {
         await settle()
         await new Promise((resolve) => setTimeout(resolve, 400))
         expect(router.url.split("?")[0]).toBe("/gn/1")
+      })
+
+      // Review (Android): read on past it, the toast went but the way back
+      // stayed «showing», holding back the +365 offer.
+      it("lets go of a way back the app took down itself", async () => {
+        start(true)
+        await router.navigateByUrl("/gn/1")
+        toast.showReturn({ bookId: "gen", chapterNumber: 1, number: 1 })
+        await router.navigateByUrl("/gn/2")
+        expect(toast.wayBackShowing).toBe(true)
+        lastCall(vi.mocked(nativeChrome.toast))[1].onHidden?.()
+        expect(toast.wayBackShowing).toBe(false)
       })
 
       it("never offers again a way back already taken", async () => {

@@ -262,6 +262,13 @@ export class ToastService {
         symbol: "arrow.uturn.backward",
         onTap: goBack,
         returnToPage: true,
+        // Read on past it (Android): gone, so nothing holds back the +365 offer (review).
+        onHidden: () => {
+          if (this.showing !== wayBack) return
+          this.returnWatch?.unsubscribe()
+          this.wayBackHide = undefined
+          this.forgetTrail()
+        },
       })
       this.returnWatch = this.hideOnReturn(isOrigin, hide, undefined, !!resumed)
       this.wayBackHide = hide

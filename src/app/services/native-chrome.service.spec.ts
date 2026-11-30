@@ -1439,17 +1439,22 @@ describe("NativeChromeService", () => {
     }
 
     it("goes once the reader has read on a screen's height", () => {
+      const onHidden = vi.fn()
       service.toast("Voltar para Mateus 5,3", {
         onTap: () => {},
         returnToPage: true,
+        onHidden,
       })
       now += 2000
       root.dispatchEvent(new Event("touchstart"))
       scrollTo(100)
       scrollTo(100 + window.innerHeight - 1)
       expect(plugin.hideToast).not.toHaveBeenCalled()
+      expect(onHidden).not.toHaveBeenCalled()
       scrollTo(100 + window.innerHeight)
       expect(plugin.hideToast).toHaveBeenCalledTimes(1)
+      // Review: told, so the way back it was is let go of too.
+      expect(onHidden).toHaveBeenCalledTimes(1)
     })
 
     // On a slow connection the chapter arrives long after the toast showed.
