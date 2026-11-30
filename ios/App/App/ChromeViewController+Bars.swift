@@ -16,6 +16,8 @@ extension ChromeViewController {
         let changes = { bar.alpha = self.targetAlpha(bar) }
         let done: (Bool) -> Void = { _ in
             if !self.shownBars.contains(id) { bar.isHidden = true }
+            // The 🎧's slot was kept while the card showed.
+            if bar === self.podcastControl, !shown { self.setReaderRightItems() }
         }
         if animated {
             UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState], animations: changes, completion: done)
@@ -43,28 +45,60 @@ extension ChromeViewController {
             bar.isHidden = false
             bar.transform = .identity
             view.layoutIfNeeded()
+            let card = bar.convert(bar.bounds, to: view)
+            // The 🎧's glass stretched into the card, the card growing out of it, as Marcadores' sheet does.
+            let standIn = listenStandIn(at: from)
             bar.transform = morph(bar, to: from)
             bar.alpha = 0
-            UIView.animate(withDuration: 0.2) { bar.alpha = self.targetAlpha(bar) }
             UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0,
-                           options: [.beginFromCurrentState]) { bar.transform = .identity }
+                           options: [.beginFromCurrentState]) {
+                bar.transform = .identity
+                standIn.transform = self.morph(standIn, to: card)
+            }
+            // The 🎧 itself gone early, before it's drawn large over the card.
+            UIView.animate(withDuration: 0.2) { bar.alpha = self.targetAlpha(bar) }
+            UIView.animate(withDuration: 0.12, delay: 0, options: []) {
+                standIn.alpha = 0
+            } completion: { _ in standIn.removeFromSuperview() }
             return true
         }
         listenMorphPending = false
         guard state.listenAvailable, !state.listening, bar.alpha > 0 else { return false }
-        // Its place, as the 🎧's glass fades back in there.
         guard let to = listenButtonFrame() ?? listenFrame else { return false }
         listenFrame = to
         shownBars.remove(id)
+        let card = bar.convert(bar.bounds, to: view)
+        // The card shrunk into a 🎧 that is its glass drawn back in; the real one takes its place at the end.
+        let standIn = listenStandIn(at: to)
+        standIn.transform = morph(standIn, to: card)
+        standIn.alpha = 0
+        UIView.animate(withDuration: 0.2, delay: 0.1, options: []) { bar.alpha = 0 }
+        // Drawn in late, once small: not large over the card.
+        UIView.animate(withDuration: 0.12, delay: 0.26, options: []) { standIn.alpha = 1 }
         UIView.animate(withDuration: 0.42, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
                        options: [.beginFromCurrentState]) {
             bar.transform = self.morph(bar, to: to)
-        }
-        UIView.animate(withDuration: 0.22, delay: 0.18, options: []) { bar.alpha = 0 } completion: { _ in
+            standIn.transform = .identity
+        } completion: { _ in
             bar.transform = .identity
             if !self.shownBars.contains(id) { bar.isHidden = true }
+            self.setReaderRightItems()
+            DispatchQueue.main.async { standIn.removeFromSuperview() }
         }
         return true
+    }
+
+    /// A 🎧 drawn as the bar draws it (a toolbar of its own: hand-made glass looked nothing like it), for the morph.
+    private func listenStandIn(at rect: CGRect) -> UIView {
+        let bar = UIToolbar(frame: CGRect(x: rect.midX - 60, y: rect.midY - 25, width: 120, height: 50))
+        bar.items = [.flexibleSpace(), UIBarButtonItem(image: listenItem.image), .flexibleSpace()]
+        bar.isUserInteractionEnabled = false
+        bar.setBackgroundImage(UIImage(), forToolbarPosition: .any, barMetrics: .default)
+        bar.setShadowImage(UIImage(), forToolbarPosition: .any)
+        view.addSubview(bar)
+        bar.layoutIfNeeded()
+        // Sized so its glass, not the toolbar, lands on the 🎧's.
+        return bar
     }
 
     /// What takes the view, as laid out, onto `rect` (in the controller's view).

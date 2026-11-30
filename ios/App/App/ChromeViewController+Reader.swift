@@ -48,13 +48,7 @@ extension ChromeViewController {
             barItem.leftBarButtonItems = items
         }
         readerSearchItem.isEnabled = enabled
-        let rightItems = readerRightItems(state)
-        if barItem.rightBarButtonItems ?? [] != rightItems {
-            if #available(iOS 26.0, *) {
-                for item in rightItems { item.sharesBackground = false }
-            }
-            barItem.rightBarButtonItems = rightItems
-        }
+        setReaderRightItems()
 
         if let autoScroll = state.autoScroll {
             autoScrollControl.configure(autoScroll, enabled: enabled)
@@ -177,13 +171,28 @@ extension ChromeViewController {
 
     /// The bar shows the symbol; the title names it to VoiceOver and in the
     /// ⋯ menu iOS 27 makes of whatever doesn't fit.
+    /// The reader's right items, set again only when they change.
+    func setReaderRightItems() {
+        guard state.mode == .reader else { return }
+        let barItem = usesVerticalBar ? navigationItem : readerItem
+        let rightItems = readerRightItems(state)
+        if barItem.rightBarButtonItems ?? [] != rightItems {
+            if #available(iOS 26.0, *) {
+                for item in rightItems { item.sharesBackground = false }
+            }
+            barItem.rightBarButtonItems = rightItems
+        }
+    }
+
     /// Rightmost first: search in the corner, as in the web header, then Marcadores, then the chapter's audio
     /// where it has some: gone while its player is open, back once the player closes (owner).
     func readerRightItems(_ state: ChromeState) -> [UIBarButtonItem] {
         listenItem.isEnabled = !state.inert
         // While its player is open, a space as wide in its slot: nothing in the bar moves (owner: hidden, the bar
         // slid it under Marcadores).
-        let listen: [UIBarButtonItem] = !state.listenAvailable ? [] : state.listening ? [listenSpace] : [listenItem]
+        // Kept too while the card is still on screen: it shrinks back into the 🎧, which takes its slot after.
+        let open = state.listening || shownBars.contains(ObjectIdentifier(podcastControl))
+        let listen: [UIBarButtonItem] = !state.listenAvailable ? [] : open ? [listenSpace] : [listenItem]
         return (state.search ? [readerSearchItem] : []) + [bookmarksItem] + listen
     }
 
