@@ -266,7 +266,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         if (this.chapter !== chapter) return
         this.chapterAudio.set(episodes.length > 0)
         this.chapterAudioFor = this.chapterKey()
-        if (this.pagesDecideAudio) {
+        // Still in pages: turned back to scrolling meanwhile, the control
+        // there has the audio (review).
+        if (this.pagesDecideAudio && this.effectiveViewMode === "paged") {
           this.pagesDecideAudio = false
           this.pauseUnlessPagesPlay()
         }
@@ -1452,6 +1454,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   onToggleViewMode(): void {
     const reading = this.verseBeingRead()
+    // A decision left for pages goes with them.
+    this.pagesDecideAudio = false
     this.viewMode = this.viewMode === "scrolling" ? "paged" : "scrolling"
     this.preferencesService.setViewMode(this.viewMode)
     this.lookUpChapterAudio()

@@ -2868,6 +2868,17 @@ describe("BibleReaderComponent", () => {
       expect(pause).not.toHaveBeenCalled()
     })
 
+    // Review: answered after turning back to scrolling, it paused the audio
+    // under the control there.
+    it("leaves the audio alone when the answer comes back in scrolling", () => {
+      const answer = new Subject<ChapterEpisode[]>()
+      const { stop, pause } = toPages(answer)
+      component.onToggleViewMode()
+      answer.next([])
+      expect(pause).not.toHaveBeenCalled()
+      expect(stop).not.toHaveBeenCalled()
+    })
+
     it("pauses a chapter's audio in the apps' pages when their player won't show", () => {
       const answer = new Subject<ChapterEpisode[]>()
       const { stop, pause } = toPages(answer)
