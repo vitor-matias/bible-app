@@ -189,13 +189,12 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 },
                 actions = {
                     if (filter == null) {
-                        // The chapter's audio, a button of its own, not in ⋮ (owner).
+                        // The chapter's audio, a plain button as the others, not in ⋮ (owner).
                         if (state.listenAvailable) {
                             BarButton(
                                 R.drawable.ic_headphones,
                                 if (state.listening) "Fechar o leitor" else "Ouvir este capítulo",
                                 enabled,
-                                tint = if (state.listening) MaterialTheme.colorScheme.primary else null,
                             ) { chrome.send("listen") }
                         }
                         if (state.search) {
