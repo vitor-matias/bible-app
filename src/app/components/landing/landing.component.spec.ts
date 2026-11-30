@@ -51,6 +51,18 @@ describe("LandingComponent", () => {
     expect(alts).toEqual(["Descarregar na App Store", "Obter no Google Play"])
   })
 
+  it("leaves the bottom inset to the body, which already pads by it", async () => {
+    document.documentElement.style.setProperty("--app-inset-bottom", "34px")
+    try {
+      const { el } = await setup("desktop")
+      const main = el.querySelector("main") as HTMLElement
+      expect(getComputedStyle(main).paddingBottom).toBe("40px")
+      expect(getComputedStyle(el).minHeight).toBe("0px")
+    } finally {
+      document.documentElement.style.removeProperty("--app-inset-bottom")
+    }
+  })
+
   it("stays put on a desktop", async () => {
     const { el, navigate } = await setup("desktop")
     await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS * 2)

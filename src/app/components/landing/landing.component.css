@@ -1,13 +1,14 @@
 :host {
-  display: block; min-height: 100dvh;
+  display: block;
   background: radial-gradient(
     60rem 28rem at 50% -8rem, color-mix(in srgb, var(--cap-brown) 16%, transparent), transparent
   );
 }
+/* No --app-inset-bottom here: body already pads the page by it. */
 .landing {
   display: grid; gap: 56px; justify-items: center;
   max-width: 60rem; margin: 0 auto;
-  padding: clamp(64px, 12vh, 128px) 24px calc(40px + var(--app-inset-bottom));
+  padding: clamp(64px, 12vh, 128px) 24px 40px;
   text-align: center; color: var(--text-color);
 }
 header { max-width: 30rem; }
