@@ -2633,6 +2633,12 @@ describe("BibleReaderComponent", () => {
       component.toggleListening()
       expect(reader.nativePagedPlayer()).toBe(true)
       TestBed.inject(PodcastPlayerService).mode.set("scroll")
+      // Review: shown but not played yet, the menu's «Fechar o leitor» closes
+      // it at the first tap, not opening it again.
+      component.toggleListening()
+      expect(reader.nativePagedPlayer()).toBe(false)
+      component.toggleListening()
+      TestBed.inject(PodcastPlayerService).mode.set("scroll")
       // Stepping on (⏭), the player stays while the next chapter is asked
       // about: unmounted, it lost the step and paused (review).
       const pending = new Subject<ChapterEpisode[]>()

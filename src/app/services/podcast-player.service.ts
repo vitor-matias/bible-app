@@ -973,6 +973,8 @@ export class PodcastPlayerService {
 
   /** Lets the next touch load the chapter afresh, from its start. */
   private forget(): void {
+    // A seek still loading belongs to what's gone: not the next stream's (review).
+    this.loadingAt = undefined
     this.playing.set(false)
     this.current.set(null)
     // Ended, closed or failed: nothing to bring back on relaunch.
@@ -998,7 +1000,13 @@ export class PodcastPlayerService {
     try {
       // A day of the plan keeps its own («Continuar em»): an older chapter's
       // place goes, not to come back over it.
-      if (this.throughEpisode()) {
+      // Played to its end, nothing is left to come back to (review: a
+      // relaunch's ▶ played a moment of it and stopped).
+      const end = this.endOfPart()
+      if (
+        this.throughEpisode() ||
+        (end != null && this.position() >= end - 0.5)
+      ) {
         safeLocalStorage()?.removeItem(LAST_KEY)
         return
       }

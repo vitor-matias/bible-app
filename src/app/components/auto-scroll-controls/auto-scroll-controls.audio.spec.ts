@@ -648,7 +648,27 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     tap(toggle())
     TestBed.tick()
     expect(localStorage.getItem("audioLast")).not.toBeNull()
-    TestBed.inject(PodcastPlayerService).stop()
+    const player = TestBed.inject(PodcastPlayerService)
+    // Review: a seek still loading went on to move the next stream.
+    ;(player as unknown as { loadingAt?: number }).loadingAt = 150
+    player.stop()
+    expect(localStorage.getItem("audioLast")).toBeNull()
+    expect(
+      (player as unknown as { loadingAt?: number }).loadingAt,
+    ).toBeUndefined()
+  })
+
+  // Review: a chapter played to its end came back at it, and ▶ stopped at once.
+  it("keeps no place for a chapter played to its end", async () => {
+    await listen()
+    tap(toggle())
+    TestBed.tick()
+    expect(localStorage.getItem("audioLast")).not.toBeNull()
+    const stream = audio()
+    stream.currentTime = 280.8
+    stream.dispatchEvent(new Event("timeupdate"))
+    stream.dispatchEvent(new Event("pause"))
+    TestBed.tick()
     expect(localStorage.getItem("audioLast")).toBeNull()
   })
 

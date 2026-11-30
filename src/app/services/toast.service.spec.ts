@@ -226,8 +226,11 @@ describe("ToastService", () => {
       afterDismissed: () => new Subject<void>(),
     } as never)
     service.showReturnToPlan()
+    expect(service.wayBackShowing).toBe(true)
     service.dismissReturnToPlan()
     expect(dismiss).toHaveBeenCalledTimes(1)
+    // Review: gone, it no longer holds back the +365 offer.
+    expect(service.wayBackShowing).toBe(false)
     // Another way back since: left alone.
     service.showReturnToPlan()
     service.showReturnToIndex("amor")

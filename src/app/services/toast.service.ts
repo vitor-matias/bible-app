@@ -188,6 +188,8 @@ export class ToastService {
     this.returnWatch?.unsubscribe()
     this.planWayBack()
     this.planWayBack = this.wayBackHide = undefined
+    // Gone: nothing showing, so the +365 offer may show again (review).
+    this.forgetTrail()
   }
 
   /** The way back showing, to take it down; the plan's, when that's it. */

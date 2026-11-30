@@ -225,7 +225,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   /** «Ouvir este capítulo» opens its player; «Fechar o leitor» lets it go. */
   toggleListening(): void {
-    if (this.listening()) {
+    // Open as the menu says it is: the apps' pages' own player too (review).
+    if (this.listening() || this.nativePagedPlayer()) {
       if (this.plan.active()) this.plan.end()
       this.player.stop()
       this.player.mode.set("scroll")
