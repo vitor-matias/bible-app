@@ -202,12 +202,18 @@
   height: 56px;
 }
 
-.store-badge:focus-visible {
+/* A ring on keyboard focus, the dialog's buttons and dots as the store
+   badge: a 12% tint alone didn't show where focus was, and the dots got the
+   browser's blue (blind playtest). */
+.store-badge:focus-visible,
+.close:focus-visible,
+.buttons button:focus-visible,
+.dot:focus-visible {
   outline: 2px solid var(--cap-brown);
   outline-offset: 3px;
 }
 
-:host-context(.dark-theme) .store-badge:focus-visible {
+:host-context(.dark-theme) :is(.store-badge, .close, .buttons button, .dot):focus-visible {
   outline-color: antiquewhite;
 }
 
