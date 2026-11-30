@@ -555,7 +555,8 @@ private fun ChapterArrows(chrome: ChromeController, state: ChromeState, enabled:
 }
 
 /**
- * A tonal floating button, Material's standard 56 dp. Its corners tighten as
+ * A floating button, Material's standard 56 dp, in the +365 card's colour
+ * (owner: the arrows, the tucked pill and the card one colour). Its corners tighten as
  * it is pressed and spring back (Material 3 Expressive), so a tap is seen to
  * land.
  */
@@ -576,8 +577,8 @@ private fun ChapterButton(@DrawableRes icon: Int, label: String, enabled: Boolea
     ) {
         FloatingActionButton(
             onClick = { if (enabled) onClick() },
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             shape = RoundedCornerShape(corner),
             elevation = FloatingActionButtonDefaults.loweredElevation(),
             interactionSource = interaction,

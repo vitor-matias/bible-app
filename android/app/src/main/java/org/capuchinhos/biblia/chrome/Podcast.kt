@@ -322,8 +322,8 @@ internal fun PodcastMini(chrome: ChromeController, state: ChromeState, enabled: 
         // (24dp in, 56dp wide, and a gap).
         Surface(
             shape = RoundedCornerShape(percent = 50),
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             shadowElevation = 1.dp,
             modifier = Modifier.padding(horizontal = 72.dp).heightIn(min = 56.dp),
         ) {
@@ -343,8 +343,8 @@ internal fun PodcastMini(chrome: ChromeController, state: ChromeState, enabled: 
         onClick = toggle,
         icon = { Icon(painterResource(icon), contentDescription = null) },
         text = { Text(state.passageLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         elevation = FloatingActionButtonDefaults.loweredElevation(),
         modifier = Modifier.semantics { contentDescription = toggleLabel },
     )
