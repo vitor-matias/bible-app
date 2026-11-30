@@ -469,6 +469,25 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     expect(lastState()).toBeNull()
   })
 
+  // Owner (Android): turning a chapter in pages, the card went and came
+  // back while the next chapter's audio was looked up.
+  it("keeps the player in pages while the next chapter's audio is looked up", async () => {
+    await withEpisode()
+    fixture.componentRef.setInput("paged", true)
+    fixture.detectChanges()
+    TestBed.tick()
+    expect(lastPodcast()).not.toBeNull()
+    vi.mocked(nativeChrome.setPodcast).mockClear()
+    fixture.componentRef.setInput("chapter", 31)
+    fixture.detectChanges()
+    TestBed.tick()
+    // Asked, not yet answered: never cleared meanwhile.
+    expect(nativeChrome.setPodcast).not.toHaveBeenCalledWith(null)
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${apiBaseUrl}/audio/gen/31`)
+      .flush({ episodes: [] })
+  })
+
   it("shows no player in pages on a chapter +365 doesn't read", async () => {
     fixture.componentRef.setInput("bookId", "gen")
     fixture.componentRef.setInput("chapter", 30)

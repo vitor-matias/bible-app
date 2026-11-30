@@ -1836,8 +1836,10 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     // One control at a time: the +365 player while listening, else
     // auto-scroll's (with a 🎧 where +365 reads the chapter).
     // In the apps' pages the control is +365's: a day under way's, or the
-    // chapter's own (its ✕ puts it away); with neither, nothing.
-    if (this.paged() && !this.plan.active() && !this.entry()) {
+    // chapter's own (its ✕ puts it away); with neither, nothing. Not while
+    // the next chapter's is looked up: the card went and came back on each
+    // chapter turned (owner, Android); audioMode keeps it through that.
+    if (this.paged() && !this.plan.active() && !this.audioMode()) {
       this.nativeChrome.setPodcast(null)
       this.nativeChrome.setAutoScroll(null)
       return
