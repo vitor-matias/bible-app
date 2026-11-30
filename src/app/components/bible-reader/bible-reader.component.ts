@@ -233,7 +233,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       return
     }
     this.autoScrollService.stop()
-    this.player.closedInPages.set(null)
+    this.player.setClosedInPages(false)
     this.player.mode.set("audio")
     this.cdr.markForCheck()
   }
@@ -265,10 +265,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   protected controlShown(): boolean {
     return (
       this.showAutoScrollControls &&
-      !(
-        this.effectiveViewMode === "paged" &&
-        this.player.closedInPages() === this.chapterKey()
-      )
+      !(this.effectiveViewMode === "paged" && this.player.closedInPages())
     )
   }
 
@@ -277,7 +274,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.nativeChrome.enabled &&
       this.effectiveViewMode === "paged" &&
       !!this.chapterAudio() &&
-      this.player.closedInPages() !== this.chapterKey()
+      !this.player.closedInPages()
     )
   }
 
@@ -1542,9 +1539,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   /** ✕ in the apps: a control only the day held goes, not left as auto-scroll's. */
   onPlayerClosed(): void {
     this.heldByPlan.set(false)
-    // Put away for this chapter: another one offers its own again.
+    // Put away until the 🎧 opens it, on this chapter and the next ones (owner).
     if (this.effectiveViewMode === "paged") {
-      this.player.closedInPages.set(this.chapterKey())
+      this.player.setClosedInPages(true)
     }
     if (!this.showAutoScrollControls) this.readingVerse.set(null)
   }

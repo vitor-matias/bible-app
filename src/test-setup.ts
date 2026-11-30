@@ -13,4 +13,5 @@ afterEach(() => {
   localStorage.removeItem("audioLast")
   // Nor the sticky switch some specs turn on.
   localStorage.removeItem("audioSticky")
+  localStorage.removeItem("audioClosedInPages")
 })

@@ -57,6 +57,8 @@ export interface ChapterEpisode {
 export const TABS_CHANNEL = "bible-app-audio"
 
 const STICKY_KEY = "audioSticky"
+/** The pages' player put away by its ✕: closed until the 🎧 opens it (owner). */
+const CLOSED_KEY = "audioClosedInPages"
 /** The speed last used, kept for the next time. */
 const RATE_KEY = "audioRate"
 /** The chapter part heard last, and where: brought back paused on relaunch. */
@@ -201,8 +203,12 @@ function readRate(): number {
 }
 
 function readSticky(): boolean {
+  return readFlag(STICKY_KEY)
+}
+
+function readFlag(key: string): boolean {
   try {
-    return safeLocalStorage()?.getItem(STICKY_KEY) === "true"
+    return safeLocalStorage()?.getItem(key) === "true"
   } catch {
     return false
   }
@@ -283,10 +289,20 @@ export class PodcastPlayerService {
   /** «Ouvir» tucked into a small pill, the card out of the text's way. */
   readonly collapsed = signal(false)
   /**
-   * The apps' pages: the chapter ("gen/3") whose player ✕ put away. Kept here,
-   * not in the reader, so a trip to search and back doesn't bring it back.
+   * The pages' player put away by its ✕: not offered again on the next
+   * chapter, nor after a relaunch, until the 🎧 opens it (owner: it kept
+   * reopening). Kept here, not in the reader, so search and back keep it.
    */
-  readonly closedInPages = signal<string | null>(null)
+  readonly closedInPages = signal(readFlag(CLOSED_KEY))
+
+  setClosedInPages(closed: boolean): void {
+    this.closedInPages.set(closed)
+    try {
+      safeLocalStorage()?.setItem(CLOSED_KEY, String(closed))
+    } catch {
+      // Storage full or blocked: it stays closed until the app closes.
+    }
+  }
   /**
    * A +365 day plays straight through (Mais365Service): its readings one
    * after another, then the reflection, without stopping at a chapter's end.

@@ -2594,7 +2594,7 @@ describe("BibleReaderComponent", () => {
       expect(reader.menuListening()).toBe(true)
       component.onPlayerClosed()
       expect(reader.menuListening()).toBe(false)
-      TestBed.inject(PodcastPlayerService).closedInPages.set(null)
+      TestBed.inject(PodcastPlayerService).closedInPages.set(false)
       Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
     })
 
@@ -2622,11 +2622,16 @@ describe("BibleReaderComponent", () => {
       // Looked up again (back from search, a new reader): still put away.
       reader.lookUpChapterAudio()
       expect(reader.nativePagedPlayer()).toBe(false)
-      // Another chapter: offered again.
+      // Another chapter: still put away (owner: it kept reopening), and so
+      // after a relaunch; the 🎧 opens it again.
       component.chapter = { bookId: "exo", number: 2, verses: [] } as Chapter
       component.chapterNumber = 2
       reader.lookUpChapterAudio()
+      expect(reader.nativePagedPlayer()).toBe(false)
+      expect(localStorage.getItem("audioClosedInPages")).toBe("true")
+      component.toggleListening()
       expect(reader.nativePagedPlayer()).toBe(true)
+      TestBed.inject(PodcastPlayerService).mode.set("scroll")
       // Stepping on (⏭), the player stays while the next chapter is asked
       // about: unmounted, it lost the step and paused (review).
       const pending = new Subject<ChapterEpisode[]>()
@@ -2640,7 +2645,7 @@ describe("BibleReaderComponent", () => {
       expect(reader.nativePagedPlayer()).toBe(false)
       component.viewMode = "scrolling"
       expect(reader.nativePagedPlayer()).toBe(false)
-      TestBed.inject(PodcastPlayerService).closedInPages.set(null)
+      TestBed.inject(PodcastPlayerService).closedInPages.set(false)
       Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
     })
 
@@ -2690,10 +2695,13 @@ describe("BibleReaderComponent", () => {
       expect(reader.controlShown()).toBe(false)
       component.viewMode = "scrolling"
       expect(reader.controlShown()).toBe(true)
+      // Another chapter in pages: still put away, until the 🎧 opens it.
       component.viewMode = "paged"
       component.chapter = { bookId: "exo", number: 2, verses: [] } as Chapter
+      expect(reader.controlShown()).toBe(false)
+      component.toggleListening()
       expect(reader.controlShown()).toBe(true)
-      TestBed.inject(PodcastPlayerService).closedInPages.set(null)
+      TestBed.inject(PodcastPlayerService).mode.set("scroll")
     })
 
     // Owner: listening is its own, opened and closed from the menu.
@@ -3035,7 +3043,7 @@ describe("BibleReaderComponent", () => {
       component.toggleAutoScrollControlsVisibility()
       component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
       const player = TestBed.inject(PodcastPlayerService)
-      player.closedInPages.set(null)
+      player.closedInPages.set(false)
       vi.spyOn(player, "episodesFor").mockReturnValue(answer)
       const stop = vi.spyOn(player, "stop")
       const pause = vi.spyOn(player, "pause")
