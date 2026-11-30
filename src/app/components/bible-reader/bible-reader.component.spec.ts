@@ -2573,6 +2573,31 @@ describe("BibleReaderComponent", () => {
       }
     })
 
+    // Owner: the apps' 🎧 goes while a player is open, their pages' own too.
+    it("counts the apps' pages player as open for the 🎧", () => {
+      fixture.detectChanges()
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      vi.spyOn(
+        TestBed.inject(PodcastPlayerService),
+        "episodesFor",
+      ).mockReturnValue(
+        of([{ day: 3, title: "Dia 3", url: "u", start: 0, end: 10 }]),
+      )
+      const reader = component as unknown as {
+        lookUpChapterAudio: () => void
+        menuListening: () => boolean | null
+      }
+      reader.lookUpChapterAudio()
+      expect(reader.menuListening()).toBe(false)
+      component.viewMode = "paged"
+      expect(reader.menuListening()).toBe(true)
+      component.onPlayerClosed()
+      expect(reader.menuListening()).toBe(false)
+      TestBed.inject(PodcastPlayerService).closedInPages.set(null)
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
+    })
+
     it("offers a chapter's player in the apps' pages, until its ✕", () => {
       fixture.detectChanges()
       Object.assign(TestBed.inject(NativeChromeService), { enabled: true })

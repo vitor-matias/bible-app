@@ -199,9 +199,15 @@ final class ChromeStateTests: XCTestCase {
         let chrome = ChromeViewController()
         XCTAssertTrue(chrome.readerRightItems(state).contains(chrome.listenItem))
         XCTAssertEqual(chrome.listenItem.title, "Ouvir este capítulo")
-        state.listening = true
-        _ = chrome.readerRightItems(state)
-        XCTAssertEqual(chrome.listenItem.title, "Fechar o leitor")
+        // Gone while its player is open; the player's ✕ closes it.
+        if #available(iOS 16.0, *) {
+            state.listening = true
+            _ = chrome.readerRightItems(state)
+            XCTAssertTrue(chrome.listenItem.isHidden)
+            state.listening = false
+            _ = chrome.readerRightItems(state)
+            XCTAssertFalse(chrome.listenItem.isHidden)
+        }
         state.listenAvailable = false
         XCTAssertFalse(chrome.readerRightItems(state).contains(chrome.listenItem))
     }

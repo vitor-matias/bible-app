@@ -213,10 +213,14 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   /** The chapter's player open on its own, from the menu (owner: not through auto-scroll). */
   protected readonly listening = computed(() => this.player.mode() === "audio")
 
-  /** The menu's «Ouvir este capítulo»: null where the chapter has no audio. */
+  /**
+   * The menu's «Ouvir este capítulo»: null where the chapter has no audio;
+   * true while a player is open, the apps' pages' own too, which hides their 🎧.
+   */
   protected menuListening(): boolean | null {
     if (this.indexPage || !this.chapter) return null
-    return this.chapterAudio() || this.listening() ? this.listening() : null
+    const open = this.listening() || this.nativePagedPlayer()
+    return this.chapterAudio() || open ? open : null
   }
 
   /** «Ouvir este capítulo» opens its player; «Fechar o leitor» lets it go. */
