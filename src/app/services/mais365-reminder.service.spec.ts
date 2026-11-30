@@ -238,6 +238,12 @@ describe("Mais365ReminderService", () => {
           body: "A torre de Babel",
           isExactNotification: false,
           schedule: expect.objectContaining({ allowWhileIdle: true }),
+          // Owner: the podcast's logo, not the app's.
+          smallIcon: "ic_stat_mais365",
+          largeIcon: "mais365_notification",
+          attachments: [
+            { id: "mais365", url: "res:///icons/mais365-notification.png" },
+          ],
         }),
       )
     })

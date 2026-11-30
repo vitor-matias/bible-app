@@ -23,6 +23,7 @@
 		9582B6912FE9A0000072D4E8 /* NativeChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6902FE9A0000072D4E8 /* NativeChrome.swift */; };
 		9582B8A12FEB00000072D4E8 /* NativeAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B8A22FEB00000072D4E8 /* NativeAudio.swift */; };
 		9582B8A32FEB00000072D4E8 /* NativeAudioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B8A42FEB00000072D4E8 /* NativeAudioTests.swift */; };
+		9582B8C12FEB00000072D4E8 /* NotificationArtTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B8C22FEB00000072D4E8 /* NotificationArtTests.swift */; };
 		9582B6932FE9A0000072D4E8 /* ChromeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6922FE9A0000072D4E8 /* ChromeViewController.swift */; };
 		9582B7C12FEA00000072D4E8 /* ChromeViewController+Reader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B7B12FEA00000072D4E8 /* ChromeViewController+Reader.swift */; };
 		9582B7C22FEA00000072D4E8 /* ChromeViewController+Bars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B7B22FEA00000072D4E8 /* ChromeViewController+Bars.swift */; };
@@ -72,6 +73,7 @@
 		9582B6902FE9A0000072D4E8 /* NativeChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeChrome.swift; sourceTree = "<group>"; };
 		9582B8A22FEB00000072D4E8 /* NativeAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAudio.swift; sourceTree = "<group>"; };
 		9582B8A42FEB00000072D4E8 /* NativeAudioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAudioTests.swift; sourceTree = "<group>"; };
+		9582B8C22FEB00000072D4E8 /* NotificationArtTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationArtTests.swift; sourceTree = "<group>"; };
 		9582B6922FE9A0000072D4E8 /* ChromeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeViewController.swift; sourceTree = "<group>"; };
 		9582B7B12FEA00000072D4E8 /* ChromeViewController+Reader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChromeViewController+Reader.swift"; sourceTree = "<group>"; };
 		9582B7B22FEA00000072D4E8 /* ChromeViewController+Bars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChromeViewController+Bars.swift"; sourceTree = "<group>"; };
@@ -177,6 +179,7 @@
 			children = (
 				9582B7A62FEA00000072D4E8 /* ChromeStateTests.swift */,
 				9582B8A42FEB00000072D4E8 /* NativeAudioTests.swift */,
+				9582B8C22FEB00000072D4E8 /* NotificationArtTests.swift */,
 				C0FE00A72FEC00000072D4E8 /* CoverArtTests.swift */,
 			);
 			path = AppTests;
@@ -326,6 +329,7 @@
 			files = (
 				9582B7A52FEA00000072D4E8 /* ChromeStateTests.swift in Sources */,
 				9582B8A32FEB00000072D4E8 /* NativeAudioTests.swift in Sources */,
+				9582B8C12FEB00000072D4E8 /* NotificationArtTests.swift in Sources */,
 				C0FE00A62FEC00000072D4E8 /* CoverArtTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
