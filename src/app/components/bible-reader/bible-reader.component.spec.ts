@@ -808,6 +808,26 @@ describe("BibleReaderComponent", () => {
       expect(emptyState()?.textContent).not.toContain("é descarregada")
     })
 
+    // Review: the installed app's own wording was never rendered.
+    it("tells the installed app the Bible is downloaded once online", () => {
+      // As on an iPhone's home screen (navigator.standalone).
+      Object.defineProperty(window.navigator, "standalone", {
+        value: true,
+        configurable: true,
+      })
+      try {
+        const app = TestBed.createComponent(BibleReaderComponent)
+        app.detectChanges()
+        const text =
+          app.nativeElement.querySelector(".books-unavailable")?.textContent
+        expect(text).toContain("é descarregada")
+        expect(text).not.toContain("instale a app")
+        app.destroy()
+      } finally {
+        delete (window.navigator as { standalone?: boolean }).standalone
+      }
+    })
+
     // A first launch offline was a bare error page: no header, no menu.
     it("keeps the header and its menu, over the About page", () => {
       expect(component.book.id).toBe("about")
@@ -2597,6 +2617,40 @@ describe("BibleReaderComponent", () => {
       expect(reader.nativePagedPlayer()).toBe(false)
       TestBed.inject(PodcastPlayerService).closedInPages.set(null)
       Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
+    })
+
+    // Review: relaunched on «/», the reader went back to the chapter, not the verse.
+    it("keeps the verse being read as the app goes to the background", () => {
+      fixture.detectChanges()
+      component.chapter = { bookId: "gen", number: 3, verses: [] } as Chapter
+      const verse = document.createElement("span")
+      verse.id = "5"
+      const reading = vi
+        .spyOn(
+          component as unknown as {
+            verseBeingRead: () => HTMLElement | undefined
+          },
+          "verseBeingRead",
+        )
+        .mockReturnValue(verse)
+      const state = vi.spyOn(document, "visibilityState", "get")
+      state.mockReturnValue("visible")
+      document.dispatchEvent(new Event("visibilitychange"))
+      expect(preferencesServiceSpy.setLastVerse).not.toHaveBeenCalled()
+      state.mockReturnValue("hidden")
+      document.dispatchEvent(new Event("visibilitychange"))
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenCalledWith(
+        "gen",
+        3,
+        "5",
+      )
+      // The chapter's title, not a verse: nothing kept.
+      vi.mocked(preferencesServiceSpy.setLastVerse).mockClear()
+      reading.mockReturnValue(
+        Object.assign(document.createElement("span"), { id: "0" }),
+      )
+      document.dispatchEvent(new Event("visibilitychange"))
+      expect(preferencesServiceSpy.setLastVerse).not.toHaveBeenCalled()
     })
 
     // Review: in the web's pages the control is only the player; ✕ left it up.

@@ -502,6 +502,40 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     expect(lastState()).toBeNull()
   })
 
+  // Review: a paused day left auto-scroll over the pages of a chapter it
+  // doesn't read, with no episode of its own.
+  it("shows no auto-scroll in pages while a day is under way elsewhere", async () => {
+    const plan = TestBed.inject(Mais365Service)
+    try {
+      fixture.componentRef.setInput("bookId", "exo")
+      fixture.componentRef.setInput("chapter", 3)
+      fixture.componentRef.setInput("paged", true)
+      fixture.detectChanges()
+      TestBed.inject(HttpTestingController)
+        .expectOne(`${apiBaseUrl}/audio/exo/3`)
+        .flush({ episodes: [] })
+      await fixture.whenStable()
+      TestBed.tick()
+      // Paused, the day still held: a pause or a lookup ending syncs again.
+      plan.active.set({
+        day: 15,
+        title: "Dia 15",
+        theme: "Dia 15",
+        url: "u",
+        duration: 1300,
+        readings: [],
+        reflection: 1200,
+      } as unknown as NonNullable<ReturnType<typeof plan.active>>)
+      ;(
+        fixture.componentInstance as unknown as { syncNativeChrome(): void }
+      ).syncNativeChrome()
+      expect(lastState()).toBeNull()
+      expect(lastPodcast()).toBeNull()
+    } finally {
+      plan.active.set(null)
+    }
+  })
+
   // The passage names the chapter open; the grey line, what of the day plays.
   it("names the reading playing when another chapter is open", async () => {
     // Elsewhere, the day offers its reading in a toast: not this spec's.

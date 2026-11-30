@@ -201,6 +201,11 @@ export class ToastService {
    */
   private trail: WayBack[] = []
   private showing?: WayBack
+
+  /** A «Voltar …» on screen: what else would replace it waits (review). */
+  get wayBackShowing(): boolean {
+    return !!this.showing
+  }
   private stepping = false
 
   private showWayBack(

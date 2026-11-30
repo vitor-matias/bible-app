@@ -1921,6 +1921,14 @@ describe("HeaderComponent with the iOS native bars", () => {
     expect(router.navigate).toHaveBeenCalledWith(["/search"])
   })
 
+  // Review: the 🎧 bar button's action reaches the reader.
+  it("opens or closes the chapter's player from the bar's 🎧", () => {
+    const heard = vi.fn()
+    component.listen.subscribe(heard)
+    actions.next({ id: "listen" })
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
   it("opens the +365 plan from the menu", () => {
     actions.next({ id: "plan" })
     expect(router.navigate).toHaveBeenCalledWith(["/mais365"])

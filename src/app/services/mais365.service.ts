@@ -404,6 +404,8 @@ export class Mais365Service {
     }
     // A reader's page only: search and the others say what plays already.
     if (this.wayBackOffered || !/^\/[^/]+\/\d+$/.test(path)) return
+    // A reference followed: its «Voltar para …» (and trail) stays (review).
+    if (this.toast.wayBackShowing) return
     this.wayBackOffered = true
     this.offerOpen(readingLabel(reading), () => this.open(reading))
   }

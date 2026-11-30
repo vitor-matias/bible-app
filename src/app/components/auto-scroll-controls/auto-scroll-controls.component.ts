@@ -1848,7 +1848,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     // chapter's own (its ✕ puts it away); with neither, nothing. Not while
     // the next chapter's is looked up: the card went and came back on each
     // chapter turned (owner, Android); audioMode keeps it through that.
-    if (this.paged() && !this.plan.active() && !this.audioMode()) {
+    // A paused day on a chapter it doesn't read: nothing either (review).
+    if (this.paged() && !this.audioMode()) {
       this.nativeChrome.setPodcast(null)
       this.nativeChrome.setAutoScroll(null)
       return

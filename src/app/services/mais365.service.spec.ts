@@ -186,7 +186,11 @@ describe("Mais365Service", () => {
   } = {
     url: "/mais365",
   }
-  const toast = { showOpen: vi.fn(), dismissReturnToPlan: vi.fn() }
+  const toast = {
+    showOpen: vi.fn(),
+    dismissReturnToPlan: vi.fn(),
+    wayBackShowing: false,
+  }
 
   let http: HttpTestingController
   let track: ReturnType<typeof vi.fn>
@@ -612,6 +616,29 @@ describe("Mais365Service", () => {
       expect(navigate.mock.calls[0][0]).toEqual(["/", "gen", 1])
     } finally {
       router.events = undefined
+    }
+  })
+
+  // Review: a reference followed while a reading played lost its «Voltar».
+  it("leaves a way back showing in place of the reading's offer", async () => {
+    const events = new Subject<unknown>()
+    router.events = events
+    try {
+      const plan = await create()
+      const day = find(plan, 1)
+      await start(plan, day)
+      at((day.readings[0].episode.start as number) + 10)
+      toast.wayBackShowing = true
+      router.url = "/mt/5"
+      events.next(new NavigationEnd(1, "/mt/5", "/mt/5"))
+      expect(toast.showOpen).not.toHaveBeenCalled()
+      toast.wayBackShowing = false
+      router.url = "/mt/6"
+      events.next(new NavigationEnd(2, "/mt/6", "/mt/6"))
+      expect(toast.showOpen).toHaveBeenCalledTimes(1)
+    } finally {
+      router.events = undefined
+      toast.wayBackShowing = false
     }
   })
 
