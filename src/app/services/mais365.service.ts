@@ -148,22 +148,27 @@ export const planScheduleOf = (day: PlanDay): NativeSchedule => {
  * reading entered near its start before (`entered`, live or at an earlier
  * waking) goes on from where the page last was (`from`).
  */
+/** A stream's stretches, those meeting or overlapping as one (a rewind replays what was heard). */
+const joinedStretches = (url: string, played: NativePlayed[]) => {
+  const joined: NativePlayed[] = []
+  for (const stretch of played
+    .filter((each) => each.url === url)
+    .sort((a, b) => a.from - b.from)) {
+    const last = joined.at(-1)
+    if (last && stretch.from <= last.to + 0.5)
+      last.to = Math.max(last.to, stretch.to)
+    else joined.push({ ...stretch })
+  }
+  return joined
+}
+
 export const readingsHeardIn = (
   day: PlanDay,
   played: NativePlayed[],
   entered: ReadonlyMap<number, number> = new Map(),
   from?: number,
 ): number[] => {
-  const joined: NativePlayed[] = []
-  for (const stretch of played
-    .filter((each) => each.url === day.url)
-    .sort((a, b) => a.from - b.from)) {
-    const last = joined.at(-1)
-    // Meeting or overlapping (a rewind replays what was heard): one stretch.
-    if (last && stretch.from <= last.to + 0.5)
-      last.to = Math.max(last.to, stretch.to)
-    else joined.push({ ...stretch })
-  }
+  const joined = joinedStretches(day.url, played)
   return day.readings.flatMap(({ episode: { start, end } }, index) => {
     if (start == null || end == null) return []
     const before = entered.get(index)
@@ -670,19 +675,31 @@ export class Mais365Service {
         previousAt = time
         if (!day || this.player.current()?.url !== day.url) return
         const heard = readingsHeardIn(day, played, this.enteredAt, lastAt)
+        // Entered from its start only if played on unbroken to where it is
+        // now: a +15 s after the start is a skip, which doesn't count (review).
+        const joined = joinedStretches(day.url, played)
         day.readings.forEach(({ episode: { start } }, index) => {
-          const begun = played.find(
+          const begun = joined.find(
             (stretch) =>
-              stretch.url === day.url &&
               start != null &&
               stretch.from <= start + 5 &&
-              stretch.to > start,
+              stretch.to > start &&
+              stretch.to >= time - 0.5,
           )
           if (begun) {
             const entered = Math.max(begun.from, start ?? 0)
             this.enteredAt.set(index, entered)
             // The stage it's in now is entered next (below): there, not here.
             this.wokeEntered.set(index, entered)
+          } else if (
+            start != null &&
+            joined.some(
+              (stretch) => stretch.from <= start + 5 && stretch.to > start,
+            )
+          ) {
+            // Played from its start, then jumped on asleep: skipped.
+            this.enteredAt.delete(index)
+            this.wokeEntered.delete(index)
           }
         })
         if (!heard.length) return

@@ -1177,6 +1177,31 @@ describe("Mais365Service", () => {
     expect(rest.length).toBeGreaterThan(0)
   })
 
+  // Review: +15 s after its start, then woken: the stretch from its start
+  // re-entered it, and heard to its end it counted.
+  it("doesn't count a reading skipped through before the page woke", async () => {
+    const plan = await create()
+    const day = find(plan, 1)
+    await start(plan, day)
+    const [first, ...rest] = day.readings.map((r) => r.episode)
+    const begin = first.start as number
+    at(begin)
+    player.woke.next({
+      played: [
+        { url: day.url, from: begin, to: begin + 10 },
+        { url: day.url, from: begin + 25, to: begin + 40 },
+      ],
+      time: begin + 40,
+    })
+    at(begin + 40)
+    play(begin + 40, (first.end as number) + 0.5)
+    for (const episode of rest) {
+      play(episode.start as number, (episode.end as number) + 0.5)
+    }
+    expect(plan.stage()).toBe("reflection")
+    expect(plan.done()).toEqual([])
+  })
+
   it("counts a reading begun asleep once heard to its end awake", async () => {
     const plan = await create()
     const day = find(plan, 1)

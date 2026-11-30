@@ -1450,12 +1450,15 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     // «Abrir Mt 4,18-22» began at verse 1 and scrolled away from 18).
     // At the chapter's top, from its start as ever.
     const inView = starting ? this.verseInView() : undefined
-    const opening = (parts[0] ?? episode).verses?.[0]?.[0]
+    // The first part by its stream and start: named() makes a new object
+    // each call, so never the same one (review).
+    const first = parts[0] ?? episode
+    const atTop =
+      inView?.part.url === first.url &&
+      inView.part.start === first.start &&
+      inView.number === first.verses?.[0]?.[0]
     const below =
-      inView &&
-      !(inView.part === (parts[0] ?? episode) && inView.number === opening)
-        ? { chapter: this.chapterKey(), ...inView }
-        : undefined
+      inView && !atTop ? { chapter: this.chapterKey(), ...inView } : undefined
     const locked = this.startAt
     const at = locked ?? below
     this.startAt = undefined

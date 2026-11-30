@@ -2347,6 +2347,14 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         expect(audio().src).toBe(`${day3.url}#t=56.5`)
       })
 
+      // Review: the parts compared as objects never matched, and one played
+      // from the top (no start) began at verse 1, past its spoken heading.
+      it("starts ▶ from the top of a chapter played from its top", async () => {
+        await listen([{ ...withVerses, start: null, end: 76 }])
+        tap(toggle())
+        expect(audio().src).not.toContain("#t=58")
+      })
+
       it("leaves the text still while the verse is wholly in the reading area", async () => {
         page.querySelectorAll<HTMLElement>("[id]").forEach((verse) => {
           verse.style.height = "100px"

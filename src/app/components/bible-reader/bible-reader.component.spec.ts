@@ -2843,31 +2843,36 @@ describe("BibleReaderComponent", () => {
 
     // The control unmounted with the audio playing on and no way to pause it.
     // Review: stopped, the pages' own player came up with the chapter gone.
-    it("keeps a chapter's audio for the apps' pages' own player", () => {
+    // Review: from scrolling the apps hadn't asked for the chapter's audio,
+    // and the toggle paused it before the pages' player could show.
+    const toPages = (answer: Subject<ChapterEpisode[]>) => {
       Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
       component.toggleAutoScrollControlsVisibility()
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
       const player = TestBed.inject(PodcastPlayerService)
       player.closedInPages.set(null)
+      vi.spyOn(player, "episodesFor").mockReturnValue(answer)
       const stop = vi.spyOn(player, "stop")
       const pause = vi.spyOn(player, "pause")
-      component["chapterAudio"].set(true)
-
       component.onToggleViewMode()
+      return { stop, pause }
+    }
 
+    it("keeps a chapter's audio for the apps' pages' own player", () => {
+      const answer = new Subject<ChapterEpisode[]>()
+      const { stop, pause } = toPages(answer)
+      // Not known yet: nothing paused.
+      expect(pause).not.toHaveBeenCalled()
+      answer.next([{ day: 3, title: "Dia 3", url: "u", start: 0, end: 10 }])
       expect(stop).not.toHaveBeenCalled()
       expect(pause).not.toHaveBeenCalled()
     })
 
     it("pauses a chapter's audio in the apps' pages when their player won't show", () => {
-      Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
-      component.toggleAutoScrollControlsVisibility()
-      const player = TestBed.inject(PodcastPlayerService)
-      const stop = vi.spyOn(player, "stop")
-      const pause = vi.spyOn(player, "pause")
-      component["chapterAudio"].set(false)
-
-      component.onToggleViewMode()
-
+      const answer = new Subject<ChapterEpisode[]>()
+      const { stop, pause } = toPages(answer)
+      expect(pause).not.toHaveBeenCalled()
+      answer.next([])
       expect(pause).toHaveBeenCalled()
       expect(stop).not.toHaveBeenCalled()
     })

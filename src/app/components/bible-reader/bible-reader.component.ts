@@ -263,8 +263,24 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       .episodesFor(chapter.bookId, chapter.number)
       .pipe(takeUntil(this.destroy$))
       .subscribe((episodes) => {
-        if (this.chapter === chapter) this.chapterAudio.set(episodes.length > 0)
+        if (this.chapter !== chapter) return
+        this.chapterAudio.set(episodes.length > 0)
+        this.chapterAudioFor = this.chapterKey()
+        if (this.pagesDecideAudio) {
+          this.pagesDecideAudio = false
+          this.pauseUnlessPagesPlay()
+        }
       })
+  }
+
+  /** The chapter `chapterAudio` answers for ("gen/3"). */
+  private chapterAudioFor: string | null = null
+  /** Turned to pages before knowing if they'd show a player: decide once known. */
+  private pagesDecideAudio = false
+
+  /** The apps' pages carry a chapter's audio in their own player, else it's paused. */
+  private pauseUnlessPagesPlay(): void {
+    if (!this.plan.active() && !this.nativePagedPlayer()) this.player.pause()
   }
   /**
    * A +365 day shows its player even with the control hidden, and keeps it
@@ -1452,11 +1468,15 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       // The control goes: a chapter's audio with it, as when hidden, or
       // nothing in the app could pause it. The apps' pages carry it on in
       // their own player, or, where that won't show, keep it paused (review).
+      // Whether they show one is known only once the chapter's audio is
+      // (review: from scrolling it wasn't asked, and the audio was paused).
       const pages =
         this.nativeChrome.enabled && this.effectiveViewMode === "paged"
-      if (this.plan.active() || this.nativePagedPlayer()) {
-      } else if (pages) this.player.pause()
-      else this.player.stop()
+      if (this.plan.active()) {
+      } else if (!pages) this.player.stop()
+      else if (this.chapterAudioFor === this.chapterKey())
+        this.pauseUnlessPagesPlay()
+      else this.pagesDecideAudio = true
     }
     this.cdr.markForCheck()
     if (this.viewMode === "paged") this.autoScrollService.stop()
