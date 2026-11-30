@@ -184,18 +184,37 @@ extension ChromeViewController {
         }
     }
 
+    /// The 🎧 sinks away as its player opens and rises back, with a bounce, once it closes: the system's own
+    /// symbol effects, on it alone (owner chose these over a fade). Its glass goes with it.
     private func fadeListen(out: Bool) {
-        let isOut = listenBlank != nil && listenItem.image === listenBlank
-        guard out != isOut else { return }
-        let symbol = UIImage(systemName: "headphones")
-        if listenBlank == nil, let size = symbol?.size {
-            listenBlank = UIGraphicsImageRenderer(size: size).image { _ in }
-        }
-        let change = {
-            self.listenItem.image = out ? self.listenBlank : symbol
+        guard out != listenOut else { return }
+        listenOut = out
+        let animated = view.window != nil
+        let glass = {
             if #available(iOS 26.0, *) { self.listenItem.hidesSharedBackground = out }
         }
-        if view.window != nil { UIView.animate(withDuration: 0.25, animations: change) } else { change() }
+        if animated { UIView.animate(withDuration: 0.25, animations: glass) } else { glass() }
+        guard #available(iOS 17.0, *) else {
+            // Before symbol effects: a blank of its size.
+            if listenBlank == nil, let size = UIImage(systemName: "headphones")?.size {
+                listenBlank = UIGraphicsImageRenderer(size: size).image { _ in }
+            }
+            listenItem.image = out ? listenBlank : UIImage(systemName: "headphones")
+            return
+        }
+        // Bar buttons take content transitions, not appear/disappear: the 🎧 replaced by itself, invisible.
+        guard let symbol = UIImage(systemName: "headphones") else { return }
+        let image = out ? symbol.withTintColor(.clear, renderingMode: .alwaysOriginal) : symbol
+        if out {
+            listenItem.setSymbolImage(image, contentTransition: .replace.downUp, options: .nonRepeating)
+        } else {
+            listenItem.setSymbolImage(image, contentTransition: .replace.upUp, options: .nonRepeating)
+            guard animated else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let self, !self.listenOut else { return }
+                self.listenItem.addSymbolEffect(.bounce.up, options: .nonRepeating)
+            }
+        }
     }
 
     /// Rightmost first: search in the corner, as in the web header, then Marcadores, then the chapter's audio

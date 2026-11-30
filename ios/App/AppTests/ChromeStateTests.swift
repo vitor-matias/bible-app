@@ -202,11 +202,11 @@ final class ChromeStateTests: XCTestCase {
         // Kept in its slot while its player is open, blank and not tappable: nothing in the bar moves.
         state.listening = true
         XCTAssertTrue(chrome.readerRightItems(state).contains(chrome.listenItem))
-        XCTAssertTrue(chrome.listenItem.image === chrome.listenBlank)
+        XCTAssertTrue(chrome.listenOut)
         XCTAssertFalse(chrome.listenItem.isEnabled)
         state.listening = false
         _ = chrome.readerRightItems(state)
-        XCTAssertFalse(chrome.listenItem.image === chrome.listenBlank)
+        XCTAssertFalse(chrome.listenOut)
         state.listenAvailable = false
         XCTAssertFalse(chrome.readerRightItems(state).contains(chrome.listenItem))
     }

@@ -441,6 +441,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// «Ouvir este capítulo», left of Marcadores: a button of its own, not in ⋯ (owner).
     /// What the 🎧 shows while its player is open: nothing, the size of its symbol.
     var listenBlank: UIImage?
+    /// The 🎧 gone from its slot while its player is open.
+    var listenOut = false
 
     lazy var listenItem = barButton("headphones", "Ouvir este capítulo", "listen")
 
