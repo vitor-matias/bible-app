@@ -467,10 +467,11 @@ final class PodcastPill: UIView {
         passage.configuration?.titleLineBreakMode = .byTruncatingTail
         passage.contentHorizontalAlignment = .leading
         passage.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        // Thin dividers between its three parts: three buttons, not one (owner).
-        let row = UIStackView(arrangedSubviews: [playButton, divider(), passage, divider(), expandButton])
+        // No dividers (Liquid Glass groups by space): wider targets and gaps
+        // keep ▶, the passage and ⌃ apart instead (owner: mistaps).
+        let row = UIStackView(arrangedSubviews: [playButton, passage, expandButton])
         row.alignment = .center
-        row.spacing = 4
+        row.spacing = 8
         row.translatesAutoresizingMaskIntoConstraints = false
         background.contentView.addSubview(row)
         NSLayoutConstraint.activate([
@@ -483,9 +484,11 @@ final class PodcastPill: UIView {
             row.centerYAnchor.constraint(equalTo: background.contentView.centerYAnchor),
         ])
         for button in [playButton, expandButton] {
-            button.widthAnchor.constraint(equalToConstant: 44).isActive = true
-            button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+            button.widthAnchor.constraint(equalToConstant: 52).isActive = true
+            // The pill's whole height, not a 44 pt square in it.
+            button.heightAnchor.constraint(equalTo: background.contentView.heightAnchor).isActive = true
         }
+        passage.heightAnchor.constraint(equalTo: background.contentView.heightAnchor).isActive = true
     }
 
     @available(*, unavailable)
@@ -494,18 +497,6 @@ final class PodcastPill: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         background.layer.cornerRadius = bounds.height / 2
-    }
-
-    private func divider() -> UIView {
-        let line = UIView()
-        line.backgroundColor = .separator
-        line.isAccessibilityElement = false
-        line.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            line.widthAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
-            line.heightAnchor.constraint(equalToConstant: 20),
-        ])
-        return line
     }
 
     func configure(_ state: PodcastState, passage text: String, passageAccessibility: String, enabled: Bool) {
