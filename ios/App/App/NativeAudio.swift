@@ -105,10 +105,14 @@ struct AudioSchedule: Equatable {
         length = (object["length"] as? NSNumber)?.doubleValue ?? 0
     }
 
-    /// The first segment of the stream holding the position; -1 none.
+    /// The first segment of the stream holding the position; -1 none. The last one holds its own end: a seek
+    /// clamped there (+15 s, the scrubber's end) found none, and the stream played on past the chapter (review).
     func index(url: String, time: Double) -> Int {
-        segments.firstIndex {
-            $0.url == url && time >= $0.start - Self.tolerance && ($0.end.map { time < $0 } ?? true)
+        segments.indices.first { i in
+            let s = segments[i]
+            let last = i == segments.count - 1
+            return s.url == url && time >= s.start - Self.tolerance
+                && (s.end.map { time < $0 || (last && time <= $0 + Self.tolerance) } ?? true)
         } ?? -1
     }
 
@@ -613,9 +617,13 @@ final class AudioSlot {
 
     /// A seek or a start inside a skip («1 a 4» read out) goes on past it,
     /// as playing into it does: the boundary watches only skips ahead (review).
+    /// Landed in a skip, or on the end: acted on now, as no boundary observer fires for a time already passed.
     private func leaveSkip() {
-        guard let schedule, segment >= 0, case .skip = schedule.action(at: segment, time: time) else { return }
-        boundaryHit()
+        guard let schedule, segment >= 0 else { return }
+        switch schedule.action(at: segment, time: time) {
+        case .skip, .stop: boundaryHit()
+        default: break
+        }
     }
 
     private func enteredSegment(at start: Double) {

@@ -67,9 +67,14 @@ internal const val MIN_POLL_MS = 5L
 
 /** The segment holding [pos] in stream [url]: the [hint] if it still does, else the first. -1 none. */
 internal fun segmentAt(segments: List<Segment>, url: String, pos: Double, hint: Int = -1): Int {
-    fun holds(s: Segment) = s.url == url && pos >= s.start - SKIP_TOLERANCE_S && (s.end == null || pos < s.end)
-    if (hint in segments.indices && holds(segments[hint])) return hint
-    return segments.indexOfFirst(::holds)
+    // The last one holds its own end: a seek clamped there found none, and played on past the chapter (review).
+    fun holds(i: Int): Boolean {
+        val s = segments[i]
+        val inside = s.end == null || pos < s.end || (i == segments.lastIndex && pos <= s.end + END_TOLERANCE_S)
+        return s.url == url && pos >= s.start - SKIP_TOLERANCE_S && inside
+    }
+    if (hint in segments.indices && holds(hint)) return hint
+    return segments.indices.firstOrNull(::holds) ?: -1
 }
 
 /** What happens at segment [index] with the player at [pos]. */

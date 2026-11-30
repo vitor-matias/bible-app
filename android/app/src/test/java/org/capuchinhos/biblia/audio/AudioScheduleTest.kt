@@ -43,6 +43,17 @@ class AudioScheduleTest {
         assertEquals(-1, segmentAt(segs, "a", 31.0))
     }
 
+    // Review: a seek clamped to the chapter's end found no segment, and played on past it.
+    @Test
+    fun theLastSegmentHoldsItsOwnEnd() {
+        val chapter = listOf(Segment("a", 10.0, 20.0, null, "T", "A", 0.0))
+        assertEquals(0, segmentAt(chapter, "a", 20.0))
+        assertEquals(Boundary.Stop(20.0), boundaryAt(chapter, 0, 20.0))
+        // Not one followed by another: that one has its end's second.
+        val two = chapter + Segment("a", 20.0, 30.0, null, "T", "A", 10.0)
+        assertEquals(1, segmentAt(two, "a", 20.0))
+    }
+
     @Test
     fun theHintWinsWhereSegmentsOverlap() {
         val overlap = listOf(seg("a", 0.0, 10.0), seg("a", 5.0, 15.0))

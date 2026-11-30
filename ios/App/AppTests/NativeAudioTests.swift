@@ -52,6 +52,10 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertEqual(schedule.index(url: "b", time: 999), 3)  // no end: the stream's own
         XCTAssertEqual(schedule.index(url: "a", time: 5), -1)
         XCTAssertEqual(schedule.index(url: "c", time: 12), -1)
+        // Review: a seek clamped to a chapter's end found none, and played on past it.
+        let chapter = AudioSchedule(segments: [AudioSegment(url: "a", start: 10, end: 20, title: "One", artist: "X", offset: 0)], length: 10)
+        XCTAssertEqual(chapter.index(url: "a", time: 20), 0)
+        if case .stop(let at) = chapter.action(at: 0, time: 20) { XCTAssertEqual(at, 20) } else { XCTFail("no stop at the end") }
     }
 
     func testAtEndStopsPlaysOnOrSwitches() {
