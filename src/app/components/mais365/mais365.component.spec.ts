@@ -1506,24 +1506,31 @@ describe("Mais365Component", () => {
       }
     })
 
-    it("tells read from unread by two glyphs, on the card and in the list", () => {
+    it("tells read from unread, outlined or filled, on the card and in the list", () => {
+      const fill = () =>
+        getComputedStyle(mark().querySelector(".mat-icon") as Element)
+          .fontVariationSettings
       pick("No princípio")
-      expect(mark().textContent).toContain("radio_button_unchecked")
+      expect(fill()).not.toContain('"FILL" 1')
       expect(mark().getAttribute("aria-pressed")).toBe("false")
       plan.done.set([1])
       fixture.detectChanges()
-      expect(mark().textContent).toContain("check_circle")
+      expect(fill()).toContain('"FILL" 1')
       expect(mark().getAttribute("aria-pressed")).toBe("true")
       expect(
         button("No princípio")?.querySelector(".day-mark.filled")?.textContent,
       ).toContain("check_circle")
     })
 
-    // «Lido» read as a state, the day done already: it says what to do.
     // «Lido» read as done already, «Marcar como lido» didn't fit a small
-    // phone: an empty circle, filled once read, said in words to readers.
+    // phone: an icon, said in words to readers. A bare circle read as a
+    // loading spinner (blind playtest): an outlined check, filled once read.
     it("shows the mark as an icon alone, named for screen readers", () => {
-      expect(mark().textContent?.trim()).toBe("radio_button_unchecked")
+      expect(mark().textContent?.trim()).toBe("check_circle")
+      expect(
+        getComputedStyle(mark().querySelector(".mat-icon") as Element)
+          .fontVariationSettings,
+      ).not.toContain('"FILL" 1')
       expect(mark().getAttribute("aria-label")).toBe("Marcar como lido")
       pick("No princípio")
     })

@@ -195,7 +195,9 @@
           [attr.aria-label]="isDone(day) ? 'Marcar como não lido' : 'Marcar como lido'"
           [title]="isDone(day) ? 'Marcar como não lido' : 'Marcar como lido'"
           (click)="plan.markDone(day.day, !isDone(day))">
-          <mat-icon>{{ isDone(day) ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+          <!-- A check in a circle, outlined, filled once read: a bare circle
+               read as a loading spinner (blind playtest). -->
+          <mat-icon>check_circle</mat-icon>
         </button>
         @if (canShare) {
         <button type="button" mat-icon-button aria-label="Partilhar o dia" title="Partilhar o dia"
