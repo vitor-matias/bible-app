@@ -2057,6 +2057,10 @@ describe("BibleReaderComponent", () => {
           expect(
             box(".paged-view-container").bottom - box(".paged-view").bottom,
           ).toBeCloseTo(64, 0)
+          // Within the text's side margins (owner), not to the screen's edges.
+          const footer = host.querySelector(".copyright-footer") as HTMLElement
+          expect(getComputedStyle(footer).paddingLeft).toBe("20px")
+          expect(getComputedStyle(footer).paddingRight).toBe("20px")
           // Smaller (owner): the copyright fits that room, under the text.
           expect(
             window.innerHeight - box(".copyright-footer").top,
