@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -125,6 +126,7 @@ internal fun PodcastCard(
     val position = dragging?.toDouble()
         ?: podcastPosition(base, (now - since).coerceAtLeast(0) / 1e9, podcast.rate, length, podcast.running)
 
+    val short = LocalConfiguration.current.screenHeightDp < 480
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.extraLarge,
@@ -134,57 +136,73 @@ internal fun PodcastCard(
     ) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Header(chrome, passage, passageAccessibility, podcast.context, podcast.sticky, enabled)
-            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                val style = MaterialTheme.typography.labelSmall
-                val color = MaterialTheme.colorScheme.onSurfaceVariant
-                // The slider says both to TalkBack: "1:03 de 3:44".
-                Text(podcastClock(position), style = style, color = color, modifier = Modifier.clearAndSetSemantics {})
-                Slider(
-                    value = if (length > 0) position.toFloat() else 0f,
-                    onValueChange = { dragging = it },
-                    onValueChangeFinished = {
-                        dragging?.let { seconds ->
-                            base = seconds.toDouble()
-                            since = System.nanoTime()
-                            now = since
-                            chrome.podcastSeek(seconds.toDouble())
-                        }
-                        dragging = null
-                    },
-                    valueRange = 0f..(if (length > 0) length.toFloat() else 1f),
-                    enabled = seekable,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 12.dp)
-                        .semantics {
-                            contentDescription = "Posição no +365"
-                            stateDescription = "${podcastClock(position)} de ${podcastClock(length)}"
+            val scrubber = @Composable { rowModifier: Modifier ->
+                Row(rowModifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val style = MaterialTheme.typography.labelSmall
+                    val color = MaterialTheme.colorScheme.onSurfaceVariant
+                    // The slider says both to TalkBack: "1:03 de 3:44".
+                    Text(podcastClock(position), style = style, color = color, modifier = Modifier.clearAndSetSemantics {})
+                    Slider(
+                        value = if (length > 0) position.toFloat() else 0f,
+                        onValueChange = { dragging = it },
+                        onValueChangeFinished = {
+                            dragging?.let { seconds ->
+                                base = seconds.toDouble()
+                                since = System.nanoTime()
+                                now = since
+                                chrome.podcastSeek(seconds.toDouble())
+                            }
+                            dragging = null
                         },
-                )
-                Text(
-                    "−" + podcastClock(if (length > 0) length - position else 0.0),
-                    style = style,
-                    color = color,
-                    modifier = Modifier.clearAndSetSemantics {},
-                )
+                        valueRange = 0f..(if (length > 0) length.toFloat() else 1f),
+                        enabled = seekable,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 12.dp)
+                            .semantics {
+                                contentDescription = "Posição no +365"
+                                stateDescription = "${podcastClock(position)} de ${podcastClock(length)}"
+                            },
+                    )
+                    Text(
+                        "−" + podcastClock(if (length > 0) length - position else 0.0),
+                        style = style,
+                        color = color,
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
+                }
+            }
+            val leading = @Composable {
+                if (podcast.canScroll) {
+                    BarButton(R.drawable.ic_swap_vert, "Deslocar o texto em vez de ouvir", enabled) {
+                        chrome.send("podcast-scroll")
+                    }
+                } else if (podcast.canClose) {
+                    BarButton(R.drawable.ic_close, "Terminar", enabled) { chrome.send("podcast-close") }
+                }
             }
             // 40 dp buttons, so six and play fit a 360 dp phone (296 dp);
             // Compose still takes a touch up to 48 dp around each.
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // Equal ends, so play stays in the card's middle whatever they hold.
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (podcast.canScroll) {
-                            BarButton(R.drawable.ic_swap_vert, "Deslocar o texto em vez de ouvir", enabled) {
-                                chrome.send("podcast-scroll")
-                            }
-                        } else if (podcast.canClose) {
-                            BarButton(R.drawable.ic_close, "Terminar", enabled) { chrome.send("podcast-close") }
-                        }
-                    }
-                    Transport(chrome, podcast, enabled)
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                if (short) {
+                    // A phone on its side: the buttons and the scrubber in one row,
+                    // a third of the card's height back to the text (blind playtest:
+                    // it covered ~60% of it).
+                    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        leading()
+                        Transport(chrome, podcast, enabled)
+                        scrubber(Modifier.weight(1f))
                         Speed(chrome, podcast, enabled)
+                    }
+                } else {
+                    scrubber(Modifier)
+                    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // Equal ends, so play stays in the card's middle whatever they hold.
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { leading() }
+                        Transport(chrome, podcast, enabled)
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                            Speed(chrome, podcast, enabled)
+                        }
                     }
                 }
             }
