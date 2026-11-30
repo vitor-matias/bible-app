@@ -40,7 +40,13 @@ describe("LandingComponent", () => {
     const hrefs = [...el.querySelectorAll("a")].map((a) =>
       a.getAttribute("href"),
     )
-    expect(hrefs).toEqual(["/", "/ios", "/android"])
+    expect(hrefs).toEqual([
+      "/",
+      "/ios",
+      "/android",
+      "https://www.difusorabiblica.com",
+      "https://www.capuchinhos.org",
+    ])
   })
 
   it("names each store link by its badge", async () => {
@@ -106,6 +112,19 @@ describe("LandingComponent", () => {
     navigate.mockClear()
     await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS * 2)
     expect(navigate).not.toHaveBeenCalled()
+  })
+
+  // The publishers' sites open in a new tab; this one still left for the store.
+  it("stops the countdown once a footer link is tapped", async () => {
+    const { el, navigate } = await setup("ios")
+    const link = el.querySelector<HTMLAnchorElement>(
+      'footer a[href="https://www.capuchinhos.org"]',
+    )
+    link?.addEventListener("click", (e) => e.preventDefault())
+    link?.click()
+    await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS * 2)
+    expect(navigate).not.toHaveBeenCalled()
+    expect(el.querySelector(".auto, .status")).toBeNull()
   })
 
   // Back from the reader recreates the page: it sent the visitor to the store
