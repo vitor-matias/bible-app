@@ -443,6 +443,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     }()
 
     /// «Ouvir este capítulo», left of Marcadores: a button of its own, not in ⋯ (owner).
+    /// The 🎧's slot kept while its player is open.
+    lazy var listenSpace = UIBarButtonItem.fixedSpace(44)
+
     lazy var listenItem: UIBarButtonItem = {
         UIBarButtonItem(title: "Ouvir este capítulo", image: UIImage(systemName: "headphones"), primaryAction: UIAction { [weak self] _ in
             guard let self else { return }

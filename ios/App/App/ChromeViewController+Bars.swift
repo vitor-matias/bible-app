@@ -52,7 +52,7 @@ extension ChromeViewController {
         }
         listenMorphPending = false
         guard state.listenAvailable, !state.listening, bar.alpha > 0 else { return false }
-        // Its place, as the 🎧's glass grows back there: never shown when the player opened by itself.
+        // Its place, as the 🎧's glass fades back in there.
         guard let to = listenButtonFrame() ?? listenFrame else { return false }
         listenFrame = to
         shownBars.remove(id)
@@ -76,26 +76,31 @@ extension ChromeViewController {
             .scaledBy(x: rect.width / size.width, y: rect.height / size.height)
     }
 
-    /// The 🎧's glass on screen. A bar button item has no public view, and hit-testing finds the bar: the right
-    /// side's round glass buttons, counted from the edge (search, Marcadores, then the 🎧).
-    func listenButtonFrame() -> CGRect? {
-        guard let bar = usesVerticalBar ? navigationController?.navigationBar : topBar, bar.window != nil else { return nil }
-        var circles: [CGRect] = []
+    /// The top bar's round glass buttons on the right, from the edge (search, Marcadores, then the 🎧). A bar
+    /// button item has no public view, and hit-testing finds the bar.
+    private func roundBarButtons() -> [(frame: CGRect, view: UIView)] {
+        guard let bar = usesVerticalBar ? navigationController?.navigationBar : topBar, bar.window != nil else { return [] }
+        var circles: [(frame: CGRect, view: UIView)] = []
         func walk(_ root: UIView) {
-            for sub in root.subviews where !sub.isHidden && sub.alpha > 0.01 {
+            for sub in root.subviews where !sub.isHidden {
                 let frame = sub.convert(sub.bounds, to: view)
+                // The outermost of each button's nested views comes first: that's its glass.
                 if abs(frame.width - frame.height) < 4, (34...66).contains(frame.width), frame.midX > view.bounds.midX,
-                   !circles.contains(where: { abs($0.midX - frame.midX) < 8 && abs($0.midY - frame.midY) < 8 }) {
-                    circles.append(frame)
+                   !circles.contains(where: { abs($0.frame.midX - frame.midX) < 8 && abs($0.frame.midY - frame.midY) < 8 }) {
+                    circles.append((frame, sub))
                 }
                 walk(sub)
             }
         }
         walk(bar)
-        let fromEdge = circles.sorted { $0.midX > $1.midX }
+        return circles.sorted { $0.frame.midX > $1.frame.midX }
+    }
+
+    /// Where the 🎧 is, or its slot while a space keeps it: one step past Marcadores, the steps the bar's own.
+    func listenButtonFrame() -> CGRect? {
+        let fromEdge = roundBarButtons().map(\.frame)
         let index = state.search ? 2 : 1
         if fromEdge.count > index { return fromEdge[index] }
-        // Hidden, it's a dot: its place is one step past Marcadores, the steps being the bar's own.
         guard fromEdge.count == index, let last = fromEdge.last else { return nil }
         let step = fromEdge.count > 1 ? fromEdge[0].minX - fromEdge[1].minX : last.width + 12
         return last.offsetBy(dx: -step, dy: 0)

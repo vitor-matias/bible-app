@@ -181,19 +181,10 @@ extension ChromeViewController {
     /// where it has some: gone while its player is open, back once the player closes (owner).
     func readerRightItems(_ state: ChromeState) -> [UIBarButtonItem] {
         listenItem.isEnabled = !state.inert
-        // Hidden in place, as Marcadores' is while its sheet is up: the bar's glass morphs it away (owner).
-        guard #available(iOS 16.0, *) else {
-            let listen = state.listenAvailable && !state.listening
-            return (state.search ? [readerSearchItem] : []) + [bookmarksItem] + (listen ? [listenItem] : [])
-        }
-        if listenItem.isHidden != state.listening {
-            if view.window != nil {
-                UIView.animate(withDuration: 0.35) { self.listenItem.isHidden = state.listening }
-            } else {
-                listenItem.isHidden = state.listening
-            }
-        }
-        return (state.search ? [readerSearchItem] : []) + [bookmarksItem] + (state.listenAvailable ? [listenItem] : [])
+        // While its player is open, a space as wide in its slot: nothing in the bar moves (owner: hidden, the bar
+        // slid it under Marcadores).
+        let listen: [UIBarButtonItem] = !state.listenAvailable ? [] : state.listening ? [listenSpace] : [listenItem]
+        return (state.search ? [readerSearchItem] : []) + [bookmarksItem] + listen
     }
 
     func barButton(_ symbol: String, _ label: String, _ action: String) -> UIBarButtonItem {
