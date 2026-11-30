@@ -382,7 +382,21 @@ final class AudioSlot {
         }
     }
 
-    func start() { player.playImmediately(atRate: Float(rate)) }
+    /// Plays from where the stream is, its first word heard: primed first, then at the rate, which waits for
+    /// enough to play (automaticallyWaitsToMinimizeStalling). playImmediately ran the clock on through the
+    /// silence before the sound came, the first word skipped (owner; ↺15 found it there).
+    func start() {
+        guard player.rate == 0, player.status == .readyToPlay, player.currentItem?.status == .readyToPlay else {
+            player.rate = Float(rate)
+            return
+        }
+        player.preroll(atRate: Float(rate)) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self, self.wantsPlay, self.player.rate == 0 else { return }
+                self.player.rate = Float(self.rate)
+            }
+        }
+    }
 
     func play(_ call: CAPPluginCall) {
         guard player.currentItem != nil, player.currentItem?.status != .failed else {
