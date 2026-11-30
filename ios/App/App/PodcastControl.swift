@@ -538,23 +538,34 @@ final class PodcastPill: UIView {
     }
 }
 
-/// The +365 speed, ½× to 2× a tenth at a time, with «Normal (1×)» (owner:
-/// one button that cycled the speeds was hard to land on).
+/// The +365 speed: the usual ones a tap each, and a slider from ½× to 2× a
+/// tenth at a time for the rest (owner: one button that cycled the speeds
+/// was hard to land on).
 final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelegate {
     static let range: ClosedRange<Double> = 0.5...2
+    /// The speeds offered a tap each, as the web's (SPEED_PRESETS).
+    static let presets: [Double] = [0.8, 1, 1.2, 1.5, 2]
     private let choose: (Double) -> Void
     private var rate: Double
     private let slider = UISlider()
     private let value = UILabel()
-    private lazy var normal = UIButton(configuration: .plain(), primaryAction: UIAction(title: "Normal (1×)") { [weak self] _ in
-        self?.set(1, send: true)
-    })
+    private lazy var presetButtons: [UIButton] = Self.presets.map { preset in
+        var config = UIButton.Configuration.gray()
+        config.cornerStyle = .capsule
+        config.title = PodcastControl.speedTitle(preset).replacingOccurrences(of: "×", with: "")
+        config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4)
+        let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+            self?.set(preset, send: true)
+        })
+        button.accessibilityLabel = PodcastControl.speedTitle(preset)
+        return button
+    }
 
     init(rate: Double, choose: @escaping (Double) -> Void) {
         self.rate = rate
         self.choose = choose
         super.init(nibName: nil, bundle: nil)
-        preferredContentSize = CGSize(width: 300, height: 156)
+        preferredContentSize = CGSize(width: 300, height: 168)
     }
 
     @available(*, unavailable)
@@ -600,7 +611,10 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
         high.textAlignment = .right
         let ends = UIStackView(arrangedSubviews: [low, high])
         ends.distribution = .fillEqually
-        let column = UIStackView(arrangedSubviews: [head, slider, ends, normal])
+        let presets = UIStackView(arrangedSubviews: presetButtons)
+        presets.distribution = .fillEqually
+        presets.spacing = 6
+        let column = UIStackView(arrangedSubviews: [head, presets, slider, ends])
         column.axis = .vertical
         column.spacing = 6
         column.setCustomSpacing(0, after: slider)
@@ -619,7 +633,13 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
         slider.value = Float(rate)
         value.text = PodcastControl.speedTitle(rate)
         slider.accessibilityValue = value.text
-        normal.isEnabled = rate != 1
+        // The preset playing, filled: the others grey.
+        for (preset, button) in zip(Self.presets, presetButtons) {
+            let on = abs(preset - rate) < 0.001
+            button.configuration?.baseBackgroundColor = on ? .label : .tertiarySystemFill
+            button.configuration?.baseForegroundColor = on ? .systemBackground : .label
+            button.accessibilityTraits = on ? [.button, .selected] : .button
+        }
         if send { choose(rate) }
     }
 }

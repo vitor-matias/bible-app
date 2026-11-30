@@ -141,6 +141,8 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(SpeedPicker.snap(1.234), 1.2, accuracy: 0.0001)
         XCTAssertEqual(SpeedPicker.snap(3), 2)
         XCTAssertEqual(SpeedPicker.snap(0.1), 0.5)
+        // The usual speeds a tap each, as the web's (owner: B).
+        XCTAssertEqual(SpeedPicker.presets, [0.8, 1, 1.2, 1.5, 2])
     }
 
     func testThePlayerIsTuckedOnlyWhenSaidSo() throws {

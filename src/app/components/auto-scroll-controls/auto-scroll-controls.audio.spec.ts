@@ -402,12 +402,22 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(player.rate()).toBe(2)
     player.setRate(0.1)
     expect(player.rate()).toBe(0.5)
-    ;(
-      Array.from(document.querySelectorAll("button")).find((button) =>
-        button.textContent?.includes("Normal"),
-      ) as HTMLButtonElement
-    ).click()
-    expect(player.rate()).toBe(1)
+    // The usual speeds a tap each, the one playing pressed (owner: B).
+    fixture.detectChanges()
+    const presets = () =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>(".speed-preset"))
+    expect(presets().map((each) => each.textContent?.trim())).toEqual([
+      "0,8",
+      "1",
+      "1,2",
+      "1,5",
+      "2",
+    ])
+    presets()[3].click()
+    fixture.detectChanges()
+    expect(player.rate()).toBe(1.5)
+    expect(presets()[3].getAttribute("aria-pressed")).toBe("true")
+    expect(presets()[1].getAttribute("aria-pressed")).toBe("false")
   })
 
   it("seeks within the episode for the next chapter it reads", async () => {

@@ -901,14 +901,9 @@ describe("Mais365Component", () => {
     expect(
       document.querySelector(".speed-panel input[matSliderThumb]"),
     ).not.toBeNull()
-    // At 1× already, «Normal» has nothing to do.
-    expect(
-      (
-        Array.from(document.querySelectorAll("button")).find((each) =>
-          each.textContent?.includes("Normal"),
-        ) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true)
+    // The usual speeds a tap each, above it.
+    document.querySelectorAll<HTMLButtonElement>(".speed-preset")[2].click()
+    expect(player.setRate).toHaveBeenCalledWith(1.2)
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
     button("Terminar")?.click()
     expect(plan.end).toHaveBeenCalled()

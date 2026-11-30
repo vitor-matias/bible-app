@@ -83,6 +83,8 @@ function readLast(): LastHeard | null {
 export const MIN_RATE = 0.5
 export const MAX_RATE = 2
 export const RATE_STEP = 0.1
+/** The speeds offered a tap each, above the slider. */
+export const SPEED_PRESETS = [0.8, 1, 1.2, 1.5, 2]
 
 /** `rate` on the slider's steps, within its ends. */
 export const snapRate = (rate: number): number => {

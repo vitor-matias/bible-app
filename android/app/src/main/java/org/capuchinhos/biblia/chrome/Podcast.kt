@@ -3,6 +3,8 @@ package org.capuchinhos.biblia.chrome
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.material3.DropdownMenu
@@ -333,6 +335,23 @@ private fun Speed(chrome: ChromeController, podcast: PodcastState, enabled: Bool
                     Text("Velocidade", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     Text(podcastSpeedTitle(chosen.toDouble()), style = MaterialTheme.typography.titleMedium)
                 }
+                // The usual speeds a tap each (owner: B); the slider for the rest.
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SPEED_PRESETS.forEach { preset ->
+                        FilterChip(
+                            selected = kotlin.math.abs(chosen - preset) < 0.001f,
+                            onClick = { chosen = preset; chrome.podcastRate(preset.toDouble()) },
+                            label = {
+                                Text(
+                                    podcastSpeedTitle(preset.toDouble()).removeSuffix("×"),
+                                    Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.Center,
+                                )
+                            },
+                            modifier = Modifier.weight(1f).semantics { contentDescription = podcastSpeedTitle(preset.toDouble()) },
+                        )
+                    }
+                }
                 Slider(
                     value = chosen,
                     onValueChange = { chosen = snapSpeed(it) },
@@ -349,11 +368,6 @@ private fun Speed(chrome: ChromeController, podcast: PodcastState, enabled: Bool
                     Text(podcastSpeedTitle(MIN_SPEED.toDouble()), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
                     Text(podcastSpeedTitle(MAX_SPEED.toDouble()), style = MaterialTheme.typography.labelSmall)
                 }
-                TextButton(
-                    onClick = { chosen = 1f; chrome.podcastRate(1.0) },
-                    enabled = chosen != 1f,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                ) { Text("Normal (1×)") }
             }
         }
     }
@@ -362,6 +376,9 @@ private fun Speed(chrome: ChromeController, podcast: PodcastState, enabled: Bool
 internal const val MIN_SPEED = 0.5f
 internal const val MAX_SPEED = 2f
 internal const val SPEED_STEPS = 14
+
+/** The speeds offered a tap each, as the web's (SPEED_PRESETS). */
+internal val SPEED_PRESETS = listOf(0.8f, 1f, 1.2f, 1.5f, 2f)
 
 /** [speed] on the slider's tenths, within its ends. */
 internal fun snapSpeed(speed: Float): Float =

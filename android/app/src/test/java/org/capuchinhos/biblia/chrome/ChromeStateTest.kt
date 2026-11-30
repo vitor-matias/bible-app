@@ -960,6 +960,8 @@ class PodcastPositionTest {
             assertEquals(1.2f, snapSpeed(1.234f), 0.001f)
             assertEquals(2f, snapSpeed(3f), 0.001f)
             assertEquals(0.5f, snapSpeed(0.1f), 0.001f)
+            // The usual speeds a tap each, as the web's (owner: B).
+            assertEquals(listOf(0.8f, 1f, 1.2f, 1.5f, 2f), SPEED_PRESETS)
         } finally {
             java.util.Locale.setDefault(device)
         }
