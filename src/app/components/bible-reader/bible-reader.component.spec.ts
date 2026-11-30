@@ -2918,6 +2918,23 @@ describe("BibleReaderComponent", () => {
       expect(component.showAutoScrollControls).toBe(true)
     })
 
+    // Review: the menu's «Ouvir» lost its episode on a turn of the view.
+    it("keeps the menu's «Ouvir» playing through a change of view", () => {
+      const player = TestBed.inject(PodcastPlayerService)
+      const stop = vi.spyOn(player, "stop").mockImplementation(() => {})
+      const pause = vi.spyOn(player, "pause").mockImplementation(() => {})
+      component.showAutoScrollControls = false
+      player.mode.set("audio")
+      try {
+        component.onToggleViewMode()
+        component.onToggleViewMode()
+        expect(stop).not.toHaveBeenCalled()
+        expect(pause).not.toHaveBeenCalled()
+      } finally {
+        player.mode.set("scroll")
+      }
+    })
+
     // The apps' native bar has no +365 mode: in pages it could only offer
     // auto-scroll, and their menu can't hide it there.
     it("keeps the apps' native bar out of the pages", () => {

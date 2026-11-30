@@ -1582,7 +1582,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     })
 
     this.showAutoScrollControls = this.autoScrollControlsShown()
-    if (!this.showAutoScrollControls && !this.heldByPlan()) {
+    // Listening is its own (the menu's «Ouvir»): it carries on in either view.
+    if (
+      !this.showAutoScrollControls &&
+      !this.heldByPlan() &&
+      !this.listening()
+    ) {
       this.readingVerse.set(null)
       // The control goes: a chapter's audio with it, as when hidden, or
       // nothing in the app could pause it. The apps' pages carry it on in
