@@ -43,7 +43,6 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// Narrower by the arrows either side, while they flank it (configureReader).
     var podcastPillWidth: NSLayoutConstraint!
     var podcastPillCenter: NSLayoutConstraint!
-    var podcastPillFill: NSLayoutConstraint!
 
     private(set) var state = ChromeState()
     /// The buttons are in the navigation controller's bars, which iOS 27.1
@@ -145,9 +144,6 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         podcastPillCenter = podcastPill.centerXAnchor.constraint(equalTo: toolbar.centerXAnchor)
         podcastPillWidth = podcastPill.widthAnchor.constraint(lessThanOrEqualTo: bottomBars.widthAnchor,
                                                               constant: -2 * Glass.barMargin)
-        // Beside the arrows it fills the room up to the bar's margin.
-        podcastPillFill = podcastPill.widthAnchor.constraint(equalTo: bottomBars.widthAnchor,
-                                                             constant: -2 * Glass.barMargin)
         NSLayoutConstraint.activate([
             bottomBarsLeft,
             bottomBars.rightAnchor.constraint(equalTo: safeArea.rightAnchor),

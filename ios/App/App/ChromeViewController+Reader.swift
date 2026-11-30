@@ -116,8 +116,6 @@ extension ChromeViewController {
         let floating = leading + (state.podcast == nil ? [passageSpaces[0], passageItem, passageSpaces[1]] : [passageSpaces[0]])
         let arrowsRoom = beside ? toolbarLeadingInset + Glass.pair + Glass.gap : 0
         podcastPillWidth.constant = -2 * Glass.barMargin - arrowsRoom
-        podcastPillFill.constant = podcastPillWidth.constant
-        podcastPillFill.isActive = beside
         podcastPillCenter.constant = arrowsRoom / 2
         let system = usesVerticalBar ? arrows : []
         // An item shows in one bar at a time: the bar losing it lets go first.
