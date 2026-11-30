@@ -11,4 +11,6 @@ afterEach(() => {
   localStorage.removeItem("audioRate")
   // Nor the chapter left playing, which the next reader would bring back.
   localStorage.removeItem("audioLast")
+  // Nor the sticky switch some specs turn on.
+  localStorage.removeItem("audioSticky")
 })
