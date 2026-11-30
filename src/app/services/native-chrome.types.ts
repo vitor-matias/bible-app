@@ -446,6 +446,8 @@ export interface NativeChromePlugin {
    * has. The shell dismisses it by itself, and on a tap of the passage.
    */
   showPassageHint(): Promise<void>
+  /** The +365 page's speed sheet; choices come back as podcast-rate. */
+  showSpeed(options: { rate: number }): Promise<void>
   /**
    * The sheets say whether they were presented: not over another sheet, and
    * then no *-closed event follows. One on its way out is waited for, so its

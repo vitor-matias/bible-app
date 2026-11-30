@@ -121,6 +121,16 @@ class NativeChromePlugin : Plugin() {
         }
     }
 
+    /** The +365 page's speed sheet, at [rate]; its choices come back as podcast-rate. */
+    @PluginMethod
+    fun showSpeed(call: PluginCall) {
+        val rate = call.getDouble("rate") ?: 1.0
+        activity.runOnUiThread {
+            chrome.showSpeed(rate)
+            call.resolve()
+        }
+    }
+
     /** A tip on the passage that it opens the books; it goes by itself. */
     @PluginMethod
     fun showPassageHint(call: PluginCall) {

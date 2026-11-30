@@ -7,13 +7,12 @@ import {
   type TemplateRef,
   ViewChild,
 } from "@angular/core"
-import {
-  MatBottomSheet,
-  MatBottomSheetModule,
-} from "@angular/material/bottom-sheet"
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
+import { MatBottomSheet } from "@angular/material/bottom-sheet"
 import { MatButtonToggleModule } from "@angular/material/button-toggle"
 import { MatSliderModule } from "@angular/material/slider"
 import { BackButtonService } from "../../services/back-button.service"
+import { NativeChromeService } from "../../services/native-chrome.service"
 import {
   MAX_RATE,
   MIN_RATE,
@@ -33,7 +32,7 @@ import {
 @Component({
   selector: "speed-menu",
   exportAs: "speedMenu",
-  imports: [MatBottomSheetModule, MatButtonToggleModule, MatSliderModule],
+  imports: [MatButtonToggleModule, MatSliderModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ng-template #sheet>
@@ -118,6 +117,7 @@ export class SpeedMenuComponent {
   protected readonly player = inject(PodcastPlayerService)
   private readonly bottomSheet = inject(MatBottomSheet)
   private readonly backButton = inject(BackButtonService)
+  private readonly nativeChrome = inject(NativeChromeService)
   @ViewChild("sheet", { static: true }) private sheet!: TemplateRef<unknown>
 
   protected readonly min = MIN_RATE
@@ -128,8 +128,25 @@ export class SpeedMenuComponent {
   /** Spoken once changed: on opening, a lone "1 vez" meant nothing. */
   protected readonly changed = signal(false)
 
-  /** The sheet, from the player's speed button; Back closes it. */
+  constructor() {
+    // The apps' sheet's choice: what the web's would have set.
+    if (!this.nativeChrome.enabled) return
+    this.nativeChrome.actions$
+      .pipe(takeUntilDestroyed())
+      .subscribe((action) => {
+        if (action.id === "podcast-rate") this.player.setRate(action.rate)
+      })
+  }
+
+  /**
+   * The sheet, from the player's speed button; Back closes it. In the apps,
+   * their own sheet (owner: the native one there too).
+   */
   open(): void {
+    if (this.nativeChrome.enabled) {
+      this.nativeChrome.showSpeed(this.player.rate())
+      return
+    }
     this.changed.set(false)
     const sheet = this.bottomSheet.open(this.sheet, {
       ariaLabel: "Velocidade",

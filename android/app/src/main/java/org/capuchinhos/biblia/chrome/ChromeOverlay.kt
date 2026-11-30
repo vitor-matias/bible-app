@@ -68,6 +68,7 @@ import org.capuchinhos.biblia.R
 fun ChromeOverlay(chrome: ChromeController) {
     val state = chrome.state
     BibleTheme(chrome.themeMode) {
+        chrome.speedSheet?.let { rate -> SpeedSheet(chrome, rate) { chrome.speedSheet = null } }
         val page = chrome.pageColor?.let(::Color) ?: pageBackground(isDarkTheme(chrome.themeMode))
         // The page's colour always: the bar doesn't change colour as text scrolls
         // under it, the progress line under it marks its edge.

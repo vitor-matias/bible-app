@@ -250,6 +250,7 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showPicker", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showPassageHint", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "showSpeed", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showOnboarding", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showBookmarks", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "updateBookmarks", returnType: CAPPluginReturnPromise),
@@ -293,6 +294,21 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         let data = PassagePickerData(call)
         DispatchQueue.main.async {
             self.chrome?.presentPicker(data)
+            call.resolve()
+        }
+    }
+
+    /// The +365 page's speed sheet (its player is the web's); its choices come back as podcast-rate.
+    @objc func showSpeed(_ call: CAPPluginCall) {
+        let rate = call.getDouble("rate") ?? 1
+        DispatchQueue.main.async {
+            guard let chrome = self.chrome else { return call.resolve() }
+            var host: UIViewController = chrome
+            while let next = host.presentedViewController { host = next }
+            let bottom = CGRect(x: chrome.view.bounds.midX, y: chrome.view.bounds.maxY - 1, width: 1, height: 1)
+            SpeedPicker.present(rate: rate, from: chrome.view, rect: bottom, on: host) { [weak self] rate in
+                self?.send("podcast-rate", ["rate": rate])
+            }
             call.resolve()
         }
     }

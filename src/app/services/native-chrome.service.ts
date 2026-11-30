@@ -296,6 +296,12 @@ export class NativeChromeService {
     this.plugin.showPicker(data).catch(() => {})
   }
 
+  /** The apps' own speed sheet, for a player the page draws (the +365 page's). */
+  showSpeed(rate: number): void {
+    if (!this.enabled) return
+    this.plugin.showSpeed({ rate }).catch(() => {})
+  }
+
   /** The bar's tip that the passage opens the books; the app draws it once. */
   showPassageHint(): void {
     if (!this.enabled) return

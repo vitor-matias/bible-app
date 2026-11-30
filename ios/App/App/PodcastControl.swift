@@ -76,26 +76,14 @@ final class PodcastControl: UIView {
     /// The speed the web last said, for the slider to open at.
     private var speedRate = 1.0
 
-    /// The speed, in a sheet grown out of its button on the iPhone, a popover from it on the iPad: as the
-    /// Android and web players' bottom sheets (owner: not a card over the card).
+    /// The speed's sheet, from its button (SpeedPicker.present).
     private func showSpeed() {
         guard var host = window?.rootViewController else { return }
         while let next = host.presentedViewController { host = next }
-        let picker = SpeedPicker(rate: speedRate) { [weak self] rate in
+        SpeedPicker.present(rate: speedRate, from: speedButton, on: host) { [weak self] rate in
             self?.speedRate = rate
             self?.send?("podcast-rate", ["rate": rate])
         }
-        picker.modalPresentationStyle = .popover
-        picker.popoverPresentationController?.sourceView = speedButton
-        if let sheet = picker.popoverPresentationController?.adaptiveSheetPresentationController {
-            if #available(iOS 16.0, *) {
-                sheet.detents = [.custom { [weak picker] _ in picker?.sheetHeight ?? 220 }]
-            } else {
-                sheet.detents = [.medium()]
-            }
-            sheet.prefersGrabberVisible = true
-        }
-        host.present(picker, animated: true)
     }
     /// The position shown, as of `since`; while playing it runs on from there
     /// by the rate, as the web sends whole seconds at most once a second.
@@ -588,6 +576,25 @@ final class SpeedPicker: UIViewController {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// A sheet grown out of [source] on the iPhone, a popover from it on the iPad: as the Android and web
+    /// players' bottom sheets (owner: not a card over the card).
+    static func present(rate: Double, from source: UIView, rect: CGRect? = nil, on host: UIViewController,
+                        choose: @escaping (Double) -> Void) {
+        let picker = SpeedPicker(rate: rate, choose: choose)
+        picker.modalPresentationStyle = .popover
+        picker.popoverPresentationController?.sourceView = source
+        if let rect { picker.popoverPresentationController?.sourceRect = rect }
+        if let sheet = picker.popoverPresentationController?.adaptiveSheetPresentationController {
+            if #available(iOS 16.0, *) {
+                sheet.detents = [.custom { [weak picker] _ in picker?.sheetHeight ?? 220 }]
+            } else {
+                sheet.detents = [.medium()]
+            }
+            sheet.prefersGrabberVisible = true
+        }
+        host.present(picker, animated: true)
+    }
 
     /// What the sheet needs: its content and the space below it.
     var sheetHeight: CGFloat {

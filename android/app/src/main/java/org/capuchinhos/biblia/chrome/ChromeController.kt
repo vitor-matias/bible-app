@@ -319,6 +319,13 @@ class ChromeController(
         private set
 
     /** For a reader who has never opened the picker: it stays until they tap the title. */
+    /** The +365 page's speed: its player is the web's, the sheet is ours. */
+    var speedSheet by mutableStateOf<Double?>(null)
+
+    fun showSpeed(rate: Double) {
+        speedSheet = rate
+    }
+
     fun showPassageHint() {
         if (state.mode == ChromeMode.Reader) passageHint = true
     }

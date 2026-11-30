@@ -336,14 +336,21 @@ private fun Speed(chrome: ChromeController, podcast: PodcastState, enabled: Bool
         }
     }
     // A bottom sheet, as Material has a player's supplementary choices (owner: not a card over the card).
-    if (open) {
+    if (open) SpeedSheet(chrome, podcast.rate) { open = false }
+}
+
+/** The speed's bottom sheet: the player's, and the +365 page's (its web player). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SpeedSheet(chrome: ChromeController, rate: Double, onDismiss: () -> Unit) {
+    run {
         ModalBottomSheet(
-            onDismissRequest = { open = false },
+            onDismissRequest = onDismiss,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             // What the slider shows while dragged, before the web's next state.
-            var chosen by remember(podcast.rate) { mutableFloatStateOf(podcast.rate.toFloat()) }
+            var chosen by remember(rate) { mutableFloatStateOf(rate.toFloat()) }
             Column(
                 Modifier.fillMaxWidth().widthIn(max = 640.dp).align(Alignment.CenterHorizontally)
                     .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
