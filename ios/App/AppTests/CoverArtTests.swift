@@ -150,6 +150,32 @@ final class CoverArtTests: XCTestCase {
         XCTAssertEqual(a.y, b.y, accuracy: 1e-6)
     }
 
+    /// The icon's glint stays in its rounded shape: its band's square corners lit up (owner).
+    func testTheGlintKeepsToTheIconsRoundedCorners() throws {
+        let art = CoverArt.chapter(colourway: "pentateuch", book: "Génesis", chapter: 1, liturgical: nil)
+        var worst = 0
+        for step in 0...12 {
+            let phase = 0.61 + CGFloat(step) * 0.02
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 1000, height: 1000), format: format).image {
+                CoverArtRenderer.draw(art, phase: phase, in: $0.cgContext)
+            }
+            let cg = try XCTUnwrap(image.cgImage)
+            let data = try XCTUnwrap(cg.dataProvider?.data as Data?)
+            let sum = { (x: Int, y: Int) -> Int in
+                let p = y * cg.bytesPerRow + x * 4
+                return Int(data[p]) + Int(data[p + 1]) + Int(data[p + 2])
+            }
+            // Just inside each corner of the icon's square, outside its rounded shape, against the background just past it.
+            for (inside, outside) in [((92, 86), (87, 81)), ((199, 86), (205, 81)), ((92, 193), (87, 199)), ((199, 193), (205, 199))] {
+                worst = max(worst, abs(sum(inside.0, inside.1) - sum(outside.0, outside.1)))
+            }
+        }
+        XCTAssertLessThanOrEqual(worst, 12)
+    }
+
     /// Apple drops the animation when the preview isn't the video's first frame.
     func testFrameZeroIsTheStill() throws {
         let samples: [CoverArt] = [

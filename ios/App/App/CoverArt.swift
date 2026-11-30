@@ -323,8 +323,12 @@ enum CoverArtRenderer {
         if let glint = Motion.glint(phase) {
             let rect = CGRect(x: 90, y: 84, width: 112, height: 112)
             drawGlint(ctx, at: glint, in: rect, strength: way.light ? 0.55 : 0.4) { shape in
+                // Cleared outside the icon's shape: destinationIn by fillPath only touches inside it,
+                // and the band's square corners lit up past the rounded ones (owner).
+                shape.setBlendMode(.clear)
+                shape.addRect(rect)
                 shape.addPath(UIBezierPath(roundedRect: rect, cornerRadius: 25).cgPath)
-                shape.fillPath()
+                shape.fillPath(using: .evenOdd)
             }
         }
         let text = color(way.text)
@@ -550,9 +554,10 @@ enum CoverMotion {
     }()
 
     /// One file per art and version of the loop; the name hashes the art's key.
+    /// v3: the chapter glint kept to the icon (v2 loops lit its square corners).
     static func file(_ art: CoverArt) -> URL {
         var hash: UInt64 = 1_469_598_103_934_665_603
-        for byte in "v2|\(art.key)".utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
+        for byte in "v3|\(art.key)".utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
         return folder.appendingPathComponent(String(hash, radix: 36)).appendingPathExtension("mp4")
     }
 
