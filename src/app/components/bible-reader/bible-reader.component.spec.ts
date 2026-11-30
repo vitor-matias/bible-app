@@ -125,6 +125,7 @@ describe("BibleReaderComponent", () => {
       "setLastChapterNumber",
       "getLastVerse",
       "setLastVerse",
+      "clearLastVerse",
       // TextAlignService reads it, for the notes' alignment (NativeFootnotesService).
       "getRaggedText",
     ])
@@ -2674,13 +2675,15 @@ describe("BibleReaderComponent", () => {
         3,
         "5",
       )
-      // The chapter's title, not a verse: nothing kept.
+      // Back at the chapter's title: the verse kept before is forgotten,
+      // or a relaunch reopened at it (review).
       vi.mocked(preferencesServiceSpy.setLastVerse).mockClear()
       reading.mockReturnValue(
         Object.assign(document.createElement("span"), { id: "0" }),
       )
       document.dispatchEvent(new Event("visibilitychange"))
       expect(preferencesServiceSpy.setLastVerse).not.toHaveBeenCalled()
+      expect(preferencesServiceSpy.clearLastVerse).toHaveBeenCalledTimes(1)
     })
 
     // Review: in the web's pages the control is only the player; ✕ left it up.

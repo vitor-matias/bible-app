@@ -168,6 +168,11 @@ export class PreferencesService {
     this.write(this.KEYS.LAST_VERSE, `${bookId}/${chapter}/${verse}`)
   }
 
+  /** Left at the chapter's top: reopened there, not at a verse read before. */
+  clearLastVerse(): void {
+    this.remove(this.KEYS.LAST_VERSE)
+  }
+
   getViewMode(): "scrolling" | "paged" {
     const stored = this.read(this.KEYS.VIEW_MODE)
     return stored === "paged" ? "paged" : "scrolling"

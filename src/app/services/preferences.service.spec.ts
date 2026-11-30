@@ -164,6 +164,13 @@ describe("PreferencesService", () => {
     localStorage.removeItem("lastVerse")
   })
 
+  // Review: left at the chapter's title, a verse kept earlier reopened.
+  it("forgets the verse kept when cleared", () => {
+    service.setLastVerse("gen", 3, "20")
+    service.clearLastVerse()
+    expect(service.getLastVerse()).toBeNull()
+  })
+
   it("should return null for an invalid chapter number", () => {
     localStorage.setItem("chapter", "abc")
 

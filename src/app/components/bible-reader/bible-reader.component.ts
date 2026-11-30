@@ -535,7 +535,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     )
       return
     const verse = this.verseBeingRead()?.id
-    if (verse && verse !== "0")
+    // At the title: forgotten, or a verse kept earlier reopened (review).
+    if (!verse || verse === "0") this.preferencesService.clearLastVerse()
+    else
       this.preferencesService.setLastVerse(
         this.chapter.bookId,
         this.chapter.number,
