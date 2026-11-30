@@ -640,6 +640,33 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     }
   })
 
+  // Review: in a chapter read in parts, the saved second (a stream's, in a
+  // later part) was shown as a time into the whole chapter.
+  it("shows the place saved in a later part as its time into the chapter", async () => {
+    const first: ChapterEpisode = { ...day3, range: [1, 2], start: 58, end: 70 }
+    const second: ChapterEpisode = {
+      ...day3,
+      day: 4,
+      url: "https://anchor.fm/s/x/podcast/play/4.m4a",
+      range: [3, 3],
+      start: 500,
+      end: 520,
+    }
+    TestBed.inject(PodcastPlayerService).lastHeard = {
+      url: second.url,
+      start: second.start,
+      at: 510,
+    }
+    render("exo", 5)
+    await answer([first, second])
+    fixture.detectChanges()
+    const times = Array.from(document.querySelectorAll(".audio-time")).map(
+      (each) => each.textContent?.trim(),
+    )
+    // 12 s of the first part, then 10 s into the second: 0:22 of 0:32.
+    expect(times).toEqual(["0:22", "−0:10"])
+  })
+
   // Review: it saved on every timeupdate (~4 a second), not every 5 s.
   it("keeps the chapter's place every 5 s, not on every timeupdate", async () => {
     await listen()

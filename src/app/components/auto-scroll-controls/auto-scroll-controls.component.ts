@@ -692,7 +692,15 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       // Where ▶ will start (a relaunch's saved place, a sticky scroll): shown
       // there, not 0:00 (blind test: «0:00 · −3:15» after pausing at 0:56).
       const at = this.startAt()
-      const here = at?.chapter === this.chapterKey() ? at.start : undefined
+      const parts = this.parts()
+      // A stream's second in one part: for a chapter in parts, its place in
+      // all of them, as the card counts (review).
+      const here =
+        at?.chapter !== this.chapterKey()
+          ? undefined
+          : this.whole() && parts
+            ? partsTime(parts, at.part, at.start).elapsed
+            : at.start
       return here === undefined
         ? this.chapterStart()
         : Math.min(this.chapterEnd(), Math.max(this.chapterStart(), here))
