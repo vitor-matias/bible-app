@@ -7,7 +7,7 @@ export const PICKER_HINT_DELAY_MS = 4000
 
 /**
  * The hint that the passage in the header is a button: shown to a reader who
- * has never opened the picker, each time the app or page opens, until they do,
+ * has never opened the picker, once each time the app or page opens, until they do,
  * and never over the wizard. The web header plays its own; the apps' native bars play theirs.
  */
 @Injectable({ providedIn: "root" })
@@ -17,6 +17,8 @@ export class PassagePickerHintService {
 
   /** Kept here too: a write that storage refuses still ends the hint for this session. */
   private usedThisSession = false
+  /** Played already this session: once a launch, not on every chapter (blind playtest). */
+  private played = false
 
   /** The reader opened the picker: it needs no hint. */
   markUsed(): void {
@@ -30,9 +32,15 @@ export class PassagePickerHintService {
    * remembered).
    */
   claim(): "play" | "wait" | "done" {
-    if (this.usedThisSession || this.preferences.getPassagePickerUsed()) {
+    if (
+      this.played ||
+      this.usedThisSession ||
+      this.preferences.getPassagePickerUsed()
+    ) {
       return "done"
     }
-    return this.onboarding.isOpen ? "wait" : "play"
+    if (this.onboarding.isOpen) return "wait"
+    this.played = true
+    return "play"
   }
 }

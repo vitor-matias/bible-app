@@ -46,8 +46,8 @@ final class PassageHintView: UIVisualEffectView {
 
 extension ChromeViewController {
     /// Asked for by the web app, for a reader who has never opened the books:
-    /// the tip stays until they tap the passage. It goes while the passage
-    /// does (a sheet over it, the bars hiding) and comes back with it.
+    /// ten seconds a launch, until they tap the passage. It goes for the
+    /// launch with the passage (a sheet over it, the bars hiding).
     func showPassageHint() {
         passageHintPending = true
         presentPassageHint()
@@ -88,9 +88,11 @@ extension ChromeViewController {
         }
     }
 
-    /// Off the screen for now: the bars hiding, a sheet, the chapter changing.
-    /// It is still wanted, and comes back (see `apply`).
+    /// Off the screen: the bars hiding, a sheet, the chapter changing. Not
+    /// back this launch: it came back over the text after each scroll
+    /// (blind playtest); the next launch shows it again, until it's used.
     func dismissPassageHint() {
+        passageHintPending = false
         guard let hint = passageHintView else { return }
         passageHintView = nil
         UIView.animate(withDuration: 0.2, animations: { hint.alpha = 0 }, completion: { _ in hint.removeFromSuperview() })

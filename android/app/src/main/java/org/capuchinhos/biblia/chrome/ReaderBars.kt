@@ -355,12 +355,15 @@ internal fun PassageTitle(chrome: ChromeController, state: ChromeState, enabled:
         val name = if (spoken.contains(label, ignoreCase = true)) spoken else "$label, $spoken"
         // For a reader who has never opened the picker (the web app decides):
         // a tip under the title that stays until they tap it, and the ▾
-        // bobbing twice now and then. It goes while the title does (a sheet
-        // or a toast over it, the bars hiding as the text is read) and comes back with it.
+        // bobbing twice now and then. It goes for this launch with the title
+        // (a sheet or a toast over it, the bars hiding as the text is read).
         val tooltip = rememberTooltipState(isPersistent = true)
         val nudge = remember { Animatable(0f) }
         val titleAway = chrome.sheet != null || chrome.collapsed || chrome.toast != null
         LaunchedEffect(chrome.passageHint, titleAway) {
+            // Gone with the title (the bars hiding as the text is read): not
+            // back this launch, over the text again (blind playtest).
+            if (chrome.passageHint && titleAway) chrome.endPassageHint()
             if (!chrome.passageHint || titleAway) return@LaunchedEffect
             try {
                 coroutineScope {
