@@ -548,6 +548,16 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
     private let choose: (Double) -> Void
     private var rate: Double
     private let slider = UISlider()
+    private let column = UIStackView()
+
+    /// As tall as what it holds: it had a band of nothing below (owner).
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let height = (column.frame.maxY + 14).rounded()
+        if column.frame.height > 0, abs(preferredContentSize.height - height) > 1 {
+            preferredContentSize = CGSize(width: preferredContentSize.width, height: height)
+        }
+    }
     private let value = UILabel()
     private lazy var presetButtons: [UIButton] = Self.presets.map { preset in
         var config = UIButton.Configuration.gray()
@@ -565,7 +575,7 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
         self.rate = rate
         self.choose = choose
         super.init(nibName: nil, bundle: nil)
-        preferredContentSize = CGSize(width: 300, height: 168)
+        preferredContentSize = CGSize(width: 300, height: 140)
     }
 
     @available(*, unavailable)
@@ -614,7 +624,7 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
         let presets = UIStackView(arrangedSubviews: presetButtons)
         presets.distribution = .fillEqually
         presets.spacing = 6
-        let column = UIStackView(arrangedSubviews: [head, presets, slider, ends])
+        [head, presets, slider, ends].forEach(column.addArrangedSubview)
         column.axis = .vertical
         column.spacing = 6
         column.setCustomSpacing(0, after: slider)
@@ -637,7 +647,17 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
         for (preset, button) in zip(Self.presets, presetButtons) {
             let on = abs(preset - rate) < 0.001
             button.configuration?.baseBackgroundColor = on ? .label : .tertiarySystemFill
-            button.configuration?.baseForegroundColor = on ? .systemBackground : .label
+            // The number in full contrast: the gray style dimmed it on the fill (owner).
+            // The label's inverse: .systemBackground came out mid grey in the popover.
+            let inverse = UIColor { $0.userInterfaceStyle == .dark ? .black : .white }
+            let color: UIColor = on ? inverse : .label
+            button.configuration?.baseForegroundColor = color
+            button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                var attributes = attributes
+                attributes.foregroundColor = color
+                attributes.font = UIFont.monospacedDigitSystemFont(ofSize: 17, weight: on ? .semibold : .regular)
+                return attributes
+            }
             button.accessibilityTraits = on ? [.button, .selected] : .button
         }
         if send { choose(rate) }
