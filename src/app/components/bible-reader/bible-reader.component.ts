@@ -5,6 +5,7 @@ import {
   ChangeDetectorRef,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   HostListener,
   Injector,
@@ -31,7 +32,12 @@ import {
   MatDrawerContent,
   MatSidenavModule,
 } from "@angular/material/sidenav"
-import { ActivatedRoute, Router, RouterLink } from "@angular/router"
+import {
+  ActivatedRoute,
+  type Params,
+  Router,
+  RouterLink,
+} from "@angular/router"
 import { Capacitor } from "@capacitor/core"
 import { combineLatest, of, Subject, Subscription } from "rxjs"
 import { first, switchMap, take, takeUntil } from "rxjs/operators"
@@ -192,6 +198,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private location = inject(Location)
   protected readonly backButton = inject(BackButtonService)
   private readonly plan = inject(Mais365Service)
+  private readonly destroyRefForVerse = inject(DestroyRef)
   private readonly player = inject(PodcastPlayerService)
   /**
    * Whether +365 reads the open chapter, looked up in page view on the web
@@ -479,7 +486,30 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** The verse at the top as the app goes away, to reopen there. */
+  private keepLastVerse = () => {
+    if (
+      document.visibilityState !== "hidden" ||
+      !this.chapter ||
+      this.indexPage
+    )
+      return
+    const verse = this.verseBeingRead()?.id
+    if (verse && verse !== "0")
+      this.preferencesService.setLastVerse(
+        this.chapter.bookId,
+        this.chapter.number,
+        verse,
+      )
+  }
+
   ngOnInit(): void {
+    if (isPlatformBrowser(this.platformId)) {
+      document.addEventListener("visibilitychange", this.keepLastVerse)
+      this.destroyRefForVerse.onDestroy(() =>
+        document.removeEventListener("visibilitychange", this.keepLastVerse),
+      )
+    }
     // Hydration deletes the server DOM it hasn't claimed once the app is stable,
     // and waiting on IndexedDB doesn't count as work: the text would blank out.
     const prerendered = !!this.host.querySelector(".chapterBlock")
@@ -556,7 +586,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
           this.chapterParam =
             this.router.routerState.snapshot.root.firstChild?.params["chapter"]
 
-          const queryParams =
+          let queryParams: Params =
             this.router.routerState.snapshot.root.firstChild?.queryParams || {}
 
           const storedBook =
@@ -579,6 +609,18 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             // stays under this book: its text, or arrows leading back to it.
             this.chapter = undefined
             this.rebuildChapterLinks()
+
+            // Opened as the app opens, on the last chapter read: at the verse
+            // it was left at (blind playtest: the chapter came back, not it).
+            const lastVerse = this.preferencesService.getLastVerse()
+            if (
+              !this.bookParam &&
+              !queryParams["verseStart"] &&
+              lastVerse?.bookId === this.book.id &&
+              lastVerse.chapter === this.chapterNumber
+            ) {
+              queryParams = { verseStart: lastVerse.verse, highlight: "false" }
+            }
 
             const parsedVerseStart = parseVerseRef(queryParams["verseStart"])
             const parsedVerseEnd = parseVerseRef(queryParams["verseEnd"])
@@ -604,6 +646,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
               this.chapterNumber,
               parsedVerseStart,
               parsedVerseEnd,
+              queryParams["highlight"] !== "false",
             )
           }
 

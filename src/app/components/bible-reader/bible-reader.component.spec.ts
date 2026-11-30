@@ -123,6 +123,8 @@ describe("BibleReaderComponent", () => {
       "setLastBookId",
       "getLastChapterNumber",
       "setLastChapterNumber",
+      "getLastVerse",
+      "setLastVerse",
       // TextAlignService reads it, for the notes' alignment (NativeFootnotesService).
       "getRaggedText",
     ])
@@ -298,6 +300,30 @@ describe("BibleReaderComponent", () => {
       expect(bookServiceSpy.findUrlBook).toHaveBeenCalledWith("gen", 1)
       expect(apiServiceSpy.getChapter).toHaveBeenCalledWith("gen", 1)
       expect(routerSpy.navigate).toHaveBeenCalled()
+    })
+
+    // Blind playtest: a relaunch kept the chapter but not the verse.
+    it("reopens at the verse the app was left at, unmarked", () => {
+      // At "/", Génesis 1 the last read, left at its verse 5.
+      ;(
+        routerSpy as unknown as {
+          routerState: {
+            snapshot: { root: { firstChild: { params: object } } }
+          }
+        }
+      ).routerState.snapshot.root.firstChild.params = {}
+      preferencesServiceSpy.getLastBookId.mockReturnValue("gen")
+      preferencesServiceSpy.getLastChapterNumber.mockReturnValue(1)
+      preferencesServiceSpy.getLastVerse.mockReturnValue({
+        bookId: "gen",
+        chapter: 1,
+        verse: "5",
+      })
+      fixture.detectChanges()
+      expect(routerSpy.navigate).toHaveBeenCalledWith(["1-genesis", "1"], {
+        queryParams: { verseStart: "5", highlight: "false" },
+        replaceUrl: true,
+      })
     })
 
     // A cold app link: the reader mounts at "/" while the link's navigation

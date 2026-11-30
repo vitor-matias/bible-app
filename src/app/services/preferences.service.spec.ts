@@ -151,6 +151,19 @@ describe("PreferencesService", () => {
     expect(service.getLastChapterNumber()).toBe(3)
   })
 
+  it("keeps the verse the app was left at, an addition's letter too", () => {
+    expect(service.getLastVerse()).toBeNull()
+    service.setLastVerse("est", 1, "A3")
+    expect(service.getLastVerse()).toEqual({
+      bookId: "est",
+      chapter: 1,
+      verse: "A3",
+    })
+    localStorage.setItem("lastVerse", "nonsense")
+    expect(service.getLastVerse()).toBeNull()
+    localStorage.removeItem("lastVerse")
+  })
+
   it("should return null for an invalid chapter number", () => {
     localStorage.setItem("chapter", "abc")
 

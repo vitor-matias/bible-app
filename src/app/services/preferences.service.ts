@@ -52,6 +52,7 @@ export class PreferencesService {
     AUTO_SCROLL_CONTROLS: "autoScrollControlsVisible",
     BOOK_ID: "book",
     CHAPTER_NUMBER: "chapter",
+    LAST_VERSE: "lastVerse",
     THEME: "theme",
     FONT_SIZE_PREFIX: "fontSize",
     VIEW_MODE: "viewMode",
@@ -150,6 +151,21 @@ export class PreferencesService {
 
   setLastChapterNumber(chapter: number): void {
     this.write(this.KEYS.CHAPTER_NUMBER, chapter.toString())
+  }
+
+  /** The verse read when the app went away ("gen/3/5"): reopened there. */
+  getLastVerse(): { bookId: string; chapter: number; verse: string } | null {
+    const [bookId, chapter, verse] = (
+      this.read(this.KEYS.LAST_VERSE) ?? ""
+    ).split("/")
+    const number = Number.parseInt(chapter, 10)
+    return bookId && verse && Number.isFinite(number)
+      ? { bookId, chapter: number, verse }
+      : null
+  }
+
+  setLastVerse(bookId: string, chapter: number, verse: string): void {
+    this.write(this.KEYS.LAST_VERSE, `${bookId}/${chapter}/${verse}`)
   }
 
   getViewMode(): "scrolling" | "paged" {
