@@ -42,6 +42,9 @@ export interface ToastOptions {
 /** How long a «+365 · Agora: …» toast stays. */
 const OPEN_TOAST_MS = 8000
 
+/** How long «Voltar ao plano de leitura» stays (owner). */
+export const RETURN_TO_PLAN_MS = 15_000
+
 @Injectable({
   providedIn: "root",
 })
@@ -159,7 +162,15 @@ export class ToastService {
       (url) => url.split(/[?#]/)[0] === "/mais365",
     )
     this.planWayBack = this.wayBackHide
+    // Not for good: over the text or the copyright it stayed (owner: 15 s).
+    clearTimeout(this.planTimer)
+    const shown = this.wayBackHide
+    this.planTimer = setTimeout(() => {
+      if (this.wayBackHide === shown) this.dismissReturnToPlan()
+    }, RETURN_TO_PLAN_MS)
   }
+
+  private planTimer?: ReturnType<typeof setTimeout>
 
   /** The way back to the plan, gone with its day (ended, or let go). */
   dismissReturnToPlan(): void {

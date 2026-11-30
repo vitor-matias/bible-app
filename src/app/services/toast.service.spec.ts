@@ -235,6 +235,22 @@ describe("ToastService", () => {
     expect(dismiss).toHaveBeenCalledTimes(1)
   })
 
+  // Owner: it stayed for good, over the text or the copyright.
+  it("takes down the way back to the plan after 15 s", async () => {
+    vi.useFakeTimers()
+    const service = create(false)
+    const dismiss = vi.fn()
+    snackBar.openFromComponent.mockReturnValue({
+      dismiss,
+      afterDismissed: () => new Subject<void>(),
+    } as never)
+    service.showReturnToPlan()
+    await vi.advanceTimersByTimeAsync(14_000)
+    expect(dismiss).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(dismiss).toHaveBeenCalledTimes(1)
+  })
+
   describe("showReturn", () => {
     const returnSnack = () =>
       lastCall(vi.mocked(snackBar.openFromComponent))[1]?.data as {
