@@ -550,9 +550,10 @@ final class AudioSlot {
             let stopped = {
                 [weak self] in
                 guard let self else { return }
+                // The pause told first, as pause() does: a play() rejected before it reads as a failure (review).
+                self.send("pause", time: end)
                 self.playCalls.forEach { $0.reject("Paused") }
                 self.playCalls = []
-                self.send("pause", time: end)
                 self.showStopped()
             }
             if now - end > 0.05 {

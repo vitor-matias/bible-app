@@ -2730,6 +2730,14 @@ describe("BibleReaderComponent", () => {
       expect(reader.menuListening()).toBe(true)
       // Auto-scroll is untouched by it.
       expect(component.showAutoScrollControls).toBe(false)
+      // Review: on a chapter with no episode, the hidden auto-scroll buttons
+      // didn't come back in its place.
+      reader.chapterAudio.set(false)
+      fixture.detectChanges()
+      expect(
+        fixture.nativeElement.querySelector("app-auto-scroll-controls"),
+      ).toBeNull()
+      reader.chapterAudio.set(true)
       const stop = vi.spyOn(player, "stop")
       component.toggleListening()
       expect(stop).toHaveBeenCalled()

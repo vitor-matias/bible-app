@@ -204,7 +204,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    * Whether +365 reads the open chapter, looked up in page view on the web
    * (where the control is only the +365 player); null until known.
    */
-  private readonly chapterAudio = signal<boolean | null>(null)
+  protected readonly chapterAudio = signal<boolean | null>(null)
 
   /**
    * The menu's «Mostrar/Esconder»: left out in pages where +365 doesn't read
