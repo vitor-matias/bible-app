@@ -77,6 +77,7 @@ internal const val NOTIFICATION_ID = 365
 
 /** The notification a foreground start of [MediaCleanupService] shows. */
 private const val EXTRA_NOTIFICATION = "notification"
+private const val ACTION_STOP = "org.capuchinhos.biblia.MEDIA_SERVICE_STOP"
 
 /** The skip the player's buttons and the shade's make, in seconds. */
 internal const val MEDIA_SKIP_SECONDS = 15
@@ -236,6 +237,7 @@ internal class MediaSessionBridge(
         last = null
         pausedSince = null
         handler.removeCallbacks(idleCheck)
+        val started = foreground
         foreground = false
         session?.apply {
             isActive = false
@@ -244,7 +246,16 @@ internal class MediaSessionBridge(
         session = null
         if (shown) NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
         shown = false
-        context.stopService(Intent(context, MediaCleanupService::class.java))
+        // Told, not stopped: queued after its start, it goes foreground before it
+        // stops. stopService racing ahead of onStartCommand crashed the app
+        // ("startForegroundService() did not then call startForeground()", review).
+        if (started) {
+            try {
+                context.startService(Intent(context, MediaCleanupService::class.java).setAction(ACTION_STOP))
+            } catch (_: IllegalStateException) {
+                context.stopService(Intent(context, MediaCleanupService::class.java))
+            }
+        }
         if (listening) {
             try {
                 context.unregisterReceiver(actions)
@@ -371,6 +382,12 @@ internal class MediaCleanupService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Listening ended (MediaSessionHolder.end): after the start before it.
+        if (intent?.action == ACTION_STOP) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val notification = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_NOTIFICATION, Notification::class.java) }
         if (notification != null) {
             // Types are Android 10+; ServiceCompat drops it below.

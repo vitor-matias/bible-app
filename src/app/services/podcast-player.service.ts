@@ -566,9 +566,11 @@ export class PodcastPlayerService {
       })
     }
     // Where a chapter's audio is, every 5 s and at each pause, for a relaunch.
+    // The bucket, not the position: a timeupdate is about 4 a second (review).
+    const fiveSeconds = computed(() => Math.floor(this.position() / 5))
     effect(() => {
       this.playing()
-      Math.floor(this.position() / 5)
+      fiveSeconds()
       untracked(() => this.keepLast())
     })
     // Each start or resume of playback, with what plays.

@@ -609,6 +609,28 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(player.lastHeard).toBeNull()
   })
 
+  // Review: it saved on every timeupdate (~4 a second), not every 5 s.
+  it("keeps the chapter's place every 5 s, not on every timeupdate", async () => {
+    await listen()
+    tap(toggle())
+    TestBed.tick()
+    const stream = audio()
+    const writes = vi.spyOn(Storage.prototype, "setItem")
+    for (const at of [60, 60.25, 60.5, 60.75, 61, 61.5, 62, 63, 64]) {
+      stream.currentTime = at
+      stream.dispatchEvent(new Event("timeupdate"))
+      TestBed.tick()
+    }
+    const saves = writes.mock.calls.filter(([key]) => key === "audioLast")
+    expect(saves.length).toBeLessThanOrEqual(1)
+    stream.currentTime = 66
+    stream.dispatchEvent(new Event("timeupdate"))
+    TestBed.tick()
+    expect(
+      writes.mock.calls.filter(([key]) => key === "audioLast").length,
+    ).toBe(saves.length + 1)
+  })
+
   it("forgets the chapter left playing once it ends or is closed", async () => {
     await listen()
     tap(toggle())
