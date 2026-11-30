@@ -895,14 +895,16 @@ describe("Mais365Component", () => {
     fixture.detectChanges()
     expect(slider.getAttribute("aria-valuetext")).toBe("0:03 de 10:55")
     expect(button("Velocidade do +365: 1 vez")?.textContent?.trim()).toBe("1×")
-    // Its slider, in a menu (owner: cycling the speeds was hard to land on).
+    // Its slider, in a bottom sheet (owner: cycling the speeds was hard to land on).
     button("Velocidade do +365: 1 vez")?.click()
     fixture.detectChanges()
     expect(
       document.querySelector(".speed-panel input[matSliderThumb]"),
     ).not.toBeNull()
     // The usual speeds a tap each, above it.
-    document.querySelectorAll<HTMLButtonElement>(".speed-preset")[2].click()
+    document
+      .querySelectorAll<HTMLButtonElement>(".speed-preset button")[2]
+      .click()
     expect(player.setRate).toHaveBeenCalledWith(1.2)
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
     button("Terminar")?.click()

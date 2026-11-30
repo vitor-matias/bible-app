@@ -405,7 +405,9 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     // The usual speeds a tap each, the one playing pressed (owner: B).
     fixture.detectChanges()
     const presets = () =>
-      Array.from(document.querySelectorAll<HTMLButtonElement>(".speed-preset"))
+      Array.from(
+        document.querySelectorAll<HTMLButtonElement>(".speed-preset button"),
+      )
     expect(presets().map((each) => each.textContent?.trim())).toEqual([
       "0,8",
       "1",
@@ -416,8 +418,8 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     presets()[3].click()
     fixture.detectChanges()
     expect(player.rate()).toBe(1.5)
-    expect(presets()[3].getAttribute("aria-pressed")).toBe("true")
-    expect(presets()[1].getAttribute("aria-pressed")).toBe("false")
+    expect(presets()[3].getAttribute("aria-checked")).toBe("true")
+    expect(presets()[1].getAttribute("aria-checked")).toBe("false")
   })
 
   it("seeks within the episode for the next chapter it reads", async () => {

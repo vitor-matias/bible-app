@@ -4,10 +4,16 @@ import {
   computed,
   inject,
   signal,
+  type TemplateRef,
   ViewChild,
 } from "@angular/core"
-import { MatMenu, MatMenuModule } from "@angular/material/menu"
+import {
+  MatBottomSheet,
+  MatBottomSheetModule,
+} from "@angular/material/bottom-sheet"
+import { MatButtonToggleModule } from "@angular/material/button-toggle"
 import { MatSliderModule } from "@angular/material/slider"
+import { BackButtonService } from "../../services/back-button.service"
 import {
   MAX_RATE,
   MIN_RATE,
@@ -20,30 +26,30 @@ import {
 /**
  * The +365 speed: the usual ones a tap each, and a slider from ½× to 2× a
  * tenth at a time for the rest (owner: one button that cycled the speeds was
- * hard to land on).
- * A menu for the players' speed buttons: `[matMenuTriggerFor]="speed.menu"`.
+ * hard to land on). In a Material bottom sheet, as Android's (owner: not a
+ * card over the player's card).
+ * The players' speed buttons: `(click)="speed.open()"`.
  */
 @Component({
   selector: "speed-menu",
   exportAs: "speedMenu",
-  imports: [MatMenuModule, MatSliderModule],
+  imports: [MatBottomSheetModule, MatButtonToggleModule, MatSliderModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <mat-menu class="speed-menu-panel" xPosition="before" yPosition="above">
-      <!-- A click on the slider stays in the menu; Esc still closes it. -->
-      <div class="speed-panel" (click)="$event.stopPropagation()" (keydown.tab)="$event.stopPropagation()">
+    <ng-template #sheet>
+      <div class="speed-panel">
         <div class="speed-head">
-          <span>Velocidade</span>
+          <h2 id="speed-title">Velocidade</h2>
           <strong aria-hidden="true">{{ title() }}</strong>
         </div>
         <!-- The speeds most listeners keep, a tap each (owner: B); the slider
-             for anything between. -->
-        <div class="speed-presets" role="group" aria-label="Velocidades habituais">
+             for anything between. Material's segmented choice. -->
+        <mat-button-toggle-group class="speed-presets" aria-label="Velocidades habituais"
+          hideSingleSelectionIndicator [value]="player.rate()" (change)="choose($event.value)">
           @for (preset of presets; track preset) {
-          <button type="button" class="speed-preset" [class.on]="player.rate() === preset"
-            [attr.aria-pressed]="player.rate() === preset" (click)="choose(preset)">{{ number(preset) }}</button>
+          <mat-button-toggle class="speed-preset" [value]="preset">{{ number(preset) }}</mat-button-toggle>
           }
-        </div>
+        </mat-button-toggle-group>
         <mat-slider [min]="min" [max]="max" [step]="step">
           <input matSliderThumb aria-label="Velocidade do +365" [attr.aria-valuetext]="spoken()"
             [value]="player.rate()" (valueChange)="choose($event)">
@@ -54,31 +60,49 @@ import {
         </div>
         <span class="visually-hidden" aria-live="polite">{{ changed() ? spoken() : "" }}</span>
       </div>
-    </mat-menu>
+    </ng-template>
   `,
   styles: `
     .speed-panel {
       display: flex;
       flex-direction: column;
-      gap: 4px;
-      min-width: 240px;
-      padding: 8px 16px 4px;
+      gap: 8px;
+      width: min(100%, 560px);
+      margin: 0 auto;
+      padding: 8px 8px 16px;
     }
 
     .speed-head {
       display: flex;
       justify-content: space-between;
       align-items: baseline;
-      font-size: 0.875rem;
+    }
+
+    .speed-head h2 {
+      margin: 0;
+      font: inherit;
+      font-size: 1.375rem;
     }
 
     .speed-head strong {
-      font-size: 1.25rem;
+      font-size: 1.375rem;
+      font-weight: 400;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .speed-presets {
+      display: flex;
+      margin-top: 8px;
+      border-radius: 999px;
+    }
+
+    .speed-preset {
+      flex: 1;
       font-variant-numeric: tabular-nums;
     }
 
     mat-slider {
-      margin: 0;
+      margin: 4px 0 0;
     }
 
     .speed-ends {
@@ -88,41 +112,13 @@ import {
       font-size: 0.75rem;
       opacity: 0.7;
     }
-
-    .speed-presets {
-      display: flex;
-      gap: 6px;
-      margin-top: 4px;
-    }
-
-    .speed-preset {
-      flex: 1;
-      min-height: 36px;
-      border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-      border-radius: 999px;
-      background: none;
-      color: inherit;
-      font: inherit;
-      font-size: 0.875rem;
-      font-variant-numeric: tabular-nums;
-      cursor: pointer;
-    }
-
-    .speed-preset.on {
-      border-color: currentColor;
-      background: var(--text-color, currentColor);
-      color: var(--mat-menu-container-color, var(--background-color, #fff));
-    }
-
-    .speed-preset:focus-visible {
-      outline: 2px solid var(--text-color, currentColor);
-      outline-offset: 2px;
-    }
   `,
 })
 export class SpeedMenuComponent {
   protected readonly player = inject(PodcastPlayerService)
-  @ViewChild(MatMenu, { static: true }) menu!: MatMenu
+  private readonly bottomSheet = inject(MatBottomSheet)
+  private readonly backButton = inject(BackButtonService)
+  @ViewChild("sheet", { static: true }) private sheet!: TemplateRef<unknown>
 
   protected readonly min = MIN_RATE
   protected readonly max = MAX_RATE
@@ -131,6 +127,16 @@ export class SpeedMenuComponent {
   protected readonly presets = SPEED_PRESETS
   /** Spoken once changed: on opening, a lone "1 vez" meant nothing. */
   protected readonly changed = signal(false)
+
+  /** The sheet, from the player's speed button; Back closes it. */
+  open(): void {
+    this.changed.set(false)
+    const sheet = this.bottomSheet.open(this.sheet, {
+      ariaLabel: "Velocidade",
+      ariaModal: true,
+    })
+    this.backButton.closeOnBack(sheet)
+  }
 
   protected title(rate = this.player.rate()): string {
     return rateTitle(rate)
