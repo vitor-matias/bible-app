@@ -128,10 +128,11 @@ export class ReaderMenuComponent {
     return this.textAlign.ragged ? "À esquerda" : "Justificado"
   }
 
+  // No «clique»: said on phones too (blind playtest).
   getTextAlignTooltip(): string {
     return this.textAlign.ragged
-      ? "Alinhado à esquerda (clique para justificar)"
-      : "Justificado (clique para alinhar à esquerda)"
+      ? "Alinhado à esquerda (mudar para justificado)"
+      : "Justificado (mudar para alinhado à esquerda)"
   }
 
   /** As the theme: the menu stays open, and the text realigns behind it. */

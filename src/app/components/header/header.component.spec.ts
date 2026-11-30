@@ -917,7 +917,7 @@ describe("HeaderComponent", () => {
           ".menu-controls .menu-control",
         )[2]
         expect(button.getAttribute("aria-label")).toBe(
-          "Justificado (clique para alinhar à esquerda)",
+          "Justificado (mudar para alinhado à esquerda)",
         )
 
         button.click()
@@ -930,7 +930,7 @@ describe("HeaderComponent", () => {
           "format_align_left",
         )
         expect(button.getAttribute("aria-label")).toBe(
-          "Alinhado à esquerda (clique para justificar)",
+          "Alinhado à esquerda (mudar para justificado)",
         )
       })
     })
