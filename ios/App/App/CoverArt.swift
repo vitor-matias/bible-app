@@ -450,12 +450,60 @@ enum CoverArtRenderer {
         band.draw(in: rect, blendMode: .screen, alpha: 1)
     }
 
+    // MARK: Island mark: what the Dynamic Island shows, too small for the cover (a chapter: the app's icon; +365: its star, SPEC §3.3)
+
+    private static let islandArtworks = NSCache<NSString, MPMediaItemArtwork>()
+
+    /// The mark as now-playing artwork. (The system asks for one size, ~768 px, and scales it for the
+    /// island itself: the size can't pick the mark.)
+    static func islandArtwork(_ art: CoverArt) -> MPMediaItemArtwork {
+        let key = art.key as NSString
+        if let hit = islandArtworks.object(forKey: key) { return hit }
+        let artwork = MPMediaItemArtwork(boundsSize: CGSize(width: side, height: side)) { _ in islandImage(art) }
+        islandArtworks.setObject(artwork, forKey: key)
+        return artwork
+    }
+
+    static func renderIsland(_ art: CoverArt) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
+        return renderer.image { context in
+            let ctx = context.cgContext
+            switch art {
+            case .chapter:
+                // A chapter's audio is the Bible's: the app's icon (owner).
+                if let icon = appIcon {
+                    icon.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+                } else {
+                    UIColor.systemBackground.setFill()
+                    ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))
+                }
+            case .plan:
+                ctx.interpolationQuality = .low
+                UIImage(named: "CoverBackground")?.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+                UIImage(named: "CoverStar")?.draw(in: CGRect(x: 251.6, y: 170, width: 496.8, height: 660))
+            }
+        }
+    }
+
     // MARK: Caches
 
     private static let images = NSCache<NSString, UIImage>()
     private static let artworks = NSCache<NSString, MPMediaItemArtwork>()
 
     private static let tallImages = NSCache<NSString, UIImage>()
+    private static let islandImages = NSCache<NSString, UIImage>()
+
+    static func islandImage(_ art: CoverArt) -> UIImage {
+        let key = art.key as NSString
+        if let hit = islandImages.object(forKey: key) { return hit }
+        let image = renderIsland(art)
+        islandImages.setObject(image, forKey: key)
+        return image
+    }
+
     static func tallImage(_ art: CoverArt) -> UIImage {
         let key = art.key as NSString
         if let hit = tallImages.object(forKey: key) { return hit }
@@ -531,6 +579,7 @@ enum CoverMotion {
             for art in unique {
                 _ = CoverArtRenderer.image(art)
                 _ = CoverArtRenderer.tallImage(art)
+                _ = CoverArtRenderer.islandImage(art)
             }
         }
         guard #available(iOS 26.0, *) else { return }
@@ -644,12 +693,12 @@ enum CoverMotion {
         return artwork
     }
 
-    /// Adds the animated artwork to now-playing info, where there is one. The still stays the cover: iOS
-    /// shows it in the island, the compact lock screen and Control Center alike, where the app's icon read
-    /// as the cover gone (owner).
+    /// Adds the animated artwork to now-playing info, where there is one. The lock screen then shows the loop
+    /// (or its first frame) and the still artwork is only seen small, in the Dynamic Island: it becomes the mark.
     static func add(_ art: CoverArt?, to info: inout [String: Any]) {
         guard #available(iOS 26.0, *), let artwork = artwork(art), let art else { return }
         info[MPNowPlayingInfoProperty3x4AnimatedArtwork] = artwork
+        info[MPMediaItemPropertyArtwork] = CoverArtRenderer.islandArtwork(art)
         // Written ahead, so it's there when the lock screen asks.
         prepare([art])
     }

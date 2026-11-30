@@ -111,9 +111,8 @@ final class CoverArtTests: XCTestCase {
         XCTAssertNotNil(NowPlaying(["art": ["kind": "plan", "stage": "reading", "title": "T"]])?.art)
     }
 
-    /// The still stays the cover beside the loop: the island, the compact lock screen and Control Center
-    /// show it (owner: the app's icon there read as the cover gone).
-    func testTheStillStaysTheCoverBesideTheLoop() throws {
+    /// With the animated artwork, the still is the island mark; without (older iOS), it stays the cover.
+    func testTheStillBecomesTheMarkBesideTheLoop() throws {
         let art = CoverArt.plan(day: 1, stage: "reading", title: "Génesis 1", subtitle: nil)
         var info: [String: Any] = [MPMediaItemPropertyArtwork: try XCTUnwrap(CoverArtRenderer.artwork(art))]
         CoverMotion.add(art, to: &info)
@@ -123,8 +122,10 @@ final class CoverArtTests: XCTestCase {
             MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork)
         {
             XCTAssertNotNil(info[MPNowPlayingInfoProperty3x4AnimatedArtwork])
+            XCTAssertEqual(image.pngData(), CoverArtRenderer.islandImage(art).pngData())
+        } else {
+            XCTAssertEqual(image.pngData(), CoverArtRenderer.image(art).pngData())
         }
-        XCTAssertEqual(image.pngData(), CoverArtRenderer.image(art).pngData())
     }
 
     // MARK: Motion: the still is the loop's first frame, and the loop closes on it.
