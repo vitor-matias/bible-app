@@ -27,15 +27,29 @@ import com.getcapacitor.annotation.CapacitorPlugin
  * events. [ChromeController] draws them over the web view.
  */
 @CapacitorPlugin(name = "NativeChrome")
+/** How long a media button keeps the page shown for its answer (setMedia), at most. */
+private const val WAKE_ANSWER_MS = 3000L
+
 class NativeChromePlugin : Plugin() {
     private lateinit var chrome: ChromeController
     private lateinit var media: MediaSessionBridge
     private val wake = PageWake()
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    // Not if the app came to the front meanwhile: start() let go of the wake.
+    private val rehide = Runnable {
+        if (wake.answered()) bridge.webView.dispatchWindowVisibilityChanged(View.GONE)
+    }
 
     override fun load() {
         chrome = ChromeController(activity, bridge.webView, ::send, ::sendInsets, ::sendPalette)
         media = MediaSessionBridge(context) { action, seconds ->
-            if (wake.press()) bridge.webView.dispatchWindowVisibilityChanged(View.VISIBLE)
+            if (wake.press()) {
+                bridge.webView.dispatchWindowVisibilityChanged(View.VISIBLE)
+                // A press that changes nothing (−15 s at a part's start, ⏸ while
+                // paused) gets no setMedia back: hidden again all the same.
+                handler.removeCallbacks(rehide)
+                handler.postDelayed(rehide, WAKE_ANSWER_MS)
+            }
             send(action, JSObject().apply { if (seconds != null) put("seconds", seconds) })
         }
         MediaHook.update = { media.update(it) }
@@ -57,6 +71,7 @@ class NativeChromePlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        handler.removeCallbacks(rehide)
         chrome.destroy()
         MediaHook.update = null
         media.end()
@@ -89,7 +104,10 @@ class NativeChromePlugin : Plugin() {
         val state = call.getObject("media", null)?.let(MediaState::from)
         activity.runOnUiThread {
             media.update(state)
-            if (wake.answered()) bridge.webView.dispatchWindowVisibilityChanged(View.GONE)
+            if (wake.answered()) {
+                handler.removeCallbacks(rehide)
+                bridge.webView.dispatchWindowVisibilityChanged(View.GONE)
+            }
             call.resolve()
         }
     }
