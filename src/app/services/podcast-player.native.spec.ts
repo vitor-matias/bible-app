@@ -257,4 +257,88 @@ describe("PodcastPlayerService in the apps", () => {
     expect(heldAtWake).toBeTruthy()
     expect(player.current()).toBeNull()
   })
+
+  // Owner: a chapter of another day's episode started seconds after ▶ once
+  // something was paused in the player (preload made ready only an empty
+  // one). The apps ready it on a second player, and ▶ swaps it in.
+  describe("another episode's chapter, one held", () => {
+    const ids = () => plugin.create.mock.calls.map(([{ id }]) => id as string)
+    const loadsOf = (url: string) =>
+      plugin.load.mock.calls.filter(([call]) => call.url === url)
+
+    it("is loaded on a second player, then ▶ plays it with no new load", async () => {
+      const held = part(4, 60)
+      const next = part(5, 57)
+      const player = TestBed.inject(PodcastPlayerService)
+      player.toggle(held)
+      await settle()
+      player.pause()
+      player.preload(next)
+      await settle()
+      const [first, second] = ids()
+      expect(second).toBeDefined()
+      expect(loadsOf(next.url)).toEqual([
+        [{ id: second, url: next.url, at: 57 }],
+      ])
+      // Readied only: nothing plays on it, nor tells the lock screen.
+      expect(plugin.play).not.toHaveBeenCalledWith({ id: second })
+      expect(plugin.setSchedule).not.toHaveBeenCalledWith(
+        expect.objectContaining({ id: second }),
+      )
+
+      player.toggle(next)
+      await settle()
+      expect(loadsOf(next.url)).toHaveLength(1)
+      expect(plugin.play).toHaveBeenLastCalledWith({ id: second })
+      const schedules = plugin.setSchedule.mock.calls
+        .map(([call]) => call)
+        .filter((call) => call.id === second)
+      expect(schedules.at(-1)?.schedule.segments[0].url).toBe(next.url)
+      // The one held is let go: no stream, no schedule.
+      expect(plugin.load).toHaveBeenLastCalledWith({
+        id: first,
+        url: "",
+        at: 0,
+      })
+      expect(plugin.setSchedule).toHaveBeenCalledWith({
+        id: first,
+        schedule: null,
+      })
+      expect(player.current()).toEqual(next)
+    })
+
+    it("keeps one player ready: another chapter replaces its stream", async () => {
+      const player = TestBed.inject(PodcastPlayerService)
+      player.toggle(part(4, 60))
+      await settle()
+      player.preload(part(5, 57))
+      player.preload(part(5, 57))
+      player.preload(part(6, 58))
+      await settle()
+      expect(ids()).toHaveLength(2)
+      expect(loadsOf("https://x/5.m4a")).toHaveLength(1)
+      expect(plugin.load).toHaveBeenLastCalledWith({
+        id: ids()[1],
+        url: "https://x/6.m4a",
+        at: 58,
+      })
+      // ✕: listening over, its stream stops loading.
+      player.stop()
+      await settle()
+      expect(plugin.load).toHaveBeenLastCalledWith({
+        id: ids()[1],
+        url: "",
+        at: 0,
+      })
+    })
+
+    it("readies nothing for the same episode's chapter: ▶ only seeks", async () => {
+      const player = TestBed.inject(PodcastPlayerService)
+      player.toggle(part(4, 60))
+      await settle()
+      player.preload(part(4, 400))
+      await settle()
+      expect(ids()).toHaveLength(1)
+    })
+  })
 })

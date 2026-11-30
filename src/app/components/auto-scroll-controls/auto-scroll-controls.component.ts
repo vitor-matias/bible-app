@@ -553,6 +553,32 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         return
       untracked(() => this.player.preload(entry))
     })
+    // Playing, the next chapter's stream is made ready too (the apps' second
+    // player), so ⏭ plays it at once. One read in parts is left to its card.
+    let readied: string | undefined
+    effect((onCleanup) => {
+      const bookId = this.bookId()
+      const chapter = this.chapter()
+      if (
+        !this.playingThis() ||
+        !this.player.readiesAhead ||
+        this.planEntry() ||
+        !bookId ||
+        !chapter ||
+        chapter >= this.chapterCount()
+      )
+        return
+      const key = `${bookId}/${chapter + 1}`
+      if (readied === key) return
+      const lookup = untracked(() =>
+        this.player.episodesFor(bookId, chapter + 1).subscribe((episodes) => {
+          readied = key
+          const whole = episodes.length < 2 || episodes.some((e) => !e.range)
+          if (whole && episodes[0]) this.player.preload(episodes[0])
+        }),
+      )
+      onCleanup(() => lookup.unsubscribe())
+    })
     // ⏮ ⏭ while playing: the chapter turned to plays on, once its episode
     // is found (none: nothing to play).
     effect(() => {

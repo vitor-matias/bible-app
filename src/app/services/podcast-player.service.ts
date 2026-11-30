@@ -194,6 +194,8 @@ export class PodcastPlayerService {
   private readonly toast = inject(ToastService)
   /** The apps' player: their speed changes have none of WebKit's gap. */
   private readonly nativeAudio = inject(NATIVE_AUDIO_PLUGIN)
+  /** preload() can ready another episode while one is held (a second player). */
+  readonly readiesAhead = !!this.nativeAudio
   private audio?: HTMLAudioElement
   /**
    * A chapter read in parts, over several days' episodes (Salmo 119,
@@ -208,6 +210,11 @@ export class PodcastPlayerService {
   private standbyHolds?: ChapterEpisode
   /** The stream preload() made ready, before any ▶: its src. */
   private preloaded?: string
+  /**
+   * The apps: another episode's chapter made ready on a player of its own,
+   * the one held (paused, or playing on) left as it is. ▶ swaps it in.
+   */
+  private ahead?: HTMLAudioElement
 
   /** The part after the one playing, in a chapter read in parts. */
   private nextPart(): ChapterEpisode | undefined {
@@ -312,7 +319,7 @@ export class PodcastPlayerService {
    */
   toggle(episode: ChapterEpisode, parts: ChapterEpisode[] = []): void {
     this.audio ??= this.createAudio()
-    const audio = this.audio
+    let audio = this.audio
     if (this.isCurrent(episode)) {
       if (this.playing()) {
         audio.pause()
@@ -350,6 +357,22 @@ export class PodcastPlayerService {
       if (next && (adopted || !ready)) this.prepare(next, true)
       return
     }
+    // Made ready on the second player (preload): it becomes the player.
+    const ahead = this.ahead
+    const swapped =
+      !!ahead &&
+      ahead.getAttribute("src") === streamUrl(episode) &&
+      this.preloaded !== streamUrl(episode)
+    if (swapped) {
+      // The one held is let go: back on its chapter, the card loads it again.
+      const held = audio
+      held.pause()
+      ;(held as unknown as NativeAudio).setSchedule(null)
+      held.removeAttribute("src")
+      this.audio = audio = ahead
+      this.ahead = held
+      this.duration.set(Number.isFinite(audio.duration) ? audio.duration : 0)
+    }
     const loaded =
       this.current()?.url === episode.url &&
       audio.readyState >= HTMLMediaElement.HAVE_METADATA
@@ -366,7 +389,7 @@ export class PodcastPlayerService {
       // The seek lands with a later timeupdate; till then the last chapter's
       // place would show, clamped into this one's span.
       this.position.set(episode.start ?? 0)
-    } else if (preloaded) {
+    } else if (preloaded || swapped) {
       this.loadingAt = undefined
       this.position.set(episode.start ?? 0)
     } else {
@@ -388,11 +411,24 @@ export class PodcastPlayerService {
 
   /**
    * Loads a chapter's stream at its start before ▶, so it plays at once
-   * when tapped. Only with nothing in the player: one paused there stays.
+   * when tapped. With another episode's chapter in the player (paused, or
+   * playing on), the apps load it on a second player that ▶ swaps in: the
+   * one held stays as it is till then.
    */
   preload(episode: ChapterEpisode): void {
-    if (this.current() || typeof window === "undefined") return
+    if (typeof window === "undefined") return
     const src = streamUrl(episode)
+    const held = this.current()
+    if (held) {
+      // The apps: on a second player, another episode's (the same stream is
+      // only sought). The browser's one element keeps what it holds.
+      if (!this.nativeAudio || held.url === episode.url) return
+      if (this.ahead?.getAttribute("src") === src) return
+      this.ahead ??= this.createAudio()
+      this.ahead.preload = "auto"
+      this.ahead.src = src
+      return
+    }
     if (this.preloaded === src) return
     this.audio ??= this.createAudio()
     this.audio.preload = "auto"
@@ -486,7 +522,7 @@ export class PodcastPlayerService {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true
       // A stream still loading (preload) stops fetching.
-      for (const audio of [this.audio, this.standby]) {
+      for (const audio of [this.audio, this.standby, this.ahead]) {
         audio?.pause()
         audio?.removeAttribute("src")
       }
@@ -774,7 +810,7 @@ export class PodcastPlayerService {
     } catch {
       // Storage full or blocked: the speed holds until the app closes.
     }
-    for (const audio of [this.audio, this.standby]) {
+    for (const audio of [this.audio, this.standby, this.ahead]) {
       if (!audio) continue
       // The default survives a new src, which resets playbackRate to it.
       audio.defaultPlaybackRate = next
@@ -836,6 +872,8 @@ export class PodcastPlayerService {
    */
   stop(): void {
     this.audio?.pause()
+    // Nothing to swap in once listening ended: its stream stops loading.
+    this.ahead?.removeAttribute("src")
     this.clearEndTimer()
     this.forget()
   }

@@ -567,6 +567,49 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     TestBed.tick()
   })
 
+  // Owner: ⏭ to a chapter of the next day's episode took seconds to sound.
+  // While one plays, the next chapter's stream is made ready (the apps'
+  // second player), so the step swaps it in.
+  it("readies the next chapter's stream while one plays, for ⏭", async () => {
+    fixture.componentRef.setInput("chapterCount", 50)
+    await withEpisode()
+    const player = TestBed.inject(PodcastPlayerService)
+    Object.defineProperty(player, "readiesAhead", { value: true })
+    const preload = vi.spyOn(player, "preload").mockImplementation(() => {})
+    const http = TestBed.inject(HttpTestingController)
+    player.mode.set("audio")
+    player.current.set({
+      day: 15,
+      title: "Dia 15",
+      url: "https://anchor.fm/s/x/15.m4a",
+      start: 60,
+      end: 300,
+    })
+    TestBed.tick()
+    // Paused: nothing looked up.
+    http.expectNone(`${apiBaseUrl}/audio/gen/31`)
+    player.playing.set(true)
+    TestBed.tick()
+    const next = {
+      day: 16,
+      title: "Dia 16",
+      url: "https://anchor.fm/s/x/16.m4a",
+      start: 58,
+      end: 250,
+    }
+    http.expectOne(`${apiBaseUrl}/audio/gen/31`).flush({ episodes: [next] })
+    expect(preload).toHaveBeenCalledWith(next)
+    // Paused and played again: once is enough.
+    player.playing.set(false)
+    TestBed.tick()
+    player.playing.set(true)
+    TestBed.tick()
+    http.expectNone(`${apiBaseUrl}/audio/gen/31`)
+    player.playing.set(false)
+    player.current.set(null)
+    TestBed.tick()
+  })
+
   // Playtest: a paused day's card named the chapter open (Lucas 15) and ▶
   // played the day's introduction. Paused, it's the open chapter's card.
   it("gives the card to the chapter open while a day it doesn't read is paused", async () => {
