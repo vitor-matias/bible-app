@@ -318,8 +318,8 @@ internal fun PodcastMini(chrome: ChromeController, state: ChromeState, enabled: 
     val toggle = { if (canPlay) chrome.send("podcast-toggle") else if (enabled) chrome.send("show-bars") }
     val icon = if (playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled
     if (podcast?.collapsed == true) {
-        // Tucked by its ⌄: one pill, ▶/⏸ the passage ⌃, between the chapter
-        // arrows (24dp in, 56dp wide, and a gap).
+        // Tucked by its ⌄: one pill, ▶/⏸ and ⌃, between the chapter arrows
+        // (24dp in, 56dp wide, and a gap).
         Surface(
             shape = RoundedCornerShape(percent = 50),
             color = MaterialTheme.colorScheme.secondaryContainer,
@@ -331,19 +331,7 @@ internal fun PodcastMini(chrome: ChromeController, state: ChromeState, enabled: 
                 IconButton(onClick = toggle, modifier = Modifier.semantics { contentDescription = toggleLabel }) {
                     Icon(painterResource(icon), contentDescription = null)
                 }
-                // The passage brings the card back, as ⌃ does (playtest: the
-                // chip looked like one button and only ⌃ answered).
-                Text(
-                    state.passageLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .clickable(enabled = enabled) { chrome.send("podcast-expand") }
-                        .padding(vertical = 16.dp)
-                        .clearAndSetSemantics {},
-                )
+                // No passage: the page's top shows it (owner).
                 IconButton(onClick = { if (enabled) chrome.send("podcast-expand") }) {
                     Icon(painterResource(R.drawable.ic_expand_less), contentDescription = "Mostrar o leitor do +365")
                 }

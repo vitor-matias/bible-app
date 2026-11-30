@@ -2056,7 +2056,11 @@ describe("BibleReaderComponent", () => {
             ).getBoundingClientRect()
           expect(
             box(".paged-view-container").bottom - box(".paged-view").bottom,
-          ).toBeCloseTo(78, 0)
+          ).toBeCloseTo(64, 0)
+          // Smaller (owner): the copyright fits that room, under the text.
+          expect(
+            window.innerHeight - box(".copyright-footer").top,
+          ).toBeLessThanOrEqual(64)
         } finally {
           document.body.classList.remove("native-chrome")
         }

@@ -202,15 +202,15 @@ final class ChromeStateTests: XCTestCase {
         let buttons = views(UIButton.self, in: pill)
         let pause = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "Pausar o +365" })
         pause.sendActions(for: .primaryActionTriggered)
-        // The passage and ⌃ both bring the card back; VoiceOver finds one button.
+        // The passage opens the picker, as the toolbar's (owner); ⌃ brings the card back.
         let passage = try XCTUnwrap(buttons.first { $0.configuration?.title == "Génesis 2" })
-        XCTAssertEqual(passage.accessibilityLabel, "Mostrar o leitor do +365")
+        XCTAssertEqual(passage.accessibilityLabel, "Escolher livro e capítulo")
         XCTAssertEqual(passage.accessibilityValue, "Génesis, capítulo 2")
         passage.sendActions(for: .primaryActionTriggered)
         let chevron = try XCTUnwrap(buttons.first { $0.configuration?.image != nil && $0 !== pause })
-        XCTAssertFalse(chevron.isAccessibilityElement)
+        XCTAssertEqual(chevron.accessibilityLabel, "Mostrar o leitor do +365")
         chevron.sendActions(for: .primaryActionTriggered)
-        XCTAssertEqual(sent, ["podcast-collapse", "podcast-toggle", "podcast-expand", "podcast-expand"])
+        XCTAssertEqual(sent, ["podcast-collapse", "podcast-toggle", "passage", "podcast-expand"])
 
         podcast.playing = false
         pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)

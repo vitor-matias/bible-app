@@ -384,7 +384,7 @@ h6 {
   /* iOS draws no arrows: room for the footer alone. Android's pages are
      laid out in styles.css, with the copyright beside its arrows. */
   :host-context(.native-chrome:not(.platform-android)) .paged-view {
-    height: calc(100% - 78px);
+    height: calc(100% - 64px);
   }
 
   /* As the scrolling text's margin. */
@@ -406,7 +406,7 @@ h6 {
     column-fill: auto;
     column-gap: 0;
     padding: 0;
-    height: calc(100% - 62px);
+    height: calc(100% - 49px);
     /* Reserve space for copyright footer */
     width: 100%;
     max-width: 100%;
@@ -434,7 +434,7 @@ h6 {
     column-fill: auto;
     column-gap: 0;
     padding: 0;
-    height: calc(100% - 62px);
+    height: calc(100% - 49px);
     /* Reserve space for copyright footer */
     width: 100%;
     max-width: 100%;
@@ -465,15 +465,24 @@ h6 {
 /* Between the safe area's sides, like the page above it: a fixed box spans
    the whole screen, and the folded iPhone Duo's status bar runs down its
    right side. */
+/* Small on every page: the owner keeps it there, smaller (blind playtest:
+   ~15 % of each page). 53px high on a phone, 39px on a tablet (were 67, 52). */
 .fixed-footer {
+  font-size: 14px;
+  line-height: 1.25;
   position: fixed;
   bottom: calc(4px + var(--app-inset-bottom));
   left: var(--app-inset-left);
   right: var(--app-inset-right);
   opacity: 0.9;
-  padding: 8px 0 8px 0;
+  padding: 4px 0;
   width: auto;
 }
+
+.fixed-footer .copyright-details {
+  font-size: 11px;
+}
+
 /* The Bible loading, on a screen of its own: clear the status bar / notch.
    Under the reader's header, what can't load (styles.css). */
 .books-unavailable {

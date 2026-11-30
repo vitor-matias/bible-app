@@ -444,8 +444,9 @@ final class PodcastPill: UIView {
     var send: ((String, [String: Any]) -> Void)?
 
     private let background: UIVisualEffectView
-    /// The passage brings the card back too, as ⌃ does: testers tapped it.
-    private lazy var passage = button(nil, "Mostrar o leitor do +365", "podcast-expand")
+    /// The passage opens the book and chapter picker, as the toolbar's does
+    /// (owner, blind playtest: it brought the card back); ⌃ brings the card.
+    private lazy var passage = button(nil, "Escolher livro e capítulo", "passage")
     private lazy var playButton = button("play.fill", "Ouvir o +365", "podcast-toggle")
     private lazy var expandButton = button("chevron.up", "Mostrar o leitor do +365", "podcast-expand")
 
@@ -466,8 +467,6 @@ final class PodcastPill: UIView {
         passage.configuration?.titleLineBreakMode = .byTruncatingTail
         passage.contentHorizontalAlignment = .leading
         passage.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        // One element for VoiceOver: the passage says the same as ⌃.
-        expandButton.isAccessibilityElement = false
         let row = UIStackView(arrangedSubviews: [playButton, passage, expandButton])
         row.alignment = .center
         row.spacing = 4

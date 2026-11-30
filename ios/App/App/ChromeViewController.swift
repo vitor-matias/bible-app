@@ -83,7 +83,11 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         autoScrollControl.send = { [weak self] id in self?.plugin.send(id) }
         autoScrollControl.onMoved = { [weak self] in self?.fadeAutoScrollForToast() }
         podcastControl.send = { [weak self] id, extra in self?.plugin.send(id, extra) }
-        podcastPill.send = { [weak self] id, extra in self?.plugin.send(id, extra) }
+        podcastPill.send = { [weak self] id, extra in
+            // As the toolbar's passage: used, the tip is done with.
+            if id == "passage" { self?.endPassageHint() }
+            self?.plugin.send(id, extra)
+        }
         // As the toolbar's passage: used, the tip is done with.
         podcastControl.onPassage = { [weak self] in
             self?.endPassageHint()
