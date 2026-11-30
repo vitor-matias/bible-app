@@ -21,7 +21,7 @@ import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { MatButtonModule } from "@angular/material/button"
 import { MatDialog } from "@angular/material/dialog"
 import { MatIconModule } from "@angular/material/icon"
-import { MatSliderModule } from "@angular/material/slider"
+import { MatSliderModule, type MatSliderThumb } from "@angular/material/slider"
 import { Meta, Title } from "@angular/platform-browser"
 import { NavigationEnd, Router, RouterLink } from "@angular/router"
 import { filter } from "rxjs"
@@ -113,6 +113,8 @@ export class Mais365Component implements OnInit, OnDestroy {
   private readonly injector = inject(Injector)
 
   constructor() {
+    // Notes when each card (day and part) first shows, for seekFromSlider.
+    effect(() => void this.shownSince())
     // A day started here: its card turns into the player, and focus, lost
     // with the button pressed, goes to its play button.
     effect(() => {
@@ -612,6 +614,30 @@ export class Mais365Component implements OnInit, OnDestroy {
     const picked = this.selected()
     return here && (!picked || picked.day === here.day.day) ? here : null
   })
+
+  /** The card shown (its day and part), and since when: a tap so soon after is a double tap's second. */
+  private shown: { key: string; since: number } | null = null
+
+  private shownSince(): number {
+    const here = this.shownHere()
+    const key = here ? `${here.day.day}|${here.from}` : ""
+    if (this.shown?.key !== key) this.shown = { key, since: Date.now() }
+    return this.shown.since
+  }
+
+  /**
+   * A seek from the slider, not in the card's first half second: the
+   * second tap of a double tap on «Continuar em 20:02» landed on the slider
+   * that replaced it and went back to 2:28 (blind playtest). Ignored, the
+   * thumb goes back where the audio is.
+   */
+  protected seekFromSlider(seconds: number, thumb: MatSliderThumb): void {
+    if (Date.now() - this.shownSince() < 500) {
+      thumb.value = this.player.position()
+      return
+    }
+    this.player.seek(seconds)
+  }
 
   /** Held while the thumb is dragged, so playback doesn't pull it back. */
   protected readonly dragging = signal(false)

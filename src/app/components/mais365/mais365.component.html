@@ -63,7 +63,8 @@
       <span class="time" aria-hidden="true">{{ time(player.position() - here.from) }}</span>
       <mat-slider [min]="here.from" [max]="here.to" [step]="1" [displayWith]="spokenTime">
         <input matSliderThumb [attr.aria-label]="here.prayer ? 'Posição no Magnificat' : here.intro || !day.readings.length ? 'Posição na introdução' : 'Posição na reflexão'" [value]="sliderValue()"
-          (dragStart)="dragging.set(true)" (dragEnd)="dragging.set(false)" (valueChange)="player.seek($event)">
+          #thumb="matSliderThumb" (dragStart)="dragging.set(true)" (dragEnd)="dragging.set(false)"
+          (valueChange)="seekFromSlider($event, thumb)">
       </mat-slider>
       <span class="time" aria-hidden="true">−{{ time(here.to - player.position()) }}</span>
     </div>

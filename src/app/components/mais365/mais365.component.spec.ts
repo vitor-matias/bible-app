@@ -2,6 +2,7 @@ import { Location } from "@angular/common"
 import { signal } from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { MatDialog } from "@angular/material/dialog"
+import type { MatSliderThumb } from "@angular/material/slider"
 import { provideRouter, Router } from "@angular/router"
 import { page } from "vitest/browser"
 import {
@@ -836,6 +837,31 @@ describe("Mais365Component", () => {
     await fixture.whenStable()
 
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Ouvir")
+  })
+
+  // Blind playtest: a double tap on «Continuar em 20:02» seeked to 2:28,
+  // its second tap on the slider that replaced the button.
+  it("ignores the slider in the card's first half second", () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1000)
+    plan.active.set(day1)
+    plan.stage.set("reflection")
+    player.position.set(1202)
+    fixture.detectChanges()
+    const thumb = { value: 0 } as MatSliderThumb
+    const slide = (to: number) =>
+      (
+        fixture.componentInstance as unknown as {
+          seekFromSlider(to: number, thumb: MatSliderThumb): void
+        }
+      ).seekFromSlider(to, thumb)
+    now.mockReturnValue(1200)
+    slide(800)
+    expect(player.seek).not.toHaveBeenCalled()
+    // The thumb back where the audio is.
+    expect(thumb.value).toBe(1202)
+    now.mockReturnValue(1600)
+    slide(800)
+    expect(player.seek).toHaveBeenCalledWith(800)
   })
 
   it("shows the reflection with its priest and readings, to move through", () => {
