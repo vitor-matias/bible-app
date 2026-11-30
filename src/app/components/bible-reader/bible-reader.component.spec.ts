@@ -2541,6 +2541,8 @@ describe("BibleReaderComponent", () => {
         readings: [{ bookId: "gen", bookName: "Génesis", chapter: 3, episode }],
         reflection: 900,
       })
+      // As begin() does: a day listens (review: «Esconder» then did nothing).
+      player.mode.set("audio")
       expect(controls()).not.toBeNull()
 
       // Another day's chapter played: the day lets go, the card stays.
@@ -2552,6 +2554,7 @@ describe("BibleReaderComponent", () => {
       component.toggleAutoScrollControlsVisibility()
       expect(controls()).toBeNull()
       expect(component["readingVerse"]()).toBeNull()
+      expect(player.mode()).toBe("scroll")
     })
 
     // Owner (Android tablet): the apps' pages had no way to open a chapter's

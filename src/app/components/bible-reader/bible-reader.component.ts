@@ -1567,13 +1567,16 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     const visible = this.showAutoScrollControls || this.heldByPlan()
     this.showAutoScrollControls = !visible
     // Listening is its own (the menu's «Ouvir»): auto-scroll hidden leaves it.
-    if (visible && !this.listening()) {
+    // Not a +365 day's, which sets listening too and goes with the control (review).
+    const day = !!this.plan.active() || this.heldByPlan()
+    if (visible && (day || !this.listening())) {
       // A +365 day under way goes with it, as playing does with the control;
       // a chapter's audio too, let go, so the lock screen or a headset can't
       // resume it with no player left on screen.
       if (this.plan.active()) this.plan.end()
       else this.player.stop()
       this.heldByPlan.set(false)
+      if (day) this.player.mode.set("scroll")
       // The control gone, nothing says which verse is read any more.
       this.readingVerse.set(null)
     }
