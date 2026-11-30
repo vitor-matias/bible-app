@@ -241,11 +241,10 @@ describe("Mais365ReminderService", () => {
           // Owner: the podcast's logo, not the app's.
           smallIcon: "ic_stat_mais365",
           largeIcon: "mais365_notification",
-          attachments: [
-            { id: "mais365", url: "res:///icons/mais365-notification.png" },
-          ],
         }),
       )
+      // iOS: no thumbnail beside the app's icon (owner).
+      expect(scheduled[0].attachments).toBeUndefined()
     })
 
     it("stays off when refused, and says why", async () => {

@@ -350,13 +350,11 @@ export class Mais365ReminderService {
             schedule: { at, allowWhileIdle: true },
             // No exact alarms: their permission isn't asked for (Android 12+).
             isExactNotification: false,
-            // The podcast's +365: its star in the status bar and its cover
-            // beside the text (Android), its cover as the thumbnail (iOS).
+            // Android: the podcast's +365 star in the status bar and its cover
+            // beside the text. iOS keeps the app's icon alone: it can't be
+            // replaced, and a thumbnail beside it made two (owner).
             smallIcon: "ic_stat_mais365",
             largeIcon: "mais365_notification",
-            attachments: [
-              { id: "mais365", url: "res:///icons/mais365-notification.png" },
-            ],
           })),
         })
       })
