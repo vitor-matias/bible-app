@@ -422,6 +422,27 @@ describe("ToastService", () => {
         expect(router.url.split("?")[0]).toBe("/gn/1")
       })
 
+      it("never offers again a way back already taken", async () => {
+        start(true)
+        await router.navigateByUrl("/gn/1")
+        toast.showReturn({ bookId: "gen", chapterNumber: 1, number: 1 })
+        await router.navigateByUrl("/gn/2")
+        const toasts = vi.mocked(nativeChrome.toast)
+        lastCall(toasts)[1].onTap()
+        await settle()
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        expect(router.url.split("?")[0]).toBe("/gn/1")
+
+        toast.showReturn({ bookId: "gen", chapterNumber: 1, number: 2 })
+        await router.navigateByUrl("/gn/3")
+        const shown = toasts.mock.calls.length
+        lastCall(toasts)[1].onTap()
+        await settle()
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        expect(router.url.split("?")[0]).toBe("/gn/1")
+        expect(toasts.mock.calls.length).toBe(shown)
+      })
+
       it("takes the snackbar down on a step back through history", async () => {
         // The back gesture, Android's back button and the browser's.
         await followReference(false)

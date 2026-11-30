@@ -604,7 +604,8 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
         slider.accessibilityLabel = "Velocidade do +365"
         slider.addAction(UIAction { [weak self] _ in
             guard let self else { return }
-            self.set(Self.snap(Double(self.slider.value)), send: false)
+            // Not dragged (VoiceOver's swipe up or down): sent at once.
+            self.set(Self.snap(Double(self.slider.value)), send: !self.slider.isTracking)
         }, for: .valueChanged)
         // Sent once let go: not a speed change per step dragged past.
         for event: UIControl.Event in [.touchUpInside, .touchUpOutside, .touchCancel] {

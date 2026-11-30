@@ -204,6 +204,13 @@ export class NativeAudio extends EventTarget {
     // Older than a snapshot taken since: what it says is already known.
     if (event.seq <= this.seenSeq) return
     this.seenSeq = event.seq
+    // The stream left by a src= since, still reporting: its time isn't this one's.
+    if (
+      event.type !== "segment" &&
+      event.url &&
+      event.url !== parseSource(this.source).url
+    )
+      return
     // Reports sent before a seek lands still carry the old time: read-along
     // would scroll back to the verse left, then forward again (a jolt).
     const landed = ["seeked", "loadedmetadata", "ended", "error"].includes(

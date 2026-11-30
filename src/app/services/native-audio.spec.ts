@@ -182,6 +182,25 @@ describe("NativeAudio", () => {
     expect(audio.getAttribute("src")).toBe("https://x/3.m4a")
   })
 
+  it("ignores what the stream left by a new src still reports", () => {
+    const audio = create()
+    audio.src = "https://x/2.m4a#t=10"
+    const heard = vi.fn()
+    audio.addEventListener("timeupdate", heard)
+    report(audio, "timeupdate", {
+      url: "https://x/1.m4a",
+      time: 99,
+      readyState: 4,
+      paused: false,
+    })
+    expect(heard).not.toHaveBeenCalled()
+    expect(audio.readyState).toBe(0)
+    expect(audio.currentTime).toBe(10)
+    expect(audio.paused).toBe(true)
+    report(audio, "loadedmetadata", { url: "https://x/2.m4a", time: 10 })
+    expect(audio.readyState).toBe(1)
+  })
+
   it("says ended when the snapshot finds it stopped at the stream's end", async () => {
     const audio = create()
     audio.src = "https://x/1.m4a"

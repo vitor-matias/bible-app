@@ -150,7 +150,7 @@
   <!-- Outside the scroller: iOS Safari clips a fixed element inside it to its
        box, which cut the card's shadow and, shortened, the card itself. -->
   <!-- About's text scrolls as a chapter's; the hosted pages (the index, +365) have none. -->
-  @if (!indexPage && chapter && (showAutoScrollControls || heldByPlan() || nativePagedPlayer() || listening()) && drawerContent && bookBlock) {
+  @if (!indexPage && chapter && (controlShown() || heldByPlan() || nativePagedPlayer() || listening()) && drawerContent && bookBlock) {
   <app-auto-scroll-controls [scrollElement]="drawerContent.nativeElement" [lineHeightElement]="bookBlock"
     [bookId]="chapter.bookId" [chapter]="chapter.number"
     [bookName]="bookName(chapter.bookId)" [chapterCount]="book.chapterCount" [paged]="effectiveViewMode === 'paged'"

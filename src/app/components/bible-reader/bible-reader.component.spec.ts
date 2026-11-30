@@ -2594,6 +2594,24 @@ describe("BibleReaderComponent", () => {
       Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
     })
 
+    // Review: in the web's pages the control is only the player; ✕ left it up.
+    it("puts the web's pages player away for the chapter on its ✕", () => {
+      fixture.detectChanges()
+      component.showAutoScrollControls = true
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      component.viewMode = "paged"
+      const reader = component as unknown as { controlShown: () => boolean }
+      expect(reader.controlShown()).toBe(true)
+      component.onPlayerClosed()
+      expect(reader.controlShown()).toBe(false)
+      component.viewMode = "scrolling"
+      expect(reader.controlShown()).toBe(true)
+      component.viewMode = "paged"
+      component.chapter = { bookId: "exo", number: 2, verses: [] } as Chapter
+      expect(reader.controlShown()).toBe(true)
+      TestBed.inject(PodcastPlayerService).closedInPages.set(null)
+    })
+
     // Owner: listening is its own, opened and closed from the menu.
     it("opens and closes the chapter's player from the menu, apart from auto-scroll", () => {
       fixture.detectChanges()

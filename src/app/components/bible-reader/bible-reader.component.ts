@@ -254,6 +254,20 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     return this.chapter ? `${this.chapter.bookId}/${this.chapter.number}` : null
   }
 
+  /**
+   * The control by the menu's choice: in the web's pages it is only the
+   * player, so ✕ puts it away for the chapter there too (review).
+   */
+  protected controlShown(): boolean {
+    return (
+      this.showAutoScrollControls &&
+      !(
+        this.effectiveViewMode === "paged" &&
+        this.player.closedInPages() === this.chapterKey()
+      )
+    )
+  }
+
   protected nativePagedPlayer(): boolean {
     return (
       this.nativeChrome.enabled &&
@@ -1524,7 +1538,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   onPlayerClosed(): void {
     this.heldByPlan.set(false)
     // Put away for this chapter: another one offers its own again.
-    if (this.nativeChrome.enabled && this.effectiveViewMode === "paged") {
+    if (this.effectiveViewMode === "paged") {
       this.player.closedInPages.set(this.chapterKey())
     }
     if (!this.showAutoScrollControls) this.readingVerse.set(null)

@@ -222,6 +222,8 @@ export class ToastService {
     this.showing = wayBack
     const goBack = () => {
       this.stepping = true
+      // Taken: spent, never pushed onto the trail by the next way back.
+      if (this.showing === wayBack) this.showing = undefined
       // Landed back there: the way back before it, if any.
       this.router.events
         .pipe(
