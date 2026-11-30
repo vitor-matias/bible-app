@@ -80,6 +80,8 @@ class AudioScheduleTest {
         assertEquals(20.0, skipTarget(s, 9.96)!!, 0.0)
         assertEquals(20.0, skipTarget(s, 15.0)!!, 0.0)
         assertNull(skipTarget(s, 20.0))
+        // Review: a seek to 1029.86 reads back a ms short; past the skip, not in it.
+        assertNull(skipTarget(seg("a", 1000.0, 1100.0, skip = 1020.0 to 1029.86), 1029.859))
         assertNull(skipTarget(seg("a", 0.0, 1.0), 0.5))
     }
 

@@ -584,6 +584,28 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(navigator.mediaSession.metadata?.title).toBe("Êxodo 5")
   })
 
+  // Review: stopped while its card drew, the same chapter played again kept
+  // the app's icon (the card's key stayed, as if shown).
+  it("draws the card again for a chapter stopped while it drew", async () => {
+    await listen()
+    tap(toggle())
+    TestBed.tick()
+    TestBed.inject(PodcastPlayerService).stop()
+    TestBed.tick()
+    expect(navigator.mediaSession.metadata).toBeNull()
+    // The first drawing done, and dropped.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    tap(toggle())
+    TestBed.tick()
+    await vi.waitFor(
+      () =>
+        expect(navigator.mediaSession.metadata?.artwork[0]?.src).toMatch(
+          /^blob:/,
+        ),
+      { timeout: 5000 },
+    )
+  })
+
   it("shows the system's player the chapter's own time, and seeks within it", async () => {
     const position = vi.spyOn(navigator.mediaSession, "setPositionState")
     const handlers = new Map<string, MediaSessionActionHandler | null>()

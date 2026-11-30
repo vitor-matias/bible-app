@@ -88,7 +88,8 @@ internal fun boundaryAt(segments: List<Segment>, index: Int, pos: Double): Bound
 /** Where to jump to if [pos] has reached the segment's skip, else null. */
 internal fun skipTarget(seg: Segment, pos: Double): Double? {
     val (from, to) = seg.skip ?: return null
-    return if (pos >= from - SKIP_TOLERANCE_S && pos < to) to else null
+    // A millisecond short of its end is past it: a seek lands on whole ms.
+    return if (pos >= from - SKIP_TOLERANCE_S && pos < to - 0.001) to else null
 }
 
 /** When to look again, ms: half the wall-clock time to the next end or skip; null if none. */

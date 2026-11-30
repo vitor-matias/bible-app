@@ -525,7 +525,8 @@ class NativeAudioPlugin : Plugin() {
         }
 
         private fun seekTo(player: MediaPlayer, seconds: Double) {
-            val ms = (seconds * 1000).toLong().coerceAtLeast(0).toInt()
+            // Rounded: 4.02 s is 4019.999… ms, truncated short of a skip's end (review).
+            val ms = Math.round(seconds * 1000).coerceAtLeast(0).toInt()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 player.seekTo(ms.toLong(), MediaPlayer.SEEK_CLOSEST)
             } else {

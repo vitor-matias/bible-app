@@ -324,7 +324,8 @@ final class AudioSlot {
             [weak self] _ in
             guard let self else { return }
             // The stream's own end, with another stream to go on to: the queue has moved on by itself.
-            if let schedule = self.schedule, schedule.segments.indices.contains(self.segment + 1),
+            // Past the schedule (segment -1, a skip to a chain's end): the end, not its first part (review).
+            if let schedule = self.schedule, self.segment >= 0, schedule.segments.indices.contains(self.segment + 1),
                 schedule.segments[self.segment + 1].url != self.url
             {
                 return self.switchTo(self.segment + 1, advance: false)
@@ -357,6 +358,7 @@ final class AudioSlot {
                 self.refresh()
                 self.send("loadedmetadata")
                 self.send("durationchange")
+                self.leaveSkip()
                 if self.wantsPlay { self.start() }
             }
         }
@@ -428,6 +430,7 @@ final class AudioSlot {
                 self?.refresh()
                 self?.send("seeked")
                 self?.send("timeupdate")
+                self?.leaveSkip()
                 done()
             }
         }
@@ -575,8 +578,16 @@ final class AudioSlot {
         standby = nil
         standbyIndex = -1
         standbyReady = false
+        guard let item = player.currentItem else {
+            // Nothing queued to go on to: stopped, said, not left "playing" (review).
+            closeStretch()
+            wantsPlay = false
+            switching = false
+            send("ended")
+            showStopped()
+            return
+        }
         url = target.url
-        guard let item = player.currentItem else { return }
         ready = isReady
         atEnd = false
         itemObservation = nil
@@ -584,6 +595,13 @@ final class AudioSlot {
         attach(item, at: target.start)
         if wantsPlay && isReady { start() }
         enteredSegment(at: target.start)
+    }
+
+    /// A seek or a start inside a skip («1 a 4» read out) goes on past it,
+    /// as playing into it does: the boundary watches only skips ahead (review).
+    private func leaveSkip() {
+        guard let schedule, segment >= 0, case .skip = schedule.action(at: segment, time: time) else { return }
+        boundaryHit()
     }
 
     private func enteredSegment(at start: Double) {

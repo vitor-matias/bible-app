@@ -1570,6 +1570,18 @@ describe("Mais365Service", () => {
     expect(player.toggle).toHaveBeenCalledTimes(1)
   })
 
+  // Review: ✕ in its last 5 s let the day go before the heard-out effect.
+  it("marks an introduction ended in its last 5 s as heard", async () => {
+    const plan = await create()
+    const intro = find(plan, 0)
+    await start(plan, intro)
+    at(intro.duration - 3)
+    plan.end()
+    TestBed.tick()
+    expect(plan.done()).toEqual([0])
+    expect(plan.resumeAt(intro)).toBeNull()
+  })
+
   it("leaves an introduction stopped early not done", async () => {
     const plan = await create()
     await start(plan, find(plan, 0))

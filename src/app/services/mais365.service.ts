@@ -1246,9 +1246,14 @@ export class Mais365Service {
     if (day && stage !== "reflection") {
       void this.analytics.track("plan_day_end", { day: day.day, stage })
     }
-    // «Terminar» mid-way: «Continuar» goes on from this second.
+    // «Terminar» mid-way: «Continuar» goes on from this second. An
+    // introduction ended in its last 5 s is heard, as if it ran out (review:
+    // the heard-out effect finds the day already let go).
     if (day && this.player.current()?.url === day.url) {
-      this.keepPosition(day.day, this.player.position())
+      const heardOut =
+        !day.readings.length && this.player.position() >= day.duration - 5
+      if (heardOut) this.markDone(day.day, true, "heard")
+      this.keepPosition(day.day, heardOut ? null : this.player.position())
     }
     // Let go: the system's player can't resume a day ended.
     this.player.stop()

@@ -968,8 +968,13 @@ export class PodcastPlayerService {
           this.destroyed ||
           this.sessionArt.key !== key ||
           !session?.metadata
-        )
+        ) {
+          // Cleared while drawing: the same art drawn again next time, not
+          // skipped as already shown (review).
+          if (this.sessionArt.key === key && !this.sessionArt.url)
+            this.sessionArt = { key: "" }
           return
+        }
         this.sessionArt.url = URL.createObjectURL(blob)
         const { title, artist, album } = session.metadata
         session.metadata = new MediaMetadata({
