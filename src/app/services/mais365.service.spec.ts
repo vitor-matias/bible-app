@@ -399,6 +399,20 @@ describe("Mais365Service", () => {
     expect(plan.today()?.day).toBe(0)
   })
 
+  // Owner (blind playtests): listening at Dia 67, a relaunch offered Dia 0.
+  it("goes on where the reader left off, not at the first day unread", async () => {
+    localStorage.setItem(
+      "mais365Position",
+      JSON.stringify({ 3: { day: 3, at: 120 } }),
+    )
+    const plan = await create()
+    expect(plan.today()?.day).toBe(3)
+    // Read since, earlier days still unread: the next one after it.
+    plan.markDone(3, true)
+    expect(plan.today()?.day).toBe(6.5)
+    expect(plan.done()).toEqual([3])
+  })
+
   it("starts afresh when what is stored is not a list of days", async () => {
     localStorage.setItem("mais365Done", "{}")
     expect((await create()).today()?.day).toBe(0)

@@ -544,11 +544,31 @@ export class Mais365Service {
       // Not kept: shown again after a restart, at worst.
     }
   }
-  readonly today = computed(
-    (): PlanDay | undefined =>
-      this.days().find((day) => !this.done().includes(day.day)) ??
-      this.days().at(-1),
-  )
+  /**
+   * The day to go on with: where the reader left off, not the first day
+   * unread (owner: listening at Dia 67, a relaunch offered Dia 0). The
+   * furthest day touched (read, begun or left mid-way), if it's unfinished,
+   * else the next unread after it; earlier days left unread stay so.
+   */
+  readonly today = computed((): PlanDay | undefined => {
+    const days = this.days()
+    const done = this.done()
+    const touched = new Set([
+      ...done,
+      ...Object.keys(this.leftAt()).map(Number),
+      ...Object.keys(this.progress()).map(Number),
+    ])
+    const furthest = days.reduce(
+      (found, day, index) => (touched.has(day.day) ? index : found),
+      -1,
+    )
+    const unread = (day: PlanDay) => !done.includes(day.day)
+    return (
+      days.slice(Math.max(furthest, 0)).find(unread) ??
+      days.find(unread) ??
+      days.at(-1)
+    )
+  })
 
   /** Loads the days, once. */
   load(): void {
