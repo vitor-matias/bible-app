@@ -23,6 +23,9 @@ internal fun speedToApply(playing: Boolean, rate: Float): Float? = if (playing) 
 /** Seconds as the web reads them; a stream of unknown length reports -1 ms. */
 internal fun msToSeconds(ms: Int): Double = if (ms < 0) 0.0 else ms / 1000.0
 
+/** ExoPlayer's milliseconds; unknown (C.TIME_UNSET) is negative, read as 0. */
+internal fun msToSeconds(ms: Long): Double = if (ms < 0) 0.0 else ms / 1000.0
+
 /** A rate the player can hold: finite and above zero (zero would pause it). */
 internal fun validRate(rate: Double): Boolean = rate.isFinite() && rate > 0.0
 

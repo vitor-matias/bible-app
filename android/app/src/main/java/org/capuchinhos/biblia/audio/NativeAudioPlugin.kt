@@ -5,13 +5,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.MediaPlayer
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player as ExoState
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.core.content.ContextCompat
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -28,10 +31,12 @@ import androidx.media.AudioFocusRequestCompat
 import androidx.media.AudioManagerCompat
 
 /**
- * The +365 audio's own player (native-audio.types.ts), one MediaPlayer per
- * id. MediaPlayer changes speed (PlaybackParams, pitch kept) without
- * restarting the stream, which the WebView's media element does not.
- * Everything runs on the main thread, where MediaPlayer's callbacks arrive.
+ * The +365 audio's own player (native-audio.types.ts), one Media3 ExoPlayer
+ * per stream. It changes speed (pitch kept) without restarting the stream,
+ * which the WebView's media element does not, and keeps the stream loaded
+ * well ahead: MediaPlayer's small buffer ran dry on a phone's connection and
+ * the voice broke up (owner). Everything runs on the main thread, where
+ * ExoPlayer's callbacks arrive.
  */
 @CapacitorPlugin(name = "NativeAudio")
 class NativeAudioPlugin : Plugin() {
@@ -143,12 +148,12 @@ class NativeAudioPlugin : Plugin() {
         }
     }
 
-    /** One MediaPlayer and where it stands: the playing one, or the next segment's, made ready ahead. */
-    private class Slot(val url: String, var startAt: Double) {
-        val mp = MediaPlayer()
+    /** One ExoPlayer and where it stands: the playing one, or the next segment's, made ready ahead. */
+    private class Slot(val url: String, var startAt: Double, val mp: ExoPlayer) {
         var prepared = false
-        var initialSeek = false
         var ready = false
+        /** A seek under way: ExoPlayer buffers, then is ready where it landed. */
+        var seeking = false
     }
 
     private inner class Player(private val id: String) {
@@ -226,19 +231,14 @@ class NativeAudioPlugin : Plugin() {
             main.post(watch)
         }
 
-        private fun playing() = try {
-            cur?.mp?.isPlaying == true
-        } catch (_: IllegalStateException) {
-            false
-        }
+        /** Playing, as MediaPlayer's isPlaying was: told to play, though it may wait for the stream. */
+        private fun playing() = cur?.mp?.let {
+            it.playWhenReady && it.playbackState != ExoState.STATE_ENDED && it.playbackState != ExoState.STATE_IDLE
+        } == true
 
         private fun pos(): Double {
             val c = cur?.takeIf { it.prepared } ?: return 0.0
-            return try {
-                msToSeconds(c.mp.currentPosition)
-            } catch (_: IllegalStateException) {
-                0.0
-            }
+            return msToSeconds(c.mp.currentPosition)
         }
 
         private fun event(type: String, time: Double? = null): JSObject {
@@ -356,11 +356,7 @@ class NativeAudioPlugin : Plugin() {
             // Not ready yet: wait for it rather than overrun the end; still "playing" to the web.
             recorder.end(pos())
             wantPlay = true
-            try {
-                c.mp.pause()
-            } catch (_: IllegalStateException) {
-                // Already stopped.
-            }
+            c.mp.pause()
             emit("waiting")
         }
 
@@ -376,13 +372,9 @@ class NativeAudioPlugin : Plugin() {
             seg = index
             setVolume(next.mp)
             wantPlay = false
-            try {
-                focus()
-                next.mp.start()
-                applyRate(next.mp)
-            } catch (_: Exception) {
-                return fail()
-            }
+            focus()
+            applyRate(next.mp)
+            next.mp.play()
             old?.mp?.release()
             recorder.begin(next.url, g.start)
             emit("segment")
@@ -405,85 +397,97 @@ class NativeAudioPlugin : Plugin() {
             updateSession(at)
         }
 
-        /** A MediaPlayer for [url], preparing and then seeking to [at]. */
+        /** An ExoPlayer for [url], loading it from [at]. */
         private fun open(url: String, at: Double): Slot {
-            val slot = Slot(url, at)
-            val player = slot.mp
-            try {
-                player.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build(),
+            val player = ExoPlayer.Builder(context)
+                // Focus and the headphones' unplugging are handled here, as before, not by the player.
+                .setAudioAttributes(
+                    AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(),
+                    false,
                 )
-                // WAKE_LOCK only if the manifest already declares it.
-                if (wake) player.setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK)
-                setVolume(player)
-                player.setOnPreparedListener {
-                    slot.prepared = true
-                    slot.initialSeek = true
-                    seekTo(player, slot.startAt)
-                }
-                player.setOnSeekCompleteListener {
-                    if (slot.initialSeek) {
-                        slot.initialSeek = false
-                        slot.ready = true
-                        if (slot === cur) {
-                            follow()
-                            emit("loadedmetadata")
-                            emit("durationchange")
-                            if (wantPlay) start(slot)
-                        } else if (slot === standby && pendingSwitch >= 0) {
-                            swap()
-                        }
-                    } else if (slot === cur) {
-                        jumping = false
-                        if (resumeAfterSeek) {
-                            resumeAfterSeek = false
-                            if (wantPlay && !playing()) start(slot)
-                        }
-                        follow()
-                        emit("seeked")
-                        emit("timeupdate")
-                        arm()
+                .setHandleAudioBecomingNoisy(false)
+                // Kept awake while it streams, the screen off: only if the manifest already declares the lock.
+                .setWakeMode(if (wake) C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE)
+                .build()
+            val slot = Slot(url, at, player)
+            setVolume(player)
+            player.addListener(object : ExoState.Listener {
+                override fun onPlaybackStateChanged(state: Int) {
+                    when (state) {
+                        ExoState.STATE_READY -> ready(slot)
+                        ExoState.STATE_BUFFERING ->
+                            // Run dry while playing (not a load or a seek): said, as the element's waiting.
+                            if (slot === cur && slot.ready && !slot.seeking && player.playWhenReady) emit("waiting")
+                        ExoState.STATE_ENDED -> ended(slot)
+                        else -> Unit
                     }
                 }
-                player.setOnCompletionListener {
-                    if (slot !== cur) return@setOnCompletionListener
-                    // A segment without an end ran to the stream's: on to the next.
-                    val next = seg + 1
-                    if (seg >= 0 && schedule?.segments?.size?.let { next < it } == true) {
-                        switchTo(next)
-                    } else {
-                        stopped()
-                        emit("ended")
-                        // The lock screen and the shade too: they stayed on
-                        // PLAYING, the service in the foreground, with no sound.
-                        updateSession()
-                    }
-                }
-                player.setOnInfoListener { _, what, _ ->
-                    if (slot === cur) {
-                        if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) emit("waiting")
-                        if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END && playing()) emit("playing")
-                    }
-                    false
-                }
-                player.setOnErrorListener { _, _, _ ->
+
+                override fun onPlayerError(error: PlaybackException) {
                     if (slot === cur || (slot === standby && pendingSwitch >= 0)) {
                         fail()
                     } else if (slot === standby) {
                         releaseStandby()
                     }
-                    true
                 }
-                player.setDataSource(url)
-                player.prepareAsync()
+            })
+            try {
+                player.setMediaItem(MediaItem.fromUri(url), Math.round(at * 1000).coerceAtLeast(0))
+                player.prepare()
             } catch (e: Exception) {
                 player.release()
                 throw e
             }
             return slot
+        }
+
+        /** Ready: first at its start (MediaPlayer's prepared and first seek), after a seek, or after running dry. */
+        private fun ready(slot: Slot) {
+            if (!slot.ready) {
+                slot.prepared = true
+                slot.ready = true
+                if (slot === cur) {
+                    follow()
+                    emit("loadedmetadata")
+                    emit("durationchange")
+                    if (wantPlay) start(slot)
+                } else if (slot === standby && pendingSwitch >= 0) {
+                    swap()
+                }
+                return
+            }
+            if (slot.seeking) {
+                slot.seeking = false
+                if (slot !== cur) return
+                jumping = false
+                if (resumeAfterSeek) {
+                    resumeAfterSeek = false
+                    if (wantPlay && !playing()) start(slot)
+                }
+                follow()
+                emit("seeked")
+                emit("timeupdate")
+                arm()
+                return
+            }
+            if (slot === cur && slot.mp.playWhenReady) emit("playing")
+        }
+
+        private fun ended(slot: Slot) {
+            if (slot !== cur) return
+            // A segment without an end ran to the stream's: on to the next.
+            val next = seg + 1
+            if (seg >= 0 && schedule?.segments?.size?.let { next < it } == true) {
+                switchTo(next)
+            } else {
+                // Not left told to play: a seek back would start it by itself.
+                slot.mp.pause()
+                stopped()
+                emit("ended")
+                // The lock screen and the shade too: they stayed on
+                // PLAYING, the service in the foreground, with no sound.
+                updateSession()
+            }
         }
 
         fun load(url: String, at: Double) {
@@ -524,14 +528,12 @@ class NativeAudioPlugin : Plugin() {
             was?.mp?.release()
         }
 
-        private fun seekTo(player: MediaPlayer, seconds: Double) {
+        private fun seekTo(player: ExoPlayer, seconds: Double) {
             // Rounded: 4.02 s is 4019.999… ms, truncated short of a skip's end (review).
-            val ms = Math.round(seconds * 1000).coerceAtLeast(0).toInt()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                player.seekTo(ms.toLong(), MediaPlayer.SEEK_CLOSEST)
-            } else {
-                player.seekTo(ms)
-            }
+            val ms = Math.round(seconds * 1000).coerceAtLeast(0)
+            listOfNotNull(cur, standby).firstOrNull { it.mp === player }?.seeking = true
+            // Exact, as SEEK_CLOSEST was: ExoPlayer seeks to the sample by default.
+            player.seekTo(ms)
         }
 
         fun play(call: PluginCall) {
@@ -541,19 +543,13 @@ class NativeAudioPlugin : Plugin() {
             playCall = call
             wantPlay = true
             emit("play")
-            if (c.prepared && !c.initialSeek) start(c)
+            if (c.ready && !c.seeking) start(c)
         }
 
         private fun start(slot: Slot) {
-            try {
-                focus()
-                slot.mp.start()
-                // After start: on a paused player setPlaybackParams would start it itself.
-                applyRate(slot.mp)
-            } catch (e: Exception) {
-                // Said as an error: the web forgets the stream and says so.
-                return fail()
-            }
+            focus()
+            applyRate(slot.mp)
+            slot.mp.play()
             if (!listening) {
                 ContextCompat.registerReceiver(
                     context,
@@ -573,14 +569,10 @@ class NativeAudioPlugin : Plugin() {
             playCall = null
         }
 
-        /** Playing on in the same MediaPlayer (after a completion, a seek to the next segment). */
+        /** Playing on in the same player (after a completion, a seek to the next segment). */
         private fun resumeOn(slot: Slot) {
-            try {
-                slot.mp.start()
-                applyRate(slot.mp)
-            } catch (_: Exception) {
-                return fail()
-            }
+            applyRate(slot.mp)
+            slot.mp.play()
             main.removeCallbacks(tick)
             main.postDelayed(tick, TIMEUPDATE_MS)
         }
@@ -636,8 +628,10 @@ class NativeAudioPlugin : Plugin() {
 
         fun seek(seconds: Double) {
             val c = cur ?: return
-            if (!c.prepared) {
+            if (!c.ready) {
+                // Still loading: it loads from there instead.
                 c.startAt = seconds
+                c.mp.seekTo(Math.round(seconds * 1000).coerceAtLeast(0))
                 return
             }
             if (recorder.isOpen) {
@@ -660,9 +654,9 @@ class NativeAudioPlugin : Plugin() {
             if (playing()) arm()
         }
 
-        private fun applyRate(player: MediaPlayer) {
-            val speed = speedToApply(playing(), rate) ?: return
-            player.playbackParams = player.playbackParams.setSpeed(speed).setPitch(1f)
+        /** Pitch kept; set while paused too, as ExoPlayer doesn't start for it. */
+        private fun applyRate(player: ExoPlayer) {
+            player.playbackParameters = PlaybackParameters(rate)
         }
 
         fun setMuted(value: Boolean) {
@@ -671,9 +665,8 @@ class NativeAudioPlugin : Plugin() {
             standby?.let { setVolume(it.mp) }
         }
 
-        private fun setVolume(player: MediaPlayer) {
-            val v = if (muted) 0f else 1f
-            player.setVolume(v, v)
+        private fun setVolume(player: ExoPlayer) {
+            player.volume = if (muted) 0f else 1f
         }
 
         fun release() {
