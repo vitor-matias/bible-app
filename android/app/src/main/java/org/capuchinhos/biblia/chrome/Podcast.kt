@@ -3,6 +3,9 @@ package org.capuchinhos.biblia.chrome
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -72,15 +75,9 @@ internal fun podcastToggleLabel(podcast: PodcastState): String {
  * small button; anything else with the decimal comma, whatever the device's
  * language. Rounded first: 1.1 − 1 is not quite 0.1 in floating point.
  */
-internal fun podcastSpeedTitle(rate: Double): String {
-    val whole = kotlin.math.floor(rate)
-    val part = kotlin.math.round((rate - whole) * 100) / 100
-    val fraction = mapOf(0.0 to "", 0.1 to "⅒", 0.25 to "¼", 0.5 to "½", 0.75 to "¾")[part]
-    if (fraction != null) {
-        return (if (whole == 0.0 && fraction.isNotEmpty()) "" else whole.toInt().toString()) + fraction + "×"
-    }
-    return NumberFormat.getNumberInstance(Locale.forLanguageTag("pt-PT")).apply { maximumFractionDigits = 2 }.format(rate) + "×"
-}
+internal fun podcastSpeedTitle(rate: Double): String =
+    // "1,2×", with the decimal comma, as the web's (the slider has every tenth).
+    NumberFormat.getNumberInstance(Locale.forLanguageTag("pt-PT")).apply { maximumFractionDigits = 2 }.format(rate) + "×"
 
 /**
  * The +365 player, a card in the chapter arrows' place while the reader
@@ -306,24 +303,69 @@ private fun Transport(chrome: ChromeController, podcast: PodcastState, enabled: 
     }
 }
 
-/** "1,25×": a tap goes on to the next speed, round to the slowest. */
+/**
+ * "1,2×": a tap opens a slider from ½× to 2× a tenth at a time, with
+ * «Normal (1×)» (owner: cycling the speeds was hard to land on).
+ */
 @Composable
 private fun Speed(chrome: ChromeController, podcast: PodcastState, enabled: Boolean) {
-    TextButton(
-        onClick = { chrome.send("podcast-speed") },
-        enabled = enabled,
-        contentPadding = PaddingValues(horizontal = 4.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-        modifier = Modifier
-            .height(40.dp)
-            .semantics {
-                contentDescription = "Velocidade do +365"
-                stateDescription = podcast.rateAccessibilityLabel
-            },
-    ) {
-        Text(podcastSpeedTitle(podcast.rate), maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics {})
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(
+            onClick = { open = true },
+            enabled = enabled,
+            contentPadding = PaddingValues(horizontal = 4.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            modifier = Modifier
+                .height(40.dp)
+                .semantics {
+                    contentDescription = "Velocidade do +365"
+                    stateDescription = podcast.rateAccessibilityLabel
+                },
+        ) {
+            Text(podcastSpeedTitle(podcast.rate), maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics {})
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            // What the slider shows while dragged, before the web's next state.
+            var chosen by remember(podcast.rate) { mutableFloatStateOf(podcast.rate.toFloat()) }
+            Column(Modifier.width(280.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Velocidade", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text(podcastSpeedTitle(chosen.toDouble()), style = MaterialTheme.typography.titleMedium)
+                }
+                Slider(
+                    value = chosen,
+                    onValueChange = { chosen = snapSpeed(it) },
+                    onValueChangeFinished = { chrome.podcastRate(chosen.toDouble()) },
+                    valueRange = MIN_SPEED..MAX_SPEED,
+                    // A tenth at a time: 14 stops between ½× and 2×.
+                    steps = SPEED_STEPS,
+                    modifier = Modifier.semantics {
+                        contentDescription = "Velocidade do +365"
+                        stateDescription = podcastSpeedTitle(chosen.toDouble())
+                    },
+                )
+                Row(Modifier.fillMaxWidth()) {
+                    Text(podcastSpeedTitle(MIN_SPEED.toDouble()), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                    Text(podcastSpeedTitle(MAX_SPEED.toDouble()), style = MaterialTheme.typography.labelSmall)
+                }
+                TextButton(
+                    onClick = { chosen = 1f; chrome.podcastRate(1.0) },
+                    enabled = chosen != 1f,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) { Text("Normal (1×)") }
+            }
+        }
     }
 }
+
+internal const val MIN_SPEED = 0.5f
+internal const val MAX_SPEED = 2f
+internal const val SPEED_STEPS = 14
+
+/** [speed] on the slider's tenths, within its ends. */
+internal fun snapSpeed(speed: Float): Float =
+    (kotlin.math.round(speed * 10) / 10).coerceIn(MIN_SPEED, MAX_SPEED)
 
 /**
  * Paused with the bars away, the card goes with them and leaves this in the

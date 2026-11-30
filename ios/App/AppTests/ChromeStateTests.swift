@@ -134,14 +134,13 @@ final class ChromeStateTests: XCTestCase {
 
     func testTheSpeedButtonSaysTheRateAsWrittenInPortuguese() {
         XCTAssertEqual(PodcastControl.speedTitle(1), "1×")
-        XCTAssertEqual(PodcastControl.speedTitle(1.1), "1⅒×")
-        XCTAssertEqual(PodcastControl.speedTitle(1.25), "1¼×")
-        XCTAssertEqual(PodcastControl.speedTitle(1.5), "1½×")
-        XCTAssertEqual(PodcastControl.speedTitle(0.5), "½×")
-        XCTAssertEqual(PodcastControl.speedTitle(0.75), "¾×")
+        XCTAssertEqual(PodcastControl.speedTitle(1.1), "1,1×")
+        XCTAssertEqual(PodcastControl.speedTitle(0.5), "0,5×")
         XCTAssertEqual(PodcastControl.speedTitle(2), "2×")
-        // Not a quarter: the decimal comma.
-        XCTAssertEqual(PodcastControl.speedTitle(1.3), "1,3×")
+        // The slider's stops: tenths, within ½× and 2× (owner).
+        XCTAssertEqual(SpeedPicker.snap(1.234), 1.2, accuracy: 0.0001)
+        XCTAssertEqual(SpeedPicker.snap(3), 2)
+        XCTAssertEqual(SpeedPicker.snap(0.1), 0.5)
     }
 
     func testThePlayerIsTuckedOnlyWhenSaidSo() throws {

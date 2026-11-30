@@ -54,7 +54,7 @@ final class PodcastControl: UIView {
     private lazy var stickyButton = button("lock.open", "O áudio segue a leitura", "podcast-sticky")
     /// ⌄ tucks the card into a pill (PodcastPill), top right across from 🔒.
     private lazy var collapseButton = button("chevron.down", "Esconder o leitor do +365", "podcast-collapse")
-    /// "1×", "1,25×": a tap goes on to the next speed, round to the slowest.
+    /// "1×", "1,2×": a tap opens the speed slider (SpeedPicker).
     private lazy var speedButton: UIButton = {
         var config = UIButton.Configuration.plain()
         config.baseForegroundColor = .label
@@ -66,14 +66,29 @@ final class PodcastControl: UIView {
         }
         let button = UIButton(configuration: config)
         button.accessibilityLabel = "Velocidade do +365"
-        button.accessibilityHint = "Passa para a velocidade seguinte"
+        button.accessibilityHint = "Abre a escolha da velocidade"
         button.showsLargeContentViewer = true
-        button.addAction(UIAction { [weak self] _ in self?.send?("podcast-speed", [:]) },
-                         for: .primaryActionTriggered)
+        button.addAction(UIAction { [weak self] _ in self?.showSpeed() }, for: .primaryActionTriggered)
         return button
     }()
 
     private var state: PodcastState?
+    /// The speed the web last said, for the slider to open at.
+    private var speedRate = 1.0
+
+    /// The speed slider, in a popover from its button, as the web's menu.
+    private func showSpeed() {
+        guard var host = window?.rootViewController else { return }
+        while let next = host.presentedViewController { host = next }
+        let picker = SpeedPicker(rate: speedRate) { [weak self] rate in
+            self?.speedRate = rate
+            self?.send?("podcast-rate", ["rate": rate])
+        }
+        picker.modalPresentationStyle = .popover
+        picker.popoverPresentationController?.sourceView = speedButton
+        picker.popoverPresentationController?.delegate = picker
+        host.present(picker, animated: true)
+    }
     /// The position shown, as of `since`; while playing it runs on from there
     /// by the rate, as the web sends whole seconds at most once a second.
     private var position: Double = 0
@@ -243,6 +258,7 @@ final class PodcastControl: UIView {
         playButton.largeContentTitle = playButton.accessibilityLabel
         back15Button.isEnabled = enabled && state.loaded
         forward15Button.isEnabled = enabled && state.loaded
+        speedRate = state.rate
         let speed = Self.speedTitle(state.rate)
         if speedButton.configuration?.title != speed { speedButton.configuration?.title = speed }
         speedButton.isEnabled = enabled
@@ -376,16 +392,9 @@ final class PodcastControl: UIView {
         send?("podcast-seek", ["seconds": seconds])
     }
 
-    /// "1×", "1⅒×", "1¼×", "1½×", "¾×": fractions, which read at a glance on
-    /// a small button; anything else with the decimal comma. Rounded first:
-    /// 1.1 − 1 is not quite 0.1 in floating point.
+    /// "1×", "1,2×", "0,5×": the decimal comma, as the slider's tenths are
+    /// (owner) and the web's button says them.
     static func speedTitle(_ rate: Double) -> String {
-        let whole = rate.rounded(.down)
-        let part = ((rate - whole) * 100).rounded() / 100
-        let fractions: [Double: String] = [0: "", 0.1: "⅒", 0.25: "¼", 0.5: "½", 0.75: "¾"]
-        if let fraction = fractions[part] {
-            return (whole == 0 && !fraction.isEmpty ? "" : String(Int(whole))) + fraction + "×"
-        }
         let formatter = NumberFormatter()
         formatter.locale = Locale(identifier: "pt_PT")
         formatter.minimumFractionDigits = 0
@@ -526,5 +535,91 @@ final class PodcastPill: UIView {
         button.showsLargeContentViewer = true
         button.addAction(UIAction { [weak self] _ in self?.send?(action, [:]) }, for: .primaryActionTriggered)
         return button
+    }
+}
+
+/// The +365 speed, ½× to 2× a tenth at a time, with «Normal (1×)» (owner:
+/// one button that cycled the speeds was hard to land on).
+final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelegate {
+    static let range: ClosedRange<Double> = 0.5...2
+    private let choose: (Double) -> Void
+    private var rate: Double
+    private let slider = UISlider()
+    private let value = UILabel()
+    private lazy var normal = UIButton(configuration: .plain(), primaryAction: UIAction(title: "Normal (1×)") { [weak self] _ in
+        self?.set(1, send: true)
+    })
+
+    init(rate: Double, choose: @escaping (Double) -> Void) {
+        self.rate = rate
+        self.choose = choose
+        super.init(nibName: nil, bundle: nil)
+        preferredContentSize = CGSize(width: 300, height: 156)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// A popover on the iPhone too, beside the button, not a sheet.
+    func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle {
+        .none
+    }
+
+    /// On the slider's tenths, within its ends.
+    static func snap(_ rate: Double) -> Double {
+        min(range.upperBound, max(range.lowerBound, (rate * 10).rounded() / 10))
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let title = UILabel()
+        title.text = "Velocidade"
+        title.font = .preferredFont(forTextStyle: .subheadline)
+        value.font = .monospacedDigitSystemFont(ofSize: 20, weight: .semibold)
+        value.textAlignment = .right
+        let head = UIStackView(arrangedSubviews: [title, value])
+        slider.minimumValue = Float(Self.range.lowerBound)
+        slider.maximumValue = Float(Self.range.upperBound)
+        slider.accessibilityLabel = "Velocidade do +365"
+        slider.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.set(Self.snap(Double(self.slider.value)), send: false)
+        }, for: .valueChanged)
+        // Sent once let go: not a speed change per step dragged past.
+        for event: UIControl.Event in [.touchUpInside, .touchUpOutside, .touchCancel] {
+            slider.addAction(UIAction { [weak self] _ in self.map { $0.choose($0.rate) } }, for: event)
+        }
+        let low = UILabel(), high = UILabel()
+        low.text = PodcastControl.speedTitle(Self.range.lowerBound)
+        high.text = PodcastControl.speedTitle(Self.range.upperBound)
+        for label in [low, high] {
+            label.font = .preferredFont(forTextStyle: .caption2)
+            label.textColor = .secondaryLabel
+            label.isAccessibilityElement = false
+        }
+        high.textAlignment = .right
+        let ends = UIStackView(arrangedSubviews: [low, high])
+        ends.distribution = .fillEqually
+        let column = UIStackView(arrangedSubviews: [head, slider, ends, normal])
+        column.axis = .vertical
+        column.spacing = 6
+        column.setCustomSpacing(0, after: slider)
+        column.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(column)
+        NSLayoutConstraint.activate([
+            column.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            column.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            column.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+        ])
+        set(rate, send: false)
+    }
+
+    private func set(_ next: Double, send: Bool) {
+        rate = Self.snap(next)
+        slider.value = Float(rate)
+        value.text = PodcastControl.speedTitle(rate)
+        slider.accessibilityValue = value.text
+        normal.isEnabled = rate != 1
+        if send { choose(rate) }
     }
 }

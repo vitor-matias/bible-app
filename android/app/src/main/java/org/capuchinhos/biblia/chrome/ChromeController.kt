@@ -481,6 +481,9 @@ class ChromeController(
     /** The +365 scrubber let go, [seconds] into the part. */
     fun podcastSeek(seconds: Double) = send("podcast-seek", JSObject().put("seconds", seconds))
 
+    /** The speed chosen on the slider, ½× to 2× by tenths. */
+    fun podcastRate(rate: Double) = send("podcast-rate", JSObject().put("rate", rate))
+
     /** ↺15 and ↻15: back (negative) or on by [seconds]. */
     fun podcastSkip(seconds: Int) = send("podcast-skip", JSObject().put("seconds", seconds))
 
