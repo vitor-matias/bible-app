@@ -1,16 +1,41 @@
 <main class="landing" [style.--auto-open]="autoOpenMs + 'ms'">
-  <img src="icons/512X512_REDONDO.png" alt="" width="96" height="96" />
-  <h1>Bíblia Sagrada</h1>
-  <p>Leia no navegador ou instale a aplicação.</p>
-  <nav aria-label="Onde ler">
-    <a routerLink="/" (click)="stay()">Abrir no navegador</a>
-    <a routerLink="/ios" [class.auto]="auto() === 'ios'" (click)="stay()">App Store</a>
-    <a routerLink="/android" [class.auto]="auto() === 'android'" (click)="stay()">Google Play</a>
-  </nav>
-  @if (auto(); as store) {
-    <p class="status" role="status">
-      A abrir {{ store === "ios" ? "a App Store" : "o Google Play" }}…
-      <button type="button" (click)="stay()">Cancelar</button>
+  <header>
+    <img class="icon" src="icons/512X512_REDONDO.png" alt="" width="88" height="88" />
+    <h1>Bíblia Sagrada</h1>
+    <p class="lead">
+      A Bíblia completa em português, com as introduções a cada livro e as notas dos tradutores.
     </p>
-  }
+    <nav aria-label="Onde ler">
+      <a class="open" routerLink="/" (click)="stay()">Abrir no navegador</a>
+      <a class="badge" routerLink="/ios" [class.auto]="auto() === 'ios'" (click)="stay()">
+        <img src="imgs/badges/app-store-pt-pt.svg" alt="Descarregar na App Store" height="48" />
+      </a>
+      <a class="badge" routerLink="/android" [class.auto]="auto() === 'android'" (click)="stay()">
+        <img src="imgs/badges/google-play-pt.png" alt="Obter no Google Play" height="48" />
+      </a>
+    </nav>
+    <!-- One slot for either line, so the page does not jump as the countdown ends. -->
+    <div class="slot">
+      @if (auto(); as store) {
+        <p class="status" role="status">
+          A abrir {{ store === "ios" ? "a App Store" : "o Google Play" }}…
+          <button type="button" (click)="stay()">Cancelar</button>
+        </p>
+      } @else {
+        <p>Gratuita, sem anúncios e sem registo.</p>
+      }
+    </div>
+  </header>
+  <div class="phone">
+    <img
+      src="imgs/screenshot_mobile.jpeg" alt="Um capítulo de Mateus aberto na aplicação"
+      width="750" height="1624" />
+  </div>
+  <ul>
+    <li><strong>73 livros</strong> Na tradução da Difusora Bíblica, com introduções e notas.</li>
+    <li><strong>Pesquisa por sentido</strong> Escreva «não tenhas medo» e encontre os versículos.</li>
+    <li><strong>Marcadores com cor</strong> Para voltar onde ficou.</li>
+    <li><strong>Ler com calma</strong> Tamanho da letra, tema claro ou escuro, página a página ou texto contínuo.</li>
+  </ul>
+  <footer>Difusora Bíblica · Franciscanos Capuchinhos</footer>
 </main>

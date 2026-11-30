@@ -43,6 +43,14 @@ describe("LandingComponent", () => {
     expect(hrefs).toEqual(["/", "/ios", "/android"])
   })
 
+  it("names each store link by its badge", async () => {
+    const { el } = await setup("desktop")
+    const alts = [...el.querySelectorAll<HTMLImageElement>("a img")].map(
+      (img) => img.alt,
+    )
+    expect(alts).toEqual(["Descarregar na App Store", "Obter no Google Play"])
+  })
+
   it("stays put on a desktop", async () => {
     const { el, navigate } = await setup("desktop")
     await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS * 2)
