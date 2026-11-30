@@ -522,6 +522,23 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         { injector: this.injector },
       )
     })
+    // Left playing when the app last closed (swiped away): this chapter's
+    // player back, paused where it was; ▶ goes on from there (owner).
+    effect(() => {
+      const entry = this.entry()
+      const parts = this.namedParts()
+      untracked(() => {
+        const last = this.player.lastHeard
+        if (!entry || !last || this.player.current()) return
+        const part = (parts.length ? parts : [this.named(entry)]).find(
+          (each) => each.url === last.url && each.start === last.start,
+        )
+        if (!part) return
+        this.player.lastHeard = null
+        this.player.mode.set("audio")
+        this.startAt = { chapter: this.chapterKey(), part, start: last.at }
+      })
+    })
     // The apps draw the player: what it shows goes to them as it changes.
     effect(() => {
       if (!this.native) return

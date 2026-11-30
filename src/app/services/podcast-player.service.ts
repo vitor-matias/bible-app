@@ -59,6 +59,26 @@ export const TABS_CHANNEL = "bible-app-audio"
 const STICKY_KEY = "audioSticky"
 /** The speed last used, kept for the next time. */
 const RATE_KEY = "audioRate"
+/** The chapter part heard last, and where: brought back paused on relaunch. */
+const LAST_KEY = "audioLast"
+
+/** A chapter's part left playing or paused, by its stream and start. */
+export interface LastHeard {
+  url: string
+  start: number | null
+  at: number
+}
+
+function readLast(): LastHeard | null {
+  try {
+    const raw = JSON.parse(safeLocalStorage()?.getItem(LAST_KEY) ?? "null")
+    return raw && typeof raw.url === "string" && typeof raw.at === "number"
+      ? { url: raw.url, start: raw.start ?? null, at: raw.at }
+      : null
+  } catch {
+    return null
+  }
+}
 const RATES = [0.5, 0.75, 1, 1.1, 1.25, 1.5, 2]
 
 /**
@@ -541,6 +561,12 @@ export class PodcastPlayerService {
         if (this.playing()) untracked(() => tabs.postMessage("playing"))
       })
     }
+    // Where a chapter's audio is, every 5 s and at each pause, for a relaunch.
+    effect(() => {
+      this.playing()
+      Math.floor(this.position() / 5)
+      untracked(() => this.keepLast())
+    })
     // Each start or resume of playback, with what plays.
     let wasPlaying = false
     effect(() => {
@@ -929,6 +955,44 @@ export class PodcastPlayerService {
   private forget(): void {
     this.playing.set(false)
     this.current.set(null)
+    // Ended, closed or failed: nothing to bring back on relaunch.
+    this.lastHeard = null
+    try {
+      safeLocalStorage()?.removeItem(LAST_KEY)
+    } catch {
+      // Not removed: offered once more at worst.
+    }
+  }
+
+  /**
+   * The chapter part heard when the app last closed (swiped away from
+   * Recents), not ended nor closed: its reader brings the player back paused
+   * there (owner). Taken once.
+   */
+  lastHeard: LastHeard | null = readLast()
+
+  /** Where a chapter's audio is, kept as it plays: a +365 day keeps its own. */
+  private keepLast(): void {
+    const current = this.current()
+    if (!current) return
+    try {
+      // A day of the plan keeps its own («Continuar em»): an older chapter's
+      // place goes, not to come back over it.
+      if (this.throughEpisode()) {
+        safeLocalStorage()?.removeItem(LAST_KEY)
+        return
+      }
+      safeLocalStorage()?.setItem(
+        LAST_KEY,
+        JSON.stringify({
+          url: current.url,
+          start: current.start,
+          at: Math.floor(this.position()),
+        }),
+      )
+    } catch {
+      // Not kept: nothing comes back on relaunch.
+    }
   }
 
   /** The +365 day's stage at `position`: its schedule's segment. */

@@ -575,6 +575,30 @@ describe("AutoScrollControlsComponent +365 mode", () => {
   })
 
   // Playtest: on a weak signal ⏸ showed at 0:00 for seconds with nothing heard.
+  // Owner: swiped away while listening, the player came back as nothing.
+  it("brings back the chapter left playing, paused where it was", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    player.lastHeard = { url: day3.url, start: day3.start, at: 120 }
+    render("exo", 5)
+    await answer([day3])
+    fixture.detectChanges()
+    expect(find(".audio-player")).not.toBeNull()
+    expect(player.playing()).toBe(false)
+    tap(toggle())
+    expect(audio().src).toBe(`${day3.url}#t=120`)
+    // Once: not again on the next chapter's visit.
+    expect(player.lastHeard).toBeNull()
+  })
+
+  it("forgets the chapter left playing once it ends or is closed", async () => {
+    await listen()
+    tap(toggle())
+    TestBed.tick()
+    expect(localStorage.getItem("audioLast")).not.toBeNull()
+    TestBed.inject(PodcastPlayerService).stop()
+    expect(localStorage.getItem("audioLast")).toBeNull()
+  })
+
   // Owner: the reader's ‹ › arrows into the card, as ⏮ ⏭ for the chapters.
   it("turns the chapter from the card's ⏮ ⏭", async () => {
     fixture.componentRef.setInput("chapterCount", 40)

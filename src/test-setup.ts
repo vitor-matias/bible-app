@@ -9,4 +9,6 @@ afterEach(() => {
   vi.useRealTimers()
   // The player keeps its speed for next time: not into the next spec.
   localStorage.removeItem("audioRate")
+  // Nor the chapter left playing, which the next reader would bring back.
+  localStorage.removeItem("audioLast")
 })
