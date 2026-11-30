@@ -400,9 +400,12 @@ h6 {
     max-width: 85%;
   }
 
+  /* Two columns only where each keeps a reading line (~40 letters, at
+     the text's size): an upright tablet or large text broke the Psalms into
+     one- or two-word lines (blind playtest). Else one. */
   .paged-view {
     column-count: 2;
-    column-width: auto;
+    column-width: 36ch;
     column-fill: auto;
     column-gap: 0;
     padding: 0;
@@ -428,9 +431,12 @@ h6 {
     max-width: 65%;
   }
 
+  /* Two columns only where each keeps a reading line (~40 letters, at
+     the text's size): an upright tablet or large text broke the Psalms into
+     one- or two-word lines (blind playtest). Else one. */
   .paged-view {
     column-count: 2;
-    column-width: auto;
+    column-width: 36ch;
     column-fill: auto;
     column-gap: 0;
     padding: 0;

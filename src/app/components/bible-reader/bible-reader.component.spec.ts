@@ -1990,6 +1990,19 @@ describe("BibleReaderComponent", () => {
         }
       }
 
+      // Blind playtest: an upright tablet's two columns broke the Psalms
+      // into one- or two-word lines. Two only where each holds ~40 letters.
+      it("give a tablet two columns only where each keeps a reading line", () => {
+        const columns = (px: number) => {
+          const { view } = pagedAt(px)
+          const room = Number.parseFloat(view.width)
+          const least = Number.parseFloat(view.columnWidth)
+          return Math.min(Number(view.columnCount), Math.floor(room / least))
+        }
+        expect(columns(800)).toBe(1)
+        expect(columns(1024)).toBe(2)
+      })
+
       it("keep a phone's side margin inside each page", () => {
         const { view, chapter } = pagedAt(390)
 
