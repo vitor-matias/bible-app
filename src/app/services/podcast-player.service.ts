@@ -549,12 +549,13 @@ export class PodcastPlayerService {
       this.throughEpisode()
       untracked(() => {
         const current = this.current()
+        // A day of the plan heard through is the podcast; a chapter's own
+        // part of it is the chapter (owner: told apart in Umami).
         if (playing && !wasPlaying && current) {
-          void this.analytics.track("podcast_play", {
-            day: current.day,
-            title: current.title,
-            rate: this.rate(),
-          })
+          void this.analytics.track(
+            this.throughEpisode() ? "podcast_play" : "chapter_play",
+            { day: current.day, title: current.title, rate: this.rate() },
+          )
         }
         wasPlaying = playing
       })

@@ -903,9 +903,20 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     await listen()
     tap(toggle())
     TestBed.tick()
+    // A chapter's own audio is the chapter's, not the podcast's (owner).
+    expect(track).toHaveBeenCalledWith(
+      "chapter_play",
+      expect.objectContaining({ day: 3, title: "Êxodo 5", rate: 1 }),
+    )
+    expect(track).not.toHaveBeenCalledWith("podcast_play", expect.anything())
+    // A day of the plan heard through: the podcast.
+    tap(toggle())
+    TestBed.inject(PodcastPlayerService).throughEpisode.set(true)
+    tap(toggle())
+    TestBed.tick()
     expect(track).toHaveBeenCalledWith(
       "podcast_play",
-      expect.objectContaining({ day: 3, rate: 1 }),
+      expect.objectContaining({ day: 3 }),
     )
     TestBed.inject(PodcastPlayerService).cycleRate()
     expect(track).toHaveBeenCalledWith("podcast_speed", { rate: 1.1 })
