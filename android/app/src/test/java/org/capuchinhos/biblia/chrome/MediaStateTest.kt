@@ -56,4 +56,26 @@ class MediaStateTest {
         assertEquals(15, mediaSkipSeconds(true))
         assertEquals(-15, mediaSkipSeconds(false))
     }
+
+    // Owner: the voice broke up as the verses went by; the page's state each second was
+    // republished whole, its full-size cover to the system UI and Bluetooth.
+    @org.junit.Test
+    fun republishesOnlyWhatTheSystemDoesntKnow() {
+        val playing = MediaState("Génesis 1", "Bíblia Sagrada", playing = true, position = 10.0, duration = 300.0, rate = 1.0)
+        // A second on, a second further: the system ran it on itself.
+        org.junit.Assert.assertEquals(MediaChange.None, mediaChange(playing, 0, playing.copy(position = 11.0), 1000))
+        // At 2×, two seconds a second.
+        val fast = playing.copy(rate = 2.0)
+        org.junit.Assert.assertEquals(MediaChange.None, mediaChange(fast, 0, fast.copy(position = 12.0), 1000))
+        // A seek: only where it is.
+        org.junit.Assert.assertEquals(MediaChange.Position, mediaChange(playing, 0, playing.copy(position = 40.0), 1000))
+        // Paused, it stays put; a step while paused is a jump.
+        val paused = playing.copy(playing = false)
+        org.junit.Assert.assertEquals(MediaChange.None, mediaChange(paused, 0, paused, 5000))
+        org.junit.Assert.assertEquals(MediaChange.Position, mediaChange(paused, 0, paused.copy(position = 25.0), 1000))
+        // What it shows: all of it again.
+        org.junit.Assert.assertEquals(MediaChange.All, mediaChange(playing, 0, playing.copy(playing = false), 1000))
+        org.junit.Assert.assertEquals(MediaChange.All, mediaChange(playing, 0, playing.copy(title = "Génesis 2"), 1000))
+        org.junit.Assert.assertEquals(MediaChange.All, mediaChange(null, 0, playing, 0))
+    }
 }

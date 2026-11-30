@@ -98,6 +98,29 @@ internal fun mediaPositionMs(state: MediaState): Long {
 /** The system runs the position on at this speed between updates: none when paused. */
 internal fun mediaSpeed(state: MediaState): Float = if (state.playing) state.rate.toFloat() else 0f
 
+/** What a new state changes for the system: nothing, only where it is, or what it shows. */
+internal enum class MediaChange { None, Position, All }
+
+/**
+ * The page sends the state each second, as the position ticks; the system runs the position on by
+ * itself. Republished only for what it doesn't know: the metadata (its cover a full-size bitmap, to
+ * the system UI and Bluetooth) when what's shown changes, the position only on a jump. Each second
+ * of it starved the audio: the voice broke up as the verses went by (owner).
+ */
+internal fun mediaChange(told: MediaState?, toldAtMs: Long, now: MediaState, nowAtMs: Long): MediaChange {
+    if (told == null || told.title != now.title || told.artist != now.artist || told.art != now.art ||
+        told.duration != now.duration || told.tracks != now.tracks || told.playing != now.playing ||
+        told.rate != now.rate
+    ) {
+        return MediaChange.All
+    }
+    val ran = (nowAtMs - toldAtMs) / 1000.0 * (if (told.playing) told.rate else 0.0)
+    return if (kotlin.math.abs(told.position + ran - now.position) > POSITION_SLACK_S) MediaChange.Position else MediaChange.None
+}
+
+/** How far the page's whole seconds may be from the system's own running position. */
+private const val POSITION_SLACK_S = 1.5
+
 /** Unknown length is -1 in the metadata, not 0. */
 internal fun mediaDurationMs(state: MediaState): Long = if (state.duration > 0) (state.duration * 1000).toLong() else -1L
 
@@ -172,6 +195,9 @@ internal class MediaSessionBridge(
         }
     }
     private var last: MediaState? = null
+    /** What the system was last told, and when: what it runs the position on from. */
+    private var told: MediaState? = null
+    private var toldAt = 0L
 
     init {
         // A notification left by a process that died holds buttons nothing answers.
@@ -191,7 +217,14 @@ internal class MediaSessionBridge(
             pausedSince = SystemClock.elapsedRealtime()
             handler.postDelayed(idleCheck, PAUSED_FOREGROUND_MS)
         }
+        val fresh = session == null
         val session = session ?: start()
+        val now = SystemClock.elapsedRealtime()
+        val change = if (fresh) MediaChange.All else mediaChange(told, toldAt, state, now)
+        if (change == MediaChange.None) return
+        told = state
+        toldAt = now
+        if (change == MediaChange.Position) return setPlayback(session, state)
         val art = state.art?.let { CoverArt.bitmaps(context, it) }
         session.setMetadata(
             MediaMetadataCompat.Builder()
@@ -206,6 +239,11 @@ internal class MediaSessionBridge(
                 }
                 .build(),
         )
+        setPlayback(session, state)
+        notify(session, state, art?.small)
+    }
+
+    private fun setPlayback(session: MediaSessionCompat, state: MediaState) {
         session.setPlaybackState(
             PlaybackStateCompat.Builder()
                 .setActions(
@@ -230,11 +268,11 @@ internal class MediaSessionBridge(
                 )
                 .build(),
         )
-        notify(session, state, art?.small)
     }
 
     fun end() {
         last = null
+        told = null
         pausedSince = null
         handler.removeCallbacks(idleCheck)
         val started = foreground
