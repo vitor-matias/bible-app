@@ -190,14 +190,23 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 },
                 actions = {
                     if (filter == null) {
-                        if (state.search) {
+                        // As many as the width holds, in order of use; the rest in ⋮ (owner, M3).
+                        val shown = barActionsShown(state, LocalConfiguration.current.screenWidthDp)
+                        if (BarAction.Listen in shown) {
+                            BarButton(R.drawable.ic_headphones, if (state.listening) "Fechar o leitor" else "Ouvir este capítulo", enabled) {
+                                chrome.send("listen")
+                            }
+                        }
+                        if (BarAction.Search in shown) {
                             BarButton(R.drawable.ic_search, "Pesquisar", enabled) { chrome.send("search") }
                         }
-                        BookmarksButton(chrome, state, enabled)
-                        BarButton(R.drawable.ic_format_size, "Texto e aparência", enabled) {
-                            chrome.present(Sheet.Appearance)
+                        if (BarAction.Bookmarks in shown) BookmarksButton(chrome, state, enabled)
+                        if (BarAction.Appearance in shown) {
+                            BarButton(R.drawable.ic_format_size, "Texto e aparência", enabled) {
+                                chrome.present(Sheet.Appearance)
+                            }
                         }
-                        MoreMenu(chrome, state, enabled)
+                        MoreMenu(chrome, state, enabled, shown)
                     }
                 },
                 expandedHeight = barHeight,
@@ -611,7 +620,7 @@ private fun BookmarksButton(chrome: ChromeController, state: ChromeState, enable
  * text settings, which have buttons of their own.
  */
 @Composable
-private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Boolean) {
+private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Boolean, shown: Set<BarAction>) {
     var open by remember { mutableStateOf(false) }
     Box {
         BarButton(R.drawable.ic_more_vert, "Mais opções", enabled) { open = true }
@@ -620,13 +629,23 @@ private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Bool
                 open = false
                 chrome.send(action)
             }
+            // What the bar had no room for, first, as M3's overflow does.
+            if (state.search && BarAction.Search !in shown) {
+                MenuItem("Pesquisar", R.drawable.ic_search) { choose("search") }
+            }
+            if (BarAction.Bookmarks !in shown) MenuItem("Marcadores", R.drawable.ic_bookmark) { choose("bookmarks") }
+            if (BarAction.Appearance !in shown) {
+                MenuItem("Texto e aparência", R.drawable.ic_format_size) {
+                    open = false
+                    chrome.present(Sheet.Appearance)
+                }
+            }
             // A page that can't have it at all (the pastoral index) leaves it
             // out; a chapter in pages shows it disabled.
             // The reading plan, before auto-scroll, as in the web's menu.
             MenuItem("+365: ler um pouco por dia", R.drawable.ic_calendar_month) { choose("plan") }
-            // The chapter's audio, apart from auto-scroll: in ⋮ on Android, where the bar has
-            // room for three icons (owner); iOS has it as a bar button.
-            if (state.listenAvailable) {
+            // The chapter's audio, apart from auto-scroll: a bar button where there's room.
+            if (state.listenAvailable && BarAction.Listen !in shown) {
                 MenuItem(if (state.listening) "Fechar o leitor" else "Ouvir este capítulo", R.drawable.ic_headphones) {
                     choose("listen")
                 }
@@ -724,4 +743,27 @@ internal fun PageBar(chrome: ChromeController, state: ChromeState, barColor: Col
         )
         if (state.scrolled) HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = MaterialTheme.colorScheme.outlineVariant)
     }
+}
+
+/** The reader bar's buttons that can go to ⋮ when the width runs short. */
+internal enum class BarAction { Search, Bookmarks, Appearance, Listen }
+
+/** Room the passage title keeps, and an action button's width (M3: 48 dp). */
+private const val TITLE_MIN_DP = 200
+private const val ACTION_DP = 48
+
+/**
+ * The buttons the bar shows at [widthDp]: as many as fit beside the title and ⋮, in this order of use
+ * (search, Marcadores, text, then the chapter's audio); the rest go into ⋮ (owner).
+ */
+internal fun barActionsShown(state: ChromeState, widthDp: Int): Set<BarAction> {
+    val wanted = listOfNotNull(
+        BarAction.Search.takeIf { state.search },
+        BarAction.Bookmarks,
+        BarAction.Appearance,
+        BarAction.Listen.takeIf { state.listenAvailable },
+    )
+    // The bar's 16 dp of padding and ⋮'s own button out of what's left.
+    val room = ((widthDp - 16 - TITLE_MIN_DP) / ACTION_DP - 1).coerceAtLeast(0)
+    return wanted.take(room).toSet()
 }

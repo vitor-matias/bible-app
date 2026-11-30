@@ -234,6 +234,21 @@ class ChromeStateTest {
 /** The space the bars cover, which the page pads its scrolling content by. */
 class ChromeInsetsTest {
     private val reader = ChromeState(mode = ChromeMode.Reader)
+
+    // Owner: the bar's buttons as the width allows (M3), the rest in ⋮.
+    @org.junit.Test
+    fun fitsTheBarsButtonsToTheWidth() {
+        val all = reader.copy(search = true, listenAvailable = true)
+        assertEquals(setOf(BarAction.Search, BarAction.Bookmarks, BarAction.Appearance), barActionsShown(all, 411))
+        assertEquals(BarAction.entries.toSet(), barActionsShown(all, 800))
+        assertEquals(setOf(BarAction.Search), barActionsShown(all, 320))
+        assertEquals(emptySet<BarAction>(), barActionsShown(all, 200))
+        // No search on the page: its room goes to the next.
+        assertEquals(
+            setOf(BarAction.Bookmarks, BarAction.Appearance, BarAction.Listen),
+            barActionsShown(all.copy(search = false), 411),
+        )
+    }
     private val autoScroll = AutoScrollState(false, "1×", "1 linha por segundo", canSlower = true, canFaster = true)
     private val podcast = PodcastState(
         "Génesis 12", context = null, playing = false, canPlay = true, loaded = true, elapsed = 0.0, length = 200.0,
