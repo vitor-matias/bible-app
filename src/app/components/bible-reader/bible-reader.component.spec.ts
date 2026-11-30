@@ -2543,8 +2543,13 @@ describe("BibleReaderComponent", () => {
         component.showAutoScrollControls = false
         reader.pauseUncontrolledAudio()
         expect(pause).toHaveBeenCalledTimes(1)
+        // Review: the menu's «Ouvir» card is a control of its own.
+        player.mode.set("audio")
+        reader.pauseUncontrolledAudio()
+        expect(pause).toHaveBeenCalledTimes(1)
       } finally {
         player.playing.set(false)
+        player.mode.set("scroll")
       }
     })
 

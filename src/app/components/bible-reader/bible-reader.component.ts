@@ -291,6 +291,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       !this.plan.active() &&
       !this.showAutoScrollControls &&
       !this.heldByPlan() &&
+      !this.listening() &&
       !pagesOfferOne
     ) {
       this.player.pause()
