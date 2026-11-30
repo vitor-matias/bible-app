@@ -18,7 +18,7 @@
   } @else if (audioMode()) {
   <!-- On a desktop: dragged by anything but its controls, its width resized
        from the corner, both remembered; a double-click on the caption docks it. -->
-  <div class="audio-player stepped" role="group" aria-label="+365" [class.movable]="desktop()" [class.in-plan]="inPlan()"
+  <div class="audio-player stepped" data-no-swipe role="group" aria-label="+365" [class.movable]="desktop()" [class.in-plan]="inPlan()"
     [style.width.px]="desktop() ? cardWidth() : null" (pointerdown)="startDrag($event); cancelSticky()" (keydown)="cancelSticky()">
     @if (desktop()) {
     <!-- What says it can be dragged: a grip, as on a window's handle. -->

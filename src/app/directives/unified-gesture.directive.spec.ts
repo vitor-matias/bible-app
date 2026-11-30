@@ -417,6 +417,28 @@ describe("UnifiedGesturesDirective", () => {
     expect(swipeLeftSpy).toHaveBeenCalled()
   })
 
+  // Owner: a seek dragged on the +365 card's slider turned the chapter.
+  it("doesn't swipe from a control that drags itself", () => {
+    vi.spyOn(Date, "now").mockReturnValueOnce(0).mockReturnValueOnce(100)
+    const swiped = vi.fn()
+    directive.swipeLeft.subscribe(swiped)
+    const card = document.createElement("div")
+    card.setAttribute("data-no-swipe", "")
+    const slider = card.appendChild(document.createElement("span"))
+    const handlers = directive as unknown as Record<
+      string,
+      (e: TouchEvent) => void
+    >
+    handlers["onTouchStart"]({
+      target: slider,
+      touches: [{ identifier: 1, clientX: 200, clientY: 10 }],
+    } as unknown as TouchEvent)
+    handlers["onTouchEnd"]({
+      changedTouches: [{ identifier: 1, clientX: 0, clientY: 15 }],
+    } as unknown as TouchEvent)
+    expect(swiped).not.toHaveBeenCalled()
+  })
+
   // A diagonal flick while scrolling used to change the chapter.
   describe("when a swipe changes the chapter", () => {
     type Point = [x: number, y: number]
