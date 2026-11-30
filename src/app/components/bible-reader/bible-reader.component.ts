@@ -304,7 +304,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     const chapter = this.chapter
     // The apps' pages keep the last answer while the next is asked: cleared,
     // the player unmounted mid-⏭ and the chapter stepped to paused.
-    if (!this.nativeChrome.enabled || !chapter) this.chapterAudio.set(null)
+    // Listening on the web too (review: ⏭ there lost the play-on and paused).
+    if ((!this.nativeChrome.enabled && !this.listening()) || !chapter)
+      this.chapterAudio.set(null)
     if (!chapter) return
     // Every view: the menu's «Ouvir este capítulo» needs it too.
     this.player

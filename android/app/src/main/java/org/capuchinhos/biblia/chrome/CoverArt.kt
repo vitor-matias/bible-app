@@ -25,7 +25,8 @@ class CoverBitmaps(val full: Bitmap, val small: Bitmap)
  */
 object CoverArt {
     private const val SIDE = 1000
-    private const val SMALL = 512
+    /** The notification's large icon: 256 px, ~256 KiB, as 512 (1 MiB) crossed binder's limit to the service (review). */
+    private const val SMALL = 256
     // A +365 day's parts (intro, readings, reflection, Magnificat) all kept.
     private val cache = LruCache<CoverArtSpec, CoverBitmaps>(12)
     private val drawing = java.util.concurrent.Executors.newSingleThreadExecutor()

@@ -393,7 +393,8 @@ internal class MediaSessionBridge(
                 Intent(context, MediaCleanupService::class.java).putExtra(EXTRA_NOTIFICATION, notification),
             )
             foreground = true
-        } catch (_: IllegalStateException) {
+        } catch (_: RuntimeException) {
+            // IllegalStateException, or a transaction too large on an old Android (review).
             // Not allowed from the background: the next update tries again,
             // and the next launch cancels a notification left behind.
         }

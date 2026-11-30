@@ -2599,6 +2599,31 @@ describe("BibleReaderComponent", () => {
       Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
     })
 
+    // Review (web): ⏭ while listening unmounted the player mid-lookup and the
+    // next chapter came up paused.
+    it("keeps the chapter's audio answer while listening on the web", () => {
+      fixture.detectChanges()
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      const pending = new Subject<ChapterEpisode[]>()
+      vi.spyOn(
+        TestBed.inject(PodcastPlayerService),
+        "episodesFor",
+      ).mockReturnValue(pending)
+      const reader = component as unknown as {
+        lookUpChapterAudio: () => void
+        chapterAudio: { (): boolean | null; set(value: boolean): void }
+      }
+      reader.chapterAudio.set(true)
+      TestBed.inject(PodcastPlayerService).mode.set("audio")
+      try {
+        component.chapter = { bookId: "exo", number: 2, verses: [] } as Chapter
+        reader.lookUpChapterAudio()
+        expect(reader.chapterAudio()).toBe(true)
+      } finally {
+        TestBed.inject(PodcastPlayerService).mode.set("scroll")
+      }
+    })
+
     it("offers a chapter's player in the apps' pages, until its ✕", () => {
       fixture.detectChanges()
       Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
