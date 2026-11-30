@@ -399,6 +399,29 @@ describe("ToastService", () => {
         await settle()
       }
 
+      // Owner: «Voltar» went back one jump only (Mt 3 → Mc 1 → Is 40).
+      it("goes back reference by reference, along the trail", async () => {
+        start(true)
+        await router.navigateByUrl("/gn/1")
+        toast.showReturn({ bookId: "gen", chapterNumber: 1, number: 1 })
+        await router.navigateByUrl("/gn/2")
+        toast.showReturn({ bookId: "gen", chapterNumber: 2, number: 1 })
+        await router.navigateByUrl("/gn/3")
+        const toasts = vi.mocked(nativeChrome.toast)
+        expect(lastCall(toasts)[0]).toBe("Voltar para Gn 2,1")
+
+        lastCall(toasts)[1].onTap()
+        await settle()
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        expect(router.url.split("?")[0]).toBe("/gn/2")
+        expect(lastCall(toasts)[0]).toBe("Voltar para Gn 1,1")
+
+        lastCall(toasts)[1].onTap()
+        await settle()
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        expect(router.url.split("?")[0]).toBe("/gn/1")
+      })
+
       it("takes the snackbar down on a step back through history", async () => {
         // The back gesture, Android's back button and the browser's.
         await followReference(false)

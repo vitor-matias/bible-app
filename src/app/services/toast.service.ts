@@ -10,7 +10,7 @@ import {
   Router,
 } from "@angular/router"
 import type { Observable, Subscription } from "rxjs"
-import { filter, take } from "rxjs/operators"
+import { debounceTime, filter, take } from "rxjs/operators"
 import { TwoActionSnackComponent } from "../components/two-action-snackbar/two-action-snackbar.component"
 import { passageLabel } from "../utils/passage-label"
 import {
@@ -45,6 +45,14 @@ const OPEN_TOAST_MS = 8000
 /** How long «Voltar ao plano de leitura» stays (owner). */
 export const RETURN_TO_PLAN_MS = 15_000
 
+/** A way back: what it says, where it leads and the page's history depth. */
+interface WayBack {
+  message: string
+  goTo: (extras?: NavigationExtras) => void
+  isOrigin: (url: string) => boolean
+  origin: number
+}
+
 @Injectable({
   providedIn: "root",
 })
@@ -61,6 +69,7 @@ export class ToastService {
   show(message: string, options: ToastOptions = {}): void {
     // It replaces the way back, if that is showing.
     this.returnWatch?.unsubscribe()
+    this.forgetTrail()
     if (this.nativeChrome.enabled) {
       this.nativeChrome.toast(message)
       return
@@ -76,6 +85,7 @@ export class ToastService {
    */
   showOpen(message: string, action: string, open: () => void): void {
     this.returnWatch?.unsubscribe()
+    this.forgetTrail()
     if (this.nativeChrome.enabled) {
       const hide = this.nativeChrome.toast(message, {
         symbol: "headphones",
@@ -184,41 +194,57 @@ export class ToastService {
   private wayBackHide?: () => void
   private planWayBack?: () => void
 
+  /**
+   * The ways back before the one showing: a reference followed from a
+   * reference (Mt 3 → Mc 1 → Is 40). Taking one back offers the one before
+   * (owner: «Voltar» went back one jump only). Gone with any other way away.
+   */
+  private trail: WayBack[] = []
+  private showing?: WayBack
+  private stepping = false
+
   private showWayBack(
     message: string,
     goTo: (extras?: NavigationExtras) => void,
     isOrigin: (url: string) => boolean,
+    resumed?: WayBack,
   ): void {
+    // Followed from the page another way back leads from: that one waits.
+    if (!resumed && this.showing && this.wayBackHide) {
+      this.trail.push(this.showing)
+    }
     this.returnWatch?.unsubscribe()
     // Still on the page the reader leaves for the reference: its entry. Not a
     // sheet's on top of it (BackButtonService), which the reference's page
     // takes over (DepthLocationStrategy): the page's is the one beneath.
-    const origin = pageDepth(this.location.getState())
+    const origin = resumed?.origin ?? pageDepth(this.location.getState())
+    const wayBack: WayBack = { message, goTo, isOrigin, origin }
+    this.showing = wayBack
     const goBack = () => {
-      const state = this.location.getState()
-      // Elsewhere, or no such entry (a reload, a replaced history): go there.
-      if (pageDepth(state) !== origin + 1) {
-        goTo()
-        return
-      }
-      // Its entry is the one before: step back to it, so Back afterwards
-      // doesn't return to the reference, then to the place in it.
+      this.stepping = true
+      // Landed back there: the way back before it, if any.
       this.router.events
         .pipe(
           filter(
-            (event) =>
-              event instanceof NavigationEnd ||
-              event instanceof NavigationCancel ||
-              event instanceof NavigationError,
+            (event): event is NavigationEnd =>
+              event instanceof NavigationEnd &&
+              isOrigin(event.urlAfterRedirects),
           ),
+          debounceTime(300),
           take(1),
         )
-        .subscribe((event) => {
-          if (event instanceof NavigationEnd) goTo({ replaceUrl: true })
+        .subscribe(() => {
+          this.stepping = false
+          const before = this.trail.pop()
+          if (before)
+            this.showWayBack(
+              before.message,
+              before.goTo,
+              before.isOrigin,
+              before,
+            )
         })
-      // Over a sheet opened since (the linked notes) too: its entry goes, and
-      // the step to another address closes the sheet.
-      this.location.historyGo(isPanelEntry(state) ? -2 : -1)
+      this.goBackTo(origin, goTo)
     }
     // The way back is the button, as Books' "Back to Page" is: the iOS glass
     // toast, or the snackbar elsewhere.
@@ -228,7 +254,7 @@ export class ToastService {
         onTap: goBack,
         returnToPage: true,
       })
-      this.returnWatch = this.hideOnReturn(isOrigin, hide)
+      this.returnWatch = this.hideOnReturn(isOrigin, hide, undefined, !!resumed)
       this.wayBackHide = hide
       return
     }
@@ -239,8 +265,45 @@ export class ToastService {
       isOrigin,
       () => snack.dismiss(),
       snack.afterDismissed(),
+      !!resumed,
     )
     this.wayBackHide = () => snack.dismiss()
+  }
+
+  private forgetTrail(): void {
+    this.trail = []
+    this.showing = undefined
+  }
+
+  /** Back to the page a way back leads from: its history entry, else there. */
+  private goBackTo(
+    origin: number,
+    goTo: (extras?: NavigationExtras) => void,
+  ): void {
+    const state = this.location.getState()
+    // Elsewhere, or no such entry (a reload, a replaced history): go there.
+    if (pageDepth(state) !== origin + 1) {
+      goTo()
+      return
+    }
+    // Its entry is the one before: step back to it, so Back afterwards
+    // doesn't return to the reference, then to the place in it.
+    this.router.events
+      .pipe(
+        filter(
+          (event) =>
+            event instanceof NavigationEnd ||
+            event instanceof NavigationCancel ||
+            event instanceof NavigationError,
+        ),
+        take(1),
+      )
+      .subscribe((event) => {
+        if (event instanceof NavigationEnd) goTo({ replaceUrl: true })
+      })
+    // Over a sheet opened since (the linked notes) too: its entry goes, and
+    // the step to another address closes the sheet.
+    this.location.historyGo(isPanelEntry(state) ? -2 : -1)
   }
 
   /**
@@ -256,12 +319,14 @@ export class ToastService {
     isOrigin: (url: string) => boolean,
     hide: () => void,
     closed?: Observable<unknown>,
+    resumed = false,
   ): Subscription {
     // A reference within the chapter doesn't leave it, so landing there
     // isn't a return.
     let away = !isOrigin(this.router.url)
-    // The first navigation to end is the reference's own.
-    let followed = false
+    // The first navigation to end is the reference's own; a way back shown
+    // again (the trail's) has none to wait for.
+    let followed = resumed
     let step = false
     const watch = this.router.events.subscribe((event) => {
       let done = false
@@ -278,8 +343,17 @@ export class ToastService {
       if (!done) return
       watch.unsubscribe()
       hide()
+      // Gone some other way than taken: the ways back before it go too.
+      if (!this.stepping) this.forgetTrail()
     })
-    if (closed) watch.add(closed.subscribe(() => watch.unsubscribe()))
+    if (closed)
+      watch.add(
+        closed.subscribe(() => {
+          watch.unsubscribe()
+          // Closed by its ✕: the ways back before it go too.
+          if (!this.stepping) this.forgetTrail()
+        }),
+      )
     return watch
   }
 
