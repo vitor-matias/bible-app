@@ -6,6 +6,7 @@ extension ChromeViewController {
     func setShown(_ bar: UIView, _ shown: Bool, animated: Bool) {
         let id = ObjectIdentifier(bar)
         guard shownBars.contains(id) != shown else { return }
+        if bar === podcastControl, animated, morphPlayer(shown) { return }
         if shown {
             shownBars.insert(id)
             bar.isHidden = false
@@ -22,6 +23,82 @@ extension ChromeViewController {
             changes()
             done(true)
         }
+    }
+
+    /// The player grown out of the 🎧 that opened it, or shrunk back into it as it closes and the 🎧 returns, as
+    /// Marcadores' sheet does from its button (owner). False where there's no 🎧 to morph from or to.
+    private func morphPlayer(_ shown: Bool) -> Bool {
+        let bar = podcastControl
+        let id = ObjectIdentifier(bar)
+        // A 🎧 on screen to morph from or to, and motion wanted: else the plain fade.
+        let barShown = usesVerticalBar || !collapsed
+        guard barShown, !UIAccessibility.isReduceMotionEnabled else {
+            listenMorphPending = false
+            return false
+        }
+        if shown {
+            guard listenMorphPending, let from = listenFrame else { return false }
+            listenMorphPending = false
+            shownBars.insert(id)
+            bar.isHidden = false
+            bar.transform = .identity
+            view.layoutIfNeeded()
+            bar.transform = morph(bar, to: from)
+            bar.alpha = 0
+            UIView.animate(withDuration: 0.2) { bar.alpha = self.targetAlpha(bar) }
+            UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0,
+                           options: [.beginFromCurrentState]) { bar.transform = .identity }
+            return true
+        }
+        listenMorphPending = false
+        guard state.listenAvailable, !state.listening, bar.alpha > 0 else { return false }
+        // Its place, as the 🎧's glass grows back there: never shown when the player opened by itself.
+        guard let to = listenButtonFrame() ?? listenFrame else { return false }
+        listenFrame = to
+        shownBars.remove(id)
+        UIView.animate(withDuration: 0.42, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
+                       options: [.beginFromCurrentState]) {
+            bar.transform = self.morph(bar, to: to)
+        }
+        UIView.animate(withDuration: 0.22, delay: 0.18, options: []) { bar.alpha = 0 } completion: { _ in
+            bar.transform = .identity
+            if !self.shownBars.contains(id) { bar.isHidden = true }
+        }
+        return true
+    }
+
+    /// What takes the view, as laid out, onto `rect` (in the controller's view).
+    private func morph(_ bar: UIView, to rect: CGRect) -> CGAffineTransform {
+        let centre = bar.superview?.convert(bar.center, to: view) ?? bar.center
+        let size = bar.bounds.size
+        guard size.width > 0, size.height > 0 else { return .identity }
+        return CGAffineTransform(translationX: rect.midX - centre.x, y: rect.midY - centre.y)
+            .scaledBy(x: rect.width / size.width, y: rect.height / size.height)
+    }
+
+    /// The 🎧's glass on screen. A bar button item has no public view, and hit-testing finds the bar: the right
+    /// side's round glass buttons, counted from the edge (search, Marcadores, then the 🎧).
+    func listenButtonFrame() -> CGRect? {
+        guard let bar = usesVerticalBar ? navigationController?.navigationBar : topBar, bar.window != nil else { return nil }
+        var circles: [CGRect] = []
+        func walk(_ root: UIView) {
+            for sub in root.subviews where !sub.isHidden && sub.alpha > 0.01 {
+                let frame = sub.convert(sub.bounds, to: view)
+                if abs(frame.width - frame.height) < 4, (34...66).contains(frame.width), frame.midX > view.bounds.midX,
+                   !circles.contains(where: { abs($0.midX - frame.midX) < 8 && abs($0.midY - frame.midY) < 8 }) {
+                    circles.append(frame)
+                }
+                walk(sub)
+            }
+        }
+        walk(bar)
+        let fromEdge = circles.sorted { $0.midX > $1.midX }
+        let index = state.search ? 2 : 1
+        if fromEdge.count > index { return fromEdge[index] }
+        // Hidden, it's a dot: its place is one step past Marcadores, the steps being the bar's own.
+        guard fromEdge.count == index, let last = fromEdge.last else { return nil }
+        let step = fromEdge.count > 1 ? fromEdge[0].minX - fromEdge[1].minX : last.width + 12
+        return last.offsetBy(dx: -step, dy: 0)
     }
 
     private func targetAlpha(_ bar: UIView) -> CGFloat {

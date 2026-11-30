@@ -60,6 +60,10 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     var menusCompact = false
     /// Bars meant to be on screen; a fade-out may still be running for others.
     var shownBars = Set<ObjectIdentifier>()
+    /// Where the 🎧 was when tapped: the player grows out of it, and shrinks back into it on close.
+    var listenFrame: CGRect?
+    /// The 🎧 was tapped: the player about to show grows out of it.
+    var listenMorphPending = false
     var reportedInsets = ChromeInsets()
     /// The width the toolbar's passage button was last fitted to.
     var fittedToolbarWidth: CGFloat = 0
@@ -439,7 +443,15 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     }()
 
     /// «Ouvir este capítulo», left of Marcadores: a button of its own, not in ⋯ (owner).
-    lazy var listenItem = barButton("headphones", "Ouvir este capítulo", "listen")
+    lazy var listenItem: UIBarButtonItem = {
+        UIBarButtonItem(title: "Ouvir este capítulo", image: UIImage(systemName: "headphones"), primaryAction: UIAction { [weak self] _ in
+            guard let self else { return }
+            // As Marcadores' sheet grows out of its button (owner).
+            self.listenFrame = self.listenButtonFrame() ?? self.listenFrame
+            self.listenMorphPending = true
+            self.plugin.send("listen")
+        })
+    }()
 
     /// Pesquisar, in the top bar's right corner, as in the web header.
     lazy var readerSearchItem = barButton("magnifyingglass", "Pesquisar", "search")
