@@ -93,6 +93,13 @@
   }
 }
 
+/* Short enough that the card goes up with the page: its actions with it. */
+@media (max-height: 500px) {
+  .today .actions {
+    position: static;
+  }
+}
+
 /* And on a short screen, tighter still. */
 /* One column and short: narrow, or under 600px high (a phone on its side). */
 @media (max-width: 759px) and (max-height: 700px), (max-height: 599px) {

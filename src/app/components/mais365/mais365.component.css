@@ -471,4 +471,16 @@ progress::-moz-progress-bar {
   }
 }
 
+/* Too short for that (a phone on its side): kept over the list, the card
+   had ~140px and its actions covered its readings (blind playtest). It goes
+   up with the page instead. */
+@media (max-height: 500px) {
+  .today-column {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    box-shadow: none;
+  }
+}
+
 

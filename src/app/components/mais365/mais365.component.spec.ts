@@ -1297,8 +1297,17 @@ describe("Mais365Component", () => {
       }
     }
 
-    it("puts a phone on its side in one column, the card over the list", async () => {
+    it("puts a phone on its side in one column, the card going up with it", async () => {
       await page.viewport(844, 390)
+      try {
+        expect(layout()).toEqual({ grid: "block", sticky: false })
+      } finally {
+        await page.viewport(800, 600)
+      }
+    })
+
+    it("keeps the card over the list on a phone held upright", async () => {
+      await page.viewport(390, 844)
       try {
         expect(layout()).toEqual({ grid: "block", sticky: true })
       } finally {
@@ -1427,13 +1436,17 @@ describe("Mais365Component", () => {
       }
     })
 
-    // Short (a phone on its side, 200 % zoom), the card scrolls in place
-    // over the list: the list's rows covered «Ouvir e ler», ○ and share.
+    // Short (a phone on its side, 200 % zoom): the list's rows covered
+    // «Ouvir e ler», ○ and share; then, the card kept over the list in
+    // ~140px, its actions covered its readings (blind playtest, SE 568×320).
+    // Below 500px high the card goes up with the page.
     for (const [width, height] of [
       [844, 390],
       [640, 400],
+      [568, 320],
+      [667, 375],
     ]) {
-      it(`keeps the day's actions in reach on a short screen (${width}×${height})`, async () => {
+      it(`keeps the day's actions and readings in reach on a short screen (${width}×${height})`, async () => {
         plan.days.set([
           intro,
           day1,
@@ -1447,35 +1460,28 @@ describe("Mais365Component", () => {
         await page.viewport(width, height)
         try {
           pick("No princípio")
-          // Down the list, the card stuck over it.
-          window.scrollTo(0, document.documentElement.scrollHeight)
-          const actions = Array.from(
-            host().querySelectorAll<HTMLElement>(".today .actions button"),
-          )
-          expect(actions.length).toBeGreaterThan(1)
-          for (const action of actions) {
-            const box = action.getBoundingClientRect()
+          const column = host().querySelector<HTMLElement>(".today-column")
+          expect(column && getComputedStyle(column).position).toBe("static")
+          const hits = (element: HTMLElement) => {
+            element.scrollIntoView({ block: "center" })
+            const box = element.getBoundingClientRect()
             const hit = document.elementFromPoint(
               box.x + box.width / 2,
               box.y + box.height / 2,
             )
             expect(
-              action.contains(hit),
-              `${action.getAttribute("aria-label") ?? action.textContent?.trim()} hit ${hit?.textContent?.trim().slice(0, 20)}`,
+              element.contains(hit),
+              `${element.getAttribute("aria-label") ?? element.textContent?.trim()} hit ${hit?.textContent?.trim().slice(0, 20)}`,
             ).toBe(true)
           }
-          // A reading focused is brought out above them, not left behind.
-          for (const link of host().querySelectorAll<HTMLElement>(
-            ".today .readings a",
-          )) {
-            link.focus()
-            const box = link.getBoundingClientRect()
-            const hit = document.elementFromPoint(
-              box.x + box.width / 2,
-              box.y + box.height / 2,
-            )
-            expect(link.contains(hit), link.textContent?.trim()).toBe(true)
-          }
+          const actions = Array.from(
+            host().querySelectorAll<HTMLElement>(".today .actions button"),
+          )
+          expect(actions.length).toBeGreaterThan(1)
+          actions.forEach(hits)
+          host()
+            .querySelectorAll<HTMLElement>(".today .readings a")
+            .forEach(hits)
         } finally {
           window.scrollTo(0, 0)
           await page.viewport(800, 600)
