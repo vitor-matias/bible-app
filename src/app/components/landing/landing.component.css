@@ -57,3 +57,4 @@ strong {
   font-size: 1.125rem; color: var(--text-color);
 }
 footer { font-size: 0.875rem; }
+footer a { text-decoration: underline; text-underline-offset: 3px; }

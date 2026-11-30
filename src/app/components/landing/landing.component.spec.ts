@@ -40,7 +40,13 @@ describe("LandingComponent", () => {
     const hrefs = [...el.querySelectorAll("a")].map((a) =>
       a.getAttribute("href"),
     )
-    expect(hrefs).toEqual(["/", "/ios", "/android"])
+    expect(hrefs).toEqual([
+      "/",
+      "/ios",
+      "/android",
+      "https://www.difusorabiblica.com",
+      "https://www.capuchinhos.org",
+    ])
   })
 
   it("names each store link by its badge", async () => {
