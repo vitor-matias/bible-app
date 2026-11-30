@@ -107,6 +107,11 @@ enum ReaderMenu {
         // A page that can't have it at all (the pastoral index) leaves it out;
         // a chapter in pages shows it disabled.
         var reading: [UIMenuElement] = state.autoScrollAvailable || state.viewMode != nil ? [autoScroll] : []
+        // The chapter's audio on its own, apart from auto-scroll (owner).
+        if state.listenAvailable {
+            let listen = action(state.listening ? "Fechar o leitor" : "Ouvir este capítulo", "headphones", "listen", send: send)
+            reading.insert(listen, at: 0)
+        }
         // The reading plan's page, read and heard a little each day.
         reading.append(action("+365: ler um pouco por dia", "calendar", "plan", send: send))
         if state.canShare {

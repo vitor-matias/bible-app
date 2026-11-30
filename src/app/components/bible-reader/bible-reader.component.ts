@@ -210,6 +210,30 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    * The menu's «Mostrar/Esconder»: left out in pages where +365 doesn't read
    * the chapter, as there would be nothing to show.
    */
+  /** The chapter's player open on its own, from the menu (owner: not through auto-scroll). */
+  protected readonly listening = computed(() => this.player.mode() === "audio")
+
+  /** The menu's «Ouvir este capítulo»: null where the chapter has no audio. */
+  protected menuListening(): boolean | null {
+    if (this.indexPage || !this.chapter) return null
+    return this.chapterAudio() || this.listening() ? this.listening() : null
+  }
+
+  /** «Ouvir este capítulo» opens its player; «Fechar o leitor» lets it go. */
+  toggleListening(): void {
+    if (this.listening()) {
+      if (this.plan.active()) this.plan.end()
+      this.player.stop()
+      this.player.mode.set("scroll")
+      this.onPlayerClosed()
+      return
+    }
+    this.autoScrollService.stop()
+    this.player.closedInPages.set(null)
+    this.player.mode.set("audio")
+    this.cdr.markForCheck()
+  }
+
   protected menuControlVisible(): boolean | null {
     const shown = this.showAutoScrollControls || this.heldByPlan()
     // A day under way plays its part whatever the chapter; one let go
@@ -265,7 +289,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     // the player unmounted mid-⏭ and the chapter stepped to paused.
     if (!this.nativeChrome.enabled || !chapter) this.chapterAudio.set(null)
     if (!chapter) return
-    if (this.effectiveViewMode !== "paged") return
+    // Every view: the menu's «Ouvir este capítulo» needs it too.
     this.player
       .episodesFor(chapter.bookId, chapter.number)
       .pipe(takeUntil(this.destroy$))
@@ -1511,7 +1535,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     // «Esconder» takes it away at once, both ways.
     const visible = this.showAutoScrollControls || this.heldByPlan()
     this.showAutoScrollControls = !visible
-    if (visible) {
+    // Listening is its own (the menu's «Ouvir»): auto-scroll hidden leaves it.
+    if (visible && !this.listening()) {
       // A +365 day under way goes with it, as playing does with the control;
       // a chapter's audio too, let go, so the lock screen or a headset can't
       // resume it with no player left on screen.

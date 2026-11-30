@@ -87,6 +87,12 @@ export class ReaderMenuComponent {
   readonly toggleViewMode = output<void>()
   readonly bookmarks = output<void>()
   readonly toggleAutoScrollControls = output<void>()
+  /**
+   * The chapter's +365 audio, apart from auto-scroll (owner): null where the
+   * chapter has none, else whether its player is open.
+   */
+  readonly listening = input<boolean | null>(null)
+  readonly listen = output<void>()
   readonly share = output<void>()
   readonly about = output<void>()
   readonly reportProblem = output<void>()

@@ -55,6 +55,9 @@ struct ChromeState: Equatable {
     var raggedText: Bool?
     var autoScrollVisible = false
     var autoScrollAvailable = false
+    /// «Ouvir este capítulo»: the chapter has +365 audio; `listening`, its player is open.
+    var listenAvailable = false
+    var listening = false
     var canShare = false
     var canReport = false
     /// The colour name of the ribbon on this chapter ("red"), if any.
@@ -124,6 +127,8 @@ struct ChromeState: Equatable {
         raggedText = call.getBool("raggedText")
         autoScrollVisible = call.getBool("autoScrollVisible", false)
         autoScrollAvailable = call.getBool("autoScrollAvailable", false)
+        listenAvailable = call.getBool("listenAvailable", false)
+        listening = call.getBool("listening", false)
         canShare = call.getBool("canShare", false)
         canReport = call.getBool("canReport", false)
         bookmarkColor = call.getString("bookmarkColor")

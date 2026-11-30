@@ -47,21 +47,12 @@
       <span class="audio-time" aria-hidden="true">−{{ remaining() }}</span>
     </div>
     <div class="audio-buttons">
-      @if (inPlan()) {
-      <!-- In a day of the plan the transport steps through its readings, and
-           ✕ ends the day, as the apps' card has it. -->
-      <button type="button" mat-icon-button class="plan-close" aria-label="Terminar" title="Terminar"
-        (click)="closePlayer()">
+      <!-- ✕ closes the player, a chapter's or a day's (which ends unread):
+           listening is its own, not swapped with auto-scroll (owner). -->
+      <button type="button" mat-icon-button class="plan-close" [attr.aria-label]="inPlan() ? 'Terminar' : 'Fechar o leitor'"
+        [title]="inPlan() ? 'Terminar' : 'Fechar o leitor'" (click)="closePlayer()">
         <mat-icon>close</mat-icon>
       </button>
-      } @else if (!paged()) {
-      <button type="button" mat-icon-button class="mode-toggle" aria-label="Deslocar o texto em vez de ouvir"
-        (click)="toggleMode()">
-        <mat-icon>swap_vert</mat-icon>
-      </button>
-      } @else {
-      <span></span>
-      }
       <div class="audio-transport">
         <!-- ⏮ ⏭: a day's readings, else the book's chapters, in place of the
              reader's ‹ › arrows while the card shows (owner). -->
@@ -108,12 +99,6 @@
     <mat-icon class="filled">{{ autoScrollEnabled ? 'pause' : 'play_arrow' }}</mat-icon>
   </button>
   <div class="auto-scroll-speed">
-    @if (listenable()) {
-    <button type="button" mat-icon-button class="mode-toggle" aria-label="Ouvir o +365 em vez de deslocar"
-      (click)="toggleMode()">
-      <mat-icon>headphones</mat-icon>
-    </button>
-    }
     <button type="button" mat-icon-button aria-label="Diminuir velocidade do deslocamento automático"
       [disabled]="!canSlower" (click)="decreaseAutoScrollSpeed()">
       <mat-icon>remove</mat-icon>

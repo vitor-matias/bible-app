@@ -1763,6 +1763,8 @@ describe("HeaderComponent with the iOS native bars", () => {
       raggedText: false,
       autoScrollVisible: false,
       autoScrollAvailable: true,
+      listenAvailable: false,
+      listening: false,
       canShare: true,
       canReport: true,
       bookmarkColor: null,
@@ -1868,6 +1870,8 @@ describe("HeaderComponent with the iOS native bars", () => {
         viewMode: "paged",
         autoScrollVisible: true,
         autoScrollAvailable: false,
+        listenAvailable: false,
+        listening: false,
         canGoNext: false,
       }),
     )

@@ -33,6 +33,8 @@ const READER: ReaderChrome = {
   raggedText: false,
   autoScrollVisible: false,
   autoScrollAvailable: true,
+  listenAvailable: true,
+  listening: false,
   canShare: true,
   canReport: true,
   bookmarkColor: null,

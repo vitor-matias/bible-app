@@ -36,14 +36,14 @@
     <mat-icon>calendar_month</mat-icon>
     <span>+365: ler um pouco por dia</span>
   </button>
-  @if (autoScrollControlsVisible() !== null) {
-  <!-- Pages don't scroll: there the same control only plays +365. -->
-  @if (viewMode() === 'paged') {
-  <button type="button" mat-menu-item (click)="toggleAutoScrollControls.emit()">
+  @if (listening() !== null) {
+  <!-- The chapter's audio on its own, not through auto-scroll (owner). -->
+  <button type="button" mat-menu-item (click)="listen.emit()">
     <mat-icon>headphones</mat-icon>
-    <span>{{ autoScrollControlsVisible() ? 'Esconder o leitor' : 'Mostrar o leitor' }}</span>
+    <span>{{ listening() ? 'Fechar o leitor' : 'Ouvir este capítulo' }}</span>
   </button>
-  } @else {
+  }
+  @if (autoScrollControlsVisible() !== null && viewMode() !== 'paged') {
   <button type="button" mat-menu-item (click)="toggleAutoScrollControls.emit()">
     <mat-icon>arrow_circle_down</mat-icon>
     <span>
@@ -52,7 +52,6 @@
       : 'Mostrar deslocamento automático' }}
     </span>
   </button>
-  }
   }
   @if (canShare()) {
   <button type="button" mat-menu-item (click)="share.emit()">

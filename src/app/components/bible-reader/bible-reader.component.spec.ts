@@ -2594,6 +2594,31 @@ describe("BibleReaderComponent", () => {
       Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
     })
 
+    // Owner: listening is its own, opened and closed from the menu.
+    it("opens and closes the chapter's player from the menu, apart from auto-scroll", () => {
+      fixture.detectChanges()
+      component.showAutoScrollControls = false
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      const player = TestBed.inject(PodcastPlayerService)
+      const reader = component as unknown as {
+        chapterAudio: { set(value: boolean): void }
+        menuListening: () => boolean | null
+      }
+      reader.chapterAudio.set(true)
+      expect(reader.menuListening()).toBe(false)
+      component.toggleListening()
+      expect(player.mode()).toBe("audio")
+      expect(reader.menuListening()).toBe(true)
+      // Auto-scroll is untouched by it.
+      expect(component.showAutoScrollControls).toBe(false)
+      const stop = vi.spyOn(player, "stop")
+      component.toggleListening()
+      expect(stop).toHaveBeenCalled()
+      expect(player.mode()).toBe("scroll")
+      reader.chapterAudio.set(false)
+      expect(reader.menuListening()).toBeNull()
+    })
+
     it("leaves «Mostrar o leitor» out of the menu in pages +365 doesn't read", () => {
       fixture.detectChanges()
       component.showAutoScrollControls = false
@@ -2608,8 +2633,10 @@ describe("BibleReaderComponent", () => {
       }
       component.viewMode = "scrolling"
       reader.lookUpChapterAudio()
-      expect(episodesFor).not.toHaveBeenCalled()
+      // Asked in every view: the menu's «Ouvir este capítulo» needs it (owner).
+      expect(episodesFor).toHaveBeenCalledWith("exo", 1)
       expect(reader.menuControlVisible()).toBe(false)
+      episodesFor.mockClear()
 
       component.viewMode = "paged"
       reader.lookUpChapterAudio()

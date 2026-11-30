@@ -14,6 +14,8 @@
   "raggedText": true,
   "autoScrollVisible": true,
   "autoScrollAvailable": true,
+  "listenAvailable": true,
+  "listening": false,
   "canShare": true,
   "canReport": true,
   "bookmarkColor": "red",

@@ -12,6 +12,8 @@
   "raggedText": null,
   "autoScrollVisible": false,
   "autoScrollAvailable": false,
+  "listenAvailable": false,
+  "listening": false,
   "canShare": false,
   "canReport": false,
   "bookmarkColor": null,

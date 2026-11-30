@@ -256,6 +256,9 @@ final class PodcastControl: UIView {
         scrollButton.isHidden = !state.canScroll
         scrollButton.isEnabled = enabled
         closeButton.isHidden = state.canScroll || !state.canClose
+        // A day ends unread; a chapter's player just closes.
+        closeButton.accessibilityLabel = state.inPlan ? "Terminar" : "Fechar o leitor"
+        closeButton.largeContentTitle = closeButton.accessibilityLabel
         closeButton.isEnabled = enabled
         // Always a pair, so play stays in the middle: the episode's readings,
         // in a plan day or not. One with nowhere to go is disabled, not gone.

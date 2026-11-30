@@ -26,6 +26,8 @@ export type NativeChromeAction =
         | "font-reset"
         | "bookmarks"
         | "auto-scroll"
+        /** The menu's «Ouvir este capítulo»: its player, apart from auto-scroll. */
+        | "listen"
         | "auto-scroll-toggle"
         | "auto-scroll-slower"
         | "auto-scroll-faster"
@@ -109,6 +111,10 @@ export interface ReaderChrome {
   raggedText: boolean | null
   autoScrollVisible: boolean
   autoScrollAvailable: boolean
+  /** «Ouvir este capítulo» in the menu: the chapter has +365 audio. */
+  listenAvailable: boolean
+  /** Its player is open: the item reads «Fechar o leitor», checked. */
+  listening: boolean
   canShare: boolean
   canReport: boolean
   /** The colour of the ribbon on this chapter, shown on the bookmark button. */

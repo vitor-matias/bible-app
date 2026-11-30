@@ -403,6 +403,8 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
           raggedText: null,
           autoScrollVisible: false,
           autoScrollAvailable: false,
+          listenAvailable: false,
+          listening: false,
           canShare: true,
           canReport: this.analytics.areAnalyticsAvailable(),
           bookmarkColor: color,

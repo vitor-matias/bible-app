@@ -200,6 +200,9 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     open: boolean
   }>()
   readonly toggleAutoScrollControls = output<void>()
+  /** The chapter's audio player: null without audio, else whether it's open. */
+  readonly listening = input<boolean | null>(null)
+  readonly listen = output<void>()
   readonly toggleViewMode = output<void>()
   /** iOS toolbar arrows: a page in paged mode, else a chapter. */
   readonly previous = output<void>()
@@ -529,6 +532,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       raggedText: isAbout ? null : this.textAlign.ragged,
       autoScrollVisible: this.autoScrollControlsVisible() ?? false,
       autoScrollAvailable: this.viewMode() !== "paged",
+      listenAvailable: this.listening() !== null,
+      listening: this.listening() === true,
       canShare: this.canShare,
       canReport: this.analyticsService.areAnalyticsAvailable(),
       buildVersion: this.version?.build ?? null,
@@ -588,6 +593,9 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
         break
       case "bookmarks":
         this.openBookmarkSelector()
+        break
+      case "listen":
+        this.listen.emit()
         break
       case "auto-scroll":
         this.toggleAutoScrollControls.emit()

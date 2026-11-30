@@ -73,10 +73,16 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     button?.click()
     fixture.detectChanges()
   }
+  /** As the menu's «Ouvir este capítulo» does: the player, not auto-scroll. */
+  const startListening = () => {
+    TestBed.inject(PodcastPlayerService).mode.set("audio")
+    TestBed.tick()
+    fixture.detectChanges()
+  }
   const listen = async (episodes: ChapterEpisode[] = [day3]) => {
     render("exo", 5)
     await answer(episodes)
-    tap(modeToggle())
+    startListening()
   }
   const audio = () => play.mock.contexts.at(-1) as HTMLAudioElement
 
@@ -194,21 +200,23 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(toggle()?.getAttribute("aria-label")).toBe("Pausar Êxodo 5")
   })
 
-  it("stops scrolling to listen, and pauses the episode to scroll again", async () => {
-    const autoScroll = TestBed.inject(AutoScrollService)
-    const stop = vi.spyOn(autoScroll, "stop")
-    autoScroll.autoScrollEnabled = true
+  // Owner: listening apart from auto-scroll; ✕ closes the player, no ⇅.
+  it("closes the chapter's player with ✕, offering no swap to scrolling", async () => {
+    await listen()
+    expect(modeToggle()).toBeNull()
+    tap(toggle())
+    const closed = vi.fn()
+    fixture.componentInstance.playerClosed.subscribe(closed)
+    tap(byLabel("Fechar o leitor"))
+    expect(audio().paused).toBe(true)
+    expect(TestBed.inject(PodcastPlayerService).mode()).toBe("scroll")
+    expect(closed).toHaveBeenCalled()
+  })
+
+  it("offers no 🎧 on the auto-scroll control", async () => {
     render("exo", 5)
     await answer([day3])
-    tap(modeToggle())
-    expect(stop).toHaveBeenCalled()
-
-    tap(toggle())
-    tap(modeToggle())
-    expect(audio().paused).toBe(true)
-    expect(toggle()?.getAttribute("aria-label")).toBe(
-      "Ativar deslocamento automático",
-    )
+    expect(byLabel("Ouvir o +365 em vez de deslocar")).toBeNull()
   })
 
   it("plays from the top when the episode has no start", async () => {
@@ -413,7 +421,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
   it("shows the earlier chapter's start at once when moving back within the episode", async () => {
     render("exo", 6)
     await answer([genesis6], 6)
-    tap(modeToggle())
+    startListening()
     tap(toggle())
     const stream = audio()
     Object.defineProperty(stream, "readyState", {

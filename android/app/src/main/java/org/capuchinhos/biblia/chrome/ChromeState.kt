@@ -175,6 +175,9 @@ data class ChromeState(
     val raggedText: Boolean? = null,
     val autoScrollVisible: Boolean = false,
     val autoScrollAvailable: Boolean = false,
+    /** «Ouvir este capítulo»: the chapter has +365 audio; [listening], its player is open. */
+    val listenAvailable: Boolean = false,
+    val listening: Boolean = false,
     val canShare: Boolean = false,
     val canReport: Boolean = false,
     /** The colour name of the ribbon on this chapter ("red"), if any. */
@@ -226,6 +229,8 @@ data class ChromeState(
                 raggedText = call.getBoolean("raggedText", null),
                 autoScrollVisible = call.getBoolean("autoScrollVisible", false)!!,
                 autoScrollAvailable = call.getBoolean("autoScrollAvailable", false)!!,
+                listenAvailable = call.getBoolean("listenAvailable", false)!!,
+                listening = call.getBoolean("listening", false)!!,
                 canShare = call.getBoolean("canShare", false)!!,
                 canReport = call.getBoolean("canReport", false)!!,
                 bookmarkColor = call.getString("bookmarkColor"),

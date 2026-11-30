@@ -15,7 +15,8 @@ import { ReaderMenuComponent } from "./reader-menu.component"
       [autoScrollControlsVisible]="autoScroll()" [textSize]="textSize()" [alignText]="alignText()"
       (increaseFontSize)="increases.set(increases() + 1)"
       (decreaseFontSize)="decreases.set(decreases() + 1)"
-      (toggleAutoScrollControls)="toggles.set(toggles() + 1)" />
+      (toggleAutoScrollControls)="toggles.set(toggles() + 1)"
+      [listening]="listening()" (listen)="listens.set(listens() + 1)" />
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -29,6 +30,8 @@ class HostComponent {
   readonly increases = signal(0)
   readonly decreases = signal(0)
   readonly toggles = signal(0)
+  readonly listening = signal<boolean | null>(null)
+  readonly listens = signal(0)
 }
 
 describe("ReaderMenuComponent", () => {
@@ -115,12 +118,32 @@ describe("ReaderMenuComponent", () => {
     ).find((item) => item.textContent?.includes(text)) as HTMLButtonElement
   }
 
-  it("offers the +365 player in the paged view, where nothing scrolls", () => {
-    open("paged", true)
+  // Owner: the chapter's audio on its own, not through auto-scroll.
+  it("offers «Ouvir este capítulo» where the chapter has audio, apart from auto-scroll", () => {
+    const fixture = TestBed.createComponent(HostComponent)
+    fixture.componentInstance.viewMode.set("paged")
+    fixture.componentInstance.autoScroll.set(false)
+    fixture.componentInstance.listening.set(false)
+    fixture.detectChanges()
+    fixture.debugElement
+      .query(By.directive(MatMenuTrigger))
+      .injector.get(MatMenuTrigger)
+      .openMenu()
+    fixture.detectChanges()
 
-    expect(menuItem("Esconder o leitor")).toBeTruthy()
+    // Pages don't scroll: no auto-scroll there, only listening.
     expect(document.body.textContent).not.toContain("deslocamento automático")
-    expect(document.body.textContent).not.toContain("Indisponível")
+    menuItem("Ouvir este capítulo").click()
+    expect(fixture.componentInstance.listens()).toBe(1)
+    fixture.componentInstance.listening.set(true)
+    fixture.detectChanges()
+    expect(menuItem("Fechar o leitor")).toBeTruthy()
+  })
+
+  it("leaves «Ouvir» out where the chapter has no audio", () => {
+    expect(open("scrolling", false).join("|")).not.toContain(
+      "Ouvir este capítulo",
+    )
   })
 
   // At 235% «Aumentar texto» looked as if it worked and did nothing.
@@ -159,9 +182,9 @@ describe("ReaderMenuComponent", () => {
     expect([host.increases(), host.decreases()]).toEqual([1, 1])
   })
 
-  it("toggles the control from its item in either view", () => {
+  it("toggles auto-scroll from its item while scrolling", () => {
     const fixture = TestBed.createComponent(HostComponent)
-    fixture.componentInstance.viewMode.set("paged")
+    fixture.componentInstance.viewMode.set("scrolling")
     fixture.componentInstance.autoScroll.set(true)
     fixture.detectChanges()
     fixture.debugElement
@@ -170,13 +193,8 @@ describe("ReaderMenuComponent", () => {
       .openMenu()
     fixture.detectChanges()
 
-    menuItem("Esconder o leitor").click()
-    expect(fixture.componentInstance.toggles()).toBe(1)
-
-    fixture.componentInstance.viewMode.set("scrolling")
-    fixture.detectChanges()
     menuItem("Esconder deslocamento automático").click()
-    expect(fixture.componentInstance.toggles()).toBe(2)
+    expect(fixture.componentInstance.toggles()).toBe(1)
   })
 
   // Desktop browsers have no share sheet; the link is what a share would send.

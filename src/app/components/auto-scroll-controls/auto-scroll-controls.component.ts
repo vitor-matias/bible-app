@@ -542,6 +542,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     // The apps draw the player: what it shows goes to them as it changes.
     effect(() => {
       if (!this.native) return
+      this.paged()
       this.audioMode()
       this.podcastChrome()
       this.entry()
@@ -1775,8 +1776,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       inPlan,
       previousLabel: this.episodeLabels().previous,
       nextLabel: this.episodeLabels().next,
-      canScroll: !this.paged() && !inPlan,
-      canClose: this.paged() || inPlan,
+      // ✕ always: listening is apart from auto-scroll (owner), no ⇅.
+      canScroll: false,
+      canClose: true,
       sticky: this.stickyOffered() ? this.player.sticky() : null,
       collapsed: this.player.collapsed(),
     }
@@ -1860,7 +1862,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       canSlower: this.canSlower,
       canFaster: this.canFaster,
       canPlay: !this.atEnd,
-      canListen: this.listenable(),
+      // No 🎧: the chapter's audio opens from the menu (owner).
+      canListen: false,
     })
   }
 

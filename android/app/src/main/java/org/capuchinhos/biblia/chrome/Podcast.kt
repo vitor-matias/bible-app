@@ -178,7 +178,10 @@ internal fun PodcastCard(
                         chrome.send("podcast-scroll")
                     }
                 } else if (podcast.canClose) {
-                    BarButton(R.drawable.ic_close, "Terminar", enabled) { chrome.send("podcast-close") }
+                    // A day ends unread; a chapter's player just closes.
+                    BarButton(R.drawable.ic_close, if (podcast.inPlan) "Terminar" else "Fechar o leitor", enabled) {
+                        chrome.send("podcast-close")
+                    }
                 }
             }
             // 40 dp buttons, so six and play fit a 360 dp phone (296 dp);

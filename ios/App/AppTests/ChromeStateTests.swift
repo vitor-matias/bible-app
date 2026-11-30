@@ -43,6 +43,8 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(state.raggedText, true)
         XCTAssertTrue(state.autoScrollVisible)
         XCTAssertTrue(state.autoScrollAvailable)
+        XCTAssertTrue(state.listenAvailable)
+        XCTAssertFalse(state.listening)
         XCTAssertTrue(state.canShare)
         XCTAssertTrue(state.canReport)
         XCTAssertEqual(state.bookmarkColor, "red")
@@ -184,6 +186,19 @@ final class ChromeStateTests: XCTestCase {
         podcast.caption = "Mateus 5"
         podcast.playing = false
         XCTAssertEqual(podcast.toggleLabel, "Ouvir Mateus 5")
+    }
+
+    /// Owner: the chapter's audio opens from the menu, apart from auto-scroll.
+    func testTheMenuOffersListeningApartFromAutoScroll() throws {
+        var state = try fixture("reader")
+        func titles(_ menu: UIMenu) -> [String] {
+            menu.children.flatMap { ($0 as? UIMenu).map(titles) ?? [($0 as? UIAction)?.title ?? ""] }
+        }
+        XCTAssertTrue(titles(ReaderMenu.make(state) { _ in }).contains("Ouvir este capítulo"))
+        state.listening = true
+        XCTAssertTrue(titles(ReaderMenu.make(state) { _ in }).contains("Fechar o leitor"))
+        state.listenAvailable = false
+        XCTAssertFalse(titles(ReaderMenu.make(state) { _ in }).contains("Fechar o leitor"))
     }
 
     func testTheCardsChevronTucksItAndThePillsBringsItBack() throws {

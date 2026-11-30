@@ -39,6 +39,9 @@ class ChromeContractTest {
         assertEquals(true, state.raggedText)
         assertTrue(state.autoScrollVisible)
         assertTrue(state.autoScrollAvailable)
+        // «Ouvir este capítulo», apart from auto-scroll (owner).
+        assertTrue(state.listenAvailable)
+        assertEquals(false, state.listening)
         assertTrue(state.canShare)
         assertTrue(state.canReport)
         assertEquals("red", state.bookmarkColor)

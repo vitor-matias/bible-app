@@ -749,7 +749,8 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     expect(player.playing()).toBe(false)
     expect(player.mode()).toBe("scroll")
     expect(lastPodcast()).toBeNull()
-    expect(lastState()).toEqual(expect.objectContaining({ canListen: true }))
+    // No 🎧 left on auto-scroll: the menu opens the player (owner).
+    expect(lastState()).toEqual(expect.objectContaining({ canListen: false }))
     // No day was under way: nothing to end.
     expect(end).not.toHaveBeenCalled()
     for (const request of TestBed.inject(HttpTestingController).match(
@@ -970,27 +971,13 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     expect(lastPodcast()?.length).toBe(110)
   })
 
-  it("offers 🎧 where +365 reads the chapter", async () => {
+  // Owner: listening apart from auto-scroll; the menu's «Ouvir» opens it.
+  it("offers no 🎧 on auto-scroll, even where +365 reads the chapter", async () => {
     await withEpisode()
-    expect(lastState()).toEqual(expect.objectContaining({ canListen: true }))
-  })
-
-  // Turning chapters on iOS flickered 🎧 off and on for the round trip.
-  it("keeps 🎧 while the next chapter's audio is looked up", async () => {
-    await withEpisode()
-    fixture.componentRef.setInput("chapter", 31)
-    fixture.detectChanges()
-    TestBed.tick()
-    expect(lastState()).toEqual(expect.objectContaining({ canListen: true }))
-    TestBed.inject(HttpTestingController)
-      .expectOne(`${apiBaseUrl}/audio/gen/31`)
-      .flush({ episodes: [] })
-    await fixture.whenStable()
-    TestBed.tick()
     expect(lastState()).toEqual(expect.objectContaining({ canListen: false }))
   })
 
-  it("hands the +365 player to the app, and plays, seeks and swaps back from it", async () => {
+  it("hands the +365 player to the app, and plays, seeks and closes from it", async () => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
       this: HTMLMediaElement,
     ) {
@@ -1013,7 +1000,9 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
         playing: false,
         canPlay: true,
         inPlan: false,
-        canScroll: true,
+        // ✕, no ⇅: listening is its own (owner).
+        canScroll: false,
+        canClose: true,
       }),
     )
 
@@ -1027,10 +1016,9 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     actions.next({ id: "podcast-seek", seconds: 30 })
     expect(audio.currentTime).toBe(90)
 
-    actions.next({ id: "podcast-scroll" })
+    actions.next({ id: "podcast-close" })
     TestBed.tick()
     expect(lastPodcast()).toBeNull()
-    expect(lastState()).toEqual(expect.objectContaining({ canListen: true }))
   })
 
   // Owner (iPhone): the card counted the stream's load as listening, 0:03
