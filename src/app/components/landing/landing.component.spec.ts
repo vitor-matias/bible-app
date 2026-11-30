@@ -114,6 +114,19 @@ describe("LandingComponent", () => {
     expect(navigate).not.toHaveBeenCalled()
   })
 
+  // The publishers' sites open in a new tab; this one still left for the store.
+  it("stops the countdown once a footer link is tapped", async () => {
+    const { el, navigate } = await setup("ios")
+    const link = el.querySelector<HTMLAnchorElement>(
+      'footer a[href="https://www.capuchinhos.org"]',
+    )
+    link?.addEventListener("click", (e) => e.preventDefault())
+    link?.click()
+    await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS * 2)
+    expect(navigate).not.toHaveBeenCalled()
+    expect(el.querySelector(".auto, .status")).toBeNull()
+  })
+
   // Back from the reader recreates the page: it sent the visitor to the store
   // they had just turned down.
   for (const [what, selector] of [
