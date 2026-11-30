@@ -243,8 +243,11 @@ input[type="time"] {
   transition-property: translate, width, height, top, left;
 }
 
+/* On: the track filled in the primary colour, as Material 3's (owner: only
+   its outline changed, the dark track kept, and on read as off). */
 :host-context(.platform-android.native-chrome) .switch:checked {
-  border-color: var(--accent);
+  border-color: var(--android-primary, var(--accent));
+  background: var(--android-primary, var(--accent));
 }
 
 :host-context(.platform-android.native-chrome) .switch:checked::before {
@@ -253,5 +256,5 @@ input[type="time"] {
   width: 24px;
   height: 24px;
   translate: 20px 0;
-  background: var(--on-accent);
+  background: var(--android-on-primary, var(--on-accent));
 }

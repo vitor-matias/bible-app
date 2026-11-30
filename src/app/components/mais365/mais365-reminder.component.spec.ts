@@ -56,6 +56,26 @@ describe("Mais365ReminderComponent", () => {
     }
   })
 
+  // Owner: on Android an on switch kept the off one's dark track.
+  it("fills an on switch's track in the primary colour on Android", () => {
+    const root = document.body
+    document.body.classList.add("platform-android", "native-chrome")
+    root.style.setProperty("--android-primary", "rgb(1, 2, 3)")
+    try {
+      reminder.enabled.set(true)
+      create()
+      const on = getComputedStyle(toggle() as HTMLInputElement)
+      const off = getComputedStyle(onlyUnread())
+      reminder.onlyUnread.set(false)
+      fixture.detectChanges()
+      expect(on.backgroundColor).toBe("rgb(1, 2, 3)")
+      expect(off.backgroundColor).not.toBe("rgb(1, 2, 3)")
+    } finally {
+      document.body.classList.remove("platform-android", "native-chrome")
+      root.style.removeProperty("--android-primary")
+    }
+  })
+
   it("shows the switch off, named plainly", () => {
     create()
     expect(host().textContent).toContain("Notificação diária")
