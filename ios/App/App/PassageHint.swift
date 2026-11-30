@@ -92,8 +92,9 @@ extension ChromeViewController {
     /// back this launch: it came back over the text after each scroll
     /// (blind playtest); the next launch shows it again, until it's used.
     func dismissPassageHint() {
-        passageHintPending = false
+        // Only a tip that was on screen: one waiting for the bars stays wanted (review).
         guard let hint = passageHintView else { return }
+        passageHintPending = false
         passageHintView = nil
         UIView.animate(withDuration: 0.2, animations: { hint.alpha = 0 }, completion: { _ in hint.removeFromSuperview() })
     }

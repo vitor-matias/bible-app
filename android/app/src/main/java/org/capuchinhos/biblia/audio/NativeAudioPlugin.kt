@@ -372,10 +372,15 @@ class NativeAudioPlugin : Plugin() {
             seg = index
             setVolume(next.mp)
             wantPlay = false
-            focus()
+            old?.mp?.release()
+            if (!focus()) {
+                stopped()
+                emit("pause")
+                updateSession(g.start)
+                return
+            }
             applyRate(next.mp)
             next.mp.play()
-            old?.mp?.release()
             recorder.begin(next.url, g.start)
             emit("segment")
             updateSession(g.start)
@@ -460,10 +465,10 @@ class NativeAudioPlugin : Plugin() {
                 slot.seeking = false
                 if (slot !== cur) return
                 jumping = false
-                if (resumeAfterSeek) {
-                    resumeAfterSeek = false
-                    if (wantPlay && !playing()) start(slot)
-                }
+                // Asked to play while it sought (a replay from the start, another
+                // chapter of the same stream): it starts where it landed (review).
+                resumeAfterSeek = false
+                if (wantPlay && !playing()) start(slot)
                 follow()
                 emit("seeked")
                 emit("timeupdate")
@@ -547,7 +552,15 @@ class NativeAudioPlugin : Plugin() {
         }
 
         private fun start(slot: Slot) {
-            focus()
+            // Refused (a call): not played over it, said as paused (review).
+            if (!focus()) {
+                wantPlay = false
+                playCall?.reject("audio focus refused")
+                playCall = null
+                emit("pause")
+                updateSession()
+                return
+            }
             applyRate(slot.mp)
             slot.mp.play()
             if (!listening) {
@@ -610,8 +623,9 @@ class NativeAudioPlugin : Plugin() {
             focus = null
         }
 
-        private fun focus() {
-            if (focus != null) return
+        /** Focus held, or just given: false when refused (a call under way), and nothing may play. */
+        private fun focus(): Boolean {
+            if (focus != null) return true
             // The compat request: AudioFocusRequest itself needs Android 8 (min is 7).
             val request = AudioFocusRequestCompat.Builder(AudioManagerCompat.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(
@@ -622,8 +636,9 @@ class NativeAudioPlugin : Plugin() {
                 )
                 .setOnAudioFocusChangeListener(onFocus)
                 .build()
-            AudioManagerCompat.requestAudioFocus(audio, request)
+            if (AudioManagerCompat.requestAudioFocus(audio, request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
             focus = request
+            return true
         }
 
         fun seek(seconds: Double) {
