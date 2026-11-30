@@ -30,6 +30,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -311,6 +315,7 @@ private fun Transport(chrome: ChromeController, podcast: PodcastState, enabled: 
  * "1,2×": a tap opens a slider from ½× to 2× a tenth at a time, with
  * «Normal (1×)» (owner: cycling the speeds was hard to land on).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Speed(chrome: ChromeController, podcast: PodcastState, enabled: Boolean) {
     var open by remember { mutableStateOf(false) }
@@ -329,17 +334,27 @@ private fun Speed(chrome: ChromeController, podcast: PodcastState, enabled: Bool
         ) {
             Text(podcastSpeedTitle(podcast.rate), maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics {})
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+    }
+    // A bottom sheet, as Material has a player's supplementary choices (owner: not a card over the card).
+    if (open) {
+        ModalBottomSheet(
+            onDismissRequest = { open = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
             // What the slider shows while dragged, before the web's next state.
             var chosen by remember(podcast.rate) { mutableFloatStateOf(podcast.rate.toFloat()) }
-            Column(Modifier.width(280.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Column(
+                Modifier.fillMaxWidth().widthIn(max = 640.dp).align(Alignment.CenterHorizontally)
+                    .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Velocidade", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    Text(podcastSpeedTitle(chosen.toDouble()), style = MaterialTheme.typography.titleMedium)
+                    Text("Velocidade", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    Text(podcastSpeedTitle(chosen.toDouble()), style = MaterialTheme.typography.titleLarge)
                 }
                 // The usual speeds a tap each (owner: B); the slider for the rest. Material's
                 // own single choice: one line each, no check squeezing the number.
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp)) {
                     SPEED_PRESETS.forEachIndexed { index, preset ->
                         SegmentedButton(
                             selected = kotlin.math.abs(chosen - preset) < 0.001f,
