@@ -76,7 +76,8 @@ final class PodcastControl: UIView {
     /// The speed the web last said, for the slider to open at.
     private var speedRate = 1.0
 
-    /// The speed slider, in a popover from its button, as the web's menu.
+    /// The speed, in a sheet grown out of its button on the iPhone, a popover from it on the iPad: as the
+    /// Android and web players' bottom sheets (owner: not a card over the card).
     private func showSpeed() {
         guard var host = window?.rootViewController else { return }
         while let next = host.presentedViewController { host = next }
@@ -86,7 +87,14 @@ final class PodcastControl: UIView {
         }
         picker.modalPresentationStyle = .popover
         picker.popoverPresentationController?.sourceView = speedButton
-        picker.popoverPresentationController?.delegate = picker
+        if let sheet = picker.popoverPresentationController?.adaptiveSheetPresentationController {
+            if #available(iOS 16.0, *) {
+                sheet.detents = [.custom { [weak picker] _ in picker?.sheetHeight ?? 220 }]
+            } else {
+                sheet.detents = [.medium()]
+            }
+            sheet.prefersGrabberVisible = true
+        }
         host.present(picker, animated: true)
     }
     /// The position shown, as of `since`; while playing it runs on from there
@@ -541,7 +549,7 @@ final class PodcastPill: UIView {
 /// The +365 speed: the usual ones a tap each, and a slider from ½× to 2× a
 /// tenth at a time for the rest (owner: one button that cycled the speeds
 /// was hard to land on).
-final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelegate {
+final class SpeedPicker: UIViewController {
     static let range: ClosedRange<Double> = 0.5...2
     /// The speeds offered a tap each, as the web's (SPEED_PRESETS).
     static let presets: [Double] = [0.8, 1, 1.2, 1.5, 2]
@@ -581,9 +589,10 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// A popover on the iPhone too, beside the button, not a sheet.
-    func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle {
-        .none
+    /// What the sheet needs: its content and the space below it.
+    var sheetHeight: CGFloat {
+        view.layoutIfNeeded()
+        return column.frame.maxY + 24
     }
 
     /// On the slider's tenths, within its ends.
@@ -634,7 +643,7 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
         NSLayoutConstraint.activate([
             column.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             column.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            column.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            column.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 28),
         ])
         set(rate, send: false)
     }
