@@ -538,6 +538,20 @@ describe("Mais365Service", () => {
     expect(plan.done()).toEqual([])
   })
 
+  // Blind test: ⏭ in the reader's player, the reader elsewhere than the
+  // reading's path, left the text behind with a toast to open the next one.
+  it("turns the reader on ⏭ wherever it is", async () => {
+    player.seek = vi.fn((seconds: number) => at(seconds))
+    const plan = await create()
+    const day = find(plan, 1)
+    await start(plan, day)
+    router.url = "/jo/1"
+    navigate.mockClear()
+    plan.skip()
+    expect(lastCall(navigate)[0]).toEqual(["/", "gen", 2])
+    expect(toast.showOpen).not.toHaveBeenCalled()
+  })
+
   it("skips to the next reading, and from the last to the reflection", async () => {
     player.seek = vi.fn((seconds: number) => at(seconds))
     const plan = await create()
@@ -993,6 +1007,20 @@ describe("Mais365Service", () => {
 
     // A reload sent the listener back to the reading's start, or the day's.
     describe("to the second", () => {
+      // Blind test (offline): «Ouvir e ler» failed, yet the day became «HOJE».
+      it("writes nothing for a day that never played", async () => {
+        const plan = await create()
+        const day = find(plan, 1)
+        player.toggle.mockImplementationOnce((episode: ChapterEpisode) => {
+          // The stream failed: loaded, never playing.
+          player.current.set(episode)
+        })
+        await start(plan, day)
+        at(day.readings[0].episode.start as number)
+        expect(localStorage.getItem("mais365Position")).toBeNull()
+        expect(plan.today()?.day).not.toBe(1)
+      })
+
       it("writes the place down as it plays, and on pause", async () => {
         const plan = await create()
         const day = find(plan, 1)

@@ -382,12 +382,21 @@ export class Mais365Service {
    */
   private following(before?: PlanReading): boolean {
     const path = this.router.url.split(/[?#]/)[0]
+    // ⏮ ⏭ asked for it: the reader goes along (blind test: from the reader's
+    // player it stayed on the old chapter, with a toast to open the new one).
+    if (this.stepped) {
+      this.stepped = false
+      return true
+    }
     return (
       path === "/mais365" ||
       path === this.opened ||
       (!!before && path === this.path(before))
     )
   }
+
+  /** ⏮ ⏭ were tapped: the next stage turns the reader, wherever it is. */
+  private stepped = false
 
   /** Offered once per departure: back on the reading (or the plan), again. */
   private wayBackOffered = false
@@ -650,12 +659,20 @@ export class Mais365Service {
     // pause, and as the page goes: a reload, or the app closed, goes on from
     // there (it went back to the reading's start, or the day's).
     let writtenAt: number | undefined
+    // The day it was written for: a day that never played (offline, the
+    // stream failing) isn't one begun (blind test: it became «HOJE»).
+    let writtenFor: number | undefined
     effect(() => {
       const day = this.active()
       const at = this.player.position()
       const playing = this.player.playing()
       untracked(() => {
         if (!day || this.player.current()?.url !== day.url) return
+        if (writtenFor !== day.day) {
+          if (!playing) return
+          writtenFor = day.day
+          writtenAt = undefined
+        }
         if (
           playing &&
           writtenAt !== undefined &&
@@ -1252,6 +1269,7 @@ export class Mais365Service {
     }
     const previous = this.previous()
     if (!previous) return
+    this.stepped = true
     // ⏮ is the one way from the reflection back into its readings.
     this.player.throughFrom.set(0)
     this.player.seek(previous.episode.start ?? 0)
@@ -1262,6 +1280,7 @@ export class Mais365Service {
     const day = this.active()
     const next = this.next()
     if (!day || !next) return
+    this.stepped = true
     this.player.seek(
       next === "reflection"
         ? day.reflection
