@@ -170,6 +170,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             compactPassageBottom,
             // Under the toolbar's passage, which centres on the screen.
             compactPassage.centerXAnchor.constraint(equalTo: toolbar.centerXAnchor),
+            compactPassage.heightAnchor.constraint(greaterThanOrEqualToConstant: 32),
+            compactPassage.widthAnchor.constraint(greaterThanOrEqualToConstant: 166),
             compactPassage.widthAnchor.constraint(lessThanOrEqualTo: bottomBars.widthAnchor, constant: -32),
             // The reading area, between the bars (where they rest, whether
             // shown or not), for the reader to move it about in.
@@ -522,7 +524,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         config.cornerStyle = .capsule
         config.baseForegroundColor = .label
         config.titleLineBreakMode = .byTruncatingTail
-        config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16)
+        // Safari's minimized address pill, beside which the app sits (owner):
+        // 32 pt tall and at least 166 wide (the constraints in viewDidLoad).
+        config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20)
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
             attributes.font = limitedFont(.systemFont(ofSize: 13, weight: .medium), .footnote, limit: barTextScaleLimit)
