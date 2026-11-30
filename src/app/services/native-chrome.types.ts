@@ -37,8 +37,6 @@ export type NativeChromeAction =
         | "podcast-toggle"
         | "podcast-previous"
         | "podcast-next"
-        /** One speed button: the next speed, round to the slowest. */
-        | "podcast-speed"
         /** 🔗: the audio follows the reader's scrolling, or not. */
         | "podcast-sticky"
         /** ⇅: scroll the text instead of listening. */
@@ -82,6 +80,8 @@ export type NativeChromeAction =
   | { id: "footnote-link"; index: number }
   | { id: "footnotes-closed" }
   | { id: "search-input"; text: string }
+  /** The speed chosen on the apps' speed slider, ½× to 2× (MIN_RATE…MAX_RATE). */
+  | { id: "podcast-rate"; rate: number }
   /** Back (negative) or on by `seconds`: the apps' own skip lengths (±15 s). */
   | { id: "podcast-skip"; seconds: number }
   /** The +365 scrubber let go: seconds into the part (PodcastChrome.length). */

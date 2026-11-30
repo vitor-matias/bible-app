@@ -97,7 +97,7 @@ describe("Mais365Component", () => {
     rate: signal(1),
     seek: vi.fn(),
     skip: vi.fn(),
-    cycleRate: vi.fn(),
+    setRate: vi.fn(),
   }
   const text = () => (fixture.nativeElement as HTMLElement).textContent ?? ""
   const button = (label: string) =>
@@ -895,8 +895,21 @@ describe("Mais365Component", () => {
     fixture.detectChanges()
     expect(slider.getAttribute("aria-valuetext")).toBe("0:03 de 10:55")
     expect(button("Velocidade do +365: 1 vez")?.textContent?.trim()).toBe("1×")
+    // Its slider, in a menu (owner: cycling the speeds was hard to land on).
     button("Velocidade do +365: 1 vez")?.click()
-    expect(player.cycleRate).toHaveBeenCalled()
+    fixture.detectChanges()
+    expect(
+      document.querySelector(".speed-panel input[matSliderThumb]"),
+    ).not.toBeNull()
+    // At 1× already, «Normal» has nothing to do.
+    expect(
+      (
+        Array.from(document.querySelectorAll("button")).find((each) =>
+          each.textContent?.includes("Normal"),
+        ) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true)
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
     button("Terminar")?.click()
     expect(plan.end).toHaveBeenCalled()
 

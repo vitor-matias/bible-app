@@ -86,9 +86,10 @@
       <div class="audio-rate">
         <!-- One button, as the apps': on through the speeds, round to the
              slowest. Screen readers hear the speed in words. -->
+        <!-- A slider in a menu, ½× to 2× (owner: cycling was hard to land on). -->
         <button type="button" mat-button class="audio-speed" [attr.aria-label]="'Velocidade do +365: ' + rateSpoken()"
-          (click)="player.cycleRate(); rateChanged.set(true)">{{ rateTitle(player.rate()) }}</button>
-        <span class="rate visually-hidden" aria-live="polite">{{ rateChanged() ? rateSpoken() : "" }}</span>
+          [matMenuTriggerFor]="speed.menu">{{ rateTitle(player.rate()) }}</button>
+        <speed-menu #speed="speedMenu" />
       </div>
     </div>
   </div>

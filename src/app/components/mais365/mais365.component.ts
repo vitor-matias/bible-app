@@ -21,6 +21,7 @@ import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { MatButtonModule } from "@angular/material/button"
 import { MatDialog } from "@angular/material/dialog"
 import { MatIconModule } from "@angular/material/icon"
+import { MatMenuModule } from "@angular/material/menu"
 import { MatSliderModule, type MatSliderThumb } from "@angular/material/slider"
 import { Meta, Title } from "@angular/platform-browser"
 import { NavigationEnd, Router, RouterLink } from "@angular/router"
@@ -44,17 +45,24 @@ import {
 import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
 import { focusIfLost } from "../../utils/focus"
-import { Mais365ReminderComponent } from "./mais365-reminder.component"
-import { StreakMilestoneComponent } from "./streak-milestone.component"
-
 /**
  * +365 as a reading plan: today's readings, played through with the
  * podcast or read alone, the days done so far, and the reflection that
  * follows a day's readings.
  */
+import { SpeedMenuComponent } from "../speed-menu/speed-menu.component"
+import { Mais365ReminderComponent } from "./mais365-reminder.component"
+import { StreakMilestoneComponent } from "./streak-milestone.component"
 @Component({
   selector: "mais365",
-  imports: [RouterLink, MatButtonModule, MatIconModule, MatSliderModule],
+  imports: [
+    RouterLink,
+    MatButtonModule,
+    MatIconModule,
+    MatMenuModule,
+    MatSliderModule,
+    SpeedMenuComponent,
+  ],
   templateUrl: "./mais365.component.html",
   styleUrls: [
     "./mais365.component.css",
@@ -654,8 +662,6 @@ export class Mais365Component implements OnInit, OnDestroy {
   })
 
   protected readonly rateTitle = rateTitle
-  /** Spoken once changed: on load, a lone "1 vez" meant nothing. */
-  protected readonly rateChanged = signal(false)
   protected readonly rateSpoken = computed(() => {
     const rate = this.player.rate()
     return `${String(rate).replace(".", ",")} ${rate === 1 ? "vez" : "vezes"}`

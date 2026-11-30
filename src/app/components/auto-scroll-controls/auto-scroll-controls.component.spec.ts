@@ -795,12 +795,12 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     actions.next({ id: "podcast-skip", seconds: -15 })
     expect(audio.currentTime).toBe(85)
 
-    // One speed button: on through the speeds, round from 2× to ½×.
+    // The apps' speed slider sends the speed chosen, on its steps.
     const player = TestBed.inject(PodcastPlayerService)
-    for (const rate of [1.1, 1.25, 1.5, 2, 0.5, 0.75, 1]) {
-      actions.next({ id: "podcast-speed" })
-      expect(player.rate()).toBe(rate)
-    }
+    actions.next({ id: "podcast-rate", rate: 1.3 })
+    expect(player.rate()).toBe(1.3)
+    actions.next({ id: "podcast-rate", rate: 1.04 })
+    expect(player.rate()).toBe(1)
   })
 
   // ⏭ whose chapter never came (offline) played a chapter turned to later.

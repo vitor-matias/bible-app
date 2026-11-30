@@ -79,20 +79,24 @@ function readLast(): LastHeard | null {
     return null
   }
 }
-const RATES = [0.5, 0.75, 1, 1.1, 1.25, 1.5, 2]
+/** The speeds the slider offers: ½× to 2×, a tenth at a time (owner). */
+export const MIN_RATE = 0.5
+export const MAX_RATE = 2
+export const RATE_STEP = 0.1
+
+/** `rate` on the slider's steps, within its ends. */
+export const snapRate = (rate: number): number => {
+  const stepped = Math.round(rate / RATE_STEP) * RATE_STEP
+  // A tenth isn't exact in floating point: 1.2000000000000002 → 1.2.
+  return Number(Math.min(MAX_RATE, Math.max(MIN_RATE, stepped)).toFixed(2))
+}
 
 /**
- * "1×", "1⅒×", "1¼×", "1½×", "¾×", as the apps' speed button: fractions,
- * which read at a glance on a small button; anything else with the decimal
- * comma. Rounded first: 1.1 − 1 is not quite 0.1 in floating point.
+ * "1×", "1,2×", "0,5×": with the decimal comma, as the slider's steps are
+ * (fractions read for a few fixed speeds, not for every tenth).
  */
-export const rateTitle = (rate: number): string => {
-  const whole = Math.floor(rate)
-  const part = Math.round((rate - whole) * 100) / 100
-  const fraction = { 0: "", 0.1: "⅒", 0.25: "¼", 0.5: "½", 0.75: "¾" }[part]
-  if (fraction === undefined) return `${String(rate).replace(".", ",")}×`
-  return `${whole === 0 && fraction ? "" : whole}${fraction}×`
-}
+export const rateTitle = (rate: number): string =>
+  `${String(Math.round(rate * 100) / 100).replace(".", ",")}×`
 
 /** How long read-along leaves the text alone after the reader moves it. */
 export const FOLLOW_PAUSE_MS = 6000
@@ -184,11 +188,11 @@ const partAt = (
   return null
 }
 
-/** The speed last used, if it is still one of RATES; else 1×. */
+/** The speed last used, if it is within the slider's ends; else 1×. */
 function readRate(): number {
   try {
     const rate = Number(safeLocalStorage()?.getItem(RATE_KEY))
-    return RATES.includes(rate) ? rate : 1
+    return rate >= MIN_RATE && rate <= MAX_RATE ? rate : 1
   } catch {
     return 1
   }
@@ -806,8 +810,8 @@ export class PodcastPlayerService {
     this.skipTimer = undefined
   }
 
-  readonly canSlower = () => this.rate() > RATES[0]
-  readonly canFaster = () => this.rate() < RATES[RATES.length - 1]
+  readonly canSlower = () => this.rate() > MIN_RATE
+  readonly canFaster = () => this.rate() < MAX_RATE
 
   toggleSticky(): void {
     this.sticky.update((on) => !on)
@@ -819,15 +823,11 @@ export class PodcastPlayerService {
   }
 
   /**
-   * The next speed, round from the fastest to the slowest: one button for
-   * all of them, as podcast apps have (the iOS app's "1×").
+   * The speed chosen on the slider (owner: a tap that cycled the speeds,
+   * past 2× back to ½×, was hard to land on), on its steps.
    */
-  cycleRate(): void {
-    const index = RATES.indexOf(this.rate())
-    this.setRate(RATES[(index + 1) % RATES.length])
-  }
-
-  private setRate(next: number): void {
+  setRate(rate: number): void {
+    const next = snapRate(rate)
     if (next !== this.rate()) {
       void this.analytics.track("podcast_speed", { rate: next })
     }

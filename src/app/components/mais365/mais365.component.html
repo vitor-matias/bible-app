@@ -103,8 +103,8 @@
       </div>
       <!-- One speed button, as the reader's player. -->
       <button type="button" mat-button class="speed" [attr.aria-label]="'Velocidade do +365: ' + rateSpoken()"
-        (click)="player.cycleRate(); rateChanged.set(true)">{{ rateTitle(player.rate()) }}</button>
-      <span class="visually-hidden" aria-live="polite">{{ rateChanged() ? rateSpoken() : "" }}</span>
+        [matMenuTriggerFor]="speed.menu">{{ rateTitle(player.rate()) }}</button>
+      <speed-menu #speed="speedMenu" />
     </div>
   </section>
   }

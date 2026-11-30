@@ -23,6 +23,7 @@ import {
 import { rxResource, takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
+import { MatMenuModule } from "@angular/material/menu"
 import { MatSliderModule } from "@angular/material/slider"
 import { Router } from "@angular/router"
 import { AnalyticsService } from "../../services/analytics.service"
@@ -119,10 +120,18 @@ const clock = (seconds: number): string => {
  */
 const VERSE_LEAD = 0.35
 
+import { SpeedMenuComponent } from "../speed-menu/speed-menu.component"
 @Component({
   selector: "app-auto-scroll-controls",
   standalone: true,
-  imports: [CommonModule, MatButtonModule, MatIconModule, MatSliderModule],
+  imports: [
+    CommonModule,
+    MatButtonModule,
+    MatIconModule,
+    MatMenuModule,
+    MatSliderModule,
+    SpeedMenuComponent,
+  ],
   templateUrl: "./auto-scroll-controls.component.html",
   styleUrls: ["./auto-scroll-controls.component.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -1437,8 +1446,6 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   /** The +365 speed in words, for screen readers: "1 vez", "1,25 vezes". */
   protected readonly rateTitle = rateTitle
-  /** Spoken once changed: on load, a lone "1 vez" meant nothing. */
-  protected readonly rateChanged = signal(false)
   protected readonly rateSpoken = computed(() => {
     const rate = this.player.rate()
     return `${String(rate).replace(".", ",")} ${rate === 1 ? "vez" : "vezes"}`
@@ -1821,8 +1828,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       case "podcast-skip":
         this.player.skip(action.seconds)
         break
-      case "podcast-speed":
-        this.player.cycleRate()
+      case "podcast-rate":
+        this.player.setRate(action.rate)
         break
       case "podcast-sticky":
         this.player.toggleSticky()

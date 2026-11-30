@@ -368,35 +368,46 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(player.position()).toBe(135)
   })
 
-  it("cycles the speed from ½× to 2× with one button, in fractions", async () => {
+  // Owner: one button that cycled the speeds was hard to land on; a slider
+  // from ½× to 2×, a tenth at a time, in a menu from the speed button.
+  it("sets the speed on a slider from the speed button, ½× to 2× by tenths", async () => {
     await listen()
     tap(toggle())
     const speed = () => find("button.audio-speed")
-    const label = () => find(".rate")?.textContent?.trim()
     expect(speed()?.textContent?.trim()).toBe("1×")
-    // Its name says the speed; the live region speaks only a change, as a
-    // lone "1 vez" on opening meant nothing.
     expect(speed()?.getAttribute("aria-label")).toBe(
       "Velocidade do +365: 1 vez",
     )
-    expect(label()).toBe("")
+    tap(speed())
+    await fixture.whenStable()
+    const slider = document.querySelector(
+      ".speed-panel input[matSliderThumb]",
+    ) as HTMLInputElement
+    expect(slider.min).toBe("0.5")
+    expect(slider.max).toBe("2")
+    expect(slider.step).toBe("0.1")
 
-    tap(speed())
-    expect(audio().playbackRate).toBe(1.1)
-    expect(speed()?.textContent?.trim()).toBe("1⅒×")
-    expect(label()).toBe("1,1 vezes")
+    const player = TestBed.inject(PodcastPlayerService)
+    player.setRate(1.2)
+    fixture.detectChanges()
+    expect(audio().playbackRate).toBe(1.2)
+    expect(speed()?.textContent?.trim()).toBe("1,2×")
     expect(speed()?.getAttribute("aria-label")).toBe(
-      "Velocidade do +365: 1,1 vezes",
+      "Velocidade do +365: 1,2 vezes",
     )
-    const seen = []
-    for (let i = 0; i < 5; i++) {
-      tap(speed())
-      seen.push(speed()?.textContent?.trim())
-    }
-    expect(seen).toEqual(["1¼×", "1½×", "2×", "½×", "¾×"])
-    expect(label()).toBe("0,75 vezes")
-    tap(speed())
-    expect(speed()?.textContent?.trim()).toBe("1×")
+    // On its steps and within its ends.
+    player.setRate(1.234)
+    expect(player.rate()).toBe(1.2)
+    player.setRate(5)
+    expect(player.rate()).toBe(2)
+    player.setRate(0.1)
+    expect(player.rate()).toBe(0.5)
+    ;(
+      Array.from(document.querySelectorAll("button")).find((button) =>
+        button.textContent?.includes("Normal"),
+      ) as HTMLButtonElement
+    ).click()
+    expect(player.rate()).toBe(1)
   })
 
   it("seeks within the episode for the next chapter it reads", async () => {
@@ -983,7 +994,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       "podcast_play",
       expect.objectContaining({ day: 3 }),
     )
-    TestBed.inject(PodcastPlayerService).cycleRate()
+    TestBed.inject(PodcastPlayerService).setRate(1.1)
     expect(track).toHaveBeenCalledWith("podcast_speed", { rate: 1.1 })
   })
 
@@ -2013,7 +2024,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     it("remembers the speed for the next launch", async () => {
       await listen([timed])
       const player = TestBed.inject(PodcastPlayerService)
-      player.cycleRate()
+      player.setRate(1.1)
       expect(localStorage.getItem("audioRate")).toBe("1.1")
       expect(
         TestBed.runInInjectionContext(() => new PodcastPlayerService()).rate(),
@@ -2520,10 +2531,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
 
       // At 2× the reading runs twice as fast: so does the glide, or it lags.
       it("glides at the reading's pace: twice as fast at 2×", async () => {
-        TestBed.inject(PodcastPlayerService).cycleRate()
-        TestBed.inject(PodcastPlayerService).cycleRate()
-        TestBed.inject(PodcastPlayerService).cycleRate()
-        TestBed.inject(PodcastPlayerService).cycleRate()
+        TestBed.inject(PodcastPlayerService).setRate(2)
         expect(TestBed.inject(PodcastPlayerService).rate()).toBe(2)
         await playAt(67)
         // Half the time it takes at 1× (settled within 7 s, there).
