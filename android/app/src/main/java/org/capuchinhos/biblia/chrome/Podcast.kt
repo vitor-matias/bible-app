@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -331,7 +332,9 @@ internal fun PodcastMini(chrome: ChromeController, state: ChromeState, enabled: 
                 IconButton(onClick = toggle, modifier = Modifier.semantics { contentDescription = toggleLabel }) {
                     Icon(painterResource(icon), contentDescription = null)
                 }
-                // No passage: the page's top shows it (owner).
+                // No passage: the page's top shows it (owner). A thin divider:
+                // two buttons, not one.
+                VerticalDivider(Modifier.height(20.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 IconButton(onClick = { if (enabled) chrome.send("podcast-expand") }) {
                     Icon(painterResource(R.drawable.ic_expand_less), contentDescription = "Mostrar o leitor do +365")
                 }

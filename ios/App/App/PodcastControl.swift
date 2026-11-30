@@ -467,7 +467,8 @@ final class PodcastPill: UIView {
         passage.configuration?.titleLineBreakMode = .byTruncatingTail
         passage.contentHorizontalAlignment = .leading
         passage.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let row = UIStackView(arrangedSubviews: [playButton, passage, expandButton])
+        // Thin dividers between its three parts: three buttons, not one (owner).
+        let row = UIStackView(arrangedSubviews: [playButton, divider(), passage, divider(), expandButton])
         row.alignment = .center
         row.spacing = 4
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -493,6 +494,18 @@ final class PodcastPill: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         background.layer.cornerRadius = bounds.height / 2
+    }
+
+    private func divider() -> UIView {
+        let line = UIView()
+        line.backgroundColor = .separator
+        line.isAccessibilityElement = false
+        line.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            line.widthAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
+            line.heightAnchor.constraint(equalToConstant: 20),
+        ])
+        return line
     }
 
     func configure(_ state: PodcastState, passage text: String, passageAccessibility: String, enabled: Bool) {
