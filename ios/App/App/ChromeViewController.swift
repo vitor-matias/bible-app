@@ -42,6 +42,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     private var toolbarRight: NSLayoutConstraint!
     /// Narrower by the arrows either side, while they flank it (configureReader).
     var podcastPillWidth: NSLayoutConstraint!
+    var podcastPillCenter: NSLayoutConstraint!
+    var podcastPillFill: NSLayoutConstraint!
 
     private(set) var state = ChromeState()
     /// The buttons are in the navigation controller's bars, which iOS 27.1
@@ -140,8 +142,12 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         bottomBarsLeft = bottomBars.leftAnchor.constraint(equalTo: safeArea.leftAnchor)
         toolbarLeft = toolbar.leftAnchor.constraint(equalTo: bottomBars.leftAnchor)
         toolbarRight = toolbar.rightAnchor.constraint(equalTo: bottomBars.rightAnchor)
+        podcastPillCenter = podcastPill.centerXAnchor.constraint(equalTo: toolbar.centerXAnchor)
         podcastPillWidth = podcastPill.widthAnchor.constraint(lessThanOrEqualTo: bottomBars.widthAnchor,
                                                               constant: -2 * Glass.barMargin)
+        // Beside the arrows it fills the room up to the bar's margin.
+        podcastPillFill = podcastPill.widthAnchor.constraint(equalTo: bottomBars.widthAnchor,
+                                                             constant: -2 * Glass.barMargin)
         NSLayoutConstraint.activate([
             bottomBarsLeft,
             bottomBars.rightAnchor.constraint(equalTo: safeArea.rightAnchor),
@@ -196,7 +202,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
                                                      constant: -Glass.barMargin),
             podcastPill.bottomAnchor.constraint(equalTo: toolbar.bottomAnchor),
             podcastPill.heightAnchor.constraint(equalTo: toolbar.heightAnchor),
-            podcastPill.centerXAnchor.constraint(equalTo: toolbar.centerXAnchor),
+            podcastPillCenter,
             podcastPillWidth,
             searchField.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor, constant: 16),
             searchField.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor, constant: -16),

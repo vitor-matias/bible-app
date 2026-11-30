@@ -107,12 +107,18 @@ extension ChromeViewController {
         // the system toolbar would centre it in its own strip, off the text.
         let inset = toolbarLeadingInset > 0 ? [leadingInsetSpace] : []
         let leading = usesVerticalBar ? [] : inset + arrows
-        // While the reader listens the passage is the player's: tucked, the
-        // arrows go either side of its pill, centred between them.
-        let flanked = state.podcast != nil && arrows.count == 2 && !usesVerticalBar
-        let floating = flanked ? inset + [previousItem, passageSpaces[0], nextItem]
-            : leading + (state.podcast == nil ? [passageSpaces[0], passageItem, passageSpaces[1]] : [])
-        podcastPillWidth.constant = -2 * (Glass.barMargin + (flanked ? Glass.pair / 2 + Glass.gap : 0))
+        // While the reader listens the passage is the player's: tucked, its
+        // pill takes the passage's place. The arrows stay together where they
+        // are (owner: they split either side of the pill), the pill centred in
+        // the room right of them.
+        let beside = state.podcast != nil && arrows.count == 2 && !usesVerticalBar
+        // A flexible space after them keeps them at the leading edge.
+        let floating = leading + (state.podcast == nil ? [passageSpaces[0], passageItem, passageSpaces[1]] : [passageSpaces[0]])
+        let arrowsRoom = beside ? toolbarLeadingInset + Glass.pair + Glass.gap : 0
+        podcastPillWidth.constant = -2 * Glass.barMargin - arrowsRoom
+        podcastPillFill.constant = podcastPillWidth.constant
+        podcastPillFill.isActive = beside
+        podcastPillCenter.constant = arrowsRoom / 2
         let system = usesVerticalBar ? arrows : []
         // An item shows in one bar at a time: the bar losing it lets go first.
         let setFloating = { if self.toolbar.items ?? [] != floating { self.toolbar.setItems(floating, animated: false) } }
