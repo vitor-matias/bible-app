@@ -184,15 +184,30 @@ extension ChromeViewController {
         }
     }
 
+    private func fadeListen(out: Bool) {
+        let isOut = listenBlank != nil && listenItem.image === listenBlank
+        guard out != isOut else { return }
+        let symbol = UIImage(systemName: "headphones")
+        if listenBlank == nil, let size = symbol?.size {
+            listenBlank = UIGraphicsImageRenderer(size: size).image { _ in }
+        }
+        let change = {
+            self.listenItem.image = out ? self.listenBlank : symbol
+            if #available(iOS 26.0, *) { self.listenItem.hidesSharedBackground = out }
+        }
+        if view.window != nil { UIView.animate(withDuration: 0.25, animations: change) } else { change() }
+    }
+
     /// Rightmost first: search in the corner, as in the web header, then Marcadores, then the chapter's audio
     /// where it has some: gone while its player is open, back once the player closes (owner).
     func readerRightItems(_ state: ChromeState) -> [UIBarButtonItem] {
-        listenItem.isEnabled = !state.inert
+        listenItem.isEnabled = !state.inert && !state.listening
         // While its player is open, a space as wide in its slot: nothing in the bar moves (owner: hidden, the bar
         // slid it under Marcadores).
-        // Kept too while the card is still on screen: it shrinks back into the 🎧, which takes its slot after.
-        let open = state.listening || shownBars.contains(ObjectIdentifier(podcastControl))
-        let listen: [UIBarButtonItem] = !state.listenAvailable ? [] : open ? [listenSpace] : [listenItem]
+        // While its player is open the 🎧 stays in its slot, faded out (no image, no glass), so nothing slides and
+        // only it changes (owner: hidden, the bar slid it under Marcadores; swapped, Marcadores flickered).
+        fadeListen(out: state.listening)
+        let listen: [UIBarButtonItem] = state.listenAvailable ? [listenItem] : []
         return (state.search ? [readerSearchItem] : []) + [bookmarksItem] + listen
     }
 

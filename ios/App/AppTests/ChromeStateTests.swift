@@ -199,13 +199,14 @@ final class ChromeStateTests: XCTestCase {
         let chrome = ChromeViewController()
         XCTAssertTrue(chrome.readerRightItems(state).contains(chrome.listenItem))
         XCTAssertEqual(chrome.listenItem.title, "Ouvir este capítulo")
-        // A space in its slot while its player is open: nothing in the bar moves.
+        // Kept in its slot while its player is open, blank and not tappable: nothing in the bar moves.
         state.listening = true
-        let open = chrome.readerRightItems(state)
-        XCTAssertFalse(open.contains(chrome.listenItem))
-        XCTAssertTrue(open.contains(chrome.listenSpace))
-        state.listening = false
         XCTAssertTrue(chrome.readerRightItems(state).contains(chrome.listenItem))
+        XCTAssertTrue(chrome.listenItem.image === chrome.listenBlank)
+        XCTAssertFalse(chrome.listenItem.isEnabled)
+        state.listening = false
+        _ = chrome.readerRightItems(state)
+        XCTAssertFalse(chrome.listenItem.image === chrome.listenBlank)
         state.listenAvailable = false
         XCTAssertFalse(chrome.readerRightItems(state).contains(chrome.listenItem))
     }

@@ -6,7 +6,6 @@ extension ChromeViewController {
     func setShown(_ bar: UIView, _ shown: Bool, animated: Bool) {
         let id = ObjectIdentifier(bar)
         guard shownBars.contains(id) != shown else { return }
-        if bar === podcastControl, animated, morphPlayer(shown) { return }
         if shown {
             shownBars.insert(id)
             bar.isHidden = false
@@ -16,8 +15,6 @@ extension ChromeViewController {
         let changes = { bar.alpha = self.targetAlpha(bar) }
         let done: (Bool) -> Void = { _ in
             if !self.shownBars.contains(id) { bar.isHidden = true }
-            // The 🎧's slot was kept while the card showed.
-            if bar === self.podcastControl, !shown { self.setReaderRightItems() }
         }
         if animated {
             UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState], animations: changes, completion: done)
@@ -25,119 +22,6 @@ extension ChromeViewController {
             changes()
             done(true)
         }
-    }
-
-    /// The player grown out of the 🎧 that opened it, or shrunk back into it as it closes and the 🎧 returns, as
-    /// Marcadores' sheet does from its button (owner). False where there's no 🎧 to morph from or to.
-    private func morphPlayer(_ shown: Bool) -> Bool {
-        let bar = podcastControl
-        let id = ObjectIdentifier(bar)
-        // A 🎧 on screen to morph from or to, and motion wanted: else the plain fade.
-        let barShown = usesVerticalBar || !collapsed
-        guard barShown, !UIAccessibility.isReduceMotionEnabled else {
-            listenMorphPending = false
-            return false
-        }
-        if shown {
-            guard listenMorphPending, let from = listenFrame else { return false }
-            listenMorphPending = false
-            shownBars.insert(id)
-            bar.isHidden = false
-            bar.transform = .identity
-            view.layoutIfNeeded()
-            let card = bar.convert(bar.bounds, to: view)
-            // The 🎧's glass stretched into the card, the card growing out of it, as Marcadores' sheet does.
-            let standIn = listenStandIn(at: from)
-            bar.transform = morph(bar, to: from)
-            bar.alpha = 0
-            UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0,
-                           options: [.beginFromCurrentState]) {
-                bar.transform = .identity
-                standIn.transform = self.morph(standIn, to: card)
-            }
-            // The 🎧 itself gone early, before it's drawn large over the card.
-            UIView.animate(withDuration: 0.2) { bar.alpha = self.targetAlpha(bar) }
-            UIView.animate(withDuration: 0.12, delay: 0, options: []) {
-                standIn.alpha = 0
-            } completion: { _ in standIn.removeFromSuperview() }
-            return true
-        }
-        listenMorphPending = false
-        guard state.listenAvailable, !state.listening, bar.alpha > 0 else { return false }
-        guard let to = listenButtonFrame() ?? listenFrame else { return false }
-        listenFrame = to
-        shownBars.remove(id)
-        let card = bar.convert(bar.bounds, to: view)
-        // The card shrunk into a 🎧 that is its glass drawn back in; the real one takes its place at the end.
-        let standIn = listenStandIn(at: to)
-        standIn.transform = morph(standIn, to: card)
-        standIn.alpha = 0
-        UIView.animate(withDuration: 0.2, delay: 0.1, options: []) { bar.alpha = 0 }
-        // Drawn in late, once small: not large over the card.
-        UIView.animate(withDuration: 0.12, delay: 0.26, options: []) { standIn.alpha = 1 }
-        UIView.animate(withDuration: 0.42, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
-                       options: [.beginFromCurrentState]) {
-            bar.transform = self.morph(bar, to: to)
-            standIn.transform = .identity
-        } completion: { _ in
-            bar.transform = .identity
-            if !self.shownBars.contains(id) { bar.isHidden = true }
-            self.setReaderRightItems()
-            DispatchQueue.main.async { standIn.removeFromSuperview() }
-        }
-        return true
-    }
-
-    /// A 🎧 drawn as the bar draws it (a toolbar of its own: hand-made glass looked nothing like it), for the morph.
-    private func listenStandIn(at rect: CGRect) -> UIView {
-        let bar = UIToolbar(frame: CGRect(x: rect.midX - 60, y: rect.midY - 25, width: 120, height: 50))
-        bar.items = [.flexibleSpace(), UIBarButtonItem(image: listenItem.image), .flexibleSpace()]
-        bar.isUserInteractionEnabled = false
-        bar.setBackgroundImage(UIImage(), forToolbarPosition: .any, barMetrics: .default)
-        bar.setShadowImage(UIImage(), forToolbarPosition: .any)
-        view.addSubview(bar)
-        bar.layoutIfNeeded()
-        // Sized so its glass, not the toolbar, lands on the 🎧's.
-        return bar
-    }
-
-    /// What takes the view, as laid out, onto `rect` (in the controller's view).
-    private func morph(_ bar: UIView, to rect: CGRect) -> CGAffineTransform {
-        let centre = bar.superview?.convert(bar.center, to: view) ?? bar.center
-        let size = bar.bounds.size
-        guard size.width > 0, size.height > 0 else { return .identity }
-        return CGAffineTransform(translationX: rect.midX - centre.x, y: rect.midY - centre.y)
-            .scaledBy(x: rect.width / size.width, y: rect.height / size.height)
-    }
-
-    /// The top bar's round glass buttons on the right, from the edge (search, Marcadores, then the 🎧). A bar
-    /// button item has no public view, and hit-testing finds the bar.
-    private func roundBarButtons() -> [(frame: CGRect, view: UIView)] {
-        guard let bar = usesVerticalBar ? navigationController?.navigationBar : topBar, bar.window != nil else { return [] }
-        var circles: [(frame: CGRect, view: UIView)] = []
-        func walk(_ root: UIView) {
-            for sub in root.subviews where !sub.isHidden {
-                let frame = sub.convert(sub.bounds, to: view)
-                // The outermost of each button's nested views comes first: that's its glass.
-                if abs(frame.width - frame.height) < 4, (34...66).contains(frame.width), frame.midX > view.bounds.midX,
-                   !circles.contains(where: { abs($0.frame.midX - frame.midX) < 8 && abs($0.frame.midY - frame.midY) < 8 }) {
-                    circles.append((frame, sub))
-                }
-                walk(sub)
-            }
-        }
-        walk(bar)
-        return circles.sorted { $0.frame.midX > $1.frame.midX }
-    }
-
-    /// Where the 🎧 is, or its slot while a space keeps it: one step past Marcadores, the steps the bar's own.
-    func listenButtonFrame() -> CGRect? {
-        let fromEdge = roundBarButtons().map(\.frame)
-        let index = state.search ? 2 : 1
-        if fromEdge.count > index { return fromEdge[index] }
-        guard fromEdge.count == index, let last = fromEdge.last else { return nil }
-        let step = fromEdge.count > 1 ? fromEdge[0].minX - fromEdge[1].minX : last.width + 12
-        return last.offsetBy(dx: -step, dy: 0)
     }
 
     private func targetAlpha(_ bar: UIView) -> CGFloat {
