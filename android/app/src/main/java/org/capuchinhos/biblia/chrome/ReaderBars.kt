@@ -16,8 +16,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -192,21 +190,14 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 },
                 actions = {
                     if (filter == null) {
-                        // The chapter's audio, a plain button as the others, not in ⋮;
-                        // gone while its player is open, back once it closes (owner). Its slot
-                        // stays, so the buttons beside it never move; only it scales and fades.
+                        // The chapter's audio, a plain button as the others, not in ⋮; it stays
+                        // while its player is open, as Android's bar buttons do (owner), and closes it.
                         if (state.listenAvailable) {
-                            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                androidx.compose.animation.AnimatedVisibility(
-                                    visible = !state.listening,
-                                    enter = scaleIn() + fadeIn(),
-                                    exit = scaleOut() + fadeOut(),
-                                ) {
-                                    BarButton(R.drawable.ic_headphones, "Ouvir este capítulo", enabled) {
-                                        chrome.send("listen")
-                                    }
-                                }
-                            }
+                            BarButton(
+                                R.drawable.ic_headphones,
+                                if (state.listening) "Fechar o leitor" else "Ouvir este capítulo",
+                                enabled,
+                            ) { chrome.send("listen") }
                         }
                         if (state.search) {
                             BarButton(R.drawable.ic_search, "Pesquisar", enabled) { chrome.send("search") }
