@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.material3.DropdownMenu
@@ -31,6 +30,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -335,21 +337,20 @@ private fun Speed(chrome: ChromeController, podcast: PodcastState, enabled: Bool
                     Text("Velocidade", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     Text(podcastSpeedTitle(chosen.toDouble()), style = MaterialTheme.typography.titleMedium)
                 }
-                // The usual speeds a tap each (owner: B); the slider for the rest.
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SPEED_PRESETS.forEach { preset ->
-                        FilterChip(
+                // The usual speeds a tap each (owner: B); the slider for the rest. Material's
+                // own single choice: one line each, no check squeezing the number.
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    SPEED_PRESETS.forEachIndexed { index, preset ->
+                        SegmentedButton(
                             selected = kotlin.math.abs(chosen - preset) < 0.001f,
                             onClick = { chosen = preset; chrome.podcastRate(preset.toDouble()) },
-                            label = {
-                                Text(
-                                    podcastSpeedTitle(preset.toDouble()).removeSuffix("×"),
-                                    Modifier.fillMaxWidth(),
-                                    textAlign = TextAlign.Center,
-                                )
-                            },
-                            modifier = Modifier.weight(1f).semantics { contentDescription = podcastSpeedTitle(preset.toDouble()) },
-                        )
+                            shape = SegmentedButtonDefaults.itemShape(index, SPEED_PRESETS.size),
+                            icon = {},
+                            contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier.semantics { contentDescription = podcastSpeedTitle(preset.toDouble()) },
+                        ) {
+                            Text(podcastSpeedTitle(preset.toDouble()).removeSuffix("×"), maxLines = 1, softWrap = false)
+                        }
                     }
                 }
                 Slider(
@@ -357,8 +358,7 @@ private fun Speed(chrome: ChromeController, podcast: PodcastState, enabled: Bool
                     onValueChange = { chosen = snapSpeed(it) },
                     onValueChangeFinished = { chrome.podcastRate(chosen.toDouble()) },
                     valueRange = MIN_SPEED..MAX_SPEED,
-                    // A tenth at a time: 14 stops between ½× and 2×.
-                    steps = SPEED_STEPS,
+                    // Snapped to tenths as it moves; no stop dots along the track (owner: cluttered).
                     modifier = Modifier.semantics {
                         contentDescription = "Velocidade do +365"
                         stateDescription = podcastSpeedTitle(chosen.toDouble())
