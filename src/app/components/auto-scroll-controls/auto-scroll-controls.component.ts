@@ -507,10 +507,13 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       if (!this.placed()) return
       afterNextRender(() => this.keepInside(), { injector: this.injector })
     })
-    // The player shown on the page (a day turned the reader here, say):
-    // focus lost with the page left goes to its play button.
+    // A day turning the reader to the chapter it reads: focus lost with the
+    // page left goes to its play button. Not a chapter opened while it plays
+    // (search, a link): there Space paused the podcast (blind playtest), and
+    // the reader keeps focus on its text instead.
     effect(() => {
       if (this.native || !this.audioMode()) return
+      if (!this.inPlan() || !this.heardHere()) return
       afterNextRender(
         () =>
           focusIfLost(

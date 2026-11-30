@@ -2879,6 +2879,45 @@ describe("BibleReaderComponent", () => {
       expect(stop).not.toHaveBeenCalled()
     })
 
+    // Blind playtest: an opened chapter didn't scroll with the keyboard
+    // until a note was tabbed to; focus had dropped to the page.
+    it("gives the text focus the page lost on opening a chapter", () => {
+      const text = document.body.appendChild(document.createElement("div"))
+      component.drawerContent = new ElementRef(text)
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      component["focusTextIfLost"]()
+      expect(document.activeElement).toBe(text)
+      text.remove()
+    })
+
+    it("leaves focus for the player on a chapter a +365 day turned to", () => {
+      const text = document.body.appendChild(document.createElement("div"))
+      component.drawerContent = new ElementRef(text)
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      TestBed.inject(PodcastPlayerService).throughEpisode.set(true)
+      TestBed.inject(Mais365Service).active.set({
+        day: 3,
+        title: "T",
+        theme: "T",
+        url: "u",
+        duration: 100,
+        readings: [
+          {
+            bookId: "exo",
+            bookName: "Êxodo",
+            chapter: 1,
+            episode: { day: 3, title: "Dia 3", url: "u", start: 0, end: 10 },
+          },
+        ],
+        reflection: 90,
+      })
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      component["focusTextIfLost"]()
+      expect(document.activeElement).not.toBe(text)
+      text.remove()
+    })
+
     it("pauses a chapter's audio in the apps' pages when their player won't show", () => {
       const answer = new Subject<ChapterEpisode[]>()
       const { stop, pause } = toPages(answer)

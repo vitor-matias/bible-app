@@ -1292,7 +1292,39 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.preferencesService.setLastChapterNumber(this.chapterNumber)
     }
     this.releasePrerender()
-    afterNextRender(() => this.openLinkedNotes(), { injector: this.injector })
+    afterNextRender(
+      () => {
+        this.openLinkedNotes()
+        this.focusTextIfLost()
+      },
+      { injector: this.injector },
+    )
+  }
+
+  /**
+   * Focus lost with the page left (search, ‹ ›, the chapter picker): to the
+   * text, so PageDown, Space and ↓ scroll it (blind playtest: nothing moved
+   * until a note was tabbed to). Not a chapter a +365 day turned the reader
+   * to: its player takes focus there.
+   */
+  private focusTextIfLost(): void {
+    const chapter = this.chapter
+    const day = this.plan.active()
+    const dayReadsIt =
+      this.player.throughEpisode() &&
+      !!chapter &&
+      !!day?.readings.some(
+        (reading) =>
+          reading.bookId === chapter.bookId &&
+          reading.chapter === chapter.number,
+      )
+    if (dayReadsIt) return
+    const text = this.drawerContent?.nativeElement
+    if (!text || typeof document === "undefined") return
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    text.tabIndex = -1
+    text.focus({ preventScroll: true })
   }
 
   /**

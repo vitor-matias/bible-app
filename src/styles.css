@@ -1497,3 +1497,9 @@ html:has(mat-snack-bar-container) .footnotes-container {
     border-color: color-mix(in srgb, var(--ink, currentColor) 40%, transparent);
   }
 }
+
+/* Focused by the reader for the keyboard to scroll it (focusTextIfLost):
+   the text itself, no ring around the page. */
+bible-reader mat-drawer-content:focus {
+  outline: none;
+}

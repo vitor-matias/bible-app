@@ -235,12 +235,45 @@ describe("AutoScrollControlsComponent +365 mode", () => {
   })
 
   // A day turning the reader to its chapter left focus on the page.
-  it("gives the play button focus the page lost", async () => {
+  it("gives the play button focus the page lost, a day turning the reader here", async () => {
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    await listen()
+    const player = TestBed.inject(PodcastPlayerService)
+    player.throughEpisode.set(true)
+    TestBed.inject(Mais365Service).active.set({
+      day: 3,
+      title: "A Arca de Noé",
+      theme: "A Arca de Noé",
+      url: day3.url,
+      duration: 1103,
+      readings: [
+        {
+          bookId: "exo",
+          bookName: "Êxodo",
+          chapter: 5,
+          episode: { ...day3, start: 56.5 },
+        },
+      ],
+      reflection: 900,
+    })
+    player.toggle({ ...day3, start: 0 })
+    const stream = audio()
+    stream.currentTime = 60
+    stream.dispatchEvent(new Event("timeupdate"))
+    TestBed.tick()
+    fixture.detectChanges()
+    await fixture.whenStable()
+
+    expect(document.activeElement).toBe(toggle())
+  })
+
+  // Blind playtest: opened from search while +365 played, Space paused it.
+  it("leaves focus lost on a chapter opened by the reader", async () => {
     ;(document.activeElement as HTMLElement | null)?.blur()
     await listen()
     await fixture.whenStable()
 
-    expect(document.activeElement).toBe(toggle())
+    expect(document.activeElement).not.toBe(toggle())
   })
 
   it("leaves focus the reader has elsewhere", async () => {
