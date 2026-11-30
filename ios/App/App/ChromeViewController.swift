@@ -532,17 +532,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             attributes.font = limitedFont(.systemFont(ofSize: 13, weight: .medium), .footnote, limit: barTextScaleLimit)
             return attributes
         }
-        // The mini player's ▶, at the title's size.
-        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
-        config.imagePadding = 6
         let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
-            // Shown with a podcast set only while it is paused (targetAlpha);
-            // one with no episode to play shows the bars instead.
-            if let podcast = self?.state.podcast, !podcast.playing, podcast.canPlay {
-                self?.plugin.send("podcast-toggle")
-            } else {
-                self?.plugin.send("show-bars")
-            }
+            self?.plugin.send("show-bars")
         })
         button.accessibilityHint = "Mostrar os controlos"
         button.showsLargeContentViewer = true

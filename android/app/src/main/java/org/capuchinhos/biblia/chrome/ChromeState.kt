@@ -316,10 +316,14 @@ fun podcastCardShows(state: ChromeState, collapsed: Boolean): Boolean =
     state.mode == ChromeMode.Reader && state.podcast != null && !state.inert && !state.podcast.collapsed &&
         (state.podcast.playing || !collapsed)
 
-/** Paused with the bars away, or tucked by its ⌄, the card leaves "▶ Génesis 12" in its place. */
+/**
+ * Tucked by its ⌄, the card leaves its pill (▶/⏸ and ⌃) in its place. Not
+ * paused with the bars away any more: a ▶ there resumed where a tap showed
+ * the bars elsewhere (owner); the bars bring the card back.
+ */
+@Suppress("UNUSED_PARAMETER")
 fun podcastMiniShows(state: ChromeState, collapsed: Boolean): Boolean =
-    state.mode == ChromeMode.Reader && state.podcast != null && !state.inert &&
-        (state.podcast.collapsed || (!state.podcast.playing && collapsed))
+    state.mode == ChromeMode.Reader && state.podcast != null && !state.inert && state.podcast.collapsed
 
 /**
  * Where the +365 scrubber is [seconds] after the last state ([elapsed]):

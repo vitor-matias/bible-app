@@ -315,12 +315,15 @@ class ChromeInsetsTest {
         assertEquals(ChromeInsets(88f, 48f + 16f + 150f + 12f, collapsed = true), chromeInsets(paused, collapsed = true, 24f, 48f, podcastCard = 150f))
     }
 
-    // "▶ Génesis 12" only paused with the bars away, and never over a web panel.
+    // Owner: no "▶ Génesis 12" paused with the bars away; only the ⌄ pill.
     @Test
-    fun showsThePausedPlayerOnlyWithTheBarsAway() {
+    fun showsThePillOnlyTuckedByItsChevron() {
         val paused = reader.copy(chapterNavigation = true, podcast = podcast)
-        assertTrue(podcastMiniShows(paused, collapsed = true))
+        assertFalse(podcastMiniShows(paused, collapsed = true))
         assertFalse(podcastMiniShows(paused, collapsed = false))
+        val tucked = paused.copy(podcast = podcast.copy(collapsed = true))
+        assertTrue(podcastMiniShows(tucked, collapsed = true))
+        assertTrue(podcastMiniShows(tucked, collapsed = false))
         assertFalse(podcastMiniShows(paused.copy(podcast = podcast.copy(playing = true)), collapsed = true))
         assertFalse(podcastMiniShows(paused.copy(inert = true), collapsed = true))
         assertFalse(podcastMiniShows(reader.copy(chapterNavigation = true), collapsed = true))

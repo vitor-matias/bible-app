@@ -72,18 +72,16 @@ extension ChromeViewController {
             podcastControl.stop()
         }
 
-        // The player tucked away, paused, leaves a mini player here: ▶ and the
-        // passage, and a tap resumes rather than showing the bars. With
-        // nothing to play yet, the tap shows the bars, and it says so.
-        let listens = state.podcast.map { $0.canPlay && !$0.playing } ?? false
+        // The passage alone, as Safari's address pill: a tap shows the bars,
+        // the player's card among them (owner: a ▶ here made the same pill
+        // resume audio sometimes and show the bars other times).
         if var config = compactPassage.configuration {
             config.title = state.passageLabel
-            config.image = listens ? UIImage(systemName: "play.fill") : nil
+            config.image = nil
             compactPassage.configuration = config
         }
-        compactPassage.accessibilityLabel = listens ? "Ouvir o +365, \(state.passageLabel)"
-            : state.passageAccessibilityLabel
-        compactPassage.accessibilityHint = listens ? nil : "Mostrar os controlos"
+        compactPassage.accessibilityLabel = state.passageAccessibilityLabel
+        compactPassage.accessibilityHint = "Mostrar os controlos"
         compactPassage.largeContentTitle = state.passageLabel
 
         filterItem.isEnabled = enabled

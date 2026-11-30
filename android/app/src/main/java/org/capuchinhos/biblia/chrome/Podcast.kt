@@ -420,15 +420,5 @@ internal fun PodcastMini(chrome: ChromeController, state: ChromeState, enabled: 
                 }
             }
         }
-        return
     }
-    ExtendedFloatingActionButton(
-        onClick = toggle,
-        icon = { Icon(painterResource(icon), contentDescription = null) },
-        text = { Text(state.passageLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        elevation = FloatingActionButtonDefaults.loweredElevation(),
-        modifier = Modifier.semantics { contentDescription = toggleLabel },
-    )
 }
