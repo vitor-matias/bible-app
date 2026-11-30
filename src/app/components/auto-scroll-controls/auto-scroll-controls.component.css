@@ -169,11 +169,6 @@
   justify-self: start;
 }
 
-/* A day of the plan adds ⏮ ⏭: the narrowest desktop card would cut off +. */
-.audio-player.movable.in-plan {
-  min-width: 264px;
-}
-
 .audio-transport {
   display: flex;
   align-items: center;
@@ -275,7 +270,8 @@
 .audio-player.movable {
   overflow: hidden;
   resize: horizontal;
-  min-width: 230px;
+  /* With ⏮ ⏭, any narrower cut off +. */
+  min-width: 264px;
   max-width: 640px;
   cursor: grab;
   container-type: inline-size;

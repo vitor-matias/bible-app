@@ -512,6 +512,15 @@ bible-reader .books-loading {
   --audio-card-height: 106px;
 }
 
+/* The card has ⏮ ⏭ for the chapters: the scrolling text's ‹ › arrows go
+   into it while it shows (owner), not over the text beside it. The pages'
+   arrows turn pages, and stay. */
+body:not(.native-chrome):has(.auto-scroll-controls .audio-player)
+  bible-reader
+  a.floating-nav-button:is(.prev-chapter, .next-chapter) {
+  display: none;
+}
+
 body:has(.auto-scroll-controls:not(.placed) .audio-player) {
   --audio-card-room: calc(var(--audio-card-height) + 32px + var(--app-inset-bottom));
 }
@@ -755,26 +764,26 @@ bible-reader:has(.mat-drawer.mat-drawer-opened) .auto-scroll-controls {
   /* A day of the plan: ✕ «Terminar» too (playtest: the day couldn't be
      ended sideways). Twelve columns, ±15 s ▶ four each, then ✕ ⏮ speed ⏭
      three each. */
-  body .auto-scroll-controls .in-plan .audio-buttons {
+  body .auto-scroll-controls .stepped .audio-buttons {
     grid-template-columns: repeat(12, 1fr);
   }
 
   /* Four 40px buttons: the room, inside its 1px border, comes from its padding. */
-  body .auto-scroll-controls.audio .audio-player.in-plan {
+  body .auto-scroll-controls.audio .audio-player.stepped {
     padding-inline: 7px;
   }
 
-  body .auto-scroll-controls .in-plan .audio-buttons > *,
-  body .auto-scroll-controls .in-plan .audio-transport > * {
+  body .auto-scroll-controls .stepped .audio-buttons > *,
+  body .auto-scroll-controls .stepped .audio-transport > * {
     grid-column: span 4;
   }
 
-  body .auto-scroll-controls .in-plan :is(.plan-close, .plan-back, .audio-rate, .plan-skip) {
+  body .auto-scroll-controls .stepped :is(.plan-close, .audio-buttons > .mode-toggle, .plan-back, .audio-rate, .plan-skip) {
     grid-column: span 3;
     justify-self: center;
   }
 
-  body .auto-scroll-controls .in-plan .plan-close {
+  body .auto-scroll-controls .stepped :is(.plan-close, .audio-buttons > .mode-toggle) {
     order: 1;
   }
 
@@ -797,14 +806,14 @@ bible-reader:has(.mat-drawer.mat-drawer-opened) .auto-scroll-controls {
     padding-right: calc(var(--audio-side-width) + 16px);
   }
 
-  /* The scrolling text as wide as the room between the ‹ arrow and the
-     card, not the 55% a wide screen gets. */
+  /* The scrolling text as wide as the room left of the card, not the 55% a
+     wide screen gets: the ‹ arrow went into the card (owner). */
   body:has(.auto-scroll-controls:not(.placed) .audio-player)
     bible-reader
     .mat-drawer-content:not(:has(.paged-view-container))
     .bookBlock {
     max-width: none;
-    margin-left: calc(88px + var(--app-inset-left));
+    margin-left: calc(24px + var(--app-inset-left));
     margin-right: 16px;
   }
 

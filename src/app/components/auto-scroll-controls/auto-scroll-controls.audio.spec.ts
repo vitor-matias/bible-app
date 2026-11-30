@@ -542,6 +542,22 @@ describe("AutoScrollControlsComponent +365 mode", () => {
   })
 
   // Playtest: on a weak signal ⏸ showed at 0:00 for seconds with nothing heard.
+  // Owner: the reader's ‹ › arrows into the card, as ⏮ ⏭ for the chapters.
+  it("turns the chapter from the card's ⏮ ⏭", async () => {
+    fixture.componentRef.setInput("chapterCount", 40)
+    await listen()
+    fixture.detectChanges()
+    const steps: number[] = []
+    fixture.componentInstance.chapterStep.subscribe((by) => steps.push(by))
+    const back = find(".plan-back") as HTMLButtonElement
+    const on = find(".plan-skip") as HTMLButtonElement
+    expect(back.getAttribute("aria-label")).toBe("Voltar a Êxodo 4")
+    expect(on.getAttribute("aria-label")).toBe("Saltar para Êxodo 6")
+    on.click()
+    back.click()
+    expect(steps).toEqual([1, -1])
+  })
+
   it("shows ▶ loading until the stream sounds, and again while it stalls", async () => {
     await listen()
     tap(toggle())
@@ -2972,14 +2988,15 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(getComputedStyle(grip).rotate).toBe("90deg")
     })
 
-    it("fits narrowed to 230px", async () => {
+    // With ⏮ ⏭ always (owner), no narrower than 264px: 230 cut off ⏭.
+    it("fits narrowed as far as it goes", async () => {
       localStorage.setItem("audioCardWidth", "230")
       fixture = TestBed.createComponent(AutoScrollControlsComponent)
       await listen()
       const card = (
         find(".audio-player") as HTMLElement
       ).getBoundingClientRect()
-      expect(Math.round(card.width)).toBe(230)
+      expect(Math.round(card.width)).toBe(264)
       for (const part of fixture.nativeElement.querySelectorAll(
         ".audio-player button, .audio-time",
       )) {

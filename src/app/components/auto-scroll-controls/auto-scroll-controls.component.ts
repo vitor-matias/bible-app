@@ -160,7 +160,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   })
 
   /** The apps' ⏮ ⏭ labels: a plan day's readings, else the book's chapters. */
-  private readonly episodeLabels = computed(() => {
+  protected readonly episodeLabels = computed(() => {
     if (this.inPlan()) {
       return { previous: this.backLabel(), next: this.skipLabel() }
     }
@@ -174,6 +174,18 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
           : null,
     }
   })
+
+  /** ⏮: a day's reading before, else the chapter before. */
+  protected stepBack(): void {
+    if (this.inPlan()) this.plan.back()
+    else this.stepChapter(-1)
+  }
+
+  /** ⏭: a day's next reading, else the next chapter. */
+  protected stepOn(): void {
+    if (this.inPlan()) this.plan.skip()
+    else this.stepChapter(1)
+  }
 
   /** ⏮ ⏭ outside a plan day: the reader turns the chapter (chapterStep). */
   private stepChapter(by: -1 | 1): void {
@@ -1770,12 +1782,10 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         this.toggleAudio()
         break
       case "podcast-previous":
-        if (this.inPlan()) this.plan.back()
-        else this.stepChapter(-1)
+        this.stepBack()
         break
       case "podcast-next":
-        if (this.inPlan()) this.plan.skip()
-        else this.stepChapter(1)
+        this.stepOn()
         break
       case "podcast-close":
         this.closePlayer()

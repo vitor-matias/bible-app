@@ -18,7 +18,7 @@
   } @else if (audioMode()) {
   <!-- On a desktop: dragged by anything but its controls, its width resized
        from the corner, both remembered; a double-click on the caption docks it. -->
-  <div class="audio-player" role="group" aria-label="+365" [class.movable]="desktop()" [class.in-plan]="inPlan()"
+  <div class="audio-player stepped" role="group" aria-label="+365" [class.movable]="desktop()" [class.in-plan]="inPlan()"
     [style.width.px]="desktop() ? cardWidth() : null" (pointerdown)="startDrag($event); cancelSticky()" (keydown)="cancelSticky()">
     @if (desktop()) {
     <!-- What says it can be dragged: a grip, as on a window's handle. -->
@@ -63,12 +63,13 @@
       <span></span>
       }
       <div class="audio-transport">
-        @if (inPlan()) {
-        <button type="button" mat-icon-button class="plan-back" [attr.aria-label]="backLabel() ?? 'Primeira leitura do dia'"
-          [title]="backLabel() ?? ''" [disabled]="!backLabel()" (click)="plan.back()">
+        <!-- ⏮ ⏭: a day's readings, else the book's chapters, in place of the
+             reader's ‹ › arrows while the card shows (owner). -->
+        <button type="button" mat-icon-button class="plan-back"
+          [attr.aria-label]="episodeLabels().previous ?? (inPlan() ? 'Primeira leitura do dia' : 'Primeiro capítulo')"
+          [title]="episodeLabels().previous ?? ''" [disabled]="!episodeLabels().previous" (click)="stepBack()">
           <mat-icon>skip_previous</mat-icon>
         </button>
-        }
         <button type="button" mat-icon-button class="skip-back" aria-label="Recuar 15 segundos" [disabled]="!loaded()"
           (click)="player.skip(-15)">
           <span class="skip-15" aria-hidden="true"><mat-icon>replay</mat-icon><span>15</span></span>
@@ -84,13 +85,12 @@
           [disabled]="!loaded()" (click)="player.skip(15)">
           <span class="skip-15 forward" aria-hidden="true"><mat-icon>replay</mat-icon><span>15</span></span>
         </button>
-        @if (inPlan()) {
-        <!-- Kept, disabled, in the reflection: play stays in the middle. -->
-        <button type="button" mat-icon-button class="plan-skip" [attr.aria-label]="skipLabel() ?? 'Nada a seguir'"
-          [title]="skipLabel() ?? ''" [disabled]="!skipLabel()" (click)="plan.skip()">
+        <!-- Kept, disabled, at the end: play stays in the middle. -->
+        <button type="button" mat-icon-button class="plan-skip"
+          [attr.aria-label]="episodeLabels().next ?? (inPlan() ? 'Nada a seguir' : 'Último capítulo')"
+          [title]="episodeLabels().next ?? ''" [disabled]="!episodeLabels().next" (click)="stepOn()">
           <mat-icon>skip_next</mat-icon>
         </button>
-        }
       </div>
       <div class="audio-rate">
         <!-- One button, as the apps': on through the speeds, round to the
