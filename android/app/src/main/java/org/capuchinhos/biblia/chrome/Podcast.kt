@@ -56,8 +56,14 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import org.capuchinhos.biblia.R
 
-/** ▶ and ⏸ say what they start and pause, as auto-scroll's do. */
-internal fun podcastToggleLabel(playing: Boolean): String = if (playing) "Pausar o +365" else "Ouvir o +365"
+/**
+ * ▶ and ⏸ say what they play: «Ouvir o +365» in a day of the plan, «Ouvir
+ * Mateus 5» for a chapter's own (blind playtest).
+ */
+internal fun podcastToggleLabel(podcast: PodcastState): String {
+    val what = if (podcast.context == null && podcast.caption.isNotEmpty()) podcast.caption else "o +365"
+    return "${if (podcast.playing) "Pausar" else "Ouvir"} $what"
+}
 
 /**
  * "1×", "1⅒×", "1¼×", "1½×", "¾×": fractions, which read at a glance on a
@@ -268,7 +274,7 @@ private fun Transport(chrome: ChromeController, podcast: PodcastState, enabled: 
         ) {
             Icon(
                 painterResource(if (podcast.playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled),
-                contentDescription = podcastToggleLabel(podcast.playing),
+                contentDescription = podcastToggleLabel(podcast),
             )
         }
         BarButton(R.drawable.ic_forward_15, "Avançar 15 segundos", enabled && podcast.loaded) { chrome.podcastSkip(15) }
@@ -306,7 +312,7 @@ internal fun PodcastMini(chrome: ChromeController, state: ChromeState, enabled: 
     val podcast = state.podcast
     val canPlay = enabled && podcast?.canPlay == true
     val playing = podcast?.playing == true
-    val toggleLabel = if (canPlay) "${podcastToggleLabel(playing)}, ${state.passageAccessibilityLabel}" else "Mostrar os controlos, ${state.passageAccessibilityLabel}"
+    val toggleLabel = if (canPlay) "${podcast?.let { podcastToggleLabel(it) }}, ${state.passageAccessibilityLabel}" else "Mostrar os controlos, ${state.passageAccessibilityLabel}"
     // Nothing to play yet (the next chapter's episode still loading): the
     // bars instead, as on iOS, rather than a ▶ that does nothing.
     val toggle = { if (canPlay) chrome.send("podcast-toggle") else if (enabled) chrome.send("show-bars") }

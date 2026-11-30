@@ -239,7 +239,7 @@ final class PodcastControl: UIView {
 
         playButton.isEnabled = enabled && (state.playing || state.canPlay)
         playButton.configuration?.image = UIImage(systemName: state.playing ? "pause.fill" : "play.fill")
-        playButton.accessibilityLabel = state.playing ? "Pausar o +365" : "Ouvir o +365"
+        playButton.accessibilityLabel = state.toggleLabel
         playButton.largeContentTitle = playButton.accessibilityLabel
         back15Button.isEnabled = enabled && state.loaded
         forward15Button.isEnabled = enabled && state.loaded
@@ -503,7 +503,7 @@ final class PodcastPill: UIView {
         passage.isEnabled = enabled
         playButton.isEnabled = enabled && (state.playing || state.canPlay)
         playButton.configuration?.image = UIImage(systemName: state.playing ? "pause.fill" : "play.fill")
-        playButton.accessibilityLabel = state.playing ? "Pausar o +365" : "Ouvir o +365"
+        playButton.accessibilityLabel = state.toggleLabel
         playButton.largeContentTitle = playButton.accessibilityLabel
         expandButton.isEnabled = enabled
     }

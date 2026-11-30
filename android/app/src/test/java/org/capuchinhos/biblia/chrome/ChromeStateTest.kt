@@ -241,6 +241,13 @@ class ChromeInsetsTest {
         previousLabel = null, nextLabel = null, canScroll = true, canClose = false,
     )
 
+    /** Blind playtest: a chapter's own audio was «Ouvir o +365». */
+    @Test
+    fun playSaysWhatItPlays() {
+        assertEquals("Ouvir Génesis 12", podcastToggleLabel(podcast))
+        assertEquals("Pausar o +365", podcastToggleLabel(podcast.copy(context = "+365 · Dia 1", playing = true)))
+    }
+
     @Test
     fun coversOnlyTheSystemBarsWithoutBars() {
         assertEquals(ChromeInsets(24f, 48f), chromeInsets(ChromeState(), collapsed = false, 24f, 48f))

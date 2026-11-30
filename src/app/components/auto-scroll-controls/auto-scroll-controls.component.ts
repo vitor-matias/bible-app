@@ -208,6 +208,16 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     )
   })
 
+  /**
+   * ▶ and ⏸ say what they play: «Ouvir o +365» in a day of the plan, «Ouvir
+   * Mateus 5» for a chapter's own (blind playtest: «+365» on a chapter's
+   * clip read as the day's episode).
+   */
+  protected readonly listenLabel = computed(
+    () =>
+      `${this.playingThis() ? "Pausar" : "Ouvir"} ${this.inPlan() ? "o +365" : this.chapterTitle()}`,
+  )
+
   /** "Voltar a Génesis 1"; null on the day's first reading. */
   protected readonly backLabel = computed(() => {
     if (this.plan.inPrayer()) return "Voltar à reflexão"
@@ -1232,7 +1242,20 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     if (Date.now() - this.readerMovedAt < STICKY_MOMENTUM_MS) this.armSticky()
   }
 
-  private stickySeek(): void {
+  /**
+   * The first verse in view (wholly on the page, or between the bars and the
+   * card; else the first with any of it there), with its part and where ▶
+   * would start it. Undefined without timings or a page.
+   */
+  private verseInView():
+    | {
+        part: ChapterEpisode
+        number: number
+        time: number
+        start: number
+        parts: ChapterEpisode[] | undefined
+      }
+    | undefined {
     // Every part's verses in a chapter read in parts: the verse scrolled to
     // may be in another part than the one playing.
     // Named as ▶ names them: the lock screen says the chapter, not the day.
@@ -1244,22 +1267,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         (part.verses ?? []).map(([number, time]) => ({ part, number, time })),
     )
     const page = this.scrollElement()
-    const from = this.stickyFrom
-    this.stickyFrom = undefined
-    // The text didn't move: nothing to follow.
-    const now = this.textAt()
-    if (now !== undefined && from !== undefined && Math.abs(now - from) < 2) {
-      return
-    }
-    if (
-      !verses.length ||
-      !page ||
-      !this.player.sticky() ||
-      !this.stickyOffered() ||
-      !this.audioMode()
-    ) {
-      return
-    }
+    if (!verses.length || !page) return undefined
     const paged = this.paged()
     const { area, clear } = paged
       ? { area: undefined, clear: undefined }
@@ -1295,11 +1303,34 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
           : box.bottom > area.top
       })
     const target = at(true) ?? at(false)
-    if (!target) return
+    if (!target) return undefined
     const { part, number, time } = target
     // A part's first verse: from its start, its heading («Salmo 119, 1 a
     // 56») and what comes before the verse («Alef»), not past them.
     const start = part.verses?.[0]?.[0] === number ? (part.start ?? time) : time
+    return { part, number, time, start, parts }
+  }
+
+  private stickySeek(): void {
+    const page = this.scrollElement()
+    const from = this.stickyFrom
+    this.stickyFrom = undefined
+    // The text didn't move: nothing to follow.
+    const now = this.textAt()
+    if (now !== undefined && from !== undefined && Math.abs(now - from) < 2) {
+      return
+    }
+    if (
+      !page ||
+      !this.player.sticky() ||
+      !this.stickyOffered() ||
+      !this.audioMode()
+    ) {
+      return
+    }
+    const target = this.verseInView()
+    if (!target) return
+    const { part, number, start, parts } = target
     // Not playing yet: ▶ starts there.
     if (!this.loaded()) {
       this.startAt = { chapter: this.chapterKey(), part, start }
@@ -1414,11 +1445,24 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const parts = this.namedParts()
     const episode = this.named(entry)
     this.player.toggle(episode, parts)
-    const at = this.startAt
+    // From the verse scrolled to with the lock on; else from the one on
+    // screen, not the chapter's top or an old place (blind playtest: ▶ after
+    // «Abrir Mt 4,18-22» began at verse 1 and scrolled away from 18).
+    // At the chapter's top, from its start as ever.
+    const inView = starting ? this.verseInView() : undefined
+    const opening = (parts[0] ?? episode).verses?.[0]?.[0]
+    const below =
+      inView &&
+      !(inView.part === (parts[0] ?? episode) && inView.number === opening)
+        ? { chapter: this.chapterKey(), ...inView }
+        : undefined
+    const locked = this.startAt
+    const at = locked ?? below
     this.startAt = undefined
     if (!starting || !at || at.chapter !== this.chapterKey()) return
-    // From the verse scrolled to with the lock on, not the chapter's top.
-    this.anchored = true
+    // The lock's text stays where the reader left it; the verse on screen is
+    // followed as read-along would.
+    if (locked) this.anchored = true
     if (this.player.isCurrent(at.part)) this.player.seekLoading(at.start)
     else
       this.player.seekInPart(

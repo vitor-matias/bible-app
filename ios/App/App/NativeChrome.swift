@@ -195,6 +195,11 @@ struct PodcastState: Equatable {
     /// Said beside the passage: "+365 · Dia 1", or the reflection; nil when
     /// it would only repeat the passage.
     var context: String?
+    /// ▶ and ⏸ say what they play: «Ouvir o +365» in a day of the plan,
+    /// «Ouvir Mateus 5» for a chapter's own (blind playtest).
+    var toggleLabel: String {
+        "\(playing ? "Pausar" : "Ouvir") \(context == nil && !caption.isEmpty ? caption : "o +365")"
+    }
     /// ✕ «Terminar», in ⇅'s slot when there is no ⇅.
     var canClose: Bool
     /// The audio follows the reading: on or off; nil hides the switch (a plan

@@ -174,24 +174,24 @@ describe("AutoScrollControlsComponent +365 mode", () => {
 
   it("plays the episode from where the chapter starts with the same play button", async () => {
     await listen([day3, { ...day3, day: 40 }])
-    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
 
     tap(toggle())
 
     expect(play).toHaveBeenCalledTimes(1)
     expect(audio().src).toBe(`${day3.url}#t=56.5`)
-    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar Êxodo 5")
   })
 
   it("pauses and resumes on the next touches", async () => {
     await listen()
     tap(toggle())
     tap(toggle())
-    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
 
     tap(toggle())
     expect(play).toHaveBeenCalledTimes(2)
-    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar Êxodo 5")
   })
 
   it("stops scrolling to listen, and pauses the episode to scroll again", async () => {
@@ -369,7 +369,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
 
     render("exo", 6)
     await answer([genesis6], 6)
-    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 6")
     tap(toggle())
 
     expect(audio()).toBe(stream)
@@ -415,7 +415,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     stream.src = "about:blank"
     stream.dispatchEvent(new Event("ended"))
     fixture.detectChanges()
-    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
 
     tap(toggle())
     expect(stream.src).toBe(`${day3.url}#t=56.5`)
@@ -428,7 +428,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     stream.src = "about:blank"
     stream.dispatchEvent(new Event("error"))
     fixture.detectChanges()
-    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
 
     tap(toggle())
     expect(stream.src).toBe(`${day3.url}#t=56.5`)
@@ -440,7 +440,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     tap(toggle())
     await fixture.whenStable()
     fixture.detectChanges()
-    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
   })
 
   it("resumes, not restarts, when paused while the stream still loads", async () => {
@@ -673,19 +673,19 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       )
     press(window)
     fixture.detectChanges()
-    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar Êxodo 5")
     press(window, { metaKey: true })
     fixture.detectChanges()
-    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar Êxodo 5")
     const field = document.createElement("input")
     document.body.append(field)
     press(field)
     field.remove()
     fixture.detectChanges()
-    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar Êxodo 5")
     press(window)
     fixture.detectChanges()
-    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
   })
 
   // The web's card ends a day as the apps' does: ✕ in the mode switch's place.
@@ -1168,7 +1168,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
 
     render("exo", 5)
     await answer([day3])
-    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
     expect(stop).toHaveBeenCalled()
   })
 
@@ -1311,7 +1311,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(playing.paused).toBe(true)
       expect(player().current()?.range).toEqual([57, 120])
       expect(player().position()).toBe(1108)
-      expect(toggle()?.getAttribute("aria-label")).toBe("Pausar o +365")
+      expect(toggle()?.getAttribute("aria-label")).toBe("Pausar Êxodo 5")
       // The third now loads where the first played.
       expect(playing.src).toBe(`${third.url}#t=1200`)
 
@@ -1322,7 +1322,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       // The chapter's last part ends: it stops there.
       endPart(playing, 1500)
       expect(playing.paused).toBe(true)
-      expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+      expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
     })
 
     // The parts last 300, 292 (from its first verse) and 300 s: 14:52 in all.
@@ -1405,7 +1405,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       const playing = play.mock.contexts[0] as HTMLAudioElement
       endPart(playing, 1301)
       endPart(audio(), 1400)
-      expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+      expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
       tap(toggle())
       expect(player().current()?.range).toEqual([1, 56])
       expect(player().position()).toBe(1000)
@@ -1580,17 +1580,17 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     stream.currentTime = 200
     stream.dispatchEvent(new Event("timeupdate"))
     fixture.detectChanges()
-    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar Êxodo 5")
 
     stream.currentTime = 281
     stream.dispatchEvent(new Event("timeupdate"))
     fixture.detectChanges()
-    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
     expect(stream.currentTime).toBe(280.8)
 
     tap(toggle())
     expect(stream.currentTime).toBe(56.5)
-    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar Êxodo 5")
   })
 
   it("stops on the chapter's last millisecond, not at the next timeupdate", async () => {
@@ -1602,13 +1602,13 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     stream.dispatchEvent(new Event("timeupdate"))
     await vi.advanceTimersByTimeAsync(150)
     fixture.detectChanges()
-    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar Êxodo 5")
 
     // Played on with no timeupdate yet, as between two of them.
     stream.currentTime = 280.79
     await vi.advanceTimersByTimeAsync(100)
     fixture.detectChanges()
-    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
     expect(stream.currentTime).toBe(280.8)
   })
 
@@ -1622,20 +1622,20 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     // Stalled: the clock runs, the stream doesn't.
     await vi.advanceTimersByTimeAsync(400)
     fixture.detectChanges()
-    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar Êxodo 5")
     expect(stream.currentTime).toBe(280.6)
 
     stream.currentTime = 280.79
     await vi.advanceTimersByTimeAsync(400)
     fixture.detectChanges()
-    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
     expect(stream.currentTime).toBe(280.8)
   })
 
   it("keeps the card, disabled, while the next chapter's episode is looked up", async () => {
     await listen()
     render("exo", 6)
-    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 6")
     expect(toggle()?.disabled).toBe(true)
     expect(find(".audio-caption")?.textContent?.trim()).toBe("Êxodo 6")
 
@@ -1687,7 +1687,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     stream.currentTime = 900
     stream.dispatchEvent(new Event("timeupdate"))
     fixture.detectChanges()
-    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar Êxodo 5")
   })
 
   it("shows a chapter not in the player at its start, not another's progress", async () => {
@@ -2113,18 +2113,23 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         }),
       )
       scroller.prepend(pages)
-      // Verse 2 ends on the page shown; verse 3 is wholly on the next one.
-      for (const [number, left] of [
-        [1, -600],
-        [2, 10],
-        [3, 400],
+      // ▶ on verse 1's page (where it starts); turned, verse 2 ends on the
+      // page shown and verse 3 is wholly on the next one.
+      let turned = false
+      for (const [number, left, before] of [
+        [1, -600, 10],
+        [2, 10, 400],
+        [3, 400, 700],
       ]) {
         vi.spyOn(
           scroller.querySelector(`[id="${number}"]`) as HTMLElement,
           "getClientRects",
-        ).mockReturnValue([
-          new DOMRect(left, 0, 200, 100),
-        ] as unknown as DOMRectList)
+        ).mockImplementation(
+          () =>
+            [
+              new DOMRect(turned ? left : before, 0, 200, 100),
+            ] as unknown as DOMRectList,
+        )
       }
       fixture.componentRef.setInput("paged", true)
       await listen([timed])
@@ -2137,6 +2142,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
 
       scroller.dispatchEvent(new WheelEvent("wheel"))
       pages.scrollLeft = 300
+      turned = true
       await vi.advanceTimersByTimeAsync(500)
       expect(seek).toHaveBeenCalledExactlyOnceWith(64)
     })
@@ -2160,11 +2166,20 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         2: [new DOMRect(10, 30, 200, 40)],
         3: [new DOMRect(10, 80, 200, 20), new DOMRect(310, 0, 200, 50)],
       }
-      for (const [number, list] of Object.entries(rects)) {
+      // ▶ on verse 1's page, where it starts.
+      const first: Record<number, DOMRect[]> = {
+        1: [new DOMRect(10, 0, 200, 100)],
+        2: [new DOMRect(310, 0, 200, 40)],
+        3: [new DOMRect(610, 0, 200, 20)],
+      }
+      let turned = false
+      for (const number of [1, 2, 3]) {
         vi.spyOn(
           scroller.querySelector(`[id="${number}"]`) as HTMLElement,
           "getClientRects",
-        ).mockReturnValue(list as unknown as DOMRectList)
+        ).mockImplementation(
+          () => (turned ? rects : first)[number] as unknown as DOMRectList,
+        )
       }
       fixture.componentRef.setInput("paged", true)
       await listen([timed])
@@ -2173,6 +2188,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
       scroller.dispatchEvent(new WheelEvent("wheel"))
       pages.scrollLeft = 300
+      turned = true
       await vi.advanceTimersByTimeAsync(500)
       expect(seek).toHaveBeenCalledExactlyOnceWith(64)
     })
@@ -2294,6 +2310,21 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       }
 
       // The reading area: the middle 75% of 300px, from 37.5 to 262.5.
+      // Blind playtest: ▶ after «Abrir Mt 4,18-22» began at verse 1 and
+      // scrolled away from 18. It starts at the verse on screen.
+      it("starts ▶ at the verse on screen, not the chapter's top", async () => {
+        page.scrollTop = 200
+        await listen([{ ...withVerses, end: 76 }])
+        tap(toggle())
+        expect(audio().src).toBe(`${day3.url}#t=64`)
+      })
+
+      it("starts ▶ at the chapter's start with its top on screen", async () => {
+        await listen([{ ...withVerses, end: 76 }])
+        tap(toggle())
+        expect(audio().src).toBe(`${day3.url}#t=56.5`)
+      })
+
       it("leaves the text still while the verse is wholly in the reading area", async () => {
         page.querySelectorAll<HTMLElement>("[id]").forEach((verse) => {
           verse.style.height = "100px"
@@ -2756,7 +2787,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(find(".audio-player")).toBeNull()
     expect(find(".audio-mini")).not.toBeNull()
     expect(audio().paused).toBe(false)
-    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar o +365")
+    expect(toggle()?.getAttribute("aria-label")).toBe("Pausar Êxodo 5")
 
     tap(toggle())
     expect(audio().paused).toBe(true)
@@ -3012,7 +3043,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     it("is the +365 player, with no scrolling to swap to", async () => {
       render("exo", 5)
       await answer([day3])
-      expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+      expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
       expect(modeToggle()).toBeNull()
       tap(toggle())
       expect(audio().src).toBe(`${day3.url}#t=56.5`)
@@ -3039,7 +3070,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       tap(toggle())
       fixture.componentRef.setInput("paged", false)
       fixture.detectChanges()
-      expect(toggle()?.getAttribute("aria-label")).toBe("Pausar o +365")
+      expect(toggle()?.getAttribute("aria-label")).toBe("Pausar Êxodo 5")
     })
 
     it("leaves the scrolling controls as they were after a look at the pages", async () => {

@@ -176,6 +176,16 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertFalse(ChromeViewController.toolbarShows(reader, verticalBar: false))
     }
 
+    /// Blind playtest: a chapter's own audio was «Ouvir o +365».
+    func testPlaySaysWhatItPlays() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        XCTAssertEqual(podcast.toggleLabel, "Pausar o +365")
+        podcast.context = nil
+        podcast.caption = "Mateus 5"
+        podcast.playing = false
+        XCTAssertEqual(podcast.toggleLabel, "Ouvir Mateus 5")
+    }
+
     func testTheCardsChevronTucksItAndThePillsBringsItBack() throws {
         var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
         var sent: [String] = []

@@ -5,7 +5,7 @@
   <!-- Tucked away: still playing, still reading along; the card a tap away. -->
   <div class="audio-mini">
     <button class="auto-scroll-toggle audio-toggle" type="button" mat-mini-fab
-      [attr.aria-label]="playingThis() ? 'Pausar o +365' : 'Ouvir o +365'" [attr.aria-pressed]="playingThis()"
+      [attr.aria-label]="listenLabel()" [attr.aria-pressed]="playingThis()"
       [class.buffering]="bufferingThis()" [attr.aria-busy]="bufferingThis()"
       [disabled]="!entry()" (click)="toggleAudio()">
       <mat-icon class="filled">{{ playingThis() ? 'pause' : 'play_arrow' }}</mat-icon>
@@ -74,7 +74,7 @@
           <span class="skip-15" aria-hidden="true"><mat-icon>replay</mat-icon><span>15</span></span>
         </button>
         <button class="auto-scroll-toggle audio-toggle" type="button" mat-fab
-          [attr.aria-label]="playingThis() ? 'Pausar o +365' : 'Ouvir o +365'" [attr.aria-pressed]="playingThis()"
+          [attr.aria-label]="listenLabel()" [attr.aria-pressed]="playingThis()"
           aria-keyshortcuts="K" [title]="(playingThis() ? 'Pausar' : 'Ouvir') + ' (K)'"
           [class.buffering]="bufferingThis()" [attr.aria-busy]="bufferingThis()"
           [disabled]="!entry()" (click)="toggleAudio()">
