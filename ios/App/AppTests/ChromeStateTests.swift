@@ -189,17 +189,21 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(podcast.toggleLabel, "Ouvir Mateus 5")
     }
 
-    /// Owner: the chapter's audio opens from the menu, apart from auto-scroll.
-    func testTheMenuOffersListeningApartFromAutoScroll() throws {
+    /// Owner: the chapter's audio is a top bar button of its own, not in ⋯.
+    func testListeningIsATopBarButtonNotInTheMenu() throws {
         var state = try fixture("reader")
         func titles(_ menu: UIMenu) -> [String] {
             menu.children.flatMap { ($0 as? UIMenu).map(titles) ?? [($0 as? UIAction)?.title ?? ""] }
         }
-        XCTAssertTrue(titles(ReaderMenu.make(state) { _ in }).contains("Ouvir este capítulo"))
+        XCTAssertFalse(titles(ReaderMenu.make(state) { _ in }).contains("Ouvir este capítulo"))
+        let chrome = ChromeViewController()
+        XCTAssertTrue(chrome.readerRightItems(state).contains(chrome.listenItem))
+        XCTAssertEqual(chrome.listenItem.title, "Ouvir este capítulo")
         state.listening = true
-        XCTAssertTrue(titles(ReaderMenu.make(state) { _ in }).contains("Fechar o leitor"))
+        _ = chrome.readerRightItems(state)
+        XCTAssertEqual(chrome.listenItem.title, "Fechar o leitor")
         state.listenAvailable = false
-        XCTAssertFalse(titles(ReaderMenu.make(state) { _ in }).contains("Fechar o leitor"))
+        XCTAssertFalse(chrome.readerRightItems(state).contains(chrome.listenItem))
     }
 
     func testTheCardsChevronTucksItAndThePillsBringsItBack() throws {

@@ -438,6 +438,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         return item
     }()
 
+    /// «Ouvir este capítulo», left of Marcadores: a button of its own, not in ⋯ (owner).
+    lazy var listenItem = barButton("headphones", "Ouvir este capítulo", "listen")
+
     /// Pesquisar, in the top bar's right corner, as in the web header.
     lazy var readerSearchItem = barButton("magnifyingglass", "Pesquisar", "search")
 

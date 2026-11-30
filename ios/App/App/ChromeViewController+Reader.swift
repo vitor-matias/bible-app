@@ -48,9 +48,7 @@ extension ChromeViewController {
             barItem.leftBarButtonItems = items
         }
         readerSearchItem.isEnabled = enabled
-        // Rightmost first: search in the corner, as in the web header, then
-        // Marcadores.
-        let rightItems = (state.search ? [readerSearchItem] : []) + [bookmarksItem]
+        let rightItems = readerRightItems(state)
         if barItem.rightBarButtonItems ?? [] != rightItems {
             if #available(iOS 26.0, *) {
                 for item in rightItems { item.sharesBackground = false }
@@ -179,6 +177,16 @@ extension ChromeViewController {
 
     /// The bar shows the symbol; the title names it to VoiceOver and in the
     /// ⋯ menu iOS 27 makes of whatever doesn't fit.
+    /// Rightmost first: search in the corner, as in the web header, then Marcadores, then the chapter's audio
+    /// where it has some, on while listening: the same button closes the player.
+    func readerRightItems(_ state: ChromeState) -> [UIBarButtonItem] {
+        if #available(iOS 26.0, *) { listenItem.style = state.listening ? .prominent : .plain }
+        listenItem.isSelected = state.listening
+        listenItem.title = state.listening ? "Fechar o leitor" : "Ouvir este capítulo"
+        listenItem.isEnabled = !state.inert
+        return (state.search ? [readerSearchItem] : []) + [bookmarksItem] + (state.listenAvailable ? [listenItem] : [])
+    }
+
     func barButton(_ symbol: String, _ label: String, _ action: String) -> UIBarButtonItem {
         UIBarButtonItem(title: label, image: UIImage(systemName: symbol), primaryAction: UIAction { [weak self] _ in
             self?.plugin.send(action)
