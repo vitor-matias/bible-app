@@ -52,7 +52,8 @@
 
 .menu-control-label {
   display: block;
-  font-size: 0.6875rem;
+  /* 12px: at 11 it was too small to read (blind playtest, 78 years old). */
+  font-size: 0.75rem;
   line-height: 1.15;
   text-align: center;
 }

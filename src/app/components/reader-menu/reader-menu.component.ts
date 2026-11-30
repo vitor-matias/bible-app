@@ -168,20 +168,20 @@ export class ReaderMenuComponent {
     this.cdr.detectChanges()
   }
 
+  // What a tap does, not the mode it's in: «Texto contínuo» read as the
+  // mode to pick (blind playtest). The icon is the mode it goes to.
   getViewModeIcon(): string {
-    return this.viewMode() === "scrolling" ? "swipe_vertical" : "auto_stories"
+    return this.viewMode() === "scrolling" ? "auto_stories" : "swipe_vertical"
   }
 
   getViewModeLabel(): string {
-    return this.viewMode() === "scrolling"
-      ? "Texto contínuo"
-      : "Página a página"
+    return this.viewMode() === "scrolling" ? "Ver em páginas" : "Ver contínuo"
   }
 
   getViewModeTooltip(): string {
     return this.viewMode() === "scrolling"
-      ? "Texto contínuo (clique para mudar para página a página)"
-      : "Página a página (clique para mudar para texto contínuo)"
+      ? "Ver em páginas, página a página"
+      : "Ver contínuo, sem páginas"
   }
 
   async copyLink(): Promise<void> {

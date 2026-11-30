@@ -95,7 +95,7 @@ describe("ReaderMenuComponent", () => {
   it("leaves out a chapter's own controls on a page without them", () => {
     const items = open(null, null).join("|")
 
-    expect(items).not.toContain("Texto contínuo")
+    expect(items).not.toContain("Ver em páginas")
     expect(items).not.toContain("deslocamento automático")
     expect(items).toContain("Marcadores")
   })
@@ -103,7 +103,8 @@ describe("ReaderMenuComponent", () => {
   it("has them in a chapter", () => {
     const items = open("scrolling", false).join("|")
 
-    expect(items).toContain("Texto contínuo")
+    // What a tap does (blind playtest: the mode read as the one to pick).
+    expect(items).toContain("Ver em páginas")
     expect(items).toContain("Mostrar deslocamento automático")
     expect(items).not.toContain("controlos")
   })
@@ -243,7 +244,7 @@ describe("ReaderMenuComponent", () => {
     }))
     expect(labels.map((label) => label.text)).toEqual([
       expect.stringMatching(/^(Automático|Claro|Escuro)$/),
-      "Página a página",
+      "Ver contínuo",
       "Justificado",
     ])
     // The visible words are part of the accessible name.

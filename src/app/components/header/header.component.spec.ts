@@ -751,7 +751,7 @@ describe("HeaderComponent", () => {
     }
 
     const viewModeToggle = () =>
-      document.querySelector('[aria-label^="Texto contínuo"]')
+      document.querySelector('[aria-label^="Ver em páginas"]')
     const autoScrollItem = () =>
       Array.from(
         document.querySelectorAll(".mat-mdc-menu-panel .mat-mdc-menu-item"),
@@ -887,7 +887,7 @@ describe("HeaderComponent", () => {
         ".menu-controls .menu-control",
       )[1]
       expect(viewMode.getAttribute("aria-label")).toBe(
-        "Texto contínuo (clique para mudar para página a página)",
+        "Ver em páginas, página a página",
       )
     })
 
