@@ -1600,7 +1600,9 @@ describe("VerseComponent", () => {
       setData(fixture, opening("psa", 23))
       fixture.detectChanges()
 
-      expect(liturgical().textContent?.trim()).toBe("na liturgia, (22)")
+      // Read in order: "23, (22) na liturgia" (blind playtest: it read
+      // "23 na liturgia, (22)", backwards).
+      expect(liturgical().textContent?.trim()).toBe(", (22) na liturgia")
       expect(liturgical().title).toContain("Numeração litúrgica")
     })
 

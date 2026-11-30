@@ -95,6 +95,9 @@ describe("VerseSectionComponent", () => {
     expect(Array.from(headings, (heading) => heading.textContent)).toEqual([
       "Criação do mundo",
     ])
+    // A heading to screen readers too (blind playtest).
+    expect(headings[0].getAttribute("role")).toBe("heading")
+    expect(headings[0].getAttribute("aria-level")).toBe("4")
   })
 
   // The printed edition sets a supplement's headings black, bold and italic,
