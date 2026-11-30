@@ -642,6 +642,8 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     expect(lastPodcast()?.inPlan).toBe(false)
     expect(lastPodcast()?.context).toBeNull()
     expect(lastPodcast()?.loaded).toBe(false)
+    // Named as the chapter ▶ plays, not the day (review).
+    expect(lastPodcast()?.caption).toBe("Génesis 30")
     // Playing, the day is the card's, named beside the chapter open.
     player.playing.set(true)
     TestBed.tick()

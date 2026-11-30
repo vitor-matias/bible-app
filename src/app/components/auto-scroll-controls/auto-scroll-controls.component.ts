@@ -218,7 +218,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   /** "+365 · Dia 1 · Génesis 1" while a day of the plan plays here. */
   protected readonly caption = computed(() => {
     const chapter = this.chapterTitle()
-    const day = this.plan.active()
+    // The day's only while the card is the day's (inPlan), as its context.
+    const day = this.inPlan() ? this.plan.active() : null
     if (day && this.reflection()) {
       return day.readings.length
         ? `+365 · Dia ${day.day} · ${this.plan.inPrayer() ? "Magnificat" : "Reflexão"}`

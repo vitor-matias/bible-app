@@ -232,6 +232,26 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     )
   }
 
+  /**
+   * A chapter's audio left playing on (search, then a result) where no
+   * control will show to pause it: the menu's control off, no +365 day
+   * holding one, not the apps' pages (which offer the chapter's own). Paused,
+   * as the control itself would (review).
+   */
+  private pauseUncontrolledAudio(): void {
+    const pagesOfferOne =
+      this.nativeChrome.enabled && this.effectiveViewMode === "paged"
+    if (
+      this.player.playing() &&
+      !this.plan.active() &&
+      !this.showAutoScrollControls &&
+      !this.heldByPlan() &&
+      !pagesOfferOne
+    ) {
+      this.player.pause()
+    }
+  }
+
   private lookUpChapterAudio(): void {
     const chapter = this.chapter
     // The apps' pages keep the last answer while the next is asked: cleared,
@@ -1202,6 +1222,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.chapter = chapterData
     this.chapterNumber = chapter
     this.lookUpChapterAudio()
+    this.pauseUncontrolledAudio()
     this.linkedVerse = undefined
     // Not the About page shown for want of the books: the passage asked for
     // (the address) is what a failed first load must keep.

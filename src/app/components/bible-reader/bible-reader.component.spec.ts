@@ -2479,6 +2479,28 @@ describe("BibleReaderComponent", () => {
 
     // Owner (Android tablet): the apps' pages had no way to open a chapter's
     // player. A chapter +365 reads offers it; ✕ puts it away till another.
+    // Review: search, then a result, with the menu's control off and no day
+    // holding one: the chapter's audio played on with nothing to pause it.
+    it("pauses a chapter's audio a new chapter has no control for", () => {
+      fixture.detectChanges()
+      const player = TestBed.inject(PodcastPlayerService)
+      const pause = vi.spyOn(player, "pause").mockImplementation(() => {})
+      const reader = component as unknown as {
+        pauseUncontrolledAudio: () => void
+      }
+      player.playing.set(true)
+      try {
+        component.showAutoScrollControls = true
+        reader.pauseUncontrolledAudio()
+        expect(pause).not.toHaveBeenCalled()
+        component.showAutoScrollControls = false
+        reader.pauseUncontrolledAudio()
+        expect(pause).toHaveBeenCalledTimes(1)
+      } finally {
+        player.playing.set(false)
+      }
+    })
+
     it("offers a chapter's player in the apps' pages, until its ✕", () => {
       fixture.detectChanges()
       Object.assign(TestBed.inject(NativeChromeService), { enabled: true })

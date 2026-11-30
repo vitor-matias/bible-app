@@ -18,6 +18,9 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 
+/** How long a media button keeps the page shown for its answer (setMedia), at most. */
+private const val WAKE_ANSWER_MS = 3000L
+
 /**
  * The Android app draws its bars and sheets natively, in Material 3; the iOS
  * app draws its own with UIKit (ios/App/App/NativeChrome.swift), behind the
@@ -27,9 +30,6 @@ import com.getcapacitor.annotation.CapacitorPlugin
  * events. [ChromeController] draws them over the web view.
  */
 @CapacitorPlugin(name = "NativeChrome")
-/** How long a media button keeps the page shown for its answer (setMedia), at most. */
-private const val WAKE_ANSWER_MS = 3000L
-
 class NativeChromePlugin : Plugin() {
     private lateinit var chrome: ChromeController
     private lateinit var media: MediaSessionBridge
