@@ -235,6 +235,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     }
     this.autoScrollService.stop()
     this.player.setClosedInPages(false)
+    this.player.playOnOpen.set(true)
     this.player.mode.set("audio")
     this.cdr.markForCheck()
   }
@@ -1203,6 +1204,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.chapter = undefined
       this.chapterUnavailable = true
       this.retryChapterLoad = retry
+      // No player on this screen to pause it: a chapter's audio stops here
+      // rather than play on unseen (blind test, offline). A +365 day keeps on.
+      if (!this.plan.active()) this.player.pause()
       // The tab names it too, not the app shell's generic title (offline, a
       // chapter never downloaded).
       this.seoService.updateForChapter(this.book, chapter)
@@ -1243,6 +1247,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       )
     }
     console.error(error)
+  }
+
+  /** Back online on the error screen: tried again by itself (blind test). */
+  @HostListener("window:online")
+  onOnline(): void {
+    if (this.chapterUnavailable && !this.chapter) this.retryChapter()
   }
 
   retryChapter(): void {

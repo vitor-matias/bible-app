@@ -121,6 +121,10 @@ const clock = (seconds: number): string => {
 const VERSE_LEAD = 0.35
 
 import { SpeedMenuComponent } from "../speed-menu/speed-menu.component"
+
+/** How long a read-along scroll is the app's own, ms: its scroll event comes a frame later. */
+const READ_ALONG_HOLD_MS = 300
+
 @Component({
   selector: "app-auto-scroll-controls",
   standalone: true,
@@ -545,7 +549,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         if (!part) return
         this.player.lastHeard = null
         this.player.mode.set("audio")
-        this.startAt = { chapter: this.chapterKey(), part, start: last.at }
+        this.startAt.set({ chapter: this.chapterKey(), part, start: last.at })
       })
     })
     // The apps draw the player: what it shows goes to them as it changes.
@@ -647,6 +651,20 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         if (entry && !this.playingThis()) this.toggleAudio()
       })
     })
+    // «Ouvir este capítulo»: the card plays as it opens, once its episode is
+    // known (blind tests: a paused card at 0:00 needed a second tap).
+    effect(() => {
+      if (!this.player.playOnOpen() || !this.audioMode()) return
+      // Not before its lookup has answered: a card just made hasn't asked yet.
+      const status = this.episodes.status()
+      if (status !== "resolved" && status !== "error" && status !== "local")
+        return
+      const entry = this.entry()
+      untracked(() => {
+        this.player.playOnOpen.set(false)
+        if (entry && !this.playingThis()) this.toggleAudio()
+      })
+    })
     // «Ouvir» can return without toggleMode(): a chapter with an episode comes
     // back (Back, «Voltar para…») after scrolling started where none was.
     effect(() => {
@@ -670,7 +688,15 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   // at its start while the player holds another chapter's episode.
   protected readonly sliderValue = computed(() => {
     if (this.dragging()) return this.heldAt
-    if (!this.loaded()) return this.chapterStart()
+    if (!this.loaded()) {
+      // Where ▶ will start (a relaunch's saved place, a sticky scroll): shown
+      // there, not 0:00 (blind test: «0:00 · −3:15» after pausing at 0:56).
+      const at = this.startAt()
+      const here = at?.chapter === this.chapterKey() ? at.start : undefined
+      return here === undefined
+        ? this.chapterStart()
+        : Math.min(this.chapterEnd(), Math.max(this.chapterStart(), here))
+    }
     return Math.min(
       this.chapterEnd(),
       Math.max(this.chapterStart(), this.here()),
@@ -884,6 +910,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       const done = Math.min(1, (Date.now() - startedAt) / duration)
       // Ease in and out: no lurch at either end.
       const eased = done < 0.5 ? 4 * done ** 3 : 1 - (-2 * done + 2) ** 3 / 2
+      this.ownScroll()
       page.scrollTop = from + (to - from) * eased
       if (done < 1) return
       this.returning = undefined
@@ -893,8 +920,10 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     if (box.bottom < view.top || box.top > view.bottom) {
       const fitsArea = box.height <= area.bottom - area.top
       const to = page.scrollTop + (fitsArea ? box.top : point) - area.top
-      if (reduced) page.scrollTop = to
-      else
+      if (reduced) {
+        this.ownScroll()
+        page.scrollTop = to
+      } else
         this.returning = {
           from: page.scrollTop,
           to,
@@ -932,7 +961,10 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         ? lead - area.top
         : this.landingAt - page.scrollTop
     if (Math.abs(offset) < 1 || reduced) {
-      if (reduced) page.scrollTop += offset
+      if (reduced) {
+        this.ownScroll()
+        page.scrollTop += offset
+      }
       this.settling = false
       this.landingAt = undefined
       this.landedAt = Date.now()
@@ -972,6 +1004,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const limit = page.scrollHeight - page.clientHeight
     const asked = page.scrollTop + step + this.glideCarry
     const wanted = Math.min(limit, Math.max(0, asked))
+    this.ownScroll()
     page.scrollTop = wanted
     // Kept for the next frame, as scrollTop takes whole device pixels.
     this.glideCarry = wanted - page.scrollTop
@@ -1239,7 +1272,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   private anchored = false
 
   /** Where ▶ starts, scrolled to with the lock on before playing. */
-  private startAt?: { chapter: string; part: ChapterEpisode; start: number }
+  private readonly startAt = signal<
+    { chapter: string; part: ChapterEpisode; start: number } | undefined
+  >(undefined)
 
   private chapterKey(): string {
     return `${this.bookId()}/${this.chapter()}`
@@ -1375,7 +1410,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const { part, number, start, parts } = target
     // Not playing yet: ▶ starts there.
     if (!this.loaded()) {
-      this.startAt = { chapter: this.chapterKey(), part, start }
+      this.startAt.set({ chapter: this.chapterKey(), part, start })
       return
     }
     const heard = this.verseNow()
@@ -1499,9 +1534,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       inView.number === first.verses?.[0]?.[0]
     const below =
       inView && !atTop ? { chapter: this.chapterKey(), ...inView } : undefined
-    const locked = this.startAt
+    const locked = this.startAt()
     const at = locked ?? below
-    this.startAt = undefined
+    this.startAt.set(undefined)
     if (!starting || !at || at.chapter !== this.chapterKey()) return
     // The lock's text stays where the reader left it; the verse on screen is
     // followed as read-along would.
@@ -1838,6 +1873,14 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         this.seekTo(this.chapterStart() + action.seconds)
         break
     }
+  }
+
+  /**
+   * The read-along's own scroll, not the reader's: the apps' bars stay (blind
+   * test, Android: a tap on ▶ then the text following hid the bar, ⋮ with it).
+   */
+  private ownScroll(): void {
+    if (this.native) this.nativeChrome.holdBars(READ_ALONG_HOLD_MS)
   }
 
   private syncNativeChrome(): void {

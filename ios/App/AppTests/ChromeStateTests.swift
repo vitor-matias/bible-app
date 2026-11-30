@@ -217,7 +217,7 @@ final class ChromeStateTests: XCTestCase {
         let control = PodcastControl()
         control.send = { id, _ in sent.append(id) }
         control.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
-        try XCTUnwrap(views(UIButton.self, in: control).first { $0.accessibilityLabel == "Esconder o leitor do +365" })
+        try XCTUnwrap(views(UIButton.self, in: control).first { $0.accessibilityLabel == "Esconder o leitor" })
             .sendActions(for: .primaryActionTriggered)
 
         podcast.collapsed = true
@@ -233,7 +233,7 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(passage.accessibilityValue, "Génesis, capítulo 2")
         passage.sendActions(for: .primaryActionTriggered)
         let chevron = try XCTUnwrap(buttons.first { $0.configuration?.image != nil && $0 !== pause })
-        XCTAssertEqual(chevron.accessibilityLabel, "Mostrar o leitor do +365")
+        XCTAssertEqual(chevron.accessibilityLabel, "Mostrar o leitor")
         chevron.sendActions(for: .primaryActionTriggered)
         XCTAssertEqual(sent, ["podcast-collapse", "podcast-toggle", "passage", "podcast-expand"])
 

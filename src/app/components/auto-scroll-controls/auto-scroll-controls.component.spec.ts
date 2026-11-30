@@ -324,6 +324,7 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     setAutoScroll: Mock
     setPodcast: Mock
     setMedia: Mock
+    holdBars: Mock
   }
   let autoScroll: SpyObj<AutoScrollService>
   let playing: boolean
@@ -357,6 +358,7 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
       setAutoScroll: vi.fn().mockName("setAutoScroll"),
       setPodcast: vi.fn().mockName("setPodcast"),
       setMedia: vi.fn().mockName("setMedia"),
+      holdBars: vi.fn().mockName("holdBars"),
     }
     playing = false
     speed = 1
@@ -1006,6 +1008,12 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
   })
 
   // Owner: listening apart from auto-scroll; the menu's «Ouvir» opens it.
+  // Blind test (Android): the text following the audio hid the bar.
+  it("tells the apps the read-along's scroll is its own", () => {
+    ;(fixture.componentInstance as unknown as { ownScroll(): void }).ownScroll()
+    expect(nativeChrome.holdBars).toHaveBeenCalledWith(300)
+  })
+
   it("offers no 🎧 on auto-scroll, even where +365 reads the chapter", async () => {
     await withEpisode()
     expect(lastState()).toEqual(expect.objectContaining({ canListen: false }))

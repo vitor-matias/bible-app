@@ -867,6 +867,9 @@ describe("BibleReaderComponent", () => {
         throwError(() => new Error("offline")),
       )
       routerSpy.navigate.mockClear()
+      const pause = vi
+        .spyOn(TestBed.inject(PodcastPlayerService), "pause")
+        .mockImplementation(() => {})
 
       unavailable$.next(false)
       ;(bookServiceSpy.books$ as unknown as Subject<Book[]>).next(
@@ -881,6 +884,12 @@ describe("BibleReaderComponent", () => {
         fixture.nativeElement.querySelector(".chapter-unavailable")
           ?.textContent,
       ).toContain("Não foi possível carregar o capítulo")
+      // Blind test: a chapter's audio played on behind it, nothing to pause it.
+      expect(pause).toHaveBeenCalled()
+      // Blind test: back online, tried again by itself.
+      const retry = vi.spyOn(component, "retryChapter")
+      window.dispatchEvent(new Event("online"))
+      expect(retry).toHaveBeenCalledTimes(1)
       expect(routerSpy.navigate).not.toHaveBeenCalledWith(
         expect.arrayContaining(["/"]),
         { replaceUrl: true },
@@ -2752,6 +2761,9 @@ describe("BibleReaderComponent", () => {
       expect(reader.menuListening()).toBe(false)
       component.toggleListening()
       expect(player.mode()).toBe("audio")
+      // Blind tests: it plays as it opens, not paused at 0:00.
+      expect(player.playOnOpen()).toBe(true)
+      player.playOnOpen.set(false)
       expect(reader.menuListening()).toBe(true)
       // Auto-scroll is untouched by it.
       expect(component.showAutoScrollControls).toBe(false)

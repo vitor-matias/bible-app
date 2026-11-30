@@ -53,7 +53,7 @@ final class PodcastControl: UIView {
     /// filled like play while on.
     private lazy var stickyButton = button("lock.open", "O áudio segue a leitura", "podcast-sticky")
     /// ⌄ tucks the card into a pill (PodcastPill), top right across from 🔒.
-    private lazy var collapseButton = button("chevron.down", "Esconder o leitor do +365", "podcast-collapse")
+    private lazy var collapseButton = button("chevron.down", "Esconder o leitor", "podcast-collapse")
     /// "1×", "1,2×": a tap opens the speed slider (SpeedPicker).
     private lazy var speedButton: UIButton = {
         var config = UIButton.Configuration.plain()
@@ -65,7 +65,7 @@ final class PodcastControl: UIView {
             return attributes
         }
         let button = UIButton(configuration: config)
-        button.accessibilityLabel = "Velocidade do +365"
+        button.accessibilityLabel = "Velocidade"
         button.accessibilityHint = "Abre a escolha da velocidade"
         button.showsLargeContentViewer = true
         button.addAction(UIAction { [weak self] _ in self?.showSpeed() }, for: .primaryActionTriggered)
@@ -140,7 +140,7 @@ final class PodcastControl: UIView {
             label.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
         slider.minimumTrackTintColor = .label
-        slider.accessibilityLabel = "Posição no +365"
+        slider.accessibilityLabel = "Posição na leitura"
         slider.addAction(UIAction { [weak self] _ in self?.scrubbed() }, for: .valueChanged)
         slider.addAction(UIAction { [weak self] _ in self?.released() },
                          for: [.touchUpInside, .touchUpOutside, .touchCancel])
@@ -258,7 +258,7 @@ final class PodcastControl: UIView {
         let speed = Self.speedTitle(state.rate)
         if speedButton.configuration?.title != speed { speedButton.configuration?.title = speed }
         speedButton.isEnabled = enabled
-        // "Velocidade do +365, 1,25 vezes".
+        // "Velocidade, 1,25 vezes".
         speedButton.accessibilityValue = state.rateAccessibilityLabel
         speedButton.largeContentTitle = speed
         stickyButton.isHidden = state.sticky == nil
@@ -456,7 +456,7 @@ final class PodcastPill: UIView {
     /// (owner, blind playtest: it brought the card back); ⌃ brings the card.
     private lazy var passage = button(nil, "Escolher livro e capítulo", "passage")
     private lazy var playButton = button("play.fill", "Ouvir o +365", "podcast-toggle")
-    private lazy var expandButton = button("chevron.up", "Mostrar o leitor do +365", "podcast-expand")
+    private lazy var expandButton = button("chevron.up", "Mostrar o leitor", "podcast-expand")
 
     init() {
         if #available(iOS 26.0, *) {
@@ -617,7 +617,7 @@ final class SpeedPicker: UIViewController {
         let head = UIStackView(arrangedSubviews: [title, value])
         slider.minimumValue = Float(Self.range.lowerBound)
         slider.maximumValue = Float(Self.range.upperBound)
-        slider.accessibilityLabel = "Velocidade do +365"
+        slider.accessibilityLabel = "Velocidade"
         slider.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             // Not dragged (VoiceOver's swipe up or down): sent at once.

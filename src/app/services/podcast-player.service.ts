@@ -286,6 +286,8 @@ export class PodcastPlayerService {
   readonly mode = signal<"scroll" | "audio">("scroll")
   /** Sticky: scrolling the text itself moves the audio to the verse reached. */
   readonly sticky = signal(readSticky())
+  /** «Ouvir este capítulo» asked: its card plays as it opens, not paused at 0:00 (blind tests). */
+  readonly playOnOpen = signal(false)
   /** «Ouvir» tucked into a small pill, the card out of the text's way. */
   readonly collapsed = signal(false)
   /**

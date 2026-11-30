@@ -10,7 +10,7 @@
       [disabled]="!entry()" (click)="toggleAudio()">
       <mat-icon class="filled">{{ playingThis() ? 'pause' : 'play_arrow' }}</mat-icon>
     </button>
-    <button type="button" mat-icon-button class="audio-expand" aria-label="Mostrar o leitor do +365"
+    <button type="button" mat-icon-button class="audio-expand" aria-label="Mostrar o leitor"
       (click)="tuck(false)">
       <mat-icon>expand_less</mat-icon>
     </button>
@@ -18,7 +18,7 @@
   } @else if (audioMode()) {
   <!-- On a desktop: dragged by anything but its controls, its width resized
        from the corner, both remembered; a double-click on the caption docks it. -->
-  <div class="audio-player stepped" data-no-swipe role="group" aria-label="+365" [class.movable]="desktop()" [class.in-plan]="inPlan()"
+  <div class="audio-player stepped" data-no-swipe role="group" aria-label="Leitor" [class.movable]="desktop()" [class.in-plan]="inPlan()"
     [style.width.px]="desktop() ? cardWidth() : null" (pointerdown)="startDrag($event); cancelSticky()" (keydown)="cancelSticky()">
     @if (desktop()) {
     <!-- What says it can be dragged: a grip, as on a window's handle. -->
@@ -32,7 +32,7 @@
       <mat-icon>{{ player.sticky() ? 'lock' : 'lock_open' }}</mat-icon>
     </button>
     }
-    <button type="button" mat-icon-button class="audio-collapse" aria-label="Esconder o leitor do +365"
+    <button type="button" mat-icon-button class="audio-collapse" aria-label="Esconder o leitor"
       (click)="tuck(true)">
       <mat-icon>expand_more</mat-icon>
     </button>
@@ -41,7 +41,7 @@
       <span class="audio-time" aria-hidden="true">{{ elapsed() }}</span>
       <mat-slider class="audio-position" [min]="chapterStart()" [max]="seekable() ? chapterEnd() : chapterStart() + 1"
         [step]="0.1" [disabled]="!seekable()" [displayWith]="spokenPosition">
-        <input matSliderThumb aria-label="Posição no +365" [value]="sliderValue()" (dragStart)="holdSlider()"
+        <input matSliderThumb aria-label="Posição na leitura" [value]="sliderValue()" (dragStart)="holdSlider()"
           (dragEnd)="dragging.set(false)" (valueChange)="seekTo($event)">
       </mat-slider>
       <span class="audio-time" aria-hidden="true">−{{ remaining() }}</span>
@@ -87,7 +87,7 @@
         <!-- One button, as the apps': on through the speeds, round to the
              slowest. Screen readers hear the speed in words. -->
         <!-- A slider in a bottom sheet, ½× to 2× (owner: cycling was hard to land on). -->
-        <button type="button" mat-button class="audio-speed" [attr.aria-label]="'Velocidade do +365: ' + rateSpoken()"
+        <button type="button" mat-button class="audio-speed" [attr.aria-label]="'Velocidade: ' + rateSpoken()"
           aria-haspopup="dialog" (click)="speed.open()">{{ rateTitle(player.rate()) }}</button>
         <speed-menu #speed="speedMenu" />
       </div>

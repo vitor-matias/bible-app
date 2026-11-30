@@ -375,9 +375,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     tap(toggle())
     const speed = () => find("button.audio-speed")
     expect(speed()?.textContent?.trim()).toBe("1×")
-    expect(speed()?.getAttribute("aria-label")).toBe(
-      "Velocidade do +365: 1 vez",
-    )
+    expect(speed()?.getAttribute("aria-label")).toBe("Velocidade: 1 vez")
     tap(speed())
     await fixture.whenStable()
     const slider = document.querySelector(
@@ -392,9 +390,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     fixture.detectChanges()
     expect(audio().playbackRate).toBe(1.2)
     expect(speed()?.textContent?.trim()).toBe("1,2×")
-    expect(speed()?.getAttribute("aria-label")).toBe(
-      "Velocidade do +365: 1,2 vezes",
-    )
+    expect(speed()?.getAttribute("aria-label")).toBe("Velocidade: 1,2 vezes")
     // On its steps and within its ends.
     player.setRate(1.234)
     expect(player.rate()).toBe(1.2)
@@ -615,10 +611,33 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     fixture.detectChanges()
     expect(find(".audio-player")).not.toBeNull()
     expect(player.playing()).toBe(false)
+    // Blind test: the card said 0:00 till ▶; it says where ▶ will start.
+    const times = () =>
+      Array.from(document.querySelectorAll(".audio-time")).map((each) =>
+        each.textContent?.trim(),
+      )
+    expect(times()).toEqual(["1:03", "−2:40"])
     tap(toggle())
     expect(audio().src).toBe(`${day3.url}#t=120`)
     // Once: not again on the next chapter's visit.
     expect(player.lastHeard).toBeNull()
+  })
+
+  // Blind tests: «Ouvir este capítulo» opened a paused card at 0:00.
+  it("plays at once when «Ouvir este capítulo» opens it", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    const toggle = vi.spyOn(fixture.componentInstance, "toggleAudio")
+    player.playOnOpen.set(true)
+    player.mode.set("audio")
+    try {
+      render("exo", 5)
+      await answer([day3])
+      fixture.detectChanges()
+      expect(toggle).toHaveBeenCalledTimes(1)
+      expect(player.playOnOpen()).toBe(false)
+    } finally {
+      player.mode.set("scroll")
+    }
   })
 
   // Review: it saved on every timeupdate (~4 a second), not every 5 s.
@@ -1890,8 +1909,11 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     )
     expect(find(".audio-time")?.textContent?.trim()).toBe("0:00")
     expect(
-      (find('input[aria-label="Posição no +365"]') as HTMLInputElement | null)
-        ?.value,
+      (
+        find(
+          'input[aria-label="Posição na leitura"]',
+        ) as HTMLInputElement | null
+      )?.value,
     ).toBe("10")
   })
 
@@ -1912,8 +1934,11 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     )
     tap(toggle())
     expect(
-      (find('input[aria-label="Posição no +365"]') as HTMLInputElement | null)
-        ?.disabled,
+      (
+        find(
+          'input[aria-label="Posição na leitura"]',
+        ) as HTMLInputElement | null
+      )?.disabled,
     ).toBe(true)
   })
 
@@ -2587,10 +2612,16 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       it("glides at the reading's pace: twice as fast at 2×", async () => {
         TestBed.inject(PodcastPlayerService).setRate(2)
         expect(TestBed.inject(PodcastPlayerService).rate()).toBe(2)
+        const own = vi.spyOn(
+          fixture.componentInstance as unknown as { ownScroll(): void },
+          "ownScroll",
+        )
         await playAt(67)
         // Half the time it takes at 1× (settled within 7 s, there).
         vi.advanceTimersByTime(3500)
         expect(Math.abs(page.scrollTop - 162.5)).toBeLessThanOrEqual(1.5)
+        // Blind test (Android): each step said as the app's own, the bars kept.
+        expect(own).toHaveBeenCalled()
       })
 
       it("once slowing down, lands where it was headed and rests, whatever the reading does", async () => {
@@ -2673,7 +2704,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         toggle()?.dispatchEvent(
           new KeyboardEvent("keydown", { key: " ", bubbles: true }),
         )
-        find('input[aria-label="Posição no +365"]')?.dispatchEvent(
+        find('input[aria-label="Posição na leitura"]')?.dispatchEvent(
           new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
         )
         vi.advanceTimersByTime(8000)
@@ -2967,7 +2998,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
   it("tucks into a pill that keeps playing, and comes back", async () => {
     await listen()
     tap(toggle())
-    tap(byLabel("Esconder o leitor do +365"))
+    tap(byLabel("Esconder o leitor"))
     expect(find(".audio-player")).toBeNull()
     expect(find(".audio-mini")).not.toBeNull()
     expect(audio().paused).toBe(false)
@@ -2976,22 +3007,22 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     tap(toggle())
     expect(audio().paused).toBe(true)
 
-    tap(byLabel("Mostrar o leitor do +365"))
+    tap(byLabel("Mostrar o leitor"))
     expect(find(".audio-player")).not.toBeNull()
     expect(find(".audio-mini")).toBeNull()
   })
 
   it("keeps focus on the toggle that replaces the one pressed", async () => {
     await listen()
-    tap(byLabel("Esconder o leitor do +365"))
+    tap(byLabel("Esconder o leitor"))
     await fixture.whenStable()
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
-      "Mostrar o leitor do +365",
+      "Mostrar o leitor",
     )
-    tap(byLabel("Mostrar o leitor do +365"))
+    tap(byLabel("Mostrar o leitor"))
     await fixture.whenStable()
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
-      "Esconder o leitor do +365",
+      "Esconder o leitor",
     )
   })
 
@@ -3272,7 +3303,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
 
   describe("position slider", () => {
     const slider = () =>
-      find('input[aria-label="Posição no +365"]') as HTMLInputElement | null
+      find('input[aria-label="Posição na leitura"]') as HTMLInputElement | null
     /** Plays the chapter and reports an episode 1103 s long. */
     const playing = async (episode: ChapterEpisode = day3) => {
       await listen([episode])

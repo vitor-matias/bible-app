@@ -165,7 +165,7 @@ internal fun PodcastCard(
                             .weight(1f)
                             .padding(horizontal = 12.dp)
                             .semantics {
-                                contentDescription = "Posição no +365"
+                                contentDescription = "Posição na leitura"
                                 stateDescription = "${podcastClock(position)} de ${podcastClock(length)}"
                             },
                     )
@@ -274,7 +274,7 @@ private fun Header(chrome: ChromeController, passage: String, spoken: String, co
             }
             // ⌄ tucks the card into its pill: the text takes its room back.
             IconButton(onClick = { chrome.send("podcast-collapse") }, enabled = enabled) {
-                Icon(painterResource(R.drawable.ic_expand_more), contentDescription = "Esconder o leitor do +365")
+                Icon(painterResource(R.drawable.ic_expand_more), contentDescription = "Esconder o leitor")
             }
         }
     }
@@ -328,7 +328,7 @@ private fun Speed(chrome: ChromeController, podcast: PodcastState, enabled: Bool
             modifier = Modifier
                 .height(40.dp)
                 .semantics {
-                    contentDescription = "Velocidade do +365"
+                    contentDescription = "Velocidade"
                     stateDescription = podcast.rateAccessibilityLabel
                 },
         ) {
@@ -382,7 +382,7 @@ internal fun SpeedSheet(chrome: ChromeController, rate: Double, onDismiss: () ->
                     valueRange = MIN_SPEED..MAX_SPEED,
                     // Snapped to tenths as it moves; no stop dots along the track (owner: cluttered).
                     modifier = Modifier.semantics {
-                        contentDescription = "Velocidade do +365"
+                        contentDescription = "Velocidade"
                         stateDescription = podcastSpeedTitle(chosen.toDouble())
                     },
                 )
@@ -438,7 +438,7 @@ internal fun PodcastMini(chrome: ChromeController, state: ChromeState, enabled: 
                 // two buttons, not one.
                 VerticalDivider(Modifier.height(20.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 IconButton(onClick = { if (enabled) chrome.send("podcast-expand") }) {
-                    Icon(painterResource(R.drawable.ic_expand_less), contentDescription = "Mostrar o leitor do +365")
+                    Icon(painterResource(R.drawable.ic_expand_less), contentDescription = "Mostrar o leitor")
                 }
             }
         }

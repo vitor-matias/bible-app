@@ -50,7 +50,7 @@ import {
           }
         </mat-button-toggle-group>
         <mat-slider [min]="min" [max]="max" [step]="step">
-          <input matSliderThumb aria-label="Velocidade do +365" [attr.aria-valuetext]="spoken()"
+          <input matSliderThumb aria-label="Velocidade" [attr.aria-valuetext]="spoken()"
             [value]="player.rate()" (valueChange)="choose($event)">
         </mat-slider>
         <div class="speed-ends" aria-hidden="true">
