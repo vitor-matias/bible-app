@@ -122,6 +122,20 @@ final class NativeAudioTests: XCTestCase {
         slot.destroy()
     }
 
+    /// Review: stopped by a call with the page asleep, the lock screen still
+    /// counted and its toggle sent a pause.
+    func testAStopByItselfShowsPausedOnTheLockScreen() throws {
+        let slot = AudioSlot(id: "s")
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo = [MPNowPlayingInfoPropertyPlaybackRate: 1.0, MPNowPlayingInfoPropertyElapsedPlaybackTime: 30.0]
+        NowPlayingCenter.playing = true
+        slot.showStopped()
+        XCTAssertFalse(NowPlayingCenter.playing)
+        XCTAssertEqual(center.nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] as? Double, 0)
+        center.nowPlayingInfo = nil
+        slot.destroy()
+    }
+
     func testNowPlayingPerSegment() throws {
         let media = try XCTUnwrap(NowPlaying.segment(schedule, index: 1, time: 22.3, playing: true, rate: 1.5))
         XCTAssertEqual(media.title, "Two")

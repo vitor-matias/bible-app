@@ -2834,14 +2834,34 @@ describe("BibleReaderComponent", () => {
     })
 
     // The control unmounted with the audio playing on and no way to pause it.
-    it("stops a chapter's audio when the apps' pages take its control away", () => {
+    // Review: stopped, the pages' own player came up with the chapter gone.
+    it("keeps a chapter's audio for the apps' pages' own player", () => {
       Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
       component.toggleAutoScrollControlsVisibility()
-      const stop = vi.spyOn(TestBed.inject(PodcastPlayerService), "stop")
+      const player = TestBed.inject(PodcastPlayerService)
+      player.closedInPages.set(null)
+      const stop = vi.spyOn(player, "stop")
+      const pause = vi.spyOn(player, "pause")
+      component["chapterAudio"].set(true)
 
       component.onToggleViewMode()
 
-      expect(stop).toHaveBeenCalled()
+      expect(stop).not.toHaveBeenCalled()
+      expect(pause).not.toHaveBeenCalled()
+    })
+
+    it("pauses a chapter's audio in the apps' pages when their player won't show", () => {
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
+      component.toggleAutoScrollControlsVisibility()
+      const player = TestBed.inject(PodcastPlayerService)
+      const stop = vi.spyOn(player, "stop")
+      const pause = vi.spyOn(player, "pause")
+      component["chapterAudio"].set(false)
+
+      component.onToggleViewMode()
+
+      expect(pause).toHaveBeenCalled()
+      expect(stop).not.toHaveBeenCalled()
     })
 
     it("onToggleViewMode should switch back to scrolling mode", async () => {

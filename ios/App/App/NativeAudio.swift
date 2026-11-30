@@ -269,6 +269,7 @@ final class AudioSlot {
                 wantsPlay = false
                 played.close()
                 send("pause")
+                showStopped()
             }
         }
     }
@@ -332,6 +333,7 @@ final class AudioSlot {
             self.wantsPlay = false
             self.atEnd = true
             self.send("ended")
+            self.showStopped()
         }
         itemObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             DispatchQueue.main.async { self?.itemChanged(item, at: at) }
@@ -530,6 +532,7 @@ final class AudioSlot {
                 self.playCalls.forEach { $0.reject("Paused") }
                 self.playCalls = []
                 self.send("pause", time: end)
+                self.showStopped()
             }
             if now - end > 0.05 {
                 player.seek(to: CMTime(seconds: end, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { _ in
@@ -588,6 +591,19 @@ final class AudioSlot {
         updateNowPlaying()
         send("segment", time: start)
         boundaryHit()  // a skip may begin where it does
+    }
+
+    /// Stopped by itself (a call, the headphones out, a day's end) while the
+    /// page may sleep: the lock screen shows it paused, and its toggle plays (review).
+    func showStopped() {
+        NowPlayingCenter.playing = false
+        let center = MPNowPlayingInfoCenter.default()
+        center.playbackState = .paused
+        if schedule != nil, segment >= 0 { return updateNowPlaying() }
+        guard var info = center.nowPlayingInfo else { return }
+        info[MPNowPlayingInfoPropertyPlaybackRate] = 0.0
+        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = time
+        center.nowPlayingInfo = info
     }
 
     func updateNowPlaying() {
@@ -751,7 +767,13 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    private func pauseAll() { slots.values.forEach { $0.pause() } }
+    private func pauseAll() {
+        for slot in slots.values {
+            let was = slot.wantsPlay
+            slot.pause()
+            if was { slot.showStopped() }
+        }
+    }
 }
 
 /// What the lock screen and Control Center show, from `NativeChrome.setMedia`
@@ -845,10 +867,11 @@ final class NowPlayingCenter {
         if info != nil { CoverMotion.add(media?.art, to: &info!) }
         center.nowPlayingInfo = info
         center.playbackState = media == nil ? .stopped : (media!.playing ? .playing : .paused)
-        playing = media?.playing ?? false
+        Self.playing = media?.playing ?? false
     }
 
-    private var playing = false
+    /// What the toggle does: the page's last word, or the player's own stop.
+    static var playing = false
 
     /// The app's icon, as the web's media session used: the bundled web app's.
     static let artwork: MPMediaItemArtwork? = {
@@ -865,7 +888,7 @@ final class NowPlayingCenter {
         commands.playCommand.addTarget { [weak self] _ in self?.reply("media-play") ?? .commandFailed }
         commands.pauseCommand.addTarget { [weak self] _ in self?.reply("media-pause") ?? .commandFailed }
         commands.togglePlayPauseCommand.addTarget { [weak self] _ in
-            self?.reply(self?.playing == true ? "media-pause" : "media-play") ?? .commandFailed
+            self?.reply(Self.playing ? "media-pause" : "media-play") ?? .commandFailed
         }
         commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: NowPlaying.skipSeconds)]
         commands.skipForwardCommand.preferredIntervals = [NSNumber(value: NowPlaying.skipSeconds)]

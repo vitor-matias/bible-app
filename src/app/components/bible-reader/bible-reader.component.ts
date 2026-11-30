@@ -1449,9 +1449,14 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.showAutoScrollControls = this.autoScrollControlsShown()
     if (!this.showAutoScrollControls && !this.heldByPlan()) {
       this.readingVerse.set(null)
-      // The control goes (the apps' pages have none): a chapter's audio with
-      // it, as when hidden, or nothing in the app could pause it.
-      if (!this.plan.active()) this.player.stop()
+      // The control goes: a chapter's audio with it, as when hidden, or
+      // nothing in the app could pause it. The apps' pages carry it on in
+      // their own player, or, where that won't show, keep it paused (review).
+      const pages =
+        this.nativeChrome.enabled && this.effectiveViewMode === "paged"
+      if (this.plan.active() || this.nativePagedPlayer()) {
+      } else if (pages) this.player.pause()
+      else this.player.stop()
     }
     this.cdr.markForCheck()
     if (this.viewMode === "paged") this.autoScrollService.stop()
