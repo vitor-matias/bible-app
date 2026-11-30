@@ -190,15 +190,6 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 },
                 actions = {
                     if (filter == null) {
-                        // The chapter's audio, a plain button as the others, not in ⋮; it stays
-                        // while its player is open, as Android's bar buttons do (owner), and closes it.
-                        if (state.listenAvailable) {
-                            BarButton(
-                                R.drawable.ic_headphones,
-                                if (state.listening) "Fechar o leitor" else "Ouvir este capítulo",
-                                enabled,
-                            ) { chrome.send("listen") }
-                        }
                         if (state.search) {
                             BarButton(R.drawable.ic_search, "Pesquisar", enabled) { chrome.send("search") }
                         }
@@ -633,6 +624,13 @@ private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Bool
             // out; a chapter in pages shows it disabled.
             // The reading plan, before auto-scroll, as in the web's menu.
             MenuItem("+365: ler um pouco por dia", R.drawable.ic_calendar_month) { choose("plan") }
+            // The chapter's audio, apart from auto-scroll: in ⋮ on Android, where the bar has
+            // room for three icons (owner); iOS has it as a bar button.
+            if (state.listenAvailable) {
+                MenuItem(if (state.listening) "Fechar o leitor" else "Ouvir este capítulo", R.drawable.ic_headphones) {
+                    choose("listen")
+                }
+            }
             if (state.autoScrollAvailable || state.viewMode != null) {
                 MenuItem("Deslocamento automático", R.drawable.ic_arrow_circle_down, state.autoScrollAvailable,
                     checked = state.autoScrollVisible) { choose("auto-scroll") }
