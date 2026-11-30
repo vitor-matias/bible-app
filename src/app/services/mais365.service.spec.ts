@@ -1549,6 +1549,8 @@ describe("Mais365Service", () => {
     expect(plan.next()).toBe("prayer")
     plan.skip()
     expect(player.seek).toHaveBeenLastCalledWith(prayer)
+    // Review: no stage turns into the prayer, so no ⏭ is left to follow later.
+    expect((plan as unknown as { stepped: boolean }).stepped).toBe(false)
     expect(plan.inPrayer()).toBe(true)
     expect(plan.next()).toBeNull()
     plan.back()

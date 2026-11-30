@@ -1283,7 +1283,8 @@ export class Mais365Service {
     const day = this.active()
     const next = this.next()
     if (!day || !next) return
-    this.stepped = true
+    // Not into the prayer: still the reflection, no stage turns to follow it (review).
+    this.stepped = next !== "prayer"
     this.player.seek(
       next === "reflection"
         ? day.reflection
@@ -1325,6 +1326,7 @@ export class Mais365Service {
 
   /** Lets the player go back to chapters, playing or not. */
   private release(): void {
+    this.stepped = false
     // Its way back from a reading opened on the card leads nowhere now.
     this.toast.dismissReturnToPlan()
     this.active.set(null)
