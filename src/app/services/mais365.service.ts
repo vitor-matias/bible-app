@@ -441,9 +441,12 @@ export class Mais365Service {
       ...(queryParams && { queryParams }),
       ...(replaceUrl && { replaceUrl }),
     }
-    void (Object.keys(extras).length
-      ? this.router.navigate(this.link(reading), extras)
-      : this.router.navigate(this.link(reading)))
+    // A navigation that fails (cancelled, no route) isn't an unhandled error.
+    void (
+      Object.keys(extras).length
+        ? this.router.navigate(this.link(reading), extras)
+        : this.router.navigate(this.link(reading))
+    ).catch(() => false)
   }
 
   /**
@@ -1298,6 +1301,8 @@ export class Mais365Service {
 
   /** Ends the session (the reflection skipped, or the episode over). */
   end(): void {
+    // A ⏮ ⏭ not yet followed is the day's, not the next one's.
+    this.stepped = false
     const day = this.active()
     // Ended before its reflection: where the listener left it.
     const stage = this.stage() ?? this.reached
