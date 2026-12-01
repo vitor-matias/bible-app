@@ -662,18 +662,14 @@ export class Mais365Service {
     // pause, and as the page goes: a reload, or the app closed, goes on from
     // there (it went back to the reading's start, or the day's).
     let writtenAt: number | undefined
-    // The day it was written for: a day that never played (offline, the
-    // stream failing) isn't one begun (blind test: it became «HOJE»).
-    let writtenFor: number | undefined
     effect(() => {
       const day = this.active()
       const at = this.player.position()
       const playing = this.player.playing()
       untracked(() => {
         if (!day || this.player.current()?.url !== day.url) return
-        if (writtenFor !== day.day) {
-          if (!playing) return
-          writtenFor = day.day
+        if (playing && this.heardDay !== day.day) {
+          this.heardDay = day.day
           writtenAt = undefined
         }
         if (
@@ -1018,7 +1014,14 @@ export class Mais365Service {
   }
 
   /** Where `day` was left; null forgets it (read, restarted, heard out). */
+  /**
+   * The day that has played this session: a day that never did (offline, the
+   * stream failing) isn't one begun, by any writer (blind tests: «HOJE»).
+   */
+  private heardDay?: number
+
   private keepPosition(day: number, at: number | null): void {
+    if (at !== null && this.heardDay !== day) return
     // A day read needs none: it isn't continued.
     const stage = this.stage()
     const entered =

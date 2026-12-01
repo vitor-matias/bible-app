@@ -1018,6 +1018,10 @@ describe("Mais365Service", () => {
         await start(plan, day)
         at(day.readings[0].episode.start as number)
         expect(localStorage.getItem("mais365Position")).toBeNull()
+        // Retest: the failure lets the day go, and that wrote its place.
+        plan.end()
+        document.dispatchEvent(new Event("visibilitychange"))
+        expect(localStorage.getItem("mais365Position")).toBeNull()
         expect(plan.today()?.day).not.toBe(1)
       })
 
