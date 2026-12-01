@@ -184,7 +184,8 @@ class NativeAudioPlugin : Plugin() {
         private val onFocus = AudioManager.OnAudioFocusChangeListener {
             // A call or an alarm is a while, not for good: paused with the focus kept, and on again
             // once it's back, as other players do (blind test: it never came back). A permanent loss ends it.
-            when (focusAction(it, playing(), resumeOnGain)) {
+            // Wanting to play counts: the next part loading, paused meanwhile, would start over the call (review).
+            when (focusAction(it, playing() || wantPlay, resumeOnGain)) {
                 FocusAction.Stop -> pause()
                 FocusAction.Hold -> pause(transient = true)
                 FocusAction.Resume -> {
@@ -286,8 +287,9 @@ class NativeAudioPlugin : Plugin() {
         private fun updateSession(at: Double = pos()) {
             val sched = schedule ?: return
             val g = sched.segments.getOrNull(seg) ?: return
+            val media = cur?.takeIf { it.prepared }?.let { msToSeconds(it.mp.duration) } ?: 0.0
             MediaHook.update?.invoke(
-                MediaState(g.title, g.artist, playing(), sessionPosition(g, at), sessionLength(g, sched), rate.toDouble(), g.art,
+                MediaState(g.title, g.artist, playing(), sessionPosition(g, at), sessionLength(g, sched, media), rate.toDouble(), g.art,
                     tracks = g.span != null),
             )
         }
