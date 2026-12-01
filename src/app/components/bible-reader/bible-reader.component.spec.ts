@@ -333,10 +333,39 @@ describe("BibleReaderComponent", () => {
         false,
       )
       // Not in the address, which Share and links read (review).
+      // The new reader that route makes gets it from the navigation.
       expect(routerSpy.navigate).toHaveBeenCalledWith(["1-genesis", "1"], {
         queryParams: {},
         replaceUrl: true,
+        state: { restoredVerse: "5" },
       })
+    })
+
+    // Review: the redirect from "/" makes a new reader, which opened at the top.
+    // Read as it's made: by ngOnInit (zoneless, the next check) the
+    // navigation has ended, and the last successful one was the start's.
+    it("reopens at the verse the redirect from the app's start carried", async () => {
+      // Now at "/gen/1", where the redirect landed, with no saved verse read.
+      preferencesServiceSpy.getLastVerse.mockReturnValue(null)
+      navigationInFlight.set({
+        extras: { state: { restoredVerse: "5" } },
+      } as unknown as Navigation)
+      // Made by that navigation, as the router makes it.
+      fixture = TestBed.createComponent(BibleReaderComponent)
+      component = fixture.componentInstance
+      const getChapter = vi.spyOn(
+        component as unknown as { getChapter: (...args: unknown[]) => void },
+        "getChapter",
+      )
+      fixture.detectChanges()
+      navigationInFlight.set(null)
+      await fixture.whenStable()
+      expect(getChapter).toHaveBeenCalledWith(
+        1,
+        parseVerseRef("5"),
+        undefined,
+        false,
+      )
     })
 
     // A cold app link: the reader mounts at "/" while the link's navigation
@@ -2755,6 +2784,35 @@ describe("BibleReaderComponent", () => {
       document.dispatchEvent(new Event("visibilitychange"))
       expect(preferencesServiceSpy.setLastVerse).not.toHaveBeenCalled()
       expect(preferencesServiceSpy.clearLastVerse).toHaveBeenCalledTimes(1)
+    })
+
+    // Review: kept by its storage key, a relaunch read it as a printed number.
+    it("keeps the verse as it is printed, not by its storage key", () => {
+      fixture.detectChanges()
+      // Zechariah 3: "8-9" is key 8, "10" is key 9.
+      component.chapter = {
+        bookId: "zec",
+        number: 3,
+        verses: [
+          { number: 8, numberLabel: "8-9", bookId: "zec", chapterNumber: 3 },
+          { number: 9, numberLabel: "10", bookId: "zec", chapterNumber: 3 },
+        ],
+      } as unknown as Chapter
+      vi.spyOn(
+        component as unknown as {
+          verseBeingRead: () => HTMLElement | undefined
+        },
+        "verseBeingRead",
+      ).mockReturnValue(
+        Object.assign(document.createElement("span"), { id: "9" }),
+      )
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+      document.dispatchEvent(new Event("visibilitychange"))
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenCalledWith(
+        "zec",
+        3,
+        "10",
+      )
     })
 
     // Review: in the web's pages the control is only the player; ✕ left it up.

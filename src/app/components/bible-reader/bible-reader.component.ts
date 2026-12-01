@@ -82,6 +82,7 @@ import {
   resolveVerseEndKey,
   resolveVerseKey,
   type VerseRef,
+  verseRefValue,
 } from "../../utils/verse-ref"
 import { AboutComponent } from "../about/about.component"
 import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
@@ -130,6 +131,13 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private preferencesService = inject(PreferencesService)
   private cdr = inject(ChangeDetectorRef)
   private router = inject(Router)
+  /**
+   * The verse the redirect from the app's start carried, from the navigation
+   * making this reader: read as it's made, as by ngOnInit (zoneless, the next
+   * check) that navigation has ended (review, browser check).
+   */
+  private readonly carriedVerse = this.router.currentNavigation()?.extras
+    ?.state?.["restoredVerse"] as string | undefined
   private route = inject(ActivatedRoute)
   private animationService = inject(BibleReaderAnimationService)
   private analyticsService = inject(AnalyticsService)
@@ -532,21 +540,19 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   /** The verse at the top as the app goes away, to reopen there. */
   private keepLastVerse = () => {
-    if (
-      document.visibilityState !== "hidden" ||
-      !this.chapter ||
-      this.indexPage
-    )
+    const chapter = this.chapter
+    if (document.visibilityState !== "hidden" || !chapter || this.indexPage)
       return
-    const verse = this.verseBeingRead()?.id
+    const key = this.verseBeingRead()?.id
     // At the title: forgotten, or a verse kept earlier reopened (review).
-    if (!verse || verse === "0") this.preferencesService.clearLastVerse()
-    else
-      this.preferencesService.setLastVerse(
-        this.chapter.bookId,
-        this.chapter.number,
-        verse,
-      )
+    if (!key || key === "0") return this.preferencesService.clearLastVerse()
+    // Kept as printed, as links name it: the key differs in Sir 1, Zec 3 (review).
+    const verse = chapter.verses?.find((v) => `${v.number}` === key)
+    this.preferencesService.setLastVerse(
+      chapter.bookId,
+      chapter.number,
+      verse ? `${verseRefValue(verse, chapter.bookId, chapter.number)}` : key,
+    )
   }
 
   ngOnInit(): void {
@@ -661,13 +667,17 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             // Not in the address: Share and links would carry a verse the
             // reader never chose (review).
             const lastVerse = this.preferencesService.getLastVerse()
-            const restored =
-              !this.bookParam &&
-              !queryParams["verseStart"] &&
-              lastVerse?.bookId === this.book.id &&
-              lastVerse.chapter === this.chapterNumber
-                ? lastVerse.verse
-                : undefined
+            // The redirect below makes a new reader (another route), which
+            // gets the verse from the navigation that made it (review).
+            const carried = this.carriedVerse
+            const restored = queryParams["verseStart"]
+              ? undefined
+              : this.bookParam
+                ? carried
+                : lastVerse?.bookId === this.book.id &&
+                    lastVerse.chapter === this.chapterNumber
+                  ? lastVerse.verse
+                  : undefined
 
             const parsedVerseStart = parseVerseRef(
               restored ?? queryParams["verseStart"],
@@ -687,6 +697,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
                     ? queryParams
                     : {},
                   replaceUrl: true,
+                  state: restored ? { restoredVerse: restored } : undefined,
                 },
               )
             }
