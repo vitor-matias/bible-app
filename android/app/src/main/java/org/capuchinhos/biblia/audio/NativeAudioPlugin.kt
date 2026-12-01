@@ -280,7 +280,8 @@ class NativeAudioPlugin : Plugin() {
                 put("time", time ?: pos())
                 put("duration", if (ready) msToSeconds(c!!.mp.duration) else 0.0)
                 put("paused", audioPaused(wantPlay, playing()))
-                put("readyState", audioReadyState(ready, playing()))
+                // Sounding, not only told to play: 4 in a stall ran the web's clock ahead (review).
+                put("readyState", audioReadyState(ready, c?.mp?.isPlaying == true))
                 put("rate", rate.toDouble())
             }
         }
