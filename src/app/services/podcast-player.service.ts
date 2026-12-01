@@ -214,6 +214,10 @@ function readFlag(key: string): boolean {
   }
 }
 
+/** How a day's episode is named to the system's player: "+365 · Dia 3". */
+export const planArtist = (day: { day: number }): string =>
+  Number.isInteger(day.day) ? `+365 · Dia ${day.day}` : "+365"
+
 /**
  * Plays +365 podcast episodes (EJNS Portugal, a Bible-in-a-year reading),
  * streamed from the podcast's own host. One player for the whole app, so the
@@ -1106,19 +1110,15 @@ export class PodcastPlayerService {
       }
       return
     }
-    // A chapter is the Bible's; only a day of the plan is +365's.
-    // An introduction (a fractional day in the data) is no «Dia»: just +365.
-    const artist = this.throughEpisode()
-      ? Number.isInteger(current.day)
-        ? `+365 · Dia ${current.day}`
-        : "+365"
-      : "Bíblia Sagrada"
-    // A +365 day: its stage's card, as its schedule has it; a chapter, its own.
-    const art = this.throughEpisode()
-      ? [...(this.planSchedule()?.segments ?? [])]
-          .reverse()
-          .find((segment) => segment.start <= position + 0.25)?.art
-      : current.art
+    // A +365 day by its stage (planSchedule's spans, as the app's card and the
+    // apps' player asleep show it: the reading, the reflection…): its artist
+    // (an introduction is no «Dia») and card. A chapter is the Bible's, its
+    // own card.
+    const stage = this.throughEpisode() ? this.stageAt(position) : null
+    const artist =
+      stage?.artist ??
+      (this.throughEpisode() ? planArtist(current) : "Bíblia Sagrada")
+    const art = this.throughEpisode() ? stage?.art : current.art
     if (session) session.playbackState = playing ? "playing" : "paused"
     const artKey = art ? JSON.stringify(art) : ""
     if (
@@ -1137,9 +1137,6 @@ export class PodcastPlayerService {
         artwork: this.sessionArtwork(),
       })
     }
-    // A +365 day by its stage, as the app's card and the apps' player asleep
-    // (planSchedule's spans) show it: the reading, the reflection…
-    const stage = this.throughEpisode() ? this.stageAt(position) : null
     const start = stage ? stage.start : (current.start ?? 0)
     // A chapter in parts, as one: all of it, not the part.
     const whole = this.chainTime(position)

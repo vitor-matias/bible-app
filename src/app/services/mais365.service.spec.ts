@@ -21,7 +21,6 @@ import {
   readingLabel,
   readingsHeardIn,
   readingsSummary,
-  streakOf,
   streakRun,
 } from "./mais365.service"
 import {
@@ -1697,16 +1696,18 @@ describe("Mais365Service", () => {
 
     it("counts back from today, or from yesterday while today is to come", () => {
       const read = ["2026-11-24", "2026-11-25", "2026-11-26"]
-      expect(streakOf(read, on(2026, 11, 26))).toBe(3)
-      expect(streakOf(read, on(2026, 11, 27))).toBe(3)
+      expect(streakRun(read, on(2026, 11, 26)).length).toBe(3)
+      expect(streakRun(read, on(2026, 11, 27)).length).toBe(3)
       // A day gone by without one: over.
-      expect(streakOf(read, on(2026, 11, 28))).toBe(0)
-      expect(streakOf(["2026-11-24", "2026-11-26"], on(2026, 11, 26))).toBe(1)
+      expect(streakRun(read, on(2026, 11, 28)).length).toBe(0)
+      expect(
+        streakRun(["2026-11-24", "2026-11-26"], on(2026, 11, 26)).length,
+      ).toBe(1)
     })
 
     it("runs over a month's end and a year's", () => {
       const read = ["2026-12-30", "2026-12-31", "2027-01-01"]
-      expect(streakOf(read, on(2027, 1, 1))).toBe(3)
+      expect(streakRun(read, on(2027, 1, 1)).length).toBe(3)
     })
 
     // Days read before the streak came have no date: they don't count.

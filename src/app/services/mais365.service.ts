@@ -26,6 +26,7 @@ import type {
 import {
   type ChapterEpisode,
   PodcastPlayerService,
+  planArtist,
 } from "./podcast-player.service"
 import { ToastService } from "./toast.service"
 
@@ -66,10 +67,6 @@ export const readingLabel = ({
 
 /** The podcast's tagline, its introductions' artwork's subtitle. */
 const PLAN_TAGLINE = "A Bíblia inteira, um dia de cada vez."
-
-/** How a day's episode is named to the system's player: "+365 · Dia 3". */
-export const planArtist = (day: Pick<PlanDay, "day">): string =>
-  Number.isInteger(day.day) ? `+365 · Dia ${day.day}` : "+365"
 
 /**
  * A day as the apps' player retitles it by itself, the page asleep: its
@@ -316,10 +313,6 @@ export const streakRun = (
   }
   return { length, start }
 }
-
-/** Days in a row, up to `today`, with a day of the plan read on each. */
-export const streakOf = (dates: Iterable<string>, today: Date): number =>
-  streakRun(dates, today).length
 
 /** The runs celebrated: a week, a month, a hundred days, a year. */
 export const STREAK_MILESTONES = [
