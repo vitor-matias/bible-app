@@ -308,9 +308,9 @@ describe("SelectionActionsComponent", () => {
     )
   })
 
-  // Esther's additions are stored at positions 37 and on, and printed "A1",
-  // "B1": the position is what the elements, marks and links are keyed by,
-  // the printed number is what a reader would write in a citation.
+  // An addition's verses are stored at positions past the chapter's own and
+  // printed from 1: the position keys the elements and marks, the printed
+  // number is what a reader would write in a citation.
   it("cites a supplement by its printed numbers, not its positions", async () => {
     const written: string[] = []
     vi.spyOn(navigator.clipboard, "writeText").mockImplementation(
@@ -325,23 +325,24 @@ describe("SelectionActionsComponent", () => {
       number,
       verseLabel: String(number),
       numberLabel,
+      supplement: numberLabel !== undefined,
       text: [],
     })
     fixture.componentRef.setInput("chapter", {
       ...CHAPTER,
-      verses: [labelled(37, "A1"), labelled(38, "A2"), labelled(39)],
+      verses: [labelled(37, "1"), labelled(38, "2"), labelled(39)],
     })
     fixture.detectChanges()
 
     selectVerses(host, 37, 38)
-    expect(component.reference).toBe("22,A1-A2")
+    expect(component.reference).toBe("22,1-2")
     // The marks still go to the positions the chapter is keyed by.
     expect(component.verses).toEqual([37, 38])
 
     selectVerses(host, 37, 37)
     await component.copy()
 
-    expect(written[0]).toContain("(Mateus 22,A1)")
+    expect(written[0]).toContain("(Mateus 22,1)")
   })
 
   it("copies the selected words with their reference", async () => {

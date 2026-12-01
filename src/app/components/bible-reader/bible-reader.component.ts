@@ -81,6 +81,15 @@ import { SeoService } from "../../services/seo.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { CHAPTER_STEP, ToastService } from "../../services/toast.service"
 import { introductionTitle, passageLabel } from "../../utils/passage-label"
+import {
+  isAddition,
+  parseVerseRef,
+  printedNumber,
+  resolveVerseEndKey,
+  resolveVerseKey,
+  type VerseRef,
+  verseRefValue,
+} from "../../utils/verse-ref"
 import { AboutComponent } from "../about/about.component"
 import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
 import { BookIntroComponent } from "../book-intro/book-intro.component"
@@ -106,6 +115,9 @@ const PARALLEL_TOP_MARGIN = 12
 
 /** How long «A tentar…» shows at least: offline, a retry fails at once, unseen. */
 export const RETRY_FEEDBACK_MS = 1000
+
+/** The key of no verse, for a link to one the chapter lacks. */
+const NO_VERSE = -1
 
 @Component({
   selector: "bible-reader",
@@ -663,12 +675,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             this.chapter = undefined
             this.rebuildChapterLinks()
 
-            const parsedVerseStart = queryParams["verseStart"]
-              ? Number.parseInt(queryParams["verseStart"], 10)
-              : undefined
-            const parsedVerseEnd = queryParams["verseEnd"]
-              ? Number.parseInt(queryParams["verseEnd"], 10)
-              : undefined
+            const parsedVerseStart = parseVerseRef(queryParams["verseStart"])
+            const parsedVerseEnd = parseVerseRef(queryParams["verseEnd"])
 
             // Browser-only: while prerendering, this navigation would make
             // Angular emit a "Redirecting" stub instead of the page content.
@@ -704,12 +712,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         const chapterParam = this.bookService.parseChapterUrlSegment(
           params.get("chapter"),
         )
-        const verseStartParam = queryParams.get("verseStart")
-          ? Number.parseInt(queryParams.get("verseStart") || "1", 10)
-          : undefined
-        const verseEndParam = queryParams.get("verseEnd")
-          ? Number.parseInt(queryParams.get("verseEnd") || "1", 10)
-          : undefined
+        const verseStartParam = parseVerseRef(queryParams.get("verseStart"))
+        const verseEndParam = parseVerseRef(queryParams.get("verseEnd"))
 
         const highlight =
           queryParams.get("highlight") === null
@@ -743,11 +747,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
           this.pendingChapter === chapterParam
         ) {
           if (verseStartParam !== undefined) {
-            this.scrollToVerse(verseStartParam, verseEndParam, highlight)
             // A reference within the chapter — the panel's "v.12" — moves
             // the reader, so the panel has to move with them as it does
             // when the link leads to another chapter.
-            this.selectVerseNumber(verseStartParam)
+            this.selectVerseNumber(
+              this.scrollToVerse(verseStartParam, verseEndParam, highlight),
+            )
           }
           this.openLinkedNotes()
           return
@@ -797,30 +802,29 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     const [bookSegment, chapterSegment] = target.pathname
       .split("/")
       .filter(Boolean)
-    const verse = Number.parseInt(
-      target.searchParams.get("verseStart") ?? "",
-      10,
-    )
+    // A printed number ("A1" for an addition's), as every link names a verse.
+    const verse = parseVerseRef(target.searchParams.get("verseStart"))
     if (
       !bookSegment ||
       !chapterSegment ||
-      !Number.isFinite(verse) ||
+      !verse ||
       this.bookService.findBook(decodeURIComponent(bookSegment)).id !==
         this.book.id ||
       this.bookService.parseChapterUrlSegment(chapterSegment) !==
         this.chapterNumber ||
-      this.selection?.verse.number === verse
+      this.selection?.verse.number ===
+        resolveVerseKey(this.chapter?.verses ?? [], verse)
     ) {
       return
     }
-    const end = Number.parseInt(target.searchParams.get("verseEnd") ?? "", 10)
     const highlight = target.searchParams.get("highlight")
-    this.scrollToVerse(
-      verse,
-      Number.isFinite(end) ? end : undefined,
-      highlight === null ? true : highlight === "true",
+    this.selectVerseNumber(
+      this.scrollToVerse(
+        verse,
+        parseVerseRef(target.searchParams.get("verseEnd")),
+        highlight === null ? true : highlight === "true",
+      ),
     )
-    this.selectVerseNumber(verse)
   }
 
   ngOnDestroy(): void {
@@ -1144,8 +1148,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   getChapter(
     chapter: Chapter["number"],
-    verseStart?: Verse["number"],
-    verseEnd?: Verse["number"],
+    verseStart?: VerseRef,
+    verseEnd?: VerseRef,
     highlight = true,
   ) {
     this.pendingChapter = chapter
@@ -1384,8 +1388,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private applyChapter(
     chapterData: Chapter,
     chapter: Chapter["number"],
-    verseStart?: Verse["number"],
-    verseEnd?: Verse["number"],
+    verseStart?: VerseRef,
+    verseEnd?: VerseRef,
     highlight = true,
   ): void {
     // Paged view lays the text out anew and a verse link moves it, so those
@@ -1452,9 +1456,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.pagedNav?.releaseDrag()
     this.cdr.detectChanges()
 
+    const linked = verseStart
+      ? this.scrollToVerse(verseStart, verseEnd, highlight)
+      : undefined
     if (verseStart) {
-      this.scrollToVerse(verseStart, verseEnd, highlight)
-      this.selectVerseNumber(verseStart)
+      this.selectVerseNumber(linked)
     } else if (!alreadyShown) {
       this.animationService.scrollToTop(
         this.scrollHost,
@@ -1467,7 +1473,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       )
     }
 
-    this.recordTrail(verseStart)
+    this.recordTrail(linked)
 
     // Not the About page shown for want of the books: the passage saved is
     // the one to open once they load. Nor the index: it is no passage.
@@ -1506,8 +1512,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     const [from, to = from] = wanted.split("-").map(Number)
     const verse = this.chapter.verses.find(
       (candidate) =>
-        candidate.number >= from &&
-        candidate.number <= to &&
+        !isAddition(candidate) &&
+        printedNumber(candidate) >= from &&
+        printedNumber(candidate) <= to &&
         candidate.text.some((part) => part.type === "footnote"),
     )
     if (!verse) return
@@ -1520,7 +1527,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     // (what the panel would save there is dropped), so its notes stay in the
     // sheet, as the marker's click leaves them.
     if (this.studyModeActive && verse.number > 0) {
-      this.scrollToVerse(verse.number)
+      const ref = parseVerseRef(String(this.linkValue(verse)))
+      if (ref) this.scrollToVerse(ref)
       this.onVerseSelected({ verse, panel: "footnotes" })
       return
     }
@@ -1540,11 +1548,23 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   }
 
   /** Paged mode scrolls in whole pages, so paged navigation does the scroll. */
+  /** Resolves to the stored number of the verse scrolled to, if the chapter has it. */
   private scrollToVerse(
-    verseStart: Verse["number"],
-    verseEnd?: Verse["number"],
+    start: VerseRef,
+    end?: VerseRef,
     highlight = true,
-  ): void {
+  ): Verse["number"] | undefined {
+    // A link names a verse by its printed number; the chapter's verses after
+    // an addition (Ester) are stored under others.
+    const verses = this.chapter?.verses ?? []
+    const resolved = resolveVerseKey(verses, start)
+    // A verse the chapter doesn't have is no element's id: nothing is scrolled
+    // or marked, but the pass still runs, as it ends the chapter's fade-in.
+    const verseStart = resolved ?? NO_VERSE
+    const verseEnd =
+      resolved === undefined || !end
+        ? undefined
+        : resolveVerseEndKey(verses, end, start.addition)
     this.linkedVerse = verseStart
     const pagedNav = this.pagedNav
     this.animationService.scrollToVerseElement(
@@ -1558,6 +1578,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         ? (element) => pagedNav.scrollToPage(element)
         : undefined,
     )
+    return resolved
   }
 
   openBookDrawer(event: { open: boolean }) {
@@ -1748,8 +1769,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     // load clears the selection, so there is nothing to keep in step.
     if (this.isLoadingAnotherChapter) return
     const path = this.location.path().split("?")[0]
-    const verse = this.selection?.verse.number
-    this.location.replaceState(path, verse ? `verseStart=${verse}` : "")
+    const verse = this.selection?.verse
+    this.location.replaceState(
+      path,
+      verse ? `verseStart=${this.linkValue(verse)}` : "",
+    )
   }
 
   /**
@@ -1858,8 +1882,14 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    * text, so they are not places the trail leads back to: no address of a
    * chapter reaches them.
    */
-  private recordTrail(verseStart?: Verse["number"]): void {
+  private recordTrail(verseKey?: Verse["number"]): void {
     if (!this.book || this.isPage) return
+    const verse =
+      verseKey === undefined
+        ? undefined
+        : this.chapter?.verses?.find(
+            (candidate) => candidate.number === verseKey,
+          )
 
     const urlAbrv = this.bookService.getUrlAbrv(this.book)
     const segment = this.bookService.getChapterUrlSegment(this.chapterNumber)
@@ -1870,8 +1900,13 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
           ? `${this.book.shortName} · Intro`
           : `${this.book.shortName} ${this.chapterNumber}`,
       link: ["/", urlAbrv, segment],
-      queryParams: verseStart ? { verseStart } : null,
+      queryParams: verse ? { verseStart: this.linkValue(verse) } : null,
     })
+  }
+
+  /** A verse of the open chapter as a link names it: printed, "A1" for an addition's. */
+  private linkValue(verse: Verse): string | number {
+    return verseRefValue(verse, this.book.id, this.chapterNumber)
   }
 
   /**
@@ -1887,7 +1922,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   }
 
   /** Points the study panel at a verse the reader arrived on via a link. */
-  private selectVerseNumber(verseNumber: Verse["number"]): void {
+  private selectVerseNumber(verseNumber: Verse["number"] | undefined): void {
     if (!this.studyModeActive) return
     const verse = this.chapter?.verses?.find(
       (candidate) => candidate.number === verseNumber,

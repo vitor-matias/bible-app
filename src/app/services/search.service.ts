@@ -19,6 +19,7 @@ import {
   psalmFromLiturgical,
 } from "../utils/psalms"
 import { highlightWords, verseText } from "../utils/text-search"
+import { printedNumber, verseRefValue } from "../utils/verse-ref"
 import { BibleApiService } from "./bible-api.service"
 import { BibleReferenceService } from "./bible-reference.service"
 import { BookService } from "./book.service"
@@ -34,7 +35,7 @@ export type SearchHit = Verse & {
   /** "Mateus 22,37" */
   reference: string
   link: (string | number)[]
-  queryParams: { verseStart: Verse["number"] }
+  queryParams: { verseStart: string | number }
   /** The verse's words, with what matched the query marked. */
   highlightedSegments: HighlightSegment[]
 }
@@ -277,13 +278,16 @@ export class SearchService {
     return {
       ...verse,
       key: `${verse.bookId}:${verse.chapterNumber}:${verse.number}`,
-      reference: `${book?.shortName ?? verse.bookId.toUpperCase()} ${verse.chapterNumber},${verse.number}`,
+      // As printed, and linked as a link names it: not the number stored (Ester).
+      reference: `${book?.shortName ?? verse.bookId.toUpperCase()} ${verse.chapterNumber},${printedNumber(verse)}`,
       link: [
         "/",
         book ? this.books.getUrlAbrv(book) : verse.bookId,
         this.books.getChapterUrlSegment(verse.chapterNumber),
       ],
-      queryParams: { verseStart: verse.number },
+      queryParams: {
+        verseStart: verseRefValue(verse, verse.bookId, verse.chapterNumber),
+      },
       highlightedSegments: highlightWords(verseText(verse), query),
     }
   }

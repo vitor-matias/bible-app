@@ -7,7 +7,7 @@ export type TrailEntry = {
   key: string
   label: string
   link: (string | number)[]
-  queryParams?: Record<string, number> | null
+  queryParams?: Record<string, string | number> | null
 }
 
 /**

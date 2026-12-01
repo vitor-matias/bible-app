@@ -1,16 +1,40 @@
 <main class="landing" [style.--auto-open]="autoOpenMs + 'ms'">
-  <img src="icons/512X512_REDONDO.png" alt="" width="96" height="96" />
-  <h1>Bíblia Sagrada</h1>
-  <p>Leia no navegador ou instale a aplicação.</p>
-  <nav aria-label="Onde ler">
-    <a routerLink="/" (click)="stay()">Abrir no navegador</a>
-    <a routerLink="/ios" [class.auto]="auto() === 'ios'" (click)="stay()">App Store</a>
-    <a routerLink="/android" [class.auto]="auto() === 'android'" (click)="stay()">Google Play</a>
-  </nav>
-  @if (auto(); as store) {
-    <p class="status" role="status">
-      A abrir {{ store === "ios" ? "a App Store" : "o Google Play" }}…
-      <button type="button" (click)="stay()">Cancelar</button>
+  <header>
+    <img class="icon" src="icons/512X512_REDONDO.png" alt="" width="88" height="88" />
+    <h1>Bíblia Sagrada</h1>
+    <p class="lead">
+      A tradução da Difusora Bíblica, no telemóvel, no tablet e no computador.
     </p>
-  }
+    <nav aria-label="Onde ler">
+      <a class="open" routerLink="/" (click)="stay()">Abrir no navegador</a>
+      <a class="badge" routerLink="/ios" [class.auto]="auto() === 'ios'" (click)="stay()">
+        <img src="imgs/badges/app-store-pt-pt.svg" alt="Descarregar na App Store" height="48" />
+      </a>
+      <a class="badge" routerLink="/android" [class.auto]="auto() === 'android'" (click)="stay()">
+        <img src="imgs/badges/google-play-pt.png" alt="Obter no Google Play" height="48" />
+      </a>
+    </nav>
+    <!-- One slot for either line, so the page does not jump as the countdown ends. -->
+    <div class="slot">
+      @if (auto(); as store) {
+        <p class="status" role="status">
+          A abrir {{ store === "ios" ? "a App Store" : "o Google Play" }}…
+          <button type="button" (click)="stay()">Cancelar</button>
+        </p>
+      } @else {
+        <p>Na aplicação, leia sem ligação à internet.</p>
+      }
+    </div>
+  </header>
+  <ul>
+    <li><strong>Texto completo</strong> Os livros do Antigo e do Novo Testamento.</li>
+    <li><strong>Notas e introduções</strong> As dos tradutores, junto ao texto.</li>
+    <li><strong>Pesquisa</strong> Por referência ou por palavras.</li>
+    <li><strong>Marcadores</strong> Para guardar onde ficou.</li>
+  </ul>
+  <footer>
+    <a href="https://www.difusorabiblica.com" target="_blank" rel="noopener" (click)="stay()">Difusora Bíblica</a>
+    ·
+    <a href="https://www.capuchinhos.org" target="_blank" rel="noopener" (click)="stay()">Franciscanos Capuchinhos</a>
+  </footer>
 </main>

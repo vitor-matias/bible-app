@@ -64,6 +64,7 @@ import {
 } from "../../utils/chapter-references"
 import { liturgicalPsalmNumberAt, PSALMS_BOOK_ID } from "../../utils/psalms"
 import { formatCitation, formatPassage } from "../../utils/text"
+import { verseRefValue } from "../../utils/verse-ref"
 import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
 
 export type PanelTab = "references" | "footnotes" | "notes" | "search"
@@ -78,7 +79,7 @@ type ReferenceEntry = {
   verseStart?: Verse["number"]
   verseEnd?: Verse["number"]
   link: (string | number)[]
-  queryParams: Record<string, number> | null
+  queryParams: Record<string, string | number> | null
   /** The opening verses of the passage, once fetched. */
   verses: PreviewVerse[]
   /** Whether the passage runs on past the verses quoted here. */
@@ -102,7 +103,7 @@ export type ParallelRequest = {
   /** Cited to the end of the chapter and beyond, as "Lucas 1,5-2,52" is. */
   runsOn?: boolean
   link: (string | number)[]
-  queryParams: Record<string, number> | null
+  queryParams: Record<string, string | number> | null
 }
 
 /** How far a panel-width list of results is worth going. */
@@ -744,11 +745,16 @@ export class StudyPanelComponent implements OnChanges {
   noteLabel(note: VerseNote): string {
     // Only the open chapter's verses are known here; a note in another one is
     // named by its position, as it was before.
-    const verse =
-      note.bookId === this.book?.id && note.chapter === this.chapter?.number
-        ? this.chapter?.verses?.find(({ number }) => number === note.verse)
-        : undefined
+    const verse = this.openChapterVerse(note)
     return `${note.chapter},${verse?.numberLabel || note.verse}`
+  }
+
+  /** The verse a note is on, when it is in the chapter open beside the panel. */
+  private openChapterVerse(note: VerseNote): Verse | undefined {
+    return note.bookId === this.book?.id &&
+      note.chapter === this.chapter?.number
+      ? this.chapter?.verses?.find(({ number }) => number === note.verse)
+      : undefined
   }
 
   parseFootnote(footnote: _Footnote): (string | BibleReference)[] {
@@ -1082,8 +1088,15 @@ export class StudyPanelComponent implements OnChanges {
     ]
   }
 
-  noteQueryParams(note: VerseNote): Record<string, number> {
-    return { verseStart: note.verse }
+  noteQueryParams(note: VerseNote): Record<string, string | number> {
+    const verse = this.openChapterVerse(note)
+    // shortcut: a note in a chapter that is not open has only its stored
+    // number, which is the printed one everywhere but Ester and Ben Sira 1.
+    return {
+      verseStart: verse
+        ? verseRefValue(verse, note.bookId, note.chapter)
+        : note.verse,
+    }
   }
 
   /** "Mateus 22,37" — how a note in another book is named in the results. */
@@ -1105,7 +1118,7 @@ export class StudyPanelComponent implements OnChanges {
       this.bookService.getChapterUrlSegment(verse.chapterNumber),
     ].join("/")
     const pathname = `/${path}`
-    const search = `?verseStart=${verse.number}`
+    const search = `?verseStart=${verseRefValue(verse, this.book.id, verse.chapterNumber)}`
     await this.copyWithFeedback(
       // The public site's address in the apps, which serve themselves from a
       // localhost origin that is no use to whoever is sent the link.

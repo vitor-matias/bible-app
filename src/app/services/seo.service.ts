@@ -113,7 +113,7 @@ export class SeoService {
   /** Head for /app, the link shared in print: its own preview, not home's. */
   updateForLanding(): void {
     this.apply({
-      title: `Site e aplicações | ${SEO_SITE_NAME}`,
+      title: `Aplicação para iPhone, iPad e Android | ${SEO_SITE_NAME}`,
       description:
         `Leia a ${SEO_SITE_NAME} no navegador ou instale a aplicação ` +
         "para iPhone, iPad e Android.",

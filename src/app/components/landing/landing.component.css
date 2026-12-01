@@ -1,25 +1,60 @@
+:host {
+  display: block;
+  background: radial-gradient(
+    60rem 28rem at 50% -8rem, color-mix(in srgb, var(--cap-brown) 16%, transparent), transparent
+  );
+}
+/* No --app-inset-bottom here: body already pads the page by it. */
 .landing {
-  max-width: 22em; margin: 0 auto; padding: 72px 16px; text-align: center;
-  color: var(--text-color);
+  display: grid; gap: 56px; justify-items: center;
+  max-width: 60rem; margin: 0 auto;
+  padding: clamp(64px, 12vh, 128px) 24px 40px;
+  text-align: center; color: var(--text-color);
 }
-img { border-radius: 50%; }
-h1 { margin: 16px 0 4px; font-family: var(--font-reading); }
-nav { display: grid; gap: 12px; margin-top: 32px; }
-a {
-  position: relative; overflow: hidden; display: block; padding: 14px 16px;
-  border: 1px solid currentColor; border-radius: 999px;
-  color: inherit; font-weight: 600; text-decoration: none;
+header { max-width: 30rem; }
+.icon { border-radius: 50%; box-shadow: 0 10px 30px rgb(0 0 0 / 0.2); }
+h1 {
+  margin: 24px 0 12px; font-family: var(--font-reading);
+  font-size: clamp(2.25rem, 6vw, 3.5rem); line-height: 1.1; letter-spacing: -0.015em;
 }
-a:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
-/* The countdown: the pill of the store about to open fills up. */
-a.auto::before {
-  content: ""; position: absolute; inset: 0;
-  background: color-mix(in srgb, currentColor 35%, transparent);
-  transform-origin: left; animation: fill var(--auto-open) linear both;
+p, li, footer { margin: 0; line-height: 1.5; color: color-mix(in srgb, var(--text-color) 72%, transparent); }
+.lead { max-width: 26em; margin: 0 auto; font-size: 1.125rem; text-wrap: balance; }
+
+/* Reading on the site is the one filled pill; the stores keep their own badges. */
+nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 32px; }
+a { position: relative; border-radius: 8px; text-decoration: none; transition: opacity 0.2s; }
+a:hover { opacity: 0.85; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--text-color); outline-offset: 3px; }
+.open {
+  flex: 1 0 100%; display: grid; place-items: center; min-height: 48px; padding: 0 28px;
+  border-radius: 999px; font-weight: 600;
+  /* !important: styles.css forces every link to --text-color the same way. */
+  background: var(--text-color); color: var(--background-color) !important;
+}
+/* The stores' badges, unaltered: the countdown runs in a bar under the badge. */
+/* A quarter of the badge's height stays clear around it, the bar included. */
+.badge { padding-bottom: 16px; }
+.badge img { display: block; width: auto; height: 48px; }
+.badge.auto::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 3px; border-radius: 3px;
+  background: currentColor; transform-origin: left; animation: fill var(--auto-open) linear both;
 }
 @keyframes fill { from { transform: scaleX(0); } }
-.status { margin-top: 20px; }
+@media (prefers-reduced-motion: reduce) { .badge.auto::after { animation: none; } }
+.slot { display: grid; place-items: center; min-height: 44px; margin-top: 8px; font-size: 0.9375rem; }
 button {
   min-height: 44px; padding: 0 12px; border: 0; background: none;
   color: inherit; font: inherit; text-decoration: underline; cursor: pointer;
 }
+
+ul {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 28px 32px;
+  width: 100%; margin: 0; padding: 40px 0 0; border-top: 1px solid var(--border-color);
+  list-style: none; text-align: left;
+}
+strong {
+  display: block; margin-bottom: 4px; font-family: var(--font-reading);
+  font-size: 1.125rem; color: var(--text-color);
+}
+footer { font-size: 0.875rem; }
+footer a { text-decoration: underline; text-underline-offset: 3px; }

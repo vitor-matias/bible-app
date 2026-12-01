@@ -2400,10 +2400,12 @@ describe("StudyPanelComponent", () => {
   })
 
   describe("a supplement's verse, by the number printed beside it", () => {
-    // Stored at a position past the chapter's own verses, printed "A1".
+    // An addition's verse 1, stored at a position past the chapter's own
+    // verses: printed "1", linked as "A1".
     const supplement: Verse = {
       ...verse(37, [plain("Mardoqueu disse")]),
-      numberLabel: "A1",
+      numberLabel: "1",
+      supplement: true,
     }
     const choose = (): void =>
       setInputs({
@@ -2417,8 +2419,8 @@ describe("StudyPanelComponent", () => {
 
       expect(
         fixture.nativeElement.querySelector(".verse-caption").textContent,
-      ).toContain("Versículo A1")
-      expect(component.selectedVerseLabel).toBe("22,A1")
+      ).toContain("Versículo 1 ·")
+      expect(component.selectedVerseLabel).toBe("22,1")
     })
 
     it("cites it so, and still marks it where it is stored", async () => {
@@ -2430,14 +2432,14 @@ describe("StudyPanelComponent", () => {
       component.toggleHighlight("green")
 
       expect(writeText).toHaveBeenCalledExactlyOnceWith(
-        "Mardoqueu disse (Mateus 22,A1)",
+        "Mardoqueu disse (Mateus 22,1)",
       )
       expect(TestBed.inject(HighlightService).colorFor("mat", 22, 37)).toBe(
         "green",
       )
     })
 
-    it("lists its note by the printed number, linked to its position", () => {
+    it("lists its note by the printed number, linked as a link names it", () => {
       choose()
       const note = {
         bookId: "mat",
@@ -2447,10 +2449,23 @@ describe("StudyPanelComponent", () => {
         updatedAt: 1,
       }
 
-      expect(component.noteLabel(note)).toBe("22,A1")
+      expect(component.noteLabel(note)).toBe("22,1")
+      expect(component.noteQueryParams(note)).toEqual({ verseStart: "A1" })
       // A note in a chapter that is not open has no verses to read it from.
       expect(component.noteLabel({ ...note, chapter: 5 })).toBe("5,37")
-      expect(component.noteQueryParams(note)).toEqual({ verseStart: 37 })
+      expect(component.noteQueryParams({ ...note, chapter: 5 })).toEqual({
+        verseStart: 37,
+      })
+    })
+
+    it("copies a link that opens it", async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } })
+      choose()
+
+      await component.copyLink()
+
+      expect(writeText.mock.lastCall?.[0]).toContain("?verseStart=A1")
     })
   })
 

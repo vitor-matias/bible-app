@@ -358,7 +358,9 @@ describe("SeoService", () => {
       service.updateForAbout()
       service.updateForLanding()
 
-      expect(title.getTitle()).toBe(`Site e aplicações | ${SEO_SITE_NAME}`)
+      expect(title.getTitle()).toBe(
+        `Aplicação para iPhone, iPad e Android | ${SEO_SITE_NAME}`,
+      )
       expect(getCanonicalHref()).toBe(`${SEO_BASE_URL}/app`)
       expect(getMetaContent('property="og:url"')).toBe(`${SEO_BASE_URL}/app`)
     })
