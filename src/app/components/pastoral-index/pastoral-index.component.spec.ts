@@ -692,6 +692,31 @@ describe("PastoralIndexComponent", () => {
     })
   }
 
+  // Playtest Dec 1: Back from a citation, or «Voltar para o Índice», lost
+  // the filter and the place in the list.
+  it("gives the list back as a citation left it, once", async () => {
+    let fixture = await open("abba")
+    // Made again by the next route, as the reader that hosts it is.
+    const again = async () => {
+      fixture.destroy()
+      fixture = TestBed.createComponent(PastoralIndexComponent)
+      fixture.detectChanges()
+      await fixture.whenStable()
+    }
+    fixture.componentInstance.filter("ab")
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(321)
+    fixture.componentInstance.followCitation(new MouseEvent("click"), "abba")
+
+    const scroll = vi.spyOn(window, "scrollTo")
+    await again()
+    expect(fixture.componentInstance.query()).toBe("ab")
+    expect(scroll).toHaveBeenCalledWith({ top: 321, behavior: "instant" })
+
+    // Once: the next visit opens the theme afresh.
+    await again()
+    expect(fixture.componentInstance.query()).toBe("")
+  })
+
   it("offers no way back for a cross-reference, which stays here", async () => {
     const fixture = await open("aarao")
     const el: HTMLElement = fixture.nativeElement
