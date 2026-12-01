@@ -150,6 +150,8 @@ export class Mais365ReminderService {
 
   /** The native schedule's changes in order: a slow cancel can't undo a newer one. */
   private queue = Promise.resolve()
+  /** Turned on just now: the generic reminders are better than none. */
+  private firstSchedule = false
   private putTimer: ReturnType<typeof setTimeout> | undefined
   private lastPut = ""
 
@@ -161,7 +163,12 @@ export class Mais365ReminderService {
       effect(() => {
         this.resumed()
         const state = this.enabled() ? this.state() : null
-        if (state) this.reschedule(state)
+        if (!state) return
+        // A plan that failed to load (offline) would swap the named reminders
+        // for generic ones: they stay, but for the first turning on (review).
+        if (this.plan.plan.error() && !this.firstSchedule) return
+        this.firstSchedule = false
+        this.reschedule(state)
       })
       void this.app
         .addListener("resume", () => this.resumed.update((n) => n + 1))
@@ -208,6 +215,7 @@ export class Mais365ReminderService {
         })
         await this.put(subscription, this.state() ?? this.current())
       }
+      this.firstSchedule = true
       this.setEnabled(true)
     } catch (error) {
       this.problem.set(this.failure(error))

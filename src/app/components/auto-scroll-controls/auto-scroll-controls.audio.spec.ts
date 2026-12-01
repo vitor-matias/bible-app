@@ -633,7 +633,10 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     )
     player.lastHeard = { url: day3.url, start: day3.start, at: 120 }
     render("exo", 6)
-    await answer([], 6)
+    await answer(
+      [{ ...day3, url: "https://anchor.fm/s/x/podcast/play/9.m4a" }],
+      6,
+    )
     expect(player.lastHeard).toBeNull()
     expect(localStorage.getItem("audioLast")).toBeNull()
 
@@ -645,6 +648,19 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(document.querySelector(".audio-time")?.textContent?.trim()).toBe(
       "0:00",
     )
+  })
+
+  // Review: an offline launch on the chapter left turned the failed lookup
+  // into «no audio» and erased the saved place.
+  it("keeps the saved place when the chapter's lookup fails", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    const saved = JSON.stringify({ url: day3.url, start: day3.start, at: 120 })
+    localStorage.setItem("audioLast", saved)
+    player.lastHeard = { url: day3.url, start: day3.start, at: 120 }
+    render("exo", 5)
+    await answer(null)
+    expect(player.lastHeard).not.toBeNull()
+    expect(localStorage.getItem("audioLast")).toBe(saved)
   })
 
   // Blind tests: «Ouvir este capítulo» opened a paused card at 0:00.

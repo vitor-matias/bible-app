@@ -247,6 +247,24 @@ describe("Mais365ReminderService", () => {
       expect(scheduled[0].attachments).toBeUndefined()
     })
 
+    // Review: offline, the failed plan swapped the named reminders for
+    // generic ones.
+    it("keeps the named reminders when the plan fails to load", async () => {
+      const service = native()
+      await service.enable()
+      await settle()
+      notifications.schedule.mockClear()
+      notifications.cancel.mockClear()
+      days.set([])
+      ;(plan["plan"] as { error: ReturnType<typeof signal> }).error.set(
+        new Error("offline"),
+      )
+      service.setTime("21:15")
+      await settle()
+      expect(notifications.cancel).not.toHaveBeenCalled()
+      expect(notifications.schedule).not.toHaveBeenCalled()
+    })
+
     it("stays off when refused, and says why", async () => {
       notifications.requestPermissions.mockResolvedValue({ display: "denied" })
       const service = native()

@@ -545,9 +545,11 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       const looked = this.episodes.status() === "resolved"
       untracked(() => {
         const last = this.player.lastHeard
-        if (!last || !looked) return
+        // No entry: no audio here, or the lookup failed (offline): the place
+        // stays for the chapter it was left in (review).
+        if (!last || !looked || !entry) return
         this.player.forgetLast()
-        if (!entry || this.player.current()) return
+        if (this.player.current()) return
         const part = (parts.length ? parts : [this.named(entry)]).find(
           (each) => each.url === last.url && each.start === last.start,
         )
