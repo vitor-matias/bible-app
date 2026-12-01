@@ -504,6 +504,22 @@ describe("OfflineDataService", () => {
       httpMock.expectNone("v1/intros")
     })
 
+    // Review: intros-only write over an unreadable store emptied the Bible.
+    it("leaves the books alone when only the introductions are written and the store can't be read", async () => {
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      mockLocalStorage._storage["booksCacheReady"] = "true"
+      mockLocalStorage._storage["booksCacheTimestamp"] = Date.now().toString()
+      databaseService.getAll.mockRejectedValue(new Error("unavailable"))
+
+      await expect(
+        service.setCachedBooks([{ id: "intro", introSlug: "intro" } as Book], {
+          markBooksReady: false,
+        }),
+      ).rejects.toThrow()
+
+      expect(databaseService.clearAndPutAll).not.toHaveBeenCalled()
+    })
+
     it("retries only the introductions, not the whole books payload, when books are cached but introductions never finished caching", async () => {
       mockLocalStorage._storage["booksCacheReady"] = "true"
       databaseService.getAll.mockResolvedValue(mockBooks)
