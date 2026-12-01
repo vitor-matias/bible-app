@@ -1592,6 +1592,16 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.pagesDecideAudio = false
     this.viewMode = this.viewMode === "scrolling" ? "paged" : "scrolling"
     this.preferencesService.setViewMode(this.viewMode)
+    // The apps' pages offer a chapter's player by themselves: tucked into its
+    // pill, not opened over page 1 at 0:00 (blind tests). Asked for, or
+    // playing, it stays as it is.
+    if (
+      this.nativeChrome.enabled &&
+      this.viewMode === "paged" &&
+      !this.listening() &&
+      !this.player.playing()
+    )
+      this.player.collapsed.set(true)
     this.lookUpChapterAudio()
 
     void this.analyticsService.track("view_mode_toggle", {

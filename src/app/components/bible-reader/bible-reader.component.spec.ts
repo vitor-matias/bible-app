@@ -2636,6 +2636,22 @@ describe("BibleReaderComponent", () => {
       }
     })
 
+    // Blind tests (iOS): turning to pages opened the player over page 1.
+    it("offers the apps' pages player tucked when turning to pages", () => {
+      fixture.detectChanges()
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
+      const player = TestBed.inject(PodcastPlayerService)
+      player.collapsed.set(false)
+      try {
+        component.viewMode = "scrolling"
+        component.onToggleViewMode()
+        expect(player.collapsed()).toBe(true)
+      } finally {
+        player.collapsed.set(false)
+        Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
+      }
+    })
+
     it("offers a chapter's player in the apps' pages, until its ✕", () => {
       fixture.detectChanges()
       Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
