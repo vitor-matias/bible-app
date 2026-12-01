@@ -30,7 +30,7 @@ import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { liturgicalPsalmNumber, PSALMS_BOOK_ID } from "../../utils/psalms"
 import { FootnotesBottomSheetComponent } from "../footnotes-bottom-sheet/footnotes-bottom-sheet.component"
 import { VerseSectionComponent } from "../verse-section/verse-section.component"
-import { getVerseQueryParams, parseReferences } from "./verse.utils"
+import { computeParsedReferences, getVerseQueryParams } from "./verse.utils"
 
 @Component({
   selector: "verse",
@@ -138,7 +138,10 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
         data.bookId === PSALMS_BOOK_ID
           ? liturgicalPsalmNumber(data.chapterNumber)
           : null
-      this.parsedReferences = this.computeParsedReferences()
+      this.parsedReferences = computeParsedReferences(
+        this.bibleRef,
+        this.data(),
+      )
       this.displayGroups = this.computeDisplayGroups()
     }
   }
@@ -393,17 +396,6 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
           (data.text[i - 1]?.type === "paragraph" && text.text.length > 2))) ||
         data.bookId === "psa")
     )
-  }
-
-  private computeParsedReferences(): Map<number, (string | BibleReference)[]> {
-    const map = new Map<number, (string | BibleReference)[]>()
-    for (let i = 0; i < this.data().text.length; i++) {
-      const t = this.data().text[i]
-      if (t.type === "references") {
-        map.set(i, parseReferences(this.bibleRef, t.text, this.data().bookId))
-      }
-    }
-    return map
   }
 
   getVerseQueryParams = getVerseQueryParams
