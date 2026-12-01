@@ -158,6 +158,7 @@ describe("Mais365Service", () => {
     current: ReturnType<typeof signal<ChapterEpisode | null>>
     position: ReturnType<typeof signal<number>>
     playing: ReturnType<typeof signal<boolean>>
+    buffering: ReturnType<typeof signal<boolean>>
     throughEpisode: ReturnType<typeof signal<boolean>>
     throughFrom: ReturnType<typeof signal<number>>
     planSchedule: ReturnType<typeof signal<unknown>>
@@ -247,6 +248,7 @@ describe("Mais365Service", () => {
       current: signal<ChapterEpisode | null>(null),
       position: signal(0),
       playing: signal(false),
+      buffering: signal(false),
       throughEpisode: signal(false),
       throughFrom: signal(0),
       planSchedule: signal<unknown>(null),
@@ -1022,6 +1024,27 @@ describe("Mais365Service", () => {
         document.dispatchEvent(new Event("visibilitychange"))
         expect(localStorage.getItem("mais365Position")).toBeNull()
         expect(plan.today()?.day).not.toBe(1)
+      })
+
+      // Playtest Dec 1: offline, ▶ said playing till the stream failed, and
+      // its 0:00 made the day «HOJE».
+      it("writes nothing for a day whose stream never came", async () => {
+        const plan = await create()
+        const day = find(plan, 1)
+        player.toggle.mockImplementationOnce((episode: ChapterEpisode) => {
+          // Tapped: playing, waiting on a stream that never comes.
+          player.current.set(episode)
+          player.playing.set(true)
+          player.buffering.set(true)
+        })
+        await start(plan, day)
+        player.buffering.set(false)
+        player.playing.set(false)
+        TestBed.tick()
+        plan.end()
+        document.dispatchEvent(new Event("visibilitychange"))
+        expect(localStorage.getItem("mais365Position")).toBeNull()
+        expect(plan.today()?.day).not.toBe(day.day)
       })
 
       it("writes the place down as it plays, and on pause", async () => {

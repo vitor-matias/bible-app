@@ -659,9 +659,12 @@ export class Mais365Service {
       const day = this.active()
       const at = this.player.position()
       const playing = this.player.playing()
+      // Heard once the stream plays, not on the tap: ▶ offline says playing
+      // till it fails, and its 0:00 made the day «HOJE» (playtest Dec 1).
+      const heard = playing && !this.player.buffering()
       untracked(() => {
         if (!day || this.player.current()?.url !== day.url) return
-        if (playing && this.heardDay !== day.day) {
+        if (heard && this.heardDay !== day.day) {
           this.heardDay = day.day
           writtenAt = undefined
         }
