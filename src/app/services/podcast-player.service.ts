@@ -1066,9 +1066,11 @@ export class PodcastPlayerService {
       return
     void renderCoverArt(art)
       .then((blob) => {
+        // Not drawable here (no 2D canvas, no blob): kept as tried, or every
+        // position update drew it again (review).
+        if (!blob) return
         const session = navigator.mediaSession
         if (
-          !blob ||
           this.destroyed ||
           this.sessionArt.key !== key ||
           !session?.metadata

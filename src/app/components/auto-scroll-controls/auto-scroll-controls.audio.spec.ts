@@ -816,6 +816,28 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(navigator.mediaSession.metadata?.title).toBe("Êxodo 5")
   })
 
+  // Review: a card the browser can't draw was drawn again on every
+  // position update, for the whole of the playing.
+  it("draws a card that can't be drawn once, not on every update", async () => {
+    const toBlob = vi
+      .spyOn(HTMLCanvasElement.prototype, "toBlob")
+      .mockImplementation((done: BlobCallback) => done(null))
+    await listen()
+    tap(toggle())
+    TestBed.tick()
+    await vi.waitFor(() => expect(toBlob).toHaveBeenCalled(), {
+      timeout: 5000,
+    })
+    const stream = audio()
+    for (const time of [200, 201, 202]) {
+      stream.currentTime = time
+      stream.dispatchEvent(new Event("timeupdate"))
+      TestBed.tick()
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    expect(toBlob).toHaveBeenCalledTimes(1)
+  })
+
   // Review: stopped while its card drew, the same chapter played again kept
   // the app's icon (the card's key stayed, as if shown).
   it("draws the card again for a chapter stopped while it drew", async () => {
