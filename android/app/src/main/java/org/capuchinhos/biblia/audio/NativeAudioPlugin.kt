@@ -185,6 +185,9 @@ class NativeAudioPlugin : Plugin() {
             // A call or an alarm is a while, not for good: paused with the focus kept, and on again
             // once it's back, as other players do (blind test: it never came back). A permanent loss ends it.
             // Wanting to play counts: the next part loading, paused meanwhile, would start over the call (review).
+            // Held through a call but not ours meanwhile: ▶ must not play over it (review).
+            if (it == AudioManager.AUDIOFOCUS_GAIN) focusLost = false
+            if (it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) focusLost = true
             when (focusAction(it, playing() || wantPlay, resumeOnGain)) {
                 FocusAction.Stop -> pause()
                 FocusAction.Hold -> pause(transient = true)
@@ -538,6 +541,7 @@ class NativeAudioPlugin : Plugin() {
 
         private fun fail() {
             val was = cur
+            val at = pos()
             stopped()
             cur = null
             pendingSwitch = -1
@@ -546,6 +550,8 @@ class NativeAudioPlugin : Plugin() {
             playCall?.reject("failed")
             playCall = null
             emit("error")
+            // The page may be asleep: the lock screen and the shade say it stopped (review).
+            updateSession(at)
             was?.mp?.release()
         }
 
@@ -572,9 +578,12 @@ class NativeAudioPlugin : Plugin() {
             // Refused (a call): not played over it, said as paused (review).
             if (!focus()) {
                 wantPlay = false
+                // During a call: played once it ends, as asked.
+                resumeOnGain = focusLost
+                // Paused first: the web takes the rejection as a pause only once it knows (review).
+                emit("pause")
                 playCall?.reject("audio focus refused")
                 playCall = null
-                emit("pause")
                 updateSession()
                 return
             }
@@ -610,17 +619,21 @@ class NativeAudioPlugin : Plugin() {
         /** Paused by a call or an alarm, to play on once the focus comes back. */
         private var resumeOnGain = false
 
+        /** The focus request kept through a call, the call having the focus meanwhile. */
+        private var focusLost = false
+
         fun pause(transient: Boolean = false) {
             resumeOnGain = transient
             wantPlay = false
             pendingSwitch = -1
-            playCall?.reject("paused")
-            playCall = null
             val c = cur
             if (c != null && playing()) c.mp.pause()
             stopped(keepFocus = transient)
+            // Paused before the pending play fails: the web then takes it as a pause, not an error (review).
+            if (c != null) emit("pause")
+            playCall?.reject("paused")
+            playCall = null
             if (c != null) {
-                emit("pause")
                 // A headphone unplug or a lost focus pauses with the page asleep:
                 // the lock screen and the shade must say so themselves.
                 updateSession()
@@ -643,11 +656,13 @@ class NativeAudioPlugin : Plugin() {
             if (keepFocus) return
             focus?.let { AudioManagerCompat.abandonAudioFocusRequest(audio, it) }
             focus = null
+            focusLost = false
         }
 
         /** Focus held, or just given: false when refused (a call under way), and nothing may play. */
         private fun focus(): Boolean {
-            if (focus != null) return true
+            // Kept through a call, which has it till the gain.
+            if (focus != null) return !focusLost
             // The compat request: AudioFocusRequest itself needs Android 8 (min is 7).
             val request = AudioFocusRequestCompat.Builder(AudioManagerCompat.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(
