@@ -210,6 +210,48 @@ describe("MyNotesComponent", () => {
     )
   })
 
+  // Ben Sira 1 stores the translator's prologue as keys 1-8, so the chapter's
+  // own verse 1 is key 9. A note is kept under the key; the page names and
+  // links the verse as it is printed, as every link does.
+  it("names and links a verse by its printed number, not the key it is kept under", async () => {
+    api.getChapter.mockImplementation((bookId: string, chapter: number) =>
+      of({
+        bookId,
+        number: chapter,
+        verses: [1, 9].map((number) => ({
+          bookId,
+          chapterNumber: chapter,
+          number,
+          numberLabel: "1",
+          text: [{ type: "text", text: `chave ${number}` }],
+        })),
+      } as unknown as Chapter),
+    )
+    notes.saveNote("sir", 1, 9, "a sabedoria")
+    marks.toggle("sir", 1, 1, "blue")
+    fixture.detectChanges()
+
+    expect(refs()).toEqual(["sir 1,1", "sir 1,1"])
+    const hrefs = Array.from<HTMLAnchorElement>(
+      page().querySelectorAll(".entry-ref a"),
+    ).map((link) => link.getAttribute("href"))
+    expect(hrefs).toEqual(["/sir/1?verseStart=P1", "/sir/1?verseStart=1"])
+
+    let saved: Blob | undefined
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      saved = blob as Blob
+      return "blob:notas"
+    })
+    vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined)
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockReturnValue(undefined)
+    component.saveMarkdown()
+
+    const markdown = (await saved?.text()) ?? ""
+    expect(markdown).toContain("/sir/1?verseStart=1)")
+    expect(markdown).toContain("/sir/1?verseStart=P1)")
+    expect(markdown).not.toContain("verseStart=9")
+  })
+
   it("quotes the verse once its chapter has come", () => {
     notes.saveNote("mat", 22, 2, "uma nota")
     fixture.detectChanges()

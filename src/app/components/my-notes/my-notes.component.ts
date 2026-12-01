@@ -35,6 +35,7 @@ import {
 } from "../../utils/study-backup"
 import { EDITION } from "../../utils/text"
 import { verseText } from "../../utils/text-search"
+import { verseRefValue } from "../../utils/verse-ref"
 
 /** What the list can be narrowed to besides a colour: see matchesFilter. */
 type Filter = "all" | "notes" | "marks" | (typeof HIGHLIGHT_COLORS)[number]
@@ -103,6 +104,11 @@ export class MyNotesComponent implements OnInit {
   private noteRecords: VerseNote[] = []
   private markRecords: VerseHighlight[] = []
   private quotes = new Map<string, string>()
+  /**
+   * Each verse of a chapter that has come, by the key a note is kept under:
+   * what it prints and how a link names it can differ (Ben Sira 1, Ester).
+   */
+  private readonly verses = new Map<string, Verse>()
   private readonly requested = new Set<string>()
   private readonly chapterRequests = new Subject<{
     bookId: Book["id"]
@@ -130,13 +136,10 @@ export class MyNotesComponent implements OnInit {
       )
       .subscribe((chapter) => {
         for (const verse of chapter.verses ?? []) {
+          const key = this.keyOf(chapter.bookId, chapter.number, verse.number)
+          this.verses.set(key, verse)
           const text = verseText(verse)
-          if (text) {
-            this.quotes.set(
-              this.keyOf(chapter.bookId, chapter.number, verse.number),
-              text,
-            )
-          }
+          if (text) this.quotes.set(key, text)
         }
         this.cdr.markForCheck()
       })
@@ -199,7 +202,9 @@ export class MyNotesComponent implements OnInit {
   }
 
   reference(entry: NotebookEntry): string {
-    return `${this.bookService.findBook(entry.bookId).shortName} ${entry.chapter},${entry.verse}`
+    // Until its chapter comes, the key: the printed number almost everywhere.
+    const printed = this.verses.get(this.keyFor(entry))?.numberLabel
+    return `${this.bookService.findBook(entry.bookId).shortName} ${entry.chapter},${printed || entry.verse}`
   }
 
   link(entry: NotebookEntry): string[] {
@@ -211,8 +216,13 @@ export class MyNotesComponent implements OnInit {
     ]
   }
 
-  queryParams(entry: NotebookEntry): { verseStart: number } {
-    return { verseStart: entry.verse }
+  queryParams(entry: NotebookEntry): { verseStart: string | number } {
+    const verse = this.verses.get(this.keyFor(entry))
+    return {
+      verseStart: verse
+        ? verseRefValue(verse, entry.bookId, entry.chapter)
+        : entry.verse,
+    }
   }
 
   quote(entry: NotebookEntry): string | undefined {
@@ -372,7 +382,7 @@ export class MyNotesComponent implements OnInit {
       reference: (entry) => this.reference(entry),
       url: (entry) => {
         const [, abrv, chapter] = this.link(entry)
-        return `https://${appConfig.domain}/${abrv}/${chapter}?verseStart=${entry.verse}`
+        return `https://${appConfig.domain}/${abrv}/${chapter}?verseStart=${this.queryParams(entry).verseStart}`
       },
       quote: (entry) => this.quote(entry),
       edition: EDITION,
