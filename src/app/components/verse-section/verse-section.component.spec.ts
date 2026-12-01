@@ -100,6 +100,34 @@ describe("VerseSectionComponent", () => {
     expect(headings[0].getAttribute("aria-level")).toBe("4")
   })
 
+  // Ez 34,11: the heading comes in parts around the small-caps «Senhor».
+  // Apart, the first part's inline-block dropped its trailing space
+  // («OSenhor», playtest Dec 1) and the rest was no heading.
+  it("keeps a heading's words around a small-caps «Senhor» in one heading", () => {
+    fixture.componentRef.setInput("changeLine", false)
+    setData(
+      fixture,
+      makeVerse({
+        text: [
+          { type: "section", tag: "s2", text: "O " },
+          { type: "text", text: "Senhor", allCaps: true },
+          { type: "text", text: " é o Bom Pastor" },
+        ],
+      }),
+    )
+    fixture.detectChanges()
+
+    const headings = fixture.nativeElement.querySelectorAll(
+      "[data-section-heading]",
+    ) as NodeListOf<HTMLElement>
+    expect(Array.from(headings, (heading) => heading.textContent)).toEqual([
+      "O Senhor é o Bom Pastor",
+    ])
+    const lord = headings[0].querySelector(".allCaps") as HTMLElement
+    expect(lord.textContent).toBe("Senhor")
+    expect(getComputedStyle(lord).fontVariantCaps).toBe("small-caps")
+  })
+
   // The printed edition sets a supplement's headings black, bold and italic,
   // where the main text's are red.
   it("styles a supplement's heading apart from the others", () => {
