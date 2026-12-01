@@ -980,6 +980,11 @@ export class PodcastPlayerService {
     this.playing.set(false)
     this.current.set(null)
     // Ended, closed or failed: nothing to bring back on relaunch.
+    this.forgetLast()
+  }
+
+  /** Nothing to bring back on relaunch: offered once, in the chapter opened. */
+  forgetLast(): void {
     this.lastHeard = null
     try {
       safeLocalStorage()?.removeItem(LAST_KEY)

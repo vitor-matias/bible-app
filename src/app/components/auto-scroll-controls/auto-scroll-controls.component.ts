@@ -536,18 +536,22 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       )
     })
     // Left playing when the app last closed (swiped away): this chapter's
-    // player back, paused where it was; ▶ goes on from there (owner).
+    // player back, paused where it was; ▶ goes on from there (owner). Only
+    // in the chapter the app opens on: met again after others, its old place
+    // came back where 0:00 was meant (owner).
     effect(() => {
       const entry = this.entry()
       const parts = this.namedParts()
+      const looked = this.episodes.status() === "resolved"
       untracked(() => {
         const last = this.player.lastHeard
-        if (!entry || !last || this.player.current()) return
+        if (!last || !looked) return
+        this.player.forgetLast()
+        if (!entry || this.player.current()) return
         const part = (parts.length ? parts : [this.named(entry)]).find(
           (each) => each.url === last.url && each.start === last.start,
         )
         if (!part) return
-        this.player.lastHeard = null
         this.player.mode.set("audio")
         this.startAt.set({ chapter: this.chapterKey(), part, start: last.at })
       })

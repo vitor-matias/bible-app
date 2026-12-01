@@ -623,6 +623,30 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(player.lastHeard).toBeNull()
   })
 
+  // Owner: met again after other chapters, a chapter's player opened at
+  // where it was left days before, not 0:00.
+  it("brings back the place left only in the chapter the app opens on", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    localStorage.setItem(
+      "audioLast",
+      JSON.stringify({ url: day3.url, start: day3.start, at: 120 }),
+    )
+    player.lastHeard = { url: day3.url, start: day3.start, at: 120 }
+    render("exo", 6)
+    await answer([], 6)
+    expect(player.lastHeard).toBeNull()
+    expect(localStorage.getItem("audioLast")).toBeNull()
+
+    render("exo", 5)
+    await answer([day3])
+    expect(player.mode()).not.toBe("audio")
+    player.mode.set("audio")
+    fixture.detectChanges()
+    expect(document.querySelector(".audio-time")?.textContent?.trim()).toBe(
+      "0:00",
+    )
+  })
+
   // Blind tests: «Ouvir este capítulo» opened a paused card at 0:00.
   it("plays at once when «Ouvir este capítulo» opens it", async () => {
     const player = TestBed.inject(PodcastPlayerService)
