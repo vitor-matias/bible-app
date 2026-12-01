@@ -648,7 +648,9 @@ final class AudioSlot {
     }
 
     func updateNowPlaying() {
-        guard let schedule, let media = NowPlaying.segment(schedule, index: segment, time: time, playing: wantsPlay, rate: rate)
+        guard let schedule, let media = NowPlaying.segment(
+            schedule, index: segment, time: time, playing: wantsPlay, rate: rate,
+            media: player.currentItem.map { AudioEvent.seconds($0.duration) } ?? 0)
         else { return }
         var info = media.info
         if let artwork = CoverArtRenderer.artwork(media.art) ?? NowPlayingCenter.artwork { info[MPMediaItemPropertyArtwork] = artwork }
@@ -840,13 +842,14 @@ struct NowPlaying: Equatable {
     }
 
     /// The lock screen's while in a segment: its title, the schedule's length, the position in it.
-    static func segment(_ schedule: AudioSchedule, index: Int, time: Double, playing: Bool, rate: Double) -> NowPlaying? {
+    /// `media`: the stream's length, for a schedule whose end is unknown (a chapter with no end).
+    static func segment(_ schedule: AudioSchedule, index: Int, time: Double, playing: Bool, rate: Double, media: Double = 0) -> NowPlaying? {
         guard schedule.segments.indices.contains(index) else { return nil }
         let segment = schedule.segments[index]
         var media = NowPlaying(
             title: segment.title, artist: segment.artist, playing: playing,
             position: (segment.span == nil ? segment.offset : 0) + (time - segment.start),
-            duration: segment.span ?? schedule.length, rate: rate, art: segment.art)
+            duration: segment.span ?? (schedule.length > 0 ? schedule.length : media - segment.start), rate: rate, art: segment.art)
         // A day's parts each shown on their own: ⏮ ⏭ step through them.
         media.tracks = segment.span != nil
         return media

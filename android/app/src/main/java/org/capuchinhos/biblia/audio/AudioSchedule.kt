@@ -108,8 +108,12 @@ internal fun pollDelayMs(seg: Segment, pos: Double, rate: Float): Long? {
 /** Seconds into the media session's whole length. */
 internal fun sessionPosition(seg: Segment, pos: Double): Double = (if (seg.span != null) 0.0 else seg.offset) + (pos - seg.start)
 
-/** The media session's length in [seg]: its own span, or the schedule's. */
-internal fun sessionLength(seg: Segment, sched: Schedule): Double = seg.span ?: sched.length
+/**
+ * The media session's length in [seg]: its own span, or the schedule's; a
+ * schedule whose end is unknown (a chapter with no end) the stream's, [media] s.
+ */
+internal fun sessionLength(seg: Segment, sched: Schedule, media: Double = 0.0): Double =
+    seg.span ?: sched.length.takeIf { it > 0 } ?: (media - seg.start).coerceAtLeast(0.0)
 
 /** Stretches played without a seek, jump or change of stream (NativePlayed). */
 internal data class Played(val url: String, val from: Double, val to: Double)

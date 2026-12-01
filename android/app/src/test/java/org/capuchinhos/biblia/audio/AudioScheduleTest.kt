@@ -121,6 +121,8 @@ class AudioScheduleTest {
         assertEquals(8.0, sessionLength(reading, Schedule(listOf(reading), 500.0)), 1e-9)
         val part = seg("a", 10.0, 20.0, offset = 100.0)
         assertEquals(500.0, sessionLength(part, Schedule(listOf(part), 500.0)), 1e-9)
+        // A chapter with no end: the stream's length past its start, not 0 (review).
+        assertEquals(290.0, sessionLength(part, Schedule(listOf(part), 0.0), media = 300.0), 1e-9)
         val parsed = Schedule.from(org.json.JSONObject("""{"segments":[{"url":"a","start":10,"span":8}],"length":500}"""))
         assertEquals(8.0, parsed.segments[0].span!!, 1e-9)
     }

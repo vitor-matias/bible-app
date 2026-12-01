@@ -155,6 +155,11 @@ final class NativeAudioTests: XCTestCase {
         let media = try XCTUnwrap(
             NowPlaying.segment(AudioSchedule(segments: [reading], length: 500), index: 0, time: 17.5, playing: true, rate: 1))
         XCTAssertEqual(media.info[MPMediaItemPropertyPlaybackDuration] as? Double, 8)
+        // A chapter with no end: the stream's length past its start, not 0 (review).
+        let open = try XCTUnwrap(AudioSegment(["url": "a", "start": 10, "offset": 0]))
+        let chapter = try XCTUnwrap(
+            NowPlaying.segment(AudioSchedule(segments: [open], length: 0), index: 0, time: 17.5, playing: true, rate: 1, media: 300))
+        XCTAssertEqual(chapter.info[MPMediaItemPropertyPlaybackDuration] as? Double, 290)
         XCTAssertEqual(try XCTUnwrap(media.info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double), 7.5, accuracy: 0.001)
         // A day's parts: ⏮ ⏭ on the lock screen (owner); a chapter's parts keep ±15 s.
         XCTAssertTrue(media.tracks)
