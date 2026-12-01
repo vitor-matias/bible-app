@@ -612,11 +612,14 @@ export class SearchComponent {
     // falls back to, nor "Joao 3" the introduction to John's letters.
     const book = ref.book ? this.bookService.findTypedBook(ref.book) : null
     if (!book) return null
+    // A list ("Ez 34,11.23") opens at its first part (owner): spanned, 11-23
+    // marked twelve verses never cited (playtest Dec 1).
+    const first = ref.verses?.slice(0, 1)
     return {
       book,
       chapter: ref.chapter || 1,
-      ...getVerseQueryParams(ref.verses, ref.crossChapter),
-      citedVerses: citedVerses(ref.verses),
+      ...getVerseQueryParams(first, ref.crossChapter),
+      citedVerses: citedVerses(first),
       pairedPsalm,
     }
   }

@@ -1455,15 +1455,26 @@ describe("SearchComponent", () => {
         )
       })
 
-      it("opens a list of ranges from the first verse to the last", async () => {
+      // Owner, after «Ez 34,11.23» marked 11-23 (playtest Dec 1): a list
+      // opens at its first part, named as it opens.
+      it("opens a list of verses at its first part", async () => {
         await opens(
           "Lc 15, 1-3. 11-32",
           [
             { type: "range", start: 1, end: 3 },
             { type: "range", start: 11, end: 32 },
           ],
-          "Abrir Lucas 15,1-32",
-          { verseStart: 1, verseEnd: 32 },
+          "Abrir Lucas 15,1-3",
+          { verseStart: 1, verseEnd: 3 },
+        )
+        await opens(
+          "Lc 15,11.23",
+          [
+            { type: "single", verse: 11 },
+            { type: "single", verse: 23 },
+          ],
+          "Abrir Lucas 15,11",
+          { verseStart: 11 },
         )
       })
     })
