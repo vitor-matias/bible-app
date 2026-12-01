@@ -48,6 +48,7 @@ import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
 import { CHAPTER_STEP } from "../../services/toast.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
+import { parseVerseRef } from "../../utils/verse-ref"
 import {
   BibleReaderComponent,
   RETRY_FEEDBACK_MS,
@@ -320,9 +321,20 @@ describe("BibleReaderComponent", () => {
         chapter: 1,
         verse: "5",
       })
+      const getChapter = vi.spyOn(
+        component as unknown as { getChapter: (...args: unknown[]) => void },
+        "getChapter",
+      )
       fixture.detectChanges()
+      expect(getChapter).toHaveBeenCalledWith(
+        1,
+        parseVerseRef("5"),
+        undefined,
+        false,
+      )
+      // Not in the address, which Share and links read (review).
       expect(routerSpy.navigate).toHaveBeenCalledWith(["1-genesis", "1"], {
-        queryParams: { verseStart: "5", highlight: "false" },
+        queryParams: {},
         replaceUrl: true,
       })
     })

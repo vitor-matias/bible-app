@@ -632,7 +632,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
           this.chapterParam =
             this.router.routerState.snapshot.root.firstChild?.params["chapter"]
 
-          let queryParams: Params =
+          const queryParams: Params =
             this.router.routerState.snapshot.root.firstChild?.queryParams || {}
 
           const storedBook =
@@ -658,17 +658,20 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
             // Opened as the app opens, on the last chapter read: at the verse
             // it was left at (blind playtest: the chapter came back, not it).
+            // Not in the address: Share and links would carry a verse the
+            // reader never chose (review).
             const lastVerse = this.preferencesService.getLastVerse()
-            if (
+            const restored =
               !this.bookParam &&
               !queryParams["verseStart"] &&
               lastVerse?.bookId === this.book.id &&
               lastVerse.chapter === this.chapterNumber
-            ) {
-              queryParams = { verseStart: lastVerse.verse, highlight: "false" }
-            }
+                ? lastVerse.verse
+                : undefined
 
-            const parsedVerseStart = parseVerseRef(queryParams["verseStart"])
+            const parsedVerseStart = parseVerseRef(
+              restored ?? queryParams["verseStart"],
+            )
             const parsedVerseEnd = parseVerseRef(queryParams["verseEnd"])
 
             // Browser-only: while prerendering, this navigation would make
@@ -692,7 +695,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
               this.chapterNumber,
               parsedVerseStart,
               parsedVerseEnd,
-              queryParams["highlight"] !== "false",
+              restored === undefined && queryParams["highlight"] !== "false",
             )
           }
 
