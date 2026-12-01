@@ -91,10 +91,11 @@ extension ChromeViewController {
     /// Off the screen: the bars hiding, a sheet, the chapter changing. Not
     /// back this launch: it came back over the text after each scroll
     /// (blind playtest); the next launch shows it again, until it's used.
-    func dismissPassageHint() {
+    /// `keepPending`: a toast only covers it for a moment, it comes back after (review).
+    func dismissPassageHint(keepPending: Bool = false) {
         // Only a tip that was on screen: one waiting for the bars stays wanted (review).
         guard let hint = passageHintView else { return }
-        passageHintPending = false
+        if !keepPending { passageHintPending = false }
         passageHintView = nil
         UIView.animate(withDuration: 0.2, animations: { hint.alpha = 0 }, completion: { _ in hint.removeFromSuperview() })
     }

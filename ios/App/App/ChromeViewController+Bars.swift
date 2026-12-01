@@ -247,7 +247,7 @@ extension ChromeViewController {
         view.layoutIfNeeded()
         fadeAutoScrollForToast()
         // The passage's tip sits where a toast does: it steps aside, and comes back.
-        if showing { dismissPassageHint() } else { presentPassageHint() }
+        if showing { dismissPassageHint(keepPending: true) } else { presentPassageHint() }
     }
 
     /// Also once the reader drops auto-scroll's control onto a toast, or off one.
