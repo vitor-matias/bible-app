@@ -411,6 +411,8 @@ class NativeAudioPlugin : Plugin() {
             next.mp.play()
             recorder.begin(next.url, g.start)
             emit("segment")
+            // After a wait for it ("waiting"), the web's ▶ spun on through the part (review).
+            emit("playing")
             updateSession(g.start)
             main.removeCallbacks(tick)
             main.postDelayed(tick, TIMEUPDATE_MS)
