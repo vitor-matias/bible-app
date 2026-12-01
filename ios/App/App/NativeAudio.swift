@@ -206,7 +206,11 @@ final class AudioSlot {
     private var itemObservation: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
     /// The next segment's stream, queued behind the current item and sought to its start.
-    private var standby: AVPlayerItem?
+    /// Queued, the player goes on to it by itself; alone, the item stays at its end, where
+    /// the page asleep then finds it (review: dropped, it lost its time and its "ended").
+    private var standby: AVPlayerItem? {
+        didSet { player.actionAtItemEnd = standby == nil ? .pause : .advance }
+    }
     private var standbyIndex = -1
     private var standbyReady = false
     private var standbyObservation: NSKeyValueObservation?
@@ -214,6 +218,7 @@ final class AudioSlot {
     init(id: String) {
         self.id = id
         player.automaticallyWaitsToMinimizeStalling = true
+        player.actionAtItemEnd = .pause
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) {
             [weak self] _ in
             guard let self, self.player.timeControlStatus == .playing else { return }
