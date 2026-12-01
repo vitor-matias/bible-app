@@ -14,15 +14,6 @@ internal fun audioReadyState(prepared: Boolean, playing: Boolean): Int = when {
  */
 internal fun audioPaused(wantPlay: Boolean, playing: Boolean): Boolean = !(wantPlay || playing)
 
-/**
- * The speed to hand MediaPlayer, or null to leave it alone: setPlaybackParams
- * on a paused player starts it, so the rate is only applied while playing.
- */
-internal fun speedToApply(playing: Boolean, rate: Float): Float? = if (playing) rate else null
-
-/** Seconds as the web reads them; a stream of unknown length reports -1 ms. */
-internal fun msToSeconds(ms: Int): Double = if (ms < 0) 0.0 else ms / 1000.0
-
 /** ExoPlayer's milliseconds; unknown (C.TIME_UNSET) is negative, read as 0. */
 internal fun msToSeconds(ms: Long): Double = if (ms < 0) 0.0 else ms / 1000.0
 
@@ -40,7 +31,9 @@ internal enum class FocusAction { None, Stop, Hold, Resume }
  */
 internal fun focusAction(change: Int, playing: Boolean, held: Boolean): FocusAction = when (change) {
     android.media.AudioManager.AUDIOFOCUS_LOSS -> FocusAction.Stop
-    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (playing) FocusAction.Hold else FocusAction.None
+    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
+    -> if (playing) FocusAction.Hold else FocusAction.None
     android.media.AudioManager.AUDIOFOCUS_GAIN -> if (held) FocusAction.Resume else FocusAction.None
     else -> FocusAction.None
 }

@@ -2,7 +2,6 @@ package org.capuchinhos.biblia.audio
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,15 +21,9 @@ class AudioRulesTest {
     }
 
     @Test
-    fun rateIsAppliedOnlyWhilePlaying() {
-        assertEquals(1.5f, speedToApply(playing = true, rate = 1.5f))
-        assertNull(speedToApply(playing = false, rate = 1.5f))
-    }
-
-    @Test
     fun unknownDurationIsZeroSeconds() {
-        assertEquals(0.0, msToSeconds(-1), 0.0)
-        assertEquals(1.25, msToSeconds(1250), 0.0)
+        assertEquals(0.0, msToSeconds(-1L), 0.0)
+        assertEquals(1.25, msToSeconds(1250L), 0.0)
     }
 
     @Test
@@ -48,6 +41,10 @@ class AudioRulesTest {
         val transient = android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
         val gain = android.media.AudioManager.AUDIOFOCUS_GAIN
         assertEquals(FocusAction.Hold, focusAction(transient, playing = true, held = false))
+        // A navigation prompt: speech isn't auto-ducked, so it holds like a call (review).
+        val duck = android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK
+        assertEquals(FocusAction.Hold, focusAction(duck, playing = true, held = false))
+        assertEquals(FocusAction.None, focusAction(duck, playing = false, held = false))
         assertEquals(FocusAction.Resume, focusAction(gain, playing = false, held = true))
         // Paused by the reader: a call doesn't hold it, nor its end start it.
         assertEquals(FocusAction.None, focusAction(transient, playing = false, held = false))

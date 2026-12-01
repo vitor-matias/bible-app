@@ -33,6 +33,7 @@ private const val WAKE_ANSWER_MS = 3000L
 class NativeChromePlugin : Plugin() {
     private lateinit var chrome: ChromeController
     private lateinit var media: MediaSessionBridge
+    private val hook: (MediaState) -> Unit = { media.update(it) }
     private val wake = PageWake()
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     // Not if the app came to the front meanwhile: start() let go of the wake.
@@ -52,7 +53,7 @@ class NativeChromePlugin : Plugin() {
             }
             send(action, JSObject().apply { if (seconds != null) put("seconds", seconds) })
         }
-        MediaHook.update = { media.update(it) }
+        MediaHook.update = hook
     }
 
     override fun handleOnConfigurationChanged(newConfig: Configuration) {
@@ -76,8 +77,11 @@ class NativeChromePlugin : Plugin() {
     override fun handleOnDestroy() {
         handler.removeCallbacks(rehide)
         chrome.destroy()
-        MediaHook.update = null
-        media.end()
+        // A late destroy after a quick relaunch must not unhook or end the new instance's session (review).
+        if (MediaHook.update === hook) {
+            MediaHook.update = null
+            media.end()
+        }
         super.handleOnDestroy()
     }
 

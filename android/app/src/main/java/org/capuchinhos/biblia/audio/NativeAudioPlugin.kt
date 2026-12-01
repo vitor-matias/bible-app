@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -160,8 +161,6 @@ class NativeAudioPlugin : Plugin() {
         private var cur: Slot? = null
         private var standby: Slot? = null
         private var pendingSwitch = -1
-        /** A seek dropped the switch it was waiting on: play on from where it lands. */
-        private var resumeAfterSeek = false
         private var schedule: Schedule? = null
         private var seg = -1
         private var seq = 0
@@ -187,16 +186,26 @@ class NativeAudioPlugin : Plugin() {
             // Wanting to play counts: the next part loading, paused meanwhile, would start over the call (review).
             // Held through a call but not ours meanwhile: ▶ must not play over it (review).
             if (it == AudioManager.AUDIOFOCUS_GAIN) focusLost = false
-            if (it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) focusLost = true
+            // CAN_DUCK too: speech isn't ducked by the system, it would talk over a navigation prompt (review).
+            if (it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+                focusLost = true
+                heldSince = SystemClock.elapsedRealtime()
+            }
             when (focusAction(it, playing() || wantPlay, resumeOnGain)) {
                 FocusAction.Stop -> pause()
                 FocusAction.Hold -> pause(transient = true)
                 FocusAction.Resume -> {
                     resumeOnGain = false
-                    cur?.let { slot ->
-                        wantPlay = true
-                        emit("play")
-                        start(slot)
+                    // A hold past the paused limit has lost its notification and service: not resumed (review).
+                    if (shouldStopForeground(heldSince, SystemClock.elapsedRealtime())) {
+                        wantPlay = false
+                        stopped()
+                    } else {
+                        cur?.let { slot ->
+                            wantPlay = true
+                            emit("play")
+                            resumeFrom(slot)
+                        }
                     }
                 }
                 FocusAction.None -> Unit
@@ -486,7 +495,6 @@ class NativeAudioPlugin : Plugin() {
                 jumping = false
                 // Asked to play while it sought (a replay from the start, another
                 // chapter of the same stream): it starts where it landed (review).
-                resumeAfterSeek = false
                 if (wantPlay && !playing()) start(slot)
                 follow()
                 emit("seeked")
@@ -571,7 +579,21 @@ class NativeAudioPlugin : Plugin() {
             playCall = call
             wantPlay = true
             emit("play")
-            if (c.ready && !c.seeking) start(c)
+            if (c.ready && !c.seeking) resumeFrom(c)
+        }
+
+        /** Starts [slot], or moves on when it already ran to its end while the next part loaded (review). */
+        private fun resumeFrom(slot: Slot) {
+            val next = seg + 1
+            if (slot.mp.playbackState == ExoState.STATE_ENDED && seg >= 0 &&
+                schedule?.segments?.let { next < it.size } == true
+            ) {
+                switchTo(next)
+                playCall?.resolve()
+                playCall = null
+            } else {
+                start(slot)
+            }
         }
 
         private fun start(slot: Slot) {
@@ -606,6 +628,8 @@ class NativeAudioPlugin : Plugin() {
             arm()
             playCall?.resolve()
             playCall = null
+            // The lock screen and the shade too, the page possibly asleep after a call (review).
+            updateSession()
         }
 
         /** Playing on in the same player (after a completion, a seek to the next segment). */
@@ -621,6 +645,9 @@ class NativeAudioPlugin : Plugin() {
 
         /** The focus request kept through a call, the call having the focus meanwhile. */
         private var focusLost = false
+
+        /** When the focus was lost to a call or prompt: a hold past the paused limit isn't resumed. */
+        private var heldSince: Long? = null
 
         fun pause(transient: Boolean = false) {
             resumeOnGain = transient
@@ -645,6 +672,8 @@ class NativeAudioPlugin : Plugin() {
             main.removeCallbacks(tick)
             main.removeCallbacks(watch)
             if (cur != null) recorder.end(pos()) else recorder.close()
+            // Kept through a hold: headphones unplugged during a call must not resume on the speaker (review).
+            if (keepFocus) return
             if (listening) {
                 try {
                     context.unregisterReceiver(noisy)
@@ -653,7 +682,6 @@ class NativeAudioPlugin : Plugin() {
                 }
                 listening = false
             }
-            if (keepFocus) return
             focus?.let { AudioManagerCompat.abandonAudioFocusRequest(audio, it) }
             focus = null
             focusLost = false
@@ -693,7 +721,6 @@ class NativeAudioPlugin : Plugin() {
             // Waiting on the next stream: the seek wins, the switch is re-decided where it lands.
             if (pendingSwitch >= 0) {
                 pendingSwitch = -1
-                resumeAfterSeek = wantPlay
             }
             emit("seeking")
             seekTo(c.mp, seconds)
