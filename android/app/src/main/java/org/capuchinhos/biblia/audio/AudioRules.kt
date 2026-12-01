@@ -30,3 +30,17 @@ internal fun msToSeconds(ms: Long): Double = if (ms < 0) 0.0 else ms / 1000.0
 internal fun validRate(rate: Double): Boolean = rate.isFinite() && rate > 0.0
 
 internal const val TIMEUPDATE_MS = 250L
+
+/** What a change of audio focus does to the player. */
+internal enum class FocusAction { None, Stop, Hold, Resume }
+
+/**
+ * A permanent loss stops it; a passing one (a call, an alarm) holds it, to resume on the gain that
+ * ends it; a gain resumes only what such a loss held, not what the reader paused.
+ */
+internal fun focusAction(change: Int, playing: Boolean, held: Boolean): FocusAction = when (change) {
+    android.media.AudioManager.AUDIOFOCUS_LOSS -> FocusAction.Stop
+    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (playing) FocusAction.Hold else FocusAction.None
+    android.media.AudioManager.AUDIOFOCUS_GAIN -> if (held) FocusAction.Resume else FocusAction.None
+    else -> FocusAction.None
+}

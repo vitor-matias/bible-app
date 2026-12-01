@@ -182,7 +182,21 @@ class NativeAudioPlugin : Plugin() {
         private var listening = false
 
         private val onFocus = AudioManager.OnAudioFocusChangeListener {
-            if (it == AudioManager.AUDIOFOCUS_LOSS || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause()
+            // A call or an alarm is a while, not for good: paused with the focus kept, and on again
+            // once it's back, as other players do (blind test: it never came back). A permanent loss ends it.
+            when (focusAction(it, playing(), resumeOnGain)) {
+                FocusAction.Stop -> pause()
+                FocusAction.Hold -> pause(transient = true)
+                FocusAction.Resume -> {
+                    resumeOnGain = false
+                    cur?.let { slot ->
+                        wantPlay = true
+                        emit("play")
+                        start(slot)
+                    }
+                }
+                FocusAction.None -> Unit
+            }
         }
 
         private val tick = object : Runnable {
@@ -543,6 +557,7 @@ class NativeAudioPlugin : Plugin() {
 
         fun play(call: PluginCall) {
             val c = cur ?: return call.reject("no stream")
+            resumeOnGain = false
             if (playing()) return call.resolve()
             playCall?.reject("replaced")
             playCall = call
@@ -590,14 +605,18 @@ class NativeAudioPlugin : Plugin() {
             main.postDelayed(tick, TIMEUPDATE_MS)
         }
 
-        fun pause() {
+        /** Paused by a call or an alarm, to play on once the focus comes back. */
+        private var resumeOnGain = false
+
+        fun pause(transient: Boolean = false) {
+            resumeOnGain = transient
             wantPlay = false
             pendingSwitch = -1
             playCall?.reject("paused")
             playCall = null
             val c = cur
             if (c != null && playing()) c.mp.pause()
-            stopped()
+            stopped(keepFocus = transient)
             if (c != null) {
                 emit("pause")
                 // A headphone unplug or a lost focus pauses with the page asleep:
@@ -607,7 +626,7 @@ class NativeAudioPlugin : Plugin() {
         }
 
         /** Whatever ended the playing: no ticks, no focus, no headphone listener. */
-        private fun stopped() {
+        private fun stopped(keepFocus: Boolean = false) {
             main.removeCallbacks(tick)
             main.removeCallbacks(watch)
             if (cur != null) recorder.end(pos()) else recorder.close()
@@ -619,6 +638,7 @@ class NativeAudioPlugin : Plugin() {
                 }
                 listening = false
             }
+            if (keepFocus) return
             focus?.let { AudioManagerCompat.abandonAudioFocusRequest(audio, it) }
             focus = null
         }

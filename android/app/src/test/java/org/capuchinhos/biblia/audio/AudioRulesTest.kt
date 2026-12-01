@@ -40,4 +40,18 @@ class AudioRulesTest {
         assertFalse(validRate(-1.0))
         assertFalse(validRate(Double.NaN))
     }
+
+    // Blind test: after a call or an alarm, playback never came back.
+    @Test
+    fun aCallHoldsThePlayerAndItsEndResumesIt() {
+        val loss = android.media.AudioManager.AUDIOFOCUS_LOSS
+        val transient = android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+        val gain = android.media.AudioManager.AUDIOFOCUS_GAIN
+        assertEquals(FocusAction.Hold, focusAction(transient, playing = true, held = false))
+        assertEquals(FocusAction.Resume, focusAction(gain, playing = false, held = true))
+        // Paused by the reader: a call doesn't hold it, nor its end start it.
+        assertEquals(FocusAction.None, focusAction(transient, playing = false, held = false))
+        assertEquals(FocusAction.None, focusAction(gain, playing = false, held = false))
+        assertEquals(FocusAction.Stop, focusAction(loss, playing = true, held = false))
+    }
 }
