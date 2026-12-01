@@ -70,6 +70,7 @@ extension ChromeViewController {
             hint.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
         ])
         passageHintView = hint
+        passageHintCovered = false
         view.layoutIfNeeded()
 
         // A critically damped spring that rises from the passage; reduced
@@ -94,8 +95,12 @@ extension ChromeViewController {
     /// `keepPending`: a toast only covers it for a moment, it comes back after (review).
     func dismissPassageHint(keepPending: Bool = false) {
         // Only a tip that was on screen: one waiting for the bars stays wanted (review).
-        guard let hint = passageHintView else { return }
+        guard let hint = passageHintView else {
+            if passageHintCovered, !keepPending { passageHintPending = false; passageHintCovered = false }
+            return
+        }
         if !keepPending { passageHintPending = false }
+        passageHintCovered = keepPending
         passageHintView = nil
         UIView.animate(withDuration: 0.2, animations: { hint.alpha = 0 }, completion: { _ in hint.removeFromSuperview() })
     }

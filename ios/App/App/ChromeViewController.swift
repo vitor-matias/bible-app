@@ -55,6 +55,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     var passageHintView: PassageHintView?
     /// The web app asked for it and the reader hasn't yet used the passage.
     var passageHintPending = false
+    /// A toast took a visible tip away: a scroll meanwhile still ends it for the launch (review).
+    var passageHintCovered = false
     /// What the reader's menus were last built for (configureReader).
     var menusShownFor: ChromeState?
     var menusCompact = false

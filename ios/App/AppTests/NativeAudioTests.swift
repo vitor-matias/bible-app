@@ -175,4 +175,75 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertFalse(AudioEvent.systemStopped(wantsPlay: false, ready: true, atEnd: false, switching: false))
         XCTAssertFalse(AudioEvent.systemStopped(wantsPlay: true, ready: true, atEnd: true, switching: false))
     }
+
+    // MARK: queue
+
+    /// A silent one-second WAV, written to disk: the queue is driven with real items, no bundled media.
+    private func silence(_ name: String) throws -> URL {
+        let rate = 8000
+        var data = Data()
+        func put<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
+        data.append(contentsOf: Array("RIFF".utf8)); put(UInt32(36 + rate))
+        data.append(contentsOf: Array("WAVEfmt ".utf8)); put(UInt32(16)); put(UInt16(1)); put(UInt16(1))
+        put(UInt32(rate)); put(UInt32(rate)); put(UInt16(1)); put(UInt16(8))
+        data.append(contentsOf: Array("data".utf8)); put(UInt32(rate))
+        data.append(Data(repeating: 128, count: rate))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-\(name).wav")
+        try data.write(to: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    /// Review: the part switch had no test. A's end moves the queue to the standby B, which becomes the
+    /// current item; with nothing queued behind it the player pauses at the end again.
+    func testTheEndOfOnePartPlaysOnInTheQueuedNext() throws {
+        let a = try silence("a"), b = try silence("b")
+        let slot = AudioSlot(id: "q")
+        defer { slot.destroy() }
+        let moved = expectation(description: "segment 1")
+        let ended = expectation(description: "B's own end")
+        var movedUrl: String?
+        slot.emit = { event in
+            if event.type == "segment", event.segment == 1 { movedUrl = event.url; moved.fulfill() }
+            if event.type == "ended" { ended.fulfill() }
+        }
+        slot.load(url: a.absoluteString, at: 0)
+        slot.setSchedule(
+            AudioSchedule(
+                segments: [
+                    AudioSegment(url: a.absoluteString, start: 0, title: "A", artist: "X", offset: 0),
+                    AudioSegment(url: b.absoluteString, start: 0, title: "B", artist: "X", offset: 1),
+                ], length: 2))
+        slot.wantsPlay = true
+        slot.start()
+        wait(for: [moved], timeout: 20)
+        XCTAssertEqual(movedUrl, b.absoluteString)
+        // The queue moves on just after the end is posted: give it a beat.
+        let advanced = expectation(description: "advanced")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { advanced.fulfill() }
+        wait(for: [advanced], timeout: 5)
+        XCTAssertEqual((slot.player.currentItem?.asset as? AVURLAsset)?.url, b)
+        XCTAssertEqual(slot.player.actionAtItemEnd, .pause)
+        // Watched on B, not on A that ended: B's own end is said (review).
+        wait(for: [ended], timeout: 20)
+    }
+
+    /// Review: a stream that failed to load stopped without saying so: the error read paused: false.
+    func testAFailedStreamIsSaidStopped() throws {
+        let bad = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")
+        try Data("not audio".utf8).write(to: bad)
+        addTeardownBlock { try? FileManager.default.removeItem(at: bad) }
+        let slot = AudioSlot(id: "f")
+        defer { slot.destroy() }
+        let failed = expectation(description: "error")
+        var paused: Bool?
+        slot.emit = { event in
+            if event.type == "error" { paused = event.paused; failed.fulfill() }
+        }
+        slot.load(url: bad.absoluteString, at: 0)
+        slot.wantsPlay = true
+        wait(for: [failed], timeout: 20)
+        XCTAssertEqual(paused, true)
+        XCTAssertFalse(slot.wantsPlay)
+    }
 }

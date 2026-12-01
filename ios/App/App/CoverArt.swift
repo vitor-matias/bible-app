@@ -546,6 +546,9 @@ enum CoverMotion {
     static let width = 900
     static let height = 1200
 
+    /// Bumped with the loop's look; the file name and the lock screen's artworkID share it (review: one was still v2).
+    static let version = "v3"
+
     private static let folder: URL = {
         let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("cover-motion", isDirectory: true)
@@ -557,7 +560,7 @@ enum CoverMotion {
     /// v3: the chapter glint kept to the icon (v2 loops lit its square corners).
     static func file(_ art: CoverArt) -> URL {
         var hash: UInt64 = 1_469_598_103_934_665_603
-        for byte in "v3|\(art.key)".utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
+        for byte in "\(version)|\(art.key)".utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
         return folder.appendingPathComponent(String(hash, radix: 36)).appendingPathExtension("mp4")
     }
 
@@ -691,7 +694,7 @@ enum CoverMotion {
         let key = art.key as NSString
         if let hit = artworks.object(forKey: key) { return hit }
         let artwork = MPMediaItemAnimatedArtwork(
-            artworkID: "v2|\(art.key)",
+            artworkID: "\(CoverMotion.version)|\(art.key)",
             previewImageRequestHandler: { _ in CoverArtRenderer.tallImage(art) },
             videoAssetFileURLRequestHandler: { _ in await video(art) })
         artworks.setObject(artwork, forKey: key)

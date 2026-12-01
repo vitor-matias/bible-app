@@ -278,6 +278,9 @@ final class AudioSlot {
                 wantsPlay = false
                 played.close()
                 send("pause")
+                // Rejected after the pause, as pause() does: a play() left pending hung the web (review).
+                playCalls.forEach { $0.reject("Paused") }
+                playCalls = []
                 showStopped()
             }
         }
@@ -382,11 +385,16 @@ final class AudioSlot {
             pendingAt = nil
             firstSeek(item, to: target)
         case .failed:
+            // Stopped before it is said (the event read paused: false), and shown stopped: the lock screen
+            // kept "playing" with its clock running while the page slept (review).
+            closeStretch()
+            wantsPlay = false
+            switching = false
             send("error")
             let calls = playCalls
             playCalls = []
             calls.forEach { $0.reject(item.error?.localizedDescription ?? "The stream failed to load") }
-            wantsPlay = false
+            showStopped()
         default: break
         }
     }
@@ -593,6 +601,8 @@ final class AudioSlot {
             return
         }
         let isReady = standbyIndex == index && standbyReady
+        // At a stream's own end the queue hasn't moved yet: currentItem is still the old one (review).
+        let queued = standbyIndex == index ? standby : nil
         if wantsPlay { switching = true }
         if advance {
             if standbyIndex != index { makeStandby(index) }
@@ -602,7 +612,7 @@ final class AudioSlot {
         standby = nil
         standbyIndex = -1
         standbyReady = false
-        guard let item = player.currentItem else {
+        guard let item = advance ? player.currentItem : queued else {
             // Nothing queued to go on to: stopped, said, not left "playing" (review).
             closeStretch()
             wantsPlay = false
@@ -715,7 +725,13 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             self.observe()
             self.slots[id]?.destroy()
             let slot = AudioSlot(id: id)
-            slot.emit = { [weak self] event in self?.notifyListeners("audio", data: event.dictionary) }
+            slot.emit = { [weak self] event in
+                self?.notifyListeners("audio", data: event.dictionary)
+                // Nothing plays any more: other apps (Spotify) may resume (review).
+                if ["pause", "ended", "error"].contains(event.type), self?.slots.values.contains(where: { $0.wantsPlay }) == false {
+                    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                }
+            }
             self.slots[id] = slot
             call.resolve()
         }
