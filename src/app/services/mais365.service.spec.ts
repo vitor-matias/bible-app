@@ -1272,6 +1272,30 @@ describe("Mais365Service", () => {
     expect(rest.length).toBeGreaterThan(0)
   })
 
+  // Review: a wake in a day's first reading, «Terminar», then another day:
+  // that day's first reading took the first's entry and never counted.
+  it("enters the next day's first reading afresh after a wake in another's", async () => {
+    const plan = await create()
+    const one = find(plan, 1)
+    await start(plan, one)
+    const first = one.readings[0].episode.start as number
+    // Joined 4 s in: past the next day's first reading's start (56.5) by
+    // more than the 5 s a reading is heard "from its start" within.
+    at(first + 4)
+    player.woke.next({
+      played: [{ url: one.url, from: first + 4, to: first + 6 }],
+      time: first + 6,
+    })
+    at(first + 6)
+    plan.end()
+
+    const three = find(plan, 3)
+    await start(plan, three)
+    const reading = three.readings[0].episode
+    play(reading.start as number, (reading.end as number) + 0.5)
+    expect(plan.heardOf(three)).toContain(0)
+  })
+
   // Review: +15 s after its start, then woken: the stretch from its start
   // re-entered it, and heard to its end it counted.
   it("doesn't count a reading skipped through before the page woke", async () => {
