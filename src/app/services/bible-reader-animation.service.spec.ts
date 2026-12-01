@@ -495,6 +495,18 @@ describe("BibleReaderAnimationService", () => {
         expect(marked()).toBe(3)
       })
 
+      // Playtest Dec 1: the tap opening the Menu erased it.
+      it("stays marked through the tap that opens a menu over it", () => {
+        const menuButton = document.createElement("button")
+        menuButton.setAttribute("aria-haspopup", "menu")
+        document.body.appendChild(menuButton)
+
+        menuButton.click()
+        menuButton.remove()
+
+        expect(marked()).toBe(3)
+      })
+
       it("is unmarked by the next navigation", async () => {
         const router = TestBed.inject(Router)
         router.resetConfig([{ path: "**", children: [] }])
