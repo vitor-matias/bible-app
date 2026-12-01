@@ -57,6 +57,9 @@ class NativeChromePlugin : Plugin() {
 
     override fun handleOnConfigurationChanged(newConfig: Configuration) {
         super.handleOnConfigurationChanged(newConfig)
+        // The system's text size, taken in place: recreated for it, the page reloaded and the
+        // audio and its player went (blind test). The web view's text follows it as at launch.
+        bridge.webView.settings.textZoom = Math.round(newConfig.fontScale * 100)
         chrome.onConfigurationChanged()
     }
 
