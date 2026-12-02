@@ -63,8 +63,8 @@ export class LandingComponent {
   private analytics = inject(AnalyticsService)
   private platform = inject(PwaInstallService).detectPlatform()
   private timer?: ReturnType<typeof setTimeout>
-  /** The visitor chose, or the page is gone: no hop may start or finish. */
-  private stopped = false
+  /** Counts the visitor's choices and the page's end: only the last hop finishes. */
+  private hops = 0
 
   protected readonly autoOpenMs = AUTO_OPEN_MS
   /** The store this device is about to be sent to, if any. */
@@ -73,7 +73,7 @@ export class LandingComponent {
   constructor() {
     inject(SeoService).updateForLanding()
     inject(DestroyRef).onDestroy(() => {
-      this.stopped = true
+      this.hops++
       clearTimeout(this.timer)
     })
 
@@ -92,12 +92,13 @@ export class LandingComponent {
       // The /ios and /android routes do the leaving, as for their short links.
       this.timer = setTimeout(() => {
         // No button was pressed, so the page reports the store it opens itself.
+        const hop = this.hops
         const sent = this.opened(platform === "ios" ? "app_store" : "play", {
           auto: true,
         })
-        // The timer has fired, so only the flag can still call the hop off.
+        // The timer has fired, so only a later choice can still call it off.
         void sent.then(() => {
-          if (!this.stopped) void this.router.navigateByUrl(`/${platform}`)
+          if (hop === this.hops) void this.router.navigateByUrl(`/${platform}`)
         })
       }, AUTO_OPEN_MS)
     })
@@ -124,6 +125,7 @@ export class LandingComponent {
    */
   protected choose(event: MouseEvent, target: "app_store" | "play"): void {
     this.stay()
+    const hop = this.hops
     const sent = this.opened(target)
     if (
       event.button !== 0 ||
@@ -136,12 +138,15 @@ export class LandingComponent {
     }
     event.preventDefault()
     const path = target === "app_store" ? "/ios" : "/android"
-    void sent.then(() => this.router.navigateByUrl(path))
+    // Another choice, or the page going, while the event is out calls it off.
+    void sent.then(() => {
+      if (hop === this.hops) void this.router.navigateByUrl(path)
+    })
   }
 
   /** Also on a link's tap: the visitor chose, the countdown must not. */
   protected stay(): void {
-    this.stopped = true
+    this.hops++
     rememberChoice()
     clearTimeout(this.timer)
     this.auto.set(null)

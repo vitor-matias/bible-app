@@ -201,6 +201,42 @@ describe("LandingComponent", () => {
     })
   }
 
+  // A tapped badge waits for its event too, with the page still shown.
+  for (const [what, leave] of [
+    [
+      "the website's button",
+      (el: HTMLElement) => el.querySelector<HTMLElement>("a.open")?.click(),
+    ],
+    [
+      "leaving the page",
+      (_el: HTMLElement, f: { destroy(): void }) => f.destroy(),
+    ],
+  ] as const) {
+    it(`calls off a tapped store hop on ${what} while its event is out`, async () => {
+      const { el, fixture, navigate } = await setup("desktop")
+      let sent!: () => void
+      vi.spyOn(TestBed.inject(AnalyticsService), "track").mockReturnValue(
+        new Promise<void>((resolve) => {
+          sent = resolve
+        }),
+      )
+      el.querySelector<HTMLElement>('a[href="/ios"]')?.click()
+      leave(el, fixture)
+      sent()
+      await vi.advanceTimersByTimeAsync(EVENT_WAIT_MS)
+      expect(navigate).not.toHaveBeenCalledWith("/ios")
+    })
+  }
+
+  it("lets only the last of two store taps leave", async () => {
+    const { el, navigate } = await setup("desktop")
+    vi.spyOn(TestBed.inject(AnalyticsService), "track").mockResolvedValue()
+    el.querySelector<HTMLElement>('a[href="/ios"]')?.click()
+    el.querySelector<HTMLElement>('a[href="/android"]')?.click()
+    await vi.advanceTimersByTimeAsync(EVENT_WAIT_MS)
+    expect(navigate.mock.calls).toEqual([["/android"]])
+  })
+
   it("stays put on a desktop", async () => {
     const { el, navigate } = await setup("desktop")
     await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS * 2)
