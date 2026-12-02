@@ -63,6 +63,8 @@ export class LandingComponent {
   private analytics = inject(AnalyticsService)
   private platform = inject(PwaInstallService).detectPlatform()
   private timer?: ReturnType<typeof setTimeout>
+  /** The visitor chose, or the page is gone: no hop may start or finish. */
+  private stopped = false
 
   protected readonly autoOpenMs = AUTO_OPEN_MS
   /** The store this device is about to be sent to, if any. */
@@ -70,7 +72,10 @@ export class LandingComponent {
 
   constructor() {
     inject(SeoService).updateForLanding()
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer))
+    inject(DestroyRef).onDestroy(() => {
+      this.stopped = true
+      clearTimeout(this.timer)
+    })
 
     // Browser only, as the prerender cannot know the device.
     afterNextRender(() => {
@@ -90,7 +95,10 @@ export class LandingComponent {
         const sent = this.opened(platform === "ios" ? "app_store" : "play", {
           auto: true,
         })
-        void sent.then(() => this.router.navigateByUrl(`/${platform}`))
+        // The timer has fired, so only the flag can still call the hop off.
+        void sent.then(() => {
+          if (!this.stopped) void this.router.navigateByUrl(`/${platform}`)
+        })
       }, AUTO_OPEN_MS)
     })
   }
@@ -133,6 +141,7 @@ export class LandingComponent {
 
   /** Also on a link's tap: the visitor chose, the countdown must not. */
   protected stay(): void {
+    this.stopped = true
     rememberChoice()
     clearTimeout(this.timer)
     this.auto.set(null)

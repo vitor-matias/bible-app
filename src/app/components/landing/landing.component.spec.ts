@@ -171,6 +171,36 @@ describe("LandingComponent", () => {
     expect(navigate).toHaveBeenCalledWith("/ios")
   })
 
+  // The hop waits for its event, up to a second, with the page still shown.
+  for (const [what, leave] of [
+    ["Cancelar", (el: HTMLElement) => el.querySelector("button")?.click()],
+    [
+      "a tap on the other store",
+      (el: HTMLElement) =>
+        el.querySelector<HTMLElement>('a[href="/android"]')?.click(),
+    ],
+    [
+      "leaving the page",
+      (_el: HTMLElement, f?: { destroy(): void }) => f?.destroy(),
+    ],
+  ] as const) {
+    it(`calls off the automatic hop on ${what} while its event is out`, async () => {
+      const { el, fixture, navigate } = await setup("ios")
+      let sent!: () => void
+      vi.spyOn(TestBed.inject(AnalyticsService), "track").mockReturnValue(
+        new Promise<void>((resolve) => {
+          sent = resolve
+        }),
+      )
+      await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS)
+      leave(el, fixture)
+      navigate.mockClear()
+      sent()
+      await vi.advanceTimersByTimeAsync(EVENT_WAIT_MS)
+      expect(navigate).not.toHaveBeenCalledWith("/ios")
+    })
+  }
+
   it("stays put on a desktop", async () => {
     const { el, navigate } = await setup("desktop")
     await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS * 2)
