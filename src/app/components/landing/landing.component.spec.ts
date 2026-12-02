@@ -7,7 +7,12 @@ import {
   PwaInstallService,
 } from "../../services/pwa-install.service"
 import { SeoService } from "../../services/seo.service"
-import { AUTO_OPEN_MS, CHOSE_KEY, LandingComponent } from "./landing.component"
+import {
+  AUTO_OPEN_MS,
+  CHOSE_KEY,
+  EVENT_WAIT_MS,
+  LandingComponent,
+} from "./landing.component"
 
 describe("LandingComponent", () => {
   const seo = { updateForLanding: vi.fn() }
@@ -104,6 +109,68 @@ describe("LandingComponent", () => {
     })
   }
 
+  // Leaving for the store unloads the page: the event has to be out first.
+  it("holds a store tap until its event has gone out", async () => {
+    const { el, navigate } = await setup("desktop")
+    let sent!: () => void
+    vi.spyOn(TestBed.inject(AnalyticsService), "track").mockReturnValue(
+      new Promise<void>((resolve) => {
+        sent = resolve
+      }),
+    )
+    el.querySelector<HTMLElement>('a[href="/ios"]')?.click()
+    await vi.advanceTimersByTimeAsync(EVENT_WAIT_MS - 1)
+    expect(navigate).not.toHaveBeenCalled()
+    sent()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(navigate).toHaveBeenCalledWith("/ios")
+  })
+
+  it("goes to the store anyway if the event never leaves", async () => {
+    const { el, navigate } = await setup("desktop")
+    vi.spyOn(TestBed.inject(AnalyticsService), "track").mockReturnValue(
+      new Promise<void>(() => {}),
+    )
+    el.querySelector<HTMLElement>('a[href="/android"]')?.click()
+    await vi.advanceTimersByTimeAsync(EVENT_WAIT_MS)
+    expect(navigate).toHaveBeenCalledWith("/android")
+  })
+
+  it("leaves a new-tab click to the browser", async () => {
+    const { el, navigate } = await setup("desktop")
+    vi.spyOn(TestBed.inject(AnalyticsService), "track").mockResolvedValue()
+    let prevented: boolean | undefined
+    el.addEventListener("click", (event) => {
+      prevented = event.defaultPrevented
+      event.preventDefault() // the spec page must not open the store itself
+    })
+    el.querySelector("a[href='/ios']")?.dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        ctrlKey: true,
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(EVENT_WAIT_MS)
+    expect(prevented).toBe(false)
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it("holds the automatic hop until its event has gone out", async () => {
+    const { navigate } = await setup("ios")
+    let sent!: () => void
+    vi.spyOn(TestBed.inject(AnalyticsService), "track").mockReturnValue(
+      new Promise<void>((resolve) => {
+        sent = resolve
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS)
+    expect(navigate).not.toHaveBeenCalled()
+    sent()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(navigate).toHaveBeenCalledWith("/ios")
+  })
+
   it("stays put on a desktop", async () => {
     const { el, navigate } = await setup("desktop")
     await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS * 2)
@@ -144,9 +211,8 @@ describe("LandingComponent", () => {
   it("stops the countdown once a store link is tapped", async () => {
     const { el, navigate } = await setup("ios")
     el.querySelector<HTMLElement>('a[href="/android"]')?.click()
-    navigate.mockClear()
     await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS * 2)
-    expect(navigate).not.toHaveBeenCalled()
+    expect(navigate.mock.calls).toEqual([["/android"]])
   })
 
   // The publishers' sites open in a new tab; this one still left for the store.

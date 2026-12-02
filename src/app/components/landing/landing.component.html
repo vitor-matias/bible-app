@@ -7,10 +7,10 @@
     </p>
     <nav aria-label="Onde ler">
       <a class="open" routerLink="/" (click)="stay(); opened('web')">Abrir no navegador</a>
-      <a class="badge" routerLink="/ios" [class.auto]="auto() === 'ios'" (click)="stay(); opened('app_store')">
+      <a class="badge" href="/ios" [class.auto]="auto() === 'ios'" (click)="choose($event, 'app_store')">
         <img src="imgs/badges/app-store-pt-pt.svg" alt="Descarregar na App Store" height="48" />
       </a>
-      <a class="badge" routerLink="/android" [class.auto]="auto() === 'android'" (click)="stay(); opened('play')">
+      <a class="badge" href="/android" [class.auto]="auto() === 'android'" (click)="choose($event, 'play')">
         <img src="imgs/badges/google-play-pt.png" alt="Obter no Google Play" height="48" />
       </a>
     </nav>

@@ -15,6 +15,12 @@ import { SeoService } from "../../services/seo.service"
 /** How long a phone's visitor sees the page before its store opens. */
 export const AUTO_OPEN_MS = 5000
 
+/**
+ * How long a hop to a store waits for its analytics event to leave before it
+ * goes anyway: the tracker sends with keepalive, but only once it was called.
+ */
+export const EVENT_WAIT_MS = 1000
+
 /** Set once the visitor chose for themselves; lasts as long as the tab. */
 export const CHOSE_KEY = "landing-chose"
 
@@ -81,8 +87,10 @@ export class LandingComponent {
       // The /ios and /android routes do the leaving, as for their short links.
       this.timer = setTimeout(() => {
         // No button was pressed, so the page reports the store it opens itself.
-        this.opened(platform === "ios" ? "app_store" : "play", { auto: true })
-        void this.router.navigateByUrl(`/${platform}`)
+        const sent = this.opened(platform === "ios" ? "app_store" : "play", {
+          auto: true,
+        })
+        void sent.then(() => this.router.navigateByUrl(`/${platform}`))
       }, AUTO_OPEN_MS)
     })
   }
@@ -91,11 +99,36 @@ export class LandingComponent {
   protected opened(
     target: "web" | "app_store" | "play",
     extra: Record<string, unknown> = {},
-  ): void {
-    void this.analytics.track(
+  ): Promise<void> {
+    const sent = this.analytics.track(
       target === "web" ? "landing_web_open" : "app_store_open",
       target === "web" ? {} : { store: target, source: "landing", ...extra },
     )
+    const late = new Promise<void>((resolve) =>
+      setTimeout(resolve, EVENT_WAIT_MS),
+    )
+    return Promise.race([sent, late])
+  }
+
+  /**
+   * A store badge. A plain tap leaves the page for the store, so it waits for
+   * the event to go out first; a new-tab click keeps the page and the browser.
+   */
+  protected choose(event: MouseEvent, target: "app_store" | "play"): void {
+    this.stay()
+    const sent = this.opened(target)
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return
+    }
+    event.preventDefault()
+    const path = target === "app_store" ? "/ios" : "/android"
+    void sent.then(() => this.router.navigateByUrl(path))
   }
 
   /** Also on a link's tap: the visitor chose, the countdown must not. */
