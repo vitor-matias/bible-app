@@ -6,7 +6,7 @@ import {
   inject,
   signal,
 } from "@angular/core"
-import { Router, RouterLink } from "@angular/router"
+import { Router } from "@angular/router"
 import { Capacitor } from "@capacitor/core"
 import { AnalyticsService } from "../../services/analytics.service"
 import { PwaInstallService } from "../../services/pwa-install.service"
@@ -53,7 +53,7 @@ function rememberChoice(): void {
  */
 @Component({
   selector: "landing",
-  imports: [RouterLink],
+  imports: [],
   templateUrl: "./landing.component.html",
   styleUrl: "./landing.component.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -125,10 +125,15 @@ export class LandingComponent {
   }
 
   /**
-   * A store badge. A plain tap leaves the page for the store, so it waits for
-   * the event to go out first; a new-tab click keeps the page and the browser.
+   * One of the three buttons. A plain tap on a store leaves the page, so it
+   * waits for the event to go out first; a new-tab click keeps the page and
+   * the browser. The website stays in the app and goes at once.
    */
-  protected choose(event: MouseEvent, target: "app_store" | "play"): void {
+  protected choose(
+    event: MouseEvent,
+    target: "web" | "app_store" | "play",
+  ): void {
+    // The automatic hop has reported its store: no choice may undo or double it.
     if (this.committed) {
       event.preventDefault()
       return
@@ -146,9 +151,10 @@ export class LandingComponent {
       return
     }
     event.preventDefault()
-    const path = target === "app_store" ? "/ios" : "/android"
+    const path = { web: "/", app_store: "/ios", play: "/android" }[target]
+    const ready = target === "web" ? Promise.resolve() : sent
     // Another choice, or the page going, while the event is out calls it off.
-    void sent.then(() => {
+    void ready.then(() => {
       if (hop === this.hops) void this.router.navigateByUrl(path)
     })
   }

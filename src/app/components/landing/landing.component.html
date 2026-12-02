@@ -6,7 +6,7 @@
       A tradução da Difusora Bíblica, no telemóvel, no tablet e no computador.
     </p>
     <nav aria-label="Onde ler">
-      <a class="open" routerLink="/" (click)="stay(); opened('web')">Abrir no navegador</a>
+      <a class="open" href="/" (click)="choose($event, 'web')">Abrir no navegador</a>
       <a class="badge" href="/ios" [class.auto]="auto() === 'ios'" (click)="choose($event, 'app_store')">
         <img src="imgs/badges/app-store-pt-pt.svg" alt="Descarregar na App Store" height="48" />
       </a>

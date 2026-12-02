@@ -187,6 +187,7 @@ describe("LandingComponent", () => {
     fixture.detectChanges()
     expect(el.querySelector(".auto, .status, button")).toBeNull()
     el.querySelector<HTMLElement>('a[href="/android"]')?.click()
+    el.querySelector<HTMLElement>("a.open")?.click()
     sent()
     await vi.advanceTimersByTimeAsync(EVENT_WAIT_MS)
     expect(track.mock.calls).toEqual([
