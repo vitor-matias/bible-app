@@ -45,7 +45,7 @@
 }
 
 /* The verse itself, set as in the reader. In em, so it follows the page's
-   text size (pinch, set on .search-container by unifiedGestures). */
+   text size (the reader's, set on .search-container by unifiedGestures). */
 .verse-text {
   margin: 0;
   color: var(--text-color);
@@ -231,7 +231,6 @@
 
 :host-context(.native-chrome) .verse-ref {
   font-family: var(--app-ios-font, system-ui);
-  font-size: 1.0625em;
   font-weight: 600;
   margin-bottom: 3px;
 }
@@ -239,7 +238,6 @@
 /* The verse itself, set as in the reader. */
 :host-context(.native-chrome) .verse-text {
   font-family: var(--font-reading);
-  font-size: 1.4em;
   line-height: 1.4;
 }
 

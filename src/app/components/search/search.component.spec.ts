@@ -319,6 +319,13 @@ describe("SearchComponent", () => {
       expect(apiService.search).toHaveBeenCalledWith("Xy 3", 1)
     })
 
+    it("sizes its text with the reader's text size", () => {
+      fixture.detectChanges()
+      // The directive is overridden out of this suite, so read the binding.
+      const main = fixture.nativeElement.querySelector("main")
+      expect(main.getAttribute("fontSizeContext")).toBe("reader")
+    })
+
     it("counts a search without telling analytics what was searched", async () => {
       vi.useFakeTimers()
       component.onTyping("pastor")
