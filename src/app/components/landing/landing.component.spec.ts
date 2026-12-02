@@ -171,35 +171,44 @@ describe("LandingComponent", () => {
     expect(navigate).toHaveBeenCalledWith("/ios")
   })
 
-  // The hop waits for its event, up to a second, with the page still shown.
-  for (const [what, leave] of [
-    ["Cancelar", (el: HTMLElement) => el.querySelector("button")?.click()],
-    [
-      "a tap on the other store",
-      (el: HTMLElement) =>
-        el.querySelector<HTMLElement>('a[href="/android"]')?.click(),
-    ],
-    [
-      "leaving the page",
-      (_el: HTMLElement, f?: { destroy(): void }) => f?.destroy(),
-    ],
-  ] as const) {
-    it(`calls off the automatic hop on ${what} while its event is out`, async () => {
-      const { el, fixture, navigate } = await setup("ios")
-      let sent!: () => void
-      vi.spyOn(TestBed.inject(AnalyticsService), "track").mockReturnValue(
+  // The hop waits for its event, up to a second. It has reported its store by
+  // then, so it is final: nothing may cancel it and nothing may count twice.
+  it("commits the automatic hop once it has reported its store", async () => {
+    const { el, fixture, navigate } = await setup("ios")
+    let sent!: () => void
+    const track = vi
+      .spyOn(TestBed.inject(AnalyticsService), "track")
+      .mockReturnValue(
         new Promise<void>((resolve) => {
           sent = resolve
         }),
       )
-      await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS)
-      leave(el, fixture)
-      navigate.mockClear()
-      sent()
-      await vi.advanceTimersByTimeAsync(EVENT_WAIT_MS)
-      expect(navigate).not.toHaveBeenCalledWith("/ios")
-    })
-  }
+    await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS)
+    fixture.detectChanges()
+    expect(el.querySelector(".auto, .status, button")).toBeNull()
+    el.querySelector<HTMLElement>('a[href="/android"]')?.click()
+    sent()
+    await vi.advanceTimersByTimeAsync(EVENT_WAIT_MS)
+    expect(track.mock.calls).toEqual([
+      ["app_store_open", { store: "app_store", source: "landing", auto: true }],
+    ])
+    expect(navigate.mock.calls).toEqual([["/ios"]])
+  })
+
+  it("does not finish the automatic hop for a page that has gone", async () => {
+    const { fixture, navigate } = await setup("ios")
+    let sent!: () => void
+    vi.spyOn(TestBed.inject(AnalyticsService), "track").mockReturnValue(
+      new Promise<void>((resolve) => {
+        sent = resolve
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS)
+    fixture.destroy()
+    sent()
+    await vi.advanceTimersByTimeAsync(EVENT_WAIT_MS)
+    expect(navigate).not.toHaveBeenCalledWith("/ios")
+  })
 
   // A tapped badge waits for its event too, with the page still shown.
   for (const [what, leave] of [

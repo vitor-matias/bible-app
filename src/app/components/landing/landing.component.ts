@@ -65,6 +65,8 @@ export class LandingComponent {
   private timer?: ReturnType<typeof setTimeout>
   /** Counts the visitor's choices and the page's end: only the last hop finishes. */
   private hops = 0
+  /** The automatic hop has fired and reported its store: it is final. */
+  private committed = false
 
   protected readonly autoOpenMs = AUTO_OPEN_MS
   /** The store this device is about to be sent to, if any. */
@@ -92,6 +94,9 @@ export class LandingComponent {
       // The /ios and /android routes do the leaving, as for their short links.
       this.timer = setTimeout(() => {
         // No button was pressed, so the page reports the store it opens itself.
+        // Reported, so it is the visitor's store now: nothing may undo or double it.
+        this.committed = true
+        this.auto.set(null)
         const hop = this.hops
         const sent = this.opened(platform === "ios" ? "app_store" : "play", {
           auto: true,
@@ -124,6 +129,10 @@ export class LandingComponent {
    * the event to go out first; a new-tab click keeps the page and the browser.
    */
   protected choose(event: MouseEvent, target: "app_store" | "play"): void {
+    if (this.committed) {
+      event.preventDefault()
+      return
+    }
     this.stay()
     const hop = this.hops
     const sent = this.opened(target)
@@ -146,6 +155,7 @@ export class LandingComponent {
 
   /** Also on a link's tap: the visitor chose, the countdown must not. */
   protected stay(): void {
+    if (this.committed) return
     this.hops++
     rememberChoice()
     clearTimeout(this.timer)
