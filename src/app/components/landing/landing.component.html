@@ -6,11 +6,11 @@
       A tradução da Difusora Bíblica, no telemóvel, no tablet e no computador.
     </p>
     <nav aria-label="Onde ler">
-      <a class="open" routerLink="/" (click)="stay()">Abrir no navegador</a>
-      <a class="badge" routerLink="/ios" [class.auto]="auto() === 'ios'" (click)="stay()">
+      <a class="open" routerLink="/" (click)="stay(); opened('web')">Abrir no navegador</a>
+      <a class="badge" routerLink="/ios" [class.auto]="auto() === 'ios'" (click)="stay(); opened('app_store')">
         <img src="imgs/badges/app-store-pt-pt.svg" alt="Descarregar na App Store" height="48" />
       </a>
-      <a class="badge" routerLink="/android" [class.auto]="auto() === 'android'" (click)="stay()">
+      <a class="badge" routerLink="/android" [class.auto]="auto() === 'android'" (click)="stay(); opened('play')">
         <img src="imgs/badges/google-play-pt.png" alt="Obter no Google Play" height="48" />
       </a>
     </nav>

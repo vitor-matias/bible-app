@@ -8,6 +8,7 @@ import {
 } from "@angular/core"
 import { Router, RouterLink } from "@angular/router"
 import { Capacitor } from "@capacitor/core"
+import { AnalyticsService } from "../../services/analytics.service"
 import { PwaInstallService } from "../../services/pwa-install.service"
 import { SeoService } from "../../services/seo.service"
 
@@ -53,6 +54,7 @@ function rememberChoice(): void {
 })
 export class LandingComponent {
   private router = inject(Router)
+  private analytics = inject(AnalyticsService)
   private platform = inject(PwaInstallService).detectPlatform()
   private timer?: ReturnType<typeof setTimeout>
 
@@ -77,11 +79,23 @@ export class LandingComponent {
       if (platform === "desktop" || chose() || isCrawler()) return
       this.auto.set(platform)
       // The /ios and /android routes do the leaving, as for their short links.
-      this.timer = setTimeout(
-        () => void this.router.navigateByUrl(`/${platform}`),
-        AUTO_OPEN_MS,
-      )
+      this.timer = setTimeout(() => {
+        // No button was pressed, so the page reports the store it opens itself.
+        this.opened(platform === "ios" ? "app_store" : "play", { auto: true })
+        void this.router.navigateByUrl(`/${platform}`)
+      }, AUTO_OPEN_MS)
     })
+  }
+
+  /** Which of the three buttons the visitor chose, for the analytics. */
+  protected opened(
+    target: "web" | "app_store" | "play",
+    extra: Record<string, unknown> = {},
+  ): void {
+    void this.analytics.track(
+      target === "web" ? "landing_web_open" : "app_store_open",
+      target === "web" ? {} : { store: target, source: "landing", ...extra },
+    )
   }
 
   /** Also on a link's tap: the visitor chose, the countdown must not. */

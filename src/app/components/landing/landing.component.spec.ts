@@ -1,6 +1,7 @@
 import { TestBed } from "@angular/core/testing"
 import { provideRouter, Router } from "@angular/router"
 import { Capacitor } from "@capacitor/core"
+import { AnalyticsService } from "../../services/analytics.service"
 import {
   type InstallPlatform,
   PwaInstallService,
@@ -68,6 +69,40 @@ describe("LandingComponent", () => {
       document.documentElement.style.removeProperty("--app-inset-bottom")
     }
   })
+
+  it("reports which of the three buttons was chosen", async () => {
+    const { el } = await setup("desktop")
+    const track = vi
+      .spyOn(TestBed.inject(AnalyticsService), "track")
+      .mockResolvedValue()
+    for (const href of ["/", "/ios", "/android"]) {
+      el.querySelector<HTMLElement>(`nav a[href="${href}"]`)?.click()
+    }
+    expect(track.mock.calls).toEqual([
+      ["landing_web_open", {}],
+      ["app_store_open", { store: "app_store", source: "landing" }],
+      ["app_store_open", { store: "play", source: "landing" }],
+    ])
+  })
+
+  for (const [platform, store] of [
+    ["ios", "app_store"],
+    ["android", "play"],
+  ] as const) {
+    it(`reports the ${store} it opens by itself, once, with no tap`, async () => {
+      const { navigate } = await setup(platform)
+      const track = vi
+        .spyOn(TestBed.inject(AnalyticsService), "track")
+        .mockResolvedValue()
+      await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS - 1)
+      expect(track).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(navigate).toHaveBeenCalledWith(`/${platform}`)
+      expect(track.mock.calls).toEqual([
+        ["app_store_open", { store, source: "landing", auto: true }],
+      ])
+    })
+  }
 
   it("stays put on a desktop", async () => {
     const { el, navigate } = await setup("desktop")
