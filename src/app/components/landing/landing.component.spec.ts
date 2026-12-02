@@ -196,6 +196,21 @@ describe("LandingComponent", () => {
     expect(navigate.mock.calls).toEqual([["/ios"]])
   })
 
+  // The store routes cancel their navigation: back from the store app the
+  // same page is still there, and its buttons must work.
+  it("gives the buttons back once the automatic hop has gone", async () => {
+    const { el, navigate } = await setup("ios")
+    const track = vi
+      .spyOn(TestBed.inject(AnalyticsService), "track")
+      .mockResolvedValue()
+    await vi.advanceTimersByTimeAsync(AUTO_OPEN_MS + EVENT_WAIT_MS)
+    expect(navigate.mock.calls).toEqual([["/ios"]])
+    el.querySelector<HTMLElement>("a.open")?.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(track).toHaveBeenLastCalledWith("landing_web_open", {})
+    expect(navigate).toHaveBeenLastCalledWith("/")
+  })
+
   it("does not finish the automatic hop for a page that has gone", async () => {
     const { fixture, navigate } = await setup("ios")
     let sent!: () => void

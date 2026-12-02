@@ -65,7 +65,7 @@ export class LandingComponent {
   private timer?: ReturnType<typeof setTimeout>
   /** Counts the visitor's choices and the page's end: only the last hop finishes. */
   private hops = 0
-  /** The automatic hop has fired and reported its store: it is final. */
+  /** The automatic hop has fired and reported its store: it is final until it has gone. */
   private committed = false
 
   protected readonly autoOpenMs = AUTO_OPEN_MS
@@ -103,7 +103,12 @@ export class LandingComponent {
         })
         // The timer has fired, so only a later choice can still call it off.
         void sent.then(() => {
-          if (hop === this.hops) void this.router.navigateByUrl(`/${platform}`)
+          if (hop !== this.hops) return
+          // The store routes cancel their navigation, so the page can outlive
+          // the hop (back from the store app): give the buttons back once done.
+          void this.router
+            .navigateByUrl(`/${platform}`)
+            .finally(() => (this.committed = false))
         })
       }, AUTO_OPEN_MS)
     })
