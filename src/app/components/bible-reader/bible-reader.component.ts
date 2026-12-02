@@ -99,6 +99,9 @@ export const RETRY_FEEDBACK_MS = 1000
 /** The key of no verse, for a link to one the chapter lacks. */
 const NO_VERSE = -1
 
+/** The verse "/" reopens at, for the reader its redirect makes (another route). */
+let launchVerse: { bookId: string; chapter: number; verse: string } | undefined
+
 @Component({
   selector: "bible-reader",
   templateUrl: "./bible-reader.component.html",
@@ -131,13 +134,6 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private preferencesService = inject(PreferencesService)
   private cdr = inject(ChangeDetectorRef)
   private router = inject(Router)
-  /**
-   * The verse the redirect from the app's start carried, from the navigation
-   * making this reader: read as it's made, as by ngOnInit (zoneless, the next
-   * check) that navigation has ended (review, browser check).
-   */
-  private readonly carriedVerse = this.router.currentNavigation()?.extras
-    ?.state?.["restoredVerse"] as string | undefined
   private route = inject(ActivatedRoute)
   private animationService = inject(BibleReaderAnimationService)
   private analyticsService = inject(AnalyticsService)
@@ -668,16 +664,27 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             // reader never chose (review).
             const lastVerse = this.preferencesService.getLastVerse()
             // The redirect below makes a new reader (another route), which
-            // gets the verse from the navigation that made it (review).
-            const carried = this.carriedVerse
+            // takes the verse from here, once: kept in the history's state,
+            // Back or a reload came back to it (review).
+            const handed = launchVerse
+            launchVerse = undefined
             const restored = queryParams["verseStart"]
               ? undefined
               : this.bookParam
-                ? carried
+                ? handed?.bookId === this.book.id &&
+                  handed.chapter === this.chapterNumber
+                  ? handed.verse
+                  : undefined
                 : lastVerse?.bookId === this.book.id &&
                     lastVerse.chapter === this.chapterNumber
                   ? lastVerse.verse
                   : undefined
+            if (!this.bookParam && restored)
+              launchVerse = {
+                bookId: this.book.id,
+                chapter: this.chapterNumber,
+                verse: restored,
+              }
 
             const parsedVerseStart = parseVerseRef(
               restored ?? queryParams["verseStart"],
@@ -697,7 +704,6 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
                     ? queryParams
                     : {},
                   replaceUrl: true,
-                  state: restored ? { restoredVerse: restored } : undefined,
                 },
               )
             }

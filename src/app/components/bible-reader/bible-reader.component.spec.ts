@@ -304,16 +304,20 @@ describe("BibleReaderComponent", () => {
       expect(routerSpy.navigate).toHaveBeenCalled()
     })
 
-    // Blind playtest: a relaunch kept the chapter but not the verse.
-    it("reopens at the verse the app was left at, unmarked", () => {
-      // At "/", Génesis 1 the last read, left at its verse 5.
-      ;(
+    // Blind playtest: a relaunch kept the chapter but not the verse. The
+    // redirect from "/" makes a new reader (another route), which reopens
+    // there; not in the address (Share and links read it), nor in the
+    // history's state, where Back or a reload came back to it (review).
+    it("reopens at the verse the app was left at, unmarked, once", () => {
+      const params = (
         routerSpy as unknown as {
           routerState: {
             snapshot: { root: { firstChild: { params: object } } }
           }
         }
-      ).routerState.snapshot.root.firstChild.params = {}
+      ).routerState.snapshot.root.firstChild
+      // At "/", Génesis 1 the last read, left at its verse 5.
+      params.params = {}
       preferencesServiceSpy.getLastBookId.mockReturnValue("gen")
       preferencesServiceSpy.getLastChapterNumber.mockReturnValue(1)
       preferencesServiceSpy.getLastVerse.mockReturnValue({
@@ -321,51 +325,34 @@ describe("BibleReaderComponent", () => {
         chapter: 1,
         verse: "5",
       })
-      const getChapter = vi.spyOn(
-        component as unknown as { getChapter: (...args: unknown[]) => void },
-        "getChapter",
-      )
       fixture.detectChanges()
-      expect(getChapter).toHaveBeenCalledWith(
-        1,
-        parseVerseRef("5"),
-        undefined,
-        false,
-      )
-      // Not in the address, which Share and links read (review).
-      // The new reader that route makes gets it from the navigation.
       expect(routerSpy.navigate).toHaveBeenCalledWith(["1-genesis", "1"], {
         queryParams: {},
         replaceUrl: true,
-        state: { restoredVerse: "5" },
       })
-    })
 
-    // Review: the redirect from "/" makes a new reader, which opened at the top.
-    // Read as it's made: by ngOnInit (zoneless, the next check) the
-    // navigation has ended, and the last successful one was the start's.
-    it("reopens at the verse the redirect from the app's start carried", async () => {
-      // Now at "/gen/1", where the redirect landed, with no saved verse read.
+      // The reader the redirect makes, at /gen/1.
+      params.params = { book: "gen", chapter: "1" }
       preferencesServiceSpy.getLastVerse.mockReturnValue(null)
-      navigationInFlight.set({
-        extras: { state: { restoredVerse: "5" } },
-      } as unknown as Navigation)
-      // Made by that navigation, as the router makes it.
-      fixture = TestBed.createComponent(BibleReaderComponent)
-      component = fixture.componentInstance
-      const getChapter = vi.spyOn(
-        component as unknown as { getChapter: (...args: unknown[]) => void },
-        "getChapter",
-      )
-      fixture.detectChanges()
-      navigationInFlight.set(null)
-      await fixture.whenStable()
-      expect(getChapter).toHaveBeenCalledWith(
+      const reader = () => {
+        fixture = TestBed.createComponent(BibleReaderComponent)
+        const getChapter = vi.spyOn(
+          fixture.componentInstance as unknown as {
+            getChapter: (...args: unknown[]) => void
+          },
+          "getChapter",
+        )
+        fixture.detectChanges()
+        return getChapter
+      }
+      expect(reader()).toHaveBeenCalledWith(
         1,
         parseVerseRef("5"),
         undefined,
         false,
       )
+      // Back to it, or a reload: the chapter as it opens, not that verse.
+      expect(reader()).toHaveBeenCalledWith(1, undefined, undefined, true)
     })
 
     // A cold app link: the reader mounts at "/" while the link's navigation
