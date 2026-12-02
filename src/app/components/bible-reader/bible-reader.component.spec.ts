@@ -2126,19 +2126,31 @@ describe("BibleReaderComponent", () => {
 
       // The ‹ › arrows sat over each page's last line of text.
       it("keep a phone's last line clear of the arrows", () => {
-        pagedAt(390)
-        const host = fixture.nativeElement as HTMLElement
-        const box = (selector: string) =>
-          (host.querySelector(selector) as HTMLElement).getBoundingClientRect()
-        // The pages end at the screen's foot (the spec renders no header,
-        // so they start higher): what they keep clear below the text.
-        const kept =
-          box(".paged-view-container").bottom - box(".paged-view").bottom
-        for (const arrow of ["button.next-chapter", "button.prev-chapter"]) {
-          expect(
-            window.innerHeight - box(arrow).top,
-            arrow,
-          ).toBeLessThanOrEqual(kept)
+        // A Mac with a mouse draws classic scrollbars, and the test bed's
+        // unstyled icon names overflow the frame: the fixed arrows then sit
+        // above the horizontal one, inside innerHeight. Always draw them.
+        const scrollbars = document.createElement("style")
+        scrollbars.textContent =
+          "::-webkit-scrollbar { width: 15px; height: 15px }"
+        document.head.append(scrollbars)
+        try {
+          pagedAt(390)
+          const host = fixture.nativeElement as HTMLElement
+          const box = (selector: string) =>
+            (
+              host.querySelector(selector) as HTMLElement
+            ).getBoundingClientRect()
+          // The pages end at the screen's foot (the spec renders no header,
+          // so they start higher): what they keep clear below the text.
+          const kept =
+            box(".paged-view-container").bottom - box(".paged-view").bottom
+          // The arrows' `bottom` counts from here, not from innerHeight.
+          const foot = document.documentElement.clientHeight
+          for (const arrow of ["button.next-chapter", "button.prev-chapter"]) {
+            expect(foot - box(arrow).top, arrow).toBeLessThanOrEqual(kept)
+          }
+        } finally {
+          scrollbars.remove()
         }
       })
 

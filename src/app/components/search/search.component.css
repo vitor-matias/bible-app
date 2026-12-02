@@ -44,9 +44,14 @@
   margin-bottom: 5px;
 }
 
+/* The verse itself, set as in the reader. In em, so it follows the page's
+   text size (the reader's, set on .search-container by unifiedGestures). */
 .verse-text {
   margin: 0;
   color: var(--text-color);
+  font-family: var(--font-reading);
+  font-size: 1.1875em;
+  line-height: 1.45;
 }
 
 .sentinel {
@@ -234,7 +239,6 @@
 
 :host-context(.native-chrome) .verse-ref {
   font-family: var(--app-ios-font, system-ui);
-  font-size: 15px;
   font-weight: 600;
   margin-bottom: 3px;
 }
@@ -242,7 +246,6 @@
 /* The verse itself, set as in the reader. */
 :host-context(.native-chrome) .verse-text {
   font-family: var(--font-reading);
-  font-size: 17px;
   line-height: 1.4;
 }
 
