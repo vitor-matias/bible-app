@@ -17,6 +17,7 @@ describe("NativeAudio", () => {
       setMuted: done(),
       destroy: done(),
       setSchedule: done(),
+      setSleep: done(),
       snapshot: done(),
       reset: done(),
       addListener: vi.fn((_name, handler) => {

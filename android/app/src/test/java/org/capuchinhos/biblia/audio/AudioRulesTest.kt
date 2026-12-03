@@ -51,4 +51,12 @@ class AudioRulesTest {
         assertEquals(FocusAction.None, focusAction(gain, playing = false, held = false))
         assertEquals(FocusAction.Stop, focusAction(loss, playing = true, held = false))
     }
+
+    @Test
+    fun sleepDelayConvertsSecondsToMillisAndNullCancels() {
+        assertEquals(null, sleepDelayMs(null))
+        assertEquals(null, sleepDelayMs(Double.NaN))
+        assertEquals(null, sleepDelayMs(-1.0))
+        assertEquals(900_000L, sleepDelayMs(900.0))
+    }
 }

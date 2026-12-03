@@ -108,7 +108,8 @@ fun ChromeOverlay(chrome: ChromeController) {
                 ChromeMode.None -> {}
             }
             // Over the page and the recent searches alike.
-            if (state.mode != ChromeMode.None) NavigationBarProtection(page)
+            // Not over the +365 sheet, which reaches the screen's foot in its own colour.
+            if (state.mode != ChromeMode.None) NavigationBarProtection(page, bottomBand = !podcastSheetShows(state))
             ToastHost(chrome, Modifier.align(Alignment.BottomCenter))
         }
         // Each anew: a sheet like the one just gone mustn't inherit its
@@ -137,11 +138,11 @@ internal fun Modifier.inert(inert: Boolean) = if (inert) clearAndSetSemantics {}
  * (ChromeController), so the two don't stack.
  */
 @Composable
-internal fun NavigationBarProtection(page: Color) {
+internal fun NavigationBarProtection(page: Color, bottomBand: Boolean = true) {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val buttons = WindowInsets.tappableElement
-    val bottom = buttons.getBottom(density) > 0
+    val bottom = bottomBand && buttons.getBottom(density) > 0
     val start = buttons.getLeft(density, direction) > 0
     val end = buttons.getRight(density, direction) > 0
     if (!bottom && !start && !end) return

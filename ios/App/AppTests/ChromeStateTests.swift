@@ -1,3 +1,4 @@
+import AVKit
 import Capacitor
 import XCTest
 
@@ -122,6 +123,18 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertNil(sticky(nil))
     }
 
+    func testTheContinuousSwitchIsOnOffOrAbsent() {
+        func continuous(_ value: Any?) -> Bool? {
+            var podcast: [String: Any] = ["caption": "Génesis 2"]
+            if let value { podcast["continuous"] = value }
+            return state(["mode": "reader", "podcast": podcast]).podcast?.continuous
+        }
+        XCTAssertEqual(continuous(true), true)
+        XCTAssertEqual(continuous(false), false)
+        XCTAssertNil(continuous(NSNull()))
+        XCTAssertNil(continuous(nil))
+    }
+
     // MARK: The player's speed
 
     func testATapOnTheTimelineSeeksThatFarAlongIt() {
@@ -227,19 +240,322 @@ final class ChromeStateTests: XCTestCase {
         let buttons = views(UIButton.self, in: pill)
         let pause = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "Pausar o +365" })
         pause.sendActions(for: .primaryActionTriggered)
-        // The passage opens the picker, as the toolbar's (owner); ⌃ brings the card back.
-        let passage = try XCTUnwrap(buttons.first { $0.configuration?.title == "Génesis 2" })
-        XCTAssertEqual(passage.accessibilityLabel, "Escolher livro e capítulo")
-        XCTAssertEqual(passage.accessibilityValue, "Génesis, capítulo 2")
-        passage.sendActions(for: .primaryActionTriggered)
-        let chevron = try XCTUnwrap(buttons.first { $0.configuration?.image != nil && $0 !== pause })
-        XCTAssertEqual(chevron.accessibilityLabel, "Mostrar o leitor")
-        chevron.sendActions(for: .primaryActionTriggered)
-        XCTAssertEqual(sent, ["podcast-collapse", "podcast-toggle", "passage", "podcast-expand"])
+        // One tap zone brings the card back; the passage lives in it.
+        try XCTUnwrap(buttons.first { $0.accessibilityLabel == "Mostrar o leitor" })
+            .sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(sent, ["podcast-collapse", "podcast-toggle", "podcast-expand"])
 
         podcast.playing = false
         pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
         XCTAssertEqual(pause.accessibilityLabel, "Ouvir o +365")
+    }
+
+    /// Owner: on iOS the card's buttons gave no feedback when pressed.
+    func testTheCardsButtonsShowAPress() throws {
+        let podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        let control = PodcastControl()
+        control.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
+        let back = try XCTUnwrap(views(UIButton.self, in: control).first { $0.accessibilityLabel == "Recuar 15 segundos" })
+        let fill = { back.configuration?.background.backgroundColor ?? .clear }
+        XCTAssertEqual(fill(), .clear)
+        // Out of a window UIKit doesn't run it on its own: run as it would.
+        let update = try XCTUnwrap(back.configurationUpdateHandler)
+        back.isHighlighted = true
+        update(back)
+        XCTAssertNotEqual(fill(), .clear)
+        back.isHighlighted = false
+        update(back)
+        XCTAssertEqual(fill(), .clear)
+    }
+
+    private func card(_ podcast: PodcastState, send: ((String, [String: Any]) -> Void)? = nil) -> PodcastControl {
+        let control = PodcastControl()
+        control.send = send
+        control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
+        control.frame = CGRect(x: 0, y: 0, width: 370, height: 300)
+        control.layoutIfNeeded()
+        return control
+    }
+
+    /// Out of a window a hidden pill's stack isn't laid out again by layoutIfNeeded alone.
+    private func relayout(_ control: UIView) {
+        control.setNeedsUpdateConstraints()
+        control.updateConstraintsIfNeeded()
+        control.setNeedsLayout()
+        control.layoutIfNeeded()
+    }
+
+    private func box(_ view: UIView, in control: UIView) -> CGRect { view.convert(view.bounds, to: control) }
+
+    private func button(_ control: UIView, label: String? = nil, title: String? = nil) throws -> UIButton {
+        try XCTUnwrap(views(UIButton.self, in: control).first {
+            (label == nil || $0.accessibilityLabel == label) && (title == nil || $0.configuration?.title == title)
+        }, "no button \(label ?? title ?? "")")
+    }
+
+    func testTheCardsHeaderHasChevronLeadingAndTheSleepMenuTrailing() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        podcast.context = nil
+        let control = card(podcast)
+        let collapse = try button(control, label: "Esconder o leitor")
+        let sleep = try button(control, label: "Temporizador")
+        let passage = try button(control, title: "Génesis 5")
+        XCTAssertLessThan(box(collapse, in: control).minX, 16)
+        XCTAssertGreaterThan(box(sleep, in: control).maxX, 370 - 16)
+        XCTAssertEqual(box(passage, in: control).midX, 185, accuracy: 1)
+        XCTAssertEqual(box(collapse, in: control).midY, box(sleep, in: control).midY, accuracy: 1)
+        XCTAssertEqual(box(collapse, in: control).midY, box(passage, in: control).midY, accuracy: 1)
+        // No ✕ on the card any more.
+        let labels = views(UIButton.self, in: control).compactMap(\.accessibilityLabel)
+        XCTAssertFalse(labels.contains("Fechar o leitor"))
+        XCTAssertFalse(labels.contains("Terminar"))
+        XCTAssertFalse(labels.contains("Deslocar o texto em vez de ouvir"))
+    }
+
+    func testTheSleepMenuSendsTheMinutes() throws {
+        guard #available(iOS 16.0, *) else { throw XCTSkip("UIAction.performWithSender is iOS 16+") }
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        podcast.sleep = nil
+        var sent: [(String, Int?)] = []
+        let control = card(podcast) { id, extra in sent.append((id, extra["minutes"] as? Int)) }
+        let sleep = try button(control, label: "Temporizador")
+        func actions(_ menu: UIMenu?) -> [UIAction] {
+            (menu?.children ?? []).flatMap { ($0 as? UIMenu).map { actions($0) } ?? [$0 as? UIAction].compactMap { $0 } }
+        }
+        XCTAssertTrue(sleep.showsMenuAsPrimaryAction)
+        XCTAssertEqual(actions(sleep.menu).map(\.title),
+                       ["15 minutos", "30 minutos", "45 minutos", "60 minutos", "Fim do capítulo"])
+        XCTAssertEqual(sleep.accessibilityLabel, "Temporizador")
+        XCTAssertNil(sleep.configuration?.title)
+        XCTAssertEqual(sleep.configuration?.image, UIImage(systemName: "moon"))
+        for action in actions(sleep.menu) { action.performWithSender(nil, target: nil) }
+        XCTAssertEqual(sent.map(\.0), Array(repeating: "podcast-sleep", count: 5))
+        XCTAssertEqual(sent.map(\.1), [15, 30, 45, 60, -1])
+
+        sent = []
+        podcast.sleep = "12 min"
+        control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
+        XCTAssertEqual(sleep.menu?.title, "Restam 12 min")
+        XCTAssertEqual(sleep.accessibilityLabel, "Temporizador: 12 min")
+        XCTAssertEqual(sleep.configuration?.title, "12 min")
+        XCTAssertEqual(sleep.configuration?.image, UIImage(systemName: "moon.fill"))
+        let off = try XCTUnwrap(actions(sleep.menu).first { $0.title == "Desligar" })
+        off.performWithSender(nil, target: nil)
+        XCTAssertEqual(sent.map(\.1), [0])
+    }
+
+    func testTheTransportRowHasTheFiveButtonsAndPlayInTheMiddle() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        podcast.continuous = false
+        podcast.sticky = false
+        let control = card(podcast)
+        let play = try button(control, label: "Pausar o +365")
+        let row = ["Anterior", "Recuar 15 segundos", "Pausar o +365", "Avançar 15 segundos", "Seguinte"]
+        let found = views(UIButton.self, in: control).filter { b in
+            let label = b.accessibilityLabel ?? ""
+            return row.contains(label) || label == "Voltar a Génesis 1" || label == "Saltar para Salmo 19"
+        }
+        XCTAssertEqual(found.count, 5)
+        XCTAssertEqual(box(play, in: control).midX, 185, accuracy: 1)
+        let ys = found.map { box($0, in: control).midY }
+        XCTAssertEqual(ys.max()! - ys.min()!, 0, accuracy: 1)
+        // Nothing but them in the row: the pills are below it.
+        let pill = try button(control, label: "Velocidade")
+        XCTAssertGreaterThan(box(pill, in: control).minY, box(play, in: control).maxY - 1)
+    }
+
+    func testThePillsRowHidesAutoAndSincronizarWhenTheyAreNotOffered() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        var sent: [String] = []
+        podcast.continuous = false
+        podcast.sticky = false
+        let control = card(podcast) { id, _ in sent.append(id) }
+        let auto = try button(control, label: "Reprodução contínua")
+        let sync = try button(control, label: "O áudio segue a leitura")
+        let speed = try button(control, label: "Velocidade")
+        let output = try button(control, label: "Reproduzir em")
+        XCTAssertEqual(auto.configuration?.title, "Auto: off")
+        XCTAssertEqual(sync.configuration?.title, "Sincronizar")
+        XCTAssertEqual(speed.configuration?.title, "1,25×")
+        XCTAssertFalse(auto.isHidden)
+        XCTAssertFalse(sync.isHidden)
+        XCTAssertFalse(auto.isSelected)
+        XCTAssertFalse(sync.isSelected)
+        // Left to right, on one line, centred together.
+        XCTAssertLessThan(box(auto, in: control).maxX, box(sync, in: control).minX)
+        XCTAssertLessThan(box(sync, in: control).maxX, box(speed, in: control).minX)
+        XCTAssertLessThan(box(speed, in: control).maxX, box(output, in: control).minX)
+        XCTAssertLessThanOrEqual(box(output, in: control).maxX, 370)
+        XCTAssertEqual(box(auto, in: control).midY, box(speed, in: control).midY, accuracy: 1)
+        XCTAssertEqual((box(auto, in: control).minX + box(output, in: control).maxX) / 2, 185, accuracy: 1)
+        auto.sendActions(for: .primaryActionTriggered)
+        sync.sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(sent, ["podcast-continuous", "podcast-sticky"])
+
+        podcast.continuous = true
+        podcast.sticky = true
+        control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
+        XCTAssertEqual(auto.configuration?.title, "Auto: on")
+        XCTAssertTrue(auto.isSelected)
+        XCTAssertTrue(sync.isSelected)
+        XCTAssertTrue(sync.accessibilityTraits.contains(.selected))
+
+        podcast.sticky = nil
+        control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
+        relayout(control)
+        XCTAssertTrue(sync.isHidden)
+        XCTAssertFalse(auto.isHidden)
+        XCTAssertEqual((box(auto, in: control).minX + box(output, in: control).maxX) / 2, 185, accuracy: 1)
+
+        // A plan day: the speed and the output, centred together.
+        podcast.continuous = nil
+        control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
+        relayout(control)
+        XCTAssertTrue(auto.isHidden)
+        control.layoutIfNeeded()
+        XCTAssertEqual((box(speed, in: control).minX + box(output, in: control).maxX) / 2, 185, accuracy: 1)
+    }
+
+    func testTheTuckedPillHasTheClose() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        var sent: [String] = []
+        let pill = PodcastPill()
+        pill.send = { id, _ in sent.append(id) }
+        podcast.inPlan = true
+        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
+        let end = try button(pill, label: "Terminar")
+        end.sendActions(for: .primaryActionTriggered)
+        podcast.inPlan = false
+        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
+        XCTAssertEqual(end.accessibilityLabel, "Fechar o leitor")
+        end.sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(sent, ["podcast-close", "podcast-close"])
+        podcast.canClose = false
+        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
+        XCTAssertTrue(end.isHidden)
+    }
+
+    func testTheOutputPillIsLastInThePillsRowWithTheDevice() throws {
+        let podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        let control = card(podcast)
+        let output = try button(control, label: "Reproduzir em")
+        XCTAssertFalse((output.accessibilityValue ?? "").isEmpty)
+        // The glyph alone: the device is named in the card's subtitle, not twice.
+        XCTAssertNil(output.configuration?.title)
+        XCTAssertNotNil(output.configuration?.image)
+        XCTAssertTrue(views(AVRoutePickerView.self, in: output).count == 1)
+        let speed = try button(control, label: "Velocidade")
+        XCTAssertGreaterThan(box(output, in: control).minX, box(speed, in: control).maxX - 1)
+        XCTAssertEqual(box(output, in: control).midY, box(speed, in: control).midY, accuracy: 2)
+    }
+
+    func testTheMiniPlayerHasTheTapZoneToggleCloseAndAProgressBar() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        var sent: [String] = []
+        let pill = PodcastPill()
+        pill.send = { id, _ in sent.append(id) }
+        podcast.inPlan = false
+        podcast.elapsed = 30
+        podcast.length = 120
+        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
+        let zone = try button(pill, label: "Mostrar o leitor")
+        XCTAssertTrue(zone.accessibilityValue?.hasPrefix("Génesis, capítulo 2, ") == true)
+        // The passage alone: where the sound goes is the card's subtitle (owner).
+        XCTAssertTrue(views(UILabel.self, in: zone).contains { $0.text == "Génesis 2" })
+        zone.sendActions(for: .primaryActionTriggered)
+        try button(pill, label: "Fechar o leitor").sendActions(for: .primaryActionTriggered)
+        try button(pill, label: "Pausar o +365").sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(sent, ["podcast-expand", "podcast-close", "podcast-toggle"])
+        // In the sheet, its grabber opens the card: the passage picks the chapter (owner).
+        pill.dropsGlass()
+        sent = []
+        try button(pill, label: "Escolher livro e capítulo").sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(sent, ["passage"])
+        XCTAssertEqual(pill.progressView.progress, 0.25, accuracy: 0.001)
+        // Its track shows: a filled stretch alone read as the passage underlined.
+        XCTAssertNotEqual(pill.progressView.trackTintColor, .clear)
+        podcast.length = 0
+        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
+        XCTAssertEqual(pill.progressView.progress, 0)
+    }
+
+    func testTheSleepTimerSaysWhatIsLeftBesideTheMoon() {
+        XCTAssertNil(PodcastControl.sleepTitle(nil))
+        XCTAssertEqual(PodcastControl.sleepTitle("12 min"), "12 min")
+        XCTAssertEqual(PodcastControl.sleepTitle("Fim do capítulo"), "Fim")
+        XCTAssertEqual(PodcastControl.sleepAccessibilityLabel(nil), "Temporizador")
+        XCTAssertEqual(PodcastControl.sleepAccessibilityLabel("Fim do capítulo"), "Temporizador: Fim do capítulo")
+        XCTAssertEqual(PodcastControl.autoTitle(true), "Auto: on")
+        XCTAssertEqual(PodcastControl.autoTitle(false), "Auto: off")
+    }
+
+    /// The card on a 375 pt iPhone (16 pt margins): Auto, Sincronizar and the speed
+    /// whole on one row, and the passage still centred with the timer's text beside 🌙.
+    func testOnANarrowPhoneThePillsFitAndTheTimerLeavesThePassageCentred() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        podcast.context = nil
+        podcast.continuous = false
+        podcast.sticky = true
+        podcast.sleep = "Fim do capítulo"
+        let control = PodcastControl()
+        control.configure(podcast, passage: "1 Tessalonicenses 5", passageAccessibility: "", enabled: true)
+        control.frame = CGRect(x: 0, y: 0, width: 343, height: 300)
+        relayout(control)
+        let pills = try ["Reprodução contínua", "O áudio segue a leitura", "Velocidade"].map { try button(control, label: $0) }
+        let output = try button(control, label: "Reproduzir em")
+        for pill in pills {
+            let label = try XCTUnwrap(pill.titleLabel)
+            XCTAssertGreaterThanOrEqual(label.bounds.width + 0.5, label.intrinsicContentSize.width, pill.configuration?.title ?? "")
+        }
+        let all = pills + [output]
+        XCTAssertEqual(Set(all.map { box($0, in: control).midY.rounded() }).count, 1)
+        XCTAssertGreaterThanOrEqual(box(pills[0], in: control).minX, 6)
+        XCTAssertLessThanOrEqual(box(output, in: control).maxX, 343 - 6)
+        // The output keeps at least its glyph.
+        XCTAssertGreaterThanOrEqual(box(output, in: control).width, 28)
+
+        let sleep = try button(control, label: "Temporizador: Fim do capítulo")
+        let passage = try button(control, title: "1 Tessalonicenses 5")
+        XCTAssertEqual(sleep.configuration?.title, "Fim")
+        XCTAssertEqual(box(passage, in: control).midX, 343 / 2, accuracy: 1)
+        XCTAssertLessThanOrEqual(box(passage, in: control).maxX, box(sleep, in: control).minX + 0.5)
+    }
+
+    /// Owner: tucked, with the bars hidden for reading, the pill sat right of centre,
+    /// beside arrows that weren't there.
+    func testTheTuckedPillCentresOnTheScreenWhileTheArrowsAreHidden() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        chrome.podcastArrowsRoom = 112
+        chrome.collapsed = false
+        chrome.placePodcastPill()
+        XCTAssertEqual(chrome.podcastPillCenter.constant, 56)
+        chrome.collapsed = true
+        chrome.placePodcastPill()
+        XCTAssertEqual(chrome.podcastPillCenter.constant, 0)
+        XCTAssertEqual(chrome.podcastPillWidth.constant, -32)
+    }
+
+    /// Owner: an «Auto» or «Sincronizar» switched on was white on white, unreadable.
+    func testAPillSwitchedOnReadsDarkOnTheSelectionFill() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        podcast.context = nil
+        podcast.continuous = true
+        let control = PodcastControl()
+        control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
+        let auto = try XCTUnwrap(views(UIButton.self, in: control).first { $0.configuration?.title?.hasPrefix("Auto") == true })
+        // As UIKit draws it: the press's handler over the pill's own colours.
+        auto.configurationUpdateHandler?(auto)
+        XCTAssertTrue(auto.isSelected)
+        do {
+            let traits = auto.traitCollection
+            func seen(_ color: UIColor?) -> UIColor? { color?.resolvedColor(with: traits) }
+            XCTAssertEqual(seen(auto.configuration?.baseForegroundColor), seen(ChromeViewController.onSelection))
+            XCTAssertEqual(seen(auto.configuration?.background.backgroundColor), seen(ChromeViewController.selectionFill))
+            XCTAssertNotEqual(seen(ChromeViewController.onSelection), seen(ChromeViewController.selectionFill))
+        }
+        // No «A seguir» any more (owner).
+        XCTAssertFalse(views(UILabel.self, in: control).contains { $0.text?.hasPrefix("A seguir") == true })
     }
 
     // MARK: The player's passage row and left slot
@@ -248,35 +564,220 @@ final class ChromeStateTests: XCTestCase {
         view.subviews.flatMap { ([$0 as? T].compactMap { $0 }) + views(type, in: $0) }
     }
 
-    func testThePlayerShowsWhatPlaysAndCloseInAPlanDay() throws {
-        let podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
-        let control = PodcastControl()
-        var sent: [String] = []
-        control.send = { id, _ in sent.append(id) }
+    func testThePlayerShowsWhatPlaysInAPlanDay() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        // The shared fixture says continuous: false; a plan day sends none.
+        podcast.continuous = nil
+        let control = card(podcast)
+        let subtitle = try XCTUnwrap(views(UILabel.self, in: control).first { $0.text == "+365 · Dia 1" })
+        XCTAssertGreaterThanOrEqual(try button(control, title: "Génesis 5").bounds.height, 44)
+        // A line of its own under the passage, centred with it.
+        let passage = try button(control, title: "Génesis 5")
+        XCTAssertGreaterThan(box(subtitle, in: control).midY, box(passage, in: control).midY)
+        XCTAssertEqual(box(subtitle, in: control).midX, box(passage, in: control).midX, accuracy: 1)
+
+        // Outside a plan the subtitle names where the sound goes.
+        podcast.inPlan = false
         control.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
-        control.frame = CGRect(x: 0, y: 0, width: 370, height: 200)
+        XCTAssertTrue(views(UILabel.self, in: control).contains { $0.text == AudioRoute.name })
+    }
+
+    /// Owner: the card's subtitle is the output device outside a plan day; a plan day keeps its own.
+    func testTheSubtitleIsTheDeviceOutsideAPlanDay() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        XCTAssertEqual(PodcastControl.subtitle(podcast, device: "AirPods"), "+365 · Dia 1")
+        podcast.context = nil
+        XCTAssertEqual(PodcastControl.subtitle(podcast, device: "AirPods"), "AirPods")
+        podcast.inPlan = false
+        podcast.context = "Reflexão"
+        XCTAssertEqual(PodcastControl.subtitle(podcast, device: "iPhone"), "iPhone")
+    }
+
+    // MARK: The player's sheet (iOS 16+)
+
+    private func sheet(collapsed: Bool) throws -> (PlayerSheetController, () -> [String]) {
+        guard #available(iOS 16.0, *) else { throw XCTSkip("custom detents are iOS 16+") }
+        var sent: [String] = []
+        let player = PlayerSheetController(card: PodcastControl(), pill: PodcastPill())
+        player.send = { id, _ in sent.append(id) }
+        player.loadViewIfNeeded()
+        player.prepare(collapsed: collapsed)
+        return (player, { sent })
+    }
+
+    func testAUserDragBetweenTheDetentsSendsCollapseAndExpand() throws {
+        guard #available(iOS 16.0, *) else { throw XCTSkip("custom detents are iOS 16+") }
+        let (player, sent) = try sheet(collapsed: false)
+        let controller = try XCTUnwrap(player.sheetPresentationController)
+        XCTAssertEqual(controller.detents.map(\.identifier), [PlayerSheetController.mini, PlayerSheetController.cardDetent])
+        XCTAssertEqual(controller.selectedDetentIdentifier, PlayerSheetController.cardDetent)
+        XCTAssertTrue(controller.delegate === player)
+        controller.selectedDetentIdentifier = PlayerSheetController.mini
+        player.sheetPresentationControllerDidChangeSelectedDetentIdentifier(controller)
+        controller.selectedDetentIdentifier = PlayerSheetController.cardDetent
+        player.sheetPresentationControllerDidChangeSelectedDetentIdentifier(controller)
+        XCTAssertEqual(sent(), ["podcast-collapse", "podcast-expand"])
+    }
+
+    /// The web's `collapsed` moves the sheet without being sent back as a drag would.
+    func testTheWebsCollapsedMovesTheSheetWithoutAnEcho() throws {
+        guard #available(iOS 16.0, *) else { throw XCTSkip("custom detents are iOS 16+") }
+        let (player, sent) = try sheet(collapsed: false)
+        player.show(collapsed: true, animated: false)
+        XCTAssertEqual(player.sheetPresentationController?.selectedDetentIdentifier, PlayerSheetController.mini)
+        player.show(collapsed: false, animated: false)
+        XCTAssertEqual(player.sheetPresentationController?.selectedDetentIdentifier, PlayerSheetController.cardDetent)
+        XCTAssertEqual(sent(), [])
+    }
+
+    /// Owner: a swipe down at the mini mustn't close it; only ✕ does. The text under it stays live.
+    func testTheSheetCantBeSweptAwayAndLeavesTheTextLive() throws {
+        guard #available(iOS 16.0, *) else { throw XCTSkip("custom detents are iOS 16+") }
+        let (player, _) = try sheet(collapsed: true)
+        let controller = try XCTUnwrap(player.sheetPresentationController)
+        XCTAssertTrue(player.isModalInPresentation)
+        XCTAssertFalse(player.presentationControllerShouldDismiss(controller))
+        XCTAssertEqual(controller.largestUndimmedDetentIdentifier, PlayerSheetController.cardDetent)
+        XCTAssertTrue(controller.prefersGrabberVisible)
+        // No hand-made grabber or drag of our own any more.
+        XCTAssertTrue(views(UIView.self, in: player.view).allSatisfy { $0.accessibilityIdentifier != "grabber" })
+        XCTAssertTrue((player.card.gestureRecognizers ?? []).allSatisfy { !($0 is UIPanGestureRecognizer) })
+        XCTAssertTrue((player.pill.gestureRecognizers ?? []).allSatisfy { !($0 is UIPanGestureRecognizer) })
+    }
+
+    /// Owner: in the sheet the mini has the player's ⏮ ⏭, not the reader bar's ‹ ›, in the row's
+    /// order [passage] ⏮ ⏯ ⏭ ✕. The bar stays away.
+    func testTheMiniHasThePlayersSkipsAndTheBarStaysAway() throws {
+        var reader = try fixture("reader-podcast")
+        reader.podcast?.collapsed = true
+        XCTAssertFalse(ChromeViewController.toolbarShows(reader, verticalBar: false, playerSheet: true))
+        XCTAssertTrue(ChromeViewController.toolbarShows(reader, verticalBar: false, playerSheet: false), "iOS 15 keeps the bar's")
+
+        var podcast = try XCTUnwrap(reader.podcast)
+        podcast.previousLabel = nil
+        var sent: [String] = []
+        let pill = PodcastPill()
+        pill.send = { id, _ in sent.append(id) }
+        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "", enabled: true, skips: true)
+        pill.frame = CGRect(x: 0, y: 0, width: 402, height: 50)
+        pill.layoutIfNeeded()
+        // The card's labels and rules: nowhere to go back to, disabled but kept.
+        let previous = try button(pill, label: "Anterior")
+        let next = try button(pill, label: "Saltar para Salmo 19")
+        XCTAssertFalse(previous.isHidden)
+        XCTAssertFalse(previous.isEnabled)
+        XCTAssertTrue(next.isEnabled)
+        XCTAssertEqual(next.configuration?.image, UIImage(systemName: "forward.end.fill"))
+        XCTAssertFalse(views(UIButton.self, in: pill).contains { $0.accessibilityLabel?.hasPrefix("Capítulo") == true })
+        let zone = try button(pill, label: "Mostrar o leitor")
+        let play = try button(pill, label: "Pausar o +365")
+        let close = try button(pill, label: "Terminar")
+        let order = [zone, previous, play, next, close].map { box($0, in: pill).midX }
+        XCTAssertEqual(order, order.sorted())
+        XCTAssertGreaterThanOrEqual(previous.bounds.width, 44)
+        next.sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(sent, ["podcast-next"])
+
+        // The floating pill on iOS 15 leaves them to the card.
+        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "", enabled: true)
+        XCTAssertTrue(previous.isHidden)
+        XCTAssertTrue(next.isHidden)
+    }
+
+    /// While the stream loads after ▶, the card's ▶ and the mini's ⏯ show the system's spinner.
+    func testLoadingShowsTheSpinnerOnPlay() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        podcast.buffering = true
+        let control = card(podcast)
+        let pill = PodcastPill()
+        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "", enabled: true, skips: true)
+        let plays = [try button(control, label: "Pausar o +365"), try button(pill, label: "Pausar o +365")]
+        for play in plays {
+            XCTAssertEqual(play.configuration?.showsActivityIndicator, true)
+            XCTAssertEqual(play.accessibilityValue, "A carregar")
+        }
+        let size = plays[0].bounds.size
+        podcast.buffering = false
+        control.configure(podcast, passage: "Génesis 5", passageAccessibility: "", enabled: true)
+        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "", enabled: true, skips: true)
         control.layoutIfNeeded()
+        for play in plays {
+            XCTAssertEqual(play.configuration?.showsActivityIndicator, false)
+            XCTAssertNil(play.accessibilityValue)
+        }
+        XCTAssertEqual(plays[0].bounds.size, size, "the ▶ keeps its size")
+    }
 
-        let buttons = views(UIButton.self, in: control)
-        let close = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "Terminar" })
-        let scroll = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "Deslocar o texto em vez de ouvir" })
-        XCTAssertFalse(close.isHidden)
-        XCTAssertTrue(scroll.isHidden)
-        close.sendActions(for: .primaryActionTriggered)
-        XCTAssertEqual(sent, ["podcast-close"])
+    /// Owner: ✕ made a weird animation. The closing sheet slides away over the page as it was:
+    /// the toolbar and the text's new room wait till it has gone.
+    func testTheBarsAndInsetsWaitForTheClosingSheet() throws {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        var reader = try fixture("reader-podcast")
+        reader.inert = false
+        reader.collapsed = false
+        reader.podcast?.collapsed = true
+        chrome.apply(reader)
+        let insets = chrome.reportedInsets
+        XCTAssertTrue(chrome.toolbar.isHidden, "the sheet's mini has the passage and ⏮ ⏭")
 
-        XCTAssertTrue(views(UILabel.self, in: control).contains { $0.text == "· +365 · Dia 1" && !$0.isHidden })
-        let passage = try XCTUnwrap(buttons.first { $0.accessibilityHint == "Escolher livro e capítulo" })
-        XCTAssertGreaterThanOrEqual(passage.bounds.height, 44)
+        chrome.playerClosing = true
+        reader.podcast = nil
+        chrome.apply(reader)
+        XCTAssertTrue(chrome.toolbar.isHidden)
+        XCTAssertEqual(chrome.reportedInsets, insets)
 
-        // Outside a plan ⇅ takes the slot, and no context shows.
-        var chapter = podcast
-        chapter.canScroll = true
-        chapter.context = nil
-        control.configure(chapter, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
-        XCTAssertTrue(close.isHidden)
-        XCTAssertFalse(scroll.isHidden)
-        XCTAssertFalse(views(UILabel.self, in: control).contains { $0.text?.hasPrefix("·") == true && !$0.isHidden })
+        chrome.playerClosing = false
+        chrome.apply(reader)
+        XCTAssertFalse(chrome.toolbar.isHidden)
+        XCTAssertNotEqual(chrome.reportedInsets, insets)
+    }
+
+    /// Records how it went, as the footnotes sheet sends footnotes-closed.
+    private final class StackedSheet: UIViewController {
+        var closed = false
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            if isBeingDismissed || navigationController?.isBeingDismissed == true { closed = true }
+        }
+    }
+
+    /// Other sheets stack on the player's, which stays under them; the player closing (the
+    /// chrome dismisses from below) takes the stacked one too, and it still reports closing.
+    func testSheetsStackOnThePlayerAndStillReportClosingWithIt() throws {
+        guard #available(iOS 16.0, *) else { throw XCTSkip("custom detents are iOS 16+") }
+        // A plain host in the app's scene (a window without one presents nothing; the chrome
+        // would load the web app, whose own states would race the test).
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        func wait(until done: () -> Bool) {
+            // Polled, not a fixed wait: transitions take longer on a slow runner.
+            let deadline = Date().addingTimeInterval(5)
+            while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        }
+        let (player, _) = try sheet(collapsed: true)
+        XCTAssertTrue(ChromeViewController.sheetHost(over: host, player: player) === host)
+        host.present(player, animated: true)
+        wait { player.transitionCoordinator == nil && player.presentingViewController != nil }
+        XCTAssertEqual(player.sheetPresentationController?.selectedDetentIdentifier, PlayerSheetController.mini)
+        XCTAssertTrue(ChromeViewController.sheetHost(over: host, player: player) === player)
+
+        // In a navigation controller, as the footnotes are.
+        let stacked = StackedSheet()
+        let navigation = UINavigationController(rootViewController: stacked)
+        ChromeViewController.sheetHost(over: host, player: player).present(navigation, animated: true)
+        wait { navigation.transitionCoordinator == nil && navigation.presentingViewController != nil }
+        XCTAssertTrue(player.presentedViewController === navigation)
+        XCTAssertTrue(host.presentedViewController === player, "the player stays under it")
+
+        host.dismiss(animated: true)
+        wait { host.presentedViewController == nil }
+        XCTAssertTrue(stacked.closed)
+        XCTAssertNil(host.presentedViewController)
     }
 
     // MARK: The player's scrubber

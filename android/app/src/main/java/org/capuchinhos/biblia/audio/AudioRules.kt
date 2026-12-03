@@ -37,3 +37,7 @@ internal fun focusAction(change: Int, playing: Boolean, held: Boolean): FocusAct
     android.media.AudioManager.AUDIOFOCUS_GAIN -> if (held) FocusAction.Resume else FocusAction.None
     else -> FocusAction.None
 }
+
+/** setSleep's seconds as the timer's milliseconds; null (or not a positive, finite number) is no timer. */
+internal fun sleepDelayMs(seconds: Double?): Long? =
+    seconds?.takeIf { it.isFinite() && it >= 0.0 }?.let { (it * 1000).toLong() }

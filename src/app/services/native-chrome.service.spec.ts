@@ -982,6 +982,8 @@ describe("NativeChromeService", () => {
         canScroll: true,
         canClose: false,
         sticky: null,
+        continuous: null,
+        sleep: null,
         collapsed: false,
       }
       service.trackScroll(scroller)
@@ -1029,6 +1031,8 @@ describe("NativeChromeService", () => {
         canScroll: false,
         canClose: true,
         sticky: null,
+        continuous: null,
+        sleep: null,
         collapsed: false,
       }
       service.trackScroll(scroller)
@@ -1064,6 +1068,8 @@ describe("NativeChromeService", () => {
         canScroll: false,
         canClose: true,
         sticky: null,
+        continuous: null,
+        sleep: null,
         collapsed: false,
       })
       expect(collapsed()).toBe(false)

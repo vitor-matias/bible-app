@@ -190,6 +190,8 @@ which checkout that server runs from: `lsof -p <pid> | grep cwd`.
   with CoreText (`CTFontCreateUIFontForLanguage(.system, 13)`, within 1 pt of the
   simulator).
 
+- **The player is a non-modal sheet (iOS 16+).** `PlayerSheetController` has custom "mini" and "card" detents with `largestUndimmedDetentIdentifier` = card, so the text stays live under it. UIKit makes a new `UISheetPresentationController` for every presentation: set its detents and settings before each `present`, or the second opening comes up full-screen. Other sheets present from `sheetHost` (the player sheet while it's up). Detent changes from code don't call the delegate, so only the reader's drag sends `podcast-collapse`/`podcast-expand`. A sheet can't be faded in place (the alpha of its `presentedView` does nothing).
+
 ## Safari and WebKit
 
 - **Block boxes inside the inline verse text are misplaced in CSS columns.** Safari

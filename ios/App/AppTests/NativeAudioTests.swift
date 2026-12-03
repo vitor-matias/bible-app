@@ -112,6 +112,11 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertEqual(recorder.drain(), [Played(url: "b", from: 3, to: 4)])
     }
 
+    // AirPlay to a Mac handed the URL over: its bare player, the whole stream.
+    func testAirPlaysAsAudioNotTheURLHandedOver() {
+        XCTAssertFalse(AudioSlot(id: "s").player.allowsExternalPlayback)
+    }
+
     func testSeqRisesWithEveryEventAndSnapshot() {
         let slot = AudioSlot(id: "s")
         var seen: [Int] = []
@@ -228,6 +233,43 @@ final class NativeAudioTests: XCTestCase {
         wait(for: [ended], timeout: 20)
     }
 
+    func testAGapHoldsTheNextPartBeforeItPlaysOn() throws {
+        let a = try silence("ga"), b = try silence("gb")
+        let slot = AudioSlot(id: "g")
+        defer { slot.destroy() }
+        let moved = expectation(description: "segment 1")
+        var pauses = 0
+        slot.emit = { event in
+            if event.type == "pause" { pauses += 1 }
+            if event.type == "segment", event.segment == 1 { moved.fulfill() }
+        }
+        slot.load(url: a.absoluteString, at: 0)
+        var second = AudioSegment(url: b.absoluteString, start: 0, title: "B", artist: "X", offset: 1)
+        second.gap = 1.0
+        slot.setSchedule(
+            AudioSchedule(
+                segments: [AudioSegment(url: a.absoluteString, start: 0, title: "A", artist: "X", offset: 0), second], length: 2))
+        slot.wantsPlay = true
+        slot.start()
+        wait(for: [moved], timeout: 20)
+        // The page re-sends its schedule as the player goes on (B now its chapter): the
+        // breath holds through it (review: it cut the gap to nothing).
+        var resent = second
+        resent.title = "B again"
+        slot.setSchedule(AudioSchedule(segments: [resent], length: 1))
+        let held = expectation(description: "held")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { held.fulfill() }
+        wait(for: [held], timeout: 5)
+        XCTAssertEqual(slot.player.rate, 0)
+        XCTAssertTrue(slot.wantsPlay)
+        let resumed = expectation(description: "resumed")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { resumed.fulfill() }
+        wait(for: [resumed], timeout: 5)
+        // B is silent and short: playing, or already at its end, but not held.
+        XCTAssertTrue(slot.player.rate > 0 || slot.player.timeControlStatus != .paused || !slot.wantsPlay)
+        XCTAssertEqual(pauses, 0)
+    }
+
     /// Review: a stream that failed to load stopped without saying so: the error read paused: false.
     func testAFailedStreamIsSaidStopped() throws {
         let bad = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")
@@ -245,5 +287,29 @@ final class NativeAudioTests: XCTestCase {
         wait(for: [failed], timeout: 20)
         XCTAssertEqual(paused, true)
         XCTAssertFalse(slot.wantsPlay)
+    }
+
+    func testTheSleepTimerPausesLikeAUserAndCanBeCancelled() {
+        let slot = AudioSlot(id: "z")
+        defer { slot.destroy() }
+        var pauses = 0
+        let paused = expectation(description: "pause")
+        slot.emit = { event in
+            if event.type == "pause" { pauses += 1; paused.fulfill() }
+        }
+        slot.wantsPlay = true
+        slot.setSleep(0.3)
+        wait(for: [paused], timeout: 1)
+        XCTAssertFalse(slot.wantsPlay)
+
+        // Cancelled, or replaced by a later one, it doesn't fire.
+        slot.wantsPlay = true
+        slot.setSleep(0.2)
+        slot.setSleep(nil)
+        let quiet = expectation(description: "quiet")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { quiet.fulfill() }
+        wait(for: [quiet], timeout: 2)
+        XCTAssertTrue(slot.wantsPlay)
+        XCTAssertEqual(pauses, 1)
     }
 }

@@ -3,38 +3,55 @@
   [style.left.px]="placed()?.left" [style.top.px]="placed()?.top">
   @if (audioMode() && player.collapsed()) {
   <!-- Tucked away: still playing, still reading along; the card a tap away. -->
-  <div class="audio-mini">
+  <!-- Tucked away (owner's mini-player): the passage a tap to the card, ⏯ and
+       ✕; swiped up it opens, down or sideways it closes. -->
+  <div class="audio-mini" [class.dragged]="dragOffset()" [style.transform]="dragTransform()"
+    [style.opacity]="dragFade()" (pointerdown)="swipeStart($event, true)">
+    @if (!desktop()) {
+    <!-- What says it can be dragged (owner), as a sheet's grabber: not on a desktop, where it isn't. -->
+    <span class="audio-grabber" aria-hidden="true"></span>
+    }
+    <button type="button" mat-button class="audio-expand" [attr.aria-label]="'Mostrar o leitor: ' + caption()"
+      (click)="tuck(false)">
+      {{ caption() }}
+    </button>
     <button class="auto-scroll-toggle audio-toggle" type="button" mat-mini-fab
       [attr.aria-label]="listenLabel()" [attr.aria-pressed]="playingThis()"
       [class.buffering]="bufferingThis()" [attr.aria-busy]="bufferingThis()"
       [disabled]="!entry()" (click)="toggleAudio()">
       <mat-icon class="filled">{{ playingThis() ? 'pause' : 'play_arrow' }}</mat-icon>
     </button>
-    <button type="button" mat-icon-button class="audio-expand" aria-label="Mostrar o leitor"
-      (click)="tuck(false)">
-      <mat-icon>expand_less</mat-icon>
+    <button type="button" mat-icon-button class="audio-close" [attr.aria-label]="inPlan() ? 'Terminar' : 'Fechar o leitor'"
+      [title]="inPlan() ? 'Terminar' : 'Fechar o leitor'" (click)="closePlayer()">
+      <mat-icon>close</mat-icon>
     </button>
+    <span class="audio-mini-progress" aria-hidden="true"><span [style.width.%]="miniProgress()"></span></span>
   </div>
   } @else if (audioMode()) {
   <!-- On a desktop: dragged by anything but its controls, its width resized
        from the corner, both remembered; a double-click on the caption docks it. -->
   <div class="audio-player stepped" data-no-swipe role="group" aria-label="Leitor" [class.movable]="desktop()" [class.in-plan]="inPlan()"
-    [style.width.px]="desktop() ? cardWidth() : null" (pointerdown)="startDrag($event); cancelSticky()" (keydown)="cancelSticky()">
-    @if (desktop()) {
+    [style.width.px]="desktop() ? cardWidth() : null" (pointerdown)="startDrag($event); cancelSticky(); swipeStart($event, false)"
+    [class.dragged]="dragOffset()" [style.transform]="dragTransform()"
+    (keydown)="cancelSticky()">
+    @if (!desktop()) {
+    <!-- Dragged down, it tucks (owner): a sheet's grabber says so. -->
+    <span class="audio-grabber" aria-hidden="true"></span>
+    } @else {
     <!-- What says it can be dragged: a grip, as on a window's handle. -->
     <mat-icon class="audio-grip" aria-hidden="true" title="Arraste para mover; duplo clique para voltar ao canto">drag_indicator</mat-icon>
     }
     <div class="audio-caption" (dblclick)="dock()">{{ caption() }}</div>
-    @if (stickyOffered()) {
-    <!-- Top left, across from ⌄: the audio locked to the reading, or not. -->
-    <button type="button" mat-icon-button class="audio-sticky" aria-label="O áudio segue a leitura"
-      title="O áudio segue a leitura" [attr.aria-pressed]="player.sticky()" (click)="player.toggleSticky()">
-      <mat-icon>{{ player.sticky() ? 'lock' : 'lock_open' }}</mat-icon>
-    </button>
-    }
+    <!-- ⌄ top left, 🌙 top right (owner's layout). -->
     <button type="button" mat-icon-button class="audio-collapse" aria-label="Esconder o leitor"
       (click)="tuck(true)">
       <mat-icon>expand_more</mat-icon>
+    </button>
+    <!-- Its state beside the moon while on (playtest): «12 min», «Fim». -->
+    <button type="button" mat-button class="audio-sleep" [attr.aria-label]="player.sleepLeft() ? 'Temporizador: ' + player.sleepLeft() : 'Temporizador'"
+      [class.on]="player.sleepLeft()" [matMenuTriggerFor]="sleepMenu">
+      <mat-icon [class.filled]="player.sleepLeft()">bedtime</mat-icon>
+      @if (sleepShort(); as short) {<span class="audio-sleep-left">{{ short }}</span>}
     </button>
     <div class="audio-progress">
       <!-- The slider says these to screen readers, in words. -->
@@ -47,12 +64,6 @@
       <span class="audio-time" aria-hidden="true">−{{ remaining() }}</span>
     </div>
     <div class="audio-buttons">
-      <!-- ✕ closes the player, a chapter's or a day's (which ends unread):
-           listening is its own, not swapped with auto-scroll (owner). -->
-      <button type="button" mat-icon-button class="plan-close" [attr.aria-label]="inPlan() ? 'Terminar' : 'Fechar o leitor'"
-        [title]="inPlan() ? 'Terminar' : 'Fechar o leitor'" (click)="closePlayer()">
-        <mat-icon>close</mat-icon>
-      </button>
       <div class="audio-transport">
         <!-- ⏮ ⏭: a day's readings, else the book's chapters, in place of the
              reader's ‹ › arrows while the card shows (owner). -->
@@ -83,13 +94,51 @@
           <mat-icon>skip_next</mat-icon>
         </button>
       </div>
+    </div>
+    <!-- Labelled utilities (owner's layout): continuous play, the audio
+         following the reading, the speed. -->
+    <div class="audio-pills">
+      <!-- Material's filter chips (owner), as the Android app's: a check when on. -->
+      @if (!inPlan() || stickyOffered()) {
+      <mat-chip-listbox class="audio-chips" multiple aria-label="Modo de ouvir">
+        @if (!inPlan()) {
+        <mat-chip-option class="audio-continuous" [selected]="player.continuous()"
+          (selectionChange)="$event.isUserInput && player.toggleContinuous()">
+          Auto: {{ player.continuous() ? 'on' : 'off' }}
+        </mat-chip-option>
+        }
+        @if (stickyOffered()) {
+        <mat-chip-option class="audio-sticky" title="O áudio segue a leitura" [selected]="player.sticky()"
+          (selectionChange)="$event.isUserInput && player.toggleSticky()">
+          Sincronizar
+        </mat-chip-option>
+        }
+      </mat-chip-listbox>
+      }
+      @if (player.castAvailable()) {
+      <!-- Where the browser can send it elsewhere (owner's output pill). -->
+      <button type="button" mat-stroked-button class="audio-cast" (click)="player.cast()">
+        <mat-icon>{{ player.casting() ? 'cast_connected' : 'cast' }}</mat-icon>{{ player.casting() ? 'A transmitir' : 'Transmitir' }}
+      </button>
+      }
       <div class="audio-rate">
-        <!-- One button, as the apps': on through the speeds, round to the
-             slowest. Screen readers hear the speed in words. -->
         <!-- A slider in a bottom sheet, ½× to 2× (owner: cycling was hard to land on). -->
-        <button type="button" mat-button class="audio-speed" [attr.aria-label]="'Velocidade: ' + rateSpoken()"
+        <button type="button" mat-stroked-button class="audio-speed" [attr.aria-label]="'Velocidade: ' + rateSpoken()"
           aria-haspopup="dialog" (click)="speed.open()">{{ rateTitle(player.rate()) }}</button>
         <speed-menu #speed="speedMenu" />
+        <!-- Here, not among the card's rows: its empty host would take one. -->
+        <mat-menu #sleepMenu="matMenu" xPosition="before">
+          @if (player.sleepLeft(); as left) {
+          <div class="sleep-left" mat-menu-item disabled>{{ player.sleepAt() === 'chapter' ? 'Até ao fim do capítulo' : 'Restam ' + left }}</div>
+          }
+          @for (minutes of sleepChoices; track minutes) {
+          <button mat-menu-item (click)="player.setSleep(minutes)">{{ minutes }} minutos</button>
+          }
+          <button mat-menu-item (click)="player.setSleep(-1)">Fim do capítulo</button>
+          @if (player.sleepLeft()) {
+          <button mat-menu-item (click)="player.setSleep(0)">Desligar</button>
+          }
+        </mat-menu>
       </div>
     </div>
   </div>

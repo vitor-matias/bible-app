@@ -70,7 +70,8 @@
   position: relative;
   box-sizing: border-box;
   display: grid;
-  grid-template-rows: 14px 32px 1fr;
+  /* Caption, timeline, transport, the utilities' row. */
+  grid-template-rows: 14px 32px 1fr 40px;
   width: min(360px, calc(100vw - 16px));
   height: var(--audio-card-height);
   padding: 8px 10px 6px;
@@ -175,9 +176,8 @@
   gap: 4px;
 }
 
-.audio-rate {
-  justify-self: end;
-  display: flex;
+.audio-transport {
+  grid-column: 2;
 }
 
 /* Round and 40px, as the buttons beside it: it was a 64px pill. */
@@ -318,19 +318,9 @@
   cursor: pointer;
 }
 
-/* The card's hide button, in its top corner beside the caption. */
-/* Its middle on the caption's line, and over the + button's. */
-.audio-collapse {
-  position: absolute;
-  top: 3px;
-  right: 18px;
-  --mat-icon-button-state-layer-size: 24px;
-  --mat-icon-button-icon-size: 18px;
-  padding: 3px;
-}
-
-/* 🔒 across from ⌄, its size; past the grip on a desktop. On: filled. */
-.audio-sticky {
+/* ⌄ top left (past the grip on a desktop), 🌙 top right (owner's layout):
+   their middle on the caption's line. */
+:is(.audio-collapse, .audio-sleep) {
   position: absolute;
   top: 3px;
   left: 18px;
@@ -339,21 +329,22 @@
   padding: 3px;
 }
 
-.movable .audio-sticky {
+.audio-sleep {
+  left: auto;
+  right: 18px;
+}
+
+.movable .audio-collapse {
   left: 36px;
 }
 
-.audio-sticky[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--ink) 24%, transparent);
-}
-
-:is(.audio-collapse, .audio-expand, .audio-sticky) .mat-icon {
+:is(.audio-collapse, .audio-expand, .audio-sleep, .audio-close) .mat-icon {
   color: var(--ink);
 }
 
 /* 18px, in the middle of its 24px button: the icon took Material's 24px
    (the token doesn't reach it), poking out of its own hover circle. */
-:is(.audio-collapse, .audio-sticky) .mat-icon {
+:is(.audio-collapse, .audio-sleep) .mat-icon {
   width: 18px;
   height: 18px;
   font-size: 18px;

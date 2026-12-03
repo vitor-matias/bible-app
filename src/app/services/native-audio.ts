@@ -163,6 +163,11 @@ export class NativeAudio extends EventTarget {
     this.call(() => this.plugin.setSchedule({ id: this.id, schedule }))
   }
 
+  /** The sleep timer, kept by the player itself (the page may sleep first); null cancels. */
+  setSleep(seconds: number | null): void {
+    this.call(() => this.plugin.setSleep({ id: this.id, seconds }))
+  }
+
   /**
    * The player's state now, with the stretches it played since the last
    * one: what a page waking up takes up (adopt()) before it acts. Reports

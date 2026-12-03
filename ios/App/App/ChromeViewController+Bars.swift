@@ -55,7 +55,12 @@ extension ChromeViewController {
     /// dialog too, as the toolbar's room is kept while hidden: the paged
     /// view, sized by it, laid its pages out again each time the bars hid.
     private var podcastInset: CGFloat {
-        Self.podcastInset(state.podcast, card: podcastControl.bounds.height, toolbar: toolbar.bounds.height)
+        guard usesPlayerSheet else {
+            return Self.podcastInset(state.podcast, card: podcastControl.bounds.height, toolbar: toolbar.bounds.height)
+        }
+        guard let podcast = state.podcast else { return 0 }
+        let sheet = podcast.collapsed ? PlayerSheetController.miniHeight : playerSheet.measuredCard + PodcastControl.gap
+        return max(0, sheet - toolbar.bounds.height)
     }
 
     /// In the toolbar's place: only what the card stands taller than the
@@ -70,10 +75,11 @@ extension ChromeViewController {
     /// passage, and ⏮ ⏭ through the episode in the arrows' stead. Tucked into
     /// the pill, the arrows come back either side of it; in the vertical bar
     /// they are in its column, and the floating toolbar would be empty.
-    static func toolbarShows(_ state: ChromeState, verticalBar: Bool) -> Bool {
+    static func toolbarShows(_ state: ChromeState, verticalBar: Bool, playerSheet: Bool = false) -> Bool {
         guard state.mode == .reader, !state.filterOpen else { return false }
         guard let podcast = state.podcast else { return true }
-        return podcast.collapsed && !verticalBar
+        // With the player's sheet up the bar stays away: its mini has ⏮ ⏭ of its own.
+        return podcast.collapsed && !verticalBar && !playerSheet
     }
 
     /// The +365 card in the reader, or the pill its ⌄ leaves in its place.
@@ -94,7 +100,8 @@ extension ChromeViewController {
             self.topBar.transform = slide ? CGAffineTransform(translationX: 0, y: -self.insets.top) : .identity
             self.toolbar.transform = slide ? morph.toolbar : .identity
             self.compactPassage.transform = motion && !self.collapsed ? morph.pill : .identity
-            for bar in [self.topBar, self.autoScrollControl, self.podcastControl, self.podcastPill] { bar.alpha = self.targetAlpha(bar) }
+            for bar in [self.topBar, self.autoScrollControl] + self.floatingPlayer { bar.alpha = self.targetAlpha(bar) }
+            self.placePodcastPill()
             self.view.layoutIfNeeded()
         }
         // The bar going fades in the first part of the move, and the one
@@ -216,6 +223,8 @@ extension ChromeViewController {
     }
 
     func reportInsets() {
+        // The text reflows once the closing player's sheet has gone, not under it.
+        guard !playerClosing else { return }
         let current = insets
         guard current != reportedInsets else { return }
         reportedInsets = current

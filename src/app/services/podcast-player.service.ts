@@ -63,6 +63,10 @@ const CLOSED_KEY = "audioClosedInPages"
 const RATE_KEY = "audioRate"
 /** The chapter part heard last, and where: brought back paused on relaunch. */
 const LAST_KEY = "audioLast"
+/** Continuous play: a chapter heard to its end goes on to the next (owner). */
+const CONTINUOUS_KEY = "audioContinuous"
+/** And the silence before it, s (owner: 1.5): the apps' player keeps it asleep. */
+export const CHAPTER_GAP = 1.5
 
 /** A chapter's part left playing or paused, by its stream and start. */
 export interface LastHeard {
@@ -367,6 +371,7 @@ export class PodcastPlayerService {
    */
   toggle(episode: ChapterEpisode, parts: ChapterEpisode[] = []): void {
     this.audio ??= this.createAudio()
+    this.watchCast(this.audio)
     let audio = this.audio
     if (this.isCurrent(episode)) {
       if (this.playing()) {
@@ -432,6 +437,17 @@ export class PodcastPlayerService {
     this.preloaded = undefined
     this.current.set(episode)
     this.chain = parts
+    // The apps' player told this chapter's schedule within the tap, before
+    // the seek and ▶: from the effect, it came after them, and in a stream
+    // shared with the chapter before (Lc 6 and 7) the old schedule's end,
+    // this one's start, played the chapter before (owner).
+    if (this.nativeAudio)
+      this.sendSchedule(
+        episode,
+        this.throughEpisode(),
+        this.planSchedule(),
+        this.continuous() && this.sleepAt() !== "chapter" ? this.upNext() : [],
+      )
     if (loaded) {
       audio.currentTime = episode.start ?? 0
       // The seek lands with a later timeupdate; till then the last chapter's
@@ -838,6 +854,100 @@ export class PodcastPlayerService {
 
   readonly canSlower = () => this.rate() > MIN_RATE
   readonly canFaster = () => this.rate() < MAX_RATE
+
+  /**
+   * Continuous play (owner): a chapter heard to its end goes on to the
+   * next, to the book's end. Kept for the next time, as the speed is.
+   */
+  readonly continuous = signal(readFlag(CONTINUOUS_KEY))
+
+  toggleContinuous(): void {
+    this.continuous.update((on) => !on)
+    try {
+      safeLocalStorage()?.setItem(CONTINUOUS_KEY, String(this.continuous()))
+    } catch {
+      // Storage full or blocked: the switch still works until the app closes.
+    }
+  }
+
+  /**
+   * Continuous play: the parts of the chapters after this one, named as
+   * each one's player names them. The apps' player plays on into them by
+   * itself, the page asleep (its schedule).
+   */
+  readonly upNext = signal<ChapterEpisode[]>([])
+
+  /** A chapter's part, queued in continuous play, that the apps' player went on to. */
+  readonly movedOn = new Subject<ChapterEpisode>()
+
+  /** A chapter heard to its end (its last part's): continuous play goes on from there. */
+  readonly chapterDone = new Subject<ChapterEpisode>()
+
+  /**
+   * The 🌙 sleep timer (owner): when it pauses (ms since the epoch), or
+   * "chapter" at the end of the chapter playing; null when none.
+   */
+  readonly sleepAt = signal<number | "chapter" | null>(null)
+  /** The sleep timer stopped the audio (playtest: it said nothing). */
+  readonly slept = new Subject<void>()
+  private readonly sleepNow = signal(Date.now())
+  private sleepTimer?: ReturnType<typeof setTimeout>
+  private sleepTick?: ReturnType<typeof setInterval>
+
+  /**
+   * The web's output pill (owner): where the browser can send the audio to
+   * another device (Chrome's cast picker; not Safari's), and whether it is.
+   */
+  readonly castAvailable = signal(false)
+  readonly casting = signal(false)
+  private castWatched = false
+
+  /** The browser's own device picker. */
+  cast(): void {
+    this.audio?.remote?.prompt().catch(() => {})
+  }
+
+  private watchCast(audio: HTMLAudioElement): void {
+    const remote = audio.remote
+    if (this.nativeAudio || this.castWatched || !remote?.watchAvailability)
+      return
+    this.castWatched = true
+    remote
+      .watchAvailability((available) => this.castAvailable.set(available))
+      .catch(() => {})
+    remote.addEventListener("connect", () => this.casting.set(true))
+    remote.addEventListener("disconnect", () => this.casting.set(false))
+  }
+
+  /** What's left of it, «12 min» or «Fim do capítulo»; null when none. */
+  readonly sleepLeft = computed(() => {
+    const at = this.sleepAt()
+    if (at === null) return null
+    if (at === "chapter") return "Fim do capítulo"
+    return `${Math.max(1, Math.ceil((at - this.sleepNow()) / 60_000))} min`
+  })
+
+  /** `minutes` from now; 0 turns it off; -1 at the end of the chapter. */
+  setSleep(minutes: number): void {
+    clearTimeout(this.sleepTimer)
+    clearInterval(this.sleepTick)
+    const audio = this.audio as unknown as NativeAudio | undefined
+    audio?.setSleep?.(minutes > 0 ? minutes * 60 : null)
+    if (minutes <= 0) {
+      this.sleepAt.set(minutes < 0 ? "chapter" : null)
+      return
+    }
+    const ms = minutes * 60_000
+    this.sleepAt.set(Date.now() + ms)
+    this.sleepNow.set(Date.now())
+    this.sleepTick = setInterval(() => this.sleepNow.set(Date.now()), 30_000)
+    // The apps' player pauses itself, asleep or not; this one says it's done.
+    this.sleepTimer = setTimeout(() => {
+      this.setSleep(0)
+      this.pause()
+      this.slept.next()
+    }, ms)
+  }
 
   toggleSticky(): void {
     this.sticky.update((on) => !on)
@@ -1267,7 +1377,10 @@ export class PodcastPlayerService {
       const current = this.current()
       const through = this.throughEpisode()
       const plan = this.planSchedule()
-      untracked(() => this.sendSchedule(current, through, plan))
+      // Not past the chapter the sleep timer ends with.
+      const next =
+        this.continuous() && this.sleepAt() !== "chapter" ? this.upNext() : []
+      untracked(() => this.sendSchedule(current, through, plan, next))
     })
     if (typeof document === "undefined") return
     const onVisible = () => {
@@ -1283,6 +1396,7 @@ export class PodcastPlayerService {
     current: ChapterEpisode | null,
     through: boolean,
     plan: NativeSchedule | null,
+    next: ChapterEpisode[] = [],
   ): void {
     const audio = this.audio as unknown as NativeAudio | undefined
     if (!audio?.setSchedule) return
@@ -1321,8 +1435,32 @@ export class PodcastPlayerService {
       offset += (part.end ?? start) - start
       return segment
     })
-    this.scheduled = parts
-    audio.setSchedule({ segments, length: offset })
+    // Continuous play: the next chapters, each on the lock screen on its own
+    // (its span), the page asleep or not. A chapter's parts after this one's
+    // (the page playing one of them) are already in `parts`.
+    const queued = next.filter(
+      (part) => !parts.some((own) => samePart(own, part)),
+    )
+    const following = queued.map((part, i): NativeSegment => {
+      const start = part.start ?? 0
+      // A new chapter's first part: a breath before it (owner), its parts
+      // after it played on as one.
+      const before = i ? queued[i - 1].title : current.title
+      return {
+        url: part.url,
+        start,
+        end: part.end ?? undefined,
+        title: part.title,
+        artist: "Bíblia Sagrada",
+        offset: 0,
+        ...(part.title !== before && { gap: CHAPTER_GAP }),
+        ...(part.end != null && { span: part.end - start }),
+        ...(part.art && { art: part.art }),
+        ...(part.skip && { skip: part.skip }),
+      }
+    })
+    this.scheduled = [...parts, ...queued]
+    audio.setSchedule({ segments: [...segments, ...following], length: offset })
   }
 
   /** The apps' player moved on to a segment of the schedule by itself. */
@@ -1334,7 +1472,9 @@ export class PodcastPlayerService {
     const part =
       this.scheduled[(audio as unknown as NativeAudio).segment] ?? undefined
     if (part && !this.isCurrent(part)) {
+      const queued = this.upNext().some((next) => samePart(next, part))
       this.current.set(part)
+      if (queued) this.movedOn.next(part)
       this.duration.set(Number.isFinite(audio.duration) ? audio.duration : 0)
       // The system's player follows: the part's span and place.
       this.retellSession = true
@@ -1383,6 +1523,22 @@ export class PodcastPlayerService {
     on("pause", () => {
       this.clearEndTimer()
       this.playing.set(false)
+      // Paused by its end, not by the reader: continuous play goes on.
+      const end = this.endOfPart()
+      const current = this.current()
+      if (
+        current &&
+        end != null &&
+        !this.nextPart() &&
+        !this.throughEpisode() &&
+        audio.currentTime >= end - 0.3
+      ) {
+        // The sleep timer set for the chapter's end: it ends here, not on.
+        if (this.sleepAt() === "chapter") {
+          this.setSleep(0)
+          this.slept.next()
+        } else this.chapterDone.next(current)
+      }
     })
     // A move or a new speed changes when the end comes: time it afresh.
     on("seeking", () => this.clearEndTimer())
@@ -1421,8 +1577,24 @@ export class PodcastPlayerService {
     // come before the page asks what was played, and forgetting the stream
     // then ended a +365 day with its readings not yet counted. Asked first.
     on("ended", () => {
-      if (this.nativeAudio) void this.wake().then(() => this.forget())
-      else this.forget()
+      // A part read to its stream's end (no end of its own) is heard too.
+      const current = this.current()
+      const done = () => {
+        if (!current || this.throughEpisode()) return
+        if (this.sleepAt() === "chapter") {
+          this.setSleep(0)
+          this.slept.next()
+        } else this.chapterDone.next(current)
+      }
+      if (this.nativeAudio)
+        void this.wake().then(() => {
+          this.forget()
+          done()
+        })
+      else {
+        this.forget()
+        done()
+      }
     })
     on("error", () => {
       // Only made ready (preload): nothing played, nothing to say; ▶ loads it again.

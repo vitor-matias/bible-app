@@ -107,6 +107,7 @@ class ChromeContractTest {
                 nextLabel = "Saltar para Salmo 19",
                 canScroll = false,
                 canClose = true,
+                continuous = null,
             ),
             state.podcast,
         )

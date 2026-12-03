@@ -302,46 +302,85 @@ class ChromeInsetsTest {
         assertEquals(ChromeInsets(88f, 48f), chromeInsets(alone, collapsed = false, 24f, 48f))
     }
 
-    // The +365 card takes the arrows' place, counted instead of their row:
-    // listening frees room rather than adding a layer. A gap over it keeps
-    // the line being read clear.
+    // The +365 sheet's resting height is counted, never the live drag: the
+    // card's with a gap over it, so the line being read stays clear.
     @Test
-    fun countsThePodcastCardInTheArrowsPlace() {
+    fun countsThePodcastCardSheet() {
         val playing = podcast.copy(playing = true)
         val state = reader.copy(chapterNavigation = true, podcast = playing)
-        val card = 48f + 16f + 150f + 12f
-        assertEquals(ChromeInsets(88f, card), chromeInsets(state, collapsed = false, 24f, 48f, podcastCard = 150f))
-        // Playing, it stays as the bars hide for reading.
-        assertEquals(ChromeInsets(88f, card, collapsed = true), chromeInsets(state, collapsed = true, 24f, 48f, podcastCard = 150f))
-        // Paused, it goes with them into its ▶, but keeps its room, as under a
-        // web panel: the paged view laid its pages out again each time.
-        val paused = state.copy(podcast = podcast)
-        assertEquals(ChromeInsets(88f, card, collapsed = true), chromeInsets(paused, collapsed = true, 24f, 48f, podcastCard = 150f))
-        assertEquals(ChromeInsets(88f, card), chromeInsets(paused, collapsed = false, 24f, 48f, podcastCard = 150f))
-        assertEquals(ChromeInsets(88f, card), chromeInsets(state.copy(inert = true), collapsed = false, 24f, 48f, podcastCard = 150f))
-        // Before the card is first drawn, its ▶'s row.
-        assertEquals(ChromeInsets(88f, 48f + 16f + 56f), chromeInsets(state, collapsed = false, 24f, 48f))
+        val card = 48f + 250f + 12f
+        assertEquals(ChromeInsets(88f, card), chromeInsets(state, collapsed = false, 24f, 48f, podcastCard = 250f))
+        assertEquals(ChromeInsets(88f, card, collapsed = true), chromeInsets(state, collapsed = true, 24f, 48f, podcastCard = 250f))
+        // Paused, and under a web panel, it keeps its room: the paged view laid its pages out again each time.
+        assertEquals(ChromeInsets(88f, card, collapsed = true), chromeInsets(state.copy(podcast = podcast), collapsed = true, 24f, 48f, podcastCard = 250f))
+        assertEquals(ChromeInsets(88f, card), chromeInsets(state.copy(inert = true), collapsed = false, 24f, 48f, podcastCard = 250f))
+        // Before the card is first drawn, the mini's room.
+        assertEquals(ChromeInsets(88f, 48f + 98f), chromeInsets(state, collapsed = false, 24f, 48f))
     }
 
-    // The paused ▶ keeps the card's room even on a page without arrows, so it never covers the text.
+    // At the mini height the arrows are in its row (owner): only the mini is kept clear.
     @Test
-    fun keepsRoomForThePausedPlayer() {
-        val paused = reader.copy(podcast = podcast)
-        assertEquals(ChromeInsets(88f, 48f + 16f + 150f + 12f, collapsed = true), chromeInsets(paused, collapsed = true, 24f, 48f, podcastCard = 150f))
+    fun countsTheMiniSheetWithTheArrowsInIt() {
+        val tucked = reader.copy(chapterNavigation = true, podcast = podcast.copy(collapsed = true))
+        assertEquals(ChromeInsets(88f, 48f + 98f), chromeInsets(tucked, collapsed = false, 24f, 48f, podcastCard = 250f))
+        assertEquals(ChromeInsets(88f, 48f + 98f), chromeInsets(tucked.copy(chapterNavigation = false), collapsed = false, 24f, 48f, podcastCard = 250f))
     }
 
-    // Owner: no "▶ Génesis 12" paused with the bars away; only the ⌄ pill.
+    // As on iOS: up while there is a podcast, playing or paused; not over a web panel.
     @Test
-    fun showsThePillOnlyTuckedByItsChevron() {
+    fun showsTheSheetWhileThereIsAPodcast() {
         val paused = reader.copy(chapterNavigation = true, podcast = podcast)
-        assertFalse(podcastMiniShows(paused, collapsed = true))
-        assertFalse(podcastMiniShows(paused, collapsed = false))
-        val tucked = paused.copy(podcast = podcast.copy(collapsed = true))
-        assertTrue(podcastMiniShows(tucked, collapsed = true))
-        assertTrue(podcastMiniShows(tucked, collapsed = false))
-        assertFalse(podcastMiniShows(paused.copy(podcast = podcast.copy(playing = true)), collapsed = true))
-        assertFalse(podcastMiniShows(paused.copy(inert = true), collapsed = true))
-        assertFalse(podcastMiniShows(reader.copy(chapterNavigation = true), collapsed = true))
+        assertTrue(podcastSheetShows(paused))
+        assertTrue(podcastSheetShows(paused.copy(podcast = podcast.copy(collapsed = true))))
+        assertFalse(podcastSheetShows(paused.copy(inert = true)))
+        assertFalse(podcastSheetShows(reader.copy(chapterNavigation = true)))
+    }
+
+    // ‹ › in the bottom row without a player; while it is up, at either height, its ⏮ ⏭ stand in (owner).
+    @Test
+    fun hidesTheArrowsWhileThePlayerIsUp() {
+        val page = reader.copy(chapterNavigation = true)
+        assertTrue(chapterArrowsShow(page))
+        assertFalse(chapterArrowsShow(page.copy(podcast = podcast.copy(collapsed = true))))
+        assertFalse(chapterArrowsShow(page.copy(podcast = podcast)))
+        assertFalse(chapterArrowsShow(page.copy(chapterNavigation = false)))
+    }
+
+    // ‹ › named by the view.
+    @Test
+    fun namesTheArrowsByTheView() {
+        assertEquals("Capítulo anterior", chapterArrowLabel(reader, next = false))
+        assertEquals("Capítulo seguinte", chapterArrowLabel(reader, next = true))
+        assertEquals("Página anterior", chapterArrowLabel(reader.copy(viewMode = "paged"), next = false))
+        assertEquals("Página seguinte", chapterArrowLabel(reader.copy(viewMode = "paged"), next = true))
+    }
+
+    // Only a drag that settles on the other height speaks; the page's own change is not echoed.
+    @Test
+    fun aSettledDragAsksForItsHeightOnce() {
+        assertEquals("podcast-collapse", podcastSheetAction(sheetCollapsed = true, webCollapsed = false))
+        assertEquals("podcast-expand", podcastSheetAction(sheetCollapsed = false, webCollapsed = true))
+        assertNull(podcastSheetAction(sheetCollapsed = true, webCollapsed = true))
+        assertNull(podcastSheetAction(sheetCollapsed = false, webCollapsed = false))
+    }
+
+    // Under the title: a plan day's own line, else the device playing (as iOS).
+    @Test
+    fun theSubtitleIsThePlanDayOrTheDevice() {
+        val day = podcast.copy(inPlan = true, context = "+365 · Dia 6")
+        assertEquals("+365 · Dia 6", podcastSubtitle(day, "AirPods"))
+        assertEquals("AirPods", podcastSubtitle(day.copy(context = null), "AirPods"))
+        assertEquals("AirPods", podcastSubtitle(podcast.copy(context = "+365 · Dia 6"), "AirPods"))
+        assertNull(podcastSubtitle(podcast, null))
+    }
+
+    // ▶/⏸ circles only while asked to play and the stream is still loading (all platforms).
+    @Test
+    fun theRingShowsWhileTheStreamLoads() {
+        assertTrue(podcast.copy(playing = true, buffering = true).loading)
+        assertFalse(podcast.copy(playing = true, buffering = false).loading)
+        assertFalse(podcast.copy(playing = false, buffering = true).loading)
+        assertFalse(podcast.loading)
     }
 
     // Owner: the card counted the stream's load as heard (0:03 as the voice began).
@@ -355,16 +394,8 @@ class ChromeInsetsTest {
         assertTrue(podcast("").running)
     }
 
-    // Tucked by its ⌄ (tablet playtest: the card took the page's foot): the pill
-    // instead, playing or paused, bars up or away, and only its row is kept clear.
     @Test
-    fun tucksTheCardIntoItsPillAndGivesTheTextItsRoom() {
-        val tucked = reader.copy(chapterNavigation = true, podcast = podcast.copy(playing = true, collapsed = true))
-        for (barsAway in listOf(false, true)) {
-            assertFalse(podcastCardShows(tucked, collapsed = barsAway))
-            assertTrue(podcastMiniShows(tucked, collapsed = barsAway))
-        }
-        assertEquals(ChromeInsets(88f, 48f + 16f + 56f), chromeInsets(tucked, collapsed = false, 24f, 48f, podcastCard = 150f))
+    fun readsCollapsed() {
         assertTrue(PodcastState.from(org.json.JSONObject("""{"collapsed":true}""")).collapsed)
         assertFalse(PodcastState.from(org.json.JSONObject("{}")).collapsed)
     }
@@ -1000,5 +1031,40 @@ class PodcastPositionTest {
         assertEquals(false, sticky("\"sticky\":false"))
         assertEquals(null, sticky("\"sticky\":null"))
         assertEquals(null, sticky(""))
+    }
+
+    @Test
+    fun readsContinuousAsOnOffOrHidden() {
+        fun continuous(extra: String) = PodcastState.from(org.json.JSONObject("{$extra}")).continuous
+        assertEquals(true, continuous("\"continuous\":true"))
+        assertEquals(false, continuous("\"continuous\":false"))
+        assertEquals(null, continuous("\"continuous\":null"))
+        assertEquals(null, continuous(""))
+    }
+
+    @Test
+    fun autoChipSaysOnOrOff() {
+        assertEquals("Auto: on", autoChipLabel(true))
+        assertEquals("Auto: off", autoChipLabel(false))
+    }
+
+    @Test
+    fun theMoonShowsMinutesAsIsAndFimForTheChaptersEnd() {
+        assertEquals("12 min", sleepShortLabel("12 min"))
+        assertEquals("Fim", sleepShortLabel("Fim do capítulo"))
+    }
+
+    @Test
+    fun sleepChoicesSendTheirMinutes() {
+        assertEquals(listOf(15, 30, 45, 60, -1), SLEEP_CHOICES.map { it.second })
+        assertEquals("Fim do capítulo", SLEEP_CHOICES.last().first)
+    }
+
+    @Test
+    fun podcastSleepParsesValueNullOrAbsent() {
+        val base = org.json.JSONObject("{\"caption\":\"x\"}")
+        assertEquals(null, PodcastState.from(base).sleep)
+        assertEquals(null, PodcastState.from(org.json.JSONObject("{\"sleep\":null}")).sleep)
+        assertEquals("12 min", PodcastState.from(org.json.JSONObject("{\"sleep\":\"12 min\"}")).sleep)
     }
 }

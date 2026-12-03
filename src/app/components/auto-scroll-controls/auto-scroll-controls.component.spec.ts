@@ -94,8 +94,9 @@ describe("AutoScrollControlsComponent", () => {
     expect(component).toBeTruthy()
   })
 
-  // Hidden for the time being: no 🔒, even for a chapter with verse timings.
-  it("offers no audio lock by default", async () => {
+  // Owner (Dec 2026): «Sincronizar» hidden for now, even for a chapter with
+  // verse timings.
+  it("doesn't offer the audio lock by default", async () => {
     fixture.componentRef.setInput("bookId", "gen")
     fixture.componentRef.setInput("chapter", 30)
     fixture.componentRef.setInput("bookName", "Génesis")

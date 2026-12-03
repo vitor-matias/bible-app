@@ -248,8 +248,8 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 .padding(bottom = FloatingToolbarDefaults.ScreenOffset),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            // The +365 card takes the arrows' row; tucked into its pill, they're back beside it.
-            if (state.chapterNavigation && (state.podcast == null || state.podcast.collapsed)) {
+            // While the +365 player is up, its ⏮ ⏭ stand in for them.
+            if (chapterArrowsShow(state)) {
                 Box(
                     Modifier
                         .graphicsLayer { translationY = away * bottomPx }
@@ -290,47 +290,10 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
         ) {
             state.autoScroll?.let { AutoScrollControl(chrome, it, enabled) }
         }
-        // The +365 player, in the arrows' place: listening frees room rather
-        // than adding a layer. The page counts it in its bottom inset
-        // (chromeInsets), so the line being read stays clear.
-        AnimatedVisibility(
-            visible = podcastCardShows(state, collapsed),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(bottomInsets)
-                .padding(bottom = BarMetrics.toolbarOffset.dp)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .padding(horizontal = 16.dp),
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            state.podcast?.let { podcast ->
-                PodcastCard(
-                    chrome,
-                    podcast,
-                    state.passageLabel,
-                    state.passageAccessibilityLabel,
-                    enabled,
-                    Modifier
-                        .widthIn(max = 520.dp)
-                        .fillMaxWidth()
-                        .onSizeChanged { with(density) { chrome.onPodcastCardHeight(it.height.toDp().value) } },
-                )
-            }
-        }
-        // Paused with the bars away, "▶ Génesis 12" in the arrows' row.
-        AnimatedVisibility(
-            visible = podcastMiniShows(state, collapsed),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(bottomInsets)
-                .padding(bottom = BarMetrics.toolbarOffset.dp)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .padding(horizontal = 16.dp),
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            PodcastMini(chrome, state, enabled)
+        // The +365 player, a sheet from the foot of the screen. The page counts
+        // it in its bottom inset (chromeInsets), so the line being read stays clear.
+        if (state.podcast != null && podcastSheetShows(state)) {
+            PodcastSheet(chrome, state, state.podcast, enabled)
         }
     }
 }
@@ -551,16 +514,15 @@ private val PROGRESS_GLIDE = spring<Float>(dampingRatio = Spring.DampingRatioNoB
  */
 @Composable
 private fun ChapterArrows(chrome: ChromeController, state: ChromeState, enabled: Boolean) {
-    val paged = state.viewMode == "paged"
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
         if (state.canGoPrevious) {
-            ChapterButton(R.drawable.ic_chevron_left, if (paged) "Página anterior" else "Capítulo anterior", enabled) {
+            ChapterButton(R.drawable.ic_chevron_left, chapterArrowLabel(state, next = false), enabled) {
                 chrome.send("previous")
             }
         }
         Spacer(Modifier.weight(1f))
         if (state.canGoNext) {
-            ChapterButton(R.drawable.ic_chevron_right, if (paged) "Página seguinte" else "Capítulo seguinte", enabled) {
+            ChapterButton(R.drawable.ic_chevron_right, chapterArrowLabel(state, next = true), enabled) {
                 chrome.send("next")
             }
         }

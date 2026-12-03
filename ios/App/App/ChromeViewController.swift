@@ -29,6 +29,16 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     let podcastControl = PodcastControl()
     /// The player tucked by its ⌄, in the card's place.
     let podcastPill = PodcastPill()
+    /// From iOS 16 the card and the pill are the detents of a system sheet.
+    lazy var playerSheet = PlayerSheetController(card: podcastControl, pill: podcastPill)
+    var usesPlayerSheet: Bool {
+        if #available(iOS 16.0, *) { return true }
+        return false
+    }
+    /// The player's sheet is sliding away: the bars and insets keep its layout till it has gone.
+    var playerClosing = false
+    /// The card and pill floating in the chrome's view (iOS 15); none in a sheet.
+    var floatingPlayer: [UIView] { usesPlayerSheet ? [] : [podcastControl, podcastPill] }
     let searchField = SearchFieldView()
     let toast = ToastView()
     var toastBottom: NSLayoutConstraint!
@@ -43,6 +53,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// Narrower by the arrows either side, while they flank it (configureReader).
     var podcastPillWidth: NSLayoutConstraint!
     var podcastPillCenter: NSLayoutConstraint!
+    /// The arrows' room left of the tucked pill, while they are beside it.
+    var podcastArrowsRoom: CGFloat = 0
 
     private(set) var state = ChromeState()
     /// The buttons are in the navigation controller's bars, which iOS 27.1
@@ -95,6 +107,11 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         podcastControl.onPassage = { [weak self] in
             self?.endPassageHint()
             self?.plugin.send("passage")
+        }
+        playerSheet.send = { [weak self] id, extra in self?.plugin.send(id, extra) }
+        playerSheet.onSettled = { [weak self] in
+            self?.reportInsets()
+            if self?.toastShowing == true { self?.placeToast() }
         }
         // Bar glyphs stay monochrome, like the rest of the native parts.
         topBar.tintColor = .label
@@ -287,7 +304,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         if next.mode != .none {
             view.window?.overrideUserInterfaceStyle = Self.interfaceStyle(next.themeMode)
         }
-        for bar in [topBar, autoScrollControl, podcastControl, podcastPill, toolbar, compactPassage, searchField] as [UIView] {
+        for bar in [topBar, autoScrollControl, toolbar, compactPassage, searchField] + floatingPlayer {
             bar.isUserInteractionEnabled = !next.inert
             bar.accessibilityElementsHidden = next.inert
         }
@@ -376,7 +393,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         collapsed = collapse
         let systemBars = usesVerticalBar && next.mode != .none
         setShown(topBar, next.mode != .none && !systemBars, animated: animated)
-        setShown(toolbar, Self.toolbarShows(next, verticalBar: usesVerticalBar), animated: animated)
+        setShown(toolbar, Self.toolbarShows(next, verticalBar: usesVerticalBar, playerSheet: usesPlayerSheet)
+                 && !playerClosing, animated: animated)
         setShown(compactPassage, next.mode == .reader && !next.filterOpen, animated: animated)
         navigationController?.setNavigationBarHidden(!systemBars, animated: animated)
         let systemToolbar = next.mode == .reader && !next.filterOpen
@@ -391,8 +409,12 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         setShown(autoScrollControl, next.mode == .reader && next.autoScroll != nil && next.podcast == nil,
                  animated: animated)
         let podcast = Self.podcastShows(next)
-        setShown(podcastControl, podcast.card, animated: animated)
-        setShown(podcastPill, podcast.pill, animated: animated)
+        if usesPlayerSheet {
+            syncPlayerSheet(from: previous, to: next)
+        } else {
+            setShown(podcastControl, podcast.card, animated: animated)
+            setShown(podcastPill, podcast.pill, animated: animated)
+        }
         // Playing or paused, auto-scroll's controls and the player stay or go
         // with the bars.
         if collapseChanged || previous.inert != next.inert
@@ -571,8 +593,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     }
 
     @objc private func statusBarTapped() {
-        // A sheet scrolls its own list.
-        guard presentedViewController == nil, state.mode != .none else { return }
+        // A sheet scrolls its own list; the player's has none.
+        guard sheetHost.presentedViewController == nil, state.mode != .none else { return }
         plugin.send("scroll-top")
     }
 

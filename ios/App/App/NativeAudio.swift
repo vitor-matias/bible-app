@@ -53,6 +53,8 @@ struct AudioSegment: Equatable {
     var art: CoverArt?
     /// Shown on its own (a +365 day's reading…): the lock screen counts from `start` over it, as the app's card.
     var span: Double?
+    /// Seconds of silence before this segment when the player goes on to it by itself.
+    var gap: Double?
 
     init(
         url: String, start: Double, end: Double? = nil, skip: Skip? = nil, title: String = "", artist: String = "", offset: Double = 0,
@@ -75,6 +77,7 @@ struct AudioSegment: Equatable {
             title: object["title"] as? String ?? "", artist: object["artist"] as? String ?? "",
             offset: (object["offset"] as? NSNumber)?.doubleValue ?? 0, art: CoverArt(object["art"] as? [String: Any]))
         span = (object["span"] as? NSNumber)?.doubleValue
+        gap = (object["gap"] as? NSNumber)?.doubleValue
     }
 }
 
@@ -219,6 +222,10 @@ final class AudioSlot {
         self.id = id
         player.automaticallyWaitsToMinimizeStalling = true
         player.actionAtItemEnd = .pause
+        // AirPlay as audio, not the URL handed over (owner): handed over, a
+        // Mac played the whole stream in its bare player, with no title,
+        // art or chapter bounds, and our timers no longer applied.
+        player.allowsExternalPlayback = false
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) {
             [weak self] _ in
             guard let self, self.player.timeControlStatus == .playing else { return }
@@ -289,6 +296,33 @@ final class AudioSlot {
     private var atEnd = false
     /// Moving on to another stream (switchTo) until it plays.
     private var switching = false
+    /// The silence before a segment the player went on to by itself: start() waits for it to end.
+    private var gapWork: DispatchWorkItem?
+
+    /// Ends a pending gap; true if there was one.
+    @discardableResult
+    private func cancelGap() -> Bool {
+        defer { gapWork?.cancel(); gapWork = nil }
+        return gapWork != nil
+    }
+
+    /// Going on by itself into a segment with a gap: paused there (still "playing" to the web and the lock
+    /// screen; `switching` keeps the pause from reading as a system stop), started again after the gap.
+    private func holdForGap(_ index: Int) {
+        guard wantsPlay, let gap = schedule?.segments[index].gap, gap > 0 else { return }
+        cancelGap()
+        player.pause()
+        switching = true
+        let work = DispatchWorkItem { [weak self] in
+            // Not by segment: the page re-sends the schedule as the player goes on (its
+            // current chapter changed), and the index moves with it (review).
+            guard let self, self.wantsPlay else { return }
+            self.gapWork = nil
+            self.start()
+        }
+        gapWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + gap, execute: work)
+    }
 
     private func makeItem(_ source: URL) -> AVPlayerItem {
         let item = AVPlayerItem(url: source)
@@ -300,6 +334,7 @@ final class AudioSlot {
         let wasPlaying = wantsPlay
         closeStretch()
         wantsPlay = false
+        cancelGap()
         ready = false
         atEnd = false
         pendingAt = nil
@@ -403,6 +438,7 @@ final class AudioSlot {
     /// enough to play (automaticallyWaitsToMinimizeStalling). playImmediately ran the clock on through the
     /// silence before the sound came, the first word skipped (owner; ↺15 found it there).
     func start() {
+        guard gapWork == nil else { return }
         guard player.rate == 0, player.status == .readyToPlay, player.currentItem?.status == .readyToPlay else {
             player.rate = Float(rate)
             return
@@ -424,6 +460,7 @@ final class AudioSlot {
             player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
         }
         if player.timeControlStatus == .playing && wantsPlay { return call.resolve() }
+        cancelGap()  // asked to play: no waiting
         playCalls.append(call)
         if !wantsPlay {
             wantsPlay = true
@@ -432,11 +469,27 @@ final class AudioSlot {
         if ready { start() }
     }
 
+    private var sleepWork: DispatchWorkItem?
+
+    /// Pauses after `seconds` as a user's pause does; nil cancels, and a new one replaces.
+    func setSleep(_ seconds: Double?) {
+        sleepWork?.cancel()
+        sleepWork = nil
+        guard let seconds else { return }
+        let work = DispatchWorkItem { [weak self] in
+            self?.sleepWork = nil
+            self?.pause()
+        }
+        sleepWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(seconds, 0), execute: work)
+    }
+
     func pause() {
         let was = wantsPlay
         closeStretch()
         wantsPlay = false
         switching = false
+        cancelGap()
         player.pause()
         // "pause" first: a play() rejected before the web hears of the pause
         // read as a failure (the episode dropped, a +365 day ended) on a call.
@@ -447,6 +500,7 @@ final class AudioSlot {
 
     func seek(_ seconds: Double, done: @escaping () -> Void) {
         atEnd = false
+        let held = cancelGap()
         closeStretch()
         send("seeking", time: seconds)
         guard ready else {
@@ -462,6 +516,7 @@ final class AudioSlot {
                 self?.send("seeked")
                 self?.send("timeupdate")
                 self?.leaveSkip()
+                if held, let self, self.wantsPlay { self.start() }
                 done()
             }
         }
@@ -476,6 +531,8 @@ final class AudioSlot {
     // MARK: schedule
 
     func setSchedule(_ schedule: AudioSchedule?) {
+        // A gap under way outlasts a schedule re-sent meanwhile: the page sends one as
+        // the player goes on into the next chapter, which cut the breath to nothing.
         self.schedule = schedule
         // Every stage's loop now, while the app is open: the lock screen asks once it's in the background.
         CoverMotion.prepare(schedule?.segments.compactMap(\.art) ?? [])
@@ -578,6 +635,7 @@ final class AudioSlot {
             }
         case .playOn(let next):
             segment = next
+            holdForGap(next)
             enteredSegment(at: schedule.segments[next].start)
         case .switchTo(let next):
             switchTo(next, advance: true)
@@ -595,6 +653,7 @@ final class AudioSlot {
         segment = index
         if target.url == url {
             // Not at hand: the same stream, a place on.
+            holdForGap(index)
             player.seek(to: CMTime(seconds: target.start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
                 [weak self] _ in DispatchQueue.main.async { self?.enteredSegment(at: target.start) }
             }
@@ -627,6 +686,7 @@ final class AudioSlot {
         itemObservation = nil
         pendingAt = nil
         attach(item, at: target.start)
+        holdForGap(index)
         if wantsPlay && isReady { start() }
         enteredSegment(at: target.start)
     }
@@ -674,6 +734,7 @@ final class AudioSlot {
     }
 
     func destroy() {
+        setSleep(nil)
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
         removeBoundaries()
@@ -681,6 +742,7 @@ final class AudioSlot {
         observations = []
         itemObservation = nil
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        cancelGap()
         playCalls.forEach { $0.reject("Destroyed") }
         playCalls = []
         player.pause()
@@ -702,6 +764,7 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setMuted", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "destroy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setSchedule", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setSleep", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "snapshot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "reset", returnType: CAPPluginReturnPromise),
     ]
@@ -796,6 +859,14 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         let schedule = AudioSchedule(call.getObject("schedule"))
         with(call) { slot in
             slot.setSchedule(schedule)
+            call.resolve()
+        }
+    }
+
+    @objc func setSleep(_ call: CAPPluginCall) {
+        let seconds = call.getDouble("seconds")
+        with(call) { slot in
+            slot.setSleep(seconds)
             call.resolve()
         }
     }

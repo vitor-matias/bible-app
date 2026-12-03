@@ -79,7 +79,7 @@ data class AutoScrollState(
 
 /**
  * The +365 player, in the chapter arrows' place while the reader listens
- * (PodcastCard): the passage and what plays, the scrubber, then
+ * (PodcastSheet): the passage and what plays, the scrubber, then
  * [⇅ or ✕] ⏮ ↺15 ▶/⏸ ↻15 ⏭ [1×].
  */
 data class PodcastState(
@@ -112,13 +112,20 @@ data class PodcastState(
     val canClose: Boolean,
     /** The audio follows the reading (podcast-sticky): the switch's state; null hides it (a plan day, or no verse timings). */
     val sticky: Boolean? = null,
+    /** Autoplay, continuous play (podcast-continuous): the switch's state; null hides it (a plan day). */
+    val continuous: Boolean? = null,
     /** Tucked by its ⌄ (podcast-collapse): a pill in the arrows' row, the text taking the card's room back. */
     val collapsed: Boolean = false,
+    /** The sleep timer: what is left ("12 min", "Fim do capítulo"); null = none. */
+    val sleep: String? = null,
     /** Asked to play, the stream still loading: ⏸ shows, the scrubber holds still. */
     val buffering: Boolean = false,
 ) {
     /** The scrubber runs on by itself: playing, the voice heard (not the load counted). */
     val running: Boolean get() = playing && !buffering
+
+    /** Asked to play, the stream not yet heard: ▶/⏸ circles (the web's ring). */
+    val loading: Boolean get() = playing && buffering
 
     companion object {
         fun from(json: JSONObject) = PodcastState(
@@ -140,7 +147,9 @@ data class PodcastState(
             canClose = json.optBoolean("canClose"),
             // optBoolean would turn null into false, and show the switch off.
             sticky = if (json.isNull("sticky")) null else json.getBoolean("sticky"),
+            continuous = if (json.isNull("continuous")) null else json.getBoolean("continuous"),
             collapsed = json.optBoolean("collapsed"),
+            sleep = json.optNullableString("sleep"),
             buffering = json.optBoolean("buffering"),
         )
     }
@@ -275,7 +284,7 @@ fun chromeInsets(
     systemBottom: Float,
     /** The reader's top bar as drawn: taller for large text, shorter on a phone on its side. */
     readerBar: Float = BarMetrics.topBar,
-    /** The +365 card as last drawn (dp); 0 before it is. */
+    /** The +365 sheet at the card's height, over the navigation bar, as last drawn (dp); 0 before it is. */
     podcastCard: Float = 0f,
 ): ChromeInsets {
     if (state.mode == ChromeMode.None) return ChromeInsets(top = systemTop, bottom = systemBottom)
@@ -286,44 +295,51 @@ fun chromeInsets(
     // The end of the text stays clear of the arrows' row even while they
     // hide, so the page doesn't grow and shrink with them. Auto-scroll's
     // control floats over the text, as on iOS: it keeps no row. The +365
-    // card takes the arrows' place, so it counts instead of their row, with
-    // a gap so the web's read-along keeps the line being read clear of it.
-    // It keeps that room tucked into its paused ▶ or under a web panel too,
-    // as iOS does: the paged view, sized by it, laid its pages out again each
-    // time the card hid or showed.
+    // player is a sheet from the screen's foot: at its mini height the arrows
+    // give way to its ⏮ ⏭; at the card's, with a gap so the web's read-along keeps
+    // the line being read clear of it. Its resting heights, never the live
+    // drag: the paged view lays its pages out again at each change. It keeps
+    // that room under a web panel too, as iOS does.
     val row = BarMetrics.toolbarOffset + BarMetrics.chapterButton
-    val arrows = if (state.chapterNavigation || state.filterPlaceholder != null) row else 0f
-    val card = BarMetrics.toolbarOffset + podcastCard + BarMetrics.floatingGap
+    val arrows = state.chapterNavigation || state.filterPlaceholder != null
     return ChromeInsets(
         top = systemTop + readerBar,
-        // Before the card is first drawn, its ▶'s row at least.
-        // Tucked into its pill, only the arrows' row the pill sits in.
         bottom = systemBottom + when {
-            state.podcast == null -> arrows
-            state.podcast.collapsed -> row
-            else -> maxOf(card, row)
+            state.podcast == null -> if (arrows) row else 0f
+            state.podcast.collapsed -> BarMetrics.podcastMini
+            // Before the card is first drawn, the mini's room at least.
+            else -> if (podcastCard > 0) podcastCard + BarMetrics.floatingGap else BarMetrics.podcastMini
         },
         collapsed = collapsed,
     )
 }
 
 /**
- * The +365 card is in the arrows' place: hands-free, as auto-scroll's
- * control, it stays while playing as the bars hide, and goes with them while
- * paused. Never over a web panel.
+ * The +365 player's sheet is up in the reader while there is a podcast,
+ * playing or paused, bars up or away, as on iOS. Not over a web panel.
  */
-fun podcastCardShows(state: ChromeState, collapsed: Boolean): Boolean =
-    state.mode == ChromeMode.Reader && state.podcast != null && !state.inert && !state.podcast.collapsed &&
-        (state.podcast.playing || !collapsed)
+fun podcastSheetShows(state: ChromeState): Boolean =
+    state.mode == ChromeMode.Reader && state.podcast != null && !state.inert
 
-/**
- * Tucked by its ⌄, the card leaves its pill (▶/⏸ and ⌃) in its place. Not
- * paused with the bars away any more: a ▶ there resumed where a tap showed
- * the bars elsewhere (owner); the bars bring the card back.
- */
-@Suppress("UNUSED_PARAMETER")
-fun podcastMiniShows(state: ChromeState, collapsed: Boolean): Boolean =
-    state.mode == ChromeMode.Reader && state.podcast != null && !state.inert && state.podcast.collapsed
+/** ‹ › show in the bottom row; while the +365 player is up, its ⏮ ⏭ stand in (owner). */
+fun chapterArrowsShow(state: ChromeState): Boolean = state.chapterNavigation && state.podcast == null
+
+/** ‹'s or ›'s name: a page in pages, else a chapter. */
+fun chapterArrowLabel(state: ChromeState, next: Boolean): String = when {
+    state.viewMode == "paged" -> if (next) "Página seguinte" else "Página anterior"
+    else -> if (next) "Capítulo seguinte" else "Capítulo anterior"
+}
+
+/** A drag that settled on the sheet's other height asks the page for it; null when the page already says so. */
+fun podcastSheetAction(sheetCollapsed: Boolean, webCollapsed: Boolean): String? = when {
+    sheetCollapsed == webCollapsed -> null
+    sheetCollapsed -> "podcast-collapse"
+    else -> "podcast-expand"
+}
+
+/** Under the card's title: a plan day keeps its own line; otherwise the device playing; null for neither. */
+fun podcastSubtitle(podcast: PodcastState, device: String?): String? =
+    if (podcast.inPlan) podcast.context ?: device else device
 
 /**
  * Where the +365 scrubber is [seconds] after the last state ([elapsed]):
@@ -394,6 +410,9 @@ object BarMetrics {
 
     /** What floats over the text (auto-scroll, +365) keeps this far from the bars and the arrows. */
     const val floatingGap = 12f
+
+    /** The +365 sheet's mini height over the navigation bar: the drag handle (30 dp as laid out), the 56 dp row and 12 dp clear of the bar. */
+    const val podcastMini = 98f
 }
 
 /** The books and chapters the picker offers (utils/passage-picker.ts). */

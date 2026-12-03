@@ -22,8 +22,9 @@ extension ChromeViewController {
     /// only the latest.
     private func presentSheet(_ sheet: UIViewController, done: @escaping (Bool) -> Void) {
         dismissPassageHint()
-        guard let current = presentedViewController else {
-            present(sheet, animated: true)
+        let host = sheetHost
+        guard let current = host.presentedViewController else {
+            host.present(sheet, animated: true)
             done(true)
             return
         }
@@ -42,6 +43,52 @@ extension ChromeViewController {
                 self.waitingSheet = nil
                 self.presentSheet(next.sheet, done: next.done)
             }
+        }
+    }
+
+    /// Sheets stack on the +365 player's, which stays up under them.
+    var sheetHost: UIViewController { Self.sheetHost(over: self, player: playerSheet) }
+
+    static func sheetHost(over presenter: UIViewController, player: UIViewController) -> UIViewController {
+        presenter.presentedViewController === player && !player.isBeingDismissed ? player : presenter
+    }
+
+    /// The +365 player's sheet up in the reader while there is a podcast, at
+    /// the detent the web says; a refused present is tried again with the next
+    /// state. A sheet can't be hidden in place: behind a web dialog (inert) it
+    /// goes and comes back.
+    func syncPlayerSheet(from previous: ChromeState, to next: ChromeState) {
+        let up = presentedViewController === playerSheet && !playerSheet.isBeingDismissed
+        guard next.mode == .reader, let podcast = next.podcast, !next.inert else {
+            // A sheet stacked on it goes too, and still sees itself dismissed (its -closed action).
+            guard up else { return }
+            // The sheet slides away over the page as it was: the toolbar and the text's
+            // new room wait until it has gone (owner: ✕ made a weird animation).
+            // Faded out, not slid: at the mini detent UIKit draws the sheet scaled
+            // down, and its slide grew and drifted it on the way out (owner).
+            playerClosing = true
+            let gone: (Bool) -> Void = { [weak self] _ in
+                guard let self else { return }
+                self.playerClosing = false
+                self.apply(self.state)
+            }
+            guard let window = view.window else {
+                dismiss(animated: false)
+                gone(true)
+                return
+            }
+            UIView.transition(with: window, duration: 0.25, options: [.transitionCrossDissolve, .allowAnimatedContent],
+                              animations: { self.dismiss(animated: false) }, completion: gone)
+            return
+        }
+        playerSheet.loadViewIfNeeded()
+        playerSheet.remeasure()
+        if !up {
+            guard view.window != nil, presentedViewController == nil else { return }
+            playerSheet.prepare(collapsed: podcast.collapsed)
+            present(playerSheet, animated: true)
+        } else if previous.podcast?.collapsed != podcast.collapsed {
+            playerSheet.show(collapsed: podcast.collapsed, animated: true)
         }
     }
 

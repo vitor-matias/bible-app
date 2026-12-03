@@ -36,4 +36,20 @@ describe("SpeedMenuComponent", () => {
     expect(sheet).toHaveBeenCalledTimes(1)
     TestBed.inject(MatBottomSheet).dismiss()
   })
+
+  // Playtest: «0,8 1 1,2» under «1×»; each with its ×, as the pill.
+  it("labels its presets as the speed pill does", async () => {
+    const fixture = TestBed.createComponent(SpeedMenuComponent)
+    fixture.componentInstance.open()
+    await vi.waitFor(() =>
+      expect(document.querySelector(".speed-preset")).not.toBeNull(),
+    )
+    const labels = Array.from(
+      document.querySelectorAll(".speed-preset"),
+      (preset) => preset.textContent?.trim(),
+    )
+    expect(labels.length).toBeGreaterThan(0)
+    for (const label of labels) expect(label).toMatch(/×$/)
+    TestBed.inject(MatBottomSheet).dismiss()
+  })
 })

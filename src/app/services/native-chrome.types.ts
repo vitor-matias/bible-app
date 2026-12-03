@@ -39,6 +39,8 @@ export type NativeChromeAction =
         | "podcast-next"
         /** 🔗: the audio follows the reader's scrolling, or not. */
         | "podcast-sticky"
+        /** Autoplay: continuous play, a chapter heard to its end goes on to the next. */
+        | "podcast-continuous"
         /** ⇅: scroll the text instead of listening. */
         | "podcast-scroll"
         /** ✕ «Terminar»: stop listening; a day under way ends, not read. */
@@ -82,6 +84,11 @@ export type NativeChromeAction =
   | { id: "search-input"; text: string }
   /** The speed chosen on the apps' speed slider, ½× to 2× (MIN_RATE…MAX_RATE). */
   | { id: "podcast-rate"; rate: number }
+  /**
+   * The 🌙 sleep timer chosen: `minutes` from now; 0 turns it off; -1 is the
+   * end of the chapter playing.
+   */
+  | { id: "podcast-sleep"; minutes: number }
   /** Back (negative) or on by `seconds`: the apps' own skip lengths (±15 s). */
   | { id: "podcast-skip"; seconds: number }
   /** The +365 scrubber let go: seconds into the part (PodcastChrome.length). */
@@ -274,6 +281,17 @@ export interface PodcastChrome {
    * (a plan day, or a chapter without verse timings).
    */
   sticky: boolean | null
+  /**
+   * continuous: the autoplay switch (podcast-continuous): true/false its state;
+   * null where it isn't offered (a plan day, which plays its own on).
+   */
+  continuous: boolean | null
+  /**
+   * The 🌙 sleep timer while one is set: what's left, «12 min», or «Fim do
+   * capítulo»; null when none (🌙 plain). Its choices are the apps' own:
+   * 15, 30, 45, 60 min, end of chapter, and off while one is set.
+   */
+  sleep: string | null
   /**
    * Tucked by its ⌄ (the web card's too: one state): the card shows as a
    * pill, ▶/⏸ and the passage with ⌃, in the arrows' row, and the page's

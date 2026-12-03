@@ -90,8 +90,9 @@ export const NATIVE_CHROME_PLUGIN = new InjectionToken<NativeChromePlugin>(
  * on the web, which plays through an audio element.
  */
 /**
- * Whether the audio's lock (sticky: scrolling moves the audio) is offered.
- * Hidden for the time being (owner, Nov 2026); its specs turn it on.
+ * Whether the audio's lock (sticky: scrolling moves the audio), the player's
+ * «Sincronizar», is offered. Hidden for the time being (owner, Dec 2026); its
+ * specs turn it on.
  */
 export const STICKY_AUDIO_SHOWN = new InjectionToken<boolean>(
   "Sticky audio shown",

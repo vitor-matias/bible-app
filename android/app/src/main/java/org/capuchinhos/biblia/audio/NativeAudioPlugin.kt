@@ -136,6 +136,16 @@ class NativeAudioPlugin : Plugin() {
         }
     }
 
+    /** A sleep timer: pause after `seconds`; null (or absent) cancels. */
+    @PluginMethod
+    fun setSleep(call: PluginCall) {
+        val delay = sleepDelayMs(call.getDouble("seconds"))
+        on(call) {
+            it.setSleep(delay)
+            call.resolve()
+        }
+    }
+
     @PluginMethod
     fun snapshot(call: PluginCall) = on(call) { call.resolve(it.snapshot()) }
 
@@ -161,6 +171,10 @@ class NativeAudioPlugin : Plugin() {
         private var cur: Slot? = null
         private var standby: Slot? = null
         private var pendingSwitch = -1
+        /** Whether the pending switch honours the next segment's gap (not after an explicit play). */
+        private var pendingWait = true
+        /** The start after a segment's gap of silence: told to play, held till it runs. */
+        private var gapStart: Runnable? = null
         private var schedule: Schedule? = null
         private var seg = -1
         private var seq = 0
@@ -302,7 +316,7 @@ class NativeAudioPlugin : Plugin() {
             val g = sched.segments.getOrNull(seg) ?: return
             val media = cur?.takeIf { it.prepared }?.let { msToSeconds(it.mp.duration) } ?: 0.0
             MediaHook.update?.invoke(
-                MediaState(g.title, g.artist, playing(), sessionPosition(g, at), sessionLength(g, sched, media), rate.toDouble(), g.art,
+                MediaState(g.title, g.artist, playing() || gapStart != null, sessionPosition(g, at), sessionLength(g, sched, media), rate.toDouble(), g.art,
                     tracks = g.span != null),
             )
         }
@@ -310,6 +324,8 @@ class NativeAudioPlugin : Plugin() {
         fun setSchedule(value: Schedule?) {
             schedule = value
             seg = -1
+            // A gap under way outlasts it: the page re-sends one as the player goes on into the
+            // next chapter, which cut the breath to nothing.
             // Each part's card drawn now: at a part's start it's swapped in at once.
             value?.let { sched -> CoverArt.prepare(context, sched.segments.mapNotNull { it.art }) }
             if (value == null) {
@@ -354,8 +370,30 @@ class NativeAudioPlugin : Plugin() {
             }
         }
 
+        private fun cancelGap(): Boolean {
+            val g = gapStart ?: return false
+            main.removeCallbacks(g)
+            gapStart = null
+            return true
+        }
+
+        /** [slot], held paused (still told to play) through segment [index]'s gap, then started; false if it has none. */
+        private fun holdForGap(slot: Slot, index: Int): Boolean {
+            val ms = schedule?.segments?.getOrNull(index)?.let(::gapMs)?.takeIf { it > 0 } ?: return false
+            slot.mp.pause()
+            wantPlay = true
+            val g = Runnable {
+                gapStart = null
+                // Not by segment: a schedule re-sent meanwhile (the page's, as it goes on) moves it.
+                if (cur === slot && wantPlay) start(slot)
+            }
+            gapStart = g
+            main.postDelayed(g, ms)
+            return true
+        }
+
         /** Moves on to segment [index]: the same stream seeks, another is swapped in. */
-        private fun switchTo(index: Int) {
+        private fun switchTo(index: Int, wait: Boolean = true) {
             val sched = schedule ?: return
             val c = cur ?: return
             val s = sched.segments[index]
@@ -364,7 +402,7 @@ class NativeAudioPlugin : Plugin() {
                 seg = index
                 jumping = true
                 seekTo(c.mp, s.start)
-                if (!playing()) resumeOn(c)
+                if (!(wait && holdForGap(c, index)) && !playing()) resumeOn(c)
                 recorder.begin(s.url, s.start)
                 emit("segment")
                 updateSession(s.start)
@@ -381,6 +419,7 @@ class NativeAudioPlugin : Plugin() {
                 }
             }
             pendingSwitch = index
+            pendingWait = wait
             if (next.ready) return swap()
             // Not ready yet: wait for it rather than overrun the end; still "playing" to the web.
             recorder.end(pos())
@@ -409,8 +448,12 @@ class NativeAudioPlugin : Plugin() {
                 return
             }
             applyRate(next.mp)
-            next.mp.play()
-            recorder.begin(next.url, g.start)
+            // Held through a gap: silent, but playing as far as the web and the lock screen go.
+            if (!(pendingWait && holdForGap(next, index))) {
+                next.mp.play()
+                recorder.begin(next.url, g.start)
+            }
+            pendingWait = true
             emit("segment")
             // After a wait for it ("waiting"), the web's ▶ spun on through the part (review).
             emit("playing")
@@ -498,7 +541,7 @@ class NativeAudioPlugin : Plugin() {
                 jumping = false
                 // Asked to play while it sought (a replay from the start, another
                 // chapter of the same stream): it starts where it landed (review).
-                if (wantPlay && !playing()) start(slot)
+                if (wantPlay && !playing() && gapStart == null) start(slot)
                 follow()
                 emit("seeked")
                 emit("timeupdate")
@@ -536,12 +579,26 @@ class NativeAudioPlugin : Plugin() {
             emit("loadstart")
         }
 
+        private var sleep: Runnable? = null
+
+        /** Pauses as a user's pause would, [delayMs] on; null cancels, and a new call replaces. */
+        fun setSleep(delayMs: Long?) {
+            sleep?.let(main::removeCallbacks)
+            sleep = null
+            if (delayMs == null) return
+            val task = Runnable { sleep = null; pause() }
+            sleep = task
+            main.postDelayed(task, delayMs)
+        }
+
         /** Empty and silent, as after create. */
         private fun reset() {
+            setSleep(null)
             stopped()
             playCall?.reject("reset")
             playCall = null
             wantPlay = false
+            cancelGap()
             pendingSwitch = -1
             jumping = false
             seg = -1
@@ -556,6 +613,7 @@ class NativeAudioPlugin : Plugin() {
             stopped()
             cur = null
             pendingSwitch = -1
+            cancelGap()
             releaseStandby()
             wantPlay = false
             playCall?.reject("failed")
@@ -591,7 +649,7 @@ class NativeAudioPlugin : Plugin() {
             if (slot.mp.playbackState == ExoState.STATE_ENDED && seg >= 0 &&
                 schedule?.segments?.let { next < it.size } == true
             ) {
-                switchTo(next)
+                switchTo(next, wait = false)
                 playCall?.resolve()
                 playCall = null
             } else {
@@ -655,6 +713,7 @@ class NativeAudioPlugin : Plugin() {
         fun pause(transient: Boolean = false) {
             resumeOnGain = transient
             wantPlay = false
+            cancelGap()
             pendingSwitch = -1
             val c = cur
             if (c != null && playing()) c.mp.pause()
@@ -725,6 +784,8 @@ class NativeAudioPlugin : Plugin() {
             if (pendingSwitch >= 0) {
                 pendingSwitch = -1
             }
+            // An explicit seek doesn't wait out a gap: it plays on where it lands.
+            cancelGap()
             emit("seeking")
             seekTo(c.mp, seconds)
         }

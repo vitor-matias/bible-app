@@ -1,3 +1,4 @@
+import { LiveAnnouncer } from "@angular/cdk/a11y"
 import { provideHttpClient } from "@angular/common/http"
 import {
   HttpTestingController,
@@ -25,6 +26,7 @@ import { lastCall } from "../../testing/spy-obj"
 import { STICKY_AUDIO_SHOWN } from "../../tokens"
 import {
   AutoScrollControlsComponent,
+  dragAction,
   keepsChapterAudio,
 } from "./auto-scroll-controls.component"
 
@@ -207,6 +209,9 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     tap(toggle())
     const closed = vi.fn()
     fixture.componentInstance.playerClosed.subscribe(closed)
+    // ✕ on the tucked pill (owner), not on the card.
+    expect(byLabel("Fechar o leitor")).toBeNull()
+    tap(find(".audio-collapse"))
     tap(byLabel("Fechar o leitor"))
     expect(audio().paused).toBe(true)
     expect(TestBed.inject(PodcastPlayerService).mode()).toBe("scroll")
@@ -405,11 +410,11 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         document.querySelectorAll<HTMLButtonElement>(".speed-preset button"),
       )
     expect(presets().map((each) => each.textContent?.trim())).toEqual([
-      "0,8",
-      "1",
-      "1,2",
-      "1,5",
-      "2",
+      "0,8×",
+      "1×",
+      "1,2×",
+      "1,5×",
+      "2×",
     ])
     presets()[3].click()
     fixture.detectChanges()
@@ -795,6 +800,99 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(button().classList).not.toContain("buffering")
   })
 
+  // Owner: continuous play. Heard to its end, the chapter goes on to the
+  // next, which plays as it opens; off, it stops there as ever.
+  describe("continuous play", () => {
+    const turning = () => {
+      Object.assign(TestBed.inject(BookService), {
+        findBookById: () => ({ id: "exo" }),
+        getUrlAbrv: () => "ex",
+        getChapterUrlSegment: (n: number) => n,
+      })
+      fixture.componentRef.setInput("chapterCount", 40)
+      return vi
+        .spyOn(TestBed.inject(Router), "navigate")
+        .mockResolvedValue(true)
+    }
+    const toTheEnd = () => {
+      const stream = audio()
+      stream.currentTime = 281
+      stream.dispatchEvent(new Event("timeupdate"))
+      TestBed.tick()
+    }
+    /** The chapters ahead looked up, for the apps' player asleep: none here. */
+    const noneAhead = () => {
+      for (const request of http.match((r) => r.url.includes("/audio/exo/")))
+        request.flush({ episodes: [] })
+    }
+    afterEach(() => localStorage.removeItem("audioContinuous"))
+
+    it("goes on to the next chapter, playing, at the end of one", async () => {
+      const navigate = turning()
+      const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), "announce")
+      const player = TestBed.inject(PodcastPlayerService)
+      await listen()
+      tap(find(".audio-continuous button"))
+      expect(player.continuous()).toBe(true)
+      tap(toggle())
+      noneAhead()
+      toTheEnd()
+      // A breath first (owner: 1.5 s), then on.
+      expect(navigate).not.toHaveBeenCalled()
+      await new Promise((resolve) => setTimeout(resolve, 1600))
+      expect(lastCall(navigate)[0]).toEqual(["/", "ex", 6])
+      expect(announce).toHaveBeenCalledWith("A ouvir Êxodo 6")
+
+      // There: it plays as it opens.
+      render("exo", 6)
+      await answer([genesis6], 6)
+      noneAhead()
+      expect(player.playing()).toBe(true)
+      expect(player.current()?.start).toBe(genesis6.start)
+    })
+
+    // Owner: the 🌙 timer set for the chapter's end stops it there, not on.
+    it("stops at the chapter's end with the sleep timer set for it", async () => {
+      const navigate = turning()
+      const player = TestBed.inject(PodcastPlayerService)
+      await listen()
+      tap(find(".audio-continuous button"))
+      tap(toggle())
+      noneAhead()
+      tap(find(".audio-sleep"))
+      ;(
+        Array.from(document.querySelectorAll("[mat-menu-item]")).find((item) =>
+          item.textContent?.includes("Fim do capítulo"),
+        ) as HTMLElement
+      ).click()
+      fixture.detectChanges()
+      expect(player.sleepLeft()).toBe("Fim do capítulo")
+      // Its state beside the 🌙 (playtest), the whole of it said.
+      expect(find(".audio-sleep-left")?.textContent?.trim()).toBe("Fim")
+      expect(find(".audio-sleep")?.getAttribute("aria-label")).toBe(
+        "Temporizador: Fim do capítulo",
+      )
+      const show = vi.spyOn(TestBed.inject(ToastService), "show")
+      toTheEnd()
+      await new Promise((resolve) => setTimeout(resolve, 1600))
+      expect(navigate).not.toHaveBeenCalled()
+      expect(player.sleepLeft()).toBeNull()
+      // It says so when it stops (playtest: it stopped silently).
+      expect(show).toHaveBeenCalledWith("Parado pelo temporizador")
+      fixture.detectChanges()
+      expect(find(".audio-sleep-left")).toBeNull()
+    })
+
+    it("stops at the chapter's end when off", async () => {
+      const navigate = turning()
+      await listen()
+      tap(toggle())
+      toTheEnd()
+      expect(navigate).not.toHaveBeenCalled()
+      expect(TestBed.inject(PodcastPlayerService).playing()).toBe(false)
+    })
+  })
+
   // The web draws the card the apps draw (cover-art-canvas.ts): the icon until it's ready.
   it("shows the system's player the chapter's drawn card, not the app's icon", async () => {
     await listen()
@@ -995,6 +1093,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(modeToggle()).toBeNull()
     const closed = vi.fn()
     fixture.componentInstance.playerClosed.subscribe(closed)
+    tap(find(".audio-collapse"))
     tap(byLabel("Terminar"))
     expect(plan.active()).toBeNull()
     expect(player.mode()).toBe("scroll")
@@ -2115,7 +2214,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         [3, 70],
       ],
     }
-    const sticky = () => byLabel("O áudio segue a leitura")
+    const sticky = () => find(".audio-sticky button")
     let seek: ReturnType<typeof vi.spyOn>
     let scroller: HTMLElement
 
@@ -2150,6 +2249,16 @@ describe("AutoScrollControlsComponent +365 mode", () => {
 
     // Setting scrollTop fires the browser's own scroll event a frame later:
     // let it pass, or it lands mid-wait and restarts the 500 ms (a flake).
+    // A phone's card, which the reader's scroll tucks (a desktop's stays).
+    const asPhone = () => {
+      ;(
+        fixture.componentInstance as unknown as {
+          desktop: { set(value: boolean): void }
+        }
+      ).desktop.set(false)
+      fixture.detectChanges()
+    }
+
     const settledAt = async (top: number) => {
       scroller.scrollTop = top
       await new Promise((resolve) => requestAnimationFrame(resolve))
@@ -2167,7 +2276,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     it("shows the switch for a chapter with verse timings only", async () => {
       await listen([timed])
       expect(sticky()).not.toBeNull()
-      expect(sticky()?.getAttribute("aria-pressed")).toBe("false")
+      expect(sticky()?.getAttribute("aria-selected")).toBe("false")
     })
 
     it("shows no switch for a chapter without verse timings", async () => {
@@ -2207,7 +2316,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     it("remembers the switch across components and launches", async () => {
       await listen([timed])
       tap(sticky())
-      expect(sticky()?.getAttribute("aria-pressed")).toBe("true")
+      expect(sticky()?.getAttribute("aria-selected")).toBe("true")
       expect(localStorage.getItem("audioSticky")).toBe("true")
       // A launch: a new player reads it back.
       expect(
@@ -2489,36 +2598,55 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     // +15 s pressed just after a scroll was undone by the scroll's seek.
     it("lets the reader's own seek on the card win", async () => {
       await listen([timed])
+      asPhone()
       tap(sticky())
       tap(toggle())
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
-      // The wheel first, as a reader's: then the text moves.
+      // The wheel first, as a reader's: then the text moves, tucking the
+      // card; opened again, it's used.
       scroller.dispatchEvent(new WheelEvent("wheel"))
       await settledAt(250)
+      ;(find(".audio-expand") as HTMLElement).click()
+      fixture.detectChanges()
       find(".audio-player")?.dispatchEvent(
         new PointerEvent("pointerdown", { bubbles: true }),
       )
+      window.dispatchEvent(new PointerEvent("pointercancel"))
       await vi.advanceTimersByTimeAsync(500)
       expect(seek).not.toHaveBeenCalled()
     })
 
-    // Collapsed, the switch can't be seen or turned off.
-    it("rests while the card is collapsed", async () => {
+    // Owner: the reader's scroll tucks the card, and the audio still goes
+    // where they scrolled to.
+    it("tucks the card on the reader's scroll and still follows it", async () => {
       await listen([timed])
+      asPhone()
       tap(sticky())
       tap(toggle())
-      TestBed.inject(PodcastPlayerService).collapsed.set(true)
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
       await scrollAndRest()
-      expect(seek).not.toHaveBeenCalled()
+      expect(TestBed.inject(PodcastPlayerService).collapsed()).toBe(true)
+      expect(seek).toHaveBeenCalled()
     })
 
     it("does nothing with the switch off", async () => {
       await listen([timed])
+      asPhone()
       tap(toggle())
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
       await scrollAndRest()
       expect(seek).not.toHaveBeenCalled()
+      // Still the reader's scroll: the card gets out of the way.
+      expect(TestBed.inject(PodcastPlayerService).collapsed()).toBe(true)
+    })
+
+    // Only the reader's own scroll: not the text following the audio.
+    it("keeps the card open when the text moves by itself", async () => {
+      await listen([timed])
+      asPhone()
+      tap(toggle())
+      await settledAt(250)
+      expect(TestBed.inject(PodcastPlayerService).collapsed()).toBe(false)
     })
   })
 
@@ -2610,6 +2738,20 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         await listen([{ ...withVerses, end: 76 }])
         tap(toggle())
         expect(audio().src).toBe(`${day3.url}#t=64`)
+      })
+
+      // Owner: continuous play, and ⏭, began the next chapter as far in as
+      // the last one's text was scrolled: it plays from its top.
+      it("plays a chapter arrived at while playing from its top", async () => {
+        fixture.componentRef.setInput("chapterCount", 40)
+        await listen([{ ...withVerses, end: 76 }])
+        tap(toggle())
+        tap(find("button.plan-skip"))
+        page.scrollTop = 200
+        const next = { ...withVerses, url: day3.url.replace("3.m4a", "4.m4a") }
+        render("exo", 6)
+        await answer([{ ...next, end: 76 }], 6)
+        expect(audio().src).toBe(`${next.url}#t=56.5`)
       })
 
       it("starts ▶ at the chapter's start with its top on screen", async () => {
@@ -2998,19 +3140,13 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         expect(box(".skip-back").right).toBeLessThanOrEqual(play.left)
         expect(box(".skip-forward").left).toBeGreaterThanOrEqual(play.right)
         expect(box(".audio-speed").top).toBeGreaterThanOrEqual(play.bottom)
-        // A day of the plan can be ended here too (playtest): ✕ ⏮ speed ⏭.
+        // ⏮ ⏭ below ▶ too, in order; ✕ is on the tucked pill (owner).
         if (inPlan) {
-          expect(find(".plan-close")?.checkVisibility()).toBe(true)
-          const row = [
-            ".plan-close",
-            ".plan-back",
-            ".audio-speed",
-            ".plan-skip",
-          ].map(box)
-          for (const [i, button] of row.entries()) {
+          const row = [".plan-back", ".plan-skip"].map(box)
+          for (const button of row) {
             expect(button.top).toBeGreaterThanOrEqual(play.bottom)
-            if (i) expect(button.left).toBeGreaterThanOrEqual(row[i - 1].right)
           }
+          expect(row[1].left).toBeGreaterThanOrEqual(row[0].right)
         }
       } finally {
         await page.viewport(800, 600)
@@ -3046,17 +3182,16 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     }
   })
 
-  // The speed was a 64px pill beside 40px circles, and the chevron's 24px
-  // icon poked out of its 24px button's hover circle.
+  // The speed read as plain text (playtest): a pill like its neighbours. The
+  // chevron's 24px icon poked out of its 24px button's hover circle.
   it("sizes the speed as its neighbours, and the chevron inside its button", async () => {
     await listen()
     const box = (selector: string) =>
       (find(selector) as HTMLElement).getBoundingClientRect()
-    const speed = box(".audio-speed")
-    expect([speed.width, speed.height]).toEqual([40, 40])
-    expect(getComputedStyle(find(".audio-speed") as Element).borderRadius).toBe(
-      "50%",
-    )
+    expect(box(".audio-speed").height).toBe(box(".audio-continuous").height)
+    expect(
+      getComputedStyle(find(".audio-speed") as Element).borderTopStyle,
+    ).not.toBe("none")
     const button = box(".audio-collapse")
     const icon = box(".audio-collapse .mat-icon")
     expect(icon.left).toBeGreaterThanOrEqual(button.left)
@@ -3096,19 +3231,96 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     tap(toggle())
     expect(audio().paused).toBe(true)
 
-    tap(byLabel("Mostrar o leitor"))
+    tap(find(".audio-expand"))
     expect(find(".audio-player")).not.toBeNull()
     expect(find(".audio-mini")).toBeNull()
+  })
+
+  // Owner's gestures: down tucks the card; on the mini-player, up opens it,
+  // down or sideways closes it.
+  it("tucks, opens and closes with swipes", async () => {
+    await listen()
+    // A phone's: a desktop's card is dragged to move, not swiped.
+    ;(
+      fixture.componentInstance as unknown as {
+        desktop: { set(value: boolean): void }
+      }
+    ).desktop.set(false)
+    fixture.detectChanges()
+    const swipe = (on: Element, dx: number, dy: number) => {
+      on.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          clientX: 100,
+          clientY: 100,
+          bubbles: true,
+        }),
+      )
+      // Following the finger on its way (owner: a drag, not only a flick).
+      window.dispatchEvent(
+        new PointerEvent("pointermove", {
+          clientX: 100 + dx / 2,
+          clientY: 100 + dy / 2,
+        }),
+      )
+      fixture.detectChanges()
+      const moved = (on.closest(".audio-player, .audio-mini") as HTMLElement)
+        .style.transform
+      expect(moved).toContain(`${dy / 2}px`)
+      on.dispatchEvent(
+        new PointerEvent("pointerup", {
+          clientX: 100 + dx,
+          clientY: 100 + dy,
+          bubbles: true,
+        }),
+      )
+      fixture.detectChanges()
+    }
+    // A grabber says it can be dragged (owner), on the card and the pill.
+    expect(find(".audio-player .audio-grabber")).not.toBeNull()
+    swipe(find(".audio-caption") as Element, 0, 80)
+    expect(find(".audio-mini")).not.toBeNull()
+    expect(find(".audio-mini .audio-grabber")).not.toBeNull()
+    swipe(find(".audio-mini") as Element, 0, -80)
+    expect(find(".audio-player")).not.toBeNull()
+    swipe(find(".audio-caption") as Element, 0, 80)
+    const closed = vi.fn()
+    fixture.componentInstance.playerClosed.subscribe(closed)
+    swipe(find(".audio-mini") as Element, 160, 0)
+    expect(closed).toHaveBeenCalled()
+  })
+
+  // Where a drag ends: far enough down tucks the card; short springs back.
+  it("decides a drag by how far it went", () => {
+    expect(dragAction(0, 70, false)).toBe("collapse")
+    expect(dragAction(0, 20, false)).toBeNull()
+    expect(dragAction(0, -90, false)).toBeNull()
+    expect(dragAction(0, -50, true)).toBe("expand")
+    // Down no longer closes the mini-player (playtest): only sideways does.
+    expect(dragAction(0, 200, true)).toBeNull()
+    expect(dragAction(100, 150, true)).toBeNull()
+    expect(dragAction(130, 0, true)).toBe("close")
+    expect(dragAction(100, 0, true)).toBeNull()
+    expect(dragAction(10, 10, true)).toBeNull()
+  })
+
+  // Owner's output pill: on the web, only where the browser can cast.
+  it("offers the browser's device picker only where it can cast", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    await listen()
+    expect(find(".audio-cast")).toBeNull()
+    player.castAvailable.set(true)
+    fixture.detectChanges()
+    const cast = vi.spyOn(player, "cast").mockImplementation(() => {})
+    tap(find(".audio-cast"))
+    expect(cast).toHaveBeenCalled()
   })
 
   it("keeps focus on the toggle that replaces the one pressed", async () => {
     await listen()
     tap(byLabel("Esconder o leitor"))
     await fixture.whenStable()
-    expect(document.activeElement?.getAttribute("aria-label")).toBe(
-      "Mostrar o leitor",
-    )
-    tap(byLabel("Mostrar o leitor"))
+    expect(document.activeElement?.classList).toContain("audio-expand")
+    tap(find(".audio-expand"))
     await fixture.whenStable()
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
       "Esconder o leitor",
@@ -3298,8 +3510,8 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       try {
         await listen()
         expect(scroller.getBoundingClientRect().height).toBe(500)
-        // The card's 106px and its 32px of gap.
-        expect(getComputedStyle(scroller).paddingBottom).toBe("138px")
+        // The card's 150px and its 32px of gap.
+        expect(getComputedStyle(scroller).paddingBottom).toBe("182px")
         drag(find(".audio-caption") as Element, [300, 200])
         expect(getComputedStyle(scroller).paddingBottom).toBe("0px")
       } finally {

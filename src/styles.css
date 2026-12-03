@@ -509,7 +509,7 @@ bible-reader .books-loading {
    pages' copyright line just above it, and on a phone the ‹ › arrows and a
    toast above them. */
 :root {
-  --audio-card-height: 106px;
+  --audio-card-height: 150px;
 }
 
 /* The card has ⏮ ⏭ for the chapters: the scrolling text's ‹ › arrows go
@@ -698,7 +698,7 @@ bible-reader:has(.mat-drawer.mat-drawer-opened) .auto-scroll-controls {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
-    padding-right: 30px;
+    padding-inline: 40px;
     white-space: normal;
     text-align: start;
   }
@@ -706,9 +706,21 @@ bible-reader:has(.mat-drawer.mat-drawer-opened) .auto-scroll-controls {
   /* Hide: the card's top right corner, a full 40px to tap. */
   body .auto-scroll-controls .audio-collapse {
     top: 0;
+    left: 2px;
+    --mat-icon-button-state-layer-size: 40px;
+    padding: 11px;
+  }
+
+  /* 🌙 across from it, as big. */
+  body .auto-scroll-controls .audio-sleep {
+    top: 0;
     right: 2px;
     --mat-icon-button-state-layer-size: 40px;
     padding: 11px;
+  }
+
+  body .auto-scroll-controls .audio-pills button {
+    height: 40px;
   }
 
   /* The slider over the times, one at each end of it. */
@@ -1502,4 +1514,172 @@ html:has(mat-snack-bar-container) .footnotes-container {
    the text itself, no ring around the page. */
 bible-reader mat-drawer-content:focus {
   outline: none;
+}
+
+/* The player's card (auto-scroll-controls), here as its own styles are at
+   their budget. What continuous play goes on to, centred under the passage;
+   the labelled utilities' row (owner's layout). */
+.auto-scroll-controls .audio-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  --mat-button-outlined-container-height: 32px;
+  --mat-button-outlined-horizontal-padding: 12px;
+  --mat-button-outlined-icon-spacing: 4px;
+}
+
+/* Auto and Sincronizar: Material's filter chips, in the card's ink. */
+.auto-scroll-controls .audio-chips {
+  --mat-chip-container-height: 32px;
+  --mat-chip-label-text-size: 13px;
+  --mat-chip-label-text-color: var(--ink);
+  --mat-chip-selected-label-text-color: var(--ink);
+  --mat-chip-outline-color: color-mix(in srgb, var(--ink) 45%, transparent);
+  --mat-chip-selected-container-color: color-mix(in srgb, var(--ink) 18%, transparent);
+  --mat-chip-with-icon-selected-icon-color: var(--ink);
+  --mat-chip-selected-trailing-icon-color: var(--ink);
+}
+
+.auto-scroll-controls .audio-chips .mdc-evolution-chip-set__chips {
+  flex-wrap: nowrap;
+  margin: 0;
+}
+
+.auto-scroll-controls .audio-pills .mat-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+}
+
+/* The card and the mini-player follow a finger dragging them (owner), with
+   nothing in between; let go short, they spring back. The page doesn't
+   scroll under them. */
+.auto-scroll-controls :is(.audio-player, .audio-mini) {
+  touch-action: none;
+  transition: transform 300ms cubic-bezier(0.2, 0.9, 0.3, 1.2),
+    opacity 300ms ease-out;
+}
+
+/* Their grabber, as a sheet's, centred on the top edge. */
+.auto-scroll-controls .audio-grabber {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 30%, transparent);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.auto-scroll-controls .audio-mini .audio-grabber {
+  width: 24px;
+  height: 3px;
+}
+
+.auto-scroll-controls :is(.audio-player, .audio-mini).dragged {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auto-scroll-controls :is(.audio-player, .audio-mini) {
+    transition: none;
+  }
+}
+
+/* The mini-player (owner): the passage a tap to the card, ⏯ and ✕, a thin
+   bar for how far into the chapter. */
+.auto-scroll-controls .audio-mini {
+  position: relative;
+  overflow: hidden;
+}
+
+.auto-scroll-controls .audio-mini .audio-expand {
+  max-width: 180px;
+  color: var(--ink);
+  --mat-button-text-icon-spacing: 6px;
+}
+
+.auto-scroll-controls .audio-mini .audio-close {
+  --mat-icon-button-state-layer-size: 40px;
+}
+
+.auto-scroll-controls .audio-mini-progress {
+  position: absolute;
+  inset: auto 12px 2px;
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.auto-scroll-controls .audio-mini-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink);
+}
+
+.auto-scroll-controls .audio-pills .audio-cast {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+/* Playtest: the card's glass over the page's own colour, so the text under
+   it no longer shows through the pills; the title darker and bigger. */
+.auto-scroll-controls .audio-player {
+  background-color: var(--background-color);
+  background-image: linear-gradient(var(--glass), var(--glass));
+}
+
+.auto-scroll-controls .audio-player .audio-caption {
+  font-size: 13px;
+  color: color-mix(in srgb, var(--ink) 85%, transparent);
+}
+
+/* 🌙 with what's left beside it while on: «12 min», «Fim». */
+.auto-scroll-controls .audio-player .audio-sleep {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 3px;
+  --mat-button-text-container-height: 24px;
+  --mat-button-text-horizontal-padding: 3px;
+  --mat-button-text-icon-spacing: 2px;
+  --mat-button-text-icon-offset: 0;
+  color: var(--ink);
+}
+
+.auto-scroll-controls .audio-sleep-left {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* The speed, a pill like its neighbours (it read as plain text). */
+.auto-scroll-controls .audio-pills .audio-speed {
+  width: auto;
+  min-width: 48px;
+  height: var(--mat-button-outlined-container-height);
+  padding: 0 10px;
+  border-radius: 999px;
+  color: var(--ink);
+}
+
+/* Sideways on a low screen: 🌙 a full 40px to tap, as ⌄. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body .auto-scroll-controls .audio-player .audio-sleep {
+    min-width: 40px;
+    height: 40px;
+    padding: 0 8px;
+  }
+
+  body .auto-scroll-controls .audio-pills .audio-speed {
+    height: 40px;
+  }
+}
+
+/* The mini-player: ⏯ and ✕ apart, so one isn't tapped for the other. */
+.auto-scroll-controls .audio-mini .audio-close {
+  margin-left: 6px;
 }

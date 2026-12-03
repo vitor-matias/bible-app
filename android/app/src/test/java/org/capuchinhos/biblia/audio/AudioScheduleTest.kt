@@ -128,6 +128,19 @@ class AudioScheduleTest {
     }
 
     @Test
+    fun aSegmentsGapIsOptionalAndWaitsInMilliseconds() {
+        val parsed = Schedule.from(
+            org.json.JSONObject("""{"segments":[{"url":"a","start":0},{"url":"a","start":5,"gap":1.5},{"url":"a","start":9,"gap":null}],"length":9}"""),
+        )
+        assertEquals(null, parsed.segments[0].gap)
+        assertEquals(1.5, parsed.segments[1].gap!!, 1e-9)
+        assertEquals(null, parsed.segments[2].gap)
+        assertEquals(0L, gapMs(parsed.segments[0]))
+        assertEquals(1500L, gapMs(parsed.segments[1]))
+        assertEquals(0L, gapMs(seg("a", 0.0, 1.0).copy(gap = -2.0)))
+    }
+
+    @Test
     fun recorderKeepsOneStretchWhilePlayingOn() {
         val r = PlayedRecorder()
         r.begin("a", 10.0)

@@ -57,7 +57,8 @@ extension ChromeViewController {
             podcastControl.configure(podcast, passage: state.passageLabel,
                                      passageAccessibility: state.passageAccessibilityLabel, enabled: enabled)
             podcastPill.configure(podcast, passage: state.passageLabel,
-                                  passageAccessibility: state.passageAccessibilityLabel, enabled: enabled)
+                                  passageAccessibility: state.passageAccessibilityLabel, enabled: enabled,
+                                  skips: usesPlayerSheet)
         } else {
             // Gone (the page left, the player closed): its scrubber stops
             // running on, though the card only fades and stays in the window.
@@ -104,9 +105,8 @@ extension ChromeViewController {
         let beside = state.podcast != nil && arrows.count == 2 && !usesVerticalBar
         // A flexible space after them keeps them at the leading edge.
         let floating = leading + (state.podcast == nil ? [passageSpaces[0], passageItem, passageSpaces[1]] : [passageSpaces[0]])
-        let arrowsRoom = beside ? toolbarLeadingInset + Glass.pair + Glass.gap : 0
-        podcastPillWidth.constant = -2 * Glass.barMargin - arrowsRoom
-        podcastPillCenter.constant = arrowsRoom / 2
+        podcastArrowsRoom = beside ? toolbarLeadingInset + Glass.pair + Glass.gap : 0
+        placePodcastPill()
         let system = usesVerticalBar ? arrows : []
         // An item shows in one bar at a time: the bar losing it lets go first.
         let setFloating = { if self.toolbar.items ?? [] != floating { self.toolbar.setItems(floating, animated: false) } }
@@ -253,6 +253,14 @@ extension ChromeViewController {
 
     /// The toolbar's width, as it is pinned to the bottom bars' guide.
     var toolbarWidth: CGFloat { bottomBars.layoutFrame.width }
+
+    /// Right of the arrows while the bars show them; centred on the screen while
+    /// they are hidden for reading (it sat off to the right, beside nothing).
+    func placePodcastPill() {
+        let room = collapsed ? 0 : podcastArrowsRoom
+        podcastPillWidth.constant = -2 * Glass.barMargin - room
+        podcastPillCenter.constant = room / 2
+    }
 
     /// Liquid Glass toolbar metrics, the same on iOS 26 and 27: the bar's side
     /// margins, two icons sharing a capsule (the arrows), the gap between glass

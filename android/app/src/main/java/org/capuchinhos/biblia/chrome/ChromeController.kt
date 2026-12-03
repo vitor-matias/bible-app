@@ -364,7 +364,7 @@ class ChromeController(
         reportInsets()
     }
 
-    /** The +365 card was laid out at this height (dp): whole, so a fraction doesn't resend the insets. */
+    /** The +365 sheet open at the card, drag handle and card, is this tall (dp): whole, so a fraction doesn't resend the insets. */
     fun onPodcastCardHeight(height: Float) {
         val whole = kotlin.math.ceil(height)
         if (whole == podcastCard) return
@@ -493,6 +493,9 @@ class ChromeController(
 
     /** ↺15 and ↻15: back (negative) or on by [seconds]. */
     fun podcastSkip(seconds: Int) = send("podcast-skip", JSObject().put("seconds", seconds))
+
+    /** The sleep timer: [minutes] (0 = off, -1 = the chapter's end). */
+    fun podcastSleep(minutes: Int) = send("podcast-sleep", JSObject().put("minutes", minutes))
 
     fun footnoteLink(index: Int) = send("footnote-link", JSObject().put("index", index))
 

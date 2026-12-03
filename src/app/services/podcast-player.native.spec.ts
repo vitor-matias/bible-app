@@ -30,6 +30,7 @@ describe("PodcastPlayerService in the apps", () => {
       setMuted: done(),
       destroy: done(),
       setSchedule: done(),
+      setSleep: done(),
       snapshot: done(),
       reset: done(),
       addListener: vi.fn((_name, handler) => {
@@ -146,6 +147,98 @@ describe("PodcastPlayerService in the apps", () => {
     )
     expect(player.current()?.url).toBe(second.url)
     expect(player.position()).toBeCloseTo(40.2, 1)
+  })
+
+  // Owner: continuous play. Its player plays on into the next chapters by
+  // itself, the page asleep, each on the lock screen on its own.
+  it("queues the next chapters in its player's schedule in continuous play", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    const chapter = part(180, 60)
+    const next = { ...part(181, 40), title: "Salmo 120" }
+    player.continuous.set(true)
+    player.upNext.set([next])
+    player.toggle(chapter)
+    await settle()
+    const { schedule } = lastCall(plugin.setSchedule)[0]
+    expect(schedule.segments).toEqual([
+      expect.objectContaining({ url: chapter.url, title: "Salmo 119" }),
+      expect.objectContaining({
+        url: next.url,
+        start: 40,
+        end: 340,
+        title: "Salmo 120",
+        span: 300,
+        // A breath before the next chapter (owner), kept by the player asleep.
+        gap: 1.5,
+      }),
+    ])
+
+    // Gone on to it: the reader is told, to follow.
+    const moved: ChapterEpisode[] = []
+    player.movedOn.subscribe((to) => moved.push(to))
+    listener(
+      event(playerId(), "segment", { url: next.url, segment: 1, time: 40.2 }),
+    )
+    expect(player.current()?.title).toBe("Salmo 120")
+    expect(moved).toEqual([next])
+
+    // Off: the chapter alone again.
+    player.continuous.set(false)
+    await settle()
+    expect(lastCall(plugin.setSchedule)[0].schedule.segments).toHaveLength(1)
+  })
+
+  // Owner: Lc 7 opened after Lc 6 (one stream) played Lc 6: its schedule
+  // reached the player after the seek and ▶, the old one ending where Lc 7
+  // begins.
+  it("tells its player a chapter's schedule before seeking and playing it", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    const six = { ...part(315, 44.2), end: 429.92, title: "Lucas 6" }
+    const seven = { ...part(315, 429.92), end: 824.92, title: "Lucas 7" }
+    player.toggle(six)
+    await settle()
+    listener(
+      event(playerId(), "loadedmetadata", {
+        url: six.url,
+        time: 60,
+        readyState: 1,
+      }),
+    )
+    player.toggle(six)
+    await settle()
+    const order: string[] = []
+    for (const name of ["setSchedule", "seek", "play"] as const)
+      plugin[name].mockImplementation(() => {
+        order.push(name)
+        return Promise.resolve()
+      })
+    player.toggle(seven)
+    await settle()
+    expect(order.slice(0, 3)).toEqual(["setSchedule", "seek", "play"])
+    expect(lastCall(plugin.setSchedule)[0].schedule.segments[0]).toEqual(
+      expect.objectContaining({ start: 429.92, title: "Lucas 7" }),
+    )
+  })
+
+  // Owner: the 🌙 sleep timer. Its player keeps it itself, the page asleep.
+  it("hands its player the sleep timer, and takes it back", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    player.toggle(part(180, 60))
+    await settle()
+    player.setSleep(15)
+    await settle()
+    expect(lastCall(plugin.setSleep)[0]).toEqual({
+      id: playerId(),
+      seconds: 900,
+    })
+    expect(player.sleepLeft()).toBe("15 min")
+    // The chapter's end: not a timer, the schedule stops there.
+    player.setSleep(-1)
+    await settle()
+    expect(lastCall(plugin.setSleep)[0].seconds).toBeNull()
+    expect(player.sleepLeft()).toBe("Fim do capítulo")
+    player.setSleep(0)
+    expect(player.sleepLeft()).toBeNull()
   })
 
   // Woken, the page takes up where its player is before acting on what it

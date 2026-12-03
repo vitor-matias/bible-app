@@ -210,6 +210,10 @@ struct PodcastState: Equatable {
     /// The audio follows the reading: on or off; nil hides the switch (a plan
     /// day, or a chapter without verse timings).
     var sticky: Bool?
+    /// Play on into the next passage: on or off; nil hides the switch (a plan day).
+    var continuous: Bool?
+    /// The sleep timer: what is left, «12 min» or «Fim do capítulo»; nil when none is set.
+    var sleep: String?
     /// Tucked by its ⌄ (podcast-collapse): a pill in the toolbar's place, the
     /// text taking the card's room back.
     var collapsed: Bool
@@ -238,6 +242,8 @@ struct PodcastState: Equatable {
         context = object["context"] as? String
         canClose = object["canClose"] as? Bool ?? false
         sticky = object["sticky"] as? Bool
+        continuous = object["continuous"] as? Bool
+        sleep = object["sleep"] as? String
         collapsed = object["collapsed"] as? Bool ?? false
     }
 }

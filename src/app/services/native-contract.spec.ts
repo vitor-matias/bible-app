@@ -145,6 +145,8 @@ const PODCAST: PodcastChrome = {
   canScroll: false,
   canClose: true,
   sticky: null,
+  continuous: null,
+  sleep: null,
   collapsed: false,
 }
 

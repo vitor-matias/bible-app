@@ -46,7 +46,7 @@ import {
         <mat-button-toggle-group class="speed-presets" aria-label="Velocidades habituais"
           hideSingleSelectionIndicator [value]="player.rate()" (change)="choose($event.value)">
           @for (preset of presets; track preset) {
-          <mat-button-toggle class="speed-preset" [value]="preset">{{ number(preset) }}</mat-button-toggle>
+          <mat-button-toggle class="speed-preset" [value]="preset">{{ title(preset) }}</mat-button-toggle>
           }
         </mat-button-toggle-group>
         <mat-slider [min]="min" [max]="max" [step]="step">
@@ -157,11 +157,6 @@ export class SpeedMenuComponent {
 
   protected title(rate = this.player.rate()): string {
     return rateTitle(rate)
-  }
-
-  /** "1,2": a preset's number, the × left to the readout above. */
-  protected number(rate: number): string {
-    return rateTitle(rate).replace("×", "")
   }
 
   protected readonly spoken = computed(() => {

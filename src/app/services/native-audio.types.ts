@@ -43,6 +43,12 @@ export interface NativeAudioPlugin {
     schedule: NativeSchedule | null
   }): Promise<void>
   /**
+   * The sleep timer (owner): paused `seconds` from now by the player itself,
+   * the page asleep or not, as if the reader paused it (a "pause" event).
+   * Null cancels it; a new one replaces the last.
+   */
+  setSleep(options: { id: string; seconds: number | null }): Promise<void>
+  /**
    * Its state now and the stretches played since the last snapshot (then
    * forgotten): what a page waking up adopts before it acts. Events with a
    * `seq` up to the snapshot's are older than it and are dropped.
@@ -96,6 +102,12 @@ export interface NativeSegment {
    * instead of over the schedule's whole length.
    */
   span?: number
+  /**
+   * Seconds of silence before the segment starts, when the player goes on
+   * to it by itself (continuous play's breath between chapters); paused
+   * meanwhile but still playing to the page and the lock screen.
+   */
+  gap?: number
 }
 
 /** A stretch played continuously: no seek or jump inside it. */

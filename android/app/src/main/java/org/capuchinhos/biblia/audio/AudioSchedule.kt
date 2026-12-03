@@ -17,7 +17,12 @@ internal data class Segment(
     val art: CoverArtSpec? = null,
     /** Shown on its own (a +365 day's reading…): the media session counts from [start] over it, as the app's card. */
     val span: Double? = null,
+    /** Seconds of silence before this segment when the player moves on to it by itself. */
+    val gap: Double? = null,
 )
+
+/** How long to wait, ms, before [seg] starts after the player went on to it by itself. */
+internal fun gapMs(seg: Segment): Long = ((seg.gap ?: 0.0) * 1000).roundToLong().coerceAtLeast(0)
 
 internal data class Schedule(val segments: List<Segment>, val length: Double) {
     companion object {
@@ -37,6 +42,7 @@ internal data class Schedule(val segments: List<Segment>, val length: Double) {
                         offset = s.optDouble("offset", 0.0),
                         art = CoverArtSpec.from(s.optJSONObject("art")),
                         span = if (s.has("span") && !s.isNull("span")) s.getDouble("span") else null,
+                        gap = if (s.has("gap") && !s.isNull("gap")) s.getDouble("gap") else null,
                     )
                 },
                 json.optDouble("length", 0.0),

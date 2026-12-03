@@ -1,3 +1,4 @@
+import { LiveAnnouncer } from "@angular/cdk/a11y"
 import { CommonModule } from "@angular/common"
 import {
   afterNextRender,
@@ -22,10 +23,12 @@ import {
 } from "@angular/core"
 import { rxResource, takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { MatButtonModule } from "@angular/material/button"
+import { MatChipsModule } from "@angular/material/chips"
 import { MatIconModule } from "@angular/material/icon"
 import { MatMenuModule } from "@angular/material/menu"
 import { MatSliderModule } from "@angular/material/slider"
 import { Router } from "@angular/router"
+import { forkJoin } from "rxjs"
 import { AnalyticsService } from "../../services/analytics.service"
 import { AutoScrollService } from "../../services/auto-scroll.service"
 import { BookService } from "../../services/book.service"
@@ -40,6 +43,7 @@ import type {
   PodcastChrome,
 } from "../../services/native-chrome.types"
 import {
+  CHAPTER_GAP,
   type ChapterEpisode,
   FOLLOW_PAUSE_MS,
   PodcastPlayerService,
@@ -48,6 +52,7 @@ import {
   SCROLL_KEYS,
 } from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
+import { ToastService } from "../../services/toast.service"
 import { STICKY_AUDIO_SHOWN } from "../../tokens"
 import { chapterArt } from "../../utils/cover-art"
 import { focusIfLost } from "../../utils/focus"
@@ -95,6 +100,25 @@ const GLIDE_MIN_SPEED = 8
 /** How long the text rests after landing before another ease may start. */
 const GLIDE_REST_MS = 3000
 /** How long ⏮ ⏭'s chapter has to arrive to play on: a step that never lands won't play a later one. */
+/** Continuous play: the chapters queued ahead, for the apps' player asleep. */
+const QUEUE_AHEAD = 5
+/** How far a finger drags the card down to tuck it, or the mini-player to open or close (as the apps). */
+const SWIPE_PX = 60
+/** Dragged up, the card follows only a little: it has nowhere to go. */
+const RUBBER_BAND = 0.2
+
+/** What a drag of (dx, dy) ends in: down tucks the card; the mini-player opens up, closes only sideways (down was too easy by accident). */
+export function dragAction(
+  dx: number,
+  dy: number,
+  mini: boolean,
+): "collapse" | "expand" | "close" | null {
+  if (!mini) return dy > SWIPE_PX && Math.abs(dx) < dy ? "collapse" : null
+  if (-dy > SWIPE_PX * 0.75 && Math.abs(dx) < -dy) return "expand"
+  if (Math.abs(dx) > SWIPE_PX * 2 && Math.abs(dx) > Math.abs(dy)) return "close"
+  return null
+}
+
 const ARRIVAL_MS = 10_000
 /** Back to a verse off the screen: 0.6 s, a little more per px, 1.5 s at most. */
 const RETURN_MIN_MS = 600
@@ -131,6 +155,7 @@ const READ_ALONG_HOLD_MS = 300
   imports: [
     CommonModule,
     MatButtonModule,
+    MatChipsModule,
     MatIconModule,
     MatMenuModule,
     MatSliderModule,
@@ -159,6 +184,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   readonly paged = input(false)
 
   protected readonly player = inject(PodcastPlayerService)
+  private readonly toast = inject(ToastService)
   private readonly books = inject(BookService)
   protected readonly plan = inject(Mais365Service)
   private readonly router = inject(Router)
@@ -206,6 +232,31 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       ? { from: `${this.bookId()}/${this.chapter()}`, at: Date.now() }
       : null
     this.chapterStep.emit(by)
+  }
+
+  private readonly announcer = inject(LiveAnnouncer)
+
+  /** The 🌙 sleep timer's choices, in minutes (owner); -1 is the chapter's end. */
+  protected readonly sleepChoices = [15, 30, 45, 60]
+  /** Beside the 🌙 while on: «12 min», or «Fim» for the chapter's end. */
+  protected readonly sleepShort = computed(() =>
+    this.player.sleepAt() === "chapter" ? "Fim" : this.player.sleepLeft(),
+  )
+
+  /** The chapter each part queued in continuous play reads. */
+  private readonly queuedChapters = new Map<ChapterEpisode, number>()
+
+  /** Continuous play's turn of the page: to `chapter` of this book. */
+  private turnTo(chapter: number): void {
+    const book = this.books.findBookById(this.bookId() ?? "")
+    if (!book) return
+    // Where am I: said as the page turns by itself.
+    void this.announcer.announce(`A ouvir ${this.chapterTitle(chapter)}`)
+    void this.router.navigate([
+      "/",
+      this.books.getUrlAbrv(book),
+      this.books.getChapterUrlSegment(chapter),
+    ])
   }
 
   /** Where and when ⏮ ⏭ left while playing: the next chapter plays once found. */
@@ -334,8 +385,12 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
    * A chapter read only in parts, over several days (Salmo 119, Provérbios
    * 1–6): its parts in order, played as one; null for one read whole.
    */
-  private readonly parts = computed(() => {
-    const episodes = this.episodes.value() ?? []
+  private readonly parts = computed(() =>
+    this.partsOf(this.episodes.value() ?? []),
+  )
+
+  /** A chapter's episodes as its parts, heard as one; null for one read whole. */
+  private partsOf(episodes: ChapterEpisode[]): ChapterEpisode[] | null {
     if (episodes.length < 2 || episodes.some((e) => !e.range)) return null
     return (
       [...episodes]
@@ -370,7 +425,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         // the player matches parts by: that copy stands in for its own.
         .map((part) => this.leftBy(part) ?? part)
     )
-  })
+  }
 
   /** The player's copy of `part`, the same verses, left there by a +365 day. */
   private leftBy(part: ChapterEpisode): ChapterEpisode | undefined {
@@ -476,10 +531,10 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   /** Named for the system's player: the chapter, not the episode's day. */
   /** As the reader names it: "Salmo 19 (18)", not "Salmos 19". */
-  private chapterTitle(): string {
+  private chapterTitle(chapter = this.chapter()): string {
     return passageLabel(
       { id: this.bookId() ?? "", shortName: this.bookName() },
-      this.chapter() ?? 0,
+      chapter ?? 0,
     )
   }
 
@@ -489,12 +544,14 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   }
 
   /** Named, and given its artwork, for the system's player: the chapter's. */
-  private named(part: ChapterEpisode): ChapterEpisode {
+  private named(
+    part: ChapterEpisode,
+    chapter = this.chapter(),
+  ): ChapterEpisode {
     const bookId = this.bookId()
-    const chapter = this.chapter()
     return {
       ...part,
-      title: this.chapterTitle(),
+      title: this.chapterTitle(chapter),
       // The book's full name on the artwork: "Livro do Génesis".
       ...(bookId &&
         chapter && {
@@ -604,7 +661,10 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
               this.player.playing() &&
               held.title !== this.chapterTitle()
             : shown !== chapter
-        if (another && !this.player.throughEpisode()) this.player.pause()
+        // Continuous play turned it here, playing this chapter's own part.
+        const own = held?.title === this.chapterTitle()
+        if (another && !own && !this.player.throughEpisode())
+          this.player.pause()
         shown = chapter
       })
     })
@@ -642,6 +702,87 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       )
       onCleanup(() => lookup.unsubscribe())
     })
+    // Continuous play: the chapters ahead, to the book's end or the first
+    // without audio, queued in the player (the apps' plays on into them asleep).
+    effect((onCleanup) => {
+      const bookId = this.bookId()
+      const chapter = this.chapter()
+      const count = this.chapterCount()
+      const on =
+        this.player.continuous() &&
+        this.playingThis() &&
+        !this.planEntry() &&
+        !!bookId &&
+        !!chapter
+      if (!on || !bookId || !chapter) {
+        if (!this.player.continuous())
+          untracked(() => this.player.upNext.set([]))
+        return
+      }
+      const ahead = Array.from(
+        { length: Math.min(QUEUE_AHEAD, Math.max(0, count - chapter)) },
+        (_, i) => chapter + 1 + i,
+      )
+      if (!ahead.length) {
+        untracked(() => this.player.upNext.set([]))
+        return
+      }
+      const lookup = untracked(() =>
+        forkJoin(
+          ahead.map((n) => this.player.episodesFor(bookId, n)),
+        ).subscribe((found) => {
+          const queue: ChapterEpisode[] = []
+          this.queuedChapters.clear()
+          for (const [i, episodes] of found.entries()) {
+            const n = ahead[i]
+            const parts = this.partsOf(episodes) ?? episodes.slice(0, 1)
+            // A chapter without audio ends it there.
+            if (!parts.length) break
+            for (const part of parts) {
+              const named = this.named(part, n)
+              this.queuedChapters.set(named, n)
+              queue.push(named)
+            }
+          }
+          this.player.upNext.set(queue)
+        }),
+      )
+      onCleanup(() => lookup.unsubscribe())
+    })
+    // The apps' player went on into a queued chapter: the reader follows,
+    // straight there (asleep, it may have played more than one).
+    this.player.movedOn.pipe(takeUntilDestroyed()).subscribe((part) => {
+      const chapter = this.queuedChapters.get(part)
+      if (chapter && chapter !== this.chapter()) this.turnTo(chapter)
+    })
+    // Heard to its end: in continuous play, on to the next, playing.
+    this.player.slept
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.toast.show("Parado pelo temporizador"))
+    this.player.chapterDone.pipe(takeUntilDestroyed()).subscribe((part) => {
+      const chapter = this.chapter() ?? 0
+      if (
+        !this.player.continuous() ||
+        this.inPlan() ||
+        part.title !== this.chapterTitle() ||
+        chapter >= this.chapterCount()
+      )
+        return
+      // A breath between chapters (owner), then on: unless the reader
+      // played, or turned elsewhere, meanwhile.
+      const from = `${this.bookId()}/${chapter}`
+      const wait = setTimeout(() => {
+        if (
+          !this.player.continuous() ||
+          this.player.playing() ||
+          `${this.bookId()}/${this.chapter()}` !== from
+        )
+          return
+        this.playOnArrival = { from, at: Date.now() }
+        this.turnTo(chapter + 1)
+      }, CHAPTER_GAP * 1000)
+      this.destroyRef.onDestroy(() => clearTimeout(wait))
+    })
     // ⏮ ⏭ while playing: the chapter turned to plays on, once its episode
     // is found (none: nothing to play).
     effect(() => {
@@ -654,7 +795,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         // A step that never landed (offline, a failed load): a chapter
         // turned to long after isn't what ⏭ asked to play.
         if (Date.now() - left.at > ARRIVAL_MS) return
-        if (entry && !this.playingThis()) this.toggleAudio()
+        // From its top: the page still held the last chapter's scroll, and
+        // "the verse on screen" began it as far in (owner).
+        if (entry && !this.playingThis()) this.toggleAudio(true)
       })
     })
     // «Ouvir este capítulo»: the card plays as it opens, once its episode is
@@ -1158,6 +1301,66 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
    * goes with the layout it was in: focus moves to the one that replaces it,
    * so a keyboard reader can turn straight back.
    */
+  /** The mini-player's thin bar: how far into the chapter, in %. */
+  protected readonly miniProgress = computed(() => {
+    const span = this.chapterEnd() - this.chapterStart()
+    return span > 0
+      ? Math.min(100, ((this.sliderValue() - this.chapterStart()) / span) * 100)
+      : 0
+  })
+
+  /**
+   * The card or the mini-player following a finger (owner): where it is,
+   * dragged; null at rest. The card goes down only (up rubber-bands), the
+   * mini-player any way.
+   */
+  protected readonly dragOffset = signal<{ x: number; y: number } | null>(null)
+
+  protected readonly dragTransform = computed(() => {
+    const at = this.dragOffset()
+    return at ? `translate(${at.x}px, ${at.y}px)` : null
+  })
+
+  /** The mini-player fading as it's dragged away, down or sideways, to close. */
+  protected readonly dragFade = computed(() => {
+    const at = this.dragOffset()
+    return at
+      ? 1 - Math.min(0.6, (Math.abs(at.x) + Math.max(0, at.y)) / 200)
+      : null
+  })
+
+  /** Dragged down, the card tucks; on the mini-player up opens it, sideways closes it. */
+  protected swipeStart(event: PointerEvent, mini: boolean): void {
+    // The timeline's own drag, and a desktop card dragged to move, aren't these.
+    const target = event.target as Element
+    if (this.desktop() || target.closest("mat-slider")) return
+    const from = { x: event.clientX, y: event.clientY }
+    const move = (e: PointerEvent) => {
+      const dx = e.clientX - from.x
+      const dy = e.clientY - from.y
+      this.dragOffset.set(
+        // Down has nowhere to go: the card tucks, the mini-player only springs back.
+        mini
+          ? { x: dx, y: dy < 0 ? dy : dy * RUBBER_BAND }
+          : { x: 0, y: dy > 0 ? dy : dy * RUBBER_BAND },
+      )
+    }
+    const end = (e: PointerEvent) => {
+      window.removeEventListener("pointermove", move)
+      window.removeEventListener("pointerup", end)
+      window.removeEventListener("pointercancel", end)
+      this.dragOffset.set(null)
+      if (e.type === "pointercancel") return
+      const action = dragAction(e.clientX - from.x, e.clientY - from.y, mini)
+      if (action === "collapse") this.tuck(true)
+      else if (action === "expand") this.tuck(false)
+      else if (action === "close") this.closePlayer()
+    }
+    window.addEventListener("pointermove", move)
+    window.addEventListener("pointerup", end)
+    window.addEventListener("pointercancel", end)
+  }
+
   protected tuck(collapsed: boolean): void {
     this.player.collapsed.set(collapsed)
     afterNextRender(
@@ -1306,13 +1509,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   /** Sticky: once the reader stops scrolling, the audio goes where they are. */
   private armSticky(): void {
     clearTimeout(this.stickyTimer)
-    // Collapsed, the switch isn't there to see or turn off: it rests.
-    if (
-      !this.player.sticky() ||
-      !this.stickyOffered() ||
-      !this.audioMode() ||
-      this.player.collapsed()
-    ) {
+    // Collapsed too (owner): scrolling tucks the card, and the audio still
+    // goes where the reader scrolled to.
+    if (!this.player.sticky() || !this.stickyOffered() || !this.audioMode()) {
       return
     }
     // Where the text was as the reader began: a wheel or key that moves
@@ -1330,7 +1529,13 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   /** The scroll events of a swipe's momentum, which no wheel or touch announces. */
   private noteScrolled = () => {
-    if (Date.now() - this.readerMovedAt < STICKY_MOMENTUM_MS) this.armSticky()
+    if (Date.now() - this.readerMovedAt >= STICKY_MOMENTUM_MS) return
+    // Reading comes first (owner, as Apple Music's player on scroll): the
+    // reader's own scroll tucks the card, focus left where it is. Not the
+    // text following the audio, nor a desktop's card, set where it is.
+    if (this.audioMode() && !this.desktop() && !this.player.collapsed())
+      this.player.collapsed.set(true)
+    this.armSticky()
   }
 
   /**
@@ -1523,7 +1728,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     this.playerClosed.emit()
   }
 
-  toggleAudio(): void {
+  /** `fromTop`: a chapter played as it's arrived at, not from the verse on screen. */
+  toggleAudio(fromTop = false): void {
     const entry = this.entry()
     if (entry && this.planEntry()) {
       this.player.toggle(entry)
@@ -1538,7 +1744,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     // screen, not the chapter's top or an old place (blind playtest: ▶ after
     // «Abrir Mt 4,18-22» began at verse 1 and scrolled away from 18).
     // At the chapter's top, from its start as ever.
-    const inView = starting ? this.verseInView() : undefined
+    const inView = starting && !fromTop ? this.verseInView() : undefined
     // The first part by its stream and start: named() makes a new object
     // each call, so never the same one (review).
     const first = parts[0] ?? episode
@@ -1836,6 +2042,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       canScroll: false,
       canClose: true,
       sticky: this.stickyOffered() ? this.player.sticky() : null,
+      continuous: this.inPlan() ? null : this.player.continuous(),
+      sleep: this.player.sleepLeft(),
       collapsed: this.player.collapsed(),
     }
   })
@@ -1882,6 +2090,12 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         break
       case "podcast-sticky":
         this.player.toggleSticky()
+        break
+      case "podcast-continuous":
+        this.player.toggleContinuous()
+        break
+      case "podcast-sleep":
+        this.player.setSleep(action.minutes)
         break
       case "podcast-seek":
         this.seekTo(this.chapterStart() + action.seconds)
