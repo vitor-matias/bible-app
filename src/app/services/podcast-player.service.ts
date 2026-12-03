@@ -1477,10 +1477,20 @@ export class PodcastPlayerService {
     this.loadingAt = undefined
     this.position.set(at)
     if (this.throughEpisode()) return
-    const part =
-      this.scheduled[(audio as unknown as NativeAudio).segment] ?? undefined
+    const index = (audio as unknown as NativeAudio).segment
+    const part = this.scheduled[index] ?? undefined
     if (part && !this.isCurrent(part)) {
       const queued = this.upNext().some((next) => samePart(next, part))
+      // A queued chapter read in parts: all of them are its chain now, or the
+      // next schedule (upNext rebuilt past it) kept only this one (review).
+      if (queued && !this.chain.some((own) => samePart(own, part))) {
+        let from = index
+        let to = index
+        const same = (i: number) => this.scheduled[i]?.title === part.title
+        while (same(from - 1)) from--
+        while (same(to + 1)) to++
+        this.chain = this.scheduled.slice(from, to + 1)
+      }
       this.current.set(part)
       if (queued) this.movedOn.next(part)
       this.duration.set(Number.isFinite(audio.duration) ? audio.duration : 0)

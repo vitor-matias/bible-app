@@ -188,6 +188,31 @@ describe("PodcastPlayerService in the apps", () => {
     expect(lastCall(plugin.setSchedule)[0].schedule.segments).toHaveLength(1)
   })
 
+  // Review: gone on into a queued chapter read in parts, only its first part
+  // stayed in the schedule once the queue was rebuilt past it.
+  it("keeps a queued chapter's parts once its player has gone on into it", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    const chapter = part(180, 60)
+    const first = { ...part(181, 40), title: "Salmo 119", end: 200 }
+    const second = { ...part(182, 30), title: "Salmo 119" }
+    const after = { ...part(183, 20), title: "Salmo 120" }
+    player.continuous.set(true)
+    player.upNext.set([first, second, after])
+    player.toggle({ ...chapter, title: "Salmo 118" })
+    await settle()
+    listener(
+      event(playerId(), "segment", { url: first.url, segment: 1, time: 40.2 }),
+    )
+    // The reader follows and the queue is rebuilt from the chapter after it.
+    player.upNext.set([after])
+    await settle()
+    const urls = lastCall(plugin.setSchedule)[0].schedule.segments.map(
+      (segment: { url: string }) => segment.url,
+    )
+    expect(urls).toEqual([first.url, second.url, after.url])
+    player.continuous.set(false)
+  })
+
   // Owner: Lc 7 opened after Lc 6 (one stream) played Lc 6: its schedule
   // reached the player after the seek and ▶, the old one ending where Lc 7
   // begins.
