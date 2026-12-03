@@ -72,11 +72,11 @@ const SPEED_LIMIT_TOLERANCE = 0.001
  * touches the area's upper edge.
  */
 /**
- * A part heard straight on starts this long before its first verse: the
- * verse's time marks a moment into its first word (Pv 3:25's «Não» lost
- * its start at 0.3 s).
+ * A part heard straight on starts this long before its first verse, whose
+ * time is about 0.1 s before the voice: a seek keeps the first word whole
+ * (Pv 3:25's «Não»), and at 0.8 s ten parts or more let in the announcement.
  */
-const PART_LEAD = 0.8
+const PART_LEAD = 0.6
 /** How much sooner than the API's titleEnd the chapter's name is cut. */
 const TITLE_CUT = 0.15
 const READING_AREA = 0.75
@@ -140,9 +140,10 @@ const clock = (seconds: number): string => {
 /**
  * How far ahead of a verse's timed start its mark moves on, seconds: the
  * position comes in timeupdates a quarter second apart, and the mark fades
- * in, so on the dot it showed about 0.4 s late (owner's test, Nov 2026).
+ * in, so on the voice it showed about 0.4 s late (owner's test, Nov 2026).
+ * The API's times since come about 0.2 s sooner, which this no longer adds.
  */
-const VERSE_LEAD = 0.35
+const VERSE_LEAD = 0.15
 
 import { SpeedMenuComponent } from "../speed-menu/speed-menu.component"
 

@@ -1797,7 +1797,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     const second = part(44, [57, 120], 1100)
     const third = part(45, [121, 176], 1200)
     // Each day announces its part before reading it: "Salmo 119, 57 a 120".
-    second.verses = [[57, 1108.8]]
+    second.verses = [[57, 1108.6]]
     const player = () => TestBed.inject(PodcastPlayerService)
 
     // A +365 day plays a part with the API's own start, which parts() moves
@@ -2056,7 +2056,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(stream.src).toBe(`${first.url}#t=1000.6`)
       stream.currentTime = 1001.9
       stream.dispatchEvent(new Event("timeupdate"))
-      expect(stream.currentTime).toBe(1004)
+      expect(stream.currentTime).toBe(1004.2)
       // Not again, played on.
       stream.currentTime = 1010
       stream.dispatchEvent(new Event("timeupdate"))
@@ -2085,7 +2085,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       stream.currentTime = 1001.9
       stream.dispatchEvent(new Event("timeupdate"))
       // To just before «Alef» (PART_LEAD), not to verse 1.
-      expect(stream.currentTime).toBe(1002.7)
+      expect(stream.currentTime).toBe(1002.9)
     })
 
     // Without the API's titleEnd: as before, at the first verse.
@@ -2095,7 +2095,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(
         play.mock.contexts.some(
           (element: unknown) =>
-            (element as HTMLAudioElement).src === `${first.url}#t=1004`,
+            (element as HTMLAudioElement).src === `${first.url}#t=1004.2`,
         ),
       ).toBe(true)
     })
@@ -2658,7 +2658,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         range: [3, 3],
         start: 500,
         end: 520,
-        verses: [[3, 502]],
+        verses: [[3, 501.8]],
       }
       const into = vi.spyOn(TestBed.inject(PodcastPlayerService), "seekInPart")
       await listen([first, second])
@@ -2698,7 +2698,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         range: [3, 3],
         start: 500,
         end: 520,
-        verses: [[3, 502]],
+        verses: [[3, 501.8]],
       }
       await listen([first, second])
       tap(sticky())
@@ -2908,10 +2908,10 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     it("moves the mark on a moment before the verse is heard", async () => {
       await listen([withVerses])
       tap(toggle())
-      at(63.5)
+      at(63.8)
       expect(read.at(-1)).toBe(1)
-      // Verse 2 is timed at 64: its mark is on by 63.7.
-      at(63.7)
+      // Verse 2 is timed at 64: its mark is on by 63.9.
+      at(63.9)
       expect(read.at(-1)).toBe(2)
     })
 
