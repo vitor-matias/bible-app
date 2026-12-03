@@ -1,6 +1,24 @@
 import UIKit
 
 extension ChromeViewController {
+    /// The player's card and mini, for the reader and the +365 page. On the page there is no passage
+    /// to pick: the title is what's heard, plain text.
+    func configurePodcast(_ state: ChromeState) {
+        guard let podcast = state.podcast else {
+            // Gone (the page left, the player closed): its scrubber stops
+            // running on, though the card only fades and stays in the window.
+            podcastControl.stop()
+            return
+        }
+        let page = state.mode == .page
+        let title = page ? podcast.context ?? podcast.caption : state.passageLabel
+        let spoken = page ? title : state.passageAccessibilityLabel
+        podcastControl.configure(podcast, passage: title, passageAccessibility: spoken,
+                                 enabled: !state.inert, picker: !page)
+        podcastPill.configure(podcast, passage: title, passageAccessibility: spoken, enabled: !state.inert,
+                              skips: usesPlayerSheet, picker: !page)
+    }
+
     func configureReader(_ state: ChromeState) {
         let enabled = !state.inert
         // The same item throughout, its menu updated: replacing the item
@@ -53,18 +71,6 @@ extension ChromeViewController {
         if let autoScroll = state.autoScroll {
             autoScrollControl.configure(autoScroll, enabled: enabled)
         }
-        if let podcast = state.podcast {
-            podcastControl.configure(podcast, passage: state.passageLabel,
-                                     passageAccessibility: state.passageAccessibilityLabel, enabled: enabled)
-            podcastPill.configure(podcast, passage: state.passageLabel,
-                                  passageAccessibility: state.passageAccessibilityLabel, enabled: enabled,
-                                  skips: usesPlayerSheet)
-        } else {
-            // Gone (the page left, the player closed): its scrubber stops
-            // running on, though the card only fades and stays in the window.
-            podcastControl.stop()
-        }
-
         // The passage alone, as Safari's address pill: a tap shows the bars,
         // the player's card among them (owner: a ▶ here made the same pill
         // resume audio sometimes and show the bars other times).

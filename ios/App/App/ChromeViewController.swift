@@ -316,7 +316,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             setSystemBarItems(title: nil, left: [], right: [])
         }
         // Off the reader the card is hidden: its scrubber's timer stops too.
-        if next.mode != .reader { podcastControl.stop() }
+        if next.mode == .reader || next.mode == .page { configurePodcast(next) } else { podcastControl.stop() }
         switch next.mode {
         case .reader:
             configureReader(next)
@@ -428,10 +428,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         view.layoutIfNeeded()
         reportInsets()
 
-        // Auto-scroll and +365 are read hands-free: the screen mustn't lock
-        // under them, the web's wake lock aside.
-        UIApplication.shared.isIdleTimerDisabled = next.mode == .reader
-            && (next.autoScroll?.playing == true || next.podcast?.playing == true)
+        // The web's wake lock aside.
+        UIApplication.shared.isIdleTimerDisabled = ChromeState.keepsScreenAwake(next)
 
         setNeedsStatusBarAppearanceUpdate()
         // A toast shown before the bars changed (the +365 card arriving under

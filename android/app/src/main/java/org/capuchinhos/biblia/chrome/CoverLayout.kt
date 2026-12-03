@@ -5,7 +5,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** What the web says a card shows (CoverArt in cover-art.ts); cover-art/SPEC.md says how it looks. */
+/** What the web says a card shows (CoverArt in cover-art.ts); cover-art/SPEC.md says how a chapter's looks, a plan's is the podcast cover. */
 sealed interface CoverArtSpec {
     data class Chapter(val colourway: String, val book: String, val chapter: Int, val liturgical: String?) : CoverArtSpec
 
@@ -35,7 +35,7 @@ sealed interface CoverArtSpec {
     }
 }
 
-enum class Face { Bold, Medium, Regular, Italic }
+enum class Face { Bold, Regular }
 
 /** Width of [text] in [face] at [size] (card units); the device's Paint, or a fake in tests. */
 fun interface Measurer {
@@ -56,8 +56,6 @@ data class TextRun(
 internal const val CAP = 0.701f
 private const val MARGIN = 90f
 private const val MAXW = 820f
-private const val PLAN_X = 285f
-private const val PLAN_W = 625f
 
 internal class Colours(
     val stops: IntArray,
@@ -157,79 +155,6 @@ internal fun chapterRuns(spec: CoverArtSpec.Chapter, m: Measurer): List<TextRun>
         var s = 112f
         while (s > 56f && x + m.width("($alt)", Face.Regular, s) > 1000f - MARGIN) s -= 4f
         out.add(TextRun("($alt)", Face.Regular, s, x, 900f, alpha = .6f))
-    }
-    return out
-}
-
-/** Greedy wrap at [maxW]; a newline is a hard break. */
-internal fun wrap(text: String, face: Face, size: Float, maxW: Float, m: Measurer): List<String> =
-    text.split('\n').flatMap { part ->
-        val lines = ArrayList<String>()
-        var cur = ""
-        for (w in part.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }) {
-            val t = if (cur.isEmpty()) w else "$cur $w"
-            if (cur.isNotEmpty() && m.width(t, face, size) > maxW) {
-                lines.add(cur)
-                cur = w
-            } else {
-                cur = t
-            }
-        }
-        if (cur.isNotEmpty()) lines.add(cur)
-        lines
-    }
-
-/** At most [max] lines: the last cut at a word and ended with `…`. */
-internal fun ellipsize(lines: List<String>, max: Int, face: Face, size: Float, maxW: Float, m: Measurer): List<String> {
-    if (lines.size <= max) return lines
-    if (max <= 0) return emptyList()
-    val out = lines.take(max).toMutableList()
-    var last = out[max - 1]
-    while (last.contains(' ') && m.width("$last…", face, size) > maxW) last = last.replace(Regex("\\s+\\S+$"), "")
-    out[max - 1] = last.replace(Regex("[,;:.]$"), "") + "…"
-    return out
-}
-
-/** SPEC §3.1: «DIA n» and the reading stacked up from baseline 914. */
-internal fun planRuns(spec: CoverArtSpec.Plan, m: Measurer): List<TextRun> {
-    val out = ArrayList<TextRun>()
-    spec.day?.let { out.add(TextRun("DIA $it", Face.Medium, 96f, PLAN_X, 308f, spacing = 2f / 96f)) }
-    val title = spec.title
-    var tSize = 0f
-    var tLines: List<String>? = null
-    for (size in listOf(64f, 58f, 52f)) if (m.width(title, Face.Bold, size) <= PLAN_W) {
-        tSize = size
-        tLines = listOf(title)
-        break
-    }
-    if (tLines == null) {
-        val best = bestBreak(glue(title), Face.Bold, 52f, m)
-        if (best != null && best.first <= PLAN_W) {
-            tSize = 52f
-            tLines = best.second
-        } else {
-            tSize = floor(52f * min(1f, PLAN_W / m.width(title, Face.Bold, 52f)))
-            tLines = listOf(title)
-        }
-    }
-    // The tagline of an introduction breaks after its comma.
-    val sub = spec.subtitle?.let { if (spec.stage == "intro" && '\n' !in it) it.replaceFirst(", ", ",\n") else it }
-    var sSize = 46f
-    var subs = sub?.let { wrap(it, Face.Italic, sSize, PLAN_W, m) } ?: emptyList()
-    if (subs.size + tLines.size > 2 && sub != null) {
-        sSize = 40f
-        tSize = min(tSize, 50f)
-        subs = ellipsize(wrap(sub, Face.Italic, sSize, PLAN_W, m), 3 - tLines.size, Face.Italic, sSize, PLAN_W, m)
-    }
-    var y = 914f
-    for (l in subs.asReversed()) {
-        out.add(TextRun(l, Face.Italic, sSize, PLAN_X, y))
-        y -= 1.2f * sSize
-    }
-    if (subs.isNotEmpty()) y -= 8f
-    for (l in tLines.asReversed()) {
-        out.add(TextRun(l, Face.Bold, tSize, PLAN_X, y))
-        y -= 1.12f * tSize
     }
     return out
 }

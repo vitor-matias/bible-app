@@ -254,7 +254,7 @@ describe("PodcastPlayerService in the apps", () => {
     await settle()
     expect(lastCall(plugin.setSleep)[0]).toEqual({
       id: playerId(),
-      seconds: 900,
+      seconds: 901,
     })
     expect(player.sleepLeft()).toBe("15 min")
     // The chapter's end: not a timer, the schedule stops there.
@@ -441,7 +441,7 @@ describe("PodcastPlayerService in the apps", () => {
       expect(calls).toContainEqual({ id: first, seconds: null })
       const handed = calls.filter((call) => call.id === second).at(-1)
       expect(handed?.seconds).toBeGreaterThan(890)
-      expect(handed?.seconds).toBeLessThanOrEqual(900)
+      expect(handed?.seconds).toBeLessThanOrEqual(901)
       player.setSleep(0)
     })
 

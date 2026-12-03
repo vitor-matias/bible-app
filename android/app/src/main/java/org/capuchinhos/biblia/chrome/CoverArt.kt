@@ -19,8 +19,8 @@ import org.capuchinhos.biblia.R
 class CoverBitmaps(val full: Bitmap, val small: Bitmap)
 
 /**
- * Draws the system's artwork for what plays (cover-art/SPEC.md §2.1 and §3.1)
- * from what the web sends. A card is drawn once and kept; a day's are drawn
+ * Draws the system's artwork for what plays from what the web sends: a chapter's
+ * card (cover-art/SPEC.md §2.1), or for a +365 episode the podcast's own cover as is (owner). A card is drawn once and kept; a day's are drawn
  * ahead ([prepare]), so the session switches to the next part's at once.
  */
 object CoverArt {
@@ -39,8 +39,16 @@ object CoverArt {
 
     private var faces: Map<Face, Typeface>? = null
 
+    /** Every +365 episode shares the one podcast cover, so they share its cache entry. */
+    private val PODCAST = CoverArtSpec.Plan(null, "", "", null)
+
     @Synchronized
-    fun bitmaps(context: Context, spec: CoverArtSpec): CoverBitmaps? = cache[spec] ?: try {
+    fun bitmaps(context: Context, spec: CoverArtSpec): CoverBitmaps? {
+        val key = if (spec is CoverArtSpec.Plan) PODCAST else spec
+        return cache[key] ?: bitmapsFor(context, key)
+    }
+
+    private fun bitmapsFor(context: Context, spec: CoverArtSpec): CoverBitmaps? = try {
         val full = render(context.applicationContext, spec)
         CoverBitmaps(full, Bitmap.createScaledBitmap(full, SMALL, SMALL, true)).also { cache.put(spec, it) }
     } catch (_: Exception) {
@@ -58,13 +66,15 @@ object CoverArt {
         }
         mapOf(
             Face.Bold to variable("fonts/literata_normal.ttf", 700, Typeface.BOLD),
-            Face.Medium to variable("fonts/literata_normal.ttf", 500, Typeface.NORMAL),
             Face.Regular to variable("fonts/literata_normal.ttf", 400, Typeface.NORMAL),
-            Face.Italic to variable("fonts/literata_italic.ttf", 400, Typeface.NORMAL),
         ).also { faces = it }
     }
 
     private fun render(context: Context, spec: CoverArtSpec): Bitmap {
+        if (spec is CoverArtSpec.Plan) {
+            val cover = BitmapFactory.decodeResource(context.resources, R.drawable.podcast_cover, noScale())
+            return Bitmap.createScaledBitmap(cover, SIDE, SIDE, true)
+        }
         val faces = faces(context)
         val bitmap = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -75,38 +85,15 @@ object CoverArt {
             text.letterSpacing = 0f
             text.measureText(s)
         }
-        val res = context.resources
-        val ink: Int
-        val runs: List<TextRun>
-        when (spec) {
-            is CoverArtSpec.Chapter -> {
-                val p = PALETTES.getValue(spec.colourway)
-                ink = p.text
-                background(canvas, p)
-                topRow(canvas, context, p, text)
-                runs = chapterRuns(spec, measurer)
-            }
-            is CoverArtSpec.Plan -> {
-                ink = 0xFFFDF4D5.toInt()
-                // The cover's gradient: a 48 px image stretched, filtered.
-                val bg = BitmapFactory.decodeResource(res, R.drawable.bg48, noScale())
-                canvas.drawBitmap(
-                    bg, null, RectF(0f, 0f, SIDE.toFloat(), SIDE.toFloat()),
-                    Paint(Paint.FILTER_BITMAP_FLAG),
-                )
-                val logo = BitmapFactory.decodeResource(res, R.drawable.logo, noScale())
-                canvas.drawBitmap(
-                    logo, null, RectF(71.7f, 371.7f, 71.7f + 857.3f, 371.7f + 354f),
-                    Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG),
-                )
-                runs = planRuns(spec, measurer)
-            }
-        }
+        val p = PALETTES.getValue((spec as CoverArtSpec.Chapter).colourway)
+        background(canvas, p)
+        topRow(canvas, context, p, text)
+        val runs = chapterRuns(spec, measurer)
         for (r in runs) {
             text.typeface = faces.getValue(r.face)
             text.textSize = r.size
             text.letterSpacing = r.spacing
-            text.color = ink
+            text.color = p.text
             text.alpha = (r.alpha * 255).toInt()
             canvas.drawText(r.text, r.x, r.baseline, text)
         }

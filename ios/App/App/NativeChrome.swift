@@ -82,6 +82,16 @@ struct ChromeState: Equatable {
     /// The bottom search field shows.
     var showsSearchField: Bool { mode == .search || (mode == .reader && filterOpen) }
 
+    /// Auto-scroll and +365 are read hands-free, on the reader and on the +365
+    /// page (whose player is the web's): the screen mustn't lock under them.
+    static func keepsScreenAwake(_ state: ChromeState) -> Bool {
+        switch state.mode {
+        case .reader: state.autoScroll?.playing == true || state.podcast?.playing == true
+        case .page: state.podcast?.playing == true
+        default: false
+        }
+    }
+
     /// The field takes the keyboard as it shows, and on the way into search
     /// from a filter, the field shown all along.
     static func focusesSearchField(from previous: ChromeState, to next: ChromeState) -> Bool {
@@ -312,7 +322,8 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
             var host: UIViewController = chrome
             while let next = host.presentedViewController { host = next }
             let bottom = CGRect(x: chrome.view.bounds.midX, y: chrome.view.bounds.maxY - 1, width: 1, height: 1)
-            SpeedPicker.present(rate: rate, from: chrome.view, rect: bottom, on: host) { [weak self] rate in
+            // No native button to point at (the web draws it): a sheet from the bottom edge.
+            SpeedPicker.present(rate: rate, from: chrome.view, rect: bottom, popover: false, on: host) { [weak self] rate in
                 self?.send("podcast-rate", ["rate": rate])
             }
             call.resolve()

@@ -211,6 +211,79 @@ describe("NativeChromeService", () => {
     })
   })
 
+  // Owner: one +365 player, on the reader and the plan's page. Each page
+  // has its own copy, and a podcast null between them faded the iOS sheet
+  // out and presented it again.
+  it("hands the player from the reader to the +365 page with no gap", async () => {
+    vi.useFakeTimers()
+    const service = create("ios")
+    const podcast = {
+      caption: "+365 · Dia 1 · Génesis 2",
+      context: null,
+      playing: true,
+      buffering: false,
+      canPlay: true,
+      loaded: true,
+      elapsed: 0,
+      length: 210,
+      rate: 1,
+      rateAccessibilityLabel: "1 vez",
+      canSlower: true,
+      canFaster: true,
+      inPlan: true,
+      previousLabel: null,
+      nextLabel: null,
+      canScroll: false,
+      canClose: true,
+      sticky: null,
+      continuous: null,
+      sleep: null,
+      collapsed: false,
+    }
+    const plan = {
+      mode: "page",
+      themeMode: "light",
+      title: "+365",
+      search: false,
+      player: true,
+    } as const
+    service.show(READER)
+    service.setPodcast(podcast)
+    vi.mocked(plugin.setState).mockClear()
+    // The reader goes, with its player; the plan's page and its player come.
+    service.releasePodcast()
+    service.hide()
+    service.show(plan)
+    service.setPodcast({ ...podcast, elapsed: 1 })
+    await vi.advanceTimersByTimeAsync(0)
+    // And back.
+    service.releasePodcast()
+    service.hide()
+    service.show(READER)
+    service.setPodcast({ ...podcast, elapsed: 2 })
+    await vi.advanceTimersByTimeAsync(0)
+    const sent = vi.mocked(plugin.setState).mock.calls.map(([state]) => state)
+    expect(sent.length).toBeGreaterThan(0)
+    expect(
+      sent.every((state) => state.mode !== "none" && !!state.podcast),
+    ).toBe(true)
+    expect(lastState()).toEqual(
+      expect.objectContaining({
+        mode: "reader",
+        podcast: { ...podcast, elapsed: 2 },
+      }),
+    )
+    // To a page with no player (the books): none, at once.
+    service.releasePodcast()
+    service.show({ ...plan, title: "Livros", player: undefined })
+    expect(lastState()).toEqual(expect.objectContaining({ podcast: null }))
+    // ✕ lets go at once too.
+    service.show(READER)
+    service.setPodcast(podcast)
+    service.setPodcast(null)
+    expect(lastState()).toEqual(expect.objectContaining({ podcast: null }))
+  })
+
   // The Android bar is the page's colour at rest and Material's container
   // colour once text scrolls under it.
   describe("text scrolled under the top bar", () => {

@@ -201,7 +201,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private nativeFootnotes = inject(NativeFootnotesService)
   private location = inject(Location)
   protected readonly backButton = inject(BackButtonService)
-  private readonly plan = inject(Mais365Service)
+  protected readonly plan = inject(Mais365Service)
   private readonly destroyRefForVerse = inject(DestroyRef)
   private readonly player = inject(PodcastPlayerService)
   /**
@@ -241,6 +241,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.player.setClosedInPages(false)
     this.player.playOnOpen.set(true)
     this.player.mode.set("audio")
+    // The card the first time, then as the reader last left it (owner).
+    this.player.openCollapsed()
     this.cdr.markForCheck()
   }
 
@@ -1610,6 +1612,15 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     const reading = this.verseBeingRead()
     // A decision left for pages goes with them.
     this.pagesDecideAudio = false
+    // The pages' player shows with no mode set (audioMode: `|| paged()`);
+    // scrolling shows it only in «audio» mode, so leaving pages with it open
+    // closed it, or stopped its audio. Open on its own, it goes with the reader.
+    if (
+      this.viewMode === "paged" &&
+      this.chapterAudio() &&
+      (this.nativePagedPlayer() || this.controlShown())
+    )
+      this.player.mode.set("audio")
     this.viewMode = this.viewMode === "scrolling" ? "paged" : "scrolling"
     this.preferencesService.setViewMode(this.viewMode)
     // The apps' pages offer a chapter's player by themselves: tucked into its

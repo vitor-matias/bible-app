@@ -169,6 +169,7 @@ describe("Mais365Service", () => {
     stepped: Subject<1 | -1>
     mode: ReturnType<typeof signal<string>>
     collapsed: ReturnType<typeof signal<boolean>>
+    openCollapsed: ReturnType<typeof vi.fn>
     toggle: ReturnType<typeof vi.fn>
     adopt: ReturnType<typeof vi.fn>
     pause: ReturnType<typeof vi.fn>
@@ -256,6 +257,7 @@ describe("Mais365Service", () => {
       stepped: new Subject<1 | -1>(),
       mode: signal("scroll"),
       collapsed: signal(true),
+      openCollapsed: vi.fn(),
       // Loads what it's given, as the real player does.
       toggle: vi.fn((episode: ChapterEpisode) => {
         player.current.set(episode)
@@ -1999,6 +2001,25 @@ describe("Mais365Service", () => {
       expect(plan.stage()).toBe(0)
       expect(plan.introUntil()).toBeNull()
       expect(navigate).toHaveBeenCalledTimes(1)
+    })
+
+    // Owner: left the plan's page in the intro for the reading's own page
+    // (its link in the day's list); «Agora: Génesis 1» came on Génesis 1.
+    it("offers no way to the first reading to a reader already on it", async () => {
+      const plan = await create()
+      const day = find(plan, 1)
+      await startWithIntro(plan, day)
+      router.url = "/gen/1"
+      at((day.readings[0].episode.start as number) + 1)
+      expect(plan.stage()).toBe(0)
+      expect(toast.showOpen).not.toHaveBeenCalled()
+      // Followed from there: the next reading turns the reader in place.
+      navigate.mockClear()
+      at((day.readings[1].episode.start as number) + 1)
+      expect(navigate.mock.calls[0]).toEqual([
+        ["/", "gen", 2],
+        { replaceUrl: true },
+      ])
     })
 
     it("plays the intro again from the top after «Terminar»", async () => {

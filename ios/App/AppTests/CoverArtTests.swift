@@ -74,25 +74,27 @@ final class CoverArtTests: XCTestCase {
         XCTAssertLessThanOrEqual(wide("Aaaaaaaaaaaa", one.size), 100.001)
     }
 
-    func testPlanReadingSizes() {
-        XCTAssertEqual(CoverArtRenderer.planLayout(title: "Génesis 30", subtitle: "2.ª de 3 leituras", intro: false).title.size, 64)
-        XCTAssertEqual(
-            CoverArtRenderer.planLayout(title: "Cântico dos Cânticos 2", subtitle: "2.ª de 3 leituras", intro: false).title.size, 52)
-    }
-
-    func testIntroBreaksAfterCommaAndDropsTo40() {
-        let layout = CoverArtRenderer.planLayout(
-            title: "Introdução", subtitle: "A Bíblia inteira, um dia de cada vez.", intro: true)
-        XCTAssertEqual(layout.subtitle, ["A Bíblia inteira,", "um dia de cada vez."])
-        XCTAssertEqual(layout.subtitleSize, 40)
-        XCTAssertEqual(layout.title.size, 50)
-    }
-
-    func testPlanLinesNeverPassThree() {
-        let long = String(repeating: "palavra comprida ", count: 12)
-        let layout = CoverArtRenderer.planLayout(title: "Cântico dos Cânticos 2", subtitle: long, intro: false)
-        XCTAssertLessThanOrEqual(layout.title.lines.count + layout.subtitle.count, 3)
-        XCTAssertTrue(layout.subtitle.last?.hasSuffix("…") == true)
+    /// A +365 episode's art is the podcast's cover as is: the same for every day and part, and never a loop.
+    func testAPlanIsThePodcastCover() throws {
+        let cover = try XCTUnwrap(UIImage(named: "PodcastCover"))
+        let day1 = CoverArt.plan(day: 1, stage: "reading", title: "Génesis 1", subtitle: nil)
+        let day2 = CoverArt.plan(day: 2, stage: "reflection", title: "Reflexão", subtitle: "Vem, segue-me")
+        let image = CoverArtRenderer.render(day1)
+        XCTAssertEqual(image.pngData(), CoverArtRenderer.render(day2).pngData())
+        XCTAssertEqual(day1.key, day2.key)
+        // The centre pixel is the cover's, not a drawn card's.
+        func centre(_ image: UIImage) throws -> Int {
+            let cg = try XCTUnwrap(image.cgImage)
+            let data = try XCTUnwrap(cg.dataProvider?.data as Data?)
+            let p = cg.height / 2 * cg.bytesPerRow + cg.width / 2 * cg.bitsPerPixel / 8
+            return Int(data[p]) + Int(data[p + 1]) + Int(data[p + 2])
+        }
+        XCTAssertEqual(try centre(image), try centre(cover), accuracy: 12)
+        var info: [String: Any] = [MPMediaItemPropertyArtwork: try XCTUnwrap(CoverArtRenderer.artwork(day1))]
+        CoverMotion.add(day1, to: &info)
+        if #available(iOS 26.0, *) { XCTAssertNil(info[MPNowPlayingInfoProperty3x4AnimatedArtwork]) }
+        let still = try XCTUnwrap(info[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)
+        XCTAssertEqual(still.image(at: CGSize(width: 768, height: 768))?.pngData(), image.pngData())
     }
 
     func testParsesTheWebContractAndKeysDiffer() throws {
@@ -113,7 +115,7 @@ final class CoverArtTests: XCTestCase {
 
     /// With the animated artwork, the still is the island mark; without (older iOS), it stays the cover.
     func testTheStillBecomesTheMarkBesideTheLoop() throws {
-        let art = CoverArt.plan(day: 1, stage: "reading", title: "Génesis 1", subtitle: nil)
+        let art = CoverArt.chapter(colourway: "pentateuch", book: "Génesis", chapter: 1, liturgical: nil)
         var info: [String: Any] = [MPMediaItemPropertyArtwork: try XCTUnwrap(CoverArtRenderer.artwork(art))]
         CoverMotion.add(art, to: &info)
         let still = try XCTUnwrap(info[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)
@@ -134,16 +136,12 @@ final class CoverArtTests: XCTestCase {
         XCTAssertEqual(Motion.glowCentre(0), CGPoint(x: 760, y: 200))
         XCTAssertNil(Motion.glint(0))
         XCTAssertNotNil(Motion.glint(0.7))
-        XCTAssertEqual(Motion.swell(0), 0)
         for i in 0..<CoverArtRenderer.dots.count {
-            XCTAssertEqual(Motion.sparkle(i, 0, fadeIn: false).opacity, 1, accuracy: 1e-9)
-            XCTAssertEqual(Motion.sparkle(i, 0, fadeIn: false).rise, 0, accuracy: 1e-9)
-            XCTAssertEqual(Motion.sparkle(i, 0, fadeIn: true).opacity, 0, accuracy: 1e-9)
-            for fadeIn in [false, true] {
-                let start = Motion.sparkle(i, 0, fadeIn: fadeIn), end = Motion.sparkle(i, 1, fadeIn: fadeIn)
-                XCTAssertEqual(start.opacity, end.opacity, accuracy: 1e-6)
-                XCTAssertEqual(start.rise, end.rise, accuracy: 1e-6)
-            }
+            XCTAssertEqual(Motion.sparkle(i, 0).opacity, 1, accuracy: 1e-9)
+            XCTAssertEqual(Motion.sparkle(i, 0).rise, 0, accuracy: 1e-9)
+            let start = Motion.sparkle(i, 0), end = Motion.sparkle(i, 1)
+            XCTAssertEqual(start.opacity, end.opacity, accuracy: 1e-6)
+            XCTAssertEqual(start.rise, end.rise, accuracy: 1e-6)
         }
         let a = Motion.glowCentre(0), b = Motion.glowCentre(1)
         XCTAssertEqual(a.x, b.x, accuracy: 1e-6)
@@ -180,7 +178,7 @@ final class CoverArtTests: XCTestCase {
     func testFrameZeroIsTheStill() throws {
         let samples: [CoverArt] = [
             .chapter(colourway: "gospels", book: "Evangelho segundo São Marcos", chapter: 6, liturgical: nil),
-            .plan(day: 12, stage: "reading", title: "Génesis 1–2", subtitle: "1.ª de 3 leituras"),
+            .chapter(colourway: "wisdom", book: "Salmo", chapter: 116, liturgical: "114-115"),
         ]
         for art in samples {
             let still = try XCTUnwrap(CoverArtRenderer.renderTall(art).cgImage)
@@ -225,14 +223,6 @@ final class CoverArtTests: XCTestCase {
         XCTAssertEqual(left.count, CoverMotion.kept)
         XCTAssertTrue(left.contains(url.lastPathComponent))
         XCTAssertFalse(left.contains { $0.hasSuffix("partial.mp4") })
-    }
-
-    func testWritesThePlanLoop() async throws {
-        let art = CoverArt.plan(day: 12, stage: "reading", title: "Génesis 1–2", subtitle: "1.ª de 3 leituras")
-        try? FileManager.default.removeItem(at: CoverMotion.file(art))
-        let written = await CoverMotion.video(art)
-        let url = try XCTUnwrap(written)
-        NSLog("CoverMotion test: wrote %@", url.path)
     }
 
     func testWritesTheLoopOnce() async throws {

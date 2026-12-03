@@ -91,6 +91,7 @@ export class NativeChromeService {
   private readonly actionSubject = new Subject<NativeChromeAction>()
   private initialized = false
   private pendingHide?: ReturnType<typeof setTimeout>
+  private pendingRelease?: ReturnType<typeof setTimeout>
   /** What the current page asked for; null when it has no native bars. */
   private requested: PageChrome | null = null
   private modalOpen = false
@@ -275,6 +276,8 @@ export class NativeChromeService {
   /** Shows the +365 player over the text, in auto-scroll's place; null hides it. */
   setPodcast(state: PodcastChrome | null): void {
     if (!this.enabled) return
+    clearTimeout(this.pendingRelease)
+    this.pendingRelease = undefined
     // Only a play asked for on the shell's own controls hides the bars: a
     // reading opened from the plan's page arrives with them, whether its
     // audio is already playing or starts a moment after the reader shows.
@@ -283,6 +286,17 @@ export class NativeChromeService {
     if (starts || !state || this.podcast?.playing) this.playAsked = false
     this.podcast = state
     this.push()
+  }
+
+  /**
+   * The player gone with its page: let go once the next page has had its
+   * say, as hide() does. The reader and the +365 page each have their own,
+   * and a podcast null between them faded the apps' sheet out and back in.
+   */
+  releasePodcast(): void {
+    if (!this.enabled) return
+    clearTimeout(this.pendingRelease)
+    this.pendingRelease = setTimeout(() => this.setPodcast(null))
   }
 
   private followHandsFree(
@@ -706,6 +720,9 @@ export class NativeChromeService {
 
   private push(): void {
     const reader = this.requested?.mode === "reader"
+    // The reader's player, or a page's that hosts one (the +365 plan's).
+    const player =
+      reader || (this.requested?.mode === "page" && !!this.requested.player)
     // The bars stay while a filter is open: its field is among them.
     const filtering =
       this.requested?.mode === "reader" && this.requested.filterOpen === true
@@ -718,7 +735,7 @@ export class NativeChromeService {
           collapsed: reader && !filtering && (this.modalOpen || this.collapsed),
           scrolled: this.scrolled,
           autoScroll: reader ? this.autoScroll : null,
-          podcast: reader ? this.podcast : null,
+          podcast: player ? this.podcast : null,
           subtitle: reader ? this.subtitle : null,
           pageColor: this.pageColor(),
         }

@@ -21,6 +21,9 @@ describe("Mais365Component in the apps' bars", () => {
     show: vi.fn(),
     hide: vi.fn(),
     setMedia: vi.fn(),
+    setPodcast: vi.fn(),
+    setAutoScroll: vi.fn(),
+    releasePodcast: vi.fn(),
   }
   // No days: the title doesn't wait for the plan.
   const plan = {
@@ -37,6 +40,10 @@ describe("Mais365Component in the apps' bars", () => {
     today: signal(undefined),
     active: signal(null),
     stage: signal(null),
+    introUntil: signal(null),
+    inPrayer: signal(false),
+    previous: signal(null),
+    next: signal(null),
     load: vi.fn(),
   }
   const title = () =>
@@ -80,9 +87,27 @@ describe("Mais365Component in the apps' bars", () => {
         title: "+365",
         search: false,
         reminder: false,
+        player: true,
       })
     },
   )
+
+  // Owner: one player. The reader's is here too, its state sent with the
+  // page's bars; nothing of auto-scroll, which has no text to scroll here.
+  it("hosts the reader's player, which sends no auto-scroll here", async () => {
+    chrome.setPodcast.mockClear()
+    chrome.setAutoScroll.mockClear()
+    await create(false)
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        "app-auto-scroll-controls",
+      ),
+    ).not.toBeNull()
+    expect(chrome.setPodcast).toHaveBeenLastCalledWith(null)
+    expect(chrome.setAutoScroll).toHaveBeenLastCalledWith(null)
+    fixture.destroy()
+    expect(chrome.releasePodcast).toHaveBeenCalled()
+  })
 
   // A proper bar button in the apps, as their ··· and search: not the web's.
   it("puts the reminder's bell in the bar, rings it, and opens it from there", async () => {

@@ -408,11 +408,16 @@ export async function renderCoverArt(
   if (art.kind === "chapter")
     drawChapter(ctx, art, await optional("/icons/maskable_icon_x512.png"))
   else {
-    const [background, logo] = await Promise.all([
-      optional("/cover/bg48.png"),
-      optional("/cover/logo.png"),
-    ])
-    drawPlan(ctx, art, background, logo)
+    // The podcast's own cover, as is (owner); the drawn card only without it.
+    const cover = await optional("/cover/podcast.jpg")
+    if (cover) ctx.drawImage(cover, 0, 0, SIDE, SIDE)
+    else {
+      const [background, logo] = await Promise.all([
+        optional("/cover/bg48.png"),
+        optional("/cover/logo.png"),
+      ])
+      drawPlan(ctx, art, background, logo)
+    }
   }
   return new Promise((resolve) => canvas.toBlob(resolve, "image/png"))
 }

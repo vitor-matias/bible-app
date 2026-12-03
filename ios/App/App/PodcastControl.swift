@@ -17,6 +17,11 @@ import UIKit
 /// Pressed, a plain button on the card's glass says so (owner: no feedback;
 /// the plain style's dimmed glyph didn't read): a soft fill behind it, the
 /// switches' own shape, and theirs a shade lighter while on.
+/// A light tap under the finger for the player's buttons (owner: the mini's, then the card's too).
+func tapFeels() {
+    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+}
+
 func showsPress(_ button: UIButton) {
     button.configurationUpdateHandler = { button in
         guard var config = button.configuration else { return }
@@ -41,10 +46,12 @@ final class PodcastControl: UIView {
     var send: ((String, [String: Any]) -> Void)?
     /// The passage button's tap: the passage picker, as from the toolbar.
     var onPassage: (() -> Void)?
+    /// False on the +365 page, which has no passage to pick: the title is plain text.
+    private(set) var picker = true
 
     private let background: UIVisualEffectView
     /// The toolbar's passage, while the card shows it: "Génesis 12".
-    private lazy var passageButton: UIButton = {
+    lazy var passageButton: UIButton = {
         var config = UIButton.Configuration.plain()
         config.baseForegroundColor = .label
         config.titleLineBreakMode = .byTruncatingTail
@@ -55,6 +62,7 @@ final class PodcastControl: UIView {
             return attributes
         }
         let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+            guard self?.picker == true else { return }
             self?.onPassage?()
         })
         button.accessibilityHint = "Escolher livro e capítulo"
@@ -92,7 +100,6 @@ final class PodcastControl: UIView {
     }()
     /// [⟳ Auto: on]: play on into the next passage (a plan day has none).
     private lazy var autoPill = pill("repeat", Self.autoTitle(false), "Reprodução contínua") { [weak self] in
-        UISelectionFeedbackGenerator().selectionChanged()
         self?.send?("podcast-continuous", [:])
     }
     /// [📖 Sincronizar]: the audio follows the reading, as a lock.
@@ -128,7 +135,10 @@ final class PodcastControl: UIView {
             attributes.font = .systemFont(ofSize: 13, weight: .medium)
             return attributes
         }
-        let pill = UIButton(configuration: config, primaryAction: UIAction { _ in action() })
+        let pill = UIButton(configuration: config, primaryAction: UIAction { _ in
+            tapFeels()
+            action()
+        })
         pill.accessibilityLabel = label
         pill.largeContentTitle = title
         pill.showsLargeContentViewer = true
@@ -164,19 +174,22 @@ final class PodcastControl: UIView {
     }()
     private var routeObserver: NSObjectProtocol?
 
-    /// The output's glyph, and its name in the subtitle unless a plan day has that line.
+    /// The output's glyph, and its name in the subtitle (after a plan day's line while it plays).
     private func showOutput() {
         outputPill.configuration?.image = Self.icon(AudioRoute.symbol)
         outputPill.accessibilityValue = AudioRoute.name
         outputPill.largeContentTitle = AudioRoute.name
-        let subtitle = state.map { Self.subtitle($0, device: AudioRoute.name) } ?? AudioRoute.name
+        // The page's title already says the day: the subtitle is only the device.
+        let subtitle = state.map { picker ? Self.subtitle($0, device: AudioRoute.name) : AudioRoute.name } ?? AudioRoute.name
         context.text = subtitle
         context.accessibilityLabel = subtitle
     }
 
-    /// Under the title: a plan day keeps its own line; otherwise the device playing («AirPods», «iPhone»).
+    /// Under the title: the device playing («AirPods», «iPhone»); a plan day keeps its own line,
+    /// with the device after it while it plays (owner): «+365 · Dia 2 · iPhone».
     static func subtitle(_ state: PodcastState, device: String) -> String {
-        state.inPlan ? state.context ?? device : device
+        guard state.inPlan, let context = state.context else { return device }
+        return state.playing ? "\(context) · \(device)" : context
     }
 
     /// On: filled in the selection's colours (the press's fill is that too), dark on light; off: gray.
@@ -210,7 +223,7 @@ final class PodcastControl: UIView {
     private func showSpeed() {
         guard var host = window?.rootViewController else { return }
         while let next = host.presentedViewController { host = next }
-        SpeedPicker.present(rate: speedRate, from: speedButton, on: host) { [weak self] rate in
+        SpeedPicker.present(rate: speedRate, from: speedButton, popover: true, on: host) { [weak self] rate in
             self?.speedRate = rate
             self?.send?("podcast-rate", ["rate": rate])
         }
@@ -394,6 +407,8 @@ final class PodcastControl: UIView {
     /// below): the room moves above the pills.
     func dropsGlass() {
         background.effect = nil
+        // The sheet's grabber (and its VoiceOver actions) tucks it: no ⌄ of our own there.
+        collapseButton.isHidden = true
         columnBottom?.constant = 0
         if let column, column.arrangedSubviews.count > 2 {
             column.setCustomSpacing(16, after: column.arrangedSubviews[column.arrangedSubviews.count - 2])
@@ -402,9 +417,14 @@ final class PodcastControl: UIView {
 
     /// `passage` and its spoken form are the reader's (ChromeState), shown
     /// here as the toolbar shows them while the card has the passage.
-    func configure(_ state: PodcastState, passage: String, passageAccessibility: String, enabled: Bool) {
+    func configure(_ state: PodcastState, passage: String, passageAccessibility: String, enabled: Bool,
+                   picker: Bool = true) {
         let previous = self.state
         self.state = state
+        self.picker = picker
+        passageButton.isUserInteractionEnabled = picker
+        passageButton.accessibilityHint = picker ? "Escolher livro e capítulo" : nil
+        passageButton.accessibilityTraits = picker ? .button : .staticText
         sought = nil
         if passageButton.configuration?.title != passage { passageButton.configuration?.title = passage }
         passageButton.accessibilityLabel = passageAccessibility
@@ -427,7 +447,7 @@ final class PodcastControl: UIView {
         speedButton.accessibilityValue = state.rateAccessibilityLabel
         speedButton.largeContentTitle = speed
         collapseButton.isEnabled = enabled
-        showSleep(state.sleep, enabled: enabled)
+        showSleep(state.sleep, enabled: enabled, inPlan: state.inPlan)
         autoPill.isHidden = state.continuous == nil
         autoPill.isEnabled = enabled
         show(autoPill, on: state.continuous == true, title: Self.autoTitle(state.continuous == true))
@@ -551,7 +571,7 @@ final class PodcastControl: UIView {
         send?("podcast-seek", ["seconds": seconds])
     }
 
-    /// "1×", "1,2×", "0,5×": the decimal comma, as the slider's tenths are
+    /// "1×", "1,2×", "0,5×": the decimal comma, as the slider's steps are
     /// (owner) and the web's button says them.
     static func speedTitle(_ rate: Double) -> String {
         let formatter = NumberFormatter()
@@ -570,8 +590,14 @@ final class PodcastControl: UIView {
     /// «Temporizador: 12 min», or «Temporizador» when off.
     static func sleepAccessibilityLabel(_ left: String?) -> String { left.map { "Temporizador: \($0)" } ?? "Temporizador" }
 
+    /// A plan day has no chapter to end at (the web's menu leaves it out too).
+    static func sleepLengths(inPlan: Bool) -> [(String, Int)] {
+        let minutes = [("15 minutos", 15), ("30 minutos", 30), ("45 minutos", 45), ("60 minutos", 60)]
+        return inPlan ? minutes : minutes + [("Fim do capítulo", -1)]
+    }
+
     /// 🌙 as a native menu: the lengths, and while one is set what is left and «Desligar».
-    private func showSleep(_ left: String?, enabled: Bool) {
+    private func showSleep(_ left: String?, enabled: Bool, inPlan: Bool) {
         sleepButton.configuration?.image = Self.icon(left == nil ? "moon" : "moon.fill")
         sleepButton.configuration?.title = Self.sleepTitle(left)
         sleepButton.configuration?.contentInsets = left == nil ? .zero
@@ -579,16 +605,20 @@ final class PodcastControl: UIView {
         sleepButton.isEnabled = enabled
         sleepButton.accessibilityLabel = Self.sleepAccessibilityLabel(left)
         sleepButton.largeContentTitle = sleepButton.accessibilityLabel
-        let lengths = [("15 minutos", 15), ("30 minutos", 30), ("45 minutos", 45), ("60 minutos", 60),
-                       ("Fim do capítulo", -1)]
-        var children: [UIMenuElement] = lengths.map { title, minutes in
-            UIAction(title: title) { [weak self] _ in self?.send?("podcast-sleep", ["minutes": minutes]) }
+        var children: [UIMenuElement] = Self.sleepLengths(inPlan: inPlan).map { title, minutes in
+            UIAction(title: title) { [weak self] _ in
+                tapFeels()
+                self?.send?("podcast-sleep", ["minutes": minutes])
+            }
         }
         var title = ""
         if let left {
             title = left == "Fim do capítulo" ? "Até ao fim do capítulo" : "Restam \(left)"
             children.append(UIMenu(options: .displayInline, children: [
-                UIAction(title: "Desligar") { [weak self] _ in self?.send?("podcast-sleep", ["minutes": 0]) },
+                UIAction(title: "Desligar") { [weak self] _ in
+                    tapFeels()
+                    self?.send?("podcast-sleep", ["minutes": 0])
+                },
             ]))
         }
         sleepButton.menu = UIMenu(title: title, children: children)
@@ -606,7 +636,10 @@ final class PodcastControl: UIView {
         button.largeContentTitle = label
         button.showsLargeContentViewer = true
         showsPress(button)
-        button.addAction(UIAction { [weak self] _ in self?.send?(action, extra) }, for: .primaryActionTriggered)
+        button.addAction(UIAction { [weak self] _ in
+            tapFeels()
+            self?.send?(action, extra)
+        }, for: .primaryActionTriggered)
         return button
     }
 
@@ -624,7 +657,10 @@ final class PodcastControl: UIView {
         button.accessibilityLabel = "Ouvir o +365"
         button.largeContentTitle = button.accessibilityLabel
         button.showsLargeContentViewer = true
-        button.addAction(UIAction { [weak self] _ in self?.send?("podcast-toggle", [:]) }, for: .primaryActionTriggered)
+        button.addAction(UIAction { [weak self] _ in
+            tapFeels()
+            self?.send?("podcast-toggle", [:])
+        }, for: .primaryActionTriggered)
         return button
     }
 }
@@ -675,12 +711,16 @@ final class PodcastPill: UIView {
     private let progress = UIProgressView(progressViewStyle: .bar)
     private var state: PodcastState?
     private var passageAccessibility = ""
+    /// False on the +365 page: its line is plain text, no passage to pick.
+    private(set) var picker = true
+    private var inSheet = false
     private var routeObserver: NSObjectProtocol?
     /// The whole leading part: passage and device.
-    private lazy var tapZone: UIButton = {
+    lazy var tapZone: UIButton = {
         let zone = button(nil, "Mostrar o leitor", "podcast-expand")
         zone.contentHorizontalAlignment = .leading
-        title.font = limitedFont(.systemFont(ofSize: 15, weight: .medium), .subheadline, limit: 23 / 17)
+        // Title 3's size (owner: 15 and then 17 pt were too small).
+        title.font = limitedFont(.systemFont(ofSize: 20, weight: .medium), .title3, limit: 26 / 20)
         title.lineBreakMode = .byTruncatingTail
         let stack = UIStackView(arrangedSubviews: [title])
         stack.spacing = 8
@@ -777,19 +817,31 @@ final class PodcastPill: UIView {
         tapZone.enumerateEventHandlers { action, _, event, _ in
             if let action { self.tapZone.removeAction(action, for: event) }
         }
-        tapZone.addAction(UIAction { [weak self] _ in self?.send?("passage", [:]) }, for: .primaryActionTriggered)
+        tapZone.addAction(UIAction { [weak self] _ in
+            guard self?.picker == true else { return }
+            self?.send?("passage", [:])
+        }, for: .primaryActionTriggered)
+        inSheet = true
         tapZone.accessibilityLabel = "Escolher livro e capítulo"
     }
 
     /// The passage alone shows (owner); VoiceOver still hears where the sound goes.
     private func showDevice() {
-        tapZone.accessibilityValue = "\(passageAccessibility), \(AudioRoute.name)"
+        tapZone.accessibilityValue = picker ? "\(passageAccessibility), \(AudioRoute.name)" : AudioRoute.name
+    }
+
+    /// The mini's line: in a +365 day what's being heard (owner), «+365 · Dia 2 · Introdução»; else the passage.
+    static func miniLine(_ state: PodcastState, passage: String) -> String {
+        state.inPlan ? state.context ?? passage : passage
     }
 
     /// `skips`: ⏮ ⏭ in the row (the sheet's mini); the floating pill on iOS 15 leaves them to the card.
     func configure(_ state: PodcastState, passage text: String, passageAccessibility: String, enabled: Bool,
-                   skips: Bool = false) {
+                   skips: Bool = false, picker: Bool = true) {
         self.state = state
+        self.picker = picker
+        tapZone.isUserInteractionEnabled = picker
+        tapZone.accessibilityTraits = picker ? .button : .staticText
         // As the card's transport: a pair, one with nowhere to go disabled, not gone.
         for (button, label, fallback) in [(previousButton, state.previousLabel, "Anterior"),
                                           (nextButton, state.nextLabel, "Seguinte")] {
@@ -798,10 +850,12 @@ final class PodcastPill: UIView {
             button.accessibilityLabel = label ?? fallback
             button.largeContentTitle = button.accessibilityLabel
         }
-        title.text = text
+        let line = Self.miniLine(state, passage: text)
+        title.text = line
         self.passageAccessibility = passageAccessibility
         showDevice()
-        tapZone.largeContentTitle = text
+        tapZone.largeContentTitle = line
+        tapZone.accessibilityLabel = picker ? (inSheet ? "Escolher livro e capítulo" : "Mostrar o leitor") : line
         tapZone.isEnabled = enabled
         playButton.isEnabled = enabled && (state.playing || state.canPlay)
         playButton.configuration?.image = UIImage(systemName: state.playing ? "pause.fill" : "play.fill")
@@ -821,20 +875,24 @@ final class PodcastPill: UIView {
         config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
         config.baseForegroundColor = .label
         config.contentInsets = .zero
+        // Pressed, the system's own dim (owner: the card's grey box looked wrong here),
+        // and a light tap under the finger for ⏮ ⏯ ⏭ ✕ (owner: no haptics).
         let button = UIButton(configuration: config)
         button.accessibilityLabel = label
         button.largeContentTitle = label
         button.showsLargeContentViewer = true
-        showsPress(button)
-        button.addAction(UIAction { [weak self] _ in self?.send?(action, [:]) }, for: .primaryActionTriggered)
+        button.addAction(UIAction { [weak self] _ in
+            if symbol != nil { tapFeels() }
+            self?.send?(action, [:])
+        }, for: .primaryActionTriggered)
         return button
     }
 }
 
-/// The +365 speed: the usual ones a tap each, and a slider from ½× to 2× a
-/// tenth at a time for the rest (owner: one button that cycled the speeds
+/// The +365 speed: the usual ones a tap each, and a slider from ½× to 2× 0,05
+/// at a time for the rest (owner: one button that cycled the speeds
 /// was hard to land on).
-final class SpeedPicker: UIViewController {
+final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelegate {
     static let range: ClosedRange<Double> = 0.5...2
     /// The speeds offered a tap each, as the web's (SPEED_PRESETS).
     static let presets: [Double] = [0.8, 1, 1.2, 1.5, 2]
@@ -874,15 +932,22 @@ final class SpeedPicker: UIViewController {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// A sheet grown out of [source] on the iPhone, a popover from it on the iPad: as the Android and web
-    /// players' bottom sheets (owner: not a card over the card).
-    static func present(rate: Double, from source: UIView, rect: CGRect? = nil, on host: UIViewController,
-                        choose: @escaping (Double) -> Void) {
+    /// Anchored to `source`, a popover on the iPhone too (owner: as the output's picker, the
+    /// system's popover on its button); with no button to point at (the +365 page's, drawn by
+    /// the web), a sheet grown out of `rect` on the iPhone and a popover on the iPad.
+    static func make(rate: Double, from source: UIView, rect: CGRect? = nil, popover: Bool,
+                     choose: @escaping (Double) -> Void) -> SpeedPicker {
         let picker = SpeedPicker(rate: rate, choose: choose)
+        picker.staysPopover = popover
         picker.modalPresentationStyle = .popover
-        picker.popoverPresentationController?.sourceView = source
-        if let rect { picker.popoverPresentationController?.sourceRect = rect }
-        if let sheet = picker.popoverPresentationController?.adaptiveSheetPresentationController {
+        guard let controller = picker.popoverPresentationController else { return picker }
+        controller.sourceView = source
+        controller.sourceRect = rect ?? source.bounds
+        if popover {
+            controller.delegate = picker
+            controller.permittedArrowDirections = [.down, .up]
+        } else {
+            let sheet = controller.adaptiveSheetPresentationController
             if #available(iOS 16.0, *) {
                 sheet.detents = [.custom { [weak picker] _ in picker?.sheetHeight ?? 220 }]
             } else {
@@ -890,7 +955,20 @@ final class SpeedPicker: UIViewController {
             }
             sheet.prefersGrabberVisible = true
         }
-        host.present(picker, animated: true)
+        return picker
+    }
+
+    static func present(rate: Double, from source: UIView, rect: CGRect? = nil, popover: Bool,
+                        on host: UIViewController, choose: @escaping (Double) -> Void) {
+        host.present(make(rate: rate, from: source, rect: rect, popover: popover, choose: choose), animated: true)
+    }
+
+    /// A popover even in a compact width.
+    private var staysPopover = false
+
+    func adaptivePresentationStyle(for controller: UIPresentationController,
+                                   traitCollection: UITraitCollection) -> UIModalPresentationStyle {
+        staysPopover ? .none : controller.presentationStyle
     }
 
     /// What the sheet needs: its content and the space below it.
@@ -899,9 +977,9 @@ final class SpeedPicker: UIViewController {
         return column.frame.maxY + 24
     }
 
-    /// On the slider's tenths, within its ends.
+    /// On the slider's 0,05 steps (owner), within its ends.
     static func snap(_ rate: Double) -> Double {
-        min(range.upperBound, max(range.lowerBound, (rate * 10).rounded() / 10))
+        min(range.upperBound, max(range.lowerBound, (rate * 20).rounded() / 20))
     }
 
     override func viewDidLoad() {
@@ -947,7 +1025,8 @@ final class SpeedPicker: UIViewController {
         NSLayoutConstraint.activate([
             column.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             column.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            column.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 28),
+            // Under a sheet's grabber; a popover has none.
+            column.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: staysPopover ? 16 : 28),
         ])
         set(rate, send: false)
     }

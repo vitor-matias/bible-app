@@ -375,7 +375,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
 
   // Owner: one button that cycled the speeds was hard to land on; a slider
   // from ½× to 2×, a tenth at a time, in a menu from the speed button.
-  it("sets the speed on a slider from the speed button, ½× to 2× by tenths", async () => {
+  it("sets the speed on a slider from the speed button, ½× to 2× by 0,05", async () => {
     await listen()
     tap(toggle())
     const speed = () => find("button.audio-speed")
@@ -388,7 +388,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     ) as HTMLInputElement
     expect(slider.min).toBe("0.5")
     expect(slider.max).toBe("2")
-    expect(slider.step).toBe("0.1")
+    expect(slider.step).toBe("0.05")
 
     const player = TestBed.inject(PodcastPlayerService)
     player.setRate(1.2)
@@ -398,7 +398,11 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(speed()?.getAttribute("aria-label")).toBe("Velocidade: 1,2 vezes")
     // On its steps and within its ends.
     player.setRate(1.234)
-    expect(player.rate()).toBe(1.2)
+    expect(player.rate()).toBe(1.25)
+    // To the 0,05 (owner), said as such.
+    player.setRate(1.05)
+    fixture.detectChanges()
+    expect(speed()?.textContent?.trim()).toBe("1,05×")
     player.setRate(5)
     expect(player.rate()).toBe(2)
     player.setRate(0.1)
@@ -611,8 +615,15 @@ describe("AutoScrollControlsComponent +365 mode", () => {
   it("brings back the chapter left playing, paused where it was", async () => {
     const player = TestBed.inject(PodcastPlayerService)
     player.lastHeard = { url: day3.url, start: day3.start, at: 120 }
+    // Left tucked last time: brought back as the mini player (owner).
+    localStorage.setItem("audioCollapsed", "true")
     render("exo", 5)
     await answer([day3])
+    fixture.detectChanges()
+    localStorage.removeItem("audioCollapsed")
+    // Opened, the card says where.
+    expect(find(".audio-mini")).not.toBeNull()
+    player.collapsed.set(false)
     fixture.detectChanges()
     expect(find(".audio-player")).not.toBeNull()
     expect(player.playing()).toBe(false)
@@ -710,6 +721,8 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     }
     render("exo", 5)
     await answer([first, second])
+    // Brought back as the mini player (owner); opened, the card says where.
+    TestBed.inject(PodcastPlayerService).collapsed.set(false)
     fixture.detectChanges()
     const times = Array.from(document.querySelectorAll(".audio-time")).map(
       (each) => each.textContent?.trim(),
@@ -889,6 +902,83 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(find(".audio-sleep-left")).toBeNull()
     })
 
+    // Owner: a minute timer lasts to whichever comes first, it or the natural end.
+    describe("minute sleep timer and the natural end", () => {
+      const playing = async (auto: boolean) => {
+        const navigate = turning()
+        const player = TestBed.inject(PodcastPlayerService)
+        const show = vi.spyOn(TestBed.inject(ToastService), "show")
+        await listen()
+        if (auto) tap(find(".audio-continuous button"))
+        tap(toggle())
+        noneAhead()
+        vi.useFakeTimers()
+        player.setSleep(15)
+        return { navigate, player, show }
+      }
+
+      it("is cleared, silently, when the chapter ends with Auto off", async () => {
+        const { player, show } = await playing(false)
+        toTheEnd()
+        expect(player.sleepAt()).toBeNull()
+        await vi.advanceTimersByTimeAsync(16 * 60_000)
+        expect(show).not.toHaveBeenCalled()
+      })
+
+      it("keeps counting into the next chapter with Auto on, then stops the sound", async () => {
+        const { navigate, player, show } = await playing(true)
+        toTheEnd()
+        await vi.advanceTimersByTimeAsync(1600)
+        expect(navigate).toHaveBeenCalled()
+        expect(typeof player.sleepAt()).toBe("number")
+        tap(toggle())
+        await vi.advanceTimersByTimeAsync(15 * 60_000)
+        expect(player.playing()).toBe(false)
+        expect(player.sleepAt()).toBeNull()
+        expect(show).toHaveBeenCalledWith("Parado pelo temporizador")
+        for (const request of http.match((r) => r.url.includes("/audio/exo/")))
+          if (!request.cancelled) request.flush({ episodes: [] })
+      })
+
+      it("is cleared, silently, at the book's last chapter with Auto on", async () => {
+        const { navigate, player, show } = await playing(true)
+        fixture.componentRef.setInput("chapterCount", 5)
+        toTheEnd()
+        await vi.advanceTimersByTimeAsync(16 * 60_000)
+        expect(navigate).not.toHaveBeenCalled()
+        expect(player.sleepAt()).toBeNull()
+        expect(show).not.toHaveBeenCalled()
+      })
+
+      it("is cleared when a +365 day's episode is over", async () => {
+        const { player, show } = await playing(false)
+        player.throughEpisode.set(true)
+        audio().dispatchEvent(new Event("ended"))
+        expect(player.sleepAt()).toBeNull()
+        await vi.advanceTimersByTimeAsync(16 * 60_000)
+        expect(show).not.toHaveBeenCalled()
+      })
+
+      it("only clears when it fires on a pause the reader made", async () => {
+        const { player, show } = await playing(false)
+        tap(toggle())
+        expect(player.sleepAt()).not.toBeNull()
+        await vi.advanceTimersByTimeAsync(15 * 60_000)
+        expect(player.sleepAt()).toBeNull()
+        expect(show).not.toHaveBeenCalled()
+      })
+
+      it("stops Auto's chapter change when it runs out in the breath between chapters", async () => {
+        const { navigate, player, show } = await playing(true)
+        await vi.advanceTimersByTimeAsync(15 * 60_000 - 500)
+        toTheEnd()
+        await vi.advanceTimersByTimeAsync(2000)
+        expect(navigate).not.toHaveBeenCalled()
+        expect(player.sleepAt()).toBeNull()
+        expect(show).not.toHaveBeenCalled()
+      })
+    })
+
     it("stops at the chapter's end when off", async () => {
       const navigate = turning()
       await listen()
@@ -1032,6 +1122,131 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(next?.disabled).toBe(false)
     tap(next)
     expect(stream.currentTime).toBe(56.5)
+  })
+
+  // Owner: one player. On the +365 page (no chapter open) it's the day's,
+  // as the page's own card was: what plays, ▶ ⏭ ✕, and the stage's span.
+  describe("on the +365 page, with no chapter open", () => {
+    const reading = (chapter: number, start: number, end: number) => ({
+      bookId: "exo",
+      bookName: "Êxodo",
+      chapter,
+      episode: { ...day3, start, end },
+    })
+    const day = {
+      day: 3,
+      title: "A Arca de Noé",
+      theme: "A Arca de Noé",
+      url: day3.url,
+      duration: 1344,
+      readings: [reading(5, 56.5, 280.8), reading(6, 280.8, 492.1)],
+      reflection: 900,
+      prayer: 1240,
+    }
+    const slider = () =>
+      find("input[matSliderThumb]") as unknown as HTMLInputElement
+    let stream: HTMLAudioElement
+    const at = (seconds: number) => {
+      stream.currentTime = seconds
+      stream.dispatchEvent(new Event("timeupdate"))
+      TestBed.tick()
+      fixture.detectChanges()
+    }
+
+    beforeEach(() => {
+      vi.spyOn(TestBed.inject(Router), "navigate").mockResolvedValue(true)
+      fixture.componentRef.setInput("noText", true)
+      fixture.detectChanges()
+    })
+
+    it("draws nothing while no day plays", () => {
+      expect(find(".auto-scroll-controls")).toBeNull()
+    })
+
+    it("resumes a day paused in its intro, over the intro's span", async () => {
+      // «Ouvir e ler» pressed on the page's day card, which then says «Pausar».
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      // As Mais365Service.start(day, 0, "plan", true) leaves it.
+      const player = TestBed.inject(PodcastPlayerService)
+      player.throughEpisode.set(true)
+      player.mode.set("audio")
+      TestBed.inject(Mais365Service).active.set(day)
+      player.toggle({ ...day3, start: 0, end: 56.5, title: "Introdução" })
+      stream = audio()
+      at(10)
+      // Focus lost with the button pressed: on ▶, as when a day turns the reader.
+      await fixture.whenStable()
+      expect(document.activeElement).toBe(toggle())
+      tap(toggle())
+      expect(stream.paused).toBe(true)
+      expect(find(".audio-caption")?.textContent?.trim()).toBe(
+        "+365 · Dia 3 · Introdução",
+      )
+      expect(toggle()?.disabled).toBe(false)
+      expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir o +365")
+      expect(slider().min).toBe("0")
+      expect(slider().max).toBe("56.5")
+      tap(toggle())
+      expect(stream.paused).toBe(false)
+      // Past the intro, to the first reading.
+      tap(byLabel("Saltar para Êxodo 5"))
+      expect(stream.currentTime).toBe(56.5)
+    })
+
+    it("splits the reflection from the Magnificat, each its own span", () => {
+      const player = TestBed.inject(PodcastPlayerService)
+      player.throughEpisode.set(true)
+      player.mode.set("audio")
+      TestBed.inject(Mais365Service).active.set(day)
+      player.toggle(day.readings[0].episode)
+      stream = audio()
+      at(950)
+      expect(find(".audio-caption")?.textContent?.trim()).toBe(
+        "+365 · Dia 3 · Reflexão",
+      )
+      expect(slider().min).toBe("900")
+      expect(slider().max).toBe("1240")
+      expect(byLabel("Voltar a Êxodo 6")).toBeTruthy()
+      tap(byLabel("Saltar para o Magnificat"))
+      expect(stream.currentTime).toBe(1240)
+      at(1243)
+      expect(find(".audio-caption")?.textContent?.trim()).toBe(
+        "+365 · Dia 3 · Magnificat",
+      )
+      expect(slider().min).toBe("1240")
+      expect(slider().max).toBe("1344")
+      expect(find("button.plan-skip")?.getAttribute("aria-label")).toBe(
+        "Nada a seguir",
+      )
+      // Back 15 s stays in the Magnificat; ⏮ goes back to the reflection.
+      tap(byLabel("Recuar 15 segundos"))
+      expect(stream.currentTime).toBe(1240)
+      tap(byLabel("Voltar à reflexão"))
+      expect(stream.currentTime).toBe(900)
+      // ✕ ends the day: the mini's, as on a chapter (the card has ⌄ and 🌙 on top).
+      tap(find(".audio-collapse"))
+      tap(byLabel("Terminar"))
+      expect(TestBed.inject(Mais365Service).active()).toBeNull()
+    })
+
+    it("offers minutes only on the 🌙 in a day, which plays as one episode", async () => {
+      const player = TestBed.inject(PodcastPlayerService)
+      player.throughEpisode.set(true)
+      player.mode.set("audio")
+      TestBed.inject(Mais365Service).active.set(day)
+      player.toggle(day.readings[0].episode)
+      stream = audio()
+      at(950)
+      tap(find(".audio-sleep"))
+      await fixture.whenStable()
+      expect(
+        Array.from(
+          document.querySelectorAll<HTMLElement>(".mat-mdc-menu-item"),
+          (el) => el.textContent?.trim(),
+        ),
+      ).toEqual(["15 minutos", "30 minutos", "45 minutos", "60 minutos"])
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
+    })
   })
 
   // Chrome's autofill sends a keydown with no key: it threw.

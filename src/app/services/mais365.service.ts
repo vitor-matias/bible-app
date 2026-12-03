@@ -373,7 +373,7 @@ export class Mais365Service {
    * plan's page: the next reading (or the reflection) is opened for it.
    * Another chapter picked meanwhile isn't left without asking.
    */
-  private following(before?: PlanReading): boolean {
+  private following(before?: PlanReading, entered?: PlanReading): boolean {
     const path = this.router.url.split(/[?#]/)[0]
     // ⏮ ⏭ asked for it: the reader goes along (blind test: from the reader's
     // player it stayed on the old chapter, with a toast to open the new one).
@@ -384,7 +384,10 @@ export class Mais365Service {
     return (
       path === "/mais365" ||
       path === this.opened ||
-      (!!before && path === this.path(before))
+      (!!before && path === this.path(before)) ||
+      // Already on it (its link in the day's list, during the intro): no
+      // «Agora» for the page open.
+      (!!entered && path === this.path(entered))
     )
   }
 
@@ -867,7 +870,7 @@ export class Mais365Service {
         this.player.adopt({ ...reading.episode, title: readingLabel(reading) })
         // Once: the full copy's re-adoption mustn't take the reader back.
         if (!entering) return
-        if (this.following(before)) this.turn(reading)
+        if (this.following(before, reading)) this.turn(reading)
         else this.offerOpen(readingLabel(reading), () => this.open(reading))
       })
     })
@@ -1152,7 +1155,8 @@ export class Mais365Service {
     this.player.throughEpisode.set(true)
     this.player.throughFrom.set(0)
     this.player.mode.set("audio")
-    this.player.collapsed.set(false)
+    // The card the first time, then as the reader last left it (owner).
+    this.player.openCollapsed()
     const first = day.readings[at] ?? day.readings[0]
     if (!first) {
       // An introduction: played whole, here, from its top even if left

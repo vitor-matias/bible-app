@@ -127,7 +127,7 @@ internal fun podcastToggleLabel(podcast: PodcastState): String {
  * language. Rounded first: 1.1 − 1 is not quite 0.1 in floating point.
  */
 internal fun podcastSpeedTitle(rate: Double): String =
-    // "1,2×", with the decimal comma, as the web's (the slider has every tenth).
+    // "1,2×", with the decimal comma, as the web's (the slider has every 0,05).
     NumberFormat.getNumberInstance(Locale.forLanguageTag("pt-PT")).apply { maximumFractionDigits = 2 }.format(rate) + "×"
 
 /**
@@ -145,6 +145,7 @@ internal fun PodcastCard(
     podcast: PodcastState,
     passage: String,
     passageAccessibility: String,
+    opensPicker: Boolean,
     device: String?,
     enabled: Boolean,
     modifier: Modifier = Modifier,
@@ -175,18 +176,14 @@ internal fun PodcastCard(
         ?: podcastPosition(base, (now - since).coerceAtLeast(0) / 1e9, podcast.rate, length, podcast.running)
 
     val short = LocalConfiguration.current.screenHeightDp < 480
-    Column(modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Header(chrome, passage, passageAccessibility, podcast, enabled)
-        podcastSubtitle(podcast, device)?.let { line ->
-            Text(
-                line,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+    Column(modifier.padding(start = 8.dp, end = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Without the picker the title is the context already: no line repeating it.
+        val subtitle = podcastSubtitle(if (opensPicker) podcast else podcast.copy(context = null), device)
+        Header(chrome, passage, passageAccessibility, subtitle, opensPicker, podcast, enabled)
+        // One rhythm between the rows as seen, ROW_GAP (owner: cramped, then
+        // uneven); less where a touch target already leaves blank: 4 dp under
+        // the title block, 8 dp over the chips' 32 dp in their 48.
+        Spacer(Modifier.height(ROW_GAP - 8.dp))
         val scrubber = @Composable { rowModifier: Modifier ->
             Row(rowModifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val style = MaterialTheme.typography.labelSmall
@@ -247,48 +244,67 @@ internal fun PodcastCard(
                 }
             } else {
                 scrubber(Modifier)
+                Spacer(Modifier.height(ROW_GAP))
                 Transport(chrome, podcast, enabled)
             }
         }
+        Spacer(Modifier.height(ROW_GAP - 8.dp))
         Utilities(chrome, podcast, device, enabled)
     }
 }
 
 /**
- * ⌄ at the start (tucks the card into its pill: the text takes its room
- * back), the passage centred (opening the picker as the bar's title does),
- * the sleep timer's 🌙 at the end. Equal ends keep the passage in the middle.
+ * The passage centred with its [subtitle] tight under it, one block
+ * (opening the picker as the bar's title does), and the sleep timer's 🌙 at
+ * the end, centred on the block. No ⌄: the sheet's drag handle tucks it, its
+ * TalkBack actions too (owner). Equal sides keep the passage in the middle.
  */
 @Composable
-private fun Header(chrome: ChromeController, passage: String, spoken: String, podcast: PodcastState, enabled: Boolean) {
+private fun Header(chrome: ChromeController, passage: String, spoken: String, subtitle: String?, opensPicker: Boolean, podcast: PodcastState, enabled: Boolean) {
     // The 🌙 grows with its «12 min»: both sides keep its width, so the
     // passage stays centred and ellipsizes first.
     val density = LocalDensity.current
     var end by remember { mutableStateOf(48.dp) }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        IconButton(onClick = { chrome.send("podcast-collapse") }, enabled = enabled, modifier = Modifier.align(Alignment.CenterStart)) {
-            Icon(painterResource(R.drawable.ic_expand_more), contentDescription = "Esconder o leitor")
-        }
         Box(Modifier.fillMaxWidth().padding(horizontal = maxOf(end, 48.dp)), contentAlignment = Alignment.Center) {
             Box(
                 Modifier
                     .clip(MaterialTheme.shapes.small)
-                    .clickable(enabled = enabled, role = Role.Button) { chrome.endPassageHint(); chrome.send("passage") }
-                    .clearAndSetSemantics {
-                        contentDescription = spoken
-                        role = Role.Button
-                        onClick(label = "Escolher livro e capítulo") { chrome.endPassageHint(); chrome.send("passage"); true }
-                    }
+                    .then(
+                        if (opensPicker) {
+                            Modifier
+                                .clickable(enabled = enabled, role = Role.Button) { chrome.endPassageHint(); chrome.send("passage") }
+                                .clearAndSetSemantics {
+                                    contentDescription = subtitle?.let { "$spoken, $it" } ?: spoken
+                                    role = Role.Button
+                                    onClick(label = "Escolher livro e capítulo") { chrome.endPassageHint(); chrome.send("passage"); true }
+                                }
+                        } else {
+                            Modifier.clearAndSetSemantics { contentDescription = subtitle?.let { "$spoken, $it" } ?: spoken }
+                        },
+                    )
                     // Android's touch target, however short the text.
                     .heightIn(min = 48.dp)
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(passage, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(passage, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    subtitle?.let { line ->
+                        Text(
+                            line,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
         Box(Modifier.align(Alignment.CenterEnd).onSizeChanged { end = with(density) { it.width.toDp() } }) {
-            SleepButton(chrome, podcast.sleep, enabled)
+            SleepButton(chrome, podcast, enabled)
         }
     }
 }
@@ -310,11 +326,12 @@ private fun podcastSliderColors(): SliderColors {
 @Composable
 private fun SkipButton(chrome: ChromeController, podcast: PodcastState, enabled: Boolean, next: Boolean) {
     val label = if (next) podcast.nextLabel else podcast.previousLabel
+    val view = LocalView.current
     BarButton(
         if (next) R.drawable.ic_skip_next_filled else R.drawable.ic_skip_previous_filled,
         label ?: if (next) "Seguinte" else "Anterior",
         enabled && label != null,
-    ) { chrome.send(if (next) "podcast-next" else "podcast-previous") }
+    ) { view.tap(); chrome.send(if (next) "podcast-next" else "podcast-previous") }
 }
 
 /** TalkBack hears that ▶/⏸ is waiting for the stream. */
@@ -358,8 +375,10 @@ internal val SLEEP_CHOICES = listOf(
 
 /** 🌙: outline while off, filled while a timer runs; a menu of how long, and «Desligar». */
 @Composable
-private fun SleepButton(chrome: ChromeController, sleep: String?, enabled: Boolean) {
+private fun SleepButton(chrome: ChromeController, podcast: PodcastState, enabled: Boolean) {
+    val sleep = podcast.sleep
     var open by remember { mutableStateOf(false) }
+    val view = LocalView.current
     Box {
         val description = sleep?.let { "Temporizador: $it" } ?: "Temporizador"
         val icon = if (sleep == null) R.drawable.ic_dark_mode else R.drawable.ic_bedtime_filled
@@ -388,11 +407,11 @@ private fun SleepButton(chrome: ChromeController, sleep: String?, enabled: Boole
             if (sleep != null) {
                 DropdownMenuItem(text = { Text("Restam $sleep") }, onClick = {}, enabled = false)
             }
-            SLEEP_CHOICES.forEach { (label, minutes) ->
-                DropdownMenuItem(text = { Text(label) }, onClick = { open = false; chrome.podcastSleep(minutes) })
+            sleepChoices(SLEEP_CHOICES, podcast).forEach { (label, minutes) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = { view.tap(); open = false; chrome.podcastSleep(minutes) })
             }
             if (sleep != null) {
-                DropdownMenuItem(text = { Text("Desligar") }, onClick = { open = false; chrome.podcastSleep(0) })
+                DropdownMenuItem(text = { Text("Desligar") }, onClick = { view.tap(); open = false; chrome.podcastSleep(0) })
             }
         }
     }
@@ -403,7 +422,7 @@ private fun SleepButton(chrome: ChromeController, sleep: String?, enabled: Boole
 private fun Utilities(chrome: ChromeController, podcast: PodcastState, device: String?, enabled: Boolean) {
     val view = LocalView.current
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -419,7 +438,7 @@ private fun Utilities(chrome: ChromeController, podcast: PodcastState, device: S
         podcast.sticky?.let { on ->
             FilterChip(
                 selected = on,
-                onClick = { chrome.send("podcast-sticky") },
+                onClick = { view.tap(); chrome.send("podcast-sticky") },
                 enabled = enabled,
                 label = { Text("Sincronizar", maxLines = 1) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_menu_book), null, Modifier.size(FilterChipDefaults.IconSize)) },
@@ -431,7 +450,7 @@ private fun Utilities(chrome: ChromeController, podcast: PodcastState, device: S
         device?.let { name ->
             val context = LocalContext.current
             AssistChip(
-                onClick = { showOutputSwitcher(context) },
+                onClick = { view.tap(); showOutputSwitcher(context) },
                 enabled = enabled,
                 label = { Icon(painterResource(R.drawable.ic_speaker), null, Modifier.size(AssistChipDefaults.IconSize)) },
                 modifier = Modifier.semantics {
@@ -442,6 +461,9 @@ private fun Utilities(chrome: ChromeController, podcast: PodcastState, device: S
         }
     }
 }
+
+/** A light tap on a button's click, as the keys of the system keyboard (honours the system's touch feedback setting). */
+private fun android.view.View.tap() = performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 
 /** A toggle's haptic, as the system's own toggles. */
 private fun haptic(view: android.view.View, on: Boolean) {
@@ -462,13 +484,14 @@ private fun haptic(view: android.view.View, on: Boolean) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Transport(chrome: ChromeController, podcast: PodcastState, enabled: Boolean) {
+    val view = LocalView.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         SkipButton(chrome, podcast, enabled, next = false)
-        BarButton(R.drawable.ic_replay_15, "Recuar 15 segundos", enabled && podcast.loaded) { chrome.podcastSkip(-15) }
+        BarButton(R.drawable.ic_replay_15, "Recuar 15 segundos", enabled && podcast.loaded) { view.tap(); chrome.podcastSkip(-15) }
         val canPress = enabled && (podcast.playing || podcast.canPlay)
         Box(contentAlignment = Alignment.Center) {
             FilledIconButton(
-                onClick = { chrome.send("podcast-toggle") },
+                onClick = { view.tap(); chrome.send("podcast-toggle") },
                 enabled = canPress,
                 shapes = IconButtonDefaults.shapes(),
                 modifier = Modifier.size(56.dp).loadingState(podcast.loading),
@@ -480,7 +503,7 @@ private fun Transport(chrome: ChromeController, podcast: PodcastState, enabled: 
             }
             if (podcast.loading) LoadingRing(66.dp, 3.dp, MaterialTheme.colorScheme.primary, Modifier.matchParentSize())
         }
-        BarButton(R.drawable.ic_forward_15, "Avançar 15 segundos", enabled && podcast.loaded) { chrome.podcastSkip(15) }
+        BarButton(R.drawable.ic_forward_15, "Avançar 15 segundos", enabled && podcast.loaded) { view.tap(); chrome.podcastSkip(15) }
         SkipButton(chrome, podcast, enabled, next = true)
     }
 }
@@ -493,8 +516,9 @@ private fun Transport(chrome: ChromeController, podcast: PodcastState, enabled: 
 @Composable
 private fun Speed(chrome: ChromeController, podcast: PodcastState, enabled: Boolean) {
     var open by remember { mutableStateOf(false) }
+    val view = LocalView.current
     AssistChip(
-        onClick = { open = true },
+        onClick = { view.tap(); open = true },
         enabled = enabled,
         label = { Text(podcastSpeedTitle(podcast.rate), maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics {}) },
         modifier = Modifier.semantics {
@@ -547,7 +571,7 @@ internal fun SpeedSheet(chrome: ChromeController, rate: Double, onDismiss: () ->
                     onValueChange = { chosen = snapSpeed(it) },
                     onValueChangeFinished = { chrome.podcastRate(chosen.toDouble()) },
                     valueRange = MIN_SPEED..MAX_SPEED,
-                    // Snapped to tenths as it moves; no stop dots along the track (owner: cluttered).
+                    // Snapped to 0,05 steps as it moves; no stop dots along the track (owner: cluttered).
                     modifier = Modifier.semantics {
                         contentDescription = "Velocidade"
                         stateDescription = podcastSpeedTitle(chosen.toDouble())
@@ -564,14 +588,14 @@ internal fun SpeedSheet(chrome: ChromeController, rate: Double, onDismiss: () ->
 
 internal const val MIN_SPEED = 0.5f
 internal const val MAX_SPEED = 2f
-internal const val SPEED_STEPS = 14
+internal const val SPEED_STEPS = 29
 
 /** The speeds offered a tap each, as the web's (SPEED_PRESETS). */
 internal val SPEED_PRESETS = listOf(0.8f, 1f, 1.2f, 1.5f, 2f)
 
-/** [speed] on the slider's tenths, within its ends. */
+/** [speed] on the slider's 0,05 steps (owner), within its ends. */
 internal fun snapSpeed(speed: Float): Float =
-    (kotlin.math.round(speed * 10) / 10).coerceIn(MIN_SPEED, MAX_SPEED)
+    (kotlin.math.round(speed * 20) / 20).coerceIn(MIN_SPEED, MAX_SPEED)
 
 /** The sheet's height for the page's `collapsed`: the mini, or the card. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -582,19 +606,22 @@ internal fun podcastSheetValue(collapsed: Boolean): SheetValue =
 internal fun podcastSheetOpen(visible: Float, mini: Float, card: Float): Float =
     ((visible - mini) / (card - mini).coerceAtLeast(1f)).coerceIn(0f, 1f)
 
-/** Material's drag handle is a 4 dp bar with 22 dp above and below; the content comes up into all but 4 dp of the space below (owner: the card's top was too airy). */
-private val HANDLE_TRIM = 18.dp
+/** Material's drag handle is a 4 dp bar with 22 dp above and below; the content comes up into all the space below, the bar over the header's blank top (owner: the card's top was too airy). */
+private val HANDLE_TRIM = 26.dp
 private val SHEET_HANDLE = 48.dp - HANDLE_TRIM
 
 /** What sits over the navigation bar is kept this far clear of it, the gesture bar included. */
-private val SHEET_FOOT = 12.dp
+private val SHEET_FOOT = 8.dp
+
+/** Between the card's rows. */
+private val ROW_GAP = 12.dp
 
 /**
  * The +365 player as Material's standard bottom sheet (owner: native over
  * hand-made): the mini at its peek, the card when open, no scrim, so the text
  * stays live under both; it can't be swiped away, only ✕ closes it. A drag
  * that settles on the other height tells the page; the page's `collapsed`
- * (its ⌄, or the reader scrolling the text) moves the sheet without an echo,
+ * (the reader scrolling the text, or the web's own) moves the sheet without an echo,
  * and not under the reader's finger.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -651,8 +678,9 @@ internal fun PodcastSheet(
                     PodcastCard(
                         chrome,
                         podcast,
-                        state.passageLabel,
-                        state.passageAccessibilityLabel,
+                        podcastTitle(state, podcast),
+                        if (podcastTitleOpensPicker(state)) state.passageAccessibilityLabel else podcastTitle(state, podcast),
+                        podcastTitleOpensPicker(state),
                         device,
                         enabled && cardShown,
                         Modifier
@@ -736,10 +764,13 @@ private fun PodcastMini(
     modifier: Modifier,
 ) {
     val canPlay = enabled && podcast.canPlay
-    val toggleLabel = if (canPlay) "${podcastToggleLabel(podcast)}, ${state.passageAccessibilityLabel}" else "Mostrar os controlos, ${state.passageAccessibilityLabel}"
+    val title = podcastTitle(state, podcast)
+    val spokenTitle = if (podcastTitleOpensPicker(state)) state.passageAccessibilityLabel else title
+    val toggleLabel = if (canPlay) "${podcastToggleLabel(podcast)}, $spokenTitle" else "Mostrar os controlos, $spokenTitle"
     // Nothing to play yet (the next chapter's episode still loading): the
     // bars instead, as on iOS, rather than a ▶ that does nothing.
-    val toggle = { if (canPlay) chrome.send("podcast-toggle") else if (enabled) chrome.send("show-bars") }
+    val view = LocalView.current
+    val toggle = { view.tap(); if (canPlay) chrome.send("podcast-toggle") else if (enabled) chrome.send("show-bars") }
     val icon = if (podcast.playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 8.dp).height(54.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -752,10 +783,10 @@ private fun PodcastMini(
                             .clip(RoundedCornerShape(percent = 50))
                             .clickable(enabled = enabled, role = Role.Button) { chrome.send("podcast-expand") }
                             .padding(start = 12.dp, end = 8.dp)
-                            .semantics { contentDescription = "Mostrar o leitor, ${state.passageAccessibilityLabel}${device?.let { ", a tocar em $it" }.orEmpty()}" },
+                            .semantics { contentDescription = "Mostrar o leitor, $spokenTitle${device?.let { ", a tocar em $it" }.orEmpty()}" },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(state.passageLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(podcastMiniLabel(podcast, title), style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     MiniPart.Previous -> SkipButton(chrome, podcast, enabled, next = false)
                     MiniPart.Toggle -> Box(contentAlignment = Alignment.Center) {
@@ -766,7 +797,7 @@ private fun PodcastMini(
                     }
                     MiniPart.Next -> SkipButton(chrome, podcast, enabled, next = true)
                     MiniPart.Close -> if (podcast.canClose) {
-                        IconButton(onClick = { if (enabled) chrome.send("podcast-close") }) {
+                        IconButton(onClick = { if (enabled) { view.tap(); chrome.send("podcast-close") } }) {
                             Icon(painterResource(R.drawable.ic_close), contentDescription = if (podcast.inPlan) "Terminar" else "Fechar o leitor")
                         }
                     }

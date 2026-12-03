@@ -182,6 +182,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   readonly bookName = input("")
   /** The paged view: nothing to scroll, so the control only plays +365. */
   readonly paged = input(false)
+  /** A page with no text to scroll (the +365 plan's): the player alone, no auto-scroll. */
+  readonly noText = input(false)
 
   protected readonly player = inject(PodcastPlayerService)
   private readonly toast = inject(ToastService)
@@ -520,11 +522,35 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   /** The card's span and place: the chapter's in its episode, or its parts' in all of them. */
   protected readonly chapterStart = computed(() =>
-    this.whole() ? 0 : (this.entry()?.start ?? 0),
+    this.whole() ? 0 : (this.prayerSplit()?.start ?? this.entry()?.start ?? 0),
   )
   protected readonly chapterEnd = computed(
-    () => this.whole()?.length ?? this.entry()?.end ?? this.player.duration(),
+    () =>
+      this.whole()?.length ??
+      this.prayerSplit()?.end ??
+      this.entry()?.end ??
+      this.player.duration(),
   )
+  /**
+   * A day's reflection with a closing prayer: the Magnificat a section of its
+   * own (owner), the reflection up to it, each with its own span.
+   */
+  private readonly prayerSplit = computed(() => {
+    const prayer = this.plan.active()?.prayer
+    if (!this.reflection() || prayer == null) return null
+    return this.plan.inPrayer()
+      ? { start: prayer, end: this.entry()?.end ?? this.player.duration() }
+      : { start: this.entry()?.start ?? 0, end: prayer }
+  })
+
+  /** −15 s: in a day, not out of the stage heard (the Magnificat into the reflection). */
+  protected skip(seconds: number): void {
+    if (seconds < 0 && this.inPlan() && this.loaded()) {
+      this.player.seek(
+        Math.max(this.chapterStart(), this.player.position() + seconds),
+      )
+    } else this.player.skip(seconds)
+  }
   private readonly here = computed(
     () => this.whole()?.elapsed ?? this.player.position(),
   )
@@ -612,6 +638,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         )
         if (!part) return
         this.player.mode.set("audio")
+        this.player.openCollapsed()
         this.startAt.set({ chapter: this.chapterKey(), part, start: last.at })
       })
     })
@@ -629,7 +656,10 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     // turned page by page when paged.
     effect(() => {
       const glide =
-        this.playingThis() && this.heardHere() && !!this.entry()?.verses
+        this.playingThis() &&
+        this.heardHere() &&
+        !!this.entry()?.verses &&
+        !!this.scrollElement()
       untracked(() => (glide ? this.startGlide() : this.stopGlide()))
     })
     effect(() => {
@@ -766,13 +796,19 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         this.inPlan() ||
         part.title !== this.chapterTitle() ||
         chapter >= this.chapterCount()
-      )
+      ) {
+        // Playback ends here: a minute timer has nothing left to stop.
+        if (typeof this.player.sleepAt() === "number") this.player.setSleep(0)
         return
+      }
       // A breath between chapters (owner), then on: unless the reader
       // played, or turned elsewhere, meanwhile.
       const from = `${this.bookId()}/${chapter}`
+      const timed = typeof this.player.sleepAt() === "number"
       const wait = setTimeout(() => {
         if (
+          // The timer ran out in the breath: the sound is already stopped.
+          (timed && this.player.sleepAt() === null) ||
           !this.player.continuous() ||
           this.player.playing() ||
           `${this.bookId()}/${this.chapter()}` !== from
@@ -1362,7 +1398,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   }
 
   protected tuck(collapsed: boolean): void {
-    this.player.collapsed.set(collapsed)
+    this.player.chooseCollapsed(collapsed)
     afterNextRender(
       () =>
         this.host.nativeElement
@@ -1714,6 +1750,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     } else {
       if (this.autoScrollEnabled) this.stopAutoScroll()
       this.player.mode.set("audio")
+      // The card the first time, then as the reader last left it (owner).
+      this.player.openCollapsed()
     }
   }
 
@@ -1829,7 +1867,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     this.stopAutoScroll()
     if (this.native) {
       this.nativeChrome.setAutoScroll(null)
-      this.nativeChrome.setPodcast(null)
+      // Not at once: the next page's player (reader ↔ +365) takes it over.
+      this.nativeChrome.releasePodcast()
     }
   }
 
@@ -2077,13 +2116,13 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         this.closePlayer()
         break
       case "podcast-collapse":
-        this.player.collapsed.set(true)
+        this.player.chooseCollapsed(true)
         break
       case "podcast-expand":
-        this.player.collapsed.set(false)
+        this.player.chooseCollapsed(false)
         break
       case "podcast-skip":
-        this.player.skip(action.seconds)
+        this.skip(action.seconds)
         break
       case "podcast-rate":
         this.player.setRate(action.rate)
@@ -2120,7 +2159,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     // the next chapter's is looked up: the card went and came back on each
     // chapter turned (owner, Android); audioMode keeps it through that.
     // A paused day on a chapter it doesn't read: nothing either (review).
-    if (this.paged() && !this.audioMode()) {
+    // Nor on a page with no text to scroll (the +365 plan's).
+    if ((this.paged() || this.noText()) && !this.audioMode()) {
       this.nativeChrome.setPodcast(null)
       this.nativeChrome.setAutoScroll(null)
       return

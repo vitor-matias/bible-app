@@ -8,7 +8,6 @@ import {
   DestroyRef,
   ElementRef,
   effect,
-  HostListener,
   Injector,
   inject,
   linkedSignal,
@@ -21,8 +20,6 @@ import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { MatButtonModule } from "@angular/material/button"
 import { MatDialog } from "@angular/material/dialog"
 import { MatIconModule } from "@angular/material/icon"
-import { MatMenuModule } from "@angular/material/menu"
-import { MatSliderModule, type MatSliderThumb } from "@angular/material/slider"
 import { Meta, Title } from "@angular/platform-browser"
 import { NavigationEnd, Router, RouterLink } from "@angular/router"
 import { filter } from "rxjs"
@@ -38,19 +35,15 @@ import {
 } from "../../services/mais365.service"
 import { Mais365ReminderService } from "../../services/mais365-reminder.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
-import {
-  PodcastPlayerService,
-  rateTitle,
-} from "../../services/podcast-player.service"
+import { PodcastPlayerService } from "../../services/podcast-player.service"
 import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
-import { focusIfLost } from "../../utils/focus"
 /**
  * +365 as a reading plan: today's readings, played through with the
  * podcast or read alone, the days done so far, and the reflection that
  * follows a day's readings.
  */
-import { SpeedMenuComponent } from "../speed-menu/speed-menu.component"
+import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
 import { Mais365ReminderComponent } from "./mais365-reminder.component"
 import { StreakMilestoneComponent } from "./streak-milestone.component"
 @Component({
@@ -59,15 +52,12 @@ import { StreakMilestoneComponent } from "./streak-milestone.component"
     RouterLink,
     MatButtonModule,
     MatIconModule,
-    MatMenuModule,
-    MatSliderModule,
-    SpeedMenuComponent,
+    AutoScrollControlsComponent,
   ],
   templateUrl: "./mais365.component.html",
   styleUrls: [
     "./mais365.component.css",
     "./mais365-card.css",
-    "./mais365-player.css",
     "./mais365-days.css",
     "./mais365.native.css",
   ],
@@ -121,22 +111,6 @@ export class Mais365Component implements OnInit, OnDestroy {
   private readonly injector = inject(Injector)
 
   constructor() {
-    // Notes when each card (day and part) first shows, for seekFromSlider.
-    effect(() => void this.shownSince())
-    // A day started here: its card turns into the player, and focus, lost
-    // with the button pressed, goes to its play button.
-    effect(() => {
-      if (!this.here()) return
-      afterNextRender(
-        () =>
-          focusIfLost(
-            this.host.querySelector<HTMLElement>(
-              "section.reflection button.play",
-            ),
-          ),
-        { injector: this.injector },
-      )
-    })
     // The bar's bell rings once the reminder is on (in the apps).
     effect(() => {
       this.reminder.enabled()
@@ -490,27 +464,6 @@ export class Mais365Component implements OnInit, OnDestroy {
     return Math.max(0, Math.min(unread, due - this.read()))
   })
 
-  /** K plays and pauses a day of the plan here too, as in the reader. */
-  @HostListener("window:keydown", ["$event"])
-  onPlayKey(event: KeyboardEvent): void {
-    const target = event.target instanceof HTMLElement ? event.target : null
-    if (
-      event.key?.toLowerCase() !== "k" ||
-      event.repeat ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      this.nativeChrome.enabled ||
-      !this.plan.active() ||
-      target?.isContentEditable ||
-      target?.closest("input, textarea, select, .cdk-overlay-container")
-    ) {
-      return
-    }
-    event.preventDefault()
-    this.plan.toggle()
-  }
-
   protected select(day: PlanDay): void {
     // The card stays in sight, on a phone too: it changes where it is.
     this.engaged = true
@@ -580,113 +533,10 @@ export class Mais365Component implements OnInit, OnDestroy {
   })
   protected readonly readingLabel = readingLabel
 
-  /**
-   * What plays on this page, with its span: the day's reflection, or the
-   * episode's intro before its first reading.
-   */
-  protected readonly here = computed(() => {
-    const day = this.plan.active()
-    if (!day) return null
-    if (this.plan.stage() === "reflection") {
-      // The closing prayer, a section of its own (owner): its own slider.
-      const prayer = day.prayer
-      if (prayer != null && this.plan.inPrayer()) {
-        return {
-          day,
-          from: prayer,
-          to: day.duration,
-          intro: false,
-          prayer: true,
-        }
-      }
-      return {
-        day,
-        from: day.reflection,
-        to: prayer ?? day.duration,
-        intro: false,
-        prayer: false,
-      }
-    }
-    const until = this.plan.introUntil()
-    return until === null
-      ? null
-      : { day, from: 0, to: until, intro: true, prayer: false }
-  })
-
-  /**
-   * The player's card, but only for the day picked: never two cards. Another
-   * day picked, its card shows alone, the one playing marked in the list.
-   */
-  protected readonly shownHere = computed(() => {
-    const here = this.here()
-    const picked = this.selected()
-    return here && (!picked || picked.day === here.day.day) ? here : null
-  })
-
-  /** The card shown (its day and part), and since when: a tap so soon after is a double tap's second. */
-  private shown: { key: string; since: number } | null = null
-
-  private shownSince(): number {
-    const here = this.shownHere()
-    const key = here ? `${here.day.day}|${here.from}` : ""
-    if (this.shown?.key !== key) this.shown = { key, since: Date.now() }
-    return this.shown.since
-  }
-
-  /**
-   * A seek from the slider, not in the card's first half second: the
-   * second tap of a double tap on «Continuar em 20:02» landed on the slider
-   * that replaced it and went back to 2:28 (blind playtest). Ignored, the
-   * thumb goes back where the audio is.
-   */
-  protected seekFromSlider(seconds: number, thumb: MatSliderThumb): void {
-    if (Date.now() - this.shownSince() < 500) {
-      thumb.value = this.player.position()
-      return
-    }
-    this.player.seek(seconds)
-  }
-
-  /** Held while the thumb is dragged, so playback doesn't pull it back. */
-  protected readonly dragging = signal(false)
-  protected readonly sliderValue = linkedSignal<
-    { dragging: boolean; at: number },
-    number
-  >({
-    source: () => ({
-      dragging: this.dragging(),
-      at: this.player.position(),
-    }),
-    computation: ({ dragging, at }, previous) =>
-      dragging && previous ? previous.value : at,
-  })
-
-  protected readonly rateTitle = rateTitle
-  protected readonly rateSpoken = computed(() => {
-    const rate = this.player.rate()
-    return `${String(rate).replace(".", ",")} ${rate === 1 ? "vez" : "vezes"}`
-  })
-
-  /** Back 15 s, but not out of the reflection into the readings (⏮ does that). */
-  protected skipBack(from: number): void {
-    this.player.seek(Math.max(from, this.player.position() - 15))
-  }
-
   /** "m:ss" of a span in seconds. */
   protected time(seconds: number): string {
     const s = Math.max(0, Math.round(seconds))
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
-  }
-
-  /**
-   * For screen readers, into the reflection, as the times beside the slider
-   * show it (not into the whole episode): "0:03 de 10:55".
-   */
-  protected readonly spokenTime = (seconds: number): string => {
-    const here = this.here()
-    const start = here?.from ?? 0
-    const end = here?.to ?? seconds
-    return `${this.time(seconds - start)} de ${this.time(end - start)}`
   }
 
   /**
@@ -781,6 +631,8 @@ export class Mais365Component implements OnInit, OnDestroy {
       search: false,
       // The bell in the bar, as the apps' own buttons: the page's is the web's.
       reminder: this.reminder.enabled(),
+      // The one +365 player, the reader's, is on this page too.
+      player: true,
     })
   }
 
@@ -798,9 +650,21 @@ export class Mais365Component implements OnInit, OnDestroy {
     return readingsSummary(day.readings)
   }
 
-  /** The episode's length, in whole minutes. */
-  protected minutes(day: PlanDay): number {
-    return Math.max(1, Math.round(day.duration / 60))
+  /** Seconds of the day heard when it was left, for the row's circle. */
+  private heardTo(day: PlanDay): number {
+    const resume = this.plan.resumeAt(day)
+    return resume
+      ? Math.min(
+          day.duration,
+          resume.seconds ?? day.readings[resume.at]?.episode.start ?? 0,
+        )
+      : 0
+  }
+
+  /** How much of a day left part-heard was heard, for its ring; 0 for one not begun. */
+  protected heardPercent(day: PlanDay): number {
+    const heard = this.heardTo(day)
+    return heard > 0 ? Math.max(1, Math.round((heard / day.duration) * 100)) : 0
   }
 
   protected isDone(day: PlanDay): boolean {

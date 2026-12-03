@@ -57,6 +57,8 @@ export interface ChapterEpisode {
 export const TABS_CHANNEL = "bible-app-audio"
 
 const STICKY_KEY = "audioSticky"
+/** The reader's own last choice, card or mini player: the next opening's (owner). */
+const COLLAPSED_KEY = "audioCollapsed"
 /** The pages' player put away by its ✕: closed until the 🎧 opens it (owner). */
 const CLOSED_KEY = "audioClosedInPages"
 /** The speed last used, kept for the next time. */
@@ -65,6 +67,12 @@ const RATE_KEY = "audioRate"
 const LAST_KEY = "audioLast"
 /** Continuous play: a chapter heard to its end goes on to the next (owner). */
 const CONTINUOUS_KEY = "audioContinuous"
+/**
+ * s the apps' own sleep timer lags the page's: this one fires first, finds the
+ * sound playing and says so; a pause by the app's would look like the reader's.
+ */
+const NATIVE_SLEEP_LAG = 1
+
 /** And the silence before it, s (owner: 1.5): the apps' player keeps it asleep. */
 export const CHAPTER_GAP = 1.5
 
@@ -85,17 +93,17 @@ function readLast(): LastHeard | null {
     return null
   }
 }
-/** The speeds the slider offers: ½× to 2×, a tenth at a time (owner). */
+/** The speeds the slider offers: ½× to 2×, 0,05 at a time (owner). */
 export const MIN_RATE = 0.5
 export const MAX_RATE = 2
-export const RATE_STEP = 0.1
+export const RATE_STEP = 0.05
 /** The speeds offered a tap each, above the slider. */
 export const SPEED_PRESETS = [0.8, 1, 1.2, 1.5, 2]
 
 /** `rate` on the slider's steps, within its ends. */
 export const snapRate = (rate: number): number => {
   const stepped = Math.round(rate / RATE_STEP) * RATE_STEP
-  // A tenth isn't exact in floating point: 1.2000000000000002 → 1.2.
+  // A step isn't exact in floating point: 1.2000000000000002 → 1.2.
   return Number(Math.min(MAX_RATE, Math.max(MIN_RATE, stepped)).toFixed(2))
 }
 
@@ -298,6 +306,21 @@ export class PodcastPlayerService {
   readonly playOnOpen = signal(false)
   /** «Ouvir» tucked into a small pill, the card out of the text's way. */
   readonly collapsed = signal(false)
+
+  /** Tucked or not by the reader's own hand: kept for the next opening. */
+  chooseCollapsed(collapsed: boolean): void {
+    this.collapsed.set(collapsed)
+    try {
+      safeLocalStorage()?.setItem(COLLAPSED_KEY, String(collapsed))
+    } catch {
+      // Not kept: the next opening is the card.
+    }
+  }
+
+  /** How the player opens (owner): the card the first time, then as last left. */
+  openCollapsed(): void {
+    this.collapsed.set(readFlag(COLLAPSED_KEY))
+  }
   /**
    * The pages' player put away by its ✕: not offered again on the next
    * chapter, nor after a relaunch, until the 🎧 opens it (owner: it kept
@@ -431,7 +454,7 @@ export class PodcastPlayerService {
       ;(held as unknown as NativeAudio).setSleep?.(null)
       if (typeof at === "number")
         (audio as unknown as NativeAudio).setSleep?.(
-          Math.max(0, (at - Date.now()) / 1000),
+          Math.max(0, (at - Date.now()) / 1000) + NATIVE_SLEEP_LAG,
         )
     }
     const loaded =
@@ -940,7 +963,7 @@ export class PodcastPlayerService {
     clearTimeout(this.sleepTimer)
     clearInterval(this.sleepTick)
     const audio = this.audio as unknown as NativeAudio | undefined
-    audio?.setSleep?.(minutes > 0 ? minutes * 60 : null)
+    audio?.setSleep?.(minutes > 0 ? minutes * 60 + NATIVE_SLEEP_LAG : null)
     if (minutes <= 0) {
       this.sleepAt.set(minutes < 0 ? "chapter" : null)
       return
@@ -951,7 +974,10 @@ export class PodcastPlayerService {
     this.sleepTick = setInterval(() => this.sleepNow.set(Date.now()), 30_000)
     // The apps' player pauses itself, asleep or not; this one says it's done.
     this.sleepTimer = setTimeout(() => {
+      // Nothing playing (it ended or was paused first): nothing to stop.
+      const stopped = this.playing()
       this.setSleep(0)
+      if (!stopped) return
       this.pause()
       this.slept.next()
     }, ms)
@@ -1598,7 +1624,12 @@ export class PodcastPlayerService {
       // A part read to its stream's end (no end of its own) is heard too.
       const current = this.current()
       const done = () => {
-        if (!current || this.throughEpisode()) return
+        if (!current) return
+        if (this.throughEpisode()) {
+          // The day's episode is over: the timer has nothing left to stop.
+          if (typeof this.sleepAt() === "number") this.setSleep(0)
+          return
+        }
         if (this.sleepAt() === "chapter") {
           this.setSleep(0)
           this.slept.next()

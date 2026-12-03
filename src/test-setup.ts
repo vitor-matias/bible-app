@@ -14,4 +14,6 @@ afterEach(() => {
   // Nor the sticky switch some specs turn on.
   localStorage.removeItem("audioSticky")
   localStorage.removeItem("audioClosedInPages")
+  // Nor the card or mini player last chosen, which the next opening takes.
+  localStorage.removeItem("audioCollapsed")
 })

@@ -1,4 +1,5 @@
-@if (!native && (audioMode() || !paged())) {
+<!-- No text to scroll (the +365 plan's page): the player alone. -->
+@if (!native && (audioMode() || !(paged() || noText()))) {
 <div class="auto-scroll-controls" [class.audio]="audioMode()" [class.placed]="!!placed()"
   [style.left.px]="placed()?.left" [style.top.px]="placed()?.top">
   @if (audioMode() && player.collapsed()) {
@@ -73,7 +74,7 @@
           <mat-icon>skip_previous</mat-icon>
         </button>
         <button type="button" mat-icon-button class="skip-back" aria-label="Recuar 15 segundos" [disabled]="!loaded()"
-          (click)="player.skip(-15)">
+          (click)="skip(-15)">
           <span class="skip-15" aria-hidden="true"><mat-icon>replay</mat-icon><span>15</span></span>
         </button>
         <button class="auto-scroll-toggle audio-toggle" type="button" mat-fab
@@ -84,7 +85,7 @@
           <mat-icon class="filled">{{ playingThis() ? 'pause' : 'play_arrow' }}</mat-icon>
         </button>
         <button type="button" mat-icon-button class="skip-forward" aria-label="Avançar 15 segundos"
-          [disabled]="!loaded()" (click)="player.skip(15)">
+          [disabled]="!loaded()" (click)="skip(15)">
           <span class="skip-15 forward" aria-hidden="true"><mat-icon>replay</mat-icon><span>15</span></span>
         </button>
         <!-- Kept, disabled, at the end: play stays in the middle. -->
@@ -134,7 +135,10 @@
           @for (minutes of sleepChoices; track minutes) {
           <button mat-menu-item (click)="player.setSleep(minutes)">{{ minutes }} minutos</button>
           }
+          <!-- Never in a day, which plays as one episode (the player keeps it for chapters). -->
+          @if (!player.throughEpisode()) {
           <button mat-menu-item (click)="player.setSleep(-1)">Fim do capítulo</button>
+          }
           @if (player.sleepLeft()) {
           <button mat-menu-item (click)="player.setSleep(0)">Desligar</button>
           }

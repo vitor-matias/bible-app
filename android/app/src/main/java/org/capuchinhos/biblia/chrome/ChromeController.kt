@@ -297,7 +297,7 @@ class ChromeController(
         // reset the window's background.
         activity.window.decorView.post { applySystemBars() }
         // Auto-scroll and +365 are hands-free: the screen mustn't lock under them.
-        if (next.mode == ChromeMode.Reader && (next.autoScroll?.playing == true || next.podcast?.playing == true)) {
+        if (keepsScreenAwake(next)) {
             activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

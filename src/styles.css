@@ -848,6 +848,23 @@ bible-reader:has(.mat-drawer.mat-drawer-opened) .auto-scroll-controls {
   }
 }
 
+/* The +365 plan's page under the player (the reader's): its last days and
+   its way back to the next day clear the card, or the pill. */
+body:has(.auto-scroll-controls .audio-mini) .mais365 {
+  padding-bottom: calc(96px + var(--app-inset-bottom));
+}
+
+body:has(.auto-scroll-controls .audio-player) .mais365 .to-next {
+  bottom: calc(
+    var(--audio-card-live-height, var(--audio-card-height)) + 40px +
+      var(--app-inset-bottom)
+  );
+}
+
+body:has(.auto-scroll-controls .audio-mini) .mais365 .to-next {
+  bottom: calc(88px + var(--app-inset-bottom));
+}
+
 /* The card tucked into its pill, small and centred: the arrows sit level
    with it (as they do beside the card where there's room, so they stay put
    when the card is tucked or shown), and a toast above it. */
@@ -1598,9 +1615,16 @@ bible-reader mat-drawer-content:focus {
 }
 
 .auto-scroll-controls .audio-mini .audio-expand {
-  max-width: 180px;
+  max-width: 220px;
   color: var(--ink);
   --mat-button-text-icon-spacing: 6px;
+}
+
+/* One line, cut short: «+365 · Dia 1 · Introdução» wrapped to three. */
+.auto-scroll-controls .audio-mini .audio-expand .mdc-button__label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .auto-scroll-controls .audio-mini .audio-close {

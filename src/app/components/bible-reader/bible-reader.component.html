@@ -157,6 +157,9 @@
     (readingVerse)="onReadingVerse($event)" (pageTurn)="onPageTurn($event)" (playerClosed)="onPlayerClosed()"
     (chapterStep)="$event < 0 ? goToPreviousChapter() : goToNextChapter()">
   </app-auto-scroll-controls>
+  } @else if (pageBook?.id === 'mais365') {
+  <!-- The +365 plan's page, hosted here on the web: the same player, a day's. -->
+  <app-auto-scroll-controls [noText]="true" />
   }
 </div>
 } @else if (showLoading) {
@@ -170,4 +173,9 @@
   <p>Na primeira utilização, a Bíblia (cerca de 5 MB) é descarregada para depois poder ser lida sem ligação.</p>
   }
 </div>
+}
+<!-- A +365 day plays on while a chapter or the plan's page loads (a new
+     reader): its player stays, not gone for the load and back. -->
+@if (plan.active() && (!book || !chapter)) {
+<app-auto-scroll-controls [noText]="true" />
 }

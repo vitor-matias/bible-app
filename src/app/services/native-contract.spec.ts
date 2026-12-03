@@ -7,6 +7,7 @@ import media from "../../../native-contract/media.json"
 import none from "../../../native-contract/none.json"
 import page from "../../../native-contract/page.json"
 import pageLargeTitle from "../../../native-contract/page-large-title.json"
+import pagePodcast from "../../../native-contract/page-podcast.json"
 import reader from "../../../native-contract/reader.json"
 import readerFilter from "../../../native-contract/reader-filter.json"
 import readerMinimal from "../../../native-contract/reader-minimal.json"
@@ -296,6 +297,34 @@ describe("the native chrome contract fixtures", () => {
     expect(driven(sent(), PAGE_LARGE_TITLE)).toEqual(
       driven(pageLargeTitle, PAGE_LARGE_TITLE),
     )
+  })
+
+  // The +365 plan's page hosts the one player, the reader's.
+  it("matches what the +365 page sends with a day playing", () => {
+    const chrome = service()
+    const PAGE_PLAYER: TitledPageChrome = {
+      mode: "page",
+      themeMode: "dark",
+      title: "+365",
+      search: false,
+      reminder: true,
+      player: true,
+    }
+    const podcast: PodcastChrome = {
+      ...PODCAST,
+      caption: "+365 · Dia 1 · Reflexão",
+      context: "+365 · Dia 1 · Reflexão",
+      previousLabel: "Voltar a Salmo 19 (18)",
+      nextLabel: "Saltar para o Magnificat",
+      collapsed: true,
+    }
+    chrome.show(PAGE_PLAYER)
+    chrome.setPodcast(podcast)
+    expect(differences(sent(), pagePodcast)).toEqual([])
+    expect(driven(sent(), PAGE_PLAYER)).toEqual(
+      driven(pagePodcast, PAGE_PLAYER),
+    )
+    expect(sent().podcast).toEqual(pagePodcast.podcast)
   })
 
   it("matches what a page with a list's filter sends", () => {

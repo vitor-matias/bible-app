@@ -290,11 +290,6 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
         ) {
             state.autoScroll?.let { AutoScrollControl(chrome, it, enabled) }
         }
-        // The +365 player, a sheet from the foot of the screen. The page counts
-        // it in its bottom inset (chromeInsets), so the line being read stays clear.
-        if (state.podcast != null && podcastSheetShows(state)) {
-            PodcastSheet(chrome, state, state.podcast, enabled)
-        }
     }
 }
 

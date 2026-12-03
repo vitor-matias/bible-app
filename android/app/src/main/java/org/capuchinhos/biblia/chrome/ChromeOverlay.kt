@@ -107,6 +107,12 @@ fun ChromeOverlay(chrome: ChromeController) {
                 ChromeMode.Page -> PageBar(chrome, state, barColor)
                 ChromeMode.None -> {}
             }
+            // The +365 player, a sheet from the foot of the screen, on the reader and
+            // on the +365 page: here, not in either's bars, so it stays through a switch
+            // between them. The page counts it in its bottom inset (chromeInsets).
+            if (state.podcast != null && podcastSheetShows(state)) {
+                PodcastSheet(chrome, state, state.podcast, !state.inert)
+            }
             // Over the page and the recent searches alike.
             // Not over the +365 sheet, which reaches the screen's foot in its own colour.
             if (state.mode != ChromeMode.None) NavigationBarProtection(page, bottomBand = !podcastSheetShows(state))

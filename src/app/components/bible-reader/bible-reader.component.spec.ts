@@ -2973,6 +2973,43 @@ describe("BibleReaderComponent", () => {
       expect(player.current()).toBeNull()
     })
 
+    // Owner: a day's player never vanishes and comes back. A new reader (the
+    // +365 page left for a reading) has no chapter for a moment: it keeps one.
+    it("keeps a day's player while the chapter loads", () => {
+      fixture.detectChanges()
+      component.chapter = undefined as unknown as Chapter
+      const controls = () => {
+        ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+        fixture.detectChanges()
+        return fixture.nativeElement.querySelectorAll(
+          "app-auto-scroll-controls",
+        )
+      }
+      expect(controls().length).toBe(0)
+      const episode = {
+        day: 2,
+        title: "Dia 2",
+        url: "dia2",
+        start: 0,
+        end: 300,
+      }
+      TestBed.inject(PodcastPlayerService).current.set(episode)
+      TestBed.inject(Mais365Service).active.set({
+        day: 2,
+        title: "A queda",
+        theme: "A queda",
+        url: "dia2",
+        duration: 1466,
+        readings: [{ bookId: "gen", bookName: "Génesis", chapter: 3, episode }],
+        reflection: 900,
+      })
+      try {
+        expect(controls().length).toBe(1)
+      } finally {
+        TestBed.inject(Mais365Service).active.set(null)
+      }
+    })
+
     it("lets the apps' ✕ take away a control only a day held", () => {
       fixture.detectChanges()
       component.books = [component.book]
@@ -3163,6 +3200,41 @@ describe("BibleReaderComponent", () => {
         player.mode.set("scroll")
       }
     })
+
+    // «Texto contínuo» closed the pages' own player: scrolling shows it only
+    // in «audio» mode, which the pages' player never set.
+    for (const native of [true, false]) {
+      // The web's pages show no player with the control hidden.
+      for (const controls of native ? [true, false] : [true]) {
+        it(`keeps the pages' player through «Texto contínuo» (native ${native}, controls ${controls})`, () => {
+          Object.assign(TestBed.inject(NativeChromeService), {
+            enabled: native,
+          })
+          const player = TestBed.inject(PodcastPlayerService)
+          player.closedInPages.set(false)
+          const stop = vi.spyOn(player, "stop").mockImplementation(() => {})
+          const pause = vi.spyOn(player, "pause").mockImplementation(() => {})
+          component.chapter = {
+            bookId: "exo",
+            number: 1,
+            verses: [],
+          } as Chapter
+          component.viewMode = "paged"
+          component.showAutoScrollControls = controls
+          component["chapterAudio"].set(true)
+
+          component.onToggleViewMode()
+          expect(player.mode()).toBe("audio")
+          expect(stop).not.toHaveBeenCalled()
+          expect(pause).not.toHaveBeenCalled()
+
+          component.onToggleViewMode()
+          expect(player.mode()).toBe("audio")
+          expect(stop).not.toHaveBeenCalled()
+          player.mode.set("scroll")
+        })
+      }
+    }
 
     // The apps' native bar has no +365 mode: in pages it could only offer
     // auto-scroll, and their menu can't hide it there.

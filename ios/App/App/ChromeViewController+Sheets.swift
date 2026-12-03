@@ -53,13 +53,26 @@ extension ChromeViewController {
         presenter.presentedViewController === player && !player.isBeingDismissed ? player : presenter
     }
 
-    /// The +365 player's sheet up in the reader while there is a podcast, at
+    /// What the player's sheet does for a state: one player for the reader and the +365 page, so a
+    /// mode switch with the podcast unchanged keeps it up (and a podcast under a dialog, inert, closes it).
+    enum PlayerSheetStep: Equatable {
+        case close, open, move(collapsed: Bool), stay
+    }
+
+    static func playerSheetStep(up: Bool, previous: ChromeState, next: ChromeState) -> PlayerSheetStep {
+        guard next.mode == .reader || next.mode == .page, let podcast = next.podcast, !next.inert else { return .close }
+        guard up else { return .open }
+        return previous.podcast?.collapsed != podcast.collapsed ? .move(collapsed: podcast.collapsed) : .stay
+    }
+
+    /// The +365 player's sheet up in the reader and on the +365 page while there is a podcast, at
     /// the detent the web says; a refused present is tried again with the next
     /// state. A sheet can't be hidden in place: behind a web dialog (inert) it
     /// goes and comes back.
     func syncPlayerSheet(from previous: ChromeState, to next: ChromeState) {
         let up = presentedViewController === playerSheet && !playerSheet.isBeingDismissed
-        guard next.mode == .reader, let podcast = next.podcast, !next.inert else {
+        let step = Self.playerSheetStep(up: up, previous: previous, next: next)
+        guard step != .close else {
             // A sheet stacked on it goes too, and still sees itself dismissed (its -closed action).
             guard up else { return }
             // The sheet slides away over the page as it was: the toolbar and the text's
@@ -81,14 +94,18 @@ extension ChromeViewController {
                               animations: { self.dismiss(animated: false) }, completion: gone)
             return
         }
+        guard let podcast = next.podcast else { return }
         playerSheet.loadViewIfNeeded()
         playerSheet.remeasure()
-        if !up {
+        switch step {
+        case .open:
             guard view.window != nil, presentedViewController == nil else { return }
             playerSheet.prepare(collapsed: podcast.collapsed)
             present(playerSheet, animated: true)
-        } else if previous.podcast?.collapsed != podcast.collapsed {
-            playerSheet.show(collapsed: podcast.collapsed, animated: true)
+        case .move(let collapsed):
+            playerSheet.show(collapsed: collapsed, animated: true)
+        case .close, .stay:
+            break
         }
     }
 

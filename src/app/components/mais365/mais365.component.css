@@ -139,12 +139,6 @@ progress::-moz-progress-bar {
   scroll-margin: calc(var(--top) + 16px) 0 16px;
 }
 
-/* Another day picked during a reflection: its card under the player's,
-   apart from it (they touched). */
-.card ~ .card {
-  margin-top: 16px;
-}
-
 .kicker,
 .period h3 {
   display: flex;
@@ -166,14 +160,15 @@ progress::-moz-progress-bar {
   line-height: 1.2;
 }
 
-.priest,
-.day-readings {
+.priest {
   margin: -4px 0 12px;
   color: var(--muted);
 }
 
-.day-readings a {
-  color: inherit;
+/* A ring for the keyboard: Material's own cue is a faint state layer. */
+button:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
 }
 
 /* The readings as rows, each a way into its chapter. */
@@ -242,45 +237,6 @@ progress::-moz-progress-bar {
   font-variation-settings: "FILL" 1;
 }
 
-.position {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.position mat-slider {
-  flex: 1;
-  --mat-slider-active-track-color: var(--accent);
-  --mat-slider-handle-color: var(--accent);
-  --mat-slider-focus-handle-color: var(--accent);
-  --mat-slider-hover-handle-color: var(--accent);
-  --mat-slider-inactive-track-color: var(--muted);
-}
-
-.time {
-  min-width: 3em;
-  font-size: 0.85em;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
-
-.time:last-child {
-  text-align: end;
-}
-
-/* On the button itself: Material sets a FAB's colours there. */
-.card .play {
-  --mat-fab-container-color: var(--button);
-  --mat-fab-foreground-color: var(--on-button);
-  border-radius: 50%;
-}
-
-/* ✕ in the transport's first slot, as the reader's card. */
-.transport .finish {
-  justify-self: start;
-  border: 0;
-}
-
 .days-title {
   margin: 32px 0 8px;
   font-size: 1.1em;
@@ -331,7 +287,7 @@ progress::-moz-progress-bar {
 }
 
 .day-number {
-  min-width: 4.2em;
+  min-width: 3.8rem;
   font-size: 0.9em;
   font-variant-numeric: tabular-nums;
   color: var(--muted);

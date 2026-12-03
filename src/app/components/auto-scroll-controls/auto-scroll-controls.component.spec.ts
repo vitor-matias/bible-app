@@ -324,6 +324,7 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     actions$: Subject<NativeChromeAction>
     setAutoScroll: Mock
     setPodcast: Mock
+    releasePodcast: Mock
     setMedia: Mock
     holdBars: Mock
   }
@@ -358,6 +359,7 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
       actions$: actions,
       setAutoScroll: vi.fn().mockName("setAutoScroll"),
       setPodcast: vi.fn().mockName("setPodcast"),
+      releasePodcast: vi.fn().mockName("releasePodcast"),
       setMedia: vi.fn().mockName("setMedia"),
       holdBars: vi.fn().mockName("holdBars"),
     }
@@ -836,8 +838,11 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     const player = TestBed.inject(PodcastPlayerService)
     actions.next({ id: "podcast-rate", rate: 1.3 })
     expect(player.rate()).toBe(1.3)
-    actions.next({ id: "podcast-rate", rate: 1.04 })
+    // On the slider's 0,05 steps.
+    actions.next({ id: "podcast-rate", rate: 1.02 })
     expect(player.rate()).toBe(1)
+    actions.next({ id: "podcast-rate", rate: 1.04 })
+    expect(player.rate()).toBe(1.05)
   })
 
   // ⏭ whose chapter never came (offline) played a chapter turned to later.
@@ -946,16 +951,26 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
       [1, 62],
       [2, 70],
     ])
+    localStorage.removeItem("audioCollapsed")
     actions.next({ id: "auto-scroll-listen" })
     TestBed.tick()
+    // The card the first time (owner).
     expect(lastPodcast()?.collapsed).toBe(false)
     actions.next({ id: "podcast-collapse" })
     TestBed.tick()
-    expect(TestBed.inject(PodcastPlayerService).collapsed()).toBe(true)
+    const player = TestBed.inject(PodcastPlayerService)
+    expect(player.collapsed()).toBe(true)
     expect(lastPodcast()?.collapsed).toBe(true)
+    // Then as the reader last left it (owner).
+    player.collapsed.set(false)
+    player.openCollapsed()
+    expect(player.collapsed()).toBe(true)
     actions.next({ id: "podcast-expand" })
     TestBed.tick()
     expect(lastPodcast()?.collapsed).toBe(false)
+    player.openCollapsed()
+    expect(player.collapsed()).toBe(false)
+    localStorage.removeItem("audioCollapsed")
   })
 
   it("hands the apps the 🔗 switch: its state with verse timings, null without, and toggles it", async () => {
@@ -1185,5 +1200,7 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
   it("gives the toolbar back when closed", () => {
     fixture.destroy()
     expect(lastState()).toBeNull()
+    // The player let go once the next page has had its say (reader ↔ +365).
+    expect(nativeChrome.releasePodcast).toHaveBeenCalled()
   })
 })

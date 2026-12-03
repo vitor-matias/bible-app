@@ -145,6 +145,20 @@ class ChromeContractTest {
     }
 
     @Test
+    fun readsAPageWithThePlayer() {
+        val state = fixture("page-podcast")
+        assertEquals(ChromeMode.Page, state.mode)
+        assertEquals("+365", state.title)
+        assertEquals("+365 · Dia 1 · Reflexão", state.podcast?.caption)
+        assertEquals("+365 · Dia 1 · Reflexão", state.podcast?.context)
+        assertTrue(state.podcast!!.inPlan)
+        assertTrue(state.podcast!!.collapsed)
+        assertTrue(state.podcast!!.canClose)
+        assertTrue(podcastSheetShows(state))
+        assertEquals("+365 · Dia 1 · Reflexão", podcastTitle(state, state.podcast!!))
+    }
+
+    @Test
     fun readsAPageWithAFilter() {
         val state = fixture("reader-filter")
         assertEquals(ChromeMode.Reader, state.mode)

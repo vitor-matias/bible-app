@@ -2,7 +2,6 @@ import { Location } from "@angular/common"
 import { signal } from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { MatDialog } from "@angular/material/dialog"
-import type { MatSliderThumb } from "@angular/material/slider"
 import { provideRouter, Router } from "@angular/router"
 import { page } from "vitest/browser"
 import {
@@ -91,14 +90,8 @@ describe("Mais365Component", () => {
     toggle: vi.fn(),
     markDone: vi.fn(),
   }
-  const player = {
-    position: signal(0),
-    playing: signal(false),
-    rate: signal(1),
-    seek: vi.fn(),
-    skip: vi.fn(),
-    setRate: vi.fn(),
-  }
+  // The page only says whether the day plays: the player is the reader's.
+  const player = { playing: signal(false) }
   const text = () => (fixture.nativeElement as HTMLElement).textContent ?? ""
   const button = (label: string) =>
     Array.from(
@@ -409,17 +402,6 @@ describe("Mais365Component", () => {
     expect(text()).not.toContain("em atraso")
   })
 
-  // Chrome's autofill sends a keydown with no key: it threw.
-  it("lets a keydown with no key pass", () => {
-    plan.active.set(day1)
-    expect(() =>
-      fixture.componentInstance.onPlayKey(
-        new Event("keydown") as KeyboardEvent,
-      ),
-    ).not.toThrow()
-    expect(plan.toggle).not.toHaveBeenCalled()
-  })
-
   // Dia 0 heard on day one said «1 dia em atraso» at once.
   it("doesn't start the pace from an introduction", () => {
     const text = () => (fixture.nativeElement as HTMLElement).textContent ?? ""
@@ -436,18 +418,6 @@ describe("Mais365Component", () => {
     plan.doneOn.set({ 0: "2026-11-20", 1: "2026-11-25" })
     fixture.detectChanges()
     expect(text()).toContain("1 dia em atraso")
-  })
-
-  // A desktop's K, on the plan's page too.
-  it("plays and pauses a day of the plan with K", () => {
-    plan.active.set(day1)
-    fixture.detectChanges()
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k" }))
-    expect(plan.toggle).toHaveBeenCalled()
-    plan.toggle.mockClear()
-    plan.active.set(null)
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k" }))
-    expect(plan.toggle).not.toHaveBeenCalled()
   })
 
   // A week in a row: celebrated once, with a way to share it.
@@ -600,7 +570,8 @@ describe("Mais365Component", () => {
 
   it("shows today's introduction, its priests, and plays it with «Ouvir»", () => {
     expect(text()).toContain("Dia 0 · Hoje")
-    expect(text()).toContain("38 min")
+    // No minutes on the page (owner).
+    expect(text()).not.toContain("38 min")
     expect(text()).toContain(
       "Com o Padre Miguel Vasconcelos e o Padre Francisco Molho",
     )
@@ -717,6 +688,48 @@ describe("Mais365Component", () => {
     }
   })
 
+  // Owner: at each row's end, a circle that fills as the day is heard, a
+  // circle with its check once read; no minutes on the page.
+  describe("a day row's progress circle", () => {
+    const day2 = { ...day1, day: 2, title: "Dia 2", duration: 1500 }
+    const day3 = { ...day1, day: 3, title: "Dia 3" }
+    const row = (title: string) =>
+      Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(
+          ".day",
+        ),
+      ).find((each) => each.querySelector(".day-title")?.textContent === title)
+    beforeEach(() => {
+      plan.days.set([day1, day2, day3])
+      plan.today.set(day1)
+      plan.done.set([3])
+      plan.resumeAt.mockImplementation((day) =>
+        day.day === 2 ? { at: 1, seconds: 780 } : null,
+      )
+      fixture.detectChanges()
+    })
+    afterEach(() => plan.resumeAt.mockImplementation(() => null))
+
+    it("is empty, filled as far as heard, or a check once read", () => {
+      const pie = (title: string) =>
+        row(title)?.querySelector(".pie")?.getAttribute("stroke-dasharray")
+      expect(pie(day1.title)).toBe("0 100")
+      expect(pie("Dia 2")).toBe("52 100")
+      expect(row("Dia 2")?.textContent).toContain("52% ouvido")
+      expect(row("Dia 3")?.querySelector(".ring")).toBeNull()
+      expect(row("Dia 3")?.querySelector(".day-mark")?.textContent).toContain(
+        "check_circle",
+      )
+      // No play pill, and no minutes anywhere on the page.
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector(".day-play"),
+      ).toBeNull()
+      expect((fixture.nativeElement as HTMLElement).textContent).not.toMatch(
+        /\d+ min\b/,
+      )
+    })
+  })
+
   // Listening named, the rest as icons: the card's row never wraps.
   it("keeps the day's actions in one row on a phone, marked read in its icon", async () => {
     await page.viewport(390, 844)
@@ -739,62 +752,6 @@ describe("Mais365Component", () => {
     } finally {
       await page.viewport(800, 600)
     }
-  })
-
-  // Owner: the closing prayer is a section of its own, after the reflection.
-  it("plays the Magnificat as a section of its own after the reflection", () => {
-    const prayer = 1240
-    plan.active.set({ ...day1, prayer })
-    plan.stage.set("reflection")
-    plan.next.set("prayer")
-    player.position.set(700)
-    try {
-      fixture.detectChanges()
-      expect(text()).toContain("Dia 1 · Reflexão")
-      const slider = () =>
-        (fixture.nativeElement as HTMLElement).querySelector(
-          "input[matSliderThumb]",
-        ) as HTMLInputElement
-      expect(slider().max).toBe(String(prayer))
-      button("Saltar para o Magnificat")?.click()
-      expect(plan.skip).toHaveBeenCalled()
-      plan.inPrayer.set(true)
-      plan.next.set(null)
-      player.position.set(prayer + 3)
-      fixture.detectChanges()
-      expect(text()).toContain("Dia 1 · Magnificat")
-      expect(slider().min).toBe(String(prayer))
-      expect(slider().getAttribute("aria-label")).toBe("Posição no Magnificat")
-      expect(button("Voltar à reflexão")).toBeDefined()
-    } finally {
-      plan.inPrayer.set(false)
-      plan.next.set(null)
-      plan.stage.set(null)
-      plan.active.set(null)
-    }
-  })
-
-  // «Ouvir e ler» opens with the episode's welcome: heard here, as the reflection.
-  it("plays the episode's intro on the page, with a way past it", () => {
-    plan.active.set(day1)
-    plan.introUntil.set(58.4)
-    plan.next.set(day1.readings[0])
-    player.position.set(10)
-    fixture.detectChanges()
-    expect(text()).toContain("Dia 1 · Introdução")
-    expect(text()).toContain("−0:48")
-    const slider = (fixture.nativeElement as HTMLElement).querySelector(
-      "input[matSliderThumb]",
-    ) as HTMLInputElement
-    expect(slider.min).toBe("0")
-    expect(slider.max).toBe("58.4")
-    expect(slider.getAttribute("aria-label")).toBe("Posição na introdução")
-    button("Saltar para Génesis 1")?.click()
-    expect(plan.skip).toHaveBeenCalled()
-    // The day's own card isn't shown under it twice.
-    expect(
-      (fixture.nativeElement as HTMLElement).querySelector("#day-title"),
-    ).toBeNull()
   })
 
   // Ended (✕): the card stays on that day, not the earliest unread one.
@@ -826,101 +783,6 @@ describe("Mais365Component", () => {
       (fixture.nativeElement as HTMLElement).querySelector("#day-title")
         ?.textContent,
     ).toBe("Introdução à Criação do Mundo")
-  })
-
-  // The card pressed turned into the player: focus fell to the page.
-  it("gives the player's play button the focus the started day's card had", async () => {
-    ;(document.activeElement as HTMLElement | null)?.blur()
-    plan.active.set(day1)
-    plan.stage.set("reflection")
-    fixture.detectChanges()
-    await fixture.whenStable()
-
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Ouvir")
-  })
-
-  // Blind playtest: a double tap on «Continuar em 20:02» seeked to 2:28,
-  // its second tap on the slider that replaced the button.
-  it("ignores the slider in the card's first half second", () => {
-    const now = vi.spyOn(Date, "now").mockReturnValue(1000)
-    plan.active.set(day1)
-    plan.stage.set("reflection")
-    player.position.set(1202)
-    fixture.detectChanges()
-    const thumb = { value: 0 } as MatSliderThumb
-    const slide = (to: number) =>
-      (
-        fixture.componentInstance as unknown as {
-          seekFromSlider(to: number, thumb: MatSliderThumb): void
-        }
-      ).seekFromSlider(to, thumb)
-    now.mockReturnValue(1200)
-    slide(800)
-    expect(player.seek).not.toHaveBeenCalled()
-    // The thumb back where the audio is.
-    expect(thumb.value).toBe(1202)
-    now.mockReturnValue(1600)
-    slide(800)
-    expect(player.seek).toHaveBeenCalledWith(800)
-  })
-
-  it("shows the reflection with its priest and readings, to move through", () => {
-    plan.active.set(day1)
-    plan.stage.set("reflection")
-    player.position.set(700)
-    fixture.detectChanges()
-    expect(text()).toContain("Dia 1 · Reflexão")
-    expect(text()).toContain("Com o Padre Miguel Vasconcelos")
-    expect(text()).toContain("Leituras:")
-    expect(text()).toContain("Génesis 2")
-    expect(text()).toContain("−10:44")
-
-    plan.previous.set(day1.readings[2])
-    fixture.detectChanges()
-    button("Voltar a Salmo 19 (18)")?.click()
-    expect(plan.back).toHaveBeenCalled()
-    // Back 15 s near its start stays in the reflection.
-    player.position.set(692)
-    button("Recuar 15 segundos")?.click()
-    expect(player.seek).toHaveBeenLastCalledWith(688.72)
-
-    button("Avançar 15 segundos")?.click()
-    expect(player.skip).toHaveBeenCalledWith(15)
-    const slider = (fixture.nativeElement as HTMLElement).querySelector(
-      "input[matSliderThumb]",
-    ) as HTMLInputElement
-    expect(slider.min).toBe("688.72")
-    expect(slider.max).toBe("1344")
-    // Said as the times beside it show it: into the reflection, not the day.
-    fixture.detectChanges()
-    expect(slider.getAttribute("aria-valuetext")).toBe("0:03 de 10:55")
-    expect(button("Velocidade do +365: 1 vez")?.textContent?.trim()).toBe("1×")
-    // Its slider, in a bottom sheet (owner: cycling the speeds was hard to land on).
-    button("Velocidade do +365: 1 vez")?.click()
-    fixture.detectChanges()
-    expect(
-      document.querySelector(".speed-panel input[matSliderThumb]"),
-    ).not.toBeNull()
-    // The usual speeds a tap each, above it.
-    document
-      .querySelectorAll<HTMLButtonElement>(".speed-preset button")[2]
-      .click()
-    expect(player.setRate).toHaveBeenCalledWith(1.2)
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
-    button("Terminar")?.click()
-    expect(plan.end).toHaveBeenCalled()
-
-    // Another day picked (here today's, Dia 0): its card alone, never two.
-    button("No princípio")?.click()
-    fixture.detectChanges()
-    const picked = () =>
-      (fixture.nativeElement as HTMLElement).querySelector("#day-title")
-        ?.textContent
-    expect(picked()).toBeUndefined()
-    button("Introdução à Criação do Mundo")?.click()
-    fixture.detectChanges()
-    expect(text()).not.toContain("Dia 1 · Reflexão")
-    expect(picked()).toBe("Introdução à Criação do Mundo")
   })
 
   describe("a way back to the next day to read", () => {
@@ -1270,57 +1132,6 @@ describe("Mais365Component", () => {
     })
   })
 
-  describe("the reflection's controls", () => {
-    // Centres, not tops: the play button is taller than the rest.
-    const rows = () =>
-      new Set(
-        Array.from(
-          (fixture.nativeElement as HTMLElement).querySelectorAll(
-            ".transport button",
-          ),
-          (b) => {
-            const box = b.getBoundingClientRect()
-            return Math.round(box.top + box.height / 2)
-          },
-        ),
-      )
-
-    it.each([320, 390])("fit one row on a phone %ipx wide", async (width) => {
-      await page.viewport(width, 844)
-      try {
-        plan.active.set(day1)
-        plan.stage.set("reflection")
-        plan.previous.set(day1.readings[2])
-        fixture.detectChanges()
-        const host = fixture.nativeElement as HTMLElement
-        expect(host.querySelectorAll(".transport button").length).toBe(7)
-        expect(rows().size).toBe(1)
-        // Play in the middle, as the reader's card: ⏭ there though off.
-        const centre = (selector: string) => {
-          const box = (
-            host.querySelector(selector) as HTMLElement
-          ).getBoundingClientRect()
-          return box.left + box.width / 2
-        }
-        expect(
-          Math.abs(centre(".transport .play") - centre(".transport")),
-        ).toBeLessThan(1)
-        expect(
-          (host.querySelector(".skip-intro") as HTMLButtonElement).disabled,
-        ).toBe(true)
-        // «Terminar» in the first slot, as the reader's card (owner: one look).
-        const finish = host.querySelector(".transport .finish") as HTMLElement
-        expect(finish.getAttribute("aria-label")).toBe("Terminar")
-        expect(host.querySelector(".kicker button")).toBeNull()
-        const scrolls = host.scrollWidth
-        expect(scrolls).toBeLessThanOrEqual(host.clientWidth)
-      } finally {
-        plan.previous.set(null)
-        await page.viewport(800, 600)
-      }
-    })
-  })
-
   describe("one or two columns", () => {
     const layout = () => {
       const host = fixture.nativeElement as HTMLElement
@@ -1415,25 +1226,31 @@ describe("Mais365Component", () => {
       }
     })
 
-    // Owner: never two cards. The day playing keeps its mark in the list;
-    // another day picked shows its card alone.
-    it("shows one card: the day picked, the player's only for the day playing", () => {
+    // Owner: never two cards, and one player (the reader's, at the foot).
+    // The day playing keeps its card, «Pausar» and «Continuar» on it.
+    it("shows one card, the day picked, its own for the day playing too", () => {
       plan.days.set([intro, day1, day2])
       plan.active.set(day1)
       plan.stage.set("reflection")
+      plan.toggle.mockClear()
       try {
         fixture.detectChanges()
         expect(host().querySelectorAll("section.card")).toHaveLength(1)
-        expect(host().querySelector("section.card.reflection")).not.toBeNull()
+        expect(host().querySelector("section.card.reflection")).toBeNull()
+        expect(text()).toContain("Continuar")
+        button("Continuar")?.click()
+        expect(plan.toggle).toHaveBeenCalled()
+        player.playing.set(true)
+        fixture.detectChanges()
+        button("Pausar")?.click()
+        expect(plan.toggle).toHaveBeenCalledTimes(2)
         pick("Dia 2")
         expect(host().querySelectorAll("section.card")).toHaveLength(1)
         expect(
           host().querySelector("section.card.today")?.textContent,
         ).toContain("Dia 2")
-        pick(day1.title)
-        expect(host().querySelectorAll("section.card")).toHaveLength(1)
-        expect(host().querySelector("section.card.reflection")).not.toBeNull()
       } finally {
+        player.playing.set(false)
         plan.active.set(null)
         plan.stage.set(null)
       }

@@ -101,8 +101,11 @@ describe("cover art on the web", () => {
       stage: "reading",
       title: "Génesis 3",
     })
-    // The +365 blue, deep in the corner the logo and text leave alone.
+    // The podcast's own cover (owner): its blue deep in one corner, its pale
+    // glow in the other, where the drawn card was blue all over.
     const [pr, , pb] = await pixel(plan as Blob, 505, 505)
     expect(pb).toBeGreaterThan(pr + 60)
+    const [cr] = await pixel(plan as Blob, 4, 4)
+    expect(cr).toBeGreaterThan(150)
   })
 })

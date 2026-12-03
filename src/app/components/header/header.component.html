@@ -54,6 +54,14 @@
       </mat-button-toggle-group>
       </h1>
 
+      @if (!isPage && listening() !== null) {
+      <!-- The menu's «Ouvir este capítulo», one tap away; the apps' bars have it too. -->
+      <button type="button" class="bookSelectorButton listenButton" mat-flat-button (click)="listen.emit()"
+        [attr.aria-label]="listening() ? 'Fechar o leitor' : 'Ouvir este capítulo'" [matTooltip]="listening() ? 'Fechar o leitor' : 'Ouvir este capítulo'">
+        <mat-icon aria-hidden="true">headphones</mat-icon>
+      </button>
+      }
+
       <button routerLink="/search" class="bookSelectorButton searchButton" mat-flat-button matTooltip="Pesquisar"
         aria-label="Pesquisar" data-tour="search">
         <mat-icon class="search-icon" aria-hidden="true">search</mat-icon>

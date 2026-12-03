@@ -292,6 +292,51 @@ describe("HeaderComponent", () => {
     )
   })
 
+  describe("the headphones button", () => {
+    const button = (): HTMLButtonElement | null =>
+      fixture.nativeElement.querySelector(".listenButton")
+    const listening = (value: boolean | null): void => {
+      fixture.componentRef.setInput("listening", value)
+      fixture.detectChanges()
+    }
+
+    it("shows only where the chapter has audio", () => {
+      listening(null)
+      expect(button()).toBeNull()
+
+      listening(false)
+      expect(button()).toBeTruthy()
+    })
+
+    it("is left out on the app's own pages", () => {
+      fixture.componentRef.setInput("book", {
+        ...component.book(),
+        id: "about",
+      })
+      listening(false)
+
+      expect(button()).toBeNull()
+    })
+
+    it("offers the player, and its closing once open", () => {
+      listening(false)
+      expect(button()?.getAttribute("aria-label")).toBe("Ouvir este capítulo")
+
+      listening(true)
+      expect(button()?.getAttribute("aria-label")).toBe("Fechar o leitor")
+    })
+
+    it("asks the reader, as the menu's entry does, on a click", () => {
+      const listen = vi.fn()
+      component.listen.subscribe(listen)
+      listening(false)
+
+      button()?.click()
+
+      expect(listen).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it("keeps the search button while offline", () => {
     isOfflineSubject.next(true)
     fixture.detectChanges()

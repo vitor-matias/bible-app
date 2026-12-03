@@ -130,6 +130,36 @@ mat-icon {
   padding-right: 0px;
 }
 
+/* Beside the search button, 48px wide like it. Only where the centred title
+   (the longest, "Primeiro Livro de Samuel 31") leaves it room: phones keep
+   the menu's «Ouvir este capítulo». */
+.listenButton {
+  display: none;
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 28px);
+  translate: 0 -50%;
+  right: calc(8px + 48px + 4px + var(--app-inset-right));
+  background-color: antiquewhite;
+  color: #543d27;
+  width: 18px;
+  padding-left: 0px;
+  padding-right: 0px;
+}
+
+.listenButton.mdc-button {
+  min-width: 48px;
+}
+
+@media (min-width: 560px) {
+  .listenButton {
+    display: inline-flex;
+  }
+}
+
+.listenButton mat-icon {
+  color: var(--cap-brown, #543d27);
+}
+
 .searchButton.mdc-button {
   min-width: 48px;
 }

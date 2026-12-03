@@ -58,9 +58,13 @@ extension ChromeViewController {
         guard usesPlayerSheet else {
             return Self.podcastInset(state.podcast, card: podcastControl.bounds.height, toolbar: toolbar.bounds.height)
         }
+        return max(0, playerSheetHeight - toolbar.bounds.height)
+    }
+
+    /// The sheet's mini or card, with the card's gap, while there is a podcast.
+    private var playerSheetHeight: CGFloat {
         guard let podcast = state.podcast else { return 0 }
-        let sheet = podcast.collapsed ? PlayerSheetController.miniHeight : playerSheet.measuredCard + PodcastControl.gap
-        return max(0, sheet - toolbar.bounds.height)
+        return podcast.collapsed ? PlayerSheetController.miniHeight : playerSheet.measuredCard + PodcastControl.gap
     }
 
     /// In the toolbar's place: only what the card stands taller than the
@@ -183,7 +187,8 @@ extension ChromeViewController {
         case .search:
             return ChromeInsets(top: top, bottom: view.bounds.height - searchField.frame.minY)
         case .page:
-            return ChromeInsets(top: top, bottom: safeArea.bottom)
+            // The +365 page has no toolbar: the player's sheet is all that covers its foot.
+            return ChromeInsets(top: top, bottom: safeArea.bottom + (usesPlayerSheet ? playerSheetHeight : 0))
         }
     }
 

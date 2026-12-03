@@ -173,6 +173,12 @@ export interface TitledPageChrome {
    * Its tap is the «reminder» action.
    */
   reminder?: boolean
+  /**
+   * The page hosts the +365 player (the plan's page): `podcast` goes with
+   * its bars, as with the reader's. Left out by a page with none, whose
+   * `podcast` is always null.
+   */
+  player?: boolean
 }
 
 export type PageChrome = ReaderChrome | SearchChrome | TitledPageChrome
