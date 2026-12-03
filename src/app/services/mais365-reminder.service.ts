@@ -152,6 +152,8 @@ export class Mais365ReminderService {
   private queue = Promise.resolve()
   /** Turned on just now: the generic reminders are better than none. */
   private firstSchedule = false
+  /** What the apps' reminders were last set to: their names kept offline. */
+  private lastScheduled?: ReminderState
   private putTimer: ReturnType<typeof setTimeout> | undefined
   private lastPut = ""
 
@@ -162,12 +164,22 @@ export class Mais365ReminderService {
     if (this.native) {
       effect(() => {
         this.resumed()
-        const state = this.enabled() ? this.state() : null
+        let state = this.enabled() ? this.state() : null
         if (!state) return
         // A plan that failed to load (offline) would swap the named reminders
         // for generic ones: they stay, but for the first turning on (review).
-        if (this.plan.plan.error() && !this.firstSchedule) return
+        // A new time or «only if unread» still applies, to what they name (review).
+        const last = this.lastScheduled
+        if (this.plan.plan.error() && !this.firstSchedule) {
+          if (
+            !last ||
+            (last.time === state.time && last.readOn === state.readOn)
+          )
+            return
+          state = { ...state, next: last.next }
+        }
         this.firstSchedule = false
+        this.lastScheduled = state
         this.reschedule(state)
       })
       void this.app

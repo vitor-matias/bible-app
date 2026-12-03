@@ -51,6 +51,8 @@ interface WayBack {
   goTo: (extras?: NavigationExtras) => void
   isOrigin: (url: string) => boolean
   origin: number
+  /** The way back to the +365 plan: its 15 s and the day's end take it down. */
+  plan?: boolean
 }
 
 @Injectable({
@@ -170,7 +172,16 @@ export class ToastService {
       (extras: NavigationExtras = {}) =>
         this.router.navigate(["/mais365"], extras),
       (url) => url.split(/[?#]/)[0] === "/mais365",
+      undefined,
+      true,
     )
+  }
+
+  /**
+   * The plan's way back now showing, shown anew or back from the trail
+   * (review: back from it, its timer and the day's end missed it).
+   */
+  private armPlanWayBack(): void {
     this.planWayBack = this.wayBackHide
     // Not for good: over the text or the copyright it stayed (owner: 15 s).
     clearTimeout(this.planTimer)
@@ -215,6 +226,7 @@ export class ToastService {
     goTo: (extras?: NavigationExtras) => void,
     isOrigin: (url: string) => boolean,
     resumed?: WayBack,
+    plan = resumed?.plan ?? false,
   ): void {
     // Followed from the page another way back leads from: that one waits.
     if (!resumed && this.showing && this.wayBackHide) {
@@ -225,7 +237,7 @@ export class ToastService {
     // sheet's on top of it (BackButtonService), which the reference's page
     // takes over (DepthLocationStrategy): the page's is the one beneath.
     const origin = resumed?.origin ?? pageDepth(this.location.getState())
-    const wayBack: WayBack = { message, goTo, isOrigin, origin }
+    const wayBack: WayBack = { message, goTo, isOrigin, origin, plan }
     this.showing = wayBack
     const goBack = () => {
       this.stepping = true
@@ -272,6 +284,7 @@ export class ToastService {
       })
       this.returnWatch = this.hideOnReturn(isOrigin, hide, undefined, !!resumed)
       this.wayBackHide = hide
+      if (plan) this.armPlanWayBack()
       return
     }
     const snack = this.snackBar.openFromComponent(TwoActionSnackComponent, {
@@ -284,6 +297,7 @@ export class ToastService {
       !!resumed,
     )
     this.wayBackHide = () => snack.dismiss()
+    if (plan) this.armPlanWayBack()
   }
 
   private forgetTrail(): void {

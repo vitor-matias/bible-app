@@ -426,6 +426,32 @@ describe("ToastService", () => {
         expect(router.url.split("?")[0]).toBe("/gn/1")
       })
 
+      // Review: back from the trail, the plan's way back missed its 15 s and
+      // the day's end, and stayed.
+      it("still takes down the plan's way back brought back from the trail", async () => {
+        start(true)
+        // Each toast its own hide, as the apps' are.
+        const hides: Mock[] = []
+        vi.mocked(nativeChrome.toast).mockImplementation(() => {
+          const hide = vi.fn()
+          hides.push(hide)
+          return hide
+        })
+        await router.navigateByUrl("/mais365")
+        await router.navigateByUrl("/gn/1")
+        toast.showReturnToPlan()
+        toast.showReturn({ bookId: "gen", chapterNumber: 1, number: 1 })
+        await router.navigateByUrl("/mt/3")
+        const toasts = vi.mocked(nativeChrome.toast)
+        lastCall(toasts)[1].onTap()
+        await settle()
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        expect(lastCall(toasts)[0]).toBe("Voltar ao plano de leitura")
+        toast.dismissReturnToPlan()
+        expect(hides.at(-1)).toHaveBeenCalled()
+        expect(toast.wayBackShowing).toBe(false)
+      })
+
       // Review (Android): read on past it, the toast went but the way back
       // stayed «showing», holding back the +365 offer.
       it("lets go of a way back the app took down itself", async () => {

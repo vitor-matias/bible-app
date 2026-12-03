@@ -259,10 +259,18 @@ describe("Mais365ReminderService", () => {
       ;(plan["plan"] as { error: ReturnType<typeof signal> }).error.set(
         new Error("offline"),
       )
-      service.setTime("21:15")
+      // Nothing new to say: they stay as they were.
+      TestBed.tick()
       await settle()
       expect(notifications.cancel).not.toHaveBeenCalled()
       expect(notifications.schedule).not.toHaveBeenCalled()
+      // A new time still applies, to the days they named (review).
+      service.setTime("21:15")
+      await settle()
+      const [{ notifications: scheduled }] = lastCall(notifications.schedule)
+      expect(scheduled[0].title).toBe("+365 · Dia 12")
+      const at = scheduled[0].schedule.at as Date
+      expect([at.getHours(), at.getMinutes()]).toEqual([21, 15])
     })
 
     it("stays off when refused, and says why", async () => {
