@@ -66,12 +66,6 @@ import { passageLabel } from "../../utils/passage-label"
 const SPEED_LIMIT_TOLERANCE = 0.001
 
 /**
- * Read-along keeps the verse being read inside the middle READING_AREA of
- * the screen (what isn't under the card); once it isn't, the text eases up,
- * closing this share of the distance per second, until the verse's top
- * touches the area's upper edge.
- */
-/**
  * A part heard straight on starts this long before its first verse, whose
  * time is about 0.1 s before the voice: a seek keeps the first word whole
  * (Pv 3:25's «Não»), and at 0.8 s ten parts or more let in the announcement.
@@ -79,6 +73,12 @@ const SPEED_LIMIT_TOLERANCE = 0.001
 const PART_LEAD = 0.6
 /** How much sooner than the API's titleEnd the chapter's name is cut. */
 const TITLE_CUT = 0.15
+/**
+ * Read-along keeps the verse being read inside the middle READING_AREA of
+ * the screen (what isn't under the card); once it isn't, the text eases up,
+ * closing this share of the distance per second, until the verse's top
+ * touches the area's upper edge.
+ */
 const READING_AREA = 0.75
 /** Where a desktop reader dragged the card, and the width they gave it. */
 const POSITION_KEY = "audioCardPosition"
@@ -263,6 +263,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   }
 
   /** Where and when ⏮ ⏭ left while playing: the next chapter plays once found. */
+  private chapterGap?: ReturnType<typeof setTimeout>
   private playOnArrival: { from: string; at: number } | null = null
 
   /** A day of the plan playing, its intro, readings or reflection: ⏮ ⏭ in the transport. */
@@ -806,7 +807,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       // played, or turned elsewhere, meanwhile.
       const from = `${this.bookId()}/${chapter}`
       const timed = typeof this.player.sleepAt() === "number"
-      const wait = setTimeout(() => {
+      clearTimeout(this.chapterGap)
+      this.chapterGap = setTimeout(() => {
         if (
           // The timer ran out in the breath: the sound is already stopped.
           (timed && this.player.sleepAt() === null) ||
@@ -818,7 +820,6 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         this.playOnArrival = { from, at: Date.now() }
         this.turnTo(chapter + 1)
       }, CHAPTER_GAP * 1000)
-      this.destroyRef.onDestroy(() => clearTimeout(wait))
     })
     // ⏮ ⏭ while playing: the chapter turned to plays on, once its episode
     // is found (none: nothing to play).
@@ -1854,6 +1855,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    clearTimeout(this.chapterGap)
     // Hidden from the menu, the controls take what they started with them.
     this.stopGlide()
     // Audio plays on as the reader leaves for search, which says what plays

@@ -446,6 +446,7 @@ export class PodcastPlayerService {
       ;(held as unknown as NativeAudio).setSchedule(null)
       held.removeAttribute("src")
       this.audio = audio = ahead
+      this.followCast(audio)
       this.ahead = held
       this.duration.set(Number.isFinite(audio.duration) ? audio.duration : 0)
       // The 🌙 timer goes with the sound (review): the apps keep one per
@@ -808,10 +809,17 @@ export class PodcastPlayerService {
       this.jumpTo(next, next.start ?? 0, true)
       return
     }
+    // Told to the pause handler: only this pause is the chapter's end.
+    this.stoppedAtEnd = true
     audio.pause()
     audio.currentTime = end
     this.position.set(end)
   }
+
+  /** The player stopped the part at its end itself (web), not the reader. */
+  private stoppedAtEnd = false
+  /** The pause at the end already told the chapter was done: `ended` needn't. */
+  private endHandledByPause = false
 
   /**
    * Loads a part on the standby element, at its start. `unlock` plays it
@@ -828,9 +836,7 @@ export class PodcastPlayerService {
     this.standbyHolds = part
     if (!unlock) return
     this.unlocked.add(standby)
-    // Unlocking is Safari's rule: the apps' players play when told. Played
-    // muted, Android's took audio focus from the part playing and paused it.
-    if (this.nativeAudio) return
+    // Unlocking is Safari's rule: the apps' players play when told.
     standby.muted = true
     const unmute = () => {
       standby.muted = false
@@ -855,6 +861,7 @@ export class PodcastPlayerService {
     const standby = this.standby
     if (!ending || !standby) return
     this.audio = standby
+    this.followCast(standby)
     this.standby = ending
     this.standbyHolds = undefined
     this.loadingAt = undefined
@@ -931,23 +938,38 @@ export class PodcastPlayerService {
    */
   readonly castAvailable = signal(false)
   readonly casting = signal(false)
-  private castWatched = false
+  private castWatched = new WeakSet<HTMLAudioElement>()
 
   /** The browser's own device picker. */
   cast(): void {
     this.audio?.remote?.prompt().catch(() => {})
   }
 
+  /** Another element now speaks: watched, and the pill says where it is. */
+  private followCast(audio: HTMLAudioElement): void {
+    this.watchCast(audio)
+    if (audio.remote) this.casting.set(audio.remote.state === "connected")
+  }
+
   private watchCast(audio: HTMLAudioElement): void {
     const remote = audio.remote
-    if (this.nativeAudio || this.castWatched || !remote?.watchAvailability)
+    if (
+      this.nativeAudio ||
+      this.castWatched.has(audio) ||
+      !remote?.watchAvailability
+    )
       return
-    this.castWatched = true
+    this.castWatched.add(audio)
     remote
       .watchAvailability((available) => this.castAvailable.set(available))
       .catch(() => {})
-    remote.addEventListener("connect", () => this.casting.set(true))
-    remote.addEventListener("disconnect", () => this.casting.set(false))
+    // Remote Playback is per element: only the one playing speaks for the pill.
+    remote.addEventListener("connect", () => {
+      if (audio === this.audio) this.casting.set(true)
+    })
+    remote.addEventListener("disconnect", () => {
+      if (audio === this.audio) this.casting.set(false)
+    })
   }
 
   /** What's left of it, «12 min» or «Fim do capítulo»; null when none. */
@@ -1559,6 +1581,8 @@ export class PodcastPlayerService {
     audio.preload = "none"
     audio.defaultPlaybackRate = this.rate()
     on("play", () => {
+      this.stoppedAtEnd = false
+      this.endHandledByPause = false
       this.playing.set(true)
       this.waiting.set(true)
     })
@@ -1567,16 +1591,22 @@ export class PodcastPlayerService {
     on("pause", () => {
       this.clearEndTimer()
       this.playing.set(false)
-      // Paused by its end, not by the reader: continuous play goes on.
+      // Paused by its end, not by the reader: continuous play goes on. The
+      // apps' player stops itself on its schedule, unseen here: by the time.
       const end = this.endOfPart()
       const current = this.current()
+      const atEnd =
+        this.stoppedAtEnd ||
+        (!!this.nativeAudio && end != null && audio.currentTime >= end - 0.3)
+      this.stoppedAtEnd = false
       if (
         current &&
         end != null &&
         !this.nextPart() &&
         !this.throughEpisode() &&
-        audio.currentTime >= end - 0.3
+        atEnd
       ) {
+        this.endHandledByPause = true
         // The sleep timer set for the chapter's end: it ends here, not on.
         if (this.sleepAt() === "chapter") {
           this.setSleep(0)
@@ -1625,6 +1655,10 @@ export class PodcastPlayerService {
       const current = this.current()
       const done = () => {
         if (!current) return
+        if (this.endHandledByPause) {
+          this.endHandledByPause = false
+          return
+        }
         if (this.throughEpisode()) {
           // The day's episode is over: the timer has nothing left to stop.
           if (typeof this.sleepAt() === "number") this.setSleep(0)

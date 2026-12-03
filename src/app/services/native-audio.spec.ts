@@ -281,12 +281,26 @@ describe("NativeAudio", () => {
     await expect(second).resolves.toBeUndefined()
   })
 
-  it("reports a failed call as an error event", async () => {
+  it("reports a stream that fails to load as an error event", async () => {
+    plugin.load.mockRejectedValue(new Error("gone"))
+    const audio = create()
+    const failed = vi.fn()
+    audio.addEventListener("error", failed)
+    audio.src = "https://x/1.m4a"
+    await vi.waitFor(() => expect(failed).toHaveBeenCalled())
+  })
+
+  it("only warns of other refused calls, later calls still going out", async () => {
     plugin.seek.mockRejectedValue(new Error("gone"))
+    plugin.setRate.mockRejectedValue(new Error("gone"))
+    vi.spyOn(console, "warn").mockImplementation(() => {})
     const audio = create()
     const failed = vi.fn()
     audio.addEventListener("error", failed)
     audio.currentTime = 5
-    await vi.waitFor(() => expect(failed).toHaveBeenCalled())
+    audio.playbackRate = 2
+    audio.pause()
+    await vi.waitFor(() => expect(plugin.pause).toHaveBeenCalled())
+    expect(failed).not.toHaveBeenCalled()
   })
 })

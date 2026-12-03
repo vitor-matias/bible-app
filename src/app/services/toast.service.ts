@@ -243,27 +243,30 @@ export class ToastService {
       this.stepping = true
       // Taken: spent, never pushed onto the trail by the next way back.
       if (this.showing === wayBack) this.showing = undefined
-      // Landed back there: the way back before it, if any.
+      // Where it landed (the last of a step's navigations): back there, the
+      // way back before it, if any; anywhere else, or none, the trail is over.
       this.router.events
         .pipe(
           filter(
-            (event): event is NavigationEnd =>
-              event instanceof NavigationEnd &&
-              isOrigin(event.urlAfterRedirects),
+            (event) =>
+              event instanceof NavigationEnd ||
+              event instanceof NavigationCancel ||
+              event instanceof NavigationError,
           ),
           debounceTime(300),
           take(1),
         )
-        .subscribe(() => {
+        .subscribe((event) => {
           this.stepping = false
-          const before = this.trail.pop()
-          if (before)
-            this.showWayBack(
-              before.message,
-              before.goTo,
-              before.isOrigin,
-              before,
-            )
+          const before =
+            event instanceof NavigationEnd && isOrigin(event.urlAfterRedirects)
+              ? this.trail.pop()
+              : undefined
+          if (!before) {
+            this.forgetTrail()
+            return
+          }
+          this.showWayBack(before.message, before.goTo, before.isOrigin, before)
         })
       this.goBackTo(origin, goTo)
     }

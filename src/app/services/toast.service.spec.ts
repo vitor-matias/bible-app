@@ -13,7 +13,7 @@ import {
   type MatSnackBarDismiss,
   type MatSnackBarRef,
 } from "@angular/material/snack-bar"
-import { provideRouter, Router } from "@angular/router"
+import { NavigationCancel, provideRouter, Router } from "@angular/router"
 import { Subject } from "rxjs"
 import type { Mock } from "vitest"
 import { TwoActionSnackComponent } from "../components/two-action-snackbar/two-action-snackbar.component"
@@ -424,6 +424,37 @@ describe("ToastService", () => {
         await settle()
         await new Promise((resolve) => setTimeout(resolve, 400))
         expect(router.url.split("?")[0]).toBe("/gn/1")
+      })
+
+      // Review: a step back that never landed (cancelled) left the wait
+      // open, so a later way away no longer cleared the way back showing.
+      it("ends the wait for a step back that was cancelled", async () => {
+        start(true)
+        await router.navigateByUrl("/gn/1")
+        toast.showReturn({ bookId: "gen", chapterNumber: 1, number: 1 })
+        await router.navigateByUrl("/gn/2")
+        toast.showReturn({ bookId: "gen", chapterNumber: 2, number: 1 })
+        await router.navigateByUrl("/gn/3")
+        const toasts = vi.mocked(nativeChrome.toast)
+        // The step goes nowhere: the router reports it cancelled instead.
+        vi.spyOn(TestBed.inject(Location), "historyGo").mockImplementation(
+          () => {},
+        )
+        const navigate = vi.spyOn(router, "navigate").mockResolvedValue(false)
+        const byUrl = vi.spyOn(router, "navigateByUrl").mockResolvedValue(false)
+        lastCall(toasts)[1].onTap()
+        ;(router.events as Subject<unknown>).next(
+          new NavigationCancel(1, "/gn/2", "guard"),
+        )
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        expect(toast.wayBackShowing).toBe(false)
+
+        navigate.mockRestore()
+        byUrl.mockRestore()
+        toast.showReturn({ bookId: "gen", chapterNumber: 3, number: 1 })
+        expect(toast.wayBackShowing).toBe(true)
+        await router.navigateByUrl("/search")
+        expect(toast.wayBackShowing).toBe(false)
       })
 
       // Review: back from the trail, the plan's way back missed its 15 s and

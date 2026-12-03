@@ -979,6 +979,42 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       })
     })
 
+    // Review: a pause within 0.3 s of the part's end counted as the end.
+    it("does not turn the chapter when the reader pauses just short of its end", async () => {
+      const navigate = turning()
+      await listen()
+      tap(find(".audio-continuous button"))
+      tap(toggle())
+      noneAhead()
+      audio().currentTime = 280.7
+      tap(toggle())
+      expect(TestBed.inject(PodcastPlayerService).playing()).toBe(false)
+      await new Promise((resolve) => setTimeout(resolve, 1600))
+      expect(navigate).not.toHaveBeenCalled()
+    })
+
+    // Review: a stream ending by itself pauses, then ends: the timer was
+    // answered by the pause, and the end then turned the chapter anyway.
+    it("honours «Fim do capítulo» when the stream ends by itself", async () => {
+      const navigate = turning()
+      const player = TestBed.inject(PodcastPlayerService)
+      await listen()
+      tap(find(".audio-continuous button"))
+      tap(toggle())
+      noneAhead()
+      player.setSleep(-1)
+      const show = vi.spyOn(TestBed.inject(ToastService), "show")
+      const stream = audio()
+      stream.currentTime = 280.8
+      stream.dispatchEvent(new Event("pause"))
+      stream.dispatchEvent(new Event("ended"))
+      await new Promise((resolve) => setTimeout(resolve, 1600))
+      expect(navigate).not.toHaveBeenCalled()
+      expect(show).toHaveBeenCalledTimes(1)
+      expect(show).toHaveBeenCalledWith("Parado pelo temporizador")
+      expect(player.sleepAt()).toBeNull()
+    })
+
     it("stops at the chapter's end when off", async () => {
       const navigate = turning()
       await listen()
@@ -1930,6 +1966,48 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       endPart(playing, 1500)
       expect(playing.paused).toBe(true)
       expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
+    })
+
+    // Review: Remote Playback is per element; the pill kept saying «A
+    // transmitir» for a part playing on the phone, and never heard of the
+    // second element connecting.
+    it("follows the casting of the element playing, part after part", async () => {
+      type Fake = EventTarget & { state: string }
+      const remotes = new WeakMap<HTMLMediaElement, Fake>()
+      vi.spyOn(HTMLMediaElement.prototype, "remote", "get").mockImplementation(
+        function (this: HTMLMediaElement) {
+          let remote = remotes.get(this)
+          if (!remote) {
+            remote = Object.assign(new EventTarget(), {
+              state: "disconnected",
+              watchAvailability: () => Promise.resolve(1),
+            })
+            remotes.set(this, remote)
+          }
+          return remote as unknown as RemotePlayback
+        },
+      )
+      const fire = (element: HTMLMediaElement, type: string) =>
+        remotes.get(element)?.dispatchEvent(new Event(type))
+      await listen([second, third, first])
+      tap(toggle())
+      await fixture.whenStable()
+      const playing = play.mock.contexts[0] as HTMLAudioElement
+      const next = audio()
+      fire(playing, "connect")
+      expect(player().casting()).toBe(true)
+
+      // The next part takes over, on the phone: not cast.
+      vi.useFakeTimers()
+      endPart(playing, 1300.02)
+      playing.currentTime = 1300.5
+      await vi.advanceTimersByTimeAsync(300)
+      expect(player().casting()).toBe(false)
+      // And what its own element then does is heard.
+      fire(next, "connect")
+      expect(player().casting()).toBe(true)
+      fire(next, "disconnect")
+      expect(player().casting()).toBe(false)
     })
 
     // The parts last 300, 292 (from its first verse) and 300 s: 14:52 in all.

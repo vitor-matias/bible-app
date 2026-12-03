@@ -376,6 +376,25 @@ describe("PodcastPlayerService in the apps", () => {
     expect(player.current()).toBeNull()
   })
 
+  // Review: the player's pause at the part's end and its "ended" both told
+  // the chapter was done: two turns of the chapter.
+  it("tells a chapter done once when its player pauses and then ends", async () => {
+    const first = part(180, 60)
+    const player = TestBed.inject(PodcastPlayerService)
+    const done = vi.fn()
+    player.chapterDone.subscribe(done)
+    player.toggle(first)
+    await settle()
+    listener(
+      event(playerId(), "pause", { url: first.url, time: 359.9, paused: true }),
+    )
+    listener(
+      event(playerId(), "ended", { url: first.url, time: 360, paused: true }),
+    )
+    await settle()
+    expect(done).toHaveBeenCalledOnce()
+  })
+
   // Owner: a chapter of another day's episode started seconds after ▶ once
   // something was paused in the player (preload made ready only an empty
   // one). The apps ready it on a second player, and ▶ swaps it in.

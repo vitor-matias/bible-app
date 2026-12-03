@@ -67,7 +67,7 @@ export class NativeAudio extends EventTarget {
     this.setTime(at)
     // The default survives a new src, as on the element.
     this.rate = this.defaultPlaybackRate
-    this.call(() => this.plugin.load({ id: this.id, url, at }))
+    this.call(() => this.plugin.load({ id: this.id, url, at }), true)
     this.call(() => this.plugin.setRate({ id: this.id, rate: this.rate }))
   }
 
@@ -246,10 +246,15 @@ export class NativeAudio extends EventTarget {
     this.timeAt = performance.now()
   }
 
-  /** In order, after create(): a failed call is reported as an error event. */
-  private call(run: () => Promise<void>): void {
-    this.ready = this.ready.then(run).catch(() => {
-      this.dispatchEvent(new Event("error"))
+  /**
+   * In order, after create(). Only a stream that fails to load is an error
+   * event (the service drops the day's place for one); a refused seek, speed
+   * or schedule (a parse failure, a player already destroyed) is no reason.
+   */
+  private call(run: () => Promise<void>, fatal = false): void {
+    this.ready = this.ready.then(run).catch((error: unknown) => {
+      if (fatal) this.dispatchEvent(new Event("error"))
+      else console.warn("NativeAudio call failed", error)
     })
   }
 }
