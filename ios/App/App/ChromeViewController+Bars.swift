@@ -239,6 +239,8 @@ extension ChromeViewController {
         view.layoutIfNeeded()
         let onTap: (() -> Void)? = button ? { [weak self] in self?.plugin.send("toast-action") } : nil
         toast.onHide = { [weak self] in self?.setToastShowing(false) }
+        // The web keeps a way back «showing» until it hears the reader closed it.
+        toast.onClose = { [weak self] in self?.plugin.send("toast-closed") }
         placeToast()
         toast.show(message, symbol: symbol, onTap: onTap)
         toast.layoutIfNeeded()

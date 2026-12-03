@@ -105,6 +105,8 @@ export class NativeChromeService {
   }
   /** What tapping the current toast does, when it is a button. */
   private toastAction?: () => void
+  /** What the toast showing says when its ✕ closes it (`toast-closed`). */
+  private toastClosed?: () => void
   /** Counts the toasts shown, so a stale one's hide does nothing. */
   private toastCount = 0
   /** The bars' state as last sent to the shell (push). */
@@ -168,7 +170,14 @@ export class NativeChromeService {
         } else if (action.id === "toast-action") {
           const run = this.toastAction
           this.toastAction = undefined
+          this.toastClosed = undefined
           run?.()
+        } else if (action.id === "toast-closed") {
+          // Its ✕: gone for the page too (review: a way back stayed «showing»).
+          const closed = this.toastClosed
+          this.toastAction = this.toastClosed = undefined
+          this.returnToastHide = undefined
+          closed?.()
         } else {
           if (
             action.id === "podcast-toggle" ||
@@ -328,6 +337,7 @@ export class NativeChromeService {
     const { onTap, symbol, returnToPage, onHidden } = options
     // It replaces the toast before, and that one's action with it.
     this.toastAction = onTap
+    this.toastClosed = onHidden
     const shown = ++this.toastCount
     this.returnToastHide = undefined
     this.returnToastScrollStart = undefined
@@ -340,7 +350,7 @@ export class NativeChromeService {
       .catch(() => {})
     const hide = () => {
       if (shown !== this.toastCount) return
-      this.toastAction = undefined
+      this.toastAction = this.toastClosed = undefined
       this.returnToastHide = undefined
       this.plugin.hideToast().catch(() => {})
     }

@@ -549,6 +549,21 @@ describe("NativeChromeService", () => {
       expect(actions).toEqual([])
     })
 
+    // Review: its ✕ in the apps never reached the page; a way back stayed «showing».
+    it("tells the page when its ✕ closes it, once, and forgets its action", () => {
+      const closed = vi.fn()
+      service.toast("Voltar para Mt 3", {
+        onTap: goBack,
+        returnToPage: true,
+        onHidden: closed,
+      })
+      listener("action")({ id: "toast-closed" })
+      listener("action")({ id: "toast-closed" })
+      listener("action")({ id: "toast-action" })
+      expect(closed).toHaveBeenCalledTimes(1)
+      expect(goBack).not.toHaveBeenCalled()
+    })
+
     it("forgets the action once another toast replaces it", () => {
       service.toast("Copiado")
       listener("action")({ id: "toast-action" })

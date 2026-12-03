@@ -63,6 +63,8 @@ export type NativeChromeAction =
         | "scroll-top"
         /** A tap on the toast's button; handled here (toast). */
         | "toast-action"
+        /** The toast closed by its ✕; handled here (toast's onHidden). */
+        | "toast-closed"
         /** A tap on the passage left while the bars hide; handled here. */
         | "show-bars"
     }

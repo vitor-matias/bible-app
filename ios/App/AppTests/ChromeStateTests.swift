@@ -924,6 +924,26 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertNil(toast.activeButton)
     }
 
+    /// Review: the web heard nothing when the reader closed a way back with its ✕.
+    func testOnlyTheToastsCloseReportsClosing() throws {
+        let toast = ToastView()
+        var closed = 0
+        toast.onClose = { closed += 1 }
+        func showButton() { toast.show("Voltar para o Índice", symbol: "arrow.uturn.backward") {} }
+        let close = try XCTUnwrap(subviews(of: toast, UIButton.self).first { $0.accessibilityLabel == "Fechar" })
+
+        showButton()
+        close.sendActions(for: .primaryActionTriggered)
+        close.sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(closed, 1, "once, however often it is pressed while going")
+
+        showButton()
+        toast.tapped()
+        showButton()
+        toast.dismissNow()  // the web's hideToast, and the timeout
+        XCTAssertEqual(closed, 1)
+    }
+
     // At the largest text sizes "Voltar para o Índice" was truncated to one line.
     func testAToastButtonWrapsRatherThanTruncating() throws {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
