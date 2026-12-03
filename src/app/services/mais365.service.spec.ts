@@ -616,15 +616,18 @@ describe("Mais365Service", () => {
       at((first.start as number) + 10)
       router.url = "/gen/1"
       events.next(new NavigationEnd(1, "/gen/1", "/gen/1"))
+      await Promise.resolve()
       expect(toast.showOpen).not.toHaveBeenCalled()
 
       router.url = "/mt/5"
       events.next(new NavigationEnd(2, "/mt/5", "/mt/5"))
+      await Promise.resolve()
       expect(toast.showOpen).toHaveBeenCalledTimes(1)
       expect(lastCall(toast.showOpen)[0]).toBe("+365 · Agora: Génesis 1")
       // Once per departure: another chapter isn't offered again.
       router.url = "/mt/6"
       events.next(new NavigationEnd(3, "/mt/6", "/mt/6"))
+      await Promise.resolve()
       expect(toast.showOpen).toHaveBeenCalledTimes(1)
       navigate.mockClear()
       lastCall(toast.showOpen)[2]()
@@ -646,10 +649,24 @@ describe("Mais365Service", () => {
       toast.wayBackShowing = true
       router.url = "/mt/5"
       events.next(new NavigationEnd(1, "/mt/5", "/mt/5"))
+      await Promise.resolve()
       expect(toast.showOpen).not.toHaveBeenCalled()
       toast.wayBackShowing = false
       router.url = "/mt/6"
       events.next(new NavigationEnd(2, "/mt/6", "/mt/6"))
+      await Promise.resolve()
+      expect(toast.showOpen).toHaveBeenCalledTimes(1)
+      // The way back taken down by the same navigation, by a watcher that
+      // subscribed later (ToastService's): the offer still comes (review).
+      toast.showOpen.mockClear()
+      router.url = "/gen/1"
+      events.next(new NavigationEnd(3, "/gen/1", "/gen/1"))
+      await Promise.resolve()
+      toast.wayBackShowing = true
+      router.url = "/jo/1"
+      events.next(new NavigationEnd(4, "/jo/1", "/jo/1"))
+      toast.wayBackShowing = false
+      await Promise.resolve()
       expect(toast.showOpen).toHaveBeenCalledTimes(1)
     } finally {
       router.events = undefined

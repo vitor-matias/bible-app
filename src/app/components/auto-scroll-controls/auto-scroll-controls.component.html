@@ -5,7 +5,7 @@
   <!-- Tucked away: still playing, still reading along; the card a tap away. -->
   <!-- Tucked away (owner's mini-player): the passage a tap to the card, ⏯ and
        ✕; swiped up it opens, down or sideways it closes. -->
-  <div class="audio-mini" [class.dragged]="dragOffset()" [style.transform]="dragTransform()"
+  <div class="audio-mini" data-no-swipe [class.dragged]="dragOffset()" [style.transform]="dragTransform()"
     [style.opacity]="dragFade()" (pointerdown)="swipeStart($event, true)">
     @if (!desktop()) {
     <!-- What says it can be dragged (owner), as a sheet's grabber: not on a desktop, where it isn't. -->

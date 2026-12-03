@@ -650,7 +650,9 @@ export class Mais365Service {
     // reading plays: the day plays on, with a way back to that reading.
     this.router.events
       ?.pipe(filter((event) => event instanceof NavigationEnd))
-      .subscribe(() => this.offerWayBack())
+      // After the navigation's other watchers (review): a reference's «Voltar
+      // para …», taken down by this same navigation, mustn't still hold it off.
+      .subscribe(() => queueMicrotask(() => this.offerWayBack()))
     // Where the day is, written down every POSITION_EVERY seconds heard, on
     // pause, and as the page goes: a reload, or the app closed, goes on from
     // there (it went back to the reading's start, or the day's).

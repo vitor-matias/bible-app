@@ -3286,6 +3286,8 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     swipe(find(".audio-caption") as Element, 0, 80)
     expect(find(".audio-mini")).not.toBeNull()
     expect(find(".audio-mini .audio-grabber")).not.toBeNull()
+    // Its swipes are its own, not the reader's page turns as well (review).
+    expect(find(".audio-mini")?.closest("[data-no-swipe]")).not.toBeNull()
     swipe(find(".audio-mini") as Element, 0, -80)
     expect(find(".audio-player")).not.toBeNull()
     swipe(find(".audio-caption") as Element, 0, 80)
