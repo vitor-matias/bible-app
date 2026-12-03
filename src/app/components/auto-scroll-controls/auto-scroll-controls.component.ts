@@ -877,7 +877,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
    * The chapter's length, known from its episode before it loads: before
    * ▶ the card said −0:00. Seeking still waits for the stream (seekable).
    */
-  private readonly spanKnown = computed(
+  protected readonly spanKnown = computed(
     () => this.chapterEnd() > this.chapterStart(),
   )
 

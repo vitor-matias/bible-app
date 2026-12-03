@@ -425,6 +425,14 @@ export class PodcastPlayerService {
       this.audio = audio = ahead
       this.ahead = held
       this.duration.set(Number.isFinite(audio.duration) ? audio.duration : 0)
+      // The 🌙 timer goes with the sound (review): the apps keep one per
+      // player, and the page's own may sleep with the screen locked.
+      const at = this.sleepAt()
+      ;(held as unknown as NativeAudio).setSleep?.(null)
+      if (typeof at === "number")
+        (audio as unknown as NativeAudio).setSleep?.(
+          Math.max(0, (at - Date.now()) / 1000),
+        )
     }
     const loaded =
       this.current()?.url === episode.url &&

@@ -400,6 +400,26 @@ describe("PodcastPlayerService in the apps", () => {
       expect(player.current()).toEqual(next)
     })
 
+    // Review: the 🌙 timer stayed on the player let go, none on the one sounding.
+    it("hands the sleep timer to the player swapped in", async () => {
+      const player = TestBed.inject(PodcastPlayerService)
+      player.toggle(part(4, 60))
+      await settle()
+      player.setSleep(15)
+      player.pause()
+      player.preload(part(5, 57))
+      await settle()
+      const [first, second] = ids()
+      player.toggle(part(5, 57))
+      await settle()
+      const calls = plugin.setSleep.mock.calls.map(([call]) => call)
+      expect(calls).toContainEqual({ id: first, seconds: null })
+      const handed = calls.filter((call) => call.id === second).at(-1)
+      expect(handed?.seconds).toBeGreaterThan(890)
+      expect(handed?.seconds).toBeLessThanOrEqual(900)
+      player.setSleep(0)
+    })
+
     it("keeps one player ready: another chapter replaces its stream", async () => {
       const player = TestBed.inject(PodcastPlayerService)
       player.toggle(part(4, 60))

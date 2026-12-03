@@ -622,6 +622,12 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         each.textContent?.trim(),
       )
     expect(times()).toEqual(["1:03", "−2:40"])
+    // Its thumb there too, not pinned to the end by a 1 s range (review).
+    const thumb = document.querySelector(
+      ".audio-position input",
+    ) as HTMLInputElement
+    expect(Number(thumb.max)).toBe(day3.end)
+    expect(Number(thumb.value)).toBe(120)
     tap(toggle())
     expect(audio().src).toBe(`${day3.url}#t=120`)
     // Once: not again on the next chapter's visit.
