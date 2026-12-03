@@ -192,7 +192,24 @@ class NativeAudioPlugin : Plugin() {
         private val noisy = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = pause()
         }
-        private var listening = false
+        // Every way into playing listens; ExoPlayer's own handling is off (review: ▶ through swap() didn't).
+        private val noisyListener = Registration(
+            register = {
+                ContextCompat.registerReceiver(
+                    context,
+                    noisy,
+                    IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+            },
+            unregister = {
+                try {
+                    context.unregisterReceiver(noisy)
+                } catch (_: IllegalArgumentException) {
+                    // Not registered.
+                }
+            },
+        )
 
         private val onFocus = AudioManager.OnAudioFocusChangeListener {
             // A call or an alarm is a while, not for good: paused with the focus kept, and on again
@@ -447,6 +464,7 @@ class NativeAudioPlugin : Plugin() {
                 updateSession(g.start)
                 return
             }
+            noisyListener.on()
             applyRate(next.mp)
             // Held through a gap: silent, but playing as far as the web and the lock screen go.
             if (!(pendingWait && holdForGap(next, index))) {
@@ -672,15 +690,7 @@ class NativeAudioPlugin : Plugin() {
             }
             applyRate(slot.mp)
             slot.mp.play()
-            if (!listening) {
-                ContextCompat.registerReceiver(
-                    context,
-                    noisy,
-                    IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
-                    ContextCompat.RECEIVER_NOT_EXPORTED,
-                )
-                listening = true
-            }
+            noisyListener.on()
             wantPlay = false
             recorder.begin(slot.url, pos())
             emit("playing")
@@ -697,6 +707,7 @@ class NativeAudioPlugin : Plugin() {
         private fun resumeOn(slot: Slot) {
             applyRate(slot.mp)
             slot.mp.play()
+            noisyListener.on()
             main.removeCallbacks(tick)
             main.postDelayed(tick, TIMEUPDATE_MS)
         }
@@ -736,14 +747,7 @@ class NativeAudioPlugin : Plugin() {
             if (cur != null) recorder.end(pos()) else recorder.close()
             // Kept through a hold: headphones unplugged during a call must not resume on the speaker (review).
             if (keepFocus) return
-            if (listening) {
-                try {
-                    context.unregisterReceiver(noisy)
-                } catch (_: IllegalArgumentException) {
-                    // Not registered.
-                }
-                listening = false
-            }
+            noisyListener.off()
             focus?.let { AudioManagerCompat.abandonAudioFocusRequest(audio, it) }
             focus = null
             focusLost = false

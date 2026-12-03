@@ -41,3 +41,21 @@ internal fun focusAction(change: Int, playing: Boolean, held: Boolean): FocusAct
 /** setSleep's seconds as the timer's milliseconds; null (or not a positive, finite number) is no timer. */
 internal fun sleepDelayMs(seconds: Double?): Long? =
     seconds?.takeIf { it.isFinite() && it >= 0.0 }?.let { (it * 1000).toLong() }
+
+/** A receiver registered at most once however many ways lead into playing, and only then unregistered. */
+internal class Registration(private val register: () -> Unit, private val unregister: () -> Unit) {
+    var active = false
+        private set
+
+    fun on() {
+        if (active) return
+        register()
+        active = true
+    }
+
+    fun off() {
+        if (!active) return
+        active = false
+        unregister()
+    }
+}

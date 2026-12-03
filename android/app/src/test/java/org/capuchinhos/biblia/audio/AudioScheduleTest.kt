@@ -54,6 +54,25 @@ class AudioScheduleTest {
         assertEquals(1, segmentAt(two, "a", 20.0))
     }
 
+    // Review: with continuous play the next chapters are queued, and a seek to this one's end found none.
+    @Test
+    fun aSegmentHoldsItsEndWhenTheNextDoesNotGoOnFromIt() {
+        val ch = Segment("a", 10.0, 20.0, null, "T", "A", 0.0)
+        // The next chapter in another stream.
+        val other = listOf(ch, Segment("b", 0.0, 30.0, null, "T", "A", 10.0))
+        assertEquals(0, segmentAt(other, "a", 20.0))
+        assertEquals(Boundary.Switch(1), boundaryAt(other, 0, 20.0))
+        // The same stream, but further on.
+        val later = listOf(ch, Segment("a", 25.0, 30.0, null, "T", "A", 10.0))
+        assertEquals(0, segmentAt(later, "a", 20.0))
+        assertEquals(Boundary.Switch(1), boundaryAt(later, 0, 20.0))
+        // The same stream going on from there: the end is the next one's.
+        val on = listOf(ch, Segment("a", 20.0, 30.0, null, "T", "A", 10.0), Segment("b", 0.0, 5.0, null, "T", "A", 20.0))
+        assertEquals(1, segmentAt(on, "a", 20.0))
+        assertEquals(1, segmentAt(on, "a", 20.0, hint = 0))
+        assertEquals(1, segmentAt(on, "a", 30.0))
+    }
+
     @Test
     fun theHintWinsWhereSegmentsOverlap() {
         val overlap = listOf(seg("a", 0.0, 10.0), seg("a", 5.0, 15.0))

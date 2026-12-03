@@ -59,4 +59,23 @@ class AudioRulesTest {
         assertEquals(null, sleepDelayMs(-1.0))
         assertEquals(900_000L, sleepDelayMs(900.0))
     }
+
+    // Review: ▶ through swap() played with no headphone listener; every way in now asks, once.
+    @Test
+    fun aRegistrationRegistersOnceAndUnregistersOnlyWhatItRegistered() {
+        var on = 0
+        var off = 0
+        val r = Registration({ on++ }, { off++ })
+        r.off()
+        assertEquals(0, off)
+        r.on()
+        r.on()
+        assertEquals(1, on)
+        assertTrue(r.active)
+        r.off()
+        r.off()
+        assertEquals(1, off)
+        r.on()
+        assertEquals(2, on)
+    }
 }

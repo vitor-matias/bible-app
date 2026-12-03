@@ -58,6 +58,31 @@ final class NativeAudioTests: XCTestCase {
         if case .stop(let at) = chapter.action(at: 0, time: 20) { XCTAssertEqual(at, 20) } else { XCTFail("no stop at the end") }
     }
 
+    /// Review: with the next chapters queued (continuous play), a seek clamped to a chapter's end found none.
+    func testAChaptersEndIsItsOwnUnlessTheStreamGoesOnFromThere() {
+        let queued = AudioSchedule(
+            segments: [
+                AudioSegment(url: "a", start: 10, end: 600, title: "X", artist: "X", offset: 0),
+                AudioSegment(url: "b", start: 0, end: 300, title: "Y", artist: "X", offset: 590),
+            ], length: 890)
+        XCTAssertEqual(queued.index(url: "a", time: 600), 0)
+        XCTAssertEqual(queued.action(at: 0, time: 600), .switchTo(1))
+        let later = AudioSchedule(
+            segments: [
+                AudioSegment(url: "a", start: 10, end: 600, title: "X", artist: "X", offset: 0),
+                AudioSegment(url: "a", start: 900, end: 1200, title: "Y", artist: "X", offset: 590),
+            ], length: 890)
+        XCTAssertEqual(later.index(url: "a", time: 600), 0)
+        // The same stream going on from there: the end is the next one's start.
+        let continued = AudioSchedule(
+            segments: [
+                AudioSegment(url: "a", start: 10, end: 600, title: "X", artist: "X", offset: 0),
+                AudioSegment(url: "a", start: 600, end: 900, title: "Y", artist: "X", offset: 590),
+            ], length: 890)
+        XCTAssertEqual(continued.index(url: "a", time: 600), 1)
+        XCTAssertEqual(continued.index(url: "a", time: 599.99), 0)
+    }
+
     func testAtEndStopsPlaysOnOrSwitches() {
         XCTAssertEqual(schedule.action(at: 0, time: 19.97), .playOn(1))  // same url, 0.3 s on
         XCTAssertEqual(schedule.action(at: 1, time: 30.01), .switchTo(2))  // another url
@@ -311,5 +336,45 @@ final class NativeAudioTests: XCTestCase {
         wait(for: [quiet], timeout: 2)
         XCTAssertTrue(slot.wantsPlay)
         XCTAssertEqual(pauses, 1)
+    }
+
+    /// Review: the sleep timer paused with the phone locked, and the lock screen kept "playing".
+    func testTheSleepTimerShowsPausedOnTheLockScreen() {
+        let slot = AudioSlot(id: "zs")
+        defer { slot.destroy() }
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo = [MPNowPlayingInfoPropertyPlaybackRate: 1.0, MPNowPlayingInfoPropertyElapsedPlaybackTime: 30.0]
+        defer { center.nowPlayingInfo = nil }
+        NowPlayingCenter.playing = true
+        let paused = expectation(description: "pause")
+        slot.emit = { if $0.type == "pause" { paused.fulfill() } }
+        slot.wantsPlay = true
+        slot.setSleep(0.1)
+        wait(for: [paused], timeout: 1)
+        XCTAssertFalse(NowPlayingCenter.playing)
+        XCTAssertEqual(center.nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] as? Double, 0)
+    }
+
+    /// Review: the pause between a swap and the next play gave the session back, Spotify resumed and was cut off.
+    func testThePageOwnPauseThenPlayKeepsTheSession() {
+        var released = 0
+        let release = SessionRelease(delay: 0.2) { released += 1 }
+        var wantsPlay = false
+        release.schedule { !wantsPlay }
+        release.cancel()  // play() came
+        release.schedule { !wantsPlay }
+        wantsPlay = true  // another slot wants play by the time it's due
+        let beat = expectation(description: "beat")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { beat.fulfill() }
+        wait(for: [beat], timeout: 2)
+        XCTAssertEqual(released, 0)
+
+        // Still nothing playing when it's due: given back once.
+        wantsPlay = false
+        release.schedule { !wantsPlay }
+        let due = expectation(description: "due")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { due.fulfill() }
+        wait(for: [due], timeout: 2)
+        XCTAssertEqual(released, 1)
     }
 }

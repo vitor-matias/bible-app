@@ -108,14 +108,18 @@ struct AudioSchedule: Equatable {
         length = (object["length"] as? NSNumber)?.doubleValue ?? 0
     }
 
-    /// The first segment of the stream holding the position; -1 none. The last one holds its own end: a seek
-    /// clamped there (+15 s, the scrubber's end) found none, and the stream played on past the chapter (review).
+    /// The first segment of the stream holding the position; -1 none. A segment holds its own end unless the
+    /// next one goes on in the same stream from there: a seek clamped to a chapter's end (+15 s, the scrubber's
+    /// end) found none, chapters queued after it or not, and the stream played on past the chapter (review).
     func index(url: String, time: Double) -> Int {
         segments.indices.first { i in
             let s = segments[i]
-            let last = i == segments.count - 1
+            let next = segments.indices.contains(i + 1) ? segments[i + 1] : nil
             return s.url == url && time >= s.start - Self.tolerance
-                && (s.end.map { time < $0 || (last && time <= $0 + Self.tolerance) } ?? true)
+                && (s.end.map { end in
+                    let continued = next.map { $0.url == s.url && $0.start <= end + Self.tolerance } ?? false
+                    return time < end || (!continued && time <= end + Self.tolerance)
+                } ?? true)
         } ?? -1
     }
 
@@ -477,8 +481,12 @@ final class AudioSlot {
         sleepWork = nil
         guard let seconds else { return }
         let work = DispatchWorkItem { [weak self] in
-            self?.sleepWork = nil
-            self?.pause()
+            guard let self else { return }
+            self.sleepWork = nil
+            // Not asked for by a tap: the lock screen kept "playing", its first tap a pause (review).
+            let was = self.wantsPlay
+            self.pause()
+            if was { self.showStopped() }
         }
         sleepWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + max(seconds, 0), execute: work)
@@ -750,6 +758,36 @@ final class AudioSlot {
     }
 }
 
+/// Gives the audio session back to other apps a moment after nothing plays, unless play comes first. Main thread.
+final class SessionRelease {
+    let delay: Double
+    let deactivate: () -> Void
+    private var work: DispatchWorkItem?
+
+    init(
+        delay: Double = 1,
+        deactivate: @escaping () -> Void = { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+    ) {
+        (self.delay, self.deactivate) = (delay, deactivate)
+    }
+
+    /// Deactivates after `delay` if `idle` still holds then; a later call replaces it.
+    func schedule(_ idle: @escaping () -> Bool) {
+        cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.work = nil
+            if idle() { self?.deactivate() }
+        }
+        self.work = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    func cancel() {
+        work?.cancel()
+        work = nil
+    }
+}
+
 @objc(NativeAudioPlugin)
 public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "NativeAudioPlugin"
@@ -771,6 +809,7 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private var slots: [String: AudioSlot] = [:]
     private var observing = false
+    private let release = SessionRelease()
 
     /// Runs on the main thread, where the slots live, with the player the call names.
     private func with(_ call: CAPPluginCall, _ body: @escaping (AudioSlot) -> Void) {
@@ -790,9 +829,10 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             let slot = AudioSlot(id: id)
             slot.emit = { [weak self] event in
                 self?.notifyListeners("audio", data: event.dictionary)
-                // Nothing plays any more: other apps (Spotify) may resume (review).
-                if ["pause", "ended", "error"].contains(event.type), self?.slots.values.contains(where: { $0.wantsPlay }) == false {
-                    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                // Nothing plays any more: other apps (Spotify) may resume (review), once the page's own
+                // pause-then-play (a swap, a chapter tapped) has had its moment, or they start and are cut off.
+                if ["pause", "ended", "error"].contains(event.type) {
+                    self?.release.schedule { [weak self] in self?.slots.values.contains(where: { $0.wantsPlay }) == false }
                 }
             }
             self.slots[id] = slot
@@ -814,6 +854,7 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             // Category and mode once, active while something plays.
             let session = AVAudioSession.sharedInstance()
             try? session.setCategory(.playback, mode: .spokenAudio)
+            self.release.cancel()
             try? session.setActive(true)
             slot.play(call)
         }
