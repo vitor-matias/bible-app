@@ -43,11 +43,15 @@
     <mat-icon class="audio-grip" aria-hidden="true" title="Arraste para mover; duplo clique para voltar ao canto">drag_indicator</mat-icon>
     }
     <div class="audio-caption" (dblclick)="dock()">{{ caption() }}</div>
-    <!-- ⌄ top left, 🌙 top right (owner's layout). -->
+    <!-- ⌄ top left, 🌙 top right (owner's layout). On a phone the card is
+         dragged down by its grabber, as in the apps: ⌄ only where nothing
+         can be dragged, a desktop's (owner). -->
+    @if (desktop()) {
     <button type="button" mat-icon-button class="audio-collapse" aria-label="Esconder o leitor"
       (click)="tuck(true)">
       <mat-icon>expand_more</mat-icon>
     </button>
+    }
     <!-- Its state beside the moon while on (playtest): «12 min», «Fim». -->
     <button type="button" mat-button class="audio-sleep" [attr.aria-label]="player.sleepLeft() ? 'Temporizador: ' + player.sleepLeft() : 'Temporizador'"
       [class.on]="player.sleepLeft()" [matMenuTriggerFor]="sleepMenu">

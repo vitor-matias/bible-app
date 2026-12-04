@@ -3574,8 +3574,10 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       )
       fixture.detectChanges()
     }
-    // A grabber says it can be dragged (owner), on the card and the pill.
+    // A grabber says it can be dragged (owner), on the card and the pill;
+    // on a phone no ⌄ beside it, as in the apps (owner).
     expect(find(".audio-player .audio-grabber")).not.toBeNull()
+    expect(find(".audio-collapse")).toBeNull()
     swipe(find(".audio-caption") as Element, 0, 80)
     expect(find(".audio-mini")).not.toBeNull()
     expect(find(".audio-mini .audio-grabber")).not.toBeNull()
