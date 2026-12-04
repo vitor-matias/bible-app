@@ -86,9 +86,10 @@ extension ChromeViewController {
         return podcast.collapsed && !verticalBar && !playerSheet
     }
 
-    /// The +365 card in the reader, or the pill its ⌄ leaves in its place.
+    /// The +365 card in the reader or on the +365 page, or the pill its ⌄ leaves in its place. (The
+    /// page's player is iOS 15's card too, as the sheet takes it on 16+: review.)
     static func podcastShows(_ state: ChromeState) -> (card: Bool, pill: Bool) {
-        guard state.mode == .reader, let podcast = state.podcast else { return (false, false) }
+        guard state.mode == .reader || state.mode == .page, let podcast = state.podcast else { return (false, false) }
         return (!podcast.collapsed, podcast.collapsed)
     }
 
@@ -187,8 +188,12 @@ extension ChromeViewController {
         case .search:
             return ChromeInsets(top: top, bottom: view.bounds.height - searchField.frame.minY)
         case .page:
-            // The +365 page has no toolbar: the player's sheet is all that covers its foot.
-            return ChromeInsets(top: top, bottom: safeArea.bottom + (usesPlayerSheet ? playerSheetHeight : 0))
+            // The +365 page has no toolbar: the player is all that covers its foot, the sheet, or on
+            // iOS 15 the card or pill in the toolbar's place.
+            let player = usesPlayerSheet
+                ? playerSheetHeight
+                : state.podcast == nil ? 0 : toolbar.bounds.height + podcastInset
+            return ChromeInsets(top: top, bottom: safeArea.bottom + player)
         }
     }
 

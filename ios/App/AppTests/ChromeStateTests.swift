@@ -286,6 +286,16 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertTrue(ChromeViewController.podcastShows(reader) == (card: false, pill: false))
     }
 
+    /// Review: on iOS 15 (no sheet) the +365 page's player never showed: only the reader's did.
+    func testThePlanPageShowsThePlayerToo() throws {
+        let page = try fixture("page-podcast")
+        XCTAssertNotNil(page.podcast)
+        XCTAssertTrue(ChromeViewController.podcastShows(page) == (card: !page.podcast!.collapsed, pill: page.podcast!.collapsed))
+        var none = page
+        none.podcast = nil
+        XCTAssertTrue(ChromeViewController.podcastShows(none) == (card: false, pill: false))
+    }
+
     func testTheArrowsComeBackEitherSideOfThePill() throws {
         var reader = try fixture("reader-podcast")
         XCTAssertFalse(ChromeViewController.toolbarShows(reader, verticalBar: false), "the card has the toolbar's place")
