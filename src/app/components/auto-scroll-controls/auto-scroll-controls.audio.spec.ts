@@ -1652,6 +1652,24 @@ describe("AutoScrollControlsComponent +365 mode", () => {
   })
 
   // Played then paused on the lock screen under a note: closing it resumed.
+  // Review: the sleep timer ran out while a footnote held the audio, and
+  // closing the note resumed it with no timer left, for someone asleep.
+  it("stays paused after a footnote when the sleep timer ran out meanwhile", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    const slept = vi.fn()
+    player.slept.subscribe(slept)
+    await listen()
+    tap(toggle())
+    vi.useFakeTimers()
+    player.setSleep(15)
+    const release = player.hold()
+    await vi.advanceTimersByTimeAsync(15 * 60_000 + 1000)
+    release()
+    expect(audio().paused).toBe(true)
+    expect(player.sleepAt()).toBeNull()
+    expect(slept).toHaveBeenCalled()
+  })
+
   it("stays paused after a footnote when the reader paused meanwhile", async () => {
     const player = TestBed.inject(PodcastPlayerService)
     const handlers = new Map<string, MediaSessionActionHandler>()

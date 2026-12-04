@@ -1015,9 +1015,12 @@ export class PodcastPlayerService {
     this.sleepTick = setInterval(() => this.sleepNow.set(Date.now()), 30_000)
     // The apps' player pauses itself, asleep or not; this one says it's done.
     this.sleepTimer = setTimeout(() => {
-      // Nothing playing (it ended or was paused first): nothing to stop.
-      const stopped = this.playing()
+      // Nothing playing (it ended or was paused first): nothing to stop,
+      // unless a hold paused it (a footnote): it must not resume (review).
+      const held = this.resumeAfterHolds
+      const stopped = this.playing() || held
       this.setSleep(0)
+      this.resumeAfterHolds = false
       if (!stopped) return
       this.pause()
       this.slept.next()
