@@ -117,8 +117,10 @@
       }
 
       @if (!isPage && chapter) {
-      <!-- Floating navigation: real links in scrolling mode, for crawlers. -->
-      @if (canGoPrevious) {
+      <!-- Floating navigation: real links in scrolling mode, for crawlers.
+           While the player is up its ⏮ ⏭ step the chapters (owner: the
+           arrows were redundant, as the apps hide theirs); pages keep theirs. -->
+      @if (canGoPrevious && !(effectiveViewMode === 'scrolling' && playerUp())) {
       @if (effectiveViewMode === 'scrolling') {
       <a class="floating-nav-button prev-chapter" mat-mini-fab aria-label="Capítulo anterior"
         [routerLink]="previousChapterLink" [replaceUrl]="replaceChapterHistory" [info]="chapterStep" (click)="prepareChapterNavigation(false, $event)">
@@ -131,7 +133,7 @@
       </button>
       }
       }
-      @if (canGoNext) {
+      @if (canGoNext && !(effectiveViewMode === 'scrolling' && playerUp())) {
       @if (effectiveViewMode === 'scrolling') {
       <a class="floating-nav-button next-chapter" mat-mini-fab aria-label="Capítulo seguinte"
         [routerLink]="nextChapterLink" [replaceUrl]="replaceChapterHistory" [info]="chapterStep" (click)="prepareChapterNavigation(true, $event)">

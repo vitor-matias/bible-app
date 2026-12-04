@@ -217,6 +217,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   /** The chapter's player open on its own, from the menu (owner: not through auto-scroll). */
   protected readonly listening = computed(() => this.player.mode() === "audio")
 
+  /** The chapter's player showing, its ⏮ ⏭ in place of the chapter arrows. */
+  protected readonly playerUp = computed(
+    () => this.listening() && this.chapterAudio() === true,
+  )
+
   /**
    * The menu's «Ouvir este capítulo»: null where the chapter has no audio;
    * true while a player is open, the apps' pages' own too, which hides their 🎧.
