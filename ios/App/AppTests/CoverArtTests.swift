@@ -74,18 +74,16 @@ final class CoverArtTests: XCTestCase {
         XCTAssertLessThanOrEqual(wide("Aaaaaaaaaaaa", one.size), 100.001)
     }
 
-    /// Owner: only the Dynamic Island shows a +365 episode as the podcast's cover; the artwork is the drawn
-    /// card with its day and reading, tall and looping on the lock screen.
-    func testAPlanIsItsCardWithThePodcastCoverInTheIsland() throws {
-        let cover = try XCTUnwrap(UIImage(named: "PodcastCover"))
+    /// Owner: the Dynamic Island shows a +365 episode as the logo's «+» alone (the whole logo is too small
+    /// there); the artwork is the drawn card with its day and reading, tall and looping on the lock screen.
+    func testAPlanIsItsCardWithTheStarInTheIsland() throws {
         let day1 = CoverArt.plan(day: 1, stage: "reading", title: "Génesis 1", subtitle: nil)
-        func centre(_ image: UIImage) throws -> Int {
-            let cg = try XCTUnwrap(image.cgImage)
-            let data = try XCTUnwrap(cg.dataProvider?.data as Data?)
-            let p = cg.height / 2 * cg.bytesPerRow + cg.width / 2 * cg.bitsPerPixel / 8
-            return Int(data[p]) + Int(data[p + 1]) + Int(data[p + 2])
-        }
-        XCTAssertEqual(try centre(CoverArtRenderer.islandImage(day1)), try centre(cover), accuracy: 12)
+        // The star's cream at the island's centre: the «+» drawn, not the card's gradient.
+        let island = try XCTUnwrap(CoverArtRenderer.islandImage(day1).cgImage)
+        let data = try XCTUnwrap(island.dataProvider?.data as Data?)
+        let p = island.height / 2 * island.bytesPerRow + island.width / 2 * island.bitsPerPixel / 8
+        XCTAssertGreaterThan(Int(data[p]) + Int(data[p + 1]) + Int(data[p + 2]), 600)
+        XCTAssertNotEqual(CoverArtRenderer.islandImage(day1).pngData(), CoverArtRenderer.render(day1).pngData())
         var info: [String: Any] = [MPMediaItemPropertyArtwork: try XCTUnwrap(CoverArtRenderer.artwork(day1))]
         let square = try XCTUnwrap(info[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)
         XCTAssertEqual(

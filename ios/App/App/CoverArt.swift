@@ -4,7 +4,7 @@ import MediaPlayer
 import UIKit
 
 /// What the lock screen's artwork shows (CoverArt in src/app/utils/cover-art.ts): a card drawn by
-/// `CoverArtRenderer` following cover-art/SPEC.md; the Dynamic Island shows a +365 episode as the podcast's cover (owner).
+/// `CoverArtRenderer` following cover-art/SPEC.md; the Dynamic Island shows a +365 episode as the logo's «+» (owner).
 enum CoverArt: Equatable {
     case chapter(colourway: String, book: String, chapter: Int, liturgical: String?)
     case plan(day: Int?, stage: String, title: String, subtitle: String?)
@@ -30,8 +30,8 @@ enum CoverArt: Equatable {
     /// Stands for the art in the caches: every field is in it.
     var key: String { "\(self)" }
 
-    /// Every art has the lock screen's tall, looping 3:4 artwork, its card; only the Dynamic Island shows
-    /// a +365 episode as the podcast's cover (owner).
+    /// Every art has the lock screen's tall, looping 3:4 artwork, its card; the Dynamic Island shows a
+    /// +365 episode as the logo's «+» (owner).
     var loops: Bool { true }
 }
 
@@ -435,11 +435,6 @@ enum CoverArtRenderer {
         }
     }
 
-    /// A +365 episode's art: the podcast's own cover, as is (owner).
-    private static func drawPodcastCover() {
-        UIImage(named: "PodcastCover")?.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
-    }
-
     /// A bright diagonal band at `at` (0 to 1 across) over `rect`, kept to the shape `mask` draws.
     private static func drawGlint(
         _ ctx: CGContext, at: CGFloat, in rect: CGRect, strength: CGFloat, mask: (CGContext) -> Void
@@ -499,7 +494,10 @@ enum CoverArtRenderer {
                     ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))
                 }
             case .plan:
-                drawPodcastCover()  // the Dynamic Island beside a +365 loop: the podcast's cover
+                // The +365 logo's «+» alone, on its gradient (owner): the whole logo is too small there.
+                ctx.interpolationQuality = .low
+                UIImage(named: "CoverBackground")?.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+                UIImage(named: "CoverStar")?.draw(in: CGRect(x: 251.6, y: 170, width: 496.8, height: 660))
             }
         }
     }
