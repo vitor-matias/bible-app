@@ -1025,69 +1025,15 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     })
   })
 
-  // The web draws the card the apps draw (cover-art-canvas.ts): the icon until it's ready.
-  it("shows the system's player the chapter's drawn card, not the app's icon", async () => {
+  // Owner: the browser's player shows the app's logo as the cover, not a drawn card.
+  it("shows the system's player the app's logo as the chapter's cover", async () => {
     await listen()
     tap(toggle())
-    const stream = audio()
-    stream.currentTime = 200
-    stream.dispatchEvent(new Event("timeupdate"))
     TestBed.tick()
-    expect(navigator.mediaSession.metadata?.artwork[0]?.src).toContain(
-      "maskable_icon_x512.png",
-    )
-    await vi.waitFor(
-      () =>
-        expect(navigator.mediaSession.metadata?.artwork[0]?.src).toMatch(
-          /^blob:/,
-        ),
-      { timeout: 5000 },
-    )
     expect(navigator.mediaSession.metadata?.title).toBe("Êxodo 5")
-  })
-
-  // Review: a card the browser can't draw was drawn again on every
-  // position update, for the whole of the playing.
-  it("draws a card that can't be drawn once, not on every update", async () => {
-    const toBlob = vi
-      .spyOn(HTMLCanvasElement.prototype, "toBlob")
-      .mockImplementation((done: BlobCallback) => done(null))
-    await listen()
-    tap(toggle())
-    TestBed.tick()
-    await vi.waitFor(() => expect(toBlob).toHaveBeenCalled(), {
-      timeout: 5000,
-    })
-    const stream = audio()
-    for (const time of [200, 201, 202]) {
-      stream.currentTime = time
-      stream.dispatchEvent(new Event("timeupdate"))
-      TestBed.tick()
-      await new Promise((resolve) => setTimeout(resolve, 100))
-    }
-    expect(toBlob).toHaveBeenCalledTimes(1)
-  })
-
-  // Review: stopped while its card drew, the same chapter played again kept
-  // the app's icon (the card's key stayed, as if shown).
-  it("draws the card again for a chapter stopped while it drew", async () => {
-    await listen()
-    tap(toggle())
-    TestBed.tick()
-    TestBed.inject(PodcastPlayerService).stop()
-    TestBed.tick()
-    expect(navigator.mediaSession.metadata).toBeNull()
-    // The first drawing done, and dropped.
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    tap(toggle())
-    TestBed.tick()
-    await vi.waitFor(
-      () =>
-        expect(navigator.mediaSession.metadata?.artwork[0]?.src).toMatch(
-          /^blob:/,
-        ),
-      { timeout: 5000 },
-    )
+    expect(navigator.mediaSession.metadata?.artwork.map((a) => a.src)).toEqual([
+      expect.stringContaining("/icons/maskable_icon_x512.png"),
+    ])
   })
 
   it("shows the system's player the chapter's own time, and seeks within it", async () => {
@@ -1546,6 +1492,10 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     player.position.set(100)
     TestBed.tick()
     expect(navigator.mediaSession.metadata?.artist).toBe("+365 · Dia 3")
+    // The podcast's own cover, not the app's logo.
+    expect(navigator.mediaSession.metadata?.artwork[0]?.src).toContain(
+      "/cover/podcast.jpg",
+    )
     // An introduction, a fractional day in the data: not «Dia 6.5».
     const current = player.current()
     if (current) player.adopt({ ...current, day: 6.5 })

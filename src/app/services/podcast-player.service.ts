@@ -13,7 +13,6 @@ import { catchError, map, type Observable, of, Subject } from "rxjs"
 import { apiBaseUrl } from "../config"
 import { NATIVE_AUDIO_PLUGIN } from "../tokens"
 import type { CoverArt } from "../utils/cover-art"
-import { renderCoverArt } from "../utils/cover-art-canvas"
 import { safeLocalStorage } from "../utils/web-storage"
 import { AnalyticsService } from "./analytics.service"
 import { KeepAwakeService } from "./keep-awake.service"
@@ -1211,56 +1210,17 @@ export class PodcastPlayerService {
       .find((segment) => segment.start <= position + 0.25)
   }
 
-  /** The browser's card for what plays (cover-art-canvas.ts): the art it's of, and its drawing once done. */
-  private sessionArt: { key: string; url?: string } = { key: "" }
-
-  /** The drawn card, or the app's icon while it draws (and in the apps, which draw their own). */
+  /** The browser's cover: the app's logo, the +365 podcast's own cover (owner). The apps draw their own. */
   private sessionArtwork(): MediaImage[] {
-    return this.sessionArt.url
-      ? [{ src: this.sessionArt.url, sizes: "512x512", type: "image/png" }]
-      : [
-          {
+    return [
+      this.throughEpisode()
+        ? { src: "/cover/podcast.jpg", sizes: "1024x1024", type: "image/jpeg" }
+        : {
             src: "/icons/maskable_icon_x512.png",
             sizes: "512x512",
             type: "image/png",
           },
-        ]
-  }
-
-  /** Draws the card for `art`, then shows it if it's still what plays. */
-  private drawSessionArt(art: CoverArt | undefined, key: string): void {
-    if (this.sessionArt.url) URL.revokeObjectURL(this.sessionArt.url)
-    this.sessionArt = { key }
-    // The apps draw the system's artwork themselves (NativeChrome.setMedia).
-    if (!art || this.nativeAudio || typeof URL.createObjectURL !== "function")
-      return
-    void renderCoverArt(art)
-      .then((blob) => {
-        // Not drawable here (no 2D canvas, no blob): kept as tried, or every
-        // position update drew it again (review).
-        if (!blob) return
-        const session = navigator.mediaSession
-        if (
-          this.destroyed ||
-          this.sessionArt.key !== key ||
-          !session?.metadata
-        ) {
-          // Cleared while drawing: the same art drawn again next time, not
-          // skipped as already shown (review).
-          if (this.sessionArt.key === key && !this.sessionArt.url)
-            this.sessionArt = { key: "" }
-          return
-        }
-        this.sessionArt.url = URL.createObjectURL(blob)
-        const { title, artist, album } = session.metadata
-        session.metadata = new MediaMetadata({
-          title,
-          artist,
-          album,
-          artwork: this.sessionArtwork(),
-        })
-      })
-      .catch(() => undefined)
+    ]
   }
 
   private syncMediaSession(
@@ -1292,21 +1252,20 @@ export class PodcastPlayerService {
       (this.throughEpisode() ? planArtist(current) : "Bíblia Sagrada")
     const art = this.throughEpisode() ? stage?.art : current.art
     if (session) session.playbackState = playing ? "playing" : "paused"
-    const artKey = art ? JSON.stringify(art) : ""
+    const artwork = this.sessionArtwork()
     if (
       session &&
       (this.retellSession ||
         session.metadata?.title !== current.title ||
         session.metadata?.artist !== artist ||
-        this.sessionArt.key !== artKey)
+        session.metadata?.artwork[0]?.src !== artwork[0].src)
     ) {
       this.retellSession = false
-      if (this.sessionArt.key !== artKey) this.drawSessionArt(art, artKey)
       session.metadata = new MediaMetadata({
         title: current.title,
         artist,
         album: "Bíblia Sagrada",
-        artwork: this.sessionArtwork(),
+        artwork,
       })
     }
     const start = stage ? stage.start : (current.start ?? 0)
