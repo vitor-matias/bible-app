@@ -317,6 +317,104 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertEqual(pauses, 0)
     }
 
+    /// The owner's Bluetooth headphones played the jingle after a chapter: the item itself stops at the end.
+    func testAChaptersEndIsTheItemsOwn() throws {
+        let a = try silence("end")
+        let slot = AudioSlot(id: "e")
+        defer { slot.destroy() }
+        let paused = expectation(description: "paused")
+        var at: Double?
+        var ended = 0
+        // Told once the stream's length is known.
+        var told: Double?
+        let over = expectation(description: "the stream's end")
+        slot.emit = { event in
+            if event.type == "timeupdate", let end = slot.player.currentItem?.forwardPlaybackEndTime, end.isValid { told = end.seconds }
+            if event.type == "pause", at == nil { at = event.time; paused.fulfill() }
+            if event.type == "ended" { ended += 1; over.fulfill() }
+        }
+        slot.load(url: a.absoluteString, at: 0)
+        slot.setSchedule(AudioSchedule(segments: [AudioSegment(url: a.absoluteString, start: 0, end: 0.6, title: "A", artist: "X", offset: 0)], length: 0.6))
+        slot.wantsPlay = true
+        slot.start()
+        wait(for: [paused], timeout: 20)
+        XCTAssertEqual(at, 0.6)
+        XCTAssertEqual(slot.time, 0.6, accuracy: 0.01)
+        XCTAssertFalse(slot.wantsPlay)
+        XCTAssertEqual(ended, 0)
+        // Lifted: a play from here goes on into the stream, as before.
+        XCTAssertEqual(slot.player.currentItem?.forwardPlaybackEndTime.isValid, false)
+        XCTAssertEqual(told ?? 0, 0.6, accuracy: 0.002)
+        slot.wantsPlay = true
+        slot.start()
+        wait(for: [over], timeout: 20)
+        XCTAssertEqual(slot.time, 1, accuracy: 0.05)
+    }
+
+    func testAStreamShorterThanTheChaptersEndStillSaysItEnded() throws {
+        let a = try silence("short")
+        let slot = AudioSlot(id: "s")
+        defer { slot.destroy() }
+        let ended = expectation(description: "ended")
+        slot.emit = { if $0.type == "ended" { ended.fulfill() } }
+        slot.load(url: a.absoluteString, at: 0)
+        slot.setSchedule(AudioSchedule(segments: [AudioSegment(url: a.absoluteString, start: 0, end: 5, title: "A", artist: "X", offset: 0)], length: 5))
+        slot.wantsPlay = true
+        slot.start()
+        wait(for: [ended], timeout: 20)
+    }
+
+    func testAnEndWithAPlaceFurtherOnInTheStreamGoesOnThere() throws {
+        for gap in [nil, 0.3] as [Double?] {
+            let a = try silence("on")
+            let slot = AudioSlot(id: "o")
+            defer { slot.destroy() }
+            let moved = expectation(description: "segment 1")
+            let stopped = expectation(description: "second end")
+            var pauses = 0
+            slot.emit = { event in
+                if event.type == "segment", event.segment == 1 { moved.fulfill() }
+                if event.type == "pause" { pauses += 1; stopped.fulfill() }
+            }
+            slot.load(url: a.absoluteString, at: 0)
+            var second = AudioSegment(url: a.absoluteString, start: 0.7, end: 0.9, title: "B", artist: "X", offset: 0.2)
+            second.gap = gap
+            slot.setSchedule(
+                AudioSchedule(segments: [AudioSegment(url: a.absoluteString, start: 0, end: 0.1, title: "A", artist: "X", offset: 0), second], length: 0.4))
+            slot.wantsPlay = true
+            slot.start()
+            wait(for: [moved, stopped], timeout: 20)
+            XCTAssertEqual(slot.time, 0.9, accuracy: 0.01)
+            XCTAssertEqual(pauses, 1)
+        }
+    }
+
+    func testAChaptersEndGoesOnToTheNextStream() throws {
+        let a = try silence("na"), b = try silence("nb")
+        let slot = AudioSlot(id: "n")
+        defer { slot.destroy() }
+        let stopped = expectation(description: "B's end")
+        var urls: [String] = []
+        slot.emit = { event in
+            if event.type == "segment" {
+                urls.append(event.url)
+                // In the gap: the next stream is held at its start.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { XCTAssertEqual(slot.time, 0, accuracy: 0.05) }
+            }
+            if event.type == "pause" { stopped.fulfill() }
+        }
+        slot.load(url: a.absoluteString, at: 0)
+        var second = AudioSegment(url: b.absoluteString, start: 0, end: 0.5, title: "B", artist: "X", offset: 0.4)
+        second.gap = 0.3
+        slot.setSchedule(
+            AudioSchedule(segments: [AudioSegment(url: a.absoluteString, start: 0, end: 0.4, title: "A", artist: "X", offset: 0), second], length: 0.9))
+        slot.wantsPlay = true
+        slot.start()
+        wait(for: [stopped], timeout: 20)
+        XCTAssertEqual(urls, [b.absoluteString])
+        XCTAssertEqual(slot.time, 0.5, accuracy: 0.01)
+    }
+
     /// Review: a stream that failed to load stopped without saying so: the error read paused: false.
     func testAFailedStreamIsSaidStopped() throws {
         let bad = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")

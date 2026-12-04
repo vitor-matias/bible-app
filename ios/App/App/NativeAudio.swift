@@ -137,6 +137,13 @@ struct AudioSchedule: Equatable {
         return next.url == segment.url && abs(next.start - end) <= Self.joinGap ? .playOn(index + 1) : .switchTo(index + 1)
     }
 
+    /// The segment's end, when nothing plays straight on from it: the item is told to stop there itself.
+    func hardEnd(at index: Int) -> Double? {
+        guard segments.indices.contains(index), let end = segments[index].end else { return nil }
+        if case .playOn = action(at: index, time: end) { return nil }
+        return end
+    }
+
     /// The times a boundary observer must watch from `time` on: the segment's end, a skip's start.
     func boundaries(at index: Int, time: Double) -> [Double] {
         guard segments.indices.contains(index) else { return [] }
@@ -289,7 +296,7 @@ final class AudioSlot {
             // Not the moment a switch to the next part's stream leaves it
             // paused while that loads: taken as a stop, nothing started it again
             // (Provérbios 1 stopped in the background, the next file not ready).
-            if AudioEvent.systemStopped(wantsPlay: wantsPlay, ready: ready, atEnd: atEnd, switching: switching) {
+            if AudioEvent.systemStopped(wantsPlay: wantsPlay, ready: ready, atEnd: atEnd || atHardEnd, switching: switching) {
                 wantsPlay = false
                 played.close()
                 send("pause")
@@ -302,6 +309,25 @@ final class AudioSlot {
     }
 
     private var atEnd = false
+    /// The item the player is on, or is moving to: at a stream's own end the queue hasn't moved yet.
+    private weak var attached: AVPlayerItem?
+    /// The current item stopped itself at the end it was told (setHardEnd).
+    private var atHardEnd: Bool {
+        guard let end = player.currentItem?.forwardPlaybackEndTime, end.isValid else { return false }
+        return time >= end.seconds - AudioSchedule.tolerance
+    }
+
+    /// Where the current item stops by itself; nil, at the stream's end. Nothing past it is rendered. A pause
+    /// from a boundary observer is the likely reason Bluetooth headphones played the jingle after a chapter
+    /// (owner): what was already on its way to them still sounded.
+    private func setHardEnd(_ seconds: Double?) {
+        guard let item = attached else { return }
+        // Written only to set one or lift one: written over none, the simulator's player ran on past the stream's end.
+        guard seconds != nil || item.forwardPlaybackEndTime.isValid else { return }
+        let end = seconds.map { CMTime(seconds: $0, preferredTimescale: 600) } ?? .invalid
+        // The same one again (a schedule re-sent mid-play): left alone.
+        if item.forwardPlaybackEndTime != end { item.forwardPlaybackEndTime = end }
+    }
     /// Moving on to another stream (switchTo) until it plays.
     private var switching = false
     /// The silence before a segment the player went on to by itself: start() waits for it to end.
@@ -374,10 +400,20 @@ final class AudioSlot {
 
     /// The end and status of the current item.
     private func attach(_ item: AVPlayerItem, at: Double) {
+        attached = item
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) {
             [weak self] _ in
             guard let self else { return }
+            // The segment's end, which the item was told to stop at.
+            if item.forwardPlaybackEndTime.isValid, let schedule = self.schedule, let end = schedule.hardEnd(at: self.segment) {
+                let next = self.segment + 1
+                guard schedule.segments.indices.contains(next), schedule.segments[next].url != self.url else {
+                    return self.boundaryHit()
+                }
+                self.closeStretch(at: end)
+                return self.switchTo(next, advance: false)
+            }
             // The stream's own end, with another stream to go on to: the queue has moved on by itself.
             // Past the schedule (segment -1, a skip to a chain's end): the end, not its first part (review).
             if let schedule = self.schedule, self.segment >= 0, schedule.segments.indices.contains(self.segment + 1),
@@ -400,6 +436,7 @@ final class AudioSlot {
     /// this one is under way (±15 s, a scrub, as it loads) goes on after it:
     /// it was dropped, the stream starting at the first place.
     private func firstSeek(_ item: AVPlayerItem, to target: Double) {
+        setHardEnd(nil)
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
             [weak self] _ in
             DispatchQueue.main.async {
@@ -520,6 +557,7 @@ final class AudioSlot {
             send("seeked", time: seconds)
             return done()
         }
+        setHardEnd(nil)
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
             [weak self] _ in
             DispatchQueue.main.async {
@@ -569,8 +607,21 @@ final class AudioSlot {
     /// Boundary observers for what the segment has ahead, and the next stream made ready.
     private func refresh() {
         removeBoundaries()
-        guard let schedule, segment >= 0, player.currentItem != nil else { return dropStandby() }
-        let times = schedule.boundaries(at: segment, time: time).map {
+        guard let schedule, segment >= 0, player.currentItem != nil else {
+            setHardEnd(nil)
+            return dropStandby()
+        }
+        // Only ahead of the position: at or past it, leaveSkip and the observers act as before.
+        // Not moved on yet, the player's time is the old item's: the new one is at the segment's start.
+        let position = player.currentItem === attached ? time : schedule.segments[segment].start
+        // And short of the stream's own, known only once ready: told one past it, even lifted later,
+        // AVPlayer never said it had ended.
+        let length = attached.map { AudioEvent.seconds($0.duration) } ?? 0
+        let hard = schedule.hardEnd(at: segment).flatMap {
+            position < $0 - AudioSchedule.tolerance && $0 < length - AudioSchedule.tolerance ? $0 : nil
+        }
+        setHardEnd(hard)
+        let times = schedule.boundaries(at: segment, time: position).filter { $0 != hard }.map {
             NSValue(time: CMTime(seconds: $0, preferredTimescale: 600))
         }
         if !times.isEmpty {
@@ -638,6 +689,9 @@ final class AudioSlot {
             closeStretch(at: min(now, end))
             wantsPlay = false
             player.pause()
+            // Stopped: lifted, so a play from here goes on as it did. Sought too, or the item stayed there.
+            let lifted = player.currentItem?.forwardPlaybackEndTime.isValid == true
+            setHardEnd(nil)
             let stopped = {
                 [weak self] in
                 guard let self else { return }
@@ -647,7 +701,7 @@ final class AudioSlot {
                 self.playCalls = []
                 self.showStopped()
             }
-            if now - end > 0.05 {
+            if lifted || now - end > 0.05 {
                 player.seek(to: CMTime(seconds: end, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { _ in
                     DispatchQueue.main.async(execute: stopped)
                 }
@@ -675,8 +729,16 @@ final class AudioSlot {
         if target.url == url {
             // Not at hand: the same stream, a place on.
             holdForGap(index)
+            // Stopped by its end, with no gap to start it again.
+            if wantsPlay { switching = true }
+            setHardEnd(nil)
             player.seek(to: CMTime(seconds: target.start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
-                [weak self] _ in DispatchQueue.main.async { self?.enteredSegment(at: target.start) }
+                [weak self] _ in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.enteredSegment(at: target.start)
+                    if self.wantsPlay && self.player.rate == 0 { self.start() }
+                }
             }
             return
         }
