@@ -356,7 +356,8 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 4px;
+  /* Clear of the grabber on top and the progress line below. */
+  padding: 8px 4px;
 }
 
 .audio-mini .audio-toggle {
