@@ -9,6 +9,7 @@ import { ActivatedRoute, Router } from "@angular/router"
 import { Capacitor } from "@capacitor/core"
 import { BehaviorSubject, of, Subject } from "rxjs"
 import type { Mock } from "vitest"
+import { MAIS365_BOOK } from "../../bible-canon"
 import { PRIVACY_POLICY_URL } from "../../config"
 import { AnalyticsService } from "../../services/analytics.service"
 import {
@@ -289,6 +290,51 @@ describe("HeaderComponent", () => {
     expect(button.querySelector("mat-icon").getAttribute("aria-hidden")).toBe(
       "true",
     )
+  })
+
+  describe("the headphones button", () => {
+    const button = (): HTMLButtonElement | null =>
+      fixture.nativeElement.querySelector(".listenButton")
+    const listening = (value: boolean | null): void => {
+      fixture.componentRef.setInput("listening", value)
+      fixture.detectChanges()
+    }
+
+    it("shows only where the chapter has audio", () => {
+      listening(null)
+      expect(button()).toBeNull()
+
+      listening(false)
+      expect(button()).toBeTruthy()
+    })
+
+    it("is left out on the app's own pages", () => {
+      fixture.componentRef.setInput("book", {
+        ...component.book(),
+        id: "about",
+      })
+      listening(false)
+
+      expect(button()).toBeNull()
+    })
+
+    it("offers the player, and its closing once open", () => {
+      listening(false)
+      expect(button()?.getAttribute("aria-label")).toBe("Ouvir este capítulo")
+
+      listening(true)
+      expect(button()?.getAttribute("aria-label")).toBe("Fechar o leitor")
+    })
+
+    it("asks the reader, as the menu's entry does, on a click", () => {
+      const listen = vi.fn()
+      component.listen.subscribe(listen)
+      listening(false)
+
+      button()?.click()
+
+      expect(listen).toHaveBeenCalledTimes(1)
+    })
   })
 
   it("keeps the search button while offline", () => {
@@ -750,7 +796,7 @@ describe("HeaderComponent", () => {
     }
 
     const viewModeToggle = () =>
-      document.querySelector('[aria-label^="Texto contínuo"]')
+      document.querySelector('[aria-label^="Ver em páginas"]')
     const autoScrollItem = () =>
       Array.from(
         document.querySelectorAll(".mat-mdc-menu-panel .mat-mdc-menu-item"),
@@ -886,7 +932,7 @@ describe("HeaderComponent", () => {
         ".menu-controls .menu-control",
       )[1]
       expect(viewMode.getAttribute("aria-label")).toBe(
-        "Texto contínuo (clique para mudar para página a página)",
+        "Ver em páginas, página a página",
       )
     })
 
@@ -916,7 +962,7 @@ describe("HeaderComponent", () => {
           ".menu-controls .menu-control",
         )[2]
         expect(button.getAttribute("aria-label")).toBe(
-          "Justificado (clique para alinhar à esquerda)",
+          "Justificado (mudar para alinhado à esquerda)",
         )
 
         button.click()
@@ -929,7 +975,7 @@ describe("HeaderComponent", () => {
           "format_align_left",
         )
         expect(button.getAttribute("aria-label")).toBe(
-          "Alinhado à esquerda (clique para justificar)",
+          "Alinhado à esquerda (mudar para justificado)",
         )
       })
     })
@@ -1199,6 +1245,28 @@ describe("HeaderComponent", () => {
       expect(component.shareText()).toBe("Índice Bíblico-Pastoral")
       fixture.componentRef.setInput("indexShareText", "Ler Amor no Índice.")
       expect(component.shareText()).toBe("Ler Amor no Índice.")
+    })
+
+    // On the web the reader hosts the +365 plan under this header: it showed
+    // no header at all, on its own page.
+    it("names the +365 plan plainly, with no chapter button", () => {
+      fixture.componentRef.setInput("book", MAIS365_BOOK)
+      fixture.componentRef.setInput("chapterNumber", 1)
+      fixture.detectChanges()
+
+      const heading = (fixture.nativeElement as HTMLElement).querySelector(
+        "h1",
+      ) as HTMLElement
+      expect(heading.getAttribute("aria-label")).toBe("+365")
+      expect(heading.querySelectorAll("mat-button-toggle").length).toBe(1)
+      expect(component.shareText()).toBe("A Bíblia num ano, com o +365.")
+      // Its ribbons open from here, but none is laid in it: it led nowhere.
+      component.openBookmarkSelector()
+      expect(bottomSheetSpy.open.mock.lastCall?.[1]?.data).toEqual({
+        bookId: "mais365",
+        chapter: 1,
+        canMark: false,
+      })
     })
 
     // The audit's complaint: with two stacked labels crossfading, both stayed
@@ -1740,6 +1808,8 @@ describe("HeaderComponent with the iOS native bars", () => {
       raggedText: false,
       autoScrollVisible: false,
       autoScrollAvailable: true,
+      listenAvailable: false,
+      listening: false,
       canShare: true,
       canReport: true,
       bookmarkColor: null,
@@ -1845,6 +1915,8 @@ describe("HeaderComponent with the iOS native bars", () => {
         viewMode: "paged",
         autoScrollVisible: true,
         autoScrollAvailable: false,
+        listenAvailable: false,
+        listening: false,
         canGoNext: false,
       }),
     )
@@ -1892,6 +1964,19 @@ describe("HeaderComponent with the iOS native bars", () => {
   it("navigates to search", () => {
     actions.next({ id: "search" })
     expect(router.navigate).toHaveBeenCalledWith(["/search"])
+  })
+
+  // Review: the 🎧 bar button's action reaches the reader.
+  it("opens or closes the chapter's player from the bar's 🎧", () => {
+    const heard = vi.fn()
+    component.listen.subscribe(heard)
+    actions.next({ id: "listen" })
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
+  it("opens the +365 plan from the menu", () => {
+    actions.next({ id: "plan" })
+    expect(router.navigate).toHaveBeenCalledWith(["/mais365"])
   })
 
   it("sets the chosen theme and shows it as chosen", () => {

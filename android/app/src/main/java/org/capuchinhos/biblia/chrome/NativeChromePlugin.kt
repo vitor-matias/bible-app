@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.Build
+import android.view.View
 import androidx.activity.result.ActivityResult
 import androidx.core.content.ContextCompat
 import com.getcapacitor.JSObject
@@ -16,6 +17,9 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
+
+/** How long a media button keeps the page shown for its answer (setMedia), at most. */
+private const val WAKE_ANSWER_MS = 3000L
 
 /**
  * The Android app draws its bars and sheets natively, in Material 3; the iOS
@@ -28,18 +32,56 @@ import com.getcapacitor.annotation.CapacitorPlugin
 @CapacitorPlugin(name = "NativeChrome")
 class NativeChromePlugin : Plugin() {
     private lateinit var chrome: ChromeController
+    private lateinit var media: MediaSessionBridge
+    private val hook: (MediaState) -> Unit = { media.update(it) }
+    private val wake = PageWake()
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    // Not if the app came to the front meanwhile: start() let go of the wake.
+    private val rehide = Runnable {
+        if (wake.answered()) bridge.webView.dispatchWindowVisibilityChanged(View.GONE)
+    }
 
     override fun load() {
         chrome = ChromeController(activity, bridge.webView, ::send, ::sendInsets, ::sendPalette)
+        media = MediaSessionBridge(context) { action, seconds ->
+            if (wake.press()) {
+                bridge.webView.dispatchWindowVisibilityChanged(View.VISIBLE)
+                // A press that changes nothing (−15 s at a part's start, ⏸ while
+                // paused) gets no setMedia back: hidden again all the same.
+                handler.removeCallbacks(rehide)
+                handler.postDelayed(rehide, WAKE_ANSWER_MS)
+            }
+            send(action, JSObject().apply { if (seconds != null) put("seconds", seconds) })
+        }
+        MediaHook.update = hook
     }
 
     override fun handleOnConfigurationChanged(newConfig: Configuration) {
         super.handleOnConfigurationChanged(newConfig)
+        // The system's text size, taken in place: recreated for it, the page reloaded and the
+        // audio and its player went (blind test). The web view's text follows it as at launch.
+        bridge.webView.settings.textZoom = Math.round(newConfig.fontScale * 100)
         chrome.onConfigurationChanged()
     }
 
+    override fun handleOnStart() {
+        super.handleOnStart()
+        wake.start()
+    }
+
+    override fun handleOnStop() {
+        super.handleOnStop()
+        wake.stop()
+    }
+
     override fun handleOnDestroy() {
+        handler.removeCallbacks(rehide)
         chrome.destroy()
+        // A late destroy after a quick relaunch must not unhook or end the new instance's session (review).
+        if (MediaHook.update === hook) {
+            MediaHook.update = null
+            media.end()
+        }
         super.handleOnDestroy()
     }
 
@@ -63,11 +105,35 @@ class NativeChromePlugin : Plugin() {
         }
     }
 
+    /** The system's media session for the +365 audio, which the WebView doesn't bridge; null ends it. */
+    @PluginMethod
+    fun setMedia(call: PluginCall) {
+        val state = call.getObject("media", null)?.let(MediaState::from)
+        activity.runOnUiThread {
+            media.update(state)
+            if (wake.answered()) {
+                handler.removeCallbacks(rehide)
+                bridge.webView.dispatchWindowVisibilityChanged(View.GONE)
+            }
+            call.resolve()
+        }
+    }
+
     @PluginMethod
     fun showPicker(call: PluginCall) {
         val data = PassagePickerData.from(call)
         activity.runOnUiThread {
             chrome.present(Sheet.Picker(data))
+            call.resolve()
+        }
+    }
+
+    /** The +365 page's speed sheet, at [rate]; its choices come back as podcast-rate. */
+    @PluginMethod
+    fun showSpeed(call: PluginCall) {
+        val rate = call.getDouble("rate") ?: 1.0
+        activity.runOnUiThread {
+            chrome.showSpeed(rate)
             call.resolve()
         }
     }

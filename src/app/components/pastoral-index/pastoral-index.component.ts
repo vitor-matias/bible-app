@@ -153,6 +153,12 @@ function notedVerses(ref: BibleReference, after?: string): string | null {
  * The Índice Bíblico-Pastoral: its themes at /indice, which expand in place. A
  * theme's address, /indice/:slug, is this page with that theme open.
  */
+/**
+ * The list as a citation left it: Back or «Voltar para o Índice» lost the
+ * filter and the place (playtest Dec 1). Given back once, to that theme.
+ */
+let leftFor: { slug: string; query: string; top: number } | undefined
+
 @Component({
   selector: "pastoral-index",
   imports: [
@@ -403,6 +409,8 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
           raggedText: null,
           autoScrollVisible: false,
           autoScrollAvailable: false,
+          listenAvailable: false,
+          listening: false,
           canShare: true,
           canReport: this.analytics.areAnalyticsAvailable(),
           bookmarkColor: color,
@@ -519,6 +527,9 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
       case "search":
         void this.router.navigate(["/search"])
         break
+      case "plan":
+        void this.router.navigate(["/mais365"])
+        break
       case "filter":
         this.filterOpen.set(true)
         break
@@ -593,6 +604,12 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     // Back to the address the reader was on: on a wide screen every theme is
     // open, and the citation may sit in another than the one there.
     this.toast.showReturnToIndex(this.slug() ?? slug)
+    leftFor = {
+      slug: this.slug() ?? slug,
+      // The apps' field is the shell's, which doesn't come back filled.
+      query: this.native ? "" : this.query(),
+      top: window.scrollY,
+    }
   }
 
   /** The phone's scroll bar measures itself, so never in a prerender. */
@@ -813,6 +830,17 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     this.indexState.slug.set(entry?.slug ?? null)
     if (slug && !entry) {
       void this.router.navigate(["/indice"], { replaceUrl: true })
+      return
+    }
+    const kept = leftFor
+    leftFor = undefined
+    // Back to /indice itself too: on a wide screen every theme is open there.
+    if (kept && (slug ?? kept.slug) === kept.slug) {
+      this.query.set(kept.query)
+      afterNextRender(
+        () => window.scrollTo({ top: kept.top, behavior: "instant" }),
+        { injector: this.injector },
+      )
       return
     }
     // A theme opens at its title. Back keeps where the reader was.

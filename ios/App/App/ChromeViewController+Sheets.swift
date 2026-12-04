@@ -22,8 +22,9 @@ extension ChromeViewController {
     /// only the latest.
     private func presentSheet(_ sheet: UIViewController, done: @escaping (Bool) -> Void) {
         dismissPassageHint()
-        guard let current = presentedViewController else {
-            present(sheet, animated: true)
+        let host = sheetHost
+        guard let current = host.presentedViewController else {
+            host.present(sheet, animated: true)
             done(true)
             return
         }
@@ -42,6 +43,69 @@ extension ChromeViewController {
                 self.waitingSheet = nil
                 self.presentSheet(next.sheet, done: next.done)
             }
+        }
+    }
+
+    /// Sheets stack on the +365 player's, which stays up under them.
+    var sheetHost: UIViewController { Self.sheetHost(over: self, player: playerSheet) }
+
+    static func sheetHost(over presenter: UIViewController, player: UIViewController) -> UIViewController {
+        presenter.presentedViewController === player && !player.isBeingDismissed ? player : presenter
+    }
+
+    /// What the player's sheet does for a state: one player for the reader and the +365 page, so a
+    /// mode switch with the podcast unchanged keeps it up (and a podcast under a dialog, inert, closes it).
+    enum PlayerSheetStep: Equatable {
+        case close, open, move(collapsed: Bool), stay
+    }
+
+    static func playerSheetStep(up: Bool, previous: ChromeState, next: ChromeState) -> PlayerSheetStep {
+        guard next.mode == .reader || next.mode == .page, let podcast = next.podcast, !next.inert else { return .close }
+        guard up else { return .open }
+        return previous.podcast?.collapsed != podcast.collapsed ? .move(collapsed: podcast.collapsed) : .stay
+    }
+
+    /// The +365 player's sheet up in the reader and on the +365 page while there is a podcast, at
+    /// the detent the web says; a refused present is tried again with the next
+    /// state. A sheet can't be hidden in place: behind a web dialog (inert) it
+    /// goes and comes back.
+    func syncPlayerSheet(from previous: ChromeState, to next: ChromeState) {
+        let up = presentedViewController === playerSheet && !playerSheet.isBeingDismissed
+        let step = Self.playerSheetStep(up: up, previous: previous, next: next)
+        guard step != .close else {
+            // A sheet stacked on it goes too, and still sees itself dismissed (its -closed action).
+            guard up else { return }
+            // The sheet slides away over the page as it was: the toolbar and the text's
+            // new room wait until it has gone (owner: ✕ made a weird animation).
+            // Faded out, not slid: at the mini detent UIKit draws the sheet scaled
+            // down, and its slide grew and drifted it on the way out (owner).
+            playerClosing = true
+            let gone: (Bool) -> Void = { [weak self] _ in
+                guard let self else { return }
+                self.playerClosing = false
+                self.apply(self.state)
+            }
+            guard let window = view.window else {
+                dismiss(animated: false)
+                gone(true)
+                return
+            }
+            UIView.transition(with: window, duration: 0.25, options: [.transitionCrossDissolve, .allowAnimatedContent],
+                              animations: { self.dismiss(animated: false) }, completion: gone)
+            return
+        }
+        guard let podcast = next.podcast else { return }
+        playerSheet.loadViewIfNeeded()
+        playerSheet.remeasure()
+        switch step {
+        case .open:
+            guard view.window != nil, presentedViewController == nil else { return }
+            playerSheet.prepare(collapsed: podcast.collapsed)
+            present(playerSheet, animated: true)
+        case .move(let collapsed):
+            playerSheet.show(collapsed: collapsed, animated: true)
+        case .close, .stay:
+            break
         }
     }
 

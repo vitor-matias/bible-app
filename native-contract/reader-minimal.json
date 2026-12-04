@@ -12,6 +12,8 @@
   "raggedText": null,
   "autoScrollVisible": false,
   "autoScrollAvailable": false,
+  "listenAvailable": false,
+  "listening": false,
   "canShare": false,
   "canReport": false,
   "bookmarkColor": null,
@@ -22,6 +24,7 @@
   "collapsed": false,
   "scrolled": false,
   "autoScroll": null,
+  "podcast": null,
   "subtitle": null,
   "pageColor": null
 }

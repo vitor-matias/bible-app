@@ -179,6 +179,9 @@ class ChromeController(
     /** The reader's top bar as last drawn, in dp: it follows the text size. */
     private var readerBar = BarMetrics.topBar
 
+    /** The +365 card's height as last drawn (dp). */
+    private var podcastCard = 0f
+
     /**
      * The status bar's and navigation bar's heights, in dp, from the overlay.
      * State, so that what is placed by them (the snackbar) follows a rotation.
@@ -280,6 +283,9 @@ class ChromeController(
         reportInsets()
     }
 
+    /** What the window was last told: FLAG_KEEP_SCREEN_ON set. */
+    private var screenKeptOn = false
+
     fun apply(next: ChromeState) {
         // Leaving the search page: what it last searched for is a recent search,
         // whether it was submitted or ran on a pause in typing.
@@ -293,11 +299,16 @@ class ChromeController(
         // After SystemBars, whose style calls arrive with the theme's and
         // reset the window's background.
         activity.window.decorView.post { applySystemBars() }
-        // Auto-scroll is read hands-free: the screen mustn't lock under it.
-        if (next.mode == ChromeMode.Reader && next.autoScroll?.playing == true) {
-            activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Auto-scroll and +365 are hands-free: the screen mustn't lock under them.
+        // Only on a change: each set is a call to the window manager, and states come every second while playing.
+        val awake = keepsScreenAwake(next)
+        if (awake != screenKeptOn) {
+            screenKeptOn = awake
+            if (awake) {
+                activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
         }
         reportInsets()
     }
@@ -316,6 +327,13 @@ class ChromeController(
         private set
 
     /** For a reader who has never opened the picker: it stays until they tap the title. */
+    /** The +365 page's speed: its player is the web's, the sheet is ours. */
+    var speedSheet by mutableStateOf<Double?>(null)
+
+    fun showSpeed(rate: Double) {
+        speedSheet = rate
+    }
+
     fun showPassageHint() {
         if (state.mode == ChromeMode.Reader) passageHint = true
     }
@@ -333,7 +351,7 @@ class ChromeController(
 
     /** The space the bars cover now, which the page pads its content by. */
     val insets: ChromeInsets
-        get() = chromeInsets(state, collapsed, systemTop, systemBottom, readerBar)
+        get() = chromeInsets(state, collapsed, systemTop, systemBottom, readerBar, podcastCard)
 
     /** The scheme's colours as last sent to the web app. */
     private var sentPalette: Map<String, Int>? = null
@@ -351,6 +369,14 @@ class ChromeController(
     fun onTopBarHeight(height: Float) {
         if (height == readerBar) return
         readerBar = height
+        reportInsets()
+    }
+
+    /** The +365 sheet open at the card, drag handle and card, is this tall (dp): whole, so a fraction doesn't resend the insets. */
+    fun onPodcastCardHeight(height: Float) {
+        val whole = kotlin.math.ceil(height)
+        if (whole == podcastCard) return
+        podcastCard = whole
         reportInsets()
     }
 
@@ -467,6 +493,24 @@ class ChromeController(
 
     fun sendWithColor(action: String, color: String) = send(action, JSObject().put("color", color))
 
+    /** The +365 scrubber let go, [seconds] into the part. */
+    fun podcastSeek(seconds: Double) = send("podcast-seek", JSObject().put("seconds", seconds))
+
+    /** The speed chosen on the slider, ½× to 2× by tenths. */
+    fun podcastRate(rate: Double) = send("podcast-rate", JSObject().put("rate", rate))
+
+    /** ⟲ and ⟳ in verse mode: [step] -1 or 1; the web picks the verse. */
+    fun podcastVerse(step: Int) = send("podcast-verse", JSObject().put("step", step))
+
+    /** The speed sheet's «Saltar»: [by] is "time" or "verse". */
+    fun podcastSkipBy(by: String) = send("podcast-skip-by", JSObject().put("by", by))
+
+    /** ↺15 and ↻15: back (negative) or on by [seconds]. */
+    fun podcastSkip(seconds: Int) = send("podcast-skip", JSObject().put("seconds", seconds))
+
+    /** The sleep timer: [minutes] (0 = off, -1 = the chapter's end). */
+    fun podcastSleep(minutes: Int) = send("podcast-sleep", JSObject().put("minutes", minutes))
+
     fun footnoteLink(index: Int) = send("footnote-link", JSObject().put("index", index))
 
     fun searchInput(text: String) = send("search-input", JSObject().put("text", text))
@@ -540,10 +584,22 @@ class ChromeController(
         toast = null
     }
 
+    /** The snackbar ended itself (the web's own hideToast or a newer toast cancels it before this). */
     fun toastDone(done: Toast, tapped: Boolean) {
-        if (tapped) send("toast-action")
+        toastEvent(done, tapped)?.let(::send)
         if (toast == done) toast = null
     }
+}
+
+/**
+ * What the page hears as a toast ends: its button tapped, or a button toast
+ * closed by its ✕ (the only way it ends by itself: it has no timeout), so a
+ * way back doesn't stay «showing» there (review). A plain toast's timeout says nothing.
+ */
+internal fun toastEvent(toast: Toast, tapped: Boolean): String? = when {
+    tapped -> "toast-action"
+    toast.button -> "toast-closed"
+    else -> null
 }
 
 /** The chrome's own preferences, the picker's views among them. */

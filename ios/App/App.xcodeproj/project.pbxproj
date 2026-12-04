@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C0FE00A02FEC00000072D4E8 /* CoverArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FE00A12FEC00000072D4E8 /* CoverArt.swift */; };
+		C0FE00A22FEC00000072D4E8 /* Literata.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0FE00A32FEC00000072D4E8 /* Literata.ttf */; };
+		C0FE00A42FEC00000072D4E8 /* Literata-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0FE00A52FEC00000072D4E8 /* Literata-Italic.ttf */; };
+		C0FE00A62FEC00000072D4E8 /* CoverArtTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FE00A72FEC00000072D4E8 /* CoverArtTests.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
@@ -17,6 +21,8 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		9582B6912FE9A0000072D4E8 /* NativeChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6902FE9A0000072D4E8 /* NativeChrome.swift */; };
+		9582B8A12FEB00000072D4E8 /* NativeAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B8A22FEB00000072D4E8 /* NativeAudio.swift */; };
+		9582B8A32FEB00000072D4E8 /* NativeAudioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B8A42FEB00000072D4E8 /* NativeAudioTests.swift */; };
 		9582B6932FE9A0000072D4E8 /* ChromeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6922FE9A0000072D4E8 /* ChromeViewController.swift */; };
 		9582B7C12FEA00000072D4E8 /* ChromeViewController+Reader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B7B12FEA00000072D4E8 /* ChromeViewController+Reader.swift */; };
 		9582B7C22FEA00000072D4E8 /* ChromeViewController+Bars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B7B22FEA00000072D4E8 /* ChromeViewController+Bars.swift */; };
@@ -31,6 +37,7 @@
 		9582B6A52FE9A0000072D4E8 /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6A42FE9A0000072D4E8 /* ShareSheet.swift */; };
 		9582B69D2FE9A0000072D4E8 /* Toast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B69C2FE9A0000072D4E8 /* Toast.swift */; };
 		9582B6A32FE9A0000072D4E8 /* AutoScrollControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6A22FE9A0000072D4E8 /* AutoScrollControl.swift */; };
+		9582B6C12FE9A0000072D4E8 /* PodcastControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6C02FE9A0000072D4E8 /* PodcastControl.swift */; };
 		9582B69F2FE9A0000072D4E8 /* ReportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B69E2FE9A0000072D4E8 /* ReportSheet.swift */; };
 		9582B6A12FE9A0000072D4E8 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9582B6A02FE9A0000072D4E8 /* PrivacyInfo.xcprivacy */; };
 		9582B7A52FEA00000072D4E8 /* ChromeStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B7A62FEA00000072D4E8 /* ChromeStateTests.swift */; };
@@ -48,6 +55,10 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		C0FE00A12FEC00000072D4E8 /* CoverArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverArt.swift; sourceTree = "<group>"; };
+		C0FE00A32FEC00000072D4E8 /* Literata.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fonts/Literata.ttf; sourceTree = "<group>"; };
+		C0FE00A52FEC00000072D4E8 /* Literata-Italic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Fonts/Literata-Italic.ttf"; sourceTree = "<group>"; };
+		C0FE00A72FEC00000072D4E8 /* CoverArtTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverArtTests.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -59,6 +70,8 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		9582B6902FE9A0000072D4E8 /* NativeChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeChrome.swift; sourceTree = "<group>"; };
+		9582B8A22FEB00000072D4E8 /* NativeAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAudio.swift; sourceTree = "<group>"; };
+		9582B8A42FEB00000072D4E8 /* NativeAudioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAudioTests.swift; sourceTree = "<group>"; };
 		9582B6922FE9A0000072D4E8 /* ChromeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeViewController.swift; sourceTree = "<group>"; };
 		9582B7B12FEA00000072D4E8 /* ChromeViewController+Reader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChromeViewController+Reader.swift"; sourceTree = "<group>"; };
 		9582B7B22FEA00000072D4E8 /* ChromeViewController+Bars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChromeViewController+Bars.swift"; sourceTree = "<group>"; };
@@ -73,6 +86,7 @@
 		9582B6A42FE9A0000072D4E8 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
 		9582B69C2FE9A0000072D4E8 /* Toast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Toast.swift; sourceTree = "<group>"; };
 		9582B6A22FE9A0000072D4E8 /* AutoScrollControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoScrollControl.swift; sourceTree = "<group>"; };
+		9582B6C02FE9A0000072D4E8 /* PodcastControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PodcastControl.swift; sourceTree = "<group>"; };
 		9582B69E2FE9A0000072D4E8 /* ReportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportSheet.swift; sourceTree = "<group>"; };
 		9582B6A02FE9A0000072D4E8 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
@@ -125,8 +139,13 @@
 			children = (
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				9582B6902FE9A0000072D4E8 /* NativeChrome.swift */,
+				C0FE00A12FEC00000072D4E8 /* CoverArt.swift */,
+				C0FE00A32FEC00000072D4E8 /* Literata.ttf */,
+				C0FE00A52FEC00000072D4E8 /* Literata-Italic.ttf */,
+				9582B8A22FEB00000072D4E8 /* NativeAudio.swift */,
 				9582B69C2FE9A0000072D4E8 /* Toast.swift */,
 				9582B6A22FE9A0000072D4E8 /* AutoScrollControl.swift */,
+				9582B6C02FE9A0000072D4E8 /* PodcastControl.swift */,
 				9582B69E2FE9A0000072D4E8 /* ReportSheet.swift */,
 				9582B69A2FE9A0000072D4E8 /* FootnotesSheet.swift */,
 				9582B6A42FE9A0000072D4E8 /* ShareSheet.swift */,
@@ -157,6 +176,8 @@
 			isa = PBXGroup;
 			children = (
 				9582B7A62FEA00000072D4E8 /* ChromeStateTests.swift */,
+				9582B8A42FEB00000072D4E8 /* NativeAudioTests.swift */,
+				C0FE00A72FEC00000072D4E8 /* CoverArtTests.swift */,
 			);
 			path = AppTests;
 			sourceTree = "<group>";
@@ -255,6 +276,8 @@
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
 				9582B6A12FE9A0000072D4E8 /* PrivacyInfo.xcprivacy in Resources */,
+				C0FE00A22FEC00000072D4E8 /* Literata.ttf in Resources */,
+				C0FE00A42FEC00000072D4E8 /* Literata-Italic.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -276,8 +299,11 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				9582B6912FE9A0000072D4E8 /* NativeChrome.swift in Sources */,
+				9582B8A12FEB00000072D4E8 /* NativeAudio.swift in Sources */,
+				C0FE00A02FEC00000072D4E8 /* CoverArt.swift in Sources */,
 				9582B69D2FE9A0000072D4E8 /* Toast.swift in Sources */,
 				9582B6A32FE9A0000072D4E8 /* AutoScrollControl.swift in Sources */,
+				9582B6C12FE9A0000072D4E8 /* PodcastControl.swift in Sources */,
 				9582B69F2FE9A0000072D4E8 /* ReportSheet.swift in Sources */,
 				9582B69B2FE9A0000072D4E8 /* FootnotesSheet.swift in Sources */,
 				9582B6A52FE9A0000072D4E8 /* ShareSheet.swift in Sources */,
@@ -299,6 +325,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				9582B7A52FEA00000072D4E8 /* ChromeStateTests.swift in Sources */,
+				9582B8A32FEB00000072D4E8 /* NativeAudioTests.swift in Sources */,
+				C0FE00A62FEC00000072D4E8 /* CoverArtTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

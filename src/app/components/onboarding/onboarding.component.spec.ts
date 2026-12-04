@@ -144,6 +144,16 @@ describe("OnboardingComponent", () => {
     }
   })
 
+  // Blind playtest: the dialog's buttons showed no keyboard focus.
+  it("rings its buttons on keyboard focus", () => {
+    create()
+    const next = button("Seguinte") as HTMLButtonElement
+    next.focus({ focusVisible: true } as FocusOptions)
+    expect(next.matches(":focus-visible")).toBe(true)
+    expect(getComputedStyle(next).outlineStyle).toBe("solid")
+    expect(getComputedStyle(next).outlineWidth).toBe("2px")
+  })
+
   it("shows the app logo on the welcome step and an icon afterwards", () => {
     create()
 

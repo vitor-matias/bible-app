@@ -12,6 +12,11 @@ final class MainViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(chromePlugin)
+        bridge?.registerPluginInstance(NativeAudioPlugin())
+        // A reminder's tap that opened the app, held till now (AppDelegate).
+        if let router = bridge?.notificationRouter {
+            NotificationRelay.shared.attach(router)
+        }
     }
 }
 
@@ -50,6 +55,9 @@ struct ChromeState: Equatable {
     var raggedText: Bool?
     var autoScrollVisible = false
     var autoScrollAvailable = false
+    /// «Ouvir este capítulo»: the chapter has +365 audio; `listening`, its player is open.
+    var listenAvailable = false
+    var listening = false
     var canShare = false
     var canReport = false
     /// The colour name of the ribbon on this chapter ("red"), if any.
@@ -60,6 +68,8 @@ struct ChromeState: Equatable {
     var buildVersion: String?
 
     var autoScroll: AutoScrollState?
+    /// The +365 player, in auto-scroll's place while the reader listens.
+    var podcast: PodcastState?
 
     /// A list's filter (the pastoral index), for a page with no chapter arrows:
     /// a button in their place, which opens the bottom search field.
@@ -71,6 +81,16 @@ struct ChromeState: Equatable {
 
     /// The bottom search field shows.
     var showsSearchField: Bool { mode == .search || (mode == .reader && filterOpen) }
+
+    /// Auto-scroll and +365 are read hands-free, on the reader and on the +365
+    /// page (whose player is the web's): the screen mustn't lock under them.
+    static func keepsScreenAwake(_ state: ChromeState) -> Bool {
+        switch state.mode {
+        case .reader: state.autoScroll?.playing == true || state.podcast?.playing == true
+        case .page: state.podcast?.playing == true
+        default: false
+        }
+    }
 
     /// The field takes the keyboard as it shows, and on the way into search
     /// from a filter, the field shown all along.
@@ -89,6 +109,12 @@ struct ChromeState: Equatable {
 
     // Page
     var title = ""
+    /// The page's own large title is in sight: the bar holds its title back
+    /// until that one has scrolled under it. Nil on a page with none.
+    var largeTitle: Bool?
+    /// A bell in the bar for the page's daily reminder: whether it is on.
+    /// Nil on a page with none.
+    var reminder: Bool?
 
     init() {}
 
@@ -111,6 +137,8 @@ struct ChromeState: Equatable {
         raggedText = call.getBool("raggedText")
         autoScrollVisible = call.getBool("autoScrollVisible", false)
         autoScrollAvailable = call.getBool("autoScrollAvailable", false)
+        listenAvailable = call.getBool("listenAvailable", false)
+        listening = call.getBool("listening", false)
         canShare = call.getBool("canShare", false)
         canReport = call.getBool("canReport", false)
         bookmarkColor = call.getString("bookmarkColor")
@@ -120,7 +148,10 @@ struct ChromeState: Equatable {
         filterOpen = call.getBool("filterOpen", false)
         query = call.getString("query", "")
         title = call.getString("title", "")
+        largeTitle = call.getBool("largeTitle")
+        reminder = call.getBool("reminder")
         autoScroll = call.getObject("autoScroll").map(AutoScrollState.init)
+        podcast = call.getObject("podcast").map(PodcastState.init)
     }
 }
 
@@ -134,6 +165,8 @@ struct AutoScrollState: Equatable {
     var canFaster: Bool
     /// False at the page's end, where there's nothing left to play.
     var canPlay: Bool
+    /// +365 reads this chapter: a 🎧 (auto-scroll-listen) shows.
+    var canListen: Bool
 
     init(_ object: JSObject) {
         playing = object["playing"] as? Bool ?? false
@@ -142,7 +175,111 @@ struct AutoScrollState: Equatable {
         canSlower = object["canSlower"] as? Bool ?? false
         canFaster = object["canFaster"] as? Bool ?? false
         canPlay = object["canPlay"] as? Bool ?? true
+        canListen = object["canListen"] as? Bool ?? false
     }
+}
+
+/// The +365 player's card, floating over the text above the toolbar. Mirrors
+/// `PodcastChrome` in native-chrome.types.ts.
+struct PodcastState: Equatable {
+    /// "Génesis 2", or "+365 · Dia 1 · Génesis 2" in a day of the plan.
+    var caption: String
+    var playing: Bool
+    /// Asked to play, the stream still loading: ⏸ shows, the scrubber holds still.
+    var buffering: Bool
+    /// The chapter's episode is known.
+    var canPlay: Bool
+    /// In the player: ±10 s and the scrubber work.
+    var loaded: Bool
+    /// Whole seconds into the part, sent at most once a second.
+    var elapsed: Double
+    /// The part's length in seconds; 0 while unknown.
+    var length: Double
+    var rate: Double
+    /// In words, for VoiceOver: "1,25 vezes".
+    var rateAccessibilityLabel: String
+    var canSlower: Bool
+    var canFaster: Bool
+    /// In a day of the plan ⏮ and ⏭ show, as a pair; a nil label shows its
+    /// button disabled.
+    var inPlan: Bool
+    var previousLabel: String?
+    var nextLabel: String?
+    /// ⇅: scroll the text instead.
+    var canScroll: Bool
+    /// Said beside the passage: "+365 · Dia 1", or the reflection; nil when
+    /// it would only repeat the passage.
+    var context: String?
+    /// ▶ and ⏸ say what they play: «Ouvir o +365» in a day of the plan,
+    /// «Ouvir Mateus 5» for a chapter's own (blind playtest).
+    var toggleLabel: String {
+        "\(playing ? "Pausar" : "Ouvir") \(context == nil && !caption.isEmpty ? caption : "o +365")"
+    }
+    /// ✕ «Terminar», in ⇅'s slot when there is no ⇅.
+    var canClose: Bool
+    /// The audio follows the reading: on or off; nil hides the switch (a plan
+    /// day, or a chapter without verse timings).
+    var sticky: Bool?
+    /// Play on into the next passage: on or off; nil hides the switch (a plan day).
+    var continuous: Bool?
+    /// The sleep timer: what is left, «12 min» or «Fim do capítulo»; nil when none is set.
+    var sleep: String?
+    /// Tucked by its ⌄ (podcast-collapse): a pill in the toolbar's place, the
+    /// text taking the card's room back.
+    var collapsed: Bool
+    /// The listener's skip preference, "time" or "verse"; the web keeps it and says it back.
+    var skipBy: String
+    /// The chapter's verse starts, in seconds into the part (as `elapsed`); empty when none.
+    var verses: [PodcastVerse]
+    /// The scrubber's ticks (a section's first verse, or every 5th), in seconds into the part; empty when none.
+    var ticks: [PodcastVerse]
+    /// ⟲ ⟳ skip by verse: preferred, and the chapter has the timings (else they stay 15 s).
+    var skipsByVerse: Bool { skipBy == "verse" && !verses.isEmpty }
+
+    /// The scrubber runs on by itself: playing, the voice heard (not the load counted).
+    var running: Bool { playing && !buffering }
+
+    init(_ object: JSObject) {
+        // Whole numbers and fractions both arrive as NSNumber.
+        let number = { (key: String) in (object[key] as? NSNumber)?.doubleValue ?? 0 }
+        caption = object["caption"] as? String ?? ""
+        playing = object["playing"] as? Bool ?? false
+        buffering = object["buffering"] as? Bool ?? false
+        canPlay = object["canPlay"] as? Bool ?? false
+        loaded = object["loaded"] as? Bool ?? false
+        elapsed = number("elapsed")
+        length = number("length")
+        rate = (object["rate"] as? NSNumber)?.doubleValue ?? 1
+        rateAccessibilityLabel = object["rateAccessibilityLabel"] as? String ?? ""
+        canSlower = object["canSlower"] as? Bool ?? false
+        canFaster = object["canFaster"] as? Bool ?? false
+        inPlan = object["inPlan"] as? Bool ?? false
+        previousLabel = object["previousLabel"] as? String
+        nextLabel = object["nextLabel"] as? String
+        canScroll = object["canScroll"] as? Bool ?? false
+        context = object["context"] as? String
+        canClose = object["canClose"] as? Bool ?? false
+        sticky = object["sticky"] as? Bool
+        continuous = object["continuous"] as? Bool
+        sleep = object["sleep"] as? String
+        collapsed = object["collapsed"] as? Bool ?? false
+        skipBy = object["skipBy"] as? String ?? "time"
+        let pairs = { (key: String) in
+            (object[key] as? [Any] ?? []).compactMap { item -> PodcastVerse? in
+                guard let item = item as? [String: Any], let verse = (item["verse"] as? NSNumber)?.intValue,
+                      let at = (item["at"] as? NSNumber)?.doubleValue else { return nil }
+                return PodcastVerse(verse: verse, at: at)
+            }
+        }
+        verses = pairs("verses")
+        ticks = pairs("ticks")
+    }
+}
+
+/// One verse's start, from the web's `verses`.
+struct PodcastVerse: Equatable {
+    var verse: Int
+    var at: Double
 }
 
 @objc(NativeChromePlugin)
@@ -153,6 +290,7 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showPicker", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showPassageHint", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "showSpeed", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showOnboarding", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showBookmarks", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "updateBookmarks", returnType: CAPPluginReturnPromise),
@@ -162,9 +300,21 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "showReport", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "finishReport", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setMedia", returnType: CAPPluginReturnPromise),
     ]
 
     weak var chrome: ChromeViewController?
+
+    private lazy var nowPlaying = NowPlayingCenter { [weak self] action, extra in self?.send(action, extra) }
+
+    /// The lock screen's and Control Center's now playing, for the +365 audio; null clears it.
+    @objc func setMedia(_ call: CAPPluginCall) {
+        let media = NowPlaying(call.getObject("media"))
+        DispatchQueue.main.async {
+            self.nowPlaying.update(media)
+            call.resolve()
+        }
+    }
 
     /// Applies the state and resolves with the space the bars cover, which the
     /// page pads its scrolling content by.
@@ -184,6 +334,22 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         let data = PassagePickerData(call)
         DispatchQueue.main.async {
             self.chrome?.presentPicker(data)
+            call.resolve()
+        }
+    }
+
+    /// The +365 page's speed sheet (its player is the web's); its choices come back as podcast-rate.
+    @objc func showSpeed(_ call: CAPPluginCall) {
+        let rate = call.getDouble("rate") ?? 1
+        DispatchQueue.main.async {
+            guard let chrome = self.chrome else { return call.resolve() }
+            var host: UIViewController = chrome
+            while let next = host.presentedViewController { host = next }
+            let bottom = CGRect(x: chrome.view.bounds.midX, y: chrome.view.bounds.maxY - 1, width: 1, height: 1)
+            // No native button to point at (the web draws it): a sheet from the bottom edge.
+            SpeedPicker.present(rate: rate, from: chrome.view, rect: bottom, popover: false, on: host) { [weak self] rate in
+                self?.send("podcast-rate", ["rate": rate])
+            }
             call.resolve()
         }
     }

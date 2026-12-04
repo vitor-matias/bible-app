@@ -189,6 +189,13 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
       this.touches[e.touches[i].identifier] = e.touches[i]
     }
 
+    // A control's own drag (the +365 card's slider): no swipe (owner: a
+    // seek dragged turned the chapter).
+    const target = e.target instanceof Element ? e.target : null
+    if (e.touches.length === 1 && target?.closest("[data-no-swipe]")) {
+      this.isSwipeGesture = false
+      return
+    }
     if (e.touches.length === 1) {
       // Single touch - potential swipe
       this.swipeStartX = e.touches[0].clientX

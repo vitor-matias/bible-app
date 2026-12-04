@@ -9,9 +9,16 @@
   @if (changeLine() && isFirst) {
   <br>
   }
-  @if (text.type === 'text' || text.type === 'section') {
+  @if (text.type === 'section') {
   <!-- A heading names the section in the Android bar (NativeChromeService). -->
-  <span class="section" [class.headingMark]="text.type === 'section'" [class.supplementHeading]="text.type === 'section' && text.supplement" [attr.data-section-heading]="text.type === 'section' ? '' : null">{{text.text}}</span>
+  <!-- A heading to screen readers too, under the book's (s1, h3): a
+       psalm's «O Bom Pastor» read as plain text (blind playtest). With the
+       words after it, «O Senhor é o Bom Pastor» (Ez 34,11): apart, the
+       inline-block dropped the space before «Senhor» (playtest Dec 1). -->
+  <span class="section headingMark" [class.supplementHeading]="text.supplement" data-section-heading
+    role="heading" aria-level="4">{{text.text}}@for (part of headingRest.get(i); track $index) {<span [class.allCaps]="part.allCaps">{{part.text}}</span>}</span>
+  } @else if (text.type === 'text' && !inHeading.has(i)) {
+  <span class="section">{{text.text}}</span>
   }
   @if(text.type === "references"){
   @if (data().text[data().text.length - 1].type === 'quote' || nextIsQuote()) {

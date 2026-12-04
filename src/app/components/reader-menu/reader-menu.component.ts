@@ -13,6 +13,7 @@ import { MatDividerModule } from "@angular/material/divider"
 import { MatIconModule } from "@angular/material/icon"
 import { MatMenu, MatMenuModule } from "@angular/material/menu"
 import { MatTooltipModule } from "@angular/material/tooltip"
+import { Router } from "@angular/router"
 import { PRIVACY_POLICY_URL, shareableUrl } from "../../config"
 import type { TextSize } from "../../directives/unified-gesture.directive"
 import { AnalyticsService } from "../../services/analytics.service"
@@ -53,6 +54,7 @@ export class ReaderMenuComponent {
   private readonly textAlign = inject(TextAlignService)
   private readonly appPromo = inject(AppPromoService)
   private readonly toast = inject(ToastService)
+  private readonly router = inject(Router)
   readonly analyticsService = inject(AnalyticsService)
 
   /** Static: the page's trigger reads it before this view's first check. */
@@ -85,6 +87,12 @@ export class ReaderMenuComponent {
   readonly toggleViewMode = output<void>()
   readonly bookmarks = output<void>()
   readonly toggleAutoScrollControls = output<void>()
+  /**
+   * The chapter's +365 audio, apart from auto-scroll (owner): null where the
+   * chapter has none, else whether its player is open.
+   */
+  readonly listening = input<boolean | null>(null)
+  readonly listen = output<void>()
   readonly share = output<void>()
   readonly about = output<void>()
   readonly reportProblem = output<void>()
@@ -126,10 +134,11 @@ export class ReaderMenuComponent {
     return this.textAlign.ragged ? "À esquerda" : "Justificado"
   }
 
+  // No «clique»: said on phones too (blind playtest).
   getTextAlignTooltip(): string {
     return this.textAlign.ragged
-      ? "Alinhado à esquerda (clique para justificar)"
-      : "Justificado (clique para alinhar à esquerda)"
+      ? "Alinhado à esquerda (mudar para justificado)"
+      : "Justificado (mudar para alinhado à esquerda)"
   }
 
   /** As the theme: the menu stays open, and the text realigns behind it. */
@@ -166,20 +175,20 @@ export class ReaderMenuComponent {
     this.cdr.detectChanges()
   }
 
+  // What a tap does, not the mode it's in: «Texto contínuo» read as the
+  // mode to pick (blind playtest). The icon is the mode it goes to.
   getViewModeIcon(): string {
-    return this.viewMode() === "scrolling" ? "swipe_vertical" : "auto_stories"
+    return this.viewMode() === "scrolling" ? "auto_stories" : "swipe_vertical"
   }
 
   getViewModeLabel(): string {
-    return this.viewMode() === "scrolling"
-      ? "Texto contínuo"
-      : "Página a página"
+    return this.viewMode() === "scrolling" ? "Ver em páginas" : "Ver contínuo"
   }
 
   getViewModeTooltip(): string {
     return this.viewMode() === "scrolling"
-      ? "Texto contínuo (clique para mudar para página a página)"
-      : "Página a página (clique para mudar para texto contínuo)"
+      ? "Ver em páginas, página a página"
+      : "Ver contínuo, sem páginas"
   }
 
   async copyLink(): Promise<void> {
@@ -192,6 +201,11 @@ export class ReaderMenuComponent {
     } catch {
       // The browser refused; nothing was copied, so nothing to confirm.
     }
+  }
+
+  /** The +365 reading plan's page. */
+  openPlan(): void {
+    void this.router.navigate(["/mais365"])
   }
 
   openHelp(): void {

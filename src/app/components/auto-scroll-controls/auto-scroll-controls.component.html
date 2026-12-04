@@ -1,20 +1,208 @@
-@if (!native) {
-<div class="auto-scroll-controls">
+<!-- No text to scroll (the +365 plan's page): the player alone. -->
+@if (!native && (audioMode() || !(paged() || noText()))) {
+<div class="auto-scroll-controls" [class.audio]="audioMode()" [class.placed]="!!placed()"
+  [style.left.px]="placed()?.left" [style.top.px]="placed()?.top">
+  @if (audioMode() && player.collapsed()) {
+  <!-- Tucked away: still playing, still reading along; the card a tap away. -->
+  <!-- Tucked away (owner's mini-player): the passage a tap to the card, ⏯ and
+       ✕; swiped up it opens, down or sideways it closes. -->
+  <div class="audio-mini" data-no-swipe [class.dragged]="dragOffset()" [style.transform]="dragTransform()"
+    [style.opacity]="dragFade()" (pointerdown)="swipeStart($event, true)">
+    @if (!desktop()) {
+    <!-- What says it can be dragged (owner), as a sheet's grabber: not on a desktop, where it isn't. -->
+    <span class="audio-grabber" aria-hidden="true"></span>
+    }
+    <!-- The chapter open is in the header already (owner: redundant): the
+         mini names only what the header doesn't, a +365 day's stage. With no
+         name, the pill itself opens the card. -->
+    @if (miniCaption(); as named) {
+    <button type="button" mat-button class="audio-expand" [attr.aria-label]="'Mostrar o leitor: ' + named"
+      (click)="tuck(false)">
+      {{ named }}
+    </button>
+    } @else {
+    <button type="button" class="audio-expand audio-expand-hidden visually-hidden" (click)="tuck(false)">Mostrar o leitor</button>
+    <span class="audio-mini-room" aria-hidden="true" (click)="tuck(false)"></span>
+    }
+    <!-- The player's ⏮ ⏭, as the apps' mini (owner). -->
+    <button type="button" mat-icon-button class="audio-mini-step"
+      [attr.aria-label]="episodeLabels().previous ?? (inPlan() ? 'Primeira leitura do dia' : 'Primeiro capítulo')"
+      [disabled]="!episodeLabels().previous" (click)="stepBack()">
+      <mat-icon class="filled">skip_previous</mat-icon>
+    </button>
+    <button class="auto-scroll-toggle audio-toggle" type="button" mat-mini-fab
+      [attr.aria-label]="listenLabel()" [attr.aria-pressed]="playingThis()"
+      [class.buffering]="bufferingThis()" [attr.aria-busy]="bufferingThis()"
+      [disabled]="!entry()" (click)="toggleAudio()">
+      <mat-icon class="filled">{{ playingThis() ? 'pause' : 'play_arrow' }}</mat-icon>
+    </button>
+    <button type="button" mat-icon-button class="audio-mini-step"
+      [attr.aria-label]="episodeLabels().next ?? (inPlan() ? 'Nada a seguir' : 'Último capítulo')"
+      [disabled]="!episodeLabels().next" (click)="stepOn()">
+      <mat-icon class="filled">skip_next</mat-icon>
+    </button>
+    <button type="button" mat-icon-button class="audio-close" [attr.aria-label]="inPlan() ? 'Terminar' : 'Fechar o leitor'"
+      [title]="inPlan() ? 'Terminar' : 'Fechar o leitor'" (click)="closePlayer()">
+      <mat-icon>close</mat-icon>
+    </button>
+    <span class="audio-mini-progress" aria-hidden="true"><span [style.width.%]="miniProgress()"></span></span>
+  </div>
+  } @else if (audioMode()) {
+  <!-- On a desktop: dragged by anything but its controls, its width resized
+       from the corner, both remembered; a double-click on the caption docks it. -->
+  <div class="audio-player stepped" data-no-swipe role="group" aria-label="Leitor" [class.movable]="desktop()" [class.in-plan]="inPlan()"
+    [style.width.px]="desktop() ? cardWidth() : null" (pointerdown)="startDrag($event); cancelSticky(); swipeStart($event, false)"
+    [class.dragged]="dragOffset()" [style.transform]="dragTransform()"
+    (keydown)="cancelSticky()">
+    @if (!desktop()) {
+    <!-- Dragged down, it tucks (owner): a sheet's grabber says so. -->
+    <span class="audio-grabber" aria-hidden="true"></span>
+    } @else {
+    <!-- What says it can be dragged: a grip, as on a window's handle. -->
+    <mat-icon class="audio-grip" aria-hidden="true" title="Arraste para mover; duplo clique para voltar ao canto">drag_indicator</mat-icon>
+    }
+    <div class="audio-caption" (dblclick)="dock()">{{ caption() }}</div>
+    <!-- ⌄ top left, 🌙 top right (owner's layout). On a phone the card is
+         dragged down by its grabber, as in the apps: ⌄ only where nothing
+         can be dragged, a desktop's (owner). -->
+    @if (desktop()) {
+    <button type="button" mat-icon-button class="audio-collapse" aria-label="Esconder o leitor"
+      (click)="tuck(true)">
+      <mat-icon>expand_more</mat-icon>
+    </button>
+    }
+    <!-- Its state beside the moon while on (playtest): «12 min», «Fim». -->
+    <button type="button" mat-button class="audio-sleep" [attr.aria-label]="player.sleepLeft() ? 'Temporizador: ' + player.sleepLeft() : 'Temporizador'"
+      [class.on]="player.sleepLeft()" [matMenuTriggerFor]="sleepMenu">
+      <mat-icon [class.filled]="player.sleepLeft()">bedtime</mat-icon>
+      @if (sleepShort(); as short) {<span class="audio-sleep-left">{{ short }}</span>}
+    </button>
+    <div class="audio-progress">
+      <!-- The slider says these to screen readers, in words. -->
+      <span class="audio-time" aria-hidden="true">{{ elapsed() }}</span>
+      <div class="audio-track">
+        <mat-slider class="audio-position" [min]="chapterStart()" [max]="spanKnown() ? chapterEnd() : chapterStart() + 1"
+          [step]="0.1" [disabled]="!seekable()" [displayWith]="spokenPosition">
+          <input matSliderThumb aria-label="Posição na leitura" [value]="sliderValue()" (dragStart)="holdSlider()"
+            (dragEnd)="releaseSlider($event.value)" (pointermove)="dragMoved = dragging()"
+            (input)="dragging() && dragRaw.set(+$any($event.target).value)" (valueChange)="slid($event)">
+        </mat-slider>
+        <!-- Over the slider, so nothing moves: the verse the thumb is on. -->
+        @if (dragVerse(); as verse) {
+        <span class="audio-verse" aria-hidden="true">Versículo {{ verse }}</span>
+        }
+        <!-- Under the thumb, over the track: where each section opens. -->
+        @if (tickMarks().length) {
+        <div class="audio-ticks" aria-hidden="true">
+          @for (tick of tickMarks(); track tick.verse) {
+          <span class="audio-tick" [style.left.%]="tick.fraction * 100"><span>{{ tick.numbered ? tick.verse : "" }}</span></span>
+          }
+        </div>
+        }
+      </div>
+      <span class="audio-time" aria-hidden="true">−{{ remaining() }}</span>
+    </div>
+    <div class="audio-buttons">
+      <div class="audio-transport">
+        <!-- ⏮ ⏭: a day's readings, else the book's chapters, in place of the
+             reader's ‹ › arrows while the card shows (owner). -->
+        <button type="button" mat-icon-button class="plan-back"
+          [attr.aria-label]="episodeLabels().previous ?? (inPlan() ? 'Primeira leitura do dia' : 'Primeiro capítulo')"
+          [title]="episodeLabels().previous ?? ''" [disabled]="!episodeLabels().previous" (click)="stepBack()">
+          <mat-icon>skip_previous</mat-icon>
+        </button>
+        <button type="button" mat-icon-button class="skip-back"
+          [attr.aria-label]="verseMode() ? 'Versículo anterior' : 'Recuar 15 segundos'" [disabled]="!loaded()"
+          (click)="skipStep(-1)">
+          <span class="skip-15" aria-hidden="true"><mat-icon>replay</mat-icon><span>{{ verseMode() ? 'v.' : '15' }}</span></span>
+        </button>
+        <button class="auto-scroll-toggle audio-toggle" type="button" mat-fab
+          [attr.aria-label]="listenLabel()" [attr.aria-pressed]="playingThis()"
+          aria-keyshortcuts="K" [title]="(playingThis() ? 'Pausar' : 'Ouvir') + ' (K)'"
+          [class.buffering]="bufferingThis()" [attr.aria-busy]="bufferingThis()"
+          [disabled]="!entry()" (click)="toggleAudio()">
+          <mat-icon class="filled">{{ playingThis() ? 'pause' : 'play_arrow' }}</mat-icon>
+        </button>
+        <button type="button" mat-icon-button class="skip-forward"
+          [attr.aria-label]="verseMode() ? 'Versículo seguinte' : 'Avançar 15 segundos'"
+          [disabled]="!loaded()" (click)="skipStep(1)">
+          <span class="skip-15 forward" aria-hidden="true"><mat-icon>replay</mat-icon><span>{{ verseMode() ? 'v.' : '15' }}</span></span>
+        </button>
+        <!-- Kept, disabled, at the end: play stays in the middle. -->
+        <button type="button" mat-icon-button class="plan-skip"
+          [attr.aria-label]="episodeLabels().next ?? (inPlan() ? 'Nada a seguir' : 'Último capítulo')"
+          [title]="episodeLabels().next ?? ''" [disabled]="!episodeLabels().next" (click)="stepOn()">
+          <mat-icon>skip_next</mat-icon>
+        </button>
+      </div>
+    </div>
+    <!-- Labelled utilities (owner's layout): continuous play, the audio
+         following the reading, the speed. -->
+    <div class="audio-pills">
+      <!-- Material's filter chips (owner), as the Android app's: a check when on. -->
+      @if (!inPlan() || stickyOffered()) {
+      <mat-chip-listbox class="audio-chips" multiple aria-label="Modo de ouvir">
+        @if (!inPlan()) {
+        <mat-chip-option class="audio-continuous" [selected]="player.continuous()"
+          (selectionChange)="$event.isUserInput && player.toggleContinuous()">
+          Auto: {{ player.continuous() ? 'on' : 'off' }}
+        </mat-chip-option>
+        }
+        @if (stickyOffered()) {
+        <mat-chip-option class="audio-sticky" title="O áudio segue a leitura" [selected]="player.sticky()"
+          (selectionChange)="$event.isUserInput && player.toggleSticky()">
+          Sincronizar
+        </mat-chip-option>
+        }
+      </mat-chip-listbox>
+      }
+      @if (player.castAvailable()) {
+      <!-- Where the browser can send it elsewhere (owner's output pill). -->
+      <button type="button" mat-stroked-button class="audio-cast" (click)="player.cast()">
+        <mat-icon>{{ player.casting() ? 'cast_connected' : 'cast' }}</mat-icon>{{ player.casting() ? 'A transmitir' : 'Transmitir' }}
+      </button>
+      }
+      <div class="audio-rate">
+        <!-- A slider in a bottom sheet, ½× to 2× (owner: cycling was hard to land on). -->
+        <button type="button" mat-stroked-button class="audio-speed" [attr.aria-label]="'Velocidade: ' + rateSpoken()"
+          aria-haspopup="dialog" (click)="speed.open()">{{ rateTitle(player.rate()) }}</button>
+        <speed-menu #speed="speedMenu" />
+        <!-- Here, not among the card's rows: its empty host would take one. -->
+        <mat-menu #sleepMenu="matMenu" xPosition="before">
+          @if (player.sleepLeft(); as left) {
+          <div class="sleep-left" mat-menu-item disabled>{{ player.sleepAt() === 'chapter' ? 'Até ao fim do capítulo' : 'Restam ' + left }}</div>
+          }
+          @for (minutes of sleepChoices; track minutes) {
+          <button mat-menu-item (click)="player.setSleep(minutes)">{{ minutes }} minutos</button>
+          }
+          <!-- Never in a day, which plays as one episode (the player keeps it for chapters). -->
+          @if (!player.throughEpisode()) {
+          <button mat-menu-item (click)="player.setSleep(-1)">Fim do capítulo</button>
+          }
+          @if (player.sleepLeft()) {
+          <button mat-menu-item (click)="player.setSleep(0)">Desligar</button>
+          }
+        </mat-menu>
+      </div>
+    </div>
+  </div>
+  } @else {
   <button class="position-relative floating-nav-button auto-scroll-toggle" type="button" mat-mini-fab
     [attr.aria-label]="autoScrollEnabled ? 'Pausar deslocamento automático' : 'Ativar deslocamento automático'"
     [attr.aria-pressed]="autoScrollEnabled" [disabled]="!autoScrollEnabled && atEnd" (click)="toggleAutoScroll()">
-    <mat-icon>{{ autoScrollEnabled ? 'pause' : 'play_arrow' }}</mat-icon>
+    <mat-icon class="filled">{{ autoScrollEnabled ? 'pause' : 'play_arrow' }}</mat-icon>
   </button>
   <div class="auto-scroll-speed">
     <button type="button" mat-icon-button aria-label="Diminuir velocidade do deslocamento automático"
       [disabled]="!canSlower" (click)="decreaseAutoScrollSpeed()">
       <mat-icon>remove</mat-icon>
     </button>
-    <span aria-live="polite">{{ autoScrollSpeedLabel }} ln/s</span>
+    <span class="visually-hidden" aria-live="polite">{{ autoScrollSpeedSpoken }}</span>
     <button type="button" mat-icon-button aria-label="Aumentar velocidade do deslocamento automático"
       [disabled]="!canFaster" (click)="increaseAutoScrollSpeed()">
       <mat-icon>add</mat-icon>
     </button>
   </div>
+  }
 </div>
 }

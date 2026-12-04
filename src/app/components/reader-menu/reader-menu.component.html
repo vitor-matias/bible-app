@@ -32,16 +32,24 @@
     <mat-icon>bookmarks</mat-icon>
     <span>Marcadores</span>
   </button>
-  @if (autoScrollControlsVisible() !== null) {
-  <button type="button" mat-menu-item (click)="viewMode() !== 'paged' && toggleAutoScrollControls.emit()" [disabled]="viewMode() === 'paged'" disabledInteractive>
+  <button type="button" mat-menu-item (click)="openPlan()">
+    <mat-icon>calendar_month</mat-icon>
+    <span>+365: ler um pouco por dia</span>
+  </button>
+  @if (listening() !== null) {
+  <!-- The chapter's audio on its own, not through auto-scroll (owner). -->
+  <button type="button" mat-menu-item (click)="listen.emit()">
+    <mat-icon>headphones</mat-icon>
+    <span>{{ listening() ? 'Fechar o leitor' : 'Ouvir este capítulo' }}</span>
+  </button>
+  }
+  @if (autoScrollControlsVisible() !== null && viewMode() !== 'paged') {
+  <button type="button" mat-menu-item (click)="toggleAutoScrollControls.emit()">
     <mat-icon>arrow_circle_down</mat-icon>
     <span>
       {{ autoScrollControlsVisible()
       ? 'Esconder deslocamento automático'
       : 'Mostrar deslocamento automático' }}
-      @if (viewMode() === 'paged') {
-      <small class="menu-item-note">Indisponível na vista de páginas</small>
-      }
     </span>
   </button>
   }

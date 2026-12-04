@@ -58,6 +58,8 @@ data class AutoScrollState(
     val canFaster: Boolean,
     /** False at the page's end, where there's nothing left to play. */
     val canPlay: Boolean = true,
+    /** +365 reads this chapter: a 🎧 (auto-scroll-listen) beside the speeds. */
+    val canListen: Boolean = false,
 ) {
     companion object {
         fun from(json: JSONObject): AutoScrollState {
@@ -69,10 +71,119 @@ data class AutoScrollState(
                 canSlower = json.optBoolean("canSlower"),
                 canFaster = json.optBoolean("canFaster"),
                 canPlay = json.optBoolean("canPlay", true),
+                canListen = json.optBoolean("canListen"),
             )
         }
     }
 }
+
+/**
+ * The +365 player, in the chapter arrows' place while the reader listens
+ * (PodcastSheet): the passage and what plays, the scrubber, then
+ * [⇅ or ✕] ⏮ ↺15 ▶/⏸ ↻15 ⏭ [1×].
+ */
+data class PodcastState(
+    /** "Génesis 2", or "+365 · Dia 1 · Génesis 2" in a day of the plan. */
+    val caption: String,
+    /** What plays, beside the passage the card shows itself: "+365 · Dia 6"; null outside a plan day. */
+    val context: String?,
+    val playing: Boolean,
+    /** Play can be pressed: the chapter's episode is known. */
+    val canPlay: Boolean,
+    /** In the player: ±15 s and the scrubber work. */
+    val loaded: Boolean,
+    /** Seconds into the part, whole, sent at most once a second. */
+    val elapsed: Double,
+    /** The part's length in seconds; 0 while unknown. */
+    val length: Double,
+    val rate: Double,
+    /** In words, for TalkBack: "1,25 vezes". */
+    val rateAccessibilityLabel: String,
+    val canSlower: Boolean,
+    val canFaster: Boolean,
+    /** In a day of the plan. ⏮ and ⏭ show anyway: they step through the episode's readings. */
+    val inPlan: Boolean,
+    /** ⏮'s and ⏭'s names ("Saltar para Salmo 19"); null where there is none (shown disabled). */
+    val previousLabel: String?,
+    val nextLabel: String?,
+    /** ⇅ shows (podcast-scroll): in the scrolling view, outside a plan day. */
+    val canScroll: Boolean,
+    /** ✕ shows (podcast-close) where ⇅ doesn't: in a plan day, and in pages. */
+    val canClose: Boolean,
+    /** The audio follows the reading (podcast-sticky): the switch's state; null hides it (a plan day, or no verse timings). */
+    val sticky: Boolean? = null,
+    /** Autoplay, continuous play (podcast-continuous): the switch's state; null hides it (a plan day). */
+    val continuous: Boolean? = null,
+    /** At the mini height (podcast-collapse): the text takes the card's room back. */
+    val collapsed: Boolean = false,
+    /** The sleep timer: what is left ("12 min", "Fim do capítulo"); null = none. */
+    val sleep: String? = null,
+    /** Asked to play, the stream still loading: ⏸ shows, the scrubber holds still. */
+    val buffering: Boolean = false,
+    /** The listener's skip choice, "time" or "verse" (podcast-skip-by): the web keeps it, the speed sheet shows it. */
+    val skipBy: String = "time",
+    /** The chapter's verse starts, ascending, in seconds into the part (as [elapsed]); empty where there are none. */
+    val verses: List<VerseMark> = emptyList(),
+    /** Where the scrubber draws its section ticks (the web picks them), same basis as [verses]; empty where there are none. */
+    val ticks: List<VerseMark> = emptyList(),
+) {
+    /** ⟲ ⟳ step by verse: chosen, and the chapter has the timings. */
+    val skipsByVerse: Boolean get() = skipBy == "verse" && verses.isNotEmpty()
+
+    /** The scrubber runs on by itself: playing, the voice heard (not the load counted). */
+    val running: Boolean get() = playing && !buffering
+
+    /** Asked to play, the stream not yet heard: ▶/⏸ circles (the web's ring). */
+    val loading: Boolean get() = playing && buffering
+
+    companion object {
+        fun from(json: JSONObject) = PodcastState(
+            caption = json.optString("caption"),
+            context = json.optNullableString("context"),
+            playing = json.optBoolean("playing"),
+            canPlay = json.optBoolean("canPlay"),
+            loaded = json.optBoolean("loaded"),
+            elapsed = json.optDouble("elapsed", 0.0),
+            length = json.optDouble("length", 0.0),
+            rate = json.optDouble("rate", 1.0),
+            rateAccessibilityLabel = json.optString("rateAccessibilityLabel"),
+            canSlower = json.optBoolean("canSlower"),
+            canFaster = json.optBoolean("canFaster"),
+            inPlan = json.optBoolean("inPlan"),
+            previousLabel = json.optNullableString("previousLabel"),
+            nextLabel = json.optNullableString("nextLabel"),
+            canScroll = json.optBoolean("canScroll"),
+            canClose = json.optBoolean("canClose"),
+            // optBoolean would turn null into false, and show the switch off.
+            sticky = if (json.isNull("sticky")) null else json.getBoolean("sticky"),
+            continuous = if (json.isNull("continuous")) null else json.getBoolean("continuous"),
+            collapsed = json.optBoolean("collapsed"),
+            sleep = json.optNullableString("sleep"),
+            buffering = json.optBoolean("buffering"),
+            skipBy = json.optString("skipBy", "time"),
+            verses = verseMarks(json.optJSONArray("verses")),
+            ticks = verseMarks(json.optJSONArray("ticks")),
+        )
+    }
+}
+
+private fun verseMarks(marks: org.json.JSONArray?): List<VerseMark> =
+    marks?.let { List(it.length()) { i -> it.getJSONObject(i).let { m -> VerseMark(m.getInt("verse"), m.getDouble("at")) } } }
+        ?: emptyList()
+
+/** Where a verse starts, [at] seconds into the part. */
+data class VerseMark(val verse: Int, val at: Double)
+
+/** The verse under [seconds]: the last that starts at or before it, the first before them all; null with none. */
+fun verseAt(verses: List<VerseMark>, seconds: Double): VerseMark? =
+    verses.lastOrNull { it.at <= seconds } ?: verses.firstOrNull()
+
+/** The skip buttons' look: [badge] «v.» over the arrow in verse mode, «15» is in the 15 s icon. */
+data class SkipLook(val badge: String?, val backLabel: String, val forwardLabel: String)
+
+fun podcastSkipLook(podcast: PodcastState): SkipLook =
+    if (podcast.skipsByVerse) SkipLook("v.", "Versículo anterior", "Versículo seguinte")
+    else SkipLook(null, "Recuar 15 segundos", "Avançar 15 segundos")
 
 data class ChromeState(
     val mode: ChromeMode = ChromeMode.None,
@@ -95,12 +206,17 @@ data class ChromeState(
     val canGoPrevious: Boolean = false,
     val canGoNext: Boolean = false,
     val search: Boolean = false,
+    /** A bell in a page's bar for its daily reminder: whether it is on; null for none. */
+    val reminder: Boolean? = null,
     /** "paged" or "scrolling"; null hides the choice. */
     val viewMode: String? = null,
     /** Whether the text is ragged-right rather than justified; null hides the choice. */
     val raggedText: Boolean? = null,
     val autoScrollVisible: Boolean = false,
     val autoScrollAvailable: Boolean = false,
+    /** «Ouvir este capítulo»: the chapter has +365 audio; [listening], its player is open. */
+    val listenAvailable: Boolean = false,
+    val listening: Boolean = false,
     val canShare: Boolean = false,
     val canReport: Boolean = false,
     /** The colour name of the ribbon on this chapter ("red"), if any. */
@@ -114,6 +230,8 @@ data class ChromeState(
     /** The page's background (`#ffffff`), as an ARGB colour; null when the web app doesn't say. */
     val pageColor: Int? = null,
     val autoScroll: AutoScrollState? = null,
+    /** The +365 player, in auto-scroll's place while the reader listens; never both. */
+    val podcast: PodcastState? = null,
     /** A list's filter (the pastoral index): a button in the chapter arrows' place; null on a page with none. */
     val filterPlaceholder: String? = null,
     /** The filter's field has the top bar. */
@@ -145,10 +263,13 @@ data class ChromeState(
                 canGoPrevious = call.getBoolean("canGoPrevious", false)!!,
                 canGoNext = call.getBoolean("canGoNext", false)!!,
                 search = call.getBoolean("search", false)!!,
+                reminder = call.getBoolean("reminder", null),
                 viewMode = call.getString("viewMode"),
                 raggedText = call.getBoolean("raggedText", null),
                 autoScrollVisible = call.getBoolean("autoScrollVisible", false)!!,
                 autoScrollAvailable = call.getBoolean("autoScrollAvailable", false)!!,
+                listenAvailable = call.getBoolean("listenAvailable", false)!!,
+                listening = call.getBoolean("listening", false)!!,
                 canShare = call.getBoolean("canShare", false)!!,
                 canReport = call.getBoolean("canReport", false)!!,
                 bookmarkColor = call.getString("bookmarkColor"),
@@ -157,6 +278,7 @@ data class ChromeState(
                 textSize = call.getObject("textSize", null)?.let(TextSize::from),
                 pageColor = call.getString("pageColor")?.let(::cssHexColor),
                 autoScroll = call.getObject("autoScroll", null)?.let(AutoScrollState::from),
+                podcast = call.getObject("podcast", null)?.let(PodcastState::from),
                 filterPlaceholder = call.getString("filterPlaceholder"),
                 filterOpen = call.getBoolean("filterOpen", false)!!,
                 query = call.getString("query", "")!!,
@@ -192,21 +314,109 @@ fun chromeInsets(
     systemBottom: Float,
     /** The reader's top bar as drawn: taller for large text, shorter on a phone on its side. */
     readerBar: Float = BarMetrics.topBar,
+    /** The +365 sheet at the card's height, over the navigation bar, as last drawn (dp); 0 before it is. */
+    podcastCard: Float = 0f,
 ): ChromeInsets {
     if (state.mode == ChromeMode.None) return ChromeInsets(top = systemTop, bottom = systemBottom)
     if (state.mode == ChromeMode.Search) {
         return ChromeInsets(top = systemTop + BarMetrics.searchView + BarMetrics.divider, bottom = systemBottom)
     }
+    if (state.mode == ChromeMode.Page) {
+        // A page keeps the +365 sheet's room too: the same resting heights as the reader's.
+        val sheet = state.podcast?.let { podcastRoom(it, podcastCard) } ?: 0f
+        return ChromeInsets(top = systemTop + BarMetrics.topBar, bottom = systemBottom + sheet)
+    }
     if (state.mode != ChromeMode.Reader) return ChromeInsets(top = systemTop + BarMetrics.topBar, bottom = systemBottom)
     // The end of the text stays clear of the arrows' row even while they
     // hide, so the page doesn't grow and shrink with them. Auto-scroll's
-    // control floats over the text, as on iOS: it keeps no row.
+    // control floats over the text, as on iOS: it keeps no row. The +365
+    // player is a sheet from the screen's foot: at its mini height the arrows
+    // give way to its ⏮ ⏭; at the card's, with a gap so the web's read-along keeps
+    // the line being read clear of it. Its resting heights, never the live
+    // drag: the paged view lays its pages out again at each change. It keeps
+    // that room under a web panel too, as iOS does.
+    val row = BarMetrics.toolbarOffset + BarMetrics.chapterButton
+    val arrows = state.chapterNavigation || state.filterPlaceholder != null
     return ChromeInsets(
         top = systemTop + readerBar,
-        bottom = systemBottom +
-            if (state.chapterNavigation || state.filterPlaceholder != null) BarMetrics.toolbarOffset + BarMetrics.chapterButton else 0f,
+        bottom = systemBottom + when {
+            state.podcast == null -> if (arrows) row else 0f
+            else -> podcastRoom(state.podcast, podcastCard)
+        },
         collapsed = collapsed,
     )
+}
+
+/** The room the sheet takes at its resting height: the mini's, or the card's with a gap. */
+private fun podcastRoom(podcast: PodcastState, podcastCard: Float): Float = when {
+    podcast.collapsed -> BarMetrics.podcastMini
+    // Before the card is first drawn, the mini's room at least.
+    podcastCard > 0 -> podcastCard + BarMetrics.floatingGap
+    else -> BarMetrics.podcastMini
+}
+
+/**
+ * The +365 player's sheet is up in the reader and on a page (the +365 page)
+ * while there is a podcast, playing or paused, bars up or away, as on iOS.
+ * Not over a web panel.
+ */
+fun podcastSheetShows(state: ChromeState): Boolean =
+    (state.mode == ChromeMode.Reader || state.mode == ChromeMode.Page) && state.podcast != null && !state.inert
+
+/** The player's title: the reader's passage; on a page, which has none, what plays. */
+fun podcastTitle(state: ChromeState, podcast: PodcastState): String =
+    if (state.mode == ChromeMode.Page) podcast.caption else state.passageLabel
+
+/** Only the reader's title opens the book and chapter picker. */
+fun podcastTitleOpensPicker(state: ChromeState): Boolean = state.mode != ChromeMode.Page
+
+/** The 🌙's choices: «Fim do capítulo» only where a chapter is playing, not in a plan day. */
+fun sleepChoices(choices: List<Pair<String, Int>>, podcast: PodcastState): List<Pair<String, Int>> =
+    if (podcast.inPlan) choices.filter { it.second != -1 } else choices
+
+/** ‹ › show in the bottom row; while the +365 player is up, its ⏮ ⏭ stand in (owner). */
+fun chapterArrowsShow(state: ChromeState): Boolean = state.chapterNavigation && state.podcast == null
+
+/** ‹'s or ›'s name: a page in pages, else a chapter. */
+fun chapterArrowLabel(state: ChromeState, next: Boolean): String = when {
+    state.viewMode == "paged" -> if (next) "Página seguinte" else "Página anterior"
+    else -> if (next) "Capítulo seguinte" else "Capítulo anterior"
+}
+
+/** A drag that settled on the sheet's other height asks the page for it; null when the page already says so. */
+fun podcastSheetAction(sheetCollapsed: Boolean, webCollapsed: Boolean): String? = when {
+    sheetCollapsed == webCollapsed -> null
+    sheetCollapsed -> "podcast-collapse"
+    else -> "podcast-expand"
+}
+
+/** The mini player's line: in a +365 day what's being heard (owner), «+365 · Dia 2 · Introdução»; else the passage. */
+fun podcastMiniLabel(podcast: PodcastState, passage: String): String =
+    podcast.context?.takeIf { podcast.inPlan } ?: passage
+
+/**
+ * Under the card's title: the device playing; in a plan day its own line,
+ * with the device after it while it plays (owner): «+365 · Dia 2 · Telemóvel».
+ * Null for neither.
+ */
+fun podcastSubtitle(podcast: PodcastState, device: String?): String? {
+    val context = podcast.context?.takeIf { podcast.inPlan } ?: return device
+    return if (podcast.playing && device != null) "$context · $device" else context
+}
+
+/**
+ * Where the +365 scrubber is [seconds] after the last state ([elapsed]):
+ * run on by [rate] while playing, never past [length] (unknown at 0).
+ */
+fun podcastPosition(elapsed: Double, seconds: Double, rate: Double, length: Double, playing: Boolean): Double {
+    val at = if (playing) elapsed + seconds * rate else elapsed
+    return if (length > 0) at.coerceIn(0.0, length) else at.coerceAtLeast(0.0)
+}
+
+/** 63 → "1:03", as the web's clock: never below "0:00". */
+fun podcastClock(seconds: Double): String {
+    val whole = kotlin.math.floor(seconds.coerceAtLeast(0.0)).toInt()
+    return "${whole / 60}:${(whole % 60).toString().padStart(2, '0')}"
 }
 
 /**
@@ -260,6 +470,12 @@ object BarMetrics {
 
     /** The chapter arrows' buttons, at the bottom corners: Material's standard FAB. */
     const val chapterButton = 56f
+
+    /** What floats over the text (auto-scroll, +365) keeps this far from the bars and the arrows. */
+    const val floatingGap = 12f
+
+    /** The +365 sheet's mini height over the navigation bar: the drag handle (22 dp as laid out), the 56 dp row and 8 dp clear of the bar. */
+    const val podcastMini = 86f
 }
 
 /** The books and chapters the picker offers (utils/passage-picker.ts). */
@@ -568,4 +784,34 @@ fun cssHexColor(css: String): Int? {
         else -> return null
     }
     return (0xFF000000 or rgb.toLong(16)).toInt()
+}
+
+/**
+ * Auto-scroll and +365 are hands-free: the screen mustn't lock under them,
+ * in the reader or on the +365 page where the player now shows too.
+ */
+fun keepsScreenAwake(state: ChromeState): Boolean = when (state.mode) {
+    ChromeMode.Reader -> state.autoScroll?.playing == true || state.podcast?.playing == true
+    ChromeMode.Page -> state.podcast?.playing == true
+    else -> false
+}
+
+/** A tick on the scrubber: [x] px along the thumb's travel, its number drawn only when [labelled]. */
+data class TickSpot(val verse: Int, val x: Float, val labelled: Boolean)
+
+/**
+ * The ticks over [travel] px of the thumb's centre, at `at / length`. A number
+ * that would sit closer than its width + [gap] to the last one drawn is
+ * skipped (the tick stays); [widthOf] is a number's width in px.
+ */
+fun tickSpots(ticks: List<VerseMark>, length: Double, travel: Float, gap: Float, widthOf: (Int) -> Float): List<TickSpot> {
+    if (length <= 0.0) return emptyList()
+    var edge = Float.NEGATIVE_INFINITY // right edge of the last number drawn
+    return ticks.map { tick ->
+        val x = (tick.at / length).coerceIn(0.0, 1.0).toFloat() * travel
+        val half = widthOf(tick.verse) / 2
+        val fits = x - half >= edge + gap
+        if (fits) edge = x + half
+        TickSpot(tick.verse, x, fits)
+    }
 }

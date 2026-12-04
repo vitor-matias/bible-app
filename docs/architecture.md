@@ -101,11 +101,20 @@ contract is the `NativeChromePlugin` interface in that service file.
   the contract is extended in all three places; a new state field also needs a payload in
   `native-contract/`.
 - **`native-contract/`** holds JSON payloads (`reader.json`, `reader-minimal.json`,
-  `reader-filter.json`, `search.json`, `page.json`, `none.json`) that the web service must produce
+  `reader-filter.json`, `search.json`, `page.json`, `page-large-title.json`, `none.json`) that
+  the web service must produce
   (`native-contract.spec.ts`) and the Android (`ChromeContractTest.kt`) and iOS
   (`ChromeStateTests.swift`) shells must parse, so the three copies cannot drift. The iOS
-  bars ignore `scrolled`, `subtitle`, `textSize` and `pageColor`, which only Android uses.
+  bars ignore `scrolled`, `subtitle`, `textSize` and `pageColor`, which only Android uses;
+  the Android bars ignore `largeTitle`.
   CI runs the iOS job when `native-contract/**` changes.
+- **A large title is the page's, not the bar's.** The bars float over the web view and
+  never resize it, so a UIKit large title cannot collapse by itself, and one drawn by the
+  shell would not line up with a centred page on an iPad. A page that wants one (+365)
+  draws it as its first content, where it scrolls with the text, and sends
+  `largeTitle: true` while it is in sight; the iOS bar holds its own title back until
+  it is `false`. `--native-chrome-top` does not change, so nothing that sticks under the
+  bar moves.
 - **The pastoral index is a book to the bars.** It sends `mode: "reader"` with no chapter
   navigation, `viewMode: null` and `autoScrollAvailable: false` (which leaves auto-scroll out
   of the menu), so the passage button, Marcadores, search and the menus are the reader's. Its
@@ -134,6 +143,16 @@ contract is the `NativeChromePlugin` interface in that service file.
   `--android-surface-container-high` is set from the plugin's `palette` event.
 - Platform guides: [ios.md](ios.md) and [android.md](android.md). iOS follows Apple's
   HIG (bars are monochrome; no glass in the content layer); Android follows Material 3.
+
+## One audio player
+
+There is one player, `AutoScrollControlsComponent` (`src/app/components/auto-scroll-controls/`), for a chapter's audio and for a +365 day. Don't add a second one (owner: "I do not want to maintain 2 player components").
+
+- **Web:** it draws a card and a mini player itself. The reader mounts it; on `/mais365` the reader mounts it with `[noText]="true"` (no text to scroll, shown only while a day plays). A bridge in `bible-reader.component.html` keeps it mounted while a new chapter loads, so going reader ↔ `/mais365` never drops it.
+- **Apps:** it draws nothing and sends `podcast` (`PodcastChrome`) in the chrome state, in reader mode and in page mode on `/mais365` (`player: true`). The iOS sheet and the Android M3 bottom sheet draw it, with the same `podcast-*` actions back. `releasePodcast()` defers the null between pages, so the sheet isn't dismissed and re-presented.
+- **Opening:** the card the first time, then as the reader last left it by hand (`audioCollapsed`); the tuck when the reader scrolls the text isn't a choice and isn't kept. A hand scroll tucks the card to the mini.
+- **In a +365 day:** the stage spans (intro, each reading, reflection, the Magnificat on its own) drive the scrubber and −15 s; the 🌙 offers minutes only (the chapter's end has no meaning in a day's episode); the mini shows what's heard (`context`), not the open page's passage.
+- **«Sincronizar» (sticky: the audio follows where the reader scrolls) is parked, not removed** (owner, Dec 2026): `STICKY_AUDIO_SHOWN` (`src/app/tokens.ts`) is `false`, so the web sends `sticky: null` and the apps hide the pill. Its code and specs stay; turning the token's factory back to `true` brings it back everywhere.
 
 ## Back closes panels first
 

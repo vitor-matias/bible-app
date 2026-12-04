@@ -1,0 +1,27 @@
+/* How far behind the reader's own pace, beside how many days are read. */
+.behind {
+  color: var(--muted);
+}
+
+/* At each row's end, a circle that fills as the day is heard (owner), the
+   size of the read day's check_circle that takes its place once read. */
+.ring {
+  width: 24px;
+  height: 24px;
+}
+
+.ring circle {
+  fill: none;
+  stroke: currentcolor;
+}
+
+.ring .edge {
+  stroke-width: 2;
+}
+
+/* The pie: a stroke as wide as its circle, from twelve o'clock. */
+.ring .pie {
+  stroke-width: 7.5;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}

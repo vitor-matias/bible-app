@@ -24,6 +24,21 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// Auto-scroll's controls, while ⋯ shows them: floating over the text,
     /// where the reader drags them.
     let autoScrollControl = AutoScrollControl()
+    /// The +365 player, in auto-scroll's place while the reader listens: above
+    /// the toolbar, the width of its glass.
+    let podcastControl = PodcastControl()
+    /// The player tucked by its ⌄, in the card's place.
+    let podcastPill = PodcastPill()
+    /// From iOS 16 the card and the pill are the detents of a system sheet.
+    lazy var playerSheet = PlayerSheetController(card: podcastControl, pill: podcastPill)
+    var usesPlayerSheet: Bool {
+        if #available(iOS 16.0, *) { return true }
+        return false
+    }
+    /// The player's sheet is sliding away: the bars and insets keep its layout till it has gone.
+    var playerClosing = false
+    /// The card and pill floating in the chrome's view (iOS 15); none in a sheet.
+    var floatingPlayer: [UIView] { usesPlayerSheet ? [] : [podcastControl, podcastPill] }
     let searchField = SearchFieldView()
     let toast = ToastView()
     var toastBottom: NSLayoutConstraint!
@@ -35,6 +50,11 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     private var bottomBarsLeft: NSLayoutConstraint!
     private var toolbarLeft: NSLayoutConstraint!
     private var toolbarRight: NSLayoutConstraint!
+    /// Narrower by the arrows either side, while they flank it (configureReader).
+    var podcastPillWidth: NSLayoutConstraint!
+    var podcastPillCenter: NSLayoutConstraint!
+    /// The arrows' room left of the tucked pill, while they are beside it.
+    var podcastArrowsRoom: CGFloat = 0
 
     private(set) var state = ChromeState()
     /// The buttons are in the navigation controller's bars, which iOS 27.1
@@ -47,6 +67,11 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     var passageHintView: PassageHintView?
     /// The web app asked for it and the reader hasn't yet used the passage.
     var passageHintPending = false
+    /// A toast took a visible tip away: a scroll meanwhile still ends it for the launch (review).
+    var passageHintCovered = false
+    /// What the reader's menus were last built for (configureReader).
+    var menusShownFor: ChromeState?
+    var menusCompact = false
     /// Bars meant to be on screen; a fade-out may still be running for others.
     var shownBars = Set<ObjectIdentifier>()
     var reportedInsets = ChromeInsets()
@@ -72,6 +97,22 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         toolbar.delegate = self
         autoScrollControl.send = { [weak self] id in self?.plugin.send(id) }
         autoScrollControl.onMoved = { [weak self] in self?.fadeAutoScrollForToast() }
+        podcastControl.send = { [weak self] id, extra in self?.plugin.send(id, extra) }
+        podcastPill.send = { [weak self] id, extra in
+            // As the toolbar's passage: used, the tip is done with.
+            if id == "passage" { self?.endPassageHint() }
+            self?.plugin.send(id, extra)
+        }
+        // As the toolbar's passage: used, the tip is done with.
+        podcastControl.onPassage = { [weak self] in
+            self?.endPassageHint()
+            self?.plugin.send("passage")
+        }
+        playerSheet.send = { [weak self] id, extra in self?.plugin.send(id, extra) }
+        playerSheet.onSettled = { [weak self] in
+            self?.reportInsets()
+            if self?.toastShowing == true { self?.placeToast() }
+        }
         // Bar glyphs stay monochrome, like the rest of the native parts.
         topBar.tintColor = .label
         toolbar.tintColor = .label
@@ -80,7 +121,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         searchField.onSubmit = { [weak self] text in self?.plugin.send("search-submit", ["text": text]) }
         searchField.onChange = { [weak self] text in self?.plugin.send("search-input", ["text": text]) }
 
-        for bar in [topBar, autoScrollControl, toolbar, compactPassage, searchField] as [UIView] {
+        // The pill over the toolbar, whose arrows flank it: its taps reach it.
+        for bar in [topBar, autoScrollControl, podcastControl, toolbar, podcastPill, compactPassage, searchField] as [UIView] {
             bar.translatesAutoresizingMaskIntoConstraints = false
             bar.alpha = 0
             bar.isHidden = true
@@ -118,6 +160,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         bottomBarsLeft = bottomBars.leftAnchor.constraint(equalTo: safeArea.leftAnchor)
         toolbarLeft = toolbar.leftAnchor.constraint(equalTo: bottomBars.leftAnchor)
         toolbarRight = toolbar.rightAnchor.constraint(equalTo: bottomBars.rightAnchor)
+        podcastPillCenter = podcastPill.centerXAnchor.constraint(equalTo: toolbar.centerXAnchor)
+        podcastPillWidth = podcastPill.widthAnchor.constraint(lessThanOrEqualTo: bottomBars.widthAnchor,
+                                                              constant: -2 * Glass.barMargin)
         NSLayoutConstraint.activate([
             bottomBarsLeft,
             bottomBars.rightAnchor.constraint(equalTo: safeArea.rightAnchor),
@@ -151,6 +196,29 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             autoScrollControl.bottomAnchor.constraint(equalTo: toolbar.topAnchor),
             autoScrollControl.leadingAnchor.constraint(equalTo: bottomBars.leadingAnchor),
             autoScrollControl.trailingAnchor.constraint(equalTo: bottomBars.trailingAnchor),
+            // Where the toolbar rests, in its place, as wide as its glass up
+            // to a column's width.
+            podcastControl.bottomAnchor.constraint(equalTo: toolbar.bottomAnchor),
+            {
+                let centre = podcastControl.centerXAnchor.constraint(equalTo: toolbar.centerXAnchor)
+                centre.priority = .init(999)
+                return centre
+            }(),
+            {
+                let width = podcastControl.widthAnchor.constraint(equalTo: bottomBars.widthAnchor,
+                                                                  constant: -2 * Glass.barMargin)
+                width.priority = .init(998)
+                return width
+            }(),
+            podcastControl.widthAnchor.constraint(lessThanOrEqualToConstant: 520),
+            podcastControl.leadingAnchor.constraint(greaterThanOrEqualTo: bottomBars.leadingAnchor,
+                                                    constant: Glass.barMargin),
+            podcastControl.trailingAnchor.constraint(lessThanOrEqualTo: bottomBars.trailingAnchor,
+                                                     constant: -Glass.barMargin),
+            podcastPill.bottomAnchor.constraint(equalTo: toolbar.bottomAnchor),
+            podcastPill.heightAnchor.constraint(equalTo: toolbar.heightAnchor),
+            podcastPillCenter,
+            podcastPillWidth,
             searchField.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor, constant: 16),
             searchField.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor, constant: -16),
             // Rests above the home indicator, and rides up with the keyboard.
@@ -224,7 +292,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         let previous = state
         state = next
         let animated = previous.mode != .none || next.mode != .none
-        if next.mode != .reader || next.collapsed || next.inert || next.filterOpen || usesVerticalBar || next.passageLabel != previous.passageLabel {
+        // The +365 card takes the toolbar's place: the tip would point at nothing.
+        if next.mode != .reader || next.collapsed || next.inert || next.filterOpen || usesVerticalBar
+            || next.podcast != nil || next.passageLabel != previous.passageLabel {
             dismissPassageHint()
         }
 
@@ -234,7 +304,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         if next.mode != .none {
             view.window?.overrideUserInterfaceStyle = Self.interfaceStyle(next.themeMode)
         }
-        for bar in [topBar, autoScrollControl, toolbar, compactPassage, searchField] as [UIView] {
+        for bar in [topBar, autoScrollControl, toolbar, compactPassage, searchField] + floatingPlayer {
             bar.isUserInteractionEnabled = !next.inert
             bar.accessibilityElementsHidden = next.inert
         }
@@ -245,6 +315,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         } else {
             setSystemBarItems(title: nil, left: [], right: [])
         }
+        // Off the reader the card is hidden: its scrubber's timer stops too.
+        if next.mode == .reader || next.mode == .page { configurePodcast(next) } else { podcastControl.stop() }
         switch next.mode {
         case .reader:
             configureReader(next)
@@ -272,13 +344,37 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             }
         case .page:
             pageItem.title = next.title
+            // A page with a large title of its own: the bar's fades in as
+            // that one goes under it, and out as it comes back.
+            let titleView = next.largeTitle == nil ? nil : pageTitleView
+            if pageItem.titleView !== titleView { pageItem.titleView = titleView }
+            if let largeTitle = next.largeTitle {
+                pageTitleLabel.text = next.title
+                pageTitleLabel.sizeToFit()
+                pageTitleView.frame.size = pageTitleLabel.bounds.size
+                let alpha: CGFloat = largeTitle ? 0 : 1
+                if previous.largeTitle == nil {
+                    pageTitleLabel.alpha = alpha
+                } else {
+                    UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState]) {
+                        self.pageTitleLabel.alpha = alpha
+                    }
+                }
+            }
             pageSearchItem.isEnabled = !next.inert
-            let search = next.search ? pageSearchItem : nil
+            pageReminderItem.isEnabled = !next.inert
+            if let on = next.reminder {
+                // Ringing while a reminder is set, as the web's bell.
+                pageReminderItem.image = UIImage(systemName: on ? "bell.fill" : "bell.slash")
+                pageReminderItem.accessibilityValue = on ? "Ligado" : "Desligado"
+            }
+            let right = [next.search ? pageSearchItem : nil,
+                         next.reminder == nil ? nil : pageReminderItem].compactMap { $0 }
             if usesVerticalBar {
-                pageItem.rightBarButtonItem = nil
-                setSystemBarItems(title: next.title, left: [systemBackItem], right: search.map { [$0] } ?? [])
-            } else if pageItem.rightBarButtonItem !== search {
-                pageItem.rightBarButtonItem = search
+                pageItem.rightBarButtonItems = nil
+                setSystemBarItems(title: next.title, left: [systemBackItem], right: right)
+            } else if pageItem.rightBarButtonItems ?? [] != right {
+                pageItem.rightBarButtonItems = right
             }
             setTopBarItems([pageBackItem, pageItem], animated: previous.mode != .none)
         case .none:
@@ -297,7 +393,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         collapsed = collapse
         let systemBars = usesVerticalBar && next.mode != .none
         setShown(topBar, next.mode != .none && !systemBars, animated: animated)
-        setShown(toolbar, next.mode == .reader && !next.filterOpen, animated: animated)
+        setShown(toolbar, Self.toolbarShows(next, verticalBar: usesVerticalBar, playerSheet: usesPlayerSheet)
+                 && !playerClosing, animated: animated)
         setShown(compactPassage, next.mode == .reader && !next.filterOpen, animated: animated)
         navigationController?.setNavigationBarHidden(!systemBars, animated: animated)
         let systemToolbar = next.mode == .reader && !next.filterOpen
@@ -308,20 +405,36 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         if ChromeState.focusesSearchField(from: previous, to: next) {
             searchField.focus()
         }
-        setShown(autoScrollControl, next.mode == .reader && next.autoScroll != nil, animated: animated)
-        // Playing or paused, auto-scroll's controls stay or go with the bars.
+        // One at a time: the +365 player while the reader listens.
+        setShown(autoScrollControl, next.mode == .reader && next.autoScroll != nil && next.podcast == nil,
+                 animated: animated)
+        let podcast = Self.podcastShows(next)
+        if usesPlayerSheet {
+            syncPlayerSheet(from: previous, to: next)
+        } else {
+            setShown(podcastControl, podcast.card, animated: animated)
+            setShown(podcastPill, podcast.pill, animated: animated)
+        }
+        // Playing or paused, auto-scroll's controls and the player stay or go
+        // with the bars.
         if collapseChanged || previous.inert != next.inert
-            || previous.autoScroll?.playing != next.autoScroll?.playing {
+            || previous.autoScroll?.playing != next.autoScroll?.playing
+            || previous.podcast?.playing != next.podcast?.playing
+            || previous.podcast?.collapsed != next.podcast?.collapsed {
             animateCollapse(animated: animated)
         }
-        // The insets depend on the collapse too (auto-scroll's stack), which
-        // no layout pass follows.
+        // The insets depend on the collapse too, which no layout pass
+        // follows; the player shown for the first time needs its height first.
+        view.layoutIfNeeded()
         reportInsets()
 
-        // Auto-scroll is read hands-free: the screen mustn't lock under it.
-        UIApplication.shared.isIdleTimerDisabled = next.mode == .reader && next.autoScroll?.playing == true
+        // The web's wake lock aside.
+        UIApplication.shared.isIdleTimerDisabled = ChromeState.keepsScreenAwake(next)
 
         setNeedsStatusBarAppearanceUpdate()
+        // A toast shown before the bars changed (the +365 card arriving under
+        // «Voltar ao plano»): moved above them, not left on the scrubber.
+        if toastShowing { placeToast() }
         view.layoutIfNeeded()
         // Still wanted, and its passage is back on screen.
         if passageHintPending, passageHintView == nil {
@@ -345,6 +458,14 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         return item
     }()
 
+    /// «Ouvir este capítulo», left of Marcadores: a button of its own, not in ⋯ (owner).
+    /// What the 🎧 shows while its player is open: nothing, the size of its symbol.
+    var listenBlank: UIImage?
+    /// The 🎧 gone from its slot while its player is open.
+    var listenOut = false
+
+    lazy var listenItem = barButton("headphones", "Ouvir este capítulo", "listen")
+
     /// Pesquisar, in the top bar's right corner, as in the web header.
     lazy var readerSearchItem = barButton("magnifyingglass", "Pesquisar", "search")
 
@@ -353,6 +474,27 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
 
     /// Pesquisar, on a plain page.
     private lazy var pageSearchItem = barButton("magnifyingglass", "Pesquisar", "search")
+
+    /// The page's daily reminder (the +365 plan), as the web's bell.
+    private lazy var pageReminderItem = barButton("bell.slash", "Notificação diária", "reminder")
+
+    /// A page's title in the bar, where the page has a large one of its own
+    /// (ChromeState.largeTitle): a view, so that it can fade.
+    private lazy var pageTitleLabel: UILabel = {
+        let label = UILabel()
+        label.font = limitedFont(.headline, limit: barTextScaleLimit)
+        label.adjustsFontForContentSizeCategory = true
+        label.accessibilityTraits = .header
+        return label
+    }()
+
+    /// The bar sets its title view's own alpha as its items change: the
+    /// label fades inside this.
+    private lazy var pageTitleView: UIView = {
+        let view = UIView()
+        view.addSubview(pageTitleLabel)
+        return view
+    }()
 
     // The toolbars' items too are made once and updated in place. Made anew
     // with each update, the one VoiceOver was on (an arrow, +) was gone after
@@ -410,6 +552,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         config.cornerStyle = .capsule
         config.baseForegroundColor = .label
         config.titleLineBreakMode = .byTruncatingTail
+        // Snug around the passage: the bar visibly shrinks into it (owner chose this over Safari's size).
         config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16)
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
@@ -448,8 +591,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     }
 
     @objc private func statusBarTapped() {
-        // A sheet scrolls its own list.
-        guard presentedViewController == nil, state.mode != .none else { return }
+        // A sheet scrolls its own list; the player's has none.
+        guard sheetHost.presentedViewController == nil, state.mode != .none else { return }
         plugin.send("scroll-top")
     }
 

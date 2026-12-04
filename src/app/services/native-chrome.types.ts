@@ -2,6 +2,7 @@ import type { PluginListenerHandle } from "@capacitor/core"
 import type { OnboardingResult } from "../components/onboarding/onboarding.component"
 import type { NativeOnboardingStep } from "../components/onboarding/onboarding-content"
 import type { TextSize } from "../directives/unified-gesture.directive"
+import type { CoverArt } from "../utils/cover-art"
 import type { PassagePickerData } from "../utils/passage-picker"
 import type { ThemeMode } from "./theme.service"
 
@@ -25,9 +26,33 @@ export type NativeChromeAction =
         | "font-reset"
         | "bookmarks"
         | "auto-scroll"
+        /** The menu's «Ouvir este capítulo»: its player, apart from auto-scroll. */
+        | "listen"
         | "auto-scroll-toggle"
         | "auto-scroll-slower"
         | "auto-scroll-faster"
+        /** The auto-scroll control's 🎧: listen to +365 instead. */
+        | "auto-scroll-listen"
+        /** The +365 player's controls (PodcastChrome). */
+        | "podcast-toggle"
+        | "podcast-previous"
+        | "podcast-next"
+        /** 🔗: the audio follows the reader's scrolling, or not. */
+        | "podcast-sticky"
+        /** Autoplay: continuous play, a chapter heard to its end goes on to the next. */
+        | "podcast-continuous"
+        /** ⇅: scroll the text instead of listening. */
+        | "podcast-scroll"
+        /** ✕ «Terminar»: stop listening; a day under way ends, not read. */
+        | "podcast-close"
+        /** ⌄ on the card: tucked into its pill, the text takes the room back. */
+        | "podcast-collapse"
+        /** The pill's ⌃: the card back. */
+        | "podcast-expand"
+        /** The menu's «+365»: the reading plan's page. */
+        | "plan"
+        /** The page's bell (TitledPageChrome.reminder): its daily reminder. */
+        | "reminder"
         | "share"
         | "report"
         | "about"
@@ -38,6 +63,8 @@ export type NativeChromeAction =
         | "scroll-top"
         /** A tap on the toast's button; handled here (toast). */
         | "toast-action"
+        /** The toast closed by its ✕; handled here (toast's onHidden). */
+        | "toast-closed"
         /** A tap on the passage left while the bars hide; handled here. */
         | "show-bars"
     }
@@ -57,6 +84,25 @@ export type NativeChromeAction =
   | { id: "footnote-link"; index: number }
   | { id: "footnotes-closed" }
   | { id: "search-input"; text: string }
+  /** The speed chosen on the apps' speed slider, ½× to 2× (MIN_RATE…MAX_RATE). */
+  | { id: "podcast-rate"; rate: number }
+  /**
+   * The 🌙 sleep timer chosen: `minutes` from now; 0 turns it off; -1 is the
+   * end of the chapter playing.
+   */
+  | { id: "podcast-sleep"; minutes: number }
+  /** Back (negative) or on by `seconds`: the apps' own skip lengths (±15 s). */
+  | { id: "podcast-skip"; seconds: number }
+  /** The +365 scrubber let go: seconds into the part (PodcastChrome.length). */
+  | { id: "podcast-seek"; seconds: number }
+  /** The speed sheet's «Saltar» choice: the skip buttons step by 15 s or by verse. */
+  | { id: "podcast-skip-by"; by: "time" | "verse" }
+  /** A skip button tapped in verse mode: the web finds the verse to go to. */
+  | { id: "podcast-verse"; step: -1 | 1 }
+  /** The Android system's media session (MediaChrome): play, pause, ±15 s, seek. */
+  | { id: "media-play" | "media-pause" | "media-previous" | "media-next" }
+  | { id: "media-skip"; seconds: number }
+  | { id: "media-seek"; seconds: number }
   | { id: "search-submit"; text: string }
   | { id: "report-submit"; topic: string; details: string }
 
@@ -78,6 +124,10 @@ export interface ReaderChrome {
   raggedText: boolean | null
   autoScrollVisible: boolean
   autoScrollAvailable: boolean
+  /** «Ouvir este capítulo» in the menu: the chapter has +365 audio. */
+  listenAvailable: boolean
+  /** Its player is open: the item reads «Fechar o leitor», checked. */
+  listening: boolean
   canShare: boolean
   canReport: boolean
   /** The colour of the ribbon on this chapter, shown on the bookmark button. */
@@ -114,6 +164,25 @@ export interface TitledPageChrome {
   themeMode: ThemeMode
   title: string
   search: boolean
+  /**
+   * The page draws a large title of its own at its top (iOS) and says here
+   * whether it is in sight: while it is, the bar holds its own title back,
+   * and shows it once that one has scrolled under the bar, as UIKit's large
+   * titles do. Left out by a page with none. Android ignores it.
+   */
+  largeTitle?: boolean
+  /**
+   * A bell in the bar, for the page's daily reminder (the +365 plan): set,
+   * whether it is on (a ringing bell) or off. Left out by a page with none.
+   * Its tap is the «reminder» action.
+   */
+  reminder?: boolean
+  /**
+   * The page hosts the +365 player (the plan's page): `podcast` goes with
+   * its bars, as with the reader's. Left out by a page with none, whose
+   * `podcast` is always null.
+   */
+  player?: boolean
 }
 
 export type PageChrome = ReaderChrome | SearchChrome | TitledPageChrome
@@ -135,6 +204,128 @@ export interface AutoScrollChrome {
   canFaster: boolean
   /** False at the page's end, where there's nothing left to play. */
   canPlay: boolean
+  /** +365 reads this chapter: a 🎧 (auto-scroll-listen) beside the speeds. */
+  canListen: boolean
+}
+
+/**
+ * What the Android app's system media session shows (lock screen, shade):
+ * the audio loaded in the player, wherever it plays. Android WebView does not
+ * bridge navigator.mediaSession. Whole seconds; while playing, the shell runs
+ * the position on by `rate` between updates.
+ */
+export interface MediaChrome {
+  title: string
+  /** Drawn by the app as the session's artwork (cover-art/SPEC.md); else its icon. */
+  art?: CoverArt
+  artist: string
+  playing: boolean
+  position: number
+  /** Seconds; 0 while unknown. */
+  duration: number
+  rate: number
+  /**
+   * ⏮ ⏭ step through what plays (a +365 day's parts: media-previous,
+   * media-next) in place of ±15 s on iOS's lock screen; beside them on
+   * Android's notification (owner).
+   */
+  tracks?: boolean
+}
+
+/**
+ * The +365 player floating over the text, as AutoScrollChrome's control
+ * does: caption, scrubber, then ⏮ ⟲10 ▶/⏸ ⟳10 ⏭ and − +. While it is shown
+ * the shells count it in the bottom inset they report, so the web's
+ * read-along keeps the line being read clear of it. Mirrors PodcastState in
+ * NativeChrome.swift and ChromeState.kt.
+ */
+export interface PodcastChrome {
+  /** "Génesis 2", or "+365 · Dia 1 · Génesis 2" in a day of the plan. */
+  caption: string
+  /**
+   * What plays, beside the passage the shell shows itself: "+365 · Dia 6",
+   * "+365 · Dia 1 · Reflexão"; null outside a day of the plan.
+   */
+  context: string | null
+  playing: boolean
+  /**
+   * Asked to play, the stream still loading: ⏸ shows, but the scrubber
+   * holds still till the voice begins (it counted the load as heard).
+   */
+  buffering: boolean
+  /** Play can be pressed: the chapter's episode is known. */
+  canPlay: boolean
+  /** In the player: ±15 s and the scrubber work. */
+  loaded: boolean
+  /**
+   * Seconds into the part (the chapter, the reflection), whole: sent at
+   * most once a second; while playing, the shells run the scrubber on by
+   * `rate` between updates.
+   */
+  elapsed: number
+  /** The part's length in seconds; 0 while unknown (scrubber disabled). */
+  length: number
+  rate: number
+  /** In words, for VoiceOver/TalkBack: "1,25 vezes". */
+  rateAccessibilityLabel: string
+  canSlower: boolean
+  canFaster: boolean
+  /**
+   * ⏮ ⏭ step: in a day of the plan, through its readings (and on to the
+   * reflection); listening to a chapter, to the book's previous or next
+   * chapter, which plays on if it was playing. Each label is the button's
+   * accessibility label ("Voltar a Génesis 1", "Saltar para Salmo 19"),
+   * null where there is none (shown disabled). The web's own card shows
+   * them only `inPlan`.
+   */
+  inPlan: boolean
+  previousLabel: string | null
+  nextLabel: string | null
+  /** ⇅ shows (podcast-scroll): in the scrolling view, outside a plan day. */
+  canScroll: boolean
+  /**
+   * ✕ shows (podcast-close) where ⇅ doesn't: in a plan day, and in pages,
+   * so the card always has a way out in its first slot.
+   */
+  canClose: boolean
+  /**
+   * sticky: the 🔗 switch: true/false its state; null where it isn't offered
+   * (a plan day, or a chapter without verse timings).
+   */
+  sticky: boolean | null
+  /**
+   * continuous: the autoplay switch (podcast-continuous): true/false its state;
+   * null where it isn't offered (a plan day, which plays its own on).
+   */
+  continuous: boolean | null
+  /**
+   * The 🌙 sleep timer while one is set: what's left, «12 min», or «Fim do
+   * capítulo»; null when none (🌙 plain). Its choices are the apps' own:
+   * 15, 30, 45, 60 min, end of chapter, and off while one is set.
+   */
+  sleep: string | null
+  /**
+   * Tucked by its ⌄ (the web card's too: one state): the card shows as a
+   * pill, ▶/⏸ and the passage with ⌃, in the arrows' row, and the page's
+   * bottom inset is that row's, not the card's.
+   */
+  collapsed: boolean
+  /**
+   * The listener's «Saltar» choice (the web keeps it): verse mode is on only
+   * when this is "verse" and `verses` isn't empty.
+   */
+  skipBy: "time" | "verse"
+  /**
+   * The chapter's verse starts, in seconds into the part (the basis of
+   * `elapsed`), ascending; empty when it has no verse timings.
+   */
+  verses: { verse: number; at: number }[]
+  /**
+   * The scrubber's ticks (the web picks them: a section's first verse, or
+   * every 5th verse in a chapter with fewer than two sections), in seconds
+   * into the part like `verses`, ascending; empty when it has none.
+   */
+  ticks: { verse: number; at: number }[]
 }
 
 /**
@@ -151,6 +342,11 @@ export type NativeChromeState =
        */
       scrolled: boolean
       autoScroll: AutoScrollChrome | null
+      /**
+       * The +365 player, in place of autoScroll's controls while the reader
+       * listens; null otherwise. Never both.
+       */
+      podcast: PodcastChrome | null
       /**
        * The heading of the section being read, which the Android bar shows
        * under the passage; null before the first one is passed.
@@ -235,6 +431,8 @@ export interface NativeToastOptions {
   onTap?: () => void
   /** An SF Symbol before the button's label. */
   symbol?: string
+  /** Taken down by the app itself (Android, the reader read on): told, as no tap is. */
+  onHidden?: () => void
   /**
    * The way back to where the reader was ("Voltar para …"): in the Android
    * app it also goes once they have read on a screen's height, as a snackbar
@@ -277,6 +475,8 @@ export interface NativePalette {
   primary?: string
   onPrimary?: string
   onSurfaceVariant?: string
+  /** The +365 page's slider track, as the reader card's. */
+  secondaryContainer?: string
 }
 
 export interface NativeChromePlugin {
@@ -286,12 +486,16 @@ export interface NativeChromePlugin {
    * progress line; null hides it. Android only.
    */
   setProgress(progress: { value: number | null }): Promise<void>
+  /** The system media session; null ends it. Android only. */
+  setMedia(media: { media: MediaChrome | null }): Promise<void>
   showPicker(data: PassagePickerData): Promise<void>
   /**
    * A tip on the bar's passage that it opens the books, for a reader who never
    * has. The shell dismisses it by itself, and on a tap of the passage.
    */
   showPassageHint(): Promise<void>
+  /** The +365 page's speed sheet; choices come back as podcast-rate. */
+  showSpeed(options: { rate: number }): Promise<void>
   /**
    * The sheets say whether they were presented: not over another sheet, and
    * then no *-closed event follows. One on its way out is waited for, so its

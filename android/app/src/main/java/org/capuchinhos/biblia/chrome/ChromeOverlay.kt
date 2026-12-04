@@ -60,7 +60,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.capuchinhos.biblia.R
 
 /** The bars, the snackbar and the open sheet, over the web view. */
@@ -68,6 +70,7 @@ import org.capuchinhos.biblia.R
 fun ChromeOverlay(chrome: ChromeController) {
     val state = chrome.state
     BibleTheme(chrome.themeMode) {
+        chrome.speedSheet?.let { rate -> SpeedSheet(chrome, rate) { chrome.speedSheet = null } }
         val page = chrome.pageColor?.let(::Color) ?: pageBackground(isDarkTheme(chrome.themeMode))
         // The page's colour always: the bar doesn't change colour as text scrolls
         // under it, the progress line under it marks its edge.
@@ -94,6 +97,8 @@ fun ChromeOverlay(chrome: ChromeController) {
             "surfaceContainerLow" to colors.surfaceContainerLow.toArgb(),
             "primary" to colors.primary.toArgb(),
             "onPrimary" to colors.onPrimary.toArgb(),
+            // The +365 page's slider, as the reader card's track.
+            "secondaryContainer" to colors.secondaryContainer.toArgb(),
             "onSurfaceVariant" to colors.onSurfaceVariant.toArgb(),
         )
         SideEffect { chrome.onPalette(palette) }
@@ -104,8 +109,15 @@ fun ChromeOverlay(chrome: ChromeController) {
                 ChromeMode.Page -> PageBar(chrome, state, barColor)
                 ChromeMode.None -> {}
             }
+            // The +365 player, a sheet from the foot of the screen, on the reader and
+            // on the +365 page: here, not in either's bars, so it stays through a switch
+            // between them. The page counts it in its bottom inset (chromeInsets).
+            if (state.podcast != null && podcastSheetShows(state)) {
+                PodcastSheet(chrome, state, state.podcast, !state.inert)
+            }
             // Over the page and the recent searches alike.
-            if (state.mode != ChromeMode.None) NavigationBarProtection(page)
+            // Not over the +365 sheet, which reaches the screen's foot in its own colour.
+            if (state.mode != ChromeMode.None) NavigationBarProtection(page, bottomBand = !podcastSheetShows(state))
             ToastHost(chrome, Modifier.align(Alignment.BottomCenter))
         }
         // Each anew: a sheet like the one just gone mustn't inherit its
@@ -134,11 +146,11 @@ internal fun Modifier.inert(inert: Boolean) = if (inert) clearAndSetSemantics {}
  * (ChromeController), so the two don't stack.
  */
 @Composable
-internal fun NavigationBarProtection(page: Color) {
+internal fun NavigationBarProtection(page: Color, bottomBand: Boolean = true) {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val buttons = WindowInsets.tappableElement
-    val bottom = buttons.getBottom(density) > 0
+    val bottom = bottomBand && buttons.getBottom(density) > 0
     val start = buttons.getLeft(density, direction) > 0
     val end = buttons.getRight(density, direction) > 0
     if (!bottom && !start && !end) return
@@ -182,6 +194,8 @@ fun BarButton(
     enabled: Boolean = true,
     tint: Color? = null,
     stateDescription: String? = null,
+    /** Written over the icon, centred (the verse skip's «v.»). */
+    badge: String? = null,
     onClick: () -> Unit,
 ) {
     TooltipBox(
@@ -205,6 +219,9 @@ fun BarButton(
                 contentDescription = label,
                 tint = if (tint != null && enabled) tint else LocalContentColor.current,
             )
+            if (badge != null) {
+                Text(badge, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
+            }
         }
     }
 }
@@ -238,7 +255,7 @@ private fun ToastHost(chrome: ChromeController, modifier: Modifier) {
         host,
         modifier
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-            .padding(start = 16.dp, end = 16.dp, bottom = (chrome.insets.bottom + 12).dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = (chrome.insets.bottom + 12 + pagedFooter(chrome.state)).dp),
     ) { data ->
         val visuals = data.visuals as? ToastVisuals
         // Dark in either theme: Material's inverse colours are light over a
@@ -284,3 +301,10 @@ private fun ToastHost(chrome: ChromeController, modifier: Modifier) {
         }
     }
 }
+
+/**
+ * The pages' copyright sits just above the bottom inset while the +365 card or
+ * its pill shows: a toast goes over it, not on it (playtest).
+ */
+internal fun pagedFooter(state: ChromeState): Float =
+    if (state.mode == ChromeMode.Reader && state.viewMode == "paged" && state.podcast != null) 56f else 0f

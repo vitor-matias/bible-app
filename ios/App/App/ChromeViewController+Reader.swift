@@ -1,13 +1,42 @@
 import UIKit
 
 extension ChromeViewController {
+    /// The player's card and mini, for the reader and the +365 page. On the page there is no passage
+    /// to pick: the title is what's heard, plain text.
+    func configurePodcast(_ state: ChromeState) {
+        guard let podcast = state.podcast else {
+            // Gone (the page left, the player closed): its scrubber stops
+            // running on, though the card only fades and stays in the window.
+            podcastControl.stop()
+            return
+        }
+        let page = state.mode == .page
+        let title = page ? podcast.context ?? podcast.caption : state.passageLabel
+        let spoken = page ? title : state.passageAccessibilityLabel
+        podcastControl.configure(podcast, passage: title, passageAccessibility: spoken,
+                                 enabled: !state.inert, picker: !page)
+        podcastPill.configure(podcast, passage: title, passageAccessibility: spoken, enabled: !state.inert,
+                              skips: usesPlayerSheet, picker: !page)
+    }
+
     func configureReader(_ state: ChromeState) {
         let enabled = !state.inert
         // The same item throughout, its menu updated: replacing the item
         // would close the menu while a choice that keeps it open is applied.
         let send: (String) -> Void = { [weak self] id in self?.plugin.send(id) }
-        moreItem.menu = ReaderMenu.make(state, send: send)
-        fontItem.menu = ReaderMenu.font(state, compact: traitCollection.verticalSizeClass == .compact, send: send)
+        // Only when what they show changed: +365's time and auto-scroll's
+        // come several times a second, and a menu given anew while open
+        // redraws (the aA menu twitched while a podcast played).
+        var shown = state
+        shown.podcast = nil
+        shown.autoScroll = nil
+        let compact = traitCollection.verticalSizeClass == .compact
+        if shown != menusShownFor || compact != menusCompact {
+            menusShownFor = shown
+            menusCompact = compact
+            moreItem.menu = ReaderMenu.make(state, send: send)
+            fontItem.menu = ReaderMenu.font(state, compact: compact, send: send)
+        }
         moreItem.isEnabled = enabled
         bookmarksItem.isEnabled = enabled
         // The chapter's ribbon, in its colour; the bars are otherwise monochrome.
@@ -37,25 +66,21 @@ extension ChromeViewController {
             barItem.leftBarButtonItems = items
         }
         readerSearchItem.isEnabled = enabled
-        // Rightmost first: search in the corner, as in the web header, then
-        // Marcadores.
-        let rightItems = (state.search ? [readerSearchItem] : []) + [bookmarksItem]
-        if barItem.rightBarButtonItems ?? [] != rightItems {
-            if #available(iOS 26.0, *) {
-                for item in rightItems { item.sharesBackground = false }
-            }
-            barItem.rightBarButtonItems = rightItems
-        }
+        setReaderRightItems()
 
         if let autoScroll = state.autoScroll {
             autoScrollControl.configure(autoScroll, enabled: enabled)
         }
-
+        // The passage alone, as Safari's address pill: a tap shows the bars,
+        // the player's card among them (owner: a ▶ here made the same pill
+        // resume audio sometimes and show the bars other times).
         if var config = compactPassage.configuration {
             config.title = state.passageLabel
+            config.image = nil
             compactPassage.configuration = config
         }
         compactPassage.accessibilityLabel = state.passageAccessibilityLabel
+        compactPassage.accessibilityHint = "Mostrar os controlos"
         compactPassage.largeContentTitle = state.passageLabel
 
         filterItem.isEnabled = enabled
@@ -77,8 +102,17 @@ extension ChromeViewController {
         // In the vertical bar the arrows join its column. The passage stays in
         // the floating toolbar, which centres it on the screen, under the page;
         // the system toolbar would centre it in its own strip, off the text.
-        let leading = usesVerticalBar ? [] : (toolbarLeadingInset > 0 ? [leadingInsetSpace] : []) + arrows
-        let floating = leading + [passageSpaces[0], passageItem, passageSpaces[1]]
+        let inset = toolbarLeadingInset > 0 ? [leadingInsetSpace] : []
+        let leading = usesVerticalBar ? [] : inset + arrows
+        // While the reader listens the passage is the player's: tucked, its
+        // pill takes the passage's place. The arrows stay together where they
+        // are (owner: they split either side of the pill), the pill centred in
+        // the room right of them.
+        let beside = state.podcast != nil && arrows.count == 2 && !usesVerticalBar
+        // A flexible space after them keeps them at the leading edge.
+        let floating = leading + (state.podcast == nil ? [passageSpaces[0], passageItem, passageSpaces[1]] : [passageSpaces[0]])
+        podcastArrowsRoom = beside ? toolbarLeadingInset + Glass.pair + Glass.gap : 0
+        placePodcastPill()
         let system = usesVerticalBar ? arrows : []
         // An item shows in one bar at a time: the bar losing it lets go first.
         let setFloating = { if self.toolbar.items ?? [] != floating { self.toolbar.setItems(floating, animated: false) } }
@@ -130,6 +164,9 @@ extension ChromeViewController {
         } else if let speed = next.autoScroll?.speedAccessibilityLabel,
                   let before = previous.autoScroll?.speedAccessibilityLabel, speed != before {
             announce(speed)
+        } else if let rate = next.podcast?.rateAccessibilityLabel,
+                  let before = previous.podcast?.rateAccessibilityLabel, rate != before {
+            announce(rate)
         }
     }
 
@@ -140,6 +177,65 @@ extension ChromeViewController {
 
     /// The bar shows the symbol; the title names it to VoiceOver and in the
     /// ⋯ menu iOS 27 makes of whatever doesn't fit.
+    /// The reader's right items, set again only when they change.
+    func setReaderRightItems() {
+        guard state.mode == .reader else { return }
+        let barItem = usesVerticalBar ? navigationItem : readerItem
+        let rightItems = readerRightItems(state)
+        if barItem.rightBarButtonItems ?? [] != rightItems {
+            if #available(iOS 26.0, *) {
+                for item in rightItems { item.sharesBackground = false }
+            }
+            barItem.rightBarButtonItems = rightItems
+        }
+    }
+
+    /// The 🎧 sinks away as its player opens and rises back, with a bounce, once it closes: the system's own
+    /// symbol effects, on it alone (owner chose these over a fade). Its glass goes with it.
+    private func fadeListen(out: Bool) {
+        guard out != listenOut else { return }
+        listenOut = out
+        let animated = view.window != nil
+        let glass = {
+            if #available(iOS 26.0, *) { self.listenItem.hidesSharedBackground = out }
+        }
+        if animated { UIView.animate(withDuration: 0.25, animations: glass) } else { glass() }
+        guard #available(iOS 17.0, *) else {
+            // Before symbol effects: a blank of its size.
+            if listenBlank == nil, let size = UIImage(systemName: "headphones")?.size {
+                listenBlank = UIGraphicsImageRenderer(size: size).image { _ in }
+            }
+            listenItem.image = out ? listenBlank : UIImage(systemName: "headphones")
+            return
+        }
+        // Bar buttons take content transitions, not appear/disappear: the 🎧 replaced by itself, invisible.
+        guard let symbol = UIImage(systemName: "headphones") else { return }
+        let image = out ? symbol.withTintColor(.clear, renderingMode: .alwaysOriginal) : symbol
+        if out {
+            listenItem.setSymbolImage(image, contentTransition: .replace.downUp, options: .nonRepeating)
+        } else {
+            listenItem.setSymbolImage(image, contentTransition: .replace.upUp, options: .nonRepeating)
+            guard animated else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let self, !self.listenOut else { return }
+                self.listenItem.addSymbolEffect(.bounce.up, options: .nonRepeating)
+            }
+        }
+    }
+
+    /// Rightmost first: search in the corner, as in the web header, then Marcadores, then the chapter's audio
+    /// where it has some: gone while its player is open, back once the player closes (owner).
+    func readerRightItems(_ state: ChromeState) -> [UIBarButtonItem] {
+        listenItem.isEnabled = !state.inert && !state.listening
+        // While its player is open, a space as wide in its slot: nothing in the bar moves (owner: hidden, the bar
+        // slid it under Marcadores).
+        // While its player is open the 🎧 stays in its slot, faded out (no image, no glass), so nothing slides and
+        // only it changes (owner: hidden, the bar slid it under Marcadores; swapped, Marcadores flickered).
+        fadeListen(out: state.listening)
+        let listen: [UIBarButtonItem] = state.listenAvailable ? [listenItem] : []
+        return (state.search ? [readerSearchItem] : []) + [bookmarksItem] + listen
+    }
+
     func barButton(_ symbol: String, _ label: String, _ action: String) -> UIBarButtonItem {
         UIBarButtonItem(title: label, image: UIImage(systemName: symbol), primaryAction: UIAction { [weak self] _ in
             self?.plugin.send(action)
@@ -163,6 +259,14 @@ extension ChromeViewController {
 
     /// The toolbar's width, as it is pinned to the bottom bars' guide.
     var toolbarWidth: CGFloat { bottomBars.layoutFrame.width }
+
+    /// Right of the arrows while the bars show them; centred on the screen while
+    /// they are hidden for reading (it sat off to the right, beside nothing).
+    func placePodcastPill() {
+        let room = collapsed ? 0 : podcastArrowsRoom
+        podcastPillWidth.constant = -2 * Glass.barMargin - room
+        podcastPillCenter.constant = room / 2
+    }
 
     /// Liquid Glass toolbar metrics, the same on iOS 26 and 27: the bar's side
     /// margins, two icons sharing a capsule (the arrows), the gap between glass
