@@ -258,6 +258,28 @@ final class NativeAudioTests: XCTestCase {
         wait(for: [ended], timeout: 20)
     }
 
+    /// Review: a schedule re-sent with another stream after the current one kept the old standby
+    /// queued, and the player went on into it, named as the new one.
+    func testAScheduleResentWithAnotherNextQueuesThatStream() throws {
+        let a = try silence("ra"), b = try silence("rb"), c = try silence("rc")
+        let slot = AudioSlot(id: "r")
+        defer { slot.destroy() }
+        slot.load(url: a.absoluteString, at: 0)
+        let first = AudioSegment(url: a.absoluteString, start: 0, title: "A", artist: "X", offset: 0)
+        func queued() -> URL? { (slot.player.items().dropFirst().first?.asset as? AVURLAsset)?.url }
+        slot.setSchedule(
+            AudioSchedule(
+                segments: [first, AudioSegment(url: b.absoluteString, start: 0, title: "B", artist: "X", offset: 1)],
+                length: 2))
+        XCTAssertEqual(queued(), b)
+        slot.setSchedule(
+            AudioSchedule(
+                segments: [first, AudioSegment(url: c.absoluteString, start: 0, title: "C", artist: "X", offset: 1)],
+                length: 2))
+        XCTAssertEqual(queued(), c)
+        XCTAssertEqual(slot.player.items().count, 2)
+    }
+
     func testAGapHoldsTheNextPartBeforeItPlaysOn() throws {
         let a = try silence("ga"), b = try silence("gb")
         let slot = AudioSlot(id: "g")

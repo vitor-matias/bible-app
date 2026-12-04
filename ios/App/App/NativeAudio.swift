@@ -219,6 +219,8 @@ final class AudioSlot {
         didSet { player.actionAtItemEnd = standby == nil ? .pause : .advance }
     }
     private var standbyIndex = -1
+    /// The stream and place queued: a schedule re-sent may put another at the same index (review).
+    private var standbyAt: (url: String, start: Double)?
     private var standbyReady = false
     private var standbyObservation: NSKeyValueObservation?
 
@@ -585,11 +587,19 @@ final class AudioSlot {
         if let standby { player.remove(standby) }
         standby = nil
         standbyIndex = -1
+        standbyAt = nil
         standbyReady = false
     }
 
+    /// The standby is the stream and place `index` reads now, as Android checks its own.
+    private func standbyHolds(_ index: Int) -> Bool {
+        guard standbyIndex == index, let schedule, schedule.segments.indices.contains(index), let standbyAt else { return false }
+        let target = schedule.segments[index]
+        return standbyAt.url == target.url && standbyAt.start == target.start
+    }
+
     private func makeStandby(_ index: Int) {
-        guard standbyIndex != index, let schedule else { return }
+        guard !standbyHolds(index), let schedule else { return }
         dropStandby()
         let target = schedule.segments[index]
         guard let source = URL(string: target.url), let current = player.currentItem else { return }
@@ -597,6 +607,7 @@ final class AudioSlot {
         player.insert(item, after: current)
         standby = item
         standbyIndex = index
+        standbyAt = (target.url, target.start)
         standbyObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             guard item.status == .readyToPlay else { return }
             item.seek(to: CMTime(seconds: target.start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
@@ -667,17 +678,19 @@ final class AudioSlot {
             }
             return
         }
-        let isReady = standbyIndex == index && standbyReady
+        let holds = standbyHolds(index)
+        let isReady = holds && standbyReady
         // At a stream's own end the queue hasn't moved yet: currentItem is still the old one (review).
-        let queued = standbyIndex == index ? standby : nil
+        let queued = holds ? standby : nil
         if wantsPlay { switching = true }
         if advance {
-            if standbyIndex != index { makeStandby(index) }
+            if !holds { makeStandby(index) }
             standbyObservation = nil
             player.advanceToNextItem()
         }
         standby = nil
         standbyIndex = -1
+        standbyAt = nil
         standbyReady = false
         guard let item = advance ? player.currentItem : queued else {
             // Nothing queued to go on to: stopped, said, not left "playing" (review).
