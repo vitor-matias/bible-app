@@ -987,6 +987,96 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     expect(lastPodcast()?.sticky).toBe(true)
   })
 
+  // Verse seeking: the apps snap and label the scrubber from these.
+  it("hands the apps the verse starts into the part, and the skip choice", async () => {
+    await withEpisode([
+      [1, 62],
+      [2, 70],
+    ])
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()?.skipBy).toBe("time")
+    // The part starts at 60 s in its episode.
+    expect(lastPodcast()?.verses).toEqual([
+      { verse: 1, at: 2 },
+      { verse: 2, at: 10 },
+    ])
+    actions.next({ id: "podcast-skip-by", by: "verse" })
+    TestBed.tick()
+    expect(lastPodcast()?.skipBy).toBe("verse")
+    expect(localStorage.getItem("audioSkipBy")).toBe("verse")
+    localStorage.removeItem("audioSkipBy")
+  })
+
+  it("hands the apps the scrubber's ticks into the part: sections, else every 5th verse", async () => {
+    await withEpisode([
+      [1, 62],
+      [2, 70],
+      [4, 90],
+      [5, 100],
+    ])
+    fixture.componentRef.setInput("sectionStarts", [1, 4])
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    // The part starts at 60 s in its episode.
+    // Not the opening verse 1: only the section after it.
+    expect(lastPodcast()?.ticks).toEqual([{ verse: 4, at: 30 }])
+    fixture.componentRef.setInput("sectionStarts", [1])
+    TestBed.tick()
+    expect(lastPodcast()?.ticks).toEqual([{ verse: 5, at: 40 }])
+  })
+
+  it("hands the apps no ticks without timings", async () => {
+    await withEpisode()
+    fixture.componentRef.setInput("sectionStarts", [1, 2])
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()?.ticks).toEqual([])
+  })
+
+  it("hands the apps no verses for a chapter without timings", async () => {
+    await withEpisode()
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()?.verses).toEqual([])
+  })
+
+  it("steps by verse when an app's skip button asks, by the 2 s rule", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("play"))
+      return Promise.resolve()
+    })
+    await withEpisode([
+      [1, 62],
+      [2, 70],
+      [3, 90],
+    ])
+    TestBed.inject(PodcastPlayerService).chooseSkipBy("verse")
+    actions.next({ id: "auto-scroll-listen" })
+    actions.next({ id: "podcast-toggle" })
+    TestBed.tick()
+    const audio = vi.mocked(HTMLMediaElement.prototype.play).mock
+      .contexts[0] as HTMLMediaElement
+    const at = (seconds: number) => {
+      audio.currentTime = seconds
+      audio.dispatchEvent(new Event("timeupdate"))
+    }
+    at(75)
+    actions.next({ id: "podcast-verse", step: 1 })
+    expect(audio.currentTime).toBe(90)
+    actions.next({ id: "podcast-verse", step: 1 })
+    expect(audio.currentTime).toBe(90)
+    at(91)
+    actions.next({ id: "podcast-verse", step: -1 })
+    expect(audio.currentTime).toBe(70)
+    at(75)
+    actions.next({ id: "podcast-verse", step: -1 })
+    expect(audio.currentTime).toBe(70)
+    localStorage.removeItem("audioSkipBy")
+  })
+
   it("hands the apps no 🔗 for a chapter without verse timings", async () => {
     await withEpisode()
     actions.next({ id: "auto-scroll-listen" })

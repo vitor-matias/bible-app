@@ -1628,6 +1628,108 @@ final class ChromeStateTests: XCTestCase {
         while waiting() && Date() < deadline { wait(0.05) }
         XCTAssertFalse(waiting())
     }
+
+    // MARK: Verse seeking
+
+    private func verseState(skipBy: String?, verses: Bool = true) throws -> PodcastState {
+        var object: [String: Any] = ["caption": "Génesis 5", "loaded": true, "length": 100]
+        if let skipBy { object["skipBy"] = skipBy }
+        if verses { object["verses"] = [["verse": 1, "at": 0], ["verse": 2, "at": 10.5], ["verse": 3, "at": 30]] }
+        return try XCTUnwrap(state(["mode": "reader", "podcast": object]).podcast)
+    }
+
+    func testThePodcastStateReadsTheVerseFieldsAndDefaultsWithout() throws {
+        let full = try verseState(skipBy: "verse")
+        XCTAssertEqual(full.skipBy, "verse")
+        XCTAssertEqual(full.verses, [PodcastVerse(verse: 1, at: 0), PodcastVerse(verse: 2, at: 10.5),
+                                     PodcastVerse(verse: 3, at: 30)])
+        XCTAssertTrue(full.skipsByVerse)
+        let bare = try verseState(skipBy: nil, verses: false)
+        XCTAssertEqual(bare.skipBy, "time")
+        XCTAssertEqual(bare.verses, [])
+        // Preferred, but no timings: stays 15 s.
+        XCTAssertFalse(try verseState(skipBy: "verse", verses: false).skipsByVerse)
+        XCTAssertFalse(try verseState(skipBy: "time").skipsByVerse)
+    }
+
+    func testThePodcastStateReadsTheTicksAndDefaultsWithout() throws {
+        let object: [String: Any] = ["caption": "Génesis 5", "ticks": [["verse": 1, "at": 0], ["verse": 6, "at": 40.5]]]
+        let full = try XCTUnwrap(state(["mode": "reader", "podcast": object]).podcast)
+        XCTAssertEqual(full.ticks, [PodcastVerse(verse: 1, at: 0), PodcastVerse(verse: 6, at: 40.5)])
+        XCTAssertEqual(try verseState(skipBy: nil).ticks, [])
+    }
+
+    func testTheTicksLayoutFollowsTheTimeAndSkipsOverlappingNumbers() {
+        let ticks = [PodcastVerse(verse: 1, at: 0), PodcastVerse(verse: 2, at: 1),
+                     PodcastVerse(verse: 6, at: 50), PodcastVerse(verse: 9, at: 100),
+                     PodcastVerse(verse: 99, at: 500)]
+        let placed = ScrubberTicks.layout(ticks, length: 100, minX: 10, maxX: 210) { _ in 10 }
+        // Past the length: dropped. The 2nd is 2 pt from the 1st: tick kept, number skipped.
+        XCTAssertEqual(placed.map(\.tick.verse), [1, 2, 6, 9])
+        XCTAssertEqual(placed.map(\.x), [10, 12, 110, 210])
+        XCTAssertEqual(placed.map(\.number), [true, false, true, true])
+        XCTAssertTrue(ScrubberTicks.layout(ticks, length: 0, minX: 0, maxX: 100) { _ in 10 }.isEmpty)
+    }
+
+    func testTheCardShowsTheTickNumbersOnlyWithTicks() throws {
+        let object: [String: Any] = ["caption": "Génesis 5", "loaded": true, "length": 100,
+                                     "ticks": [["verse": 1, "at": 0], ["verse": 6, "at": 50], ["verse": 11, "at": 100]]]
+        let with = card(try XCTUnwrap(state(["mode": "reader", "podcast": object]).podcast))
+        func ticksView(_ control: UIView) -> UIView? {
+            views(UIView.self, in: control).first { $0.accessibilityIdentifier == "scrubber-ticks" }
+        }
+        func numbers(_ control: UIView) -> [String] {
+            (ticksView(control)?.subviews ?? []).compactMap { ($0 as? UILabel).flatMap { $0.isHidden ? nil : $0.text } } ?? []
+        }
+        XCTAssertEqual(numbers(with), ["1", "6", "11"])
+        XCTAssertEqual(ticksView(with)?.accessibilityElementsHidden, true)
+        XCTAssertEqual(numbers(card(try verseState(skipBy: nil))), [])
+    }
+
+    func testADragSnapsToTheVerseUnderTheThumb() throws {
+        let verses = try verseState(skipBy: nil).verses
+        XCTAssertEqual(PodcastControl.verse(at: 12, in: verses)?.at, 10.5)
+        XCTAssertEqual(PodcastControl.verse(at: 10.5, in: verses)?.verse, 2)
+        XCTAssertEqual(PodcastControl.verse(at: 99, in: verses)?.verse, 3)
+        XCTAssertEqual(PodcastControl.verse(at: 0, in: verses)?.verse, 1)
+        // Before the first: the first.
+        XCTAssertEqual(PodcastControl.verse(at: 1, in: [PodcastVerse(verse: 4, at: 5)])?.verse, 4)
+        XCTAssertNil(PodcastControl.verse(at: 5, in: []))
+    }
+
+    func testTheSkipButtonsSendAVerseStepInVerseModeAnd15sOtherwise() throws {
+        for (by, verses) in [("verse", true), ("time", true), ("verse", false)] {
+            var sent: [(String, [String: Any])] = []
+            let control = card(try verseState(skipBy: by, verses: verses)) { sent.append(($0, $1)) }
+            let verse = by == "verse" && verses
+            let back = try button(control, label: verse ? "Versículo anterior" : "Recuar 15 segundos")
+            let forward = try button(control, label: verse ? "Versículo seguinte" : "Avançar 15 segundos")
+            back.sendActions(for: .primaryActionTriggered)
+            forward.sendActions(for: .primaryActionTriggered)
+            XCTAssertEqual(sent.map(\.0), verse ? ["podcast-verse", "podcast-verse"] : ["podcast-skip", "podcast-skip"])
+            XCTAssertEqual(sent.map { ($0.1[verse ? "step" : "seconds"] as? Int) ?? 0 }, verse ? [-1, 1] : [-15, 15])
+        }
+        XCTAssertEqual(PodcastControl.skip(try verseState(skipBy: "verse"), forward: true).symbol, "goforward")
+        XCTAssertEqual(PodcastControl.skip(nil, forward: false).symbol, "gobackward.15")
+    }
+
+    func testTheSpeedSheetsSkipChoiceSendsSkipBy() throws {
+        var sent: [String] = []
+        let picker = SpeedPicker.make(rate: 1, from: UIView(), popover: true, skipBy: "time",
+                                      chooseSkip: { sent.append($0) }) { _ in }
+        picker.loadViewIfNeeded()
+        let segments = try XCTUnwrap(views(UISegmentedControl.self, in: picker.view).first)
+        XCTAssertEqual((0..<segments.numberOfSegments).map { segments.titleForSegment(at: $0) }, ["15 s", "Versículo"])
+        XCTAssertEqual(segments.selectedSegmentIndex, 0)
+        segments.selectedSegmentIndex = 1
+        segments.sendActions(for: .valueChanged)
+        segments.selectedSegmentIndex = 0
+        segments.sendActions(for: .valueChanged)
+        XCTAssertEqual(sent, ["verse", "time"])
+        let none = SpeedPicker.make(rate: 1, from: UIView(), popover: true) { _ in }
+        none.loadViewIfNeeded()
+        XCTAssertTrue(views(UISegmentedControl.self, in: none.view).isEmpty)
+    }
 }
 
 /// The book picker's filter.

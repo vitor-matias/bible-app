@@ -236,6 +236,8 @@ final class AudioSlot {
             [weak self] _ in
             guard let self, self.player.timeControlStatus == .playing else { return }
             self.played.record(url: self.url, time: self.time)
+            // Locked or in the background: no page to show it (battery); wake() catches it up.
+            guard UIApplication.shared.applicationState != .background else { return }
             self.send("timeupdate")
         }
         observations.append(

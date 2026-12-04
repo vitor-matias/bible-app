@@ -30,7 +30,24 @@
     "sticky": null,
     "continuous": null,
     "sleep": null,
-    "collapsed": true
+    "collapsed": true,
+    "skipBy": "time",
+    "ticks": [
+      {
+        "verse": 1,
+        "at": 0
+      }
+    ],
+    "verses": [
+      {
+        "verse": 1,
+        "at": 0
+      },
+      {
+        "verse": 2,
+        "at": 12.5
+      }
+    ]
   },
   "subtitle": null,
   "pageColor": "#000000"

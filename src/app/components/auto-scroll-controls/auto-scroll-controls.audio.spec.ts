@@ -5,6 +5,8 @@ import {
   provideHttpClientTesting,
 } from "@angular/common/http/testing"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
+import { MatSliderThumb } from "@angular/material/slider"
+import { By } from "@angular/platform-browser"
 import { Router } from "@angular/router"
 import type { Subject } from "rxjs"
 import { page } from "vitest/browser"
@@ -28,6 +30,8 @@ import {
   AutoScrollControlsComponent,
   dragAction,
   keepsChapterAudio,
+  miniDrag,
+  numberedTicks,
 } from "./auto-scroll-controls.component"
 
 const day3: ChapterEpisode = {
@@ -1034,6 +1038,31 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(navigator.mediaSession.metadata?.artwork.map((a) => a.src)).toEqual([
       expect.stringContaining("/icons/maskable_icon_x512.png"),
     ])
+  })
+
+  // Owner: battery. The system's player runs the position on itself: it was
+  // told again on every timeupdate, four times a second.
+  it("tells the system's player a position only when it drifts", async () => {
+    const position = vi.spyOn(navigator.mediaSession, "setPositionState")
+    await listen()
+    tap(toggle())
+    const stream = audio()
+    stream.currentTime = 200
+    stream.dispatchEvent(new Event("timeupdate"))
+    TestBed.tick()
+    const told = position.mock.calls.length
+    expect(told).toBeGreaterThan(0)
+    // A quarter of a second on, as the player itself runs it: not told again.
+    stream.currentTime = 200.25
+    stream.dispatchEvent(new Event("timeupdate"))
+    TestBed.tick()
+    expect(position.mock.calls.length).toBe(told)
+    // A jump: told.
+    stream.currentTime = 230
+    stream.dispatchEvent(new Event("timeupdate"))
+    TestBed.tick()
+    expect(position.mock.calls.length).toBe(told + 1)
+    expect(lastCall(position)[0]?.position).toBeCloseTo(230 - 56.5)
   })
 
   it("shows the system's player the chapter's own time, and seeks within it", async () => {
@@ -3566,7 +3595,12 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       fixture.detectChanges()
       const moved = (on.closest(".audio-player, .audio-mini") as HTMLElement)
         .style.transform
-      expect(moved).toContain(`${dy / 2}px`)
+      // The card follows down; the mini-player along its axis (miniDrag).
+      const mini = !!on.closest(".audio-mini")
+      const along = mini
+        ? miniDrag(dx / 2, dy / 2, Math.abs(dx) > Math.abs(dy) ? "x" : "y")
+        : { x: 0, y: dy / 2 }
+      expect(moved).toBe(`translate(${along.x}px, ${along.y}px)`)
       on.dispatchEvent(
         new PointerEvent("pointerup", {
           clientX: 100 + dx,
@@ -3592,6 +3626,15 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     fixture.componentInstance.playerClosed.subscribe(closed)
     swipe(find(".audio-mini") as Element, 160, 0)
     expect(closed).toHaveBeenCalled()
+  })
+
+  // Owner: on the web the mini-player was dragged all across the screen.
+  it("drags the mini-player along one axis, and only a little up", () => {
+    expect(miniDrag(120, 40, "x")).toEqual({ x: 120, y: 0 })
+    expect(miniDrag(10, -20, "y")).toEqual({ x: 0, y: -20 })
+    // 300 px up: 24 with the finger, then a fifth of the rest.
+    expect(miniDrag(0, -300, "y").y).toBeCloseTo(-(24 + 276 * 0.2))
+    expect(miniDrag(30, 50, "y")).toEqual({ x: 0, y: 10 })
   })
 
   // Where a drag ends: far enough down tucks the card; short springs back.
@@ -3970,6 +4013,271 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     it("runs to the episode's end when the chapter's end is unknown", async () => {
       await playing({ ...day3, end: null })
       expect(slider()?.max).toBe("1103")
+    })
+  })
+
+  describe("by verse", () => {
+    const verses: ChapterEpisode = {
+      ...day3,
+      verses: [
+        [1, 60],
+        [2, 100],
+        [3, 150],
+      ],
+    }
+    const skipBack = () => find("button.skip-back")
+    const skipForward = () => find("button.skip-forward")
+    const thumb = () =>
+      fixture.debugElement
+        .query(By.directive(MatSliderThumb))
+        .injector.get(MatSliderThumb)
+    const input = () =>
+      find(
+        'input[aria-label="Posição na leitura"]',
+      ) as unknown as HTMLInputElement
+    const label = () => find(".audio-verse")?.textContent?.trim() ?? null
+    const player = () => TestBed.inject(PodcastPlayerService)
+    const playing = async (episode: ChapterEpisode = verses) => {
+      await listen([episode])
+      tap(toggle())
+      const stream = audio()
+      Object.defineProperty(stream, "duration", { value: 1103 })
+      stream.dispatchEvent(new Event("durationchange"))
+      fixture.detectChanges()
+      return stream
+    }
+    const at = (stream: HTMLAudioElement, seconds: number) => {
+      stream.currentTime = seconds
+      stream.dispatchEvent(new Event("timeupdate"))
+      fixture.detectChanges()
+    }
+    /** The thumb dragged to `value` and let go, the slider's change after. */
+    const drag = (value: number, { move = true } = {}) => {
+      thumb().dragStart.emit({} as never)
+      input().value = String(value)
+      if (move) input().dispatchEvent(new Event("pointermove"))
+      input().dispatchEvent(new Event("input"))
+      fixture.detectChanges()
+    }
+    const release = (value: number) => {
+      thumb().dragEnd.emit({ value } as never)
+      thumb().valueChange.emit(value)
+      fixture.detectChanges()
+    }
+
+    afterEach(() => localStorage.removeItem("audioSkipBy"))
+
+    it("steps to the next verse's start, and stays on the last", async () => {
+      player().chooseSkipBy("verse")
+      const stream = await playing()
+      at(stream, 61)
+      tap(skipForward())
+      expect(stream.currentTime).toBe(100)
+      tap(skipForward())
+      expect(stream.currentTime).toBe(150)
+      tap(skipForward())
+      expect(stream.currentTime).toBe(150)
+      // Before the first verse's start: on to it.
+      at(stream, 58)
+      tap(skipForward())
+      expect(stream.currentTime).toBe(60)
+    })
+
+    it("steps back to this verse's start, or the one before within 2 s of it", async () => {
+      player().chooseSkipBy("verse")
+      const stream = await playing()
+      at(stream, 110)
+      tap(skipBack())
+      expect(stream.currentTime).toBe(100)
+      // Within 2 s of that start: the verse before.
+      at(stream, 101.5)
+      tap(skipBack())
+      expect(stream.currentTime).toBe(60)
+      // The first verse: its own start, however near.
+      at(stream, 60.5)
+      tap(skipBack())
+      expect(stream.currentTime).toBe(60)
+      at(stream, 58)
+      tap(skipBack())
+      expect(stream.currentTime).toBe(60)
+    })
+
+    it("looks and speaks as a verse step, as 15 s otherwise", async () => {
+      await playing()
+      expect(skipBack()?.getAttribute("aria-label")).toBe("Recuar 15 segundos")
+      expect(skipForward()?.textContent).toContain("15")
+      player().chooseSkipBy("verse")
+      fixture.detectChanges()
+      expect(skipBack()?.getAttribute("aria-label")).toBe("Versículo anterior")
+      expect(skipForward()?.getAttribute("aria-label")).toBe(
+        "Versículo seguinte",
+      )
+      expect(skipForward()?.textContent).toContain("v.")
+      expect(skipForward()?.textContent).not.toContain("15")
+    })
+
+    it("skips 15 s when the chapter has no verse timings", async () => {
+      player().chooseSkipBy("verse")
+      const stream = await playing(day3)
+      expect(skipForward()?.getAttribute("aria-label")).toBe(
+        "Avançar 15 segundos",
+      )
+      at(stream, 100)
+      tap(skipForward())
+      expect(stream.currentTime).toBe(115)
+      tap(skipBack())
+      expect(stream.currentTime).toBe(100)
+    })
+
+    it("keeps the choice for the next opening", () => {
+      expect(player().skipBy()).toBe("time")
+      player().chooseSkipBy("verse")
+      expect(localStorage.getItem("audioSkipBy")).toBe("verse")
+      TestBed.resetTestingModule()
+      expect(TestBed.inject(PodcastPlayerService).skipBy()).toBe("verse")
+    })
+
+    it("snaps a drag to the start of the verse under the thumb, with one seek", async () => {
+      const stream = await playing()
+      const seek = vi.spyOn(player(), "seek")
+      drag(104)
+      expect(label()).toBe("Versículo 2")
+      input().value = "40"
+      input().dispatchEvent(new Event("input"))
+      fixture.detectChanges()
+      // Before the first: the first.
+      expect(label()).toBe("Versículo 1")
+      input().value = "155"
+      input().dispatchEvent(new Event("input"))
+      fixture.detectChanges()
+      expect(label()).toBe("Versículo 3")
+      input().value = "104"
+      input().dispatchEvent(new Event("input"))
+      // The slider's change after the release, and before it, seek nothing more.
+      thumb().valueChange.emit(104)
+      expect(seek).not.toHaveBeenCalled()
+      release(104)
+      expect(seek).toHaveBeenCalledTimes(1)
+      expect(stream.currentTime).toBe(100)
+      expect(label()).toBeNull()
+    })
+
+    it("seeks a verse once also when the change comes before the release", async () => {
+      const stream = await playing()
+      const seek = vi.spyOn(player(), "seek")
+      drag(104)
+      thumb().valueChange.emit(104)
+      thumb().dragEnd.emit({ value: 104 } as never)
+      expect(seek).toHaveBeenCalledTimes(1)
+      expect(stream.currentTime).toBe(100)
+    })
+
+    it("leaves a keyboard step and a tap on the track at their exact time", async () => {
+      const stream = await playing()
+      thumb().valueChange.emit(104)
+      expect(stream.currentTime).toBe(104)
+      // A tap: pressed and let go, the pointer never moved.
+      drag(123, { move: false })
+      release(123)
+      expect(stream.currentTime).toBe(123)
+    })
+
+    it("shows no verse and snaps nothing without verse timings", async () => {
+      const stream = await playing(day3)
+      drag(104)
+      expect(label()).toBeNull()
+      release(104)
+      expect(stream.currentTime).toBe(104)
+    })
+
+    it("counts a chapter in parts' verses across all of its parts", async () => {
+      const part = (day: number, range: [number, number], start: number) =>
+        ({
+          day,
+          title: `Dia ${day}`,
+          url: `https://anchor.fm/s/x/podcast/play/${day}.m4a`,
+          start,
+          end: start + 300,
+          range,
+        }) satisfies ChapterEpisode
+      const one: ChapterEpisode = {
+        ...part(43, [1, 56], 1000),
+        verses: [[1, 1005]],
+      }
+      const two: ChapterEpisode = {
+        ...part(44, [57, 120], 1100),
+        verses: [[57, 1150]],
+      }
+      await listen([two, { ...part(45, [121, 176], 1200) }, one])
+      // The first part is about 295 s of the reading; verse 57 starts the second.
+      drag(100)
+      expect(label()).toBe("Versículo 1")
+      drag(310)
+      expect(label()).toBe("Versículo 57")
+    })
+
+    describe("section ticks", () => {
+      const timed = (gap: number): ChapterEpisode => ({
+        ...day3,
+        verses: Array.from({ length: 12 }, (_, i): [number, number] => [
+          i + 1,
+          60 + i * gap,
+        ]),
+      })
+      const twelve = timed(10)
+      const ticks = () =>
+        [...fixture.nativeElement.querySelectorAll(".audio-tick")].map(
+          (tick) => ({
+            verse: (tick as HTMLElement).textContent?.trim(),
+            left: (tick as HTMLElement).style.left,
+          }),
+        )
+      const starts = (verses: number[]) => {
+        fixture.componentRef.setInput("sectionStarts", verses)
+        fixture.detectChanges()
+      }
+
+      it("ticks the first verse of each section, numbered, aria-hidden", async () => {
+        await playing(twelve)
+        starts([1, 4, 9])
+        // Not verse 1: the chapter's opening, at the line's start (owner).
+        expect(ticks().map((tick) => tick.verse)).toEqual(["4", "9"])
+        // Verse 4 starts 90 s in; the chapter runs 56.5 to 280.8 s.
+        expect(parseFloat(ticks()[0].left)).toBeCloseTo(
+          ((90 - 56.5) / (280.8 - 56.5)) * 100,
+          1,
+        )
+        expect(find(".audio-ticks")?.getAttribute("aria-hidden")).toBe("true")
+      })
+
+      it("ticks every 5th verse when only the opening has a heading", async () => {
+        await playing(twelve)
+        starts([1])
+        expect(ticks().map((tick) => tick.verse)).toEqual(["5", "10"])
+        starts([])
+        expect(ticks().map((tick) => tick.verse)).toEqual(["5", "10"])
+      })
+
+      it("has none without verse timings", async () => {
+        await playing(day3)
+        starts([1, 4])
+        expect(ticks()).toEqual([])
+      })
+
+      it("numbers a tick only a number's width and 4 px after the last", () => {
+        const at = (...fractions: number[]) =>
+          fractions.map((fraction, i) => ({ verse: i + 1, fraction }))
+        // 100 px: 1 and 2 are 6 px wide; 10 px apart clears 6 + 4.
+        expect([...numberedTicks(at(0.1, 0.2, 0.25), 100)]).toEqual([1, 2])
+        expect([...numberedTicks(at(0.1, 0.15), 100)]).toEqual([1])
+      })
+
+      it("keeps a tick but drops the number it would crowd", async () => {
+        await playing(timed(2))
+        // Verses 2 and 3 are 2 s apart on a 224 s track: a few px.
+        starts([2, 3, 12])
+        expect(ticks().map((tick) => tick.verse)).toEqual(["2", "", "12"])
+      })
     })
   })
 })

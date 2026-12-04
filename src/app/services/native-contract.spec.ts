@@ -149,6 +149,12 @@ const PODCAST: PodcastChrome = {
   continuous: null,
   sleep: null,
   collapsed: false,
+  skipBy: "time",
+  ticks: [{ verse: 1, at: 0 }],
+  verses: [
+    { verse: 1, at: 0 },
+    { verse: 2, at: 12.5 },
+  ],
 }
 
 /**

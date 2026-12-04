@@ -459,6 +459,34 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   chapterNumber = 1
   chapter?: Chapter
 
+  /** The verses that open a section of the chapter (the player's ticks); the same array while the chapter is. */
+  get sectionStarts(): number[] {
+    const chapter = this.chapter
+    if (this.sectionsOf?.chapter !== chapter) {
+      // A heading at a verse's end (after its words) opens the next verse:
+      // the data keeps «Anúncio do nascimento de João» on Lc 1,4 (owner saw 4).
+      const verses = chapter?.verses ?? []
+      const starts = [
+        ...new Set(
+          verses.flatMap((verse, i) =>
+            verse.text.flatMap((part, at) =>
+              part.type !== "section"
+                ? []
+                : verse.text
+                      .slice(at + 1)
+                      .some((after) => after.type === "text")
+                  ? [verse.number]
+                  : (verses[i + 1]?.number ?? []),
+            ),
+          ),
+        ),
+      ]
+      this.sectionsOf = { chapter, starts }
+    }
+    return this.sectionsOf?.starts ?? []
+  }
+  private sectionsOf?: { chapter?: Chapter; starts: number[] }
+
   bookParam: string | null = null
   chapterParam: string | null = null
   showBooks = true

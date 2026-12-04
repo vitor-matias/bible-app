@@ -2534,6 +2534,37 @@ describe("BibleReaderComponent", () => {
       expect(controls?.bookId).toBe("gen")
       expect(controls?.chapter).toBe(3)
     })
+
+    // Owner: Lc 1's ticks read 4, 25, 38…: the data keeps a heading at the
+    // end of the verse before the section it opens.
+    it("hands the player the verses that open a section, the same array while the chapter stays", () => {
+      fixture.detectChanges()
+      component.books = [component.book]
+      component.showAutoScrollControls = true
+      const heading = { type: "section", tag: "s1", text: "Título" }
+      const plain = { type: "text", text: "..." }
+      component.chapter = {
+        bookId: "gen",
+        number: 3,
+        verses: [
+          { number: 1, text: [heading, plain] },
+          { number: 2, text: [plain] },
+          { number: 7, text: [plain, heading] },
+          { number: 8, text: [plain] },
+        ],
+      } as unknown as Chapter
+      component.chapterNumber = 3
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+
+      const controls = fixture.nativeElement.querySelector(
+        "app-auto-scroll-controls",
+      ) as { sectionStarts?: number[] } | null
+      expect(controls?.sectionStarts).toEqual([1, 8])
+      expect(component.sectionStarts).toBe(component.sectionStarts)
+      component.chapter = { bookId: "gen", number: 4, verses: [] } as Chapter
+      expect(component.sectionStarts).toEqual([])
+    })
   })
 
   describe("+365 day with the control hidden", () => {

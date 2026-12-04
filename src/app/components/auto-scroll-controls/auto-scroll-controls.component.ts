@@ -124,6 +124,26 @@ export function dragAction(
   return null
 }
 
+/** Up, the mini-player rises this far with the finger, then resists. */
+const MINI_LIFT = 24
+
+/**
+ * Where the dragged mini-player is drawn: along the one axis the drag took
+ * (owner: it was dragged all across the screen). Sideways it follows, to be
+ * flung away; up it lifts a little and resists, opening on release.
+ */
+export function miniDrag(
+  dx: number,
+  dy: number,
+  axis: "x" | "y",
+): { x: number; y: number } {
+  if (axis === "x") return { x: dx, y: 0 }
+  if (dy >= 0) return { x: 0, y: dy * RUBBER_BAND }
+  const up = -dy
+  const lift = up <= MINI_LIFT ? up : MINI_LIFT + (up - MINI_LIFT) * RUBBER_BAND
+  return { x: 0, y: -lift }
+}
+
 const ARRIVAL_MS = 10_000
 /** Back to a verse off the screen: 0.6 s, a little more per px, 1.5 s at most. */
 const RETURN_MIN_MS = 600
@@ -149,6 +169,31 @@ const clock = (seconds: number): string => {
  * The API's times since come about 0.2 s sooner, which this no longer adds.
  */
 const VERSE_LEAD = 0.15
+/** A tick's number: its digits' width at 10 px, and the gap it keeps from the one before. */
+const TICK_DIGIT = 6
+const TICK_GAP = 4
+
+/**
+ * The ticks whose number is drawn: one that would touch the number before it
+ * (closer than its width + 4 px) keeps its tick but loses its number.
+ */
+export function numberedTicks(
+  ticks: { verse: number; fraction: number }[],
+  width: number,
+): Set<number> {
+  const shown = new Set<number>()
+  let edge = Number.NEGATIVE_INFINITY
+  for (const { verse, fraction } of ticks) {
+    const half = (String(verse).length * TICK_DIGIT) / 2
+    const x = fraction * width
+    if (x - half < edge + TICK_GAP) continue
+    shown.add(verse)
+    edge = x + half
+  }
+  return shown
+}
+/** ⟲ by verse: within this many audio seconds of a verse's start, the one before. */
+const VERSE_BACK_WITHIN = 2
 
 import { SpeedMenuComponent } from "../speed-menu/speed-menu.component"
 
@@ -190,6 +235,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   readonly paged = input(false)
   /** A page with no text to scroll (the +365 plan's): the player alone, no auto-scroll. */
   readonly noText = input(false)
+  /** The verses that open a section of the chapter shown: where the scrubber ticks. */
+  readonly sectionStarts = input<readonly number[]>([])
 
   protected readonly player = inject(PodcastPlayerService)
   private readonly toast = inject(ToastService)
@@ -913,7 +960,166 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   protected holdSlider(): void {
     this.heldAt = this.here()
+    this.dragRaw.set(this.heldAt)
+    this.dragMoved = false
     this.dragging.set(true)
+  }
+
+  /** Where the thumb is while it's dragged, for the verse label. */
+  protected readonly dragRaw = signal(0)
+  /** A drag, not a tap on the track: only a drag snaps to a verse. */
+  protected dragMoved = false
+  // The release's own seek is done: the slider's change, which can follow the
+  // pointer's release, must not seek again (to the raw place).
+  private snapped = false
+
+  /**
+   * The chapter's verse starts in the slider's own seconds (the episode's, or
+   * the parts' counted as one); none in a day's reflection or prayer.
+   */
+  protected readonly verseMarks = computed(
+    (): { verse: number; at: number }[] => {
+      if (this.reflection()) return []
+      const parts = this.parts()
+      const start = this.chapterStart()
+      const end = this.spanKnown()
+        ? this.chapterEnd()
+        : Number.POSITIVE_INFINITY
+      if (parts && !this.planEntry()) {
+        return parts.flatMap((part) =>
+          (part.verses ?? []).map(([verse, time]) => ({
+            verse,
+            at: partsTime(parts, part, time).elapsed,
+          })),
+        )
+      }
+      return (this.entry()?.verses ?? []).map(([verse, time]) => ({
+        verse,
+        at: Math.min(end, Math.max(start, time)),
+      }))
+    },
+  )
+
+  /** The skip buttons step by verse: chosen, and the chapter has them. */
+  protected readonly verseMode = computed(
+    () => this.player.skipBy() === "verse" && this.verseMarks().length > 0,
+  )
+
+  /**
+   * The scrubber's ticks, in the slider's seconds: a section's first verse; a
+   * chapter with fewer than two of those has one every 5 verses instead.
+   */
+  protected readonly ticks = computed(() => {
+    const marks = this.verseMarks()
+    const starts = new Set(this.sectionStarts())
+    // Not the chapter's own opening: a tick at the line's start says nothing
+    // (owner saw «1» crowd «5» on Lc 1). One heading or none: every 5 verses.
+    const sections = marks.filter(({ verse }, i) => i > 0 && starts.has(verse))
+    return sections.length > 0
+      ? sections
+      : marks.filter(({ verse }) => verse % 5 === 0)
+  })
+
+  /** The card's track width, for the numbers' room (measured with the card). */
+  private readonly trackWidth = signal(280)
+
+  /** The ticks as drawn: where along the track, and whether the number shows. */
+  protected readonly tickMarks = computed(() => {
+    const start = this.chapterStart()
+    const span = this.chapterEnd() - start
+    if (!this.spanKnown() || span <= 0) return []
+    const ticks = this.ticks().map(({ verse, at }) => ({
+      verse,
+      fraction: (at - start) / span,
+    }))
+    const numbered = numberedTicks(ticks, this.trackWidth())
+    return ticks.map((tick) => ({
+      ...tick,
+      numbered: numbered.has(tick.verse),
+    }))
+  })
+
+  /** The same, for the apps: seconds into the part. */
+  private readonly nativeTicks = computed(() => {
+    const start = this.chapterStart()
+    return this.ticks().map(({ verse, at }) => ({ verse, at: at - start }))
+  })
+
+  /** The same, for the apps: seconds into the part. */
+  private readonly nativeVerses = computed(() => {
+    const start = this.chapterStart()
+    return this.verseMarks().map(({ verse, at }) => ({
+      verse,
+      at: at - start,
+    }))
+  })
+
+  /** The index of the last verse started by `seconds`; -1 before the first. */
+  private startedBy(seconds: number): number {
+    const marks = this.verseMarks()
+    let index = -1
+    while (
+      index + 1 < marks.length &&
+      marks[index + 1].at <= seconds + VERSE_LEAD
+    )
+      index++
+    return index
+  }
+
+  /** The verse under `seconds` (the first before them all). */
+  private verseAt(seconds: number): number {
+    return Math.max(0, this.startedBy(seconds))
+  }
+
+  /** «Versículo N» over the slider while the thumb is dragged. */
+  protected readonly dragVerse = computed(() =>
+    this.dragging() && this.verseMarks().length
+      ? this.verseMarks()[this.verseAt(this.dragRaw())].verse
+      : null,
+  )
+
+  /** The slider's change: exact, unless a drag's release is to snap it. */
+  protected slid(seconds: number): void {
+    if (
+      this.snapped ||
+      (this.dragging() && this.dragMoved && this.verseMarks().length)
+    )
+      return
+    this.seekTo(seconds)
+  }
+
+  /** A drag let go: on the verse under the thumb; a tap on the track stays exact. */
+  protected releaseSlider(seconds: number): void {
+    if (this.dragMoved && this.verseMarks().length) {
+      this.snapped = true
+      this.seekTo(this.verseMarks()[this.verseAt(seconds)].at)
+      // The slider's change can come after this, in the same task.
+      setTimeout(() => {
+        this.snapped = false
+      })
+    }
+    this.dragMoved = false
+    this.dragging.set(false)
+  }
+
+  /** ⟲ ⟳: a verse on, or 15 s, as chosen. */
+  protected skipStep(step: -1 | 1): void {
+    if (!this.verseMode()) {
+      this.skip(step * 15)
+      return
+    }
+    const marks = this.verseMarks()
+    const here = this.sliderValue()
+    const index = this.startedBy(here)
+    if (step > 0) {
+      const next = marks[index + 1]
+      if (next) this.seekTo(next.at)
+      return
+    }
+    // Like ⏮: within 2 s of a verse's start, the one before.
+    const back = marks[index]?.at
+    const goBack = back !== undefined && here - back <= VERSE_BACK_WITHIN
+    this.seekTo(marks[Math.max(0, index - (goBack ? 1 : 0))].at)
   }
 
   /** Under the slider: time into the chapter's reading, and time left of it. */
@@ -1380,7 +1586,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   /**
    * The card or the mini-player following a finger (owner): where it is,
    * dragged; null at rest. The card goes down only (up rubber-bands), the
-   * mini-player any way.
+   * mini-player sideways or a little up (miniDrag).
    */
   protected readonly dragOffset = signal<{ x: number; y: number } | null>(null)
 
@@ -1403,13 +1609,19 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const target = event.target as Element
     if (this.desktop() || target.closest("mat-slider")) return
     const from = { x: event.clientX, y: event.clientY }
+    // The mini-player's axis, taken once the finger has gone a few px.
+    let axis: "x" | "y" | undefined
     const move = (e: PointerEvent) => {
       const dx = e.clientX - from.x
       const dy = e.clientY - from.y
+      if (mini && !axis && Math.hypot(dx, dy) > 8)
+        axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y"
       this.dragOffset.set(
         // Down has nowhere to go: the card tucks, the mini-player only springs back.
         mini
-          ? { x: dx, y: dy < 0 ? dy : dy * RUBBER_BAND }
+          ? axis
+            ? miniDrag(dx, dy, axis)
+            : { x: 0, y: 0 }
           : { x: 0, y: dy > 0 ? dy : dy * RUBBER_BAND },
       )
     }
@@ -1852,6 +2064,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const root = document.documentElement
     const host = this.host.nativeElement
     const sizes = new ResizeObserver(([entry]) => {
+      const track = entry.target.querySelector(".audio-track")
+      if (track) this.trackWidth.set(track.getBoundingClientRect().width)
       const height = Math.round(entry.target.getBoundingClientRect().height)
       root.style.setProperty("--audio-card-live-height", `${height}px`)
     })
@@ -2117,6 +2331,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       continuous: this.inPlan() ? null : this.player.continuous(),
       sleep: this.player.sleepLeft(),
       collapsed: this.player.collapsed(),
+      skipBy: this.player.skipBy(),
+      verses: this.nativeVerses(),
+      ticks: this.nativeTicks(),
     }
   })
 
@@ -2171,6 +2388,12 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         break
       case "podcast-seek":
         this.seekTo(this.chapterStart() + action.seconds)
+        break
+      case "podcast-skip-by":
+        this.player.chooseSkipBy(action.by)
+        break
+      case "podcast-verse":
+        if (this.loaded()) this.skipStep(action.step)
         break
     }
   }

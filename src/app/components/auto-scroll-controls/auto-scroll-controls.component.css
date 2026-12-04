@@ -108,11 +108,13 @@
 
 /* Elapsed, the slider, what's left: one line, as in a phone's media player. */
 .audio-progress {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
+
 
 .audio-time {
   flex: none;
@@ -127,7 +129,7 @@
 }
 
 .audio-position {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   /* Material draws it 48px tall: overlap the rows around it, not push them. */
   margin: -7px 0;

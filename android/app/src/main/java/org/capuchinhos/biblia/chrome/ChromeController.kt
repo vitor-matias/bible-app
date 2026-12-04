@@ -283,6 +283,9 @@ class ChromeController(
         reportInsets()
     }
 
+    /** What the window was last told: FLAG_KEEP_SCREEN_ON set. */
+    private var screenKeptOn = false
+
     fun apply(next: ChromeState) {
         // Leaving the search page: what it last searched for is a recent search,
         // whether it was submitted or ran on a pause in typing.
@@ -297,10 +300,15 @@ class ChromeController(
         // reset the window's background.
         activity.window.decorView.post { applySystemBars() }
         // Auto-scroll and +365 are hands-free: the screen mustn't lock under them.
-        if (keepsScreenAwake(next)) {
-            activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Only on a change: each set is a call to the window manager, and states come every second while playing.
+        val awake = keepsScreenAwake(next)
+        if (awake != screenKeptOn) {
+            screenKeptOn = awake
+            if (awake) {
+                activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
         }
         reportInsets()
     }
@@ -490,6 +498,12 @@ class ChromeController(
 
     /** The speed chosen on the slider, ½× to 2× by tenths. */
     fun podcastRate(rate: Double) = send("podcast-rate", JSObject().put("rate", rate))
+
+    /** ⟲ and ⟳ in verse mode: [step] -1 or 1; the web picks the verse. */
+    fun podcastVerse(step: Int) = send("podcast-verse", JSObject().put("step", step))
+
+    /** The speed sheet's «Saltar»: [by] is "time" or "verse". */
+    fun podcastSkipBy(by: String) = send("podcast-skip-by", JSObject().put("by", by))
 
     /** ↺15 and ↻15: back (negative) or on by [seconds]. */
     fun podcastSkip(seconds: Int) = send("podcast-skip", JSObject().put("seconds", seconds))

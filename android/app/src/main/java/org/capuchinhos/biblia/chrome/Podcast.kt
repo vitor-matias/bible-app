@@ -1,6 +1,12 @@
 package org.capuchinhos.biblia.chrome
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.WindowInsets
@@ -105,6 +111,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.NumberFormat
@@ -159,6 +169,8 @@ internal fun PodcastCard(
     var since by remember { mutableLongStateOf(System.nanoTime()) }
     var now by remember { mutableLongStateOf(since) }
     var dragging by remember { mutableStateOf<Float?>(null) }
+    // Set by a drag's first move, not by TalkBack's or a key's step: only a drag snaps to a verse.
+    var touching by remember { mutableStateOf(false) }
     LaunchedEffect(podcast.elapsed, podcast.running, podcast.rate) {
         if (dragging == null) {
             base = podcast.elapsed
@@ -166,8 +178,12 @@ internal fun PodcastCard(
             now = since
         }
     }
-    LaunchedEffect(podcast.running) {
-        while (podcast.running) {
+    // Not while the app is out of sight (battery): nothing draws then.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val shown by lifecycle.currentStateFlow.collectAsState()
+    val visible = shown.isAtLeast(Lifecycle.State.STARTED)
+    LaunchedEffect(podcast.running, visible) {
+        while (podcast.running && visible) {
             delay(250)
             now = System.nanoTime()
         }
@@ -185,7 +201,9 @@ internal fun PodcastCard(
         // the title block, 8 dp over the chips' 32 dp in their 48.
         Spacer(Modifier.height(ROW_GAP - 8.dp))
         val scrubber = @Composable { rowModifier: Modifier ->
-            Row(rowModifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The ticks' numbers float above the slider: a row's worth of room for them, once.
+            val ticksRoom = if (length > 0 && podcast.ticks.isNotEmpty()) TICKS_ROOM else 0.dp
+            Row(rowModifier.padding(start = 8.dp, end = 8.dp, top = ticksRoom), verticalAlignment = Alignment.CenterVertically) {
                 val style = MaterialTheme.typography.labelSmall
                 val color = MaterialTheme.colorScheme.onSurfaceVariant
                 // The slider says both to TalkBack: "1:03 de 3:44".
@@ -197,32 +215,59 @@ internal fun PodcastCard(
                 val slider = remember(range) { SliderState(0f, 0, range) }
                 val shown = if (length > 0) position.toFloat() else 0f
                 SideEffect { if (dragging == null) slider.value = shown }
-                Slider(
-                    state = slider,
-                    onValueChange = { dragging = it; slider.value = it },
-                    colors = colors,
-                    interactionSource = interaction,
-                    thumb = {
-                        SliderDefaults.Thumb(interaction, colors = colors, enabled = seekable, thumbSize = DpSize(4.dp, 24.dp))
-                    },
-                    onValueChangeFinished = {
-                        dragging?.let { seconds ->
-                            base = seconds.toDouble()
-                            since = System.nanoTime()
-                            now = since
-                            chrome.podcastSeek(seconds.toDouble())
-                        }
-                        dragging = null
-                    },
-                    enabled = seekable,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 12.dp)
-                        .semantics {
-                            contentDescription = "Posição na leitura"
-                            stateDescription = "${podcastClock(position)} de ${podcastClock(length)}"
+                // A drag's start is the only thing that says a finger, not TalkBack or a tap on the track, moves it.
+                LaunchedEffect(interaction) {
+                    interaction.interactions.collect { if (it is DragInteraction.Start) touching = true }
+                }
+                // The label floats over the slider (offset draws, it takes no room), the row stays as it is.
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    if (ticksRoom > 0.dp) SectionTicks(podcast.ticks, length, Modifier.padding(horizontal = 12.dp))
+                    Slider(
+                        state = slider,
+                        onValueChange = { dragging = it; slider.value = it },
+                        colors = colors,
+                        interactionSource = interaction,
+                        thumb = {
+                            SliderDefaults.Thumb(interaction, colors = colors, enabled = seekable, thumbSize = DpSize(THUMB_WIDTH, 24.dp))
                         },
-                )
+                        onValueChangeFinished = {
+                            dragging?.let { released ->
+                                val seconds = if (touching) {
+                                    verseAt(podcast.verses, released.toDouble())?.at ?: released.toDouble()
+                                } else {
+                                    released.toDouble()
+                                }
+                                base = seconds
+                                since = System.nanoTime()
+                                now = since
+                                chrome.podcastSeek(seconds)
+                            }
+                            dragging = null
+                            touching = false
+                        },
+                        enabled = seekable,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .semantics {
+                                contentDescription = "Posição na leitura"
+                                stateDescription = "${podcastClock(position)} de ${podcastClock(length)}"
+                            },
+                    )
+                    val under = if (touching && dragging != null) verseAt(podcast.verses, position) else null
+                    if (under != null) {
+                        Text(
+                            "Versículo ${under.verse}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.inverseOnSurface,
+                            modifier = Modifier
+                                .offset(y = (-36).dp)
+                                .background(MaterialTheme.colorScheme.inverseSurface, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .clearAndSetSemantics {},
+                        )
+                    }
+                }
                 Text(
                     "−" + podcastClock(if (length > 0) length - position else 0.0),
                     style = style,
@@ -307,6 +352,46 @@ private fun Header(chrome: ChromeController, passage: String, spoken: String, su
             SleepButton(chrome, podcast, enabled)
         }
     }
+}
+
+private val TICKS_ROOM = 22.dp
+private val THUMB_WIDTH = 4.dp
+
+/**
+ * Section ticks with their verse numbers over the slider's track, under its
+ * thumb (drawn first). The thumb's centre travels the width less its own
+ * (the Thumb above is 4 dp wide), so a tick at t sits where the thumb would.
+ * Decoration: TalkBack already has the slider.
+ */
+@Composable
+private fun SectionTicks(ticks: List<VerseMark>, length: Double, modifier: Modifier) {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelSmall.copy(
+        fontSize = 10.sp,
+        fontFeatureSettings = "tnum",
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+    )
+    val tickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+    Spacer(
+        modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .clearAndSetSemantics {}
+            .drawBehind {
+                val inset = THUMB_WIDTH.toPx() / 2
+                val labels = ticks.associate { it.verse to measurer.measure(it.verse.toString(), style) }
+                val spots = tickSpots(ticks, length, size.width - 2 * inset, 4.dp.toPx()) { labels.getValue(it).size.width.toFloat() }
+                for (spot in spots) {
+                    val x = inset + spot.x
+                    // The track is this spacer's line: ticks sit just above the thumb's half height, numbers over them.
+                    drawLine(tickColor, Offset(x, -13.dp.toPx()), Offset(x, -7.dp.toPx()), strokeWidth = 1.dp.toPx())
+                    if (spot.labelled) {
+                        val label = labels.getValue(spot.verse)
+                        drawText(label, topLeft = Offset(x - label.size.width / 2f, -13.dp.toPx() - label.size.height))
+                    }
+                }
+            },
+    )
 }
 
 /** The scrubber in the card's colours: primary, its track's rest a tint of it. */
@@ -487,7 +572,11 @@ private fun Transport(chrome: ChromeController, podcast: PodcastState, enabled: 
     val view = LocalView.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         SkipButton(chrome, podcast, enabled, next = false)
-        BarButton(R.drawable.ic_replay_15, "Recuar 15 segundos", enabled && podcast.loaded) { view.tap(); chrome.podcastSkip(-15) }
+        val look = podcastSkipLook(podcast)
+        BarButton(
+            if (look.badge != null) R.drawable.ic_replay_arrow else R.drawable.ic_replay_15,
+            look.backLabel, enabled && podcast.loaded, badge = look.badge,
+        ) { view.tap(); if (podcast.skipsByVerse) chrome.podcastVerse(-1) else chrome.podcastSkip(-15) }
         val canPress = enabled && (podcast.playing || podcast.canPlay)
         Box(contentAlignment = Alignment.Center) {
             FilledIconButton(
@@ -503,7 +592,10 @@ private fun Transport(chrome: ChromeController, podcast: PodcastState, enabled: 
             }
             if (podcast.loading) LoadingRing(66.dp, 3.dp, MaterialTheme.colorScheme.primary, Modifier.matchParentSize())
         }
-        BarButton(R.drawable.ic_forward_15, "Avançar 15 segundos", enabled && podcast.loaded) { view.tap(); chrome.podcastSkip(15) }
+        BarButton(
+            if (look.badge != null) R.drawable.ic_forward_arrow else R.drawable.ic_forward_15,
+            look.forwardLabel, enabled && podcast.loaded, badge = look.badge,
+        ) { view.tap(); if (podcast.skipsByVerse) chrome.podcastVerse(1) else chrome.podcastSkip(15) }
         SkipButton(chrome, podcast, enabled, next = true)
     }
 }
@@ -527,13 +619,13 @@ private fun Speed(chrome: ChromeController, podcast: PodcastState, enabled: Bool
         },
     )
     // A bottom sheet, as Material has a player's supplementary choices (owner: not a card over the card).
-    if (open) SpeedSheet(chrome, podcast.rate) { open = false }
+    if (open) SpeedSheet(chrome, podcast.rate, podcast.skipBy) { open = false }
 }
 
 /** The speed's bottom sheet: the player's, and the +365 page's (its web player). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SpeedSheet(chrome: ChromeController, rate: Double, onDismiss: () -> Unit) {
+internal fun SpeedSheet(chrome: ChromeController, rate: Double, skipBy: String? = null, onDismiss: () -> Unit) {
     run {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
@@ -581,6 +673,23 @@ internal fun SpeedSheet(chrome: ChromeController, rate: Double, onDismiss: () ->
                     Text(podcastSpeedTitle(MIN_SPEED.toDouble()), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
                     Text(podcastSpeedTitle(MAX_SPEED.toDouble()), style = MaterialTheme.typography.labelSmall)
                 }
+                // The web keeps the choice and sends it back: what is shown is what it says. Not on the +365 page's sheet, which has no verses to skip by.
+                if (skipBy != null) {
+                    var picked by remember(skipBy) { mutableStateOf(skipBy) }
+                    Text("Saltar", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp))
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        SKIP_CHOICES.forEachIndexed { index, (value, label) ->
+                            SegmentedButton(
+                                selected = picked == value,
+                                onClick = { picked = value; chrome.podcastSkipBy(value) },
+                                shape = SegmentedButtonDefaults.itemShape(index, SKIP_CHOICES.size),
+                                icon = {},
+                            ) {
+                                Text(label, maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -589,6 +698,9 @@ internal fun SpeedSheet(chrome: ChromeController, rate: Double, onDismiss: () ->
 internal const val MIN_SPEED = 0.5f
 internal const val MAX_SPEED = 2f
 internal const val SPEED_STEPS = 29
+
+/** «Saltar»'s two choices: what the web stores, and what the sheet says. */
+internal val SKIP_CHOICES = listOf("time" to "15 s", "verse" to "Versículo")
 
 /** The speeds offered a tap each, as the web's (SPEED_PRESETS). */
 internal val SPEED_PRESETS = listOf(0.8f, 1f, 1.2f, 1.5f, 2f)

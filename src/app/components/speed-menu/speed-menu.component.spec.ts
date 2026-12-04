@@ -52,4 +52,27 @@ describe("SpeedMenuComponent", () => {
     for (const label of labels) expect(label).toMatch(/×$/)
     TestBed.inject(MatBottomSheet).dismiss()
   })
+
+  // Owner: the skip buttons step by 15 s or by verse, chosen in this sheet.
+  it("offers «Saltar» 15 s or Versículo, and keeps the choice", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    const fixture = TestBed.createComponent(SpeedMenuComponent)
+    fixture.componentInstance.open()
+    await vi.waitFor(() =>
+      expect(document.querySelector(".skip-by")).not.toBeNull(),
+    )
+    const options = Array.from(
+      document.querySelectorAll<HTMLElement>(".skip-option"),
+    )
+    expect(options.map((each) => each.textContent?.trim())).toEqual([
+      "15 s",
+      "Versículo",
+    ])
+    expect(player.skipBy()).toBe("time")
+    options[1].querySelector("button")?.click()
+    expect(player.skipBy()).toBe("verse")
+    expect(localStorage.getItem("audioSkipBy")).toBe("verse")
+    TestBed.inject(MatBottomSheet).dismiss()
+    localStorage.removeItem("audioSkipBy")
+  })
 })

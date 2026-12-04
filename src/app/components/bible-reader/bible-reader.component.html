@@ -154,7 +154,7 @@
   <!-- About's text scrolls as a chapter's; the hosted pages (the index, +365) have none. -->
   @if (!indexPage && chapter && (controlShown() || heldByPlan() || nativePagedPlayer() || (listening() && chapterAudio())) && drawerContent && bookBlock) {
   <app-auto-scroll-controls [scrollElement]="drawerContent.nativeElement" [lineHeightElement]="bookBlock"
-    [bookId]="chapter.bookId" [chapter]="chapter.number"
+    [bookId]="chapter.bookId" [chapter]="chapter.number" [sectionStarts]="sectionStarts"
     [bookName]="bookName(chapter.bookId)" [chapterCount]="book.chapterCount" [paged]="effectiveViewMode === 'paged'"
     (readingVerse)="onReadingVerse($event)" (pageTurn)="onPageTurn($event)" (playerClosed)="onPlayerClosed()"
     (chapterStep)="$event < 0 ? goToPreviousChapter() : goToNextChapter()">

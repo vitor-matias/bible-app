@@ -80,11 +80,26 @@
     <div class="audio-progress">
       <!-- The slider says these to screen readers, in words. -->
       <span class="audio-time" aria-hidden="true">{{ elapsed() }}</span>
-      <mat-slider class="audio-position" [min]="chapterStart()" [max]="spanKnown() ? chapterEnd() : chapterStart() + 1"
-        [step]="0.1" [disabled]="!seekable()" [displayWith]="spokenPosition">
-        <input matSliderThumb aria-label="Posição na leitura" [value]="sliderValue()" (dragStart)="holdSlider()"
-          (dragEnd)="dragging.set(false)" (valueChange)="seekTo($event)">
-      </mat-slider>
+      <div class="audio-track">
+        <mat-slider class="audio-position" [min]="chapterStart()" [max]="spanKnown() ? chapterEnd() : chapterStart() + 1"
+          [step]="0.1" [disabled]="!seekable()" [displayWith]="spokenPosition">
+          <input matSliderThumb aria-label="Posição na leitura" [value]="sliderValue()" (dragStart)="holdSlider()"
+            (dragEnd)="releaseSlider($event.value)" (pointermove)="dragMoved = dragging()"
+            (input)="dragging() && dragRaw.set(+$any($event.target).value)" (valueChange)="slid($event)">
+        </mat-slider>
+        <!-- Over the slider, so nothing moves: the verse the thumb is on. -->
+        @if (dragVerse(); as verse) {
+        <span class="audio-verse" aria-hidden="true">Versículo {{ verse }}</span>
+        }
+        <!-- Under the thumb, over the track: where each section opens. -->
+        @if (tickMarks().length) {
+        <div class="audio-ticks" aria-hidden="true">
+          @for (tick of tickMarks(); track tick.verse) {
+          <span class="audio-tick" [style.left.%]="tick.fraction * 100"><span>{{ tick.numbered ? tick.verse : "" }}</span></span>
+          }
+        </div>
+        }
+      </div>
       <span class="audio-time" aria-hidden="true">−{{ remaining() }}</span>
     </div>
     <div class="audio-buttons">
@@ -96,9 +111,10 @@
           [title]="episodeLabels().previous ?? ''" [disabled]="!episodeLabels().previous" (click)="stepBack()">
           <mat-icon>skip_previous</mat-icon>
         </button>
-        <button type="button" mat-icon-button class="skip-back" aria-label="Recuar 15 segundos" [disabled]="!loaded()"
-          (click)="skip(-15)">
-          <span class="skip-15" aria-hidden="true"><mat-icon>replay</mat-icon><span>15</span></span>
+        <button type="button" mat-icon-button class="skip-back"
+          [attr.aria-label]="verseMode() ? 'Versículo anterior' : 'Recuar 15 segundos'" [disabled]="!loaded()"
+          (click)="skipStep(-1)">
+          <span class="skip-15" aria-hidden="true"><mat-icon>replay</mat-icon><span>{{ verseMode() ? 'v.' : '15' }}</span></span>
         </button>
         <button class="auto-scroll-toggle audio-toggle" type="button" mat-fab
           [attr.aria-label]="listenLabel()" [attr.aria-pressed]="playingThis()"
@@ -107,9 +123,10 @@
           [disabled]="!entry()" (click)="toggleAudio()">
           <mat-icon class="filled">{{ playingThis() ? 'pause' : 'play_arrow' }}</mat-icon>
         </button>
-        <button type="button" mat-icon-button class="skip-forward" aria-label="Avançar 15 segundos"
-          [disabled]="!loaded()" (click)="skip(15)">
-          <span class="skip-15 forward" aria-hidden="true"><mat-icon>replay</mat-icon><span>15</span></span>
+        <button type="button" mat-icon-button class="skip-forward"
+          [attr.aria-label]="verseMode() ? 'Versículo seguinte' : 'Avançar 15 segundos'"
+          [disabled]="!loaded()" (click)="skipStep(1)">
+          <span class="skip-15 forward" aria-hidden="true"><mat-icon>replay</mat-icon><span>{{ verseMode() ? 'v.' : '15' }}</span></span>
         </button>
         <!-- Kept, disabled, at the end: play stays in the middle. -->
         <button type="button" mat-icon-button class="plan-skip"

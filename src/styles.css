@@ -1579,6 +1579,72 @@ bible-reader mat-drawer-content:focus {
     opacity 300ms ease-out;
 }
 
+/* The scrubber's track, and the section ticks over it (in the component they broke its style budget). */
+.auto-scroll-controls .audio-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+/* The thumb over the ticks, the verse label over both. */
+.auto-scroll-controls .audio-track .audio-position {
+  z-index: 1;
+}
+
+.auto-scroll-controls .audio-track .audio-verse {
+  z-index: 2;
+}
+
+/* Room for the numbers above the ticks: the card grows once, not while playing. */
+.auto-scroll-controls .audio-progress:has(.audio-ticks) {
+  margin-top: 18px;
+}
+
+.auto-scroll-controls .audio-ticks {
+  position: absolute;
+  /* The thumb travels 3 px in from the rail's ends (measured: Material's handle). */
+  inset: 0 3px;
+  pointer-events: none;
+}
+
+.auto-scroll-controls .audio-tick {
+  position: absolute;
+  top: 50%;
+  width: 1px;
+  height: 6px;
+  /* 2 px above the 4 px track, under the thumb. */
+  margin-top: -10px;
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
+.auto-scroll-controls .audio-tick > span {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  line-height: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+/* The verse under a dragged thumb, over the scrubber (in the component it broke its style budget). */
+.auto-scroll-controls .audio-verse {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  /* The card's ink inverted, as the play button. */
+  background: var(--ink);
+  color: var(--background-color);
+}
+
 /* Their grabber, as a sheet's, centred on the top edge. */
 .auto-scroll-controls .audio-grabber {
   position: absolute;

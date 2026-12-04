@@ -108,6 +108,8 @@ class ChromeContractTest {
                 canScroll = false,
                 canClose = true,
                 continuous = null,
+                verses = listOf(VerseMark(1, 0.0), VerseMark(2, 12.5)),
+                ticks = listOf(VerseMark(1, 0.0)),
             ),
             state.podcast,
         )

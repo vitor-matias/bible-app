@@ -60,6 +60,8 @@ const STICKY_KEY = "audioSticky"
 const COLLAPSED_KEY = "audioCollapsed"
 /** The pages' player put away by its ✕: closed until the 🎧 opens it (owner). */
 const CLOSED_KEY = "audioClosedInPages"
+/** What the big player's skip buttons step by: "time" (15 s) or "verse". */
+const SKIP_BY_KEY = "audioSkipBy"
 /** The speed last used, kept for the next time. */
 const RATE_KEY = "audioRate"
 /** The chapter part heard last, and where: brought back paused on relaunch. */
@@ -217,9 +219,9 @@ function readSticky(): boolean {
   return readFlag(STICKY_KEY)
 }
 
-function readFlag(key: string): boolean {
+function readFlag(key: string, on = "true"): boolean {
   try {
-    return safeLocalStorage()?.getItem(key) === "true"
+    return safeLocalStorage()?.getItem(key) === on
   } catch {
     return false
   }
@@ -305,6 +307,20 @@ export class PodcastPlayerService {
   readonly playOnOpen = signal(false)
   /** «Ouvir» tucked into a small pill, the card out of the text's way. */
   readonly collapsed = signal(false)
+
+  /** The skip buttons' step (owner's «Saltar»): kept, the same on every chapter. */
+  readonly skipBy = signal<"time" | "verse">(
+    readFlag(SKIP_BY_KEY, "verse") ? "verse" : "time",
+  )
+
+  chooseSkipBy(by: "time" | "verse"): void {
+    this.skipBy.set(by)
+    try {
+      safeLocalStorage()?.setItem(SKIP_BY_KEY, by)
+    } catch {
+      // Not kept: the next opening skips by time.
+    }
+  }
 
   /** Tucked or not by the reader's own hand: kept for the next opening. */
   chooseCollapsed(collapsed: boolean): void {
@@ -1223,6 +1239,9 @@ export class PodcastPlayerService {
     ]
   }
 
+  /** The position the system's player was last told, and when. */
+  private toldPosition?: { key: string; position: number; when: number }
+
   private syncMediaSession(
     current: ChapterEpisode | null,
     position: number,
@@ -1235,6 +1254,7 @@ export class PodcastPlayerService {
       typeof navigator === "undefined" ? undefined : navigator.mediaSession
     // Ended or failed: nothing to show playing.
     if (!current) {
+      this.toldPosition = undefined
       this.nativeChrome.setMedia(null)
       if (session) {
         session.metadata = null
@@ -1277,13 +1297,34 @@ export class PodcastPlayerService {
         ? (stage.span ?? duration - stage.start)
         : (current.end ?? duration) - start
     const at = whole ? whole.elapsed : position - start
+    // The system's player runs the position on by the rate itself: told again
+    // only when something else changed or it drifted (battery: each update
+    // was a bridge call and a position state, every second of listening).
+    const shown = span > 0 ? Math.min(span, Math.max(0, at)) : 0
+    const key = JSON.stringify([
+      current.title,
+      artist,
+      art,
+      !!stage,
+      playing,
+      span,
+      rate,
+    ])
+    const now = performance.now()
+    const told = this.toldPosition
+    if (told?.key === key) {
+      const expected =
+        told.position + (playing ? ((now - told.when) / 1000) * rate : 0)
+      if (Math.abs(expected - shown) < 1) return
+    }
+    this.toldPosition = { key, position: shown, when: now }
     this.nativeChrome.setMedia({
       title: current.title,
       artist,
       ...(art && { art }),
       ...(stage && { tracks: true }),
       playing,
-      position: span > 0 ? Math.round(Math.min(span, Math.max(0, at))) : 0,
+      position: Math.round(shown),
       duration: span > 0 ? Math.round(span) : 0,
       rate,
     })
@@ -1291,7 +1332,7 @@ export class PodcastPlayerService {
     try {
       session.setPositionState({
         duration: span,
-        position: Math.min(span, Math.max(0, at)),
+        position: shown,
         playbackRate: rate,
       })
     } catch {

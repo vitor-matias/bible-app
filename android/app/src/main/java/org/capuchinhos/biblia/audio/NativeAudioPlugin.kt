@@ -44,6 +44,19 @@ class NativeAudioPlugin : Plugin() {
     private val main = Handler(Looper.getMainLooper())
     private val players = HashMap<String, Player>()
 
+    /** The app out of sight: no timeupdate for a page that can't show it (battery); wake() catches it up. */
+    private var hidden = false
+
+    override fun handleOnStop() {
+        super.handleOnStop()
+        hidden = true
+    }
+
+    override fun handleOnStart() {
+        super.handleOnStart()
+        hidden = false
+    }
+
     private fun on(call: PluginCall, block: (Player) -> Unit) {
         val id = call.getString("id") ?: return call.reject("id")
         main.post {
@@ -247,7 +260,7 @@ class NativeAudioPlugin : Plugin() {
             override fun run() {
                 if (!playing()) return
                 recorder.tick(pos())
-                emit("timeupdate")
+                if (!hidden) emit("timeupdate")
                 main.postDelayed(this, TIMEUPDATE_MS)
             }
         }

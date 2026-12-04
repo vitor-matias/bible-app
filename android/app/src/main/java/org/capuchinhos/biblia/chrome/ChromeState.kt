@@ -120,7 +120,16 @@ data class PodcastState(
     val sleep: String? = null,
     /** Asked to play, the stream still loading: ⏸ shows, the scrubber holds still. */
     val buffering: Boolean = false,
+    /** The listener's skip choice, "time" or "verse" (podcast-skip-by): the web keeps it, the speed sheet shows it. */
+    val skipBy: String = "time",
+    /** The chapter's verse starts, ascending, in seconds into the part (as [elapsed]); empty where there are none. */
+    val verses: List<VerseMark> = emptyList(),
+    /** Where the scrubber draws its section ticks (the web picks them), same basis as [verses]; empty where there are none. */
+    val ticks: List<VerseMark> = emptyList(),
 ) {
+    /** ⟲ ⟳ step by verse: chosen, and the chapter has the timings. */
+    val skipsByVerse: Boolean get() = skipBy == "verse" && verses.isNotEmpty()
+
     /** The scrubber runs on by itself: playing, the voice heard (not the load counted). */
     val running: Boolean get() = playing && !buffering
 
@@ -151,9 +160,30 @@ data class PodcastState(
             collapsed = json.optBoolean("collapsed"),
             sleep = json.optNullableString("sleep"),
             buffering = json.optBoolean("buffering"),
+            skipBy = json.optString("skipBy", "time"),
+            verses = verseMarks(json.optJSONArray("verses")),
+            ticks = verseMarks(json.optJSONArray("ticks")),
         )
     }
 }
+
+private fun verseMarks(marks: org.json.JSONArray?): List<VerseMark> =
+    marks?.let { List(it.length()) { i -> it.getJSONObject(i).let { m -> VerseMark(m.getInt("verse"), m.getDouble("at")) } } }
+        ?: emptyList()
+
+/** Where a verse starts, [at] seconds into the part. */
+data class VerseMark(val verse: Int, val at: Double)
+
+/** The verse under [seconds]: the last that starts at or before it, the first before them all; null with none. */
+fun verseAt(verses: List<VerseMark>, seconds: Double): VerseMark? =
+    verses.lastOrNull { it.at <= seconds } ?: verses.firstOrNull()
+
+/** The skip buttons' look: [badge] «v.» over the arrow in verse mode, «15» is in the 15 s icon. */
+data class SkipLook(val badge: String?, val backLabel: String, val forwardLabel: String)
+
+fun podcastSkipLook(podcast: PodcastState): SkipLook =
+    if (podcast.skipsByVerse) SkipLook("v.", "Versículo anterior", "Versículo seguinte")
+    else SkipLook(null, "Recuar 15 segundos", "Avançar 15 segundos")
 
 data class ChromeState(
     val mode: ChromeMode = ChromeMode.None,
@@ -764,4 +794,24 @@ fun keepsScreenAwake(state: ChromeState): Boolean = when (state.mode) {
     ChromeMode.Reader -> state.autoScroll?.playing == true || state.podcast?.playing == true
     ChromeMode.Page -> state.podcast?.playing == true
     else -> false
+}
+
+/** A tick on the scrubber: [x] px along the thumb's travel, its number drawn only when [labelled]. */
+data class TickSpot(val verse: Int, val x: Float, val labelled: Boolean)
+
+/**
+ * The ticks over [travel] px of the thumb's centre, at `at / length`. A number
+ * that would sit closer than its width + [gap] to the last one drawn is
+ * skipped (the tick stays); [widthOf] is a number's width in px.
+ */
+fun tickSpots(ticks: List<VerseMark>, length: Double, travel: Float, gap: Float, widthOf: (Int) -> Float): List<TickSpot> {
+    if (length <= 0.0) return emptyList()
+    var edge = Float.NEGATIVE_INFINITY // right edge of the last number drawn
+    return ticks.map { tick ->
+        val x = (tick.at / length).coerceIn(0.0, 1.0).toFloat() * travel
+        val half = widthOf(tick.verse) / 2
+        val fits = x - half >= edge + gap
+        if (fits) edge = x + half
+        TickSpot(tick.verse, x, fits)
+    }
 }

@@ -75,11 +75,43 @@ final class PodcastControl: UIView {
     private let elapsedLabel = UILabel()
     private let remainingLabel = UILabel()
     private let slider = UISlider()
+    /// The section ticks and their verse numbers, drawn in the slider under its thumb.
+    private let ticksView = ScrubberTicks()
     private lazy var previousButton = button("backward.end.fill", "", "podcast-previous")
-    private lazy var back15Button = button("gobackward.15", "Recuar 15 segundos", "podcast-skip", ["seconds": -15])
+    private lazy var back15Button = skipButton(forward: false)
     private lazy var playButton = playToggle()
-    private lazy var forward15Button = button("goforward.15", "Avançar 15 segundos", "podcast-skip", ["seconds": 15])
+    private lazy var forward15Button = skipButton(forward: true)
+    /// «v.» inside the arrow where the 15 s buttons have «15», in verse mode.
+    private let verseTags: [UILabel] = (0..<2).map { _ in
+        let tag = UILabel()
+        tag.text = "v."
+        tag.font = .systemFont(ofSize: 8, weight: .semibold)
+        tag.isUserInteractionEnabled = false
+        tag.isAccessibilityElement = false
+        tag.isHidden = true
+        return tag
+    }
+    /// «Versículo 12», over the scrubber while a drag is on it; an overlay, nothing moves.
+    private let verseLabel = UILabel()
+    /// A drag of the thumb is on (touch down to touch up): only a drag snaps to a verse.
+    private var dragging = false
     private lazy var nextButton = button("forward.end.fill", "", "podcast-next")
+    /// What a skip button looks like and sends: ±15 s, or a verse in verse mode.
+    static func skip(_ state: PodcastState?, forward: Bool)
+        -> (symbol: String, label: String, action: String, extra: [String: Any]) {
+        if state?.skipsByVerse == true {
+            return (forward ? "goforward" : "gobackward", forward ? "Versículo seguinte" : "Versículo anterior",
+                    "podcast-verse", ["step": forward ? 1 : -1])
+        }
+        return (forward ? "goforward.15" : "gobackward.15", forward ? "Avançar 15 segundos" : "Recuar 15 segundos",
+                "podcast-skip", ["seconds": forward ? 15 : -15])
+    }
+
+    /// The verse under `seconds`: the last one starting at or before it, else the first.
+    static func verse(at seconds: Double, in verses: [PodcastVerse]) -> PodcastVerse? {
+        verses.last { $0.at <= seconds } ?? verses.first
+    }
+
     /// A symbol's name as an image.
     private static func icon(_ name: String) -> UIImage? {
         UIImage(systemName: name)
@@ -223,7 +255,8 @@ final class PodcastControl: UIView {
     private func showSpeed() {
         guard var host = window?.rootViewController else { return }
         while let next = host.presentedViewController { host = next }
-        SpeedPicker.present(rate: speedRate, from: speedButton, popover: true, on: host) { [weak self] rate in
+        SpeedPicker.present(rate: speedRate, from: speedButton, popover: true, on: host, skipBy: state?.skipBy,
+                            chooseSkip: { [weak self] by in self?.send?("podcast-skip-by", ["by": by]) }) { [weak self] rate in
             self?.speedRate = rate
             self?.send?("podcast-rate", ["rate": rate])
         }
@@ -289,12 +322,17 @@ final class PodcastControl: UIView {
         }
         slider.minimumTrackTintColor = .label
         slider.accessibilityLabel = "Posição na leitura"
+        ticksView.slider = slider
+        ticksView.frame = slider.bounds
+        ticksView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        slider.insertSubview(ticksView, at: 0)
         slider.addAction(UIAction { [weak self] _ in self?.scrubbed() }, for: .valueChanged)
         slider.addAction(UIAction { [weak self] _ in self?.released() },
                          for: [.touchUpInside, .touchUpOutside, .touchCancel])
         // A tap on the track seeks there, as in podcast apps: not only a drag
         // of the thumb, which UISlider alone asks for.
         slider.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tappedTrack)))
+        slider.addAction(UIAction { [weak self] _ in self?.dragging = true }, for: .touchDown)
         let scrubber = UIStackView(arrangedSubviews: [elapsedLabel, slider, remainingLabel])
         scrubber.spacing = 8
         scrubber.alignment = .center
@@ -324,6 +362,22 @@ final class PodcastControl: UIView {
         column.translatesAutoresizingMaskIntoConstraints = false
         background.contentView.addSubview(column)
         self.column = column
+        verseLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+        verseLabel.textColor = .label
+        verseLabel.textAlignment = .center
+        verseLabel.backgroundColor = .tertiarySystemFill
+        verseLabel.layer.cornerRadius = 9
+        verseLabel.clipsToBounds = true
+        verseLabel.isAccessibilityElement = false
+        verseLabel.isHidden = true
+        verseLabel.translatesAutoresizingMaskIntoConstraints = false
+        background.contentView.addSubview(verseLabel)
+        NSLayoutConstraint.activate([
+            verseLabel.centerXAnchor.constraint(equalTo: slider.centerXAnchor),
+            verseLabel.bottomAnchor.constraint(equalTo: slider.topAnchor, constant: 2),
+            verseLabel.heightAnchor.constraint(equalToConstant: 18),
+            verseLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 90),
+        ])
 
         let centre = passageButton.centerXAnchor.constraint(equalTo: headerRow.centerXAnchor)
         centre.priority = .defaultHigh
@@ -439,6 +493,13 @@ final class PodcastControl: UIView {
         playButton.largeContentTitle = playButton.accessibilityLabel
         back15Button.isEnabled = enabled && state.loaded
         forward15Button.isEnabled = enabled && state.loaded
+        for (button, forward) in [(back15Button, false), (forward15Button, true)] {
+            let skip = Self.skip(state, forward: forward)
+            button.configuration?.image = Self.icon(skip.symbol)
+            button.accessibilityLabel = skip.label
+            button.largeContentTitle = skip.label
+        }
+        for tag in verseTags { tag.isHidden = !state.skipsByVerse }
         speedRate = state.rate
         let speed = Self.speedTitle(state.rate)
         if speedButton.configuration?.title != speed { speedButton.configuration?.title = speed }
@@ -466,6 +527,12 @@ final class PodcastControl: UIView {
 
         slider.isEnabled = enabled && state.loaded && state.length > 0
         slider.maximumValue = Float(max(state.length, 0))
+        ticksView.set(state.ticks, length: state.length)
+        // Room for the tick numbers under the header row (they touched «iPhone»); none without ticks.
+        let tickRoom: CGFloat = state.ticks.isEmpty || state.length <= 0 ? 0 : 18
+        if let column, let header = column.arrangedSubviews.first, column.customSpacing(after: header) != tickRoom {
+            column.setCustomSpacing(tickRoom, after: header)
+        }
         if !slider.isTracking {
             let now = CACurrentMediaTime()
             let part = previous.map { $0.caption == state.caption && $0.length == state.length } ?? false
@@ -538,10 +605,28 @@ final class PodcastControl: UIView {
     /// swipe up or down), it seeks at once, as no touch ends it.
     private func scrubbed() {
         showPosition(Double(slider.value))
-        if !slider.isTracking { seek() }
+        if slider.isTracking || dragging {
+            showVerse(Double(slider.value))
+        } else {
+            seek()
+        }
     }
 
+    /// The verse under the thumb in the label above it; none with no timings.
+    private func showVerse(_ seconds: Double) {
+        guard let verse = Self.verse(at: seconds, in: state?.verses ?? []) else { return }
+        verseLabel.text = "Versículo \(verse.verse)"
+        verseLabel.isHidden = false
+    }
+
+    /// Let go on the start of the verse under the thumb, as the exact second means nothing in a chapter's text.
     private func released() {
+        dragging = false
+        verseLabel.isHidden = true
+        if let verse = Self.verse(at: Double(slider.value), in: state?.verses ?? []) {
+            slider.value = Float(verse.at)
+            showPosition(verse.at)
+        }
         seek()
     }
 
@@ -624,8 +709,26 @@ final class PodcastControl: UIView {
         sleepButton.menu = UIMenu(title: title, children: children)
     }
 
+    /// ⟲ ⟳: what they say and send comes from the state at the tap (see `skip`).
+    private func skipButton(forward: Bool) -> UIButton {
+        let first = Self.skip(nil, forward: forward)
+        let skip = button(first.symbol, first.label, first.action, first.extra) { [weak self] in
+            let now = Self.skip(self?.state, forward: forward)
+            return (now.action, now.extra)
+        }
+        let tag = verseTags[forward ? 1 : 0]
+        tag.translatesAutoresizingMaskIntoConstraints = false
+        skip.addSubview(tag)
+        NSLayoutConstraint.activate([
+            tag.centerXAnchor.constraint(equalTo: skip.centerXAnchor),
+            // The digits sit a little under the arrow's centre.
+            tag.centerYAnchor.constraint(equalTo: skip.centerYAnchor, constant: 0.5),
+        ])
+        return skip
+    }
+
     private func button(_ symbol: String, _ label: String, _ action: String,
-                        _ extra: [String: Any] = [:]) -> UIButton {
+                        _ extra: [String: Any] = [:], target: (() -> (String, [String: Any]))? = nil) -> UIButton {
         var config = UIButton.Configuration.plain()
         config.image = Self.icon(symbol)
         config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
@@ -638,7 +741,8 @@ final class PodcastControl: UIView {
         showsPress(button)
         button.addAction(UIAction { [weak self] _ in
             tapFeels()
-            self?.send?(action, extra)
+            let (id, payload) = target?() ?? (action, extra)
+            self?.send?(id, payload)
         }, for: .primaryActionTriggered)
         return button
     }
@@ -897,6 +1001,9 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
     /// The speeds offered a tap each, as the web's (SPEED_PRESETS).
     static let presets: [Double] = [0.8, 1, 1.2, 1.5, 2]
     private let choose: (Double) -> Void
+    /// «Saltar»: how ⟲ ⟳ skip, "time" or "verse"; nil leaves the row out (the +365 page has no verses).
+    private let skipBy: String?
+    private let chooseSkip: ((String) -> Void)?
     private var rate: Double
     private let slider = UISlider()
     private let column = UIStackView()
@@ -922,8 +1029,11 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
         return button
     }
 
-    init(rate: Double, choose: @escaping (Double) -> Void) {
+    init(rate: Double, skipBy: String? = nil, chooseSkip: ((String) -> Void)? = nil,
+         choose: @escaping (Double) -> Void) {
         self.rate = rate
+        self.skipBy = skipBy
+        self.chooseSkip = chooseSkip
         self.choose = choose
         super.init(nibName: nil, bundle: nil)
         preferredContentSize = CGSize(width: 320, height: 140)
@@ -936,8 +1046,9 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
     /// system's popover on its button); with no button to point at (the +365 page's, drawn by
     /// the web), a sheet grown out of `rect` on the iPhone and a popover on the iPad.
     static func make(rate: Double, from source: UIView, rect: CGRect? = nil, popover: Bool,
+                     skipBy: String? = nil, chooseSkip: ((String) -> Void)? = nil,
                      choose: @escaping (Double) -> Void) -> SpeedPicker {
-        let picker = SpeedPicker(rate: rate, choose: choose)
+        let picker = SpeedPicker(rate: rate, skipBy: skipBy, chooseSkip: chooseSkip, choose: choose)
         picker.staysPopover = popover
         picker.modalPresentationStyle = .popover
         guard let controller = picker.popoverPresentationController else { return picker }
@@ -959,8 +1070,10 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
     }
 
     static func present(rate: Double, from source: UIView, rect: CGRect? = nil, popover: Bool,
-                        on host: UIViewController, choose: @escaping (Double) -> Void) {
-        host.present(make(rate: rate, from: source, rect: rect, popover: popover, choose: choose), animated: true)
+                        on host: UIViewController, skipBy: String? = nil, chooseSkip: ((String) -> Void)? = nil,
+                        choose: @escaping (Double) -> Void) {
+        host.present(make(rate: rate, from: source, rect: rect, popover: popover, skipBy: skipBy,
+                          chooseSkip: chooseSkip, choose: choose), animated: true)
     }
 
     /// A popover even in a compact width.
@@ -976,6 +1089,10 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
         view.layoutIfNeeded()
         return column.frame.maxY + 24
     }
+
+    /// The «Saltar» segments, and what each sends as podcast-skip-by.
+    static let skipTitles = ["15 s", "Versículo"]
+    static let skipChoices = ["time", "verse"]
 
     /// On the slider's 0,05 steps (owner), within its ends.
     static func snap(_ rate: Double) -> Double {
@@ -1020,6 +1137,23 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
         column.axis = .vertical
         column.spacing = 6
         column.setCustomSpacing(0, after: slider)
+        if let skipBy {
+            let title = UILabel()
+            title.text = "Saltar"
+            title.font = .preferredFont(forTextStyle: .subheadline)
+            let segments = UISegmentedControl(items: Self.skipTitles)
+            segments.selectedSegmentIndex = Self.skipChoices.firstIndex(of: skipBy) ?? 0
+            segments.accessibilityLabel = "Saltar"
+            segments.addAction(UIAction { [weak self, weak segments] _ in
+                guard let self, let segments else { return }
+                self.chooseSkip?(Self.skipChoices[segments.selectedSegmentIndex])
+            }, for: .valueChanged)
+            let row = UIStackView(arrangedSubviews: [title, segments])
+            row.spacing = 12
+            row.alignment = .center
+            column.addArrangedSubview(row)
+            column.setCustomSpacing(14, after: ends)
+        }
         column.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(column)
         NSLayoutConstraint.activate([
@@ -1190,4 +1324,88 @@ final class PlayerSheetController: UIViewController, UISheetPresentationControll
 
     /// Only ✕ closes it.
     func presentationControllerShouldDismiss(_ presentationController: UIPresentationController) -> Bool { false }
+}
+
+/// The chapter's section ticks above a scrubber's track, each with its verse number:
+/// a view inside the slider, below its thumb, decorative and out of the touches' way.
+final class ScrubberTicks: UIView {
+    weak var slider: UISlider?
+    private let marks = CAShapeLayer()
+    private var ticks: [PodcastVerse] = []
+    private var length = 0.0
+    private var labels: [UILabel] = []
+    static let tickSize = CGSize(width: 1, height: 6)
+    static let gap: CGFloat = 4
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        accessibilityElementsHidden = true
+        accessibilityIdentifier = "scrubber-ticks"
+        marks.fillColor = UIColor.tertiaryLabel.cgColor
+        layer.addSublayer(marks)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func set(_ ticks: [PodcastVerse], length: Double) {
+        guard ticks != self.ticks || length != self.length else { return }
+        self.ticks = ticks
+        self.length = length
+        labels.forEach { $0.removeFromSuperview() }
+        labels = ticks.map { tick in
+            let label = UILabel()
+            label.text = "\(tick.verse)"
+            label.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+            label.textColor = .tertiaryLabel
+            label.isAccessibilityElement = false
+            label.sizeToFit()
+            addSubview(label)
+            return label
+        }
+        setNeedsLayout()
+    }
+
+    /// Each tick's x along `minX...maxX` (where the thumb's centre runs) at `at / length`,
+    /// and whether its number shows: not when it would be closer than its width + `gap`
+    /// to the last number shown. Ticks past the length are dropped.
+    static func layout(_ ticks: [PodcastVerse], length: Double, minX: CGFloat, maxX: CGFloat,
+                       width: (PodcastVerse) -> CGFloat) -> [(tick: PodcastVerse, x: CGFloat, number: Bool)] {
+        guard length > 0 else { return [] }
+        var shownRight = -CGFloat.infinity
+        return ticks.filter { $0.at >= 0 && $0.at <= length }.map { tick in
+            let x = minX + CGFloat(tick.at / length) * (maxX - minX)
+            let w = width(tick)
+            let number = x - w / 2 >= shownRight + gap
+            if number { shownRight = x + w / 2 }
+            return (tick, x, number)
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let slider else { return }
+        let track = slider.trackRect(forBounds: slider.bounds)
+        let thumb = { (value: Float) in
+            let rect = slider.thumbRect(forBounds: slider.bounds, trackRect: track, value: value)
+            return rect.midX
+        }
+        let placed = Self.layout(ticks, length: length, minX: thumb(slider.minimumValue),
+                                 maxX: thumb(slider.maximumValue)) { tick in
+            self.labels[self.ticks.firstIndex(of: tick) ?? 0].bounds.width
+        }
+        let path = UIBezierPath()
+        let top = track.midY - 3 - Self.tickSize.height
+        labels.forEach { $0.isHidden = true }
+        for (tick, x, number) in placed {
+            path.append(UIBezierPath(rect: CGRect(x: x - Self.tickSize.width / 2, y: top,
+                                                  width: Self.tickSize.width, height: Self.tickSize.height)))
+            guard number, let index = ticks.firstIndex(of: tick) else { continue }
+            let label = labels[index]
+            label.center = CGPoint(x: x, y: top - label.bounds.height / 2)
+            label.isHidden = false
+        }
+        marks.path = path.cgPath
+    }
 }

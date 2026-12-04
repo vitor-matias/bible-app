@@ -239,6 +239,9 @@ describe("NativeChromeService", () => {
       continuous: null,
       sleep: null,
       collapsed: false,
+      skipBy: "time" as const,
+      verses: [],
+      ticks: [],
     }
     const plan = {
       mode: "page",
@@ -1073,6 +1076,9 @@ describe("NativeChromeService", () => {
         continuous: null,
         sleep: null,
         collapsed: false,
+        skipBy: "time" as const,
+        verses: [],
+        ticks: [],
       }
       service.trackScroll(scroller)
       service.setPodcast(podcast)
@@ -1122,6 +1128,9 @@ describe("NativeChromeService", () => {
         continuous: null,
         sleep: null,
         collapsed: false,
+        skipBy: "time" as const,
+        verses: [],
+        ticks: [],
       }
       service.trackScroll(scroller)
       service.setPodcast(podcast)
@@ -1159,6 +1168,9 @@ describe("NativeChromeService", () => {
         continuous: null,
         sleep: null,
         collapsed: false,
+        skipBy: "time",
+        verses: [],
+        ticks: [],
       })
       expect(collapsed()).toBe(false)
     })

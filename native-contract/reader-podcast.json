@@ -52,7 +52,24 @@
     "sticky": null,
     "continuous": null,
     "sleep": null,
-    "collapsed": false
+    "collapsed": false,
+    "skipBy": "time",
+    "ticks": [
+      {
+        "verse": 1,
+        "at": 0
+      }
+    ],
+    "verses": [
+      {
+        "verse": 1,
+        "at": 0
+      },
+      {
+        "verse": 2,
+        "at": 12.5
+      }
+    ]
   },
   "subtitle": "As bem-aventuranças",
   "pageColor": "#121212"

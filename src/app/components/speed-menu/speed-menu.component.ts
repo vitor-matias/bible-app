@@ -57,6 +57,13 @@ import {
           <span>{{ title(min) }}</span>
           <span>{{ title(max) }}</span>
         </div>
+        <!-- What the player's skip buttons step by (owner's «Saltar»). -->
+        <h3 class="speed-skip-title" id="skip-title">Saltar</h3>
+        <mat-button-toggle-group class="speed-presets skip-by" aria-labelledby="skip-title"
+          hideSingleSelectionIndicator [value]="player.skipBy()" (change)="player.chooseSkipBy($event.value)">
+          <mat-button-toggle class="skip-option" value="time">15 s</mat-button-toggle>
+          <mat-button-toggle class="skip-option" value="verse">Versículo</mat-button-toggle>
+        </mat-button-toggle-group>
         <span class="visually-hidden" aria-live="polite">{{ changed() ? spoken() : "" }}</span>
       </div>
     </ng-template>
@@ -95,9 +102,16 @@ import {
       border-radius: 999px;
     }
 
-    .speed-preset {
+    .speed-preset,
+    .skip-option {
       flex: 1;
       font-variant-numeric: tabular-nums;
+    }
+
+    .speed-skip-title {
+      margin: 16px 0 0;
+      font: inherit;
+      font-size: 1.125rem;
     }
 
     mat-slider {

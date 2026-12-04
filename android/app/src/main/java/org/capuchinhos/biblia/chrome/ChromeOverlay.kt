@@ -60,7 +60,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.capuchinhos.biblia.R
 
 /** The bars, the snackbar and the open sheet, over the web view. */
@@ -192,6 +194,8 @@ fun BarButton(
     enabled: Boolean = true,
     tint: Color? = null,
     stateDescription: String? = null,
+    /** Written over the icon, centred (the verse skip's «v.»). */
+    badge: String? = null,
     onClick: () -> Unit,
 ) {
     TooltipBox(
@@ -215,6 +219,9 @@ fun BarButton(
                 contentDescription = label,
                 tint = if (tint != null && enabled) tint else LocalContentColor.current,
             )
+            if (badge != null) {
+                Text(badge, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
+            }
         }
     }
 }

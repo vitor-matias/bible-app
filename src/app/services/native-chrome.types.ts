@@ -95,6 +95,10 @@ export type NativeChromeAction =
   | { id: "podcast-skip"; seconds: number }
   /** The +365 scrubber let go: seconds into the part (PodcastChrome.length). */
   | { id: "podcast-seek"; seconds: number }
+  /** The speed sheet's «Saltar» choice: the skip buttons step by 15 s or by verse. */
+  | { id: "podcast-skip-by"; by: "time" | "verse" }
+  /** A skip button tapped in verse mode: the web finds the verse to go to. */
+  | { id: "podcast-verse"; step: -1 | 1 }
   /** The Android system's media session (MediaChrome): play, pause, ±15 s, seek. */
   | { id: "media-play" | "media-pause" | "media-previous" | "media-next" }
   | { id: "media-skip"; seconds: number }
@@ -306,6 +310,22 @@ export interface PodcastChrome {
    * bottom inset is that row's, not the card's.
    */
   collapsed: boolean
+  /**
+   * The listener's «Saltar» choice (the web keeps it): verse mode is on only
+   * when this is "verse" and `verses` isn't empty.
+   */
+  skipBy: "time" | "verse"
+  /**
+   * The chapter's verse starts, in seconds into the part (the basis of
+   * `elapsed`), ascending; empty when it has no verse timings.
+   */
+  verses: { verse: number; at: number }[]
+  /**
+   * The scrubber's ticks (the web picks them: a section's first verse, or
+   * every 5th verse in a chapter with fewer than two sections), in seconds
+   * into the part like `verses`, ascending; empty when it has none.
+   */
+  ticks: { verse: number; at: number }[]
 }
 
 /**

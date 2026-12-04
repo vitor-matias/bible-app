@@ -227,6 +227,14 @@ struct PodcastState: Equatable {
     /// Tucked by its ⌄ (podcast-collapse): a pill in the toolbar's place, the
     /// text taking the card's room back.
     var collapsed: Bool
+    /// The listener's skip preference, "time" or "verse"; the web keeps it and says it back.
+    var skipBy: String
+    /// The chapter's verse starts, in seconds into the part (as `elapsed`); empty when none.
+    var verses: [PodcastVerse]
+    /// The scrubber's ticks (a section's first verse, or every 5th), in seconds into the part; empty when none.
+    var ticks: [PodcastVerse]
+    /// ⟲ ⟳ skip by verse: preferred, and the chapter has the timings (else they stay 15 s).
+    var skipsByVerse: Bool { skipBy == "verse" && !verses.isEmpty }
 
     /// The scrubber runs on by itself: playing, the voice heard (not the load counted).
     var running: Bool { playing && !buffering }
@@ -255,7 +263,23 @@ struct PodcastState: Equatable {
         continuous = object["continuous"] as? Bool
         sleep = object["sleep"] as? String
         collapsed = object["collapsed"] as? Bool ?? false
+        skipBy = object["skipBy"] as? String ?? "time"
+        let pairs = { (key: String) in
+            (object[key] as? [Any] ?? []).compactMap { item -> PodcastVerse? in
+                guard let item = item as? [String: Any], let verse = (item["verse"] as? NSNumber)?.intValue,
+                      let at = (item["at"] as? NSNumber)?.doubleValue else { return nil }
+                return PodcastVerse(verse: verse, at: at)
+            }
+        }
+        verses = pairs("verses")
+        ticks = pairs("ticks")
     }
+}
+
+/// One verse's start, from the web's `verses`.
+struct PodcastVerse: Equatable {
+    var verse: Int
+    var at: Double
 }
 
 @objc(NativeChromePlugin)

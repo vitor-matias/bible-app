@@ -424,7 +424,8 @@ internal class MediaCleanupService : Service() {
         // Listening ended (MediaSessionHolder.end): after the start before it.
         if (intent?.action == ACTION_STOP) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            // Not if new media started since: a stop by id leaves its start, which must reach startForeground (review: crash).
+            stopSelf(startId)
             return START_NOT_STICKY
         }
         val notification = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_NOTIFICATION, Notification::class.java) }
