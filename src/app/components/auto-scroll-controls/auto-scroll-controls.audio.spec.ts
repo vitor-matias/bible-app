@@ -3530,6 +3530,17 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     tap(toggle())
     expect(audio().paused).toBe(true)
 
+    // The chapter open is in the header already (owner): no name on the
+    // pill, the player's ⏮ ⏭ beside ⏯ as in the apps, and the room opens it.
+    expect(find(".audio-mini")?.textContent).not.toContain("Êxodo")
+    expect(
+      fixture.nativeElement.querySelectorAll(".audio-mini .audio-mini-step")
+        .length,
+    ).toBe(2)
+    tap(find(".audio-mini-room"))
+    expect(find(".audio-player")).not.toBeNull()
+    tap(byLabel("Esconder o leitor"))
+
     tap(find(".audio-expand"))
     expect(find(".audio-player")).not.toBeNull()
     expect(find(".audio-mini")).toBeNull()

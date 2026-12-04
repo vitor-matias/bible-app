@@ -12,15 +12,34 @@
     <!-- What says it can be dragged (owner), as a sheet's grabber: not on a desktop, where it isn't. -->
     <span class="audio-grabber" aria-hidden="true"></span>
     }
-    <button type="button" mat-button class="audio-expand" [attr.aria-label]="'Mostrar o leitor: ' + caption()"
+    <!-- The chapter open is in the header already (owner: redundant): the
+         mini names only what the header doesn't, a +365 day's stage. With no
+         name, the pill itself opens the card. -->
+    @if (miniCaption(); as named) {
+    <button type="button" mat-button class="audio-expand" [attr.aria-label]="'Mostrar o leitor: ' + named"
       (click)="tuck(false)">
-      {{ caption() }}
+      {{ named }}
+    </button>
+    } @else {
+    <button type="button" class="audio-expand audio-expand-hidden visually-hidden" (click)="tuck(false)">Mostrar o leitor</button>
+    <span class="audio-mini-room" aria-hidden="true" (click)="tuck(false)"></span>
+    }
+    <!-- The player's ⏮ ⏭, as the apps' mini (owner). -->
+    <button type="button" mat-icon-button class="audio-mini-step"
+      [attr.aria-label]="episodeLabels().previous ?? (inPlan() ? 'Primeira leitura do dia' : 'Primeiro capítulo')"
+      [disabled]="!episodeLabels().previous" (click)="stepBack()">
+      <mat-icon class="filled">skip_previous</mat-icon>
     </button>
     <button class="auto-scroll-toggle audio-toggle" type="button" mat-mini-fab
       [attr.aria-label]="listenLabel()" [attr.aria-pressed]="playingThis()"
       [class.buffering]="bufferingThis()" [attr.aria-busy]="bufferingThis()"
       [disabled]="!entry()" (click)="toggleAudio()">
       <mat-icon class="filled">{{ playingThis() ? 'pause' : 'play_arrow' }}</mat-icon>
+    </button>
+    <button type="button" mat-icon-button class="audio-mini-step"
+      [attr.aria-label]="episodeLabels().next ?? (inPlan() ? 'Nada a seguir' : 'Último capítulo')"
+      [disabled]="!episodeLabels().next" (click)="stepOn()">
+      <mat-icon class="filled">skip_next</mat-icon>
     </button>
     <button type="button" mat-icon-button class="audio-close" [attr.aria-label]="inPlan() ? 'Terminar' : 'Fechar o leitor'"
       [title]="inPlan() ? 'Terminar' : 'Fechar o leitor'" (click)="closePlayer()">

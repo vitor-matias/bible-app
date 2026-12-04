@@ -328,6 +328,14 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   })
 
   /**
+   * The mini player's name for what plays: a +365 day's stage, which the
+   * header doesn't say; none for the chapter open, which it does (owner).
+   */
+  protected readonly miniCaption = computed(() =>
+    this.inPlan() && this.plan.active() ? this.caption() : null,
+  )
+
+  /**
    * A reading with no verse timings (no heading found in its audio): the
    * text stays where it is. A plan day's come with its full copy, so until
    * one of its readings has some, none are known missing.
