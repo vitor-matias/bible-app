@@ -2993,7 +2993,13 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       const playAt = async (seconds: number) => {
         await listen([{ ...withVerses, end: 76 }])
         vi.useFakeTimers({
-          toFake: ["requestAnimationFrame", "cancelAnimationFrame", "Date"],
+          toFake: [
+            "requestAnimationFrame",
+            "cancelAnimationFrame",
+            "setTimeout",
+            "clearTimeout",
+            "Date",
+          ],
         })
         tap(toggle())
         audio().currentTime = seconds
@@ -3045,6 +3051,21 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         await playAt(67)
         vi.advanceTimersByTime(3000)
         expect(page.scrollTop).toBe(0)
+      })
+
+      // Owner: iOS drained the battery. At rest the glide looked again every
+      // frame, 60 to 120 times a second, for the whole chapter.
+      it("looks a few times a second, not every frame, while the text rests", async () => {
+        page.querySelectorAll<HTMLElement>("[id]").forEach((verse) => {
+          verse.style.height = "100px"
+        })
+        await playAt(67)
+        const frames = vi.spyOn(globalThis, "requestAnimationFrame")
+        vi.advanceTimersByTime(3000)
+        expect(page.scrollTop).toBe(0)
+        // 3 s at 250 ms: about a dozen, where every frame asked ~180.
+        expect(frames.mock.calls.length).toBeLessThanOrEqual(14)
+        expect(frames.mock.calls.length).toBeGreaterThanOrEqual(10)
       })
 
       it("eases a verse that leaves the area up to its top edge, then rests", async () => {

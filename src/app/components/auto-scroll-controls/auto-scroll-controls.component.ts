@@ -99,6 +99,11 @@ const GLIDE_ACCEL = 45
 const GLIDE_MIN_SPEED = 8
 /** How long the text rests after landing before another ease may start. */
 const GLIDE_REST_MS = 3000
+/**
+ * While the text rests, how often the glide looks again: every frame woke
+ * the phone 60 to 120 times a second for the whole chapter (owner: battery).
+ */
+const GLIDE_IDLE_MS = 250
 /** How long ⏮ ⏭'s chapter has to arrive to play on: a step that never lands won't play a later one. */
 /** Continuous play: the chapters queued ahead, for the apps' player asleep. */
 const QUEUE_AHEAD = 5
@@ -952,6 +957,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
   private readonly injector = inject(Injector)
   private glideFrame?: number
+  private glideWait?: ReturnType<typeof setTimeout>
+  private gliding = false
   private glideAt?: number
   /** What the last frames asked of scrollTop and the browser rounded away. */
   private glideCarry = 0
@@ -960,27 +967,42 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   private readerMovedAt = 0
 
   private startGlide(): void {
-    if (this.glideFrame !== undefined) return
+    if (this.gliding) return
+    this.gliding = true
     this.glideAt = undefined
     this.glideCarry = 0
     this.glideSpeed = 0
     const reduced = !!window.matchMedia?.("(prefers-reduced-motion: reduce)")
       .matches
     const frame = (now: number) => {
-      this.glideFrame = requestAnimationFrame(frame)
+      this.glideFrame = undefined
       const seconds =
         this.glideAt === undefined
           ? 0
           : Math.min(0.1, (now - this.glideAt) / 1000)
       this.glideAt = now
       this.glide(seconds, reduced)
+      if (!this.gliding) return
+      // Frame by frame only while the text moves; at rest, a look now and then.
+      if (this.returning || this.settling) {
+        this.glideFrame = requestAnimationFrame(frame)
+        return
+      }
+      this.glideAt = undefined
+      this.glideWait = setTimeout(() => {
+        this.glideWait = undefined
+        this.glideFrame = requestAnimationFrame(frame)
+      }, GLIDE_IDLE_MS)
     }
     this.glideFrame = requestAnimationFrame(frame)
   }
 
   private stopGlide(): void {
+    this.gliding = false
     if (this.glideFrame !== undefined) cancelAnimationFrame(this.glideFrame)
     this.glideFrame = undefined
+    clearTimeout(this.glideWait)
+    this.glideWait = undefined
     this.returning = undefined
     this.settling = false
     this.landingAt = undefined
