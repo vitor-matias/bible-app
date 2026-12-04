@@ -74,28 +74,24 @@ final class CoverArtTests: XCTestCase {
         XCTAssertLessThanOrEqual(wide("Aaaaaaaaaaaa", one.size), 100.001)
     }
 
-    /// A +365 episode's square art is the podcast's cover as is, the same for every day and part.
-    func testAPlanIsThePodcastCover() throws {
+    /// Owner: only the Dynamic Island shows a +365 episode as the podcast's cover; the artwork is the drawn
+    /// card with its day and reading, tall and looping on the lock screen.
+    func testAPlanIsItsCardWithThePodcastCoverInTheIsland() throws {
         let cover = try XCTUnwrap(UIImage(named: "PodcastCover"))
         let day1 = CoverArt.plan(day: 1, stage: "reading", title: "Génesis 1", subtitle: nil)
-        let day2 = CoverArt.plan(day: 2, stage: "reflection", title: "Reflexão", subtitle: "Vem, segue-me")
-        let image = CoverArtRenderer.render(day1)
-        XCTAssertEqual(image.pngData(), CoverArtRenderer.render(day2).pngData())
-        XCTAssertEqual(day1.key, day2.key)
-        // The centre pixel is the cover's, not a drawn card's.
         func centre(_ image: UIImage) throws -> Int {
             let cg = try XCTUnwrap(image.cgImage)
             let data = try XCTUnwrap(cg.dataProvider?.data as Data?)
             let p = cg.height / 2 * cg.bytesPerRow + cg.width / 2 * cg.bitsPerPixel / 8
             return Int(data[p]) + Int(data[p + 1]) + Int(data[p + 2])
         }
-        XCTAssertEqual(try centre(image), try centre(cover), accuracy: 12)
+        XCTAssertEqual(try centre(CoverArtRenderer.islandImage(day1)), try centre(cover), accuracy: 12)
         var info: [String: Any] = [MPMediaItemPropertyArtwork: try XCTUnwrap(CoverArtRenderer.artwork(day1))]
+        let square = try XCTUnwrap(info[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)
+        XCTAssertEqual(
+            square.image(at: CGSize(width: 768, height: 768))?.pngData(), CoverArtRenderer.render(day1).pngData())
         CoverMotion.add(day1, to: &info)
-        // Owner: tall on the lock screen, the drawn +365 card with the reading, looping.
         if #available(iOS 26.0, *) { XCTAssertNotNil(info[MPNowPlayingInfoProperty3x4AnimatedArtwork]) }
-        let still = try XCTUnwrap(info[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)
-        XCTAssertEqual(still.image(at: CGSize(width: 768, height: 768))?.pngData(), image.pngData())
     }
 
     func testParsesTheWebContractAndKeysDiffer() throws {
@@ -272,14 +268,14 @@ final class CoverArtTests: XCTestCase {
         XCTAssertTrue(layout.subtitle.last?.hasSuffix("…") == true)
     }
 
-    /// Each reading has its own tall card (its day and reading drawn on it), while the square stays the one cover.
-    func testEachReadingHasItsOwnTallCard() {
+    /// Each reading has its own card, square and tall (its day and reading drawn on it).
+    func testEachReadingHasItsOwnCard() {
         let day1 = CoverArt.plan(day: 1, stage: "reading", title: "Génesis 1", subtitle: "1.ª de 3 leituras")
         let day2 = CoverArt.plan(day: 2, stage: "reading", title: "Génesis 3", subtitle: "1.ª de 2 leituras")
-        XCTAssertNotEqual(day1.motionKey, day2.motionKey)
+        XCTAssertNotEqual(day1.key, day2.key)
         XCTAssertNotEqual(CoverMotion.file(day1), CoverMotion.file(day2))
         XCTAssertNotEqual(CoverArtRenderer.renderTall(day1).pngData(), CoverArtRenderer.renderTall(day2).pngData())
-        XCTAssertEqual(CoverArtRenderer.render(day1).pngData(), CoverArtRenderer.render(day2).pngData())
+        XCTAssertNotEqual(CoverArtRenderer.render(day1).pngData(), CoverArtRenderer.render(day2).pngData())
     }
 
     func testWritesThePlanLoop() async throws {

@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** SPEC §2.1 decisions, with a fake measurer: every character is half the font size wide. */
+/** SPEC §2.1 and §3.1 decisions, with a fake measurer: every character is half the font size wide. */
 class CoverLayoutTest {
     private val m = Measurer { s, _, size -> s.length * size * 0.5f }
 
@@ -60,6 +60,54 @@ class CoverLayoutTest {
         assertTrue(long.size < 112f)
         assertTrue(long.x + long.text.length * long.size * 0.5f <= 910f)
         assertEquals(1, chapter("Génesis", 1).count { it.baseline == 900f })
+    }
+
+    private fun plan(title: String, sub: String? = null, day: Int? = 15, stage: String = "reading") =
+        planRuns(CoverArtSpec.Plan(day, stage, title, sub), m)
+
+    @Test
+    fun planReadingStacksUpFrom914AndDayHeadsTheCard() {
+        val runs = plan("Génesis 30", "2.ª de 3 leituras")
+        val day = runs.first()
+        assertEquals("DIA 15", day.text)
+        assertEquals(308f, day.baseline, 0f)
+        val sub = runs.first { it.face == Face.Italic }
+        assertEquals(914f, sub.baseline, 0f)
+        assertEquals(46f, sub.size, 0f)
+        val title = runs.first { it.face == Face.Bold }
+        assertEquals(64f, title.size, 0f)
+        assertEquals(914f - 1.2f * 46f - 8f, title.baseline, 0.01f)
+    }
+
+    @Test
+    fun noDayNoDiaAndNoSubtitleTitleSitsOn914() {
+        val runs = plan("Génesis 30", null, day = null)
+        assertEquals(1, runs.size)
+        assertEquals(914f, runs[0].baseline, 0f)
+    }
+
+    @Test
+    fun introTaglineBreaksAfterTheComma() {
+        val runs = plan("Introdução", "A Bíblia inteira, um dia de cada vez.", stage = "intro")
+        val lines = runs.filter { it.face == Face.Italic }.map { it.text }
+        assertEquals(listOf("um dia de cada vez.", "A Bíblia inteira,"), lines) // stacked upwards
+    }
+
+    @Test
+    fun threeLinesCapAndShrinkAndEllipsize() {
+        val runs = plan("Reflexão", "Gafanhotos trevas morte dos primogénitos com um tema ainda mais longo do que cabe aqui")
+        val subs = runs.filter { it.face == Face.Italic }
+        assertEquals(2, subs.size)
+        assertEquals(40f, subs[0].size, 0f)
+        assertTrue(subs.first().text.endsWith("…"))
+        assertTrue(runs.first { it.face == Face.Bold }.size <= 50f)
+    }
+
+    @Test
+    fun twoLineTitleThenSubtitleIsCutToOneLine() {
+        val runs = plan("Cântico dos Cânticos 2 mais", "3.ª de 3 leituras que é longa demais para uma só linha", day = null)
+        assertEquals(2, runs.count { it.face == Face.Bold })
+        assertEquals(1, runs.count { it.face == Face.Italic })
     }
 
     @Test

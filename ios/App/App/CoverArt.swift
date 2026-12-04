@@ -3,8 +3,8 @@ import CoreText
 import MediaPlayer
 import UIKit
 
-/// What the lock screen's artwork shows (CoverArt in src/app/utils/cover-art.ts): a chapter's card, drawn by
-/// `CoverArtRenderer` following cover-art/SPEC.md, or for a +365 episode the podcast's own cover as is (owner).
+/// What the lock screen's artwork shows (CoverArt in src/app/utils/cover-art.ts): a card drawn by
+/// `CoverArtRenderer` following cover-art/SPEC.md; the Dynamic Island shows a +365 episode as the podcast's cover (owner).
 enum CoverArt: Equatable {
     case chapter(colourway: String, book: String, chapter: Int, liturgical: String?)
     case plan(day: Int?, stage: String, title: String, subtitle: String?)
@@ -27,18 +27,12 @@ enum CoverArt: Equatable {
         }
     }
 
-    /// Stands for the art in the caches: every field is in it; every +365 episode shares the one podcast cover.
-    var key: String {
-        if case .plan = self { return "plan" }
-        return "\(self)"
-    }
+    /// Stands for the art in the caches: every field is in it.
+    var key: String { "\(self)" }
 
-    /// Every art has the lock screen's tall, looping 3:4 artwork: a chapter its card, a +365 episode the
-    /// drawn +365 card with its day and reading (owner), while its square artwork stays the podcast's cover.
+    /// Every art has the lock screen's tall, looping 3:4 artwork, its card; only the Dynamic Island shows
+    /// a +365 episode as the podcast's cover (owner).
     var loops: Bool { true }
-
-    /// Stands for the tall loop in its caches and file: a +365 episode's has its day and reading in it.
-    var motionKey: String { "\(self)" }
 }
 
 /// A title's size and lines.
@@ -314,12 +308,12 @@ enum CoverArtRenderer {
         case .chapter(let colourway, let book, let chapter, let liturgical):
             drawChapter(ctx, colourway: colourway, book: book, chapter: chapter, liturgical: liturgical, phase: phase)
         case .plan(let day, let stage, let title, let subtitle):
-            // Square, the podcast's cover (owner); tall on the lock screen, the drawn card with the reading.
-            if tall {
-                drawPlan(ctx, day: day, intro: stage == "intro", title: title, subtitle: subtitle, phase: phase)
-            } else {
-                drawPodcastCover()
+            // Tall, its background was drawn whole already.
+            if !tall {
+                ctx.interpolationQuality = .low
+                UIImage(named: "CoverBackground")?.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
             }
+            drawPlan(ctx, day: day, intro: stage == "intro", title: title, subtitle: subtitle, phase: phase)
         }
     }
 
@@ -527,7 +521,7 @@ enum CoverArtRenderer {
     }
 
     static func tallImage(_ art: CoverArt) -> UIImage {
-        let key = art.motionKey as NSString
+        let key = art.key as NSString
         if let hit = tallImages.object(forKey: key) { return hit }
         let image = renderTall(art)
         tallImages.setObject(image, forKey: key)
@@ -578,7 +572,7 @@ enum CoverMotion {
     /// v3: the chapter glint kept to the icon (v2 loops lit its square corners).
     static func file(_ art: CoverArt) -> URL {
         var hash: UInt64 = 1_469_598_103_934_665_603
-        for byte in "\(version)|\(art.motionKey)".utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
+        for byte in "\(version)|\(art.key)".utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
         return folder.appendingPathComponent(String(hash, radix: 36)).appendingPathExtension("mp4")
     }
 
@@ -598,7 +592,7 @@ enum CoverMotion {
     /// Writes the loops of what is about to play, while the app is open to encode them.
     static func prepare(_ arts: [CoverArt]) {
         var seen = Set<String>()
-        let unique = arts.filter { seen.insert($0.motionKey).inserted }
+        let unique = arts.filter { seen.insert($0.key).inserted }
         // The stills first, all of them, quickly: at a part's start its cover
         // is swapped in at once, not drawn then (owner: a smoother change).
         DispatchQueue.global(qos: .userInitiated).async {
@@ -710,10 +704,10 @@ enum CoverMotion {
         guard #available(iOS 26.0, *), let art, art.loops,
             MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork)
         else { return nil }
-        let key = art.motionKey as NSString
+        let key = art.key as NSString
         if let hit = artworks.object(forKey: key) { return hit }
         let artwork = MPMediaItemAnimatedArtwork(
-            artworkID: "\(CoverMotion.version)|\(art.motionKey)",
+            artworkID: "\(CoverMotion.version)|\(art.key)",
             previewImageRequestHandler: { _ in CoverArtRenderer.tallImage(art) },
             videoAssetFileURLRequestHandler: { _ in await video(art) })
         artworks.setObject(artwork, forKey: key)
