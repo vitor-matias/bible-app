@@ -74,7 +74,7 @@ final class CoverArtTests: XCTestCase {
         XCTAssertLessThanOrEqual(wide("Aaaaaaaaaaaa", one.size), 100.001)
     }
 
-    /// A +365 episode's art is the podcast's cover as is: the same for every day and part, and never a loop.
+    /// A +365 episode's square art is the podcast's cover as is, the same for every day and part.
     func testAPlanIsThePodcastCover() throws {
         let cover = try XCTUnwrap(UIImage(named: "PodcastCover"))
         let day1 = CoverArt.plan(day: 1, stage: "reading", title: "Génesis 1", subtitle: nil)
@@ -92,7 +92,8 @@ final class CoverArtTests: XCTestCase {
         XCTAssertEqual(try centre(image), try centre(cover), accuracy: 12)
         var info: [String: Any] = [MPMediaItemPropertyArtwork: try XCTUnwrap(CoverArtRenderer.artwork(day1))]
         CoverMotion.add(day1, to: &info)
-        if #available(iOS 26.0, *) { XCTAssertNil(info[MPNowPlayingInfoProperty3x4AnimatedArtwork]) }
+        // Owner: tall on the lock screen, the drawn +365 card with the reading, looping.
+        if #available(iOS 26.0, *) { XCTAssertNotNil(info[MPNowPlayingInfoProperty3x4AnimatedArtwork]) }
         let still = try XCTUnwrap(info[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)
         XCTAssertEqual(still.image(at: CGSize(width: 768, height: 768))?.pngData(), image.pngData())
     }
@@ -137,12 +138,17 @@ final class CoverArtTests: XCTestCase {
         XCTAssertNil(Motion.glint(0))
         XCTAssertNotNil(Motion.glint(0.7))
         for i in 0..<CoverArtRenderer.dots.count {
-            XCTAssertEqual(Motion.sparkle(i, 0).opacity, 1, accuracy: 1e-9)
-            XCTAssertEqual(Motion.sparkle(i, 0).rise, 0, accuracy: 1e-9)
-            let start = Motion.sparkle(i, 0), end = Motion.sparkle(i, 1)
-            XCTAssertEqual(start.opacity, end.opacity, accuracy: 1e-6)
-            XCTAssertEqual(start.rise, end.rise, accuracy: 1e-6)
+            XCTAssertEqual(Motion.sparkle(i, 0, fadeIn: false).opacity, 1, accuracy: 1e-9)
+            XCTAssertEqual(Motion.sparkle(i, 0, fadeIn: false).rise, 0, accuracy: 1e-9)
+            // The +365 card's sparkles fade in from none, so its still has none.
+            XCTAssertEqual(Motion.sparkle(i, 0, fadeIn: true).opacity, 0, accuracy: 1e-9)
+            for fadeIn in [false, true] {
+                let start = Motion.sparkle(i, 0, fadeIn: fadeIn), end = Motion.sparkle(i, 1, fadeIn: fadeIn)
+                XCTAssertEqual(start.opacity, end.opacity, accuracy: 1e-6)
+                XCTAssertEqual(start.rise, end.rise, accuracy: 1e-6)
+            }
         }
+        XCTAssertEqual(Motion.swell(0), 0)
         let a = Motion.glowCentre(0), b = Motion.glowCentre(1)
         XCTAssertEqual(a.x, b.x, accuracy: 1e-6)
         XCTAssertEqual(a.y, b.y, accuracy: 1e-6)
@@ -241,5 +247,45 @@ final class CoverArtTests: XCTestCase {
         XCTAssertEqual(size, CGSize(width: 900, height: 1200))
         let again = await CoverMotion.video(art)
         XCTAssertEqual(again, url)
+    }
+
+    // MARK: +365 card (the lock screen's tall artwork; owner: «I never asked» to lose it)
+
+    func testPlanReadingSizes() {
+        XCTAssertEqual(CoverArtRenderer.planLayout(title: "Génesis 30", subtitle: "2.ª de 3 leituras", intro: false).title.size, 64)
+        XCTAssertEqual(
+            CoverArtRenderer.planLayout(title: "Cântico dos Cânticos 2", subtitle: "2.ª de 3 leituras", intro: false).title.size, 52)
+    }
+
+    func testIntroBreaksAfterCommaAndDropsTo40() {
+        let layout = CoverArtRenderer.planLayout(
+            title: "Introdução", subtitle: "A Bíblia inteira, um dia de cada vez.", intro: true)
+        XCTAssertEqual(layout.subtitle, ["A Bíblia inteira,", "um dia de cada vez."])
+        XCTAssertEqual(layout.subtitleSize, 40)
+        XCTAssertEqual(layout.title.size, 50)
+    }
+
+    func testPlanLinesNeverPassThree() {
+        let long = String(repeating: "palavra comprida ", count: 12)
+        let layout = CoverArtRenderer.planLayout(title: "Cântico dos Cânticos 2", subtitle: long, intro: false)
+        XCTAssertLessThanOrEqual(layout.title.lines.count + layout.subtitle.count, 3)
+        XCTAssertTrue(layout.subtitle.last?.hasSuffix("…") == true)
+    }
+
+    /// Each reading has its own tall card (its day and reading drawn on it), while the square stays the one cover.
+    func testEachReadingHasItsOwnTallCard() {
+        let day1 = CoverArt.plan(day: 1, stage: "reading", title: "Génesis 1", subtitle: "1.ª de 3 leituras")
+        let day2 = CoverArt.plan(day: 2, stage: "reading", title: "Génesis 3", subtitle: "1.ª de 2 leituras")
+        XCTAssertNotEqual(day1.motionKey, day2.motionKey)
+        XCTAssertNotEqual(CoverMotion.file(day1), CoverMotion.file(day2))
+        XCTAssertNotEqual(CoverArtRenderer.renderTall(day1).pngData(), CoverArtRenderer.renderTall(day2).pngData())
+        XCTAssertEqual(CoverArtRenderer.render(day1).pngData(), CoverArtRenderer.render(day2).pngData())
+    }
+
+    func testWritesThePlanLoop() async throws {
+        let art = CoverArt.plan(day: 12, stage: "reading", title: "Génesis 1–2", subtitle: "1.ª de 3 leituras")
+        try? FileManager.default.removeItem(at: CoverMotion.file(art))
+        let written = await CoverMotion.video(art)
+        _ = try XCTUnwrap(written)
     }
 }

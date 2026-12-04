@@ -33,11 +33,12 @@ enum CoverArt: Equatable {
         return "\(self)"
     }
 
-    /// Only a chapter's card loops: the podcast's cover is a still.
-    var loops: Bool {
-        if case .chapter = self { return true }
-        return false
-    }
+    /// Every art has the lock screen's tall, looping 3:4 artwork: a chapter its card, a +365 episode the
+    /// drawn +365 card with its day and reading (owner), while its square artwork stays the podcast's cover.
+    var loops: Bool { true }
+
+    /// Stands for the tall loop in its caches and file: a +365 episode's has its day and reading in it.
+    var motionKey: String { "\(self)" }
 }
 
 /// A title's size and lines.
@@ -49,16 +50,20 @@ struct TitleFit: Equatable {
 /// The loop's movements, each periodic in phase (0 to 1) and at rest at phase 0, so the still is the first frame.
 enum Motion {
     /// The glow's centre: once round a small circle.
-    static func glowCentre(_ phase: CGFloat) -> CGPoint {
-        let centre = CGPoint(x: 760, y: 200), angle = 2 * .pi * phase
+    static func glowCentre(_ phase: CGFloat, around centre: CGPoint = CGPoint(x: 760, y: 200)) -> CGPoint {
+        let angle = 2 * .pi * phase
         return CGPoint(x: centre.x + 70 * sin(angle), y: centre.y + 45 * (1 - cos(angle)))
     }
 
+    /// 0 at phase 0 and 1, 1 half-way.
+    static func swell(_ phase: CGFloat) -> CGFloat { (1 - cos(2 * .pi * phase)) / 2 }
+
     /// A sparkle's opacity (times its own) and how far it has risen: each twinkles twice a loop, out of step.
-    static func sparkle(_ index: Int, _ phase: CGFloat) -> (opacity: CGFloat, rise: CGFloat) {
+    static func sparkle(_ index: Int, _ phase: CGFloat, fadeIn: Bool = false) -> (opacity: CGFloat, rise: CGFloat) {
         let offset = CGFloat(index) * 0.137
         let wave = (1 - cos(2 * .pi * (2 * phase + offset))) / 2 - (1 - cos(2 * .pi * offset)) / 2
         let rise = 14 * sin(2 * .pi * phase + CGFloat(index))  - 14 * sin(CGFloat(index))
+        if fadeIn { return (swell(phase) * (0.5 + 0.5 * (1 - cos(2 * .pi * (2 * phase + offset))) / 2), rise) }
         return (min(1, max(0.25, 1 - 0.75 * abs(wave))), rise)
     }
 
@@ -74,6 +79,7 @@ enum Motion {
 enum CoverArtRenderer {
     static let side: CGFloat = 1000
     static let cap: CGFloat = 0.701
+    static let cream = "#FDF4D5"
 
     // MARK: Colourways (SPEC §2)
 
@@ -210,6 +216,63 @@ enum CoverArtRenderer {
         return size
     }
 
+    static func wrap(_ text: String, maxWidth: CGFloat, size: CGFloat, italic: Bool, measure: ((String, CGFloat) -> CGFloat)? = nil)
+        -> [String]
+    {
+        let measure = measure ?? { serifWidth($0, $1, italic: italic) }
+        var lines: [String] = []
+        var current = ""
+        for word in text.split(separator: " ").map(String.init) {
+            let next = current.isEmpty ? word : current + " " + word
+            if current.isEmpty || measure(next, size) <= maxWidth {
+                current = next
+            } else {
+                lines.append(current)
+                current = word
+            }
+        }
+        if !current.isEmpty { lines.append(current) }
+        return lines
+    }
+
+    struct PlanLayout: Equatable {
+        var title: TitleFit
+        var subtitleSize: CGFloat
+        var subtitle: [String]
+    }
+
+    /// The reading block (SPEC §3.1): at most three lines; with three, subtitle 40 and title at most 50.
+    static func planLayout(
+        title: String, subtitle: String?, intro: Bool, boldMeasure: (String, CGFloat) -> CGFloat = bold,
+        italicMeasure: @escaping (String, CGFloat) -> CGFloat = { serifWidth($0, $1, italic: true) }
+    ) -> PlanLayout {
+        func subtitleLines(_ size: CGFloat) -> [String] {
+            guard let subtitle, !subtitle.isEmpty else { return [] }
+            // The tagline breaks after its comma, as on the cover.
+            var parts = [subtitle]
+            if intro, let comma = subtitle.firstIndex(of: ",") {
+                parts = [String(subtitle[...comma]), String(subtitle[subtitle.index(after: comma)...]).trimmingCharacters(in: .whitespaces)]
+                    .filter { !$0.isEmpty }
+            }
+            return parts.flatMap { wrap($0, maxWidth: 625, size: size, italic: true, measure: italicMeasure) }
+        }
+        func titleFit(_ cap: CGFloat) -> TitleFit {
+            fit(
+                title, maxWidth: 625, one: [64, 58, 52].map { min($0, cap) }, two: [min(52, cap)], single: [], scaleFrom: min(52, cap),
+                measure: boldMeasure)
+        }
+        var layout = PlanLayout(title: titleFit(64), subtitleSize: 46, subtitle: subtitleLines(46))
+        guard layout.title.lines.count + layout.subtitle.count >= 3, !layout.subtitle.isEmpty else { return layout }
+        layout = PlanLayout(title: titleFit(50), subtitleSize: 40, subtitle: subtitleLines(40))
+        let allowed = max(1, 3 - layout.title.lines.count)
+        if layout.subtitle.count > allowed {
+            var words = layout.subtitle[(allowed - 1)...].joined(separator: " ").split(separator: " ").map(String.init)
+            while words.count > 1, italicMeasure(words.joined(separator: " ") + "…", 40) > 625 { words.removeLast() }
+            layout.subtitle = Array(layout.subtitle[..<(allowed - 1)]) + [words.joined(separator: " ") + "…"]
+        }
+        return layout
+    }
+
     // MARK: Drawing
 
     static func render(_ art: CoverArt) -> UIImage {
@@ -239,12 +302,24 @@ enum CoverArtRenderer {
     /// The art at `phase` (0 to 1) of its loop, in a UIKit-oriented 1000-wide context: 1000 high, or 1333 when tall,
     /// the background filling it and the square's content in the middle. Phase 0 is the still.
     static func draw(_ art: CoverArt, phase: CGFloat, tall: Bool = false, in ctx: CGContext) {
-        if tall { ctx.translateBy(x: 0, y: (tallHeight - side) / 2) }
+        if tall {
+            if case .plan = art {
+                ctx.interpolationQuality = .low
+                UIImage(named: "CoverBackground")?.draw(
+                    in: CGRect(x: (side - tallHeight) / 2, y: 0, width: tallHeight, height: tallHeight))
+            }
+            ctx.translateBy(x: 0, y: (tallHeight - side) / 2)
+        }
         switch art {
         case .chapter(let colourway, let book, let chapter, let liturgical):
             drawChapter(ctx, colourway: colourway, book: book, chapter: chapter, liturgical: liturgical, phase: phase)
-        case .plan:
-            drawPodcastCover()
+        case .plan(let day, let stage, let title, let subtitle):
+            // Square, the podcast's cover (owner); tall on the lock screen, the drawn card with the reading.
+            if tall {
+                drawPlan(ctx, day: day, intro: stage == "intro", title: title, subtitle: subtitle, phase: phase)
+            } else {
+                drawPodcastCover()
+            }
         }
     }
 
@@ -290,12 +365,12 @@ enum CoverArtRenderer {
         }
     }
 
-    private static func drawDots(_ ctx: CGContext, _ hex: String, phase: CGFloat) {
+    private static func drawDots(_ ctx: CGContext, _ hex: String, phase: CGFloat, fadeIn: Bool = false) {
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         let gradient = CGGradient(
             colorsSpace: space, colors: [color(hex, 1), color(hex, 0.6), color(hex, 0)] as CFArray, locations: [0, 0.35, 1])!
         for (i, (x, y, r, base)) in dots.enumerated() {
-            let (opacity, rise) = Motion.sparkle(i, phase)
+            let (opacity, rise) = Motion.sparkle(i, phase, fadeIn: fadeIn)
             ctx.saveGState()
             ctx.setAlpha(base * opacity)
             let centre = CGPoint(x: x, y: y - rise)
@@ -323,6 +398,48 @@ enum CoverArtRenderer {
 
     static let appIcon: UIImage? = Bundle.main.path(forResource: "maskable_icon_x512", ofType: "png", inDirectory: "public/icons")
         .flatMap { UIImage(contentsOfFile: $0) }
+
+    /// The +365 card the lock screen shows tall (its background drawn whole already): logo, day and reading,
+    /// with a drifting light, sparkles and a glint on the logo as it loops.
+    private static func drawPlan(
+        _ ctx: CGContext, day: Int?, intro: Bool, title: String, subtitle: String?, phase: CGFloat
+    ) {
+        let cream = color(Self.cream)
+        ctx.interpolationQuality = .low  // bilinear, as the SPEC draws the 48 px background
+        if phase > 0 {
+            // A soft light drifting over the background, and sparkles: none in the still.
+            let light = Motion.glowCentre(phase, around: CGPoint(x: 700, y: 260))
+            let space = CGColorSpace(name: CGColorSpace.sRGB)!
+            let strength = Motion.swell(phase) * 0.22
+            let warm = CGGradient(
+                colorsSpace: space, colors: [color(Self.cream, strength), color(Self.cream, 0)] as CFArray,
+                locations: [0, 1])!
+            ctx.drawRadialGradient(warm, startCenter: light, startRadius: 0, endCenter: light, endRadius: 620, options: [])
+            drawDots(ctx, Self.cream, phase: phase, fadeIn: true)
+        }
+        let logoRect = CGRect(x: 71.7, y: 371.7, width: 857.3, height: 354)
+        let logo = UIImage(named: "CoverLogo")
+        logo?.draw(in: logoRect)
+        if let glint = Motion.glint(phase), let logo {
+            drawGlint(ctx, at: glint, in: logoRect, strength: 0.6) { _ in
+                logo.draw(in: logoRect, blendMode: .destinationIn, alpha: 1)
+            }
+        }
+        if let day { draw("DIA \(day)", serif(96, weight: 500), cream, x: 285, baseline: 308, kern: 2, in: ctx) }
+
+        let layout = planLayout(title: title, subtitle: subtitle, intro: intro)
+        let step = 1.2 * layout.subtitleSize
+        let first = 914 - CGFloat(max(0, layout.subtitle.count - 1)) * step
+        for (i, lineText) in layout.subtitle.enumerated() {
+            draw(lineText, serif(layout.subtitleSize, italic: true), cream, x: 285, baseline: first + CGFloat(i) * step, in: ctx)
+        }
+        let last = layout.subtitle.isEmpty ? 914 : first - (step + 8)
+        let lines = layout.title.lines
+        for (i, lineText) in lines.enumerated() {
+            let back = CGFloat(lines.count - 1 - i) * 1.08 * layout.title.size
+            draw(lineText, serif(layout.title.size, weight: 700), cream, x: 285, baseline: last - back, in: ctx)
+        }
+    }
 
     /// A +365 episode's art: the podcast's own cover, as is (owner).
     private static func drawPodcastCover() {
@@ -388,7 +505,7 @@ enum CoverArtRenderer {
                     ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))
                 }
             case .plan:
-                drawPodcastCover()  // never asked for: a plan has no loop beside it
+                drawPodcastCover()  // the Dynamic Island beside a +365 loop: the podcast's cover
             }
         }
     }
@@ -410,7 +527,7 @@ enum CoverArtRenderer {
     }
 
     static func tallImage(_ art: CoverArt) -> UIImage {
-        let key = art.key as NSString
+        let key = art.motionKey as NSString
         if let hit = tallImages.object(forKey: key) { return hit }
         let image = renderTall(art)
         tallImages.setObject(image, forKey: key)
@@ -461,7 +578,7 @@ enum CoverMotion {
     /// v3: the chapter glint kept to the icon (v2 loops lit its square corners).
     static func file(_ art: CoverArt) -> URL {
         var hash: UInt64 = 1_469_598_103_934_665_603
-        for byte in "\(version)|\(art.key)".utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
+        for byte in "\(version)|\(art.motionKey)".utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
         return folder.appendingPathComponent(String(hash, radix: 36)).appendingPathExtension("mp4")
     }
 
@@ -481,7 +598,7 @@ enum CoverMotion {
     /// Writes the loops of what is about to play, while the app is open to encode them.
     static func prepare(_ arts: [CoverArt]) {
         var seen = Set<String>()
-        let unique = arts.filter { seen.insert($0.key).inserted }
+        let unique = arts.filter { seen.insert($0.motionKey).inserted }
         // The stills first, all of them, quickly: at a part's start its cover
         // is swapped in at once, not drawn then (owner: a smoother change).
         DispatchQueue.global(qos: .userInitiated).async {
@@ -588,15 +705,15 @@ enum CoverMotion {
 
     private static let artworks = NSCache<NSString, AnyObject>()
 
-    /// The 3:4 animated artwork, where the system shows one; nil art, a plan's (a still) or an older iOS leaves the still.
+    /// The 3:4 animated artwork, where the system shows one; nil art or an older iOS leaves the still.
     static func artwork(_ art: CoverArt?) -> Any? {
         guard #available(iOS 26.0, *), let art, art.loops,
             MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork)
         else { return nil }
-        let key = art.key as NSString
+        let key = art.motionKey as NSString
         if let hit = artworks.object(forKey: key) { return hit }
         let artwork = MPMediaItemAnimatedArtwork(
-            artworkID: "\(CoverMotion.version)|\(art.key)",
+            artworkID: "\(CoverMotion.version)|\(art.motionKey)",
             previewImageRequestHandler: { _ in CoverArtRenderer.tallImage(art) },
             videoAssetFileURLRequestHandler: { _ in await video(art) })
         artworks.setObject(artwork, forKey: key)
