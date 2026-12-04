@@ -794,8 +794,20 @@ export class PodcastPlayerService {
       return
     }
     const next = this.nextPart()
+    if (next) {
+      this.playPart(next)
+      return
+    }
+    // Told to the pause handler: only this pause is the chapter's end.
+    this.stoppedAtEnd = true
+    audio.pause()
+    audio.currentTime = end
+    this.position.set(end)
+  }
+
+  /** On into the part after the one that ended: the standby's, or loaded here. */
+  private playPart(next: ChapterEpisode): void {
     if (
-      next &&
       this.standby &&
       this.standbyHolds &&
       samePart(this.standbyHolds, next)
@@ -805,15 +817,7 @@ export class PodcastPlayerService {
     }
     // Not the next part on the standby (emptied since): loaded here, not
     // whatever it holds played on.
-    if (next) {
-      this.jumpTo(next, next.start ?? 0, true)
-      return
-    }
-    // Told to the pause handler: only this pause is the chapter's end.
-    this.stoppedAtEnd = true
-    audio.pause()
-    audio.currentTime = end
-    this.position.set(end)
+    this.jumpTo(next, next.start ?? 0, true)
   }
 
   /** The player stopped the part at its end itself (web), not the reader. */
@@ -1651,6 +1655,14 @@ export class PodcastPlayerService {
     // come before the page asks what was played, and forgetting the stream
     // then ended a +365 day with its readings not yet counted. Asked first.
     on("ended", () => {
+      // A part with no end of its own (read to its stream's end) is over
+      // there, no timer to move on: the chapter's next part plays now, or
+      // the chapter stopped dead after its first file.
+      const following = this.nativeAudio ? undefined : this.nextPart()
+      if (following && !this.throughEpisode()) {
+        this.playPart(following)
+        return
+      }
       // A part read to its stream's end (no end of its own) is heard too.
       const current = this.current()
       const done = () => {

@@ -1968,6 +1968,26 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
     })
 
+    // A part with no end of its own plays to its stream's end: no timer
+    // moved on from it, and the chapter stopped dead after its first file.
+    it("goes on to the next part when one with no end of its own ends", async () => {
+      const open = { ...first, end: null }
+      await listen([second, third, open])
+      tap(toggle())
+      await fixture.whenStable()
+      const playing = play.mock.contexts[0] as HTMLAudioElement
+      const standby = audio()
+      expect(player().current()?.range).toEqual([1, 56])
+      // The browser pauses an element at its end, then says «ended».
+      playing.pause()
+      playing.dispatchEvent(new Event("ended"))
+      fixture.detectChanges()
+      expect(player().current()?.range).toEqual([57, 120])
+      expect(player().playing()).toBe(true)
+      expect(standby.paused).toBe(false)
+      expect(toggle()?.getAttribute("aria-label")).toBe("Pausar Êxodo 5")
+    })
+
     // Review: Remote Playback is per element; the pill kept saying «A
     // transmitir» for a part playing on the phone, and never heard of the
     // second element connecting.
