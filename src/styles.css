@@ -1622,10 +1622,11 @@ bible-reader mat-drawer-content:focus {
 
 /* With no name (the chapter open, in the header): room the pill opens
    the card from, a drag or a tap. */
+/* As wide as ✕ and its 6px margin on the other side, so ⏯ sits in the middle (owner). */
 .auto-scroll-controls .audio-mini .audio-mini-room {
-  flex: 1;
+  flex: none;
   align-self: stretch;
-  min-width: 24px;
+  width: 46px;
   cursor: pointer;
 }
 
