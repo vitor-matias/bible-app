@@ -164,8 +164,24 @@ const PART_TAIL = 0.05
 const samePart = (a: ChapterEpisode, b: ChapterEpisode): boolean =>
   a.url === b.url && a.start === b.start
 
-const spanOf = (part: ChapterEpisode): number =>
-  Math.max(0, (part.end ?? part.start ?? 0) - (part.start ?? 0))
+/**
+ * How long a part of a chain lasts. One with no end before another part of the
+ * same stream runs to where that one starts (review: it counted as 0 s, so
+ * ±15 s and the lock screen's seek jumped past it); the last stays 0 s, its
+ * end the episode's.
+ */
+const spanIn = (parts: ChapterEpisode[], index: number): number => {
+  const part = parts[index]
+  const next = parts[index + 1]
+  const start = part.start ?? 0
+  const end =
+    part.end ??
+    (next && next.url === part.url && (next.start ?? 0) > start
+      ? next.start
+      : null) ??
+    start
+  return Math.max(0, end - start)
+}
 
 /**
  * A chapter read in parts (Salmo 119 over three days), heard as one recording:
@@ -178,13 +194,13 @@ export const partsTime = (
 ): { elapsed: number; length: number } => {
   let length = 0
   let elapsed = 0
-  for (const each of parts) {
+  for (const [index, each] of parts.entries()) {
+    const span = spanIn(parts, index)
     if (part && samePart(each, part)) {
       elapsed =
-        length +
-        Math.min(spanOf(each), Math.max(0, seconds - (each.start ?? 0)))
+        length + Math.min(span, Math.max(0, seconds - (each.start ?? 0)))
     }
-    length += spanOf(each)
+    length += span
   }
   return { elapsed, length }
 }
@@ -196,7 +212,7 @@ const partAt = (
 ): { index: number; at: number } | null => {
   let before = 0
   for (const [index, part] of parts.entries()) {
-    const span = spanOf(part)
+    const span = spanIn(parts, index)
     if (seconds < before + span || index === parts.length - 1) {
       const into = Math.min(span, Math.max(0, seconds - before))
       // To the hundredth, as the API's times: Safari didn't start a stream at

@@ -1874,7 +1874,10 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       inView.number === first.verses?.[0]?.[0]
     const below =
       inView && !atTop ? { chapter: this.chapterKey(), ...inView } : undefined
-    const locked = this.startAt()
+    // A start saved in another chapter (left without ▶) is no lock here: the
+    // verse on screen starts it (review).
+    const saved = this.startAt()
+    const locked = saved?.chapter === this.chapterKey() ? saved : undefined
     const at = locked ?? below
     this.startAt.set(undefined)
     if (!starting || !at || at.chapter !== this.chapterKey()) return

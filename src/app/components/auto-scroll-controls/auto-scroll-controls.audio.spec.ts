@@ -3346,6 +3346,20 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         expect(audio().src).toBe(`${day3.url}#t=64`)
       })
 
+      // Review: a start saved in another chapter (left without ▶) took ▶'s
+      // place and the chapter began at its top.
+      it("starts ▶ at the verse on screen over a start saved in another chapter", async () => {
+        page.scrollTop = 200
+        await listen([{ ...withVerses, end: 76 }])
+        ;(
+          fixture.componentInstance as unknown as {
+            startAt: { set(value: unknown): void }
+          }
+        ).startAt.set({ chapter: "gn/3", part: withVerses, start: 10 })
+        tap(toggle())
+        expect(audio().src).toBe(`${day3.url}#t=64`)
+      })
+
       // Owner: continuous play, and ⏭, began the next chapter as far in as
       // the last one's text was scrolled: it plays from its top.
       it("plays a chapter arrived at while playing from its top", async () => {

@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest"
+import type { ChapterEpisode } from "./podcast-player.service"
+import { partsTime } from "./podcast-player.service"
+
+describe("partsTime", () => {
+  const url = "https://example.test/day.m4a"
+  const part = (start: number, end: number | null) =>
+    ({ url, start, end }) as unknown as ChapterEpisode
+
+  // Review: a part with no end before another of its stream counted as 0 s,
+  // so ±15 s and the lock screen's seek jumped past it.
+  it("runs a part with no end to where the next part of its stream starts", () => {
+    const parts = [part(100, null), part(160, 200), part(300, 340)]
+    expect(partsTime(parts, parts[0], 130)).toEqual({
+      elapsed: 30,
+      length: 140,
+    })
+    expect(partsTime(parts, parts[1], 170)).toEqual({
+      elapsed: 70,
+      length: 140,
+    })
+  })
+
+  it("keeps the last part with no end at no length", () => {
+    const parts = [part(100, 160), part(160, null)]
+    expect(partsTime(parts, parts[0], 130).length).toBe(60)
+  })
+})
