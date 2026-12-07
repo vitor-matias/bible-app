@@ -86,6 +86,16 @@ class ChromeContractTest {
     }
 
     @Test
+    fun readsThePodcastHeadingAndKickerAsNullWhenMissing() {
+        val json = org.json.JSONObject("""{"caption":"Génesis 2"}""")
+        assertNull(PodcastState.from(json).heading)
+        assertNull(PodcastState.from(json).kicker)
+        val sent = PodcastState.from(org.json.JSONObject("""{"caption":"x","heading":"Génesis 3","kicker":"+365 · Dia 2"}"""))
+        assertEquals("Génesis 3", sent.heading)
+        assertEquals("+365 · Dia 2", sent.kicker)
+    }
+
+    @Test
     fun readsThePodcast() {
         val state = fixture("reader-podcast")
         assertNull(state.autoScroll)
@@ -93,6 +103,8 @@ class ChromeContractTest {
             PodcastState(
                 caption = "+365 · Dia 1 · Génesis 2",
                 context = "+365 · Dia 1",
+                heading = "Génesis 2",
+                kicker = "+365 · Dia 1",
                 playing = true,
                 canPlay = true,
                 loaded = true,
@@ -157,7 +169,9 @@ class ChromeContractTest {
         assertTrue(state.podcast!!.collapsed)
         assertTrue(state.podcast!!.canClose)
         assertTrue(podcastSheetShows(state))
-        assertEquals("+365 · Dia 1 · Reflexão", podcastTitle(state, state.podcast!!))
+        // The page's title is what plays, the day under it (owner).
+        assertEquals("Reflexão", podcastTitle(state, state.podcast!!))
+        assertEquals("+365 · Dia 1", state.podcast?.kicker)
     }
 
     @Test

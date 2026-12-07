@@ -12,6 +12,7 @@ import {
   type ChapterEpisode,
   PodcastPlayerService,
 } from "./podcast-player.service"
+import { ToastService } from "./toast.service"
 
 /** The player on the apps' own (NativeAudio): what differs from the web's. */
 describe("PodcastPlayerService in the apps", () => {
@@ -149,6 +150,26 @@ describe("PodcastPlayerService in the apps", () => {
     expect(player.position()).toBeCloseTo(40.2, 1)
   })
 
+  // Playtest: offline, the next part failed to load and the day was dropped:
+  // ▶ then started a plain chapter. Its player keeps the part paused.
+  it("keeps the part its player could not load, paused, and says so", async () => {
+    const first = part(180, 60)
+    const second = part(181, 40)
+    const player = TestBed.inject(PodcastPlayerService)
+    const toast = TestBed.inject(ToastService)
+    const show = vi.spyOn(toast, "show")
+    player.toggle(first, [first, second])
+    await settle()
+    const id = playerId()
+    const held = { url: second.url, segment: 1, time: 40, paused: true }
+    listener(event(id, "segment", held))
+    listener(event(id, "pause", held))
+    listener(event(id, "offline", held))
+    expect(player.current()?.url).toBe(second.url)
+    expect(player.playing()).toBe(false)
+    expect(show).toHaveBeenCalledOnce()
+  })
+
   // Owner: continuous play. Its player plays on into the next chapters by
   // itself, the page asleep, each on the lock screen on its own.
   it("queues the next chapters in its player's schedule in continuous play", async () => {
@@ -186,6 +207,38 @@ describe("PodcastPlayerService in the apps", () => {
     player.continuous.set(false)
     await settle()
     expect(lastCall(plugin.setSchedule)[0].schedule.segments).toHaveLength(1)
+  })
+
+  // Owner: Is 1 played on to Is 5 with Is 3's audio. The player's segment
+  // counts in the schedule it held, which the page had re-sent since: read
+  // in the new one, the index named a chapter further on.
+  it("takes up the part its player went on to by stream and place, not index", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    const at = (title: string, day: number, start: number, end: number) => ({
+      ...part(day, start),
+      title,
+      end,
+    })
+    const is1 = at("Isaías 1", 192, 53.2, 354.04)
+    const is2 = at("Isaías 2", 192, 359.12, 546.78)
+    const is3 = at("Isaías 3", 193, 51.36, 247.98)
+    const is4 = at("Isaías 4", 193, 252.28, 314.35)
+    const is5 = at("Isaías 5", 194, 51.56, 344.42)
+    player.continuous.set(true)
+    player.upNext.set([is2, is3, is4, is5])
+    player.toggle(is1)
+    await settle()
+    listener(
+      event(playerId(), "segment", { url: is2.url, segment: 1, time: 359.12 }),
+    )
+    await settle()
+    // Sent before the player had the schedule re-sent from Is 2: index 2 of
+    // the one from Is 1.
+    listener(
+      event(playerId(), "segment", { url: is3.url, segment: 2, time: 51.36 }),
+    )
+    expect(player.current()?.title).toBe("Isaías 3")
+    player.continuous.set(false)
   })
 
   // Review: gone on into a queued chapter read in parts, only its first part
@@ -264,6 +317,29 @@ describe("PodcastPlayerService in the apps", () => {
     expect(player.sleepLeft()).toBe("Fim do capítulo")
     player.setSleep(0)
     expect(player.sleepLeft()).toBeNull()
+  })
+
+  // Playtest: the timer counted through a pause (15 → 4 min in 14), and the
+  // player stopped the sound 33 s after the reader resumed.
+  it("keeps the sleep timer's time paused, and tells its player what is left", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    player.toggle(part(180, 60))
+    await settle()
+    const id = playerId()
+    listener(event(id, "play"))
+    vi.useFakeTimers()
+    player.setSleep(15)
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    listener(event(id, "pause", { paused: true }))
+    await vi.advanceTimersByTimeAsync(1)
+    // Told its remaining time paused: its player holds it till it plays.
+    expect(lastCall(plugin.setSleep)[0].seconds).toBeCloseTo(10 * 60 + 1, 0)
+    await vi.advanceTimersByTimeAsync(14 * 60_000)
+    expect(player.sleepLeft()).toBe("10 min")
+    listener(event(id, "play"))
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(player.sleepLeft()).toBe("9 min")
+    expect(lastCall(plugin.setSleep)[0].seconds).toBeCloseTo(10 * 60 + 1, 0)
   })
 
   // Woken, the page takes up where its player is before acting on what it

@@ -138,6 +138,29 @@ describe("VerseComponent", () => {
       expect(getComputedStyle(mark as Element).fontStyle).toBe("italic")
     })
 
+    // Owner: Is 9 lost its number. Its front entry has no text at all (no
+    // heading, the chapter opening on a poem's line): verse 1 carries it,
+    // beside its first line, as the printed edition sets it.
+    it("prints the chapter number beside the first line of a verse opening the chapter", () => {
+      fixture.componentRef.setInput("opensChapter", true)
+      setData(
+        fixture,
+        makeVerse({
+          number: 1,
+          chapterNumber: 9,
+          text: [
+            { type: "quote", text: "\u200b", identLevel: 1 },
+            { type: "text", text: "O povo que andava nas trevas" },
+          ] as TextType[],
+        }),
+      )
+      fixture.detectChanges()
+      const mark = host().querySelector(".chapterNumber")
+      expect(mark?.textContent?.trim()).toBe("9")
+      // In the line, not above it: the poem's first line wraps beside it.
+      expect(mark?.closest(".quoteLineWrapper")).not.toBeNull()
+    })
+
     it("prints a mid-chapter supplement's letter at its heading, or its first line", () => {
       const letter = () =>
         host().querySelector(".chapterNumber")?.textContent?.trim()

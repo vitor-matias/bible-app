@@ -1,7 +1,8 @@
+import { Location } from "@angular/common"
 import { signal } from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { MatDialog } from "@angular/material/dialog"
-import { provideRouter } from "@angular/router"
+import { provideRouter, Router } from "@angular/router"
 import { Subject } from "rxjs"
 import { Mais365Service } from "../../services/mais365.service"
 import { Mais365ReminderService } from "../../services/mais365-reminder.service"
@@ -110,6 +111,25 @@ describe("Mais365Component in the apps' bars", () => {
   })
 
   // A proper bar button in the apps, as their ··· and search: not the web's.
+  // Playtest: back from +365 the reader opened at verse 1; through history it
+  // finds the verse it was left at.
+  it("goes back through history when an app page lies behind it", async () => {
+    await create(false)
+    const location = TestBed.inject(Location)
+    const back = vi.spyOn(location, "back").mockImplementation(() => {})
+    const navigate = vi
+      .spyOn(TestBed.inject(Router), "navigate")
+      .mockResolvedValue(true)
+    vi.spyOn(location, "getState").mockReturnValue({ appDepth: 1 })
+    actions.next({ id: "back" })
+    expect(back).toHaveBeenCalled()
+    expect(navigate).not.toHaveBeenCalled()
+    // Opened here (a notification, a cold start): the start page.
+    vi.spyOn(location, "getState").mockReturnValue(null)
+    actions.next({ id: "back" })
+    expect(navigate).toHaveBeenCalledWith(["/"])
+  })
+
   it("puts the reminder's bell in the bar, rings it, and opens it from there", async () => {
     reminderEnabled.set(false)
     await create(false)

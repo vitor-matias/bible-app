@@ -170,6 +170,16 @@ h3:not(:first-child) {
   hyphens: inherit;
 }
 
+/* Beside a chapter number opening the line (Is 9), as printed: «9 ¹ O povo».
+   Hung left of the line, it was cut at the screen's edge. */
+.chapterNumber ~ .quoteVerseNumber {
+  position: static;
+  /* The line's hanging indent pulled it back onto the numeral (iPhone). Its
+     notes marker, or the spacer in its place, keeps the gap to the text the
+     other verses' numbers have (owner). */
+  margin-left: min(1em, 6vw);
+}
+
 .quoteVerseNumber {
   position: absolute;
   right: 100%;

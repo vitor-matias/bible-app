@@ -584,11 +584,14 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     player.position.set(100)
     TestBed.tick()
     expect(lastPodcast()?.context).toBe("+365 · Dia 15 · Génesis 29")
+    expect(lastPodcast()?.heading).toBe("Génesis 29")
+    expect(lastPodcast()?.kicker).toBe("+365 · Dia 15")
     // On the chapter being read: the passage says it, the line the day.
     player.current.set({ ...episode(300, 600), title: "Génesis 30" })
     player.position.set(400)
     TestBed.tick()
     expect(lastPodcast()?.context).toBe("+365 · Dia 15")
+    expect(lastPodcast()?.heading).toBe("Génesis 30")
     player.current.set(null)
     plan.active.set(null)
     TestBed.tick()
@@ -699,6 +702,8 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     TestBed.tick()
     expect(lastPodcast()?.inPlan).toBe(false)
     expect(lastPodcast()?.context).toBeNull()
+    expect(lastPodcast()?.heading).toBeNull()
+    expect(lastPodcast()?.kicker).toBeNull()
     expect(lastPodcast()?.loaded).toBe(false)
     // Named as the chapter ▶ plays, not the day (review).
     expect(lastPodcast()?.caption).toBe("Génesis 30")
@@ -707,6 +712,42 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     TestBed.tick()
     expect(lastPodcast()?.inPlan).toBe(true)
     expect(lastPodcast()?.context).toBe("+365 · Introdução à Criação do Mundo")
+    expect(lastPodcast()?.heading).toBe("Introdução à Criação do Mundo")
+    expect(lastPodcast()?.kicker).toBe("+365 · Dia 0")
+    player.playing.set(false)
+    player.current.set(null)
+    plan.active.set(null)
+    TestBed.tick()
+  })
+
+  it("names an introduction between days (6.5) +365 alone", async () => {
+    vi.spyOn(TestBed.inject(ToastService), "showOpen").mockImplementation(
+      () => {},
+    )
+    await withEpisode()
+    const plan = TestBed.inject(Mais365Service)
+    plan.active.set({
+      day: 6.5,
+      title: "Introdução ao Êxodo",
+      theme: "Introdução ao Êxodo",
+      url: "u",
+      duration: 600,
+      readings: [],
+      reflection: 0,
+    })
+    const player = TestBed.inject(PodcastPlayerService)
+    player.mode.set("audio")
+    player.current.set({
+      day: 6.5,
+      title: "Introdução",
+      url: "u",
+      start: 0,
+      end: null,
+    })
+    player.playing.set(true)
+    TestBed.tick()
+    expect(lastPodcast()?.kicker).toBe("+365")
+    expect(lastPodcast()?.heading).toBe("Introdução ao Êxodo")
     player.playing.set(false)
     player.current.set(null)
     plan.active.set(null)
@@ -749,10 +790,12 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     player.position.set(950)
     TestBed.tick()
     expect(lastPodcast()?.context).toBe("+365 · Dia 15 · Reflexão")
+    expect(lastPodcast()?.heading).toBe("Reflexão")
     expect(lastPodcast()?.nextLabel).toBe("Saltar para o Magnificat")
     player.position.set(1210)
     TestBed.tick()
     expect(lastPodcast()?.context).toBe("+365 · Dia 15 · Magnificat")
+    expect(lastPodcast()?.heading).toBe("Magnificat")
     expect(lastPodcast()?.previousLabel).toBe("Voltar à reflexão")
     player.current.set(null)
     plan.active.set(null)

@@ -125,6 +125,31 @@
   }
 }
 
+/* ⏯'s label in the room of its widest, «Continuar»: the button changed size
+   between «Pausar» and it (owner). Hidden, the stand-in isn't read out. */
+.toggle-label {
+  display: inline-grid;
+}
+
+/* The button's label colour: styles.css paints spans the page's text
+   colour, dark on the dark button (it read blank). */
+.toggle-label,
+.toggle-label > span {
+  color: inherit;
+}
+
+/* The word and its stand-in in one cell: the cell is the wider's. (A
+   zero-height stand-in below it left Safari showing no word at all.) */
+.toggle-label > span,
+.toggle-label::after {
+  grid-area: 1 / 1;
+}
+
+.toggle-label::after {
+  content: attr(data-widest);
+  visibility: hidden;
+}
+
 .today .actions .main {
   padding-inline: 12px;
   white-space: nowrap;

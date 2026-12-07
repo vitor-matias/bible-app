@@ -12,7 +12,7 @@ import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { catchError, map, type Observable, of, Subject } from "rxjs"
 import { apiBaseUrl } from "../config"
 import { NATIVE_AUDIO_PLUGIN } from "../tokens"
-import type { CoverArt } from "../utils/cover-art"
+import type { CoverArt, Speaker } from "../utils/cover-art"
 import { renderCoverArt } from "../utils/cover-art-canvas"
 import { safeLocalStorage } from "../utils/web-storage"
 import { AnalyticsService } from "./analytics.service"
@@ -49,6 +49,8 @@ export interface ChapterEpisode {
   skip?: [number, number]
   /** [verse, seconds] where each verse starts, for following the reading. */
   verses?: [number, number][]
+  /** Who speaks, the reader first, then the day's priest and guests; absent when unknown. */
+  speakers?: Speaker[]
   /** What the system's artwork shows while it plays (cover-art.ts). */
   art?: CoverArt
 }
@@ -368,6 +370,9 @@ export class PodcastPlayerService {
    * page may sleep): set by Mais365Service while the day plays.
    */
   readonly planSchedule = signal<NativeSchedule | null>(null)
+
+  /** The +365 page is open (it says so): no text to follow there, the screen may lock. */
+  readonly onPlanPage = signal(false)
   /**
    * The apps' player woke the page up with what it played while it slept:
    * stretches of the streams, and where it is now. Mais365Service counts the
@@ -467,12 +472,8 @@ export class PodcastPlayerService {
       this.duration.set(Number.isFinite(audio.duration) ? audio.duration : 0)
       // The 🌙 timer goes with the sound (review): the apps keep one per
       // player, and the page's own may sleep with the screen locked.
-      const at = this.sleepAt()
       ;(held as unknown as NativeAudio).setSleep?.(null)
-      if (typeof at === "number")
-        (audio as unknown as NativeAudio).setSleep?.(
-          Math.max(0, (at - Date.now()) / 1000) + NATIVE_SLEEP_LAG,
-        )
+      this.nativeSleep(this.sleepMs())
     }
     const loaded =
       this.current()?.url === episode.url &&
@@ -633,6 +634,8 @@ export class PodcastPlayerService {
     if (this.nativeAudio) this.followNativePlayer(this.nativeAudio)
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true
+      for (const url of this.drawnArt.values()) URL.revokeObjectURL(url)
+      this.drawnArt.clear()
       // A stream still loading (preload) stops fetching.
       for (const audio of [this.audio, this.standby, this.ahead]) {
         audio?.pause()
@@ -680,10 +683,11 @@ export class PodcastPlayerService {
         wasPlaying = playing
       })
     })
-    // Read along, the phone mustn't lock while +365 plays.
+    // Read along, the phone mustn't lock while +365 plays. Not on the +365
+    // page, which has no text to follow: it locks as usual (owner).
     const keepAwake = inject(KeepAwakeService)
     effect(() => {
-      const playing = this.playing()
+      const playing = this.playing() && !this.onPlanPage()
       // A day let go while paused changes nothing else: "+365 · Dia N" goes.
       this.throughEpisode()
       untracked(() =>
@@ -942,10 +946,13 @@ export class PodcastPlayerService {
   readonly chapterDone = new Subject<ChapterEpisode>()
 
   /**
-   * The 🌙 sleep timer (owner): when it pauses (ms since the epoch), or
-   * "chapter" at the end of the chapter playing; null when none.
+   * The 🌙 sleep timer (owner): when it pauses (ms since the epoch, while
+   * the sound plays), or "chapter" / "day" at the end of the chapter / the
+   * +365 day playing; null when none.
    */
-  readonly sleepAt = signal<number | "chapter" | null>(null)
+  readonly sleepAt = signal<number | "chapter" | "day" | null>(null)
+  /** ms left while the sound is paused: the timer counts only while it plays. */
+  private readonly sleepRest = signal<number | null>(null)
   /** The sleep timer stopped the audio (playtest: it said nothing). */
   readonly slept = new Subject<void>()
   private readonly sleepNow = signal(Date.now())
@@ -992,40 +999,83 @@ export class PodcastPlayerService {
     })
   }
 
-  /** What's left of it, «12 min» or «Fim do capítulo»; null when none. */
+  /** What's left of it, «12 min», «Fim do capítulo» or «Fim do dia»; null when none. */
   readonly sleepLeft = computed(() => {
     const at = this.sleepAt()
     if (at === null) return null
     if (at === "chapter") return "Fim do capítulo"
-    return `${Math.max(1, Math.ceil((at - this.sleepNow()) / 60_000))} min`
+    if (at === "day") return "Fim do dia"
+    const ms = this.sleepRest() ?? at - this.sleepNow()
+    return `${Math.max(1, Math.ceil(ms / 60_000))} min`
   })
 
-  /** `minutes` from now; 0 turns it off; -1 at the end of the chapter. */
-  setSleep(minutes: number): void {
+  /** ms of a minutes timer left, playing or paused; null without one. */
+  private sleepMs(): number | null {
+    const at = this.sleepAt()
+    if (typeof at !== "number") return null
+    return this.sleepRest() ?? Math.max(0, at - Date.now())
+  }
+
+  /** The apps' player keeps it too, the page asleep: it counts while it plays. */
+  private nativeSleep(ms: number | null): void {
+    ;(this.audio as unknown as NativeAudio | undefined)?.setSleep?.(
+      ms === null ? null : ms / 1000 + NATIVE_SLEEP_LAG,
+    )
+  }
+
+  private clearSleepClock(): void {
     clearTimeout(this.sleepTimer)
     clearInterval(this.sleepTick)
-    const audio = this.audio as unknown as NativeAudio | undefined
-    audio?.setSleep?.(minutes > 0 ? minutes * 60 + NATIVE_SLEEP_LAG : null)
+  }
+
+  /** The sound paused: the countdown waits with it. */
+  private freezeSleep(): void {
+    const ms = this.sleepMs()
+    if (ms === null) return
+    this.clearSleepClock()
+    this.sleepRest.set(ms)
+    this.nativeSleep(ms)
+  }
+
+  /** The sound plays: the countdown goes on from what was left. */
+  private resumeSleep(): void {
+    const ms = this.sleepRest()
+    if (ms === null) return
+    this.sleepRest.set(null)
+    this.sleepAt.set(Date.now() + ms)
+    this.sleepNow.set(Date.now())
+    this.nativeSleep(ms)
+    this.sleepTick = setInterval(() => this.sleepNow.set(Date.now()), 30_000)
+    this.sleepTimer = setTimeout(() => {
+      // Paused meanwhile and unseen: nothing to stop.
+      const stopped = this.playing()
+      this.setSleep(0)
+      if (!stopped) return
+      this.pause()
+      this.slept.next()
+    }, ms)
+  }
+
+  /**
+   * `minutes` from now, counting while it plays; 0 turns it off; -1 at the
+   * end of the chapter, -2 at the end of the +365 day.
+   */
+  setSleep(minutes: number): void {
+    this.clearSleepClock()
+    this.sleepRest.set(null)
     if (minutes <= 0) {
-      this.sleepAt.set(minutes < 0 ? "chapter" : null)
+      this.nativeSleep(null)
+      this.sleepAt.set(
+        minutes === -1 ? "chapter" : minutes === -2 ? "day" : null,
+      )
       return
     }
     const ms = minutes * 60_000
     this.sleepAt.set(Date.now() + ms)
     this.sleepNow.set(Date.now())
-    this.sleepTick = setInterval(() => this.sleepNow.set(Date.now()), 30_000)
-    // The apps' player pauses itself, asleep or not; this one says it's done.
-    this.sleepTimer = setTimeout(() => {
-      // Nothing playing (it ended or was paused first): nothing to stop,
-      // unless a hold paused it (a footnote): it must not resume (review).
-      const held = this.resumeAfterHolds
-      const stopped = this.playing() || held
-      this.setSleep(0)
-      this.resumeAfterHolds = false
-      if (!stopped) return
-      this.pause()
-      this.slept.next()
-    }, ms)
+    this.sleepRest.set(ms)
+    if (this.playing()) this.resumeSleep()
+    else this.nativeSleep(ms)
   }
 
   toggleSticky(): void {
@@ -1171,6 +1221,7 @@ export class PodcastPlayerService {
     // A seek still loading belongs to what's gone: not the next stream's (review).
     this.loadingAt = undefined
     this.playing.set(false)
+    this.freezeSleep()
     this.current.set(null)
     // Ended, closed or failed: nothing to bring back on relaunch.
     this.forgetLast()
@@ -1246,9 +1297,11 @@ export class PodcastPlayerService {
         ]
   }
 
-  /** Draws the card for `art`, then shows it if it's still what plays. */
+  /** The last few cards drawn, by art key: back to a part (⏮) is no redraw. */
+  private drawnArt = new Map<string, string>()
+
+  /** Shows the card for `art`: from the cache, else drawn, then shown if it's still what plays. */
   private drawSessionArt(art: CoverArt | undefined, key: string): void {
-    if (this.sessionArt.url) URL.revokeObjectURL(this.sessionArt.url)
     this.sessionArt = { key }
     // The apps draw the system's artwork themselves (NativeChrome.setMedia).
     // A chapter is the app's logo here (owner): only a +365 card is drawn.
@@ -1258,24 +1311,35 @@ export class PodcastPlayerService {
       typeof URL.createObjectURL !== "function"
     )
       return
+    const cached = this.drawnArt.get(key)
+    if (cached) {
+      this.drawnArt.delete(key)
+      this.drawnArt.set(key, cached)
+      this.sessionArt.url = cached
+      return
+    }
     void renderCoverArt(art)
       .then((blob) => {
         // Not drawable here (no 2D canvas, no blob): kept as tried, or every
         // position update drew it again (review).
-        if (!blob) return
+        if (!blob || this.destroyed) return
+        // Kept even if no longer what plays: the work is done.
+        const url = URL.createObjectURL(blob)
+        this.drawnArt.set(key, url)
+        for (const [old, oldUrl] of this.drawnArt) {
+          if (this.drawnArt.size <= 4) break
+          URL.revokeObjectURL(oldUrl)
+          this.drawnArt.delete(old)
+        }
         const session = navigator.mediaSession
-        if (
-          this.destroyed ||
-          this.sessionArt.key !== key ||
-          !session?.metadata
-        ) {
-          // Cleared while drawing: the same art drawn again next time, not
-          // skipped as already shown (review).
-          if (this.sessionArt.key === key && !this.sessionArt.url)
-            this.sessionArt = { key: "" }
+        if (this.sessionArt.key !== key) return
+        // Cleared while drawing: shown from the cache next time, not skipped
+        // as already shown (review).
+        if (!session?.metadata) {
+          this.sessionArt = { key: "" }
           return
         }
-        this.sessionArt.url = URL.createObjectURL(blob)
+        this.sessionArt.url = url
         const { title, artist, album } = session.metadata
         session.metadata = new MediaMetadata({
           title,
@@ -1319,19 +1383,22 @@ export class PodcastPlayerService {
       stage?.artist ??
       (this.throughEpisode() ? planArtist(current) : "Bíblia Sagrada")
     const art = this.throughEpisode() ? stage?.art : current.art
+    // And its title: the card moved on to the Magnificat under «Reflexão: …»,
+    // the page's entry for all of the day's end (owner).
+    const title = stage?.title ?? current.title
     if (session) session.playbackState = playing ? "playing" : "paused"
     const artKey = art ? JSON.stringify(art) : ""
     if (
       session &&
       (this.retellSession ||
-        session.metadata?.title !== current.title ||
+        session.metadata?.title !== title ||
         session.metadata?.artist !== artist ||
         this.sessionArt.key !== artKey)
     ) {
       this.retellSession = false
       if (this.sessionArt.key !== artKey) this.drawSessionArt(art, artKey)
       session.metadata = new MediaMetadata({
-        title: current.title,
+        title,
         artist,
         album: "Bíblia Sagrada",
         artwork: this.sessionArtwork(),
@@ -1351,7 +1418,7 @@ export class PodcastPlayerService {
     // was a bridge call and a position state, every second of listening).
     const shown = span > 0 ? Math.min(span, Math.max(0, at)) : 0
     const key = JSON.stringify([
-      current.title,
+      title,
       artist,
       art,
       !!stage,
@@ -1368,7 +1435,7 @@ export class PodcastPlayerService {
     }
     this.toldPosition = { key, position: shown, when: now }
     this.nativeChrome.setMedia({
-      title: current.title,
+      title,
       artist,
       ...(art && { art }),
       ...(stage && { tracks: true }),
@@ -1578,15 +1645,23 @@ export class PodcastPlayerService {
     this.loadingAt = undefined
     this.position.set(at)
     if (this.throughEpisode()) return
-    const index = (audio as unknown as NativeAudio).segment
-    const part = this.scheduled[index] ?? undefined
+    // By stream and place, not the player's index: that counts in the
+    // schedule it held, maybe one re-sent since (owner: Is 5 shown, Is 3 heard).
+    const url = audio.src.split("#")[0]
+    const part = this.scheduled
+      .filter((own) => own.url === url && (own.start ?? 0) <= at + 0.05)
+      .reduce<ChapterEpisode | undefined>(
+        (best, own) =>
+          !best || (own.start ?? 0) > (best.start ?? 0) ? own : best,
+        undefined,
+      )
     if (part && !this.isCurrent(part)) {
       const queued = this.upNext().some((next) => samePart(next, part))
       // A queued chapter read in parts: all of them are its chain now, or the
       // next schedule (upNext rebuilt past it) kept only this one (review).
       if (queued && !this.chain.some((own) => samePart(own, part))) {
-        let from = index
-        let to = index
+        let from = this.scheduled.indexOf(part)
+        let to = from
         const same = (i: number) => this.scheduled[i]?.title === part.title
         while (same(from - 1)) from--
         while (same(to + 1)) to++
@@ -1638,12 +1713,25 @@ export class PodcastPlayerService {
       this.endHandledByPause = false
       this.playing.set(true)
       this.waiting.set(true)
+      this.resumeSleep()
     })
     on("waiting", () => this.waiting.set(true))
     on("playing", () => this.waiting.set(false))
     on("pause", () => {
       this.clearEndTimer()
+      // The timer came due while the page slept: its player stopped the
+      // sound, and the page learns it now (playtest: it said nothing).
+      const at = this.sleepAt()
+      if (
+        typeof at === "number" &&
+        this.sleepRest() === null &&
+        Date.now() >= at - 500
+      ) {
+        this.setSleep(0)
+        this.slept.next()
+      }
       this.playing.set(false)
+      this.freezeSleep()
       // Paused by its end, not by the reader: continuous play goes on. The
       // apps' player stops itself on its schedule, unseen here: by the time.
       const end = this.endOfPart()
@@ -1721,8 +1809,11 @@ export class PodcastPlayerService {
           return
         }
         if (this.throughEpisode()) {
-          // The day's episode is over: the timer has nothing left to stop.
-          if (typeof this.sleepAt() === "number") this.setSleep(0)
+          // The day's episode is over: the timer set for it ends here.
+          if (this.sleepAt() === "day") {
+            this.setSleep(0)
+            this.slept.next()
+          }
           return
         }
         if (this.sleepAt() === "chapter") {
@@ -1740,6 +1831,9 @@ export class PodcastPlayerService {
         done()
       }
     })
+    // The apps' player kept the part, paused, to load it again when the
+    // network is back: still current (▶ resumes it), only said.
+    on("offline", () => this.unavailable())
     on("error", () => {
       // Only made ready (preload): nothing played, nothing to say; ▶ loads it again.
       if (!this.current()) {

@@ -4,10 +4,35 @@ import MediaPlayer
 import UIKit
 
 /// What the lock screen's artwork shows (CoverArt in src/app/utils/cover-art.ts): a card drawn by
-/// `CoverArtRenderer` following cover-art/SPEC.md; the Dynamic Island shows a +365 episode as the logo's «+» (owner).
+/// `CoverArtRenderer` following cover-art/SPEC.md.
+/// Who speaks in an episode; `instagram` is the handle without the "@".
+struct CoverSpeaker: Equatable {
+    var name: String
+    var instagram: String? = nil
+    /// What they do, before the first name: «Leitura por», «Reflexão de» (owner).
+    var credit: String? = nil
+
+    /// «Reflexão de Pe. João Moita @handle»: «Padre» short, the handle only when there is one.
+    var label: String {
+        let short = name.hasPrefix("Padre ") ? "Pe. " + name.dropFirst("Padre ".count) : name
+        let named = instagram.map { "\(short) @\($0)" } ?? short
+        return credit.map { "\($0) \(named)" } ?? named
+    }
+}
+
 enum CoverArt: Equatable {
-    case chapter(colourway: String, book: String, chapter: Int, liturgical: String?)
-    case plan(day: Int?, stage: String, title: String, subtitle: String?)
+    case chapter(colourway: String, book: String, chapter: Int, liturgical: String?, speakers: [CoverSpeaker] = [])
+    case plan(day: Int?, stage: String, title: String, subtitle: String?, speakers: [CoverSpeaker] = [])
+
+    /// The bridge's speakers: entries without a name are dropped.
+    static func speakers(_ value: Any?, credit: Any? = nil) -> [CoverSpeaker] {
+        var list = (value as? [[String: Any]] ?? []).compactMap { entry -> CoverSpeaker? in
+            guard let name = entry["name"] as? String, !name.isEmpty else { return nil }
+            return CoverSpeaker(name: name, instagram: (entry["instagram"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+        }
+        if !list.isEmpty, let credit = credit as? String, !credit.isEmpty { list[0].credit = credit }
+        return list
+    }
 
     init?(_ object: [String: Any]?) {
         guard let object, let kind = object["kind"] as? String else { return nil }
@@ -16,12 +41,13 @@ enum CoverArt: Equatable {
             guard let colourway = object["colourway"] as? String, let book = object["book"] as? String,
                 let chapter = (object["chapter"] as? NSNumber)?.intValue
             else { return nil }
-            self = .chapter(colourway: colourway, book: book, chapter: chapter, liturgical: object["liturgical"] as? String)
+            self = .chapter(colourway: colourway, book: book, chapter: chapter, liturgical: object["liturgical"] as? String,
+                speakers: Self.speakers(object["speakers"], credit: object["credit"]))
         case "plan":
             guard let title = object["title"] as? String else { return nil }
             self = .plan(
                 day: (object["day"] as? NSNumber)?.intValue, stage: object["stage"] as? String ?? "reading", title: title,
-                subtitle: object["subtitle"] as? String)
+                subtitle: object["subtitle"] as? String, speakers: Self.speakers(object["speakers"], credit: object["credit"]))
         default:
             return nil
         }
@@ -30,8 +56,7 @@ enum CoverArt: Equatable {
     /// Stands for the art in the caches: every field is in it.
     var key: String { "\(self)" }
 
-    /// Every art has the lock screen's tall, looping 3:4 artwork, its card; the Dynamic Island shows a
-    /// +365 episode as the logo's «+» (owner).
+    /// Every art has the lock screen's tall, looping 3:4 artwork, its card.
     var loops: Bool { true }
 }
 
@@ -259,6 +284,13 @@ enum CoverArtRenderer {
         guard layout.title.lines.count + layout.subtitle.count >= 3, !layout.subtitle.isEmpty else { return layout }
         layout = PlanLayout(title: titleFit(50), subtitleSize: 40, subtitle: subtitleLines(40))
         let allowed = max(1, 3 - layout.title.lines.count)
+        // A little smaller before cut: «…um dia de cada…» lacked only «vez.» (owner).
+        // One line left, the tagline whole on it, not broken at its comma.
+        for size: CGFloat in [40, 38, 36, 34] where layout.subtitle.count > allowed {
+            var lines = subtitleLines(size)
+            if lines.count > allowed, allowed == 1, let subtitle, italicMeasure(subtitle, size) <= 625 { lines = [subtitle] }
+            if lines.count <= allowed { layout.subtitle = lines; layout.subtitleSize = size }
+        }
         if layout.subtitle.count > allowed {
             var words = layout.subtitle[(allowed - 1)...].joined(separator: " ").split(separator: " ").map(String.init)
             while words.count > 1, italicMeasure(words.joined(separator: " ") + "…", 40) > 625 { words.removeLast() }
@@ -305,16 +337,108 @@ enum CoverArtRenderer {
             ctx.translateBy(x: 0, y: (tallHeight - side) / 2)
         }
         switch art {
-        case .chapter(let colourway, let book, let chapter, let liturgical):
+        case .chapter(let colourway, let book, let chapter, let liturgical, let speakers):
             drawChapter(ctx, colourway: colourway, book: book, chapter: chapter, liturgical: liturgical, phase: phase)
-        case .plan(let day, let stage, let title, let subtitle):
+            // Under the book's name, over the numeral: its two lines end by 445, the numeral starts at 620.
+            drawSpeakers(
+                ctx, speakers, text: color((colourways[colourway] ?? colourways["pentateuch"]!).text), x: 90, centre: 532,
+                width: 820)
+        case .plan(let day, let stage, let title, let subtitle, let speakers):
             // Tall, its background was drawn whole already.
             if !tall {
                 ctx.interpolationQuality = .low
                 UIImage(named: "CoverBackground")?.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
             }
             drawPlan(ctx, day: day, intro: stage == "intro", title: title, subtitle: subtitle, phase: phase)
+            // Over «DIA», whose capitals start at 240.
+            drawSpeakers(ctx, speakers, text: color(Self.cream), x: 285, centre: 160, width: 635)
         }
+    }
+
+    // MARK: Speakers (inside the square, on every card: the lock screen may crop, cover or blur the rest of the
+    // tall one; the island's square shows them too (owner))
+
+    static let speakerSizes: [CGFloat] = [38, 36, 34, 32, 30, 28]
+    static let speakerWidth: CGFloat = 900
+
+    /// The speakers' line(s): "Name @handle · Name" on one line at the largest size that fits `width`; else
+    /// two lines (the speakers split where the widest line is narrowest) at the largest size they fit; else the
+    /// smallest size, each line cut with "…". A lone speaker is one line, cut.
+    static func speakersLayout(
+        _ speakers: [CoverSpeaker], width speakerWidth: CGFloat = speakerWidth,
+        measure: (String, CGFloat) -> CGFloat = { serifWidth($0, $1, weight: 500) }
+    )
+        -> TitleFit?
+    {
+        let labels = speakers.map(\.label)
+        guard !labels.isEmpty else { return nil }
+        let one = labels.joined(separator: " · ")
+        for size in speakerSizes where measure(one, size) <= speakerWidth { return TitleFit(size: size, lines: [one]) }
+        let small = speakerSizes.last!
+        func cut(_ text: String) -> String {
+            guard measure(text, small) > speakerWidth else { return text }
+            var chars = Array(text)
+            while chars.count > 1, measure(String(chars) + "…", small) > speakerWidth { chars.removeLast() }
+            return String(chars).trimmingCharacters(in: .whitespaces) + "…"
+        }
+        guard labels.count > 1 else { return TitleFit(size: small, lines: [cut(one)]) }
+        func split(_ size: CGFloat) -> (lines: [String], width: CGFloat) {
+            var best: (lines: [String], width: CGFloat)?
+            for i in 1..<labels.count {
+                let a = labels[..<i].joined(separator: " · "), b = labels[i...].joined(separator: " · ")
+                let w = max(measure(a, size), measure(b, size))
+                if w < (best?.width ?? .infinity) { best = ([a, b], w) }
+            }
+            return best!
+        }
+        for size in speakerSizes where split(size).width <= speakerWidth { return TitleFit(size: size, lines: split(size).lines) }
+        return TitleFit(size: small, lines: split(small).lines.map(cut))
+    }
+
+    /// From `x` (centred when nil), the lines' block centred on y `centre`; static, drawn in every frame.
+    private static func drawSpeakers(
+        _ ctx: CGContext, _ speakers: [CoverSpeaker], text: CGColor, x: CGFloat?, centre: CGFloat, width: CGFloat
+    ) {
+        guard let fit = speakersLayout(speakers, width: width) else { return }
+        let font = serif(fit.size, weight: 500)
+        let step = 1.3 * fit.size
+        let top = centre - CGFloat(fit.lines.count - 1) * step / 2 + cap * fit.size / 2
+        for (i, lineText) in fit.lines.enumerated() {
+            let left = x ?? (side - Self.width(line(lineText, font, text))) / 2
+            draw(lineText, font, text, x: left, baseline: top + CGFloat(i) * step, in: ctx)
+        }
+    }
+
+    /// The icon's book, its pages with the cross cut out, large and faint, tilted off the bottom-right corner
+    /// under the text, as the owner's promo cards have it. In a unit square, from the app's icon.
+    static func watermarkPath() -> (pages: CGPath, cross: CGPath) {
+        let pages = CGMutablePath()
+        pages.addRect(CGRect(x: 0.149, y: 0.195, width: 0.320, height: 0.617))
+        pages.addRect(CGRect(x: 0.492, y: 0.195, width: 0.344, height: 0.617))
+        pages.addRect(CGRect(x: 0.368, y: 0.812, width: 0.038, height: 0.090))
+        let cross = CGMutablePath()
+        cross.addRect(CGRect(x: 0.492, y: 0.195, width: 0.072, height: 0.617))
+        cross.addRect(CGRect(x: 0.368, y: 0.313, width: 0.320, height: 0.074))
+        return (pages, cross)
+    }
+
+    /// Static, the same in every frame: drawn whole on the square card, and past it on the tall one.
+    private static func drawWatermark(_ ctx: CGContext, _ fill: CGColor) {
+        let shape = watermarkPath()
+        ctx.saveGState()
+        ctx.translateBy(x: 330, y: 470)
+        ctx.rotate(by: -6 * .pi / 180)
+        ctx.scaleBy(x: 1000, y: 1000)
+        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+        ctx.setFillColor(fill)
+        ctx.addPath(shape.pages)
+        ctx.fillPath()
+        ctx.setBlendMode(.destinationOut)
+        ctx.setFillColor(UIColor.black.cgColor)
+        ctx.addPath(shape.cross)
+        ctx.fillPath()
+        ctx.endTransparencyLayer()
+        ctx.restoreGState()
     }
 
     private static func drawChapter(
@@ -328,18 +452,9 @@ enum CoverArtRenderer {
         ctx.drawRadialGradient(
             glow, startCenter: light, startRadius: 0, endCenter: light, endRadius: 1050, options: [.drawsAfterEndLocation])
         drawDots(ctx, way.dots, phase: phase)
+        drawWatermark(ctx, color(way.text, way.light ? 0.07 : 0.09))
         drawTopRow(ctx, light: way.light, text: color(way.text))
-        if let glint = Motion.glint(phase) {
-            let rect = CGRect(x: 90, y: 84, width: 112, height: 112)
-            drawGlint(ctx, at: glint, in: rect, strength: way.light ? 0.55 : 0.4) { shape in
-                // Cleared outside the icon's shape: destinationIn by fillPath only touches inside it,
-                // and the band's square corners lit up past the rounded ones (owner).
-                shape.setBlendMode(.clear)
-                shape.addRect(rect)
-                shape.addPath(UIBezierPath(roundedRect: rect, cornerRadius: 25).cgPath)
-                shape.fillPath(using: .evenOdd)
-            }
-        }
+        // The icon still: a glint on it stepped at the loop's 12 fps (owner).
         let text = color(way.text)
 
         let title = chapterTitle(book)
@@ -483,22 +598,10 @@ enum CoverArtRenderer {
         format.opaque = true
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
         return renderer.image { context in
-            let ctx = context.cgContext
-            switch art {
-            case .chapter:
-                // A chapter's audio is the Bible's: the app's icon (owner).
-                if let icon = appIcon {
-                    icon.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
-                } else {
-                    UIColor.systemBackground.setFill()
-                    ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))
-                }
-            case .plan:
-                // The +365 logo's «+» alone, on its gradient (owner): the whole logo is too small there.
-                ctx.interpolationQuality = .low
-                UIImage(named: "CoverBackground")?.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
-                UIImage(named: "CoverStar")?.draw(in: CGRect(x: 251.6, y: 170, width: 496.8, height: 660))
-            }
+            // The card itself: iOS shows this one square artwork in the Dynamic Island, expanded or not, and in
+            // the lock screen's compact player alike, and the owner wants the card there (the full +365 logo; a
+            // chapter's book and number, not the app's icon alone).
+            draw(art, phase: 0, in: context.cgContext)
         }
     }
 
@@ -550,14 +653,17 @@ enum CoverArtRenderer {
 
 enum CoverMotion {
     static let seconds = 8
-    static let fps = 24
+    /// 12, not 24: each frame is a whole 900 × 1200 drawing, and the drift is slow (battery: the
+    /// iPhone Air reported 90 s bursts at full CPU writing loops).
+    static let fps = 12
     /// 3:4, the only shape the iPhone's lock screen animates.
     // About the phone's width (owner: the +365 covers looked low-res at 600 × 800).
     static let width = 900
     static let height = 1200
 
     /// Bumped with the loop's look; the file name and the lock screen's artworkID share it (review: one was still v2).
-    static let version = "v3"
+    static let version = "v10"
+    // v4: the tall card names the speakers. v7: inside the square, clear of the lock screen's player and clock. v8: the icon still. v9: the book's watermark. v10: a tagline a little smaller before cut.
 
     private static let folder: URL = {
         let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -588,7 +694,9 @@ enum CoverMotion {
     }
 
     /// Writes the loops of what is about to play, while the app is open to encode them.
-    static func prepare(_ arts: [CoverArt]) {
+    /// `arts` in the order they play from now: every still, but a loop only for the first `looping`,
+    /// what plays and what's next (battery); the rest are written as they come near.
+    static func prepare(_ arts: [CoverArt], looping: Int = 2) {
         var seen = Set<String>()
         let unique = arts.filter { seen.insert($0.key).inserted }
         // The stills first, all of them, quickly: at a part's start its cover
@@ -602,7 +710,7 @@ enum CoverMotion {
             }
         }
         guard #available(iOS 26.0, *) else { return }
-        for art in unique where art.loops { queue.async { _ = make(art) } }
+        for art in unique.prefix(looping) where art.loops { queue.async { _ = make(art) } }
     }
 
     private static func make(_ art: CoverArt) -> URL? {

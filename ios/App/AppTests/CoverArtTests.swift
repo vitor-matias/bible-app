@@ -74,22 +74,23 @@ final class CoverArtTests: XCTestCase {
         XCTAssertLessThanOrEqual(wide("Aaaaaaaaaaaa", one.size), 100.001)
     }
 
-    /// Owner: the Dynamic Island shows a +365 episode as the logo's «+» alone (the whole logo is too small
-    /// there); the artwork is the drawn card with its day and reading, tall and looping on the lock screen.
-    func testAPlanIsItsCardWithTheStarInTheIsland() throws {
-        let day1 = CoverArt.plan(day: 1, stage: "reading", title: "Génesis 1", subtitle: nil)
-        // The star's cream at the island's centre: the «+» drawn, not the card's gradient.
-        let island = try XCTUnwrap(CoverArtRenderer.islandImage(day1).cgImage)
-        let data = try XCTUnwrap(island.dataProvider?.data as Data?)
-        let p = island.height / 2 * island.bytesPerRow + island.width / 2 * island.bitsPerPixel / 8
-        XCTAssertGreaterThan(Int(data[p]) + Int(data[p + 1]) + Int(data[p + 2]), 600)
-        XCTAssertNotEqual(CoverArtRenderer.islandImage(day1).pngData(), CoverArtRenderer.render(day1).pngData())
-        var info: [String: Any] = [MPMediaItemPropertyArtwork: try XCTUnwrap(CoverArtRenderer.artwork(day1))]
-        let square = try XCTUnwrap(info[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)
-        XCTAssertEqual(
-            square.image(at: CGSize(width: 768, height: 768))?.pngData(), CoverArtRenderer.render(day1).pngData())
-        CoverMotion.add(day1, to: &info)
-        if #available(iOS 26.0, *) { XCTAssertNotNil(info[MPNowPlayingInfoProperty3x4AnimatedArtwork]) }
+    /// Owner (iPhone Air lock screen): iOS shows one square artwork in the Dynamic Island and the lock
+    /// screen's compact player alike, and it must be the drawn card with the full logo, not the «+» alone;
+    /// tall on the lock screen, the same card looping.
+    /// And a chapter's: its book and number in the expanded island, not the app's icon (owner, Isaías 8).
+    func testEveryArtIsItsDrawnCardEverywhere() throws {
+        for art in [
+            CoverArt.plan(day: 1, stage: "reading", title: "Génesis 1", subtitle: nil),
+            CoverArt.chapter(colourway: "prophets", book: "Livro de Isaías", chapter: 8, liturgical: nil),
+        ] {
+            let card = CoverArtRenderer.render(art).pngData()
+            XCTAssertEqual(CoverArtRenderer.islandImage(art).pngData(), card)
+            var info: [String: Any] = [MPMediaItemPropertyArtwork: try XCTUnwrap(CoverArtRenderer.artwork(art))]
+            CoverMotion.add(art, to: &info)
+            let square = try XCTUnwrap(info[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)
+            XCTAssertEqual(square.image(at: CGSize(width: 768, height: 768))?.pngData(), card)
+            if #available(iOS 26.0, *) { XCTAssertNotNil(info[MPNowPlayingInfoProperty3x4AnimatedArtwork]) }
+        }
     }
 
     func testParsesTheWebContractAndKeysDiffer() throws {
@@ -106,6 +107,61 @@ final class CoverArtTests: XCTestCase {
         XCTAssertNotNil(segment.art)
         XCTAssertNil(AudioSegment(["url": "u", "start": 0])?.art)
         XCTAssertNotNil(NowPlaying(["art": ["kind": "plan", "stage": "reading", "title": "T"]])?.art)
+    }
+
+    func testParsesSpeakersAndTheyChangeTheKey() throws {
+        let people: [[String: Any]] = [["name": "Francisco Mendes", "instagram": "francisco"], ["name": "Padre João Moita"], ["x": 1]]
+        let art = try XCTUnwrap(CoverArt(["kind": "plan", "stage": "reading", "title": "T", "speakers": people]))
+        let expected = [CoverSpeaker(name: "Francisco Mendes", instagram: "francisco"), CoverSpeaker(name: "Padre João Moita")]
+        XCTAssertEqual(art, .plan(day: nil, stage: "reading", title: "T", subtitle: nil, speakers: expected))
+        let chapter = try XCTUnwrap(
+            CoverArt(["kind": "chapter", "colourway": "wisdom", "book": "Salmo", "chapter": 19, "speakers": people]))
+        XCTAssertEqual(chapter, .chapter(colourway: "wisdom", book: "Salmo", chapter: 19, liturgical: nil, speakers: expected))
+        let bare = try XCTUnwrap(CoverArt(["kind": "plan", "stage": "reading", "title": "T"]))
+        XCTAssertEqual(bare, .plan(day: nil, stage: "reading", title: "T", subtitle: nil, speakers: []))
+        XCTAssertNotEqual(art.key, bare.key)
+    }
+
+    func testSpeakersLineFitsThenSplitsThenCuts() {
+        let wide: (String, CGFloat) -> CGFloat = { text, size in CGFloat(text.count) * size * 0.5 }
+        func layout(_ names: [String]) -> TitleFit? {
+            CoverArtRenderer.speakersLayout(names.map { CoverSpeaker(name: $0) }, measure: wide)
+        }
+        XCTAssertNil(layout([]))
+        XCTAssertEqual(layout(["Ana", "Rui"]), TitleFit(size: 38, lines: ["Ana · Rui"]))
+        XCTAssertEqual(CoverSpeaker(name: "Ana", instagram: "ana_x").label, "Ana @ana_x")
+        // 60 characters: 38 pt is 1140 wide, 30 pt is 900: fits at 30.
+        let sixty = String(repeating: "a", count: 60)
+        XCTAssertEqual(layout([sixty])?.size, 30)
+        // Too long even at 28 pt for one line: two speakers go one per line; a lone one is cut.
+        let long = String(repeating: "b", count: 62)
+        XCTAssertEqual(layout([long, long])?.lines, [long, long])
+        XCTAssertEqual(layout([long, long])?.size, 28)
+        let longer = String(repeating: "b", count: 70)
+        XCTAssertTrue(layout([longer, longer])?.lines.allSatisfy { $0.hasSuffix("…") } == true)
+        let cut = layout([String(repeating: "c", count: 200)])
+        XCTAssertEqual(cut?.lines.count, 1)
+        XCTAssertTrue(cut?.lines[0].hasSuffix("…") == true)
+        XCTAssertLessThanOrEqual(wide(cut?.lines[0] ?? "", 28), 900)
+    }
+
+    /// Speakers show on every card, the square and the island's too: inside the square (owner).
+    func testSpeakersAreDrawnOnEveryCard() throws {
+        let people = [CoverSpeaker(name: "Francisco Mendes", instagram: "francisco"), CoverSpeaker(name: "Padre João Moita")]
+        for (bare, named) in [
+            (
+                CoverArt.chapter(colourway: "gospels", book: "Mateus", chapter: 5, liturgical: nil),
+                CoverArt.chapter(colourway: "gospels", book: "Mateus", chapter: 5, liturgical: nil, speakers: people)
+            ),
+            (
+                CoverArt.plan(day: 3, stage: "reading", title: "Génesis 3", subtitle: "1.ª de 2 leituras"),
+                CoverArt.plan(day: 3, stage: "reading", title: "Génesis 3", subtitle: "1.ª de 2 leituras", speakers: people)
+            ),
+        ] {
+            XCTAssertNotEqual(CoverArtRenderer.render(bare).pngData(), CoverArtRenderer.render(named).pngData())
+            XCTAssertNotEqual(CoverArtRenderer.renderIsland(bare).pngData(), CoverArtRenderer.renderIsland(named).pngData())
+            XCTAssertNotEqual(CoverArtRenderer.renderTall(bare).pngData(), CoverArtRenderer.renderTall(named).pngData())
+        }
     }
 
     /// With the animated artwork, the still is the island mark; without (older iOS), it stays the cover.
@@ -148,30 +204,46 @@ final class CoverArtTests: XCTestCase {
         XCTAssertEqual(a.y, b.y, accuracy: 1e-6)
     }
 
-    /// The icon's glint stays in its rounded shape: its band's square corners lit up (owner).
-    func testTheGlintKeepsToTheIconsRoundedCorners() throws {
+    /// The app's icon doesn't move: a glint on it stepped at the loop's frame rate (owner).
+    func testTheIconStaysStillThroughTheLoop() throws {
         let art = CoverArt.chapter(colourway: "pentateuch", book: "Génesis", chapter: 1, liturgical: nil)
-        var worst = 0
-        for step in 0...12 {
-            let phase = 0.61 + CGFloat(step) * 0.02
+        func icon(_ phase: CGFloat) throws -> Data {
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1
             format.opaque = true
             let image = UIGraphicsImageRenderer(size: CGSize(width: 1000, height: 1000), format: format).image {
                 CoverArtRenderer.draw(art, phase: phase, in: $0.cgContext)
             }
-            let cg = try XCTUnwrap(image.cgImage)
-            let data = try XCTUnwrap(cg.dataProvider?.data as Data?)
-            let sum = { (x: Int, y: Int) -> Int in
-                let p = y * cg.bytesPerRow + x * 4
-                return Int(data[p]) + Int(data[p + 1]) + Int(data[p + 2])
-            }
-            // Just inside each corner of the icon's square, outside its rounded shape, against the background just past it.
-            for (inside, outside) in [((92, 86), (87, 81)), ((199, 86), (205, 81)), ((92, 193), (87, 199)), ((199, 193), (205, 199))] {
-                worst = max(worst, abs(sum(inside.0, inside.1) - sum(outside.0, outside.1)))
-            }
+            let crop = try XCTUnwrap(image.cgImage?.cropping(to: CGRect(x: 110, y: 104, width: 72, height: 72)))
+            return try XCTUnwrap(UIImage(cgImage: crop).pngData())
         }
-        XCTAssertLessThanOrEqual(worst, 12)
+        let still = try icon(0)
+        for phase in [0.62, 0.7, 0.78] as [CGFloat] { XCTAssertEqual(try icon(phase), still) }
+    }
+
+    /// The book's watermark on a chapter's card: its pages lighter than the cross cut out of them (owner).
+    func testAChapterCardCarriesTheBooksWatermark() throws {
+        let art = CoverArt.chapter(colourway: "prophets", book: "Isaías", chapter: 8, liturgical: nil)
+        let image = try XCTUnwrap(CoverArtRenderer.render(art).cgImage)
+        let data = try XCTUnwrap(image.dataProvider?.data as Data?)
+        // A unit point of the watermark, placed as drawWatermark places it.
+        func brightness(_ u: CGFloat, _ v: CGFloat) -> Int {
+            let a = -6 * CGFloat.pi / 180
+            let x = Int(330 + 1000 * (u * cos(a) - v * sin(a))), y = Int(470 + 1000 * (u * sin(a) + v * cos(a)))
+            let p = y * image.bytesPerRow + x * 4
+            return Int(data[p]) + Int(data[p + 1]) + Int(data[p + 2])
+        }
+        XCTAssertGreaterThan(brightness(0.44, 0.5), brightness(0.528, 0.5) + 6)
+        XCTAssertGreaterThan(brightness(0.6, 0.5), brightness(0.528, 0.5) + 6)
+    }
+
+    /// Owner: «…um dia de cada…» lacked only «vez.»: a little smaller, not cut, when that fits.
+    func testATaglineShrinksALittleBeforeItIsCut() {
+        let layout = CoverArtRenderer.planLayout(
+            title: "Introdução à Criação do Mundo", subtitle: "A Bíblia inteira, um dia de cada vez.", intro: true)
+        XCTAssertEqual(layout.title.lines.count, 2)
+        XCTAssertEqual(layout.subtitle, ["A Bíblia inteira, um dia de cada vez."])
+        XCTAssertLessThan(layout.subtitleSize, 40)
     }
 
     /// Apple drops the animation when the preview isn't the video's first frame.
@@ -281,5 +353,32 @@ final class CoverArtTests: XCTestCase {
         try? FileManager.default.removeItem(at: CoverMotion.file(art))
         let written = await CoverMotion.video(art)
         _ = try XCTUnwrap(written)
+    }
+
+    /// Battery (iPhone Air: 90 s bursts at full CPU): a loop is written only for what plays and what's next.
+    func testOnlyTheNextLoopsAreWritten() async throws {
+        let arts = (1...3).map { CoverArt.plan(day: 300 + $0, stage: "reading", title: "Teste \($0)", subtitle: nil) }
+        for art in arts { try? FileManager.default.removeItem(at: CoverMotion.file(art)) }
+        CoverMotion.prepare(arts)
+        let deadline = Date().addingTimeInterval(30)
+        while Date() < deadline, !arts.prefix(2).allSatisfy({ FileManager.default.fileExists(atPath: CoverMotion.file($0).path) }) {
+            try await Task.sleep(nanoseconds: 200_000_000)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: CoverMotion.file(arts[0]).path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: CoverMotion.file(arts[1]).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: CoverMotion.file(arts[2]).path))
+        XCTAssertEqual(CoverMotion.fps, 12)
+    }
+
+    /// Owner: «Leitura por Francisco Mendes», «Reflexão de Pe. João Moita»: what they do, then who.
+    func testTheSpeakersLineSaysWhatTheyDo() throws {
+        let reading = try XCTUnwrap(CoverArt(["kind": "plan", "stage": "reading", "title": "Génesis 3", "credit": "Leitura por",
+                                              "speakers": [["name": "Francisco Mendes", "instagram": "fm"]]]))
+        guard case .plan(_, _, _, _, let readers) = reading else { return XCTFail() }
+        XCTAssertEqual(readers.map(\.label), ["Leitura por Francisco Mendes @fm"])
+        let reflection = try XCTUnwrap(CoverArt(["kind": "plan", "stage": "reflection", "title": "Reflexão", "credit": "Reflexão de",
+                                                 "speakers": [["name": "Padre João Moita"]]]))
+        guard case .plan(_, _, _, _, let priests) = reflection else { return XCTFail() }
+        XCTAssertEqual(priests.map(\.label), ["Reflexão de Pe. João Moita"])
     }
 }

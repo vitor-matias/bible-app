@@ -34,13 +34,14 @@ import {
 } from "@angular/material/sidenav"
 import {
   ActivatedRoute,
+  NavigationStart,
   type Params,
   Router,
   RouterLink,
 } from "@angular/router"
 import { Capacitor } from "@capacitor/core"
 import { combineLatest, of, Subject, Subscription } from "rxjs"
-import { first, switchMap, take, takeUntil } from "rxjs/operators"
+import { filter, first, switchMap, take, takeUntil } from "rxjs/operators"
 import { nextCanonBook, PASTORAL_INDEX_BOOK } from "../../bible-canon"
 import { CopyReferenceDirective } from "../../directives/copy-reference.directive"
 import {
@@ -101,6 +102,12 @@ const NO_VERSE = -1
 
 /** The verse "/" reopens at, for the reader its redirect makes (another route). */
 let launchVerse: { bookId: string; chapter: number; verse: string } | undefined
+
+/**
+ * The verse a reader was left at, for the one Back makes of the same chapter:
+ * leaving for Pesquisar or the +365 page destroys it, and Back came to verse 1.
+ */
+let leftAt: { bookId: string; chapter: number; verse: string } | undefined
 
 @Component({
   selector: "bible-reader",
@@ -232,12 +239,17 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     return this.chapterAudio() || open ? open : null
   }
 
-  /** «Ouvir este capítulo» opens its player; «Fechar o leitor» lets it go. */
+  /**
+   * «Ouvir este capítulo» opens its player; the 🎧, selected while it is open,
+   * closes it («Fechar o leitor»; owner), so no ✕ is needed beside it.
+   */
   toggleListening(): void {
     // Open as the menu says it is: the apps' pages' own player too (review).
     if (this.listening() || this.nativePagedPlayer()) {
       if (this.plan.active()) this.plan.end()
       this.player.stop()
+      // Nothing plays any more: a sleep timer would carry into the next episode.
+      this.player.setSleep(0)
       this.player.mode.set("scroll")
       this.onPlayerClosed()
       return
@@ -569,21 +581,36 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Arrived by Back (or Forward): the way back from Pesquisar, +365… */
+  private readonly cameBack =
+    this.router.currentNavigation()?.trigger === "popstate"
+
+  /**
+   * The verse being read, as links name it: the one +365 plays while the text
+   * follows it, else the one at the top. Undefined at the title.
+   */
+  private currentVerse(): string | undefined {
+    const chapter = this.chapter
+    if (!chapter) return undefined
+    const playing = this.readingVerse()
+    const key = playing === null ? this.verseBeingRead()?.id : `${playing}`
+    if (!key || key === "0") return undefined
+    // Kept as printed, as links name it: the key differs in Sir 1, Zec 3 (review).
+    const verse = chapter.verses?.find((v) => `${v.number}` === key)
+    return verse
+      ? `${verseRefValue(verse, chapter.bookId, chapter.number)}`
+      : key
+  }
+
   /** The verse at the top as the app goes away, to reopen there. */
   private keepLastVerse = () => {
     const chapter = this.chapter
     if (document.visibilityState !== "hidden" || !chapter || this.indexPage)
       return
-    const key = this.verseBeingRead()?.id
+    const verse = this.currentVerse()
     // At the title: forgotten, or a verse kept earlier reopened (review).
-    if (!key || key === "0") return this.preferencesService.clearLastVerse()
-    // Kept as printed, as links name it: the key differs in Sir 1, Zec 3 (review).
-    const verse = chapter.verses?.find((v) => `${v.number}` === key)
-    this.preferencesService.setLastVerse(
-      chapter.bookId,
-      chapter.number,
-      verse ? `${verseRefValue(verse, chapter.bookId, chapter.number)}` : key,
-    )
+    if (!verse) return this.preferencesService.clearLastVerse()
+    this.preferencesService.setLastVerse(chapter.bookId, chapter.number, verse)
   }
 
   ngOnInit(): void {
@@ -592,6 +619,24 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.destroyRefForVerse.onDestroy(() =>
         document.removeEventListener("visibilitychange", this.keepLastVerse),
       )
+    }
+    // Read as the navigation starts: by ngOnDestroy the DOM is gone, and the
+    // verse reads as none (Back from Pesquisar came to verse 1).
+    if (isPlatformBrowser(this.platformId) && !this.indexPage) {
+      this.router.events
+        .pipe(
+          filter((event) => event instanceof NavigationStart),
+          takeUntil(this.destroy$),
+        )
+        .subscribe(() => {
+          const verse = this.currentVerse()
+          if (verse && this.chapter)
+            leftAt = {
+              bookId: this.chapter.bookId,
+              chapter: this.chapter.number,
+              verse,
+            }
+        })
     }
     // Hydration deletes the server DOM it hasn't claimed once the app is stable,
     // and waiting on IndexedDB doesn't count as work: the text would blank out.
@@ -703,13 +748,18 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             // Back or a reload came back to it (review).
             const handed = launchVerse
             launchVerse = undefined
+            const back = this.cameBack ? leftAt : undefined
+            leftAt = undefined
             const restored = queryParams["verseStart"]
               ? undefined
               : this.bookParam
                 ? handed?.bookId === this.book.id &&
                   handed.chapter === this.chapterNumber
                   ? handed.verse
-                  : undefined
+                  : back?.bookId === this.book.id &&
+                      back.chapter === this.chapterNumber
+                    ? back.verse
+                    : undefined
                 : lastVerse?.bookId === this.book.id &&
                     lastVerse.chapter === this.chapterNumber
                   ? lastVerse.verse
@@ -1609,10 +1659,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   /** ✕ in the apps: a control only the day held goes, not left as auto-scroll's. */
   onPlayerClosed(): void {
     this.heldByPlan.set(false)
-    // Put away until the 🎧 opens it, on this chapter and the next ones (owner).
-    if (this.effectiveViewMode === "paged") {
-      this.player.setClosedInPages(true)
-    }
+    // Put away until the 🎧 opens it, on this chapter and the next ones (owner),
+    // and in either view: closed in scrolling it came back in the pages.
+    this.player.setClosedInPages(true)
     if (!this.showAutoScrollControls) this.readingVerse.set(null)
   }
 
@@ -1840,6 +1889,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.textSize = size
     this.cdr.markForCheck()
     this.pagedNav?.relayout()
+  }
+
+  /** The verse after a front entry with no text: it carries the chapter's number (Is 9). */
+  opensChapter(index: number): boolean {
+    const front = this.chapter?.verses?.[index - 1]
+    return index === 1 && front?.number === 0 && front.text.length === 0
   }
 
   checkIfNextVerseStartsWithQuote(index: number): boolean {

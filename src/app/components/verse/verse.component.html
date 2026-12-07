@@ -29,6 +29,15 @@
     </span>
   }
 
+  <ng-template #chapterNumberMark>
+    <div #chapterNumber class="chapterNumber" [class.supplementMark]="!!(data().chapterLabel || data().supplementLetter)">
+      {{ data().chapterLabel || data().supplementLetter || data().chapterNumber }}
+      @if (liturgicalNumber) {
+        <span class="liturgicalNumber" title="Numeração litúrgica, a dos missais e das leituras da Missa"><span class="visually-hidden">, </span>({{ liturgicalNumber }})<span class="visually-hidden"> na liturgia</span></span>
+      }
+    </div>
+  </ng-template>
+
   <ng-template #elementContent let-text let-i="i" let-isFirst="isFirst" let-isLast="isLast" let-isQuote="isQuote">
     <!-- Chapter Number Display -->
     @if (chapterNumberDisplayIndex === i) {
@@ -36,12 +45,7 @@
       @if (text.type === 'section' && (data().chapterNumberStarts || data().supplementLetter)) {
         <br>
       }
-      <div #chapterNumber class="chapterNumber" [class.supplementMark]="!!(data().chapterLabel || data().supplementLetter)">
-        {{ data().chapterLabel || data().supplementLetter || data().chapterNumber }}
-        @if (liturgicalNumber) {
-          <span class="liturgicalNumber" title="Numeração litúrgica, a dos missais e das leituras da Missa"><span class="visually-hidden">, </span>({{ liturgicalNumber }})<span class="visually-hidden"> na liturgia</span></span>
-        }
-      </div>
+      <ng-container *ngTemplateOutlet="chapterNumberMark"></ng-container>
     }
 
     <!-- Regular Text and Quote Text Content -->

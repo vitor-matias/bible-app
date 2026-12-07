@@ -222,8 +222,12 @@ export class Mais365ReminderService {
         // Fetched ahead (prepare()): asked for within the tap, which an
         // iPhone's home-screen app requires for its permission prompt.
         const publicKey = this.publicKey ?? (await this.fetchKey())
-        const subscription = await this.swPush.requestSubscription({
-          serverPublicKey: publicKey,
+        const manager =
+          this.registration?.pushManager ?? (await this.pushManager())
+        if (!manager) throw new Error("No service worker")
+        const subscription = await manager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: base64UrlBytes(publicKey),
         })
         await this.put(subscription, this.state() ?? this.current())
       }
@@ -246,7 +250,7 @@ export class Mais365ReminderService {
     clearTimeout(this.putTimer)
     this.lastPut = ""
     try {
-      const subscription = await firstValueFrom(this.swPush.subscription)
+      const subscription = await (await this.pushManager())?.getSubscription()
       if (!subscription) return
       await firstValueFrom(
         this.http.delete(`${apiBaseUrl}/mais365/reminders`, {
@@ -256,10 +260,24 @@ export class Mais365ReminderService {
         // Offline or refused: unsubscribed, the server's next push is
         // refused as gone, and it forgets the endpoint then.
       })
-      await this.swPush.unsubscribe()
+      await subscription.unsubscribe()
     } catch {
       // Already unsubscribed.
     }
+  }
+
+  /**
+   * The worker's push manager, straight from its registration: SwPush waits
+   * for a worker controlling the page, and after a hard reload none does, so
+   * turning on, off and every change hung for ever (review).
+   */
+  private registration?: ServiceWorkerRegistration
+  private async pushManager(): Promise<PushManager | undefined> {
+    this.registration ??=
+      (await navigator.serviceWorker
+        ?.getRegistration()
+        .catch(() => undefined)) ?? undefined
+    return this.registration?.pushManager
   }
 
   /** The server's push key, once fetched. */
@@ -271,7 +289,9 @@ export class Mais365ReminderService {
    * dialog opening), so turning it on subscribes without a wait first.
    */
   prepare(): void {
-    if (this.native || this.unsupported || this.publicKey) return
+    if (this.native || this.unsupported) return
+    void this.pushManager()
+    if (this.publicKey) return
     void this.fetchKey().catch(() => {
       // Fetched again on the tap.
     })
@@ -323,7 +343,8 @@ export class Mais365ReminderService {
 
   /** The web: the server told what changed, with the subscription it sends to. */
   private async sync(state: ReminderState): Promise<void> {
-    const subscription = await firstValueFrom(this.swPush.subscription)
+    const subscription =
+      (await (await this.pushManager())?.getSubscription()) ?? null
     if (!this.enabled()) return
     if (!subscription) {
       // Revoked in the browser: nothing to send to any more.
@@ -350,20 +371,38 @@ export class Mais365ReminderService {
     this.lastPut = sent
   }
 
-  /** The apps: what's pending replaced with the coming fortnight's, or nothing. */
+  /**
+   * The apps: what's pending made the coming fortnight's, or nothing. Only
+   * what changed is cancelled and booked: done on every open, all fourteen
+   * cancelled and booked again, Android shed the repeated cancels (Pixel).
+   */
   private reschedule(state: ReminderState | null): void {
     this.queue = this.queue
       .then(async () => {
-        const { notifications } = await this.notifications.getPending()
-        if (notifications.length) {
+        const { notifications: pending } = await this.notifications.getPending()
+        const reminders = state ? reminderSchedule(new Date(), state) : []
+        const wanted = new Map(reminders.map((r) => [r.id, r]))
+        const booked = (p: (typeof pending)[number]) => {
+          const r = wanted.get(p.id)
+          const at = p.schedule?.at
+          return (
+            !!r &&
+            p.title === r.title &&
+            p.body === r.body &&
+            pendingAt(at) === r.at.getTime()
+          )
+        }
+        const stale = pending.filter((p) => !booked(p))
+        if (stale.length) {
           await this.notifications.cancel({
-            notifications: notifications.map(({ id }) => ({ id })),
+            notifications: stale.map(({ id }) => ({ id })),
           })
         }
-        const reminders = state ? reminderSchedule(new Date(), state) : []
-        if (!reminders.length) return
+        const kept = new Set(pending.filter(booked).map(({ id }) => id))
+        const fresh = reminders.filter(({ id }) => !kept.has(id))
+        if (!fresh.length) return
         await this.notifications.schedule({
-          notifications: reminders.map(({ id, at, title, body }) => ({
+          notifications: fresh.map(({ id, at, title, body }) => ({
             id,
             title,
             body,
@@ -382,4 +421,35 @@ export class Mais365ReminderService {
         // Notifications turned off in the system: nothing scheduled.
       })
   }
+}
+
+const MONTHS = "JanFebMarAprMayJunJulAugSepOctNovDec"
+
+/**
+ * A pending reminder's time, in ms: iOS reports it as ISO text, Android as
+ * Java's Date text ("Sat Dec 05 12:40:00 WET 2026", the device's local time),
+ * whose zone name the browser can't read. NaN when neither.
+ */
+export function pendingAt(at: unknown): number {
+  if (at instanceof Date) return at.getTime()
+  if (typeof at !== "string") return Number.NaN
+  const java =
+    /^\w{3} (\w{3}) (\d{1,2}) (\d{2}):(\d{2}):(\d{2}) \S+ (\d{4})$/.exec(at)
+  if (!java) return new Date(at).getTime()
+  const [, month, day, h, m, sec, year] = java
+  return new Date(
+    +year,
+    MONTHS.indexOf(month) / 3,
+    +day,
+    +h,
+    +m,
+    +sec,
+  ).getTime()
+}
+
+/** A VAPID key as the browser takes it: base64url text to bytes. */
+function base64UrlBytes(key: string): Uint8Array<ArrayBuffer> {
+  const base64 = key.replace(/-/g, "+").replace(/_/g, "/")
+  const text = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="))
+  return Uint8Array.from(text, (char) => char.charCodeAt(0))
 }

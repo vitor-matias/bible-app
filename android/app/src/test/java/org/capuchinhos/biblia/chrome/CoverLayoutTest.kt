@@ -65,6 +65,19 @@ class CoverLayoutTest {
     private fun plan(title: String, sub: String? = null, day: Int? = 15, stage: String = "reading") =
         planRuns(CoverArtSpec.Plan(day, stage, title, sub), m)
 
+    // Owner: «…um dia de cada…» lacked only «vez.»: a little smaller, whole on its one line, before it's cut.
+    @Test
+    fun aTaglineShrinksALittleBeforeItIsCut() {
+        val narrow = Measurer { s, face, size -> s.length * size * (if (face == Face.Italic) 0.45f else 0.5f) }
+        val runs = planRuns(
+            CoverArtSpec.Plan(0, "intro", "Introdução à Criação do Mundo", "A Bíblia inteira, um dia de cada vez."), narrow,
+        )
+        assertEquals(2, runs.count { it.face == Face.Bold })
+        val tagline = runs.filter { it.face == Face.Italic }
+        assertEquals(listOf("A Bíblia inteira, um dia de cada vez."), tagline.map { it.text })
+        assertEquals(36f, tagline.single().size, 0f)
+    }
+
     @Test
     fun planReadingStacksUpFrom914AndDayHeadsTheCard() {
         val runs = plan("Génesis 30", "2.ª de 3 leituras")
@@ -125,5 +138,69 @@ class CoverLayoutTest {
         val s = MediaState.from(JSONObject("""{"title":"t","art":{"kind":"plan","title":"Génesis 30","day":3,"stage":"reading"}}"""))
         assertEquals(3, (s.art as CoverArtSpec.Plan).day)
         assertNull(MediaState.from(JSONObject("""{"title":"t"}""")).art)
+    }
+
+    private val padre = CoverSpeaker("Padre João Moita", "moita", "Reflexão de")
+
+    @Test
+    fun speakerLabelShortensPadreAndAddsHandleAndCredit() {
+        assertEquals("Reflexão de Pe. João Moita @moita", padre.label)
+        assertEquals("Ana", CoverSpeaker("Ana").label)
+    }
+
+    @Test
+    fun speakersAreParsedWithTheCreditOnTheFirstOnly() {
+        val c = CoverArtSpec.from(
+            JSONObject(
+                """{"kind":"chapter","colourway":"wisdom","book":"Salmo","chapter":1,"credit":"Leitura por",
+                "speakers":[{"name":"Ana","instagram":"ana"},{"name":""},{"name":"Rui"}]}""",
+            ),
+        ) as CoverArtSpec.Chapter
+        assertEquals(listOf(CoverSpeaker("Ana", "ana", "Leitura por"), CoverSpeaker("Rui")), c.speakers)
+        val p = CoverArtSpec.from(JSONObject("""{"kind":"plan","title":"T","speakers":[{"name":"Ana"}]}""")) as CoverArtSpec.Plan
+        assertEquals(listOf(CoverSpeaker("Ana")), p.speakers)
+    }
+
+    @Test
+    fun speakersLayoutFitsOneLineThenTwoThenCuts() {
+        val a = CoverSpeaker("a".repeat(10))
+        val b = CoverSpeaker("b".repeat(10))
+        assertEquals(null, speakersLayout(emptyList(), 820f, m))
+        // 23 chars * 19 = 437 at 38.
+        assertEquals(38f, speakersLayout(listOf(a, b), 820f, m)!!.size, 0f)
+        // One line needs 23 * size/2; at 200 wide even 28 fails (322), two lines of 10 fit at 38 (190).
+        val two = speakersLayout(listOf(a, b), 200f, m)!!
+        assertEquals(listOf(a.label, b.label), two.lines)
+        assertEquals(38f, two.size, 0f)
+        // Too narrow for two lines: 28, each cut with an ellipsis.
+        val cut = speakersLayout(listOf(a, b), 100f, m)!!
+        assertEquals(28f, cut.size, 0f)
+        assertTrue(cut.lines.all { it.endsWith("…") && it.length * 14f <= 100f + 14f })
+        val lone = speakersLayout(listOf(CoverSpeaker("x".repeat(40))), 100f, m)!!
+        assertEquals(1, lone.lines.size)
+    }
+
+    @Test
+    fun speakerRunsCentreTheBlockOnTheGivenY() {
+        val one = speakerRuns(listOf(CoverSpeaker("Ana")), 90f, 532f, 820f, m).single()
+        assertEquals(532f + CAP * 38f / 2, one.baseline, 0.01f)
+        assertEquals(Face.Medium, one.face)
+        val two = speakerRuns(listOf(CoverSpeaker("a".repeat(10)), CoverSpeaker("b".repeat(10))), 285f, 160f, 200f, m)
+        assertEquals(2, two.size)
+        assertEquals(1.3f * 38f, two[1].baseline - two[0].baseline, 0.01f)
+        assertEquals(160f + CAP * 38f / 2, (two[0].baseline + two[1].baseline) / 2, 0.01f)
+    }
+
+    @Test
+    fun cardsRunsIncludeTheSpeakersOnlyWhenThereAreSome() {
+        val ana = listOf(CoverSpeaker("Ana"))
+        assertEquals(
+            chapter("Salmo", 1).size + 1,
+            chapterRuns(CoverArtSpec.Chapter("wisdom", "Salmo", 1, null, ana), m).size,
+        )
+        assertEquals(
+            planRuns(CoverArtSpec.Plan(1, "reading", "T", null), m).size + 1,
+            planRuns(CoverArtSpec.Plan(1, "reading", "T", null, ana), m).size,
+        )
     }
 }

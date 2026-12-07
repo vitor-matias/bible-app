@@ -7,32 +7,67 @@ import kotlin.math.min
 
 /** What the web says a card shows (CoverArt in cover-art.ts); cover-art/SPEC.md says how it looks. */
 sealed interface CoverArtSpec {
-    data class Chapter(val colourway: String, val book: String, val chapter: Int, val liturgical: String?) : CoverArtSpec
+    data class Chapter(
+        val colourway: String,
+        val book: String,
+        val chapter: Int,
+        val liturgical: String?,
+        val speakers: List<CoverSpeaker> = emptyList(),
+    ) : CoverArtSpec
 
-    data class Plan(val day: Int?, val stage: String, val title: String, val subtitle: String?) : CoverArtSpec
+    data class Plan(
+        val day: Int?,
+        val stage: String,
+        val title: String,
+        val subtitle: String?,
+        val speakers: List<CoverSpeaker> = emptyList(),
+    ) : CoverArtSpec
 
     companion object {
         /** Null (no artwork) for a missing or unreadable object. */
         fun from(json: JSONObject?): CoverArtSpec? {
             json ?: return null
             fun str(key: String) = json.optString(key).takeIf { it.isNotEmpty() && !json.isNull(key) }
+            val speakers = speakersFrom(json.optJSONArray("speakers"), str("credit"))
             return when (json.optString("kind")) {
                 "chapter" -> {
                     val colourway = str("colourway")?.takeIf { it in COLOURWAYS } ?: return null
                     val book = str("book") ?: return null
                     if (!json.has("chapter")) return null
-                    Chapter(colourway, book, json.optInt("chapter"), str("liturgical"))
+                    Chapter(colourway, book, json.optInt("chapter"), str("liturgical"), speakers)
                 }
                 "plan" -> Plan(
                     day = if (json.has("day") && !json.isNull("day")) json.optInt("day") else null,
                     stage = str("stage") ?: "reading",
                     title = str("title") ?: return null,
                     subtitle = str("subtitle"),
+                    speakers = speakers,
                 )
                 else -> null
             }
         }
     }
+}
+
+/** Who speaks in an episode; [instagram] is the handle without the "@", [credit] what they do («Leitura por»). */
+data class CoverSpeaker(val name: String, val instagram: String? = null, val credit: String? = null) {
+    /** «Reflexão de Pe. João Moita @handle»: «Padre» short, the handle only when there is one. */
+    val label: String
+        get() {
+            val short = if (name.startsWith("Padre ")) "Pe. " + name.removePrefix("Padre ") else name
+            val named = instagram?.let { "$short @$it" } ?: short
+            return credit?.let { "$it $named" } ?: named
+        }
+}
+
+/** The bridge's speakers: entries without a name are dropped; the credit goes to the first. */
+internal fun speakersFrom(array: org.json.JSONArray?, credit: String?): List<CoverSpeaker> {
+    val list = (0 until (array?.length() ?: 0)).mapNotNull { i ->
+        val e = array?.optJSONObject(i) ?: return@mapNotNull null
+        val name = e.optString("name").takeIf { it.isNotEmpty() && !e.isNull("name") } ?: return@mapNotNull null
+        CoverSpeaker(name, e.optString("instagram").takeIf { it.isNotEmpty() && !e.isNull("instagram") })
+    }
+    return if (list.isEmpty() || credit == null) list else listOf(list[0].copy(credit = credit)) + list.drop(1)
 }
 
 enum class Face { Bold, Medium, Regular, Italic }
@@ -149,6 +184,8 @@ internal fun chapterRuns(spec: CoverArtSpec.Chapter, m: Measurer): List<TextRun>
         if (i > 0) y += 1.08f * t.size
         out.add(TextRun(line, Face.Bold, t.size, MARGIN, y))
     }
+    // Under the book's name, over the numeral.
+    out += speakerRuns(spec.speakers, MARGIN, 532f, MAXW, m)
     val n = spec.chapter.toString()
     val size = numeralSize(n)
     out.add(TextRun(n, Face.Bold, size, MARGIN - 10f, 900f))
@@ -217,9 +254,26 @@ internal fun planRuns(spec: CoverArtSpec.Plan, m: Measurer): List<TextRun> {
     var sSize = 46f
     var subs = sub?.let { wrap(it, Face.Italic, sSize, PLAN_W, m) } ?: emptyList()
     if (subs.size + tLines.size > 2 && sub != null) {
-        sSize = 40f
         tSize = min(tSize, 50f)
-        subs = ellipsize(wrap(sub, Face.Italic, sSize, PLAN_W, m), 3 - tLines.size, Face.Italic, sSize, PLAN_W, m)
+        val allowed = 3 - tLines.size
+        // A little smaller before cut: «…um dia de cada…» lacked only «vez.» (owner). One line left,
+        // the tagline whole on it, not broken at its comma.
+        val whole = sub.replace("\n", " ")
+        val fit = listOf(40f, 38f, 36f, 34f).firstNotNullOfOrNull { size ->
+            val lines = wrap(sub, Face.Italic, size, PLAN_W, m)
+            when {
+                lines.size <= allowed -> size to lines
+                allowed == 1 && m.width(whole, Face.Italic, size) <= PLAN_W -> size to listOf(whole)
+                else -> null
+            }
+        }
+        if (fit != null) {
+            sSize = fit.first
+            subs = fit.second
+        } else {
+            sSize = 40f
+            subs = ellipsize(wrap(sub, Face.Italic, sSize, PLAN_W, m), allowed, Face.Italic, sSize, PLAN_W, m)
+        }
     }
     var y = 914f
     for (l in subs.asReversed()) {
@@ -231,5 +285,43 @@ internal fun planRuns(spec: CoverArtSpec.Plan, m: Measurer): List<TextRun> {
         out.add(TextRun(l, Face.Bold, tSize, PLAN_X, y))
         y -= 1.12f * tSize
     }
+    // Over «DIA».
+    out += speakerRuns(spec.speakers, PLAN_X, 160f, PLAN_W + 10f, m)
     return out
+}
+
+private val SPEAKER_SIZES = listOf(38f, 36f, 34f, 32f, 30f, 28f)
+
+/**
+ * The speakers' line(s): "Name @handle · Name" on one line at the largest size that fits [width]; else two
+ * lines (split where the wider is narrowest) at the largest size they fit; else the smallest size, each line
+ * cut with "…". A lone speaker is one line, cut.
+ */
+internal fun speakersLayout(speakers: List<CoverSpeaker>, width: Float, m: Measurer): Title? {
+    val labels = speakers.map { it.label }
+    if (labels.isEmpty()) return null
+    fun w(t: String, size: Float) = m.width(t, Face.Medium, size)
+    val one = labels.joinToString(" · ")
+    SPEAKER_SIZES.firstOrNull { w(one, it) <= width }?.let { return Title(it, listOf(one)) }
+    val small = SPEAKER_SIZES.last()
+    fun cut(t: String): String {
+        if (w(t, small) <= width) return t
+        var s = t
+        while (s.length > 1 && w("$s…", small) > width) s = s.dropLast(1)
+        return s.trimEnd() + "…"
+    }
+    if (labels.size == 1) return Title(small, listOf(cut(one)))
+    fun split(size: Float) = (1 until labels.size)
+        .map { listOf(labels.take(it).joinToString(" · "), labels.drop(it).joinToString(" · ")) }
+        .minBy { l -> l.maxOf { w(it, size) } }
+    SPEAKER_SIZES.firstOrNull { s -> split(s).maxOf { w(it, s) } <= width }?.let { return Title(it, split(it)) }
+    return Title(small, split(small).map(::cut))
+}
+
+/** The speakers left-aligned at [x], the block of lines centred on y [centre]. */
+internal fun speakerRuns(speakers: List<CoverSpeaker>, x: Float, centre: Float, width: Float, m: Measurer): List<TextRun> {
+    val fit = speakersLayout(speakers, width, m) ?: return emptyList()
+    val step = 1.3f * fit.size
+    val top = centre - (fit.lines.size - 1) * step / 2 + CAP * fit.size / 2
+    return fit.lines.mapIndexed { i, l -> TextRun(l, Face.Medium, fit.size, x, top + i * step) }
 }

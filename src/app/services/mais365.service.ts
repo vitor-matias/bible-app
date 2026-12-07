@@ -13,7 +13,12 @@ import { rxResource, takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { NavigationEnd, Router } from "@angular/router"
 import { filter, firstValueFrom, map } from "rxjs"
 import { apiBaseUrl } from "../config"
-import type { CoverArt } from "../utils/cover-art"
+import {
+  type CoverArt,
+  creditFor,
+  type Speaker,
+  speakingNow,
+} from "../utils/cover-art"
 import { passageLabel } from "../utils/passage-label"
 import { AnalyticsService } from "./analytics.service"
 import { BookService } from "./book.service"
@@ -78,6 +83,7 @@ export const planScheduleOf = (day: PlanDay): NativeSchedule => {
   const timed = day.readings.filter(({ episode }) => episode.start != null)
   // The artwork's day: none for an introduction (Dia 0.5 and the like).
   const dayNumber = Number.isInteger(day.day) ? { day: day.day } : {}
+  const speakers = day.speakers ?? timed[0]?.episode.speakers
   const segment = (
     start: number,
     title: string,
@@ -88,7 +94,21 @@ export const planScheduleOf = (day: PlanDay): NativeSchedule => {
     title,
     artist,
     offset: start,
-    art: { kind: "plan", ...dayNumber, ...art },
+    art: {
+      kind: "plan",
+      ...dayNumber,
+      ...art,
+      ...(speakers?.length &&
+        (timed.length
+          ? {
+              // Francisco introduces, reads and prays the day: the priest
+              // has the reflection (owner).
+              speakers: speakingNow(speakers, art.stage !== "reflection"),
+              credit: creditFor(art.stage),
+            }
+          : // A day that is one whole episode (Dia 0): all who speak in it.
+            { speakers })),
+    },
   })
   const segments: NativeSegment[] = []
   const first = timed[0]?.episode.start ?? day.reflection
@@ -97,7 +117,9 @@ export const planScheduleOf = (day: PlanDay): NativeSchedule => {
     segments.push(
       segment(0, timed.length ? "Introdução" : day.title, {
         stage: "intro",
-        title: "Introdução",
+        // A day that is one whole episode (Dia 0) is named for it, not an
+        // introduction to readings it doesn't have (owner).
+        title: timed.length ? "Introdução" : day.title,
         subtitle: PLAN_TAGLINE,
       }),
     )
@@ -253,6 +275,8 @@ export interface PlanDay {
   theme: string
   /** Who leads it, as the episode's description names them. */
   priest?: string
+  /** Who speaks in the episode; the readings' own are the fallback. */
+  speakers?: Speaker[]
   url: string
   /** The episode's length, seconds. */
   duration: number
@@ -1157,6 +1181,9 @@ export class Mais365Service {
     this.player.mode.set("audio")
     // The card the first time, then as the reader last left it (owner).
     this.player.openCollapsed()
+    // On the days' list the mini bar, as Apple Music and Material do on a
+    // browsing page: the card is a tap or a drag up away, not kept.
+    if (this.player.onPlanPage()) this.player.collapsed.set(true)
     const first = day.readings[at] ?? day.readings[0]
     if (!first) {
       // An introduction: played whole, here, from its top even if left

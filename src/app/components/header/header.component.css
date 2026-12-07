@@ -160,6 +160,17 @@ mat-icon {
   color: var(--cap-brown, #543d27);
 }
 
+/* Its chapter playing: Material's selected icon button, the filled icon on the
+   cap's own brown (the colours swapped), so it reads at a glance; a tap closes the player. */
+.listenButton.listening {
+  background-color: var(--cap-brown, #543d27);
+}
+
+.listenButton.listening mat-icon {
+  color: antiquewhite;
+  font-variation-settings: "FILL" 1;
+}
+
 .searchButton.mdc-button {
   min-width: 48px;
 }

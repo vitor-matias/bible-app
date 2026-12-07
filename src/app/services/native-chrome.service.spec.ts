@@ -113,6 +113,8 @@ describe("NativeChromeService", () => {
       documentElement: root,
       addEventListener: root.addEventListener.bind(root),
       removeEventListener: root.removeEventListener.bind(root),
+      // The reader's text is in the real page, which the spec's own document stands for.
+      querySelector: (selector: string) => document.querySelector(selector),
     }
     TestBed.configureTestingModule({
       providers: [
@@ -220,6 +222,8 @@ describe("NativeChromeService", () => {
     const podcast = {
       caption: "+365 · Dia 1 · Génesis 2",
       context: null,
+      heading: null,
+      kicker: null,
       playing: true,
       buffering: false,
       canPlay: true,
@@ -391,6 +395,48 @@ describe("NativeChromeService", () => {
     // The search field rides up with the keyboard.
     listener("insets")({ top: 116, bottom: 380 })
     expect(root.style.getPropertyValue("--native-chrome-bottom")).toBe("380px")
+  })
+
+  // Android landscape: the player sits beside the text, so the page leaves its right clear.
+  it("keeps the page clear of the player's side panel", () => {
+    create("android")
+    listener("insets")({ top: 88, bottom: 0, right: 360 })
+    expect(root.style.getPropertyValue("--native-chrome-right")).toBe("360px")
+    expect(body.classList.contains("native-chrome-side")).toBe(true)
+    // Back in portrait (or on iOS, which sends none): nothing on the right.
+    listener("insets")({ top: 88, bottom: 150 })
+    expect(root.style.getPropertyValue("--native-chrome-right")).toBe("0px")
+    expect(body.classList.contains("native-chrome-side")).toBe(false)
+  })
+
+  // The text reflows into the room left of the panel: the verse at the top stays at the top.
+  it("keeps the verse at the top when the panel reflows the text", () => {
+    create("android")
+    const style = document.createElement("style")
+    // Each verse grows with the panel, as wrapped lines do.
+    style.textContent = `.mat-drawer-content { height: 100px; overflow: auto; position: fixed; top: 0; left: 0; width: 100px }
+      verse { display: block; height: calc(40px + var(--native-chrome-right, 0px)) }`
+    const reader = document.createElement("bible-reader")
+    const scroller = document.createElement("div")
+    scroller.className = "mat-drawer-content"
+    for (let i = 0; i < 20; i++)
+      scroller.appendChild(document.createElement("verse"))
+    reader.appendChild(scroller)
+    document.head.appendChild(style)
+    document.body.appendChild(reader)
+    // The spec's <html> is detached: the variable reaches the verses through the scroller.
+    const setProperty = root.style.setProperty.bind(root.style)
+    vi.spyOn(root.style, "setProperty").mockImplementation((name, value) => {
+      scroller.style.setProperty(name, value)
+      setProperty(name, value)
+    })
+    scroller.scrollTop = 80 // the third verse at the top
+    listener("insets")({ top: 0, bottom: 0, right: 40 })
+    expect(scroller.scrollTop).toBe(160)
+    listener("insets")({ top: 0, bottom: 0, right: 0 })
+    expect(scroller.scrollTop).toBe(80)
+    reader.remove()
+    style.remove()
   })
 
   // The Android bars take the wallpaper's colours: the cards among them follow.
@@ -1057,6 +1103,8 @@ describe("NativeChromeService", () => {
       const podcast = {
         caption: "Génesis 2",
         context: null,
+        heading: null,
+        kicker: null,
         playing: false,
         buffering: false,
         canPlay: true,
@@ -1109,6 +1157,8 @@ describe("NativeChromeService", () => {
       const podcast = {
         caption: "Génesis 2",
         context: "+365 · Dia 3",
+        heading: "Génesis 2",
+        kicker: "+365 · Dia 3",
         playing: false,
         buffering: false,
         canPlay: true,
@@ -1149,6 +1199,8 @@ describe("NativeChromeService", () => {
       service.setPodcast({
         caption: "Génesis 1",
         context: "+365 · Dia 1",
+        heading: "Génesis 2",
+        kicker: "+365 · Dia 1",
         playing: true,
         buffering: false,
         canPlay: true,

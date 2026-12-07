@@ -386,6 +386,31 @@ describe("global styles", () => {
       }
     })
 
+    // Owner: with the big player open the text should use the room left of it.
+    it("lets the paged text fill the room left of the open card, with 24px a side", () => {
+      document.body.classList.add(
+        "native-chrome",
+        "platform-android",
+        "native-chrome-side",
+      )
+      const block = document.createElement("div")
+      block.className = "chapterBlock"
+      reader.querySelector(".paged-view")?.appendChild(block)
+      try {
+        const container = reader.querySelector(
+          ".paged-view-container",
+        ) as HTMLElement
+        expect(container.getBoundingClientRect().width).toBeCloseTo(
+          (reader.querySelector(".mat-drawer-content") as HTMLElement)
+            .clientWidth,
+          0,
+        )
+        expect(getComputedStyle(block).paddingInlineStart).toBe("24px")
+      } finally {
+        document.body.classList.remove("native-chrome-side")
+      }
+    })
+
     it("pushes the page up when it is taller than the arrows", () => {
       document.body.classList.add("native-chrome", "platform-android")
       // As at the largest text sizes.
@@ -756,6 +781,16 @@ describe("global styles", () => {
     it("are the theme's in the Android app", () => {
       document.body.classList.add("platform-android")
       expect(background()).not.toBe("#f2f2f7")
+    })
+
+    // The Duo's outer screen showed the body's cream beside the search box.
+    it("are the whole page's in the iOS app, not only the search box's", () => {
+      document.body.classList.add("platform-ios")
+      expect(
+        getComputedStyle(document.body)
+          .getPropertyValue("--background-color")
+          .trim(),
+      ).toBe("#f2f2f7")
     })
   })
 

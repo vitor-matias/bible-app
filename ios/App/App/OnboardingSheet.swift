@@ -48,6 +48,8 @@ final class OnboardingController: UIViewController, UIScrollViewDelegate, UIAdap
     private let primary = UIButton(type: .system)
     private var pageViews: [UIView] = []
     private var pageTitles: [UILabel] = []
+    /// What each page does to fit a short pager, or to return to full size.
+    private var compactAdapters: [(Bool) -> Void] = []
     private var page = 0
     private var pagerWidth: CGFloat = 0
     private var finished = false
@@ -133,8 +135,21 @@ final class OnboardingController: UIViewController, UIScrollViewDelegate, UIAdap
         updateControls()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        flashCurrentPage()
+    }
+
+    /// Flashes the scroll indicator of the page in view if it is cut off.
+    private func flashCurrentPage() {
+        guard pageViews.indices.contains(page), let scroll = pageViews[page] as? UIScrollView else { return }
+        scroll.layoutIfNeeded()
+        if scroll.contentSize.height > scroll.bounds.height { scroll.flashScrollIndicators() }
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        adaptToHeight()
         // Keeps the page in view when the sheet resizes or rotates. Only then:
         // setting the offset during a paging animation would add to it.
         guard pager.bounds.width != pagerWidth else { return }
@@ -142,14 +157,51 @@ final class OnboardingController: UIViewController, UIScrollViewDelegate, UIAdap
         pager.contentOffset.x = CGFloat(page) * pagerWidth
     }
 
+    /// The pager and text size the fit was last measured for.
+    private var measured: (CGSize, UIContentSizeCategory)?
+
+    /// A pager that can't hold the full pages gets pages that fit it (the picture goes or shrinks, the
+    /// type steps down a size, the gaps close) rather than text cut mid-line under a scroll: the folded
+    /// Duo's outer screen, a phone on its side. Decided by measuring the full pages, not by a height:
+    /// the open Duo's form sheet is short too, but has room for them. Dynamic Type still scales every
+    /// size; what still overflows scrolls.
+    private func adaptToHeight() {
+        let key = (pager.bounds.size, traitCollection.preferredContentSizeCategory)
+        guard pager.bounds.height > 0, measured?.0 != key.0 || measured?.1 != key.1 else { return }
+        measured = key
+        fit()
+        // A resize (the Duo unfolding) lays the text out again after this pass: measure once more
+        // when it has settled, or the full pages were chosen for text that then wrapped and was cut.
+        DispatchQueue.main.async { [weak self] in self?.fit() }
+    }
+
+    private func fit() {
+        setCompact(false)
+        let room = pager.bounds.height
+        let short = pageViews.contains { page in
+            guard let scroll = page as? UIScrollView else { return false }
+            scroll.layoutIfNeeded()
+            return scroll.contentSize.height > room + 0.5
+        }
+        setCompact(short)
+        flashCurrentPage()
+    }
+
+    private func setCompact(_ short: Bool) {
+        for adapt in compactAdapters { adapt(short) }
+        view.layoutIfNeeded()
+    }
+
     private func makePage(_ step: OnboardingStepData) -> UIView {
         let hero: UIView
+        var logoHeight: NSLayoutConstraint?
         if let key = step.highlight, let button = barButton(key) {
             // The button itself, as the bar shows it: the sheet covers the bar.
             hero = RingedBarButton(button)
         } else if step.logo, let logo = UIImage(named: "OnboardingLogo") {
             let image = UIImageView(image: logo)
-            image.heightAnchor.constraint(equalToConstant: 96).isActive = true
+            logoHeight = image.heightAnchor.constraint(equalToConstant: 96)
+            logoHeight?.isActive = true
             // The app's icon, which Smart Invert leaves alone on the Home Screen.
             image.accessibilityIgnoresInvertColors = true
             image.contentMode = .scaleAspectFit
@@ -165,17 +217,25 @@ final class OnboardingController: UIViewController, UIScrollViewDelegate, UIAdap
         hero.isAccessibilityElement = false
 
         let title = label(step.title, style: .largeTitle, weight: .bold, color: .label)
+        let titleFont = { (compact: Bool) -> UIFont in
+            let style: UIFont.TextStyle = compact ? .title2 : .largeTitle
+            let base = UIFont.preferredFont(forTextStyle: style)
+            return UIFontMetrics(forTextStyle: style).scaledFont(for: .systemFont(ofSize: base.pointSize, weight: .bold))
+        }
         // At the largest text sizes a word can be wider than the page:
         // hyphenated, in Portuguese, rather than broken anywhere ("Escolh/er").
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         paragraph.hyphenationFactor = 0.5
-        title.attributedText = NSAttributedString(string: step.title, attributes: [
-            .font: title.font as UIFont,
-            .foregroundColor: UIColor.label,
-            .paragraphStyle: paragraph,
-            NSAttributedString.Key(kCTLanguageAttributeName as String): "pt-PT",
-        ])
+        let titleText = { (font: UIFont) in
+            NSAttributedString(string: step.title, attributes: [
+                .font: font,
+                .foregroundColor: UIColor.label,
+                .paragraphStyle: paragraph,
+                NSAttributedString.Key(kCTLanguageAttributeName as String): "pt-PT",
+            ])
+        }
+        title.attributedText = titleText(title.font)
         title.accessibilityTraits = .header
         pageTitles.append(title)
         let intro = label(step.intro, style: .body, color: .secondaryLabel)
@@ -186,6 +246,7 @@ final class OnboardingController: UIViewController, UIScrollViewDelegate, UIAdap
         content.spacing = 16
         content.setCustomSpacing(24, after: hero)
         content.setCustomSpacing(32, after: intro)
+        var rows: [(UIStackView, UIImageView, UILabel)] = []
 
         for feature in step.features {
             let symbol = UIImageView(image: UIImage(
@@ -195,16 +256,46 @@ final class OnboardingController: UIViewController, UIScrollViewDelegate, UIAdap
             symbol.contentMode = .center
             symbol.widthAnchor.constraint(equalToConstant: 40).isActive = true
             symbol.isAccessibilityElement = false
-            let row = UIStackView(arrangedSubviews: [symbol, label(feature.text, style: .body, color: .label)])
+            let text = label(feature.text, style: .body, color: .label)
+            let row = UIStackView(arrangedSubviews: [symbol, text])
             row.spacing = 16
             row.alignment = .center
             content.addArrangedSubview(row)
             content.setCustomSpacing(20, after: row)
+            rows.append((row, symbol, text))
+        }
+        let ringed = hero as? RingedBarButton
+        compactAdapters.append { [weak content, weak title, weak intro] short in
+            guard let content, let title, let intro else { return }
+            // The symbols that only decorate go; the app's logo stays, smaller (owner: the tour had no
+            // logo on the outer screen); the ringed button is what the text points at.
+            if let logoHeight {
+                logoHeight.constant = short ? 56 : 96
+            } else if ringed == nil {
+                hero.isHidden = short
+            }
+            ringed?.compact = short
+            title.attributedText = titleText(titleFont(short))
+            content.spacing = short ? 10 : 16
+            content.setCustomSpacing(short ? 12 : 24, after: hero)
+            content.setCustomSpacing(short ? 16 : 32, after: intro)
+            intro.font = .preferredFont(forTextStyle: short ? .subheadline : .body)
+            for (row, symbol, text) in rows {
+                text.font = .preferredFont(forTextStyle: short ? .subheadline : .body)
+                symbol.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: short ? .body : .title2)
+                content.setCustomSpacing(short ? 10 : 20, after: row)
+            }
         }
 
         content.translatesAutoresizingMaskIntoConstraints = false
         let scroll = UIScrollView()
-        scroll.showsVerticalScrollIndicator = false
+        // A page taller than the screen (the folded Duo's, large text) scrolls:
+        // its indicator and a soft edge show where it is cut, flashed when the
+        // page comes into view (`flashCurrentPage`).
+        scroll.showsVerticalScrollIndicator = true
+        if #available(iOS 26.0, *) {
+            scroll.bottomEdgeEffect.style = .soft
+        }
         scroll.addSubview(content)
         NSLayoutConstraint.activate([
             content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 8),
@@ -254,6 +345,7 @@ final class OnboardingController: UIViewController, UIScrollViewDelegate, UIAdap
         guard pager.bounds.width > 0 else { return }
         page = min(max(Int((pager.contentOffset.x / pager.bounds.width).rounded()), 0), steps.count - 1)
         updateControls()
+        flashCurrentPage()
         UIAccessibility.post(notification: .screenChanged, argument: pageTitles[page])
     }
 
@@ -302,6 +394,14 @@ final class OnboardingController: UIViewController, UIScrollViewDelegate, UIAdap
 /// Decoration only: the page's text names the button, and taps don't reach it.
 final class RingedBarButton: UIView {
     private let bar: UIView
+    private var barInsets: [NSLayoutConstraint] = []
+    /// A short pager: less room round the button.
+    var compact = false {
+        didSet {
+            barInsets[0].constant = compact ? 8 : 20
+            barInsets[1].constant = compact ? -8 : -20
+        }
+    }
     private let ring = UIView()
     private let pulse = UIView()
 
@@ -317,9 +417,11 @@ final class RingedBarButton: UIView {
             view.layer.borderWidth = 3
             addSubview(view)
         }
-        NSLayoutConstraint.activate([
+        barInsets = [
             bar.topAnchor.constraint(equalTo: topAnchor, constant: 20),
             bar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -20),
+        ]
+        NSLayoutConstraint.activate(barInsets + [
             bar.leadingAnchor.constraint(equalTo: leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])

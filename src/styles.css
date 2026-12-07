@@ -131,7 +131,8 @@ html {
   /* Side system insets: a phone turned sideways, or the status bar running
      down the folded iPhone Duo's right side. */
   --app-inset-left: env(safe-area-inset-left, 0px);
-  --app-inset-right: env(safe-area-inset-right, 0px);
+  /* max, not a sum: the native right (Android's landscape player panel) already counts the system bar beside it. */
+  --app-inset-right: max(env(safe-area-inset-right, 0px), var(--native-chrome-right, 0px));
   /* Space the web header takes at the top of the reader, and the parts of
      the reader floating native bars cover (see .native-chrome below). */
   --app-header-height: calc(56px + env(safe-area-inset-top));
@@ -503,8 +504,7 @@ bible-reader .books-loading {
 
 /* The «Ouvir» card (auto-scroll-controls.component.css) is
    --audio-card-height tall, 16px up on a phone and 24px elsewhere. While it
-   shows there, docked (not dragged elsewhere on a desktop, nor tucked into
-   its pill), everything below keeps clear of it, from that one height: the text
+   shows there, docked (not tucked into its pill), everything below keeps clear of it, from that one height: the text
    (room after the last line when scrolling, shorter columns when paged), the
    pages' copyright line just above it, and on a phone the ‹ › arrows and a
    toast above them. */
@@ -521,7 +521,12 @@ body:not(.native-chrome):has(.auto-scroll-controls .audio-player)
   display: none;
 }
 
-body:has(.auto-scroll-controls:not(.placed) .audio-player) {
+/* The pill is 61px tall: its room is the card's rule with a shorter height. */
+body:has(.auto-scroll-controls .audio-mini) {
+  --audio-card-height: 44px;
+}
+
+body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
   --audio-card-room: calc(var(--audio-card-height) + 32px + var(--app-inset-bottom));
 }
 
@@ -529,38 +534,35 @@ body:has(.auto-scroll-controls:not(.placed) .audio-player) {
    bottom-right corner (its left edge at 100vw - 384px) beside the text:
    the scrolling text, at most 48rem wide and centred, clears it from 1536px;
    the pages' columns, 65% wide less 3vw a side from 1400px, from 1873px. */
-@media (max-width: 1535px) and (orientation: portrait),
-  (max-width: 1535px) and (min-height: 501px) {
+@media (max-width: 1535px) and (orientation: portrait) {
   /* Room after the last line, to scroll it above the card; the verse being
      read is kept above it by the read-along. Not a shorter scroller: iOS
      Safari clips the fixed card and arrows, inside it, to its box. */
-  body:has(.auto-scroll-controls:not(.placed) .audio-player) .mat-drawer-content:not(:has(.paged-view-container)) {
+  body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) .mat-drawer-content:not(:has(.paged-view-container)) {
     padding-bottom: var(--audio-card-room);
   }
 }
 
-@media (max-width: 1872px) and (orientation: portrait),
-  (max-width: 1872px) and (min-height: 501px) {
-  body:has(.auto-scroll-controls:not(.placed) .audio-player) .paged-view-container {
+@media (max-width: 1872px) and (orientation: portrait) {
+  body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) .paged-view-container {
     height: calc(
       100dvh - var(--app-header-height) - var(--app-chrome-top) - 15px -
         var(--audio-card-room)
     );
   }
 
-  body:has(.auto-scroll-controls:not(.placed) .audio-player) .fixed-footer {
+  body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) .fixed-footer {
     bottom: calc(var(--audio-card-height) + 18px + var(--app-inset-bottom));
   }
 }
 
-@media (max-width: 768px) and (orientation: portrait),
-  (max-width: 768px) and (min-height: 501px) {
-  body:has(.auto-scroll-controls:not(.placed) .audio-player)
+@media (max-width: 768px) and (orientation: portrait) {
+  body:has(.auto-scroll-controls :is(.audio-player, .audio-mini))
     .floating-nav-button:is(.prev-chapter, .next-chapter) {
     bottom: calc(var(--audio-card-height) + 36px + var(--app-inset-bottom));
   }
 
-  body:not(.native-chrome):has(.auto-scroll-controls:not(.placed) .audio-player)
+  body:not(.native-chrome):has(.auto-scroll-controls :is(.audio-player, .audio-mini))
     .cdk-overlay-pane
     .mat-mdc-snack-bar-container {
     margin-bottom: calc(var(--audio-card-height) + 92px + var(--app-inset-bottom));
@@ -571,9 +573,8 @@ body:has(.auto-scroll-controls:not(.placed) .audio-player) {
    between them, as the scrolling text's (below); full width, it ran under
    them. From 520px the arrows sit beside the card, below the copyright.
    Under 360px, eight lines between them ran into the card. */
-@media (min-width: 360px) and (max-width: 519px) and (orientation: portrait),
-  (min-width: 360px) and (max-width: 519px) and (min-height: 501px) {
-  body:not(.native-chrome):has(.auto-scroll-controls:not(.placed) .audio-player)
+@media (min-width: 360px) and (max-width: 768px) and (orientation: portrait) {
+  body:not(.native-chrome):has(.auto-scroll-controls :is(.audio-player, .audio-mini))
     bible-reader
     .fixed-footer {
     left: calc(88px + var(--app-inset-left));
@@ -588,7 +589,7 @@ body:has(.auto-scroll-controls:not(.placed) .audio-player) {
     line-height: 1.25;
   }
 
-  body:not(.native-chrome):has(.auto-scroll-controls:not(.placed) .audio-player)
+  body:not(.native-chrome):has(.auto-scroll-controls :is(.audio-player, .audio-mini))
     bible-reader
     .fixed-footer
     .copyright-details {
@@ -633,13 +634,13 @@ body:has(.auto-scroll-controls:not(.placed) .audio-player) {
     padding-bottom: calc(52px + var(--app-inset-bottom));
   }
 
-  body:not(.native-chrome):has(.auto-scroll-controls):not(:has(.audio-player))
+  body:not(.native-chrome):has(.auto-scroll-controls):not(:has(:is(.audio-player, .audio-mini)))
     bible-reader
     .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
     padding-bottom: calc(84px + var(--app-inset-bottom));
   }
 
-  body:not(.native-chrome):has(.auto-scroll-controls:not(.placed) .audio-player)
+  body:not(.native-chrome):has(.auto-scroll-controls :is(.audio-player, .audio-mini))
     bible-reader
     .mat-drawer-content
     > .copyright-footer:not(.fixed-footer) {
@@ -654,197 +655,244 @@ bible-reader:has(.mat-drawer.mat-drawer-opened) .auto-scroll-controls {
   visibility: hidden;
 }
 
-/* A phone held sideways (landscape, at most 500px tall): too low for the
-   card below the text, but with width to spare. The card sits in the bottom
-   right corner instead, as tall as its rows (the timeline, ±15 s round ▶,
-   then the rest), and the text (scrolling or in pages) and the › arrow move
-   left of it, keeping all of their height. Here, not in the card's
-   stylesheet, which is at its size budget. */
-@media (orientation: landscape) and (max-height: 500px) {
-  :root {
-    --audio-side-width: 176px;
-    /* Its right edge: into the side's safe area, which is mostly margin
-       around the notch, as far as the notch leaves room. */
-    --audio-side-right: max(8px, calc(var(--app-inset-right) - 20px));
+/* Upright, as the Android app's sheet: the mini and the card dock to the
+   foot, full width up to 640px, rounded on top with the handle above (the card
+   is solid, the mini narrow, 280px, unless it names a plan day). The text keeps
+   --audio-card-room clear under it. */
+@media (orientation: portrait) {
+  body:not(.native-chrome) .auto-scroll-controls.audio {
+    left: var(--app-inset-left);
+    right: var(--app-inset-right);
+    bottom: 0;
+    transform: none;
+    justify-content: center;
+    pointer-events: none;
   }
 
-  body .auto-scroll-controls.audio:not(.placed):has(.audio-player) {
-    right: var(--audio-side-right);
-    bottom: calc(8px + var(--app-inset-bottom));
+  body .auto-scroll-controls.audio > :is(.audio-player, .audio-mini) {
+    pointer-events: auto;
+    border-radius: 28px 28px 0 0;
+    border-bottom: 0;
+  }
+
+  body .auto-scroll-controls.audio .audio-player {
+    width: min(640px, 100%);
+    height: calc(var(--audio-card-height) + var(--app-inset-bottom));
+    padding: 12px 16px calc(6px + var(--app-inset-bottom));
+  }
+
+  body .auto-scroll-controls .audio-mini {
+    width: 280px;
+    max-width: 100%;
+    justify-content: center;
+    padding: 12px 4px calc(8px + var(--app-inset-bottom));
+  }
+
+  /* A plan day's mini names it: the sheet's width. */
+  body .auto-scroll-controls .audio-mini:has(> .audio-expand.mat-mdc-button) {
+    width: min(640px, 100%);
+  }
+
+  body .auto-scroll-controls .audio-mini .audio-mini-progress {
+    bottom: calc(2px + var(--app-inset-bottom));
+  }
+}
+
+/* Wider than tall: the player docks to the right edge, as the Android app's
+   side panel (docs/audio-player.md, "Landscape"). Tucked, a vertical strip
+   (⏮ ▶ ⏭ stacked, the grip on its left edge); open, a narrow, tall card with
+   the chapter's cover on top. Centred on the room under the header (and over
+   the ‹ › arrows' row, which keeps its corners). The text yields only as much
+   as it must (--audio-side-room, AutoScrollControlsComponent.watchSideRoom). */
+@media (orientation: landscape) {
+  body:not(.native-chrome) .auto-scroll-controls.audio:has(.audio-player, .audio-mini) {
+    top: var(--app-header-height);
+    right: var(--app-inset-right);
+    bottom: calc(72px + var(--app-inset-bottom));
     left: auto;
     transform: none;
+    pointer-events: none;
   }
 
-  /* Over the width a desktop's card was given (inline), its resizing and
-     its narrow-card shrinking (the card's own .movable rule weighs as much
-     as three classes). */
+  body .auto-scroll-controls.audio > :is(.audio-player, .audio-mini) {
+    pointer-events: auto;
+    max-height: 100%;
+    border-radius: 20px 0 0 20px;
+    border-right: 0;
+    animation: audio-side-in 200ms ease-out;
+  }
+
   body .auto-scroll-controls.audio .audio-player {
-    width: var(--audio-side-width) !important;
+    display: flex;
+    flex-direction: column;
+    width: min(300px, 40vw) !important;
     min-width: 0 !important;
     height: auto;
+    overflow-y: auto;
+    touch-action: pan-y;
     resize: none;
     container-type: normal;
-    grid-template-rows: none;
     gap: 4px;
-    padding: 12px 12px 8px;
+    padding: 12px 12px 12px 26px;
   }
 
-  body .auto-scroll-controls .audio-grip {
+  body .auto-scroll-controls .audio-mini {
+    flex-direction: column;
+    width: 80px;
+    gap: 4px;
+    padding: 12px 6px 12px 22px;
+  }
+
+  body .auto-scroll-controls .audio-mini :is(.audio-grabber, .audio-mini-room) {
     display: none;
   }
 
-  /* Up to two lines, from the left, clear of the hide button. */
-  body .auto-scroll-controls .audio-caption {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    padding-inline: 40px;
-    white-space: normal;
-    text-align: start;
+  body .auto-scroll-controls .audio-mini .audio-close {
+    margin: 0;
   }
 
-  /* Hide: the card's top right corner, a full 40px to tap. */
-  body .auto-scroll-controls .audio-collapse {
-    top: 0;
-    left: 2px;
-    --mat-icon-button-state-layer-size: 40px;
-    padding: 11px;
+  /* The grip on the left edge, a vertical grabber: a button to toggle by
+     keyboard («Minimizar o leitor» / «Mostrar o leitor»), a drag across, a tap. */
+  body .auto-scroll-controls :is(.audio-expand, button.audio-grabber) {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 24px;
+    height: auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 20px 0 0 20px;
+    background: none;
+    overflow: visible;
+    clip-path: none;
+    transform: none;
+    cursor: pointer;
+    pointer-events: auto;
+    /* Said by screen readers, not drawn: the grip is the picture. */
+    font-size: 0;
   }
 
-  /* 🌙 across from it, as big. */
-  body .auto-scroll-controls .audio-sleep {
-    top: 0;
-    right: 2px;
-    --mat-icon-button-state-layer-size: 40px;
-    padding: 11px;
+  body .auto-scroll-controls :is(.audio-expand, button.audio-grabber)::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: auto;
+    bottom: auto;
+    left: 10px;
+    width: 4px;
+    height: 48px;
+    margin-top: -24px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--ink) 30%, transparent);
   }
 
-  body .auto-scroll-controls .audio-pills button {
+  /* A plan day's line is in the card: the strip is icons only. */
+  body .auto-scroll-controls .audio-expand .mdc-button__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* The progress, a thin line down its side. */
+  body .auto-scroll-controls .audio-mini-progress {
+    inset: 12px 5px 12px auto;
+    width: 2px;
+    height: auto;
+  }
+
+  body .auto-scroll-controls .audio-mini-progress > span {
+    width: 100% !important;
+    height: var(--audio-progress, 0%);
+  }
+
+  /* The cover, its room held while it is drawn so the card never grows;
+     smaller on a shorter screen, and the first thing dropped on a short one. */
+  body .auto-scroll-controls .audio-art {
+    flex: none;
+    align-self: center;
+    width: min(
+      100%,
+      calc(100dvh - var(--app-header-height) - 72px - var(--app-inset-bottom) - 250px)
+    );
+    aspect-ratio: 1;
+    margin-bottom: 4px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+
+  body .auto-scroll-controls .audio-art img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  @media (max-height: 560px) {
+    body .auto-scroll-controls .audio-art {
+      display: none;
+    }
+  }
+
+  /* 🌙 among the chips, as big as the buttons beside it. */
+  body .auto-scroll-controls .audio-pills .audio-speed {
     height: 40px;
   }
 
-  /* The slider over the times, one at each end of it. */
-  body .auto-scroll-controls .audio-progress {
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0;
-  }
-
-  body .auto-scroll-controls .audio-position {
-    order: -1;
-    flex: none;
-    width: 100%;
-    margin: -4px 0 -12px;
-  }
-
-  body .auto-scroll-controls .audio-time {
-    min-width: 0;
-    font-size: 11px;
-  }
-
-  /* Three to a row: ±15 s round a bigger ▶, then ⏮ speed ⏭ in a day of the
-     plan, or ⇅ and the speed under ±15 s. */
-  body .auto-scroll-controls .audio-buttons {
-    grid-template-columns: repeat(3, 1fr);
-    justify-items: center;
-    row-gap: 2px;
-    margin-top: 4px;
-    --mat-icon-button-state-layer-size: 40px;
-    --mat-button-text-container-height: 40px;
-  }
-
-  body .auto-scroll-controls .audio-transport {
-    display: contents;
-  }
-
-  body .auto-scroll-controls.audio .audio-player .audio-toggle {
-    width: 52px;
-    height: 52px;
-  }
-
-  body .auto-scroll-controls :is(.plan-back, .audio-buttons > .mode-toggle) {
-    order: 1;
-    grid-column: 1;
-    justify-self: center;
-  }
-
-  /* No room for ⇅'s placeholder in three-to-a-row. */
-  body .auto-scroll-controls .audio-buttons > span:first-child {
-    display: none;
-  }
-
-  /* A day of the plan: ✕ «Terminar» too (playtest: the day couldn't be
-     ended sideways). Twelve columns, ±15 s ▶ four each, then ✕ ⏮ speed ⏭
-     three each. */
-  body .auto-scroll-controls .stepped .audio-buttons {
-    grid-template-columns: repeat(12, 1fr);
-  }
-
-  /* Four 40px buttons: the room, inside its 1px border, comes from its padding. */
-  body .auto-scroll-controls.audio .audio-player.stepped {
-    padding-inline: 7px;
-  }
-
-  body .auto-scroll-controls .stepped .audio-buttons > *,
-  body .auto-scroll-controls .stepped .audio-transport > * {
-    grid-column: span 4;
-  }
-
-  body .auto-scroll-controls .stepped :is(.plan-close, .audio-buttons > .mode-toggle, .plan-back, .audio-rate, .plan-skip) {
-    grid-column: span 3;
-    justify-self: center;
-  }
-
-  body .auto-scroll-controls .stepped :is(.plan-close, .audio-buttons > .mode-toggle) {
-    order: 1;
-  }
-
-
-  body .auto-scroll-controls .audio-rate {
-    order: 2;
-    grid-column: 2;
-    justify-self: center;
-  }
-
-  body .auto-scroll-controls .mode-toggle ~ .audio-rate {
-    grid-column: 3;
-  }
-
-  body .auto-scroll-controls .plan-skip {
-    order: 3;
-  }
-
-  body:has(.auto-scroll-controls:not(.placed) .audio-player) bible-reader .mat-drawer-content {
-    padding-right: calc(var(--audio-side-width) + 16px);
-  }
-
-  /* The scrolling text as wide as the room left of the card, not the 55% a
-     wide screen gets: the ‹ arrow went into the card (owner). */
-  body:has(.auto-scroll-controls:not(.placed) .audio-player)
-    bible-reader
-    .mat-drawer-content:not(:has(.paged-view-container))
-    .bookBlock {
-    max-width: none;
-    margin-left: calc(24px + var(--app-inset-left));
-    margin-right: 16px;
-  }
-
-  /* The › arrow on top of the card, centred over it: the text has the
-     card's side to itself. */
-  body:has(.auto-scroll-controls:not(.placed) .audio-player) .floating-nav-button.next-chapter {
+  /* Both arrows in the bottom corners while the player is up (owner), as
+     the Android app's: clear of the strip and the card, which stand in the
+     middle of the edge, and of the text where it runs to the edges. */
+  body:has(.auto-scroll-controls.audio :is(.audio-player, .audio-mini)) .floating-nav-button:is(.prev-chapter, .next-chapter) {
     top: auto;
     transform: none;
-    right: calc(var(--audio-side-right) + (var(--audio-side-width) - 48px) / 2);
-    /* The card's height as it measures it (AutoScrollControlsComponent). */
-    bottom: calc(
-      8px + var(--app-inset-bottom) + var(--audio-card-live-height, 186px) +
-        12px
-    );
+    bottom: calc(4px + var(--app-inset-bottom));
   }
 
-  /* The pages' copyright line too. */
-  body:has(.auto-scroll-controls:not(.placed) .audio-player) .fixed-footer {
-    right: calc(var(--audio-side-width) + 16px + var(--app-inset-right, 0px));
+  /* The text takes the room left of the player, where the reader's own
+     margin doesn't hold it: the scrolling text drops its 55% column; the
+     paged view its 85% or 65% box (below), and the copyright follows. */
+  body.audio-side bible-reader .mat-drawer-content {
+    padding-right: var(--audio-side-room, 0px);
+  }
+
+  /* The copyright between the ‹ › arrows' corners, centred under the text
+     as the room left of the player makes it (the arrows sit over the text's edges here). */
+  body:has(.auto-scroll-controls.audio :is(.audio-player, .audio-mini)) bible-reader .fixed-footer {
+    left: calc(var(--app-inset-left) + 76px);
+    right: calc(var(--app-inset-right) + var(--audio-side-room, 0px) + 76px);
+  }
+
+  body:has(.auto-scroll-controls.audio :is(.audio-player, .audio-mini)) bible-reader .copyright-footer:not(.fixed-footer) {
+    width: auto;
+    margin-inline: 76px;
+  }
+
+  body.audio-side .mais365 {
+    padding-right: var(--audio-side-room, 0px);
+  }
+
+  /* The +365 page's way on, which sat above the card at the foot. */
+  body:has(.auto-scroll-controls.audio :is(.audio-player, .audio-mini)) .mais365 {
+    padding-bottom: 24px;
+  }
+
+  body:has(.auto-scroll-controls.audio :is(.audio-player, .audio-mini)) .mais365 .to-next {
+    bottom: calc(16px + var(--app-inset-bottom));
+  }
+}
+
+@keyframes audio-side-in {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+
+@media (orientation: landscape) and (prefers-reduced-motion: reduce) {
+  body .auto-scroll-controls.audio > :is(.audio-player, .audio-mini) {
+    animation: none;
   }
 }
 
@@ -865,46 +913,10 @@ body:has(.auto-scroll-controls .audio-mini) .mais365 .to-next {
   bottom: calc(88px + var(--app-inset-bottom));
 }
 
-/* The card tucked into its pill, small and centred: the arrows sit level
-   with it (as they do beside the card where there's room, so they stay put
-   when the card is tucked or shown), and a toast above it. */
-@media (max-width: 768px) {
-  body:has(.audio-mini)
-    .floating-nav-button:is(.prev-chapter, .next-chapter) {
-    bottom: calc(20px + var(--app-inset-bottom));
-  }
-
-  body:not(.native-chrome):has(.audio-mini)
-    .cdk-overlay-pane
-    .mat-mdc-snack-bar-container {
-    margin-bottom: calc(80px + var(--app-inset-bottom));
-  }
-}
-
-/* With room beside the card (360px, and an arrow and its margins each
-   side), the arrows sit beside it instead of above it, centred on it: it is
-   16px up, and they are 48px tall. */
-@media (min-width: 520px) and (max-width: 768px) and (orientation: portrait),
-  (min-width: 520px) and (max-width: 768px) and (min-height: 501px) {
-  body:has(.auto-scroll-controls:not(.placed) .audio-player)
-    .floating-nav-button:is(.prev-chapter, .next-chapter) {
-    bottom: calc(
-      16px + (var(--audio-card-live-height, var(--audio-card-height)) - 48px) / 2 +
-        var(--app-inset-bottom)
-    );
-  }
-
-  body:not(.native-chrome):has(.auto-scroll-controls:not(.placed) .audio-player)
-    .cdk-overlay-pane
-    .mat-mdc-snack-bar-container {
-    margin-bottom: calc(var(--audio-card-height) + 32px + var(--app-inset-bottom));
-  }
-}
-
 /* Wider (a tablet upright): the card, docked at the foot, and the toast
    centred over it covered ⏮ and ↺15. Above it. */
-@media (min-width: 769px) {
-  body:not(.native-chrome):has(.auto-scroll-controls:not(.placed) .audio-player)
+@media (min-width: 769px) and (orientation: portrait) {
+  body:not(.native-chrome):has(.auto-scroll-controls .audio-player)
     .cdk-overlay-pane
     .mat-mdc-snack-bar-container {
     margin-bottom: calc(
@@ -1097,16 +1109,15 @@ body .mat-mdc-form-field {
 }
 
 /* The search page is a grouped list (the index and +365 too): on iOS, the
-   system's grouped colours.
+   system's grouped colours, the whole page's (search's own box left the
+   body's cream beside it on the Duo's outer screen).
    Android keeps the theme's, as its Material bars do. */
-.platform-ios.native-chrome app-search,
-.platform-ios.native-chrome:has(pastoral-index, mais365) {
+.platform-ios.native-chrome:has(app-search, pastoral-index, mais365) {
   --background-color: #f2f2f7;
   --card-background: #ffffff;
 }
 
-html.dark-theme .platform-ios.native-chrome app-search,
-html.dark-theme .platform-ios.native-chrome:has(pastoral-index, mais365) {
+html.dark-theme .platform-ios.native-chrome:has(app-search, pastoral-index, mais365) {
   --background-color: #000000;
   --card-background: #1c1c1e;
 }
@@ -1149,7 +1160,8 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index, mais365) {
    sideways. The paged view's fixed copyright footer follows the text. */
 @media (min-width: 768px) {
   .native-chrome bible-reader {
-    --app-centred-inset: calc((var(--app-inset-left) + var(--app-inset-right)) / 2);
+    /* Without the Android player's side panel, which is no bar to centre on. */
+    --app-centred-inset: calc((var(--app-inset-left) + var(--app-inset-right) - var(--native-chrome-right, 0px)) / 2);
   }
 
   .native-chrome bible-reader .mat-drawer-content > :is(:has(> .bookBlock), .copyright-footer:not(.fixed-footer)) {
@@ -1159,7 +1171,7 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index, mais365) {
 
   .native-chrome bible-reader .fixed-footer {
     left: var(--app-centred-inset);
-    right: var(--app-centred-inset);
+    right: max(var(--app-centred-inset), var(--native-chrome-right, 0px));
   }
 
   /* Android's scrolling copyright has the insets in its own margins, between
@@ -1239,6 +1251,15 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index, mais365) {
    row under it (it ran behind the card on a tablet, playtest). */
 .platform-android.native-chrome.native-podcast bible-reader .copyright-footer {
   margin-bottom: 0;
+}
+
+/* A wide screen's ‹ › arrows sit in the margins beside the copyright, and the app reserves no
+   row for them (ChromeState.kt MARGIN_CLEAR, 926 dp): the text is as it is with the player's
+   strip or without either (owner). */
+@media (min-width: 926px) {
+  .platform-android.native-chrome bible-reader .copyright-footer {
+    margin-bottom: 0;
+  }
 }
 
 .platform-android.native-chrome bible-reader .copyright-footer .copyright-details {
@@ -1564,6 +1585,12 @@ bible-reader mat-drawer-content:focus {
   margin: 0;
 }
 
+/* Auto's skip icon sits inline behind the word, inside the tap target. */
+.auto-scroll-controls .audio-continuous .mat-icon {
+  vertical-align: middle;
+  margin-inline-start: 2px;
+}
+
 .auto-scroll-controls .audio-pills .mat-icon {
   width: 18px;
   height: 18px;
@@ -1595,8 +1622,9 @@ bible-reader mat-drawer-content:focus {
   z-index: 2;
 }
 
-/* Room for the numbers above the ticks: the card grows once, not while playing. */
-.auto-scroll-controls .audio-progress:has(.audio-ticks) {
+/* Room for the numbers above the ticks, held from the start, loaded or not:
+   the card never grows while they arrive. */
+.auto-scroll-controls .audio-progress {
   margin-top: 18px;
 }
 
@@ -1658,13 +1686,55 @@ bible-reader mat-drawer-content:focus {
   pointer-events: none;
 }
 
+/* 🌙 among the chips (as the apps'), as big as the buttons beside it. */
+.auto-scroll-controls .audio-player .audio-pills .audio-sleep {
+  position: relative;
+  inset: auto;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 8px;
+}
+
+/* A chapter's own card names nothing (the header does, as the apps'): only a plan day's line. */
+.auto-scroll-controls .audio-caption.unnamed {
+  visibility: hidden;
+}
+
+/* Sideways it names what plays under the cover (owner), where the cover shows. */
+@media (orientation: landscape) and (min-height: 561px) {
+  .auto-scroll-controls .audio-caption.unnamed {
+    visibility: visible;
+  }
+}
+
+/* The card's grabber is the web's collapse button: a 40 px target for the keyboard
+   and screen readers (touch drags the card, so it takes none), the bar drawn inside. */
+.auto-scroll-controls button.audio-grabber {
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  top: 0;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  padding: 0;
+  background: none;
+}
+
+.auto-scroll-controls button.audio-grabber::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  right: 2px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 30%, transparent);
+}
+
 .auto-scroll-controls .audio-mini .audio-grabber {
   width: 24px;
   height: 3px;
-}
-
-.auto-scroll-controls :is(.audio-player, .audio-mini).dragged {
-  transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1744,6 +1814,40 @@ bible-reader mat-drawer-content:focus {
   color: color-mix(in srgb, var(--ink) 85%, transparent);
 }
 
+/* The title's own colour, not the one this sheet paints spans. */
+.auto-scroll-controls .audio-caption > span {
+  color: inherit;
+}
+
+/* A title wider than its line scrolls to its end and back, at rest 2 s each
+   way; with reduced motion it stays cut as before. */
+@media (prefers-reduced-motion: no-preference) {
+  body .auto-scroll-controls .audio-caption.marquee {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  body .auto-scroll-controls .audio-caption.marquee span {
+    display: inline-block;
+    animation: caption-marquee 14s ease-in-out infinite;
+  }
+}
+
+@keyframes caption-marquee {
+  0%,
+  15% {
+    transform: translateX(0);
+  }
+  50%,
+  65% {
+    transform: translateX(calc(-1px * var(--caption-shift)));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
 /* 🌙 with what's left beside it while on: «12 min», «Fim». */
 .auto-scroll-controls .audio-player .audio-sleep {
   min-width: 24px;
@@ -1771,20 +1875,56 @@ bible-reader mat-drawer-content:focus {
   color: var(--ink);
 }
 
-/* Sideways on a low screen: 🌙 a full 40px to tap, as ⌄. */
-@media (orientation: landscape) and (max-height: 500px) {
-  body .auto-scroll-controls .audio-player .audio-sleep {
-    min-width: 40px;
-    height: 40px;
-    padding: 0 8px;
-  }
-
-  body .auto-scroll-controls .audio-pills .audio-speed {
-    height: 40px;
-  }
-}
-
 /* The mini-player: ⏯ and ✕ apart, so one isn't tapped for the other. */
 .auto-scroll-controls .audio-mini .audio-close {
   margin-left: 6px;
+}
+
+/* A phone: the +365 player open, the day's card goes up with the page, not
+   pinned over the few rows the player leaves. */
+@media not all and (min-width: 760px) and (min-height: 600px) {
+  .player-open .side .today-column {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    box-shadow: none;
+  }
+}
+
+/* Android landscape, the player's card open on the right: the text takes the room left
+   of it, as above, not 55% of that narrower room (--native-chrome-right in the body's padding). */
+body.native-chrome-side
+  bible-reader
+  .mat-drawer-content:not(:has(.paged-view-container))
+  .bookBlock {
+  max-width: none;
+  margin-left: calc(24px + var(--app-inset-left));
+  margin-right: 16px;
+}
+
+/* The web's player on the side (--audio-side-room): the same, centred in the room. */
+body.audio-side
+  bible-reader
+  .mat-drawer-content:not(:has(.paged-view-container))
+  .bookBlock {
+  max-width: none;
+  margin-inline: 24px;
+}
+
+/* Android landscape, the player on the right: the body's padding already keeps the page left
+   of it, so the copyright's margins mirror each other there rather than count the player twice
+   (owner: not centred with the text). */
+body.native-chrome-side.platform-android bible-reader .copyright-footer {
+  margin-right: calc(var(--app-inset-left) + 88px);
+}
+
+/* The card open: the paged text takes the room left of it with the reader's usual side margin,
+   in as many columns as fit (owner: use the white space). */
+body:is(.native-chrome-side, .audio-side) bible-reader .paged-view-container {
+  width: 100%;
+  max-width: 100%;
+}
+
+body:is(.native-chrome-side.native-chrome, .audio-side) bible-reader .paged-view .chapterBlock {
+  padding-inline: 24px;
 }

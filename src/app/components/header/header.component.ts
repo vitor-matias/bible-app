@@ -504,7 +504,9 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       ? this.bookLabel
       : book.id === PSALMS_BOOK_ID && this.chapterNumber() > 0
         ? passageLabel(book, this.chapterNumber())
-        : `${this.bookLabel} ${this.chapterLabel}`
+        : // The full name: the bars pick passageShortLabels themselves by their
+          // own width, so the title can't depend on the web's breakpoint.
+          this.headingLabel
     this.nativeChrome.show({
       mode: "reader",
       passageLabel: label,

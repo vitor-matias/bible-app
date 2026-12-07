@@ -60,6 +60,34 @@ class AudioRulesTest {
         assertEquals(900_000L, sleepDelayMs(900.0))
     }
 
+    // Playtest: the timer counted through a pause (15 → 4 min in 14).
+    @Test
+    fun sleepCountdownWaitsWhilePaused() {
+        var t = 0L
+        val clock = SleepCountdown { t }
+        clock.set(900_000, counting = true)
+        t += 300_000
+        clock.stop()
+        t += 14 * 60_000
+        assertEquals(600_000L, clock.start())
+        assertEquals(null, clock.start())
+        t += 10_000
+        clock.stop()
+        assertEquals(590_000L, clock.start())
+        clock.clear()
+        assertEquals(null, clock.start())
+    }
+
+    @Test
+    fun sleepCountdownSetWhilePausedStartsWithPlay() {
+        var t = 0L
+        val clock = SleepCountdown { t }
+        clock.set(60_000, counting = false)
+        t += 1_000_000
+        clock.stop()
+        assertEquals(60_000L, clock.start())
+    }
+
     // Review: ▶ through swap() played with no headphone listener; every way in now asks, once.
     @Test
     fun aRegistrationRegistersOnceAndUnregistersOnlyWhatItRegistered() {
@@ -77,5 +105,26 @@ class AudioRulesTest {
         assertEquals(1, off)
         r.on()
         assertEquals(2, on)
+    }
+}
+
+class FailureRulesTest {
+    // Playtest: offline, the next part's stream failed and the whole media session went.
+    @Test
+    fun aPartReachedOrLoadedKeepsTheSessionAndAFirstLoadEndsIt() {
+        assertEquals(FailureAction.Hold, failureAction(isCur = false, isStandby = true, switching = true, kept = false))
+        assertEquals(FailureAction.Hold, failureAction(isCur = true, isStandby = false, switching = false, kept = true))
+        assertEquals(FailureAction.Fail, failureAction(isCur = true, isStandby = false, switching = false, kept = false))
+        assertEquals(FailureAction.DropStandby, failureAction(isCur = false, isStandby = true, switching = false, kept = false))
+        assertEquals(FailureAction.Ignore, failureAction(isCur = false, isStandby = false, switching = true, kept = true))
+    }
+
+    @Test
+    fun aHeldPartLoadsAgainOnlyWhenTheNetworkComesBack() {
+        val watch = ReturnWatch()
+        assertFalse(watch.update(online = true)) // on already: nothing was lost
+        assertFalse(watch.update(online = false))
+        assertTrue(watch.update(online = true))
+        assertFalse(watch.update(online = true)) // once
     }
 }

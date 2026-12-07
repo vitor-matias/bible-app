@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -25,6 +27,7 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import org.capuchinhos.biblia.chrome.CoverArt
 import org.capuchinhos.biblia.chrome.MediaHook
 import org.capuchinhos.biblia.chrome.MediaState
+import org.capuchinhos.biblia.chrome.artAhead
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.media.AudioAttributesCompat
@@ -178,6 +181,10 @@ class NativeAudioPlugin : Plugin() {
         var ready = false
         /** A seek under way: ExoPlayer buffers, then is ready where it landed. */
         var seeking = false
+        /** Its load failed and is held for a retry (offline): paused on it, not dropped. */
+        var failed = false
+        /** Adopted after a failure: a later error holds it again, never ends the session. */
+        var held = false
     }
 
     private inner class Player(private val id: String) {
@@ -190,6 +197,8 @@ class NativeAudioPlugin : Plugin() {
         private var gapStart: Runnable? = null
         private var schedule: Schedule? = null
         private var seg = -1
+        /** The segment whose card and the next's were last drawn ahead. */
+        private var artSeg = -1
         private var seq = 0
         private var jumping = false
         private val recorder = PlayedRecorder()
@@ -330,7 +339,14 @@ class NativeAudioPlugin : Plugin() {
             }
         }
 
-        private fun emit(type: String, time: Double? = null) = notifyListeners("audio", event(type, time))
+        private fun emit(type: String, time: Double? = null) {
+            // The 🌙 timer counts while it plays only.
+            when (type) {
+                "play" -> armSleep(countdown.start())
+                "pause", "ended" -> { countdown.stop(); cancelSleep() }
+            }
+            notifyListeners("audio", event(type, time))
+        }
 
         fun snapshot(): JSObject = event("timeupdate").apply {
             val played = JSONArray()
@@ -344,6 +360,10 @@ class NativeAudioPlugin : Plugin() {
         private fun updateSession(at: Double = pos()) {
             val sched = schedule ?: return
             val g = sched.segments.getOrNull(seg) ?: return
+            if (seg != artSeg) {
+                artSeg = seg
+                CoverArt.prepare(context, artAhead(sched.segments.map { it.art }, seg))
+            }
             val media = cur?.takeIf { it.prepared }?.let { msToSeconds(it.mp.duration) } ?: 0.0
             MediaHook.update?.invoke(
                 MediaState(g.title, g.artist, playing() || gapStart != null, sessionPosition(g, at), sessionLength(g, sched, media), rate.toDouble(), g.art,
@@ -357,7 +377,8 @@ class NativeAudioPlugin : Plugin() {
             // A gap under way outlasts it: the page re-sends one as the player goes on into the
             // next chapter, which cut the breath to nothing.
             // Each part's card drawn now: at a part's start it's swapped in at once.
-            value?.let { sched -> CoverArt.prepare(context, sched.segments.mapNotNull { it.art }) }
+            artSeg = -1
+            value?.let { sched -> CoverArt.prepare(context, artAhead(sched.segments.map { it.art }, 0)) }
             if (value == null) {
                 if (pendingSwitch < 0) releaseStandby()
                 return
@@ -534,10 +555,11 @@ class NativeAudioPlugin : Plugin() {
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
-                    if (slot === cur || (slot === standby && pendingSwitch >= 0)) {
-                        fail()
-                    } else if (slot === standby) {
-                        releaseStandby()
+                    when (failureAction(slot === cur, slot === standby, pendingSwitch >= 0, slot.ready || slot.held)) {
+                        FailureAction.Hold -> hold(slot)
+                        FailureAction.Fail -> fail()
+                        FailureAction.DropStandby -> releaseStandby()
+                        FailureAction.Ignore -> Unit
                     }
                 }
             })
@@ -558,6 +580,7 @@ class NativeAudioPlugin : Plugin() {
                 slot.ready = true
                 if (slot === cur) {
                     follow()
+                    if (slot.held) prepareAhead()
                     emit("loadedmetadata")
                     emit("durationchange")
                     if (wantPlay) start(slot)
@@ -611,15 +634,25 @@ class NativeAudioPlugin : Plugin() {
         }
 
         private var sleep: Runnable? = null
+        private val countdown = SleepCountdown()
 
-        /** Pauses as a user's pause would, [delayMs] on; null cancels, and a new call replaces. */
-        fun setSleep(delayMs: Long?) {
+        private fun cancelSleep() {
             sleep?.let(main::removeCallbacks)
             sleep = null
+        }
+
+        private fun armSleep(delayMs: Long?) {
+            cancelSleep()
             if (delayMs == null) return
-            val task = Runnable { sleep = null; pause() }
+            val task = Runnable { sleep = null; countdown.clear(); pause() }
             sleep = task
             main.postDelayed(task, delayMs)
+        }
+
+        /** Pauses as a user's pause would, after [delayMs] of playing; null cancels, and a new call replaces. */
+        fun setSleep(delayMs: Long?) {
+            countdown.set(delayMs, wantPlay)
+            armSleep(if (wantPlay) delayMs else null)
         }
 
         /** Empty and silent, as after create. */
@@ -630,6 +663,7 @@ class NativeAudioPlugin : Plugin() {
             playCall = null
             wantPlay = false
             cancelGap()
+            unwatchNetwork()
             pendingSwitch = -1
             jumping = false
             seg = -1
@@ -638,7 +672,93 @@ class NativeAudioPlugin : Plugin() {
             releaseStandby()
         }
 
+        /**
+         * A stream that won't load (offline) after the session was under way: the part it was going to
+         * stays the session, paused with its title and cover, and is loaded again when the network
+         * is back, playing on if it was playing, or by ▶ (playtest: the session and its keys were gone).
+         */
+        private fun hold(slot: Slot) {
+            val adopting = slot !== cur
+            val index = if (adopting) pendingSwitch else seg
+            val g = schedule?.segments?.getOrNull(index) ?: return fail()
+            val resume = wantPlay || slot.mp.playWhenReady
+            val at = if (adopting) g.start else pos()
+            cancelGap()
+            stopped()
+            slot.mp.pause()
+            pendingSwitch = -1
+            if (adopting) {
+                val old = cur
+                standby = null
+                cur = slot
+                seg = index
+                old?.mp?.release()
+            }
+            slot.failed = true
+            slot.held = true
+            slot.ready = false
+            wantPlay = false
+            resumeOnReturn = resume
+            // At the part's place (its stream not loaded yet reads 0:00): the page finds the part by it.
+            if (adopting) emit("segment", at)
+            emit("pause", at)
+            playCall?.reject("paused")
+            playCall = null
+            emit("offline", at)
+            updateSession(at)
+            watchNetwork()
+        }
+
+        /** Whether the held part plays on once loaded: what it was doing when it failed. */
+        private var resumeOnReturn = false
+        private var netCallback: ConnectivityManager.NetworkCallback? = null
+
+        private fun watchNetwork() {
+            unwatchNetwork()
+            val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+            val back = ReturnWatch()
+            if (cm.activeNetwork == null) back.update(online = false)
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    main.post { if (netCallback === this && back.update(online = true)) retry(resumeOnReturn) }
+                }
+
+                override fun onLost(network: Network) {
+                    main.post { back.update(online = false) }
+                }
+            }
+            try {
+                cm.registerDefaultNetworkCallback(callback)
+                netCallback = callback
+            } catch (_: Exception) {
+                // No network state to watch: ▶ loads it again.
+            }
+        }
+
+        private fun unwatchNetwork() {
+            val callback = netCallback ?: return
+            netCallback = null
+            try {
+                context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback)
+            } catch (_: Exception) {
+                // Already gone.
+            }
+        }
+
+        /** Loads the held part again; [play] plays it once ready. */
+        private fun retry(play: Boolean) {
+            val c = cur?.takeIf { it.failed } ?: return
+            unwatchNetwork()
+            c.failed = false
+            if (play) {
+                wantPlay = true
+                emit("play")
+            }
+            c.mp.prepare()
+        }
+
         private fun fail() {
+            unwatchNetwork()
             val was = cur
             val at = pos()
             stopped()
@@ -671,7 +791,7 @@ class NativeAudioPlugin : Plugin() {
             playCall = call
             wantPlay = true
             emit("play")
-            if (c.ready && !c.seeking) resumeFrom(c)
+            if (c.failed) retry(false) else if (c.ready && !c.seeking) resumeFrom(c)
         }
 
         /** Starts [slot], or moves on when it already ran to its end while the next part loaded (review). */
@@ -737,6 +857,7 @@ class NativeAudioPlugin : Plugin() {
         fun pause(transient: Boolean = false) {
             resumeOnGain = transient
             wantPlay = false
+            resumeOnReturn = false
             cancelGap()
             pendingSwitch = -1
             val c = cur

@@ -1,17 +1,12 @@
 <!-- No text to scroll (the +365 plan's page): the player alone. -->
 @if (!native && (audioMode() || !(paged() || noText()))) {
-<div class="auto-scroll-controls" [class.audio]="audioMode()" [class.placed]="!!placed()"
-  [style.left.px]="placed()?.left" [style.top.px]="placed()?.top">
+<div class="auto-scroll-controls" [class.audio]="audioMode()">
   @if (audioMode() && player.collapsed()) {
   <!-- Tucked away: still playing, still reading along; the card a tap away. -->
   <!-- Tucked away (owner's mini-player): the passage a tap to the card, ⏯ and
        ✕; swiped up it opens, down or sideways it closes. -->
-  <div class="audio-mini" data-no-swipe [class.dragged]="dragOffset()" [style.transform]="dragTransform()"
-    [style.opacity]="dragFade()" (pointerdown)="swipeStart($event, true)">
-    @if (!desktop()) {
-    <!-- What says it can be dragged (owner), as a sheet's grabber: not on a desktop, where it isn't. -->
+  <div class="audio-mini" (pointerdown)="gripDrag($event, true)">
     <span class="audio-grabber" aria-hidden="true"></span>
-    }
     <!-- The chapter open is in the header already (owner: redundant): the
          mini names only what the header doesn't, a +365 day's stage. With no
          name, the pill itself opens the card. -->
@@ -41,42 +36,34 @@
       [disabled]="!episodeLabels().next" (click)="stepOn()">
       <mat-icon class="filled">skip_next</mat-icon>
     </button>
+    <!-- A chapter's own player closes with the 🎧 (header, menu), selected while it plays (owner):
+         the ✕ stays for a plan day («Terminar») and the +365 page, which have none. -->
+    @if (inPlan() || noText()) {
     <button type="button" mat-icon-button class="audio-close" [attr.aria-label]="inPlan() ? 'Terminar' : 'Fechar o leitor'"
       [title]="inPlan() ? 'Terminar' : 'Fechar o leitor'" (click)="closePlayer()">
       <mat-icon>close</mat-icon>
     </button>
-    <span class="audio-mini-progress" aria-hidden="true"><span [style.width.%]="miniProgress()"></span></span>
+    }
+    <span class="audio-mini-progress" aria-hidden="true"><span [style.width.%]="miniProgress()" [style.--audio-progress]="miniProgress() + '%'"></span></span>
   </div>
   } @else if (audioMode()) {
-  <!-- On a desktop: dragged by anything but its controls, its width resized
-       from the corner, both remembered; a double-click on the caption docks it. -->
-  <div class="audio-player stepped" data-no-swipe role="group" aria-label="Leitor" [class.movable]="desktop()" [class.in-plan]="inPlan()"
-    [style.width.px]="desktop() ? cardWidth() : null" (pointerdown)="startDrag($event); cancelSticky(); swipeStart($event, false)"
-    [class.dragged]="dragOffset()" [style.transform]="dragTransform()"
-    (keydown)="cancelSticky()">
-    @if (!desktop()) {
-    <!-- Dragged down, it tucks (owner): a sheet's grabber says so. -->
-    <span class="audio-grabber" aria-hidden="true"></span>
-    } @else {
-    <!-- What says it can be dragged: a grip, as on a window's handle. -->
-    <mat-icon class="audio-grip" aria-hidden="true" title="Arraste para mover; duplo clique para voltar ao canto">drag_indicator</mat-icon>
+  <div class="audio-player stepped" role="group" aria-label="Leitor" [class.in-plan]="inPlan()"
+    (pointerdown)="cancelSticky()" (keydown)="cancelSticky()">
+    <!-- The grip tucks it (tap or keyboard): the player is docked, not dragged. -->
+    <button type="button" class="audio-grabber" aria-label="Minimizar o leitor" (click)="tuck(true)"
+      (pointerdown)="gripDrag($event, false)"></button>
+    <!-- On the side (landscape) the chapter's cover leads, its room held while it is drawn. -->
+    @if (side()) {
+    <div class="audio-art" aria-hidden="true">
+      @if (cover(); as url) {<img [src]="url" alt="" draggable="false">}
+    </div>
     }
-    <div class="audio-caption" (dblclick)="dock()">{{ caption() }}</div>
-    <!-- ⌄ top left, 🌙 top right (owner's layout). On a phone the card is
-         dragged down by its grabber, as in the apps: ⌄ only where nothing
-         can be dragged, a desktop's (owner). -->
-    @if (desktop()) {
-    <button type="button" mat-icon-button class="audio-collapse" aria-label="Esconder o leitor"
-      (click)="tuck(true)">
-      <mat-icon>expand_more</mat-icon>
-    </button>
-    }
-    <!-- Its state beside the moon while on (playtest): «12 min», «Fim». -->
-    <button type="button" mat-button class="audio-sleep" [attr.aria-label]="player.sleepLeft() ? 'Temporizador: ' + player.sleepLeft() : 'Temporizador'"
-      [class.on]="player.sleepLeft()" [matMenuTriggerFor]="sleepMenu">
-      <mat-icon [class.filled]="player.sleepLeft()">bedtime</mat-icon>
-      @if (sleepShort(); as short) {<span class="audio-sleep-left">{{ short }}</span>}
-    </button>
+    <div
+      class="audio-caption"
+      [class.marquee]="captionShift() !== null"
+      [class.unnamed]="!inPlan()"
+      [style.--caption-shift.px]="captionShift()"
+    ><span>{{ caption() }}</span></div>
     <div class="audio-progress">
       <!-- The slider says these to screen readers, in words. -->
       <span class="audio-time" aria-hidden="true">{{ elapsed() }}</span>
@@ -143,9 +130,10 @@
       @if (!inPlan() || stickyOffered()) {
       <mat-chip-listbox class="audio-chips" multiple aria-label="Modo de ouvir">
         @if (!inPlan()) {
-        <mat-chip-option class="audio-continuous" [selected]="player.continuous()"
+        <mat-chip-option class="audio-continuous" title="Reprodução contínua" aria-label="Auto, reprodução contínua"
+          [selected]="player.continuous()"
           (selectionChange)="$event.isUserInput && player.toggleContinuous()">
-          Auto: {{ player.continuous() ? 'on' : 'off' }}
+          Auto<mat-icon aria-hidden="true">skip_next</mat-icon>
         </mat-chip-option>
         }
         @if (stickyOffered()) {
@@ -170,13 +158,15 @@
         <!-- Here, not among the card's rows: its empty host would take one. -->
         <mat-menu #sleepMenu="matMenu" xPosition="before">
           @if (player.sleepLeft(); as left) {
-          <div class="sleep-left" mat-menu-item disabled>{{ player.sleepAt() === 'chapter' ? 'Até ao fim do capítulo' : 'Restam ' + left }}</div>
+          <div class="sleep-left" mat-menu-item disabled>{{ left.startsWith('Fim') ? 'Até ao ' + left.toLowerCase() : 'Restam ' + left }}</div>
           }
           @for (minutes of sleepChoices; track minutes) {
           <button mat-menu-item (click)="player.setSleep(minutes)">{{ minutes }} minutos</button>
           }
-          <!-- Never in a day, which plays as one episode (the player keeps it for chapters). -->
-          @if (!player.throughEpisode()) {
+          <!-- A day plays as one episode (the player keeps the chapter's end for chapters). -->
+          @if (player.throughEpisode()) {
+          <button mat-menu-item (click)="player.setSleep(-2)">Fim do dia</button>
+          } @else {
           <button mat-menu-item (click)="player.setSleep(-1)">Fim do capítulo</button>
           }
           @if (player.sleepLeft()) {
@@ -184,6 +174,12 @@
           }
         </mat-menu>
       </div>
+      <!-- Top right of the card; among the chips on the side. Its state beside the moon while on (playtest): «12 min», «Fim». -->
+      <button type="button" mat-button class="audio-sleep" [attr.aria-label]="sleepSpoken()"
+        [class.on]="player.sleepLeft()" [matMenuTriggerFor]="sleepMenu">
+        <mat-icon [class.filled]="player.sleepLeft()">bedtime</mat-icon>
+        @if (sleepShort(); as short) {<span class="audio-sleep-left">{{ short }}</span>}
+      </button>
     </div>
   </div>
   } @else {

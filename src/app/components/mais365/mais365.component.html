@@ -93,7 +93,7 @@
       @if (plan.isActive(day)) {
       <button type="button" mat-flat-button class="main" (click)="plan.toggle()">
         <mat-icon class="filled">{{ playingDay(day) ? 'pause' : 'play_arrow' }}</mat-icon>
-        {{ playingDay(day) ? 'Pausar' : 'Continuar' }}
+        <span class="toggle-label" data-widest="Continuar"><span>{{ playingDay(day) ? 'Pausar' : 'Continuar' }}</span></span>
       </button>
       } @else if (after) {
       <!-- Read: on to the next day; listening to this one stays at hand. -->

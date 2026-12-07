@@ -25,6 +25,7 @@ import { NavigationEnd, Router, RouterLink } from "@angular/router"
 import { filter } from "rxjs"
 import { shareableUrl } from "../../config"
 import { AnalyticsService } from "../../services/analytics.service"
+import { historyDepth } from "../../services/depth-location-strategy"
 import {
   Mais365Service,
   type PlanDay,
@@ -62,6 +63,10 @@ import { StreakMilestoneComponent } from "./streak-milestone.component"
     "./mais365.native.css",
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // The open player leaves the days little room: the card stops being pinned.
+  host: {
+    "[class.player-open]": "player.mode() === 'audio' && !player.collapsed()",
+  },
 })
 export class Mais365Component implements OnInit, OnDestroy {
   protected readonly plan = inject(Mais365Service)
@@ -92,6 +97,16 @@ export class Mais365Component implements OnInit, OnDestroy {
     // An empty «?dia=» asks for nothing, not Dia 0.
     if (typeof dia !== "string" || dia === "") return undefined
     return /^\d+(\.\d+)?$/.test(dia) ? Number(dia) : dia
+  }
+
+  /**
+   * The bar's ‹: back through history when the app came here from one of its
+   * pages, so the reader finds the verse it was left at (playtest: it opened
+   * at verse 1); to the start page when +365 was where the app opened.
+   */
+  private goBack(): void {
+    if (historyDepth(this.location.getState()) > 0) this.location.back()
+    else void this.router.navigate(["/"])
   }
 
   /** A share sheet, or at least a link to copy. */
@@ -604,6 +619,7 @@ export class Mais365Component implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.player.onPlanPage.set(true)
     this.title.setTitle("+365 | Bíblia Sagrada")
     this.meta.updateTag({ name: "robots", content: "noindex" })
     this.plan.load()
@@ -613,7 +629,7 @@ export class Mais365Component implements OnInit, OnDestroy {
       this.nativeChrome.actions$
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe(({ id }) => {
-          if (id === "back") void this.router.navigate(["/"])
+          if (id === "back") this.goBack()
           if (id === "reminder") this.openReminder()
         })
     }
@@ -637,6 +653,7 @@ export class Mais365Component implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.player.onPlanPage.set(false)
     if (this.nativeChrome.enabled) this.nativeChrome.hide()
   }
 

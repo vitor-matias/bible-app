@@ -91,7 +91,12 @@ describe("Mais365Component", () => {
     markDone: vi.fn(),
   }
   // The page only says whether the day plays: the player is the reader's.
-  const player = { playing: signal(false) }
+  const player = {
+    playing: signal(false),
+    onPlanPage: signal(false),
+    mode: signal<"scroll" | "audio">("scroll"),
+    collapsed: signal(false),
+  }
   const text = () => (fixture.nativeElement as HTMLElement).textContent ?? ""
   const button = (label: string) =>
     Array.from(
@@ -142,6 +147,13 @@ describe("Mais365Component", () => {
     })
     fixture = TestBed.createComponent(Mais365Component)
     fixture.detectChanges()
+  })
+
+  // Owner: no text to follow here, the phone may lock while a day plays.
+  it("tells the player the +365 page is open, until it closes", () => {
+    expect(player.onPlanPage()).toBe(true)
+    fixture.destroy()
+    expect(player.onPlanPage()).toBe(false)
   })
 
   // EJNS's own cover and words, with the podcast credited.
@@ -609,6 +621,36 @@ describe("Mais365Component", () => {
     expect(button("Ler sem áudio")).toBeUndefined()
     button("Ouvir e ler")?.click()
     expect(plan.start).toHaveBeenCalledWith(day1, 0, "plan", true)
+  })
+
+  // Fairphone playtest: the pinned card and the open player left one row.
+  describe("on a phone with the player", () => {
+    const column = () =>
+      (fixture.nativeElement as HTMLElement).querySelector(
+        ".today-column",
+      ) as HTMLElement
+
+    beforeEach(() => page.viewport(400, 700))
+    afterEach(async () => {
+      player.mode.set("scroll")
+      player.collapsed.set(false)
+      await page.viewport(800, 600)
+    })
+
+    it("pins the day's card, but lets it scroll away while the player is open", async () => {
+      expect(getComputedStyle(column()).position).toBe("sticky")
+      player.mode.set("audio")
+      player.collapsed.set(false)
+      fixture.detectChanges()
+      await vi.waitFor(() =>
+        expect(getComputedStyle(column()).position).toBe("static"),
+      )
+      player.collapsed.set(true)
+      fixture.detectChanges()
+      await vi.waitFor(() =>
+        expect(getComputedStyle(column()).position).toBe("sticky"),
+      )
+    })
   })
 
   // The bell set into the corner made the column scroll sideways.
@@ -1081,14 +1123,15 @@ describe("Mais365Component", () => {
       }
     })
 
-    it("docks at the right edge on a phone", async () => {
+    // Fairphone playtest: at the right it covered a row's circle.
+    it("docks at the left edge on a phone, clear of the rows' circles", async () => {
       await page.viewport(390, 844)
       try {
         await away()
         const box = (pill() as HTMLElement).getBoundingClientRect()
-        expect(
-          Math.abs(document.documentElement.clientWidth - box.right - 16),
-        ).toBeLessThan(1)
+        expect(Math.abs(box.left - 16)).toBeLessThan(1)
+        const ring = host().querySelector(".days .ring") as Element
+        expect(box.right).toBeLessThan(ring.getBoundingClientRect().left)
       } finally {
         await page.viewport(800, 600)
       }
@@ -1240,8 +1283,17 @@ describe("Mais365Component", () => {
         expect(text()).toContain("Continuar")
         button("Continuar")?.click()
         expect(plan.toggle).toHaveBeenCalled()
+        const width = () => button("Continuar")?.getBoundingClientRect().width
+        const paused = width()
         player.playing.set(true)
         fixture.detectChanges()
+        // Owner: it changed size between «Continuar» and «Pausar».
+        expect(button("Pausar")?.getBoundingClientRect().width).toBe(paused)
+        // In the button's colour, not styles.css's for spans (it read blank).
+        const word = button("Pausar")?.querySelector(".toggle-label > span")
+        expect(getComputedStyle(word as Element).color).toBe(
+          getComputedStyle(button("Pausar") as Element).color,
+        )
         button("Pausar")?.click()
         expect(plan.toggle).toHaveBeenCalledTimes(2)
         pick("Dia 2")

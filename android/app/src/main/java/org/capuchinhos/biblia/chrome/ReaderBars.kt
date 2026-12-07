@@ -193,7 +193,13 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                         // As many as the width holds, in order of use; the rest in ⋮ (owner, M3).
                         val shown = barActionsShown(state, LocalConfiguration.current.screenWidthDp)
                         if (BarAction.Listen in shown) {
-                            BarButton(R.drawable.ic_headphones, if (state.listening) "Fechar o leitor" else "Ouvir este capítulo", enabled) {
+                            // Its chapter playing: filled in the accent, Material's selected icon button; a tap closes the player.
+                            BarButton(
+                                if (state.listening) R.drawable.ic_headphones_filled else R.drawable.ic_headphones,
+                                listenLabel(state.listening),
+                                enabled,
+                                tint = if (state.listening) MaterialTheme.colorScheme.primary else null,
+                            ) {
                                 chrome.send("listen")
                             }
                         }
@@ -600,10 +606,10 @@ private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Bool
             // A page that can't have it at all (the pastoral index) leaves it
             // out; a chapter in pages shows it disabled.
             // The reading plan, before auto-scroll, as in the web's menu.
-            MenuItem("+365: ler um pouco por dia", R.drawable.ic_calendar_month) { choose("plan") }
+            MenuItem("+365: ler um pouco por dia", R.drawable.ic_mais365_star) { choose("plan") }
             // The chapter's audio, apart from auto-scroll: a bar button where there's room.
             if (state.listenAvailable && BarAction.Listen !in shown) {
-                MenuItem(if (state.listening) "Fechar o leitor" else "Ouvir este capítulo", R.drawable.ic_headphones) {
+                MenuItem(listenLabel(state.listening), R.drawable.ic_headphones) {
                     choose("listen")
                 }
             }

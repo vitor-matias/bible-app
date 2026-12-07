@@ -91,6 +91,12 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   readonly chapterNumber = input<number>()
 
   readonly nextVerseStartsWithQuote = input(false)
+  /**
+   * The chapter's first verse when its front entry has no text (Is 9: no
+   * heading, a poem's line first): the chapter's number is printed beside
+   * its first line, as the printed edition does, not alone above it.
+   */
+  readonly opensChapter = input(false)
 
   @ViewChildren("indentable")
   indentableElements!: QueryList<ElementRef<HTMLElement>>
@@ -313,6 +319,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   private computeChapterNumberIndex(): number {
     const data = this.data()
+    if (this.opensChapter()) return this.firstLineIndex()
     if (data.chapterNumberStarts || data.supplementLetter) {
       // The heading that leads the last group: a later one in the same group
       // renders inside the first's section, with nothing of its own.
@@ -327,11 +334,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
       )
       if (heading !== -1 || !data.supplementLetter) return heading
       // A supplement with no heading of its own: beside its first line.
-      return data.text.findIndex(
-        (text) =>
-          (text.type === "text" || text.type === "quote") &&
-          text.text.trim() !== "",
-      )
+      return this.firstLineIndex()
     }
     if (data.number !== 0) return -1
 
@@ -352,6 +355,14 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
     }
 
     return -1
+  }
+
+  private firstLineIndex(): number {
+    return this.data().text.findIndex(
+      (text) =>
+        (text.type === "text" || text.type === "quote") &&
+        text.text.trim() !== "",
+    )
   }
 
   isInSection(data: TextType[], position: number): boolean {

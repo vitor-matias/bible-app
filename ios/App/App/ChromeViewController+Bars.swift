@@ -31,9 +31,9 @@ extension ChromeViewController {
         // bars don't, nor under a toast.
         if bar === autoScrollControl { return state.inert || autoScrollTucked || toastCoversAutoScroll ? 0 : 1 }
         // So does the player's, while it plays.
-        if bar === podcastControl { return state.inert || podcastTucked ? 0 : 1 }
+        if bar === floatCard { return state.inert || podcastTucked ? 0 : 1 }
         // Tucked by its ⌄, the pill stays, the bars shown or not.
-        if bar === podcastPill { return state.inert ? 0 : 1 }
+        if bar === floatPill { return state.inert ? 0 : 1 }
         // Not over a panel, which hides the bars too.
         // Nor while the player shows the passage itself.
         if bar === compactPassage {
@@ -56,7 +56,7 @@ extension ChromeViewController {
     /// view, sized by it, laid its pages out again each time the bars hid.
     private var podcastInset: CGFloat {
         guard usesPlayerSheet else {
-            return Self.podcastInset(state.podcast, card: podcastControl.bounds.height, toolbar: toolbar.bounds.height)
+            return Self.podcastInset(state.podcast, card: floatCard.bounds.height, toolbar: toolbar.bounds.height)
         }
         return max(0, playerSheetHeight - toolbar.bounds.height)
     }
@@ -84,6 +84,13 @@ extension ChromeViewController {
         guard let podcast = state.podcast else { return true }
         // With the player's sheet up the bar stays away: its mini has ⏮ ⏭ of its own.
         return podcast.collapsed && !verticalBar && !playerSheet
+    }
+
+    /// The vertical bar's toolbar (‹ › or a list's filter): not while the player's sheet is up, whose
+    /// ⏮ ⏭ stand in for the arrows (as on Android) and which would cover the column's foot.
+    static func systemToolbarShows(_ state: ChromeState) -> Bool {
+        state.mode == .reader && !state.filterOpen && state.podcast == nil
+            && (state.chapterNavigation || state.filterPlaceholder != nil)
     }
 
     /// The +365 card in the reader or on the +365 page, or the pill its ⌄ leaves in its place. (The

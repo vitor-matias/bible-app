@@ -57,6 +57,7 @@
       @if (!isPage && listening() !== null) {
       <!-- The menu's «Ouvir este capítulo», one tap away; the apps' bars have it too. -->
       <button type="button" class="bookSelectorButton listenButton" mat-flat-button (click)="listen.emit()"
+        [class.listening]="listening()"
         [attr.aria-label]="listening() ? 'Fechar o leitor' : 'Ouvir este capítulo'" [matTooltip]="listening() ? 'Fechar o leitor' : 'Ouvir este capítulo'">
         <mat-icon aria-hidden="true">headphones</mat-icon>
       </button>

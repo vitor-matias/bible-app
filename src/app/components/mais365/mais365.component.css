@@ -347,11 +347,11 @@ button:focus-visible {
   outline-offset: -2px;
 }
 
-/* Back to the next day to read: over the foot of the page, at the right
-   edge so it doesn't cover the rows' titles. */
+/* Back to the next day to read: over the foot of the page, at the left
+   edge so it doesn't cover the rows' circles. */
 .to-next {
   position: fixed;
-  right: 16px;
+  left: 16px;
   bottom: calc(24px + var(--app-inset-bottom, 0px));
   z-index: 2;
   box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
@@ -390,7 +390,7 @@ button:focus-visible {
      column, in it. */
   .to-next {
     position: sticky;
-    right: auto;
+    left: auto;
     display: flex;
     width: fit-content;
     margin: 16px auto 0;

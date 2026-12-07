@@ -1,4 +1,4 @@
-import type { Colourway, CoverArt } from "./cover-art"
+import type { Colourway, CoverArt, Speaker } from "./cover-art"
 
 /**
  * The web's drawing of the system's artwork (the browser's media session):
@@ -217,6 +217,21 @@ export function planLayout(
     subtitle: subtitleLines(40),
   }
   const allowed = Math.max(1, 3 - layout.title.lines.length)
+  // A little smaller before cut: «…um dia de cada…» lacked only «vez.»
+  // (owner). One line left, the tagline whole on it, not broken at its comma.
+  for (const size of [40, 38, 36, 34]) {
+    if (layout.subtitle.length <= allowed) break
+    let lines = subtitleLines(size)
+    if (
+      lines.length > allowed &&
+      allowed === 1 &&
+      subtitle &&
+      italic(subtitle, size) <= 625
+    )
+      lines = [subtitle]
+    if (lines.length <= allowed)
+      layout = { ...layout, subtitleSize: size, subtitle: lines }
+  }
   if (layout.subtitle.length > allowed) {
     const words = layout.subtitle
       .slice(allowed - 1)
@@ -232,7 +247,114 @@ export function planLayout(
   return layout
 }
 
+const SPEAKER_SIZES = [38, 36, 34, 32, 30, 28]
+
+/** «Reflexão de Pe. João Moita @handle»: «Padre» short, the handle only when there is one. */
+export function speakerLabel(speaker: Speaker, credit?: string): string {
+  const short = speaker.name.replace(/^Padre /, "Pe. ")
+  const named = speaker.instagram ? `${short} @${speaker.instagram}` : short
+  return credit ? `${credit} ${named}` : named
+}
+
+/**
+ * The speakers' line(s): one line at the largest size that fits `width`; else
+ * two (split where the widest line is narrowest) at the largest size they fit;
+ * else the smallest size, each line cut with "…". A lone speaker is one line, cut.
+ */
+export function speakersLayout(
+  speakers: Speaker[],
+  credit: string | undefined,
+  width: number,
+  measure: Measure,
+): TitleFit | null {
+  const labels = speakers.map((s, i) => speakerLabel(s, i ? undefined : credit))
+  if (!labels.length) return null
+  const one = labels.join(" · ")
+  for (const size of SPEAKER_SIZES)
+    if (measure(one, size) <= width) return { size, lines: [one] }
+  const small = SPEAKER_SIZES[SPEAKER_SIZES.length - 1]
+  const cut = (value: string) => {
+    if (measure(value, small) <= width) return value
+    let chars = value
+    while (chars.length > 1 && measure(`${chars}…`, small) > width)
+      chars = chars.slice(0, -1)
+    return `${chars.trimEnd()}…`
+  }
+  if (labels.length < 2) return { size: small, lines: [cut(one)] }
+  const split = (size: number) => {
+    let best = { lines: [""], width: Infinity }
+    for (let i = 1; i < labels.length; i++) {
+      const a = labels.slice(0, i).join(" · ")
+      const b = labels.slice(i).join(" · ")
+      const w = Math.max(measure(a, size), measure(b, size))
+      if (w < best.width) best = { lines: [a, b], width: w }
+    }
+    return best
+  }
+  for (const size of SPEAKER_SIZES) {
+    const best = split(size)
+    if (best.width <= width) return { size, lines: best.lines }
+  }
+  return { size: small, lines: split(small).lines.map(cut) }
+}
+
 // Drawing
+
+function drawSpeakers(
+  ctx: CanvasRenderingContext2D,
+  art: { speakers?: Speaker[]; credit?: string },
+  colour: string,
+  x: number,
+  centre: number,
+  width: number,
+) {
+  const layout = speakersLayout(
+    art.speakers ?? [],
+    art.credit,
+    width,
+    measurer(ctx, 500),
+  )
+  if (!layout) return
+  const step = 1.3 * layout.size
+  const top =
+    centre - ((layout.lines.length - 1) * step) / 2 + (CAP * layout.size) / 2
+  layout.lines.forEach((line, i) => {
+    text(ctx, line, serif(layout.size, 500), colour, x, top + i * step)
+  })
+}
+
+/**
+ * The icon's book, its pages with the cross cut out, large and faint, tilted
+ * off the bottom-right corner (a layer: the cut must not reach the card).
+ */
+function drawWatermark(
+  ctx: CanvasRenderingContext2D,
+  alpha: number,
+  colour: string,
+) {
+  const layer = document.createElement("canvas")
+  layer.width = ctx.canvas.width
+  layer.height = ctx.canvas.height
+  const l = layer.getContext("2d")
+  if (!l) return
+  l.setTransform(ctx.getTransform())
+  l.translate(330, 470)
+  l.rotate((-6 * Math.PI) / 180)
+  l.scale(1000, 1000)
+  l.globalAlpha = alpha
+  l.fillStyle = colour
+  l.fillRect(0.149, 0.195, 0.32, 0.617)
+  l.fillRect(0.492, 0.195, 0.344, 0.617)
+  l.fillRect(0.368, 0.812, 0.038, 0.09)
+  l.globalAlpha = 1
+  l.globalCompositeOperation = "destination-out"
+  l.fillRect(0.492, 0.195, 0.072, 0.617)
+  l.fillRect(0.368, 0.313, 0.32, 0.074)
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.drawImage(layer, 0, 0)
+  ctx.restore()
+}
 
 const serif = (size: number, weight = 400, italic = false) =>
   `${italic ? "italic " : ""}${weight} ${size}px ${SERIF}`
@@ -293,6 +415,7 @@ function drawChapter(
     ctx.fillRect(x - r, y - r, 2 * r, 2 * r)
   }
   ctx.globalAlpha = 1
+  drawWatermark(ctx, w.light ? 0.07 : 0.09, w.text)
   // The top row: the app's icon and its name.
   ctx.save()
   ctx.beginPath()
@@ -333,6 +456,7 @@ function drawChapter(
     text(ctx, label, serif(small), w.text, x, 900)
     ctx.globalAlpha = 1
   }
+  drawSpeakers(ctx, art, w.text, 90, 532, 820)
 }
 
 function drawPlan(
@@ -381,9 +505,22 @@ function drawPlan(
     const back = (lines.length - 1 - i) * 1.08 * layout.title.size
     text(ctx, line, serif(layout.title.size, 700), CREAM, 285, last - back)
   })
+  drawSpeakers(ctx, art, CREAM, 285, 160, 635)
 }
 
-const optional = (src: string) => image(src).catch(() => null)
+// Each src loaded once (a failure is tried again): a card is drawn per part.
+const loaded = new Map<string, Promise<HTMLImageElement | null>>()
+const optional = (src: string) => {
+  let img = loaded.get(src)
+  if (!img) {
+    img = image(src).catch(() => {
+      loaded.delete(src)
+      return null
+    })
+    loaded.set(src, img)
+  }
+  return img
+}
 
 /**
  * The card as a PNG, `size` px square; null where the browser can't draw it

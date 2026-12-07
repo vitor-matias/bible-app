@@ -85,3 +85,10 @@
   height: 16px !important;
   opacity: 0.6;
 }
+
+/* The +365 star drawn in the icon's box, as a symbol is. */
+.plan-star svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

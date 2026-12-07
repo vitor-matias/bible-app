@@ -280,6 +280,41 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertEqual(slot.player.items().count, 2)
     }
 
+    /// Owner: Is 4 played on into Tobit. A schedule re-sent while the next stream still loaded read
+    /// that item's time, 0 and not yet its start: no segment held it, and nothing stopped it at Is 4's end.
+    func testAScheduleResentWhileTheStreamLoadsKeepsItsSegment() throws {
+        let b = try silence("lb")
+        let slot = AudioSlot(id: "l")
+        defer { slot.destroy() }
+        let segment = AudioSegment(url: b.absoluteString, start: 0.5, end: 0.9, title: "B", artist: "X", offset: 0.3)
+        slot.load(url: b.absoluteString, at: 0.5)
+        slot.setSchedule(AudioSchedule(segments: [segment], length: 0.7))
+        XCTAssertEqual(slot.segment, 0)
+        // The lock screen told its start, not the loading item's 0 (owner: it stood still on Is 3).
+        let elapsed = MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double
+        XCTAssertEqual(try XCTUnwrap(elapsed), 0.3, accuracy: 0.01)
+    }
+
+    /// Owner: Is 3's audio under Is 5. A boundary fired from the stream left, once the player had gone on to
+    /// the next one, read the old time against the new part and jumped on: only the attached stream's count.
+    func testABoundaryFromAnotherItemThanTheAttachedOneIsIgnored() throws {
+        let a = try silence("ba"), b = try silence("bb"), c = try silence("bc")
+        let slot = AudioSlot(id: "b")
+        defer { slot.destroy() }
+        slot.load(url: a.absoluteString, at: 0)
+        slot.setSchedule(
+            AudioSchedule(
+                segments: [
+                    AudioSegment(url: a.absoluteString, start: 0, end: 0, title: "A", artist: "X", offset: 0),
+                    AudioSegment(url: b.absoluteString, start: 0, title: "B", artist: "X", offset: 0),
+                ], length: 0))
+        XCTAssertEqual(slot.segment, 0)
+        // Another item in front of the one attached, as the queue at a stream's end.
+        slot.player.replaceCurrentItem(with: AVPlayerItem(url: c))
+        slot.boundaryHit()
+        XCTAssertEqual(slot.segment, 0)
+    }
+
     func testAGapHoldsTheNextPartBeforeItPlaysOn() throws {
         let a = try silence("ga"), b = try silence("gb")
         let slot = AudioSlot(id: "g")
@@ -434,6 +469,57 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertFalse(slot.wantsPlay)
     }
 
+    func testAHeldPartLoadsAgainOnlyWhenTheNetworkComesBack() {
+        let watch = ReturnWatch()
+        XCTAssertFalse(watch.update(online: true))  // on already: nothing was lost
+        XCTAssertFalse(watch.update(online: false))
+        XCTAssertTrue(watch.update(online: true))
+        XCTAssertFalse(watch.update(online: true))
+    }
+
+    /// Playtest: offline, the next part's stream failed and the session went (the error dropped the day).
+    /// The part stays the session, paused on its own place, and ▶ loads it again once it can.
+    func testANextPartThatFailsToLoadKeepsTheSessionAndPlaysOnceBack() throws {
+        let a = try silence("ha")
+        let b = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-hb.wav")
+        addTeardownBlock { try? FileManager.default.removeItem(at: b) }
+        let slot = AudioSlot(id: "h")
+        defer { slot.destroy() }
+        var types: [String] = []
+        let offline = expectation(description: "offline")
+        slot.emit = { event in
+            types.append(event.type)
+            if event.type == "offline" {
+                XCTAssertEqual(event.url, b.absoluteString)
+                XCTAssertEqual(event.segment, 1)
+                XCTAssertTrue(event.paused)
+                offline.fulfill()
+            }
+        }
+        slot.load(url: a.absoluteString, at: 0)
+        slot.setSchedule(
+            AudioSchedule(
+                segments: [
+                    AudioSegment(url: a.absoluteString, start: 0, title: "A", artist: "X", offset: 0),
+                    AudioSegment(url: b.absoluteString, start: 0, title: "B", artist: "X", offset: 1),
+                ], length: 2))
+        slot.wantsPlay = true
+        slot.start()
+        wait(for: [offline], timeout: 20)
+        XCTAssertFalse(types.contains("error"))
+        XCTAssertTrue(slot.held)
+        XCTAssertFalse(slot.wantsPlay)
+        XCTAssertEqual(MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPMediaItemPropertyTitle] as? String, "B")
+        // The network back: the stream is there now, and ▶ plays it.
+        try FileManager.default.copyItem(at: a, to: b)
+        let playing = expectation(description: "B plays")
+        slot.emit = { event in if event.type == "playing", event.url == b.absoluteString { playing.fulfill() } }
+        slot.wantsPlay = true
+        slot.reloadHeld()
+        wait(for: [playing], timeout: 20)
+        XCTAssertFalse(slot.held)
+    }
+
     func testTheSleepTimerPausesLikeAUserAndCanBeCancelled() {
         let slot = AudioSlot(id: "z")
         defer { slot.destroy() }
@@ -456,6 +542,27 @@ final class NativeAudioTests: XCTestCase {
         wait(for: [quiet], timeout: 2)
         XCTAssertTrue(slot.wantsPlay)
         XCTAssertEqual(pauses, 1)
+    }
+
+    /// Playtest: the timer counted through a pause (15 → 4 min in 14).
+    func testTheSleepCountdownWaitsWhilePaused() {
+        var t = Date(timeIntervalSince1970: 0)
+        var clock = SleepCountdown(now: { t })
+        clock.set(900, counting: true)
+        t += 300
+        clock.stop()
+        t += 14 * 60
+        XCTAssertEqual(clock.start(), 600)
+        XCTAssertNil(clock.start())
+        t += 10
+        clock.stop()
+        XCTAssertEqual(clock.start(), 590)
+        clock.set(60, counting: false)
+        t += 1000
+        clock.stop()
+        XCTAssertEqual(clock.start(), 60)
+        clock.set(nil, counting: false)
+        XCTAssertNil(clock.start())
     }
 
     /// Review: the sleep timer paused with the phone locked, and the lock screen kept "playing".

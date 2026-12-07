@@ -88,7 +88,7 @@ export type NativeChromeAction =
   | { id: "podcast-rate"; rate: number }
   /**
    * The 🌙 sleep timer chosen: `minutes` from now; 0 turns it off; -1 is the
-   * end of the chapter playing.
+   * end of the chapter playing, -2 the end of the +365 day (a plan day).
    */
   | { id: "podcast-sleep"; minutes: number }
   /** Back (negative) or on by `seconds`: the apps' own skip lengths (±15 s). */
@@ -126,7 +126,7 @@ export interface ReaderChrome {
   autoScrollAvailable: boolean
   /** «Ouvir este capítulo» in the menu: the chapter has +365 audio. */
   listenAvailable: boolean
-  /** Its player is open: the item reads «Fechar o leitor», checked. */
+  /** Its player is open: the 🎧 stays, selected, and reads «Fechar o leitor» (it closes the player). */
   listening: boolean
   canShare: boolean
   canReport: boolean
@@ -247,6 +247,19 @@ export interface PodcastChrome {
    * "+365 · Dia 1 · Reflexão"; null outside a day of the plan.
    */
   context: string | null
+  /**
+   * On a day of the plan, what plays without the day: "Génesis 3", "Reflexão",
+   * "Magnificat", "Introdução", an introduction's title; the +365 page's big
+   * title. null outside a day (and from an older web: use context ?? caption).
+   */
+  heading: string | null
+  /**
+   * The card's cover, drawn by the app as the session's artwork is (cover-art/SPEC.md): sent
+   * with the state, so the card shows it before the media session has one (a fresh launch).
+   */
+  art?: CoverArt
+  /** The plan part of the page's subtitle: "+365 · Dia 2", just "+365" for a 6.5. */
+  kicker: string | null
   playing: boolean
   /**
    * Asked to play, the stream still loading: ⏸ shows, but the scrubber
@@ -299,8 +312,8 @@ export interface PodcastChrome {
    */
   continuous: boolean | null
   /**
-   * The 🌙 sleep timer while one is set: what's left, «12 min», or «Fim do
-   * capítulo»; null when none (🌙 plain). Its choices are the apps' own:
+   * The 🌙 sleep timer while one is set: what's left, «12 min», «Fim do
+   * capítulo» or «Fim do dia»; null when none (🌙 plain). Its choices are the apps' own:
    * 15, 30, 45, 60 min, end of chapter, and off while one is set.
    */
   sleep: string | null
@@ -459,6 +472,11 @@ export interface NativeShareOptions {
 export interface ChromeInsets {
   top: number
   bottom: number
+  /**
+   * Android landscape: the player's side panel (and the system bar beside it) that the
+   * page leaves clear on its right. Absent, or 0, elsewhere.
+   */
+  right?: number
   /**
    * Whether the reader's bars did hide: under VoiceOver the shell keeps them.
    * Older shells don't say.

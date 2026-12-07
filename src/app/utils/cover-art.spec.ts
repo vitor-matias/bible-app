@@ -1,4 +1,4 @@
-import { chapterArt, colourwayOf } from "./cover-art"
+import { chapterArt, colourwayOf, speakingNow } from "./cover-art"
 
 // The API's 73 book ids (/v1/books), the Portuguese Catholic canon.
 const BOOK_IDS =
@@ -28,6 +28,16 @@ describe("cover art", () => {
     expect(colourwayOf("bar")).toBe("prophets")
   })
 
+  it("carries the speakers when there are some, and omits them otherwise", () => {
+    const speakers = [
+      { name: "Francisco Mendes", instagram: "francisco" },
+      { name: "Padre João Moita" },
+    ]
+    expect(chapterArt("gen", "Génesis", 1, speakers).speakers).toEqual(speakers)
+    expect("speakers" in chapterArt("gen", "Génesis", 1, [])).toBe(false)
+    expect("speakers" in chapterArt("gen", "Génesis", 1)).toBe(false)
+  })
+
   it("names a psalm as one, with its liturgical number", () => {
     expect(chapterArt("psa", "Salmos", 19)).toEqual({
       kind: "chapter",
@@ -44,5 +54,16 @@ describe("cover art", () => {
       book: "Génesis",
       chapter: 15,
     })
+  })
+})
+
+describe("speakingNow", () => {
+  const reader = { name: "Francisco Mendes" }
+  const priest = { name: "Padre João Moita", instagram: "x" }
+  it("names only the reader during a reading, the others otherwise", () => {
+    expect(speakingNow([reader, priest], true)).toEqual([reader])
+    expect(speakingNow([reader, priest], false)).toEqual([priest])
+    expect(speakingNow([reader], false)).toEqual([reader])
+    expect(speakingNow(undefined, true)).toBeUndefined()
   })
 })

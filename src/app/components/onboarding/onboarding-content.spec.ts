@@ -155,7 +155,10 @@ describe("nativeOnboardingSteps for the Android app", () => {
   it("points to the passage on top, with «Livros» to go back", () => {
     expect(step("books")?.intro).toContain("no topo do ecrã")
     expect(step("books")?.intro).toContain("O botão acima")
-    expect(step("books")?.intro).toContain("«Génesis 1»")
+    // The pill shows whatever is being read ("Sobre a Bíblia" too): no example
+    // that the highlighted button may contradict.
+    expect(step("books")?.intro).toContain("o livro e o capítulo")
+    expect(step("books")?.intro).not.toContain("«Génesis 1»")
     expect(step("books")?.intro).toContain("«Livros»")
     expect(step("books")?.intro).not.toContain("barra inferior")
     for (const text of texts(steps)) {

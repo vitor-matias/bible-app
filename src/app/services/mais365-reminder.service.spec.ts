@@ -8,7 +8,7 @@ import { TestBed } from "@angular/core/testing"
 import { Router } from "@angular/router"
 import { SwPush } from "@angular/service-worker"
 import { Capacitor } from "@capacitor/core"
-import { BehaviorSubject } from "rxjs"
+import { NEVER, type Observable } from "rxjs"
 import type { Mock } from "vitest"
 import { lastCall } from "../testing/spy-obj"
 import { APP_PLUGIN, LOCAL_NOTIFICATIONS_PLUGIN } from "../tokens"
@@ -16,6 +16,7 @@ import { localDay, Mais365Service, type PlanDay } from "./mais365.service"
 import {
   FALLBACK_BODY,
   Mais365ReminderService,
+  pendingAt,
   reminderSchedule,
 } from "./mais365-reminder.service"
 import { PwaInstallService } from "./pwa-install.service"
@@ -117,10 +118,14 @@ describe("Mais365ReminderService", () => {
   let plan: Record<string, unknown> & { load: Mock }
   let swPush: {
     isEnabled: boolean
-    subscription: BehaviorSubject<PushSubscription | null>
+    // Never answering: SwPush waits for a worker controlling the page, and
+    // after a hard reload none does (review). The service mustn't use them.
+    subscription: Observable<PushSubscription | null>
     requestSubscription: Mock
-    unsubscribe: Mock
   }
+  // The worker registration's push manager, which the service uses instead.
+  let push: { subscribe: Mock; getSubscription: Mock }
+  let current: PushSubscription | null
   let platform: "ios" | "android" | "desktop"
 
   beforeEach(() => {
@@ -149,10 +154,14 @@ describe("Mais365ReminderService", () => {
     }
     swPush = {
       isEnabled: true,
-      subscription: new BehaviorSubject<PushSubscription | null>(null),
-      requestSubscription: vi.fn(),
-      unsubscribe: vi.fn().mockResolvedValue(undefined),
+      subscription: NEVER,
+      requestSubscription: vi.fn(() => new Promise(() => undefined)),
     }
+    current = null
+    push = { subscribe: vi.fn(), getSubscription: vi.fn(async () => current) }
+    vi.spyOn(navigator.serviceWorker, "getRegistration").mockResolvedValue({
+      pushManager: push,
+    } as unknown as ServiceWorkerRegistration)
     platform = "desktop"
   })
 
@@ -337,6 +346,46 @@ describe("Mais365ReminderService", () => {
       expect(notifications.schedule.mock.calls.length).toBe(calls + 1)
     })
 
+    // Pixel: on every open all fourteen were cancelled and booked again, and
+    // Android shed the repeated cancels. Booked as they should be: untouched.
+    it("leaves the reminders alone when they are already booked as they should be", async () => {
+      const service = native()
+      await service.enable()
+      await settle()
+      const [{ notifications: scheduled }] = lastCall(notifications.schedule)
+      // As the plugin reports them: the time as text.
+      notifications.getPending.mockResolvedValue({
+        notifications: scheduled.map(
+          (n: {
+            id: number
+            title: string
+            body: string
+            schedule: { at: Date }
+          }) => ({
+            id: n.id,
+            title: n.title,
+            body: n.body,
+            schedule: { at: n.schedule.at.toISOString() },
+          }),
+        ),
+      })
+      notifications.schedule.mockClear()
+      notifications.cancel.mockClear()
+      const [, onResume] = app.addListener.mock.calls[0]
+      onResume()
+      await settle()
+      expect(notifications.cancel).not.toHaveBeenCalled()
+      expect(notifications.schedule).not.toHaveBeenCalled()
+    })
+
+    it("reads a pending reminder's time as iOS and Android report it", () => {
+      const at = new Date(2026, 11, 5, 12, 40)
+      expect(pendingAt(at.toISOString())).toBe(at.getTime())
+      expect(pendingAt("Sat Dec 05 12:40:00 WET 2026")).toBe(at.getTime())
+      expect(pendingAt("Sat Dec 05 12:40:00 GMT+01:00 2026")).toBe(at.getTime())
+      expect(pendingAt(undefined)).toBeNaN()
+    })
+
     it("opens the plan from a notification", () => {
       native()
       const [event, onTap] = notifications.addListener.mock.calls[0]
@@ -366,6 +415,7 @@ describe("Mais365ReminderService", () => {
   describe("on the web", () => {
     const subscription = {
       endpoint: "https://push.example/abc",
+      unsubscribe: vi.fn().mockResolvedValue(true),
       toJSON: () => ({
         endpoint: "https://push.example/abc",
         keys: { p256dh: "p", auth: "a" },
@@ -383,13 +433,14 @@ describe("Mais365ReminderService", () => {
     afterEach(() => http?.verify())
 
     it("PUTs the subscription, time, zone, day read and next day", async () => {
-      swPush.requestSubscription.mockResolvedValue(subscription)
+      push.subscribe.mockResolvedValue(subscription)
       const service = web()
       const enabling = service.enable()
       http.expectOne("v1/mais365/reminders/key").flush({ publicKey: "KEY" })
       const put = await vi.waitFor(() => http.expectOne("v1/mais365/reminders"))
-      expect(swPush.requestSubscription).toHaveBeenCalledWith({
-        serverPublicKey: "KEY",
+      expect(push.subscribe).toHaveBeenCalledWith({
+        userVisibleOnly: true,
+        applicationServerKey: expect.any(Uint8Array),
       })
       expect(put.request.method).toBe("PUT")
       expect(put.request.body).toEqual({
@@ -407,16 +458,16 @@ describe("Mais365ReminderService", () => {
     // An iPhone's home-screen app asks for permission only within the tap:
     // no wait for the key between the tap and the subscription.
     it("subscribes within the tap when the key was fetched ahead", async () => {
-      swPush.requestSubscription.mockResolvedValue(subscription)
+      push.subscribe.mockResolvedValue(subscription)
       const service = web()
       service.prepare()
       http.expectOne("v1/mais365/reminders/key").flush({ publicKey: "KEY" })
-      await Promise.resolve()
-      await Promise.resolve()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
       const enabling = service.enable()
       // Asked at once, in the same task as the tap.
-      expect(swPush.requestSubscription).toHaveBeenCalledWith({
-        serverPublicKey: "KEY",
+      expect(push.subscribe).toHaveBeenCalledWith({
+        userVisibleOnly: true,
+        applicationServerKey: expect.any(Uint8Array),
       })
       const put = await vi.waitFor(() => http.expectOne("v1/mais365/reminders"))
       put.flush(null, { status: 204, statusText: "No Content" })
@@ -426,8 +477,8 @@ describe("Mais365ReminderService", () => {
 
     it("PUTs again, debounced, once a day is read", async () => {
       vi.useFakeTimers()
-      swPush.requestSubscription.mockResolvedValue(subscription)
-      swPush.subscription.next(subscription)
+      push.subscribe.mockResolvedValue(subscription)
+      current = subscription
       const service = web()
       const enabling = service.enable()
       http.expectOne("v1/mais365/reminders/key").flush({ publicKey: "KEY" })
@@ -469,11 +520,11 @@ describe("Mais365ReminderService", () => {
       await enabling
       expect(service.enabled()).toBe(false)
       expect(service.problem()).toContain("ainda não estão disponíveis")
-      expect(swPush.requestSubscription).not.toHaveBeenCalled()
+      expect(push.subscribe).not.toHaveBeenCalled()
     })
 
     it("stays off when the browser refuses", async () => {
-      swPush.requestSubscription.mockRejectedValue(new Error("denied"))
+      push.subscribe.mockRejectedValue(new Error("denied"))
       const service = web()
       const enabling = service.enable()
       http.expectOne("v1/mais365/reminders/key").flush({ publicKey: "KEY" })
@@ -485,7 +536,7 @@ describe("Mais365ReminderService", () => {
 
     it("tells the server no day was read when reminding every day", async () => {
       localStorage.setItem("mais365ReminderOnlyUnread", "false")
-      swPush.requestSubscription.mockResolvedValue(subscription)
+      push.subscribe.mockResolvedValue(subscription)
       const service = web()
       expect(service.onlyUnread()).toBe(false)
       const enabling = service.enable()
@@ -498,7 +549,7 @@ describe("Mais365ReminderService", () => {
 
     it("DELETEs the endpoint and unsubscribes when turned off", async () => {
       localStorage.setItem("mais365Reminder", "true")
-      swPush.subscription.next(subscription)
+      current = subscription
       const service = web()
       const disabling = service.disable()
       const del = await vi.waitFor(() => http.expectOne("v1/mais365/reminders"))
@@ -506,19 +557,19 @@ describe("Mais365ReminderService", () => {
       expect(del.request.body).toEqual({ endpoint: subscription.endpoint })
       del.flush(null, { status: 204, statusText: "No Content" })
       await disabling
-      expect(swPush.unsubscribe).toHaveBeenCalled()
+      expect(subscription.unsubscribe).toHaveBeenCalled()
       expect(service.enabled()).toBe(false)
     })
 
     it("unsubscribes when turned off, even if the DELETE fails", async () => {
       localStorage.setItem("mais365Reminder", "true")
-      swPush.subscription.next(subscription)
+      current = subscription
       const service = web()
       const disabling = service.disable()
       const del = await vi.waitFor(() => http.expectOne("v1/mais365/reminders"))
       del.error(new ProgressEvent("error"))
       await disabling
-      expect(swPush.unsubscribe).toHaveBeenCalled()
+      expect(subscription.unsubscribe).toHaveBeenCalled()
       expect(service.enabled()).toBe(false)
     })
 

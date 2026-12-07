@@ -323,7 +323,20 @@ describe("HeaderComponent", () => {
       expect(button()?.getAttribute("aria-label")).toBe("Ouvir este capítulo")
 
       listening(true)
+      // Owner: it stays, selected, and closes the player.
       expect(button()?.getAttribute("aria-label")).toBe("Fechar o leitor")
+      expect(button()?.classList).toContain("listening")
+    })
+
+    // Playtest: only the icon's fill changed (background stayed antiquewhite).
+    it("shows the selected player on a container of its own, aria-pressed unused", () => {
+      listening(false)
+      const rest = getComputedStyle(button() as Element).backgroundColor
+      listening(true)
+      expect(getComputedStyle(button() as Element).backgroundColor).not.toBe(
+        rest,
+      )
+      expect(button()?.hasAttribute("aria-pressed")).toBe(false)
     })
 
     it("asks the reader, as the menu's entry does, on a click", () => {
@@ -1763,7 +1776,7 @@ describe("HeaderComponent with the iOS native bars", () => {
   })
 
   const lastState = () => lastCall(vi.mocked(nativeChrome.show))[0]
-  const bookLabel = () => (component.mobile ? "Génesis" : "Livro do Génesis")
+  const bookLabel = () => "Livro do Génesis"
 
   it("renders no web toolbar", () => {
     expect(fixture.nativeElement.querySelector("mat-toolbar")).toBeNull()
@@ -1861,15 +1874,23 @@ describe("HeaderComponent with the iOS native bars", () => {
     expect(component.bookLabelMode).toBe("title")
   })
 
+  it("sends the full name whatever the web header's own width", () => {
+    component.mobile = true
+    fixture.componentRef.setInput("chapterNumber", 4)
+    fixture.detectChanges()
+
+    expect(lastState()).toEqual(
+      expect.objectContaining({ passageLabel: "Livro do Génesis 4" }),
+    )
+  })
+
   it("names the introduction as the chapter", () => {
     fixture.componentRef.setInput("chapterNumber", 0)
     fixture.detectChanges()
 
     expect(lastState()).toEqual(
       expect.objectContaining({
-        passageLabel: `${bookLabel()} ${
-          component.mobile ? "Intro" : "Introdução"
-        }`,
+        passageLabel: `${bookLabel()} Introdução`,
         passageShortLabels: ["Gn Intro"],
         passageAccessibilityLabel: "Livro do Génesis Introdução",
       }),

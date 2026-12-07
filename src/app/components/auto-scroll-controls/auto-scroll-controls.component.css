@@ -261,68 +261,9 @@
   color: #2b2119;
 }
 
-/* Dragged on a desktop: where the reader put it. */
-.auto-scroll-controls.placed {
-  right: auto;
-  bottom: auto;
-  transform: none;
-}
-
-/* A desktop: dragged by its body, widened or narrowed from its corner. */
-.audio-player.movable {
-  overflow: hidden;
-  resize: horizontal;
-  /* With ⏮ ⏭, any narrower cut off +. */
-  min-width: 264px;
-  max-width: 640px;
-  cursor: grab;
-  container-type: inline-size;
-}
-
-/* Narrowed below 290px: everything a little closer so it still fits. */
-@container (max-width: 290px) {
-  .audio-buttons {
-    --mat-icon-button-state-layer-size: 32px;
-  }
-
-  .audio-transport {
-    gap: 0;
-  }
-
-  .audio-progress {
-    gap: 4px;
-  }
-
-  .audio-time {
-    min-width: 28px;
-    font-size: 10px;
-  }
-}
-
-.audio-player.movable:active {
-  cursor: grabbing;
-}
-
-/* The grip, mirroring the hide button: top left, on the caption's line. */
-.audio-grip {
-  position: absolute;
-  top: 5px;
-  left: 12px;
-  width: 18px;
-  height: 18px;
-  font-size: 18px;
-  color: var(--muted);
-  /* Lying down: two rows of dots, as a sheet's grabber. */
-  rotate: 90deg;
-}
-
-.audio-player.movable :is(button, mat-slider) {
-  cursor: pointer;
-}
-
 /* ⌄ top left (past the grip on a desktop), 🌙 top right (owner's layout):
    their middle on the caption's line. */
-:is(.audio-collapse, .audio-sleep) {
+.audio-sleep {
   position: absolute;
   top: 3px;
   left: 18px;
@@ -336,17 +277,14 @@
   right: 18px;
 }
 
-.movable .audio-collapse {
-  left: 36px;
-}
 
-:is(.audio-collapse, .audio-expand, .audio-sleep, .audio-close) .mat-icon {
+:is(.audio-expand, .audio-sleep, .audio-close) .mat-icon {
   color: var(--ink);
 }
 
 /* 18px, in the middle of its 24px button: the icon took Material's 24px
    (the token doesn't reach it), poking out of its own hover circle. */
-:is(.audio-collapse, .audio-sleep) .mat-icon {
+.audio-sleep .mat-icon {
   width: 18px;
   height: 18px;
   font-size: 18px;

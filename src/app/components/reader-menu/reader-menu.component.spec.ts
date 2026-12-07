@@ -118,6 +118,20 @@ describe("ReaderMenuComponent", () => {
     ).find((item) => item.textContent?.includes(text)) as HTMLButtonElement
   }
 
+  // Owner: the podcast's own star, not a calendar.
+  it("marks «+365» with the podcast's star", () => {
+    const fixture = TestBed.createComponent(HostComponent)
+    fixture.detectChanges()
+    fixture.debugElement
+      .query(By.directive(MatMenuTrigger))
+      .injector.get(MatMenuTrigger)
+      .openMenu()
+    fixture.detectChanges()
+    const icon = menuItem("+365").querySelector("mat-icon")
+    expect(icon?.querySelector("svg path")).toBeTruthy()
+    expect(icon?.textContent?.trim()).toBe("")
+  })
+
   // Owner: the chapter's audio on its own, not through auto-scroll.
   it("offers «Ouvir este capítulo» where the chapter has audio, apart from auto-scroll", () => {
     const fixture = TestBed.createComponent(HostComponent)

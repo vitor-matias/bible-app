@@ -2,6 +2,7 @@ import { LiveAnnouncer } from "@angular/cdk/a11y"
 import { CommonModule } from "@angular/common"
 import {
   afterNextRender,
+  afterRenderEffect,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
@@ -54,9 +55,11 @@ import {
 import { PreferencesService } from "../../services/preferences.service"
 import { ToastService } from "../../services/toast.service"
 import { STICKY_AUDIO_SHOWN } from "../../tokens"
-import { chapterArt } from "../../utils/cover-art"
+import { type CoverArt, chapterArt, speakingNow } from "../../utils/cover-art"
+import { renderCoverArt } from "../../utils/cover-art-canvas"
 import { focusIfLost } from "../../utils/focus"
 import { passageLabel } from "../../utils/passage-label"
+import { sideRoom, sideWidth, textBox, textMargin } from "./side-layout"
 
 /**
  * How close to the slowest or fastest speed counts as there. The service
@@ -80,9 +83,6 @@ const TITLE_CUT = 0.15
  * touches the area's upper edge.
  */
 const READING_AREA = 0.75
-/** Where a desktop reader dragged the card, and the width they gave it. */
-const POSITION_KEY = "audioCardPosition"
-const WIDTH_KEY = "audioCardWidth"
 /**
  * How the text eases up: slowly. It gathers speed gently (GLIDE_ACCEL
  * px/s²), never passes GLIDE_MAX_SPEED px/s, and slows as it nears the
@@ -107,42 +107,8 @@ const GLIDE_IDLE_MS = 250
 /** How long ⏮ ⏭'s chapter has to arrive to play on: a step that never lands won't play a later one. */
 /** Continuous play: the chapters queued ahead, for the apps' player asleep. */
 const QUEUE_AHEAD = 5
-/** How far a finger drags the card down to tuck it, or the mini-player to open or close (as the apps). */
-const SWIPE_PX = 60
-/** Dragged up, the card follows only a little: it has nowhere to go. */
-const RUBBER_BAND = 0.2
-
-/** What a drag of (dx, dy) ends in: down tucks the card; the mini-player opens up, closes only sideways (down was too easy by accident). */
-export function dragAction(
-  dx: number,
-  dy: number,
-  mini: boolean,
-): "collapse" | "expand" | "close" | null {
-  if (!mini) return dy > SWIPE_PX && Math.abs(dx) < dy ? "collapse" : null
-  if (-dy > SWIPE_PX * 0.75 && Math.abs(dx) < -dy) return "expand"
-  if (Math.abs(dx) > SWIPE_PX * 2 && Math.abs(dx) > Math.abs(dy)) return "close"
-  return null
-}
-
-/** Up, the mini-player rises this far with the finger, then resists. */
-const MINI_LIFT = 24
-
-/**
- * Where the dragged mini-player is drawn: along the one axis the drag took
- * (owner: it was dragged all across the screen). Sideways it follows, to be
- * flung away; up it lifts a little and resists, opening on release.
- */
-export function miniDrag(
-  dx: number,
-  dy: number,
-  axis: "x" | "y",
-): { x: number; y: number } {
-  if (axis === "x") return { x: dx, y: 0 }
-  if (dy >= 0) return { x: 0, y: dy * RUBBER_BAND }
-  const up = -dy
-  const lift = up <= MINI_LIFT ? up : MINI_LIFT + (up - MINI_LIFT) * RUBBER_BAND
-  return { x: 0, y: -lift }
-}
+/** How far the handle is dragged to open or tuck the player. */
+const GRIP_DRAG_PX = 40
 
 const ARRIVAL_MS = 10_000
 /** Back to a verse off the screen: 0.6 s, a little more per px, 1.5 s at most. */
@@ -291,12 +257,26 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   private readonly announcer = inject(LiveAnnouncer)
 
-  /** The 🌙 sleep timer's choices, in minutes (owner); -1 is the chapter's end. */
+  /** The 🌙 sleep timer's choices, in minutes (owner); -1 is the chapter's end, -2 the day's. */
   protected readonly sleepChoices = [15, 30, 45, 60]
-  /** Beside the 🌙 while on: «12 min», or «Fim» for the chapter's end. */
+  /**
+   * Beside the 🌙 while on: «12 min», or «Fim» for an end. Short: «Parar em
+   * 15 min» squeezed the apps' title; the aria-label and menu say what it does.
+   */
   protected readonly sleepShort = computed(() =>
-    this.player.sleepAt() === "chapter" ? "Fim" : this.player.sleepLeft(),
+    this.player.sleepAt() === "chapter" || this.player.sleepAt() === "day"
+      ? "Fim"
+      : this.player.sleepLeft(),
   )
+
+  /** The 🌙's spoken name, what it does: «Temporizador: parar em 12 min». */
+  protected readonly sleepSpoken = computed(() => {
+    const short = this.sleepShort()
+    if (!short) return "Temporizador"
+    return short === "Fim"
+      ? "Temporizador: parar no fim"
+      : `Temporizador: parar em ${short}`
+  })
 
   /** The chapter each part queued in continuous play reads. */
   private readonly queuedChapters = new Map<ChapterEpisode, number>()
@@ -378,6 +358,14 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     // A chapter heard on its own is named as the chapter, not its episode.
     return `${chapter}${note}`
   })
+
+  /**
+   * How far the card's title overruns its line, in px, or null when it fits:
+   * then it scrolls (CSS), as the apps' big player's does. Measured when the
+   * text changes, not on a resize (shortcut: a resized card re-measures at its
+   * next title).
+   */
+  protected readonly captionShift = signal<number | null>(null)
 
   /**
    * The mini player's name for what plays: a +365 day's stage, which the
@@ -647,6 +635,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
             bookId,
             this.books.findBookById(bookId)?.name ?? this.bookName(),
             chapter,
+            speakingNow(part.speakers, true),
           ),
         }),
     }
@@ -660,10 +649,24 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   }
 
   constructor() {
-    // A saved position re-checked once the card shows.
-    effect(() => {
-      if (!this.placed()) return
-      afterNextRender(() => this.keepInside(), { injector: this.injector })
+    afterRenderEffect(() => {
+      this.caption()
+      const text = this.host.nativeElement.querySelector<HTMLElement>(
+        ".audio-caption span",
+      )
+      const line = text?.parentElement
+      if (!text || !line) return this.captionShift.set(null)
+      // Measured on one line, whatever the card's own style does with it.
+      const wrap = text.style.whiteSpace
+      text.style.whiteSpace = "nowrap"
+      const style = getComputedStyle(line)
+      const room =
+        line.clientWidth -
+        Number.parseFloat(style.paddingLeft) -
+        Number.parseFloat(style.paddingRight)
+      const over = Math.ceil(text.getBoundingClientRect().width - room)
+      text.style.whiteSpace = wrap
+      this.captionShift.set(over > 0 ? over : null)
     })
     // A day turning the reader to the chapter it reads: focus lost with the
     // page left goes to its play button. Not a chapter opened while it plays
@@ -745,18 +748,30 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         // A new reader too (a search result opened while another chapter
         // played on): that chapter's audio, with no control left for it.
         const held = this.player.current()
+        // A new reader (back from the +365 page, a search result): a paused
+        // chapter's audio is let go too, else the system player resumes it
+        // under a card that shows this chapter (playtest). A chapter turned
+        // within the reader keeps the paused place for ▶ and ⏭.
+        const fresh = shown === undefined
         const another =
           shown === undefined
             ? !!held &&
               !!this.bookId() &&
               !!this.chapter() &&
-              this.player.playing() &&
+              (this.player.playing() || fresh) &&
               held.title !== this.chapterTitle()
             : shown !== chapter
         // Continuous play turned it here, playing this chapter's own part.
         const own = held?.title === this.chapterTitle()
         if (another && !own && !this.player.throughEpisode())
-          this.player.pause()
+          if (fresh) this.player.stop()
+          else {
+            // Whatever turned the chapter (picker, swipe, header ‹ ›, ⏭): what
+            // played plays on in the next, what was paused stays paused.
+            if (this.player.playing() && shown)
+              this.playOnArrival = { from: shown, at: Date.now() }
+            this.player.pause()
+          }
         shown = chapter
       })
     })
@@ -859,8 +874,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         part.title !== this.chapterTitle() ||
         chapter >= this.chapterCount()
       ) {
-        // Playback ends here: a minute timer has nothing left to stop.
-        if (typeof this.player.sleepAt() === "number") this.player.setSleep(0)
+        // Playback ends here; a minutes timer stays (it ends when it fires).
         return
       }
       // A breath between chapters (owner), then on: unless the reader
@@ -1226,6 +1240,14 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const page = this.scrollElement()
     if (!entry || !verses || !page || !this.heardHere()) return undefined
     const now = this.player.now()
+    // Not this chapter's stretch: the player still on the last chapter's
+    // time for a moment after ⏭, ⏮ or a turn of chapter, which turned the
+    // pages to a verse far into the new one (owner, Android columns).
+    if (
+      now < (entry.start ?? 0) - 1 ||
+      (entry.end != null && now > entry.end + 1)
+    )
+      return undefined
     let current = -1
     while (current + 1 < verses.length && verses[current + 1][1] <= now) {
       current++
@@ -1271,7 +1293,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const text = this.lineHeightElement()?.getBoundingClientRect()
     const covers =
       card && text && card.left < text.right && card.right > text.left
-    // The card covers the text's bottom, or, dragged up on a desktop, its top.
+    // The card covers the text's bottom.
     const cardBelow = card && card.top + card.bottom > view.top + view.bottom
     const top =
       covers && !cardBelow ? Math.max(view.top, card.bottom) : view.top
@@ -1449,126 +1471,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** A desktop: a wide window and a mouse or trackpad, to drag and resize with. */
-  protected readonly desktop = signal(false)
-  /** Where the card was dragged to (its container's corner); null: docked. */
-  private readonly position = signal<{ left: number; top: number } | null>(
-    this.stored(POSITION_KEY),
-  )
-  protected readonly cardWidth = signal<number | null>(this.stored(WIDTH_KEY))
-  /** Where the card sits now: dragged, on a desktop, in «Ouvir». */
-  protected readonly placed = computed(() =>
-    this.desktop() && this.audioMode() ? this.position() : null,
-  )
-
-  private stored<T>(key: string): T | null {
-    try {
-      const value = localStorage.getItem(key)
-      return value ? (JSON.parse(value) as T) : null
-    } catch {
-      return null
-    }
-  }
-
-  private store(key: string, value: unknown): void {
-    try {
-      if (value === null) localStorage.removeItem(key)
-      else localStorage.setItem(key, JSON.stringify(value))
-    } catch {
-      // Not kept: the card goes back to its corner next time.
-    }
-  }
-
-  /** Drags the card by anything but its controls, within the window. */
-  protected startDrag(event: PointerEvent): void {
-    const card = event.currentTarget as HTMLElement
-    const target = event.target as Element
-    const box = card.getBoundingClientRect()
-    // The browser's own resize corner, bottom right, isn't a drag.
-    const corner =
-      event.clientX > box.right - 18 && event.clientY > box.bottom - 18
-    if (
-      !this.desktop() ||
-      event.button !== 0 ||
-      corner ||
-      target.closest("button, input, mat-slider")
-    ) {
-      return
-    }
-    event.preventDefault()
-    const container = card.parentElement as HTMLElement
-    const start = container.getBoundingClientRect()
-    const grab = { x: event.clientX - start.left, y: event.clientY - start.top }
-    const pointer = event.pointerId
-    const move = (moved: PointerEvent) => {
-      if (moved.pointerId !== pointer) return
-      this.position.set(
-        this.withinWindow(
-          moved.clientX - grab.x,
-          moved.clientY - grab.y,
-          start.width,
-          start.height,
-        ),
-      )
-    }
-    // Released, cancelled (the device gone) or the control torn down: the
-    // same end, the place reached kept.
-    const end = (ended?: PointerEvent) => {
-      if (ended && ended.pointerId !== pointer) return
-      this.endDrag?.()
-      this.store(POSITION_KEY, this.position())
-    }
-    this.endDrag?.()
-    this.endDrag = () => {
-      window.removeEventListener("pointermove", move)
-      window.removeEventListener("pointerup", end)
-      window.removeEventListener("pointercancel", end)
-      this.endDrag = undefined
-    }
-    window.addEventListener("pointermove", move)
-    window.addEventListener("pointerup", end)
-    window.addEventListener("pointercancel", end)
-  }
-
-  /**
-   * The dragged card inside the window and below the header. Also when it
-   * shows: a position saved under the header (before this rule) came back
-   * stuck there at every reload.
-   */
-  private keepInside(): void {
-    const at = this.position()
-    const card = this.host.nativeElement.querySelector(".audio-player")
-    if (!at || !card) return
-    const box = card.getBoundingClientRect()
-    const inside = this.withinWindow(at.left, at.top, box.width, box.height)
-    if (inside.left !== at.left || inside.top !== at.top) {
-      this.position.set(inside)
-      this.store(POSITION_KEY, inside)
-    }
-  }
-
-  /** Ends a drag under way, if any: its listeners go. */
-  private endDrag?: () => void
-
-  private withinWindow(
-    left: number,
-    top: number,
-    width: number,
-    height: number,
-  ) {
-    // Below the header: under it, the grip and ⌄ can't be reached.
-    const header =
-      document.querySelector(".reader-header")?.getBoundingClientRect()
-        .bottom ?? 0
-    return {
-      left: Math.round(
-        Math.min(Math.max(8, left), window.innerWidth - width - 8),
-      ),
-      top: Math.round(
-        Math.max(header + 8, Math.min(top, window.innerHeight - height - 8)),
-      ),
-    }
-  }
+  /** Wider than tall: the player docks to the right edge (styles.css, side-layout.ts). */
+  protected readonly side = signal(false)
 
   /**
    * Tucks the card into its pill, or brings it back. The button pressed
@@ -1584,59 +1488,21 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   })
 
   /**
-   * The card or the mini-player following a finger (owner): where it is,
-   * dragged; null at rest. The card goes down only (up rubber-bands), the
-   * mini-player sideways or a little up (miniDrag).
+   * A drag on the handle (as the apps'): up opens the tucked player, down tucks
+   * the card, and across on the side (left opens, right tucks). A tap is the
+   * button's click. The player itself is never moved about.
    */
-  protected readonly dragOffset = signal<{ x: number; y: number } | null>(null)
-
-  protected readonly dragTransform = computed(() => {
-    const at = this.dragOffset()
-    return at ? `translate(${at.x}px, ${at.y}px)` : null
-  })
-
-  /** The mini-player fading as it's dragged away, down or sideways, to close. */
-  protected readonly dragFade = computed(() => {
-    const at = this.dragOffset()
-    return at
-      ? 1 - Math.min(0.6, (Math.abs(at.x) + Math.max(0, at.y)) / 200)
-      : null
-  })
-
-  /** Dragged down, the card tucks; on the mini-player up opens it, sideways closes it. */
-  protected swipeStart(event: PointerEvent, mini: boolean): void {
-    // The timeline's own drag, and a desktop card dragged to move, aren't these.
-    const target = event.target as Element
-    if (this.desktop() || target.closest("mat-slider")) return
+  protected gripDrag(event: PointerEvent, tucked: boolean): void {
     const from = { x: event.clientX, y: event.clientY }
-    // The mini-player's axis, taken once the finger has gone a few px.
-    let axis: "x" | "y" | undefined
-    const move = (e: PointerEvent) => {
-      const dx = e.clientX - from.x
-      const dy = e.clientY - from.y
-      if (mini && !axis && Math.hypot(dx, dy) > 8)
-        axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y"
-      this.dragOffset.set(
-        // Down has nowhere to go: the card tucks, the mini-player only springs back.
-        mini
-          ? axis
-            ? miniDrag(dx, dy, axis)
-            : { x: 0, y: 0 }
-          : { x: 0, y: dy > 0 ? dy : dy * RUBBER_BAND },
-      )
-    }
     const end = (e: PointerEvent) => {
-      window.removeEventListener("pointermove", move)
       window.removeEventListener("pointerup", end)
       window.removeEventListener("pointercancel", end)
-      this.dragOffset.set(null)
       if (e.type === "pointercancel") return
-      const action = dragAction(e.clientX - from.x, e.clientY - from.y, mini)
-      if (action === "collapse") this.tuck(true)
-      else if (action === "expand") this.tuck(false)
-      else if (action === "close") this.closePlayer()
+      const along = this.side() ? from.x - e.clientX : from.y - e.clientY
+      // Opening is the way toward the screen's middle; tucking, the way back.
+      if (tucked && along > GRIP_DRAG_PX) this.tuck(false)
+      else if (!tucked && along < -GRIP_DRAG_PX) this.tuck(true)
     }
-    window.addEventListener("pointermove", move)
     window.addEventListener("pointerup", end)
     window.addEventListener("pointercancel", end)
   }
@@ -1647,64 +1513,31 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       () =>
         this.host.nativeElement
           .querySelector<HTMLElement>(
-            collapsed ? ".audio-expand" : ".audio-collapse",
+            collapsed ? ".audio-expand" : ".audio-grabber",
           )
           ?.focus(),
       { injector: this.injector },
     )
   }
 
-  /** Back to its corner, at its usual width. */
-  protected dock(): void {
-    this.position.set(null)
-    this.cardWidth.set(null)
-    this.store(POSITION_KEY, null)
-    this.store(WIDTH_KEY, null)
-  }
-
-  /** Follows the window being resized, and the card being resized. */
-  private watchDesktop(): void {
-    const query = window.matchMedia?.("(min-width: 769px) and (pointer: fine)")
-    if (!query) return
-    const update = () => this.desktop.set(query.matches)
+  /** Follows the window turning upright or sideways. */
+  private watchOrientation(): void {
+    const landscape = window.matchMedia?.("(orientation: landscape)")
+    // Positions a desktop reader once dragged the card to: gone, not used.
+    for (const key of ["audioCardPosition", "audioCardWidth"]) {
+      try {
+        localStorage.removeItem(key)
+      } catch {
+        // No storage: nothing to clear.
+      }
+    }
+    if (!landscape) return
+    const update = () => this.side.set(landscape.matches)
     update()
-    query.addEventListener("change", update)
-    // A dragged card stays inside a window made smaller.
-    const keepInside = () => this.keepInside()
-    window.addEventListener("resize", keepInside)
-    // The width the reader gives it from the resize corner, remembered.
-    const resized =
-      typeof ResizeObserver === "undefined"
-        ? undefined
-        : new ResizeObserver(([entry]) => {
-            const card = entry.target as HTMLElement
-            const width = Math.round(card.getBoundingClientRect().width)
-            if (
-              !this.desktop() ||
-              !card.style.width ||
-              width === this.cardWidth()
-            ) {
-              return
-            }
-            this.cardWidth.set(width)
-            this.store(WIDTH_KEY, width)
-          })
-    const watched = new MutationObserver(() => {
-      const card = this.host.nativeElement.querySelector(".audio-player")
-      resized?.disconnect()
-      if (!card) return
-      resized?.observe(card)
-      // Saved in a wider window, it would show off the edge: inside it.
-      keepInside()
-    })
-    watched.observe(this.host.nativeElement, { childList: true, subtree: true })
-    this.destroyRef.onDestroy(() => {
-      this.endDrag?.()
-      query.removeEventListener("change", update)
-      window.removeEventListener("resize", keepInside)
-      resized?.disconnect()
-      watched.disconnect()
-    })
+    landscape.addEventListener("change", update)
+    this.destroyRef.onDestroy(() =>
+      landscape.removeEventListener("change", update),
+    )
   }
 
   /** Asks the reader for a page: the next one, or the one a verse starts on. */
@@ -1812,8 +1645,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     if (Date.now() - this.readerMovedAt >= STICKY_MOMENTUM_MS) return
     // Reading comes first (owner, as Apple Music's player on scroll): the
     // reader's own scroll tucks the card, focus left where it is. Not the
-    // text following the audio, nor a desktop's card, set where it is.
-    if (this.audioMode() && !this.desktop() && !this.player.collapsed())
+    // text following the audio, nor sideways, where it covers none.
+    if (this.audioMode() && !this.side() && !this.player.collapsed())
       this.player.collapsed.set(true)
     this.armSticky()
   }
@@ -2006,6 +1839,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   protected closePlayer(): void {
     if (this.plan.active()) this.plan.end()
     this.player.stop()
+    // Nothing plays any more: a timer left running would carry into the next
+    // episode unannounced (it survives episodes, not a closed player).
+    this.player.setSleep(0)
     this.player.mode.set("scroll")
     this.playerClosed.emit()
   }
@@ -2019,6 +1855,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     }
     if (!entry) return
     const starting = !this.loaded()
+    // A chapter played over a day left paused: the day is over, not «through».
+    if (starting && this.plan.active()) this.plan.end()
     const parts = this.namedParts()
     const episode = this.named(entry)
     this.player.toggle(episode, parts)
@@ -2084,12 +1922,126 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     })
   }
 
+  /**
+   * The room the text yields to the player on the side, as --audio-side-room
+   * (and body.audio-side, which styles.css lays the text out by). Where the
+   * reader's own right margin holds the player it is 0 and nothing moves, so
+   * playing, pausing, the strip and the 🎧 never reflow the text. The margin is
+   * measured with no room given, within one task (no paint between), and only
+   * when what sets it changes: width, mode, the text, strip or card.
+   */
+  private watchSideRoom(): void {
+    const root = document.documentElement
+    const reader = this.host.nativeElement.closest("bible-reader")
+    const scroller = () =>
+      document.querySelector<HTMLElement>("bible-reader .mat-drawer-content")
+    const put = (room: number) => {
+      root.style.setProperty("--audio-side-room", `${room}px`)
+      document.body.classList.toggle("audio-side", room > 0)
+    }
+    let applied = 0
+    let key = ""
+    let frame = 0
+    const apply = () => {
+      frame = 0
+      const docked = this.side() && this.audioMode()
+      const width = docked
+        ? sideWidth(this.player.collapsed(), window.innerWidth)
+        : 0
+      const page = scroller()
+      const box = textBox(page)
+      const next = `${width}|${window.innerWidth}|${this.noText()}|${box?.className}|${!!page}`
+      if (next === key) return
+      key = next
+      let room = 0
+      // The verse at the top stays there as the text's width changes.
+      const edge = page?.getBoundingClientRect().top ?? 0
+      const verse = box?.matches(".paged-view-container")
+        ? undefined
+        : Array.from(page?.querySelectorAll("verse") ?? []).find(
+            (v) => v.getBoundingClientRect().bottom > edge,
+          )
+      const was = verse?.getBoundingClientRect().top ?? 0
+      if (width) {
+        put(0)
+        // No text box: the +365 page, which itself makes way.
+        room = sideRoom(width, page && box ? textMargin(page, box) : null)
+        if (!box && this.noText()) room = width
+      }
+      put(room)
+      if (verse && page && (room !== applied || width))
+        page.scrollTop += verse.getBoundingClientRect().top - was
+      applied = room
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(apply)
+    }
+    effect(
+      () => {
+        this.side()
+        this.audioMode()
+        this.player.collapsed()
+        this.noText()
+        this.paged()
+        this.bookId()
+        this.chapter()
+        schedule()
+      },
+      { injector: this.injector },
+    )
+    window.addEventListener("resize", schedule)
+    const changes = new MutationObserver(schedule)
+    if (reader) changes.observe(reader, { childList: true, subtree: true })
+    this.destroyRef.onDestroy(() => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener("resize", schedule)
+      changes.disconnect()
+      root.style.removeProperty("--audio-side-room")
+      document.body.classList.remove("audio-side")
+    })
+  }
+
+  /** The chapter's cover for the card on the side, drawn once per chapter (cover-art-canvas.ts). */
+  protected readonly cover = signal<string | null>(null)
+
+  private watchCover(): void {
+    const drawn = new Map<string, string>()
+    effect(
+      () => {
+        const art =
+          this.side() && this.audioMode() && !this.player.collapsed()
+            ? this.cardArt()
+            : undefined
+        if (!art) return
+        const key = JSON.stringify(art)
+        const known = drawn.get(key)
+        if (known) return this.cover.set(known)
+        this.cover.set(null)
+        void renderCoverArt(art)
+          .then((blob) => {
+            if (!blob || this.destroyRef.destroyed) return
+            const url = URL.createObjectURL(blob)
+            drawn.set(key, url)
+            if (JSON.stringify(untracked(() => this.cardArt())) === key)
+              this.cover.set(url)
+          })
+          .catch(() => undefined)
+      },
+      { injector: this.injector },
+    )
+    this.destroyRef.onDestroy(() => {
+      for (const url of drawn.values()) URL.revokeObjectURL(url)
+    })
+  }
+
   ngOnInit(): void {
     this.followEnd()
     this.watchReader()
     if (typeof window !== "undefined" && !this.native) {
-      this.watchDesktop()
+      this.watchOrientation()
       this.publishCardHeight()
+      this.watchSideRoom()
+      this.watchCover()
     }
     if (!this.native) return
     this.nativeChrome.actions$
@@ -2288,11 +2240,31 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     return `+365 · Dia ${day.day}${what ? ` · ${what}` : ""}`
   }
 
+  /** What plays on a day of the plan, without the day: the apps' big title. */
+  private planHeading(day: PlanDay, reflection: boolean): string | null {
+    if (!day.readings.length) return day.title
+    if (reflection) return this.plan.inPrayer() ? "Magnificat" : "Reflexão"
+    if (this.plan.introUntil() !== null) return "Introdução"
+    return this.planEntry()?.title ?? null
+  }
+
+  /** "+365 · Dia 2"; an introduction between days (6.5) is just "+365". */
+  private planKicker(day: PlanDay): string {
+    return Number.isInteger(day.day) ? `+365 · Dia ${day.day}` : "+365"
+  }
+
   /** Sticky is offered for a chapter's audio with verse timings, not a plan day. */
   private readonly stickyShown = inject(STICKY_AUDIO_SHOWN)
   protected readonly stickyOffered = computed(
     () => this.stickyShown && !this.inPlan() && !!this.entry()?.verses?.length,
   )
+
+  /** The cover the apps' card shows: the media session's art (named()), without waiting for the audio to load. */
+  private cardArt(): CoverArt | undefined {
+    const entry = this.entry()
+    if (!entry) return undefined
+    return this.inPlan() ? entry.art : this.named(entry).art
+  }
 
   /** The +365 player as the apps draw it (PodcastChrome). */
   private readonly podcastChrome = computed((): PodcastChrome => {
@@ -2306,6 +2278,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       caption: this.caption(),
       // An introduction is all of its "reflection": just +365.
       context: day && inPlan ? this.planContext(day, reflection) : null,
+      heading: day && inPlan ? this.planHeading(day, reflection) : null,
+      kicker: day && inPlan ? this.planKicker(day) : null,
+      art: this.cardArt(),
       playing: this.playingThis(),
       buffering: this.bufferingThis(),
       canPlay: !!this.entry(),

@@ -108,7 +108,10 @@ enum ReaderMenu {
         // a chapter in pages shows it disabled.
         var reading: [UIMenuElement] = state.autoScrollAvailable || state.viewMode != nil ? [autoScroll] : []
         // The reading plan's page, read and heard a little each day.
-        reading.append(action("+365: ler um pouco por dia", "calendar", "plan", send: send))
+        // The +365 star, the podcast's own mark (owner), as a template like the symbols around it.
+        let plan = action("+365: ler um pouco por dia", "calendar", "plan", send: send)
+        plan.image = UIImage(named: "Mais365Star") ?? plan.image
+        reading.append(plan)
         if state.canShare {
             reading.append(action("Partilhar", "square.and.arrow.up", "share", send: send))
         }

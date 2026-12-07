@@ -130,6 +130,8 @@ const AUTO_SCROLL: AutoScrollChrome = {
 const PODCAST: PodcastChrome = {
   caption: "+365 · Dia 1 · Génesis 2",
   context: "+365 · Dia 1",
+  heading: "Génesis 2",
+  kicker: "+365 · Dia 1",
   playing: true,
   buffering: false,
   canPlay: true,
@@ -320,6 +322,7 @@ describe("the native chrome contract fixtures", () => {
       ...PODCAST,
       caption: "+365 · Dia 1 · Reflexão",
       context: "+365 · Dia 1 · Reflexão",
+      heading: "Reflexão",
       previousLabel: "Voltar a Salmo 19 (18)",
       nextLabel: "Saltar para o Magnificat",
       collapsed: true,

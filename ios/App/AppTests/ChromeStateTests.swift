@@ -164,6 +164,7 @@ final class ChromeStateTests: XCTestCase {
         guard #available(iOS 16.0, *) else { throw XCTSkip("the sheet is iOS 16+") }
         let chrome = ChromeViewController()
         chrome.loadViewIfNeeded()
+        try XCTSkipIf(chrome.verticalBarActive, "the folded Duo floats the player instead of the sheet")
         var page = try fixture("page-podcast")
         page.inert = false
         page.podcast = nil
@@ -177,16 +178,20 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertFalse(ChromeViewController.toolbarShows(page, verticalBar: false))
     }
 
-    /// A plan day ends where its part does: no «Fim do capítulo» in the 🌙 menu (the web's too).
-    func testTheSleepMenuHasNoChapterEndInAPlanDay() throws {
+    /// A plan day ends where its part does: «Fim do dia» for «Fim do capítulo» in the 🌙 menu (the web's too).
+    func testTheSleepMenuHasTheDaysEndNotTheChapterEndInAPlanDay() throws {
         guard #available(iOS 16.0, *) else { throw XCTSkip("UIAction.performWithSender is iOS 16+") }
         var podcast = try XCTUnwrap(try fixture("page-podcast").podcast)
-        XCTAssertEqual(PodcastControl.sleepLengths(inPlan: true).map(\.0), ["15 minutos", "30 minutos", "45 minutos", "60 minutos"])
+        XCTAssertEqual(PodcastControl.sleepLengths(inPlan: true).map(\.0), ["15 minutos", "30 minutos", "45 minutos", "60 minutos", "Fim do dia"])
         let control = card(podcast)
         func titles(_ menu: UIMenu?) -> [String] {
             (menu?.children ?? []).flatMap { ($0 as? UIMenu).map(titles) ?? [($0 as? UIAction)?.title ?? ""] }
         }
         XCTAssertFalse(titles(try button(control, label: "Temporizador").menu).contains("Fim do capítulo"))
+        XCTAssertTrue(titles(try button(control, label: "Temporizador").menu).contains("Fim do dia"))
+        XCTAssertEqual(PodcastControl.sleepTitle("Fim do dia"), "Fim")
+        XCTAssertEqual(PodcastControl.sleepAccessibilityLabel("Fim do dia"), "Temporizador: parar no fim do dia")
+        XCTAssertEqual(PodcastControl.sleepLeftTitle("Fim do dia"), "Até ao fim do dia")
         podcast.inPlan = false
         control.configure(podcast, passage: "Génesis 5", passageAccessibility: "", enabled: true)
         XCTAssertTrue(titles(try button(control, label: "Temporizador").menu).contains("Fim do capítulo"))
@@ -309,6 +314,133 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertFalse(ChromeViewController.toolbarShows(reader, verticalBar: false))
     }
 
+    /// The folded Duo: the player covers the column's foot, and its ⏮ ⏭ stand in for ‹ ›.
+    func testTheVerticalBarsToolbarGivesWayToThePlayer() throws {
+        var reader = try fixture("reader-podcast")
+        reader.chapterNavigation = true
+        XCTAssertFalse(ChromeViewController.systemToolbarShows(reader), "a player is up")
+        reader.podcast = nil
+        XCTAssertTrue(ChromeViewController.systemToolbarShows(reader))
+        reader.filterOpen = true
+        XCTAssertFalse(ChromeViewController.systemToolbarShows(reader))
+    }
+
+    /// Short screens (the folded Duo, half open, a phone on its side) get the tighter card.
+    func testTheCardIsTighterOnShortScreens() {
+        XCTAssertTrue(PodcastControl.isCompact(height: 678))
+        XCTAssertTrue(PodcastControl.isCompact(height: 390))
+        XCTAssertFalse(PodcastControl.isCompact(height: 874))
+        let tight = PodcastControl()
+        let loose = PodcastControl()
+        tight.setCompact(true)
+        func height(_ card: PodcastControl) -> CGFloat {
+            card.systemLayoutSizeFitting(CGSize(width: 360, height: UIView.layoutFittingCompressedSize.height),
+                                         withHorizontalFittingPriority: .required,
+                                         verticalFittingPriority: .fittingSizeLevel).height
+        }
+        XCTAssertLessThan(height(tight), height(loose))
+    }
+
+    /// The 🎧 closes a chapter's player: its ✕ stays only on the +365 page and in a plan day («Terminar»).
+    func testTheCloseIsOnlyWhereNoHeadphonesCloseThePlayer() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        podcast.canClose = true
+        podcast.inPlan = false
+        XCTAssertFalse(PodcastPill.showsClose(podcast, picker: true))
+        XCTAssertTrue(PodcastPill.showsClose(podcast, picker: false))
+        podcast.inPlan = true
+        XCTAssertTrue(PodcastPill.showsClose(podcast, picker: true))
+        podcast.canClose = false
+        XCTAssertFalse(PodcastPill.showsClose(podcast, picker: false))
+    }
+
+    /// The player's sheet keeps its content on the screen's centre, as the page's text is: the open Duo's
+    /// status column on the right left it 42 pt off.
+    func testThePlayerSheetCentresOnTheScreenNotTheSafeArea() {
+        let extra = PlayerSheetController.centring(left: 0, right: 84)
+        XCTAssertEqual(extra.leading, 84)
+        XCTAssertEqual(extra.trailing, 0)
+        let even = PlayerSheetController.centring(left: 20, right: 20)
+        XCTAssertEqual(even.leading, 0)
+        XCTAssertEqual(even.trailing, 0)
+    }
+
+    /// The floating card's grabber, as the sheet's: a drag down tucks the card, a drag up shows the mini's card.
+    func testTheGrabbersDragGoesTheRightWayAndFarEnough() {
+        XCTAssertTrue(Grabber.settles(translation: 60, velocity: 0, down: true))
+        XCTAssertTrue(Grabber.settles(translation: 5, velocity: 900, down: true))
+        XCTAssertFalse(Grabber.settles(translation: -60, velocity: -900, down: true))
+        XCTAssertFalse(Grabber.settles(translation: 10, velocity: 100, down: true))
+        XCTAssertTrue(Grabber.settles(translation: -60, velocity: 0, down: false))
+        XCTAssertFalse(Grabber.settles(translation: 60, velocity: 900, down: false))
+    }
+
+    /// The bars and the player centre on the screen, as the text, except in the folded Duo's narrow column.
+    func testTheBarsCentreOnTheScreenExceptInTheFoldedDuosColumn() {
+        XCTAssertTrue(ChromeViewController.centresOnScreen(fold: 0, verticalBar: false, width: 390))
+        XCTAssertFalse(ChromeViewController.centresOnScreen(fold: 0, verticalBar: true, width: 466))
+        XCTAssertTrue(ChromeViewController.centresOnScreen(fold: 0, verticalBar: true, width: 951))
+        XCTAssertFalse(ChromeViewController.centresOnScreen(fold: 40, verticalBar: true, width: 951))
+    }
+
+    /// The floating card has no ⌄: its grabber tucks it, and VoiceOver has the action.
+    func testTheFloatingCardHasAGrabberNotAChevron() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        podcast.context = nil
+        var sent: [String] = []
+        let control = PodcastControl()
+        control.send = { id, _ in sent.append(id) }
+        control.floatsLikeTheSheet()
+        control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
+        XCTAssertTrue(try button(control, label: "Esconder o leitor").isHidden)
+        try button(control, label: "Minimizar o leitor").sendActions(for: .primaryActionTriggered)
+        let action = try XCTUnwrap(control.accessibilityCustomActions?.first { $0.name == "Minimizar o leitor" })
+        _ = action.actionHandler?(action)
+        XCTAssertEqual(sent, ["podcast-collapse", "podcast-collapse"])
+    }
+
+    /// Blind playtest: the picker was not found while the player was up. The card's title and the mini
+    /// each have a VoiceOver action that chooses book and chapter.
+    func testTheCardsTitleAndTheMiniHaveAChooseBookAndChapterAction() throws {
+        let podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        var sent: [String] = []
+        let card = PodcastControl()
+        card.onPassage = { sent.append("card") }
+        card.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
+        XCTAssertEqual(card.passageButton.accessibilityHint, "Escolher livro e capítulo")
+        let cardAction = try XCTUnwrap(card.passageButton.accessibilityCustomActions?.first)
+        XCTAssertEqual(cardAction.name, "Escolher livro e capítulo")
+        _ = cardAction.actionHandler?(cardAction)
+        let pill = PodcastPill()
+        pill.send = { id, _ in sent.append(id) }
+        pill.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
+        let zone = try button(pill, label: "Mostrar o leitor")
+        let pillAction = try XCTUnwrap(zone.accessibilityCustomActions?.first)
+        XCTAssertEqual(pillAction.name, "Escolher livro e capítulo")
+        _ = pillAction.actionHandler?(pillAction)
+        XCTAssertEqual(sent, ["card", "passage"])
+        // The +365 page has no picker: no action.
+        pill.configure(podcast, passage: "Dia 2", passageAccessibility: "Dia 2", enabled: true, picker: false)
+        XCTAssertNil(zone.accessibilityCustomActions)
+    }
+
+    /// +365 page: tapping the floating mini's title expands it, as it does in the reader.
+    func testTheFloatingMiniExpandsOnThePageToo() throws {
+        let podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        var sent: [String] = []
+        let pill = PodcastPill()
+        pill.send = { id, _ in sent.append(id) }
+        pill.configure(podcast, passage: "Dia 2", passageAccessibility: "Dia 2", enabled: true, picker: false)
+        let zone = try button(pill, label: "Mostrar o leitor")
+        XCTAssertTrue(zone.isUserInteractionEnabled)
+        zone.sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(sent, ["podcast-expand"])
+        // In the sheet the page's title stays plain text: its grabber opens the card.
+        pill.dropsGlass()
+        pill.configure(podcast, passage: "Dia 2", passageAccessibility: "Dia 2", enabled: true, picker: false)
+        XCTAssertFalse(views(UIButton.self, in: pill).contains { $0.isUserInteractionEnabled && $0.accessibilityLabel == "Mostrar o leitor" })
+    }
+
     /// Blind playtest: a chapter's own audio was «Ouvir o +365».
     func testPlaySaysWhatItPlays() throws {
         var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
@@ -329,14 +461,19 @@ final class ChromeStateTests: XCTestCase {
         let chrome = ChromeViewController()
         XCTAssertTrue(chrome.readerRightItems(state).contains(chrome.listenItem))
         XCTAssertEqual(chrome.listenItem.title, "Ouvir este capítulo")
-        // Kept in its slot while its player is open, blank and not tappable: nothing in the bar moves.
+        // Owner: kept while its player is open, selected, and a tap on it closes the player.
         state.listening = true
         XCTAssertTrue(chrome.readerRightItems(state).contains(chrome.listenItem))
-        XCTAssertTrue(chrome.listenOut)
-        XCTAssertFalse(chrome.listenItem.isEnabled)
+        if #available(iOS 26.0, *) { XCTAssertEqual(chrome.listenItem.style, .prominent) }
+        state.inert = true
+        _ = chrome.readerRightItems(state)
+        XCTAssertTrue(chrome.listenItem.isEnabled, "it stays tappable while listening: it is the player's close")
+        XCTAssertEqual(chrome.listenItem.title, "Fechar o leitor")
+        state.inert = false
         state.listening = false
         _ = chrome.readerRightItems(state)
-        XCTAssertFalse(chrome.listenOut)
+        if #available(iOS 26.0, *) { XCTAssertEqual(chrome.listenItem.style, .plain) }
+        XCTAssertEqual(chrome.listenItem.title, "Ouvir este capítulo")
         state.listenAvailable = false
         XCTAssertFalse(chrome.readerRightItems(state).contains(chrome.listenItem))
     }
@@ -385,6 +522,66 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(fill(), .clear)
     }
 
+    /// iPhone Air, Dec 4: playback died ~40 minutes in, three times. Each state (once a second while
+    /// playing) copied the pills' title transformer back from their configuration, and UIKit wraps it
+    /// anew every time (4 stack frames a copy): 2468 layers deep, laying a pill out overflowed the stack.
+    func testStatesDontNestThePillsTitleTransformer() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        let control = card(podcast)
+        let auto = try XCTUnwrap(views(UIButton.self, in: control).first { $0.accessibilityLabel == "Reprodução contínua" })
+        // A probe in the pill's place: how deep the stack is when the pill's transformer reaches it.
+        var depth = 0
+        auto.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            depth = Thread.callStackSymbols.count
+            return attributes
+        }
+        _ = auto.configuration?.titleTextAttributesTransformer?(AttributeContainer())
+        let start = depth
+        for i in 0..<300 {
+            podcast.continuous = i % 2 == 0
+            control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
+        }
+        depth = 0
+        let styled = try XCTUnwrap(auto.configuration?.titleTextAttributesTransformer?(AttributeContainer()))
+        // Copied back, the probe sat 1200 frames deeper; set afresh, it's gone, the shared style in its place.
+        XCTAssertLessThanOrEqual(depth, start + 8)
+        XCTAssertEqual(styled.uiKit.font?.pointSize, 13)
+    }
+
+    /// Owner: dragging on iOS showed «a black or white bar», not the verse (a label floating over the
+    /// scrubber, flattened by iOS 26's glass). The verse now takes the line under the title while the
+    /// drag lasts, through the state's updates, and the output's name comes back on release.
+    func testADragNamesTheVerseUnderTheTitle() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        podcast.verses = [PodcastVerse(verse: 1, at: 0), PodcastVerse(verse: 2, at: 60), PodcastVerse(verse: 3, at: 120)]
+        let control = card(podcast)
+        let slider = try XCTUnwrap(views(UISlider.self, in: control).first)
+        let line = { self.views(UILabel.self, in: control).first { ($0.text ?? "").hasPrefix("Versículo") }?.text }
+        slider.sendActions(for: .touchDown)
+        slider.value = 70
+        slider.sendActions(for: .valueChanged)
+        XCTAssertEqual(line(), "Versículo 2")
+        control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
+        XCTAssertEqual(line(), "Versículo 2")
+        slider.sendActions(for: .touchUpInside)
+        XCTAssertNil(line())
+    }
+
+    /// Owner: changing the speed on iOS changed the speed pill's size (and so the row around it).
+    func testTheSpeedPillKeepsItsWidthWhateverTheSpeed() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        podcast.rate = 1
+        let control = card(podcast)
+        let speed = try XCTUnwrap(views(UIButton.self, in: control).first { $0.accessibilityLabel == "Velocidade" })
+        let one = speed.bounds.width
+        for rate in [0.55, 1.25, 2.0] {
+            podcast.rate = rate
+            control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
+            control.layoutIfNeeded()
+            XCTAssertEqual(speed.bounds.width, one, accuracy: 0.5, "\(rate)")
+        }
+    }
+
     private func card(_ podcast: PodcastState, send: ((String, [String: Any]) -> Void)? = nil) -> PodcastControl {
         let control = PodcastControl()
         control.send = send
@@ -422,8 +619,11 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(box(passage, in: control).midX, 185, accuracy: 1)
         XCTAssertEqual(box(collapse, in: control).midY, box(sleep, in: control).midY, accuracy: 1)
         XCTAssertEqual(box(collapse, in: control).midY, box(passage, in: control).midY, accuracy: 1)
-        // No ✕ on the card any more.
-        let labels = views(UIButton.self, in: control).compactMap(\.accessibilityLabel)
+        // The card's ✕ only where no 🎧 closes the player (testTheCloseIsInTheCardNotTheMini): none for a
+        // chapter's own audio in the reader.
+        podcast.inPlan = false
+        control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
+        let labels = views(UIButton.self, in: control).filter { !$0.isHidden }.compactMap(\.accessibilityLabel)
         XCTAssertFalse(labels.contains("Fechar o leitor"))
         XCTAssertFalse(labels.contains("Terminar"))
         XCTAssertFalse(labels.contains("Deslocar o texto em vez de ouvir"))
@@ -454,7 +654,7 @@ final class ChromeStateTests: XCTestCase {
         podcast.sleep = "12 min"
         control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
         XCTAssertEqual(sleep.menu?.title, "Restam 12 min")
-        XCTAssertEqual(sleep.accessibilityLabel, "Temporizador: 12 min")
+        XCTAssertEqual(sleep.accessibilityLabel, "Temporizador: parar em 12 min")
         XCTAssertEqual(sleep.configuration?.title, "12 min")
         XCTAssertEqual(sleep.configuration?.image, UIImage(systemName: "moon.fill"))
         let off = try XCTUnwrap(actions(sleep.menu).first { $0.title == "Desligar" })
@@ -492,7 +692,10 @@ final class ChromeStateTests: XCTestCase {
         let sync = try button(control, label: "O áudio segue a leitura")
         let speed = try button(control, label: "Velocidade")
         let output = try button(control, label: "Reproduzir em")
-        XCTAssertEqual(auto.configuration?.title, "Auto: off")
+        // «Auto ⏭» in both states; on/off is the filled (selected) state alone.
+        XCTAssertEqual(auto.configuration?.title, "Auto")
+        XCTAssertEqual(auto.configuration?.imagePlacement, .trailing)
+        XCTAssertEqual(auto.configuration?.image, UIImage(systemName: "forward.end.fill"))
         XCTAssertEqual(sync.configuration?.title, "Sincronizar")
         XCTAssertEqual(speed.configuration?.title, "1,25×")
         XCTAssertFalse(auto.isHidden)
@@ -513,7 +716,10 @@ final class ChromeStateTests: XCTestCase {
         podcast.continuous = true
         podcast.sticky = true
         control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
-        XCTAssertEqual(auto.configuration?.title, "Auto: on")
+        XCTAssertEqual(auto.configuration?.title, "Auto")
+        XCTAssertEqual(auto.configuration?.imagePlacement, .trailing)
+        XCTAssertEqual(auto.largeContentTitle, "Auto")
+        XCTAssertTrue(auto.accessibilityTraits.contains(.selected))
         XCTAssertTrue(auto.isSelected)
         XCTAssertTrue(sync.isSelected)
         XCTAssertTrue(sync.accessibilityTraits.contains(.selected))
@@ -534,23 +740,27 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual((box(speed, in: control).minX + box(output, in: control).maxX) / 2, 185, accuracy: 1)
     }
 
-    func testTheTuckedPillHasTheClose() throws {
+    /// Owner: no ✕ in the mini; the card has it where no 🎧 closes the player.
+    func testTheCloseIsInTheCardNotTheMini() throws {
         var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
-        var sent: [String] = []
         let pill = PodcastPill()
-        pill.send = { id, _ in sent.append(id) }
         podcast.inPlan = true
         pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
-        let end = try button(pill, label: "Terminar")
+        XCTAssertTrue(try button(pill, label: "Terminar").isHidden)
+        pill.configure(podcast, passage: "Dia 2", passageAccessibility: "Dia 2", enabled: true, picker: false)
+        XCTAssertTrue(try button(pill, label: "Terminar").isHidden)
+        var sent: [String] = []
+        let control = card(podcast)
+        control.send = { id, _ in sent.append(id) }
+        control.configure(podcast, passage: "Dia 2", passageAccessibility: "Dia 2", enabled: true, picker: false)
+        let end = try button(control, label: "Terminar")
+        XCTAssertFalse(end.isHidden)
         end.sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(sent, ["podcast-close"])
+        // A chapter's own player in the reader: its 🎧 closes it.
         podcast.inPlan = false
-        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
-        XCTAssertEqual(end.accessibilityLabel, "Fechar o leitor")
-        end.sendActions(for: .primaryActionTriggered)
-        XCTAssertEqual(sent, ["podcast-close", "podcast-close"])
-        podcast.canClose = false
-        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
-        XCTAssertTrue(end.isHidden)
+        control.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
+        XCTAssertTrue(try button(control, label: "Fechar o leitor").isHidden)
     }
 
     func testTheOutputPillIsLastInThePillsRowWithTheDevice() throws {
@@ -581,9 +791,9 @@ final class ChromeStateTests: XCTestCase {
         // The passage alone: where the sound goes is the card's subtitle (owner).
         XCTAssertTrue(views(UILabel.self, in: zone).contains { $0.text == "Génesis 2" })
         zone.sendActions(for: .primaryActionTriggered)
-        try button(pill, label: "Fechar o leitor").sendActions(for: .primaryActionTriggered)
+        XCTAssertTrue(try button(pill, label: "Fechar o leitor").isHidden, "no ✕ in the mini")
         try button(pill, label: "Pausar o +365").sendActions(for: .primaryActionTriggered)
-        XCTAssertEqual(sent, ["podcast-expand", "podcast-close", "podcast-toggle"])
+        XCTAssertEqual(sent, ["podcast-expand", "podcast-toggle"])
         // In the sheet, its grabber opens the card: the passage picks the chapter (owner).
         pill.dropsGlass()
         sent = []
@@ -602,9 +812,8 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(PodcastControl.sleepTitle("12 min"), "12 min")
         XCTAssertEqual(PodcastControl.sleepTitle("Fim do capítulo"), "Fim")
         XCTAssertEqual(PodcastControl.sleepAccessibilityLabel(nil), "Temporizador")
-        XCTAssertEqual(PodcastControl.sleepAccessibilityLabel("Fim do capítulo"), "Temporizador: Fim do capítulo")
-        XCTAssertEqual(PodcastControl.autoTitle(true), "Auto: on")
-        XCTAssertEqual(PodcastControl.autoTitle(false), "Auto: off")
+        XCTAssertEqual(PodcastControl.sleepAccessibilityLabel("Fim do capítulo"), "Temporizador: parar no fim do capítulo")
+        XCTAssertEqual(PodcastControl.sleepAccessibilityLabel("12 min"), "Temporizador: parar em 12 min")
     }
 
     /// The card on a 375 pt iPhone (16 pt margins): Auto, Sincronizar and the speed
@@ -632,11 +841,28 @@ final class ChromeStateTests: XCTestCase {
         // The output keeps at least its glyph.
         XCTAssertGreaterThanOrEqual(box(output, in: control).width, 28)
 
-        let sleep = try button(control, label: "Temporizador: Fim do capítulo")
+        let sleep = try button(control, label: "Temporizador: parar no fim do capítulo")
         let passage = try button(control, title: "1 Tessalonicenses 5")
         XCTAssertEqual(sleep.configuration?.title, "Fim")
         XCTAssertEqual(box(passage, in: control).midX, 343 / 2, accuracy: 1)
         XCTAssertLessThanOrEqual(box(passage, in: control).maxX, box(sleep, in: control).minX + 0.5)
+    }
+
+    /// Owner: beside the timer's time a long title was cut on both sides, a gap left on its left;
+    /// it takes that room now, centred only while it fits.
+    func testALongTitleBesideTheTimerTakesTheRoomOnItsLeft() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        podcast.sleep = "14 min"
+        let control = PodcastControl()
+        let title = "Introdução à Criação do Mundo"
+        control.configure(podcast, passage: title, passageAccessibility: "", enabled: true, picker: false)
+        control.frame = CGRect(x: 0, y: 0, width: 380, height: 300)
+        relayout(control)
+        let passage = try button(control, title: title)
+        let sleep = try button(control, label: "Temporizador: parar em 14 min")
+        XCTAssertLessThanOrEqual(box(passage, in: control).maxX, box(sleep, in: control).minX + 0.5)
+        // Centred, it would start as far from the left as the timer's start is from the right.
+        XCTAssertLessThan(box(passage, in: control).minX, 380 - box(sleep, in: control).minX - 8)
     }
 
     /// Owner: tucked, with the bars hidden for reading, the pill sat right of centre,
@@ -725,6 +951,41 @@ final class ChromeStateTests: XCTestCase {
         podcast.inPlan = false
         podcast.context = "Reflexão"
         XCTAssertEqual(PodcastControl.subtitle(podcast, device: "iPhone"), "iPhone")
+    }
+
+    /// The page's title is the heading, else what it said before (older web); the subtitle its kicker.
+    func testThePagePlaysItsHeadingUnderItsKicker() throws {
+        var podcast = try XCTUnwrap(try fixture("page-podcast").podcast)
+        podcast.heading = nil
+        podcast.kicker = nil
+        XCTAssertEqual(podcast.pageTitle, "+365 · Dia 1 · Reflexão")
+        XCTAssertEqual(PodcastControl.subtitle(podcast, device: "iPhone", page: true), "iPhone")
+        podcast.heading = "Reflexão"
+        podcast.kicker = "+365 · Dia 1"
+        podcast.playing = true
+        XCTAssertEqual(podcast.pageTitle, "Reflexão")
+        XCTAssertEqual(PodcastControl.subtitle(podcast, device: "iPhone", page: true), "+365 · Dia 1 · iPhone")
+        podcast.playing = false
+        XCTAssertEqual(PodcastControl.subtitle(podcast, device: "iPhone", page: true), "+365 · Dia 1")
+        XCTAssertEqual(PodcastPill.miniLine(podcast, passage: podcast.pageTitle, page: true), "Reflexão")
+        // The reader keeps its own line.
+        XCTAssertEqual(PodcastControl.subtitle(podcast, device: "iPhone"), "+365 · Dia 1 · Reflexão")
+    }
+
+    func testReadsTheHeadingAndKicker() {
+        let podcast = PodcastState(["heading": "Génesis 3", "kicker": "+365 · Dia 2"])
+        XCTAssertEqual(podcast.heading, "Génesis 3")
+        XCTAssertEqual(podcast.kicker, "+365 · Dia 2")
+        XCTAssertNil(PodcastState([:]).heading)
+        XCTAssertNil(PodcastState([:]).kicker)
+    }
+
+    func testTheTitleScrollsOnlyWhenItOverflowsAndMotionIsOn() {
+        XCTAssertTrue(MarqueeTitle.shouldScroll(textWidth: 300, width: 200, reduceMotion: false))
+        XCTAssertFalse(MarqueeTitle.shouldScroll(textWidth: 200, width: 200, reduceMotion: false))
+        XCTAssertFalse(MarqueeTitle.shouldScroll(textWidth: 100, width: 200, reduceMotion: false))
+        XCTAssertFalse(MarqueeTitle.shouldScroll(textWidth: 300, width: 200, reduceMotion: true))
+        XCTAssertFalse(MarqueeTitle.shouldScroll(textWidth: 300, width: 0, reduceMotion: false))
     }
 
     // MARK: The player's sheet (iOS 16+)
@@ -850,6 +1111,7 @@ final class ChromeStateTests: XCTestCase {
     func testTheBarsAndInsetsWaitForTheClosingSheet() throws {
         let chrome = ChromeViewController()
         chrome.loadViewIfNeeded()
+        try XCTSkipIf(chrome.verticalBarActive, "the folded Duo floats the player instead of the sheet")
         var reader = try fixture("reader-podcast")
         reader.inert = false
         reader.collapsed = false
@@ -949,6 +1211,15 @@ final class ChromeStateTests: XCTestCase {
     }
 
     // MARK: The player's scrubber
+
+    /// Owner: the card shrank for a moment on ⏭, the next chapter's ticks not known while it loads.
+    func testTheTicksKeepTheirRoomWhileTheNextChapterLoads() {
+        XCTAssertTrue(PodcastControl.keepsTickRoom(false, loaded: true, ticks: true, length: 200))
+        XCTAssertTrue(PodcastControl.keepsTickRoom(true, loaded: false, ticks: false, length: 0))
+        XCTAssertFalse(PodcastControl.keepsTickRoom(false, loaded: false, ticks: false, length: 0))
+        // Loaded without ticks: no room.
+        XCTAssertFalse(PodcastControl.keepsTickRoom(true, loaded: true, ticks: false, length: 200))
+    }
 
     func testTheScrubberKeepsItsOwnPositionWhileItAgreesWithTheSecondsSent() {
         // Run on to 40.7 s, the web's 40 is no reason to jump back.
@@ -1058,12 +1329,16 @@ final class ChromeStateTests: XCTestCase {
             self.state(["mode": mode, "podcast": ["caption": "Génesis 2", "playing": playing]])
         }
         XCTAssertTrue(ChromeState.keepsScreenAwake(podcast("reader", true)))
-        XCTAssertTrue(ChromeState.keepsScreenAwake(podcast("page", true)))
+        // Owner: on the +365 page, nothing to follow, the phone locks as usual.
+        XCTAssertFalse(ChromeState.keepsScreenAwake(podcast("page", true)))
         XCTAssertFalse(ChromeState.keepsScreenAwake(podcast("page", false)))
         XCTAssertFalse(ChromeState.keepsScreenAwake(podcast("reader", false)))
         XCTAssertFalse(ChromeState.keepsScreenAwake(podcast("search", true)))
         XCTAssertFalse(ChromeState.keepsScreenAwake(state(["mode": "page"])))
         XCTAssertFalse(ChromeState.keepsScreenAwake(state(["mode": "reader"])))
+        // Owner: a chapter turned in the background woke the screen over another app.
+        XCTAssertTrue(ChromeState.keepsScreenAwake(podcast("reader", true), active: true))
+        XCTAssertFalse(ChromeState.keepsScreenAwake(podcast("reader", true), active: false))
     }
 
     func testAPageWithoutAFilterHasNoSearchField() throws {
@@ -1554,6 +1829,90 @@ final class ChromeStateTests: XCTestCase {
         let pager = try XCTUnwrap(subviews(of: sheet.view, UIScrollView.self).first { $0.isPagingEnabled })
         let frame = pager.convert(pager.bounds, to: sheet.view)
         XCTAssertLessThanOrEqual(frame.maxX, 466 - 84 + 0.5)
+    }
+
+    // iPhone Duo's outer screen (466x678 pt): the pages' text was cut mid-line
+    // under a scroll. Each now fits the pager, without scrolling.
+    func testOnboardingPagesFitTheDuosOuterScreen() throws {
+        let feature = { (text: String) -> [String: Any] in ["symbol": "touch_app", "text": text] }
+        let steps = OnboardingStepData.parse(call(["steps": [
+            ["id": "books", "title": "Escolher um livro", "symbol": "menu_book", "logo": false,
+             "intro": "O botão acima está na barra inferior e mostra o que está a ler: o livro e o capítulo. Toque nele e aparecem os capítulos desse livro: toque em «Livros» para escolher outro livro.",
+             "features": [
+                feature("Para mudar de capítulo, toque no número do capítulo."),
+                feature("Para ler o capítulo seguinte, deslize o texto para o lado."),
+                feature("Não encontra o livro? Escreva parte do nome em «Filtrar livros»: «cor» mostra as cartas aos Coríntios."),
+             ]],
+        ]]))
+        let sheet = OnboardingController(steps: steps, onFinish: { _, _ in })
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        window.rootViewController = sheet
+        window.isHidden = false
+        // The status bar and the sheet's Close bar above the pages.
+        sheet.additionalSafeAreaInsets = UIEdgeInsets(top: 96, left: 0, bottom: 0, right: 0)
+        sheet.view.layoutIfNeeded()
+        sheet.view.layoutIfNeeded()
+
+        let pager = try XCTUnwrap(subviews(of: sheet.view, UIScrollView.self).first { $0.isPagingEnabled })
+        let page = try XCTUnwrap(subviews(of: pager, UIScrollView.self).first)
+        XCTAssertLessThanOrEqual(page.contentSize.height, page.bounds.height + 0.5)
+    }
+
+    /// The tour's logo shrinks only where the page can't hold it full size: the open Duo's sheet is
+    /// short too (landscape) but has the room, the outer screen has not.
+    func testTheTourLogoShrinksOnlyWhereThePageCannotFit() throws {
+        let steps = OnboardingStepData.parse(call(["steps": [
+            ["id": "welcome", "title": "Bem-vindo", "symbol": "menu_book", "logo": true,
+             "intro": "A Bíblia Sagrada, sempre consigo.",
+             "features": [["symbol": "touch_app", "text": "Ao abrir a app, volta ao livro onde ficou."]]],
+        ]]))
+        func logoHeight(_ size: CGSize) throws -> CGFloat {
+            let sheet = OnboardingController(steps: steps, onFinish: { _, _ in })
+            let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+            window.rootViewController = sheet
+            window.isHidden = false
+            sheet.additionalSafeAreaInsets = UIEdgeInsets(top: 60, left: 0, bottom: 0, right: 0)
+            sheet.view.layoutIfNeeded()
+            sheet.view.layoutIfNeeded()
+            return try XCTUnwrap(subviews(of: sheet.view, UIImageView.self).first { $0.accessibilityIgnoresInvertColors }).bounds.height
+        }
+        XCTAssertEqual(try logoHeight(CGSize(width: 640, height: 600)), 96, accuracy: 0.5)
+        XCTAssertEqual(try logoHeight(CGSize(width: 300, height: 300)), 56, accuracy: 0.5)
+    }
+
+    /// Owner: on the Duo's outer screen the +365 page's title band took room its artwork already names.
+    func testAPageWithItsOwnTitleHasNoVerticalBarTitle() throws {
+        var state = try fixture("page-large-title")
+        state.largeTitle = true
+        XCTAssertNil(ChromeViewController.verticalBarTitle(state))
+        state.largeTitle = false
+        XCTAssertNil(ChromeViewController.verticalBarTitle(state), "scrolled, still none")
+        // A page without one (Livros) keeps its title.
+        state.largeTitle = nil
+        state.reminder = nil
+        XCTAssertEqual(ChromeViewController.verticalBarTitle(state), "+365")
+        // The +365 page as the web sends it: no largeTitle, but the bell. Playtest: «+365» still showed.
+        state.reminder = false
+        XCTAssertNil(ChromeViewController.verticalBarTitle(state))
+    }
+
+    /// Owner: the tour had no logo on the Duo's outer screen (the short layout hid it): it stays, smaller.
+    func testTheTourKeepsItsLogoOnTheDuosOuterScreen() throws {
+        let steps = OnboardingStepData.parse(call(["steps": [
+            ["id": "welcome", "title": "Bem-vindo à Bíblia Sagrada", "symbol": "menu_book", "logo": true,
+             "intro": "A Bíblia Sagrada, traduzida pela Difusora Bíblica, sempre consigo.", "features": []],
+        ]]))
+        let sheet = OnboardingController(steps: steps, onFinish: { _, _ in })
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        window.rootViewController = sheet
+        window.isHidden = false
+        sheet.additionalSafeAreaInsets = UIEdgeInsets(top: 96, left: 0, bottom: 0, right: 0)
+        sheet.view.layoutIfNeeded()
+        sheet.view.layoutIfNeeded()
+        let logo = try XCTUnwrap(subviews(of: sheet.view, UIImageView.self)
+            .first { $0.image != nil && $0.image == UIImage(named: "OnboardingLogo") })
+        XCTAssertFalse(logo.isHidden)
+        XCTAssertGreaterThan(logo.bounds.height, 40)
     }
 
     // At the largest text size a title's word was broken without a hyphen

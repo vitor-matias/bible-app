@@ -1,6 +1,7 @@
 import AVFoundation
 import Capacitor
 import MediaPlayer
+import Network
 
 // The apps' own audio player (native-audio.types.ts): one AVPlayer per `id`,
 // which changes speed with no gap, where WKWebView's media element stalls.
@@ -196,6 +197,48 @@ struct PlayedRecorder {
     }
 }
 
+/// The sleep timer's time, counting only while the sound plays (playtest: it
+/// ran on through a pause): `left` is what remains, `since` when it last began to count.
+struct SleepCountdown {
+    var now: () -> Date = Date.init
+    private var left: TimeInterval?
+    private var since: Date?
+
+    /// A new timer of `seconds` (nil cancels), counting at once when `counting`.
+    mutating func set(_ seconds: TimeInterval?, counting: Bool) {
+        left = seconds
+        since = seconds != nil && counting ? now() : nil
+    }
+
+    /// Playing: what is left to wait, or nil when none is set or it already counts.
+    mutating func start() -> TimeInterval? {
+        guard let left, since == nil else { return nil }
+        since = now()
+        return left
+    }
+
+    /// Paused: what was waited is taken off.
+    mutating func stop() {
+        guard let began = since, let current = left else { return }
+        left = max(0, current - now().timeIntervalSince(began))
+        since = nil
+    }
+}
+
+/// The network seen gone and then back: the only time a held part is loaded again by itself.
+final class ReturnWatch {
+    private var offline = false
+
+    func update(online: Bool) -> Bool {
+        if !online {
+            offline = true
+            return false
+        }
+        defer { offline = false }
+        return offline
+    }
+}
+
 /// One player. Used on the main thread only.
 final class AudioSlot {
     let id: String
@@ -230,6 +273,12 @@ final class AudioSlot {
     private var standbyAt: (url: String, start: Double)?
     private var standbyReady = false
     private var standbyObservation: NSKeyValueObservation?
+    /// The current item came by the schedule (not a first load): its failure keeps the session.
+    private var adopted = false
+    /// Its stream failed to load (offline) and waits for the network or ▶, paused on its part.
+    private(set) var held = false
+    private var resumeOnReturn = false
+    private var monitor: NWPathMonitor?
 
     init(id: String) {
         self.id = id
@@ -265,7 +314,18 @@ final class AudioSlot {
             rate: rate)
     }
 
-    func send(_ type: String, time: Double? = nil) { emit?(event(type, time: time)) }
+    func send(_ type: String, time: Double? = nil) {
+        // The 🌙 timer counts while it plays only.
+        switch type {
+        case "play": armSleep(countdown.start())
+        case "pause", "ended":
+            countdown.stop()
+            sleepWork?.cancel()
+            sleepWork = nil
+        default: break
+        }
+        emit?(event(type, time: time))
+    }
 
     /// The state now and the stretches played since the last snapshot.
     func snapshot() -> (AudioEvent, [Played]) {
@@ -285,6 +345,8 @@ final class AudioSlot {
         switch player.timeControlStatus {
         case .playing:
             switching = false
+            // The lock screen's clock runs from here: told while the stream loaded, it held a stale place.
+            updateNowPlaying()
             send("playing")
             let calls = playCalls
             playCalls = []
@@ -311,6 +373,11 @@ final class AudioSlot {
     private var atEnd = false
     /// The item the player is on, or is moving to: at a stream's own end the queue hasn't moved yet.
     private weak var attached: AVPlayerItem?
+    /// Where the attached item is to start, until it is ready there.
+    private var startingAt: Double?
+    /// Where the player is, or is to be: still loading, the item's time is 0 or the stream left's, not the
+    /// place it starts at (owner: Is 4 played on into Tobit; the lock screen stood still on Is 3).
+    private var position: Double { pendingAt ?? (ready ? time : startingAt ?? time) }
     /// The current item stopped itself at the end it was told (setHardEnd).
     private var atHardEnd: Bool {
         guard let end = player.currentItem?.forwardPlaybackEndTime, end.isValid else { return false }
@@ -369,6 +436,9 @@ final class AudioSlot {
         closeStretch()
         wantsPlay = false
         cancelGap()
+        stopWatching()
+        held = false
+        adopted = false
         ready = false
         atEnd = false
         pendingAt = nil
@@ -401,6 +471,7 @@ final class AudioSlot {
     /// The end and status of the current item.
     private func attach(_ item: AVPlayerItem, at: Double) {
         attached = item
+        startingAt = at
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) {
             [weak self] _ in
@@ -457,7 +528,8 @@ final class AudioSlot {
     }
 
     private func itemChanged(_ item: AVPlayerItem, at: Double) {
-        guard item === player.currentItem else { return }
+        // A queued stream that failed was dropped from the queue before it was current: still the one attached.
+        guard item === player.currentItem || (item.status == .failed && item === attached) else { return }
         switch item.status {
         case .readyToPlay:
             guard !ready else { return }
@@ -465,6 +537,7 @@ final class AudioSlot {
             pendingAt = nil
             firstSeek(item, to: target)
         case .failed:
+            if ready || adopted, schedule != nil, segment >= 0 { return hold() }
             // Stopped before it is said (the event read paused: false), and shown stopped: the lock screen
             // kept "playing" with its clock running while the page slept (review).
             closeStretch()
@@ -477,6 +550,66 @@ final class AudioSlot {
             showStopped()
         default: break
         }
+    }
+
+    /// A stream that won't load (offline) after the session was under way: the part stays the session,
+    /// paused with its title and cover, and loads again when the network is back (playing on if it was
+    /// playing) or by ▶ (playtest: the session and the headset keys were gone, ▶ started another).
+    private func hold() {
+        let at = position
+        closeStretch()
+        resumeOnReturn = wantsPlay
+        wantsPlay = false
+        switching = false
+        player.pause()
+        ready = false
+        startingAt = at
+        pendingAt = nil
+        held = true
+        adopted = true  // a second failure holds it again
+        // At the part's place: its stream not loaded reads 0:00, and the page finds the part by it.
+        send("pause", time: at)
+        playCalls.forEach { $0.reject("Paused") }
+        playCalls = []
+        send("offline", time: at)
+        showStopped()
+        watchNetwork()
+    }
+
+    private func watchNetwork() {
+        stopWatching()
+        let back = ReturnWatch()
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            DispatchQueue.main.async {
+                guard let self, self.monitor === monitor, back.update(online: online) else { return }
+                self.wantsPlay = self.resumeOnReturn
+                if self.wantsPlay { self.send("play") }
+                self.reloadHeld()
+            }
+        }
+        self.monitor = monitor
+        monitor.start(queue: .main)
+    }
+
+    private func stopWatching() {
+        monitor?.cancel()
+        monitor = nil
+    }
+
+    /// The held part's stream asked for again, from where it was held.
+    func reloadHeld() {
+        guard held, let source = URL(string: url) else { return }
+        held = false
+        stopWatching()
+        dropStandby()
+        let item = makeItem(source)
+        player.removeAllItems()
+        player.insert(item, after: nil)
+        atEnd = false
+        itemObservation = nil
+        attach(item, at: startingAt ?? 0)
     }
 
     /// Plays from where the stream is, its first word heard: primed first, then at the rate, which waits for
@@ -497,7 +630,7 @@ final class AudioSlot {
     }
 
     func play(_ call: CAPPluginCall) {
-        guard player.currentItem != nil, player.currentItem?.status != .failed else {
+        guard player.currentItem != nil, player.currentItem?.status != .failed || held else {
             return call.reject("Nothing to play")
         }
         if atEnd {
@@ -512,18 +645,26 @@ final class AudioSlot {
             send("play")
         }
         if ready { start() }
+        reloadHeld()
     }
 
     private var sleepWork: DispatchWorkItem?
+    private var countdown = SleepCountdown()
 
-    /// Pauses after `seconds` as a user's pause does; nil cancels, and a new one replaces.
+    /// Pauses after `seconds` of playing as a user's pause does; nil cancels, and a new one replaces.
     func setSleep(_ seconds: Double?) {
+        countdown.set(seconds, counting: wantsPlay)
+        armSleep(wantsPlay ? seconds : nil)
+    }
+
+    private func armSleep(_ seconds: Double?) {
         sleepWork?.cancel()
         sleepWork = nil
         guard let seconds else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.sleepWork = nil
+            self.countdown.set(nil, counting: false)
             // Not asked for by a tap: the lock screen kept "playing", its first tap a pause (review).
             let was = self.wantsPlay
             self.pause()
@@ -537,6 +678,7 @@ final class AudioSlot {
         let was = wantsPlay
         closeStretch()
         wantsPlay = false
+        resumeOnReturn = false
         switching = false
         cancelGap()
         player.pause()
@@ -584,9 +726,8 @@ final class AudioSlot {
         // A gap under way outlasts a schedule re-sent meanwhile: the page sends one as
         // the player goes on into the next chapter, which cut the breath to nothing.
         self.schedule = schedule
-        // Every stage's loop now, while the app is open: the lock screen asks once it's in the background.
-        CoverMotion.prepare(schedule?.segments.compactMap(\.art) ?? [])
-        locate(time: pendingAt ?? time)
+        locate(time: position)
+        prepareCovers()
         refresh()
         updateNowPlaying()
     }
@@ -671,7 +812,10 @@ final class AudioSlot {
     }
 
     func boundaryHit() {
-        guard let schedule, segment >= 0 else { return }
+        // From the stream left: at its own end, gone on to the next stream (the end observer), a boundary
+        // observer still fired with the old stream's time, read against the new part: 546 s past Is 3's end,
+        // it jumped to Is 4, and the player lost its place (owner: Is 3's audio under Is 5, then into Tobit).
+        guard let schedule, segment >= 0, player.currentItem === attached else { return }
         let now = time
         switch schedule.action(at: segment, time: now) {
         case .none: break
@@ -770,6 +914,7 @@ final class AudioSlot {
         atEnd = false
         itemObservation = nil
         pendingAt = nil
+        adopted = true
         attach(item, at: target.start)
         holdForGap(index)
         if wantsPlay && isReady { start() }
@@ -787,7 +932,16 @@ final class AudioSlot {
         }
     }
 
+    /// The covers from the part playing on, while the app is open to write them: the lock screen asks
+    /// once it's in the background, where a loop can't be written (it then shows the still).
+    private func prepareCovers() {
+        guard let segments = schedule?.segments, !segments.isEmpty else { return }
+        let from = min(max(segment, 0), segments.count - 1)
+        CoverMotion.prepare((segments[from...] + segments[..<from]).compactMap(\.art))
+    }
+
     private func enteredSegment(at start: Double) {
+        prepareCovers()
         refresh()
         updateNowPlaying()
         send("segment", time: start)
@@ -809,7 +963,7 @@ final class AudioSlot {
 
     func updateNowPlaying() {
         guard let schedule, let media = NowPlaying.segment(
-            schedule, index: segment, time: time, playing: wantsPlay, rate: rate,
+            schedule, index: segment, time: position, playing: wantsPlay, rate: rate,
             media: player.currentItem.map { AudioEvent.seconds($0.duration) } ?? 0)
         else { return }
         var info = media.info
@@ -820,6 +974,7 @@ final class AudioSlot {
 
     func destroy() {
         setSleep(nil)
+        stopWatching()
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
         removeBoundaries()

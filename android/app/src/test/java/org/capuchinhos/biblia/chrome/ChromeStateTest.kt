@@ -256,6 +256,74 @@ class ChromeInsetsTest {
         previousLabel = null, nextLabel = null, canScroll = true, canClose = false,
     )
 
+    /** Owner: the card shrank for a moment on ⏭, the next chapter's ticks not known while it loads. */
+    @Test
+    fun theTicksKeepTheirRoomWhileTheNextChapterLoads() {
+        val ticked = podcast.copy(ticks = listOf(VerseMark(5, 30.0)))
+        assertTrue(podcastTicksShow(false, ticked))
+        val loading = podcast.copy(loaded = false, length = 0.0, ticks = emptyList())
+        assertTrue(podcastTicksShow(true, loading))
+        assertFalse(podcastTicksShow(false, loading))
+        // Loaded without ticks: no room.
+        assertFalse(podcastTicksShow(true, podcast.copy(ticks = emptyList())))
+    }
+
+    /** Owner: in the reader the top bar names the chapter; the card doesn't repeat it. */
+    @Test
+    fun theMiniNamesNoChapterTheBarAlreadyNames() {
+        val reader = ChromeState(mode = ChromeMode.Reader, passageLabel = "Génesis 3")
+        assertFalse(podcastMiniShowsLabel(reader, podcast))
+        assertTrue(podcastMiniShowsLabel(reader, podcast.copy(inPlan = true)))
+        assertTrue(podcastMiniShowsLabel(reader.copy(mode = ChromeMode.Page), podcast))
+    }
+
+    /** Owner: on a tablet the tucked strip sits in the reader's margin; a phone's text makes room. */
+    @Test
+    fun theStripKeepsTheTabletsTextWidth() {
+        assertTrue(playerInMargin(1100f, 80f))
+        assertFalse(playerInMargin(900f, 80f))
+        assertFalse(playerInMargin(700f, 80f))
+        // The card (300 dp) fits only on a very wide screen, where the text mustn't flinch.
+        assertFalse(playerInMargin(1100f, 300f))
+        assertTrue(playerInMargin(1920f, 300f))
+    }
+
+    /** Owner: the ‹ › arrows must not change the text on a wide screen; a phone's text keeps clear of them. */
+    @Test
+    fun theArrowsKeepNoRowOnAWideScreen() {
+        val reader = ChromeState(mode = ChromeMode.Reader, chapterNavigation = true)
+        assertEquals(0f, chromeInsets(reader, false, 24f, 0f, screenWidth = 1100f).bottom)
+        assertEquals(72f, chromeInsets(reader, false, 24f, 0f, screenWidth = 400f).bottom)
+    }
+
+    @Test
+    fun theCardSaysOnlyWhatTheBarDoesnt() {
+        // Reader, a chapter's own audio: the bar names it, nothing here.
+        assertNull(podcastCardHeading(podcast, "Telemóvel", opensPicker = true))
+        // Reader, a plan day: only the day.
+        val day = podcast.copy(inPlan = true, kicker = "+365 · Dia 2", heading = "Génesis 3", context = "+365 · Dia 2 · Génesis 3")
+        assertEquals(null to "+365 · Dia 2", podcastCardHeading(day, "Telemóvel", opensPicker = true))
+        // The +365 page: what plays, and its day.
+        assertEquals("Génesis 3" to "+365 · Dia 2", podcastCardHeading(day, "Telemóvel", opensPicker = false))
+    }
+
+    /** Owner: the 🎧 stays while its chapter plays, and closes the player. */
+    @Test
+    fun theHeadphonesCloseThePlayerWhileItsChapterPlays() {
+        assertEquals("Ouvir este capítulo", listenLabel(false))
+        assertEquals("Fechar o leitor", listenLabel(true))
+    }
+
+    /** The mini's ✕ stays only where no 🎧 closes the player: a plan day, the +365 page. */
+    @Test
+    fun miniClosesOnlyWhereNoHeadphonesDo() {
+        val closable = podcast.copy(canClose = true, inPlan = false)
+        assertFalse(miniShowsClose(reader, closable))
+        assertTrue(miniShowsClose(reader, closable.copy(inPlan = true)))
+        assertTrue(miniShowsClose(ChromeState(mode = ChromeMode.Page), closable))
+        assertFalse(miniShowsClose(reader, closable.copy(canClose = false, inPlan = true)))
+    }
+
     /** Blind playtest: a chapter's own audio was «Ouvir o +365». */
     @Test
     fun playSaysWhatItPlays() {
@@ -354,12 +422,32 @@ class ChromeInsetsTest {
         assertTrue(podcastTitleOpensPicker(reader))
     }
 
-    // A plan day has no end of the chapter to sleep at.
+    // A plan day has no end of the chapter to sleep at, but its own end.
     @Test
-    fun offersNoEndOfChapterInAPlanDay() {
-        val choices = listOf("30 minutos" to 30, "Fim do capítulo" to -1)
-        assertEquals(choices, sleepChoices(choices, podcast))
-        assertEquals(listOf("30 minutos" to 30), sleepChoices(choices, podcast.copy(inPlan = true)))
+    fun offersTheEndOfTheDayInAPlanDayAndOfTheChapterElsewhere() {
+        val choices = listOf("30 minutos" to 30, "Fim do capítulo" to -1, "Fim do dia" to -2)
+        assertEquals(choices.take(2), sleepChoices(choices, podcast))
+        assertEquals(listOf(choices[0], choices[2]), sleepChoices(choices, podcast.copy(inPlan = true)))
+    }
+
+    // Landscape: the player is a panel beside the text, so the page keeps its right, not its foot.
+    @Test
+    fun countsTheSidePanelInLandscape() {
+        val state = reader.copy(chapterNavigation = true, podcast = podcast)
+        val side = podcastSideWidth(914f, 411f)
+        assertEquals(300f, side)
+        assertEquals(ChromeInsets(88f, 48f, right = 300f + 20f), chromeInsets(state, collapsed = false, 24f, 48f, podcastCard = 250f, podcastSide = side, systemRight = 20f))
+        // Tucked to the strip: its width on the right, no foot.
+        assertEquals(ChromeInsets(88f, 48f, right = 80f, collapsed = true), chromeInsets(state.copy(podcast = podcast.copy(collapsed = true)), collapsed = true, 24f, 48f, podcastSide = side))
+        assertEquals(80f, podcastSideMini(300f))
+        assertEquals(60f, podcastSideMini(120f))
+        val page = ChromeState(mode = ChromeMode.Page, podcast = podcast)
+        assertEquals(ChromeInsets(88f, 48f, right = 300f), chromeInsets(page, collapsed = false, 24f, 48f, podcastSide = side))
+        // No player: the arrows' row and no right; portrait: no side.
+        assertEquals(ChromeInsets(88f, 48f + 16f + 56f), chromeInsets(state.copy(podcast = null), collapsed = false, 24f, 48f, podcastSide = side))
+        assertEquals(0f, podcastSideWidth(411f, 914f))
+        // A small phone: 40% of its width.
+        assertEquals(256f, podcastSideWidth(640f, 360f))
     }
 
     // On a page the bottom inset keeps the sheet clear: the mini's, or the card's with a gap.
@@ -403,12 +491,13 @@ class ChromeInsetsTest {
         assertNull(podcastSheetAction(sheetCollapsed = false, webCollapsed = false))
     }
 
-    // The screen stays awake while a day plays on the +365 page too, not only in the reader.
+    // The screen stays awake while a day plays in the reader, where the text follows; on the
+    // +365 page, nothing to follow, the phone locks as usual (owner).
     @Test
     fun keepsTheScreenAwakeWhileThePlayerPlays() {
         val playing = podcast.copy(playing = true)
         assertTrue(keepsScreenAwake(reader.copy(podcast = playing)))
-        assertTrue(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = playing)))
+        assertFalse(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = playing)))
         assertFalse(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = podcast.copy(playing = false))))
         assertFalse(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = null)))
     }
@@ -420,6 +509,15 @@ class ChromeInsetsTest {
         assertEquals("+365 · Dia 6 · Introdução", podcastMiniLabel(day, "Mateus 5"))
         assertEquals("Mateus 5", podcastMiniLabel(podcast, "Mateus 5"))
         assertEquals("Mateus 5", podcastMiniLabel(day.copy(context = null), "Mateus 5"))
+    }
+
+    // Playtest: the mini was spoken «Evangelho de São João 2» over «+365 · Dia 1 · Génesis 1».
+    @Test
+    fun theMiniIsSpokenAsItReads() {
+        val day = podcast.copy(inPlan = true, context = "+365 · Dia 1 · Génesis 1")
+        val open = reader.copy(passageLabel = "João 2", passageAccessibilityLabel = "Evangelho de São João 2")
+        assertEquals("+365 · Dia 1 · Génesis 1", podcastMiniSpoken(open.copy(podcast = day), day))
+        assertEquals("Evangelho de São João 2", podcastMiniSpoken(open.copy(podcast = podcast), podcast))
     }
 
     // Under the title: a plan day's own line, else the device playing (as iOS).
@@ -434,6 +532,28 @@ class ChromeInsetsTest {
         assertEquals("AirPods", podcastSubtitle(day.copy(context = null), "AirPods"))
         assertEquals("AirPods", podcastSubtitle(podcast.copy(context = "+365 · Dia 6"), "AirPods"))
         assertNull(podcastSubtitle(podcast, null))
+    }
+
+    // The +365 page: the heading is the title, the kicker the line under it (device after it while playing).
+    @Test
+    fun thePageTitlesWithTheHeadingAndSubtitlesWithTheKicker() {
+        val page = reader.copy(mode = ChromeMode.Page)
+        val day = podcast.copy(
+            inPlan = true, caption = "+365 · Dia 2 · Génesis 3", context = "+365 · Dia 2",
+            heading = "Génesis 3", kicker = "+365 · Dia 2",
+        )
+        assertEquals("Génesis 3", podcastTitle(page, day))
+        assertEquals("Génesis 3", podcastMiniLabel(day, "Génesis 3", page = true))
+        assertEquals("+365 · Dia 2", podcastSubtitle(day, "AirPods", opensPicker = false))
+        assertEquals("+365 · Dia 2 · AirPods", podcastSubtitle(day.copy(playing = true), "AirPods", opensPicker = false))
+        assertEquals("AirPods", podcastSubtitle(day.copy(kicker = null), "AirPods", opensPicker = false))
+        // An older web sends neither: today's title, the device alone.
+        val old = day.copy(heading = null, kicker = null)
+        assertEquals("+365 · Dia 2 · Génesis 3", podcastTitle(page, old))
+        assertEquals("AirPods", podcastSubtitle(old, "AirPods", opensPicker = false))
+        // The reader is unchanged.
+        assertEquals("+365 · Dia 2 · AirPods", podcastSubtitle(day.copy(playing = true), "AirPods"))
+        assertEquals("+365 · Dia 2", podcastMiniLabel(day, "Génesis 3"))
     }
 
     // ▶/⏸ circles only while asked to play and the stream is still loading (all platforms).
@@ -1107,21 +1227,21 @@ class PodcastPositionTest {
     }
 
     @Test
-    fun autoChipSaysOnOrOff() {
-        assertEquals("Auto: on", autoChipLabel(true))
-        assertEquals("Auto: off", autoChipLabel(false))
-    }
-
-    @Test
-    fun theMoonShowsMinutesAsIsAndFimForTheChaptersEnd() {
+    fun theMoonSaysWhatTheTimerDoes() {
         assertEquals("12 min", sleepShortLabel("12 min"))
         assertEquals("Fim", sleepShortLabel("Fim do capítulo"))
+        assertEquals("Fim", sleepShortLabel("Fim do dia"))
+        assertEquals("Temporizador", sleepDescription(null))
+        assertEquals("Temporizador: parar em 12 min", sleepDescription("12 min"))
+        assertEquals("Temporizador: parar no fim do dia", sleepDescription("Fim do dia"))
+        assertEquals("Restam 12 min", sleepLeftLine("12 min"))
+        assertEquals("Até ao fim do dia", sleepLeftLine("Fim do dia"))
     }
 
     @Test
     fun sleepChoicesSendTheirMinutes() {
-        assertEquals(listOf(15, 30, 45, 60, -1), SLEEP_CHOICES.map { it.second })
-        assertEquals("Fim do capítulo", SLEEP_CHOICES.last().first)
+        assertEquals(listOf(15, 30, 45, 60, -1, -2), SLEEP_CHOICES.map { it.second })
+        assertEquals("Fim do dia", SLEEP_CHOICES.last().first)
     }
 
     @Test

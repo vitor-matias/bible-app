@@ -16,7 +16,9 @@ import { By } from "@angular/platform-browser"
 import { BrowserAnimationsModule } from "@angular/platform-browser/animations"
 import {
   ActivatedRoute,
+  type Event,
   type Navigation,
+  NavigationStart,
   Router,
   RouterLink,
 } from "@angular/router"
@@ -73,6 +75,7 @@ describe("BibleReaderComponent", () => {
   let preferencesServiceSpy: SpyObj<PreferencesService>
   let routerSpy: SpyObj<Router>
   /** Router.currentNavigation: set while a navigation is in flight. */
+  let routerEvents: Subject<Event>
   let navigationInFlight: ReturnType<typeof signal<Navigation | null>>
   let hapticsSpy: SpyObj<HapticsService>
   let routeMock: unknown
@@ -131,10 +134,11 @@ describe("BibleReaderComponent", () => {
       "getRaggedText",
     ])
 
+    routerEvents = new Subject<Event>()
     routerSpy = createSpyObj("Router", ["navigate"])
     // Where the reader is, as +365 asks before turning it to a reading: as
     // from the plan's page, it turns the reader to the day's readings.
-    Object.assign(routerSpy, { url: "/mais365" })
+    Object.assign(routerSpy, { url: "/mais365", events: routerEvents })
     routerSpy.navigate.mockResolvedValue(true)
     navigationInFlight = signal<Navigation | null>(null)
     ;(
@@ -353,6 +357,71 @@ describe("BibleReaderComponent", () => {
       )
       // Back to it, or a reload: the chapter as it opens, not that verse.
       expect(reader()).toHaveBeenCalledWith(1, undefined, undefined, true)
+    })
+
+    // Playtest (iPhone Duo): back from Pesquisar or +365 the chapter was at
+    // verse 1 while the audio was at v.14-19. The reader is destroyed on leaving.
+    it("returns to the verse it was left at when Back comes to the chapter", () => {
+      const params = (
+        routerSpy as unknown as {
+          routerState: {
+            snapshot: { root: { firstChild: { params: object } } }
+          }
+        }
+      ).routerState.snapshot.root.firstChild
+      params.params = { book: "gen", chapter: "1" }
+      const reader = (trigger: Navigation["trigger"]) => {
+        navigationInFlight.set({ trigger } as Navigation)
+        fixture = TestBed.createComponent(BibleReaderComponent)
+        navigationInFlight.set(null)
+        const getChapter = vi.spyOn(
+          fixture.componentInstance as unknown as {
+            getChapter: (...args: unknown[]) => void
+          },
+          "getChapter",
+        )
+        fixture.detectChanges()
+        return getChapter
+      }
+      const leave = (verse: string) => {
+        const open = fixture.componentInstance
+        open.chapter = { bookId: "gen", number: 1, verses: [] } as Chapter
+        const reading = vi.spyOn(
+          open as unknown as { verseBeingRead: () => HTMLElement | undefined },
+          "verseBeingRead",
+        )
+        reading.mockReturnValue(
+          Object.assign(document.createElement("span"), { id: verse }),
+        )
+        // As the router does: the verse is read as the navigation starts, for
+        // the reader's DOM is gone by ngOnDestroy (real app: verse 1 on Back).
+        routerEvents.next(new NavigationStart(1, "/search"))
+        reading.mockReturnValue(undefined)
+        fixture.destroy()
+      }
+
+      reader("imperative")
+      leave("14")
+      expect(reader("popstate")).toHaveBeenCalledWith(
+        1,
+        parseVerseRef("14"),
+        undefined,
+        false,
+      )
+      // Once, and only by Back: a chapter opened by a link starts at the top.
+      leave("14")
+      expect(reader("imperative")).toHaveBeenCalledWith(
+        1,
+        undefined,
+        undefined,
+        true,
+      )
+      expect(reader("popstate")).toHaveBeenCalledWith(
+        1,
+        undefined,
+        undefined,
+        true,
+      )
     })
 
     // A cold app link: the reader mounts at "/" while the link's navigation
@@ -1838,6 +1907,23 @@ describe("BibleReaderComponent", () => {
       expect(autoScrollServiceSpy.stop).toHaveBeenCalled()
     })
 
+    // Owner: Is 9's number, alone above the poem; the printed edition sets it
+    // beside the first line. Only after a front entry with no text.
+    it("has the verse after an empty front entry open the chapter", () => {
+      const front = (text: unknown[]) =>
+        ({
+          verses: [
+            { number: 0, text },
+            { number: 1, text: [{ type: "quote", text: "O povo" }] },
+          ],
+        }) as unknown as Chapter
+      component.chapter = front([])
+      expect(component.opensChapter(1)).toBe(true)
+      expect(component.opensChapter(0)).toBe(false)
+      component.chapter = front([{ type: "section", tag: "s2", text: "A luz" }])
+      expect(component.opensChapter(1)).toBe(false)
+    })
+
     describe("checkIfNextVerseStartsWithQuote", () => {
       it("should return false if chapter or verses missing", () => {
         component.chapter = undefined as unknown as Chapter
@@ -2912,10 +2998,14 @@ describe("BibleReaderComponent", () => {
         fixture.nativeElement.querySelector("app-auto-scroll-controls"),
       ).toBeNull()
       reader.chapterAudio.set(true)
+      // Owner: open, the 🎧 closes it, and a sleep timer with it (nothing
+      // plays any more, so it must not carry into the next episode).
       const stop = vi.spyOn(player, "stop")
+      player.setSleep(15)
       component.toggleListening()
       expect(stop).toHaveBeenCalled()
       expect(player.mode()).toBe("scroll")
+      expect(player.sleepAt()).toBeNull()
       reader.chapterAudio.set(false)
       expect(reader.menuListening()).toBeNull()
     })
@@ -3284,6 +3374,24 @@ describe("BibleReaderComponent", () => {
         })
       }
     }
+
+    // iOS Duo: closed in «Texto contínuo» (✕ or the 🎧), the player came back
+    // on switching to «Página a página». Closed stays closed until asked for.
+    it("keeps the player closed in scrolling shut when switching to pages", () => {
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
+      const player = TestBed.inject(PodcastPlayerService)
+      player.setClosedInPages(false)
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      component["chapterAudio"].set(true)
+      component.viewMode = "scrolling"
+
+      component.onPlayerClosed()
+      component.onToggleViewMode()
+
+      expect(component.viewMode).toBe("paged")
+      expect(component["nativePagedPlayer"]()).toBe(false)
+      player.setClosedInPages(false)
+    })
 
     // The apps' native bar has no +365 mode: in pages it could only offer
     // auto-scroll, and their menu can't hide it there.

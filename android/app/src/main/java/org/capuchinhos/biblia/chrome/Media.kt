@@ -229,7 +229,24 @@ internal class MediaSessionBridge(
         told = state
         toldAt = now
         if (change == MediaChange.Position) return setPlayback(session, state)
-        val art = state.art?.let { CoverArt.bitmaps(context, it) }
+        val spec = state.art
+        val art = spec?.let { CoverArt.cached(it) }
+        applyMetadata(session, state, art)
+        // A miss shows no art for now: drawn off the main thread, then put on if it is still what plays.
+        if (spec != null && art == null) {
+            CoverArt.render(context, spec) { drawn ->
+                if (drawn != null) {
+                    handler.post {
+                        val now = last
+                        val live = this.session
+                        if (now != null && live != null && artStillCurrent(now.art, spec)) applyMetadata(live, now, drawn)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun applyMetadata(session: MediaSessionCompat, state: MediaState, art: CoverBitmaps?) {
         session.setMetadata(
             MediaMetadataCompat.Builder()
                 .putString(MediaMetadataCompat.METADATA_KEY_TITLE, state.title)

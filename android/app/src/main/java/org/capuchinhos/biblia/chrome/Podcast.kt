@@ -1,9 +1,9 @@
 package org.capuchinhos.biblia.chrome
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -19,6 +19,22 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.AnchoredDraggableState
+import androidx.compose.foundation.gestures.DraggableAnchors
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.anchoredDraggable
+import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.SheetValue
@@ -47,6 +63,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -100,6 +117,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.produceState
+import kotlin.coroutines.resume
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalConfiguration
@@ -116,6 +138,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import java.text.NumberFormat
 import java.util.Locale
@@ -159,6 +182,8 @@ internal fun PodcastCard(
     device: String?,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    /** The side panel: always the stacked rows, however short the screen (it is beside the text, not over it). */
+    stacked: Boolean = false,
 ) {
     val length = podcast.length
     val seekable = enabled && podcast.loaded && length > 0
@@ -191,18 +216,24 @@ internal fun PodcastCard(
     val position = dragging?.toDouble()
         ?: podcastPosition(base, (now - since).coerceAtLeast(0) / 1e9, podcast.rate, length, podcast.running)
 
-    val short = LocalConfiguration.current.screenHeightDp < 480
+    val short = !stacked && LocalConfiguration.current.screenHeightDp < 480
     Column(modifier.padding(start = 8.dp, end = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        // Without the picker the title is the context already: no line repeating it.
-        val subtitle = podcastSubtitle(if (opensPicker) podcast else podcast.copy(context = null), device)
-        Header(chrome, passage, passageAccessibility, subtitle, opensPicker, podcast, enabled)
-        // One rhythm between the rows as seen, ROW_GAP (owner: cramped, then
-        // uneven); less where a touch target already leaves blank: 4 dp under
-        // the title block, 8 dp over the chips' 32 dp in their 48.
-        Spacer(Modifier.height(ROW_GAP - 8.dp))
+        // The reader's bar names the chapter and opens the picker: there the card says only what
+        // the bar doesn't (a plan day's «+365 · Dia 2»); on the +365 page, what plays (owner).
+        val heading = podcastCardHeading(podcast, device, opensPicker)
+        if (heading != null) {
+            Header(heading.first, heading.second, passageAccessibility.takeIf { heading.first != null })
+            // One rhythm between the rows as seen, ROW_GAP (owner: cramped, then uneven).
+            Spacer(Modifier.height(ROW_GAP - 8.dp))
+        }
+        // Held while the next chapter loads, its ticks not known yet: the card mustn't shrink and grow back (owner).
+        val ticksHeld = remember { booleanArrayOf(false) }
+        // The side card keeps the row from the start for a chapter (a day has no ticks): it must not grow when they arrive.
+        ticksHeld[0] = podcastTicksShow(ticksHeld[0], podcast) || (stacked && !podcast.inPlan)
+        val keptTicks = ticksHeld[0]
         val scrubber = @Composable { rowModifier: Modifier ->
             // The ticks' numbers float above the slider: a row's worth of room for them, once.
-            val ticksRoom = if (length > 0 && podcast.ticks.isNotEmpty()) TICKS_ROOM else 0.dp
+            val ticksRoom = if (keptTicks) TICKS_ROOM else 0.dp
             Row(rowModifier.padding(start = 8.dp, end = 8.dp, top = ticksRoom), verticalAlignment = Alignment.CenterVertically) {
                 val style = MaterialTheme.typography.labelSmall
                 val color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -261,7 +292,12 @@ internal fun PodcastCard(
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.inverseOnSurface,
                             modifier = Modifier
-                                .offset(y = (-36).dp)
+                                // No height of its own: offset only moved where it drew, and the pill, taller than
+                                // the slider, grew the card while the drag lasted (owner, TCL).
+                                .layout { measurable, constraints ->
+                                    val pill = measurable.measure(constraints.copy(minHeight = 0))
+                                    layout(pill.width, 0) { pill.place(0, -pill.height / 2 - 36.dp.roundToPx()) }
+                                }
                                 .background(MaterialTheme.colorScheme.inverseSurface, RoundedCornerShape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                                 .clearAndSetSemantics {},
@@ -299,57 +335,42 @@ internal fun PodcastCard(
 }
 
 /**
- * The passage centred with its [subtitle] tight under it, one block
- * (opening the picker as the bar's title does), and the sleep timer's 🌙 at
- * the end, centred on the block. No ⌄: the sheet's drag handle tucks it, its
- * TalkBack actions too (owner). Equal sides keep the passage in the middle.
+ * What plays ([title]) with its [line] tight under it, centred, one block for TalkBack. No ⌄:
+ * the sheet's drag handle tucks the card (owner); the 🌙 is among the chips.
  */
 @Composable
-private fun Header(chrome: ChromeController, passage: String, spoken: String, subtitle: String?, opensPicker: Boolean, podcast: PodcastState, enabled: Boolean) {
-    // The 🌙 grows with its «12 min»: both sides keep its width, so the
-    // passage stays centred and ellipsizes first.
-    val density = LocalDensity.current
-    var end by remember { mutableStateOf(48.dp) }
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = maxOf(end, 48.dp)), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .clip(MaterialTheme.shapes.small)
-                    .then(
-                        if (opensPicker) {
-                            Modifier
-                                .clickable(enabled = enabled, role = Role.Button) { chrome.endPassageHint(); chrome.send("passage") }
-                                .clearAndSetSemantics {
-                                    contentDescription = subtitle?.let { "$spoken, $it" } ?: spoken
-                                    role = Role.Button
-                                    onClick(label = "Escolher livro e capítulo") { chrome.endPassageHint(); chrome.send("passage"); true }
-                                }
-                        } else {
-                            Modifier.clearAndSetSemantics { contentDescription = subtitle?.let { "$spoken, $it" } ?: spoken }
-                        },
-                    )
-                    // Android's touch target, however short the text.
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(passage, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    subtitle?.let { line ->
-                        Text(
-                            line,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+private fun Header(title: String?, line: String?, spoken: String?) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clearAndSetSemantics { contentDescription = listOfNotNull(spoken ?: title, line).joinToString(", ") },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        title?.let { text ->
+            // A long title scrolls after 2 s at rest; with animations off it truncates.
+            val context = LocalContext.current
+            val moving = remember {
+                Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
             }
+            Text(
+                text,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = if (moving) TextOverflow.Clip else TextOverflow.Ellipsis,
+                modifier = if (moving) Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2000) else Modifier,
+            )
         }
-        Box(Modifier.align(Alignment.CenterEnd).onSizeChanged { end = with(density) { it.width.toDp() } }) {
-            SleepButton(chrome, podcast, enabled)
+        line?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -443,19 +464,27 @@ private fun LoadingRing(diameter: Dp, stroke: Dp, color: Color, boxed: Modifier)
     }
 }
 
-/** The auto chip's name. */
-internal fun autoChipLabel(on: Boolean): String = "Auto: ${if (on) "on" else "off"}"
+/**
+ * What the 🌙 says beside it: «12 min», «Fim» for an end. Short: «Parar em 15 min» squeezed the
+ * title (iPhone); the spoken name and the menu say what it does.
+ */
+internal fun sleepShortLabel(sleep: String): String = if (sleep.startsWith("Fim")) "Fim" else sleep
 
-/** What the 🌙 says beside it: "12 min" as is, "Fim" for the end of the chapter. */
-internal fun sleepShortLabel(sleep: String): String = if (sleep == "Fim do capítulo") "Fim" else sleep
+/** The 🌙's spoken name: «Temporizador: parar no fim do capítulo». */
+internal fun sleepDescription(sleep: String?): String =
+    if (sleep == null) "Temporizador" else "Temporizador: " + if (sleep.startsWith("Fim")) "parar no ${sleep.lowercase()}" else "parar em $sleep"
 
-/** The sleep menu's choices: what each says and the minutes it sends (-1 = end of the chapter). */
+/** The menu's first line while one is set: how long, or which end. */
+internal fun sleepLeftLine(sleep: String): String = if (sleep.startsWith("Fim")) "Até ao ${sleep.lowercase()}" else "Restam $sleep"
+
+/** The sleep menu's choices: what each says and the minutes it sends (-1 = end of the chapter, -2 = of the day). */
 internal val SLEEP_CHOICES = listOf(
     "15 minutos" to 15,
     "30 minutos" to 30,
     "45 minutos" to 45,
     "60 minutos" to 60,
     "Fim do capítulo" to -1,
+    "Fim do dia" to -2,
 )
 
 /** 🌙: outline while off, filled while a timer runs; a menu of how long, and «Desligar». */
@@ -465,32 +494,30 @@ private fun SleepButton(chrome: ChromeController, podcast: PodcastState, enabled
     var open by remember { mutableStateOf(false) }
     val view = LocalView.current
     Box {
-        val description = sleep?.let { "Temporizador: $it" } ?: "Temporizador"
+        val description = sleepDescription(sleep)
         val icon = if (sleep == null) R.drawable.ic_dark_mode else R.drawable.ic_bedtime_filled
-        if (sleep == null) {
-            IconButton(onClick = { open = true }, enabled = enabled) {
-                Icon(painterResource(icon), contentDescription = description)
-            }
-        } else {
-            // Running: Material's text button with a leading icon, «🌙 12 min».
-            TextButton(
-                onClick = { open = true },
-                enabled = enabled,
-                contentPadding = ButtonDefaults.TextButtonWithIconContentPadding,
-                modifier = Modifier.clearAndSetSemantics {
-                    contentDescription = description
-                    role = Role.Button
-                    onClick { open = true; true }
-                },
-            ) {
-                Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(sleepShortLabel(sleep), maxLines = 1, softWrap = false)
-            }
-        }
+        // A chip as its neighbours: the moon alone, or «🌙 12 min» selected while it runs.
+        FilterChip(
+            selected = sleep != null,
+            onClick = { open = true },
+            enabled = enabled,
+            label = {
+                if (sleep == null) {
+                    Icon(painterResource(icon), null, Modifier.size(FilterChipDefaults.IconSize))
+                } else {
+                    Text(sleepShortLabel(sleep), maxLines = 1, softWrap = false)
+                }
+            },
+            leadingIcon = sleep?.let { { Icon(painterResource(icon), null, Modifier.size(FilterChipDefaults.IconSize)) } },
+            modifier = Modifier.clearAndSetSemantics {
+                contentDescription = description
+                role = Role.Button
+                onClick { open = true; true }
+            },
+        )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (sleep != null) {
-                DropdownMenuItem(text = { Text("Restam $sleep") }, onClick = {}, enabled = false)
+                DropdownMenuItem(text = { Text(sleepLeftLine(sleep)) }, onClick = {}, enabled = false)
             }
             sleepChoices(SLEEP_CHOICES, podcast).forEach { (label, minutes) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = { view.tap(); open = false; chrome.podcastSleep(minutes) })
@@ -506,18 +533,20 @@ private fun SleepButton(chrome: ChromeController, podcast: PodcastState, enabled
 @Composable
 private fun Utilities(chrome: ChromeController, podcast: PodcastState, device: String?, enabled: Boolean) {
     val view = LocalView.current
-    Row(
+    // Wraps to a second line rather than run off a narrow phone (five chips with «Sincronizar»).
+    FlowRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         podcast.continuous?.let { on ->
             FilterChip(
                 selected = on,
                 onClick = { haptic(view, !on); chrome.send("podcast-continuous") },
                 enabled = enabled,
-                label = { Text(autoChipLabel(on), maxLines = 1) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_repeat), null, Modifier.size(FilterChipDefaults.IconSize)) },
+                // «Auto ⏭»: on/off is the chip's selected state, not its words.
+                label = { Text("Auto", maxLines = 1) },
+                trailingIcon = { Icon(painterResource(R.drawable.ic_skip_next_filled), null, Modifier.size(FilterChipDefaults.IconSize)) },
+                modifier = Modifier.semantics { contentDescription = "Reprodução contínua" },
             )
         }
         podcast.sticky?.let { on ->
@@ -531,7 +560,7 @@ private fun Utilities(chrome: ChromeController, podcast: PodcastState, device: S
             )
         }
         Speed(chrome, podcast, enabled)
-        // The glyph alone: the subtitle names the device.
+        // The glyph alone: TalkBack hears the device; on the +365 page the line under the title names it too.
         device?.let { name ->
             val context = LocalContext.current
             AssistChip(
@@ -544,6 +573,8 @@ private fun Utilities(chrome: ChromeController, podcast: PodcastState, device: S
                 },
             )
         }
+        // The sleep timer among the player's other settings (Material), not alone in a title row.
+        SleepButton(chrome, podcast, enabled)
     }
 }
 
@@ -718,8 +749,13 @@ internal fun podcastSheetValue(collapsed: Boolean): SheetValue =
 internal fun podcastSheetOpen(visible: Float, mini: Float, card: Float): Float =
     ((visible - mini) / (card - mini).coerceAtLeast(1f)).coerceIn(0f, 1f)
 
-/** Material's drag handle is a 4 dp bar with 22 dp above and below; the content comes up into all the space below, the bar over the header's blank top (owner: the card's top was too airy). */
-private val HANDLE_TRIM = 26.dp
+/**
+ * Material's drag handle is a 4 dp bar with 22 dp above and below (a 48 dp touch region). The sheet's row is
+ * laid out [HANDLE_TRIM] shorter, so the content starts 30 dp down: 22 dp above the bar, then 8 dp of the
+ * bar's own foot and the title block's blank top (its 48 dp touch height centres a 24 dp line) leave a deliberate
+ * ~16 dp from the bar to the title. Was 26 dp trimmed (22 dp row): the bar ended 8 dp over the title, cramped (owner).
+ */
+private val HANDLE_TRIM = 18.dp
 private val SHEET_HANDLE = 48.dp - HANDLE_TRIM
 
 /** What sits over the navigation bar is kept this far clear of it, the gesture bar included. */
@@ -775,6 +811,11 @@ internal fun PodcastSheet(
         } ?: if (podcast.collapsed) 0f else 1f
     }
     val cardShown by remember { derivedStateOf { open() > 0.5f } }
+    // Its three buttons alone don't need the card's width: the sheet is narrow at the mini and
+    // widens with the drag to the card's (owner).
+    val narrowMini = !podcastMiniShowsLabel(state, podcast)
+    val opened by remember { derivedStateOf { open().coerceIn(0f, 1f) } }
+    val sheetWidth = if (narrowMini) lerp(MINI_WIDTH, BottomSheetDefaults.SheetMaxWidth, opened) else BottomSheetDefaults.SheetMaxWidth
     Box(Modifier.fillMaxSize().onSizeChanged { layout = it.height }) {
         BottomSheetScaffold(
             sheetContent = {
@@ -815,6 +856,7 @@ internal fun PodcastSheet(
             },
             scaffoldState = rememberBottomSheetScaffoldState(sheetState),
             sheetPeekHeight = peek,
+            sheetMaxWidth = sheetWidth,
             // The arrows' colour (owner: the arrows, the mini and the card one colour).
             sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             sheetDragHandle = {
@@ -841,6 +883,240 @@ internal fun PodcastSheet(
     }
 }
 
+internal enum class SideValue { Mini, Card }
+
+/** The side sheet's handle strip, on its leading edge (a 48 dp touch width, the bar 4 dp). */
+private val SIDE_HANDLE = 24.dp
+
+/** What the heading, scrubber, transport and chips need under the cover (dp): the screen's height less this is its room. */
+private val SIDE_CONTROLS_ROOM = 440
+private val MIN_ART = 120.dp
+
+/**
+ * Landscape: the same player as the bottom sheet (mini, card, drag handle, ✕/🎧 rules), anchored
+ * to the right edge instead of the foot (owner). Tucked, a vertical strip (⏮ ▶ ⏭ top to bottom,
+ * the progress a thin line down its side, the handle on its left edge) centred on the content area;
+ * dragging it, or its handle, leftwards opens the card as a right-hand side sheet, as tall as its
+ * content (owner) and centred like the strip, which a drag right, or a tap on the handle, tucks again. The page leaves what it takes on
+ * the right (ChromeInsets.right: the strip's width, the card's), so nothing covers the text. As
+ * the sheet, it follows the page's `collapsed` without an echo, and not under a finger. The
+ * strip has no label (TalkBack still hears what plays); a plan day's line is in the card.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun PodcastSidePanel(
+    chrome: ChromeController,
+    state: ChromeState,
+    podcast: PodcastState,
+    enabled: Boolean,
+) {
+    val density = LocalDensity.current
+    val device by rememberOutputDeviceName()
+    val side = chrome.podcastSide
+    val miniWidth = podcastSideMini(side)
+    val travel = with(density) { (side - miniWidth).dp.toPx() }
+    val dragState = remember { AnchoredDraggableState(if (podcast.collapsed) SideValue.Mini else SideValue.Card) }
+    // Left is negative: the sheet grows as the offset goes from 0 (mini) to -travel (card).
+    val anchors = DraggableAnchors { SideValue.Mini at 0f; SideValue.Card at -travel }
+    SideEffect { dragState.updateAnchors(anchors) }
+    var touching by remember { mutableStateOf(false) }
+    LaunchedEffect(podcast.collapsed) {
+        val target = if (podcast.collapsed) SideValue.Mini else SideValue.Card
+        if (touching || dragState.currentValue == target) return@LaunchedEffect
+        dragState.animateTo(target)
+    }
+    val webCollapsed by rememberUpdatedState(podcast.collapsed)
+    LaunchedEffect(dragState) {
+        snapshotFlow { Triple(dragState.currentValue, dragState.targetValue, touching) }.collect { (current, target, finger) ->
+            if (finger || current != target) return@collect
+            podcastSheetAction(current == SideValue.Mini, webCollapsed)?.let(chrome::send)
+        }
+    }
+    val open = {
+        val offset = dragState.offset
+        if (offset.isNaN()) (if (podcast.collapsed) 0f else 1f) else (-offset / travel.coerceAtLeast(1f)).coerceIn(0f, 1f)
+    }
+    val cardShown by remember { derivedStateOf { open() > 0.5f } }
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val toggle = { scope.launch { dragState.animateTo(if (dragState.targetValue == SideValue.Card) SideValue.Mini else SideValue.Card) } }
+    val navigation = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+    val foot = navigation.asPaddingValues().calculateBottomPadding()
+    val top = chrome.insets.top.dp
+    val showsClose = miniShowsClose(state, podcast)
+    // ⏮ ▶ ⏭ (✕), a 48 dp button each, in the strip's air.
+    val miniHeight = 16.dp + 48.dp * (if (showsClose) 4 else 3)
+    val cardWidth = side.dp - SIDE_HANDLE
+    // The card the lock screen carries, drawn once and kept (CoverArt): none on a short screen, where the controls come first.
+    val context = LocalContext.current
+    val spec = podcast.art ?: chrome.podcastArt
+    val screenHeight = LocalConfiguration.current.screenHeightDp
+    val artSide = minOf(cardWidth - 32.dp, (screenHeight - SIDE_CONTROLS_ROOM).dp)
+    val bitmap by produceState<android.graphics.Bitmap?>(spec?.let { CoverArt.cached(it)?.full }, spec) {
+        value = spec?.let { s ->
+            CoverArt.cached(s)?.full ?: kotlinx.coroutines.suspendCancellableCoroutine<android.graphics.Bitmap?> { k -> CoverArt.render(context, s) { k.resume(it?.full) } }
+        }
+    }
+    val showsArt = artSide >= MIN_ART
+    val art: ImageBitmap? = remember(bitmap) { bitmap?.asImageBitmap() }
+    // The card's content, for the height the sheet opens to; the strip's until it is known.
+    var cardHeight by remember { mutableIntStateOf(0) }
+    Box(Modifier.fillMaxSize().padding(top = top, end = chrome.systemRight.dp)) {
+        Surface(
+            modifier = Modifier
+                // Centred on the content area under the bar (bottom-right read worse beside a column of text).
+                .align(Alignment.CenterEnd)
+                .layout { measurable, constraints ->
+                    // Grows from the strip to the card's height, by the drag.
+                    val fraction = open()
+                    val width = (miniWidth.dp.toPx() + travel * fraction).roundToInt()
+                    val full = cardHeight.coerceIn(miniHeight.roundToPx(), constraints.maxHeight.coerceAtLeast(miniHeight.roundToPx()))
+                    val height = (miniHeight.roundToPx() + (full - miniHeight.roundToPx()) * fraction).roundToInt()
+                    val placeable = measurable.measure(Constraints.fixed(width, height))
+                    layout(width, height) { placeable.place(0, 0) }
+                }
+                .anchoredDraggable(dragState, Orientation.Horizontal, enabled = enabled)
+                .watchFinger { touching = it },
+            shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
+            // The arrows' colour, as the sheet's (owner).
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                // First for TalkBack, as the sheet's; zIndex over the card and the mini, which are as wide as the sheet.
+                // The handle: vertical, on the leading edge, where the side sheet's sits.
+                Box(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .zIndex(1f)
+                        .width(SIDE_HANDLE)
+                        .fillMaxHeight()
+                        .clickable(enabled = enabled, onClickLabel = if (cardShown) "Reduzir o leitor" else "Mostrar o leitor", role = Role.Button) { view.tap(); toggle() }
+                        .semantics { contentDescription = if (cardShown) "Reduzir o leitor" else "Mostrar o leitor" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(width = 4.dp, height = 48.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(2.dp)))
+                }
+                // Laid out at its full width, aligned to the end: it reveals as the sheet opens rather than reflowing.
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .wrapContentWidth(Alignment.End, unbounded = true)
+                        .width(cardWidth),
+                ) {
+                    // Only as tall as its content (owner), which scrolls where the screen is shorter.
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp).onSizeChanged { cardHeight = it.height + with(density) { 24.dp.roundToPx() } }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        // The lock screen's card, as wide as the sheet allows; dropped first where the screen is short.
+                        if (showsArt) {
+                            // Its room is held while the card is drawn (the session tells it once audio is loaded), so the sheet doesn't grow.
+                            val frame = Modifier
+                                .padding(horizontal = 16.dp)
+                                .padding(bottom = 8.dp)
+                                .size(artSide)
+                                .clip(RoundedCornerShape(12.dp))
+                                .graphicsLayer { alpha = (open() * 2 - 1).coerceIn(0f, 1f) }
+                            if (art != null) Image(art, contentDescription = null, modifier = frame)
+                            else Box(frame.background(MaterialTheme.colorScheme.surfaceContainerHighest))
+                        }
+                        // One at a time, as the sheet: the mini out in the first half of the way, the card in in the second.
+                        // Always composed, so the sheet knows its height before it opens.
+                        PodcastCard(
+                            chrome,
+                            podcast,
+                            podcastTitle(state, podcast),
+                            if (podcastTitleOpensPicker(state) && !showsArt) state.passageAccessibilityLabel else podcastTitle(state, podcast),
+                            // With the cover, what plays is named under it, as a now-playing card does (owner).
+                            podcastTitleOpensPicker(state) && !showsArt,
+                            device,
+                            enabled && cardShown,
+                            Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer { alpha = (open() * 2 - 1).coerceIn(0f, 1f) }
+                                .inert(!cardShown),
+                            stacked = true,
+                        )
+                    }
+                }
+                if (!cardShown) {
+                    PodcastMiniStrip(
+                        chrome,
+                        state,
+                        podcast,
+                        device,
+                        enabled,
+                        showsClose,
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .wrapContentWidth(Alignment.End, unbounded = true)
+                            // The whole strip, handle included: its buttons centred on what's seen (owner).
+                            .width(miniWidth.dp)
+                            .graphicsLayer { alpha = (1 - open() * 2).coerceIn(0f, 1f) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The strip beside the text: ⏮ ▶/⏸ ⏭ (✕ where the mini had one), centred, with the progress a thin
+ * line down its right edge. Tapping beside the buttons opens the card, as the mini's sides do.
+ */
+@Composable
+private fun PodcastMiniStrip(
+    chrome: ChromeController,
+    state: ChromeState,
+    podcast: PodcastState,
+    device: String?,
+    enabled: Boolean,
+    showsClose: Boolean,
+    modifier: Modifier,
+) {
+    val canPlay = enabled && podcast.canPlay
+    val spokenTitle = podcastMiniSpoken(state, podcast)
+    val toggleLabel = if (canPlay) "${podcastToggleLabel(podcast)}, $spokenTitle" else "Mostrar os controlos, $spokenTitle"
+    val view = LocalView.current
+    val toggle = { view.tap(); if (canPlay) chrome.send("podcast-toggle") else if (enabled) chrome.send("show-bars") }
+    val icon = if (podcast.playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled
+    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    val fill = MaterialTheme.colorScheme.primary
+    val fraction = podcastProgress(podcast.elapsed, podcast.length)
+    Box(
+        modifier
+            .fillMaxHeight()
+            .clickable(enabled = enabled, role = Role.Button) { chrome.send("podcast-expand") }
+            .semantics { contentDescription = "Mostrar o leitor, $spokenTitle${device?.let { ", a tocar em $it" }.orEmpty()}" },
+    ) {
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            SkipButton(chrome, podcast, enabled, next = false)
+            Box(contentAlignment = Alignment.Center) {
+                IconButton(onClick = toggle, modifier = Modifier.semantics { contentDescription = toggleLabel }.loadingState(podcast.loading)) {
+                    Icon(painterResource(icon), contentDescription = null)
+                }
+                if (podcast.loading) LoadingRing(46.dp, 2.5.dp, LocalContentColor.current, Modifier.matchParentSize())
+            }
+            SkipButton(chrome, podcast, enabled, next = true)
+            if (showsClose) {
+                IconButton(onClick = { if (enabled) { view.tap(); chrome.send("podcast-close") } }) {
+                    Icon(painterResource(R.drawable.ic_close), contentDescription = if (podcast.inPlan) "Terminar" else "Fechar o leitor")
+                }
+            }
+        }
+        // The progress, top to bottom: decoration, the card has the scrubber.
+        Box(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 6.dp, top = 12.dp, bottom = 12.dp)
+                .width(2.dp)
+                .fillMaxHeight()
+                .background(track)
+                .clearAndSetSemantics {},
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Box(Modifier.fillMaxWidth().fillMaxHeight(fraction).background(fill))
+        }
+    }
+}
+
 /** Tells whether a finger is down here, taking nothing from the sheet's own drag. */
 private fun Modifier.watchFinger(onTouch: (Boolean) -> Unit) = pointerInput(Unit) {
     awaitEachGesture {
@@ -855,6 +1131,9 @@ private fun Modifier.watchFinger(onTouch: (Boolean) -> Unit) = pointerInput(Unit
         }
     }
 }
+
+/** The mini without a label: ⏮ ▶ ⏭ and room either side to open the card. */
+private val MINI_WIDTH = 280.dp
 
 internal enum class MiniPart { Passage, Previous, Toggle, Next, Close }
 
@@ -877,28 +1156,35 @@ private fun PodcastMini(
 ) {
     val canPlay = enabled && podcast.canPlay
     val title = podcastTitle(state, podcast)
-    val spokenTitle = if (podcastTitleOpensPicker(state)) state.passageAccessibilityLabel else title
+    val spokenTitle = podcastMiniSpoken(state, podcast)
     val toggleLabel = if (canPlay) "${podcastToggleLabel(podcast)}, $spokenTitle" else "Mostrar os controlos, $spokenTitle"
     // Nothing to play yet (the next chapter's episode still loading): the
     // bars instead, as on iOS, rather than a ▶ that does nothing.
     val view = LocalView.current
     val toggle = { view.tap(); if (canPlay) chrome.send("podcast-toggle") else if (enabled) chrome.send("show-bars") }
     val icon = if (podcast.playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled
+    // A chapter's own audio in the reader: the bar above names it, so no label; the buttons sit
+    // in the middle and either side still opens the card (owner).
+    val labelled = podcastMiniShowsLabel(state, podcast)
+    val opensCard = Modifier
+        .heightIn(min = 48.dp)
+        .clip(RoundedCornerShape(percent = 50))
+        .clickable(enabled = enabled, role = Role.Button) { chrome.send("podcast-expand") }
+        .semantics { contentDescription = "Mostrar o leitor, $spokenTitle${device?.let { ", a tocar em $it" }.orEmpty()}" }
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 8.dp).height(54.dp), verticalAlignment = Alignment.CenterVertically) {
             MINI_ORDER.forEach { part ->
                 when (part) {
-                    MiniPart.Passage -> Row(
+                    MiniPart.Passage -> if (!labelled) {
+                        Box(Modifier.weight(1f).then(opensCard))
+                    } else Row(
                         Modifier
                             .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(percent = 50))
-                            .clickable(enabled = enabled, role = Role.Button) { chrome.send("podcast-expand") }
-                            .padding(start = 12.dp, end = 8.dp)
-                            .semantics { contentDescription = "Mostrar o leitor, $spokenTitle${device?.let { ", a tocar em $it" }.orEmpty()}" },
+                            .then(opensCard)
+                            .padding(start = 12.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(podcastMiniLabel(podcast, title), style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(podcastMiniLabel(podcast, title, page = state.mode == ChromeMode.Page), style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     MiniPart.Previous -> SkipButton(chrome, podcast, enabled, next = false)
                     MiniPart.Toggle -> Box(contentAlignment = Alignment.Center) {
@@ -908,10 +1194,14 @@ private fun PodcastMini(
                         if (podcast.loading) LoadingRing(46.dp, 2.5.dp, LocalContentColor.current, Modifier.matchParentSize())
                     }
                     MiniPart.Next -> SkipButton(chrome, podcast, enabled, next = true)
-                    MiniPart.Close -> if (podcast.canClose) {
-                        IconButton(onClick = { if (enabled) { view.tap(); chrome.send("podcast-close") } }) {
-                            Icon(painterResource(R.drawable.ic_close), contentDescription = if (podcast.inPlan) "Terminar" else "Fechar o leitor")
+                    MiniPart.Close -> {
+                        if (miniShowsClose(state, podcast)) {
+                            IconButton(onClick = { if (enabled) { view.tap(); chrome.send("podcast-close") } }) {
+                                Icon(painterResource(R.drawable.ic_close), contentDescription = if (podcast.inPlan) "Terminar" else "Fechar o leitor")
+                            }
                         }
+                        // The other side's match, so the buttons stay centred; TalkBack hears it once.
+                        if (!labelled) Box(Modifier.weight(1f).heightIn(min = 48.dp).clickable(enabled = enabled) { chrome.send("podcast-expand") }.clearAndSetSemantics {})
                     }
                 }
             }

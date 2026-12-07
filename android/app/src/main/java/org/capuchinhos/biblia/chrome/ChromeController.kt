@@ -190,6 +190,15 @@ class ChromeController(
         private set
     var systemBottom by mutableFloatStateOf(0f)
         private set
+    var systemRight by mutableFloatStateOf(0f)
+        private set
+
+    /** The player's side panel width in landscape (dp), 0 in portrait: it replaces the bottom sheet. */
+    var podcastSide by mutableFloatStateOf(0f)
+        private set
+
+    /** The card the media session carries for what plays (CoverArt.kt), which the landscape card shows too. */
+    var podcastArt by mutableStateOf<CoverArtSpec?>(null)
     private var reportedInsets = ChromeInsets()
     private var nextToastId = 0L
 
@@ -351,7 +360,7 @@ class ChromeController(
 
     /** The space the bars cover now, which the page pads its content by. */
     val insets: ChromeInsets
-        get() = chromeInsets(state, collapsed, systemTop, systemBottom, readerBar, podcastCard)
+        get() = chromeInsets(state, collapsed, systemTop, systemBottom, readerBar, podcastCard, podcastSide, systemRight, screenWidth)
 
     /** The scheme's colours as last sent to the web app. */
     private var sentPalette: Map<String, Int>? = null
@@ -381,10 +390,22 @@ class ChromeController(
     }
 
     /** The overlay's system bar insets changed: rotated, or the keyboard came up. */
-    fun onSystemInsets(top: Float, bottom: Float) {
-        if (top == systemTop && bottom == systemBottom) return
+    fun onSystemInsets(top: Float, bottom: Float, right: Float = 0f) {
+        if (top == systemTop && bottom == systemBottom && right == systemRight) return
         systemTop = top
         systemBottom = bottom
+        systemRight = right
+        reportInsets()
+    }
+
+    /** The overlay's size (dp): a wider than tall screen puts the player beside the text. */
+    private var screenWidth = 0f
+
+    fun onScreenSize(width: Float, height: Float) {
+        val side = podcastSideWidth(width, height)
+        if (side == podcastSide && width == screenWidth) return
+        podcastSide = side
+        screenWidth = width
         reportInsets()
     }
 

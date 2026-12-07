@@ -139,6 +139,7 @@ export class NativeChromeService {
   private barsHeldUntil = Number.NEGATIVE_INFINITY
   /** Where the top bar ends, in CSS pixels (--native-chrome-top). */
   private insetTop = 0
+  private insetRight = 0
 
   /** True in the iOS and Android apps, whose shells provide the NativeChrome plugin. */
   readonly enabled =
@@ -783,11 +784,39 @@ export class NativeChromeService {
     }
   }
 
-  private applyInsets({ top, bottom, collapsed }: ChromeInsets): void {
+  /** The first verse in view of the scrolling text, and where it sits; none in the paged view, which keeps its own place. */
+  private topVerse():
+    | { scroller: HTMLElement; verse: Element; top: number }
+    | undefined {
+    const scroller = this.document.querySelector<HTMLElement>(
+      "bible-reader .mat-drawer-content",
+    )
+    if (!scroller || scroller.querySelector(".paged-view-container")) {
+      return undefined
+    }
+    const edge = scroller.getBoundingClientRect().top + this.insetTop
+    for (const verse of Array.from(scroller.querySelectorAll("verse"))) {
+      const { top, bottom } = verse.getBoundingClientRect()
+      if (bottom > edge) return { scroller, verse, top }
+    }
+    return undefined
+  }
+
+  private applyInsets({ top, bottom, right, collapsed }: ChromeInsets): void {
     this.insetTop = top
+    // The player's side panel opening or closing reflows the text: the verse at the top stays there.
+    const reflows = (right ?? 0) !== this.insetRight
+    const place = reflows ? this.topVerse() : undefined
+    this.insetRight = right ?? 0
     const style = this.document.documentElement.style
     style.setProperty("--native-chrome-top", `${top}px`)
     style.setProperty("--native-chrome-bottom", `${bottom}px`)
+    style.setProperty("--native-chrome-right", `${right ?? 0}px`)
+    this.document.body.classList.toggle("native-chrome-side", (right ?? 0) > 0)
+    if (place) {
+      const scroller = place.scroller
+      scroller.scrollTop += place.verse.getBoundingClientRect().top - place.top
+    }
     if (collapsed !== undefined) {
       this.collapseReported = true
       this.document.body.classList.toggle("native-chrome-collapsed", collapsed)

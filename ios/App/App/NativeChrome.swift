@@ -82,14 +82,19 @@ struct ChromeState: Equatable {
     /// The bottom search field shows.
     var showsSearchField: Bool { mode == .search || (mode == .reader && filterOpen) }
 
-    /// Auto-scroll and +365 are read hands-free, on the reader and on the +365
-    /// page (whose player is the web's): the screen mustn't lock under them.
+    /// Auto-scroll and +365 are read hands-free in the reader: the screen mustn't lock under them.
+    /// On the +365 page there's no text to follow: it locks as usual, the audio playing on (owner).
     static func keepsScreenAwake(_ state: ChromeState) -> Bool {
         switch state.mode {
         case .reader: state.autoScroll?.playing == true || state.podcast?.playing == true
-        case .page: state.podcast?.playing == true
         default: false
         }
+    }
+
+    /// Only with the app in front: written from the background (a chapter's turn, its breath read as a
+    /// pause and play), the system's idle timer restarted and woke a dimming screen over another app (owner).
+    static func keepsScreenAwake(_ state: ChromeState, active: Bool) -> Bool {
+        active && keepsScreenAwake(state)
     }
 
     /// The field takes the keyboard as it shows, and on the way into search
@@ -210,6 +215,13 @@ struct PodcastState: Equatable {
     /// Said beside the passage: "+365 · Dia 1", or the reflection; nil when
     /// it would only repeat the passage.
     var context: String?
+    /// On a plan day, what plays without the «+365 · Dia N» part («Génesis 3», «Reflexão»); nil elsewhere
+    /// and from an older web.
+    var heading: String?
+    /// The plan part alone, «+365 · Dia 2» («+365» for a fractional day); nil outside a plan day.
+    var kicker: String?
+    /// The +365 page's title (big player and mini): the heading, else what it said before.
+    var pageTitle: String { heading ?? context ?? caption }
     /// ▶ and ⏸ say what they play: «Ouvir o +365» in a day of the plan,
     /// «Ouvir Mateus 5» for a chapter's own (blind playtest).
     var toggleLabel: String {
@@ -258,6 +270,8 @@ struct PodcastState: Equatable {
         nextLabel = object["nextLabel"] as? String
         canScroll = object["canScroll"] as? Bool ?? false
         context = object["context"] as? String
+        heading = object["heading"] as? String
+        kicker = object["kicker"] as? String
         canClose = object["canClose"] as? Bool ?? false
         sticky = object["sticky"] as? Bool
         continuous = object["continuous"] as? Bool

@@ -136,6 +136,8 @@ export type NativeAudioEventType =
   | "ratechange"
   | "ended"
   | "error"
+  /** A part's stream won't load (offline): kept, paused, loaded again by itself. */
+  | "offline"
   /** The schedule moved on to another segment, by itself. */
   | "segment"
 

@@ -8,15 +8,20 @@ extension ChromeViewController {
             // Gone (the page left, the player closed): its scrubber stops
             // running on, though the card only fades and stays in the window.
             podcastControl.stop()
+            floatCard.stop()
             return
         }
         let page = state.mode == .page
-        let title = page ? podcast.context ?? podcast.caption : state.passageLabel
+        let title = page ? podcast.pageTitle : state.passageLabel
         let spoken = page ? title : state.passageAccessibilityLabel
-        podcastControl.configure(podcast, passage: title, passageAccessibility: spoken,
-                                 enabled: !state.inert, picker: !page)
-        podcastPill.configure(podcast, passage: title, passageAccessibility: spoken, enabled: !state.inert,
-                              skips: usesPlayerSheet, picker: !page)
+        for card in [podcastControl, floatCard] {
+            card.configure(podcast, passage: title, passageAccessibility: spoken, enabled: !state.inert, picker: !page)
+        }
+        // ⏮ ⏭ in the mini's row: the arrows' stand-ins wherever the player replaces them.
+        for pill in [podcastPill, floatPill] {
+            pill.configure(podcast, passage: title, passageAccessibility: spoken, enabled: !state.inert,
+                           skips: true, picker: !page)
+        }
     }
 
     func configureReader(_ state: ChromeState) {
@@ -190,51 +195,29 @@ extension ChromeViewController {
         }
     }
 
-    /// The 🎧 sinks away as its player opens and rises back, with a bounce, once it closes: the system's own
-    /// symbol effects, on it alone (owner chose these over a fade). Its glass goes with it.
-    private func fadeListen(out: Bool) {
-        guard out != listenOut else { return }
-        listenOut = out
-        let animated = view.window != nil
-        let glass = {
-            if #available(iOS 26.0, *) { self.listenItem.hidesSharedBackground = out }
-        }
-        if animated { UIView.animate(withDuration: 0.25, animations: glass) } else { glass() }
-        guard #available(iOS 17.0, *) else {
-            // Before symbol effects: a blank of its size.
-            if listenBlank == nil, let size = UIImage(systemName: "headphones")?.size {
-                listenBlank = UIGraphicsImageRenderer(size: size).image { _ in }
-            }
-            listenItem.image = out ? listenBlank : UIImage(systemName: "headphones")
-            return
-        }
-        // Bar buttons take content transitions, not appear/disappear: the 🎧 replaced by itself, invisible.
-        guard let symbol = UIImage(systemName: "headphones") else { return }
-        let image = out ? symbol.withTintColor(.clear, renderingMode: .alwaysOriginal) : symbol
-        if out {
-            listenItem.setSymbolImage(image, contentTransition: .replace.downUp, options: .nonRepeating)
-        } else {
-            listenItem.setSymbolImage(image, contentTransition: .replace.upUp, options: .nonRepeating)
-            guard animated else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                guard let self, !self.listenOut else { return }
-                self.listenItem.addSymbolEffect(.bounce.up, options: .nonRepeating)
-            }
-        }
-    }
-
     /// Rightmost first: search in the corner, as in the web header, then Marcadores, then the chapter's audio
-    /// where it has some: gone while its player is open, back once the player closes (owner).
+    /// where it has some. While its player is open the 🎧 stays, selected, and a tap closes the player: the
+    /// button that opened it undoes it (owner), so the player's own ✕ is gone from the chapter's player.
     func readerRightItems(_ state: ChromeState) -> [UIBarButtonItem] {
-        listenItem.isEnabled = !state.inert && !state.listening
-        // While its player is open, a space as wide in its slot: nothing in the bar moves (owner: hidden, the bar
-        // slid it under Marcadores).
-        // While its player is open the 🎧 stays in its slot, faded out (no image, no glass), so nothing slides and
-        // only it changes (owner: hidden, the bar slid it under Marcadores; swapped, Marcadores flickered).
-        fadeListen(out: state.listening)
+        // Never disabled while listening: it is the player's close. Set only on a change: state comes
+        // several times a second while audio plays, and a bar item touched mid-press can lose the tap.
+        let enabled = !state.inert || state.listening
+        if listenItem.isEnabled != enabled { listenItem.isEnabled = enabled }
+        // Selected, as Liquid Glass draws it: the tinted glass. Bar items ignore isSelected unless they toggle.
+        if #available(iOS 26.0, *) {
+            let style: UIBarButtonItem.Style = state.listening ? .prominent : .plain
+            if listenItem.style != style { listenItem.style = style }
+        } else if listenItem.isSelected != state.listening {
+            listenItem.isSelected = state.listening
+        }
+        let title = Self.listenTitle(listening: state.listening)
+        if listenItem.title != title { listenItem.title = title }
         let listen: [UIBarButtonItem] = state.listenAvailable ? [listenItem] : []
+        // No picker button of its own while the player is up: the player's title opens it (owner).
         return (state.search ? [readerSearchItem] : []) + [bookmarksItem] + listen
     }
+
+    static func listenTitle(listening: Bool) -> String { listening ? "Fechar o leitor" : "Ouvir este capítulo" }
 
     func barButton(_ symbol: String, _ label: String, _ action: String) -> UIBarButtonItem {
         UIBarButtonItem(title: label, image: UIImage(systemName: symbol), primaryAction: UIAction { [weak self] _ in

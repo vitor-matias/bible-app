@@ -96,6 +96,7 @@ extension ChromeViewController {
         }
         guard let podcast = next.podcast else { return }
         playerSheet.loadViewIfNeeded()
+        fitPlayerSheet()
         playerSheet.remeasure()
         switch step {
         case .open:
@@ -107,6 +108,14 @@ extension ChromeViewController {
         case .close, .stay:
             break
         }
+    }
+
+    /// The sheet's card for the room the chrome has now (a fold or a turn changes it).
+    func fitPlayerSheet() {
+        playerSheet.fit(to: view.bounds.size)
+        let compact = PodcastControl.isCompact(height: view.bounds.height)
+        floatCard.setCompact(compact)
+        floatPill.setCompact(compact)
     }
 
     // MARK: - Bookmarks

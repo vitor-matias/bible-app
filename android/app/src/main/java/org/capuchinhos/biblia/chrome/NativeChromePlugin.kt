@@ -33,7 +33,7 @@ private const val WAKE_ANSWER_MS = 3000L
 class NativeChromePlugin : Plugin() {
     private lateinit var chrome: ChromeController
     private lateinit var media: MediaSessionBridge
-    private val hook: (MediaState) -> Unit = { media.update(it) }
+    private val hook: (MediaState) -> Unit = { chrome.podcastArt = it.art; media.update(it) }
     private val wake = PageWake()
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     // Not if the app came to the front meanwhile: start() let go of the wake.
@@ -110,6 +110,7 @@ class NativeChromePlugin : Plugin() {
     fun setMedia(call: PluginCall) {
         val state = call.getObject("media", null)?.let(MediaState::from)
         activity.runOnUiThread {
+            chrome.podcastArt = state?.art
             media.update(state)
             if (wake.answered()) {
                 handler.removeCallbacks(rehide)

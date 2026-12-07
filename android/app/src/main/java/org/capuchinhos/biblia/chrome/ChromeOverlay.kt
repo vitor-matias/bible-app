@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -88,6 +89,7 @@ fun ChromeOverlay(chrome: ChromeController) {
         SideEffect {
             chrome.setSystemBarsBackground(statusArgb, if (statusArgb != null) pageArgb else null)
         }
+        val density = LocalDensity.current
         ReportSystemInsets(chrome)
         // The web's chapter cards and the index's list sit among the bars: they
         // take the same colours, wallpaper's or brown.
@@ -102,7 +104,7 @@ fun ChromeOverlay(chrome: ChromeController) {
             "onSurfaceVariant" to colors.onSurfaceVariant.toArgb(),
         )
         SideEffect { chrome.onPalette(palette) }
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().onSizeChanged { with(density) { chrome.onScreenSize(it.width.toDp().value, it.height.toDp().value) } }) {
             when (state.mode) {
                 ChromeMode.Reader -> ReaderBars(chrome, state, barColor, page)
                 ChromeMode.Search -> SearchView(chrome, state)
@@ -112,12 +114,14 @@ fun ChromeOverlay(chrome: ChromeController) {
             // The +365 player, a sheet from the foot of the screen, on the reader and
             // on the +365 page: here, not in either's bars, so it stays through a switch
             // between them. The page counts it in its bottom inset (chromeInsets).
+            // In landscape, beside the text instead (PodcastSidePanel).
             if (state.podcast != null && podcastSheetShows(state)) {
-                PodcastSheet(chrome, state, state.podcast, !state.inert)
+                if (chrome.podcastSide > 0) PodcastSidePanel(chrome, state, state.podcast, !state.inert)
+                else PodcastSheet(chrome, state, state.podcast, !state.inert)
             }
             // Over the page and the recent searches alike.
             // Not over the +365 sheet, which reaches the screen's foot in its own colour.
-            if (state.mode != ChromeMode.None) NavigationBarProtection(page, bottomBand = !podcastSheetShows(state))
+            if (state.mode != ChromeMode.None) NavigationBarProtection(page, bottomBand = !podcastSheetShows(state) || chrome.podcastSide > 0)
             ToastHost(chrome, Modifier.align(Alignment.BottomCenter))
         }
         // Each anew: a sheet like the one just gone mustn't inherit its
@@ -180,7 +184,8 @@ private fun ReportSystemInsets(chrome: ChromeController) {
     val bars = WindowInsets.statusBars.union(WindowInsets.navigationBars).union(WindowInsets.displayCutout)
     val top = bars.getTop(density) / density.density
     val bottom = bars.getBottom(density) / density.density
-    SideEffect { chrome.onSystemInsets(top, bottom) }
+    val right = bars.getRight(density, LocalLayoutDirection.current) / density.density
+    SideEffect { chrome.onSystemInsets(top, bottom, right) }
 }
 
 // MARK: - Shared

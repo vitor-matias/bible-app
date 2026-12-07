@@ -5,6 +5,8 @@ import {
   numeralSize,
   planLayout,
   renderCoverArt,
+  speakerLabel,
+  speakersLayout,
   units,
 } from "./cover-art-canvas"
 
@@ -73,6 +75,18 @@ describe("cover art on the web", () => {
       3,
     )
     expect(long.subtitle.at(-1)?.endsWith("…")).toBe(true)
+    // Owner: «…um dia de cada…» lacked only «vez.»: a little smaller, whole
+    // on its one line, before it's cut.
+    const dayZero = planLayout(
+      "Introdução à Criação do Mundo",
+      "A Bíblia inteira, um dia de cada vez.",
+      true,
+      half,
+      (text, size) => text.length * size * 0.45,
+    )
+    expect(dayZero.title.lines.length).toBe(2)
+    expect(dayZero.subtitle).toEqual(["A Bíblia inteira, um dia de cada vez."])
+    expect(dayZero.subtitleSize).toBe(36)
   })
 
   it("draws a chapter's card and a +365 card as square PNGs in their colours", async () => {
@@ -107,5 +121,106 @@ describe("cover art on the web", () => {
     expect(pb).toBeGreaterThan(pr + 60)
     const [cr] = await pixel(plan as Blob, 4, 4)
     expect(cr).toBeGreaterThan(150)
+  })
+
+  // Battery: a card is drawn per part; its two images load once, not per card.
+  it("loads the plan card's images at most once for any number of cards", async () => {
+    const srcs: string[] = []
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLImageElement.prototype,
+      "src",
+    )?.set
+    vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(
+      function (this: HTMLImageElement, value: string) {
+        srcs.push(value)
+        set?.call(this, value)
+      },
+    )
+    for (const day of [1, 2, 3])
+      await renderCoverArt({ kind: "plan", day, stage: "reading", title: "x" })
+    expect(srcs.filter((src) => src.includes("bg48.png")).length).toBeLessThan(
+      2,
+    )
+    expect(srcs.filter((src) => src.includes("logo.png")).length).toBeLessThan(
+      2,
+    )
+  })
+
+  it("labels the speakers: Pe., handle, the credit on the first only", () => {
+    expect(
+      speakerLabel({ name: "Padre João", instagram: "joao" }, "Reflexão de"),
+    ).toBe("Reflexão de Pe. João @joao")
+    expect(speakerLabel({ name: "Ana" })).toBe("Ana")
+    expect(
+      speakersLayout([{ name: "A" }, { name: "B" }], "Por", 9999, half)?.lines,
+    ).toEqual(["Por A · B"])
+  })
+
+  it("lays the names on one line, then two, then cuts them", () => {
+    const two = [{ name: "Aaaa Aaaa" }, { name: "Bbbb Bbbb" }]
+    // "Aaaa Aaaa · Bbbb Bbbb" is 21 characters: 38 * 10.5 = 399 wide.
+    expect(speakersLayout(two, undefined, 400, half)).toEqual({
+      size: 38,
+      lines: ["Aaaa Aaaa · Bbbb Bbbb"],
+    })
+    expect(speakersLayout(two, undefined, 200, half)).toEqual({
+      size: 38,
+      lines: ["Aaaa Aaaa", "Bbbb Bbbb"],
+    })
+    // Two lines of 9 characters only fit from size 28 down: 126 wide.
+    expect(speakersLayout(two, undefined, 130, half)?.size).toBe(28)
+    const cut = speakersLayout(two, undefined, 100, half)
+    expect(cut?.size).toBe(28)
+    expect(cut?.lines.every((l) => l.endsWith("…") && half(l, 28) <= 100)).toBe(
+      true,
+    )
+    const lone = speakersLayout(
+      [{ name: "Aaaa Aaaa Aaaa" }],
+      undefined,
+      100,
+      half,
+    )
+    expect(lone?.lines).toHaveLength(1)
+    expect(lone?.lines[0].endsWith("…")).toBe(true)
+    expect(speakersLayout([], undefined, 100, half)).toBeNull()
+  })
+
+  it("draws the watermark on chapter cards only, and the names when given", async () => {
+    const rotate = vi.spyOn(CanvasRenderingContext2D.prototype, "rotate")
+    const fillText = vi.spyOn(CanvasRenderingContext2D.prototype, "fillText")
+    const tilted = () =>
+      rotate.mock.calls.filter(
+        ([a]) => Math.abs(a + (6 * Math.PI) / 180) < 1e-9,
+      )
+    const chapter = {
+      kind: "chapter",
+      colourway: "gospels",
+      book: "Marcos",
+      chapter: 1,
+    } as const
+    await renderCoverArt(chapter)
+    expect(tilted()).toHaveLength(1)
+    expect(fillText.mock.calls.some(([t]) => String(t).includes("Ana"))).toBe(
+      false,
+    )
+    await renderCoverArt({
+      ...chapter,
+      speakers: [{ name: "Ana" }],
+      credit: "Leitura por",
+    })
+    expect(fillText.mock.calls.some(([t]) => t === "Leitura por Ana")).toBe(
+      true,
+    )
+    rotate.mockClear()
+    fillText.mockClear()
+    await renderCoverArt({
+      kind: "plan",
+      day: 1,
+      stage: "reading",
+      title: "x",
+      speakers: [{ name: "Padre Ana" }],
+    })
+    expect(tilted()).toHaveLength(0)
+    expect(fillText.mock.calls.some(([t]) => t === "Pe. Ana")).toBe(true)
   })
 })

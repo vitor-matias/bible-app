@@ -33,7 +33,8 @@
     <span>Marcadores</span>
   </button>
   <button type="button" mat-menu-item (click)="openPlan()">
-    <mat-icon>calendar_month</mat-icon>
+    <!-- The +365 star, the podcast's own mark (owner). -->
+    <mat-icon class="plan-star"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.5,1H13.5V5C13.5,8.5 15.5,10.5 19,10.5H23V13.5H19C15.5,13.5 13.5,15.5 13.5,19V23H10.5V19C10.5,15.5 8.5,13.5 5,13.5H1V10.5H5C8.5,10.5 10.5,8.5 10.5,5Z"/></svg></mat-icon>
     <span>+365: ler um pouco por dia</span>
   </button>
   @if (listening() !== null) {

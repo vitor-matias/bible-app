@@ -169,6 +169,7 @@ describe("Mais365Service", () => {
     stepped: Subject<1 | -1>
     mode: ReturnType<typeof signal<string>>
     collapsed: ReturnType<typeof signal<boolean>>
+    onPlanPage: ReturnType<typeof signal<boolean>>
     openCollapsed: ReturnType<typeof vi.fn>
     toggle: ReturnType<typeof vi.fn>
     adopt: ReturnType<typeof vi.fn>
@@ -257,6 +258,7 @@ describe("Mais365Service", () => {
       stepped: new Subject<1 | -1>(),
       mode: signal("scroll"),
       collapsed: signal(true),
+      onPlanPage: signal(false),
       openCollapsed: vi.fn(),
       // Loads what it's given, as the real player does.
       toggle: vi.fn((episode: ChapterEpisode) => {
@@ -294,6 +296,17 @@ describe("Mais365Service", () => {
     await start(plan, find(plan, 1))
     expect(plan.active()?.readings[0].episode.verses).toEqual([[1, 58.4]])
     expect(plan.isActive(find(plan, 1))).toBe(true)
+  })
+
+  // Fairphone playtest: the open player left the days list one row.
+  it("starts a day from the +365 page with the player tucked, as the reader's own leaves it", async () => {
+    const plan = await create()
+    player.collapsed.set(false)
+    await start(plan, find(plan, 1))
+    expect(player.collapsed()).toBe(false)
+    player.onPlanPage.set(true)
+    await start(plan, find(plan, 1))
+    expect(player.collapsed()).toBe(true)
   })
 
   // Safari lets play() through only within the tap, not a request later.
@@ -1520,6 +1533,66 @@ describe("Mais365Service", () => {
     expect(plan).toBeTruthy()
   })
 
+  // Owner: only who is speaking, with what they do: «Leitura por» the reader,
+  // «Reflexão de» the priest.
+  it("puts who speaks in each stage on its artwork, none when unknown", async () => {
+    const plan = await create()
+    const day = find(plan, 1)
+    const reader = { name: "Francisco Mendes", instagram: "francisco" }
+    const priest = { name: "Padre João Moita" }
+    const staged = (d: PlanDay) =>
+      planScheduleOf(d).segments.map(
+        (s) =>
+          s.art as { stage: string; speakers?: unknown[]; credit?: string },
+      )
+    // With its closing prayer, past the reflection.
+    const both = staged({
+      ...day,
+      speakers: [reader, priest],
+      prayer: day.reflection + 60,
+    })
+    for (const art of both) {
+      if (art.stage === "reading") {
+        expect(art.speakers).toEqual([reader])
+        expect(art.credit).toBe("Leitura por")
+      }
+      if (art.stage === "reflection") {
+        expect(art.speakers).toEqual([priest])
+        expect(art.credit).toBe("Reflexão de")
+      }
+      // Owner: «francisco makes the intros», and he prays.
+      if (art.stage === "intro") {
+        expect(art.speakers).toEqual([reader])
+        expect(art.credit).toBe("Introdução de")
+      }
+      if (art.stage === "prayer") {
+        expect(art.speakers).toEqual([reader])
+        expect(art.credit).toBe("Oração de")
+      }
+    }
+    expect(both.some((a) => a.stage === "reading")).toBe(true)
+    expect(both.some((a) => a.stage === "reflection")).toBe(true)
+    expect(both.some((a) => a.stage === "intro")).toBe(true)
+    expect(both.some((a) => a.stage === "prayer")).toBe(true)
+    const speakers = [reader]
+    const arts = (d: PlanDay) =>
+      planScheduleOf(d).segments.map((s) => s.art as { speakers?: unknown })
+    // Else the readings' own episode speakers.
+    const viaReading = arts({
+      ...day,
+      readings: day.readings.map((r) => ({
+        ...r,
+        episode: { ...r.episode, speakers },
+      })),
+    })
+    expect(
+      viaReading.every((a) => a.speakers?.toString() === speakers.toString()),
+    ).toBe(true)
+    expect(arts({ ...day, speakers: [] }).some((a) => "speakers" in a)).toBe(
+      false,
+    )
+  })
+
   it("schedules an introduction as one segment, with the plan's tagline artwork", async () => {
     const plan = await create()
     for (const [number, day] of [
@@ -1536,12 +1609,25 @@ describe("Mais365Service", () => {
             kind: "plan",
             ...day,
             stage: "intro",
-            title: "Introdução",
+            // Owner: Dia 0 is a whole episode, not «Introdução» to readings.
+            title: intro.title,
             subtitle: "A Bíblia inteira, um dia de cada vez.",
           },
         }),
       ])
     }
+    // All who speak in it, with no credit: it's not one part of a day.
+    const people = [
+      { name: "Francisco Mendes" },
+      { name: "Padre Miguel Vasconcelos" },
+      { name: "Padre Francisco Molho" },
+    ]
+    const [only] = planScheduleOf({
+      ...find(plan, 0),
+      speakers: people,
+    }).segments
+    expect(only.art).toEqual(expect.objectContaining({ speakers: people }))
+    expect(only.art).not.toHaveProperty("credit")
   })
 
   it("hears a reading only played from near its start across its end", async () => {

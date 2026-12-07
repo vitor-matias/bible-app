@@ -7,6 +7,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -17,6 +19,13 @@ import org.capuchinhos.biblia.R
 
 /** A card at 1000 x 1000 for the session's metadata, and a smaller copy for the notification (which crosses binder). */
 class CoverBitmaps(val full: Bitmap, val small: Bitmap)
+
+/** The cards to draw now: those of the part at [current] and the next, distinct (the rest as they come near). */
+internal fun artAhead(arts: List<CoverArtSpec?>, current: Int, count: Int = 2): List<CoverArtSpec> =
+    arts.drop(current.coerceAtLeast(0)).filterNotNull().distinct().take(count)
+
+/** Whether a card drawn for [rendered] still belongs on the session, now that [playing] is its card. */
+internal fun artStillCurrent(playing: CoverArtSpec?, rendered: CoverArtSpec): Boolean = playing == rendered
 
 /**
  * Draws the system's artwork for what plays (cover-art/SPEC.md §2.1 and §3.1)
@@ -35,6 +44,18 @@ object CoverArt {
     fun prepare(context: Context, specs: List<CoverArtSpec>) {
         val app = context.applicationContext
         for (spec in specs.distinct()) drawing.execute { bitmaps(app, spec) }
+    }
+
+    /** The cards already drawn for [spec], never drawing: safe on the main thread. */
+    fun cached(spec: CoverArtSpec): CoverBitmaps? = synchronized(this) { cache[spec] }
+
+    /**
+     * Draws [spec] off the main thread if it isn't cached; [done] runs on the drawing thread with the
+     * result (null if drawing failed). A cache hit isn't re-drawn.
+     */
+    fun render(context: Context, spec: CoverArtSpec, done: (CoverBitmaps?) -> Unit) {
+        val app = context.applicationContext
+        drawing.execute { done(bitmaps(app, spec)) }
     }
 
     private var faces: Map<Face, Typeface>? = null
@@ -83,6 +104,7 @@ object CoverArt {
                 val p = PALETTES.getValue(spec.colourway)
                 ink = p.text
                 background(canvas, p)
+                watermark(canvas, p)
                 topRow(canvas, context, p, text)
                 runs = chapterRuns(spec, measurer)
             }
@@ -132,6 +154,32 @@ object CoverArt {
             canvas.drawCircle(x, y, r, dot)
         }
     }
+
+    /** The icon's book, its pages with the cross cut out, large and faint, tilted off the bottom-right corner. */
+    private fun watermark(canvas: Canvas, p: Colours) {
+        val fill = Paint().apply { color = p.text; alpha = (if (p.light) .07f else .09f).times(255).toInt() }
+        val cut = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+        canvas.save()
+        canvas.translate(330f, 470f)
+        canvas.rotate(-6f)
+        canvas.scale(SIDE.toFloat(), SIDE.toFloat())
+        // A layer, so the cross is cut from the pages only and the background shows through.
+        val layer = canvas.saveLayer(null, null)
+        for (r in WATERMARK_PAGES) canvas.drawRect(r, fill)
+        for (r in WATERMARK_CROSS) canvas.drawRect(r, cut)
+        canvas.restoreToCount(layer)
+        canvas.restore()
+    }
+
+    private val WATERMARK_PAGES = listOf(
+        RectF(0.149f, 0.195f, 0.149f + 0.320f, 0.195f + 0.617f),
+        RectF(0.492f, 0.195f, 0.492f + 0.344f, 0.195f + 0.617f),
+        RectF(0.368f, 0.812f, 0.368f + 0.038f, 0.812f + 0.090f),
+    )
+    private val WATERMARK_CROSS = listOf(
+        RectF(0.492f, 0.195f, 0.492f + 0.072f, 0.195f + 0.617f),
+        RectF(0.368f, 0.313f, 0.368f + 0.320f, 0.313f + 0.074f),
+    )
 
     /** The app icon upright, rounded 25 with a 3-wide outline, then the small tracked label. */
     private fun topRow(canvas: Canvas, context: Context, p: Colours, text: Paint) {

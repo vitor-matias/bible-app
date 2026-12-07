@@ -126,6 +126,12 @@ data class PodcastState(
     val verses: List<VerseMark> = emptyList(),
     /** Where the scrubber draws its section ticks (the web picks them), same basis as [verses]; empty where there are none. */
     val ticks: List<VerseMark> = emptyList(),
+    /** On a plan day, what plays without the «+365 · Dia N» part ("Génesis 3"); null elsewhere or from an older web. */
+    val heading: String? = null,
+    /** The plan part, "+365 · Dia 2" ("+365" for a fractional day); null elsewhere or from an older web. */
+    val kicker: String? = null,
+    /** The card's cover, sent with the state so it shows before the media session has one; null from an older web. */
+    val art: CoverArtSpec? = null,
 ) {
     /** ⟲ ⟳ step by verse: chosen, and the chapter has the timings. */
     val skipsByVerse: Boolean get() = skipBy == "verse" && verses.isNotEmpty()
@@ -140,6 +146,9 @@ data class PodcastState(
         fun from(json: JSONObject) = PodcastState(
             caption = json.optString("caption"),
             context = json.optNullableString("context"),
+            heading = json.optNullableString("heading"),
+            kicker = json.optNullableString("kicker"),
+            art = CoverArtSpec.from(json.optJSONObject("art")),
             playing = json.optBoolean("playing"),
             canPlay = json.optBoolean("canPlay"),
             loaded = json.optBoolean("loaded"),
@@ -292,12 +301,15 @@ data class ChromeState(
 data class ChromeInsets(
     val top: Float = 0f,
     val bottom: Float = 0f,
+    /** The +365 player's side panel (landscape), and the system bar beside it; 0 otherwise. */
+    val right: Float = 0f,
     /** The reader's bars are hidden for reading. */
     val collapsed: Boolean = false,
 ) {
     fun toJSObject() = JSObject().apply {
         put("top", top.toDouble())
         put("bottom", bottom.toDouble())
+        put("right", right.toDouble())
         put("collapsed", collapsed)
     }
 }
@@ -316,7 +328,27 @@ fun chromeInsets(
     readerBar: Float = BarMetrics.topBar,
     /** The +365 sheet at the card's height, over the navigation bar, as last drawn (dp); 0 before it is. */
     podcastCard: Float = 0f,
+    /** The player's side panel width (dp) when the screen is landscape, else 0: it replaces the sheet. */
+    podcastSide: Float = 0f,
+    systemRight: Float = 0f,
+    /** The screen's width (dp), for whether the tucked strip fits in the reader's own margin. */
+    screenWidth: Float = 0f,
 ): ChromeInsets {
+    if (podcastSide > 0 && state.podcast != null && (state.mode == ChromeMode.Reader || state.mode == ChromeMode.Page)) {
+        // Beside the text, never over it: the page reflows left of the card (its width on the right) or of
+        // the tucked strip (its width), and has no foot. Resting values only, so the text reflows when the
+        // sheet settles, not mid-drag.
+        val bar = if (state.mode == ChromeMode.Reader) readerBar else BarMetrics.topBar
+        val player = if (state.podcast.collapsed) podcastSideMini(podcastSide) else podcastSide
+        // In the reader's own margin the text doesn't move at all, strip or card.
+        val room = if (state.mode == ChromeMode.Reader && playerInMargin(screenWidth, player)) 0f else player
+        return ChromeInsets(
+            top = systemTop + bar,
+            bottom = systemBottom,
+            right = room + systemRight,
+            collapsed = state.mode == ChromeMode.Reader && collapsed,
+        )
+    }
     if (state.mode == ChromeMode.None) return ChromeInsets(top = systemTop, bottom = systemBottom)
     if (state.mode == ChromeMode.Search) {
         return ChromeInsets(top = systemTop + BarMetrics.searchView + BarMetrics.divider, bottom = systemBottom)
@@ -340,12 +372,46 @@ fun chromeInsets(
     return ChromeInsets(
         top = systemTop + readerBar,
         bottom = systemBottom + when {
-            state.podcast == null -> if (arrows) row else 0f
+            // A wide screen's arrows sit in the margins beside the copyright: no row of their own, so the
+            // text is the same with them, with the strip and without either (owner).
+            state.podcast == null -> if (arrows && !playerInMargin(screenWidth, MARGIN_CLEAR)) row else 0f
             else -> podcastRoom(state.podcast, podcastCard)
         },
         collapsed = collapsed,
     )
 }
+
+/**
+ * The side card's width: 300 dp, at most 40% of a narrow screen's width (dp); 0 in portrait. Narrow on purpose:
+ * a tablet's paged text keeps its two columns beside it (the pages need ~36ch each; the TCL's 1100 dp
+ * has 33 px to spare at 300, none at 360), so the room is used in height instead.
+ */
+fun podcastSideWidth(widthDp: Float, heightDp: Float): Float =
+    if (widthDp > heightDp) minOf(300f, widthDp * 0.4f) else 0f
+
+/** The corner arrows' reach from the edge (24 dp in, 56 dp wide). Mirrored in styles.css (926px, where 9.5 % of the width holds it). */
+const val MARGIN_CLEAR = 80f
+
+/**
+ * Whether the player (the tucked strip, the open card, the corner arrows: [width] dp, with a small gap)
+ * fits in the margin the reader's text already leaves on its right, so the text needn't move at all
+ * (owner: it shouldn't even flinch). That margin is the narrowest of the reader's own layouts
+ * (bible-reader.component.css): a tablet's pages are 85 % of the width with 2vw inside, a desktop's 65 %
+ * with 3vw; a phone's text runs to its side margin. Percentages are of the width, so this holds at any size.
+ * shortcut: mirrors those CSS widths, revisit if they change; where it fails the text yields the whole
+ * [width] (styles.css makes it fill the room left of the card), never a fraction its percentages would undo.
+ */
+fun playerInMargin(screenWidth: Float, width: Float, gap: Float = 8f): Boolean {
+    val margin = when {
+        screenWidth >= 1400f -> screenWidth * 0.205f
+        screenWidth >= 768f -> screenWidth * 0.095f
+        else -> 0f
+    }
+    return margin >= width + gap
+}
+
+/** The tucked strip's width beside the text (dp): its handle and a button's column, within the sheet's [side]. */
+fun podcastSideMini(side: Float): Float = minOf(80f, side / 2)
 
 /** The room the sheet takes at its resting height: the mini's, or the card's with a gap. */
 private fun podcastRoom(podcast: PodcastState, podcastCard: Float): Float = when {
@@ -365,14 +431,37 @@ fun podcastSheetShows(state: ChromeState): Boolean =
 
 /** The player's title: the reader's passage; on a page, which has none, what plays. */
 fun podcastTitle(state: ChromeState, podcast: PodcastState): String =
-    if (state.mode == ChromeMode.Page) podcast.caption else state.passageLabel
+    if (state.mode == ChromeMode.Page) podcast.heading ?: podcast.caption else state.passageLabel
+
+/** Whether the scrubber keeps room for its ticks: as last loaded, while the next chapter loads. */
+fun podcastTicksShow(shown: Boolean, podcast: PodcastState): Boolean =
+    if (podcast.loaded) podcast.length > 0 && podcast.ticks.isNotEmpty() else shown
+
+/** The 🎧: open, it stays, selected, and closes the player (owner); the mini has no ✕ beside it. */
+fun listenLabel(listening: Boolean): String = if (listening) "Fechar o leitor" else "Ouvir este capítulo"
+
+/** The mini's ✕: a plan day's «Terminar» and the +365 page, which have no 🎧 to close them. */
+fun miniShowsClose(state: ChromeState, podcast: PodcastState): Boolean =
+    podcast.canClose && (podcast.inPlan || state.mode == ChromeMode.Page)
+
+/**
+ * The card's heading, title and line: on the +365 page what plays and its day (and the device
+ * while playing); in the reader only a plan day's «+365 · Dia 2», since the top bar already
+ * names the chapter and opens the picker (owner); else none.
+ */
+fun podcastCardHeading(podcast: PodcastState, device: String?, opensPicker: Boolean): Pair<String?, String?>? =
+    if (!opensPicker) {
+        (podcast.heading ?: podcast.context ?: podcast.caption) to podcastSubtitle(podcast, device, opensPicker = false)
+    } else {
+        podcast.kicker?.takeIf { podcast.inPlan }?.let { null to it }
+    }
 
 /** Only the reader's title opens the book and chapter picker. */
 fun podcastTitleOpensPicker(state: ChromeState): Boolean = state.mode != ChromeMode.Page
 
-/** The 🌙's choices: «Fim do capítulo» only where a chapter is playing, not in a plan day. */
+/** The 🌙's choices: «Fim do capítulo» where a chapter is playing, «Fim do dia» in a plan day. */
 fun sleepChoices(choices: List<Pair<String, Int>>, podcast: PodcastState): List<Pair<String, Int>> =
-    if (podcast.inPlan) choices.filter { it.second != -1 } else choices
+    choices.filter { it.second != if (podcast.inPlan) -1 else -2 }
 
 /** ‹ › show in the bottom row; while the +365 player is up, its ⏮ ⏭ stand in (owner). */
 fun chapterArrowsShow(state: ChromeState): Boolean = state.chapterNavigation && state.podcast == null
@@ -391,16 +480,33 @@ fun podcastSheetAction(sheetCollapsed: Boolean, webCollapsed: Boolean): String? 
 }
 
 /** The mini player's line: in a +365 day what's being heard (owner), «+365 · Dia 2 · Introdução»; else the passage. */
-fun podcastMiniLabel(podcast: PodcastState, passage: String): String =
-    podcast.context?.takeIf { podcast.inPlan } ?: passage
+fun podcastMiniLabel(podcast: PodcastState, passage: String, page: Boolean = false): String =
+    podcast.heading?.takeIf { page && podcast.inPlan } ?: podcast.context?.takeIf { podcast.inPlan } ?: passage
+
+/**
+ * Whether the mini shows a label: not for a chapter's own audio in the reader, whose bar names
+ * it (owner); a plan day's line and the +365 page's title stay.
+ */
+fun podcastMiniShowsLabel(state: ChromeState, podcast: PodcastState): Boolean =
+    state.mode == ChromeMode.Page || podcast.inPlan
+
+/**
+ * What TalkBack says for the mini's title: what the line shows. In a +365 day it is the day's own
+ * line, not the chapter open behind it (the reader's passage), which stayed «Evangelho de São João 2»
+ * over «+365 · Dia 1 · Génesis 1».
+ */
+fun podcastMiniSpoken(state: ChromeState, podcast: PodcastState): String =
+    if (podcast.inPlan) podcastMiniLabel(podcast, podcastTitle(state, podcast), page = state.mode == ChromeMode.Page)
+    else if (podcastTitleOpensPicker(state)) state.passageAccessibilityLabel else podcastTitle(state, podcast)
 
 /**
  * Under the card's title: the device playing; in a plan day its own line,
  * with the device after it while it plays (owner): «+365 · Dia 2 · Telemóvel».
  * Null for neither.
  */
-fun podcastSubtitle(podcast: PodcastState, device: String?): String? {
-    val context = podcast.context?.takeIf { podcast.inPlan } ?: return device
+fun podcastSubtitle(podcast: PodcastState, device: String?, opensPicker: Boolean = true): String? {
+    // On a page the title is the heading already: the plan part (kicker) goes under it, not the whole context.
+    val context = (if (opensPicker) podcast.context else podcast.kicker)?.takeIf { podcast.inPlan } ?: return device
     return if (podcast.playing && device != null) "$context · $device" else context
 }
 
@@ -787,12 +893,12 @@ fun cssHexColor(css: String): Int? {
 }
 
 /**
- * Auto-scroll and +365 are hands-free: the screen mustn't lock under them,
- * in the reader or on the +365 page where the player now shows too.
+ * Auto-scroll and +365 are read hands-free in the reader: the screen mustn't
+ * lock under them. On the +365 page there's no text to follow: it locks as
+ * usual, the audio playing on (owner).
  */
 fun keepsScreenAwake(state: ChromeState): Boolean = when (state.mode) {
     ChromeMode.Reader -> state.autoScroll?.playing == true || state.podcast?.playing == true
-    ChromeMode.Page -> state.podcast?.playing == true
     else -> false
 }
 

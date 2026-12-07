@@ -5,6 +5,12 @@ import { liturgicalPsalmNumber, PSALMS_BOOK_ID } from "./psalms"
  * Control Center, the notification): cover-art/SPEC.md. The web says what
  * the card shows; each app draws it, as the page may be asleep.
  */
+/** Who speaks in an episode; `instagram` is the handle without the "@". */
+export interface Speaker {
+  name: string
+  instagram?: string
+}
+
 export type CoverArt =
   | {
       kind: "chapter"
@@ -15,6 +21,10 @@ export type CoverArt =
       chapter: number
       /** A psalm's liturgical number, "18" or "114-115" (SPEC §2.1). */
       liturgical?: string
+      /** The tall card names them; none drawn when absent. */
+      speakers?: Speaker[]
+      /** Before the names: «Leitura por» (owner). */
+      credit?: string
     }
   | {
       kind: "plan"
@@ -25,6 +35,9 @@ export type CoverArt =
       title: string
       /** "2.ª de 3 leituras", the day's theme, the podcast's tagline. */
       subtitle?: string
+      speakers?: Speaker[]
+      /** Before the names, by stage: «Leitura por», «Reflexão de» (owner). */
+      credit?: string
     }
 
 export type Colourway =
@@ -120,6 +133,7 @@ export const chapterArt = (
   bookId: string,
   bookName: string,
   chapter: number,
+  speakers?: Speaker[],
 ): Extract<CoverArt, { kind: "chapter" }> => {
   const psalm = bookId === PSALMS_BOOK_ID
   const liturgical = psalm ? liturgicalPsalmNumber(chapter) : null
@@ -130,5 +144,32 @@ export const chapterArt = (
     book: psalm ? "Salmo" : bookName,
     chapter,
     ...(liturgical && { liturgical }),
+    ...(speakers?.length && { speakers, credit: creditFor("reading") }),
   }
 }
+
+/**
+ * Who is speaking now, of an episode's speakers (the reader first): in the
+ * intro, a reading or the prayer only the reader (owner: «during readings
+ * only francisco speaks», «francisco makes the intros», he prays too); in the
+ * reflection the others, the day's priest or guests (all, if none else).
+ */
+export const speakingNow = (
+  speakers: Speaker[] | undefined,
+  reader: boolean,
+): Speaker[] | undefined => {
+  if (!speakers?.length) return undefined
+  if (reader) return speakers.slice(0, 1)
+  return speakers.length > 1 ? speakers.slice(1) : speakers
+}
+
+/** What the speakers do in a stage, before their names on the tall card (owner). */
+export const creditFor = (
+  stage: "intro" | "reading" | "reflection" | "prayer",
+): string =>
+  ({
+    intro: "Introdução de",
+    reading: "Leitura por",
+    reflection: "Reflexão de",
+    prayer: "Oração de",
+  })[stage]

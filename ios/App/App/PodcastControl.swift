@@ -50,6 +50,7 @@ final class PodcastControl: UIView {
     private(set) var picker = true
 
     private let background: UIVisualEffectView
+    private let marquee = MarqueeTitle()
     /// The toolbar's passage, while the card shows it: "Génesis 12".
     lazy var passageButton: UIButton = {
         var config = UIButton.Configuration.plain()
@@ -66,6 +67,21 @@ final class PodcastControl: UIView {
             self?.onPassage?()
         })
         button.accessibilityHint = "Escolher livro e capítulo"
+        // Scrolls a title too long for its room; the button keeps the tap, the layout and the label.
+        marquee.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(marquee)
+        NSLayoutConstraint.activate([
+            marquee.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 6),
+            marquee.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -6),
+            // The button's height: sized by its label alone, set before any text, it stayed 0 high and
+            // showed nothing while the button's own title stood aside (iPhone).
+            marquee.topAnchor.constraint(equalTo: button.topAnchor),
+            marquee.bottomAnchor.constraint(equalTo: button.bottomAnchor),
+        ])
+        marquee.onActive = { [weak button] active in
+            // The button's own (truncated) title steps aside while the overlay shows it whole.
+            button?.configuration?.baseForegroundColor = active ? .clear : .label
+        }
         showsPress(button)
         button.showsLargeContentViewer = true
         return button
@@ -91,8 +107,6 @@ final class PodcastControl: UIView {
         tag.isHidden = true
         return tag
     }
-    /// «Versículo 12», over the scrubber while a drag is on it; an overlay, nothing moves.
-    private let verseLabel = UILabel()
     /// A drag of the thumb is on (touch down to touch up): only a drag snaps to a verse.
     private var dragging = false
     private lazy var nextButton = button("forward.end.fill", "", "podcast-next")
@@ -118,6 +132,11 @@ final class PodcastControl: UIView {
     }
     /// ⌄ tucks the card into a pill (PodcastPill), top left.
     private lazy var collapseButton = button("chevron.down", "Esconder o leitor", "podcast-collapse")
+    /// ✕ where no 🎧 closes the player (the +365 page, a plan day's «Terminar»): in the card, not the mini (owner).
+    private lazy var cardCloseButton = button("xmark", "Fechar o leitor", "podcast-close")
+    /// The title and its line start after ⌄; from the row's edge once ⌄ is hidden (dropsGlass).
+    private lazy var passageLead = passageButton.leadingAnchor.constraint(greaterThanOrEqualTo: collapseButton.trailingAnchor)
+    private lazy var contextLead = context.leadingAnchor.constraint(greaterThanOrEqualTo: collapseButton.trailingAnchor)
     /// 🌙 the sleep timer: a native menu of the lengths, top right.
     private lazy var sleepButton: UIButton = {
         let sleep = button("moon", "Temporizador", "")
@@ -130,10 +149,14 @@ final class PodcastControl: UIView {
         }
         return sleep
     }()
-    /// [⟳ Auto: on]: play on into the next passage (a plan day has none).
-    private lazy var autoPill = pill("repeat", Self.autoTitle(false), "Reprodução contínua") { [weak self] in
-        self?.send?("podcast-continuous", [:])
-    }
+    /// [Auto ⏭]: play on into the next passage (a plan day has none); on shows as the pill's filled state.
+    private lazy var autoPill: UIButton = {
+        let pill = pill("forward.end.fill", "Auto", "Reprodução contínua") { [weak self] in
+            self?.send?("podcast-continuous", [:])
+        }
+        pill.configuration?.imagePlacement = .trailing
+        return pill
+    }()
     /// [📖 Sincronizar]: the audio follows the reading, as a lock.
     private lazy var syncPill = pill("book", "Sincronizar", "O áudio segue a leitura") { [weak self] in
         self?.send?("podcast-sticky", [:])
@@ -147,10 +170,27 @@ final class PodcastControl: UIView {
             attributes.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
             return attributes
         }
+        // As wide as the widest speed («0,55×»), so a new speed doesn't resize it and shift the row (owner).
+        speed.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.speedWidth).isActive = true
         return speed
     }()
 
+    /// The speed pill's width for its longest title, digits all one width, with the pills' 10 pt insets.
+    static let speedWidth: CGFloat = {
+        let font = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        return ceil(("0,55×" as NSString).size(withAttributes: [.font: font]).width) + 20
+    }()
+
     /// A labelled capsule, a system gray (tinted while on) with its own press.
+    /// The pills' title, one transformer for them all: read back from a configuration, UIKit hands a new
+    /// wrapper around the one it was given, so copying it on every state (once a second while playing)
+    /// nested them until the main thread's stack ran out, ~40 minutes in (iPhone Air crash reports).
+    static let pillText = UIConfigurationTextAttributesTransformer { attributes in
+        var attributes = attributes
+        attributes.font = .systemFont(ofSize: 13, weight: .medium)
+        return attributes
+    }
+
     private func pill(_ symbol: String?, _ title: String?, _ label: String, _ action: @escaping () -> Void) -> UIButton {
         var config = UIButton.Configuration.gray()
         config.cornerStyle = .capsule
@@ -162,11 +202,7 @@ final class PodcastControl: UIView {
         config.baseForegroundColor = .label
         // Snug enough for Auto, Sincronizar, the speed and the output on one row of a 375 pt phone.
         config.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 10, bottom: 7, trailing: 10)
-        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = .systemFont(ofSize: 13, weight: .medium)
-            return attributes
-        }
+        config.titleTextAttributesTransformer = Self.pillText
         let pill = UIButton(configuration: config, primaryAction: UIAction { _ in
             tapFeels()
             action()
@@ -209,36 +245,45 @@ final class PodcastControl: UIView {
     /// The output's glyph, and its name in the subtitle (after a plan day's line while it plays).
     private func showOutput() {
         outputPill.configuration?.image = Self.icon(AudioRoute.symbol)
+        // Mid-drag the line names the verse under the thumb (showVerse): the state's update leaves it.
+        if dragging {
+            outputPill.accessibilityValue = AudioRoute.name
+            return
+        }
         outputPill.accessibilityValue = AudioRoute.name
         outputPill.largeContentTitle = AudioRoute.name
-        // The page's title already says the day: the subtitle is only the device.
-        let subtitle = state.map { picker ? Self.subtitle($0, device: AudioRoute.name) : AudioRoute.name } ?? AudioRoute.name
+        let subtitle = state.map { Self.subtitle($0, device: AudioRoute.name, page: !picker) } ?? AudioRoute.name
         context.text = subtitle
         context.accessibilityLabel = subtitle
     }
 
     /// Under the title: the device playing («AirPods», «iPhone»); a plan day keeps its own line,
     /// with the device after it while it plays (owner): «+365 · Dia 2 · iPhone».
-    static func subtitle(_ state: PodcastState, device: String) -> String {
-        guard state.inPlan, let context = state.context else { return device }
-        return state.playing ? "\(context) · \(device)" : context
+    /// On the page the title is the heading, so the line is the kicker («+365 · Dia 2») the same way;
+    /// without one (an older web, outside a plan day) just the device.
+    static func subtitle(_ state: PodcastState, device: String, page: Bool = false) -> String {
+        guard state.inPlan, let line = page ? state.kicker : state.context else { return device }
+        return state.playing ? "\(line) · \(device)" : line
     }
 
     /// On: filled in the selection's colours (the press's fill is that too), dark on light; off: gray.
     /// Tinted, its light text sat on the press's light fill, unreadable (owner).
     private func show(_ pill: UIButton, on: Bool, title: String) {
+        // Unchanged, as nearly every second's state: nothing to redo.
+        if pill.isSelected == on, pill.configuration?.title == title { return }
         var config = on ? UIButton.Configuration.filled() : UIButton.Configuration.gray()
         let old = pill.configuration
         config.cornerStyle = .capsule
         config.image = old?.image
         config.imagePadding = old?.imagePadding ?? 0
+        config.imagePlacement = old?.imagePlacement ?? .leading
         config.preferredSymbolConfigurationForImage = old?.preferredSymbolConfigurationForImage
         config.title = title
         config.titleLineBreakMode = .byTruncatingTail
         config.baseForegroundColor = on ? ChromeViewController.onSelection : .label
         if on { config.baseBackgroundColor = ChromeViewController.selectionFill }
         config.contentInsets = old?.contentInsets ?? .zero
-        config.titleTextAttributesTransformer = old?.titleTextAttributesTransformer
+        config.titleTextAttributesTransformer = Self.pillText
         pill.configuration = config
         pill.isSelected = on
         pill.largeContentTitle = title
@@ -272,11 +317,34 @@ final class PodcastControl: UIView {
     /// The rows, and their bottom margin: looser in the player's sheet.
     private var column: UIStackView?
     private var columnBottom: NSLayoutConstraint?
+    private var columnTop: NSLayoutConstraint?
 
     /// Kept from the toolbar's glass below.
     static let gap: CGFloat = 12
     private static let cornerRadius: CGFloat = 26
     private static let playSize: CGFloat = 52
+    /// Where the screen is this short (the folded Duo, half open, a phone on its side) the card gives
+    /// the page more: rows closer, ▶ at the 44 pt a target needs (owner: it covered most of the page).
+    static let compactHeight: CGFloat = 700
+    static func isCompact(height: CGFloat) -> Bool { height < compactHeight }
+    private var playRow: NSLayoutConstraint!
+    private lazy var playWidth = playButton.widthAnchor.constraint(equalToConstant: Self.playSize)
+    private lazy var playHeight = playButton.heightAnchor.constraint(equalToConstant: Self.playSize)
+    private var compact = false
+    private var sheetSpacing: CGFloat = 6
+
+    func setCompact(_ compact: Bool) {
+        guard compact != self.compact else { return }
+        self.compact = compact
+        let play: CGFloat = compact ? 44 : Self.playSize
+        playRow.constant = play
+        playWidth.constant = play
+        playHeight.constant = play
+        column?.spacing = compact ? 2 : 6
+        if let column, column.arrangedSubviews.count > 2, sheetSpacing > 6 {
+            column.setCustomSpacing(compact ? 8 : sheetSpacing, after: column.arrangedSubviews[column.arrangedSubviews.count - 2])
+        }
+    }
 
     init() {
         // Not interactive glass, as auto-scroll's is: interactive glass leans
@@ -307,7 +375,7 @@ final class PodcastControl: UIView {
         context.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         // Row 1: ⌄ leading, the passage centred with its subtitle under it, 🌙 trailing.
         let headerRow = UIView()
-        for view in [collapseButton, passageButton, context, sleepButton] as [UIView] {
+        for view in [collapseButton, cardCloseButton, passageButton, context, sleepButton] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             headerRow.addSubview(view)
         }
@@ -362,32 +430,17 @@ final class PodcastControl: UIView {
         column.translatesAutoresizingMaskIntoConstraints = false
         background.contentView.addSubview(column)
         self.column = column
-        verseLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
-        verseLabel.textColor = .label
-        verseLabel.textAlignment = .center
-        verseLabel.backgroundColor = .tertiarySystemFill
-        verseLabel.layer.cornerRadius = 9
-        verseLabel.clipsToBounds = true
-        verseLabel.isAccessibilityElement = false
-        verseLabel.isHidden = true
-        verseLabel.translatesAutoresizingMaskIntoConstraints = false
-        background.contentView.addSubview(verseLabel)
-        NSLayoutConstraint.activate([
-            verseLabel.centerXAnchor.constraint(equalTo: slider.centerXAnchor),
-            verseLabel.bottomAnchor.constraint(equalTo: slider.topAnchor, constant: 2),
-            verseLabel.heightAnchor.constraint(equalToConstant: 18),
-            verseLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 90),
-        ])
-
         let centre = passageButton.centerXAnchor.constraint(equalTo: headerRow.centerXAnchor)
-        centre.priority = .defaultHigh
-        // Centred: a long name, or the timer's text beside 🌙, truncates it rather than shift it.
+        centre.priority = .defaultHigh - 2
+        // Centred while it fits; a long title, or one beside the timer's time, takes the room on its
+        // left rather than shrink on both sides (owner: the timer left a gap there and cut the title).
         passageButton.setContentCompressionResistancePriority(.defaultHigh - 1, for: .horizontal)
         sleepButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         // Auto, Sincronizar, the speed and the output's glyph stay whole.
         for pill in [autoPill, syncPill, speedButton, outputPill] {
             pill.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
+        playRow = buttons.heightAnchor.constraint(equalToConstant: Self.playSize)
         NSLayoutConstraint.activate([
             background.leadingAnchor.constraint(equalTo: leadingAnchor),
             background.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -395,7 +448,11 @@ final class PodcastControl: UIView {
             background.bottomAnchor.constraint(equalTo: bottomAnchor),
             column.leadingAnchor.constraint(equalTo: background.contentView.leadingAnchor, constant: 12),
             column.trailingAnchor.constraint(equalTo: background.contentView.trailingAnchor, constant: -12),
-            column.topAnchor.constraint(equalTo: background.contentView.topAnchor),
+            {
+                let top = column.topAnchor.constraint(equalTo: background.contentView.topAnchor)
+                columnTop = top
+                return top
+            }(),
             {
                 let bottom = column.bottomAnchor.constraint(equalTo: background.contentView.bottomAnchor, constant: -10)
                 columnBottom = bottom
@@ -404,27 +461,34 @@ final class PodcastControl: UIView {
             centre,
             collapseButton.leadingAnchor.constraint(equalTo: headerRow.leadingAnchor),
             collapseButton.centerYAnchor.constraint(equalTo: passageButton.centerYAnchor),
+            cardCloseButton.leadingAnchor.constraint(equalTo: headerRow.leadingAnchor),
+            cardCloseButton.centerYAnchor.constraint(equalTo: passageButton.centerYAnchor),
             sleepButton.trailingAnchor.constraint(equalTo: headerRow.trailingAnchor),
             sleepButton.centerYAnchor.constraint(equalTo: passageButton.centerYAnchor),
-            passageButton.leadingAnchor.constraint(greaterThanOrEqualTo: collapseButton.trailingAnchor),
+            passageLead,
             passageButton.trailingAnchor.constraint(lessThanOrEqualTo: sleepButton.leadingAnchor),
             passageButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             passageButton.topAnchor.constraint(equalTo: headerRow.topAnchor),
             // Into the passage's 44 pt target, which pads its text.
             context.topAnchor.constraint(equalTo: passageButton.bottomAnchor, constant: -8),
             context.bottomAnchor.constraint(equalTo: headerRow.bottomAnchor),
-            context.centerXAnchor.constraint(equalTo: passageButton.centerXAnchor),
-            context.leadingAnchor.constraint(greaterThanOrEqualTo: collapseButton.trailingAnchor),
+            // On the row's centre, not the title's: a long title moves left, its line stays put.
+            {
+                let mid = context.centerXAnchor.constraint(equalTo: headerRow.centerXAnchor)
+                mid.priority = .defaultHigh - 2
+                return mid
+            }(),
+            contextLead,
             context.trailingAnchor.constraint(lessThanOrEqualTo: sleepButton.leadingAnchor),
             scrubber.leadingAnchor.constraint(equalTo: column.leadingAnchor, constant: 4),
             scrubber.trailingAnchor.constraint(equalTo: column.trailingAnchor, constant: -4),
-            buttons.heightAnchor.constraint(equalToConstant: Self.playSize),
+            playRow,
             transport.centerXAnchor.constraint(equalTo: buttons.centerXAnchor),
             transport.centerYAnchor.constraint(equalTo: buttons.centerYAnchor),
             transport.leadingAnchor.constraint(greaterThanOrEqualTo: buttons.leadingAnchor),
             transport.trailingAnchor.constraint(lessThanOrEqualTo: buttons.trailingAnchor),
-            playButton.widthAnchor.constraint(equalToConstant: Self.playSize),
-            playButton.heightAnchor.constraint(equalToConstant: Self.playSize),
+            playWidth,
+            playHeight,
             pills.centerXAnchor.constraint(equalTo: pillsRow.centerXAnchor),
             {
                 // As narrow as the pills are, not stretched across the row.
@@ -442,7 +506,7 @@ final class PodcastControl: UIView {
             sleepButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 42),
             sleepButton.heightAnchor.constraint(equalToConstant: 44),
         ])
-        for button in [collapseButton, previousButton, back15Button, forward15Button, nextButton] {
+        for button in [collapseButton, cardCloseButton, previousButton, back15Button, forward15Button, nextButton] {
             // Just under required: hidden, the stack holds ⏮ ⏭ at zero width.
             let width = button.widthAnchor.constraint(equalToConstant: 42)
             width.priority = .required - 1
@@ -461,12 +525,40 @@ final class PodcastControl: UIView {
     /// below): the room moves above the pills.
     func dropsGlass() {
         background.effect = nil
-        // The sheet's grabber (and its VoiceOver actions) tucks it: no ⌄ of our own there.
-        collapseButton.isHidden = true
+        dropsChevron()
         columnBottom?.constant = 0
+        sheetSpacing = 16
         if let column, column.arrangedSubviews.count > 2 {
-            column.setCustomSpacing(16, after: column.arrangedSubviews[column.arrangedSubviews.count - 2])
+            column.setCustomSpacing(compact ? 8 : 16, after: column.arrangedSubviews[column.arrangedSubviews.count - 2])
         }
+    }
+
+    /// The sheet's grabber (and its VoiceOver actions) tucks it: no ⌄ of our own, and its room goes to
+    /// the title (owner: a gap was left on the title's left).
+    private func dropsChevron() {
+        collapseButton.isHidden = true
+        NSLayoutConstraint.deactivate([passageLead, contextLead])
+        passageLead = passageButton.leadingAnchor.constraint(greaterThanOrEqualTo: collapseButton.leadingAnchor)
+        contextLead = context.leadingAnchor.constraint(greaterThanOrEqualTo: collapseButton.leadingAnchor)
+        NSLayoutConstraint.activate([passageLead, contextLead])
+    }
+
+    /// The card floating in the chrome's view (the vertical bar layouts) looks and acts as the sheet's: no ⌄,
+    /// a grabber on top that tucks it by a tap or by dragging down, and the VoiceOver action to minimise.
+    func floatsLikeTheSheet() {
+        dropsChevron()
+        columnTop?.constant = PlayerSheetController.grabberRoom
+        let grabber = Grabber.make { [weak self] in self?.send?("podcast-collapse", [:]) }
+        background.contentView.addSubview(grabber)
+        NSLayoutConstraint.activate([
+            grabber.topAnchor.constraint(equalTo: background.contentView.topAnchor),
+            grabber.centerXAnchor.constraint(equalTo: background.contentView.centerXAnchor),
+        ])
+        accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Minimizar o leitor") { [weak self] _ in
+            self?.send?("podcast-collapse", [:])
+            return true
+        }]
+        Grabber.addDrag(to: self, down: true) { [weak self] in self?.send?("podcast-collapse", [:]) }
     }
 
     /// `passage` and its spoken form are the reader's (ChromeState), shown
@@ -479,10 +571,16 @@ final class PodcastControl: UIView {
         passageButton.isUserInteractionEnabled = picker
         passageButton.accessibilityHint = picker ? "Escolher livro e capítulo" : nil
         passageButton.accessibilityTraits = picker ? .button : .staticText
+        // Blind playtest (3/3): the picker wasn't found with the player up; an action says it by name.
+        passageButton.accessibilityCustomActions = picker ? [UIAccessibilityCustomAction(name: "Escolher livro e capítulo") { [weak self] _ in
+            self?.onPassage?()
+            return true
+        }] : nil
         sought = nil
         if passageButton.configuration?.title != passage { passageButton.configuration?.title = passage }
         passageButton.accessibilityLabel = passageAccessibility
         passageButton.largeContentTitle = passage
+        marquee.text = passage
         passageButton.isEnabled = enabled
         showOutput()
 
@@ -508,10 +606,14 @@ final class PodcastControl: UIView {
         speedButton.accessibilityValue = state.rateAccessibilityLabel
         speedButton.largeContentTitle = speed
         collapseButton.isEnabled = enabled
+        cardCloseButton.isHidden = !PodcastPill.showsClose(state, picker: picker)
+        cardCloseButton.isEnabled = enabled
+        cardCloseButton.accessibilityLabel = state.inPlan ? "Terminar" : "Fechar o leitor"
+        cardCloseButton.largeContentTitle = cardCloseButton.accessibilityLabel
         showSleep(state.sleep, enabled: enabled, inPlan: state.inPlan)
         autoPill.isHidden = state.continuous == nil
         autoPill.isEnabled = enabled
-        show(autoPill, on: state.continuous == true, title: Self.autoTitle(state.continuous == true))
+        show(autoPill, on: state.continuous == true, title: "Auto")
         autoPill.accessibilityValue = state.continuous == true ? "ativada" : "desativada"
         syncPill.isHidden = state.sticky == nil
         syncPill.isEnabled = enabled
@@ -529,9 +631,12 @@ final class PodcastControl: UIView {
         slider.maximumValue = Float(max(state.length, 0))
         ticksView.set(state.ticks, length: state.length)
         // Room for the tick numbers under the header row (they touched «iPhone»); none without ticks.
-        let tickRoom: CGFloat = state.ticks.isEmpty || state.length <= 0 ? 0 : 18
-        if let column, let header = column.arrangedSubviews.first, column.customSpacing(after: header) != tickRoom {
-            column.setCustomSpacing(tickRoom, after: header)
+        // Held while the next chapter loads, its ticks not known yet: the card mustn't shrink and grow back (owner).
+        if let column, let header = column.arrangedSubviews.first {
+            let kept = Self.keepsTickRoom(column.customSpacing(after: header) > 0, loaded: state.loaded,
+                                          ticks: !state.ticks.isEmpty, length: state.length)
+            let tickRoom: CGFloat = kept ? 18 : 0
+            if column.customSpacing(after: header) != tickRoom { column.setCustomSpacing(tickRoom, after: header) }
         }
         if !slider.isTracking {
             let now = CACurrentMediaTime()
@@ -542,6 +647,11 @@ final class PodcastControl: UIView {
             showPosition(position)
         }
         tick(state.running)
+    }
+
+    /// Whether the scrubber keeps room for its ticks: as last loaded, while the next chapter loads.
+    static func keepsTickRoom(_ kept: Bool, loaded: Bool, ticks: Bool, length: Double) -> Bool {
+        loaded ? ticks && length > 0 : kept
     }
 
     /// Where to show the scrubber when a state arrives: the one shown, while
@@ -612,17 +722,17 @@ final class PodcastControl: UIView {
         }
     }
 
-    /// The verse under the thumb in the label above it; none with no timings.
+    /// The verse under the thumb, in the line under the title while the drag lasts; none with no timings.
+    /// (A label floating over the scrubber came out a blank bar on iOS 26's glass: owner.)
     private func showVerse(_ seconds: Double) {
         guard let verse = Self.verse(at: seconds, in: state?.verses ?? []) else { return }
-        verseLabel.text = "Versículo \(verse.verse)"
-        verseLabel.isHidden = false
+        context.text = "Versículo \(verse.verse)"
     }
 
     /// Let go on the start of the verse under the thumb, as the exact second means nothing in a chapter's text.
     private func released() {
         dragging = false
-        verseLabel.isHidden = true
+        showOutput()
         if let verse = Self.verse(at: Double(slider.value), in: state?.verses ?? []) {
             slider.value = Float(verse.at)
             showPosition(verse.at)
@@ -666,19 +776,28 @@ final class PodcastControl: UIView {
         return (formatter.string(from: NSNumber(value: rate)) ?? "\(rate)") + "×"
     }
 
-    /// «Auto: on» / «Auto: off» (owner's words); on also shows filled.
-    static func autoTitle(_ on: Bool) -> String { on ? "Auto: on" : "Auto: off" }
+    /// What 🌙 says beside it: «12 min», «Fim» for an end; nothing when off. Short: «Parar em 15 min»
+    /// squeezed the title to «Introdu…» (iPhone); the spoken label and the menu say what it does.
+    static func sleepTitle(_ left: String?) -> String? {
+        guard let left else { return nil }
+        return left.hasPrefix("Fim") ? "Fim" : left
+    }
 
-    /// What 🌙 says beside it: «12 min» as sent, «Fim» for «Fim do capítulo»; nothing when off.
-    static func sleepTitle(_ left: String?) -> String? { left == "Fim do capítulo" ? "Fim" : left }
+    /// «Temporizador: parar em 12 min», «Temporizador: parar no fim do dia», or «Temporizador» when off.
+    static func sleepAccessibilityLabel(_ left: String?) -> String {
+        guard let left else { return "Temporizador" }
+        return "Temporizador: " + (left.hasPrefix("Fim") ? "parar no \(left.lowercased())" : "parar em \(left)")
+    }
 
-    /// «Temporizador: 12 min», or «Temporizador» when off.
-    static func sleepAccessibilityLabel(_ left: String?) -> String { left.map { "Temporizador: \($0)" } ?? "Temporizador" }
+    /// The menu's title while one is set: which end, or how long is left.
+    static func sleepLeftTitle(_ left: String) -> String {
+        left.hasPrefix("Fim") ? "Até ao \(left.lowercased())" : "Restam \(left)"
+    }
 
-    /// A plan day has no chapter to end at (the web's menu leaves it out too).
+    /// A plan day ends where its episode does («Fim do dia»), not at a chapter (the web's menu too).
     static func sleepLengths(inPlan: Bool) -> [(String, Int)] {
         let minutes = [("15 minutos", 15), ("30 minutos", 30), ("45 minutos", 45), ("60 minutos", 60)]
-        return inPlan ? minutes : minutes + [("Fim do capítulo", -1)]
+        return minutes + [inPlan ? ("Fim do dia", -2) : ("Fim do capítulo", -1)]
     }
 
     /// 🌙 as a native menu: the lengths, and while one is set what is left and «Desligar».
@@ -698,7 +817,7 @@ final class PodcastControl: UIView {
         }
         var title = ""
         if let left {
-            title = left == "Fim do capítulo" ? "Até ao fim do capítulo" : "Restam \(left)"
+            title = Self.sleepLeftTitle(left)
             children.append(UIMenu(options: .displayInline, children: [
                 UIAction(title: "Desligar") { [weak self] _ in
                     tapFeels()
@@ -826,16 +945,16 @@ final class PodcastPill: UIView {
         // Title 3's size (owner: 15 and then 17 pt were too small).
         title.font = limitedFont(.systemFont(ofSize: 20, weight: .medium), .title3, limit: 26 / 20)
         title.lineBreakMode = .byTruncatingTail
-        let stack = UIStackView(arrangedSubviews: [title])
-        stack.spacing = 8
-        stack.alignment = .center
-        stack.isUserInteractionEnabled = false
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        zone.addSubview(stack)
+        // The whole title wins over a truncated one: it shrinks a little before it is cut (the folded Duo's mini).
+        title.adjustsFontSizeToFitWidth = true
+        title.minimumScaleFactor = 0.75
+        title.translatesAutoresizingMaskIntoConstraints = false
+        title.isUserInteractionEnabled = false
+        zone.addSubview(title)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: zone.leadingAnchor, constant: 14),
-            stack.trailingAnchor.constraint(equalTo: zone.trailingAnchor, constant: -4),
-            stack.centerYAnchor.constraint(equalTo: zone.centerYAnchor),
+            title.leadingAnchor.constraint(equalTo: zone.leadingAnchor, constant: 14),
+            title.trailingAnchor.constraint(equalTo: zone.trailingAnchor, constant: -4),
+            title.centerYAnchor.constraint(equalTo: zone.centerYAnchor),
         ])
         return zone
     }()
@@ -846,6 +965,12 @@ final class PodcastPill: UIView {
     lazy var previousButton = button("backward.end.fill", "Anterior", "podcast-previous")
     lazy var nextButton = button("forward.end.fill", "Seguinte", "podcast-next")
     var progressView: UIProgressView { progress }
+    /// Each button's width, roomy and compact: the floating mini on a short screen leaves the title the room.
+    private var buttonWidths: [(button: UIButton, constraint: NSLayoutConstraint, roomy: CGFloat, compact: CGFloat)] = []
+
+    func setCompact(_ compact: Bool) {
+        for width in buttonWidths { width.constraint.constant = compact ? width.compact : width.roomy }
+    }
 
     init() {
         if #available(iOS 26.0, *) {
@@ -888,10 +1013,14 @@ final class PodcastPill: UIView {
             progress.heightAnchor.constraint(equalToConstant: 2),
         ])
         for button in [playButton, closeButton] {
-            button.widthAnchor.constraint(equalToConstant: 52).isActive = true
+            let width = button.widthAnchor.constraint(equalToConstant: 52)
+            width.isActive = true
+            buttonWidths.append((button, width, 52, 44))
         }
         for button in [previousButton, nextButton] {
-            button.widthAnchor.constraint(equalToConstant: 44).isActive = true
+            let width = button.widthAnchor.constraint(equalToConstant: 44)
+            width.isActive = true
+            buttonWidths.append((button, width, 44, 36))
             button.isHidden = true
         }
         for button in [tapZone, playButton, closeButton, previousButton, nextButton] {
@@ -929,14 +1058,34 @@ final class PodcastPill: UIView {
         tapZone.accessibilityLabel = "Escolher livro e capítulo"
     }
 
+    /// The mini floating in the chrome's view: its grabber on top, and a drag up shows the card, as the sheet's.
+    func floatsLikeTheSheet() {
+        let grabber = Grabber.make { [weak self] in self?.send?("podcast-expand", [:]) }
+        grabber.accessibilityLabel = "Mostrar o leitor"
+        background.contentView.addSubview(grabber)
+        NSLayoutConstraint.activate([
+            grabber.topAnchor.constraint(equalTo: background.contentView.topAnchor, constant: 2),
+            grabber.centerXAnchor.constraint(equalTo: background.contentView.centerXAnchor),
+        ])
+        Grabber.addDrag(to: self, down: false) { [weak self] in self?.send?("podcast-expand", [:]) }
+    }
+
     /// The passage alone shows (owner); VoiceOver still hears where the sound goes.
     private func showDevice() {
-        tapZone.accessibilityValue = picker ? "\(passageAccessibility), \(AudioRoute.name)" : AudioRoute.name
+        let value = picker || !inSheet ? "\(passageAccessibility), \(AudioRoute.name)" : AudioRoute.name
+        tapZone.accessibilityValue = state?.sleep.map { "\(value). \(PodcastControl.sleepAccessibilityLabel($0))" } ?? value
     }
 
     /// The mini's line: in a +365 day what's being heard (owner), «+365 · Dia 2 · Introdução»; else the passage.
-    static func miniLine(_ state: PodcastState, passage: String) -> String {
-        state.inPlan ? state.context ?? passage : passage
+    /// On the page `passage` is already the page's title.
+    static func miniLine(_ state: PodcastState, passage: String, page: Bool = false) -> String {
+        !page && state.inPlan ? state.context ?? passage : passage
+    }
+
+    /// ✕ (in the card) only where no 🎧 closes the player: the +365 page (`picker` false) and a plan day, where
+    /// it ends the day. A chapter's own player is closed by its 🎧 in the bar (owner).
+    static func showsClose(_ state: PodcastState, picker: Bool) -> Bool {
+        state.canClose && (!picker || state.inPlan)
     }
 
     /// `skips`: ⏮ ⏭ in the row (the sheet's mini); the floating pill on iOS 15 leaves them to the card.
@@ -944,8 +1093,16 @@ final class PodcastPill: UIView {
                    skips: Bool = false, picker: Bool = true) {
         self.state = state
         self.picker = picker
-        tapZone.isUserInteractionEnabled = picker
-        tapZone.accessibilityTraits = picker ? .button : .staticText
+        // Floating, the title expands the card on the +365 page too; only in the sheet (its grabber opens the
+        // card) is the page's title plain text.
+        let tappable = picker || !inSheet
+        tapZone.isUserInteractionEnabled = tappable
+        tapZone.accessibilityTraits = tappable ? .button : .staticText
+        // The mini's title expands the card: the picker has an action of its own, as on the card's title.
+        tapZone.accessibilityCustomActions = picker ? [UIAccessibilityCustomAction(name: "Escolher livro e capítulo") { [weak self] _ in
+            self?.send?("passage", [:])
+            return true
+        }] : nil
         // As the card's transport: a pair, one with nowhere to go disabled, not gone.
         for (button, label, fallback) in [(previousButton, state.previousLabel, "Anterior"),
                                           (nextButton, state.nextLabel, "Seguinte")] {
@@ -954,19 +1111,20 @@ final class PodcastPill: UIView {
             button.accessibilityLabel = label ?? fallback
             button.largeContentTitle = button.accessibilityLabel
         }
-        let line = Self.miniLine(state, passage: text)
+        let line = Self.miniLine(state, passage: text, page: !picker)
         title.text = line
         self.passageAccessibility = passageAccessibility
         showDevice()
         tapZone.largeContentTitle = line
-        tapZone.accessibilityLabel = picker ? (inSheet ? "Escolher livro e capítulo" : "Mostrar o leitor") : line
+        tapZone.accessibilityLabel = tappable ? (inSheet ? "Escolher livro e capítulo" : "Mostrar o leitor") : line
         tapZone.isEnabled = enabled
         playButton.isEnabled = enabled && (state.playing || state.canPlay)
         playButton.configuration?.image = UIImage(systemName: state.playing ? "pause.fill" : "play.fill")
         showsLoading(playButton, state.buffering)
         playButton.accessibilityLabel = state.toggleLabel
         playButton.largeContentTitle = playButton.accessibilityLabel
-        closeButton.isHidden = !state.canClose
+        // No ✕ in the mini (owner): the 🎧 closes a chapter's player; elsewhere the card has it.
+        closeButton.isHidden = true
         closeButton.isEnabled = enabled
         closeButton.accessibilityLabel = state.inPlan ? "Terminar" : "Fechar o leitor"
         closeButton.largeContentTitle = closeButton.accessibilityLabel
@@ -1235,15 +1393,22 @@ final class PlayerSheetController: UIViewController, UISheetPresentationControll
         card.dropsGlass()
         pill.dropsGlass()
         let guide = view.safeAreaLayoutGuide
-        NSLayoutConstraint.activate([
+        sides = [
+            (card.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 4),
+             card.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -4), 4),
+            (pill.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 8),
+             pill.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -8), 8),
+        ]
+        NSLayoutConstraint.activate(sides.flatMap { [$0.leading, $0.trailing] } + [
             card.topAnchor.constraint(equalTo: view.topAnchor, constant: Self.grabberRoom),
-            card.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 4),
-            card.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -4),
             pill.topAnchor.constraint(equalTo: view.topAnchor, constant: Self.grabberRoom),
-            pill.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 8),
-            pill.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -8),
             pill.heightAnchor.constraint(equalToConstant: Self.miniHeight - Self.grabberRoom),
         ])
+    }
+
+    /// The chrome's room, for the card's rows: shorter screens get the tighter card.
+    func fit(to container: CGSize) {
+        card.setCompact(PodcastControl.isCompact(height: container.height))
     }
 
     /// UIKit makes a new sheet controller for each presentation: set up before every present.
@@ -1290,8 +1455,22 @@ final class PlayerSheetController: UIViewController, UISheetPresentationControll
         onSettled?()
     }
 
+    /// The card's and the pill's side constraints and their margins.
+    private var sides: [(leading: NSLayoutConstraint, trailing: NSLayoutConstraint, margin: CGFloat)] = []
+
+    /// The extra margins that centre the content on the screen, not on the safe area: the open Duo's status
+    /// column on one side leaves the safe area off the text's centre, which the page keeps to the screen's.
+    static func centring(left: CGFloat, right: CGFloat) -> (leading: CGFloat, trailing: CGFloat) {
+        (max(0, right - left), max(0, left - right))
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        let extra = Self.centring(left: view.safeAreaInsets.left, right: view.safeAreaInsets.right)
+        for side in sides {
+            side.leading.constant = side.margin + extra.leading
+            side.trailing.constant = -(side.margin + extra.trailing)
+        }
         crossfade()
     }
 
@@ -1407,5 +1586,167 @@ final class ScrubberTicks: UIView {
             label.isHidden = false
         }
         marks.path = path.cgPath
+    }
+}
+
+
+/// The big player's title as a line that scrolls when it doesn't fit (Apple Music's): rests ~2 s, runs to
+/// its end, pauses, runs back, repeats. Fits, or Reduce Motion: hidden, the button's own title shows
+/// (truncated with «…» in the second case). Touches pass through to the button below.
+final class MarqueeTitle: UIView {
+    private let label = UILabel()
+    private var scrolling: CGFloat?
+    /// Told when the overlay takes over from the button's title, or gives it back.
+    var onActive: ((Bool) -> Void)?
+    var text = "" {
+        didSet {
+            guard text != oldValue else { return }
+            label.text = text
+            scrolling = nil
+            setNeedsLayout()
+        }
+    }
+
+    /// Scroll only a title wider than its room, and never with Reduce Motion on.
+    static func shouldScroll(textWidth: CGFloat, width: CGFloat, reduceMotion: Bool) -> Bool {
+        !reduceMotion && width > 0 && textWidth > width + 0.5
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        clipsToBounds = true
+        label.font = limitedFont(.systemFont(ofSize: 17, weight: .medium), .body, limit: 23 / 17)
+        label.textColor = .label
+        label.numberOfLines = 1
+        addSubview(label)
+        NotificationCenter.default.addObserver(self, selector: #selector(refresh),
+                                               name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    @objc private func refresh() {
+        scrolling = nil
+        setNeedsLayout()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // Core Animation drops running animations when the window goes.
+        refresh()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let size = label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
+        label.frame = CGRect(x: 0, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
+        let overflow = size.width - bounds.width
+        let on = Self.shouldScroll(textWidth: size.width, width: bounds.width,
+                                   reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        isHidden = !on
+        onActive?(on)
+        // Faded at both ends while it scrolls, as Apple Music's: cut square, the letters looked chopped.
+        if on {
+            let fade = CAGradientLayer()
+            fade.frame = bounds
+            fade.startPoint = CGPoint(x: 0, y: 0.5)
+            fade.endPoint = CGPoint(x: 1, y: 0.5)
+            let edge = NSNumber(value: Double(min(12 / max(bounds.width, 1), 0.2)))
+            fade.colors = [UIColor.clear, .black, .black, .clear].map(\.cgColor)
+            fade.locations = [0, edge, NSNumber(value: 1 - edge.doubleValue), 1]
+            layer.mask = fade
+        } else {
+            layer.mask = nil
+        }
+        guard on else {
+            label.layer.removeAnimation(forKey: "marquee")
+            scrolling = nil
+            return
+        }
+        guard scrolling != overflow else { return }
+        scrolling = overflow
+        let run = max(1, Double(overflow) / 30)
+        let rest = 2.0, pause = 1.5
+        let total = rest + run + pause + run
+        let slide = CAKeyframeAnimation(keyPath: "transform.translation.x")
+        slide.values = [0, 0, -overflow, -overflow, 0]
+        slide.keyTimes = [0, rest / total, (rest + run) / total, (rest + run + pause) / total, 1].map { NSNumber(value: $0) }
+        slide.timingFunctions = [.init(name: .linear), .init(name: .easeInEaseOut), .init(name: .linear),
+                                 .init(name: .easeInEaseOut)]
+        slide.duration = total
+        slide.repeatCount = .infinity
+        label.layer.add(slide, forKey: "marquee")
+    }
+
+    override var intrinsicContentSize: CGSize {
+        CGSize(width: UIView.noIntrinsicMetric, height: label.intrinsicContentSize.height)
+    }
+}
+
+/// The sheet's grabber, for the player floating in the chrome's view: its size and colour, a tap on it,
+/// and a vertical drag anywhere on the card or mini (not on the scrubber).
+enum Grabber {
+    static let size = CGSize(width: 36, height: 5)
+
+    /// A 44 pt-tall target around the capsule, which sits 5 pt from the top.
+    static func make(_ action: @escaping () -> Void) -> UIButton {
+        let button = UIButton(type: .custom)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        let capsule = UIView(frame: CGRect(x: (88 - size.width) / 2, y: 5, width: size.width, height: size.height))
+        capsule.backgroundColor = .tertiaryLabel
+        capsule.layer.cornerRadius = size.height / 2
+        capsule.isUserInteractionEnabled = false
+        button.addSubview(capsule)
+        NSLayoutConstraint.activate([
+            button.widthAnchor.constraint(equalToConstant: 88),
+            button.heightAnchor.constraint(equalToConstant: 24),
+        ])
+        button.accessibilityLabel = "Minimizar o leitor"
+        button.addAction(UIAction { _ in action() }, for: .primaryActionTriggered)
+        return button
+    }
+
+    /// Whether a drag that has moved by `translation`, at `velocity`, goes the way and far enough.
+    static func settles(translation: CGFloat, velocity: CGFloat, down: Bool) -> Bool {
+        let signed = down ? translation : -translation
+        let speed = down ? velocity : -velocity
+        return signed > 40 || speed > 500
+    }
+
+    static func addDrag(to view: UIView, down: Bool, _ action: @escaping () -> Void) {
+        let drag = DragRecognizer(down: down, action: action)
+        view.addGestureRecognizer(drag)
+    }
+}
+
+/// A vertical pan one way, which fires once past a third of a card's travel or flicked.
+private final class DragRecognizer: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
+    private let down: Bool
+    private let action: () -> Void
+
+    init(down: Bool, action: @escaping () -> Void) {
+        self.down = down
+        self.action = action
+        super.init(target: nil, action: nil)
+        addTarget(self, action: #selector(changed))
+        delegate = self
+    }
+
+    @objc private func changed() {
+        guard state == .ended, let view else { return }
+        let move = translation(in: view).y
+        if Grabber.settles(translation: move, velocity: velocity(in: view).y, down: down) { action() }
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let view else { return false }
+        let speed = velocity(in: view)
+        return abs(speed.y) > abs(speed.x) && (speed.y > 0) == down
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        !(touch.view is UISlider)
     }
 }
