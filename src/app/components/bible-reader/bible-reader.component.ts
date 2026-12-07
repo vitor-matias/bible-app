@@ -512,6 +512,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   isNavigatingForwards = false
   isNavigatingBackwards = false
+  /** The step back under way (the player's ⏮) opens the chapter at its start, not its end. */
+  private landAtStart = false
   previousChapterLink: (string | number)[] = []
   nextChapterLink: (string | number)[] = []
   introLink: (string | number)[] = []
@@ -914,6 +916,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.autoScrollService.stop()
     this.isNavigatingForwards = forwards
     this.isNavigatingBackwards = !forwards
+    this.landAtStart = false
     this.slideTo = { bookId: this.book.id, chapter: target }
     // A tap during the slide goes on from there.
     this.rebuildChapterLinks()
@@ -1072,12 +1075,17 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     return this.hasIntro ? 0 : 1
   }
 
-  goToPreviousChapter(): void {
+  /**
+   * The chapter before. In the paged view ‹ opens it at its end, where the
+   * reader came from; the player's ⏮ (`fromStart`) opens it at its first page.
+   */
+  goToPreviousChapter(fromStart = false): void {
     if (this.keyRepeating) return
     const target = this.stepFrom - 1
     if (target >= this.minChapter) {
       this.haptics.light()
       this.prepareChapterNavigation(false)
+      this.landAtStart = fromStart
       this.navigateToAdjacentChapter(target)
     }
   }
@@ -1459,6 +1467,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.retryChapterLoad = undefined
     // The step has landed: the links go around this chapter, not past it.
     const startAtBottom = this.isNavigatingBackwards
+    const atEnd = startAtBottom && !this.landAtStart
+    this.landAtStart = false
     this.isNavigatingBackwards = false
     this.isNavigatingForwards = false
     this.slideTo = undefined
@@ -1486,9 +1496,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         this.bookContainer?.nativeElement,
         this.effectiveViewMode,
         startAtBottom,
-        startAtBottom
+        atEnd
           ? () => this.pagedNav?.scrollToEnd()
           : () => this.pagedNav?.openAtStart(),
+        !atEnd,
       )
     }
 

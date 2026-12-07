@@ -4083,6 +4083,38 @@ describe("BibleReaderComponent", () => {
       expect(component.pagedNav?.openAtStart).not.toHaveBeenCalled()
     })
 
+    // Owner: ‹ opens the chapter before at its end, the player's ⏮ at its start.
+    it("opens the chapter before at its start when the player's ⏮ stepped back", async () => {
+      vi.useFakeTimers()
+      component.viewMode = "paged"
+      component.chapterNumber = 2
+      component.pagedNav = createSpyObj("PagedNavigationDirective", [
+        "scrollToEnd",
+        "openAtStart",
+        "releaseDrag",
+      ]) as unknown as PagedNavigationDirective
+      apiServiceSpy.getChapter.mockReturnValue(
+        of(mockChapter as unknown as Chapter),
+      )
+      let capturedCallback: (() => void) | undefined
+      let capturedAtStart: boolean | undefined
+      animationServiceSpy.scrollToTop.mockImplementation(
+        (content, container, mode, startAtBottom, cb, atStart) => {
+          capturedCallback = cb
+          capturedAtStart = atStart
+        },
+      )
+
+      component.goToPreviousChapter(true)
+      component.getChapter(1)
+      await vi.advanceTimersByTimeAsync(0)
+
+      capturedCallback?.()
+      expect(component.pagedNav?.openAtStart).toHaveBeenCalled()
+      expect(component.pagedNav?.scrollToEnd).not.toHaveBeenCalled()
+      expect(capturedAtStart).toBe(true)
+    })
+
     it("should open at the start when navigating forwards in paged mode", async () => {
       vi.useFakeTimers()
       component.viewMode = "paged"

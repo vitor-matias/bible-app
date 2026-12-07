@@ -386,28 +386,36 @@ describe("global styles", () => {
       }
     })
 
-    // Owner: with the big player open the text should use the room left of it.
-    it("lets the paged text fill the room left of the open card, with 24px a side", () => {
+    // Owner: a comfortable measure; the open card never widens the paged text.
+    it("keeps the paged text's usual box beside the open card", () => {
+      const container = reader.querySelector(
+        ".paged-view-container",
+      ) as HTMLElement
+      const before = getComputedStyle(container).maxWidth
       document.body.classList.add(
         "native-chrome",
         "platform-android",
         "native-chrome-side",
       )
-      const block = document.createElement("div")
-      block.className = "chapterBlock"
-      reader.querySelector(".paged-view")?.appendChild(block)
       try {
-        const container = reader.querySelector(
-          ".paged-view-container",
-        ) as HTMLElement
-        expect(container.getBoundingClientRect().width).toBeCloseTo(
-          (reader.querySelector(".mat-drawer-content") as HTMLElement)
-            .clientWidth,
-          0,
-        )
-        expect(getComputedStyle(block).paddingInlineStart).toBe("24px")
+        expect(getComputedStyle(container).maxWidth).toBe(before)
+        expect(before).not.toBe("100%")
       } finally {
         document.body.classList.remove("native-chrome-side")
+      }
+    })
+
+    it("tilts the text left, with its copyright, by --player-shift", () => {
+      const content = reader.querySelector(".mat-drawer-content") as HTMLElement
+      const main = content.querySelector("[role=main]") as HTMLElement | null
+      document.body.classList.add("player-shift")
+      document.documentElement.style.setProperty("--player-shift", "120px")
+      try {
+        expect(getComputedStyle(footer).translate).toBe("-120px")
+        if (main) expect(getComputedStyle(main).translate).toBe("-120px")
+      } finally {
+        document.body.classList.remove("player-shift")
+        document.documentElement.style.removeProperty("--player-shift")
       }
     })
 

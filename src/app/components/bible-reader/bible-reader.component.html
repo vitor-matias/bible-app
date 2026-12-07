@@ -157,7 +157,7 @@
     [bookId]="chapter.bookId" [chapter]="chapter.number" [sectionStarts]="sectionStarts"
     [bookName]="bookName(chapter.bookId)" [chapterCount]="book.chapterCount" [paged]="effectiveViewMode === 'paged'"
     (readingVerse)="onReadingVerse($event)" (pageTurn)="onPageTurn($event)" (playerClosed)="onPlayerClosed()"
-    (chapterStep)="$event < 0 ? goToPreviousChapter() : goToNextChapter()">
+    (chapterStep)="$event < 0 ? goToPreviousChapter(true) : goToNextChapter()">
   </app-auto-scroll-controls>
   } @else if (pageBook?.id === 'mais365') {
   <!-- The +365 plan's page, hosted here on the web: the same player, a day's. -->

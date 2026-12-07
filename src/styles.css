@@ -1891,26 +1891,6 @@ bible-reader mat-drawer-content:focus {
   }
 }
 
-/* Android landscape, the player's card open on the right: the text takes the room left
-   of it, as above, not 55% of that narrower room (--native-chrome-right in the body's padding). */
-body.native-chrome-side
-  bible-reader
-  .mat-drawer-content:not(:has(.paged-view-container))
-  .bookBlock {
-  max-width: none;
-  margin-left: calc(24px + var(--app-inset-left));
-  margin-right: 16px;
-}
-
-/* The web's player on the side (--audio-side-room): the same, centred in the room. */
-body.audio-side
-  bible-reader
-  .mat-drawer-content:not(:has(.paged-view-container))
-  .bookBlock {
-  max-width: none;
-  margin-inline: 24px;
-}
-
 /* Android landscape, the player on the right: the body's padding already keeps the page left
    of it, so the copyright's margins mirror each other there rather than count the player twice
    (owner: not centred with the text). */
@@ -1918,13 +1898,22 @@ body.native-chrome-side.platform-android bible-reader .copyright-footer {
   margin-right: calc(var(--app-inset-left) + 88px);
 }
 
-/* The card open: the paged text takes the room left of it with the reader's usual side margin,
-   in as many columns as fit (owner: use the white space). */
-body:is(.native-chrome-side, .audio-side) bible-reader .paged-view-container {
-  width: 100%;
-  max-width: 100%;
+/* The player on the side, where the text's own margin can't hold it (owner: a comfortable
+   measure, so the text only tilts left, unchanged: --player-shift, from side-layout.ts's
+   sidePlan on the web and ChromeInsets.shift on Android). The copyright goes with it, centred
+   under the text; the ‹ › arrows stay in their corners. `translate`, not `transform`: the chapter's
+   slides use that. Only where even the whole left margin can't clear the player does the text
+   reflow narrower (--audio-side-room, --native-chrome-right), in its usual boxes. */
+bible-reader .mat-drawer-content > :is([role="main"], .copyright-footer) {
+  transition: translate 200ms ease;
 }
 
-body:is(.native-chrome-side.native-chrome, .audio-side) bible-reader .paged-view .chapterBlock {
-  padding-inline: 24px;
+body.player-shift bible-reader .mat-drawer-content > :is([role="main"], .copyright-footer) {
+  translate: calc(-1 * var(--player-shift, 0px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  bible-reader .mat-drawer-content > :is([role="main"], .copyright-footer) {
+    transition: none;
+  }
 }

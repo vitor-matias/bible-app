@@ -3756,6 +3756,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         "position: fixed; inset: 56px 0 0 0; overflow: auto; box-sizing: border-box"
       const text = document.createElement("div")
       text.className = "bookBlock"
+      text.setAttribute("role", "main")
       text.style.cssText = "width: 400px; height: 200px; margin-left: auto"
       content.append(text)
       reader.append(content)
@@ -3817,30 +3818,48 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       })
     }
 
-    it("leaves the text where it is while the reader's margin holds the player, else makes room", async () => {
+    it("leaves the text where it is while the reader's margin holds the player, else tilts it left, else makes room", async () => {
       await page.viewport(932, 430)
       const text = reader.querySelector(".bookBlock") as HTMLElement
       const content = reader.firstElementChild as HTMLElement
+      const shifted = () => Number.parseFloat(getComputedStyle(text).translate)
       // 150px of margin: the strip (80 and a gap) fits it, the card (300) doesn't.
       text.style.marginRight = "150px"
+      const width = text.getBoundingClientRect().width
       await listen()
       await frames()
       expect(find(".audio-player")).not.toBeNull()
-      expect(getComputedStyle(content).paddingRight).toBe("300px")
-      expect(document.body.classList.contains("audio-side")).toBe(true)
+      // Owner: the card tilts the text left by what it needs (300 + 8 - 150), unchanged.
+      expect(shifted()).toBe(-158)
+      expect(text.getBoundingClientRect().width).toBe(width)
+      expect(getComputedStyle(content).paddingRight).toBe("0px")
+      expect(document.body.classList.contains("player-shift")).toBe(true)
+      expect(document.body.classList.contains("audio-side")).toBe(false)
       ;(find("button.audio-grabber") as HTMLButtonElement).click()
       fixture.detectChanges()
       await frames()
       expect(find(".audio-mini")).not.toBeNull()
       expect(getComputedStyle(content).paddingRight).toBe("0px")
+      expect(document.body.classList.contains("player-shift")).toBe(false)
       expect(document.body.classList.contains("audio-side")).toBe(false)
-      // Narrower, the strip makes room too, 80px of it, and no more.
+      expect(Number.isNaN(shifted())).toBe(true)
+      // Narrower, the strip tilts it 28px (80 + 8 - 60), and no more.
       text.style.marginRight = "60px"
       await page.viewport(931, 430)
       await frames()
+      expect(shifted()).toBe(-28)
+      expect(getComputedStyle(content).paddingRight).toBe("0px")
+      // Only where the left margin can't take it too (24px stay) does the text reflow.
+      text.style.marginLeft = "20px"
+      text.style.marginRight = "auto"
+      text.style.width = "830px"
+      await page.viewport(930, 430)
+      await frames()
       expect(getComputedStyle(content).paddingRight).toBe("80px")
+      expect(document.body.classList.contains("audio-side")).toBe(true)
+      expect(document.body.classList.contains("player-shift")).toBe(false)
       // The text stays left of the strip.
-      expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(931 - 80)
+      expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(930 - 80)
     })
 
     it("holds the cover's room, so the card's height never changes as it is drawn", async () => {

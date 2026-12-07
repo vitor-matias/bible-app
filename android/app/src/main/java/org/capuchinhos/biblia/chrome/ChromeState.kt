@@ -303,6 +303,8 @@ data class ChromeInsets(
     val bottom: Float = 0f,
     /** The +365 player's side panel (landscape), and the system bar beside it; 0 otherwise. */
     val right: Float = 0f,
+    /** How far the reader's text, unchanged, moves left to clear the side player (dp); 0 where it reflows or needn't. */
+    val shift: Float = 0f,
     /** The reader's bars are hidden for reading. */
     val collapsed: Boolean = false,
 ) {
@@ -310,6 +312,7 @@ data class ChromeInsets(
         put("top", top.toDouble())
         put("bottom", bottom.toDouble())
         put("right", right.toDouble())
+        put("shift", shift.toDouble())
         put("collapsed", collapsed)
     }
 }
@@ -340,12 +343,15 @@ fun chromeInsets(
         // sheet settles, not mid-drag.
         val bar = if (state.mode == ChromeMode.Reader) readerBar else BarMetrics.topBar
         val player = if (state.podcast.collapsed) podcastSideMini(podcastSide) else podcastSide
-        // In the reader's own margin the text doesn't move at all, strip or card.
-        val room = if (state.mode == ChromeMode.Reader && playerInMargin(screenWidth, player)) 0f else player
+        // In the reader's own margin the text doesn't move at all, strip or card; beyond it, it tilts left
+        // unchanged (owner: a comfortable measure) as far as its left margin allows, and only past that reflows.
+        val shift = if (state.mode == ChromeMode.Reader) playerShift(screenWidth, player) else null
+        val room = if (shift != null) 0f else player
         return ChromeInsets(
             top = systemTop + bar,
             bottom = systemBottom,
             right = room + systemRight,
+            shift = shift ?: 0f,
             collapsed = state.mode == ChromeMode.Reader && collapsed,
         )
     }
@@ -401,13 +407,32 @@ const val MARGIN_CLEAR = 80f
  * shortcut: mirrors those CSS widths, revisit if they change; where it fails the text yields the whole
  * [width] (styles.css makes it fill the room left of the card), never a fraction its percentages would undo.
  */
-fun playerInMargin(screenWidth: Float, width: Float, gap: Float = 8f): Boolean {
-    val margin = when {
-        screenWidth >= 1400f -> screenWidth * 0.205f
-        screenWidth >= 768f -> screenWidth * 0.095f
-        else -> 0f
+fun playerInMargin(screenWidth: Float, width: Float, gap: Float = 8f): Boolean =
+    readerMargin(screenWidth) >= width + gap
+
+/** The margin the reader's text leaves on each side (dp), as [playerInMargin] counts it. */
+private fun readerMargin(screenWidth: Float): Float = when {
+    screenWidth >= 1400f -> screenWidth * 0.205f
+    screenWidth >= 768f -> screenWidth * 0.095f
+    else -> 0f
+}
+
+/** The text keeps at least this much of its left side (the reader's usual side margin; styles.css's sidePlan). */
+private const val LEFT_FLOOR = 24f
+
+/**
+ * How far the text, unchanged, moves left for a player [width] dp wide: 0 where its margin holds it
+ * ([playerInMargin]), else what the player needs while that leaves [LEFT_FLOOR] on the text's left
+ * (margins are symmetric); null where even that cannot clear it, and the text reflows instead.
+ */
+fun playerShift(screenWidth: Float, width: Float, gap: Float = 8f): Float? {
+    val margin = readerMargin(screenWidth)
+    val need = width + gap - margin
+    return when {
+        need <= 0f -> 0f
+        need <= margin - LEFT_FLOOR -> need
+        else -> null
     }
-    return margin >= width + gap
 }
 
 /** The tucked strip's width beside the text (dp): its handle and a button's column, within the sheet's [side]. */

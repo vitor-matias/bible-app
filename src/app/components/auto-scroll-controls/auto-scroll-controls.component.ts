@@ -59,7 +59,7 @@ import { type CoverArt, chapterArt, speakingNow } from "../../utils/cover-art"
 import { renderCoverArt } from "../../utils/cover-art-canvas"
 import { focusIfLost } from "../../utils/focus"
 import { passageLabel } from "../../utils/passage-label"
-import { sideRoom, sideWidth, textBox, textMargin } from "./side-layout"
+import { sidePlan, sideWidth, textBox, textMargins } from "./side-layout"
 
 /**
  * How close to the slowest or fastest speed counts as there. The service
@@ -1931,9 +1931,11 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * The room the text yields to the player on the side, as --audio-side-room
-   * (and body.audio-side, which styles.css lays the text out by). Where the
-   * reader's own right margin holds the player it is 0 and nothing moves, so
+   * What the text does for the player on the side (side-layout.ts sidePlan):
+   * it moves left unchanged (--player-shift, body.player-shift), or only where
+   * that cannot clear the player yields the room (--audio-side-room,
+   * body.audio-side, which styles.css lays the text out by). Where the
+   * reader's own right margin holds the player both are 0 and nothing moves, so
    * playing, pausing, the strip and the 🎧 never reflow the text. The margin is
    * measured with no room given, within one task (no paint between), and only
    * when what sets it changes: width, mode, the text, strip or card.
@@ -1943,9 +1945,11 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const reader = this.host.nativeElement.closest("bible-reader")
     const scroller = () =>
       document.querySelector<HTMLElement>("bible-reader .mat-drawer-content")
-    const put = (room: number) => {
+    const put = (room: number, shift = 0) => {
       root.style.setProperty("--audio-side-room", `${room}px`)
       document.body.classList.toggle("audio-side", room > 0)
+      root.style.setProperty("--player-shift", `${shift}px`)
+      document.body.classList.toggle("player-shift", shift > 0)
     }
     let applied = 0
     let key = ""
@@ -1962,6 +1966,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       if (next === key) return
       key = next
       let room = 0
+      let shift = 0
       // The verse at the top stays there as the text's width changes.
       const edge = page?.getBoundingClientRect().top ?? 0
       const verse = box?.matches(".paged-view-container")
@@ -1973,10 +1978,15 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       if (width) {
         put(0)
         // No text box: the +365 page, which itself makes way.
-        room = sideRoom(width, page && box ? textMargin(page, box) : null)
+        const plan = sidePlan(
+          width,
+          page && box ? textMargins(page, box) : null,
+        )
+        room = plan.room
+        shift = plan.shift
         if (!box && this.noText()) room = width
       }
-      put(room)
+      put(room, shift)
       if (verse && page && (room !== applied || width))
         page.scrollTop += verse.getBoundingClientRect().top - was
       applied = room
@@ -2005,7 +2015,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       window.removeEventListener("resize", schedule)
       changes.disconnect()
       root.style.removeProperty("--audio-side-room")
-      document.body.classList.remove("audio-side")
+      root.style.removeProperty("--player-shift")
+      document.body.classList.remove("audio-side", "player-shift")
     })
   }
 

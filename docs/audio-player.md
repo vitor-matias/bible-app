@@ -54,11 +54,17 @@ wheel bad" — system components and HIG/Material behaviour over hand-made look-
   inset isn't used: the text's boxes are percentages of the room, so shaving the margin by part
   of the card would move the columns anyway. Resting values only, so the text reflows when the
   sheet settles, not mid-drag.
-- **With the card open the text uses all the room up to it**: the paged view's box is the whole
-  room left of the card (`body.native-chrome-side`, styles.css) with 24 px inside each column's
-  sides, two columns wherever they fit (36ch each); scrolling text drops its 55 % column
-  (24 px left, 16 px gap) and keeps the verse at the top (`NativeChromeService.topVerse`). The
-  copyright notice stays centred under the text. The bottom inset carries no sheet here.
+- **The text keeps its measure; the player only tilts it left** (owner, Dec 7: "a comfortable reading
+  experience… opening the player should only tilt the text to the left, not reflow it"). Where the margin
+  doesn't hold the player, the text block keeps exactly its normal width, columns and line breaks and
+  moves left by what the player and its 8 dp of air need (`ChromeInsets.shift`, `playerShift` in
+  `ChromeState.kt`; web `--player-shift`, `body.player-shift`, styles.css `translate`, animated 200 ms
+  unless reduced motion), provided 24 dp stay on its left. Then `right` is only the system bar. Only where
+  even that can't clear the player (the TCL's card, phone landscape's) does it reflow: `right` is the
+  player's whole width as above, in the reader's usual boxes (no "fill the room" widths: the old rules that
+  made the columns wider with the card open than without are gone). The copyright shifts with the text,
+  centred under it; scrolling text keeps the verse at the top (`NativeChromeService.topVerse`) on a reflow.
+  The bottom inset carries no sheet here.
 - **The ‹ › arrows don't affect the text** where they sit in the margins (`playerInMargin` with
   their 80 dp reach, from ~926 dp: `MARGIN_CLEAR` and styles.css's `min-width: 926px`): no row
   reserved, the copyright in flow, so the text's height is the same with arrows, strip or neither
@@ -97,14 +103,17 @@ line stays). Sideways the card names the chapter only under the cover, so a shor
   unless it names a plan day (then the card's width). The text's bottom room, the ‹ › arrows (above
   the sheet, in the corners, the copyright between them from 360 px up to 768 px) and the toast follow
   the sheet's height (the mini sets `--audio-card-height` to 44 px, so the same rules give its 76 px).
-- **Text flow** is `side-layout.ts` + `AutoScrollControlsComponent.watchSideRoom`: the reader's own right
-  margin (text box to the scroller's edge, a column's padding included) is **measured** with no room
-  given (inside one task, so nothing paints), and compared with the player's width + 8 px. Fits: nothing
-  moves (`--audio-side-room: 0`). Else the text yields the player's whole width (`--audio-side-room`,
-  `body.audio-side`): paged boxes use all the room left, 24 px inside each column (two columns where
-  they fit), the scrolling text drops its 55 % column, the verse at the top stays where it was. Measured
+- **Text flow** is `side-layout.ts` (`sidePlan`) + `AutoScrollControlsComponent.watchSideRoom`: the reader's own
+  right and left margins (text box to the scroller's edges, a column's padding included; the shift under way
+  is taken out) are **measured** with no room given (inside one task, so nothing paints). Right margin holds
+  the player + 8 px: nothing moves. Else the text, unchanged, moves left by the difference
+  (`--player-shift`, `body.player-shift`, `translate` on the wrapper `[role=main]` and the copyright) while
+  24 px stay on its left; else it yields the player's whole width (`--audio-side-room`, `body.audio-side`;
+  the reader's own boxes in the narrower room, the scrolling verse at the top stays where it was). Measured
   again only when the width, mode, text box or strip/card changes, so playing, pausing and the 🎧 never
-  reflow. In practice (Genesis 1): the strip fits from ~1100 px wide, the card from ~1900 px.
+  reflow. Genesis 1: scrolling at 914/1100/1280 the card shifts the text 102/60/20 px, same box and line
+  breaks; the paged card reflows up to ~1400 px (its margins are ~9.5 % of the width); the strip needs no
+  room from ~930 px (1 px of shift at 914).
 - **Arrows sideways** (owner): while the player is up, **both** ‹ › sit in the bottom corners, as Android's,
   whether the text yields or not (the strip stands where a centred arrow would be). They never move
   the text: where it fits the margins nothing reflows. The copyright (paged, and the scrolling
@@ -157,6 +166,10 @@ line stays). Sideways the card names the chapter only under the cover, so a shor
   audio plays: the player's title opens the book/chapter picker, so there is no separate
   picker button (owner).
 - Paged view still turns pages by swiping while the player is up.
+- **⏮ opens the previous chapter at its start** (owner, Dec 7): in the paged view the reader's own ‹
+  opens it at its last page (where you came from), but the player's ⏮ (the card's, the mini's,
+  `podcast-previous` from the apps) opens its first page and plays it from the top
+  (`goToPreviousChapter(true)`, `landAtStart` in the reader). The lock screen's ⏮ steps a +365 day's parts only.
 
 ## Sleep timer (🌙)
 

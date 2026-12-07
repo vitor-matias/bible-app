@@ -88,6 +88,8 @@ export class BibleReaderAnimationService {
     viewMode: "scrolling" | "paged",
     startAtBottom = false,
     beforeScroll?: () => void,
+    /** Stepping back, but to the chapter's first page rather than its end. */
+    atStart = false,
   ): void {
     if (!this.isBrowser) return
     setTimeout(() => {
@@ -108,6 +110,7 @@ export class BibleReaderAnimationService {
                 const maxScroll = container.scrollWidth - container.clientWidth
                 container.scrollLeft = Math.max(maxScroll, 0)
               }
+              if (atStart) container.scrollLeft = 0
               this.triggerSlideAnimation(drawerContent, container, true)
             })
           }, 100)

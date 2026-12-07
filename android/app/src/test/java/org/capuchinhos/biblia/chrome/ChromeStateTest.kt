@@ -288,6 +288,25 @@ class ChromeInsetsTest {
         assertTrue(playerInMargin(1920f, 300f))
     }
 
+    /** Owner: a comfortable measure; the player only tilts the text left, and reflows it only when it must. */
+    @Test
+    fun theSidePlayerTiltsTheTextBeforeItReflowsIt() {
+        // In the margin: no shift. Beyond it, what the player needs while 24 dp stay on the text's left.
+        assertEquals(0f, playerShift(1100f, 80f))
+        assertEquals(8f + 80f - 0.095f * 914f, playerShift(914f, 80f)!!, 0.01f)
+        assertEquals(300f + 8f - 0.205f * 1450f, playerShift(1450f, 300f)!!, 0.01f)
+        // Where even the whole left margin can't clear it (the TCL's card, a phone's strip): it reflows.
+        assertNull(playerShift(1100f, 300f))
+        assertNull(playerShift(700f, 80f))
+        val state = reader.copy(podcast = podcast)
+        val tilted = chromeInsets(state, collapsed = false, 24f, 48f, podcastSide = 300f, systemRight = 20f, screenWidth = 1450f)
+        assertEquals(20f, tilted.right)
+        assertEquals(playerShift(1450f, 300f)!!, tilted.shift, 0.01f)
+        val reflowed = chromeInsets(state, collapsed = false, 24f, 48f, podcastSide = 300f, systemRight = 20f, screenWidth = 1100f)
+        assertEquals(320f, reflowed.right)
+        assertEquals(0f, reflowed.shift)
+    }
+
     /** Owner: the ‹ › arrows must not change the text on a wide screen; a phone's text keeps clear of them. */
     @Test
     fun theArrowsKeepNoRowOnAWideScreen() {

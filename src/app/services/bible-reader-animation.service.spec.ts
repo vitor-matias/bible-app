@@ -112,6 +112,33 @@ describe("BibleReaderAnimationService", () => {
       )
     })
 
+    it("opens at the first page when stepping back from the start (the player's ⏮)", async () => {
+      const containerRow = document.createElement("div")
+      Object.defineProperty(containerRow, "scrollWidth", { value: 500 })
+      Object.defineProperty(containerRow, "clientWidth", { value: 100 })
+      let sl = 300
+      Object.defineProperty(containerRow, "scrollLeft", {
+        get: () => sl,
+        set: (v) => {
+          sl = v
+        },
+      })
+      vi.spyOn(service, "triggerSlideAnimation").mockReturnValue(undefined)
+
+      service.scrollToTop(
+        document.createElement("div"),
+        containerRow,
+        "paged",
+        true,
+        undefined,
+        true,
+      )
+      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(100)
+
+      expect(containerRow.scrollLeft).toBe(0)
+    })
+
     it("should scroll to 0 if maxScroll is negative in paged viewMode startAtBottom true", async () => {
       const drawerContentRow = document.createElement("div")
       const containerRow = document.createElement("div")

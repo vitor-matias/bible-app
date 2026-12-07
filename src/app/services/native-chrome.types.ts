@@ -478,6 +478,11 @@ export interface ChromeInsets {
    */
   right?: number
   /**
+   * Android landscape: how far the text, with its usual width and columns, moves left to
+   * clear the player's side panel (dp). The page then leaves nothing on its `right` for it.
+   */
+  shift?: number
+  /**
    * Whether the reader's bars did hide: under VoiceOver the shell keeps them.
    * Older shells don't say.
    */

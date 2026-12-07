@@ -1,4 +1,4 @@
-import { sideRoom, sideWidth, textMargin } from "./side-layout"
+import { sidePlan, sideWidth, textMargins } from "./side-layout"
 
 describe("the player on the side", () => {
   it("is 80px as a strip, 300px as a card, at most 40% of a narrow screen", () => {
@@ -8,16 +8,56 @@ describe("the player on the side", () => {
   })
 
   it("asks the text for nothing where its own margin holds the player and a gap", () => {
-    expect(sideRoom(80, 88)).toBe(0)
-    expect(sideRoom(300, 308)).toBe(0)
-    // All of it, never a part: the text's boxes are shares of the room.
-    expect(sideRoom(80, 87)).toBe(80)
-    expect(sideRoom(300, 104)).toBe(300)
+    expect(sidePlan(80, { left: 88, right: 88 })).toEqual({ room: 0, shift: 0 })
+    expect(sidePlan(300, { left: 308, right: 308 })).toEqual({
+      room: 0,
+      shift: 0,
+    })
     // No text on the page to protect.
-    expect(sideRoom(300, null)).toBe(0)
+    expect(sidePlan(300, null)).toEqual({ room: 0, shift: 0 })
   })
 
-  it("measures the margin to the scroller's edge, a column's own padding included", () => {
+  it("moves the text left, unchanged, by what the player needs while its left margin allows", () => {
+    expect(sidePlan(300, { left: 290, right: 290 })).toEqual({
+      room: 0,
+      shift: 18,
+    })
+    // The whole left margin but its 24px floor.
+    expect(sidePlan(80, { left: 72, right: 40 })).toEqual({
+      room: 0,
+      shift: 48,
+    })
+  })
+
+  it("reflows only where even the whole left margin can't clear the player", () => {
+    expect(sidePlan(300, { left: 104, right: 104 })).toEqual({
+      room: 300,
+      shift: 0,
+    })
+    expect(sidePlan(80, { left: 71, right: 40 })).toEqual({
+      room: 80,
+      shift: 0,
+    })
+  })
+
+  it("leaves the shift out of what it measures", () => {
+    const scroller = document.createElement("div")
+    scroller.style.cssText =
+      "position: fixed; left: 0; top: 0; width: 1000px; height: 100px"
+    const box = document.createElement("div")
+    box.setAttribute("role", "main")
+    box.style.cssText =
+      "width: 800px; margin-left: 50px; height: 50px; translate: -30px"
+    scroller.append(box)
+    document.body.append(scroller)
+    try {
+      expect(textMargins(scroller, box)).toEqual({ left: 50, right: 150 })
+    } finally {
+      scroller.remove()
+    }
+  })
+
+  it("measures the margins to the scroller's edge, a column's own padding included", () => {
     const scroller = document.createElement("div")
     scroller.style.cssText =
       "position: fixed; left: 0; top: 0; width: 1000px; height: 100px"
@@ -30,7 +70,7 @@ describe("the player on the side", () => {
     scroller.append(box)
     document.body.append(scroller)
     try {
-      expect(textMargin(scroller, box)).toBe(150 + 20)
+      expect(textMargins(scroller, box)).toEqual({ left: 50, right: 150 + 20 })
     } finally {
       scroller.remove()
     }

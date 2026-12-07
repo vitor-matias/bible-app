@@ -409,6 +409,18 @@ describe("NativeChromeService", () => {
     expect(body.classList.contains("native-chrome-side")).toBe(false)
   })
 
+  // Owner: a comfortable measure; the player only tilts the text left, unchanged.
+  it("moves the text left for the side panel without padding the page", () => {
+    create("android")
+    listener("insets")({ top: 88, bottom: 0, right: 20, shift: 120 })
+    expect(root.style.getPropertyValue("--player-shift")).toBe("120px")
+    expect(body.classList.contains("player-shift")).toBe(true)
+    expect(root.style.getPropertyValue("--native-chrome-right")).toBe("20px")
+    listener("insets")({ top: 88, bottom: 0, right: 300 })
+    expect(root.style.getPropertyValue("--player-shift")).toBe("0px")
+    expect(body.classList.contains("player-shift")).toBe(false)
+  })
+
   // The text reflows into the room left of the panel: the verse at the top stays at the top.
   it("keeps the verse at the top when the panel reflows the text", () => {
     create("android")

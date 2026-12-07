@@ -802,7 +802,13 @@ export class NativeChromeService {
     return undefined
   }
 
-  private applyInsets({ top, bottom, right, collapsed }: ChromeInsets): void {
+  private applyInsets({
+    top,
+    bottom,
+    right,
+    shift,
+    collapsed,
+  }: ChromeInsets): void {
     this.insetTop = top
     // The player's side panel opening or closing reflows the text: the verse at the top stays there.
     const reflows = (right ?? 0) !== this.insetRight
@@ -813,6 +819,9 @@ export class NativeChromeService {
     style.setProperty("--native-chrome-bottom", `${bottom}px`)
     style.setProperty("--native-chrome-right", `${right ?? 0}px`)
     this.document.body.classList.toggle("native-chrome-side", (right ?? 0) > 0)
+    // The text tilts left, unchanged (styles.css): no reflow, so the verse at the top needs no keeping.
+    style.setProperty("--player-shift", `${shift ?? 0}px`)
+    this.document.body.classList.toggle("player-shift", (shift ?? 0) > 0)
     if (place) {
       const scroller = place.scroller
       scroller.scrollTop += place.verse.getBoundingClientRect().top - place.top
