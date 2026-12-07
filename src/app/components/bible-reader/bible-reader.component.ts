@@ -486,7 +486,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
                 ? []
                 : verse.text
                       .slice(at + 1)
-                      .some((after) => after.type === "text")
+                      // Poetry (quote) is text too: Job's, the psalms' headings (review).
+                      .some(
+                        (after) =>
+                          after.type === "text" || after.type === "quote",
+                      )
                   ? [verse.number]
                   : (verses[i + 1]?.number ?? []),
             ),

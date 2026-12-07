@@ -164,13 +164,23 @@ const PART_TAIL = 0.05
 const samePart = (a: ChapterEpisode, b: ChapterEpisode): boolean =>
   a.url === b.url && a.start === b.start
 
+/** The stream loaded in the player and its length, once known. */
+export interface LoadedStream {
+  url: string
+  duration: number
+}
+
 /**
- * How long a part of a chain lasts. One with no end before another part of the
- * same stream runs to where that one starts (review: it counted as 0 s, so
- * ±15 s and the lock screen's seek jumped past it); the last stays 0 s, its
- * end the episode's.
+ * How long a part of a chain lasts. One with no end runs to where the next part
+ * of its stream starts, or, the last, to the loaded stream's end (review: it
+ * counted as 0 s, so ±15 s and the lock screen's seek jumped past it); 0 s
+ * while that isn't known.
  */
-const spanIn = (parts: ChapterEpisode[], index: number): number => {
+const spanIn = (
+  parts: ChapterEpisode[],
+  index: number,
+  stream?: LoadedStream,
+): number => {
   const part = parts[index]
   const next = parts[index + 1]
   const start = part.start ?? 0
@@ -178,6 +188,9 @@ const spanIn = (parts: ChapterEpisode[], index: number): number => {
     part.end ??
     (next && next.url === part.url && (next.start ?? 0) > start
       ? next.start
+      : null) ??
+    (stream && stream.url === part.url && stream.duration > start
+      ? stream.duration
       : null) ??
     start
   return Math.max(0, end - start)
@@ -191,11 +204,12 @@ export const partsTime = (
   parts: ChapterEpisode[],
   part: ChapterEpisode | null,
   seconds: number,
+  stream?: LoadedStream,
 ): { elapsed: number; length: number } => {
   let length = 0
   let elapsed = 0
   for (const [index, each] of parts.entries()) {
-    const span = spanIn(parts, index)
+    const span = spanIn(parts, index, stream)
     if (part && samePart(each, part)) {
       elapsed =
         length + Math.min(span, Math.max(0, seconds - (each.start ?? 0)))
@@ -209,10 +223,11 @@ export const partsTime = (
 const partAt = (
   parts: ChapterEpisode[],
   seconds: number,
+  stream?: LoadedStream,
 ): { index: number; at: number } | null => {
   let before = 0
   for (const [index, part] of parts.entries()) {
-    const span = spanIn(parts, index)
+    const span = spanIn(parts, index, stream)
     if (seconds < before + span || index === parts.length - 1) {
       const into = Math.min(span, Math.max(0, seconds - before))
       // To the hundredth, as the API's times: Safari didn't start a stream at
@@ -304,7 +319,14 @@ export class PodcastPlayerService {
     ) {
       return null
     }
-    return partsTime(this.chain, current, seconds)
+    return partsTime(this.chain, current, seconds, this.loadedStream())
+  }
+
+  /** The stream playing and its length, for a last part with no end. */
+  loadedStream(): LoadedStream | undefined {
+    const current = this.current()
+    const duration = this.duration()
+    return current && duration > 0 ? { url: current.url, duration } : undefined
   }
 
   /** The episode loaded in the player, playing or paused. */
@@ -587,7 +609,7 @@ export class PodcastPlayerService {
    */
   seekChapter(seconds: number, parts: ChapterEpisode[] = []): void {
     this.adoptParts(parts)
-    const place = partAt(this.chain, seconds)
+    const place = partAt(this.chain, seconds, this.loadedStream())
     if (!place || !this.chainTime(0)) {
       this.seek(seconds)
       return
@@ -1395,6 +1417,7 @@ export class PodcastPlayerService {
     // (an introduction is no «Dia») and card. A chapter is the Bible's, its
     // own card.
     const stage = this.throughEpisode() ? this.stageAt(position) : null
+    this.showTrackButtons(session, this.throughEpisode())
     const artist =
       stage?.artist ??
       (this.throughEpisode() ? planArtist(current) : "Bíblia Sagrada")
@@ -1477,6 +1500,9 @@ export class PodcastPlayerService {
     if (typeof navigator === "undefined" || !navigator.mediaSession) return
     const session = navigator.mediaSession
     for (const [action, handler] of this.mediaHandlers()) {
+      // ⏮ ⏭ only in a +365 day (syncMediaSession): browsers show them in ±15 s's
+      // place, dead for a plain chapter (review).
+      if (action === "previoustrack" || action === "nexttrack") continue
       try {
         session.setActionHandler(action, handler)
       } catch {
@@ -1525,6 +1551,28 @@ export class PodcastPlayerService {
       ["nexttrack", () => this.throughEpisode() && this.stepped.next(1)],
     ]
   }
+
+  /** The system player's ⏮ ⏭: a +365 day's parts; a chapter shows ±15 s instead. */
+  private showTrackButtons(
+    session: MediaSession | undefined,
+    on: boolean,
+  ): void {
+    if (!session || on === this.trackButtons) return
+    this.trackButtons = on
+    const handlers = new Map(this.mediaHandlers())
+    for (const action of ["previoustrack", "nexttrack"] as const) {
+      try {
+        session.setActionHandler(
+          action,
+          on ? (handlers.get(action) ?? null) : null,
+        )
+      } catch {
+        // An action this browser doesn't know.
+      }
+    }
+  }
+
+  private trackButtons: boolean | undefined
 
   /** ⏮ ⏭ from the system's player in a +365 day: to its previous or next part. */
   readonly stepped = new Subject<1 | -1>()

@@ -21,8 +21,19 @@ describe("partsTime", () => {
     })
   })
 
-  it("keeps the last part with no end at no length", () => {
+  it("keeps the last part with no end at no length while the stream's length isn't known", () => {
     const parts = [part(100, 160), part(160, null)]
     expect(partsTime(parts, parts[0], 130).length).toBe(60)
+  })
+
+  // Review: the last part with no end stayed 0 s, so +15 s at 260 went back
+  // to its start: it runs to the loaded stream's end.
+  it("runs the last part with no end to the loaded stream's end", () => {
+    const parts = [part(100, 160), part(160, null)]
+    const stream = { url, duration: 400 }
+    expect(partsTime(parts, parts[1], 260, stream)).toEqual({
+      elapsed: 160,
+      length: 300,
+    })
   })
 })

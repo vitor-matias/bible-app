@@ -567,7 +567,12 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     if (!parts || this.planEntry()) return null
     const entry = this.entry()
     const playing = entry && this.player.isCurrent(entry) ? entry : null
-    return partsTime(parts, playing, this.player.position())
+    return partsTime(
+      parts,
+      playing,
+      this.player.position(),
+      playing ? this.player.loadedStream() : undefined,
+    )
   })
 
   /** The card's span and place: the chapter's in its episode, or its parts' in all of them. */

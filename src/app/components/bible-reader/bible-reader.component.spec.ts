@@ -2651,6 +2651,23 @@ describe("BibleReaderComponent", () => {
       component.chapter = { bookId: "gen", number: 4, verses: [] } as Chapter
       expect(component.sectionStarts).toEqual([])
     })
+
+    // Review: a heading over poetry (quote parts) put its tick on the next
+    // verse, or dropped it on the chapter's last.
+    it("keeps a heading over poetry on its own verse", () => {
+      const heading = { type: "section", tag: "s1", text: "Título" }
+      const poetry = { type: "quote", text: "..." }
+      component.chapter = {
+        bookId: "job",
+        number: 3,
+        verses: [
+          { number: 1, text: [heading, poetry, poetry] },
+          { number: 2, text: [poetry] },
+          { number: 3, text: [heading, poetry] },
+        ],
+      } as unknown as Chapter
+      expect(component.sectionStarts).toEqual([1, 3])
+    })
   })
 
   describe("+365 day with the control hidden", () => {

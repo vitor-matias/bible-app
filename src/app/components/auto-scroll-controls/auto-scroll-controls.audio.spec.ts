@@ -1299,6 +1299,30 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(stream.currentTime).toBe(101.5)
   })
 
+  // Review: ⏮ ⏭ registered for every stream showed dead track buttons in
+  // ±15 s's place for a plain chapter.
+  it("gives the system's player ±15 s for a chapter, ⏮ ⏭ only in a +365 day", async () => {
+    const handlers = new Map<string, MediaSessionActionHandler | null>()
+    vi.spyOn(navigator.mediaSession, "setActionHandler").mockImplementation(
+      (action, handler) => void handlers.set(action, handler),
+    )
+    await listen()
+    tap(toggle())
+    const stream = audio()
+    stream.currentTime = 200
+    stream.dispatchEvent(new Event("timeupdate"))
+    TestBed.tick()
+    expect(handlers.get("nexttrack") ?? null).toBeNull()
+    expect(handlers.get("previoustrack") ?? null).toBeNull()
+    expect(handlers.get("seekforward")).toBeTruthy()
+    TestBed.inject(PodcastPlayerService).throughEpisode.set(true)
+    stream.currentTime = 201
+    stream.dispatchEvent(new Event("timeupdate"))
+    TestBed.tick()
+    expect(handlers.get("nexttrack")).toBeTruthy()
+    expect(handlers.get("previoustrack")).toBeTruthy()
+  })
+
   // «Ouvir e ler» plays the episode's own intro first: no reading yet (the
   // plan's stage is null), and the card showed it stopped, ▶ skipping it.
   it("scrolls the card's title only when it overflows its line", async () => {
