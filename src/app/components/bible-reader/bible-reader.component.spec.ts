@@ -1740,8 +1740,9 @@ describe("BibleReaderComponent", () => {
       expect(element.querySelector("button.prev-chapter")).toBeFalsy()
     })
 
-    // Owner: with the player up its ⏮ ⏭ step the chapters; the arrows went.
-    it("hides the chapter arrows while the chapter's player is up", () => {
+    // Owner, Dec 7: "arrows are missing" beside the mini; the open card
+    // hides them itself (styles.css), its ⏮ ⏭ in their place.
+    it("keeps the chapter arrows while the chapter's player is up", () => {
       const element = fixture.nativeElement as HTMLElement
       const internals = component as unknown as {
         chapterAudio: { set(value: boolean | null): void }
@@ -1751,7 +1752,7 @@ describe("BibleReaderComponent", () => {
       TestBed.inject(PodcastPlayerService).mode.set("audio")
       internals.cdr.markForCheck()
       fixture.detectChanges()
-      expect(element.querySelector("a.next-chapter")).toBeFalsy()
+      expect(element.querySelector("a.next-chapter")).toBeTruthy()
       TestBed.inject(PodcastPlayerService).mode.set("scroll")
       internals.cdr.markForCheck()
       fixture.detectChanges()

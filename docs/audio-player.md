@@ -171,6 +171,9 @@ line stays). Sideways the card names the chapter only under the cover, so a shor
   `chapterArrowsShow`, iOS `systemToolbarShows`). The chapter can still be changed while
   audio plays: the player's title opens the book/chapter picker, so there is no separate
   picker button (owner).
+- **Web, scrolling** (owner, Dec 7: "arrows are missing"): the ‹ › stay beside the mini, in the
+  corners, the copyright between them; only the open card, whose ⏮ ⏭ stand in, hides them.
+  The mini's ⏯ is centred: with no ✕, the room on its left is matched on its right.
 - Paged view still turns pages by swiping while the player is up.
 - **⏮ opens the previous chapter at its start** (owner, Dec 7): in the paged view the reader's own ‹
   opens it at its last page (where you came from), but the player's ⏮ (the card's, the mini's,

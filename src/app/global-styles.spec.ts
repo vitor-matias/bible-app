@@ -920,6 +920,50 @@ describe("global styles", () => {
     host.remove()
   })
 
+  it("keeps a chapter's mini, with no ✕, centred on its ⏯", async () => {
+    await page.viewport(390, 844)
+    const host = document.createElement("div")
+    host.innerHTML =
+      '<div class="auto-scroll-controls audio"><div class="audio-mini" style="display: flex">' +
+      '<span class="audio-mini-room"></span><button class="audio-mini-step"></button>' +
+      '<button class="audio-toggle"></button><button class="audio-mini-step"></button></div></div>'
+    for (const b of host.querySelectorAll("button")) {
+      b.style.cssText = "width: 40px; height: 40px; padding: 0; border: 0"
+    }
+    document.body.append(host)
+    try {
+      const mini = host.querySelector(".audio-mini") as HTMLElement
+      const toggle = host.querySelector(".audio-toggle") as HTMLElement
+      const middle = (e: HTMLElement) => {
+        const r = e.getBoundingClientRect()
+        return r.left + r.width / 2
+      }
+      expect(middle(toggle)).toBeCloseTo(middle(mini), 0)
+    } finally {
+      host.remove()
+      await page.viewport(800, 600)
+    }
+  })
+
+  it("ends the scrolling chapter its copyright level with the arrows over the mini", async () => {
+    await page.viewport(390, 844)
+    const host = document.createElement("div")
+    host.innerHTML =
+      '<bible-reader><div class="mat-drawer-content"><div class="copyright-footer"></div></div></bible-reader>' +
+      '<div class="auto-scroll-controls audio"><div class="audio-mini"></div></div>'
+    document.body.append(host)
+    try {
+      const content = host.querySelector(".mat-drawer-content") as HTMLElement
+      const room = document.createElement("div")
+      room.style.height = "var(--audio-card-room)"
+      host.append(room)
+      expect(getComputedStyle(content).paddingBottom).toBe(getComputedStyle(room).height)
+    } finally {
+      host.remove()
+      await page.viewport(800, 600)
+    }
+  })
+
   it("lets the book list scroll its last books above the player on a phone", async () => {
     await page.viewport(390, 844)
     const host = document.createElement("div")

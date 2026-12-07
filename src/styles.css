@@ -648,6 +648,14 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
     padding-bottom: calc(84px + var(--app-inset-bottom));
   }
 
+  /* Over the player, its room: the 52px above won here, which set the
+     copyright 24px under the arrows and its last line under the mini. */
+  body:not(.native-chrome):has(.auto-scroll-controls :is(.audio-player, .audio-mini))
+    bible-reader
+    .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
+    padding-bottom: var(--audio-card-room);
+  }
+
   body:not(.native-chrome):has(.auto-scroll-controls :is(.audio-player, .audio-mini))
     bible-reader
     .mat-drawer-content
@@ -692,6 +700,14 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
   /* A plan day's mini names it: the sheet's width. */
   body .auto-scroll-controls .audio-mini:has(> .audio-expand.mat-mdc-button) {
     width: min(640px, 100%);
+  }
+
+  /* The room on the left balanced the ✕, which a chapter's own mini no
+     longer has: the same room on the right keeps ⏯ in the middle. */
+  body .auto-scroll-controls .audio-mini:has(> .audio-mini-room):not(:has(> .audio-close))::after {
+    content: "";
+    flex: none;
+    width: 46px;
   }
 
   body .auto-scroll-controls .audio-mini .audio-mini-progress {
