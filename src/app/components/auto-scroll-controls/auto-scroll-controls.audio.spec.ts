@@ -2071,6 +2071,49 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(stream.currentTime).toBe(900)
   })
 
+  // Owner: a footnote opened over a day's reflection, on a chapter the day
+  // doesn't read, turned the card into that chapter's own, paused at 0:00.
+  it("keeps a playing day's card under a footnote, and resumes it", async () => {
+    vi.spyOn(TestBed.inject(Router), "navigate").mockResolvedValue(true)
+    const player = TestBed.inject(PodcastPlayerService)
+    player.throughEpisode.set(true)
+    await listen()
+    tap(toggle())
+    TestBed.inject(Mais365Service).active.set({
+      day: 3,
+      title: "A Arca de Noé",
+      theme: "A Arca de Noé",
+      url: day3.url,
+      duration: 1103,
+      readings: [
+        { bookId: "gen", bookName: "Génesis", chapter: 1, episode: day3 },
+      ],
+      reflection: 900,
+    })
+    const stream = audio()
+    stream.currentTime = 950
+    stream.dispatchEvent(new Event("timeupdate"))
+    TestBed.tick()
+    fixture.detectChanges()
+    const caption = () => find(".audio-caption")?.textContent?.trim()
+    expect(caption()).toBe("+365 · Dia 3 · Reflexão")
+
+    const release = player.hold()
+    TestBed.tick()
+    fixture.detectChanges()
+    expect(stream.paused).toBe(true)
+    expect(caption()).toBe("+365 · Dia 3 · Reflexão")
+    release()
+    expect(stream.paused).toBe(false)
+
+    // Owner: ⏸ there kept turning the card into the chapter's own.
+    tap(toggle())
+    TestBed.tick()
+    fixture.detectChanges()
+    expect(stream.paused).toBe(true)
+    expect(caption()).toBe("+365 · Dia 3 · Reflexão")
+  })
+
   it("names an introduction as itself, not a reflection of a «Dia 6.5»", async () => {
     vi.spyOn(TestBed.inject(Router), "navigate").mockResolvedValue(true)
     TestBed.inject(PodcastPlayerService).throughEpisode.set(true)

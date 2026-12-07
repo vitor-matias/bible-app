@@ -297,6 +297,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   /** Where and when ⏮ ⏭ left while playing: the next chapter plays once found. */
   private chapterGap?: ReturnType<typeof setTimeout>
   private playOnArrival: { from: string; at: number } | null = null
+  /** The chapter the reader was on while the day last played (inPlan). */
+  private readonly playedOn = signal<string | null>(null)
 
   /** A day of the plan playing, its intro, readings or reflection: ⏮ ⏭ in the transport. */
   protected readonly inPlan = computed(() => {
@@ -307,10 +309,14 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       (!!day && this.player.current()?.url === day.url)
     if (!held) return false
     // Paused, on a chapter the day doesn't read (search, a link): the card is
-    // that chapter's. It named the chapter and played the day (playtest).
+    // that chapter's. It named the chapter and played the day (playtest). Not
+    // where it was playing: paused or under a footnote there, it stays the
+    // day's (owner: the card turned into the chapter's on ⏸).
     const chapter = this.chapter()
     return (
       this.player.playing() ||
+      this.player.holdingPlayback() ||
+      this.playedOn() === this.chapterKey() ||
       !this.bookId() ||
       !chapter ||
       !!day?.readings.some(
@@ -672,6 +678,10 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       const over = Math.ceil(text.getBoundingClientRect().width - room)
       text.style.whiteSpace = wrap
       this.captionShift.set(over > 0 ? over : null)
+    })
+    // Where the day plays: paused there, its card stays the day's (inPlan).
+    effect(() => {
+      if (this.player.playing()) this.playedOn.set(this.chapterKey())
     })
     // A day turning the reader to the chapter it reads: focus lost with the
     // page left goes to its play button. Not a chapter opened while it plays

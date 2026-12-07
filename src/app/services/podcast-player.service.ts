@@ -1214,6 +1214,8 @@ export class PodcastPlayerService {
 
   private holds = 0
   private resumeAfterHolds = false
+  /** A footnote is held over what played: paused, but still the card's own. */
+  readonly holdingPlayback = signal(false)
 
   /**
    * Pauses while something is read over the text (a footnote), and returns
@@ -1224,13 +1226,16 @@ export class PodcastPlayerService {
     if (this.holds++ === 0) {
       this.resumeAfterHolds = this.playing()
       if (this.resumeAfterHolds) this.pause()
+      this.holdingPlayback.set(this.resumeAfterHolds)
     }
     let released = false
     return (resume = true) => {
       if (released) return
       released = true
       if (!resume) this.resumeAfterHolds = false
-      if (--this.holds > 0 || !this.resumeAfterHolds) return
+      if (--this.holds > 0) return
+      this.holdingPlayback.set(false)
+      if (!this.resumeAfterHolds) return
       this.resumeAfterHolds = false
       const current = this.current()
       if (current && !this.playing()) this.toggle(current)
