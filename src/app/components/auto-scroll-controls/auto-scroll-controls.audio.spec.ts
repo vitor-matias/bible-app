@@ -2114,6 +2114,23 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(caption()).toBe("+365 · Dia 3 · Reflexão")
   })
 
+  // Review: dragging the scrubber or the mini sideways turned the chapter: the
+  // reader's swipes skip what's marked data-no-swipe.
+  it("keeps the reader's swipes off the player", async () => {
+    await listen()
+    tap(toggle())
+    fixture.detectChanges()
+    const player = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll(
+        ".audio-player, .audio-mini",
+      ),
+    )
+    expect(player.length).toBeGreaterThan(0)
+    for (const part of player) {
+      expect(part.hasAttribute("data-no-swipe"), part.className).toBe(true)
+    }
+  })
+
   it("names an introduction as itself, not a reflection of a «Dia 6.5»", async () => {
     vi.spyOn(TestBed.inject(Router), "navigate").mockResolvedValue(true)
     TestBed.inject(PodcastPlayerService).throughEpisode.set(true)
@@ -3904,6 +3921,23 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(document.body.classList.contains("player-shift")).toBe(false)
       // The text stays left of the strip.
       expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(930 - 80)
+    })
+
+    it("keeps the shift while the text's classes and children change, as a page turn's slide does", async () => {
+      await page.viewport(932, 430)
+      const text = reader.querySelector(".bookBlock") as HTMLElement
+      text.style.marginRight = "150px"
+      await listen()
+      await frames()
+      const shifted = () => getComputedStyle(text).translate
+      expect(shifted()).toBe("-182px")
+      // What a re-measure mid-slide would see: a different margin.
+      text.style.marginRight = "400px"
+      text.classList.add("slide-in-right")
+      text.append(document.createElement("span"))
+      window.dispatchEvent(new Event("resize"))
+      await frames()
+      expect(shifted()).toBe("-182px")
     })
 
     it("holds the cover's room, so the card's height never changes as it is drawn", async () => {

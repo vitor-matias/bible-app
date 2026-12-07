@@ -5,7 +5,7 @@
   <!-- Tucked away: still playing, still reading along; the card a tap away. -->
   <!-- Tucked away (owner's mini-player): the passage a tap to the card, ⏯ and
        ✕; swiped up it opens, down or sideways it closes. -->
-  <div class="audio-mini" (pointerdown)="gripDrag($event, true)">
+  <div class="audio-mini" data-no-swipe (pointerdown)="gripDrag($event, true)">
     <span class="audio-grabber" aria-hidden="true"></span>
     <!-- The chapter open is in the header already (owner: redundant): the
          mini names only what the header doesn't, a +365 day's stage. With no
@@ -47,7 +47,7 @@
     <span class="audio-mini-progress" aria-hidden="true"><span [style.width.%]="miniProgress()" [style.--audio-progress]="miniProgress() + '%'"></span></span>
   </div>
   } @else if (audioMode()) {
-  <div class="audio-player stepped" role="group" aria-label="Leitor" [class.in-plan]="inPlan()"
+  <div class="audio-player stepped" data-no-swipe role="group" aria-label="Leitor" [class.in-plan]="inPlan()"
     (pointerdown)="cancelSticky()" (keydown)="cancelSticky()">
     <!-- The grip tucks it (tap or keyboard): the player is docked, not dragged. -->
     <button type="button" class="audio-grabber" aria-label="Minimizar o leitor" (click)="tuck(true)"

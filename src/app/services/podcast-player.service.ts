@@ -176,6 +176,23 @@ export interface LoadedStream {
  * counted as 0 s, so ±15 s and the lock screen's seek jumped past it); 0 s
  * while that isn't known.
  */
+/**
+ * Where a part of a chain ends: its own end, or, with none, where the next part
+ * of its stream starts (review: the web played on into that part and the apps'
+ * lock screen counted it as 0 s); null where neither is known.
+ */
+export const partEnd = (
+  parts: ChapterEpisode[],
+  index: number,
+): number | null => {
+  const part = parts[index]
+  const next = parts[index + 1]
+  if (part.end != null) return part.end
+  return next && next.url === part.url && (next.start ?? 0) > (part.start ?? 0)
+    ? next.start
+    : null
+}
+
 const spanIn = (
   parts: ChapterEpisode[],
   index: number,
@@ -804,7 +821,11 @@ export class PodcastPlayerService {
 
   /** Where the part in the player stops, or goes on to the next part. */
   private endOfPart(): number | null | undefined {
-    const end = this.current()?.end
+    const current = this.current()
+    const index = current
+      ? this.chain.findIndex((part) => samePart(part, current))
+      : -1
+    const end = index >= 0 ? partEnd(this.chain, index) : current?.end
     return end != null && this.nextPart() ? end + PART_TAIL : end
   }
 
@@ -1674,8 +1695,8 @@ export class PodcastPlayerService {
     const segments = parts.map((part, index): NativeSegment => {
       const start = part.start ?? 0
       const last = index === parts.length - 1
-      const end =
-        part.end == null ? undefined : last ? part.end : part.end + PART_TAIL
+      const known = partEnd(parts, index)
+      const end = known == null ? undefined : last ? known : known + PART_TAIL
       const segment: NativeSegment = {
         url: part.url,
         start,
@@ -1686,7 +1707,7 @@ export class PodcastPlayerService {
         ...(current.art && { art: current.art }),
         ...(part.skip && { skip: part.skip }),
       }
-      offset += (part.end ?? start) - start
+      offset += (known ?? start) - start
       return segment
     })
     // Continuous play: the next chapters, each on the lock screen on its own

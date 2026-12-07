@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { ChapterEpisode } from "./podcast-player.service"
-import { partsTime } from "./podcast-player.service"
+import { partEnd, partsTime } from "./podcast-player.service"
 
 describe("partsTime", () => {
   const url = "https://example.test/day.m4a"
@@ -35,5 +35,14 @@ describe("partsTime", () => {
       elapsed: 160,
       length: 300,
     })
+  })
+
+  // Review: a part with no end before another of its stream played on into
+  // it on the web, and the apps' schedule counted it as 0 s.
+  it("ends a part with no end where the next part of its stream starts", () => {
+    const parts = [part(100, null), part(400, 600)]
+    expect(partEnd(parts, 0)).toBe(400)
+    expect(partEnd(parts, 1)).toBe(600)
+    expect(partEnd([part(100, null)], 0)).toBeNull()
   })
 })

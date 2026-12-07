@@ -63,6 +63,27 @@ describe("the player on the side", () => {
     }
   })
 
+  it("measures the same mid-transition, and leaves no style of its own behind", async () => {
+    const scroller = document.createElement("div")
+    scroller.style.cssText =
+      "position: fixed; left: 0; top: 0; width: 1000px; height: 100px"
+    const box = document.createElement("div")
+    box.setAttribute("role", "main")
+    box.style.cssText =
+      "width: 800px; margin-left: 50px; height: 50px; transition: translate 400ms linear"
+    scroller.append(box)
+    document.body.append(scroller)
+    try {
+      box.style.translate = "-100px"
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      expect(textMargins(scroller, box)).toEqual({ left: 50, right: 150 })
+      expect(box.style.translate).toBe("-100px")
+      expect(box.style.transition).toBe("translate 400ms linear")
+    } finally {
+      scroller.remove()
+    }
+  })
+
   it("measures the margins to the scroller's edge, a column's own padding included", () => {
     const scroller = document.createElement("div")
     scroller.style.cssText =

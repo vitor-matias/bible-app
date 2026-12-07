@@ -1978,7 +1978,13 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         : 0
       const page = scroller()
       const box = textBox(page)
-      const next = `${width}|${window.innerWidth}|${this.noText()}|${box?.className}|${!!page}`
+      // The box's kind, not its className: a page turn's slide-in-* class is no layout change.
+      const kind = [
+        ".paged-view-container",
+        ".mais365",
+        ".bookBlock",
+      ].findIndex((c) => box?.matches(c))
+      const next = `${width}|${window.innerWidth}|${this.noText()}|${kind}|${!!page}`
       if (next === key) return
       key = next
       let room = 0
@@ -1992,7 +1998,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
           )
       const was = verse?.getBoundingClientRect().top ?? 0
       if (width) {
-        put(0)
+        // No room while measuring; the shift stays (textMargins reads past it).
+        root.style.setProperty("--audio-side-room", "0px")
+        document.body.classList.remove("audio-side")
         // No text box: the +365 page, which itself makes way.
         const plan = sidePlan(
           width,

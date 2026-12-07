@@ -80,19 +80,26 @@ export function textMargins(
     ? box
     : box.querySelector(".chapterBlock")
   const padding = column ? getComputedStyle(column) : null
-  // The shift under way (or applied) is no part of the layout.
-  const moved = Number.parseFloat(getComputedStyle(movable(box)).translate) || 0
+  // The shift, applied or in its 200 ms transition, is no part of the layout: read the box
+  // unshifted (not by subtracting the computed `translate`, which a browser may report at the
+  // transition's end while the rect is mid-way), then put it back without animating.
+  const mover = movable(box)
+  const { translate, transition } = mover.style
+  mover.style.transition = "none"
+  mover.style.translate = "none"
   const edges = scroller.getBoundingClientRect()
   const text = box.getBoundingClientRect()
+  mover.style.translate = translate
+  void getComputedStyle(mover).translate
+  mover.style.transition = transition
   return {
     left:
       text.left -
-      moved -
       edges.left +
       (Number.parseFloat(padding?.paddingLeft ?? "") || 0),
     right:
       edges.right -
-      (text.right - moved) +
+      text.right +
       (Number.parseFloat(padding?.paddingRight ?? "") || 0),
   }
 }

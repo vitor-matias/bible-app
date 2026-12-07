@@ -239,10 +239,11 @@
   }
 }
 
-/* Dark: the same card the other way round, warm and dark with cream on it. */
+/* Dark: the theme's raised surface and its text, no brown of its own (owner:
+   too many browns; the bar and the cover keep the brand's). */
 :host-context(.dark-theme) .auto-scroll-controls {
-  --ink: #ecdcc6;
-  --glass: color-mix(in srgb, #2b2119 88%, transparent);
+  --ink: color-mix(in srgb, var(--text-color) 87%, transparent);
+  --glass: color-mix(in srgb, var(--card-background) 94%, transparent);
 }
 
 :host-context(.dark-theme) :is(.audio-player, .audio-mini, .auto-scroll-speed) {
@@ -253,12 +254,12 @@
 }
 
 :host-context(.dark-theme) .auto-scroll-controls .auto-scroll-toggle {
-  --mat-fab-foreground-color: #2b2119;
-  --mat-fab-small-foreground-color: #2b2119;
+  --mat-fab-foreground-color: var(--card-background);
+  --mat-fab-small-foreground-color: var(--card-background);
 }
 
 :host-context(.dark-theme) .auto-scroll-controls .auto-scroll-toggle .mat-icon {
-  color: #2b2119;
+  color: var(--card-background);
 }
 
 /* ⌄ top left (past the grip on a desktop), 🌙 top right (owner's layout):
