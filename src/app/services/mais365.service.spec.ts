@@ -1979,6 +1979,23 @@ describe("Mais365Service", () => {
         expect(plan.days().map((d) => d.day)).toContain(4)
       })
 
+      it("keeps the last list when a new day's fetch fails", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] })
+        vi.setSystemTime(new Date(2026, 10, 26, 10))
+        const plan = await create()
+        const listed = plan.days()
+        vi.setSystemTime(new Date(2026, 10, 27, 10))
+        document.dispatchEvent(new Event("visibilitychange"))
+        TestBed.tick()
+        http
+          .expectOne(`${apiBaseUrl}/mais365`)
+          .flush("", { status: 500, statusText: "Server Error" })
+        await TestBed.inject(ApplicationRef).whenStable()
+        expect(plan.plan.error()).toBeTruthy()
+        expect(plan.days()).toEqual(listed)
+        expect(plan.today()).toBeDefined()
+      })
+
       it("recomputes when the app becomes visible again", async () => {
         vi.useFakeTimers({ toFake: ["Date"] })
         vi.setSystemTime(new Date(2026, 10, 26, 10))

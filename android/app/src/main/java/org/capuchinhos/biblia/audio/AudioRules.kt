@@ -14,6 +14,9 @@ internal fun audioReadyState(prepared: Boolean, playing: Boolean): Int = when {
  */
 internal fun audioPaused(wantPlay: Boolean, playing: Boolean): Boolean = !(wantPlay || playing)
 
+/** The 🌙 timer counts when told to play or sounding: after a swap `wantPlay` is false while it plays. */
+internal fun sleepCounts(wantPlay: Boolean, playing: Boolean): Boolean = wantPlay || playing
+
 /** ExoPlayer's milliseconds; unknown (C.TIME_UNSET) is negative, read as 0. */
 internal fun msToSeconds(ms: Long): Double = if (ms < 0) 0.0 else ms / 1000.0
 

@@ -170,6 +170,20 @@ final class NativeAudioTests: XCTestCase {
         slot.destroy()
     }
 
+    /// Review: held offline, the lock screen showed paused; the network back played on, and its first toggle
+    /// sent a "play" the page ignored.
+    func testAHeldPartResumingShowsPlayingOnTheLockScreen() {
+        let slot = AudioSlot(id: "zr")
+        defer { slot.destroy() }
+        slot.load(url: "https://example.com/a.mp3", at: 0)
+        slot.held = true
+        slot.wantsPlay = true
+        NowPlayingCenter.playing = false
+        slot.reloadHeld()
+        XCTAssertTrue(NowPlayingCenter.playing)
+        XCTAssertEqual(MPNowPlayingInfoCenter.default().playbackState, .playing)
+    }
+
     func testNowPlayingPerSegment() throws {
         let media = try XCTUnwrap(NowPlaying.segment(schedule, index: 1, time: 22.3, playing: true, rate: 1.5))
         XCTAssertEqual(media.title, "Two")

@@ -21,6 +21,13 @@ class AudioRulesTest {
     }
 
     @Test
+    fun theSleepTimerCountsWhileItPlaysEvenWhenNotToldTo() {
+        assertEquals(true, sleepCounts(wantPlay = false, playing = true))
+        assertEquals(true, sleepCounts(wantPlay = true, playing = false))
+        assertEquals(false, sleepCounts(wantPlay = false, playing = false))
+    }
+
+    @Test
     fun unknownDurationIsZeroSeconds() {
         assertEquals(0.0, msToSeconds(-1L), 0.0)
         assertEquals(1.25, msToSeconds(1250L), 0.0)

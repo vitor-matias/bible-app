@@ -96,6 +96,13 @@ describe("Mais365ReminderComponent", () => {
     input.value = "21:30"
     input.dispatchEvent(new Event("change"))
     expect(reminder.setTime).toHaveBeenCalledWith("21:30")
+    // Review: cleared, the field went blank while the reminders kept their
+    // time; it shows that time again.
+    reminder.setTime.mockClear()
+    input.value = ""
+    input.dispatchEvent(new Event("change"))
+    expect(reminder.setTime).not.toHaveBeenCalled()
+    expect(input.value).toBe("08:00")
   })
 
   it("reminds only on days not read, or every day once that's turned off", () => {

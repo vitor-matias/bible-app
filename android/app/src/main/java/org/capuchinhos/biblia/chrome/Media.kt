@@ -291,19 +291,25 @@ internal class MediaSessionBridge(
         )
     }
 
-    fun end() {
+    /**
+     * Releases this bridge's own session, receiver and idle timer; [shared] also takes down the
+     * notification and the foreground service, which a newer instance may own after a quick
+     * relaunch (review: a late destroy left the old session alive, its idle timer stopping the
+     * new one's service).
+     */
+    fun end(shared: Boolean = true) {
         last = null
         told = null
         pausedSince = null
         handler.removeCallbacks(idleCheck)
-        val started = foreground
+        val started = foreground && shared
         foreground = false
         session?.apply {
             isActive = false
             release()
         }
         session = null
-        if (shown) NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        if (shown && shared) NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
         shown = false
         // Told, not stopped: queued after its start, it goes foreground before it
         // stops. stopService racing ahead of onStartCommand crashed the app

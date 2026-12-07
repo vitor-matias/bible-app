@@ -276,7 +276,7 @@ final class AudioSlot {
     /// The current item came by the schedule (not a first load): its failure keeps the session.
     private var adopted = false
     /// Its stream failed to load (offline) and waits for the network or ▶, paused on its part.
-    private(set) var held = false
+    var held = false
     private var resumeOnReturn = false
     private var monitor: NWPathMonitor?
 
@@ -602,6 +602,7 @@ final class AudioSlot {
     func reloadHeld() {
         guard held, let source = URL(string: url) else { return }
         held = false
+        if wantsPlay { showPlaying() }
         stopWatching()
         dropStandby()
         let item = makeItem(source)
@@ -959,6 +960,13 @@ final class AudioSlot {
         info[MPNowPlayingInfoPropertyPlaybackRate] = 0.0
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = time
         center.nowPlayingInfo = info
+    }
+
+    /// The reverse of showStopped: playing on by itself (the network back after a hold), the lock screen's
+    /// toggle must pause, not send a "play" the page ignores (review).
+    func showPlaying() {
+        NowPlayingCenter.playing = true
+        MPNowPlayingInfoCenter.default().playbackState = .playing
     }
 
     func updateNowPlaying() {

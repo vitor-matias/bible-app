@@ -296,6 +296,8 @@ class NativeAudioPlugin : Plugin() {
                     is Boundary.Stop -> return pauseAt(b.at)
                     is Boundary.PlayOn -> {
                         seg = b.index
+                        // The next chapter's own gap, as a switch holds it (review).
+                        holdForGap(c, b.index)
                         emit("segment")
                         updateSession()
                         prepareAhead()
@@ -651,8 +653,9 @@ class NativeAudioPlugin : Plugin() {
 
         /** Pauses as a user's pause would, after [delayMs] of playing; null cancels, and a new call replaces. */
         fun setSleep(delayMs: Long?) {
-            countdown.set(delayMs, wantPlay)
-            armSleep(if (wantPlay) delayMs else null)
+            val counting = sleepCounts(wantPlay, playing())
+            countdown.set(delayMs, counting)
+            armSleep(if (counting) delayMs else null)
         }
 
         /** Empty and silent, as after create. */

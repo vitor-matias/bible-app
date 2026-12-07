@@ -193,7 +193,8 @@ export class Mais365ReminderService {
     } else {
       effect(() => {
         const state = this.enabled() ? this.state() : null
-        if (!state) return
+        // A plan that failed to load would PUT no next day over the server's (review).
+        if (!state || this.plan.plan.error()) return
         // Debounced: a day marked and unmarked, or the time typed, is one PUT.
         clearTimeout(this.putTimer)
         this.putTimer = setTimeout(() => void this.sync(state), 1000)

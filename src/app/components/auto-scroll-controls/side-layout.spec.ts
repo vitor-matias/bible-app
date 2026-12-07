@@ -9,7 +9,8 @@ describe("the player on the side", () => {
 
   it("asks the text for nothing where its own margin holds the player and a gap", () => {
     expect(sidePlan(80, { left: 88, right: 88 })).toEqual({ room: 0, shift: 0 })
-    expect(sidePlan(300, { left: 308, right: 308 })).toEqual({
+    // The open card keeps 32px of air (owner: "a bit more room"), the strip 8.
+    expect(sidePlan(300, { left: 332, right: 332 })).toEqual({
       room: 0,
       shift: 0,
     })
@@ -19,6 +20,11 @@ describe("the player on the side", () => {
 
   it("moves the text left, unchanged, by what the player needs while its left margin allows", () => {
     expect(sidePlan(300, { left: 290, right: 290 })).toEqual({
+      room: 0,
+      shift: 42,
+    })
+    // Owner: more air, but never a reflow for it: the strip's 8px where 32 can't shift.
+    expect(sidePlan(300, { left: 60, right: 290 })).toEqual({
       room: 0,
       shift: 18,
     })

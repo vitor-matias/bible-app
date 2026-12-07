@@ -6,6 +6,7 @@ import {
   effect,
   Injectable,
   inject,
+  linkedSignal,
   signal,
   untracked,
 } from "@angular/core"
@@ -511,10 +512,13 @@ export class Mais365Service {
         .get<{ days: PlanDay[] }>(`${apiBaseUrl}/mais365`)
         .pipe(map(({ days }) => days)),
   })
-  // value() throws while the list failed: none, so the page can offer a retry.
-  readonly days = computed(() =>
-    this.plan.hasValue() ? this.plan.value() : [],
-  )
+  // value() throws while the list failed: the last good list stays (none at
+  // first, so the page can offer a retry), as a failed daily reload would
+  // empty the list and today's card.
+  readonly days = linkedSignal<PlanDay[] | undefined, PlanDay[]>({
+    source: () => (this.plan.hasValue() ? this.plan.value() : undefined),
+    computation: (days, previous) => days ?? previous?.value ?? [],
+  })
   readonly done = signal<number[]>(this.storedDone())
   /**
    * When each day was first read: plan day → local "YYYY-MM-DD". Kept when

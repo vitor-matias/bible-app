@@ -475,6 +475,30 @@ describe("Mais365ReminderService", () => {
       expect(service.enabled()).toBe(true)
     })
 
+    it("doesn't PUT no next day when only the plan failed to load", async () => {
+      vi.useFakeTimers()
+      push.subscribe.mockResolvedValue(subscription)
+      current = subscription
+      const service = web()
+      const enabling = service.enable()
+      http.expectOne("v1/mais365/reminders/key").flush({ publicKey: "KEY" })
+      await vi.advanceTimersByTimeAsync(0)
+      http
+        .expectOne("v1/mais365/reminders")
+        .flush(null, { status: 204, statusText: "No Content" })
+      await enabling
+      TestBed.tick()
+      await vi.advanceTimersByTimeAsync(1100)
+      days.set([])
+      ;(plan["plan"] as { error: ReturnType<typeof signal> }).error.set(
+        new Error("offline"),
+      )
+      service.setTime("20:00")
+      TestBed.tick()
+      await vi.advanceTimersByTimeAsync(1100)
+      http.expectNone("v1/mais365/reminders")
+    })
+
     it("PUTs again, debounced, once a day is read", async () => {
       vi.useFakeTimers()
       push.subscribe.mockResolvedValue(subscription)

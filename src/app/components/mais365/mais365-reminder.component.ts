@@ -20,6 +20,15 @@ export class Mais365ReminderComponent {
     this.reminder.prepare()
   }
 
+  /**
+   * A cleared field keeps no time: the reminders stay at the last one, so the
+   * field shows it again rather than a blank (review).
+   */
+  protected setTime(input: HTMLInputElement): void {
+    if (input.value) this.reminder.setTime(input.value)
+    else input.value = this.reminder.time()
+  }
+
   protected async toggle(input: HTMLInputElement): Promise<void> {
     await (input.checked ? this.reminder.enable() : this.reminder.disable())
     // Refused: the switch back off, as the binding's value never changed.

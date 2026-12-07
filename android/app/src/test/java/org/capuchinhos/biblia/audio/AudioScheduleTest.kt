@@ -98,6 +98,13 @@ class AudioScheduleTest {
     }
 
     @Test
+    fun aPlayOnChapterKeepsItsGapForThePluginToHold() {
+        val queued = listOf(seg("a", 0.0, 20.0), seg("a", 20.0, 40.0).copy(gap = 1.5))
+        val b = boundaryAt(queued, 0, 20.0) as Boundary.PlayOn
+        assertEquals(1500L, gapMs(queued[b.index]))
+    }
+
+    @Test
     fun anotherStreamOrAGapSwitches() {
         assertEquals(Boundary.Switch(2), boundaryAt(segs, 1, 30.0))
         assertEquals(Boundary.Switch(3), boundaryAt(segs, 2, 5.01))

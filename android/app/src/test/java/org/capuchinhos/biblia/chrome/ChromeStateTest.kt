@@ -301,7 +301,8 @@ class ChromeInsetsTest {
         val state = reader.copy(podcast = podcast)
         val tilted = chromeInsets(state, collapsed = false, 24f, 48f, podcastSide = 300f, systemRight = 20f, screenWidth = 1450f)
         assertEquals(20f, tilted.right)
-        assertEquals(playerShift(1450f, 300f)!!, tilted.shift, 0.01f)
+        // The open card keeps 32 dp of air (owner: "a bit more room").
+        assertEquals(playerShift(1450f, 300f, 32f)!!, tilted.shift, 0.01f)
         val reflowed = chromeInsets(state, collapsed = false, 24f, 48f, podcastSide = 300f, systemRight = 20f, screenWidth = 1100f)
         assertEquals(320f, reflowed.right)
         assertEquals(0f, reflowed.shift)

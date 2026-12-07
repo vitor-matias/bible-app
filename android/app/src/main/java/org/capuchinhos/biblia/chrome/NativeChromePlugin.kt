@@ -77,11 +77,11 @@ class NativeChromePlugin : Plugin() {
     override fun handleOnDestroy() {
         handler.removeCallbacks(rehide)
         chrome.destroy()
-        // A late destroy after a quick relaunch must not unhook or end the new instance's session (review).
-        if (MediaHook.update === hook) {
-            MediaHook.update = null
-            media.end()
-        }
+        // Its own session always goes; a late destroy after a quick relaunch must not unhook the new
+        // instance or take down the notification and service it now owns (review).
+        val owner = MediaHook.update === hook
+        if (owner) MediaHook.update = null
+        media.end(shared = owner)
         super.handleOnDestroy()
     }
 

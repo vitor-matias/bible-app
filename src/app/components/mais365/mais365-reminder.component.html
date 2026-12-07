@@ -17,7 +17,8 @@
   @if (reminder.enabled()) {
   <label class="row time">
     <span class="title">Hora</span>
-    <input #timeInput type="time" required [value]="reminder.time()" (change)="reminder.setTime(timeInput.value)">
+    <input #timeInput type="time" required [value]="reminder.time()" (change)="setTime(timeInput)"
+      (blur)="setTime(timeInput)">
   </label>
   <label class="row">
     <span class="title">Só se ainda não tiver lido</span>

@@ -345,7 +345,14 @@ fun chromeInsets(
         val player = if (state.podcast.collapsed) podcastSideMini(podcastSide) else podcastSide
         // In the reader's own margin the text doesn't move at all, strip or card; beyond it, it tilts left
         // unchanged (owner: a comfortable measure) as far as its left margin allows, and only past that reflows.
-        val shift = if (state.mode == ChromeMode.Reader) playerShift(screenWidth, player) else null
+        // A little air for the strip, more for the open card (owner: "a bit more room"), as the web's.
+        val gap = if (state.podcast.collapsed) 8f else 32f
+        // The wider air never costs a reflow: where it would, the strip's smaller one.
+        val shift = if (state.mode == ChromeMode.Reader) {
+            playerShift(screenWidth, player, gap) ?: playerShift(screenWidth, player)
+        } else {
+            null
+        }
         val room = if (shift != null) 0f else player
         return ChromeInsets(
             top = systemTop + bar,

@@ -6,8 +6,14 @@
  */
 export const SIDE_STRIP = 80
 export const SIDE_CARD = 300
-/** Air kept between the text's margin and the player. */
-const AIR = 8
+/**
+ * Air kept between the text and the player: the strip slips into the margin
+ * with a little; the open card gets more (owner: "a bit more room").
+ */
+const STRIP_AIR = 8
+const CARD_AIR = 32
+const airFor = (width: number): number =>
+  width > SIDE_STRIP ? CARD_AIR : STRIP_AIR
 /** The card is at most this share of a narrow screen. */
 const CARD_SHARE = 0.4
 
@@ -37,11 +43,14 @@ export function sidePlan(
   width: number,
   margins: { left: number; right: number } | null,
 ): SidePlan {
-  if (!margins || margins.right >= width + AIR) return { room: 0, shift: 0 }
-  const shift = width + AIR - margins.right
-  return shift <= margins.left - LEFT_FLOOR
-    ? { room: 0, shift }
-    : { room: width, shift: 0 }
+  if (!margins) return { room: 0, shift: 0 }
+  // The card's wider air, unless that alone would make the text reflow (owner: never reflow for it).
+  for (const air of [airFor(width), STRIP_AIR]) {
+    if (margins.right >= width + air) return { room: 0, shift: 0 }
+    const shift = width + air - margins.right
+    if (shift <= margins.left - LEFT_FLOOR) return { room: 0, shift }
+  }
+  return { room: width, shift: 0 }
 }
 
 /** The reader's text box (paged view or scrolling column), if it is on screen. */
