@@ -907,4 +907,16 @@ describe("global styles", () => {
       expect(style("input", "::placeholder").color).not.toBe(textColor())
     })
   })
+
+  // The book selector hid the docked player (a visibility rule on an open drawer).
+  it("keeps the player showing while the book selector is open", () => {
+    const host = document.createElement("bible-reader")
+    host.innerHTML =
+      '<div class="mat-drawer mat-drawer-opened"></div><div class="auto-scroll-controls audio"></div>'
+    document.body.append(host)
+    const player = host.querySelector(".auto-scroll-controls") as HTMLElement
+
+    expect(getComputedStyle(player).visibility).toBe("visible")
+    host.remove()
+  })
 })

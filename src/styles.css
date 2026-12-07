@@ -648,13 +648,6 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
   }
 }
 
-/* The «Ouvir» controls live outside the reader's scroller (iOS Safari clips
-   fixed elements inside it): over an open book list they'd show, which
-   covered them while they were inside. */
-bible-reader:has(.mat-drawer.mat-drawer-opened) .auto-scroll-controls {
-  visibility: hidden;
-}
-
 /* Upright, as the Android app's sheet: the mini and the card dock to the
    foot, full width up to 640px, rounded on top with the handle above (the card
    is solid, the mini narrow, 280px, unless it names a plan day). The text keeps
