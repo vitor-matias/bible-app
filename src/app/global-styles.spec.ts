@@ -919,4 +919,23 @@ describe("global styles", () => {
     expect(getComputedStyle(player).visibility).toBe("visible")
     host.remove()
   })
+
+  it("lets the book list scroll its last books above the player on a phone", async () => {
+    await page.viewport(390, 844)
+    const host = document.createElement("div")
+    host.innerHTML =
+      '<div class="bible-books-container"></div><div class="auto-scroll-controls"><div class="audio-mini"></div></div>'
+    document.body.append(host)
+    try {
+      const list = host.querySelector(".bible-books-container") as HTMLElement
+      const room = document.createElement("div")
+      room.style.height = "var(--audio-card-room)"
+      host.append(room)
+      expect(getComputedStyle(list).paddingBottom).toBe(getComputedStyle(room).height)
+      expect(parseFloat(getComputedStyle(list).paddingBottom)).toBeGreaterThanOrEqual(76)
+    } finally {
+      host.remove()
+      await page.viewport(800, 600)
+    }
+  })
 })

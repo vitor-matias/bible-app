@@ -543,6 +543,14 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
   }
 }
 
+/* The book list scrolls its last books (Malaquias, Apocalipse) above the
+   player, which stays over the open selector. */
+@media (orientation: portrait) {
+  body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) .bible-books-container {
+    padding-bottom: var(--audio-card-room);
+  }
+}
+
 @media (max-width: 1872px) and (orientation: portrait) {
   body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) .paged-view-container {
     height: calc(
