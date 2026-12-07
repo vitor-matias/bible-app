@@ -1156,10 +1156,9 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     TestBed.tick()
   }
 
-  // Owner: in the browser a chapter shows the app's logo, a +365 day the
-  // drawn card with its day and reading (the podcast's cover was only for
-  // the iPhone's Dynamic Island).
-  it("shows the system's player the logo for a chapter, a +365 day's drawn card", async () => {
+  // Owner, Dec 7: "no cover reported to system player": a chapter's drawn
+  // cover too, as the apps' lock screen; the logo only while it draws.
+  it("shows the system's player a chapter's drawn cover, then a +365 day's card", async () => {
     await listen()
     tap(toggle())
     const stream = audio()
@@ -1167,11 +1166,16 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     stream.dispatchEvent(new Event("timeupdate"))
     TestBed.tick()
     const src = () => navigator.mediaSession.metadata?.artwork[0]?.src
-    expect(src()).toContain("maskable_icon_x512.png")
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    expect(src()).toContain("maskable_icon_x512.png")
-    asPlanDay()
     await vi.waitFor(() => expect(src()).toMatch(/^blob:/), { timeout: 5000 })
+    const chapterCover = src()
+    asPlanDay()
+    await vi.waitFor(
+      () => {
+        expect(src()).toMatch(/^blob:/)
+        expect(src()).not.toBe(chapterCover)
+      },
+      { timeout: 5000 },
+    )
   })
 
   // Review: a card the browser can't draw was drawn again on every
@@ -1182,6 +1186,11 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       .mockImplementation((done: BlobCallback) => done(null))
     await listen()
     tap(toggle())
+    // The chapter's own cover first, then the day's card: each once.
+    await vi.waitFor(() => expect(toBlob).toHaveBeenCalled(), {
+      timeout: 5000,
+    })
+    toBlob.mockClear()
     asPlanDay()
     await vi.waitFor(() => expect(toBlob).toHaveBeenCalled(), {
       timeout: 5000,

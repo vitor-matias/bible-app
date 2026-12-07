@@ -957,7 +957,9 @@ describe("global styles", () => {
       const room = document.createElement("div")
       room.style.height = "var(--audio-card-room)"
       host.append(room)
-      expect(getComputedStyle(content).paddingBottom).toBe(getComputedStyle(room).height)
+      expect(getComputedStyle(content).paddingBottom).toBe(
+        getComputedStyle(room).height,
+      )
     } finally {
       host.remove()
       await page.viewport(800, 600)
@@ -975,8 +977,12 @@ describe("global styles", () => {
       const room = document.createElement("div")
       room.style.height = "var(--audio-card-room)"
       host.append(room)
-      expect(getComputedStyle(list).paddingBottom).toBe(getComputedStyle(room).height)
-      expect(parseFloat(getComputedStyle(list).paddingBottom)).toBeGreaterThanOrEqual(76)
+      expect(getComputedStyle(list).paddingBottom).toBe(
+        getComputedStyle(room).height,
+      )
+      expect(
+        parseFloat(getComputedStyle(list).paddingBottom),
+      ).toBeGreaterThanOrEqual(76)
     } finally {
       host.remove()
       await page.viewport(800, 600)

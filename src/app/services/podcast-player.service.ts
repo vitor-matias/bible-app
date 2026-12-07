@@ -1357,7 +1357,7 @@ export class PodcastPlayerService {
   /** The browser's card for what plays (cover-art-canvas.ts): the art it's of, and its drawing once done. */
   private sessionArt: { key: string; url?: string } = { key: "" }
 
-  /** A +365 episode's drawn card; else, and while it draws, the app's logo (owner; the apps draw their own). */
+  /** The drawn card (a chapter's, a +365 stage's); while it draws, the app's logo (the apps draw their own). */
   private sessionArtwork(): MediaImage[] {
     return this.sessionArt.url
       ? [{ src: this.sessionArt.url, sizes: "512x512", type: "image/png" }]
@@ -1377,12 +1377,9 @@ export class PodcastPlayerService {
   private drawSessionArt(art: CoverArt | undefined, key: string): void {
     this.sessionArt = { key }
     // The apps draw the system's artwork themselves (NativeChrome.setMedia).
-    // A chapter is the app's logo here (owner): only a +365 card is drawn.
-    if (
-      art?.kind !== "plan" ||
-      this.nativeAudio ||
-      typeof URL.createObjectURL !== "function"
-    )
+    // A chapter's cover too (owner, Dec 7: "no cover reported to system player"),
+    // as the apps' lock screen and the card show it; the logo while it draws.
+    if (!art || this.nativeAudio || typeof URL.createObjectURL !== "function")
       return
     const cached = this.drawnArt.get(key)
     if (cached) {

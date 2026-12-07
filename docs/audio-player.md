@@ -216,6 +216,8 @@ line stays). Sideways the card names the chapter only under the cover, so a shor
   the square, the faint watermark); the Dynamic Island / live activity shows the chapter
   card. Covers are drawn natively (iOS `CoverArt.swift`, Android `CoverArt.kt`) and on
   the web (`cover-art-canvas.ts`); animated tall covers are cached by version.
+- The web's media session gets the drawn cover for a chapter too, not only a +365 day (owner,
+  Dec 7: "no cover reported to system player"); the app's logo only while it draws.
 - The intro and the prayer are Francisco's; a whole-episode day credits all its speakers.
 
 ## Foldables (iPhone Duo)
