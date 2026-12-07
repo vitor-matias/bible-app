@@ -552,6 +552,8 @@ export class PodcastPlayerService {
       // the last episode's would otherwise stand until this one's load.
       this.duration.set(0)
       this.position.set(episode.start ?? 0)
+      // Loading resets the apps' player, its 🌙 with it (review).
+      this.nativeSleep(this.sleepMs())
     }
     this.play(audio, episode)
     // Within this tap: Safari lets an element play later only once it has.
@@ -655,6 +657,8 @@ export class PodcastPlayerService {
     // what the guard would pull back.
     this.loadingAt = at
     reload(audio, `${part.url}#t=${at}`)
+    // Loading resets the apps' player, its 🌙 with it (review).
+    this.nativeSleep(this.sleepMs())
     this.duration.set(0)
     this.position.set(at)
     if (play) this.play(audio, part)

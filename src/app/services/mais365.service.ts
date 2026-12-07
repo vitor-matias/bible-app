@@ -1006,10 +1006,16 @@ export class Mais365Service {
     // Left mid-way: there, to the second, in the reading it was in.
     const left = this.leftAt()[day.day]
     if (left && left.at >= 5) {
+      // Before any timed reading (in the intro): the first timed one, as
+      // stage and introUntil read the day (review: an untimed first reading).
+      const firstTimed = Math.max(
+        0,
+        day.readings.findIndex(({ episode }) => episode.start != null),
+      )
       const at = day.readings.reduce(
         (found, { episode: { start } }, index) =>
           start != null && start <= left.at ? index : found,
-        0,
+        firstTimed,
       )
       return { at, seconds: left.at }
     }
@@ -1204,11 +1210,15 @@ export class Mais365Service {
       this.seekLeftAt(seconds)
       return
     }
-    // Left in the episode's intro, before its first reading: back in it.
+    // Left in the episode's intro, before its first timed reading: back in it
+    // (review: an untimed first reading opened the reader over the intro).
+    const firstTimed = day.readings.find(
+      (r) => r.episode.start != null,
+    )?.episode
     if (
       seconds !== undefined &&
-      first.episode.start != null &&
-      seconds < first.episode.start
+      firstTimed?.start != null &&
+      seconds < firstTimed.start
     ) {
       intro = true
     }

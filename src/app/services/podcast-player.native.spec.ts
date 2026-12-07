@@ -319,6 +319,21 @@ describe("PodcastPlayerService in the apps", () => {
     expect(player.sleepLeft()).toBeNull()
   })
 
+  // Review: loading another stream resets the apps' player, its 🌙 with it;
+  // the page has to hand it the timer again.
+  it("hands the sleep timer again to a player loading another stream", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    player.toggle(part(180, 60))
+    await settle()
+    player.setSleep(15)
+    await settle()
+    const told = plugin.setSleep.mock.calls.length
+    player.toggle({ ...part(30, 60), url: "https://example.test/other.m4a" })
+    await settle()
+    expect(plugin.setSleep.mock.calls.length).toBeGreaterThan(told)
+    expect(lastCall(plugin.setSleep)[0].seconds).toBeGreaterThan(800)
+  })
+
   // Playtest: the timer counted through a pause (15 → 4 min in 14), and the
   // player stopped the sound 33 s after the reader resumed.
   it("keeps the sleep timer's time paused, and tells its player what is left", async () => {

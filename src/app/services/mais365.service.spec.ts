@@ -1099,6 +1099,27 @@ describe("Mais365Service", () => {
         })
       })
 
+      // Review: left in the intro of a day whose first reading is untimed,
+      // «Continuar» pointed at that reading and opened its chapter.
+      it("points a day left in its intro at its first timed reading", async () => {
+        localStorage.setItem(
+          "mais365Position",
+          JSON.stringify({ day: 1, at: 30 }),
+        )
+        const plan = await create()
+        const day = find(plan, 1)
+        const untimed: PlanDay = {
+          ...day,
+          readings: day.readings.map((r, i) =>
+            i === 0
+              ? { ...r, episode: { ...r.episode, start: null, end: null } }
+              : r,
+          ),
+        }
+        expect(untimed.readings[1].episode.start as number).toBeGreaterThan(30)
+        expect(plan.resumeAt(untimed)).toEqual({ at: 1, seconds: 30 })
+      })
+
       it("goes on from that second, in the reading it was in", async () => {
         localStorage.setItem(
           "mais365Position",
