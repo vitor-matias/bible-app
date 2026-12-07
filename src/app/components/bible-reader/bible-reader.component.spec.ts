@@ -422,6 +422,28 @@ describe("BibleReaderComponent", () => {
         undefined,
         true,
       )
+      // Review: a verse remembered on a chapter step, then left at the title
+      // (no verse): Back comes to the chapter as it opens, not that verse.
+      reader("imperative")
+      const open = fixture.componentInstance
+      open.chapter = { bookId: "gen", number: 1, verses: [] } as Chapter
+      const reading = vi.spyOn(
+        open as unknown as { verseBeingRead: () => HTMLElement | undefined },
+        "verseBeingRead",
+      )
+      reading.mockReturnValue(
+        Object.assign(document.createElement("span"), { id: "20" }),
+      )
+      routerEvents.next(new NavigationStart(1, "/gen/2"))
+      reading.mockReturnValue(undefined)
+      routerEvents.next(new NavigationStart(2, "/search"))
+      fixture.destroy()
+      expect(reader("popstate")).toHaveBeenCalledWith(
+        1,
+        undefined,
+        undefined,
+        true,
+      )
     })
 
     // A cold app link: the reader mounts at "/" while the link's navigation

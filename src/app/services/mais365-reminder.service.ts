@@ -89,6 +89,12 @@ function store(key: string, value: string): void {
  * notifications a fortnight ahead; the web subscribes to push, and bible-api
  * sends it unless told the day was read.
  */
+/** How long turning it on waits for the service worker to be active. */
+export const WORKER_WAIT_MS = 10_000
+
+/** No active service worker to subscribe with, even after the wait. */
+class NoWorkerYet extends Error {}
+
 @Injectable({ providedIn: "root" })
 export class Mais365ReminderService {
   private readonly plan = inject(Mais365Service)
@@ -223,9 +229,10 @@ export class Mais365ReminderService {
         // Fetched ahead (prepare()): asked for within the tap, which an
         // iPhone's home-screen app requires for its permission prompt.
         const publicKey = this.publicKey ?? (await this.fetchKey())
-        const manager =
-          this.registration?.pushManager ?? (await this.pushManager())
-        if (!manager) throw new Error("No service worker")
+        const manager = this.registration?.active
+          ? this.registration.pushManager
+          : await this.activePushManager()
+        if (!manager) throw new NoWorkerYet()
         const subscription = await manager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: base64UrlBytes(publicKey),
@@ -281,6 +288,27 @@ export class Mais365ReminderService {
     return this.registration?.pushManager
   }
 
+  /**
+   * Subscribing needs an active worker: on a first visit it registers only
+   * once the app is stable, and while it installs subscribe() rejects (review).
+   */
+  private async activePushManager(): Promise<PushManager | undefined> {
+    await this.pushManager()
+    if (this.registration?.active) return this.registration.pushManager
+    const ready = navigator.serviceWorker?.ready
+    if (!ready) return undefined
+    let timer: number | undefined
+    const registration = await Promise.race([
+      ready,
+      new Promise<undefined>((resolve) => {
+        timer = window.setTimeout(resolve, WORKER_WAIT_MS)
+      }),
+    ]).catch(() => undefined)
+    clearTimeout(timer)
+    if (registration) this.registration = registration
+    return registration?.pushManager
+  }
+
   /** The server's push key, once fetched. */
   private publicKey?: string
   private fetchingKey?: Promise<string>
@@ -330,6 +358,9 @@ export class Mais365ReminderService {
   }
 
   private failure(error: unknown): string {
+    if (error instanceof NoWorkerYet) {
+      return "A app ainda se está a preparar. Tente de novo dentro de momentos."
+    }
     if (error instanceof HttpErrorResponse && error.status === 503) {
       return "As notificações ainda não estão disponíveis. Tente mais tarde."
     }

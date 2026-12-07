@@ -18,6 +18,7 @@ import {
   Mais365ReminderService,
   pendingAt,
   reminderSchedule,
+  WORKER_WAIT_MS,
 } from "./mais365-reminder.service"
 import { PwaInstallService } from "./pwa-install.service"
 
@@ -161,6 +162,7 @@ describe("Mais365ReminderService", () => {
     push = { subscribe: vi.fn(), getSubscription: vi.fn(async () => current) }
     vi.spyOn(navigator.serviceWorker, "getRegistration").mockResolvedValue({
       pushManager: push,
+      active: {},
     } as unknown as ServiceWorkerRegistration)
     platform = "desktop"
   })
@@ -544,6 +546,52 @@ describe("Mais365ReminderService", () => {
       await enabling
       expect(service.enabled()).toBe(false)
       expect(service.problem()).toContain("ainda não estão disponíveis")
+      expect(push.subscribe).not.toHaveBeenCalled()
+    })
+
+    // Review: on a first visit the worker registers only once the app is
+    // stable, and subscribing before it is active failed as «no connection».
+    it("waits for the service worker to be active before subscribing", async () => {
+      push.subscribe.mockResolvedValue(subscription)
+      vi.spyOn(navigator.serviceWorker, "getRegistration").mockResolvedValue(
+        undefined,
+      )
+      let activate = (_: ServiceWorkerRegistration) => {}
+      vi.spyOn(navigator.serviceWorker, "ready", "get").mockReturnValue(
+        new Promise((resolve) => {
+          activate = resolve
+        }),
+      )
+      const service = web()
+      const enabling = service.enable()
+      http.expectOne("v1/mais365/reminders/key").flush({ publicKey: "KEY" })
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+      expect(push.subscribe).not.toHaveBeenCalled()
+      activate({
+        pushManager: push,
+        active: {},
+      } as unknown as ServiceWorkerRegistration)
+      const put = await vi.waitFor(() => http.expectOne("v1/mais365/reminders"))
+      put.flush(null, { status: 204, statusText: "No Content" })
+      await enabling
+      expect(service.enabled()).toBe(true)
+    })
+
+    it("says the app is getting ready, not the connection, when no worker comes", async () => {
+      vi.useFakeTimers()
+      vi.spyOn(navigator.serviceWorker, "getRegistration").mockResolvedValue(
+        undefined,
+      )
+      vi.spyOn(navigator.serviceWorker, "ready", "get").mockReturnValue(
+        new Promise(() => undefined),
+      )
+      const service = web()
+      const enabling = service.enable()
+      http.expectOne("v1/mais365/reminders/key").flush({ publicKey: "KEY" })
+      await vi.advanceTimersByTimeAsync(WORKER_WAIT_MS)
+      await enabling
+      expect(service.enabled()).toBe(false)
+      expect(service.problem()).toContain("a preparar")
       expect(push.subscribe).not.toHaveBeenCalled()
     })
 

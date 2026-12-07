@@ -2001,6 +2001,26 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(slept).toHaveBeenCalledTimes(1)
   })
 
+  // Review: a «Fim do dia» kept into a chapter (or «Fim do capítulo» into a
+  // day) never fired and still showed; it goes off with the switch.
+  it("turns off an end-of-day or end-of-chapter timer when the other kind plays", () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    player.playThrough(true)
+    player.setSleep(-2)
+    player.playThrough(false)
+    expect(player.sleepLeft()).toBeNull()
+    player.setSleep(-1)
+    player.playThrough(true)
+    expect(player.sleepLeft()).toBeNull()
+    // Minutes count whatever plays; a day's own timer stays with the day.
+    player.setSleep(-2)
+    player.playThrough(true)
+    expect(player.sleepLeft()).toBe("Fim do dia")
+    player.setSleep(15)
+    player.playThrough(false)
+    expect(player.sleepLeft()).toBe("15 min")
+  })
+
   it("stays paused after a footnote when the reader paused meanwhile", async () => {
     const player = TestBed.inject(PodcastPlayerService)
     const handlers = new Map<string, MediaSessionActionHandler>()

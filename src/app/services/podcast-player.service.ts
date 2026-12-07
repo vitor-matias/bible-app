@@ -414,6 +414,16 @@ export class PodcastPlayerService {
    * after another, then the reflection, without stopping at a chapter's end.
    */
   readonly throughEpisode = signal(false)
+
+  /**
+   * Into or out of a +365 day: a «Fim do capítulo» / «Fim do dia» timer for
+   * the other kind would never fire (review), so it goes off.
+   */
+  playThrough(on: boolean): void {
+    if (this.throughEpisode() === on) return
+    this.throughEpisode.set(on)
+    if (this.sleepAt() === (on ? "chapter" : "day")) this.setSleep(0)
+  }
   /**
    * Where playing through may go back to: a day's reflection, which back
    * 10 s (the card's, the system player's) doesn't leave for its readings.

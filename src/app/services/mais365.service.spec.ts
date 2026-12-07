@@ -160,6 +160,7 @@ describe("Mais365Service", () => {
     playing: ReturnType<typeof signal<boolean>>
     buffering: ReturnType<typeof signal<boolean>>
     throughEpisode: ReturnType<typeof signal<boolean>>
+    playThrough: (on: boolean) => void
     throughFrom: ReturnType<typeof signal<number>>
     planSchedule: ReturnType<typeof signal<unknown>>
     woke: Subject<{
@@ -252,6 +253,7 @@ describe("Mais365Service", () => {
       playing: signal(false),
       buffering: signal(false),
       throughEpisode: signal(false),
+      playThrough: (on: boolean) => player.throughEpisode.set(on),
       throughFrom: signal(0),
       planSchedule: signal<unknown>(null),
       woke: new Subject(),

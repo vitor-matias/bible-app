@@ -1186,7 +1186,7 @@ export class Mais365Service {
         : undefined
     // The day before's stage would stand for this one's if it never plays.
     this.reached = null
-    this.player.throughEpisode.set(true)
+    this.player.playThrough(true)
     this.player.throughFrom.set(0)
     this.player.mode.set("audio")
     // The card the first time, then as the reader last left it (owner).
@@ -1380,7 +1380,7 @@ export class Mais365Service {
     this.toast.dismissReturnToPlan()
     this.active.set(null)
     this.reached = null
-    this.player.throughEpisode.set(false)
+    this.player.playThrough(false)
     this.player.throughFrom.set(0)
   }
 

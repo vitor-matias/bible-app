@@ -631,12 +631,15 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         )
         .subscribe(() => {
           const verse = this.currentVerse()
-          if (verse && this.chapter)
-            leftAt = {
-              bookId: this.chapter.bookId,
-              chapter: this.chapter.number,
-              verse,
-            }
+          // Nothing to remember (a title, an error): none, not an older verse (review).
+          leftAt =
+            verse && this.chapter
+              ? {
+                  bookId: this.chapter.bookId,
+                  chapter: this.chapter.number,
+                  verse,
+                }
+              : undefined
         })
     }
     // Hydration deletes the server DOM it hasn't claimed once the app is stable,
