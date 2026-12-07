@@ -3829,8 +3829,9 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       await listen()
       await frames()
       expect(find(".audio-player")).not.toBeNull()
-      // Owner: the card tilts the text left by what it needs (300 + 8 - 150), unchanged.
-      expect(shifted()).toBe(-158)
+      // Owner: the card tilts the text left by what it needs, with its 32px of
+      // air (300 + 32 - 150), unchanged.
+      expect(shifted()).toBe(-182)
       expect(text.getBoundingClientRect().width).toBe(width)
       expect(getComputedStyle(content).paddingRight).toBe("0px")
       expect(document.body.classList.contains("player-shift")).toBe(true)
@@ -3873,6 +3874,45 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         timeout: 5000,
       })
       expect(box(".audio-player").height).toBe(before)
+    })
+
+    // Owner: a +365 day's card showed a blank square: its episode has no art of its
+    // own, the card takes the one the system's player shows for the stage.
+    it("draws a +365 day's cover from its stage's art, never a blank square", async () => {
+      await page.viewport(1100, 720)
+      await listen()
+      const player = TestBed.inject(PodcastPlayerService)
+      TestBed.inject(Mais365Service).active.set({
+        day: 3,
+        title: "A Arca",
+        theme: "A Arca",
+        url: day3.url,
+        duration: 1103,
+        readings: [],
+        reflection: 0,
+      })
+      player.throughEpisode.set(true)
+      player.toggle({ ...day3, start: 0 })
+      player.planSchedule.set({
+        segments: [
+          {
+            url: day3.url,
+            start: 0,
+            title: "Introdução",
+            artist: "+365 · Dia 3",
+            offset: 0,
+            art: { kind: "plan", day: 3, stage: "intro", title: "Introdução" },
+          },
+        ],
+        length: 1103,
+      })
+      TestBed.tick()
+      fixture.detectChanges()
+      if (find(".audio-player") === null) tap(find(".audio-grabber"))
+      await vi.waitFor(() => expect(find(".audio-art img")).not.toBeNull(), {
+        timeout: 5000,
+      })
+      player.throughEpisode.set(false)
     })
 
     it("opens and tucks with a drag on the handle, never moving the player", async () => {
@@ -4373,6 +4413,39 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(label()).toBe("Versículo 1")
       drag(310)
       expect(label()).toBe("Versículo 57")
+    })
+
+    // Review: the last part with no end collapsed its verse marks to its start.
+    it("places the verses of a last part with no end by the loaded stream's length", async () => {
+      const part = (day: number, range: [number, number], start: number) =>
+        ({
+          day,
+          title: `Dia ${day}`,
+          url: `https://anchor.fm/s/x/podcast/play/${day}.m4a`,
+          start,
+          end: start + 300,
+          range,
+        }) satisfies ChapterEpisode
+      const one = part(43, [1, 56], 1000)
+      const two: ChapterEpisode = {
+        ...part(44, [57, 120], 1100),
+        end: null,
+        verses: [
+          [57, 1150],
+          [58, 1250],
+        ],
+      }
+      await listen([one, two])
+      TestBed.inject(PodcastPlayerService).toggle(two)
+      const stream = audio()
+      Object.defineProperty(stream, "duration", { value: 1500 })
+      stream.dispatchEvent(new Event("durationchange"))
+      fixture.detectChanges()
+      // The first part is 300 s: verse 57 is at 350, verse 58 at 450.
+      drag(400)
+      expect(label()).toBe("Versículo 57")
+      drag(460)
+      expect(label()).toBe("Versículo 58")
     })
 
     describe("section ticks", () => {

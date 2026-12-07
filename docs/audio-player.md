@@ -114,6 +114,12 @@ line stays). Sideways the card names the chapter only under the cover, so a shor
   reflow. Genesis 1: scrolling at 914/1100/1280 the card shifts the text 102/60/20 px, same box and line
   breaks; the paged card reflows up to ~1400 px (its margins are ~9.5 % of the width); the strip needs no
   room from ~930 px (1 px of shift at 914).
+- **The +365 page follows the same rule** (owner, Dec 7): its container (`.mais365`, padding included) is the
+  measured box (`textBox`, `textMargins`), so the day card and the «Dias» list keep their widths and tilt left
+  with the player (`--player-shift` on the wrapper) where the page's margins allow; only otherwise the drawer's
+  padding yields the room once (the page has no padding of its own for it: it was counted twice). The card's
+  cover on a plan day is the art the system's player shows for its stage (`PodcastPlayerService.stageArt`),
+  the day's intro card until the schedule is known.
 - **Arrows sideways** (owner): while the player is up, **both** ‹ › sit in the bottom corners, as Android's,
   whether the text yields or not (the strip stands where a centred arrow would be). They never move
   the text: where it fits the margins nothing reflows. The copyright (paged, and the scrolling

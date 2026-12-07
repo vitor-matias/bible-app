@@ -1323,6 +1323,11 @@ export class PodcastPlayerService {
       .find((segment) => segment.start <= position + 0.25)
   }
 
+  /** The art the system shows for the +365 day's stage now playing: the card's cover too. */
+  readonly stageArt = computed(() =>
+    this.throughEpisode() ? this.stageAt(this.position())?.art : undefined,
+  )
+
   /** The browser's card for what plays (cover-art-canvas.ts): the art it's of, and its drawing once done. */
   private sessionArt: { key: string; url?: string } = { key: "" }
 

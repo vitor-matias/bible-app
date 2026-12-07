@@ -53,11 +53,12 @@ export function sidePlan(
   return { room: width, shift: 0 }
 }
 
-/** The reader's text box (paged view or scrolling column), if it is on screen. */
+/** The reader's text box (paged view or scrolling column), or the +365 page's container, if on screen. */
 export function textBox(scroller: Element | null): HTMLElement | null {
   return (
-    scroller?.querySelector<HTMLElement>(".paged-view-container, .bookBlock") ??
-    null
+    scroller?.querySelector<HTMLElement>(
+      ".paged-view-container, .bookBlock, .mais365",
+    ) ?? null
   )
 }
 
@@ -74,7 +75,10 @@ export function textMargins(
   scroller: Element,
   box: HTMLElement,
 ): { left: number; right: number } {
-  const column = box.querySelector(".chapterBlock")
+  // The +365 page's own padding is its column's.
+  const column = box.matches(".mais365")
+    ? box
+    : box.querySelector(".chapterBlock")
   const padding = column ? getComputedStyle(column) : null
   // The shift under way (or applied) is no part of the layout.
   const moved = Number.parseFloat(getComputedStyle(movable(box)).translate) || 0

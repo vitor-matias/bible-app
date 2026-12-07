@@ -1005,10 +1005,16 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         ? this.chapterEnd()
         : Number.POSITIVE_INFINITY
       if (parts && !this.planEntry()) {
+        // The stream as whole() has it: a last part with no end runs to its length.
+        const entry = this.entry()
+        const stream =
+          entry && this.player.isCurrent(entry)
+            ? this.player.loadedStream()
+            : undefined
         return parts.flatMap((part) =>
           (part.verses ?? []).map(([verse, time]) => ({
             verse,
-            at: partsTime(parts, part, time).elapsed,
+            at: partsTime(parts, part, time, stream).elapsed,
           })),
         )
       }
@@ -2282,7 +2288,21 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   private cardArt(): CoverArt | undefined {
     const entry = this.entry()
     if (!entry) return undefined
-    return this.inPlan() ? entry.art : this.named(entry).art
+    // A plan day: the art the system's session shows for its stage (the day's
+    // intro card until the schedule is known), never a blank square.
+    if (this.inPlan())
+      return (
+        entry.art ??
+        this.player.stageArt() ?? {
+          kind: "plan",
+          ...(Number.isInteger(this.plan.active()?.day) && {
+            day: this.plan.active()?.day,
+          }),
+          stage: "intro",
+          title: this.plan.active()?.title ?? "+365",
+        }
+      )
+    return this.named(entry).art
   }
 
   /** The +365 player as the apps draw it (PodcastChrome). */

@@ -1,4 +1,4 @@
-import { sidePlan, sideWidth, textMargins } from "./side-layout"
+import { sidePlan, sideWidth, textBox, textMargins } from "./side-layout"
 
 describe("the player on the side", () => {
   it("is 80px as a strip, 300px as a card, at most 40% of a narrow screen", () => {
@@ -77,6 +77,24 @@ describe("the player on the side", () => {
     document.body.append(scroller)
     try {
       expect(textMargins(scroller, box)).toEqual({ left: 50, right: 150 + 20 })
+    } finally {
+      scroller.remove()
+    }
+  })
+
+  it("measures the +365 page's own padding as its margin", () => {
+    const scroller = document.createElement("div")
+    scroller.style.cssText =
+      "position: fixed; left: 0; top: 0; width: 1000px; height: 100px"
+    const box = document.createElement("div")
+    box.className = "mais365"
+    box.style.cssText =
+      "box-sizing: border-box; width: 800px; margin-left: 50px; padding: 0 32px; height: 50px"
+    scroller.append(box)
+    document.body.append(scroller)
+    try {
+      expect(textBox(scroller)).toBe(box)
+      expect(textMargins(scroller, box)).toEqual({ left: 82, right: 182 })
     } finally {
       scroller.remove()
     }

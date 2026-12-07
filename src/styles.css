@@ -869,10 +869,6 @@ bible-reader:has(.mat-drawer.mat-drawer-opened) .auto-scroll-controls {
     margin-inline: 76px;
   }
 
-  body.audio-side .mais365 {
-    padding-right: var(--audio-side-room, 0px);
-  }
-
   /* The +365 page's way on, which sat above the card at the foot. */
   body:has(.auto-scroll-controls.audio :is(.audio-player, .audio-mini)) .mais365 {
     padding-bottom: 24px;
