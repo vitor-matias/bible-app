@@ -360,7 +360,8 @@ final class CoverArtTests: XCTestCase {
         let arts = (1...3).map { CoverArt.plan(day: 300 + $0, stage: "reading", title: "Teste \($0)", subtitle: nil) }
         for art in arts { try? FileManager.default.removeItem(at: CoverMotion.file(art)) }
         CoverMotion.prepare(arts)
-        let deadline = Date().addingTimeInterval(30)
+        // Each frame rests as long as it took to draw (the CPU limit): two loops take twice as long to write.
+        let deadline = Date().addingTimeInterval(120)
         while Date() < deadline, !arts.prefix(2).allSatisfy({ FileManager.default.fileExists(atPath: CoverMotion.file($0).path) }) {
             try await Task.sleep(nanoseconds: 200_000_000)
         }
