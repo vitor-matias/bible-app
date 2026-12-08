@@ -145,8 +145,9 @@
       }
       @if (player.castAvailable()) {
       <!-- Where the browser can send it elsewhere (owner's output pill). -->
-      <button type="button" mat-stroked-button class="audio-cast" (click)="player.cast()">
-        <mat-icon>{{ player.casting() ? 'cast_connected' : 'cast' }}</mat-icon>{{ player.casting() ? 'A transmitir' : 'Transmitir' }}
+      <button type="button" mat-stroked-button class="audio-cast" [attr.aria-label]="player.casting() ? 'A transmitir' : 'Transmitir'"
+        (click)="player.cast()">
+        <mat-icon>{{ player.casting() ? 'cast_connected' : 'cast' }}</mat-icon><span class="audio-cast-label">{{ player.casting() ? 'A transmitir' : 'Transmitir' }}</span>
       </button>
       }
       <div class="audio-rate">

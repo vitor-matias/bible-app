@@ -724,7 +724,8 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
 @media (orientation: landscape) {
   body:not(.native-chrome) .auto-scroll-controls.audio:has(.audio-player, .audio-mini) {
     top: var(--app-header-height);
-    right: var(--app-inset-right);
+    /* Beside the reader's own scrollbar, not over it (--audio-scrollbar, measured by the card). */
+    right: calc(var(--app-inset-right) + var(--audio-scrollbar, 0px));
     bottom: calc(72px + var(--app-inset-bottom));
     left: auto;
     transform: none;
@@ -854,7 +855,8 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
   }
 
   /* 🌙 among the chips, as big as the buttons beside it. */
-  body .auto-scroll-controls .audio-pills .audio-speed {
+  body .auto-scroll-controls .audio-pills .audio-speed,
+  body .auto-scroll-controls .audio-player .audio-pills .audio-sleep {
     height: 40px;
   }
 
@@ -1595,7 +1597,8 @@ bible-reader mat-drawer-content:focus {
   --mat-chip-label-text-color: var(--ink);
   --mat-chip-selected-label-text-color: var(--ink);
   --mat-chip-outline-color: color-mix(in srgb, var(--ink) 45%, transparent);
-  --mat-chip-selected-container-color: color-mix(in srgb, var(--ink) 18%, transparent);
+  /* The token Material paints the selected chip with: without it, a pale peach under the ink (unreadable in dark). */
+  --mat-chip-elevated-selected-container-color: color-mix(in srgb, var(--ink) 18%, transparent);
   --mat-chip-with-icon-selected-icon-color: var(--ink);
   --mat-chip-selected-trailing-icon-color: var(--ink);
 }
@@ -1711,8 +1714,18 @@ bible-reader mat-drawer-content:focus {
   position: relative;
   inset: auto;
   min-width: 40px;
-  height: 40px;
+  height: var(--mat-button-outlined-container-height);
   padding: 0 8px;
+  /* The outlined pills' own look (owner: it was plain and, wrapped, below them). */
+  border: 1px solid color-mix(in srgb, var(--ink) 45%, transparent);
+  border-radius: 999px;
+}
+
+/* The side card is narrow: Cast is its icon alone there, so ⏯ Auto, cast, speed and 🌙 share a row. */
+@media (orientation: landscape) {
+  .auto-scroll-controls .audio-player .audio-cast-label {
+    display: none;
+  }
 }
 
 /* A chapter's own card names nothing (the header does, as the apps'): only a plan day's line. */

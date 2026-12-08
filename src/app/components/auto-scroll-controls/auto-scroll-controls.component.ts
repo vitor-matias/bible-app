@@ -1985,7 +1985,10 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         ".mais365",
         ".bookBlock",
       ].findIndex((c) => box?.matches(c))
-      const next = `${width}|${window.innerWidth}|${this.noText()}|${kind}|${!!page}`
+      // The reader's scrollbar, which the docked card stays clear of (0 where it overlays or the strip is out).
+      const bar = docked && page ? page.offsetWidth - page.clientWidth : 0
+      root.style.setProperty("--audio-scrollbar", `${bar}px`)
+      const next = `${width}|${window.innerWidth}|${this.noText()}|${kind}|${!!page}|${bar}`
       if (next === key) return
       key = next
       let room = 0
