@@ -137,6 +137,8 @@ final class PodcastControl: UIView {
     /// The title and its line start after ⌄; from the row's edge once ⌄ is hidden (dropsGlass).
     private lazy var passageLead = passageButton.leadingAnchor.constraint(greaterThanOrEqualTo: collapseButton.trailingAnchor)
     private lazy var contextLead = context.leadingAnchor.constraint(greaterThanOrEqualTo: collapseButton.trailingAnchor)
+    /// While the card's ✕ shows, at the row's leading edge, the title starts after it, not under it.
+    private lazy var passageAfterClose = passageButton.leadingAnchor.constraint(greaterThanOrEqualTo: cardCloseButton.trailingAnchor, constant: 4)
     /// 🌙 the sleep timer: a native menu of the lengths, top right.
     private lazy var sleepButton: UIButton = {
         let sleep = button("moon", "Temporizador", "")
@@ -316,6 +318,8 @@ final class PodcastControl: UIView {
     private var sought: Float?
     /// The rows, and their bottom margin: looser in the player's sheet.
     private var column: UIStackView?
+    /// Row 1: ⌄ or ✕, the passage and its line, 🌙. Not the column's first row once the cover leads the side card.
+    private let headerRow = UIView()
     private var columnBottom: NSLayoutConstraint?
     private var columnTop: NSLayoutConstraint?
 
@@ -374,7 +378,6 @@ final class PodcastControl: UIView {
         // The passage keeps its name whole; what plays beside it gives way.
         context.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         // Row 1: ⌄ leading, the passage centred with its subtitle under it, 🌙 trailing.
-        let headerRow = UIView()
         for view in [collapseButton, cardCloseButton, passageButton, context, sleepButton] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             headerRow.addSubview(view)
@@ -470,8 +473,6 @@ final class PodcastControl: UIView {
             passageButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             passageButton.topAnchor.constraint(equalTo: headerRow.topAnchor),
             // Into the passage's 44 pt target, which pads its text.
-            context.topAnchor.constraint(equalTo: passageButton.bottomAnchor, constant: -8),
-            context.bottomAnchor.constraint(equalTo: headerRow.bottomAnchor),
             // On the row's centre, not the title's: a long title moves left, its line stays put.
             {
                 let mid = context.centerXAnchor.constraint(equalTo: headerRow.centerXAnchor)
@@ -506,6 +507,13 @@ final class PodcastControl: UIView {
             sleepButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 42),
             sleepButton.heightAnchor.constraint(equalToConstant: 44),
         ])
+        // The line under the title, or (title hidden: the side card with the passage in the top bar) alone in a
+        // 44 pt row with ✕ and 🌙, which keep their places.
+        underTitle = [context.topAnchor.constraint(equalTo: passageButton.bottomAnchor, constant: -8),
+                      context.bottomAnchor.constraint(equalTo: headerRow.bottomAnchor)]
+        alone = [context.centerYAnchor.constraint(equalTo: passageButton.centerYAnchor),
+                 passageButton.bottomAnchor.constraint(equalTo: headerRow.bottomAnchor)]
+        NSLayoutConstraint.activate(underTitle)
         for button in [collapseButton, cardCloseButton, previousButton, back15Button, forward15Button, nextButton] {
             // Just under required: hidden, the stack holds ⏮ ⏭ at zero width.
             let width = button.widthAnchor.constraint(equalToConstant: 42)
@@ -549,16 +557,80 @@ final class PodcastControl: UIView {
         dropsChevron()
         columnTop?.constant = PlayerSheetController.grabberRoom
         let grabber = Grabber.make { [weak self] in self?.send?("podcast-collapse", [:]) }
+        let side = Grabber.make(vertical: true) { [weak self] in self?.send?("podcast-collapse", [:]) }
+        side.isHidden = true
+        grabbers = [grabber, side]
         background.contentView.addSubview(grabber)
+        background.contentView.addSubview(side)
         NSLayoutConstraint.activate([
             grabber.topAnchor.constraint(equalTo: background.contentView.topAnchor),
             grabber.centerXAnchor.constraint(equalTo: background.contentView.centerXAnchor),
+            side.leadingAnchor.constraint(equalTo: background.contentView.leadingAnchor),
+            side.centerYAnchor.constraint(equalTo: background.contentView.centerYAnchor),
         ])
         accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Minimizar o leitor") { [weak self] _ in
             self?.send?("podcast-collapse", [:])
             return true
         }]
-        Grabber.addDrag(to: self, down: true) { [weak self] in self?.send?("podcast-collapse", [:]) }
+        Grabber.addDrag(to: self, down: true, horizontal: { [weak self] in self?.sideways ?? false }) { [weak self] in
+            self?.send?("podcast-collapse", [:])
+        }
+    }
+
+    private var grabbers: [UIButton] = []
+    private(set) var sideways = false
+    private let coverView = UIImageView()
+    /// Flush to the screen's edge on the right, so only the corners facing the text are round (Android's).
+    static func corners(sideways: Bool) -> CACornerMask {
+        sideways ? [.layerMinXMinYCorner, .layerMinXMaxYCorner]
+            : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+    }
+    private var underTitle: [NSLayoutConstraint] = []
+    private var alone: [NSLayoutConstraint] = []
+
+    /// Sideways, a chapter's own audio has the passage in the top bar: the card doesn't say it twice. A plan day
+    /// and the +365 page keep their title, which is what is heard.
+    private func showsTitle() -> Bool { !(sideways && picker) }
+
+    private func placeTitle() {
+        let on = showsTitle()
+        guard passageButton.isHidden == on else { return }
+        passageButton.isHidden = !on
+        NSLayoutConstraint.deactivate(on ? alone : underTitle)
+        NSLayoutConstraint.activate(on ? underTitle : alone)
+    }
+
+    /// On the right of a screen wider than tall: the grabber is a vertical bar on the left edge and the drag
+    /// goes right to tuck; the chapter's cover leads the card where the screen is tall enough for it.
+    func setSideways(_ on: Bool) {
+        sideways = on
+        grabbers.first?.isHidden = on
+        grabbers.last?.isHidden = !on
+        background.layer.maskedCorners = Self.corners(sideways: on)
+        // Liquid Glass draws its own shape: it follows the configuration, not the layer's mask.
+        if #available(iOS 26.0, *) {
+            background.cornerConfiguration = on ? .uniformEdges(leftRadius: .fixed(Self.cornerRadius), rightRadius: .fixed(0))
+                : .uniformCorners(radius: .fixed(Self.cornerRadius))
+        }
+        placeTitle()
+    }
+
+    /// The cover on top of the side card (Android's art: dropped where the controls need the room). The art
+    /// is drawn once and kept (CoverArtRenderer), so the card's height doesn't change when it arrives.
+    func setCover(_ art: CoverArt?, show: Bool) {
+        guard let column else { return }
+        let on = show && art != nil
+        if coverView.superview == nil {
+            coverView.contentMode = .scaleAspectFill
+            coverView.clipsToBounds = true
+            coverView.layer.cornerRadius = 16
+            coverView.isAccessibilityElement = false
+            coverView.heightAnchor.constraint(equalTo: coverView.widthAnchor).isActive = true
+            column.insertArrangedSubview(coverView, at: 0)
+            column.setCustomSpacing(8, after: coverView)
+        }
+        coverView.isHidden = !on
+        if on, let art { coverView.image = CoverArtRenderer.image(art) }
     }
 
     /// `passage` and its spoken form are the reader's (ChromeState), shown
@@ -568,6 +640,7 @@ final class PodcastControl: UIView {
         let previous = self.state
         self.state = state
         self.picker = picker
+        placeTitle()
         passageButton.isUserInteractionEnabled = picker
         passageButton.accessibilityHint = picker ? "Escolher livro e capítulo" : nil
         passageButton.accessibilityTraits = picker ? .button : .staticText
@@ -607,6 +680,7 @@ final class PodcastControl: UIView {
         speedButton.largeContentTitle = speed
         collapseButton.isEnabled = enabled
         cardCloseButton.isHidden = !PodcastPill.showsClose(state, picker: picker)
+        passageAfterClose.isActive = !cardCloseButton.isHidden
         cardCloseButton.isEnabled = enabled
         cardCloseButton.accessibilityLabel = state.inPlan ? "Terminar" : "Fechar o leitor"
         cardCloseButton.largeContentTitle = cardCloseButton.accessibilityLabel
@@ -632,11 +706,11 @@ final class PodcastControl: UIView {
         ticksView.set(state.ticks, length: state.length)
         // Room for the tick numbers under the header row (they touched «iPhone»); none without ticks.
         // Held while the next chapter loads, its ticks not known yet: the card mustn't shrink and grow back (owner).
-        if let column, let header = column.arrangedSubviews.first {
-            let kept = Self.keepsTickRoom(column.customSpacing(after: header) > 0, loaded: state.loaded,
+        if let column {
+            let kept = Self.keepsTickRoom(column.customSpacing(after: headerRow) > 0, loaded: state.loaded,
                                           ticks: !state.ticks.isEmpty, length: state.length)
             let tickRoom: CGFloat = kept ? 18 : 0
-            if column.customSpacing(after: header) != tickRoom { column.setCustomSpacing(tickRoom, after: header) }
+            if column.customSpacing(after: headerRow) != tickRoom { column.setCustomSpacing(tickRoom, after: headerRow) }
         }
         if !slider.isTracking {
             let now = CACurrentMediaTime()
@@ -972,6 +1046,33 @@ final class PodcastPill: UIView {
         for width in buttonWidths { width.constraint.constant = compact ? width.compact : width.roomy }
     }
 
+    private var row = UIStackView()
+    private var wholeHeight: [NSLayoutConstraint] = []
+    private var stripFit: [NSLayoutConstraint] = []
+    private var stripHeights: [NSLayoutConstraint] = []
+    private var strip = false
+    private var grabbers: [UIButton] = []
+
+    /// On the right of a screen wider than tall the mini is Android's strip: ⏮ ▶/⏸ ⏭ top to bottom, icons only
+    /// (the title's zone is gone; the grabber on top, a tap or a drag up, shows the card).
+    func setStrip(_ on: Bool) {
+        guard on != strip else { return }
+        strip = on
+        row.axis = on ? .vertical : .horizontal
+        row.spacing = on ? 2 : 4
+        tapZone.isHidden = on
+        // The strip has no progress line (owner): the card has the scrubber.
+        progress.isHidden = on
+        grabbers.first?.isHidden = on
+        grabbers.last?.isHidden = !on
+        background.layer.maskedCorners = PodcastControl.corners(sideways: on)
+        if #available(iOS 26.0, *), !on { background.cornerConfiguration = .capsule() }
+        stripFit.first?.constant = on ? 12 : 26
+        NSLayoutConstraint.deactivate(on ? wholeHeight : stripFit + stripHeights)
+        NSLayoutConstraint.activate(on ? stripFit + stripHeights : wholeHeight)
+        setNeedsLayout()
+    }
+
     init() {
         if #available(iOS 26.0, *) {
             background = UIVisualEffectView(effect: UIGlassEffect())
@@ -987,7 +1088,7 @@ final class PodcastPill: UIView {
         // No dividers (Liquid Glass groups by space): wide targets keep the
         // zone, ▶ and ✕ apart (owner: mistaps).
         // The row's order, the owner's to set: [passage] ⏮ ⏯ ⏭ ✕.
-        let row = UIStackView(arrangedSubviews: [tapZone, previousButton, playButton, nextButton, closeButton])
+        row = UIStackView(arrangedSubviews: [tapZone, previousButton, playButton, nextButton, closeButton])
         row.alignment = .center
         row.spacing = 4
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -1025,8 +1126,15 @@ final class PodcastPill: UIView {
         }
         for button in [tapZone, playButton, closeButton, previousButton, nextButton] {
             // The pill's whole height, not a 44 pt square in it.
-            button.heightAnchor.constraint(equalTo: background.contentView.heightAnchor).isActive = true
+            let height = button.heightAnchor.constraint(equalTo: background.contentView.heightAnchor)
+            height.isActive = true
+            wholeHeight.append(height)
         }
+        // Sideways (the strip): the buttons set the height, under the grabber and above the progress line.
+        stripFit = [row.topAnchor.constraint(equalTo: background.contentView.topAnchor, constant: 26),
+                    row.bottomAnchor.constraint(equalTo: background.contentView.bottomAnchor, constant: -12)]
+        stripHeights = [previousButton, nextButton].map { $0.heightAnchor.constraint(equalToConstant: 44) }
+            + [playButton.heightAnchor.constraint(equalToConstant: 52)]
 
         routeObserver = AudioRoute.observe { [weak self] in self?.showDevice() }
     }
@@ -1038,7 +1146,11 @@ final class PodcastPill: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        background.layer.cornerRadius = bounds.height / 2
+        let radius = min(bounds.width, bounds.height) / 2
+        background.layer.cornerRadius = radius
+        if #available(iOS 26.0, *), strip {
+            background.cornerConfiguration = .uniformEdges(leftRadius: .fixed(radius), rightRadius: .fixed(0))
+        }
     }
 
     /// In the player's sheet, which has its own background.
@@ -1062,12 +1174,22 @@ final class PodcastPill: UIView {
     func floatsLikeTheSheet() {
         let grabber = Grabber.make { [weak self] in self?.send?("podcast-expand", [:]) }
         grabber.accessibilityLabel = "Mostrar o leitor"
+        let side = Grabber.make(vertical: true) { [weak self] in self?.send?("podcast-expand", [:]) }
+        side.accessibilityLabel = "Mostrar o leitor"
+        side.isHidden = true
+        grabbers = [grabber, side]
         background.contentView.addSubview(grabber)
+        background.contentView.addSubview(side)
         NSLayoutConstraint.activate([
             grabber.topAnchor.constraint(equalTo: background.contentView.topAnchor, constant: 2),
             grabber.centerXAnchor.constraint(equalTo: background.contentView.centerXAnchor),
+            side.leadingAnchor.constraint(equalTo: background.contentView.leadingAnchor),
+            side.centerYAnchor.constraint(equalTo: background.contentView.centerYAnchor),
         ])
-        Grabber.addDrag(to: self, down: false) { [weak self] in self?.send?("podcast-expand", [:]) }
+        // Sideways the strip opens by a drag to the left.
+        Grabber.addDrag(to: self, down: false, horizontal: { [weak self] in self?.strip ?? false }) { [weak self] in
+            self?.send?("podcast-expand", [:])
+        }
     }
 
     /// The passage alone shows (owner); VoiceOver still hears where the sound goes.
@@ -1691,17 +1813,20 @@ enum Grabber {
     static let size = CGSize(width: 36, height: 5)
 
     /// A 44 pt-tall target around the capsule, which sits 5 pt from the top.
-    static func make(_ action: @escaping () -> Void) -> UIButton {
+    /// `vertical`: on the left edge of a player on the right (a screen wider than tall), 14 wide, 88 tall.
+    static func make(vertical: Bool = false, _ action: @escaping () -> Void) -> UIButton {
         let button = UIButton(type: .custom)
         button.translatesAutoresizingMaskIntoConstraints = false
-        let capsule = UIView(frame: CGRect(x: (88 - size.width) / 2, y: 5, width: size.width, height: size.height))
+        let capsule = vertical
+            ? UIView(frame: CGRect(x: 3, y: (88 - size.width) / 2, width: size.height, height: size.width))
+            : UIView(frame: CGRect(x: (88 - size.width) / 2, y: 5, width: size.width, height: size.height))
         capsule.backgroundColor = .tertiaryLabel
         capsule.layer.cornerRadius = size.height / 2
         capsule.isUserInteractionEnabled = false
         button.addSubview(capsule)
         NSLayoutConstraint.activate([
-            button.widthAnchor.constraint(equalToConstant: 88),
-            button.heightAnchor.constraint(equalToConstant: 24),
+            button.widthAnchor.constraint(equalToConstant: vertical ? 14 : 88),
+            button.heightAnchor.constraint(equalToConstant: vertical ? 88 : 24),
         ])
         button.accessibilityLabel = "Minimizar o leitor"
         button.addAction(UIAction { _ in action() }, for: .primaryActionTriggered)
@@ -1715,8 +1840,10 @@ enum Grabber {
         return signed > 40 || speed > 500
     }
 
-    static func addDrag(to view: UIView, down: Bool, _ action: @escaping () -> Void) {
-        let drag = DragRecognizer(down: down, action: action)
+    /// `horizontal` is asked as a drag begins: sideways the axis is x, and `down` means towards the right.
+    static func addDrag(to view: UIView, down: Bool, horizontal: @escaping () -> Bool = { false },
+                        _ action: @escaping () -> Void) {
+        let drag = DragRecognizer(down: down, horizontal: horizontal, action: action)
         view.addGestureRecognizer(drag)
     }
 }
@@ -1724,10 +1851,12 @@ enum Grabber {
 /// A vertical pan one way, which fires once past a third of a card's travel or flicked.
 private final class DragRecognizer: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
     private let down: Bool
+    private let horizontal: () -> Bool
     private let action: () -> Void
 
-    init(down: Bool, action: @escaping () -> Void) {
+    init(down: Bool, horizontal: @escaping () -> Bool, action: @escaping () -> Void) {
         self.down = down
+        self.horizontal = horizontal
         self.action = action
         super.init(target: nil, action: nil)
         addTarget(self, action: #selector(changed))
@@ -1736,13 +1865,16 @@ private final class DragRecognizer: UIPanGestureRecognizer, UIGestureRecognizerD
 
     @objc private func changed() {
         guard state == .ended, let view else { return }
-        let move = translation(in: view).y
-        if Grabber.settles(translation: move, velocity: velocity(in: view).y, down: down) { action() }
+        let sideways = horizontal()
+        let move = sideways ? translation(in: view).x : translation(in: view).y
+        let speed = sideways ? velocity(in: view).x : velocity(in: view).y
+        if Grabber.settles(translation: move, velocity: speed, down: down) { action() }
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let view else { return false }
         let speed = velocity(in: view)
+        if horizontal() { return abs(speed.x) > abs(speed.y) && (speed.x > 0) == down }
         return abs(speed.y) > abs(speed.x) && (speed.y > 0) == down
     }
 

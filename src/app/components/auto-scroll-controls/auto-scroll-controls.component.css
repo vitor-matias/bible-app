@@ -133,6 +133,8 @@
   min-width: 0;
   /* Material draws it 48px tall: overlap the rows around it, not push them. */
   margin: -7px 0;
+  /* Its pan-y lets a slanted drag scroll the page and cancel the seek: the thumb keeps the touch. */
+  touch-action: none;
   --mat-slider-active-track-color: var(--ink);
   --mat-slider-inactive-track-color: var(--ink);
   --mat-slider-inactive-track-opacity: 0.18;
@@ -299,6 +301,8 @@
   gap: 2px;
   /* Clear of the grabber on top and the progress line below. */
   padding: 8px 4px;
+  /* Swiped to open: the page must not take the touch and cancel it (taps still click). */
+  touch-action: none;
 }
 
 .audio-mini .audio-toggle {

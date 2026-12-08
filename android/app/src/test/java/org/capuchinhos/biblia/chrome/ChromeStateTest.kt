@@ -268,15 +268,6 @@ class ChromeInsetsTest {
         assertFalse(podcastTicksShow(true, podcast.copy(ticks = emptyList())))
     }
 
-    /** Owner: in the reader the top bar names the chapter; the card doesn't repeat it. */
-    @Test
-    fun theMiniNamesNoChapterTheBarAlreadyNames() {
-        val reader = ChromeState(mode = ChromeMode.Reader, passageLabel = "Génesis 3")
-        assertFalse(podcastMiniShowsLabel(reader, podcast))
-        assertTrue(podcastMiniShowsLabel(reader, podcast.copy(inPlan = true)))
-        assertTrue(podcastMiniShowsLabel(reader.copy(mode = ChromeMode.Page), podcast))
-    }
-
     /** Owner: on a tablet the tucked strip sits in the reader's margin; a phone's text makes room. */
     @Test
     fun theStripKeepsTheTabletsTextWidth() {
@@ -525,21 +516,12 @@ class ChromeInsetsTest {
         assertFalse(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = podcast.copy(intro = true))))
     }
 
-    // The mini: what a +365 day is playing, not the page's passage (owner).
-    @Test
-    fun theMiniSaysWhatAPlanDayPlays() {
-        val day = podcast.copy(inPlan = true, context = "+365 · Dia 6 · Introdução")
-        assertEquals("+365 · Dia 6 · Introdução", podcastMiniLabel(day, "Mateus 5"))
-        assertEquals("Mateus 5", podcastMiniLabel(podcast, "Mateus 5"))
-        assertEquals("Mateus 5", podcastMiniLabel(day.copy(context = null), "Mateus 5"))
-    }
-
-    // Playtest: the mini was spoken «Evangelho de São João 2» over «+365 · Dia 1 · Génesis 1».
+    // Owner, Dec 8: the mini always says the book and chapter, a +365 day's too (as iOS); TalkBack says the same.
     @Test
     fun theMiniIsSpokenAsItReads() {
         val day = podcast.copy(inPlan = true, context = "+365 · Dia 1 · Génesis 1")
         val open = reader.copy(passageLabel = "João 2", passageAccessibilityLabel = "Evangelho de São João 2")
-        assertEquals("+365 · Dia 1 · Génesis 1", podcastMiniSpoken(open.copy(podcast = day), day))
+        assertEquals("Evangelho de São João 2", podcastMiniSpoken(open.copy(podcast = day), day))
         assertEquals("Evangelho de São João 2", podcastMiniSpoken(open.copy(podcast = podcast), podcast))
     }
 
@@ -566,7 +548,6 @@ class ChromeInsetsTest {
             heading = "Génesis 3", kicker = "+365 · Dia 2",
         )
         assertEquals("Génesis 3", podcastTitle(page, day))
-        assertEquals("Génesis 3", podcastMiniLabel(day, "Génesis 3", page = true))
         assertEquals("+365 · Dia 2", podcastSubtitle(day, "AirPods", opensPicker = false))
         assertEquals("+365 · Dia 2 · AirPods", podcastSubtitle(day.copy(playing = true), "AirPods", opensPicker = false))
         assertEquals("AirPods", podcastSubtitle(day.copy(kicker = null), "AirPods", opensPicker = false))
@@ -576,7 +557,6 @@ class ChromeInsetsTest {
         assertEquals("AirPods", podcastSubtitle(old, "AirPods", opensPicker = false))
         // The reader is unchanged.
         assertEquals("+365 · Dia 2 · AirPods", podcastSubtitle(day.copy(playing = true), "AirPods"))
-        assertEquals("+365 · Dia 2", podcastMiniLabel(day, "Génesis 3"))
     }
 
     // ▶/⏸ circles only while asked to play and the stream is still loading (all platforms).

@@ -822,6 +822,11 @@ export class NativeChromeService {
     // The text tilts left, unchanged (styles.css): no reflow, so the verse at the top needs no keeping.
     style.setProperty("--player-shift", `${shift ?? 0}px`)
     this.document.body.classList.toggle("player-shift", (shift ?? 0) > 0)
+    // The text left to reflow beside the player (80 dp: more than a system inset): its paged boxes widen (styles.css).
+    this.document.body.classList.toggle(
+      "player-reflow",
+      (right ?? 0) >= 80 && !(shift ?? 0),
+    )
     if (place) {
       const scroller = place.scroller
       scroller.scrollTop += place.verse.getBoundingClientRect().top - place.top

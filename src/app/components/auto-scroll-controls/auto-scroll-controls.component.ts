@@ -374,11 +374,12 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   protected readonly captionShift = signal<number | null>(null)
 
   /**
-   * The mini player's name for what plays: a +365 day's stage, which the
-   * header doesn't say; none for the chapter open, which it does (owner).
+   * The mini player's name for what plays (owner, Dec 8, as the apps'): the
+   * book and chapter open, a plan day's too; on the +365 page, which has no
+   * chapter open, the reading that plays.
    */
   protected readonly miniCaption = computed(() =>
-    this.inPlan() && this.plan.active() ? this.caption() : null,
+    this.bookName() ? this.chapterTitle() : (this.planEntry()?.title ?? null),
   )
 
   /**

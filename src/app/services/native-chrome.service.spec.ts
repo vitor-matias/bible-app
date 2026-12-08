@@ -420,6 +420,12 @@ describe("NativeChromeService", () => {
     listener("insets")({ top: 88, bottom: 0, right: 300 })
     expect(root.style.getPropertyValue("--player-shift")).toBe("0px")
     expect(body.classList.contains("player-shift")).toBe(false)
+    // Reflowing beside the player (not tilting, not just a system inset).
+    expect(body.classList.contains("player-reflow")).toBe(true)
+    listener("insets")({ top: 88, bottom: 0, right: 59 })
+    expect(body.classList.contains("player-reflow")).toBe(false)
+    listener("insets")({ top: 88, bottom: 0, right: 20, shift: 120 })
+    expect(body.classList.contains("player-reflow")).toBe(false)
   })
 
   // The text reflows into the room left of the panel: the verse at the top stays at the top.

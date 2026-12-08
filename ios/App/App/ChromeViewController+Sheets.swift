@@ -100,7 +100,15 @@ extension ChromeViewController {
         playerSheet.remeasure()
         switch step {
         case .open:
-            guard view.window != nil, presentedViewController == nil else { return }
+            guard view.window != nil else { return }
+            guard presentedViewController == nil else {
+                // A sheet on its way out (the picker closed as the screen turned): nothing else asks again,
+                // so come back when it has gone.
+                presentedViewController?.transitionCoordinator?.animate(alongsideTransition: nil) { [weak self] _ in
+                    DispatchQueue.main.async { self.map { $0.apply($0.state) } }
+                }
+                return
+            }
             playerSheet.prepare(collapsed: podcast.collapsed)
             present(playerSheet, animated: true)
         case .move(let collapsed):

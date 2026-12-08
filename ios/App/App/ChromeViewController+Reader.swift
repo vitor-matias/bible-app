@@ -11,12 +11,16 @@ extension ChromeViewController {
             floatCard.stop()
             return
         }
-        let page = state.mode == .page
+        // A +365 day plays its own readings, not the chapter open behind it (owner, Dec 8): the title is what is
+        // heard, as on the page, and isn't the picker's.
+        let page = state.mode == .page || podcast.inPlan
         let title = page ? podcast.pageTitle : state.passageLabel
         let spoken = page ? title : state.passageAccessibilityLabel
         for card in [podcastControl, floatCard] {
             card.configure(podcast, passage: title, passageAccessibility: spoken, enabled: !state.inert, picker: !page)
         }
+        // The cover leads the side card unless the screen is too short for it (Android: 440 pt of controls).
+        floatCard.setCover(podcast.art, show: sideways && view.bounds.height - 440 >= 120)
         // ⏮ ⏭ in the mini's row: the arrows' stand-ins wherever the player replaces them.
         for pill in [podcastPill, floatPill] {
             pill.configure(podcast, passage: title, passageAccessibility: spoken, enabled: !state.inert,
@@ -95,7 +99,9 @@ extension ChromeViewController {
         // A list's filter takes the arrows' place, on a page without them.
         let arrows = state.chapterNavigation ? [previousItem, nextItem]
             : state.filterPlaceholder != nil ? [filterItem] : []
-        let room = toolbarWidth - 2 * (Glass.barMargin + Glass.padding)
+        // Sideways the passage is the top bar's title, between its buttons (three right, two left).
+        let room = sideways ? max(toolbarWidth - 2 * Self.sideButtonsRoom, 0)
+            : toolbarWidth - 2 * (Glass.barMargin + Glass.padding)
             - (arrows.isEmpty || usesVerticalBar ? 0 : Glass.pair + Glass.gap)
         configurePassage(state, enabled: enabled, room: room)
         // The bar reaches into a wider left inset: a space as wide keeps the
@@ -113,13 +119,15 @@ extension ChromeViewController {
         // pill takes the passage's place. The arrows stay together where they
         // are (owner: they split either side of the pill), the pill centred in
         // the room right of them.
-        let beside = state.podcast != nil && arrows.count == 2 && !usesVerticalBar
-        // A flexible space after them keeps them at the leading edge.
-        let floating = leading + (state.podcast == nil ? [passageSpaces[0], passageItem, passageSpaces[1]] : [passageSpaces[0]])
+        let beside = state.podcast != nil && arrows.count == 2 && !usesVerticalBar && !sideways
+        // A flexible space after them keeps them at the leading edge. Sideways the passage is up in the top
+        // bar (a view has one owner: the toolbar lets go of it first, and takes it back after).
+        let floating = leading + (state.podcast == nil && !sideways ? [passageSpaces[0], passageItem, passageSpaces[1]] : [passageSpaces[0]])
         podcastArrowsRoom = beside ? toolbarLeadingInset + Glass.pair + Glass.gap : 0
         placePodcastPill()
         let system = usesVerticalBar ? arrows : []
         // An item shows in one bar at a time: the bar losing it lets go first.
+        if !(sideways && !usesVerticalBar) && readerItem.titleView != nil { readerItem.titleView = nil }
         let setFloating = { if self.toolbar.items ?? [] != floating { self.toolbar.setItems(floating, animated: false) } }
         let setSystem = { if self.toolbarItems ?? [] != system { self.setToolbarItems(system, animated: false) } }
         if usesVerticalBar {
@@ -129,6 +137,7 @@ extension ChromeViewController {
             setSystem()
             setFloating()
         }
+        if sideways && !usesVerticalBar && readerItem.titleView !== passageButton { readerItem.titleView = passageButton }
     }
 
     /// Where the book's name doesn't fit in `room`, "Dt 3": too wide a toolbar
@@ -250,6 +259,9 @@ extension ChromeViewController {
         podcastPillWidth.constant = -2 * Glass.barMargin - room
         podcastPillCenter.constant = room / 2
     }
+
+    /// What the top bar's buttons take of each side, the passage's room between them being the rest.
+    static let sideButtonsRoom: CGFloat = 200
 
     /// Liquid Glass toolbar metrics, the same on iOS 26 and 27: the bar's side
     /// margins, two icons sharing a capsule (the arrows), the gap between glass

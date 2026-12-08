@@ -383,6 +383,69 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertFalse(ChromeViewController.centresOnScreen(fold: 40, verticalBar: true, width: 951))
     }
 
+    /// The player's side panel and how the text yields, with Android's numbers (ChromeStateTest.kt).
+    func testTheSidePlayerIsOnTheRightOfAScreenWiderThanTall() {
+        XCTAssertEqual(PlayerSide.width(914, 411), 300)
+        XCTAssertEqual(PlayerSide.width(411, 914), 0)
+        XCTAssertEqual(PlayerSide.width(640, 360), 256, "a small phone: 40% of its width")
+        XCTAssertEqual(PlayerSide.mini(300), 80)
+        XCTAssertEqual(PlayerSide.mini(120), 60)
+        XCTAssertTrue(PlayerSide.inMargin(1100, 80))
+        XCTAssertFalse(PlayerSide.inMargin(900, 80))
+        XCTAssertFalse(PlayerSide.inMargin(700, 80))
+        XCTAssertFalse(PlayerSide.inMargin(1100, 300))
+        XCTAssertTrue(PlayerSide.inMargin(1920, 300))
+        XCTAssertEqual(PlayerSide.shift(1100, 80), 0)
+        XCTAssertEqual(try XCTUnwrap(PlayerSide.shift(914, 80)), 8 + 80 - 0.095 * 914, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(PlayerSide.shift(1450, 300)), 300 + 8 - 0.205 * 1450, accuracy: 0.01)
+        XCTAssertNil(PlayerSide.shift(1100, 300), "even the whole left margin can't clear the card: it reflows")
+        XCTAssertNil(PlayerSide.shift(700, 80))
+    }
+
+    func testTheSidePlayersInsetsTiltTheTextBeforeTheyReflowIt() throws {
+        let tilted = PlayerSide.insets(side: 300, collapsed: false, reader: true, screenWidth: 1450, systemRight: 20)
+        XCTAssertEqual(tilted.right, 20, "only the system bar")
+        XCTAssertEqual(tilted.shift, try XCTUnwrap(PlayerSide.shift(1450, 300, gap: 32)), accuracy: 0.01, "the card's 32 of air")
+        let reflowed = PlayerSide.insets(side: 300, collapsed: false, reader: true, screenWidth: 1100, systemRight: 20)
+        XCTAssertEqual(reflowed.right, 320)
+        XCTAssertEqual(reflowed.shift, 0)
+        // Tucked to the strip on a phone: its width on the right.
+        let strip = PlayerSide.insets(side: 300, collapsed: true, reader: true, screenWidth: 700, systemRight: 0)
+        XCTAssertEqual(strip.right, 80)
+        // A page reflows, never tilts.
+        let page = PlayerSide.insets(side: 300, collapsed: false, reader: false, screenWidth: 1450, systemRight: 0)
+        XCTAssertEqual(page.right, 300)
+        XCTAssertEqual(page.shift, 0)
+        // The tucked strip leaves a wide page alone (owner), a narrow page keeps its room.
+        let wideStrip = PlayerSide.insets(side: 300, collapsed: true, reader: false, screenWidth: 1210, systemRight: 20)
+        XCTAssertEqual(wideStrip.right, 20)
+        XCTAssertEqual(PlayerSide.insets(side: 300, collapsed: true, reader: false, screenWidth: 874, systemRight: 0).right, 80)
+        XCTAssertEqual(ChromeInsets(top: 1, bottom: 2, collapsed: true, right: 3, shift: 4).dictionary["right"] as? CGFloat, 3)
+        XCTAssertEqual(ChromeInsets(top: 1, bottom: 2, collapsed: true, right: 3, shift: 4).dictionary["shift"] as? CGFloat, 4)
+    }
+
+    /// Wider than tall, not a size class (an iPad is regular both ways); never in the Duo's vertical bar.
+    func testSidewaysIsWiderThanTallOutsideTheVerticalBar() {
+        XCTAssertTrue(ChromeViewController.isSideways(size: CGSize(width: 1210, height: 834), verticalBar: false))
+        XCTAssertFalse(ChromeViewController.isSideways(size: CGSize(width: 834, height: 1210), verticalBar: false))
+        XCTAssertFalse(ChromeViewController.isSideways(size: CGSize(width: 951, height: 466), verticalBar: true))
+    }
+
+    /// Sideways the toolbar is only the arrows: the passage is up top, and the side player has ⏮ ⏭.
+    func testSidewaysTheToolbarIsOnlyTheArrows() throws {
+        var reader = try fixture("reader")
+        reader.podcast = nil
+        reader.chapterNavigation = true
+        XCTAssertTrue(ChromeViewController.toolbarShows(reader, verticalBar: false, sideways: true))
+        reader.chapterNavigation = false
+        reader.filterPlaceholder = nil
+        XCTAssertFalse(ChromeViewController.toolbarShows(reader, verticalBar: false, sideways: true), "no arrows")
+        reader.chapterNavigation = true
+        reader.podcast = try fixture("page-podcast").podcast
+        reader.podcast?.collapsed = true
+        XCTAssertFalse(ChromeViewController.toolbarShows(reader, verticalBar: false, sideways: true), "the strip has them")
+    }
+
     /// The floating card has no ⌄: its grabber tucks it, and VoiceOver has the action.
     func testTheFloatingCardHasAGrabberNotAChevron() throws {
         var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
@@ -2059,6 +2122,37 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(numbers(with), ["1", "6", "11"])
         XCTAssertEqual(ticksView(with)?.accessibilityElementsHidden, true)
         XCTAssertEqual(numbers(card(try verseState(skipBy: nil))), [])
+    }
+
+    func testTheSideCardDropsItsTitleOnlyForAChaptersOwnAudioAndRoundsOnlyTheTextsCorners() throws {
+        let podcast = try XCTUnwrap(state(["mode": "reader", "podcast": ["caption": "Génesis 5", "loaded": true,
+                                                                         "length": 100]]).podcast)
+        let control = card(podcast)
+        XCTAssertFalse(control.passageButton.isHidden)
+        control.setSideways(true)
+        XCTAssertTrue(control.passageButton.isHidden, "the passage is in the top bar")
+        control.configure(podcast, passage: "Dia 2", passageAccessibility: "Dia 2", enabled: true, picker: false)
+        XCTAssertFalse(control.passageButton.isHidden, "a plan day's title is what is heard")
+        control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis 5", enabled: true)
+        XCTAssertTrue(control.passageButton.isHidden)
+        control.setSideways(false)
+        XCTAssertFalse(control.passageButton.isHidden)
+        XCTAssertEqual(PodcastControl.corners(sideways: true), [.layerMinXMinYCorner, .layerMinXMaxYCorner])
+        XCTAssertEqual(PodcastControl.corners(sideways: false).rawValue, CACornerMask(rawValue: 15).rawValue)
+    }
+
+    func testTheTickRoomStaysUnderTheHeaderRowWithTheCoverAbove() throws {
+        let object: [String: Any] = ["caption": "Génesis 5", "loaded": true, "length": 100,
+                                     "ticks": [["verse": 1, "at": 0], ["verse": 6, "at": 50]]]
+        let podcast = try XCTUnwrap(state(["mode": "reader", "podcast": object]).podcast)
+        let control = card(podcast)
+        let art = CoverArt(["kind": "plan", "title": "Dia 2"])
+        control.setCover(art, show: true)
+        control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis 5", enabled: true)
+        let column = try XCTUnwrap(views(UIStackView.self, in: control).first { $0.axis == .vertical })
+        // The cover leads the column: the room is after the header row (second), not after the cover.
+        XCTAssertEqual(column.customSpacing(after: column.arrangedSubviews[0]), 8)
+        XCTAssertEqual(column.customSpacing(after: column.arrangedSubviews[1]), 18)
     }
 
     func testADragSnapsToTheVerseUnderTheThumb() throws {

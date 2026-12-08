@@ -65,7 +65,9 @@ extension ChromeViewController {
         view.addSubview(hint)
         NSLayoutConstraint.activate([
             hint.centerXAnchor.constraint(equalTo: passageButton.centerXAnchor),
-            hint.bottomAnchor.constraint(equalTo: toolbar.topAnchor, constant: -8),
+            // Sideways the passage is in the top bar: the tip hangs under it.
+            sideways ? hint.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: 8)
+                : hint.bottomAnchor.constraint(equalTo: toolbar.topAnchor, constant: -8),
             hint.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             hint.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
         ])

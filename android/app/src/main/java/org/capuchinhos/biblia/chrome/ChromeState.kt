@@ -514,25 +514,9 @@ fun podcastSheetAction(sheetCollapsed: Boolean, webCollapsed: Boolean): String? 
     else -> "podcast-expand"
 }
 
-/** The mini player's line: in a +365 day what's being heard (owner), «+365 · Dia 2 · Introdução»; else the passage. */
-fun podcastMiniLabel(podcast: PodcastState, passage: String, page: Boolean = false): String =
-    podcast.heading?.takeIf { page && podcast.inPlan } ?: podcast.context?.takeIf { podcast.inPlan } ?: passage
-
-/**
- * Whether the mini shows a label: not for a chapter's own audio in the reader, whose bar names
- * it (owner); a plan day's line and the +365 page's title stay.
- */
-fun podcastMiniShowsLabel(state: ChromeState, podcast: PodcastState): Boolean =
-    state.mode == ChromeMode.Page || podcast.inPlan
-
-/**
- * What TalkBack says for the mini's title: what the line shows. In a +365 day it is the day's own
- * line, not the chapter open behind it (the reader's passage), which stayed «Evangelho de São João 2»
- * over «+365 · Dia 1 · Génesis 1».
- */
+/** What TalkBack says for the mini's title: the book and chapter it shows (owner, Dec 8), on a page what plays. */
 fun podcastMiniSpoken(state: ChromeState, podcast: PodcastState): String =
-    if (podcast.inPlan) podcastMiniLabel(podcast, podcastTitle(state, podcast), page = state.mode == ChromeMode.Page)
-    else if (podcastTitleOpensPicker(state)) state.passageAccessibilityLabel else podcastTitle(state, podcast)
+    if (podcastTitleOpensPicker(state)) state.passageAccessibilityLabel else podcastTitle(state, podcast)
 
 /**
  * Under the card's title: the device playing; in a plan day its own line,

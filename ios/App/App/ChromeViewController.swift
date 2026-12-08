@@ -37,9 +37,19 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// From iOS 16 the card and the pill are the detents of a system sheet.
     lazy var playerSheet = PlayerSheetController(card: podcastControl, pill: podcastPill)
     var usesPlayerSheet: Bool {
-        if #available(iOS 16.0, *) { return !usesVerticalBar }
+        if #available(iOS 16.0, *) { return !usesVerticalBar && !sideways }
         return false
     }
+    /// The screen is wider than tall (an iPad is regular both ways, so not a size class): the passage moves up
+    /// to the top bar and the player to the right edge, as Android's landscape. Not on the Duo's vertical bar.
+    var sideways = false
+    static func isSideways(size: CGSize, verticalBar: Bool) -> Bool { !verticalBar && size.width > size.height }
+    /// The floating player's two places: at the foot (upright) and on the right (sideways).
+    var playerFoot: [NSLayoutConstraint] = []
+    var playerSide: [NSLayoutConstraint] = []
+    var sideWidth: NSLayoutConstraint!
+    /// Between the top bar and the safe area's foot: the side player centres on it.
+    let sideArea = UILayoutGuide()
     /// The player's sheet is sliding away: the bars and insets keep its layout till it has gone.
     var playerClosing = false
     /// The card and pill floating in the chrome's view (iOS 15); none in a sheet.
@@ -223,6 +233,14 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             autoScrollControl.bottomAnchor.constraint(equalTo: toolbar.topAnchor),
             autoScrollControl.leadingAnchor.constraint(equalTo: bottomBars.leadingAnchor),
             autoScrollControl.trailingAnchor.constraint(equalTo: bottomBars.trailingAnchor),
+            searchField.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor, constant: 16),
+            searchField.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor, constant: -16),
+            // Rests above the home indicator, and rides up with the keyboard.
+            searchField.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -8),
+        ])
+
+        // The floating player at the foot, where the toolbar rests; swapped for `side` while sideways.
+        playerFoot = [
             // Where the toolbar rests, in its place, as wide as its glass up
             // to a column's width.
             floatCard.bottomAnchor.constraint(equalTo: toolbar.bottomAnchor),
@@ -255,11 +273,26 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             }(),
             floatPill.leadingAnchor.constraint(greaterThanOrEqualTo: bottomBars.leadingAnchor, constant: Glass.barMargin),
             floatPill.trailingAnchor.constraint(lessThanOrEqualTo: bottomBars.trailingAnchor, constant: -Glass.barMargin),
-            searchField.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor, constant: 16),
-            searchField.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor, constant: -16),
-            // Rests above the home indicator, and rides up with the keyboard.
-            searchField.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -8),
-        ])
+        ]
+        // Sideways: the card on the right of the reading area, as tall as its content, anchored like Android's
+        // PodcastSidePanel (flush to the safe area's edge, centred between the bars); the strip likewise.
+        view.addLayoutGuide(sideArea)
+        sideWidth = floatCard.widthAnchor.constraint(equalToConstant: 300)
+        playerSide = [
+            sideArea.topAnchor.constraint(equalTo: topBar.bottomAnchor),
+            sideArea.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor),
+            floatCard.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor),
+            sideWidth,
+            floatCard.centerYAnchor.constraint(equalTo: sideArea.centerYAnchor),
+            floatCard.topAnchor.constraint(greaterThanOrEqualTo: sideArea.topAnchor),
+            floatCard.bottomAnchor.constraint(lessThanOrEqualTo: sideArea.bottomAnchor),
+            floatPill.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor),
+            floatPill.widthAnchor.constraint(equalToConstant: PlayerSide.mini(300)),
+            floatPill.centerYAnchor.constraint(equalTo: sideArea.centerYAnchor),
+            floatPill.topAnchor.constraint(greaterThanOrEqualTo: sideArea.topAnchor),
+            floatPill.bottomAnchor.constraint(lessThanOrEqualTo: sideArea.bottomAnchor),
+        ]
+        NSLayoutConstraint.activate(playerFoot)
 
         if #available(iOS 27.1, *) {
             // The fold's region turns on and off with the hinge: lay the bars
@@ -280,8 +313,17 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         super.viewWillLayoutSubviews()
         // Folding or unfolding the Duo turns the vertical bar on or off: the
         // reader's buttons move bars, outside this layout pass.
-        if verticalBarActive != usesVerticalBar {
+        let turned = Self.isSideways(size: view.bounds.size, verticalBar: verticalBarActive)
+        sideWidth?.constant = PlayerSide.width(view.bounds.width, view.bounds.height)
+        if verticalBarActive != usesVerticalBar || turned != sideways {
             usesVerticalBar = verticalBarActive
+            sideways = turned
+            NSLayoutConstraint.deactivate(turned ? playerFoot : playerSide)
+            NSLayoutConstraint.activate(turned ? playerSide : playerFoot)
+            floatPill.setStrip(turned)
+            floatCard.setSideways(turned)
+            // Its constraints are made when it shows: it comes back under the right bar.
+            dismissPassageHint(keepPending: true)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.apply(self.state)
@@ -443,7 +485,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         collapsed = collapse
         let systemBars = usesVerticalBar && next.mode != .none
         setShown(topBar, next.mode != .none && !systemBars, animated: animated)
-        setShown(toolbar, Self.toolbarShows(next, verticalBar: usesVerticalBar, playerSheet: usesPlayerSheet)
+        setShown(toolbar, Self.toolbarShows(next, verticalBar: usesVerticalBar, playerSheet: usesPlayerSheet,
+                                                 sideways: sideways)
                  && !playerClosing, animated: animated)
         setShown(compactPassage, next.mode == .reader && !next.filterOpen, animated: animated)
         navigationController?.setNavigationBarHidden(!systemBars, animated: animated)

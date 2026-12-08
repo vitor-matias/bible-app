@@ -697,6 +697,22 @@ describe("AutoScrollControlsComponent +365 mode", () => {
 
   // Playtest: on a weak signal ⏸ showed at 0:00 for seconds with nothing heard.
   // Owner: swiped away while listening, the player came back as nothing.
+  it("keeps the touch on the mini and the slider thumb, so the page can't scroll away a drag", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    player.lastHeard = { url: day3.url, start: day3.start, at: 120 }
+    localStorage.setItem("audioCollapsed", "true")
+    render("exo", 5)
+    await answer([day3])
+    fixture.detectChanges()
+    localStorage.removeItem("audioCollapsed")
+    const touch = (selector: string) =>
+      getComputedStyle(find(selector) as Element).touchAction
+    expect(touch(".audio-mini")).toBe("none")
+    player.collapsed.set(false)
+    fixture.detectChanges()
+    expect(touch(".audio-position")).toBe("none")
+  })
+
   it("brings back the chapter left playing, paused where it was", async () => {
     const player = TestBed.inject(PodcastPlayerService)
     player.lastHeard = { url: day3.url, start: day3.start, at: 120 }
@@ -3942,7 +3958,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         expect(Math.abs(previous.left - play.left)).toBeLessThanOrEqual(2)
         // The grip opens it again, by keyboard too.
         const expand = find(".audio-expand") as HTMLButtonElement
-        expect(expand.textContent).toContain("Mostrar o leitor")
+        expect(expand.getAttribute("aria-label")).toContain("Mostrar o leitor")
         expect(expand.getBoundingClientRect().height).toBeGreaterThan(100)
         expand.click()
         fixture.detectChanges()
@@ -4134,7 +4150,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
 
   // styles.css: upright, the player is the Android sheet: docked to the foot,
   // full width up to 640px, the mini narrow (280px); the arrows above either.
-  it("docks upright as a full-width sheet to the foot, the mini narrow, the arrows above it", async () => {
+  it("docks upright as a full-width sheet to the foot, the mini as wide, the arrows above it", async () => {
     const arrow = document.createElement("button")
     arrow.className = "floating-nav-button next-chapter"
     arrow.style.cssText = "position: fixed; right: 24px; height: 48px"
@@ -4158,7 +4174,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       tap(find("button.audio-grabber"))
       await new Promise((resolve) => setTimeout(resolve, 280))
       const mini = (find(".audio-mini") as HTMLElement).getBoundingClientRect()
-      expect(mini.width).toBe(280)
+      expect(mini.width).toBe(640)
       expect(Math.round(mini.bottom)).toBe(1000)
       expect(arrow.getBoundingClientRect().bottom).toBeLessThanOrEqual(mini.top)
     } finally {
@@ -4210,17 +4226,13 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     tap(toggle())
     expect(audio().paused).toBe(true)
 
-    // The chapter open is in the header already (owner): no name on the
-    // pill, the player's ⏮ ⏭ beside ⏯ as in the apps, and the room opens it.
-    expect(find(".audio-mini")?.textContent).not.toContain("Êxodo")
+    // The pill names the book and chapter (owner, Dec 8, as the apps'), the
+    // player's ⏮ ⏭ beside ⏯ as in the apps.
+    expect(find(".audio-mini")?.textContent).toContain("Êxodo 5")
     expect(
       fixture.nativeElement.querySelectorAll(".audio-mini .audio-mini-step")
         .length,
     ).toBe(2)
-    tap(find(".audio-mini-room"))
-    expect(find(".audio-player")).not.toBeNull()
-    tap(byLabel("Minimizar o leitor"))
-
     tap(find(".audio-expand"))
     expect(find(".audio-player")).not.toBeNull()
     expect(find(".audio-mini")).toBeNull()

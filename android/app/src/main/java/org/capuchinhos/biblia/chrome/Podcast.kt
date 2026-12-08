@@ -811,11 +811,7 @@ internal fun PodcastSheet(
         } ?: if (podcast.collapsed) 0f else 1f
     }
     val cardShown by remember { derivedStateOf { open() > 0.5f } }
-    // Its three buttons alone don't need the card's width: the sheet is narrow at the mini and
-    // widens with the drag to the card's (owner).
-    val narrowMini = !podcastMiniShowsLabel(state, podcast)
-    val opened by remember { derivedStateOf { open().coerceIn(0f, 1f) } }
-    val sheetWidth = if (narrowMini) lerp(MINI_WIDTH, BottomSheetDefaults.SheetMaxWidth, opened) else BottomSheetDefaults.SheetMaxWidth
+    val sheetWidth = BottomSheetDefaults.SheetMaxWidth
     Box(Modifier.fillMaxSize().onSizeChanged { layout = it.height }) {
         BottomSheetScaffold(
             sheetContent = {
@@ -1132,9 +1128,6 @@ private fun Modifier.watchFinger(onTouch: (Boolean) -> Unit) = pointerInput(Unit
     }
 }
 
-/** The mini without a label: ⏮ ▶ ⏭ and room either side to open the card. */
-private val MINI_WIDTH = 280.dp
-
 internal enum class MiniPart { Passage, Previous, Toggle, Next, Close }
 
 /** The mini row, left to right: the owner's to choose, here alone. */
@@ -1163,9 +1156,6 @@ private fun PodcastMini(
     val view = LocalView.current
     val toggle = { view.tap(); if (canPlay) chrome.send("podcast-toggle") else if (enabled) chrome.send("show-bars") }
     val icon = if (podcast.playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled
-    // A chapter's own audio in the reader: the bar above names it, so no label; the buttons sit
-    // in the middle and either side still opens the card (owner).
-    val labelled = podcastMiniShowsLabel(state, podcast)
     val opensCard = Modifier
         .heightIn(min = 48.dp)
         .clip(RoundedCornerShape(percent = 50))
@@ -1175,16 +1165,14 @@ private fun PodcastMini(
         Row(Modifier.padding(horizontal = 8.dp).height(54.dp), verticalAlignment = Alignment.CenterVertically) {
             MINI_ORDER.forEach { part ->
                 when (part) {
-                    MiniPart.Passage -> if (!labelled) {
-                        Box(Modifier.weight(1f).then(opensCard))
-                    } else Row(
+                    MiniPart.Passage -> Row(
                         Modifier
                             .weight(1f)
                             .then(opensCard)
                             .padding(start = 12.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(podcastMiniLabel(podcast, title, page = state.mode == ChromeMode.Page), style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     MiniPart.Previous -> SkipButton(chrome, podcast, enabled, next = false)
                     MiniPart.Toggle -> Box(contentAlignment = Alignment.Center) {
@@ -1200,8 +1188,6 @@ private fun PodcastMini(
                                 Icon(painterResource(R.drawable.ic_close), contentDescription = if (podcast.inPlan) "Terminar" else "Fechar o leitor")
                             }
                         }
-                        // The other side's match, so the buttons stay centred; TalkBack hears it once.
-                        if (!labelled) Box(Modifier.weight(1f).heightIn(min = 48.dp).clickable(enabled = enabled) { chrome.send("podcast-expand") }.clearAndSetSemantics {})
                     }
                 }
             }

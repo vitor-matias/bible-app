@@ -255,6 +255,9 @@ struct PodcastState: Equatable {
     /// The scrubber runs on by itself: playing, the voice heard (not the load counted).
     var running: Bool { playing && !buffering }
 
+    /// The chapter's (or day's) cover, drawn by the app: on the side card.
+    var art: CoverArt?
+
     init(_ object: JSObject) {
         // Whole numbers and fractions both arrive as NSNumber.
         let number = { (key: String) in (object[key] as? NSNumber)?.doubleValue ?? 0 }
@@ -292,6 +295,7 @@ struct PodcastState: Equatable {
         }
         verses = pairs("verses")
         ticks = pairs("ticks")
+        art = CoverArt(object["art"] as? [String: Any])
     }
 }
 
@@ -511,6 +515,62 @@ struct ChromeInsets: Equatable {
     /// The reader's bars are hidden for reading. Not always when the page asks:
     /// under VoiceOver they stay, and the page keeps its edge fades for them.
     var collapsed = false
+    /// The player's side panel (a screen wider than tall) and the safe area beside it; 0 otherwise.
+    var right: CGFloat = 0
+    /// How far the reader's text, unchanged, moves left to clear the side player; 0 where it reflows or needn't.
+    var shift: CGFloat = 0
 
-    var dictionary: [String: Any] { ["top": top, "bottom": bottom, "collapsed": collapsed] }
+    var dictionary: [String: Any] {
+        ["top": top, "bottom": bottom, "right": right, "shift": shift, "collapsed": collapsed]
+    }
+}
+
+/// The +365 player on the right of a screen wider than tall, as Android's (ChromeState.kt: same numbers).
+enum PlayerSide {
+    /// The side card's width: 300 pt, at most 40% of a narrow screen's width; 0 upright.
+    static func width(_ width: CGFloat, _ height: CGFloat) -> CGFloat {
+        width > height ? min(300, width * 0.4) : 0
+    }
+
+    /// The corner arrows' reach from the edge (24 in, 56 wide).
+    static let marginClear: CGFloat = 80
+
+    /// The tucked strip's width: its handle and a button's column, within the card's `side`.
+    static func mini(_ side: CGFloat) -> CGFloat { min(80, side / 2) }
+
+    /// The margin the reader's text leaves on each side (bible-reader.component.css's widths).
+    private static func readerMargin(_ screenWidth: CGFloat) -> CGFloat {
+        screenWidth >= 1400 ? screenWidth * 0.205 : screenWidth >= 768 ? screenWidth * 0.095 : 0
+    }
+
+    /// Whether `width` of player and a gap fit in the reader's own margin: the text needn't move.
+    static func inMargin(_ screenWidth: CGFloat, _ width: CGFloat, gap: CGFloat = 8) -> Bool {
+        readerMargin(screenWidth) >= width + gap
+    }
+
+    /// The text keeps at least this much of its left side.
+    private static let leftFloor: CGFloat = 24
+
+    /// How far the text, unchanged, moves left for a player `width` wide: 0 where the margin holds it, else
+    /// what it needs while `leftFloor` stays on the text's left; nil where even that can't clear it (it reflows).
+    static func shift(_ screenWidth: CGFloat, _ width: CGFloat, gap: CGFloat = 8) -> CGFloat? {
+        let margin = readerMargin(screenWidth)
+        let need = width + gap - margin
+        if need <= 0 { return 0 }
+        return need <= margin - leftFloor ? need : nil
+    }
+
+    /// The right inset and the shift for the player's panel `side` wide: the strip's (collapsed) or the card's.
+    /// The card keeps 32 of air, the strip 8; the wider air never costs a reflow. Only the reader tilts;
+    /// a page reflows. `systemRight` is the safe area beside the panel.
+    static func insets(side: CGFloat, collapsed: Bool, reader: Bool, screenWidth: CGFloat, systemRight: CGFloat)
+        -> (right: CGFloat, shift: CGFloat) {
+        // The tucked strip on a wide page (the +365 page, which doesn't tilt) leaves the page as it is (owner:
+        // the mini should not reflow it); a narrow one's room is kept.
+        if collapsed && !reader && screenWidth >= 926 { return (systemRight, 0) }
+        let player = collapsed ? mini(side) : side
+        let gap: CGFloat = collapsed ? 8 : 32
+        let tilt = reader ? shift(screenWidth, player, gap: gap) ?? shift(screenWidth, player) : nil
+        return ((tilt == nil ? player : 0) + systemRight, tilt ?? 0)
+    }
 }

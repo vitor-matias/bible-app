@@ -88,8 +88,8 @@ card's and the mini's swipes (down tucks, up opens, sideways closes). The only g
 **handle** (`button.audio-grabber`, «Minimizar o leitor»; the mini's «Mostrar o leitor»): a tap or the
 keyboard toggles, a drag of 40 px along the player's axis does too (`gripDrag`). The two old storage
 keys are cleared once and otherwise ignored. No ✕ for a chapter's own audio, the 🌙 among the chips,
-the ticks' row held from the start, no title in a chapter's card or mini (the header names it; a plan day's
-line stays). Sideways the card names the chapter only under the cover, so a short screen
+the ticks' row held from the start, no title in a chapter's card (the header names it; a plan day's
+line stays; the mini names the book and chapter, owner Dec 8). Sideways the card names the chapter only under the cover, so a short screen
 (cover dropped) shows no name either (owner, Dec 7).
 
 - **Wider than tall** (`@media (orientation: landscape)`, any size, phone to 4K): the strip (80 px) and
@@ -99,8 +99,8 @@ line stays). Sideways the card names the chapter only under the cover, so a shor
   foot (below).
 - **Upright** (owner: "full width, like Android"): the Android sheet. The card docks flush to the
   bottom edge, full width up to 640 px (centred), rounded on top (28 px) with its handle above, its
-  height `--audio-card-height` plus the bottom inset; the mini is the same sheet narrow, 280 px,
-  unless it names a plan day (then the card's width). The text's bottom room, the ‹ › arrows (above
+  height `--audio-card-height` plus the bottom inset; the mini is the same sheet, as wide (narrow, 280 px,
+  only while it names nothing). The text's bottom room, the ‹ › arrows (above
   the sheet, in the corners, the copyright between them from 360 px up to 768 px) and the toast follow
   the sheet's height (the mini sets `--audio-card-height` to 44 px, so the same rules give its 76 px).
 - **Text flow** is `side-layout.ts` (`sidePlan`) + `AutoScrollControlsComponent.watchSideRoom`: the reader's own
@@ -139,11 +139,10 @@ line stays). Sideways the card names the chapter only under the cover, so a shor
   **Android:** the reader's top bar already names the chapter and opens the picker, so the
   card has no title there (only a plan day's «+365 · Dia 2» line), and its 🌙 sits among the
   chips (Auto, speed, output, 🌙), which wrap on a narrow phone (owner, Dec 6). The mini
-  likewise shows no name there: ⏮ ▶ ⏭ centred, either side opens the card, TalkBack still
-  names what plays; a plan day keeps its line. That mini is narrow (280 dp), the sheet
-  widening with the drag to the card's width.
-- **iOS pill** (owner, Dec 8): always the book and chapter open (`PodcastPill.miniLine`), a plan
-  day's too, never «+365 · Dia N · …»; on the +365 page, the page's title (what is heard).
+  names the book and chapter open, as the iOS pill (owner, Dec 8, which replaced the Dec 6 nameless
+  narrow mini): a plan day's too, never «+365 · Dia N · …»; on the +365 page, the reading that plays.
+- **iOS pill, web and Android mini** (owner, Dec 8): always the book and chapter open (`PodcastPill.miniLine`), never «+365 · Dia N · …»; but a plan
+  day playing (card and mini) names what is heard, not the chapter open behind it (owner, Dec 8, later); on the +365 page, the page's title (what is heard).
 - On the +365 page (and for a plan day) the title is what plays without the plan part
   (`heading`: «Génesis 3», «Reflexão», «Magnificat», or a whole-episode day's own title
   like «Introdução à Criação do Mundo»); the subtitle is the plan part (`kicker`, «+365 ·
@@ -185,7 +184,7 @@ line stays). Sideways the card names the chapter only under the cover, so a shor
   picker button (owner).
 - **Web, scrolling** (owner, Dec 7: "arrows are missing"): the ‹ › stay beside the mini, in the
   corners, the copyright between them; only the open card, whose ⏮ ⏭ stand in, hides them.
-  The mini's ⏯ is centred: with no ✕, the room on its left is matched on its right.
+  The mini's ⏯ is centred only while it names nothing (no label, no ✕: the room on its left is matched on its right).
 - Paged view still turns pages by swiping while the player is up.
 - **⏮ opens the previous chapter at its start** (owner, Dec 7): in the paged view the reader's own ‹
   opens it at its last page (where you came from), but the player's ⏮ (the card's, the mini's,

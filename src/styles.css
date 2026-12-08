@@ -666,7 +666,7 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
 
 /* Upright, as the Android app's sheet: the mini and the card dock to the
    foot, full width up to 640px, rounded on top with the handle above (the card
-   is solid, the mini narrow, 280px, unless it names a plan day). The text keeps
+   is solid; the mini is as wide, narrow, 280px, only while it names nothing). The text keeps
    --audio-card-room clear under it. */
 @media (orientation: portrait) {
   body:not(.native-chrome) .auto-scroll-controls.audio {
@@ -1180,6 +1180,13 @@ html.dark-theme .platform-ios.native-chrome:has(app-search, pastoral-index, mais
   .native-chrome bible-reader .mat-drawer-content > :is(:has(> .bookBlock), .copyright-footer:not(.fixed-footer)) {
     position: relative;
     left: calc(var(--app-centred-inset) - var(--app-inset-left));
+  }
+
+  /* iOS's right inset counts the side player and the safe area beside it, so the formula above would take
+     the safe area off the left too: the copyright's first letters ran under the island's side. The player
+     is no bar to centre on: keep to the safe area's left. */
+  .platform-ios.native-chrome.native-chrome-side bible-reader {
+    --app-centred-inset: var(--app-inset-left);
   }
 
   .native-chrome bible-reader .fixed-footer {
@@ -1912,6 +1919,12 @@ bible-reader .mat-drawer-content > :is([role="main"], .copyright-footer) {
 
 body.player-shift bible-reader .mat-drawer-content > :is([role="main"], .copyright-footer) {
   translate: calc(-1 * var(--player-shift, 0px));
+}
+
+/* Reflowing beside the player (owner: a bit larger columns): the paged boxes take more of the room left. */
+body.player-reflow bible-reader .paged-view-container {
+  width: 94%;
+  max-width: 94%;
 }
 
 @media (prefers-reduced-motion: reduce) {
