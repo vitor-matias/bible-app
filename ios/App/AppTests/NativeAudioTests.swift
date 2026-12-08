@@ -628,6 +628,35 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertEqual(center.nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] as? Double, 0)
     }
 
+    /// Owner: headphones back in, their ▶ reached the app with its page asleep and nothing played. The slot
+    /// plays on from a pause by itself, no call from the page, and says so ("play").
+    func testAPausedStreamPlaysOnWithoutThePage() throws {
+        let a = try silence("ra")
+        let slot = AudioSlot(id: "r")
+        defer { slot.destroy() }
+        XCTAssertFalse(slot.canPlay)
+        var types: [String] = []
+        let playing = expectation(description: "playing")
+        slot.emit = { event in
+            types.append(event.type)
+            if event.type == "playing" { playing.fulfill() }
+        }
+        slot.load(url: a.absoluteString, at: 0)
+        XCTAssertTrue(slot.canPlay)
+        slot.resume()
+        wait(for: [playing], timeout: 20)
+        XCTAssertTrue(slot.wantsPlay)
+        let said = try XCTUnwrap(types.firstIndex(of: "play"))
+        XCTAssertLessThan(said, try XCTUnwrap(types.firstIndex(of: "playing")))
+    }
+
+    /// Owner: headphones unplugged (a pause) and plugged back, another app took the ▶: a pause keeps the session.
+    func testOnlyTheEndOfListeningGivesTheSessionBack() {
+        XCTAssertFalse(SessionRelease.after("pause"))
+        XCTAssertTrue(SessionRelease.after("ended"))
+        XCTAssertTrue(SessionRelease.after("error"))
+    }
+
     /// Review: the pause between a swap and the next play gave the session back, Spotify resumed and was cut off.
     func testThePageOwnPauseThenPlayKeepsTheSession() {
         var released = 0

@@ -170,6 +170,12 @@ line stays). Sideways the card names the chapter only under the cover, so a shor
   and a plan day in the reader, where it is «Terminar» (ends the day, not just the player).
   **iOS (Dec 7):** never in the mini; where it stays, it's on the open card's left.
 - Closing the player also cancels a sleep timer.
+- **iOS audio session** (owner, Dec 8: headphones out and back in, another app took ▶): a pause keeps
+  the session, so the app stays Now Playing and the headphones' ▶ reach it, as Music does; it is given
+  back to other apps only when listening ends (the end, an error, the player closed).
+  Paused in the background, iOS suspends the page: the lock screen's and the headphones' ▶ play the
+  paused stream on natively (`NativeAudioPlugin.resumeFromRemote`), not through the page, where it went
+  nowhere and iOS gave the lock screen to another app.
 
 ## Arrows
 

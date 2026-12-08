@@ -634,16 +634,23 @@ final class AudioSlot {
     }
 
     func play(_ call: CAPPluginCall) {
-        guard player.currentItem != nil, player.currentItem?.status != .failed || held else {
-            return call.reject("Nothing to play")
-        }
+        guard canPlay else { return call.reject("Nothing to play") }
+        if player.timeControlStatus == .playing && wantsPlay && !atEnd { return call.resolve() }
+        playCalls.append(call)
+        resume()
+    }
+
+    /// A stream there to play: loaded, or held (offline) to load again.
+    var canPlay: Bool { player.currentItem != nil && (player.currentItem?.status != .failed || held) }
+
+    /// Plays on from where it is, the page told ("play"); its own caller checks `canPlay`.
+    func resume() {
         if atEnd {
             atEnd = false
             player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
         }
-        if player.timeControlStatus == .playing && wantsPlay { return call.resolve() }
+        if player.timeControlStatus == .playing && wantsPlay { return }
         cancelGap()  // asked to play: no waiting
-        playCalls.append(call)
         if !wantsPlay {
             wantsPlay = true
             send("play")
@@ -1029,6 +1036,10 @@ final class SessionRelease {
         work?.cancel()
         work = nil
     }
+
+    /// Given back when listening is over, not on a pause: paused, the app stays the one Now Playing
+    /// and the headphones' ▶ reach it (owner: unplugged and plugged back, another app played), as Music does.
+    static func after(_ event: String) -> Bool { ["ended", "error"].contains(event) }
 }
 
 @objc(NativeAudioPlugin)
@@ -1068,13 +1079,14 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.observe()
+            NowPlayingCenter.resume = { [weak self] in self?.resumeFromRemote() ?? false }
             self.slots[id]?.destroy()
             let slot = AudioSlot(id: id)
             slot.emit = { [weak self] event in
                 self?.notifyListeners("audio", data: event.dictionary)
                 // Nothing plays any more: other apps (Spotify) may resume (review), once the page's own
                 // pause-then-play (a swap, a chapter tapped) has had its moment, or they start and are cut off.
-                if ["pause", "ended", "error"].contains(event.type) {
+                if SessionRelease.after(event.type) {
                     self?.release.schedule { [weak self] in self?.slots.values.contains(where: { $0.wantsPlay }) == false }
                 }
             }
@@ -1094,13 +1106,34 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func play(_ call: CAPPluginCall) {
         with(call) { slot in
-            // Category and mode once, active while something plays.
-            let session = AVAudioSession.sharedInstance()
-            try? session.setCategory(.playback, mode: .spokenAudio)
-            self.release.cancel()
-            try? session.setActive(true)
+            self.activate()
+            self.lastPlayed = slot
             slot.play(call)
         }
+    }
+
+    /// Category and mode once, active while something plays.
+    private func activate() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio)
+        release.cancel()
+        try? session.setActive(true)
+    }
+
+    /// The stream that played last: the lock screen's and the headphones' ▶ play it on.
+    private weak var lastPlayed: AudioSlot?
+
+    /// ▶ from the lock screen or the headphones, the page asleep (paused in the background, WebKit
+    /// suspends it, and a "play" sent there went nowhere: owner, headphones back in, another app played).
+    /// The paused stream plays on here; the page hears "play" as it wakes. False if there's none.
+    func resumeFromRemote() -> Bool {
+        guard let slot = lastPlayed, slot.canPlay else { return false }
+        if !slot.wantsPlay {
+            activate()
+            slot.resume()
+            slot.showPlaying()
+        }
+        return true
     }
 
     @objc func pause(_ call: CAPPluginCall) {
@@ -1135,6 +1168,8 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let id = call.getString("id") else { return call.reject("id is required") }
         DispatchQueue.main.async {
             self.slots.removeValue(forKey: id)?.destroy()
+            // The player closed: listening is over.
+            self.release.schedule { [weak self] in self?.slots.values.contains(where: { $0.wantsPlay }) == false }
             call.resolve()
         }
     }
@@ -1293,6 +1328,9 @@ final class NowPlayingCenter {
     /// What the toggle does: the page's last word, or the player's own stop.
     static var playing = false
 
+    /// Plays the paused stream on natively (NativeAudioPlugin.resumeFromRemote); false if there's none.
+    static var resume: (() -> Bool)?
+
     /// The app's icon, as the web's media session used: the bundled web app's.
     static let artwork: MPMediaItemArtwork? = {
         guard
@@ -1305,10 +1343,10 @@ final class NowPlayingCenter {
     private func wire(_ commands: MPRemoteCommandCenter) {
         guard !wired else { return }
         wired = true
-        commands.playCommand.addTarget { [weak self] _ in self?.reply("media-play") ?? .commandFailed }
+        commands.playCommand.addTarget { [weak self] _ in self?.play() ?? .commandFailed }
         commands.pauseCommand.addTarget { [weak self] _ in self?.reply("media-pause") ?? .commandFailed }
         commands.togglePlayPauseCommand.addTarget { [weak self] _ in
-            self?.reply(Self.playing ? "media-pause" : "media-play") ?? .commandFailed
+            Self.playing ? (self?.reply("media-pause") ?? .commandFailed) : (self?.play() ?? .commandFailed)
         }
         commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: NowPlaying.skipSeconds)]
         commands.skipForwardCommand.preferredIntervals = [NSNumber(value: NowPlaying.skipSeconds)]
@@ -1324,6 +1362,12 @@ final class NowPlayingCenter {
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             return self?.reply("media-seek", ["seconds": event.positionTime]) ?? .commandFailed
         }
+    }
+
+    /// ▶: played on natively where there's a paused stream (the page may be asleep), else asked of the page.
+    private func play() -> MPRemoteCommandHandlerStatus {
+        if Self.resume?() == true { return .success }
+        return reply("media-play")
     }
 
     @discardableResult

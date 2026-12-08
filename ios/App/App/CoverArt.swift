@@ -788,7 +788,11 @@ enum CoverMotion {
             var buffer: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
             guard let buffer else { return false }
+            let drawing = Date()
             frame(art, index: index, count: count, into: buffer)
+            // As long a rest as the frame took: flat out, a loop held a core for most of a minute and iOS
+            // killed the app for it (over 80% of a core for a minute, the owner's iPhone Air).
+            Thread.sleep(forTimeInterval: Date().timeIntervalSince(drawing))
             if !adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: CMTimeScale(fps))) {
                 return false
             }
