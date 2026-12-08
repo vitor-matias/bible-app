@@ -561,6 +561,9 @@ final class AudioSlot {
         resumeOnReturn = wantsPlay
         wantsPlay = false
         switching = false
+        // A gap pending into this part would stay set, and start() wait on it
+        // for ever once the network is back (review), as pause() does.
+        cancelGap()
         player.pause()
         ready = false
         startingAt = at

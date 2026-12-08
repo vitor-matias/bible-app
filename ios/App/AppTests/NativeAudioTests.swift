@@ -534,6 +534,38 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertFalse(slot.held)
     }
 
+    /// Review: a next chapter, gone on to after a gap, that failed within the gap left the gap pending,
+    /// and nothing played once the network was back.
+    func testANextPartAfterAGapThatFailsPlaysOnceBack() throws {
+        let a = try silence("ga")
+        let b = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-gb.wav")
+        addTeardownBlock { try? FileManager.default.removeItem(at: b) }
+        let slot = AudioSlot(id: "g")
+        defer { slot.destroy() }
+        let offline = expectation(description: "offline")
+        slot.emit = { event in if event.type == "offline" { offline.fulfill() } }
+        slot.load(url: a.absoluteString, at: 0)
+        var second = AudioSegment(url: b.absoluteString, start: 0, title: "B", artist: "X", offset: 1)
+        second.gap = 1.5
+        slot.setSchedule(
+            AudioSchedule(
+                segments: [AudioSegment(url: a.absoluteString, start: 0, title: "A", artist: "X", offset: 0), second],
+                length: 2))
+        slot.wantsPlay = true
+        slot.start()
+        wait(for: [offline], timeout: 20)
+        // The gap's time goes by while held.
+        let gapOver = expectation(description: "gap over")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { gapOver.fulfill() }
+        wait(for: [gapOver], timeout: 5)
+        try FileManager.default.copyItem(at: a, to: b)
+        let playing = expectation(description: "B plays")
+        slot.emit = { event in if event.type == "playing", event.url == b.absoluteString { playing.fulfill() } }
+        slot.wantsPlay = true
+        slot.reloadHeld()
+        wait(for: [playing], timeout: 20)
+    }
+
     func testTheSleepTimerPausesLikeAUserAndCanBeCancelled() {
         let slot = AudioSlot(id: "z")
         defer { slot.destroy() }
