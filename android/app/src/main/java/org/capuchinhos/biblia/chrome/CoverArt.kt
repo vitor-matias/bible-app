@@ -46,8 +46,8 @@ object CoverArt {
         for (spec in specs.distinct()) drawing.execute { bitmaps(app, spec) }
     }
 
-    /** The cards already drawn for [spec], never drawing: safe on the main thread. */
-    fun cached(spec: CoverArtSpec): CoverBitmaps? = synchronized(this) { cache[spec] }
+    /** The cards already drawn for [spec], never drawing nor waiting on a drawing: safe on the main thread. */
+    fun cached(spec: CoverArtSpec): CoverBitmaps? = cache[spec]
 
     /**
      * Draws [spec] off the main thread if it isn't cached; [done] runs on the drawing thread with the
@@ -60,8 +60,9 @@ object CoverArt {
 
     private var faces: Map<Face, Typeface>? = null
 
-    @Synchronized
-    fun bitmaps(context: Context, spec: CoverArtSpec): CoverBitmaps? = cache[spec] ?: try {
+    // Only on the single [drawing] thread, so no lock: one held across a render blocked cached() on the
+    // main thread (review); LruCache is thread-safe for the lookups.
+    private fun bitmaps(context: Context, spec: CoverArtSpec): CoverBitmaps? = cache[spec] ?: try {
         val full = render(context.applicationContext, spec)
         CoverBitmaps(full, Bitmap.createScaledBitmap(full, SMALL, SMALL, true)).also { cache.put(spec, it) }
     } catch (_: Exception) {

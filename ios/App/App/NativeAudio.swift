@@ -370,7 +370,7 @@ final class AudioSlot {
         }
     }
 
-    private var atEnd = false
+    private(set) var atEnd = false
     /// The item the player is on, or is moving to: at a stream's own end the queue hasn't moved yet.
     private weak var attached: AVPlayerItem?
     /// Where the attached item is to start, until it is ready there.
@@ -1127,7 +1127,8 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     /// suspends it, and a "play" sent there went nowhere: owner, headphones back in, another app played).
     /// The paused stream plays on here; the page hears "play" as it wakes. False if there's none.
     func resumeFromRemote() -> Bool {
-        guard let slot = lastPlayed, slot.canPlay else { return false }
+        // Ended, the page decides what plays (review: replayed from 0:00 off its part, the page knowing nothing).
+        guard let slot = lastPlayed, slot.canPlay, !slot.atEnd else { return false }
         if !slot.wantsPlay {
             activate()
             slot.resume()

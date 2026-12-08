@@ -344,7 +344,8 @@ class NativeAudioPlugin : Plugin() {
         private fun emit(type: String, time: Double? = null) {
             // The 🌙 timer counts while it plays only.
             when (type) {
-                "play" -> armSleep(countdown.start())
+                // Armed only as it starts: a second "play" while loading (already counting) cancelled it (review).
+                "play" -> countdown.start()?.let(::armSleep)
                 "pause", "ended" -> { countdown.stop(); cancelSleep() }
             }
             notifyListeners("audio", event(type, time))
@@ -685,7 +686,8 @@ class NativeAudioPlugin : Plugin() {
             val index = if (adopting) pendingSwitch else seg
             val g = schedule?.segments?.getOrNull(index) ?: return fail()
             val resume = wantPlay || slot.mp.playWhenReady
-            val at = if (adopting) g.start else pos()
+            // Never prepared, pos() reads 0: the part's own start, where the page finds it (review).
+            val at = if (adopting || !slot.prepared) g.start else pos()
             cancelGap()
             stopped()
             slot.mp.pause()
