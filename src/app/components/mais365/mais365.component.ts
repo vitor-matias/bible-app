@@ -47,6 +47,7 @@ import { ToastService } from "../../services/toast.service"
 import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
 import { Mais365ReminderComponent } from "./mais365-reminder.component"
 import { StreakMilestoneComponent } from "./streak-milestone.component"
+
 @Component({
   selector: "mais365",
   imports: [
@@ -61,12 +62,9 @@ import { StreakMilestoneComponent } from "./streak-milestone.component"
     "./mais365-card.css",
     "./mais365-days.css",
     "./mais365.native.css",
+    "./mais365-fold.css",
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  // The open player leaves the days little room: the card stops being pinned.
-  host: {
-    "[class.player-open]": "player.mode() === 'audio' && !player.collapsed()",
-  },
 })
 export class Mais365Component implements OnInit, OnDestroy {
   protected readonly plan = inject(Mais365Service)
@@ -182,6 +180,12 @@ export class Mais365Component implements OnInit, OnDestroy {
       this.shownSections()
       this.checkNext()
     })
+    // The card's readings change (another day, «+ leituras»): folded anew.
+    afterRenderEffect(() => {
+      this.selected()
+      this.expandedDay()
+      this.fold()
+    })
     // Measured as the page scrolls, not observed: a row under the card that
     // stays on a phone is out of sight, though on screen.
     if (typeof window !== "undefined") {
@@ -194,13 +198,24 @@ export class Mais365Component implements OnInit, OnDestroy {
       }
       const scrolled = () => {
         if (window.scrollY > 0) this.engaged = true
+        this.fold()
         check()
       }
       window.addEventListener("scroll", scrolled, { passive: true })
-      window.addEventListener("resize", check, { passive: true })
+      // The reader's own scrolling, not the page's: it folds a picked day again.
+      const scrolling = () => {
+        if (!this.held) return
+        this.held = false
+        this.fold()
+      }
+      window.addEventListener("touchmove", scrolling, { passive: true })
+      window.addEventListener("wheel", scrolling, { passive: true })
+      window.addEventListener("resize", scrolled, { passive: true })
       this.destroyRef.onDestroy(() => {
         window.removeEventListener("scroll", scrolled)
-        window.removeEventListener("resize", check)
+        window.removeEventListener("touchmove", scrolling)
+        window.removeEventListener("wheel", scrolling)
+        window.removeEventListener("resize", scrolled)
         cancelAnimationFrame(this.checking)
       })
     }
@@ -482,6 +497,9 @@ export class Mais365Component implements OnInit, OnDestroy {
   protected select(day: PlanDay): void {
     // The card stays in sight, on a phone too: it changes where it is.
     this.engaged = true
+    // Whole again, its readings in sight, till the reader scrolls (owner);
+    // picking scrolls the page itself, to keep the row in sight.
+    this.held = true
     this.selected.set(day)
     // The address says the day picked, so it's what a copied link opens
     // (playtest: copied from the address bar, it opened the default card).
@@ -495,6 +513,52 @@ export class Mais365Component implements OnInit, OnDestroy {
   protected readonly announced = signal("")
   /** Readings a phone shows before «+ N leituras». */
   protected readonly shownReadings = 3
+
+  /**
+   * Pinned over the list (a phone), the card folds its readings away so the
+   * days keep room, the open player's too (owner, Dec 8), once the page has
+   * scrolled their height past where it pins: the rows are behind its foot
+   * by then. The look is mais365-fold.css; here, the classes and sizes.
+   */
+  private fold(): void {
+    const host = this.host
+    const column = host.querySelector<HTMLElement>(".today-column")
+    const card = column?.querySelector<HTMLElement>(".today")
+    const readings = card?.querySelector<HTMLElement>(".readings")
+    const mark = host.querySelector<HTMLElement>(".card-fold-mark")
+    const style = column && getComputedStyle(column)
+    if (
+      !column ||
+      !card ||
+      !readings ||
+      !mark ||
+      style?.position !== "sticky"
+    ) {
+      host.classList.remove("card-folds", "card-folded")
+      return
+    }
+    const height =
+      readings.offsetHeight +
+      Number.parseFloat(getComputedStyle(readings).marginBottom)
+    // Where the card sits in the page, unpinned: just above the mark.
+    const sits =
+      mark.getBoundingClientRect().top + window.scrollY - column.offsetHeight
+    const pins = sits - Number.parseFloat(style.top)
+    host.style.setProperty("--fold-h", `${height}px`)
+    host.style.setProperty(
+      "--fold-r",
+      getComputedStyle(card).borderBottomLeftRadius,
+    )
+    host.classList.add("card-folds")
+    host.classList.toggle(
+      "card-folded",
+      !this.held && window.scrollY >= pins + height,
+    )
+  }
+
+  /** A day was just picked: the card stays whole till the reader scrolls. */
+  private held = false
+
   /** The day whose readings are all shown, on a phone. */
   protected readonly expandedDay = signal<number | null>(null)
   /**

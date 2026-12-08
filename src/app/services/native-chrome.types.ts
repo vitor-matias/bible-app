@@ -292,6 +292,11 @@ export interface PodcastChrome {
    * them only `inPlan`.
    */
   inPlan: boolean
+  /**
+   * A +365 day's introduction plays (or is where it paused): the screen
+   * stays on for it even on the +365 page, which otherwise may lock (owner).
+   */
+  intro: boolean
   previousLabel: string | null
   nextLabel: string | null
   /** ⇅ shows (podcast-scroll): in the scrolling view, outside a plan day. */

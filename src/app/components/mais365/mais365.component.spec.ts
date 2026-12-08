@@ -637,19 +637,14 @@ describe("Mais365Component", () => {
       await page.viewport(800, 600)
     })
 
-    it("pins the day's card, but lets it scroll away while the player is open", async () => {
-      expect(getComputedStyle(column()).position).toBe("sticky")
+    // Owner (Dec 8): un-pinned, the card jumped away as the player opened;
+    // pinned, it folds its readings instead (below).
+    it("keeps the day's card pinned while the player is open", async () => {
       player.mode.set("audio")
       player.collapsed.set(false)
       fixture.detectChanges()
-      await vi.waitFor(() =>
-        expect(getComputedStyle(column()).position).toBe("static"),
-      )
-      player.collapsed.set(true)
-      fixture.detectChanges()
-      await vi.waitFor(() =>
-        expect(getComputedStyle(column()).position).toBe("sticky"),
-      )
+      await fixture.whenStable()
+      expect(getComputedStyle(column()).position).toBe("sticky")
     })
   })
 
@@ -900,6 +895,108 @@ describe("Mais365Component", () => {
           expect(pill()?.textContent).toContain("arrow_upward")
         })
       } finally {
+        await page.viewport(800, 600)
+      }
+    })
+
+    // Owner, Dec 8: pinned over the list, the card folds its readings away
+    // for the days; back at the top, they show again.
+    it("folds the pinned card's readings as the list scrolls, on a phone", async () => {
+      await page.viewport(390, 844)
+      try {
+        plan.active.set(days[2])
+        fixture.detectChanges()
+        await fixture.whenStable()
+        const host = fixture.nativeElement as HTMLElement
+        const fold = () => host.querySelector(".today .readings") as HTMLElement
+        const column = host.querySelector(".today-column") as HTMLElement
+        const list = host.querySelector(".days-title") as HTMLElement
+        const inPage = (e: HTMLElement) =>
+          e.getBoundingClientRect().top + window.scrollY
+        // The readings and the room under them, up to the actions.
+        const actions = host.querySelector(".today .actions") as HTMLElement
+        const full =
+          actions.getBoundingClientRect().top -
+          fold().getBoundingClientRect().top
+        const height = document.documentElement.scrollHeight
+        const listAt = inPage(list)
+        const pins =
+          inPage(column) - Number.parseFloat(getComputedStyle(column).top)
+        const frame = () =>
+          new Promise((resolve) => requestAnimationFrame(resolve))
+        const step = async (y: number) => {
+          window.scrollTo(0, y)
+          await frame()
+          fixture.detectChanges()
+        }
+        // Pinned, its rows not yet behind its foot: whole.
+        await step(pins + full / 2)
+        expect(host.classList).not.toContain("card-folded")
+        // Its readings' height on: folded, the rows behind it shown.
+        await step(pins + full + 10)
+        expect(host.classList).toContain("card-folded")
+        await vi.waitFor(() =>
+          expect(getComputedStyle(fold()).visibility).toBe("hidden"),
+        )
+        // A day picked opens the card whole, till the page scrolls on (owner).
+        const at = window.scrollY
+        ;(
+          host.querySelector('[data-day="5"] button.day') as HTMLElement
+        ).click()
+        fixture.detectChanges()
+        await frame()
+        expect(host.classList).not.toContain("card-folded")
+        // The reader scrolls: folded again.
+        window.dispatchEvent(new WheelEvent("wheel"))
+        await step(at)
+        expect(host.classList).toContain("card-folded")
+        // Nothing laid out again: the page's height, the list's place.
+        expect(document.documentElement.scrollHeight).toBe(height)
+        expect(inPage(list)).toBeCloseTo(listAt, 0)
+        await step(0)
+        expect(host.classList).not.toContain("card-folded")
+        await vi.waitFor(() =>
+          expect(getComputedStyle(fold()).visibility).toBe("visible"),
+        )
+      } finally {
+        await page.viewport(800, 600)
+      }
+    })
+
+    // Owner (Dia 6): a card taller than the room it had pinned scrolled
+    // inside it, and folded, its actions covered its title.
+    it("folds a long card with its actions under its title", async () => {
+      await page.viewport(390, 520)
+      try {
+        const long = {
+          ...day1,
+          day: 81,
+          title: "Dia 81",
+          readings: Array.from({ length: 7 }, (_, i) =>
+            reading("gen", "Génesis", i + 1),
+          ),
+        }
+        plan.days.set([intro, ...days, long])
+        plan.active.set(long)
+        fixture.detectChanges()
+        await fixture.whenStable()
+        const host = fixture.nativeElement as HTMLElement
+        ;(host.querySelector(".more-row button") as HTMLElement).click()
+        fixture.detectChanges()
+        await fixture.whenStable()
+        window.scrollTo(0, document.documentElement.scrollHeight)
+        await vi.waitFor(() => {
+          fixture.detectChanges()
+          expect(host.classList).toContain("card-folded")
+        })
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        const title = host.querySelector(".today h2") as HTMLElement
+        const actions = host.querySelector(".today .actions") as HTMLElement
+        expect(actions.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+          title.getBoundingClientRect().bottom,
+        )
+      } finally {
+        window.scrollTo(0, 0)
         await page.viewport(800, 600)
       }
     })

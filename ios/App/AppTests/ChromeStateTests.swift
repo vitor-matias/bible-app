@@ -928,12 +928,12 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertTrue(views(UILabel.self, in: control).contains { $0.text == AudioRoute.name })
     }
 
-    /// Owner: in a +365 day the mini says what's being heard, not the open page's passage.
-    func testTheMiniSaysWhatAPlanDayPlays() throws {
+    /// Owner (Dec 8): the pill always says the book and chapter, a +365 day's too, not «+365 · Dia N».
+    func testTheMiniSaysTheBookAndChapter() throws {
         var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
         podcast.inPlan = true
-        podcast.context = "+365 · Dia 1 · Introdução"
-        XCTAssertEqual(PodcastPill.miniLine(podcast, passage: "Mateus 5"), "+365 · Dia 1 · Introdução")
+        podcast.context = "+365 · Dia 1 · Génesis 2"
+        XCTAssertEqual(PodcastPill.miniLine(podcast, passage: "Génesis 2"), "Génesis 2")
         podcast.inPlan = false
         XCTAssertEqual(PodcastPill.miniLine(podcast, passage: "Mateus 5"), "Mateus 5")
     }
@@ -1331,6 +1331,12 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertTrue(ChromeState.keepsScreenAwake(podcast("reader", true)))
         // Owner: on the +365 page, nothing to follow, the phone locks as usual.
         XCTAssertFalse(ChromeState.keepsScreenAwake(podcast("page", true)))
+        // Owner, Dec 8: but not while a day's introduction plays there.
+        let intro = { (playing: Bool) in
+            self.state(["mode": "page", "podcast": ["caption": "+365 · Dia 3", "playing": playing, "intro": true]])
+        }
+        XCTAssertTrue(ChromeState.keepsScreenAwake(intro(true)))
+        XCTAssertFalse(ChromeState.keepsScreenAwake(intro(false)))
         XCTAssertFalse(ChromeState.keepsScreenAwake(podcast("page", false)))
         XCTAssertFalse(ChromeState.keepsScreenAwake(podcast("reader", false)))
         XCTAssertFalse(ChromeState.keepsScreenAwake(podcast("search", true)))

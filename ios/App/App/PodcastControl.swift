@@ -1076,10 +1076,10 @@ final class PodcastPill: UIView {
         tapZone.accessibilityValue = state?.sleep.map { "\(value). \(PodcastControl.sleepAccessibilityLabel($0))" } ?? value
     }
 
-    /// The mini's line: in a +365 day what's being heard (owner), «+365 · Dia 2 · Introdução»; else the passage.
-    /// On the page `passage` is already the page's title.
+    /// The mini's line: the book and chapter open, a +365 day's too, not «+365 · Dia 2 · …» (owner, Dec 8).
+    /// On the page `passage` is already the page's title, what is being heard.
     static func miniLine(_ state: PodcastState, passage: String, page: Bool = false) -> String {
-        !page && state.inPlan ? state.context ?? passage : passage
+        passage
     }
 
     /// ✕ (in the card) only where no 🎧 closes the player: the +365 page (`picker` false) and a plan day, where

@@ -1893,17 +1893,6 @@ bible-reader mat-drawer-content:focus {
   margin-left: 6px;
 }
 
-/* A phone: the +365 player open, the day's card goes up with the page, not
-   pinned over the few rows the player leaves. */
-@media not all and (min-width: 760px) and (min-height: 600px) {
-  .player-open .side .today-column {
-    position: static;
-    max-height: none;
-    overflow: visible;
-    box-shadow: none;
-  }
-}
-
 /* Android landscape, the player on the right: the body's padding already keeps the page left
    of it, so the copyright's margins mirror each other there rather than count the player twice
    (owner: not centred with the text). */

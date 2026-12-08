@@ -103,6 +103,8 @@ data class PodcastState(
     val canFaster: Boolean,
     /** In a day of the plan. ⏮ and ⏭ show anyway: they step through the episode's readings. */
     val inPlan: Boolean,
+    /** A +365 day's introduction: the screen stays on for it, the +365 page too (owner). */
+    val intro: Boolean = false,
     /** ⏮'s and ⏭'s names ("Saltar para Salmo 19"); null where there is none (shown disabled). */
     val previousLabel: String?,
     val nextLabel: String?,
@@ -159,6 +161,7 @@ data class PodcastState(
             canSlower = json.optBoolean("canSlower"),
             canFaster = json.optBoolean("canFaster"),
             inPlan = json.optBoolean("inPlan"),
+            intro = json.optBoolean("intro"),
             previousLabel = json.optNullableString("previousLabel"),
             nextLabel = json.optNullableString("nextLabel"),
             canScroll = json.optBoolean("canScroll"),
@@ -927,10 +930,11 @@ fun cssHexColor(css: String): Int? {
 /**
  * Auto-scroll and +365 are read hands-free in the reader: the screen mustn't
  * lock under them. On the +365 page there's no text to follow: it locks as
- * usual, the audio playing on (owner).
+ * usual, the audio playing on (owner), but for a day's introduction (owner, Dec 8).
  */
 fun keepsScreenAwake(state: ChromeState): Boolean = when (state.mode) {
     ChromeMode.Reader -> state.autoScroll?.playing == true || state.podcast?.playing == true
+    ChromeMode.Page -> state.podcast?.playing == true && state.podcast.intro
     else -> false
 }
 

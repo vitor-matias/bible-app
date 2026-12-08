@@ -114,6 +114,10 @@ line stays). Sideways the card names the chapter only under the cover, so a shor
   reflow. Genesis 1: scrolling at 914/1100/1280 the card shifts the text 102/60/20 px, same box and line
   breaks; the paged card reflows up to ~1400 px (its margins are ~9.5 % of the width); the strip needs no
   room from ~930 px (1 px of shift at 914).
+- **The +365 page on a phone** (owner, Dec 8): the day's card stays pinned over the list with the
+  player tucked or open (it used to un-pin as the player opened, and jumped away). Pinned, it folds
+  its readings away (`cardFolded`, `.card-folded`), leaving the title and actions; back at the top
+  of the page they show again.
 - **The +365 page follows the same rule** (owner, Dec 7): its container (`.mais365`, padding included) is the
   measured box (`textBox`, `textMargins`), so the day card and the «Dias» list keep their widths and tilt left
   with the player (`--player-shift` on the wrapper) where the page's margins allow; only otherwise the drawer's
@@ -138,6 +142,8 @@ line stays). Sideways the card names the chapter only under the cover, so a shor
   likewise shows no name there: ⏮ ▶ ⏭ centred, either side opens the card, TalkBack still
   names what plays; a plan day keeps its line. That mini is narrow (280 dp), the sheet
   widening with the drag to the card's width.
+- **iOS pill** (owner, Dec 8): always the book and chapter open (`PodcastPill.miniLine`), a plan
+  day's too, never «+365 · Dia N · …»; on the +365 page, the page's title (what is heard).
 - On the +365 page (and for a plan day) the title is what plays without the plan part
   (`heading`: «Génesis 3», «Reflexão», «Magnificat», or a whole-episode day's own title
   like «Introdução à Criação do Mundo»); the subtitle is the plan part (`kicker`, «+365 ·
@@ -207,6 +213,8 @@ line stays). Sideways the card names the chapter only under the cover, so a shor
 
 - The screen stays on while audio plays **in the reader only**, with the app in front
   (the text follows the audio). On the +365 page the phone locks as usual (owner, Dec 5).
+  Except while a day's introduction plays (owner, Dec 8): `PodcastPlayerService.inIntro`, sent to
+  the apps as `PodcastChrome.intro` (`keepsScreenAwake` on the page).
 - Don't write the idle timer from the background. Measure CPU/power on non-debuggable
   builds only; Media3 audio offload made audio skip on a Pixel and was reverted.
 

@@ -83,10 +83,12 @@ struct ChromeState: Equatable {
     var showsSearchField: Bool { mode == .search || (mode == .reader && filterOpen) }
 
     /// Auto-scroll and +365 are read hands-free in the reader: the screen mustn't lock under them.
-    /// On the +365 page there's no text to follow: it locks as usual, the audio playing on (owner).
+    /// On the +365 page there's no text to follow: it locks as usual, the audio playing on (owner),
+    /// but for a day's introduction (owner, Dec 8).
     static func keepsScreenAwake(_ state: ChromeState) -> Bool {
         switch state.mode {
         case .reader: state.autoScroll?.playing == true || state.podcast?.playing == true
+        case .page: state.podcast?.playing == true && state.podcast?.intro == true
         default: false
         }
     }
@@ -208,6 +210,8 @@ struct PodcastState: Equatable {
     /// In a day of the plan ⏮ and ⏭ show, as a pair; a nil label shows its
     /// button disabled.
     var inPlan: Bool
+    /// A +365 day's introduction: the screen stays on for it, the +365 page too (owner).
+    var intro: Bool
     var previousLabel: String?
     var nextLabel: String?
     /// ⇅: scroll the text instead.
@@ -266,6 +270,7 @@ struct PodcastState: Equatable {
         canSlower = object["canSlower"] as? Bool ?? false
         canFaster = object["canFaster"] as? Bool ?? false
         inPlan = object["inPlan"] as? Bool ?? false
+        intro = object["intro"] as? Bool ?? false
         previousLabel = object["previousLabel"] as? String
         nextLabel = object["nextLabel"] as? String
         canScroll = object["canScroll"] as? Bool ?? false

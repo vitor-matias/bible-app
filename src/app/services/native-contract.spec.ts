@@ -143,6 +143,7 @@ const PODCAST: PodcastChrome = {
   canSlower: true,
   canFaster: true,
   inPlan: true,
+  intro: false,
   previousLabel: "Voltar a Génesis 1",
   nextLabel: "Saltar para Salmo 19",
   canScroll: false,

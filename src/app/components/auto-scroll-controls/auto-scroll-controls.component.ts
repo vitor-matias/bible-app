@@ -2354,6 +2354,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       canSlower: this.player.canSlower(),
       canFaster: this.player.canFaster(),
       inPlan,
+      intro: inPlan && this.player.inIntro(),
       previousLabel: this.episodeLabels().previous,
       nextLabel: this.episodeLabels().next,
       // ✕ always: listening is apart from auto-scroll (owner), no ⇅.

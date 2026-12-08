@@ -753,10 +753,12 @@ export class PodcastPlayerService {
       })
     })
     // Read along, the phone mustn't lock while +365 plays. Not on the +365
-    // page, which has no text to follow: it locks as usual (owner).
+    // page, which has no text to follow: it locks as usual (owner), but for
+    // a day's introduction (owner, Dec 8: "do not let the app sleep while
+    // podcast intro is playing").
     const keepAwake = inject(KeepAwakeService)
     effect(() => {
-      const playing = this.playing() && !this.onPlanPage()
+      const playing = this.playing() && (!this.onPlanPage() || this.inIntro())
       // A day let go while paused changes nothing else: "+365 · Dia N" goes.
       this.throughEpisode()
       untracked(() =>
@@ -1358,6 +1360,12 @@ export class PodcastPlayerService {
       .reverse()
       .find((segment) => segment.start <= position + 0.25)
   }
+
+  /** A +365 day's introduction is where it is: the screen stays on for it, the +365 page too (owner). */
+  readonly inIntro = computed(() => {
+    const art = this.stageArt()
+    return art?.kind === "plan" && art.stage === "intro"
+  })
 
   /** The art the system shows for the +365 day's stage now playing: the card's cover too. */
   readonly stageArt = computed(() =>

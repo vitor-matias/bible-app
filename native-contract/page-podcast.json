@@ -25,6 +25,7 @@
     "canSlower": true,
     "canFaster": true,
     "inPlan": true,
+    "intro": false,
     "previousLabel": "Voltar a Salmo 19 (18)",
     "nextLabel": "Saltar para o Magnificat",
     "canScroll": false,

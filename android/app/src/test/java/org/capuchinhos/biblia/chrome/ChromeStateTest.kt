@@ -520,6 +520,9 @@ class ChromeInsetsTest {
         assertFalse(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = playing)))
         assertFalse(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = podcast.copy(playing = false))))
         assertFalse(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = null)))
+        // Owner, Dec 8: but not while a day's introduction plays there.
+        assertTrue(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = playing.copy(intro = true))))
+        assertFalse(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = podcast.copy(intro = true))))
     }
 
     // The mini: what a +365 day is playing, not the page's passage (owner).

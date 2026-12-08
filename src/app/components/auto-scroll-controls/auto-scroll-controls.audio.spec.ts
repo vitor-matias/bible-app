@@ -1949,6 +1949,49 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(stop).toHaveBeenLastCalledWith("podcast")
   })
 
+  // Owner, Dec 8: "do not let the app sleep while podcast intro is playing",
+  // the +365 page included; the day's readings there let it lock again.
+  it("keeps the screen on through a +365 day's intro, on the +365 page too", async () => {
+    const keepAwake = TestBed.inject(KeepAwakeService)
+    const start = vi.spyOn(keepAwake, "start")
+    const stop = vi.spyOn(keepAwake, "stop")
+    const player = TestBed.inject(PodcastPlayerService)
+    await listen()
+    tap(toggle())
+    const part = (
+      start: number,
+      title: string,
+      stage: "intro" | "reading",
+    ) => ({
+      url: "https://x/3.m4a",
+      start,
+      title,
+      artist: "+365 · Dia 3",
+      offset: start,
+      art: { kind: "plan" as const, day: 3, stage, title },
+    })
+    player.planSchedule.set({
+      segments: [
+        part(0, "Introdução", "intro"),
+        part(90, "Êxodo 5", "reading"),
+      ],
+      length: 200,
+    })
+    player.playThrough(true)
+    player.position.set(10)
+    TestBed.tick()
+    expect(start).toHaveBeenLastCalledWith("podcast")
+    const stops = stop.mock.calls.length
+    player.onPlanPage.set(true)
+    TestBed.tick()
+    expect(player.inIntro()).toBe(true)
+    expect(stop).toHaveBeenCalledTimes(stops)
+    player.position.set(100)
+    TestBed.tick()
+    expect(stop).toHaveBeenCalledTimes(stops + 1)
+    player.playThrough(false)
+  })
+
   it("holds for a footnote, resuming once the last one lets go", async () => {
     const player = TestBed.inject(PodcastPlayerService)
     await listen()
