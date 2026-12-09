@@ -2,33 +2,47 @@
   <!-- Its title: a sheet's bar in iOS, with ✕ at the end; a Material
        dialog's headline elsewhere, closed from «Fechar» at its foot. -->
   <header class="head">
-    <h2 class="heading">Notificação diária</h2>
+    <h2 class="heading">Notificações</h2>
     <button type="button" mat-icon-button class="close" aria-label="Fechar" mat-dialog-close>
       <mat-icon>close</mat-icon>
     </button>
   </header>
-  <label class="row">
-    <span class="text">
-      <span class="title">Receber notificação</span>
-    </span>
-    <input #toggleInput type="checkbox" role="switch" class="switch" [checked]="reminder.enabled()"
-      [disabled]="!!reminder.unsupported || reminder.busy()" (change)="toggle(toggleInput)">
-  </label>
-  @if (reminder.enabled()) {
-  <label class="row time">
-    <span class="title">Hora</span>
-    <input #timeInput type="time" required [value]="reminder.time()" (change)="setTime(timeInput)"
-      (blur)="setTime(timeInput)">
-  </label>
-  <label class="row">
-    <span class="title">Só se ainda não tiver lido</span>
-    <input #unreadInput type="checkbox" role="switch" class="switch" [checked]="reminder.onlyUnread()"
-      (change)="reminder.setOnlyUnread(unreadInput.checked)">
-  </label>
-  }
-  @if (reminder.unsupported ?? reminder.problem(); as why) {
-  <p class="why" role="status">{{ why }}</p>
-  }
+  <section class="group" aria-labelledby="reminder-group">
+    <h3 class="group-title" id="reminder-group">Lembrete</h3>
+    <div class="card">
+      <label class="row">
+        <span class="title">Notificação</span>
+        <input #toggleInput type="checkbox" role="switch" class="switch" [checked]="reminder.enabled()"
+          [disabled]="!!reminder.unsupported || reminder.busy()" (change)="toggle(toggleInput)">
+      </label>
+      @if (reminder.enabled()) {
+      <label class="row time">
+        <span class="title">Hora</span>
+        <input #timeInput type="time" required [value]="reminder.time()" (change)="setTime(timeInput)"
+          (blur)="setTime(timeInput)">
+      </label>
+      <label class="row">
+        <span class="title">Só se não li hoje</span>
+        <input #unreadInput type="checkbox" role="switch" class="switch" [checked]="reminder.onlyUnread()"
+          (change)="reminder.setOnlyUnread(unreadInput.checked)">
+      </label>
+      }
+    </div>
+    @if (reminder.unsupported ?? reminder.problem(); as why) {
+    <p class="why" role="status">{{ why }}</p>
+    }
+  </section>
+  <!-- The dot needs no permission: shown whatever the notifications can do. -->
+  <section class="group" aria-labelledby="badge-group">
+    <h3 class="group-title" id="badge-group">Botão +365</h3>
+    <div class="card">
+      <label class="row">
+        <span class="title">Ponto se não li hoje</span>
+        <input #badgeInput type="checkbox" role="switch" class="switch" [checked]="plan.badgeEnabled()"
+          (change)="plan.setBadge(badgeInput.checked)">
+      </label>
+    </div>
+  </section>
   <div class="actions">
     <button type="button" mat-button mat-dialog-close>Fechar</button>
   </div>

@@ -78,6 +78,7 @@ describe("PastoralIndexComponent", () => {
     show: ReturnType<typeof vi.fn>
     hide: ReturnType<typeof vi.fn>
     share: ReturnType<typeof vi.fn>
+    setMedia: ReturnType<typeof vi.fn>
     holdBars: ReturnType<typeof vi.fn>
     showPicker: ReturnType<typeof vi.fn>
     trackScroll: ReturnType<typeof vi.fn>
@@ -115,6 +116,7 @@ describe("PastoralIndexComponent", () => {
       show: vi.fn(),
       hide: vi.fn(),
       share: vi.fn().mockResolvedValue(true),
+      setMedia: vi.fn(),
       holdBars: vi.fn(),
       showPicker: vi.fn(),
       trackScroll: vi.fn().mockReturnValue(() => {}),

@@ -61,6 +61,8 @@ describe("Mais365Component", () => {
     done: signal<number[]>([]),
     lastReadOn: signal<string | undefined>(undefined),
     clockDay: signal(localDay(new Date())),
+    badgeEnabled: signal(true),
+    setBadge: vi.fn(),
     doneOn: signal<Record<number, string>>({}),
     streak: signal(0),
     milestone: signal<{ days: number; key: string } | null>(null),
@@ -173,7 +175,7 @@ describe("Mais365Component", () => {
     const host: HTMLElement = fixture.nativeElement
     expect(host.querySelector("mais365-reminder")).toBeNull()
     const bell = host.querySelector(".lead .bell") as HTMLButtonElement
-    expect(bell.getAttribute("aria-label")).toBe("Notificação diária")
+    expect(bell.getAttribute("aria-label")).toBe("Notificações")
     // Struck through while off.
     expect(bell.textContent?.trim()).toBe("notifications_off")
     bell.click()

@@ -1,4 +1,36 @@
 <mat-menu>
+  @if (inHeader() && !inHeader()!.has('search')) {
+  <button type="button" mat-menu-item (click)="openSearch()">
+    <mat-icon>search</mat-icon>
+    <span>Pesquisar</span>
+  </button>
+  }
+  @if (!inHeader()?.has('bookmarks')) {
+  <button type="button" mat-menu-item (click)="bookmarks.emit()">
+    <mat-icon>bookmarks</mat-icon>
+    <span>Marcadores</span>
+  </button>
+  }
+  @if (listening() !== null && !inHeader()?.has('listen')) {
+  <!-- The chapter's audio on its own, not through auto-scroll (owner). -->
+  <button type="button" mat-menu-item (click)="listen.emit()">
+    <mat-icon>headphones</mat-icon>
+    <span>{{ listening() ? 'Fechar o leitor' : 'Ouvir este capítulo' }}</span>
+  </button>
+  }
+  @if (!inHeader()?.has('podcast')) {
+  <button type="button" mat-menu-item (click)="openPlan()">
+    <!-- The +365 star, the podcast's own mark (owner). -->
+    <mat-icon class="plan-star"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.5,1H13.5V5C13.5,8.5 15.5,10.5 19,10.5H23V13.5H19C15.5,13.5 13.5,15.5 13.5,19V23H10.5V19C10.5,15.5 8.5,13.5 5,13.5H1V10.5H5C8.5,10.5 10.5,8.5 10.5,5Z"/></svg></mat-icon>
+    <span>+365: ler um pouco por dia</span>
+    @if (podcastBadge()) {
+    <span class="menu-badge" role="img" aria-label="por ler hoje"></span>
+    }
+  </button>
+  }
+  @if (!inHeader()?.has('appearance')) {
+  <!-- Written out in both menus: items behind a template outlet are not the
+       menu's own, and its arrow keys would skip them. -->
   <!-- Menu items, so the arrow keys reach them; a click here stops short
        of the menu panel, so the menu stays open as the text changes. -->
   <div class="menu-controls" (click)="$event.stopPropagation()">
@@ -28,24 +60,10 @@
     </button>
   </div>
   <mat-divider></mat-divider>
-  <button type="button" mat-menu-item (click)="bookmarks.emit()">
-    <mat-icon>bookmarks</mat-icon>
-    <span>Marcadores</span>
-  </button>
-  <button type="button" mat-menu-item (click)="openPlan()">
-    <!-- The +365 star, the podcast's own mark (owner). -->
-    <mat-icon class="plan-star"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.5,1H13.5V5C13.5,8.5 15.5,10.5 19,10.5H23V13.5H19C15.5,13.5 13.5,15.5 13.5,19V23H10.5V19C10.5,15.5 8.5,13.5 5,13.5H1V10.5H5C8.5,10.5 10.5,8.5 10.5,5Z"/></svg></mat-icon>
-    <span>+365: ler um pouco por dia</span>
-  </button>
-  @if (listening() !== null) {
-  <!-- The chapter's audio on its own, not through auto-scroll (owner). -->
-  <button type="button" mat-menu-item (click)="listen.emit()">
-    <mat-icon>headphones</mat-icon>
-    <span>{{ listening() ? 'Fechar o leitor' : 'Ouvir este capítulo' }}</span>
-  </button>
   }
   @if (autoScrollControlsVisible() !== null && viewMode() !== 'paged') {
-  <button type="button" mat-menu-item (click)="toggleAutoScrollControls.emit()">
+  <!-- Shown but off while the audio player is open: it drives the scrolling. -->
+  <button type="button" mat-menu-item (click)="toggleAutoScrollControls.emit()" [disabled]="listening() === true" disabledInteractive>
     <mat-icon>arrow_circle_down</mat-icon>
     <span>
       {{ autoScrollControlsVisible()
@@ -111,4 +129,34 @@
     }
   </div>
   }
+</mat-menu>
+<mat-menu #appearance="matMenu">
+  <!-- Menu items, so the arrow keys reach them; a click here stops short
+       of the menu panel, so the menu stays open as the text changes. -->
+  <div class="menu-controls" (click)="$event.stopPropagation()">
+    <button type="button" mat-menu-item class="menu-control labelled" (click)="onToggleTheme()" [matTooltip]="getThemeTooltip()" matTooltipPosition="above" [attr.aria-label]="getThemeTooltip()">
+      <mat-icon>{{ getThemeIcon() }}</mat-icon>
+      <span class="menu-control-label">{{ getThemeLabel() }}</span>
+    </button>
+    @if (viewMode() !== null) {
+    <button type="button" mat-menu-item class="menu-control labelled" (click)="toggleViewMode.emit()" [matTooltip]="getViewModeTooltip()" matTooltipPosition="above" [attr.aria-label]="getViewModeTooltip()">
+      <mat-icon>{{ getViewModeIcon() }}</mat-icon>
+      <span class="menu-control-label">{{ getViewModeLabel() }}</span>
+    </button>
+    }
+    @if (viewMode() !== null || alignText()) {
+    <button type="button" mat-menu-item class="menu-control labelled" (click)="onToggleTextAlign()" [matTooltip]="getTextAlignTooltip()" matTooltipPosition="above" [attr.aria-label]="getTextAlignTooltip()">
+      <mat-icon>{{ getTextAlignIcon() }}</mat-icon>
+      <span class="menu-control-label">{{ getTextAlignLabel() }}</span>
+    </button>
+    }
+    <!-- At a limit the size's button does nothing: disabled, though still a
+         stop for the arrow keys, as focus is on it when it reaches the limit. -->
+    <button type="button" mat-menu-item class="menu-control" (click)="!atMinSize() && decreaseFontSize.emit()" [disabled]="atMinSize()" disabledInteractive matTooltip="Diminuir texto" matTooltipPosition="above" aria-label="Diminuir texto">
+      <mat-icon>text_decrease</mat-icon>
+    </button>
+    <button type="button" mat-menu-item class="menu-control" (click)="!atMaxSize() && increaseFontSize.emit()" [disabled]="atMaxSize()" disabledInteractive matTooltip="Aumentar texto" matTooltipPosition="above" aria-label="Aumentar texto">
+      <mat-icon>text_increase</mat-icon>
+    </button>
+  </div>
 </mat-menu>

@@ -407,19 +407,19 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(tilted.right, 20, "only the system bar")
         XCTAssertEqual(tilted.shift, try XCTUnwrap(PlayerSide.shift(1450, 300, gap: 16)), accuracy: 0.01, "the card's 16 of air")
         let reflowed = PlayerSide.insets(side: 300, collapsed: false, reader: true, screenWidth: 1100, systemRight: 20)
-        XCTAssertEqual(reflowed.right, 320)
+        XCTAssertEqual(reflowed.right, 336, "the card, 16 of air, the system bar")
         XCTAssertEqual(reflowed.shift, 0)
         // Tucked to the strip on a phone: its width on the right.
         let strip = PlayerSide.insets(side: 300, collapsed: true, reader: true, screenWidth: 700, systemRight: 0)
-        XCTAssertEqual(strip.right, 80)
+        XCTAssertEqual(strip.right, 96)
         // A page reflows, never tilts.
         let page = PlayerSide.insets(side: 300, collapsed: false, reader: false, screenWidth: 1450, systemRight: 0)
-        XCTAssertEqual(page.right, 300)
+        XCTAssertEqual(page.right, 316)
         XCTAssertEqual(page.shift, 0)
         // The tucked strip leaves a wide page alone (owner), a narrow page keeps its room.
         let wideStrip = PlayerSide.insets(side: 300, collapsed: true, reader: false, screenWidth: 1210, systemRight: 20)
         XCTAssertEqual(wideStrip.right, 20)
-        XCTAssertEqual(PlayerSide.insets(side: 300, collapsed: true, reader: false, screenWidth: 874, systemRight: 0).right, 80)
+        XCTAssertEqual(PlayerSide.insets(side: 300, collapsed: true, reader: false, screenWidth: 874, systemRight: 0).right, 96)
         XCTAssertEqual(ChromeInsets(top: 1, bottom: 2, collapsed: true, right: 3, shift: 4).dictionary["right"] as? CGFloat, 3)
         XCTAssertEqual(ChromeInsets(top: 1, bottom: 2, collapsed: true, right: 3, shift: 4).dictionary["shift"] as? CGFloat, 4)
     }
@@ -431,6 +431,77 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertFalse(ChromeViewController.isSideways(size: CGSize(width: 951, height: 466), verticalBar: true, pad: true))
         // An iPhone turned keeps the passage and the sheet at the foot (owner).
         XCTAssertFalse(ChromeViewController.isSideways(size: CGSize(width: 874, height: 402), verticalBar: false, pad: false))
+    }
+
+    /// The passage is centred beside the arrows, so its room is twice the way from the centre to them (iPhone Air: Macabeus 10).
+    func testAutoScrollWaitsWhileThePlayerIsOn() throws {
+        var state = try fixture("reader")
+        state.autoScrollAvailable = true
+        state.podcast = nil
+        state.listening = false
+        state.inert = false
+        let chrome = ChromeViewController()
+        chrome.barButtonsShown = Set(ReaderMenu.BarButton.allCases)
+        _ = chrome.readerRightItems(state)
+        XCTAssertTrue(chrome.autoScrollItem.isEnabled)
+        state.listening = true
+        _ = chrome.readerRightItems(state)
+        XCTAssertTrue(chrome.barSplit.left.contains(.autoScroll), "it keeps its place, beside ⋯")
+        XCTAssertFalse(chrome.autoScrollItem.isEnabled)
+    }
+
+    func testPodcastBadgeFollowsTheState() throws {
+        var state = try fixture("reader")
+        state.podcastBadge = true
+        let chrome = ChromeViewController()
+        chrome.barButtonsShown = Set(ReaderMenu.BarButton.allCases)
+        _ = chrome.readerRightItems(state)
+        XCTAssertTrue(chrome.podcastItem.accessibilityLabel?.contains("por ler hoje") == true)
+        if #available(iOS 26.0, *) { XCTAssertNotNil(chrome.podcastItem.badge) }
+        state.podcastBadge = false
+        _ = chrome.readerRightItems(state)
+        if #available(iOS 26.0, *) { XCTAssertNil(chrome.podcastItem.badge) }
+    }
+
+    func testSidewaysButtonsAreSharedEvenly() {
+        let all = Set(ReaderMenu.BarButton.allCases)
+        // 852 pt: ⋯ and all seven fit; at 600 pt, Share and Auto-scroll go first.
+        let shown = ReaderMenu.barButtons(width: 852, reserve: 200, available: all, sideways: true)
+        XCTAssertEqual(shown, all)
+        XCTAssertEqual(ReaderMenu.barButtons(width: 600, reserve: 200, available: all, sideways: true),
+                       [.search, .bookmarks, .listen, .podcast, .appearance])
+        let sides = ReaderMenu.split(shown, balanced: true)
+        // ⋯ counts on the left: 1 + left == right, or one more on the left.
+        XCTAssertTrue(1 + sides.left.count - sides.right.count >= 0 && 1 + sides.left.count - sides.right.count <= 1)
+        XCTAssertEqual(Set(sides.left + sides.right), shown)
+        XCTAssertEqual(sides.right.first, .search, "search keeps the corner")
+        XCTAssertEqual(sides.left, [.appearance, .autoScroll, .podcast])
+        XCTAssertEqual(sides.right, [.search, .bookmarks, .share, .listen])
+        // Upright with Auto-scroll and Share in ⋯, Listen stays right.
+        let narrow = ReaderMenu.split([.search, .bookmarks, .listen, .podcast, .appearance], balanced: false)
+        XCTAssertEqual(narrow.left, [.appearance, .podcast])
+        XCTAssertEqual(narrow.right, [.search, .bookmarks, .listen])
+        let upright = ReaderMenu.split(shown, balanced: false)
+        XCTAssertEqual(upright.left, [.appearance, .autoScroll, .podcast])
+        XCTAssertEqual(upright.right, [.search, .bookmarks, .share, .listen])
+    }
+
+    func testBarButtonsFollowPriorityAsWidthShrinks() {
+        let all = Set(ReaderMenu.BarButton.allCases)
+        XCTAssertEqual(ReaderMenu.barButtons(width: 900, reserve: 160, available: all), all)
+        // 393 pt portrait: five slots, Share goes to ⋯ first.
+        XCTAssertEqual(ReaderMenu.barButtons(width: 393, reserve: 0, available: all), all.subtracting([.share, .autoScroll]))
+        XCTAssertEqual(ReaderMenu.barButtons(width: 200, reserve: 0, available: all), [.search, .bookmarks])
+        XCTAssertEqual(Array(ReaderMenu.BarButton.allCases.prefix(5)), [.search, .bookmarks, .listen, .podcast, .appearance])
+        // Absent buttons don't take a slot.
+        XCTAssertTrue(ReaderMenu.barButtons(width: 393, reserve: 0, available: [.bookmarks, .appearance, .share]).contains(.share))
+    }
+
+    func testThePassageRoomIsWhatIsLeftOfTheCentreBesideTheArrows() {
+        XCTAssertEqual(ChromeViewController.passageRoom(toolbarWidth: 420, arrows: true, sideways: false), 420 - 2 * (16 + 100 + 12 + 5))
+        XCTAssertEqual(ChromeViewController.passageRoom(toolbarWidth: 420, arrows: false, sideways: false), 420 - 2 * (16 + 5))
+        XCTAssertEqual(ChromeViewController.passageRoom(toolbarWidth: 1000, arrows: true, sideways: true), 600)
+        XCTAssertEqual(ChromeViewController.passageRoom(toolbarWidth: 100, arrows: true, sideways: false), 0)
     }
 
     /// Sideways the toolbar is only the arrows: the passage is up top; they stay with the side player up (owner).
@@ -522,8 +593,11 @@ final class ChromeStateTests: XCTestCase {
         func titles(_ menu: UIMenu) -> [String] {
             menu.children.flatMap { ($0 as? UIMenu).map(titles) ?? [($0 as? UIAction)?.title ?? ""] }
         }
-        XCTAssertFalse(titles(ReaderMenu.make(state) { _ in }).contains("Ouvir este capítulo"))
+        let all = Set(ReaderMenu.BarButton.allCases)
+        XCTAssertFalse(titles(ReaderMenu.make(state, onBar: all) { _ in }).contains("Ouvir este capítulo"))
+        XCTAssertTrue(titles(ReaderMenu.make(state, onBar: all.subtracting([.listen])) { _ in }).contains("Ouvir este capítulo") == state.listenAvailable)
         let chrome = ChromeViewController()
+        chrome.barButtonsShown = all
         XCTAssertTrue(chrome.readerRightItems(state).contains(chrome.listenItem))
         XCTAssertEqual(chrome.listenItem.title, "Ouvir este capítulo")
         // Owner: kept while its player is open, selected, and a tap on it closes the player.

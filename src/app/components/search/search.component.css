@@ -154,6 +154,9 @@
      space itself, and the page starts under it (it covered the first result,
      playtest at large text). */
   --search-top: var(--app-chrome-top);
+  /* Ends above the field and the keyboard (the shell reports both as the
+     bottom inset): rows scrolled under the glass were unreadable. */
+  height: calc(100dvh - var(--app-chrome-bottom));
 }
 
 :host-context(.native-chrome) .search-container:has(> now-playing:not(:empty)) {
@@ -162,7 +165,7 @@
 
 :host-context(.native-chrome) .results-section {
   padding-top: calc(20px + var(--search-top));
-  padding-bottom: calc(20px + var(--app-chrome-bottom));
+  padding-bottom: 20px;
 }
 
 /* Near the top, not mid-page: the keyboard and the field above it cover the
@@ -172,6 +175,28 @@
   justify-content: flex-start;
   height: auto;
   padding-top: 48px;
+}
+
+/* Turned, with the keyboard up, little room is left between the bars: no icon
+   (it showed through the field), and the line starts right under the title. */
+@media (orientation: landscape) and (max-height: 500px) {
+  :host-context(.native-chrome) .empty-state {
+    padding-top: 8px;
+  }
+
+  :host-context(.native-chrome) .empty-state-icon {
+    display: none;
+  }
+
+  /* Offers sit outside the results' scroller: tighter, and the page scrolls. */
+  :host-context(.native-chrome) .search-container {
+    overflow-y: auto;
+  }
+
+  :host-context(.native-chrome) now-playing + .passage-suggestion {
+    margin-top: calc(8px + var(--search-top));
+    padding-block: 8px;
+  }
 }
 
 /* iOS: status text is neutral grey, as in the system's empty states; the red

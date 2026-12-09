@@ -20,7 +20,8 @@ extension ChromeViewController {
             card.configure(podcast, passage: title, passageAccessibility: spoken, enabled: !state.inert, picker: !page)
         }
         // The cover leads the side card unless the screen is too short for it (Android: 440 pt of controls).
-        floatCard.setCover(podcast.art, show: sideways && view.bounds.height - 440 >= 120)
+        // The cover leads the side card; on a short screen (an iPhone turned) as a small square (owner: try it).
+        floatCard.setCover(podcast.art, show: sideways, compact: view.bounds.height - 440 < 120)
         // ⏮ ⏭ in the mini's row: the arrows' stand-ins wherever the player replaces them.
         for pill in [podcastPill, floatPill] {
             pill.configure(podcast, passage: title, passageAccessibility: spoken, enabled: !state.inert,
@@ -40,10 +41,27 @@ extension ChromeViewController {
         shown.podcast = nil
         shown.autoScroll = nil
         let compact = traitCollection.verticalSizeClass == .compact
-        if shown != menusShownFor || compact != menusCompact {
+        // Auto-scroll and Share are ⋯'s alone: too many buttons on top otherwise (owner).
+        var available: Set<ReaderMenu.BarButton> = [.bookmarks, .podcast, .appearance]
+        if state.search { available.insert(.search) }
+        if state.listenAvailable { available.insert(.listen) }
+        // Sideways the passage is the top bar's title and keeps its room first.
+        balancedBar = sideways && !usesVerticalBar
+        barButtonsShown = ReaderMenu.barButtons(width: view.bounds.width, reserve: balancedBar ? Self.passageMinimum : 0,
+                                                available: available, sideways: balancedBar)
+        // Sideways the two sides take the same room, so the title stays on the bar's middle.
+        let sides = barSplit
+        barSearch = state.search
+        barListen = state.listenAvailable ? [listenItem] : []
+        let leftCount = 1 + sides.left.count, rightCount = sides.right.count
+        sideExtent = balancedBar ? Self.barMargin + CGFloat(max(leftCount, rightCount)) * Self.buttonPitch : Self.sideButtonsRoom
+        leftSpace.width = balancedBar ? CGFloat(max(rightCount - leftCount, 0)) * Self.buttonPitch : 0
+        rightSpace.width = balancedBar ? CGFloat(max(leftCount - rightCount, 0)) * Self.buttonPitch : 0
+        if shown != menusShownFor || compact != menusCompact || barButtonsShown != menusOnBar {
             menusShownFor = shown
             menusCompact = compact
-            moreItem.menu = ReaderMenu.make(state, send: send)
+            menusOnBar = barButtonsShown
+            moreItem.menu = ReaderMenu.make(state, onBar: barButtonsShown, send: send)
             fontItem.menu = ReaderMenu.font(state, compact: compact, send: send)
         }
         moreItem.isEnabled = enabled
@@ -64,15 +82,16 @@ extension ChromeViewController {
             readerItem.rightBarButtonItems = nil
             navigationItem.title = nil
         }
-        if barItem.leftBarButtonItems?.first !== moreItem {
+        var leftItems = [moreItem] + sides.left.flatMap(barItems)
+        if leftSpace.width > 0 { leftItems.append(leftSpace) }
+        if barItem.leftBarButtonItems ?? [] != leftItems {
             // As the web header: its menu in the left corner, here ⋯, then the
             // text button, each in a glass circle of its own rather than one
             // shared capsule.
-            let items = [moreItem, fontItem]
             if #available(iOS 26.0, *) {
-                for item in items { item.sharesBackground = false }
+                for item in leftItems { item.sharesBackground = false }
             }
-            barItem.leftBarButtonItems = items
+            barItem.leftBarButtonItems = leftItems
         }
         readerSearchItem.isEnabled = enabled
         setReaderRightItems()
@@ -100,9 +119,8 @@ extension ChromeViewController {
         let arrows = state.chapterNavigation ? [previousItem, nextItem]
             : state.filterPlaceholder != nil ? [filterItem] : []
         // Sideways the passage is the top bar's title, between its buttons (three right, two left).
-        let room = sideways ? max(toolbarWidth - 2 * Self.sideButtonsRoom, 0)
-            : toolbarWidth - 2 * (Glass.barMargin + Glass.padding)
-            - (arrows.isEmpty || usesVerticalBar ? 0 : Glass.pair + Glass.gap)
+        let room = Self.passageRoom(toolbarWidth: toolbarWidth, arrows: !arrows.isEmpty && !usesVerticalBar,
+                                    sideways: sideways, sideExtent: sideExtent)
         configurePassage(state, enabled: enabled, room: room)
         // The bar reaches into a wider left inset: a space as wide keeps the
         // arrows out of it, while the passage, between flexible spaces, still
@@ -224,7 +242,48 @@ extension ChromeViewController {
         if listenItem.title != title { listenItem.title = title }
         let listen: [UIBarButtonItem] = state.listenAvailable ? [listenItem] : []
         // No picker button of its own while the player is up: the player's title opens it (owner).
-        return (state.search ? [readerSearchItem] : []) + [bookmarksItem] + listen
+        autoScrollItem.isEnabled = state.autoScrollAvailable && !state.inert && !state.playerOn
+        if #available(iOS 26.0, *) {
+            let style: UIBarButtonItem.Style = state.autoScrollVisible ? .prominent : .plain
+            if autoScrollItem.style != style { autoScrollItem.style = style }
+        }
+        shareItem.isEnabled = !state.inert
+        barSearch = state.search
+        barListen = listen
+        if #available(iOS 26.0, *) {
+            if state.podcastBadge != (podcastItem.badge != nil) { podcastItem.badge = state.podcastBadge ? Self.unreadBadge : nil }
+        }
+        podcastItem.accessibilityLabel = state.podcastBadge ? "+365: ler um pouco por dia, por ler hoje" : "+365: ler um pouco por dia"
+        var items = barSplit.right.flatMap(barItems)
+        if rightSpace.width > 0 { items.append(rightSpace) }
+        return items
+    }
+
+    var barSplit: (left: [ReaderMenu.BarButton], right: [ReaderMenu.BarButton]) {
+        ReaderMenu.split(barButtonsShown, balanced: balancedBar)
+    }
+
+    func barItems(_ button: ReaderMenu.BarButton) -> [UIBarButtonItem] {
+        switch button {
+        case .search: return barSearch ? [readerSearchItem] : []
+        case .bookmarks: return [bookmarksItem]
+        case .listen: return barListen
+        case .podcast: return [podcastItem]
+        case .appearance: return [fontItem]
+        case .autoScroll: return [autoScrollItem]
+        case .share: return [shareItem]
+        }
+    }
+
+    /// The unread dot, in the text's own red (the one colour of the reader) rather than alert red.
+    @available(iOS 26.0, *)
+    static var unreadBadge: UIBarButtonItem.Badge {
+        var badge = UIBarButtonItem.Badge.indicator()
+        badge.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(red: 0.86, green: 0.08, blue: 0.24, alpha: 1)
+                : UIColor(red: 0.545, green: 0.227, blue: 0.18, alpha: 1)
+        }
+        return badge
     }
 
     static func listenTitle(listening: Bool) -> String { listening ? "Fechar o leitor" : "Ouvir este capítulo" }
@@ -261,8 +320,22 @@ extension ChromeViewController {
         podcastPillCenter.constant = room / 2
     }
 
+    /// How wide the passage can be. Between the arrows on the left and nothing on the right it is centred on the
+    /// bar, so it has twice the room from its centre to the arrows' end, not what is left of the bar: a name
+    /// that fits the bar but not that gets the toolbar's ⋯ menu, where this wants the shorter name (owner).
+    static func passageRoom(toolbarWidth: CGFloat, arrows: Bool, sideways: Bool,
+                            sideExtent: CGFloat = sideButtonsRoom) -> CGFloat {
+        if sideways { return max(toolbarWidth - 2 * sideExtent, 0) }
+        guard arrows else { return toolbarWidth - 2 * (Glass.barMargin + Glass.padding) }
+        return max(toolbarWidth - 2 * (Glass.barMargin + Glass.pair + Glass.gap + Glass.padding), 0)
+    }
+
     /// What the top bar's buttons take of each side, the passage's room between them being the rest.
     static let sideButtonsRoom: CGFloat = 200
+    static let passageMinimum: CGFloat = 200
+    static let barMargin: CGFloat = 16
+    /// One round top-bar button and the gap to the next.
+    static let buttonPitch: CGFloat = 56
 
     /// Liquid Glass toolbar metrics, the same on iOS 26 and 27: the bar's side
     /// margins, two icons sharing a capsule (the arrows), the gap between glass

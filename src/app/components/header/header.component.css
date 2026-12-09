@@ -114,59 +114,46 @@ mat-icon {
   margin-left: 0px;
 }
 
-.searchButton {
+/* The right-hand buttons, most important at the edge (row-reverse), 48px wide
+   each; which of them show is the width's call (header-buttons.ts). */
+.header-actions {
   position: absolute;
   top: calc(env(safe-area-inset-top) + 28px);
   translate: 0 -50%;
   /* Clear of a navigation bar or notch at the side of a landscape screen
      (Android's 3-button bar covered this button). */
   right: calc(8px + var(--app-inset-right));
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 4px;
+}
+
+.searchButton,
+.actionButton {
   background-color: antiquewhite;
   color: #543d27;
   width: 18px;
   font-size: large;
-  margin-left: auto;
   padding-left: 0px;
   padding-right: 0px;
 }
 
-/* Beside the search button, 48px wide like it. Only where the centred title
-   (the longest, "Primeiro Livro de Samuel 31") leaves it room: phones keep
-   the menu's «Ouvir este capítulo». */
-.listenButton {
-  display: none;
-  position: absolute;
-  top: calc(env(safe-area-inset-top) + 28px);
-  translate: 0 -50%;
-  right: calc(8px + 48px + 4px + var(--app-inset-right));
-  background-color: antiquewhite;
-  color: #543d27;
-  width: 18px;
-  padding-left: 0px;
-  padding-right: 0px;
-}
-
-.listenButton.mdc-button {
+.actionButton.mdc-button {
   min-width: 48px;
 }
 
-@media (min-width: 560px) {
-  .listenButton {
-    display: inline-flex;
-  }
-}
-
-.listenButton mat-icon {
+.actionButton mat-icon {
   color: var(--cap-brown, #543d27);
 }
 
-/* Its chapter playing: Material's selected icon button, the filled icon on the
-   cap's own brown (the colours swapped), so it reads at a glance; a tap closes the player. */
-.listenButton.listening {
+/* On (its chapter playing, auto-scroll's controls up): Material's selected
+   icon button, the filled icon on the cap's own brown (the colours swapped),
+   so it reads at a glance. */
+.actionButton.listening {
   background-color: var(--cap-brown, #543d27);
 }
 
-.listenButton.listening mat-icon {
+.actionButton.listening mat-icon {
   color: antiquewhite;
   font-variation-settings: "FILL" 1;
 }
@@ -252,6 +239,7 @@ mat-icon {
    bar's overflow does not clip it, and 44 px targets. */
 .menuButton:focus-visible,
 .searchButton:focus-visible,
+.actionButton:focus-visible,
 :host ::ng-deep .bookSelectorButton .mat-button-toggle-button:focus-visible {
   outline: 2px solid #543d27;
   outline-offset: -4px;
@@ -263,4 +251,20 @@ mat-icon {
 
 :host ::ng-deep .bookSelectorButton .mat-button-toggle-button {
   min-height: 44px;
+}
+
+/* The +365 button's dot: today's episode is still to read. */
+.podcastButton {
+  position: relative;
+}
+
+.badge-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text-secondary, #8b3a2e);
+  border: 1.5px solid antiquewhite;
 }

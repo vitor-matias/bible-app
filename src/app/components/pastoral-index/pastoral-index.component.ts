@@ -62,6 +62,7 @@ import {
   type DisplayVersion,
 } from "../../services/build-version.service"
 import { HapticsService } from "../../services/haptics.service"
+import { Mais365Service } from "../../services/mais365.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
@@ -190,6 +191,7 @@ let leftFor: { slug: string; query: string; top: number } | undefined
 export class PastoralIndexComponent implements OnInit, OnDestroy {
   private bibleRef = inject(BibleReferenceService)
   private bookService = inject(BookService)
+  private mais365 = inject(Mais365Service)
   private seoService = inject(SeoService)
   private nativeChrome = inject(NativeChromeService)
   private pickerHint = inject(PassagePickerHintService)
@@ -413,6 +415,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
           listening: false,
           canShare: true,
           canReport: this.analytics.areAnalyticsAvailable(),
+          podcastBadge: this.mais365.unreadToday(),
           bookmarkColor: color,
           bookmarkName: null,
           buildVersion: this.version()?.build ?? null,

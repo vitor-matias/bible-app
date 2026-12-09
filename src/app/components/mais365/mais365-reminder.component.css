@@ -45,13 +45,33 @@
   color: var(--accent);
 }
 
+/* Inset grouped: a titled card of rows per group, as Settings. */
+.group {
+  margin-top: 12px;
+}
+
+.group-title {
+  margin: 0;
+  padding: 0 16px 6px;
+  font-size: 0.8em;
+  font-weight: 400;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.card {
+  overflow: hidden;
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
 .row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   min-height: 56px;
-  padding: 8px 0;
+  padding: 8px 16px;
   box-sizing: border-box;
   cursor: pointer;
 }
@@ -66,7 +86,6 @@
   gap: 2px;
 }
 
-.hint,
 .why {
   font-size: 0.85em;
   color: var(--muted);
@@ -74,7 +93,7 @@
 
 .why {
   margin: 0;
-  padding: 0 0 12px;
+  padding: 6px 16px 0;
 }
 
 /* A switch: the knob on a track, the accent once on. */
@@ -188,6 +207,10 @@ input[type="time"] {
 
 :host-context(.platform-ios.native-chrome) .row {
   min-height: 44px;
+}
+
+:host-context(.platform-ios.native-chrome) .card {
+  border-radius: 10px;
 }
 
 :host-context(.platform-ios.native-chrome) .row + .row {

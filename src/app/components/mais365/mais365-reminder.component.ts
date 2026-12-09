@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from "@angular/core"
 import { MatButton, MatIconButton } from "@angular/material/button"
 import { MatDialogClose } from "@angular/material/dialog"
 import { MatIcon } from "@angular/material/icon"
+import { Mais365Service } from "../../services/mais365.service"
 import { Mais365ReminderService } from "../../services/mais365-reminder.service"
 
 /** The +365 page's daily reminder: a switch, and its time once on. */
@@ -14,6 +15,7 @@ import { Mais365ReminderService } from "../../services/mais365-reminder.service"
 })
 export class Mais365ReminderComponent {
   protected readonly reminder = inject(Mais365ReminderService)
+  protected readonly plan = inject(Mais365Service)
 
   constructor() {
     // The server's key ahead of the tap (the web), so it subscribes at once.

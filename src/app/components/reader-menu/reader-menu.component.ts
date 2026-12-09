@@ -27,6 +27,7 @@ import { PwaInstallService } from "../../services/pwa-install.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
+import type { HeaderButton } from "../header/header-buttons"
 
 /**
  * The pages' menu button. What an entry opens gives the focus back to it on
@@ -59,6 +60,18 @@ export class ReaderMenuComponent {
 
   /** Static: the page's trigger reads it before this view's first check. */
   @ViewChild(MatMenu, { static: true }) menu!: MatMenu
+
+  /** The text's controls, for the header's Aa button. */
+  @ViewChild("appearance", { static: true }) appearanceMenu!: MatMenu
+
+  /**
+   * What the header shows as buttons of its own, which the menu then leaves
+   * out; null on a page whose header has none.
+   */
+  readonly inHeader = input<ReadonlySet<HeaderButton> | null>(null)
+
+  /** Today's +365 episode is unread: a dot on its entry. */
+  readonly podcastBadge = input(false)
 
   readonly canShare = input(false)
   /** The passage a copied link names before it, as a share does; none, the link alone. */
@@ -204,6 +217,10 @@ export class ReaderMenuComponent {
   }
 
   /** The +365 reading plan's page. */
+  openSearch(): void {
+    void this.router.navigate(["/search"])
+  }
+
   openPlan(): void {
     void this.router.navigate(["/mais365"])
   }

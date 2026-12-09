@@ -28,7 +28,7 @@ class ChromeStateTest {
                  "passageShortLabels":["Dt 3"],"passageAccessibilityLabel":"Deuteronómio, capítulo 3",
                  "chapterNavigation":true,"canGoPrevious":true,"canGoNext":false,"search":true,
                  "viewMode":"paged","raggedText":true,"autoScrollVisible":true,"autoScrollAvailable":true,
-                 "canShare":true,"canReport":false,"bookmarkColor":"red","bookmarkName":"vermelho",
+                 "canShare":true,"podcastBadge":true,"canReport":false,"bookmarkColor":"red","bookmarkName":"vermelho",
                  "buildVersion":"20261018-120000Z","inert":false,"collapsed":true,"scrolled":true,
                  "subtitle":"As bem-aventuranças",
                  "autoScroll":{"playing":true,"speedLabel":"1,5×","speedAccessibilityLabel":"1,5 linhas por segundo",
@@ -44,6 +44,7 @@ class ChromeStateTest {
         assertFalse(state.canGoNext)
         assertEquals("paged", state.viewMode)
         assertEquals(true, state.raggedText)
+        assertTrue(state.podcastBadge)
         assertEquals("red", state.bookmarkColor)
         assertTrue(state.collapsed)
         assertTrue(state.scrolled)
@@ -238,17 +239,56 @@ class ChromeInsetsTest {
     // Owner: the bar's buttons as the width allows (M3), the rest in ⋮.
     @org.junit.Test
     fun fitsTheBarsButtonsToTheWidth() {
-        val all = reader.copy(search = true, listenAvailable = true)
-        assertEquals(setOf(BarAction.Search, BarAction.Bookmarks, BarAction.Appearance), barActionsShown(all, 411))
-        assertEquals(BarAction.entries.toSet(), barActionsShown(all, 800))
-        assertEquals(setOf(BarAction.Search), barActionsShown(all, 320))
+        val all = reader.copy(search = true, listenAvailable = true, autoScrollAvailable = true, canShare = true)
+        val order = listOf(
+            BarAction.Search, BarAction.Bookmarks, BarAction.Listen, BarAction.Podcast,
+            BarAction.Appearance,
+        )
+        assertEquals(order, barActionsWanted(all))
+        assertEquals(order.toSet(), barActionsShown(all, 800))
+        // Narrower: Aa goes first, then Podcast, Listen, Bookmarks, Search.
+        assertEquals(order.take(4).toSet(), barActionsShown(all, 500))
+        assertEquals(order.take(3).toSet(), barActionsShown(all, 411))
+        assertEquals(order.take(1).toSet(), barActionsShown(all, 320))
         assertEquals(emptySet<BarAction>(), barActionsShown(all, 200))
+        // Whatever the width, the bar and the menu never share a button and together hold all.
+        for (w in 150..900 step 7) {
+            val shown = barActionsShown(all, w)
+            assertEquals(order.filter { it in shown }, order.take(shown.size))
+        }
         // No search on the page: its room goes to the next.
         assertEquals(
-            setOf(BarAction.Bookmarks, BarAction.Appearance, BarAction.Listen),
+            setOf(BarAction.Bookmarks, BarAction.Listen, BarAction.Podcast),
             barActionsShown(all.copy(search = false), 411),
         )
     }
+
+    @org.junit.Test
+    fun theUnreadBadgeIsParsedAndSaidAloud() {
+        assertFalse(ChromeState().podcastBadge)
+        assertEquals("+365: ler um pouco por dia", podcastLabel(false))
+        assertEquals("+365: ler um pouco por dia, por ler hoje", podcastLabel(true))
+    }
+
+    @org.junit.Test
+    fun autoScrollIsDisabledWhileTheAudioPlayerIsOn() {
+        val on = reader.copy(autoScrollAvailable = true)
+        assertTrue(autoScrollEnabled(on))
+        assertFalse(autoScrollEnabled(on.copy(listening = true)))
+        assertFalse(autoScrollEnabled(on.copy(podcast = podcast)))
+        assertFalse(autoScrollEnabled(on.copy(autoScrollAvailable = false)))
+    }
+
+    @org.junit.Test
+    fun autoScrollAndShareNeverTakeBarRoom() {
+        val full = reader.copy(search = true, listenAvailable = true, autoScrollAvailable = true, canShare = true, viewMode = "paged")
+        assertEquals(
+            listOf(BarAction.Search, BarAction.Bookmarks, BarAction.Listen, BarAction.Podcast, BarAction.Appearance),
+            barActionsWanted(full),
+        )
+        assertEquals(5, BarAction.entries.size)
+    }
+
     private val autoScroll = AutoScrollState(false, "1×", "1 linha por segundo", canSlower = true, canFaster = true)
     private val podcast = PodcastState(
         "Génesis 12", context = null, playing = false, canPlay = true, loaded = true, elapsed = 0.0, length = 200.0,

@@ -509,6 +509,7 @@ private fun onboardingIcon(name: String): Int = when (name) {
     "history" -> R.drawable.ic_history
     "touch_app" -> R.drawable.ic_touch_app
     "calendar_month" -> R.drawable.ic_calendar_month
+    "mais365" -> R.drawable.ic_mais365_star
     "explore" -> R.drawable.ic_explore
     "swipe" -> R.drawable.ic_swipe
     "link" -> R.drawable.ic_link

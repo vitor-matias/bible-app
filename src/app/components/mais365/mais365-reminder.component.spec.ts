@@ -1,6 +1,7 @@
 import { signal } from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { MatDialogRef } from "@angular/material/dialog"
+import { Mais365Service } from "../../services/mais365.service"
 import { Mais365ReminderService } from "../../services/mais365-reminder.service"
 import { Mais365ReminderComponent } from "./mais365-reminder.component"
 
@@ -20,6 +21,11 @@ describe("Mais365ReminderComponent", () => {
     prepare: ReturnType<typeof vi.fn>
   }
 
+  let plan: {
+    badgeEnabled: ReturnType<typeof signal<boolean>>
+    setBadge: ReturnType<typeof vi.fn>
+  }
+
   const dialogRef = { close: vi.fn() }
   const host = (): HTMLElement => fixture.nativeElement
   const toggle = () =>
@@ -33,6 +39,7 @@ describe("Mais365ReminderComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: Mais365ReminderService, useValue: reminder },
+        { provide: Mais365Service, useValue: plan },
         { provide: MatDialogRef, useValue: dialogRef },
       ],
     })
@@ -41,6 +48,10 @@ describe("Mais365ReminderComponent", () => {
   }
 
   beforeEach(() => {
+    plan = {
+      badgeEnabled: signal(true),
+      setBadge: vi.fn((on: boolean) => plan.badgeEnabled.set(on)),
+    }
     reminder = {
       enabled: signal(false),
       busy: signal(false),
@@ -78,7 +89,7 @@ describe("Mais365ReminderComponent", () => {
 
   it("shows the switch off, named plainly", () => {
     create()
-    expect(host().textContent).toContain("Notificação diária")
+    expect(host().textContent).toContain("Notificações")
     expect(host().textContent).not.toContain("Só nos dias")
     expect(toggle()?.checked).toBe(false)
     expect(time()).toBeNull()
@@ -108,7 +119,7 @@ describe("Mais365ReminderComponent", () => {
   it("reminds only on days not read, or every day once that's turned off", () => {
     reminder.enabled.set(true)
     create()
-    expect(host().textContent).toContain("Só se ainda não tiver lido")
+    expect(host().textContent).toContain("Só se não li hoje")
     expect(onlyUnread()?.checked).toBe(true)
     onlyUnread()?.click()
     expect(reminder.setOnlyUnread).toHaveBeenCalledWith(false)
@@ -152,5 +163,35 @@ describe("Mais365ReminderComponent", () => {
     create()
     expect(toggle()?.disabled).toBe(true)
     expect(host().textContent).toContain("ecrã principal")
+  })
+
+  describe("the dot on the +365 button", () => {
+    const badge = () =>
+      [...host().querySelectorAll<HTMLInputElement>('input[role="switch"]')].at(
+        -1,
+      ) as HTMLInputElement
+
+    it("is offered, on, while the reminders are off", () => {
+      create()
+      expect(host().textContent).toContain("Ponto se não li hoje")
+      expect(badge().checked).toBe(true)
+    })
+
+    it("is still offered where notifications are unsupported", () => {
+      reminder.unsupported = "Não suportado."
+      create()
+      expect(badge().disabled).toBe(false)
+    })
+
+    it("turns off, and back on", () => {
+      create()
+      badge().click()
+      fixture.detectChanges()
+      expect(plan.setBadge).toHaveBeenLastCalledWith(false)
+      expect(badge().checked).toBe(false)
+
+      badge().click()
+      expect(plan.setBadge).toHaveBeenLastCalledWith(true)
+    })
   })
 })

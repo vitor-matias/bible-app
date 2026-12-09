@@ -108,14 +108,15 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
         icon: "history",
         text: "Ao abrir a app, volta ao livro e capítulo onde ficou.",
       },
-      // The plan: the menu's entry, as each app names its menu.
+      // The plan: the bar's +365 button, which falls into the menu where the bar has no room.
       {
-        icon: "calendar_month",
-        text: "A Bíblia num ano com o podcast +365: ouça e leia as leituras de cada dia em «Menu» (☰), «+365: ler um pouco por dia».",
+        // The +365 star, drawn by each app (not a Material icon).
+        icon: "mais365",
+        text: "A Bíblia num ano com o podcast +365: ouça e leia as leituras de cada dia no botão +365 da barra, ou em «Menu» (☰) se não houver espaço.",
         iosText:
-          "A Bíblia num ano com o podcast +365: ouça e leia as leituras de cada dia no menu «Mais» (⋯), «+365: ler um pouco por dia».",
+          "A Bíblia num ano com o podcast +365: ouça e leia as leituras de cada dia no botão +365 da barra, ou no menu «Mais» (⋯) se não houver espaço.",
         androidText:
-          "A Bíblia num ano com o podcast +365: ouça e leia as leituras de cada dia no menu «Mais opções» (⋮), «+365: ler um pouco por dia».",
+          "A Bíblia num ano com o podcast +365: ouça e leia as leituras de cada dia no botão +365 da barra, ou no menu «Mais opções» (⋮) se não houver espaço.",
       },
       {
         icon: "touch_app",
@@ -426,7 +427,7 @@ const SF_SYMBOLS: Readonly<Record<string, string>> = {
   cloud_off: "icloud.slash",
   history: "clock.arrow.circlepath",
   touch_app: "hand.tap",
-  calendar_month: "calendar",
+  mais365: "mais365",
   explore: "safari",
   swipe: "hand.draw",
   link: "link",

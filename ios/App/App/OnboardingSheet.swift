@@ -39,6 +39,12 @@ struct OnboardingStepData {
 /// The onboarding as a sheet: a page per step, swiped through or stepped with
 /// the prominent button. Close, or a swipe down, skips it.
 final class OnboardingController: UIViewController, UIScrollViewDelegate, UIAdaptivePresentationControllerDelegate {
+    /// An SF Symbol, or the +365 star (the app's own asset, tinted like one).
+    static func glyph(_ name: String, _ configuration: UIImage.SymbolConfiguration) -> UIImage? {
+        if name == "mais365" { return UIImage(named: "Mais365Star")?.withRenderingMode(.alwaysTemplate) }
+        return UIImage(systemName: name, withConfiguration: configuration)
+    }
+
     private let steps: [OnboardingStepData]
     private let onFinish: (_ completed: Bool, _ lastStep: String) -> Void
     /// A copy of a bar button, by its key (ChromeViewController.barReplica).
@@ -208,7 +214,7 @@ final class OnboardingController: UIViewController, UIScrollViewDelegate, UIAdap
             hero = image
         } else {
             let symbol = UIImage.SymbolConfiguration(pointSize: 52, weight: .regular)
-            let image = UIImageView(image: UIImage(systemName: step.symbol, withConfiguration: symbol))
+            let image = UIImageView(image: Self.glyph(step.symbol, symbol))
             // Decoration stays neutral: the accent colour marks selection and actions only.
             image.tintColor = .label
             image.contentMode = .scaleAspectFit
@@ -249,9 +255,9 @@ final class OnboardingController: UIViewController, UIScrollViewDelegate, UIAdap
         var rows: [(UIStackView, UIImageView, UILabel)] = []
 
         for feature in step.features {
-            let symbol = UIImageView(image: UIImage(
-                systemName: feature.symbol,
-                withConfiguration: UIImage.SymbolConfiguration(textStyle: .title2)))
+            let symbol = UIImageView(image: Self.glyph(
+                feature.symbol,
+                UIImage.SymbolConfiguration(textStyle: .title2)))
             symbol.tintColor = .secondaryLabel
             symbol.contentMode = .center
             symbol.widthAnchor.constraint(equalToConstant: 40).isActive = true

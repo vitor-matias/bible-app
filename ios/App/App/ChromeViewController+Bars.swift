@@ -30,14 +30,15 @@ extension ChromeViewController {
         // reading (not its play button), but not over a panel, as the other
         // bars don't, nor under a toast.
         if bar === autoScrollControl { return state.inert || autoScrollTucked || toastCoversAutoScroll ? 0 : 1 }
-        // So does the player's, while it plays.
-        if bar === floatCard { return state.inert || podcastTucked ? 0 : 1 }
+        // So does the player's, while it plays; the side player (on the right, out of the bars' way) always stays (owner).
+        if bar === floatCard { return state.inert || (!sideways && podcastTucked) ? 0 : 1 }
         // Tucked by its ⌄, the pill stays, the bars shown or not.
         if bar === floatPill { return state.inert ? 0 : 1 }
         // Not over a panel, which hides the bars too.
         // Nor while the player shows the passage itself.
         if bar === compactPassage {
-            let playerHasIt = state.podcast.map { $0.collapsed || !podcastTucked } ?? false
+            // The side player names nothing (the strip has no title, the card's is the picker's): not "hers" sideways.
+            let playerHasIt = !sideways && (state.podcast.map { $0.collapsed || !podcastTucked } ?? false)
             return collapsed && !state.inert && !playerHasIt ? 1 : 0
         }
         return collapsed && bar !== searchField ? 0 : 1
@@ -149,10 +150,28 @@ extension ChromeViewController {
         }
     }
 
+    /// Sideways the passage is the top bar's title: the small pill grows back out of it and shrinks into it as the
+    /// bar slides away, as at the foot upright. The title's place is read in the top bar's own space, so the bar
+    /// being slid off screen doesn't move it.
+    private func sidewaysPassageMorph() -> (toolbar: CGAffineTransform, pill: CGAffineTransform) {
+        let pill = compactPassage.bounds.size
+        guard passageButton.window != nil, passageButton.isDescendant(of: topBar), pill.width > 0, pill.height > 0,
+              passageButton.bounds.width > 0 else { return (.identity, .identity) }
+        let local = passageButton.convert(passageButton.bounds, to: topBar)
+        let origin = CGPoint(x: topBar.center.x - topBar.bounds.width / 2, y: topBar.center.y - topBar.bounds.height / 2)
+        let target = CGPoint(x: origin.x + local.midX, y: origin.y + local.midY)
+        let sx = local.width / pill.width
+        let sy = local.height / pill.height
+        let moved = CGAffineTransform(translationX: target.x - compactPassage.center.x, y: target.y - compactPassage.center.y)
+            .scaledBy(x: sx, y: sy)
+        return (.identity, moved)
+    }
+
     /// Transforms that lay the toolbar's passage capsule over the small one,
     /// and the small one over the capsule, so the bar seems to shrink into it
     /// and grow back out of it. About each view's centre, as transforms are.
     func passageMorph() -> (toolbar: CGAffineTransform, pill: CGAffineTransform) {
+        if sideways && !usesVerticalBar { return sidewaysPassageMorph() }
         let pill = compactPassage.bounds.size
         let capsule = CGSize(width: passageButton.bounds.width + 2 * Glass.padding, height: toolbar.bounds.height)
         // With the +365 player in the bar the capsule isn't there: off the
@@ -184,6 +203,8 @@ extension ChromeViewController {
     /// Without bars, only the status bar and home indicator cover the page.
     var insets: ChromeInsets {
         let safeArea = view.safeAreaInsets
+        // Turned, the copyright sits closer to the screen's edge (owner): 12 pt of the home indicator's room are given back.
+        let foot = sideways ? max(safeArea.bottom - 12, 0) : safeArea.bottom
         // In the vertical bar the system bars are part of the safe area.
         let top = usesVerticalBar ? safeArea.top : topBarOffset + topBar.bounds.height
         switch state.mode {
@@ -191,10 +212,10 @@ extension ChromeViewController {
             return ChromeInsets(top: safeArea.top, bottom: safeArea.bottom)
         case .reader where sideInsets != nil:
             let side = sideInsets!
-            return ChromeInsets(top: top, bottom: safeArea.bottom, collapsed: collapsed, right: side.right, shift: side.shift)
+            return ChromeInsets(top: top, bottom: foot, collapsed: collapsed, right: side.right, shift: side.shift)
         case .page where sideInsets != nil:
             let side = sideInsets!
-            return ChromeInsets(top: top, bottom: safeArea.bottom, right: side.right, shift: side.shift)
+            return ChromeInsets(top: top, bottom: foot, right: side.right, shift: side.shift)
         case .reader:
             // Auto-scroll's controls float over the text: the page leaves
             // them no room, and the reader moves them off what they cover. A
@@ -202,7 +223,7 @@ extension ChromeViewController {
             return ChromeInsets(top: top,
                                 bottom: state.filterOpen
                                     ? view.bounds.height - searchField.frame.minY
-                                    : safeArea.bottom + arrowsRow + podcastInset,
+                                    : foot + arrowsRow + podcastInset,
                                 collapsed: collapsed)
         case .search:
             return ChromeInsets(top: top, bottom: view.bounds.height - searchField.frame.minY)
@@ -212,15 +233,14 @@ extension ChromeViewController {
             let player = usesPlayerSheet
                 ? playerSheetHeight
                 : state.podcast == nil ? 0 : toolbar.bounds.height + podcastInset
-            return ChromeInsets(top: top, bottom: safeArea.bottom + player)
+            return ChromeInsets(top: top, bottom: foot + player)
         }
     }
 
-    /// The arrows' row under the text. Sideways on a wide screen they sit in the reader's margins, beside the
-    /// copyright, and take no row: the text runs to the foot as without them (owner; Android's `playerInMargin`).
-    /// On a phone's short, narrow screen there is no margin to hold them: they keep their row, under the text.
+    /// The arrows' row under the text. Sideways they sit in the foot's corner, beside the copyright (which the page
+    /// keeps clear of them), and take no row: the text runs to the foot as without them (owner).
     private var arrowsRow: CGFloat {
-        sideways && PlayerSide.inMargin(view.bounds.width, PlayerSide.marginClear) ? 0 : toolbar.bounds.height
+        sideways ? 0 : toolbar.bounds.height
     }
 
     /// The side player's room beside the text, in the reader and on the +365 page: nil upright or without a player.
@@ -229,7 +249,7 @@ extension ChromeViewController {
         return PlayerSide.insets(side: PlayerSide.width(view.bounds.width, view.bounds.height),
                                  collapsed: podcast.collapsed, reader: state.mode == .reader,
                                  // Only what the glass covers of the safe area (a little: it is padded in `sideInset`).
-                                 screenWidth: view.bounds.width, systemRight: min(view.safeAreaInsets.right, 8))
+                                 screenWidth: view.bounds.width, systemRight: sideRightInset)
     }
 
     /// iOS 27.1 places bars vertically here: the iPhone Duo, beside its status

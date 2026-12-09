@@ -2,6 +2,7 @@ package org.capuchinhos.biblia.chrome
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,8 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsEndWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsStartWidth
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -201,6 +204,8 @@ fun BarButton(
     stateDescription: String? = null,
     /** Written over the icon, centred (the verse skip's «v.»). */
     badge: String? = null,
+    /** A small dot on the icon (M3 BadgedBox): something unread. */
+    dot: Boolean = false,
     onClick: () -> Unit,
 ) {
     TooltipBox(
@@ -219,11 +224,18 @@ fun BarButton(
                 Modifier
             },
         ) {
-            Icon(
-                painterResource(icon),
-                contentDescription = label,
-                tint = if (tint != null && enabled) tint else LocalContentColor.current,
-            )
+            val glyph: @Composable () -> Unit = {
+                Icon(
+                    painterResource(icon),
+                    contentDescription = label,
+                    tint = if (tint != null && enabled) tint else LocalContentColor.current,
+                )
+            }
+            if (dot) {
+                // The text's own red, not alert red.
+                val red = if (isSystemInDarkTheme()) Color(0xFFDC143C) else Color(0xFF8B3A2E)
+                BadgedBox(badge = { Badge(containerColor = red) }, content = { glyph() })
+            } else glyph()
             if (badge != null) {
                 Text(badge, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
             }

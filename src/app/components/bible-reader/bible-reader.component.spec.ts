@@ -2450,7 +2450,7 @@ describe("BibleReaderComponent", () => {
     })
 
     // The reader's choice in the menu (TextAlignService), over the default.
-    it("sets the text ragged-right and unhyphenated when chosen", () => {
+    it("sets the text ragged-right, still hyphenated, when chosen", () => {
       const block = render("scrolling").querySelector(
         ".bookBlock",
       ) as HTMLElement
@@ -2459,7 +2459,7 @@ describe("BibleReaderComponent", () => {
       document.documentElement.classList.add("ragged-text")
       try {
         expect(getComputedStyle(block).textAlign).toBe("start")
-        expect(getComputedStyle(block).hyphens).toBe("manual")
+        expect(getComputedStyle(block).hyphens).toBe("auto")
       } finally {
         document.documentElement.classList.remove("ragged-text")
       }

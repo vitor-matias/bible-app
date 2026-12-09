@@ -16,6 +16,7 @@
   "listening": false,
   "canShare": false,
   "canReport": false,
+  "podcastBadge": false,
   "bookmarkColor": null,
   "bookmarkName": null,
   "buildVersion": null,

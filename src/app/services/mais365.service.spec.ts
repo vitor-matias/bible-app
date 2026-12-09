@@ -22,6 +22,7 @@ import {
   readingsHeardIn,
   readingsSummary,
   streakRun,
+  unreadToday,
 } from "./mais365.service"
 import {
   type ChapterEpisode,
@@ -122,6 +123,20 @@ const full = (day: PlanDay): PlanDay => ({
     ...reading,
     episode: { ...reading.episode, verses: [[1, reading.episode.start ?? 0]] },
   })),
+})
+
+describe("unreadToday", () => {
+  it("is for a reader who started and has not read today", () => {
+    expect(unreadToday("2026-11-25", "2026-11-26")).toBe(true)
+  })
+
+  it("is off once today is read", () => {
+    expect(unreadToday("2026-11-26", "2026-11-26")).toBe(false)
+  })
+
+  it("is off for someone who never started", () => {
+    expect(unreadToday(null, "2026-11-26")).toBe(false)
+  })
 })
 
 describe("the plan's days, for its list", () => {

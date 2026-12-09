@@ -313,9 +313,21 @@ const DONE_KEY = "mais365Done"
  * DONE_KEY, which predates it, so days read before have none. */
 const DONE_ON_KEY = "mais365DoneOn"
 
+/** Whether the +365 button wears a dot while today's episode is unread. */
+const BADGE_KEY = "mais365Badge"
+
 /** A local date as "YYYY-MM-DD", the day the reader lives in. */
 export const localDay = (date: Date): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+
+/**
+ * Today's episode is still to read, for someone who has read before: a
+ * reader who never started gets no nudge.
+ */
+export const unreadToday = (
+  lastReadOn: string | null,
+  today: string,
+): boolean => lastReadOn !== null && lastReadOn !== today
 
 /**
  * The run of days in a row, up to `today`, with a day of the plan read on
@@ -554,6 +566,30 @@ export class Mais365Service {
         .sort()
         .at(-1) ?? null,
   )
+  /** The header's dot on the +365 button; see `unreadToday`. */
+  readonly unreadToday = computed(
+    () =>
+      this.badgeEnabled() && unreadToday(this.lastReadOn(), this.clockDay()),
+  )
+  /** The reader's choice (the notification sheet's): the dot, on by default. */
+  readonly badgeEnabled = signal(this.storedBadge())
+  setBadge(on: boolean): void {
+    this.badgeEnabled.set(on)
+    try {
+      localStorage.setItem(BADGE_KEY, String(on))
+    } catch {
+      // Private mode: the choice lasts until the page closes.
+    }
+  }
+
+  private storedBadge(): boolean {
+    try {
+      return localStorage.getItem(BADGE_KEY) !== "false"
+    } catch {
+      return true
+    }
+  }
+
   private readonly celebrated = signal<string[]>(this.storedCelebrated())
   /**
    * A milestone just reached and not yet celebrated: once per run, so a

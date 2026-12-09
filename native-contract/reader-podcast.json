@@ -18,6 +18,7 @@
   "listening": false,
   "canShare": true,
   "canReport": true,
+  "podcastBadge": false,
   "bookmarkColor": "red",
   "bookmarkName": "vermelho",
   "buildVersion": "20261018-120000Z",

@@ -52,10 +52,22 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     var playerSide: [NSLayoutConstraint] = []
     var sideWidth: NSLayoutConstraint!
     var sideMiniWidth: NSLayoutConstraint!
+    var cardTrailing: NSLayoutConstraint!
+    var pillTrailing: NSLayoutConstraint!
     /// Between the top bar and the safe area's foot: the side player centres on it.
     let sideArea = UILayoutGuide()
     /// The player's sheet is sliding away: the bars and insets keep its layout till it has gone.
     var playerClosing = false
+    /// The phone turned with its home bar on the left has the Dynamic Island on the right edge.
+    var islandOnRight: Bool {
+        view.window?.windowScene?.interfaceOrientation == .landscapeLeft && traitCollection.userInterfaceIdiom == .phone
+    }
+    /// The side player's glass reaches the screen's edge, except beside the island, where it stops short of it:
+    /// the gap is the island's own, not a margin. Inside the glass a little of the safe margin is padded (a wide
+    /// strip was a slab).
+    var sideEdge: CGFloat { islandOnRight ? 0 : min(view.safeAreaInsets.right, 8) }
+    /// What the text leaves on the right for the player: the island's gap too.
+    var sideRightInset: CGFloat { islandOnRight ? view.safeAreaInsets.right : sideEdge }
     /// A refused present of the player's sheet is waiting for the sheet in its way to go.
     var playerSheetWaiting = false
     /// The card and pill floating in the chrome's view (iOS 15); none in a sheet.
@@ -65,6 +77,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     var toastBottom: NSLayoutConstraint!
     private var topBarTop: NSLayoutConstraint!
     private var compactPassageBottom: NSLayoutConstraint!
+    /// Sideways the passage is up top, so the small one stays there while the bars are hidden (owner).
+    private var compactPassageTop: NSLayoutConstraint!
     /// Where the toolbar, auto-scroll's bar and the toast go: the safe area's
     /// width, or, on an iPhone Duo folded part way, the screen right of the fold.
     let bottomBars = UILayoutGuide()
@@ -93,6 +107,15 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// What the reader's menus were last built for (configureReader).
     var menusShownFor: ChromeState?
     var menusCompact = false
+    var menusOnBar = Set<ReaderMenu.BarButton>()
+    var barButtonsShown = Set<ReaderMenu.BarButton>()
+    /// What each side of the sideways top bar takes, and the spacer that evens the left with the right.
+    var sideExtent = ChromeViewController.sideButtonsRoom
+    let leftSpace = UIBarButtonItem.fixedSpace(0)
+    let rightSpace = UIBarButtonItem.fixedSpace(0)
+    var balancedBar = false
+    var barSearch = false
+    var barListen: [UIBarButtonItem] = []
     /// Bars meant to be on screen; a fade-out may still be running for others.
     var shownBars = Set<ObjectIdentifier>()
     var reportedInsets = ChromeInsets()
@@ -173,6 +196,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         topBarTop = topBar.topAnchor.constraint(equalTo: view.topAnchor, constant: topBarOffset)
         compactPassageBottom = compactPassage.bottomAnchor.constraint(equalTo: view.bottomAnchor,
                                                                       constant: -compactPassageInset)
+        compactPassageTop = compactPassage.topAnchor.constraint(equalTo: view.topAnchor, constant: topBarOffset)
 
         // Dragging the page closes the search keyboard, as iOS search screens do.
         let drag = UIPanGestureRecognizer(target: self, action: #selector(pageDragged(_:)))
@@ -285,18 +309,20 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         view.addLayoutGuide(sideArea)
         sideWidth = floatCard.widthAnchor.constraint(equalToConstant: 300)
         sideMiniWidth = floatPill.widthAnchor.constraint(equalToConstant: PlayerSide.mini(300))
+        cardTrailing = floatCard.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        pillTrailing = floatPill.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         playerSide = [
             sideArea.topAnchor.constraint(equalTo: topBar.bottomAnchor),
             sideArea.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor),
             // To the screen's edge: the glass reaches it, and its controls keep the safe area's width clear inside.
-            floatCard.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            cardTrailing,
             sideWidth,
-            floatCard.centerYAnchor.constraint(equalTo: sideArea.centerYAnchor),
+            sideCentre(floatCard),
             floatCard.topAnchor.constraint(greaterThanOrEqualTo: sideArea.topAnchor),
             floatCard.bottomAnchor.constraint(lessThanOrEqualTo: sideArea.bottomAnchor),
-            floatPill.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            pillTrailing,
             sideMiniWidth,
-            floatPill.centerYAnchor.constraint(equalTo: sideArea.centerYAnchor),
+            sideCentre(floatPill),
             floatPill.topAnchor.constraint(greaterThanOrEqualTo: sideArea.topAnchor),
             floatPill.bottomAnchor.constraint(lessThanOrEqualTo: sideArea.bottomAnchor),
         ]
@@ -317,6 +343,15 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         fold == 0 && (!verticalBar || width >= 768)
     }
 
+    /// The side player on the screen's own middle on a phone, in line with the Dynamic Island on its edge (owner);
+    /// between the top bar and the foot on an iPad. The room still wins: it gives way where the card is tall.
+    private func sideCentre(_ player: UIView) -> NSLayoutConstraint {
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
+        let centre = player.centerYAnchor.constraint(equalTo: phone ? view.centerYAnchor : sideArea.centerYAnchor)
+        centre.priority = UILayoutPriority(750)
+        return centre
+    }
+
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         // Folding or unfolding the Duo turns the vertical bar on or off: the
@@ -325,9 +360,14 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
                                      pad: traitCollection.userInterfaceIdiom == .pad)
         // The glass reaches the screen's edge; a little of the safe area's margin is padded inside it.
         // Only a little of it: the panel is vertically centred, far from the corner, and the whole 60 pt made the strip a wide slab.
-        let edge = sideways ? min(view.safeAreaInsets.right, 8) : 0
+        let edge = sideways ? sideEdge : 0
         sideWidth?.constant = PlayerSide.width(view.bounds.width, view.bounds.height) + edge
         sideMiniWidth?.constant = PlayerSide.mini(300) + edge
+        let gap = sideways && islandOnRight ? -view.safeAreaInsets.right : 0
+        cardTrailing?.constant = gap
+        pillTrailing?.constant = gap
+        floatCard.setFlush(!(sideways && islandOnRight))
+        floatPill.setFlush(!(sideways && islandOnRight))
         floatCard.setSideInset(edge)
         floatPill.setSideInset(edge)
         if verticalBarActive != usesVerticalBar || turned != sideways {
@@ -346,6 +386,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         }
         topBarTop.constant = topBarOffset
         compactPassageBottom.constant = -compactPassageInset
+        compactPassageTop.constant = topBarOffset
+        compactPassageBottom.isActive = !sideways
+        compactPassageTop.isActive = sideways
         let fold = foldInset
         bottomBarsLeft.constant = fold
         // The open iPhone Duo's status bar runs down its right side: in the
@@ -366,8 +409,21 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// once the reader's scroller has gone (it kept the bar minimized), with
     /// no layout pass here to follow: the page would keep the smaller top
     /// inset, under the title.
+    /// A half turn (island left to right) is no change of size: nothing lays the side player out again, so it
+    /// is asked once the screen has turned, and it keeps clear of the island on its new side.
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            self?.view.setNeedsLayout()
+            self?.view.layoutIfNeeded()
+            self?.reportInsets()
+        }
+    }
+
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
+        // A half turn (island left to right) changes the margins and not the size: the side player's edge follows.
+        view.setNeedsLayout()
         reportInsets()
     }
 
@@ -573,6 +629,20 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     lazy var listenItem = barButton("headphones", "Ouvir este capítulo", "listen")
 
 
+    /// Auto-scroll and Share, bar buttons when there is room (else in ⋯).
+    lazy var autoScrollItem: UIBarButtonItem = {
+        let item = barButton("chevron.down.2", "Deslocamento automático", "auto-scroll")
+        item.changesSelectionAsPrimaryAction = false
+        return item
+    }()
+    /// +365, the reading plan and its podcast: a button of its own beside «Ouvir este capítulo».
+    lazy var podcastItem: UIBarButtonItem = {
+        let item = barButton("calendar", "+365: ler um pouco por dia", "plan")
+        item.image = UIImage(named: "Mais365Star")?.withRenderingMode(.alwaysTemplate) ?? item.image
+        return item
+    }()
+    lazy var shareItem = barButton("square.and.arrow.up", "Partilhar", "share")
+
     /// Pesquisar, in the top bar's right corner, as in the web header.
     lazy var readerSearchItem = barButton("magnifyingglass", "Pesquisar", "search")
 
@@ -583,7 +653,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     private lazy var pageSearchItem = barButton("magnifyingglass", "Pesquisar", "search")
 
     /// The page's daily reminder (the +365 plan), as the web's bell.
-    private lazy var pageReminderItem = barButton("bell.slash", "Notificação diária", "reminder")
+    private lazy var pageReminderItem = barButton("bell.slash", "Notificações", "reminder")
 
     /// A page's title in the bar, where the page has a large one of its own
     /// (ChromeState.largeTitle): a view, so that it can fade.

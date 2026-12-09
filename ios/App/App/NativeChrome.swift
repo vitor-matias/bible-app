@@ -55,8 +55,12 @@ struct ChromeState: Equatable {
     var raggedText: Bool?
     var autoScrollVisible = false
     var autoScrollAvailable = false
+    /// A player is up, the chapter's or +365's: auto-scroll waits (shown, disabled).
+    var playerOn: Bool { listening || podcast != nil }
     /// «Ouvir este capítulo»: the chapter has +365 audio; `listening`, its player is open.
     var listenAvailable = false
+    /// Today's +365 episode isn't read yet: a badge on the +365 button.
+    var podcastBadge = false
     var listening = false
     var canShare = false
     var canReport = false
@@ -145,6 +149,7 @@ struct ChromeState: Equatable {
         autoScrollVisible = call.getBool("autoScrollVisible", false)
         autoScrollAvailable = call.getBool("autoScrollAvailable", false)
         listenAvailable = call.getBool("listenAvailable", false)
+        podcastBadge = call.getBool("podcastBadge", false)
         listening = call.getBool("listening", false)
         canShare = call.getBool("canShare", false)
         canReport = call.getBool("canReport", false)
@@ -561,7 +566,7 @@ enum PlayerSide {
     }
 
     /// The right inset and the shift for the player's panel `side` wide: the strip's (collapsed) or the card's.
-    /// The card keeps 16 of air, the strip 8; the wider air never costs a reflow. Only the reader tilts;
+    /// The card keeps 16 of air, the strip 24 (its island gap is no room for the text); the wider air never costs a reflow. Only the reader tilts;
     /// a page reflows. `systemRight` is the safe area beside the panel.
     static func insets(side: CGFloat, collapsed: Bool, reader: Bool, screenWidth: CGFloat, systemRight: CGFloat)
         -> (right: CGFloat, shift: CGFloat) {
@@ -569,8 +574,9 @@ enum PlayerSide {
         // the mini should not reflow it); a narrow one's room is kept.
         if collapsed && !reader && screenWidth >= 926 { return (systemRight, 0) }
         let player = collapsed ? mini(side) : side
-        let gap: CGFloat = collapsed ? 8 : 16
+        let gap: CGFloat = collapsed ? 24 : 16
         let tilt = reader ? shift(screenWidth, player, gap: gap) ?? shift(screenWidth, player) : nil
-        return ((tilt == nil ? player : 0) + systemRight, tilt ?? 0)
+        // Reflowing, the text keeps 16 of air from the player (owner: it touched the strip).
+        return ((tilt == nil ? player + 16 : 0) + systemRight, tilt ?? 0)
     }
 }

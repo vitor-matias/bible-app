@@ -135,6 +135,24 @@ final class PodcastControl: UIView {
     /// ✕ where no 🎧 closes the player (the +365 page, a plan day's «Terminar»): in the card, not the mini (owner).
     private lazy var cardCloseButton = button("xmark", "Fechar o leitor", "podcast-close")
     /// The title and its line start after ⌄; from the row's edge once ⌄ is hidden (dropsGlass).
+    /// The chips are 28–34 pt tall: a touch within 44 pt of one, that no other control took, goes to it
+    /// (the containers between would otherwise drop what falls outside their bounds).
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        if let hit, hit is UIControl || hit.superview is UIControl { return hit }
+        guard bounds.insetBy(dx: -8, dy: -16).contains(point), !isHidden, alpha > 0.01 else { return hit }
+        let chips = [autoPill, syncPill, speedButton, outputPill, sleepButton].filter {
+            !$0.isHidden && $0.isEnabled && $0.window != nil
+        }
+        let near = chips.compactMap { chip -> (UIButton, CGFloat)? in
+            let frame = chip.convert(chip.bounds, to: self)
+            let area = frame.insetBy(dx: min((frame.width - 44) / 2, 0), dy: min((frame.height - 44) / 2, 0))
+            guard area.contains(point) else { return nil }
+            return (chip, hypot(point.x - frame.midX, point.y - frame.midY))
+        }
+        return near.min { $0.1 < $1.1 }?.0 ?? hit
+    }
+
     private lazy var passageLead = passageButton.leadingAnchor.constraint(greaterThanOrEqualTo: collapseButton.trailingAnchor)
     private lazy var contextLead = context.leadingAnchor.constraint(greaterThanOrEqualTo: collapseButton.trailingAnchor)
     /// While the card's ✕ shows, at the row's leading edge, the title starts after it, not under it.
@@ -204,7 +222,7 @@ final class PodcastControl: UIView {
         // Snug enough for Auto, Sincronizar, the speed and the output on one row of a 375 pt phone.
         config.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 10, bottom: 7, trailing: 10)
         config.titleTextAttributesTransformer = Self.pillText
-        let pill = UIButton(configuration: config, primaryAction: UIAction { _ in
+        let pill = PillButton(configuration: config, primaryAction: UIAction { _ in
             tapFeels()
             action()
         })
@@ -419,14 +437,14 @@ final class PodcastControl: UIView {
         buttons.addSubview(transport)
 
         // Row 5: the pills, centred together; a hidden one takes no room.
-        let pills = UIStackView(arrangedSubviews: [autoPill, syncPill, speedButton, outputPill, sleepButton])
+        let pills = ReachingStack(arrangedSubviews: [autoPill, syncPill, speedButton, outputPill, sleepButton])
         pills.spacing = 8
         pills.alignment = .center
         pills.translatesAutoresizingMaskIntoConstraints = false
-        let pillsRow = UIView()
+        let pillsRow = ReachingView()
         pillsRow.addSubview(pills)
 
-        let column = UIStackView(arrangedSubviews: [headerRow, scrubber, buttons, pillsRow])
+        let column = ReachingStack(arrangedSubviews: [headerRow, scrubber, buttons, pillsRow])
         column.axis = .vertical
         column.spacing = 6
         // The passage's 44 pt target takes the card's top margin and the gap
@@ -580,9 +598,12 @@ final class PodcastControl: UIView {
     private var grabbers: [UIButton] = []
     private(set) var sideways = false
     private let coverView = UIImageView()
+    private let coverHolder = UIView()
+    private var coverFull: [NSLayoutConstraint] = []
+    private var coverSmall: [NSLayoutConstraint] = []
     /// Flush to the screen's edge on the right, so only the corners facing the text are round (Android's).
-    static func corners(sideways: Bool) -> CACornerMask {
-        sideways ? [.layerMinXMinYCorner, .layerMinXMaxYCorner]
+    static func corners(sideways: Bool, flush: Bool = true) -> CACornerMask {
+        sideways && flush ? [.layerMinXMinYCorner, .layerMinXMaxYCorner]
             : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
     }
     private var underTitle: [NSLayoutConstraint] = []
@@ -602,14 +623,22 @@ final class PodcastControl: UIView {
 
     /// On the right of a screen wider than tall: the grabber is a vertical bar on the left edge and the drag
     /// goes right to tuck; the chapter's cover leads the card where the screen is tall enough for it.
+    /// Beside the Dynamic Island the glass stops short of the edge, so it is round on that side too.
+    private var flush = true
+    func setFlush(_ value: Bool) {
+        guard value != flush else { return }
+        flush = value
+        setSideways(sideways)
+    }
+
     func setSideways(_ on: Bool) {
         sideways = on
         grabbers.first?.isHidden = on
         grabbers.last?.isHidden = !on
-        background.layer.maskedCorners = Self.corners(sideways: on)
+        background.layer.maskedCorners = Self.corners(sideways: on, flush: flush)
         // Liquid Glass draws its own shape: it follows the configuration, not the layer's mask.
         if #available(iOS 26.0, *) {
-            background.cornerConfiguration = on ? .uniformEdges(leftRadius: .fixed(Self.cornerRadius), rightRadius: .fixed(0))
+            background.cornerConfiguration = on && flush ? .uniformEdges(leftRadius: .fixed(Self.cornerRadius), rightRadius: .fixed(0))
                 : .uniformCorners(radius: .fixed(Self.cornerRadius))
         }
         placeTitle()
@@ -617,7 +646,7 @@ final class PodcastControl: UIView {
 
     /// The cover on top of the side card (Android's art: dropped where the controls need the room). The art
     /// is drawn once and kept (CoverArtRenderer), so the card's height doesn't change when it arrives.
-    func setCover(_ art: CoverArt?, show: Bool) {
+    func setCover(_ art: CoverArt?, show: Bool, compact: Bool = false) {
         guard let column else { return }
         let on = show && art != nil
         if coverView.superview == nil {
@@ -625,10 +654,24 @@ final class PodcastControl: UIView {
             coverView.clipsToBounds = true
             coverView.layer.cornerRadius = 16
             coverView.isAccessibilityElement = false
-            coverView.heightAnchor.constraint(equalTo: coverView.widthAnchor).isActive = true
-            column.insertArrangedSubview(coverView, at: 0)
-            column.setCustomSpacing(8, after: coverView)
+            coverView.translatesAutoresizingMaskIntoConstraints = false
+            coverHolder.addSubview(coverView)
+            coverFull = [coverView.leadingAnchor.constraint(equalTo: coverHolder.leadingAnchor),
+                         coverView.trailingAnchor.constraint(equalTo: coverHolder.trailingAnchor)]
+            // Compact: a small square in the middle, for a short screen (an iPhone turned).
+            coverSmall = [coverView.widthAnchor.constraint(equalToConstant: 88)]
+            NSLayoutConstraint.activate([
+                coverView.heightAnchor.constraint(equalTo: coverView.widthAnchor),
+                coverView.topAnchor.constraint(equalTo: coverHolder.topAnchor),
+                coverView.bottomAnchor.constraint(equalTo: coverHolder.bottomAnchor),
+                coverView.centerXAnchor.constraint(equalTo: coverHolder.centerXAnchor),
+            ])
+            column.insertArrangedSubview(coverHolder, at: 0)
+            column.setCustomSpacing(8, after: coverHolder)
         }
+        NSLayoutConstraint.deactivate(compact ? coverFull : coverSmall)
+        NSLayoutConstraint.activate(compact ? coverSmall : coverFull)
+        coverHolder.isHidden = !on
         coverView.isHidden = !on
         if on, let art { coverView.image = CoverArtRenderer.image(art) }
     }
@@ -962,13 +1005,33 @@ final class PodcastControl: UIView {
 
 /// Where the audio is going: the current route's name and glyph, for the
 /// card's output pill and the tucked pill's tail.
+/// Containers that pass touches to chips whose 44 pt area reaches past them.
+final class ReachingStack: UIStackView {
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.insetBy(dx: -6, dy: -8).contains(point)
+    }
+}
+final class ReachingView: UIView {
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.insetBy(dx: -6, dy: -8).contains(point)
+    }
+}
+
+/// A small chip with a 44 pt touch area (HIG): the look stays, the hit rect grows.
+final class PillButton: UIButton {
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        let dx = max(44 - bounds.width, 0) / 2, dy = max(44 - bounds.height, 0) / 2
+        return bounds.insetBy(dx: -dx, dy: -dy).contains(point)
+    }
+}
+
 enum AudioRoute {
     private static var output: AVAudioSessionPortDescription? {
         AVAudioSession.sharedInstance().currentRoute.outputs.first
     }
 
     /// «iPhone» for its own speaker or receiver, else the port's name (AirPods, HomePod, CarPlay…).
-    static var name: String { external ?? "iPhone" }
+    static var name: String { external ?? UIDevice.current.model }
 
     /// The port's name, nil for the iPhone's own speaker or receiver.
     static var external: String? {
@@ -1051,6 +1114,15 @@ final class PodcastPill: UIView {
     private var strip = false
     private var grabbers: [UIButton] = []
 
+    /// Beside the Dynamic Island the glass stops short of the edge, so it is round on that side too.
+    private var flush = true
+    func setFlush(_ value: Bool) {
+        guard value != flush else { return }
+        flush = value
+        background.layer.maskedCorners = PodcastControl.corners(sideways: strip, flush: flush)
+        setNeedsLayout()
+    }
+
     /// On the right of a screen wider than tall the mini is Android's strip: ⏮ ▶/⏸ ⏭ top to bottom, icons only
     /// (the title's zone is gone; the grabber on top, a tap or a drag up, shows the card).
     func setStrip(_ on: Bool) {
@@ -1063,7 +1135,7 @@ final class PodcastPill: UIView {
         progress.isHidden = on
         grabbers.first?.isHidden = on
         grabbers.last?.isHidden = !on
-        background.layer.maskedCorners = PodcastControl.corners(sideways: on)
+        background.layer.maskedCorners = PodcastControl.corners(sideways: on, flush: flush)
         if #available(iOS 26.0, *), !on { background.cornerConfiguration = .capsule() }
         stripFit.first?.constant = on ? 12 : 26
         NSLayoutConstraint.deactivate(on ? wholeHeight : stripFit + stripHeights)
@@ -1152,7 +1224,8 @@ final class PodcastPill: UIView {
         let radius = min(bounds.width, bounds.height) / 2
         background.layer.cornerRadius = radius
         if #available(iOS 26.0, *), strip {
-            background.cornerConfiguration = .uniformEdges(leftRadius: .fixed(radius), rightRadius: .fixed(0))
+            background.cornerConfiguration = flush ? .uniformEdges(leftRadius: .fixed(radius), rightRadius: .fixed(0))
+                : .uniformCorners(radius: .fixed(radius))
         }
     }
 
@@ -1742,15 +1815,27 @@ final class MarqueeTitle: UIView {
         isUserInteractionEnabled = false
         isAccessibilityElement = false
         clipsToBounds = true
-        label.font = limitedFont(.systemFont(ofSize: 17, weight: .medium), .body, limit: 23 / 17)
+        setFont()
         label.textColor = .label
         label.numberOfLines = 1
         addSubview(label)
         NotificationCenter.default.addObserver(self, selector: #selector(refresh),
                                                name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+        // The font is scaled once: a text size changed meanwhile left it too big for the button's room.
+        NotificationCenter.default.addObserver(self, selector: #selector(sizeChanged),
+                                               name: UIContentSizeCategory.didChangeNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    private func setFont() {
+        label.font = limitedFont(.systemFont(ofSize: 17, weight: .medium), .body, limit: 23 / 17)
+    }
+
+    @objc private func sizeChanged() {
+        setFont()
+        refresh()
+    }
 
     @objc private func refresh() {
         scrolling = nil

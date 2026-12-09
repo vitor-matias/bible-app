@@ -23,6 +23,7 @@ import {
   BuildVersionService,
   type DisplayVersion,
 } from "../../services/build-version.service"
+import { Mais365Service } from "../../services/mais365.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
@@ -290,6 +291,158 @@ describe("HeaderComponent", () => {
     expect(button.querySelector("mat-icon").getAttribute("aria-hidden")).toBe(
       "true",
     )
+  })
+
+  describe("the buttons the width leaves room for", () => {
+    const setWidths = (toolbar: number, title: number): void => {
+      const widths = component as unknown as {
+        toolbarWidth: { set(n: number): void }
+        titleWidth: { set(n: number): void }
+      }
+      widths.toolbarWidth.set(toolbar)
+      widths.titleWidth.set(title)
+      fixture.detectChanges()
+    }
+    const inHeader = (): string[] =>
+      [
+        ["search", ".searchButton"],
+        ["bookmarks", ".bookmarksButton"],
+        ["listen", ".listenButton"],
+        ["podcast", ".podcastButton"],
+        ["appearance", ".appearanceButton"],
+      ]
+        .filter(([, css]) => fixture.nativeElement.querySelector(css))
+        .map(([name]) => name)
+    const menuEntries = (): string => {
+      fixture.debugElement
+        .query(By.css(".menuButton"))
+        .injector.get(MatMenuTrigger)
+        .openMenu()
+      fixture.detectChanges()
+      return document.querySelector(".mat-mdc-menu-panel")?.textContent ?? ""
+    }
+
+    beforeEach(() => {
+      // Sharing, audio and auto-scroll's switch all exist on this page.
+      component.canShare = true
+      fixture.componentRef.setInput("listening", false)
+      fixture.componentRef.setInput("autoScrollControlsVisible", true)
+    })
+
+    it("shows all five on a wide window, and lists none of them in the menu", () => {
+      setWidths(1200, 200)
+
+      expect(inHeader()).toEqual([
+        "search",
+        "bookmarks",
+        "listen",
+        "podcast",
+        "appearance",
+      ])
+      const menu = menuEntries()
+      for (const gone of [
+        "Pesquisar",
+        "Marcadores",
+        "Ouvir este capítulo",
+        "+365",
+      ])
+        expect(menu).not.toContain(gone)
+      // Never header buttons: auto-scroll and share stay in the menu.
+      expect(menu).toContain("deslocamento automático")
+      expect(menu).toContain("Partilhar")
+      expect(
+        document.querySelector(".mat-mdc-menu-panel .menu-controls"),
+      ).toBeNull()
+      // Menu-only entries stay.
+      expect(menu).toContain("Como usar a app")
+    })
+
+    it("sends what has no room to the menu, in priority order, never both", () => {
+      // Room for search and bookmarks.
+      setWidths(1200, 872 + 104)
+
+      expect(inHeader()).toEqual(["search", "bookmarks"])
+      const menu = menuEntries()
+      expect(menu).not.toContain("Pesquisar")
+      expect(menu).not.toContain("Marcadores")
+      const panel = document.querySelector(".mat-mdc-menu-panel") as HTMLElement
+      expect(panel.querySelector(".menu-controls")).toBeTruthy()
+      const text = panel.textContent ?? ""
+      const at = (entry: string) => text.indexOf(entry)
+      expect(text).toContain("+365")
+      expect(at("Ouvir este capítulo")).toBeGreaterThanOrEqual(0)
+      expect(at("Ouvir este capítulo")).toBeLessThan(
+        at("Esconder deslocamento automático"),
+      )
+      expect(at("Esconder deslocamento automático")).toBeLessThan(
+        at("Partilhar"),
+      )
+    })
+
+    it("moves the search to the menu last of all", () => {
+      setWidths(1200, 1190)
+
+      expect(inHeader()).toEqual([])
+      expect(menuEntries()).toContain("Pesquisar")
+    })
+
+    it("keeps auto-scroll in the menu, disabled while the audio player is on", () => {
+      expect(
+        fixture.nativeElement.querySelector(".autoScrollButton"),
+      ).toBeNull()
+      fixture.componentRef.setInput("listening", true)
+      setWidths(1200, 200)
+      menuEntries()
+      const entry = Array.from(
+        document.querySelectorAll(".mat-mdc-menu-item"),
+      ).find((item) => item.textContent?.includes("deslocamento automático"))
+      expect(
+        entry?.hasAttribute("disabled") || entry?.getAttribute("aria-disabled"),
+      ).toBeTruthy()
+    })
+
+    it("dots the +365 button, and says so, when today's episode is unread", () => {
+      setWidths(1200, 200)
+      const button = () =>
+        fixture.nativeElement.querySelector(".podcastButton") as HTMLElement
+      expect(button().querySelector(".badge-dot")).toBeNull()
+      expect(button().getAttribute("aria-label")).toBe(
+        "+365: ler um pouco por dia",
+      )
+
+      const plan = TestBed.inject(Mais365Service)
+      plan.done.set([1])
+      plan.doneOn.set({ 1: "2000-01-01" })
+      fixture.detectChanges()
+
+      expect(button().querySelector(".badge-dot")).toBeTruthy()
+      expect(button().getAttribute("aria-label")).toBe(
+        "+365: ler um pouco por dia, por ler hoje",
+      )
+    })
+
+    it("shows no dot when the reader turned it off", () => {
+      const plan = TestBed.inject(Mais365Service)
+      plan.done.set([1])
+      plan.doneOn.set({ 1: "2000-01-01" })
+      plan.setBadge(false)
+      setWidths(1200, 200)
+
+      expect(fixture.nativeElement.querySelector(".badge-dot")).toBeNull()
+      plan.setBadge(true)
+    })
+
+    it("dots the menu's +365 entry when the button has no room", () => {
+      const plan = TestBed.inject(Mais365Service)
+      plan.done.set([1])
+      plan.doneOn.set({ 1: "2000-01-01" })
+      setWidths(1200, 1190)
+
+      menuEntries()
+      expect(
+        document.querySelector(".mat-mdc-menu-panel .menu-badge"),
+      ).toBeTruthy()
+    })
   })
 
   describe("the headphones button", () => {
@@ -801,8 +954,10 @@ describe("HeaderComponent", () => {
       fixture.componentRef.setInput("viewMode", "scrolling")
       fixture.detectChanges()
       await fixture.whenStable()
+      fixture.detectChanges()
+      // Room for the Aa button: the text's controls open from it.
       fixture.debugElement
-        .query(By.directive(MatMenuTrigger))
+        .query(By.css(".appearanceButton"))
         .injector.get(MatMenuTrigger)
         .openMenu()
       fixture.detectChanges()
@@ -836,6 +991,12 @@ describe("HeaderComponent", () => {
       await openMenuOn("gen")
 
       expect(viewModeToggle()).not.toBeNull()
+      // The main menu, not the Aa one that openMenuOn opened.
+      fixture.debugElement
+        .query(By.css(".menuButton"))
+        .injector.get(MatMenuTrigger)
+        .openMenu()
+      fixture.detectChanges()
       expect(autoScrollItem()).toBeDefined()
     })
 
@@ -899,9 +1060,10 @@ describe("HeaderComponent", () => {
 
   // One button in the menu's row of icons cycles through the three themes.
   describe("the theme in the menu", () => {
+    // Room for the Aa button: the controls open from it, not the main menu.
     const trigger = () =>
       fixture.debugElement
-        .query(By.directive(MatMenuTrigger))
+        .query(By.css(".appearanceButton"))
         .injector.get(MatMenuTrigger)
     const themeButton = () => {
       trigger().openMenu()
@@ -1673,6 +1835,7 @@ describe("HeaderComponent with the iOS native bars", () => {
     showPicker: Mock
     showPassageHint: Mock
     share: Mock
+    setMedia: Mock
   }
   let router: SpyObj<Router>
   let theme: SpyObj<ThemeService>
@@ -1702,6 +1865,7 @@ describe("HeaderComponent with the iOS native bars", () => {
       hide: vi.fn().mockName("hide"),
       showPicker: vi.fn().mockName("showPicker"),
       showPassageHint: vi.fn().mockName("showPassageHint"),
+      setMedia: vi.fn().mockName("setMedia"),
       share: vi.fn().mockName("share").mockResolvedValue(true),
     }
     router = createSpyObj("Router", ["navigate"])
@@ -1778,6 +1942,32 @@ describe("HeaderComponent with the iOS native bars", () => {
   const lastState = () => lastCall(vi.mocked(nativeChrome.show))[0]
   const bookLabel = () => "Livro do Génesis"
 
+  it("sends the +365 dot, and sends again when it changes", () => {
+    expect(lastState().podcastBadge).toBe(false)
+
+    const plan = TestBed.inject(Mais365Service)
+    plan.done.set([1])
+    plan.doneOn.set({ 1: "2000-01-01" })
+    fixture.detectChanges()
+    TestBed.tick()
+
+    expect(lastState().podcastBadge).toBe(true)
+  })
+
+  it("sends no dot once the reader turned it off", () => {
+    const plan = TestBed.inject(Mais365Service)
+    plan.done.set([1])
+    plan.doneOn.set({ 1: "2000-01-01" })
+    TestBed.tick()
+    expect(lastState().podcastBadge).toBe(true)
+
+    plan.setBadge(false)
+    TestBed.tick()
+
+    expect(lastState().podcastBadge).toBe(false)
+    plan.setBadge(true)
+  })
+
   it("renders no web toolbar", () => {
     expect(fixture.nativeElement.querySelector("mat-toolbar")).toBeNull()
   })
@@ -1810,7 +2000,8 @@ describe("HeaderComponent with the iOS native bars", () => {
     expect(lastState()).toEqual({
       mode: "reader",
       passageLabel: `${bookLabel()} 3`,
-      passageShortLabels: ["Gn 3"],
+      // Three levels: the name, the book's short name, its abbreviation (the bar takes the first that fits).
+      passageShortLabels: ["Génesis 3", "Gn 3"],
       passageAccessibilityLabel: "Livro do Génesis 3",
       chapterNavigation: true,
       canGoPrevious: true,
@@ -1825,6 +2016,7 @@ describe("HeaderComponent with the iOS native bars", () => {
       listening: false,
       canShare: true,
       canReport: true,
+      podcastBadge: false,
       bookmarkColor: null,
       bookmarkName: null,
       buildVersion: "20261016-120000Z",
@@ -1915,6 +2107,28 @@ describe("HeaderComponent with the iOS native bars", () => {
         passageLabel: "Salmo 23 (22)",
         passageShortLabels: ["Sl 23 (22)", "Sl 23"],
         passageAccessibilityLabel: "Salmo 23, na liturgia 22",
+      }),
+    )
+  })
+
+  // iPhone Air, 2 Macabeus 10: the long name didn't fit beside the arrows and the bar dropped the pill into ⋯;
+  // the short name, then the abbreviation, are what it can fall back to.
+  it("offers the short name before the abbreviation", () => {
+    fixture.componentRef.setInput("book", {
+      ...genesis,
+      id: "2ma",
+      name: "Segundo Livro dos Macabeus",
+      shortName: "2 Macabeus",
+      abrv: "2 Mac",
+      chapterCount: 15,
+    })
+    fixture.componentRef.setInput("chapterNumber", 10)
+    fixture.detectChanges()
+
+    expect(lastState()).toEqual(
+      expect.objectContaining({
+        passageLabel: "Segundo Livro dos Macabeus 10",
+        passageShortLabels: ["2 Macabeus 10", "2 Mac 10"],
       }),
     )
   })

@@ -114,6 +114,10 @@ body {
    need it; where the reader pans only (pan-y), that wins. */
 html {
   touch-action: manipulation;
+  /* WebKit inflates small text in landscape (the verse numbers grew by half) without changing
+     the computed size; the reader sizes its own text. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 *, *::before, *::after {
@@ -1332,12 +1336,41 @@ html.dark-theme .platform-ios.native-chrome:has(app-search, pastoral-index, mais
   text-align: start;
 }
 
+/* A phone turned sideways is past the 480 px rule above (its column is about 470 px
+   wide, 45 letters), so its text was justified into gaps ("esteve   três   dias").
+   Ragged, hyphenated, as upright; the reader's explicit choices below still win. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .bookBlock {
+    text-align: start;
+    hyphens: auto;
+  }
+}
+
+/* The paged view's two columns, each under about 520 px (an iPad in landscape,
+   a small desktop window; the widths where 85% or 65% of the window, halved,
+   is under 520): the same few words a line as a phone's. TextAlignService
+   follows these widths. */
+@media (min-width: 768px) and (max-width: 1222px),
+  (min-width: 1400px) and (max-width: 1599px) {
+  .bookBlock.paged-view {
+    text-align: start;
+    hyphens: auto;
+  }
+}
+
+/* Safari may break between a verse number and its first word, stranding the number at
+   the end of a heading's line: a word joiner on each side of the gap. */
+verse .verseMarker + .verseText > .verseRun:first-child::before {
+  content: "\2060";
+}
+
 /* The reader's choice over the default (TextAlignService): ragged-right,
-   unhyphenated, with balanced endings; or justified, the phone default's
+   hyphenated as the ragged defaults are (unhyphenated, a verse number was
+   left alone at a line's end), with balanced endings; or justified, the phone default's
    ragged-right included. */
 html.ragged-text .bookBlock {
   text-align: start;
-  hyphens: manual;
+  hyphens: auto;
   text-wrap: pretty;
 }
 
@@ -1953,4 +1986,11 @@ body.player-reflow bible-reader .paged-view-container {
     box-sizing: border-box;
     padding-left: 112px;
   }
+}
+
+/* The +365 reminder sheet at night: a lighter surface and a hairline, so it doesn't melt into the
+   near-black «Hoje» card it opens over. */
+.dark-theme .mais365-reminder-dialog .mdc-dialog__surface {
+  background-color: #2c2c2e !important; /* beats the dialog surface's forced card colour */
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 16%), 0 12px 40px rgb(0 0 0 / 60%);
 }

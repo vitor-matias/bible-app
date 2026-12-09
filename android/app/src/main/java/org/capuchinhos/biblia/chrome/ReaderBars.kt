@@ -192,6 +192,10 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                     if (filter == null) {
                         // As many as the width holds, in order of use; the rest in ⋮ (owner, M3).
                         val shown = barActionsShown(state, LocalConfiguration.current.screenWidthDp)
+                        if (BarAction.Search in shown) {
+                            BarButton(R.drawable.ic_search, "Pesquisar", enabled) { chrome.send("search") }
+                        }
+                        if (BarAction.Bookmarks in shown) BookmarksButton(chrome, state, enabled)
                         if (BarAction.Listen in shown) {
                             // Its chapter playing: filled in the accent, Material's selected icon button; a tap closes the player.
                             BarButton(
@@ -203,10 +207,9 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                                 chrome.send("listen")
                             }
                         }
-                        if (BarAction.Search in shown) {
-                            BarButton(R.drawable.ic_search, "Pesquisar", enabled) { chrome.send("search") }
+                        if (BarAction.Podcast in shown) {
+                            BarButton(R.drawable.ic_mais365_star, podcastLabel(state.podcastBadge), enabled, dot = state.podcastBadge) { chrome.send("plan") }
                         }
-                        if (BarAction.Bookmarks in shown) BookmarksButton(chrome, state, enabled)
                         if (BarAction.Appearance in shown) {
                             BarButton(R.drawable.ic_format_size, "Texto e aparência", enabled) {
                                 chrome.present(Sheet.Appearance)
@@ -592,29 +595,30 @@ private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Bool
                 open = false
                 chrome.send(action)
             }
-            // What the bar had no room for, first, as M3's overflow does.
-            if (state.search && BarAction.Search !in shown) {
+            // Exactly what the bar had no room for, in the bar's order of priority.
+            val wanted = barActionsWanted(state)
+            if (BarAction.Search in wanted && BarAction.Search !in shown) {
                 MenuItem("Pesquisar", R.drawable.ic_search) { choose("search") }
             }
-            if (BarAction.Bookmarks !in shown) MenuItem("Marcadores", R.drawable.ic_bookmark) { choose("bookmarks") }
-            if (BarAction.Appearance !in shown) {
+            if (BarAction.Bookmarks in wanted && BarAction.Bookmarks !in shown) {
+                MenuItem("Marcadores", R.drawable.ic_bookmark) { choose("bookmarks") }
+            }
+            if (BarAction.Listen in wanted && BarAction.Listen !in shown) {
+                MenuItem(listenLabel(state.listening), R.drawable.ic_headphones) { choose("listen") }
+            }
+            if (BarAction.Podcast !in shown) {
+                MenuItem(if (state.podcastBadge) "+365: ler um pouco por dia •" else "+365: ler um pouco por dia", R.drawable.ic_mais365_star) { choose("plan") }
+            }
+            if (BarAction.Appearance in wanted && BarAction.Appearance !in shown) {
                 MenuItem("Texto e aparência", R.drawable.ic_format_size) {
                     open = false
                     chrome.present(Sheet.Appearance)
                 }
             }
-            // A page that can't have it at all (the pastoral index) leaves it
+            // Menu-only. A page that can't have auto-scroll at all (the pastoral index) leaves it
             // out; a chapter in pages shows it disabled.
-            // The reading plan, before auto-scroll, as in the web's menu.
-            MenuItem("+365: ler um pouco por dia", R.drawable.ic_mais365_star) { choose("plan") }
-            // The chapter's audio, apart from auto-scroll: a bar button where there's room.
-            if (state.listenAvailable && BarAction.Listen !in shown) {
-                MenuItem(listenLabel(state.listening), R.drawable.ic_headphones) {
-                    choose("listen")
-                }
-            }
             if (state.autoScrollAvailable || state.viewMode != null) {
-                MenuItem("Deslocamento automático", R.drawable.ic_arrow_circle_down, state.autoScrollAvailable,
+                MenuItem("Deslocamento automático", R.drawable.ic_arrow_circle_down, autoScrollEnabled(state),
                     checked = state.autoScrollVisible) { choose("auto-scroll") }
             }
             if (state.canShare) MenuItem("Partilhar", R.drawable.ic_share) { choose("share") }
@@ -697,7 +701,7 @@ internal fun PageBar(chrome: ChromeController, state: ChromeState, barColor: Col
                 state.reminder?.let { on ->
                     BarButton(
                         if (on) R.drawable.ic_notifications_active else R.drawable.ic_notifications_off,
-                        "Notificação diária",
+                        "Notificações",
                         enabled,
                     ) { chrome.send("reminder") }
                 }
@@ -708,25 +712,35 @@ internal fun PageBar(chrome: ChromeController, state: ChromeState, barColor: Col
     }
 }
 
-/** The reader bar's buttons that can go to ⋮ when the width runs short. */
-internal enum class BarAction { Search, Bookmarks, Appearance, Listen }
+/** The reader bar's buttons that can go to ⋮ when the width runs short, in order of priority (⋮ itself always stays). */
+internal enum class BarAction { Search, Bookmarks, Listen, Podcast, Appearance }
 
 /** Room the passage title keeps, and an action button's width (M3: 48 dp). */
 private const val TITLE_MIN_DP = 200
 private const val ACTION_DP = 48
 
+/** The +365 button's spoken label; unread today's episode is said too. */
+internal fun podcastLabel(badge: Boolean) = if (badge) "+365: ler um pouco por dia, por ler hoje" else "+365: ler um pouco por dia"
+
+/** Auto-scroll can be switched on only where the page has it and no audio player is on (as on iOS). */
+internal fun autoScrollEnabled(state: ChromeState): Boolean =
+    state.autoScrollAvailable && !state.listening && state.podcast == null
+
+/** What this page offers as bar buttons, most important first. */
+internal fun barActionsWanted(state: ChromeState): List<BarAction> = listOfNotNull(
+    BarAction.Search.takeIf { state.search },
+    BarAction.Bookmarks,
+    BarAction.Listen.takeIf { state.listenAvailable },
+    BarAction.Podcast,
+    BarAction.Appearance,
+)
+
 /**
- * The buttons the bar shows at [widthDp]: as many as fit beside the title and ⋮, in this order of use
- * (search, Marcadores, text, then the chapter's audio); the rest go into ⋮ (owner).
+ * The buttons the bar shows at [widthDp]: as many as fit beside the title and ⋮, most important first;
+ * the rest go into ⋮ (owner).
  */
 internal fun barActionsShown(state: ChromeState, widthDp: Int): Set<BarAction> {
-    val wanted = listOfNotNull(
-        BarAction.Search.takeIf { state.search },
-        BarAction.Bookmarks,
-        BarAction.Appearance,
-        BarAction.Listen.takeIf { state.listenAvailable },
-    )
     // The bar's 16 dp of padding and ⋮'s own button out of what's left.
     val room = ((widthDp - 16 - TITLE_MIN_DP) / ACTION_DP - 1).coerceAtLeast(0)
-    return wanted.take(room).toSet()
+    return barActionsWanted(state).take(room).toSet()
 }

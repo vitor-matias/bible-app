@@ -179,6 +179,24 @@ line stays; the mini names the book and chapter, owner Dec 8). Sideways the card
   paused stream on natively (`NativeAudioPlugin.resumeFromRemote`), not through the page, where it went
   nowhere and iOS gave the lock screen to another app.
 
+## The reader's top-bar buttons (owner, Dec 9)
+
+- **Five optional buttons, by priority** (the last to be added is the first to go into ⋯): Search, Bookmarks,
+  🎧 (the chapter's audio), +365 (the plan and its podcast, the star), Aa. ⋯ is always there. The menu lists
+  exactly what the bar had no room for, in the same order, never a button the bar shows.
+- **Auto-scroll and Share are ⋯'s alone**: too many buttons on top otherwise. Auto-scroll is checked while on and
+  **disabled while a player is up** (`listening` or a podcast); Share (or «Copiar ligação» on web) by the old rules.
+- **Room**: iOS `ReaderMenu.barButtons` (44 pt + 12 per slot, ⋯ and the passage first); Android `barActionsShown`
+  (48 dp, 200 dp kept for the title); web `shownHeaderButtons` (52 px, the centred title first).
+- **Sides** (iOS `ReaderMenu.split`): upright, Aa and +365 sit left beside ⋯ and the chapter's actions (🎧,
+  Bookmarks, Search) right, Search in the corner. Sideways (iPad), the passage is the bar's centred title, so the
+  buttons are shared evenly by the two sides (⋯ counts on the left) and the title stays on the middle.
+- **+365 badge**: a dot on the +365 button while today's episode isn't read, for people who read a day before
+  (`podcastBadge`, from `Mais365Service.unreadToday`; iOS 26+ `UIBarButtonItem.badge`, in the text's own red, not
+  alert red). A switch in the +365 notification sheet («Botão +365») turns it off; it needs no notification permission.
+  In ⋯ the entry says «Por ler hoje».
+- The player's chips have a 44 pt touch area (`PillButton`, `PodcastControl.hitTest`).
+
 ## Arrows
 
 - While the player is up, its ⏮ ⏭ stand in for the bar's chapter arrows ‹ › (Android
