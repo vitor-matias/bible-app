@@ -849,10 +849,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         )
         // The address Back came to, still naming the verse the reader left: not
         // a link to scroll to again, until the redirect strips it.
+        const tempBook = this.bookService.findUrlBook(bookParam, chapterParam)
         const marked = this.staleLinkVerse
+        // The route's segment is a book's abbreviation ("jo"), the mark holds its id ("jhn").
         const stale =
           marked !== undefined &&
-          bookParam === marked.book &&
+          tempBook.id === marked.book &&
           chapterParam === marked.chapter &&
           queryParams.get("verseStart") === marked.verse
         // Only this one emission: a later link to the same verse is a real link.
@@ -870,8 +872,6 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             : queryParams.get("highlight") === "true"
 
         this.linkedNotes = queryParams.get("notes")
-
-        const tempBook = this.bookService.findUrlBook(bookParam, chapterParam)
 
         // A step on its way goes with a route to another chapter than its own
         // (Back, a ribbon, a link, a pick), its direction and links with it.

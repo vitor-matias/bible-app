@@ -475,7 +475,16 @@ describe("BibleReaderComponent", () => {
       routerEvents.next(new NavigationStart(1, "/mais365"))
       fixture.destroy()
 
-      // Back's address still names the verse the reader left.
+      // Back's address still names the verse the reader left, by the route's abbreviation
+      // ("gn"), not the book's id ("gen"): the mark must match through the resolved book.
+      ;(
+        routeMock as { paramMap: BehaviorSubject<Map<string, string>> }
+      ).paramMap.next(
+        new Map([
+          ["book", "gn"],
+          ["chapter", "1"],
+        ]),
+      )
       const query = (
         routeMock as { queryParamMap: BehaviorSubject<Map<string, string>> }
       ).queryParamMap
@@ -509,11 +518,9 @@ describe("BibleReaderComponent", () => {
         }),
       )
       // The address's own emission (still ?verseStart=11) isn't a link again.
-      expect(scrollToVerse).not.toHaveBeenCalledWith(
-        parseVerseRef("11"),
-        expect.anything(),
-        expect.anything(),
-      )
+      expect(
+        scrollToVerse.mock.calls.map((call) => call[0]),
+      ).not.toContainEqual(parseVerseRef("11"))
 
       // Review: the mark covers one emission only. Its address's own emission (still ?verseStart=11)
       // is not a link; a later link to the same verse number is.
