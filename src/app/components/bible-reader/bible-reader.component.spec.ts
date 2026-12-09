@@ -3010,6 +3010,29 @@ describe("BibleReaderComponent", () => {
       TestBed.inject(PodcastPlayerService).mode.set("scroll")
     })
 
+    // Review: the web's pages card has no ✕; the first 🎧 tap started playback.
+    it("closes the web's pages card on the first 🎧 tap, not starting playback", () => {
+      fixture.detectChanges()
+      component.showAutoScrollControls = true
+      component.chapter = { bookId: "gen", number: 2, verses: [] } as Chapter
+      component.viewMode = "paged"
+      const player = TestBed.inject(PodcastPlayerService)
+      const reader = component as unknown as {
+        chapterAudio: { set(value: boolean): void }
+        controlShown: () => boolean
+        menuListening: () => boolean | null
+      }
+      reader.chapterAudio.set(true)
+      expect(reader.controlShown()).toBe(true)
+      expect(reader.menuListening()).toBe(true)
+
+      component.toggleListening()
+
+      expect(reader.controlShown()).toBe(false)
+      expect(player.playOnOpen()).not.toBe(true)
+      expect(reader.menuListening()).toBe(false)
+    })
+
     // Owner: listening is its own, opened and closed from the menu.
     it("opens and closes the chapter's player from the menu, apart from auto-scroll", () => {
       fixture.detectChanges()

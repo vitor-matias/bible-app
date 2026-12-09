@@ -195,8 +195,13 @@ export class NativeAudio extends EventTarget {
     this.takeUrl(snapshot.url)
     if (moved) this.dispatchEvent(new Event("segment"))
     this.dispatchEvent(new Event("timeupdate"))
-    if (wasPaused !== snapshot.paused)
+    if (wasPaused !== snapshot.paused) {
       this.dispatchEvent(new Event(snapshot.paused ? "pause" : "play"))
+      // «play» alone leaves the page waiting for data: the player reports
+      // «playing» only when its status changes, and its queued one is stale.
+      if (!snapshot.paused && snapshot.readyState >= 4)
+        this.dispatchEvent(new Event("playing"))
+    }
     // Ended while asleep: its "ended" may never have reached the page.
     const atEnd =
       snapshot.duration > 0 && snapshot.time >= snapshot.duration - 0.25

@@ -173,6 +173,33 @@ describe("NativeAudio", () => {
     expect(audio.getAttribute("src")).toBe("https://x/2.m4a")
   })
 
+  // The page asleep while paused, the lock screen's ▶ playing it: «play» alone
+  // left the page buffering, as only «playing» ends the wait.
+  it("says it is playing, not only that it played, when a snapshot resumes it", () => {
+    const audio = create()
+    audio.src = "https://x/1.m4a"
+    report(audio, "pause", { time: 10, paused: true, readyState: 4 })
+    const events: string[] = []
+    for (const type of ["play", "playing", "pause"])
+      audio.addEventListener(type, () => events.push(type))
+
+    audio.adopt({
+      id: audio.id,
+      seq: seq + 5,
+      url: "https://x/1.m4a",
+      segment: 0,
+      type: "timeupdate",
+      time: 12,
+      duration: 900,
+      paused: false,
+      readyState: 4,
+      rate: 1,
+      played: [],
+    })
+
+    expect(events).toEqual(["play", "playing"])
+  })
+
   it("takes a new stream's url only from a move of its own", () => {
     const audio = create()
     audio.src = "https://x/2.m4a#t=10"

@@ -230,7 +230,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    */
   protected menuListening(): boolean | null {
     if (this.indexPage || !this.chapter) return null
-    const open = this.listening() || this.nativePagedPlayer()
+    const open = this.listening() || this.pagedPlayerOpen()
     return this.chapterAudio() || open ? open : null
   }
 
@@ -240,7 +240,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    */
   toggleListening(): void {
     // Open as the menu says it is: the apps' pages' own player too (review).
-    if (this.listening() || this.nativePagedPlayer()) {
+    if (this.listening() || this.pagedPlayerOpen()) {
       if (this.plan.active()) this.plan.end()
       this.player.stop()
       // Nothing plays any more: a sleep timer would carry into the next episode.
@@ -286,6 +286,19 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     return (
       this.showAutoScrollControls &&
       !(this.effectiveViewMode === "paged" && this.player.closedInPages())
+    )
+  }
+
+  /**
+   * The pages' chapter player showing, the apps' or the web's (its card, which
+   * only the 🎧 can put away there: the menu has no auto-scroll in pages).
+   */
+  protected pagedPlayerOpen(): boolean {
+    return (
+      this.nativePagedPlayer() ||
+      (this.effectiveViewMode === "paged" &&
+        this.controlShown() &&
+        !!this.chapterAudio())
     )
   }
 
