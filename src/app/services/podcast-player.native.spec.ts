@@ -209,6 +209,28 @@ describe("PodcastPlayerService in the apps", () => {
     expect(lastCall(plugin.setSchedule)[0].schedule.segments).toHaveLength(1)
   })
 
+  // Review: a queued chapter with no end got no span, so the lock screen showed the previous chapter's
+  // length (and it played on past where the next part starts).
+  it("gives a queued chapter with no end the end and span the next part of its stream implies", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    const chapter = part(180, 60)
+    const open = { ...part(181, 40), end: null, title: "Salmo 120" }
+    const after = { ...part(181, 340), title: "Salmo 121" }
+    player.continuous.set(true)
+    player.upNext.set([open, after])
+    player.toggle(chapter)
+    await settle()
+    const { schedule } = lastCall(plugin.setSchedule)[0]
+    expect(schedule.segments[1]).toEqual(
+      expect.objectContaining({
+        url: open.url,
+        start: 40,
+        end: 340,
+        span: 300,
+      }),
+    )
+  })
+
   // Owner: Is 1 played on to Is 5 with Is 3's audio. The player's segment
   // counts in the schedule it held, which the page had re-sent since: read
   // in the new one, the index named a chapter further on.

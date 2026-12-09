@@ -1733,18 +1733,21 @@ export class PodcastPlayerService {
     )
     const following = queued.map((part, i): NativeSegment => {
       const start = part.start ?? 0
+      // As the current chain does: with no end of its own, where the next part of its stream
+      // starts, so the lock screen counts it right and it doesn't play on into that part.
+      const known = partEnd(queued, i)
       // A new chapter's first part: a breath before it (owner), its parts
       // after it played on as one.
       const before = i ? queued[i - 1].title : current.title
       return {
         url: part.url,
         start,
-        end: part.end ?? undefined,
+        end: known ?? undefined,
         title: part.title,
         artist: "Bíblia Sagrada",
         offset: 0,
         ...(part.title !== before && { gap: CHAPTER_GAP }),
-        ...(part.end != null && { span: part.end - start }),
+        ...(known != null && { span: known - start }),
         ...(part.art && { art: part.art }),
         ...(part.skip && { skip: part.skip }),
       }

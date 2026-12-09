@@ -75,7 +75,9 @@ extension ChromeViewController {
         func poll(_ chrome: ChromeViewController) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak chrome] in
                 guard let chrome else { return }
-                if chrome.presentedViewController == nil || chrome.state.podcast == nil {
+                if chrome.presentedViewController == nil
+                    || chrome.presentedViewController === chrome.playerSheet
+                    || chrome.state.podcast == nil {
                     chrome.playerSheetWaiting = false
                     chrome.apply(chrome.state)
                 } else {
