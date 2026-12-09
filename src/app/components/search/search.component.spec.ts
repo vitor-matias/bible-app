@@ -596,6 +596,105 @@ describe("SearchComponent", () => {
         expect(component.fieldValue).toBe("pastor")
         expect(document.activeElement).not.toBe(field)
       })
+
+      // Before, the last query's results stayed as they were under what was
+      // typed next («Abrir João 10,11» over the verses of «pastor»).
+      describe("for an older query", () => {
+        const section = () =>
+          (fixture.nativeElement as HTMLElement).querySelector(
+            ".results-section",
+          ) as HTMLElement
+        const dimmed = () => section().classList.contains("stale")
+
+        beforeEach(async () => {
+          vi.useFakeTimers()
+          void component.onSearchSubmit("pastor")
+          await vi.advanceTimersByTimeAsync(0)
+          fixture.detectChanges()
+          expect(dimmed()).toBe(false)
+        })
+
+        it("dims them as new words are typed, until their own results come", async () => {
+          const results = new Subject<VersePage>()
+          apiService.search.mockReturnValue(results)
+
+          component.onTyping("bom pastor")
+          fixture.detectChanges()
+          // Still listed, not "Nenhum resultado": only dimmed, and busy.
+          expect(component.searchResults.length).toBe(1)
+          expect(dimmed()).toBe(true)
+          expect(section().getAttribute("aria-busy")).toBe("true")
+
+          await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS)
+          fixture.detectChanges()
+          expect(dimmed()).toBe(true)
+
+          results.next({
+            verses: [
+              {
+                bookId: "ezk",
+                chapterNumber: 34,
+                number: 23,
+                text: [{ type: "text", text: "um só pastor" }],
+              } as Verse,
+            ],
+            total: 1,
+            currentPage: 1,
+            totalPages: 1,
+          } as VersePage)
+          results.complete()
+          await vi.advanceTimersByTimeAsync(0)
+          fixture.detectChanges()
+          expect(component.searchTerm).toBe("bom pastor")
+          expect(dimmed()).toBe(false)
+          expect(section().hasAttribute("aria-busy")).toBe(false)
+        })
+
+        it("dims them under a reference typed over them", () => {
+          referenceService.extract.mockReturnValue([
+            {
+              book: "Jo",
+              chapter: 10,
+              verses: [{ type: "single", verse: 11 }],
+            },
+          ] as unknown as ReturnType<BibleReferenceService["extract"]>)
+          bookService.findBook.mockReturnValue({
+            id: "jhn",
+            name: "Evangelho segundo São João",
+            shortName: "João",
+            abrv: "Jo",
+          } as Book)
+
+          component.onTyping("Jo 10,11")
+          fixture.detectChanges()
+
+          expect(component.passageSuggestions[0]?.label).toBe(
+            "Abrir João 10,11",
+          )
+          expect(dimmed()).toBe(true)
+          // Nothing is loading: no search waits on a reference.
+          expect(section().hasAttribute("aria-busy")).toBe(false)
+
+          // Typed back to the query they answer: theirs again.
+          referenceService.extract.mockReturnValue([])
+          component.onTyping("pastor")
+          fixture.detectChanges()
+          expect(dimmed()).toBe(false)
+        })
+
+        it("leaves them as they are while the next page loads", () => {
+          component.totalResults = 2
+          apiService.search.mockReturnValue(new Subject<VersePage>())
+
+          void (
+            component as unknown as { loadMoreResults(): Promise<void> }
+          ).loadMoreResults()
+          fixture.detectChanges()
+
+          expect(component.isLoading).toBe(true)
+          expect(dimmed()).toBe(false)
+        })
+      })
     })
   })
 

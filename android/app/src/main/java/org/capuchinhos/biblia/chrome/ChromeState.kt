@@ -355,7 +355,9 @@ fun chromeInsets(
         val gap = if (state.podcast.collapsed) 8f else 32f
         // The wider air never costs a reflow: where it would, the strip's smaller one.
         val shift = if (state.mode == ChromeMode.Reader) {
-            playerShift(screenWidth, player, gap) ?: playerShift(screenWidth, player)
+            // The scrolling column's margins are wider than the paged view's: only "paged" (or none said) counts those.
+            val scrolling = state.viewMode == "scrolling"
+            playerShift(screenWidth, player, gap, scrolling) ?: playerShift(screenWidth, player, scrolling = scrolling)
         } else {
             null
         }
@@ -423,8 +425,13 @@ const val MARGIN_CLEAR = 80f
 fun playerInMargin(screenWidth: Float, width: Float, gap: Float = 8f): Boolean =
     readerMargin(screenWidth) >= width + gap
 
-/** The margin the reader's text leaves on each side (dp), as [playerInMargin] counts it. */
-private fun readerMargin(screenWidth: Float): Float = when {
+/**
+ * The margin the reader's text leaves on each side (dp), as [playerInMargin] counts it; [scrolling], the
+ * scrolling column's (bible-reader.component.css: `max-width: min(55%, 48rem)`, centred). Its 48rem cap is
+ * left out: the WebView's text zoom scales it, and without it the margin is never overestimated.
+ */
+private fun readerMargin(screenWidth: Float, scrolling: Boolean = false): Float = when {
+    scrolling && screenWidth >= 768f -> screenWidth * 0.225f
     screenWidth >= 1400f -> screenWidth * 0.205f
     screenWidth >= 768f -> screenWidth * 0.095f
     else -> 0f
@@ -438,8 +445,8 @@ private const val LEFT_FLOOR = 24f
  * ([playerInMargin]), else what the player needs while that leaves [LEFT_FLOOR] on the text's left
  * (margins are symmetric); null where even that cannot clear it, and the text reflows instead.
  */
-fun playerShift(screenWidth: Float, width: Float, gap: Float = 8f): Float? {
-    val margin = readerMargin(screenWidth)
+fun playerShift(screenWidth: Float, width: Float, gap: Float = 8f, scrolling: Boolean = false): Float? {
+    val margin = readerMargin(screenWidth, scrolling)
     val need = width + gap - margin
     return when {
         need <= 0f -> 0f

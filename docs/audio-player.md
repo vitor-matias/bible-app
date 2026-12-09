@@ -59,8 +59,11 @@ wheel bad" — system components and HIG/Material behaviour over hand-made look-
   doesn't hold the player, the text block keeps exactly its normal width, columns and line breaks and
   moves left by what the player and its 8 dp of air need (`ChromeInsets.shift`, `playerShift` in
   `ChromeState.kt`; web `--player-shift`, `body.player-shift`, styles.css `translate`, animated 200 ms
-  unless reduced motion), provided 24 dp stay on its left. Then `right` is only the system bar. Only where
-  even that can't clear the player (the TCL's card, phone landscape's) does it reflow: `right` is the
+  unless reduced motion), provided 24 dp stay on its left. Then `right` is only the system bar. In the
+  **scrolling** view the text's margins are counted as scrolling lays them out (`readerMargin`/`playerShift`
+  take a `scrolling` flag), so it shifts there rather than reflowing: ~44 dp at 1280 dp wide, ~84 dp on the
+  TCL (1100x720), ~126 dp in phone landscape (914 dp), which used to reflow. Only where even that can't clear
+  the player (the **paged** view's: the TCL's card, phone landscape's) does it reflow: `right` is the
   player's whole width as above, in the reader's usual boxes (no "fill the room" widths: the old rules that
   made the columns wider with the card open than without are gone). The copyright shifts with the text,
   centred under it; scrolling text keeps the verse at the top (`NativeChromeService.topVerse`) on a reflow.
@@ -161,16 +164,21 @@ line stays; the mini names the book and chapter, owner Dec 8). Sideways the card
 
 ## 🎧 in the reader's bar (owner, Dec 6)
 
-- It never disappears while its chapter plays. It stays in its slot, **selected**:
-  iOS `.prominent` (tinted Liquid Glass), Android the filled icon in the accent colour,
+- It never disappears while its chapter, or a +365 day, plays in the reader. It stays in its slot,
+  **selected**: iOS `.prominent` (tinted Liquid Glass), Android the filled icon in the accent colour,
   web the filled icon.
-- **A tap on it closes the player** («Fechar o leitor» while listening, «Ouvir este
-  capítulo» otherwise). The reader's menu entry does the same.
+- **A tap on it closes the player** («Fechar o leitor» while its chapter or a plan day plays in the
+  reader, «Ouvir este capítulo» otherwise); for a plan day that ends the day, deliberately. The reader's
+  menu entry does the same.
 - VoiceOver: the card's title and the mini carry the action «Escolher livro e capítulo».
-- So **the player has no ✕ where the 🎧 is there to close it**: a chapter's own audio in
-  the reader. The ✕ stays where there is no 🎧 or it means something else: the +365 page,
-  and a plan day in the reader, where it is «Terminar» (ends the day, not just the player).
-  **iOS (Dec 7):** never in the mini; where it stays, it's on the open card's left.
+- So **the player has no ✕ where the bar's 🎧 is there to close it**: a chapter's own audio in
+  the reader. The ✕ stays where there is no 🎧 **on the bar** or it means something else: the +365 page,
+  a plan day in the reader, where it is «Terminar» (ends the day, not just the player), and (Dec 9) a
+  narrow phone whose bar put the 🎧 into ⋮ (Android `cardShowsClose`: `BarAction.Listen` not in
+  `barActionsShown`). **iOS (Dec 7):** never in the mini; where it stays, it's on the open card's left.
+  **Android:** the open card (sheet and side card) shows it on its left too, beside the heading or, where the
+  card has none (a chapter), at the start of the ⏮ −15 ▶ +15 ⏭ row; the mini and the strip keep their own rule
+  (a plan day, the +365 page).
 - Closing the player also cancels a sleep timer.
 - **iOS audio session** (owner, Dec 8: headphones out and back in, another app took ▶): a pause keeps
   the session, so the app stays Now Playing and the headphones' ▶ reach it, as Music does; it is given
@@ -194,8 +202,19 @@ line stays; the mini names the book and chapter, owner Dec 8). Sideways the card
 - **+365 badge**: a dot on the +365 button while today's episode isn't read, for people who read a day before
   (`podcastBadge`, from `Mais365Service.unreadToday`; iOS 26+ `UIBarButtonItem.badge`, in the text's own red, not
   alert red). A switch in the +365 notification sheet («Botão +365») turns it off; it needs no notification permission.
-  In ⋯ the entry says «Por ler hoje».
-- The player's chips have a 44 pt touch area (`PillButton`, `PodcastControl.hitTest`).
+  In ⋯ the entry says «Por ler hoje» (Android: as a second line), and while +365 is in there ⋯ wears the dot itself
+  (Android `moreMenuDot`; a portrait phone with audio has room for three buttons only). The dot follows the app's
+  theme, not the system's (`badgeRed`, 3:1 on either bar).
+- The player's chips have a 44 pt touch area (`PillButton`, `PodcastControl.hitTest`). Android's ⏮ −15 +15 ⏭ are
+  drawn 40 dp and touched 48 dp wherever the card holds the row (`transportTouchTargets`; not a 640 dp phone's side
+  card); the scrubber keeps its own height.
+- **Web dialogs** (the +365 reminder): the native bars sit above the web view, so while a dark backdrop shows
+  (`inert`) they and the system-bar strips take the same 32 % black (`backdropScrim`, `WEB_BACKDROP`).
+- **Sideways, «Texto e aparência»** docks against the right edge, half the width at most (`sideTextSheetWidth`),
+  under the status bar and scrolling below its title, so the text on the left shows the size being chosen.
+- **Old WebView (before 140, the Pixel Tablet image's 133)**: the window is padded and its background shows behind
+  the navigation bar; while the player's bottom sheet stands at the foot that band takes the sheet's colour
+  (`setSystemBarsBackground`'s third colour), so the sheet reads as running to the edge, as on a phone.
 
 ## Arrows
 

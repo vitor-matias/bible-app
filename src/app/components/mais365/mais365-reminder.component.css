@@ -6,6 +6,22 @@
   --accent: #543d27;
   --on-accent: antiquewhite;
   padding: 8px 20px 12px;
+  /* Between the native bars (the pane's margins, in styles.css, keep it
+     centred there): header and «Fechar» stay, the groups scroll. */
+  display: flex;
+  flex-direction: column;
+  max-height: calc(
+    100dvh - var(--native-chrome-top, 0px) -
+      var(--native-chrome-bottom, var(--app-inset-bottom)) - 24px
+  );
+  box-sizing: border-box;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 :host-context(.dark-theme) .reminder {
@@ -39,6 +55,7 @@
   justify-content: flex-end;
   margin-inline-end: -12px;
   padding-top: 12px;
+  flex: none;
 }
 
 .actions button {

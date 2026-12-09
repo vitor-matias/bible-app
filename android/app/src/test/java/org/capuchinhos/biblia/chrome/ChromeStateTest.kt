@@ -270,6 +270,28 @@ class ChromeInsetsTest {
         assertEquals("+365: ler um pouco por dia, por ler hoje", podcastLabel(true))
     }
 
+    // Review (Pixel 9): with audio, +365 is in ⋮ at 411 dp, and its dot went unseen.
+    @org.junit.Test
+    fun theMoreButtonWearsTheBadgeOnlyWhileThePlusButtonIsInItsMenu() {
+        val unread = reader.copy(search = true, listenAvailable = true, podcastBadge = true)
+        assertTrue(moreMenuDot(unread, barActionsShown(unread, 411)))
+        assertFalse(moreMenuDot(unread, barActionsShown(unread, 800)))
+        assertFalse(moreMenuDot(unread.copy(podcastBadge = false), barActionsShown(unread, 411)))
+    }
+
+    // The dot follows the app's theme, not the system's: 3:1 on the bar it sits on.
+    @org.junit.Test
+    fun theBadgeRedKeepsThreeToOneOnEitherBar() {
+        fun contrast(a: Color, b: Color): Float {
+            val (lighter, darker) = listOf(a.luminance(), b.luminance()).sortedDescending()
+            return (lighter + 0.05f) / (darker + 0.05f)
+        }
+        assertTrue(contrast(badgeRed(dark = true), pageBackground(dark = true)) >= 3f)
+        assertTrue(contrast(badgeRed(dark = false), pageBackground(dark = false)) >= 3f)
+        // The light theme's red on the dark bar was ~2:1 (app «Escuro» on a light system).
+        assertTrue(contrast(badgeRed(dark = false), pageBackground(dark = true)) < 3f)
+    }
+
     @org.junit.Test
     fun autoScrollIsDisabledWhileTheAudioPlayerIsOn() {
         val on = reader.copy(autoScrollAvailable = true)
@@ -373,6 +395,39 @@ class ChromeInsetsTest {
         assertTrue(miniShowsClose(reader, closable.copy(inPlan = true)))
         assertTrue(miniShowsClose(ChromeState(mode = ChromeMode.Page), closable))
         assertFalse(miniShowsClose(reader, closable.copy(canClose = false, inPlan = true)))
+    }
+
+    /** The open card's ✕: wherever the bar has no 🎧 to close it, or it ends a plan day (review, Dec 9). */
+    @Test
+    fun theOpenCardClosesWhereTheBarsHeadphonesDoNot() {
+        val chapter = podcast.copy(canClose = true, inPlan = false)
+        val listening = reader.copy(search = true, listenAvailable = true, listening = true)
+        // 🎧 on the bar (wide), it closes the player: no ✕.
+        assertFalse(cardShowsClose(listening, chapter, 800))
+        // In ⋮ on a narrow phone (360 dp holds Search and Bookmarks only): ✕.
+        assertTrue(cardShowsClose(listening, chapter, 360))
+        // A plan day's «Terminar», and the +365 page, whatever the width.
+        assertTrue(cardShowsClose(listening, chapter.copy(inPlan = true), 800))
+        assertTrue(cardShowsClose(ChromeState(mode = ChromeMode.Page), chapter, 800))
+        assertFalse(cardShowsClose(listening, chapter.copy(canClose = false, inPlan = true), 360))
+        assertEquals("Terminar", podcastCloseLabel(chapter.copy(inPlan = true)))
+        assertEquals("Fechar o leitor", podcastCloseLabel(chapter))
+    }
+
+    /** Sideways the text sheet docks right, half the width at most, so the text beside it shows its size (review, Pixel 9). */
+    @Test
+    fun theTextSheetDocksRightSideways() {
+        assertEquals(400f, sideTextSheetWidth(914f, 411f))
+        assertEquals(320f, sideTextSheetWidth(640f, 360f))
+        assertNull(sideTextSheetWidth(411f, 914f))
+    }
+
+    /** ⏮ −15 +15 ⏭ keep 48 dp touch targets where the card holds them (review: 40 dp). */
+    @Test
+    fun theTransportKeepsMaterialsTouchTargetsWhereItFits() {
+        assertTrue(transportTouchTargets(360f - 16f - 96f))
+        assertTrue(transportTouchTargets(300f - 40f))
+        assertFalse(transportTouchTargets(683f * 0.4f - 40f))
     }
 
     /** Blind playtest: a chapter's own audio was «Ouvir o +365». */

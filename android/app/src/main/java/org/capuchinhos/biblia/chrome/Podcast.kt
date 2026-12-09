@@ -220,8 +220,16 @@ internal fun PodcastCard(
         // The reader's bar names the chapter and opens the picker: there the card says only what
         // the bar doesn't (a plan day's «+365 · Dia 2»); on the +365 page, what plays (owner).
         val heading = podcastCardHeading(podcast, device, opensPicker)
+        // ✕ on the card's left, as iOS: beside the heading, or else beside the transport.
+        val close: (@Composable () -> Unit)? =
+            if (cardShowsClose(chrome.state, podcast, LocalConfiguration.current.screenWidthDp)) {
+                { CardClose(chrome, podcast, enabled) }
+            } else {
+                null
+            }
+        val transportClose = close.takeIf { heading == null }
         if (heading != null) {
-            Header(heading.first, heading.second, passageAccessibility.takeIf { heading.first != null })
+            Header(heading.first, heading.second, passageAccessibility.takeIf { heading.first != null }, close)
             // One rhythm between the rows as seen, ROW_GAP (owner: cramped, then uneven).
             Spacer(Modifier.height(ROW_GAP - 8.dp))
         }
@@ -311,21 +319,26 @@ internal fun PodcastCard(
                 )
             }
         }
-        // 40 dp buttons, so five and play fit a 360 dp phone; Compose still
-        // takes a touch up to 48 dp around each.
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-            if (short) {
-                // A phone on its side: the buttons and the scrubber in one row,
-                // a third of the card's height back to the text (blind playtest:
-                // it covered ~60% of it).
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Transport(chrome, podcast, enabled)
-                    scrubber(Modifier.weight(1f))
-                }
-            } else {
-                scrubber(Modifier)
-                Spacer(Modifier.height(ROW_GAP))
+        // The slider at its own height (the card's mustn't change); the buttons keep their touch targets (Transport).
+        val slim = @Composable { rowModifier: Modifier ->
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) { scrubber(rowModifier) }
+        }
+        if (short) {
+            // A phone on its side: the buttons and the scrubber in one row,
+            // a third of the card's height back to the text (blind playtest:
+            // it covered ~60% of it).
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                transportClose?.invoke()
                 Transport(chrome, podcast, enabled)
+                slim(Modifier.weight(1f))
+            }
+        } else {
+            slim(Modifier)
+            Spacer(Modifier.height(ROW_GAP))
+            // Play stays in the middle: the ✕ stands at the start, outside the row's buttons.
+            Box(Modifier.fillMaxWidth()) {
+                Transport(chrome, podcast, enabled, Modifier.align(Alignment.Center), beside = if (transportClose != null) 2 * 48f else 0f)
+                transportClose?.let { Box(Modifier.align(Alignment.CenterStart)) { it() } }
             }
         }
         Spacer(Modifier.height(ROW_GAP - 8.dp))
@@ -338,11 +351,14 @@ internal fun PodcastCard(
  * the sheet's drag handle tucks the card (owner); the 🌙 is among the chips.
  */
 @Composable
-private fun Header(title: String?, line: String?, spoken: String?) {
+private fun Header(title: String?, line: String?, spoken: String?, close: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // The ✕ at the start, as much room at the end, so the heading stays centred.
+    close?.invoke()
     Column(
         Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .weight(1f)
+            .padding(horizontal = if (close != null) 8.dp else 16.dp)
             .clearAndSetSemantics { contentDescription = listOfNotNull(spoken ?: title, line).joinToString(", ") },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -371,6 +387,26 @@ private fun Header(title: String?, line: String?, spoken: String?) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+    if (close != null) Spacer(Modifier.width(48.dp))
+    }
+}
+
+/** The ✕ that ends a plan day («Terminar») or closes the player, as the mini's and the strip's. */
+internal fun podcastCloseLabel(podcast: PodcastState): String = if (podcast.inPlan) "Terminar" else "Fechar o leitor"
+
+/**
+ * The open card's ✕ (owner, Dec 9): where no 🎧 on the bar closes the player (it went into ⋮ on a narrow
+ * phone, or the page has none) or the ✕ means more than closing (a plan day's «Terminar»).
+ */
+internal fun cardShowsClose(state: ChromeState, podcast: PodcastState, widthDp: Int): Boolean =
+    podcast.canClose && (podcast.inPlan || state.mode != ChromeMode.Reader || BarAction.Listen !in barActionsShown(state, widthDp))
+
+@Composable
+private fun CardClose(chrome: ChromeController, podcast: PodcastState, enabled: Boolean) {
+    val view = LocalView.current
+    IconButton(onClick = { view.tap(); chrome.send("podcast-close") }, enabled = enabled) {
+        Icon(painterResource(R.drawable.ic_close), contentDescription = podcastCloseLabel(podcast))
     }
 }
 
@@ -592,15 +628,32 @@ private fun haptic(view: android.view.View, on: Boolean) {
 }
 
 
+/** The transport row's width with Material's 48 dp touch targets: ⏮ −15 +15 ⏭ and ▶'s 56 dp. */
+private const val TRANSPORT_DP = 4 * 48 + 56
+
+/** Whether [roomDp] holds the transport at 48 dp a button; else (a 640 dp phone's side card) they close up to their 40 dp. */
+internal fun transportTouchTargets(roomDp: Float): Boolean = roomDp >= TRANSPORT_DP
+
 /**
  * ⏮ ↺15 ▶/⏸ ↻15 ⏭: ⏮ and ⏭ always both show, so play stays in the middle;
- * one with nowhere to go is disabled, not gone.
+ * one with nowhere to go is disabled, not gone. Drawn 40 dp, touched 48 dp (Material) where the card has the room.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Transport(chrome: ChromeController, podcast: PodcastState, enabled: Boolean) {
+private fun Transport(
+    chrome: ChromeController,
+    podcast: PodcastState,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    /** What else the row keeps room for (dp): the ✕ at its start, mirrored at its end. */
+    beside: Float = 0f,
+) {
     val view = LocalView.current
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+    // The card's inner width: the side card's (less its handle and padding), else the screen's less the padding.
+    val room = if (chrome.podcastSide > 0) chrome.podcastSide - 40f else LocalConfiguration.current.screenWidthDp - 16f
+    val target = if (transportTouchTargets(room - beside)) 48.dp else 0.dp
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides target) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         SkipButton(chrome, podcast, enabled, next = false)
         val look = podcastSkipLook(podcast)
         BarButton(
@@ -627,6 +680,7 @@ private fun Transport(chrome: ChromeController, podcast: PodcastState, enabled: 
             look.forwardLabel, enabled && podcast.loaded, badge = look.badge,
         ) { view.tap(); if (podcast.skipsByVerse) chrome.podcastVerse(1) else chrome.podcastSkip(15) }
         SkipButton(chrome, podcast, enabled, next = true)
+    }
     }
 }
 
@@ -1092,7 +1146,7 @@ private fun PodcastMiniStrip(
             SkipButton(chrome, podcast, enabled, next = true)
             if (showsClose) {
                 IconButton(onClick = { if (enabled) { view.tap(); chrome.send("podcast-close") } }) {
-                    Icon(painterResource(R.drawable.ic_close), contentDescription = if (podcast.inPlan) "Terminar" else "Fechar o leitor")
+                    Icon(painterResource(R.drawable.ic_close), contentDescription = podcastCloseLabel(podcast))
                 }
             }
         }
@@ -1184,7 +1238,7 @@ private fun PodcastMini(
                     MiniPart.Close -> {
                         if (miniShowsClose(state, podcast)) {
                             IconButton(onClick = { if (enabled) { view.tap(); chrome.send("podcast-close") } }) {
-                                Icon(painterResource(R.drawable.ic_close), contentDescription = if (podcast.inPlan) "Terminar" else "Fechar o leitor")
+                                Icon(painterResource(R.drawable.ic_close), contentDescription = podcastCloseLabel(podcast))
                             }
                         }
                     }

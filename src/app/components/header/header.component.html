@@ -6,7 +6,7 @@
       <!-- data-tour: ringed by the onboarding step that names the button. -->
       <button class="menuButton" mat-icon-button [matMenuTriggerFor]="readerMenu.menu"
         (menuOpened)="readerMenu.opened(); backButton.changed()" (menuClosed)="backButton.changed()"
-        aria-label="Menu" data-tour="text">
+        aria-label="Menu" [attr.data-tour]="shown().has('appearance') ? null : 'text'">
         <mat-icon>menu</mat-icon>
       </button>
       <reader-menu #readerMenu="readerMenu" [canShare]="canShare" [inHeader]="shown()" [podcastBadge]="mais365.unreadToday()" [shareText]="shareText()" [version]="version"
@@ -91,7 +91,7 @@
         @if (shown().has('appearance')) {
         <button type="button" class="bookSelectorButton actionButton appearanceButton" mat-flat-button
           [matMenuTriggerFor]="readerMenu.appearanceMenu" (menuOpened)="backButton.changed()" (menuClosed)="backButton.changed()"
-          matTooltip="Aspeto do texto" aria-label="Aspeto do texto">
+          matTooltip="Aspeto do texto" aria-label="Aspeto do texto" data-tour="text">
           <mat-icon aria-hidden="true">text_fields</mat-icon>
         </button>
         }

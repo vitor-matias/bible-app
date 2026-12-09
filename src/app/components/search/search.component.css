@@ -20,6 +20,11 @@
   padding: 0;
 }
 
+/* Results of an older query, until the new ones replace them (resultsStale). */
+.stale .results-list {
+  opacity: 0.4;
+}
+
 .result-item {
   margin-bottom: 10px;
   cursor: pointer;

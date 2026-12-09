@@ -1988,6 +1988,15 @@ body.player-reflow bible-reader .paged-view-container {
   }
 }
 
+/* The +365 reminder, turned sideways: the native bars take most of the height, so the pane
+   centres in what is left between them (its content scrolls, see the component). */
+@media (orientation: landscape) and (max-height: 500px) {
+  .mais365-reminder-dialog {
+    margin-top: var(--native-chrome-top, 0px);
+    margin-bottom: var(--native-chrome-bottom, var(--app-inset-bottom));
+  }
+}
+
 /* The +365 reminder sheet at night: a lighter surface and a hairline, so it doesn't melt into the
    near-black «Hoje» card it opens over. */
 .dark-theme .mais365-reminder-dialog .mdc-dialog__surface {

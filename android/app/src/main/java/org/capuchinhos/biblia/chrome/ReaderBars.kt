@@ -243,7 +243,8 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .windowInsetsTopHeight(statusInsets)
-                .background(animateColorAsState(if (collapsed) page else barColor, label = "status bar").value),
+                .background(animateColorAsState(if (collapsed) page else barColor, label = "status bar").value)
+                .scrim(backdropScrim(state.inert)),
         )
 
         val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
@@ -589,7 +590,9 @@ private fun BookmarksButton(chrome: ChromeController, state: ChromeState, enable
 private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Boolean, shown: Set<BarAction>) {
     var open by remember { mutableStateOf(false) }
     Box {
-        BarButton(R.drawable.ic_more_vert, "Mais opções", enabled) { open = true }
+        // The +365 button's dot, when the button itself is in here (a portrait phone with audio).
+        val dot = moreMenuDot(state, shown)
+        BarButton(R.drawable.ic_more_vert, if (dot) "Mais opções, +365 por ler hoje" else "Mais opções", enabled, dot = dot) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             fun choose(action: String) {
                 open = false
@@ -607,7 +610,7 @@ private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Bool
                 MenuItem(listenLabel(state.listening), R.drawable.ic_headphones) { choose("listen") }
             }
             if (BarAction.Podcast !in shown) {
-                MenuItem(if (state.podcastBadge) "+365: ler um pouco por dia •" else "+365: ler um pouco por dia", R.drawable.ic_mais365_star) { choose("plan") }
+                MenuItem("+365: ler um pouco por dia", R.drawable.ic_mais365_star, supporting = "Por ler hoje".takeIf { state.podcastBadge }) { choose("plan") }
             }
             if (BarAction.Appearance in wanted && BarAction.Appearance !in shown) {
                 MenuItem("Texto e aparência", R.drawable.ic_format_size) {
@@ -646,10 +649,21 @@ fun MenuItem(
     @DrawableRes icon: Int,
     enabled: Boolean = true,
     checked: Boolean = false,
+    /** A second, smaller line under [label] («Por ler hoje», as iOS's menu says it). */
+    supporting: String? = null,
     onClick: () -> Unit,
 ) {
     DropdownMenuItem(
-        text = { Text(label) },
+        text = {
+            if (supporting == null) {
+                Text(label)
+            } else {
+                Column {
+                    Text(label)
+                    Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
         onClick = onClick,
         enabled = enabled,
         leadingIcon = { Icon(painterResource(icon), contentDescription = null) },
@@ -690,7 +704,8 @@ private fun versionLine(buildVersion: String?): String? {
 @Composable
 internal fun PageBar(chrome: ChromeController, state: ChromeState, barColor: Color) {
     val enabled = !state.inert
-    Box {
+    // Under a web dialog's backdrop, which the bar sits above (the +365 reminder).
+    Box(Modifier.scrim(backdropScrim(state.inert))) {
         TopAppBar(
             modifier = Modifier.inert(state.inert),
             navigationIcon = { BarButton(R.drawable.ic_arrow_back, "Voltar", enabled) { chrome.send("back") } },
@@ -721,6 +736,9 @@ private const val ACTION_DP = 48
 
 /** The +365 button's spoken label; unread today's episode is said too. */
 internal fun podcastLabel(badge: Boolean) = if (badge) "+365: ler um pouco por dia, por ler hoje" else "+365: ler um pouco por dia"
+
+/** ⋮ wears the +365 badge's dot while the +365 button, which would, is in its menu. */
+internal fun moreMenuDot(state: ChromeState, shown: Set<BarAction>): Boolean = state.podcastBadge && BarAction.Podcast !in shown
 
 /** Auto-scroll can be switched on only where the page has it and no audio player is on (as on iOS). */
 internal fun autoScrollEnabled(state: ChromeState): Boolean =

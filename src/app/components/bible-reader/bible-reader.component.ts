@@ -595,6 +595,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** The verse of a link's address that Back's restored place replaces. */
+  private staleLinkVerse: string | undefined
+
   /** Arrived by Back (or Forward): the way back from Pesquisar, +365… */
   private readonly cameBack =
     this.router.currentNavigation()?.trigger === "popstate"
@@ -767,20 +770,28 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             launchVerse = undefined
             const back = this.cameBack ? leftAt : undefined
             leftAt = undefined
-            const restored = queryParams["verseStart"]
-              ? undefined
-              : this.bookParam
-                ? handed?.bookId === this.book.id &&
-                  handed.chapter === this.chapterNumber
-                  ? handed.verse
-                  : back?.bookId === this.book.id &&
-                      back.chapter === this.chapterNumber
-                    ? back.verse
+            // Back to a chapter opened by a verse link: the address still
+            // names that verse, but the reader left it elsewhere (Pixel:
+            // /jo/10?verseStart=11, read to 18, +365, Back jumped to 11).
+            const backHere =
+              back?.bookId === this.book.id &&
+              back.chapter === this.chapterNumber
+                ? back.verse
+                : undefined
+            const backOverLink = !!queryParams["verseStart"] && !!backHere
+            const restored =
+              queryParams["verseStart"] && !backOverLink
+                ? undefined
+                : this.bookParam
+                  ? handed?.bookId === this.book.id &&
+                    handed.chapter === this.chapterNumber
+                    ? handed.verse
+                    : backHere
+                  : lastVerse?.bookId === this.book.id &&
+                      lastVerse.chapter === this.chapterNumber
+                    ? lastVerse.verse
                     : undefined
-                : lastVerse?.bookId === this.book.id &&
-                    lastVerse.chapter === this.chapterNumber
-                  ? lastVerse.verse
-                  : undefined
+            if (backOverLink) this.staleLinkVerse = queryParams["verseStart"]
             if (!this.bookParam && restored)
               launchVerse = {
                 bookId: this.book.id,
@@ -802,9 +813,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
                   this.bookService.getChapterUrlSegment(this.chapterNumber),
                 ],
                 {
-                  queryParams: Object.keys(queryParams).length
-                    ? queryParams
-                    : {},
+                  queryParams: backOverLink
+                    ? { ...queryParams, verseStart: null, verseEnd: null }
+                    : Object.keys(queryParams).length
+                      ? queryParams
+                      : {},
                   replaceUrl: true,
                 },
               )
@@ -827,8 +840,17 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         const chapterParam = this.bookService.parseChapterUrlSegment(
           params.get("chapter"),
         )
-        const verseStartParam = parseVerseRef(queryParams.get("verseStart"))
-        const verseEndParam = parseVerseRef(queryParams.get("verseEnd"))
+        // The address Back came to, still naming the verse the reader left: not
+        // a link to scroll to again, until the redirect strips it.
+        const stale =
+          this.staleLinkVerse !== undefined &&
+          queryParams.get("verseStart") === this.staleLinkVerse
+        const verseStartParam = stale
+          ? undefined
+          : parseVerseRef(queryParams.get("verseStart"))
+        const verseEndParam = stale
+          ? undefined
+          : parseVerseRef(queryParams.get("verseEnd"))
 
         const highlight =
           queryParams.get("highlight") === null

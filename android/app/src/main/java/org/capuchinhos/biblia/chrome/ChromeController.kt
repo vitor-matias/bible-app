@@ -418,8 +418,8 @@ class ChromeController(
 
     // MARK: The system bars
 
-    /** Behind the status bar, and behind the rest, while bars show; null for the window's own. */
-    private var systemBarsBackground: Pair<Int, Int>? = null
+    /** Behind the status bar, the page, and behind the navigation bar, while bars show; null for the window's own. */
+    private var systemBarsBackground: Triple<Int, Int, Int>? = null
 
     /** Whether the theme in use is dark: the in-app one, or the device's. */
     val dark: Boolean
@@ -428,8 +428,8 @@ class ChromeController(
             activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES,
         )
 
-    fun setSystemBarsBackground(status: Int?, page: Int?) {
-        val next = if (status != null && page != null) status to page else null
+    fun setSystemBarsBackground(status: Int?, page: Int?, navigation: Int? = page) {
+        val next = if (status != null && page != null && navigation != null) Triple(status, page, navigation) else null
         if (next == systemBarsBackground) return
         systemBarsBackground = next
         applySystemBars()
@@ -463,16 +463,21 @@ class ChromeController(
         controller.isAppearanceLightStatusBars = state.mode != ChromeMode.None && !dark
         if (decor.paddingTop == 0 && decor.paddingBottom == 0) return
         // The status bar's strip takes the band's colour (the bar's, or the
-        // page's while the bars are away); the navigation bar's, the page's.
-        val (status, page) = systemBarsBackground ?: (windowBackground() to windowBackground())
-        val navigation = navigationBarBand(page, Build.VERSION.SDK_INT)
+        // page's while the bars are away); the navigation bar's, the page's,
+        // or the player sheet's while it stands at the foot (it carries on under the bar).
+        val (status, page, foot) = systemBarsBackground ?: Triple(windowBackground(), windowBackground(), windowBackground())
+        val navigation = navigationBarBand(foot, Build.VERSION.SDK_INT)
         controller.isAppearanceLightNavigationBars = navigation.darkIcons
-        val strips = systemBarStrips ?: LayerDrawable(arrayOf(ColorDrawable(), ColorDrawable())).apply {
-            setLayerGravity(1, Gravity.TOP or Gravity.FILL_HORIZONTAL)
+        val strips = systemBarStrips ?: LayerDrawable(arrayOf(ColorDrawable(), ColorDrawable(), ColorDrawable())).apply {
+            setLayerGravity(1, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL)
+            setLayerGravity(2, Gravity.TOP or Gravity.FILL_HORIZONTAL)
         }.also { systemBarStrips = it }
-        (strips.getDrawable(0) as ColorDrawable).color = navigation.color
-        (strips.getDrawable(1) as ColorDrawable).color = status
-        strips.setLayerHeight(1, decor.paddingTop)
+        // The page's colour under the rest: where the page itself is transparent, it shows through.
+        (strips.getDrawable(0) as ColorDrawable).color = if (foot == page) navigation.color else page
+        (strips.getDrawable(1) as ColorDrawable).color = navigation.color
+        (strips.getDrawable(2) as ColorDrawable).color = status
+        strips.setLayerHeight(1, decor.paddingBottom)
+        strips.setLayerHeight(2, decor.paddingTop)
         if (decor.background !== strips) {
             // A new background resets the decor's padding (DecorView's
             // drawableChanged), which is what holds the page clear of the

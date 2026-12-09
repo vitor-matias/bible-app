@@ -2,7 +2,7 @@ package org.capuchinhos.biblia.chrome
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -55,7 +55,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -87,10 +89,16 @@ fun ChromeOverlay(chrome: ChromeController) {
             ChromeMode.Page -> barColor
             ChromeMode.None -> null
         }
-        val statusArgb = statusColor?.toArgb()
+        // Under a web dialog's backdrop, the strips dim as the bars do.
+        val dim = if (state.inert) WEB_BACKDROP else Color.Transparent
+        val statusArgb = statusColor?.let { dim.compositeOver(it) }?.toArgb()
+        // Behind the navigation bar, the player's bottom sheet carries on (an old WebView's padded window,
+        // the Pixel Tablet's 133: a page-coloured band under it, where a phone's runs to the edge).
+        val sheetAtFoot = podcastSheetShows(state) && chrome.podcastSide == 0f
         val pageArgb = page.toArgb()
+        val footArgb = dim.compositeOver(if (sheetAtFoot) MaterialTheme.colorScheme.surfaceContainerHigh else page).toArgb()
         SideEffect {
-            chrome.setSystemBarsBackground(statusArgb, if (statusArgb != null) pageArgb else null)
+            chrome.setSystemBarsBackground(statusArgb, if (statusArgb != null) pageArgb else null, if (statusArgb != null) footArgb else null)
         }
         val density = LocalDensity.current
         ReportSystemInsets(chrome)
@@ -124,7 +132,9 @@ fun ChromeOverlay(chrome: ChromeController) {
             }
             // Over the page and the recent searches alike.
             // Not over the +365 sheet, which reaches the screen's foot in its own colour.
-            if (state.mode != ChromeMode.None) NavigationBarProtection(page, bottomBand = !podcastSheetShows(state) || chrome.podcastSide > 0)
+            if (state.mode != ChromeMode.None) {
+                NavigationBarProtection(page, bottomBand = !podcastSheetShows(state) || chrome.podcastSide > 0, scrim = backdropScrim(state.inert))
+            }
             ToastHost(chrome, Modifier.align(Alignment.BottomCenter))
         }
         // Each anew: a sheet like the one just gone mustn't inherit its
@@ -145,6 +155,22 @@ internal fun barColors(container: Color) = TopAppBarDefaults.topAppBarColors(
 internal fun Modifier.inert(inert: Boolean) = if (inert) clearAndSetSemantics {} else this
 
 /**
+ * The web's dialog backdrop (CDK's dark one, 32 % black) while one is up: `inert` is exactly that
+ * (NativeChromeService's modalOpen). The bars sit above the web view, so they take it themselves.
+ */
+@Composable
+internal fun backdropScrim(inert: Boolean): Color =
+    animateColorAsState(if (inert) WEB_BACKDROP else Color.Transparent, label = "backdrop").value
+
+internal val WEB_BACKDROP = Color.Black.copy(alpha = 0.32f)
+
+/** [color] laid over what this draws. */
+internal fun Modifier.scrim(color: Color) = drawWithContent {
+    drawContent()
+    if (color.alpha > 0f) drawRect(color)
+}
+
+/**
  * Behind the three-button navigation bar, the page's colour, nearly opaque:
  * the text scrolls on under it, as edge to edge, but not under the buttons,
  * which Android's guidance protects. Gesture navigation's handle is no
@@ -153,7 +179,7 @@ internal fun Modifier.inert(inert: Boolean) = if (inert) clearAndSetSemantics {}
  * (ChromeController), so the two don't stack.
  */
 @Composable
-internal fun NavigationBarProtection(page: Color, bottomBand: Boolean = true) {
+internal fun NavigationBarProtection(page: Color, bottomBand: Boolean = true, scrim: Color = Color.Transparent) {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val buttons = WindowInsets.tappableElement
@@ -161,7 +187,7 @@ internal fun NavigationBarProtection(page: Color, bottomBand: Boolean = true) {
     val start = buttons.getLeft(density, direction) > 0
     val end = buttons.getRight(density, direction) > 0
     if (!bottom && !start && !end) return
-    val color = page.copy(alpha = 0.9f)
+    val color = scrim.compositeOver(page).copy(alpha = 0.9f)
     val bar = WindowInsets.navigationBars
     Box(Modifier.fillMaxSize()) {
         if (bottom) {
@@ -232,9 +258,7 @@ fun BarButton(
                 )
             }
             if (dot) {
-                // The text's own red, not alert red.
-                val red = if (isSystemInDarkTheme()) Color(0xFFDC143C) else Color(0xFF8B3A2E)
-                BadgedBox(badge = { Badge(containerColor = red) }, content = { glyph() })
+                BadgedBox(badge = { Badge(containerColor = badgeRed(LocalDarkTheme.current)) }, content = { glyph() })
             } else glyph()
             if (badge != null) {
                 Text(badge, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
@@ -242,6 +266,9 @@ fun BarButton(
         }
     }
 }
+
+/** The badge's dot in the text's own red, not alert red, by the app's theme (not the system's): 3:1 on either bar. */
+internal fun badgeRed(dark: Boolean): Color = if (dark) Color(0xFFDC143C) else Color(0xFF8B3A2E)
 
 // MARK: - Snackbar
 

@@ -379,6 +379,19 @@ describe("HeaderComponent", () => {
       )
     })
 
+    // The onboarding's «Letra maior» step rings where the text settings are.
+    it("marks the text button for the onboarding, or the menu without one", () => {
+      const ringed = () =>
+        fixture.nativeElement.querySelectorAll('[data-tour="text"]')
+      setWidths(1200, 200)
+      expect(ringed().length).toBe(1)
+      expect(ringed()[0].ariaLabel).toBe("Aspeto do texto")
+
+      setWidths(1200, 872 + 104)
+      expect(ringed().length).toBe(1)
+      expect(ringed()[0].ariaLabel).toBe("Menu")
+    })
+
     it("moves the search to the menu last of all", () => {
       setWidths(1200, 1190)
 
@@ -513,7 +526,8 @@ describe("HeaderComponent", () => {
   // The onboarding rings these while its steps name them (OnboardingStep.highlight).
   it("marks the buttons the onboarding points to", () => {
     const host: HTMLElement = fixture.nativeElement
-    expect(host.querySelector('[data-tour="text"]')?.ariaLabel).toBe("Menu")
+    // The text button, or the menu without one (see the widths' specs).
+    expect(host.querySelectorAll('[data-tour="text"]').length).toBe(1)
     expect(host.querySelector('[data-tour="search"]')?.ariaLabel).toBe(
       "Pesquisar",
     )

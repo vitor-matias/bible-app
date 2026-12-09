@@ -50,7 +50,7 @@ describe("ONBOARDING_STEPS", () => {
     }
   })
 
-  it("finds the replay and the bookmarks in the web menu", () => {
+  it("finds the replay in the web menu, the bookmarks there when the header has no room", () => {
     const texts = ONBOARDING_STEPS.flatMap((entry) =>
       entry.features.map((feature) => feature.text),
     )
@@ -58,7 +58,7 @@ describe("ONBOARDING_STEPS", () => {
       "Pode voltar a ver esta introdução em «Menu» (☰), em «Como usar a app».",
     )
     expect(step("tools")?.features[2].text).toContain(
-      "«Menu» (☰), em «Marcadores»",
+      "«Marcadores», no topo, ou em «Menu» (☰) se não houver espaço",
     )
     // Only where the browser can share does the web menu offer it.
     expect(step("tools")?.features[1].text).toMatch(
@@ -67,8 +67,11 @@ describe("ONBOARDING_STEPS", () => {
   })
 
   // A screen reader says the name; the glyph only helps those who see it.
+  // A phone's header has no room for the text button: the menu has it then.
   it("names each button before its glyph", () => {
-    expect(step("customize")?.intro).toContain("«Menu» (☰)")
+    expect(step("customize")?.intro).toContain(
+      "«Aspeto do texto» (Tt), no topo, ou em «Menu» (☰) se não houver espaço",
+    )
   })
 
   it("keeps the offline note with the install, where it applies", () => {
@@ -99,7 +102,9 @@ describe("nativeOnboardingSteps", () => {
     // Bíblia», which no "livro e capítulo" describes.
     expect(step("books")?.intro).toContain("O botão acima")
     expect(step("books")?.intro).toContain("«Livros»")
-    expect(step("customize")?.intro).toContain("«Texto e aparência» (AA)")
+    expect(step("customize")?.intro).toContain(
+      "«Texto e aparência» (AA), no topo, ou no menu «Mais» (⋯) se não houver espaço",
+    )
     for (const text of texts(steps)) {
       expect(text).not.toContain("☰")
       expect(text).not.toContain("No topo do ecrã")
@@ -172,11 +177,17 @@ describe("nativeOnboardingSteps for the Android app", () => {
     expect(step("tools")?.features[1].text).toContain(
       "«Partilhar» no menu «Mais opções» (⋮)",
     )
-    expect(step("tools")?.features[2].text).toContain("«Marcadores», no topo")
+    // 320 dp leaves room for one button: «Marcadores» goes to ⋮.
+    expect(step("tools")?.features[2].text).toContain(
+      "«Marcadores», no topo, ou no menu «Mais opções» (⋮) se não houver espaço",
+    )
   })
 
+  // A portrait phone's bar has no room for it (it needs ~456 dp).
   it("names its text button, and shows its icon in the hero", () => {
-    expect(step("customize")?.intro).toContain("«Texto e aparência» (TT)")
+    expect(step("customize")?.intro).toContain(
+      "«Texto e aparência» (TT), no topo, ou no menu «Mais opções» (⋮) se não houver espaço",
+    )
     expect(step("customize")?.icon).toBe("format_size")
   })
 

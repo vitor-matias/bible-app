@@ -91,7 +91,7 @@
       }
     </div>
   } @else {
-    <div class="results-section" #resultsContainer>
+    <div class="results-section" #resultsContainer [class.stale]="resultsStale" [attr.aria-busy]="searching || pendingSearch || null">
       <p class="results-count">{{ resultsHeading }}</p>
       @if (storedMatches) {
         <p class="results-hint">{{ storedResultsHint }}</p>

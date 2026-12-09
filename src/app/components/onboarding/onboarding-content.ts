@@ -27,8 +27,9 @@ export interface OnboardingStep {
   androidIcon?: string
   /**
    * The button the step names, ringed while the step shows: the passage,
-   * search, or where the text settings are (the web's menu, the apps' text
-   * button). On the web, the header button with this `data-tour`.
+   * search, or where the text settings are (the text button, or the web's
+   * menu while its header has no room for one). On the web, the header button
+   * with this `data-tour`.
    */
   highlight?: "passage" | "search" | "text"
   features: readonly OnboardingFeature[]
@@ -186,25 +187,29 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
       },
       {
         icon: "bookmarks",
-        text: "Para voltar a um capítulo, guarde um marcador em «Menu» (☰), em «Marcadores».",
+        // The bars send «Marcadores» to the menu where they have no room (the
+        // iPhone's has room for it, a narrow Android phone's not).
+        text: "Para voltar a um capítulo, guarde um marcador em «Marcadores», no topo, ou em «Menu» (☰) se não houver espaço.",
         iosText:
           "Para voltar a um capítulo, guarde um marcador em «Marcadores», no topo.",
         androidText:
-          "Para voltar a um capítulo, guarde um marcador em «Marcadores», no topo.",
+          "Para voltar a um capítulo, guarde um marcador em «Marcadores», no topo, ou no menu «Mais opções» (⋮) se não houver espaço.",
       },
     ],
   },
+  // The text button is the bars' last to fit: a phone's portrait bar sends it
+  // to the menu.
   {
     id: "customize",
     icon: "text_increase",
     highlight: "text",
     title: "Letra maior",
     intro:
-      "Toque em «Menu» (☰), no canto superior esquerdo, para aumentar a letra e escolher o tema claro ou escuro.",
+      "Toque em «Aspeto do texto» (Tt), no topo, ou em «Menu» (☰) se não houver espaço, para aumentar a letra e escolher o tema claro ou escuro.",
     iosIntro:
-      "Toque em «Texto e aparência» (AA), no topo, para aumentar a letra e escolher o tema claro ou escuro.",
+      "Toque em «Texto e aparência» (AA), no topo, ou no menu «Mais» (⋯) se não houver espaço, para aumentar a letra e escolher o tema claro ou escuro.",
     androidIntro:
-      "Toque em «Texto e aparência» (TT), no topo, para aumentar a letra e escolher o tema claro ou escuro.",
+      "Toque em «Texto e aparência» (TT), no topo, ou no menu «Mais opções» (⋮) se não houver espaço, para aumentar a letra e escolher o tema claro ou escuro.",
     androidIcon: "format_size",
     features: [
       {

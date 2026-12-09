@@ -206,6 +206,8 @@ export class SearchComponent {
   searching = false
   /** Typed words wait for the pause before their search: "A procurar…". */
   pendingSearch = false
+  /** What the field holds since it was last typed in; null before that. */
+  private typedQuery: string | null = null
   /**
    * What is typed names passages: offered at once, first, as "Abrir João
    * 3,16"; Return opens the first, a tap the one tapped.
@@ -429,6 +431,7 @@ export class SearchComponent {
     if (kept?.term !== term) return false
     this.searchTerm = kept.term
     this.fieldValue = kept.term
+    this.typedQuery = null
     this.themes = themesNamed(kept.term)
     this.hasSearched = true
     this.searchResults = kept.results
@@ -462,6 +465,7 @@ export class SearchComponent {
   /** Searches once typing pauses (TYPING_PAUSE_MS); Return still searches at once. */
   onTyping(text: string): void {
     const query = text.trim()
+    this.typedQuery = query
     this.passageSuggestions = query ? this.suggestPassages(query) : []
     this.themes = themesNamed(query)
     this.pendingSearch = this.searchesOnPause(query)
@@ -838,7 +842,10 @@ export class SearchComponent {
     // Set only for text searches: a failed reference lookup leaves the
     // previous results on screen, and paging and highlighting read this.
     this.searchTerm = text
-    if (!typed) this.fieldValue = text
+    if (!typed) {
+      this.fieldValue = text
+      this.typedQuery = null
+    }
     this.syncNativeChrome()
     this.hasSearched = true
     this.isLoading = true
@@ -958,6 +965,18 @@ export class SearchComponent {
     // New results start at the top: a place noted in the last ones isn't theirs.
     this.scrolledTo = 0
     this.keepQueryInUrl(text)
+  }
+
+  /**
+   * The results answer an older query than the field's: new words not yet
+   * searched, a reference typed over them, or a search still under way.
+   * Dimmed rather than cleared, so no "Nenhum resultado" flashes meanwhile.
+   */
+  get resultsStale(): boolean {
+    return (
+      this.searching ||
+      (this.typedQuery !== null && this.typedQuery !== this.searchTerm.trim())
+    )
   }
 
   /**

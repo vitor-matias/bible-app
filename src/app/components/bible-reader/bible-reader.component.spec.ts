@@ -446,6 +446,72 @@ describe("BibleReaderComponent", () => {
       )
     })
 
+    // Pixel: "jo 10,11" opened /jo/10?verseStart=11; read on to v18, +365,
+    // Back: the address still named v11 and the reader jumped (and marked) it.
+    it("Back to a verse link's chapter returns to where it was left, not the link's verse", () => {
+      const first = (
+        routerSpy as unknown as {
+          routerState: {
+            snapshot: {
+              root: { firstChild: { params: object; queryParams: object } }
+            }
+          }
+        }
+      ).routerState.snapshot.root.firstChild
+      first.params = { book: "gen", chapter: "1" }
+      first.queryParams = { verseStart: "11" }
+      navigationInFlight.set({ trigger: "imperative" } as Navigation)
+      fixture = TestBed.createComponent(BibleReaderComponent)
+      navigationInFlight.set(null)
+      fixture.detectChanges()
+      const open = fixture.componentInstance
+      open.chapter = { bookId: "gen", number: 1, verses: [] } as Chapter
+      vi.spyOn(
+        open as unknown as { verseBeingRead: () => HTMLElement | undefined },
+        "verseBeingRead",
+      ).mockReturnValue(
+        Object.assign(document.createElement("span"), { id: "18" }),
+      )
+      routerEvents.next(new NavigationStart(1, "/mais365"))
+      fixture.destroy()
+
+      navigationInFlight.set({ trigger: "popstate" } as Navigation)
+      fixture = TestBed.createComponent(BibleReaderComponent)
+      navigationInFlight.set(null)
+      const getChapter = vi.spyOn(
+        fixture.componentInstance as unknown as {
+          getChapter: (...args: unknown[]) => void
+        },
+        "getChapter",
+      )
+      const scrollToVerse = vi.spyOn(
+        fixture.componentInstance as unknown as {
+          scrollToVerse: (...args: unknown[]) => void
+        },
+        "scrollToVerse",
+      )
+      fixture.detectChanges()
+      expect(getChapter).toHaveBeenCalledWith(
+        1,
+        parseVerseRef("18"),
+        undefined,
+        false,
+      )
+      expect(routerSpy.navigate).toHaveBeenCalledWith(
+        ["1-genesis", "1"],
+        expect.objectContaining({
+          queryParams: { verseStart: null, verseEnd: null },
+        }),
+      )
+      // The address's own emission (still ?verseStart=11) isn't a link again.
+      expect(scrollToVerse).not.toHaveBeenCalledWith(
+        parseVerseRef("11"),
+        expect.anything(),
+        expect.anything(),
+      )
+      first.queryParams = {}
+    })
+
     // A cold app link: the reader mounts at "/" while the link's navigation
     // waits in chapterExists for the book list, so it arrives in flight.
     it("should wait for a navigation in flight, then read the route it settled on", async () => {
