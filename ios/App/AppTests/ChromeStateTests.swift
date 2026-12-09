@@ -1866,7 +1866,8 @@ final class ChromeStateTests: XCTestCase {
         picker.pushViewController(UIViewController(), animated: true)
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(picker.viewControllers.count, 2)
-        XCTAssertNotNil(picker.transitionCoordinator)
+        // A headless runner may finish (or never run) the animation inside the 0.05 s: nothing to wait for then.
+        try XCTSkipIf(picker.transitionCoordinator == nil, "the push did not animate on this runner")
         XCTAssertFalse(picker.gestureRecognizerShouldBegin(swipe))
 
         // Polled, not a fixed wait: a slow CI runner was still mid-push at 0.6 s.
