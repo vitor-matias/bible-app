@@ -405,7 +405,7 @@ final class ChromeStateTests: XCTestCase {
     func testTheSidePlayersInsetsTiltTheTextBeforeTheyReflowIt() throws {
         let tilted = PlayerSide.insets(side: 300, collapsed: false, reader: true, screenWidth: 1450, systemRight: 20)
         XCTAssertEqual(tilted.right, 20, "only the system bar")
-        XCTAssertEqual(tilted.shift, try XCTUnwrap(PlayerSide.shift(1450, 300, gap: 32)), accuracy: 0.01, "the card's 32 of air")
+        XCTAssertEqual(tilted.shift, try XCTUnwrap(PlayerSide.shift(1450, 300, gap: 16)), accuracy: 0.01, "the card's 16 of air")
         let reflowed = PlayerSide.insets(side: 300, collapsed: false, reader: true, screenWidth: 1100, systemRight: 20)
         XCTAssertEqual(reflowed.right, 320)
         XCTAssertEqual(reflowed.shift, 0)
@@ -426,12 +426,14 @@ final class ChromeStateTests: XCTestCase {
 
     /// Wider than tall, not a size class (an iPad is regular both ways); never in the Duo's vertical bar.
     func testSidewaysIsWiderThanTallOutsideTheVerticalBar() {
-        XCTAssertTrue(ChromeViewController.isSideways(size: CGSize(width: 1210, height: 834), verticalBar: false))
-        XCTAssertFalse(ChromeViewController.isSideways(size: CGSize(width: 834, height: 1210), verticalBar: false))
-        XCTAssertFalse(ChromeViewController.isSideways(size: CGSize(width: 951, height: 466), verticalBar: true))
+        XCTAssertTrue(ChromeViewController.isSideways(size: CGSize(width: 1210, height: 834), verticalBar: false, pad: true))
+        XCTAssertFalse(ChromeViewController.isSideways(size: CGSize(width: 834, height: 1210), verticalBar: false, pad: true))
+        XCTAssertFalse(ChromeViewController.isSideways(size: CGSize(width: 951, height: 466), verticalBar: true, pad: true))
+        // An iPhone turned keeps the passage and the sheet at the foot (owner).
+        XCTAssertFalse(ChromeViewController.isSideways(size: CGSize(width: 874, height: 402), verticalBar: false, pad: false))
     }
 
-    /// Sideways the toolbar is only the arrows: the passage is up top, and the side player has ⏮ ⏭.
+    /// Sideways the toolbar is only the arrows: the passage is up top; they stay with the side player up (owner).
     func testSidewaysTheToolbarIsOnlyTheArrows() throws {
         var reader = try fixture("reader")
         reader.podcast = nil
@@ -443,7 +445,7 @@ final class ChromeStateTests: XCTestCase {
         reader.chapterNavigation = true
         reader.podcast = try fixture("page-podcast").podcast
         reader.podcast?.collapsed = true
-        XCTAssertFalse(ChromeViewController.toolbarShows(reader, verticalBar: false, sideways: true), "the strip has them")
+        XCTAssertTrue(ChromeViewController.toolbarShows(reader, verticalBar: false, sideways: true), "the arrows stay with the strip up")
     }
 
     /// The floating card has no ⌄: its grabber tucks it, and VoiceOver has the action.
@@ -670,7 +672,7 @@ final class ChromeStateTests: XCTestCase {
         }, "no button \(label ?? title ?? "")")
     }
 
-    func testTheCardsHeaderHasChevronLeadingAndTheSleepMenuTrailing() throws {
+    func testTheCardsHeaderHasTheChevronLeadingAndTheTitleCentred() throws {
         var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
         podcast.context = nil
         let control = card(podcast)
@@ -678,9 +680,9 @@ final class ChromeStateTests: XCTestCase {
         let sleep = try button(control, label: "Temporizador")
         let passage = try button(control, title: "Génesis 5")
         XCTAssertLessThan(box(collapse, in: control).minX, 16)
-        XCTAssertGreaterThan(box(sleep, in: control).maxX, 370 - 16)
+        // 🌙 is a pill in the chips row with the others (owner), not top right.
+        XCTAssertGreaterThan(box(sleep, in: control).minY, box(passage, in: control).maxY)
         XCTAssertEqual(box(passage, in: control).midX, 185, accuracy: 1)
-        XCTAssertEqual(box(collapse, in: control).midY, box(sleep, in: control).midY, accuracy: 1)
         XCTAssertEqual(box(collapse, in: control).midY, box(passage, in: control).midY, accuracy: 1)
         // The card's ✕ only where no 🎧 closes the player (testTheCloseIsInTheCardNotTheMini): none for a
         // chapter's own audio in the reader.
@@ -755,6 +757,7 @@ final class ChromeStateTests: XCTestCase {
         let sync = try button(control, label: "O áudio segue a leitura")
         let speed = try button(control, label: "Velocidade")
         let output = try button(control, label: "Reproduzir em")
+        let sleep = try button(control, label: "Temporizador")
         // «Auto ⏭» in both states; on/off is the filled (selected) state alone.
         XCTAssertEqual(auto.configuration?.title, "Auto")
         XCTAssertEqual(auto.configuration?.imagePlacement, .trailing)
@@ -769,9 +772,11 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertLessThan(box(auto, in: control).maxX, box(sync, in: control).minX)
         XCTAssertLessThan(box(sync, in: control).maxX, box(speed, in: control).minX)
         XCTAssertLessThan(box(speed, in: control).maxX, box(output, in: control).minX)
-        XCTAssertLessThanOrEqual(box(output, in: control).maxX, 370)
+        XCTAssertLessThan(box(output, in: control).maxX, box(sleep, in: control).minX)
+        XCTAssertLessThanOrEqual(box(sleep, in: control).maxX, 370)
         XCTAssertEqual(box(auto, in: control).midY, box(speed, in: control).midY, accuracy: 1)
-        XCTAssertEqual((box(auto, in: control).minX + box(output, in: control).maxX) / 2, 185, accuracy: 1)
+        XCTAssertEqual(box(sleep, in: control).midY, box(speed, in: control).midY, accuracy: 1)
+        XCTAssertEqual((box(auto, in: control).minX + box(sleep, in: control).maxX) / 2, 185, accuracy: 1)
         auto.sendActions(for: .primaryActionTriggered)
         sync.sendActions(for: .primaryActionTriggered)
         XCTAssertEqual(sent, ["podcast-continuous", "podcast-sticky"])
@@ -792,7 +797,7 @@ final class ChromeStateTests: XCTestCase {
         relayout(control)
         XCTAssertTrue(sync.isHidden)
         XCTAssertFalse(auto.isHidden)
-        XCTAssertEqual((box(auto, in: control).minX + box(output, in: control).maxX) / 2, 185, accuracy: 1)
+        XCTAssertEqual((box(auto, in: control).minX + box(sleep, in: control).maxX) / 2, 185, accuracy: 1)
 
         // A plan day: the speed and the output, centred together.
         podcast.continuous = nil
@@ -800,7 +805,7 @@ final class ChromeStateTests: XCTestCase {
         relayout(control)
         XCTAssertTrue(auto.isHidden)
         control.layoutIfNeeded()
-        XCTAssertEqual((box(speed, in: control).minX + box(output, in: control).maxX) / 2, 185, accuracy: 1)
+        XCTAssertEqual((box(speed, in: control).minX + box(sleep, in: control).maxX) / 2, 185, accuracy: 1)
     }
 
     /// Owner: no ✕ in the mini; the card has it where no 🎧 closes the player.
@@ -881,7 +886,7 @@ final class ChromeStateTests: XCTestCase {
 
     /// The card on a 375 pt iPhone (16 pt margins): Auto, Sincronizar and the speed
     /// whole on one row, and the passage still centred with the timer's text beside 🌙.
-    func testOnANarrowPhoneThePillsFitAndTheTimerLeavesThePassageCentred() throws {
+    func testOnANarrowPhoneThePillsAndTheTimerFitAndThePassageStaysCentred() throws {
         var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
         podcast.context = nil
         podcast.continuous = false
@@ -897,23 +902,21 @@ final class ChromeStateTests: XCTestCase {
             let label = try XCTUnwrap(pill.titleLabel)
             XCTAssertGreaterThanOrEqual(label.bounds.width + 0.5, label.intrinsicContentSize.width, pill.configuration?.title ?? "")
         }
-        let all = pills + [output]
+        let sleep = try button(control, label: "Temporizador: parar no fim do capítulo")
+        let all = pills + [output, sleep]
         XCTAssertEqual(Set(all.map { box($0, in: control).midY.rounded() }).count, 1)
         XCTAssertGreaterThanOrEqual(box(pills[0], in: control).minX, 6)
-        XCTAssertLessThanOrEqual(box(output, in: control).maxX, 343 - 6)
+        XCTAssertLessThanOrEqual(box(sleep, in: control).maxX, 343 - 6)
         // The output keeps at least its glyph.
         XCTAssertGreaterThanOrEqual(box(output, in: control).width, 28)
 
-        let sleep = try button(control, label: "Temporizador: parar no fim do capítulo")
         let passage = try button(control, title: "1 Tessalonicenses 5")
         XCTAssertEqual(sleep.configuration?.title, "Fim")
         XCTAssertEqual(box(passage, in: control).midX, 343 / 2, accuracy: 1)
-        XCTAssertLessThanOrEqual(box(passage, in: control).maxX, box(sleep, in: control).minX + 0.5)
     }
 
-    /// Owner: beside the timer's time a long title was cut on both sides, a gap left on its left;
-    /// it takes that room now, centred only while it fits.
-    func testALongTitleBesideTheTimerTakesTheRoomOnItsLeft() throws {
+    /// The timer is a pill in the chips row now, so a long title has the header's whole width.
+    func testALongTitleKeepsTheWholeHeaderWidth() throws {
         var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
         podcast.sleep = "14 min"
         let control = PodcastControl()
@@ -922,10 +925,9 @@ final class ChromeStateTests: XCTestCase {
         control.frame = CGRect(x: 0, y: 0, width: 380, height: 300)
         relayout(control)
         let passage = try button(control, title: title)
-        let sleep = try button(control, label: "Temporizador: parar em 14 min")
-        XCTAssertLessThanOrEqual(box(passage, in: control).maxX, box(sleep, in: control).minX + 0.5)
-        // Centred, it would start as far from the left as the timer's start is from the right.
-        XCTAssertLessThan(box(passage, in: control).minX, 380 - box(sleep, in: control).minX - 8)
+        XCTAssertGreaterThanOrEqual(box(passage, in: control).minX, 0)
+        XCTAssertLessThanOrEqual(box(passage, in: control).maxX, 380)
+        XCTAssertEqual(box(passage, in: control).midX, 190, accuracy: 1)
     }
 
     /// Owner: tucked, with the bars hidden for reading, the pill sat right of centre,
@@ -1221,8 +1223,7 @@ final class ChromeStateTests: XCTestCase {
         inSheet.dropsGlass()
         relayout(inSheet)
         XCTAssertTrue(try button(inSheet, label: "Esconder o leitor").isHidden)
-        // 🌙 still trailing, the title still centred.
-        XCTAssertGreaterThan(box(try button(inSheet, label: "Temporizador"), in: inSheet).maxX, 370 - 16)
+        // The title still centred.
         XCTAssertEqual(box(try button(inSheet, title: "Génesis 5"), in: inSheet).midX, 185, accuracy: 1)
     }
 

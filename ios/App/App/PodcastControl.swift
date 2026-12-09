@@ -139,11 +139,10 @@ final class PodcastControl: UIView {
     private lazy var contextLead = context.leadingAnchor.constraint(greaterThanOrEqualTo: collapseButton.trailingAnchor)
     /// While the card's ✕ shows, at the row's leading edge, the title starts after it, not under it.
     private lazy var passageAfterClose = passageButton.leadingAnchor.constraint(greaterThanOrEqualTo: cardCloseButton.trailingAnchor, constant: 4)
-    /// 🌙 the sleep timer: a native menu of the lengths, top right.
+    /// 🌙 the sleep timer: a native menu of the lengths, a pill among the others (owner: it stood apart, top right).
     private lazy var sleepButton: UIButton = {
-        let sleep = button("moon", "Temporizador", "")
+        let sleep = pill("moon", nil, "Temporizador") {}
         sleep.showsMenuAsPrimaryAction = true
-        sleep.configuration?.imagePadding = 4
         sleep.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
             attributes.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
@@ -322,6 +321,9 @@ final class PodcastControl: UIView {
     private let headerRow = UIView()
     private var columnBottom: NSLayoutConstraint?
     private var columnTop: NSLayoutConstraint?
+    private var columnTrailing: NSLayoutConstraint?
+    /// On the right edge of a phone the safe area's width is padding inside the glass, which reaches the screen's edge.
+    func setSideInset(_ inset: CGFloat) { columnTrailing?.constant = -(12 + inset) }
 
     /// Kept from the toolbar's glass below.
     static let gap: CGFloat = 12
@@ -378,7 +380,7 @@ final class PodcastControl: UIView {
         // The passage keeps its name whole; what plays beside it gives way.
         context.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         // Row 1: ⌄ leading, the passage centred with its subtitle under it, 🌙 trailing.
-        for view in [collapseButton, cardCloseButton, passageButton, context, sleepButton] as [UIView] {
+        for view in [collapseButton, cardCloseButton, passageButton, context] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             headerRow.addSubview(view)
         }
@@ -417,7 +419,7 @@ final class PodcastControl: UIView {
         buttons.addSubview(transport)
 
         // Row 5: the pills, centred together; a hidden one takes no room.
-        let pills = UIStackView(arrangedSubviews: [autoPill, syncPill, speedButton, outputPill])
+        let pills = UIStackView(arrangedSubviews: [autoPill, syncPill, speedButton, outputPill, sleepButton])
         pills.spacing = 8
         pills.alignment = .center
         pills.translatesAutoresizingMaskIntoConstraints = false
@@ -438,9 +440,8 @@ final class PodcastControl: UIView {
         // Centred while it fits; a long title, or one beside the timer's time, takes the room on its
         // left rather than shrink on both sides (owner: the timer left a gap there and cut the title).
         passageButton.setContentCompressionResistancePriority(.defaultHigh - 1, for: .horizontal)
-        sleepButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         // Auto, Sincronizar, the speed and the output's glyph stay whole.
-        for pill in [autoPill, syncPill, speedButton, outputPill] {
+        for pill in [autoPill, syncPill, speedButton, outputPill, sleepButton] {
             pill.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
         playRow = buttons.heightAnchor.constraint(equalToConstant: Self.playSize)
@@ -450,7 +451,11 @@ final class PodcastControl: UIView {
             background.topAnchor.constraint(equalTo: topAnchor),
             background.bottomAnchor.constraint(equalTo: bottomAnchor),
             column.leadingAnchor.constraint(equalTo: background.contentView.leadingAnchor, constant: 12),
-            column.trailingAnchor.constraint(equalTo: background.contentView.trailingAnchor, constant: -12),
+            {
+                let trailing = column.trailingAnchor.constraint(equalTo: background.contentView.trailingAnchor, constant: -12)
+                columnTrailing = trailing
+                return trailing
+            }(),
             {
                 let top = column.topAnchor.constraint(equalTo: background.contentView.topAnchor)
                 columnTop = top
@@ -466,10 +471,8 @@ final class PodcastControl: UIView {
             collapseButton.centerYAnchor.constraint(equalTo: passageButton.centerYAnchor),
             cardCloseButton.leadingAnchor.constraint(equalTo: headerRow.leadingAnchor),
             cardCloseButton.centerYAnchor.constraint(equalTo: passageButton.centerYAnchor),
-            sleepButton.trailingAnchor.constraint(equalTo: headerRow.trailingAnchor),
-            sleepButton.centerYAnchor.constraint(equalTo: passageButton.centerYAnchor),
             passageLead,
-            passageButton.trailingAnchor.constraint(lessThanOrEqualTo: sleepButton.leadingAnchor),
+            passageButton.trailingAnchor.constraint(lessThanOrEqualTo: headerRow.trailingAnchor),
             passageButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             passageButton.topAnchor.constraint(equalTo: headerRow.topAnchor),
             // Into the passage's 44 pt target, which pads its text.
@@ -480,7 +483,7 @@ final class PodcastControl: UIView {
                 return mid
             }(),
             contextLead,
-            context.trailingAnchor.constraint(lessThanOrEqualTo: sleepButton.leadingAnchor),
+            context.trailingAnchor.constraint(lessThanOrEqualTo: headerRow.trailingAnchor),
             scrubber.leadingAnchor.constraint(equalTo: column.leadingAnchor, constant: 4),
             scrubber.trailingAnchor.constraint(equalTo: column.trailingAnchor, constant: -4),
             playRow,
@@ -503,9 +506,6 @@ final class PodcastControl: UIView {
             pills.leadingAnchor.constraint(greaterThanOrEqualTo: pillsRow.leadingAnchor, constant: -6),
             pills.trailingAnchor.constraint(lessThanOrEqualTo: pillsRow.trailingAnchor, constant: 6),
             speedButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 34),
-            // Wider with the timer's text.
-            sleepButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 42),
-            sleepButton.heightAnchor.constraint(equalToConstant: 44),
         ])
         // The line under the title, or (title hidden: the side card with the passage in the top bar) alone in a
         // 44 pt row with ✕ and 🌙, which keep their places.
@@ -878,8 +878,6 @@ final class PodcastControl: UIView {
     private func showSleep(_ left: String?, enabled: Bool, inPlan: Bool) {
         sleepButton.configuration?.image = Self.icon(left == nil ? "moon" : "moon.fill")
         sleepButton.configuration?.title = Self.sleepTitle(left)
-        sleepButton.configuration?.contentInsets = left == nil ? .zero
-            : NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8)
         sleepButton.isEnabled = enabled
         sleepButton.accessibilityLabel = Self.sleepAccessibilityLabel(left)
         sleepButton.largeContentTitle = sleepButton.accessibilityLabel
@@ -1073,6 +1071,10 @@ final class PodcastPill: UIView {
         setNeedsLayout()
     }
 
+    private var rowTrailing: NSLayoutConstraint!
+    /// As the card's: the safe area's width on a phone's right edge, padded inside the strip.
+    func setSideInset(_ inset: CGFloat) { rowTrailing?.constant = -(4 + inset) }
+
     init() {
         if #available(iOS 26.0, *) {
             background = UIVisualEffectView(effect: UIGlassEffect())
@@ -1089,6 +1091,7 @@ final class PodcastPill: UIView {
         // zone, ▶ and ✕ apart (owner: mistaps).
         // The row's order, the owner's to set: [passage] ⏮ ⏯ ⏭ ✕.
         row = UIStackView(arrangedSubviews: [tapZone, previousButton, playButton, nextButton, closeButton])
+        rowTrailing = row.trailingAnchor.constraint(equalTo: background.contentView.trailingAnchor, constant: -4)
         row.alignment = .center
         row.spacing = 4
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -1105,7 +1108,7 @@ final class PodcastPill: UIView {
             background.topAnchor.constraint(equalTo: topAnchor),
             background.bottomAnchor.constraint(equalTo: bottomAnchor),
             row.leadingAnchor.constraint(equalTo: background.contentView.leadingAnchor, constant: 4),
-            row.trailingAnchor.constraint(equalTo: background.contentView.trailingAnchor, constant: -4),
+            rowTrailing,
             row.centerYAnchor.constraint(equalTo: background.contentView.centerYAnchor),
             // Inside the capsule's curve: at its very bottom edge it poked out under the glass.
             progress.leadingAnchor.constraint(equalTo: background.contentView.leadingAnchor, constant: 20),

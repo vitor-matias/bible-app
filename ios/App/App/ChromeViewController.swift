@@ -40,18 +40,24 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         if #available(iOS 16.0, *) { return !usesVerticalBar && !sideways }
         return false
     }
-    /// The screen is wider than tall (an iPad is regular both ways, so not a size class): the passage moves up
-    /// to the top bar and the player to the right edge, as Android's landscape. Not on the Duo's vertical bar.
+    /// An iPad wider than tall (it is regular both ways, so not a size class): the passage moves up to the top
+    /// bar and the player to the right edge, as Android's landscape. Not on the Duo's vertical bar, and not on an
+    /// iPhone (owner, Dec 8): turned, it keeps the passage and the sheet at the foot.
     var sideways = false
-    static func isSideways(size: CGSize, verticalBar: Bool) -> Bool { !verticalBar && size.width > size.height }
+    static func isSideways(size: CGSize, verticalBar: Bool, pad: Bool) -> Bool {
+        pad && !verticalBar && size.width > size.height
+    }
     /// The floating player's two places: at the foot (upright) and on the right (sideways).
     var playerFoot: [NSLayoutConstraint] = []
     var playerSide: [NSLayoutConstraint] = []
     var sideWidth: NSLayoutConstraint!
+    var sideMiniWidth: NSLayoutConstraint!
     /// Between the top bar and the safe area's foot: the side player centres on it.
     let sideArea = UILayoutGuide()
     /// The player's sheet is sliding away: the bars and insets keep its layout till it has gone.
     var playerClosing = false
+    /// A refused present of the player's sheet is waiting for the sheet in its way to go.
+    var playerSheetWaiting = false
     /// The card and pill floating in the chrome's view (iOS 15); none in a sheet.
     var floatingPlayer: [UIView] { usesPlayerSheet ? [] : [floatCard, floatPill] }
     let searchField = SearchFieldView()
@@ -278,16 +284,18 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         // PodcastSidePanel (flush to the safe area's edge, centred between the bars); the strip likewise.
         view.addLayoutGuide(sideArea)
         sideWidth = floatCard.widthAnchor.constraint(equalToConstant: 300)
+        sideMiniWidth = floatPill.widthAnchor.constraint(equalToConstant: PlayerSide.mini(300))
         playerSide = [
             sideArea.topAnchor.constraint(equalTo: topBar.bottomAnchor),
             sideArea.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor),
-            floatCard.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor),
+            // To the screen's edge: the glass reaches it, and its controls keep the safe area's width clear inside.
+            floatCard.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             sideWidth,
             floatCard.centerYAnchor.constraint(equalTo: sideArea.centerYAnchor),
             floatCard.topAnchor.constraint(greaterThanOrEqualTo: sideArea.topAnchor),
             floatCard.bottomAnchor.constraint(lessThanOrEqualTo: sideArea.bottomAnchor),
-            floatPill.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor),
-            floatPill.widthAnchor.constraint(equalToConstant: PlayerSide.mini(300)),
+            floatPill.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            sideMiniWidth,
             floatPill.centerYAnchor.constraint(equalTo: sideArea.centerYAnchor),
             floatPill.topAnchor.constraint(greaterThanOrEqualTo: sideArea.topAnchor),
             floatPill.bottomAnchor.constraint(lessThanOrEqualTo: sideArea.bottomAnchor),
@@ -313,8 +321,15 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         super.viewWillLayoutSubviews()
         // Folding or unfolding the Duo turns the vertical bar on or off: the
         // reader's buttons move bars, outside this layout pass.
-        let turned = Self.isSideways(size: view.bounds.size, verticalBar: verticalBarActive)
-        sideWidth?.constant = PlayerSide.width(view.bounds.width, view.bounds.height)
+        let turned = Self.isSideways(size: view.bounds.size, verticalBar: verticalBarActive,
+                                     pad: traitCollection.userInterfaceIdiom == .pad)
+        // The glass reaches the screen's edge; a little of the safe area's margin is padded inside it.
+        // Only a little of it: the panel is vertically centred, far from the corner, and the whole 60 pt made the strip a wide slab.
+        let edge = sideways ? min(view.safeAreaInsets.right, 8) : 0
+        sideWidth?.constant = PlayerSide.width(view.bounds.width, view.bounds.height) + edge
+        sideMiniWidth?.constant = PlayerSide.mini(300) + edge
+        floatCard.setSideInset(edge)
+        floatPill.setSideInset(edge)
         if verticalBarActive != usesVerticalBar || turned != sideways {
             usesVerticalBar = verticalBarActive
             sideways = turned
@@ -599,10 +614,14 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     let passageSpaces = [UIBarButtonItem.flexibleSpace(), UIBarButtonItem.flexibleSpace()]
 
     /// "Marcos 1", which opens the passage picker.
-    lazy var passageButton: UIButton = {
+    /// The passage button's look: plain in the bottom toolbar, whose item the system draws in glass; in the top
+    /// bar (sideways) a glass capsule of its own, a title view having none (owner: it should look like a button).
+    static func passageConfiguration(glass: Bool) -> UIButton.Configuration {
         var config = UIButton.Configuration.plain()
+        if glass, #available(iOS 26.0, *) { config = UIButton.Configuration.glass() }
         config.baseForegroundColor = .label
         config.titleLineBreakMode = .byTruncatingTail
+        if glass { config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16) }
         // As Apple's bars do, it stops growing at the largest standard size
         // (XXXL); past it, a long press shows it large.
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
@@ -610,6 +629,11 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             attributes.font = limitedFont(.systemFont(ofSize: 17, weight: .medium), .body, limit: barTextScaleLimit)
             return attributes
         }
+        return config
+    }
+
+    lazy var passageButton: UIButton = {
+        let config = Self.passageConfiguration(glass: false)
         let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
             self?.endPassageHint()
             self?.plugin.send("passage")
@@ -628,6 +652,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         width.isActive = true
         return width
     }()
+
+    /// Up in the top bar the button is as tall as its neighbours' circles (44 pt, owner); at the foot the system sizes it.
+    lazy var passageHeight: NSLayoutConstraint = passageButton.heightAnchor.constraint(equalToConstant: 44)
 
     lazy var passageItem = UIBarButtonItem(customView: passageButton)
 

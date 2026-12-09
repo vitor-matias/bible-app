@@ -1945,3 +1945,12 @@ body.player-reflow bible-reader .paged-view-container {
     transition: none;
   }
 }
+
+/* An iPhone turned: the ‹ › arrows sit in the foot's left corner (native chrome, inside the safe area) and keep
+   their row; the copyright, on that row, starts clear of them rather than under them (owner). */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.platform-ios.native-chrome bible-reader .copyright-footer {
+    box-sizing: border-box;
+    padding-left: 112px;
+  }
+}

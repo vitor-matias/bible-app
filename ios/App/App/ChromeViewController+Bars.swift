@@ -84,9 +84,9 @@ extension ChromeViewController {
     static func toolbarShows(_ state: ChromeState, verticalBar: Bool, playerSheet: Bool = false,
                              sideways: Bool = false) -> Bool {
         guard state.mode == .reader, !state.filterOpen else { return false }
-        // Sideways the passage is in the top bar: the toolbar is only the arrows, and the side player's
-        // ⏮ ⏭ stand in for them.
-        if sideways { return state.podcast == nil && (state.chapterNavigation || state.filterPlaceholder != nil) }
+        // Sideways the passage is in the top bar: the toolbar is only the arrows, which stay with the side
+        // player up too (owner), in the corner beside the copyright.
+        if sideways { return state.chapterNavigation || state.filterPlaceholder != nil }
         guard let podcast = state.podcast else { return true }
         // With the player's sheet up the bar stays away: its mini has ⏮ ⏭ of its own.
         return podcast.collapsed && !verticalBar && !playerSheet
@@ -218,6 +218,7 @@ extension ChromeViewController {
 
     /// The arrows' row under the text. Sideways on a wide screen they sit in the reader's margins, beside the
     /// copyright, and take no row: the text runs to the foot as without them (owner; Android's `playerInMargin`).
+    /// On a phone's short, narrow screen there is no margin to hold them: they keep their row, under the text.
     private var arrowsRow: CGFloat {
         sideways && PlayerSide.inMargin(view.bounds.width, PlayerSide.marginClear) ? 0 : toolbar.bounds.height
     }
@@ -227,7 +228,8 @@ extension ChromeViewController {
         guard sideways, let podcast = state.podcast, state.mode == .reader || state.mode == .page else { return nil }
         return PlayerSide.insets(side: PlayerSide.width(view.bounds.width, view.bounds.height),
                                  collapsed: podcast.collapsed, reader: state.mode == .reader,
-                                 screenWidth: view.bounds.width, systemRight: view.safeAreaInsets.right)
+                                 // Only what the glass covers of the safe area (a little: it is padded in `sideInset`).
+                                 screenWidth: view.bounds.width, systemRight: min(view.safeAreaInsets.right, 8))
     }
 
     /// iOS 27.1 places bars vertically here: the iPhone Duo, beside its status

@@ -145,7 +145,7 @@ extension ChromeViewController {
     /// too, into a ⋯ menu (27). The arrows and the name must always show, so
     /// the name gives way, never them: don't lean on the ⋯ menu instead.
     private func configurePassage(_ state: ChromeState, enabled: Bool, room: CGFloat) {
-        guard var config = passageButton.configuration else { return }
+        var config = Self.passageConfiguration(glass: sideways && !usesVerticalBar)
         config.title = state.passageLabel
         passageButton.configuration = config
         // Each shorter form only while the one applied so far is too wide: at
@@ -155,6 +155,7 @@ extension ChromeViewController {
             passageButton.configuration = config
         }
         passageWidth.constant = max(room, 0)
+        passageHeight.isActive = sideways && !usesVerticalBar
         passageButton.accessibilityLabel = state.passageAccessibilityLabel
         passageButton.largeContentTitle = state.passageLabel
         passageButton.isEnabled = enabled

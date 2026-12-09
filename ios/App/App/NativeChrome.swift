@@ -561,7 +561,7 @@ enum PlayerSide {
     }
 
     /// The right inset and the shift for the player's panel `side` wide: the strip's (collapsed) or the card's.
-    /// The card keeps 32 of air, the strip 8; the wider air never costs a reflow. Only the reader tilts;
+    /// The card keeps 16 of air, the strip 8; the wider air never costs a reflow. Only the reader tilts;
     /// a page reflows. `systemRight` is the safe area beside the panel.
     static func insets(side: CGFloat, collapsed: Bool, reader: Bool, screenWidth: CGFloat, systemRight: CGFloat)
         -> (right: CGFloat, shift: CGFloat) {
@@ -569,7 +569,7 @@ enum PlayerSide {
         // the mini should not reflow it); a narrow one's room is kept.
         if collapsed && !reader && screenWidth >= 926 { return (systemRight, 0) }
         let player = collapsed ? mini(side) : side
-        let gap: CGFloat = collapsed ? 8 : 32
+        let gap: CGFloat = collapsed ? 8 : 16
         let tilt = reader ? shift(screenWidth, player, gap: gap) ?? shift(screenWidth, player) : nil
         return ((tilt == nil ? player : 0) + systemRight, tilt ?? 0)
     }

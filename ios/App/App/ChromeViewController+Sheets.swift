@@ -69,6 +69,23 @@ extension ChromeViewController {
     /// the detent the web says; a refused present is tried again with the next
     /// state. A sheet can't be hidden in place: behind a web dialog (inert) it
     /// goes and comes back.
+    private func waitForPlayerSheetRoom() {
+        guard !playerSheetWaiting else { return }
+        playerSheetWaiting = true
+        func poll(_ chrome: ChromeViewController) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak chrome] in
+                guard let chrome else { return }
+                if chrome.presentedViewController == nil || chrome.state.podcast == nil {
+                    chrome.playerSheetWaiting = false
+                    chrome.apply(chrome.state)
+                } else {
+                    poll(chrome)
+                }
+            }
+        }
+        poll(self)
+    }
+
     func syncPlayerSheet(from previous: ChromeState, to next: ChromeState) {
         let up = presentedViewController === playerSheet && !playerSheet.isBeingDismissed
         let step = Self.playerSheetStep(up: up, previous: previous, next: next)
@@ -104,8 +121,14 @@ extension ChromeViewController {
             guard presentedViewController == nil else {
                 // A sheet on its way out (the picker closed as the screen turned): nothing else asks again,
                 // so come back when it has gone.
-                presentedViewController?.transitionCoordinator?.animate(alongsideTransition: nil) { [weak self] _ in
-                    DispatchQueue.main.async { self.map { $0.apply($0.state) } }
+                if let coordinator = presentedViewController?.transitionCoordinator {
+                    coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+                        DispatchQueue.main.async { self.map { $0.apply($0.state) } }
+                    }
+                } else {
+                    // A sheet still up (the picker open as the screen turned, closed later): nothing tells us when.
+                    // shortcut: a 0.3 s poll while it stays, one at a time; swap for a close hook on each sheet if more come.
+                    waitForPlayerSheetRoom()
                 }
                 return
             }

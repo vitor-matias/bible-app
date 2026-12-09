@@ -141,6 +141,9 @@ line stays; the mini names the book and chapter, owner Dec 8). Sideways the card
   chips (Auto, speed, output, 🌙), which wrap on a narrow phone (owner, Dec 6). The mini
   names the book and chapter open, as the iOS pill (owner, Dec 8, which replaced the Dec 6 nameless
   narrow mini): a plan day's too, never «+365 · Dia N · …»; on the +365 page, the reading that plays.
+- **iOS landscape is the iPad's only** (owner, Dec 8): there the passage goes to the top bar's centre and the player to the
+  right edge (strip and card, as Android). An iPhone turned keeps the passage at the foot and the system sheet over the
+  text (`ChromeViewController.isSideways(size:verticalBar:pad:)`).
 - **iOS pill, web and Android mini** (owner, Dec 8): always the book and chapter open (`PodcastPill.miniLine`), never «+365 · Dia N · …»; but a plan
   day playing (card and mini) names what is heard, not the chapter open behind it (owner, Dec 8, later); on the +365 page, the page's title (what is heard).
 - On the +365 page (and for a plan day) the title is what plays without the plan part
