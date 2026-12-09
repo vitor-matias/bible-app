@@ -702,6 +702,11 @@ class NativeAudioPlugin : Plugin() {
             slot.failed = true
             slot.held = true
             slot.ready = false
+            // A seek or jump that never landed must not leave ▶ waiting for it (review).
+            afterHold(slot === cur, slot.seeking, jumping).let { (seeking, jump) ->
+                slot.seeking = seeking
+                jumping = jump
+            }
             wantPlay = false
             resumeOnReturn = resume
             // At the part's place (its stream not loaded yet reads 0:00): the page finds the part by it.

@@ -125,3 +125,11 @@ internal class ReturnWatch {
         return back
     }
 }
+
+/**
+ * What a held part (its load failed) keeps of a seek or jump in flight: neither. Left set, ▶ after the
+ * network is back did nothing (play() starts only `ready && !seeking`, and nothing clears them as the
+ * part never became ready again). A jump belongs to the current part only.
+ */
+internal fun afterHold(isCur: Boolean, seeking: Boolean, jumping: Boolean): Pair<Boolean, Boolean> =
+    false to if (isCur) false else jumping

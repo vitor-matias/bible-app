@@ -134,4 +134,13 @@ class FailureRulesTest {
         assertTrue(watch.update(online = true))
         assertFalse(watch.update(online = true)) // once
     }
+
+    // Review: a failed load after a seek left seeking/jumping set, so ▶ did nothing once the network was back.
+    @Test
+    fun aHeldPartDropsItsSeekAndItsJump() {
+        assertEquals(false to false, afterHold(isCur = true, seeking = true, jumping = true))
+        // A standby slot's hold doesn't end the current part's jump.
+        assertEquals(false to true, afterHold(isCur = false, seeking = true, jumping = true))
+        assertEquals(false to false, afterHold(isCur = true, seeking = false, jumping = false))
+    }
 }
