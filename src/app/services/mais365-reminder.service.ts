@@ -160,6 +160,8 @@ export class Mais365ReminderService {
   private firstSchedule = false
   /** What the apps' reminders were last set to: their names kept offline. */
   private lastScheduled?: ReminderState
+  /** The time and «only if unread» last seen, scheduled or not: a cold start's baseline. */
+  private lastSeen?: ReminderState
   private putTimer: ReturnType<typeof setTimeout> | undefined
   private lastPut = ""
 
@@ -175,14 +177,17 @@ export class Mais365ReminderService {
         // A plan that failed to load (offline) would swap the named reminders
         // for generic ones: they stay, but for the first turning on (review).
         // A new time or «only if unread» still applies, to what they name (review).
-        const last = this.lastScheduled
+        // After a cold start there is no last: what the effect saw before
+        // stands in, and a change gets the generic text at the new time (review).
+        const last = this.lastScheduled ?? this.lastSeen
+        this.lastSeen = state
         if (this.plan.plan.error() && !this.firstSchedule) {
           if (
             !last ||
             (last.time === state.time && last.readOn === state.readOn)
           )
             return
-          state = { ...state, next: last.next }
+          state = { ...state, next: this.lastScheduled ? last.next : null }
         }
         this.firstSchedule = false
         this.lastScheduled = state

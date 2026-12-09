@@ -464,6 +464,13 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertEqual(slot.time, 0.5, accuracy: 0.01)
     }
 
+    /// Review: a gap ending on a stream not loaded yet started it at the file start.
+    func testAGapEndStartsOnlyAReadyStream() {
+        XCTAssertTrue(AudioSlot.gapEndsStarting(wantsPlay: true, isReady: true))
+        XCTAssertFalse(AudioSlot.gapEndsStarting(wantsPlay: true, isReady: false))
+        XCTAssertFalse(AudioSlot.gapEndsStarting(wantsPlay: false, isReady: true))
+    }
+
     /// Review: a stream that failed to load stopped without saying so: the error read paused: false.
     func testAFailedStreamIsSaidStopped() throws {
         let bad = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")

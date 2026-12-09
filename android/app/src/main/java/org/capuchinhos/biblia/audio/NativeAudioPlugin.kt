@@ -375,6 +375,18 @@ class NativeAudioPlugin : Plugin() {
         }
 
         fun setSchedule(value: Schedule?) {
+            // A switch waiting on the next chapter holds an index into the schedule being replaced:
+            // follow the segment into the new one, or give the switch up and end where it is (review).
+            var dropped = false
+            if (pendingSwitch >= 0) {
+                val target = schedule?.segments?.getOrNull(pendingSwitch)
+                val moved = if (target != null && value != null) remapPendingSwitch(target, value.segments) else -1
+                if (moved >= 0) pendingSwitch = moved else {
+                    pendingSwitch = -1
+                    releaseStandby()
+                    dropped = true
+                }
+            }
             schedule = value
             seg = -1
             // A gap under way outlasts it: the page re-sends one as the player goes on into the
@@ -387,6 +399,7 @@ class NativeAudioPlugin : Plugin() {
                 return
             }
             if (cur?.ready == true) follow()
+            if (dropped) return pauseAt(pos())
             arm()
         }
 

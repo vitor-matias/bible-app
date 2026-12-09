@@ -19,6 +19,16 @@ class AudioScheduleTest {
     )
 
     @Test
+    fun aPendingSwitchFollowsItsSegmentIntoAReSentSchedule() {
+        val target = segs[2]
+        assertEquals(0, remapPendingSwitch(target, listOf(target))) // moved index
+        assertEquals(2, remapPendingSwitch(target, segs))
+        assertEquals(-1, remapPendingSwitch(target, segs.take(2))) // following chapters gone
+        // Same index, a different segment: not the one waited on.
+        assertEquals(-1, remapPendingSwitch(target, segs.take(2) + seg("c", 0.0, 5.0)))
+    }
+
+    @Test
     fun parsesTheWebsSchedule() {
         val s = Schedule.from(
             JSONObject(

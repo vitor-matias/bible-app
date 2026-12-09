@@ -86,6 +86,10 @@ internal fun segmentAt(segments: List<Segment>, url: String, pos: Double, hint: 
     return segments.indices.firstOrNull(::holds) ?: -1
 }
 
+/** Where the segment a switch waits on ([old], from the replaced schedule) sits in [segments]: same stream and start. -1 gone. */
+internal fun remapPendingSwitch(old: Segment, segments: List<Segment>): Int =
+    segments.indexOfFirst { it.url == old.url && it.start == old.start }
+
 /** What happens at segment [index] with the player at [pos]. */
 internal fun boundaryAt(segments: List<Segment>, index: Int, pos: Double): Boundary {
     val end = segments.getOrNull(index)?.end ?: return Boundary.None

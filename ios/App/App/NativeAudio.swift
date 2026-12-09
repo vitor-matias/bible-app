@@ -407,6 +407,9 @@ final class AudioSlot {
         return gapWork != nil
     }
 
+    /// The gap ended: start only a stream that is loaded and at its start (else firstSeek does).
+    static func gapEndsStarting(wantsPlay: Bool, isReady: Bool) -> Bool { wantsPlay && isReady }
+
     /// Going on by itself into a segment with a gap: paused there (still "playing" to the web and the lock
     /// screen; `switching` keeps the pause from reading as a system stop), started again after the gap.
     private func holdForGap(_ index: Int) {
@@ -419,7 +422,8 @@ final class AudioSlot {
             // current chapter changed), and the index moves with it (review).
             guard let self, self.wantsPlay else { return }
             self.gapWork = nil
-            self.start()
+            // Not loaded yet: firstSeek starts it at its start, as switchTo does.
+            if AudioSlot.gapEndsStarting(wantsPlay: self.wantsPlay, isReady: self.ready) { self.start() }
         }
         gapWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + gap, execute: work)

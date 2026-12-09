@@ -284,6 +284,36 @@ describe("Mais365ReminderService", () => {
       expect([at.getHours(), at.getMinutes()]).toEqual([21, 15])
     })
 
+    // Review: after a cold start offline nothing was scheduled by this
+    // instance, and a new time or «only if unread» never reached the apps.
+    it("applies a new time and «only if unread» after a cold start offline", async () => {
+      localStorage.setItem("mais365Reminder", "true")
+      ;(plan["plan"] as { error: ReturnType<typeof signal> }).error.set(
+        new Error("offline"),
+      )
+      days.set([])
+      const service = native()
+      await settle()
+      // The first look changes nothing: the named reminders stay.
+      expect(notifications.schedule).not.toHaveBeenCalled()
+      service.setTime("21:00")
+      await settle()
+      expect(notifications.schedule).toHaveBeenCalledTimes(1)
+      const [{ notifications: first }] = lastCall(notifications.schedule)
+      const at = first[0].schedule.at as Date
+      expect([at.getHours(), at.getMinutes()]).toEqual([21, 0])
+      expect(first[0].title).toBe("+365")
+      expect(first[0].body).toBe(FALLBACK_BODY)
+      service.setOnlyUnread(false)
+      await settle()
+      expect(notifications.schedule).toHaveBeenCalledTimes(2)
+      const [{ notifications: second }] = lastCall(notifications.schedule)
+      expect(second[0].body).toBe(FALLBACK_BODY)
+      // Nothing changed: no reschedule storm.
+      await settle()
+      expect(notifications.schedule).toHaveBeenCalledTimes(2)
+    })
+
     it("stays off when refused, and says why", async () => {
       notifications.requestPermissions.mockResolvedValue({ display: "denied" })
       const service = native()
