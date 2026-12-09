@@ -596,7 +596,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   }
 
   /** The verse of a link's address that Back's restored place replaces. */
-  private staleLinkVerse: string | undefined
+  private staleLinkVerse:
+    | { book: string; chapter: number | undefined; verse: string }
+    | undefined
 
   /** Arrived by Back (or Forward): the way back from Pesquisar, +365… */
   private readonly cameBack =
@@ -791,7 +793,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
                       lastVerse.chapter === this.chapterNumber
                     ? lastVerse.verse
                     : undefined
-            if (backOverLink) this.staleLinkVerse = queryParams["verseStart"]
+            if (backOverLink)
+              this.staleLinkVerse = {
+                book: this.book.id,
+                chapter: this.chapterNumber,
+                verse: queryParams["verseStart"],
+              }
             if (!this.bookParam && restored)
               launchVerse = {
                 bookId: this.book.id,
@@ -842,9 +849,14 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         )
         // The address Back came to, still naming the verse the reader left: not
         // a link to scroll to again, until the redirect strips it.
+        const marked = this.staleLinkVerse
         const stale =
-          this.staleLinkVerse !== undefined &&
-          queryParams.get("verseStart") === this.staleLinkVerse
+          marked !== undefined &&
+          bookParam === marked.book &&
+          chapterParam === marked.chapter &&
+          queryParams.get("verseStart") === marked.verse
+        // Only this one emission: a later link to the same verse is a real link.
+        this.staleLinkVerse = undefined
         const verseStartParam = stale
           ? undefined
           : parseVerseRef(queryParams.get("verseStart"))

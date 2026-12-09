@@ -475,6 +475,11 @@ describe("BibleReaderComponent", () => {
       routerEvents.next(new NavigationStart(1, "/mais365"))
       fixture.destroy()
 
+      // Back's address still names the verse the reader left.
+      const query = (
+        routeMock as { queryParamMap: BehaviorSubject<Map<string, string>> }
+      ).queryParamMap
+      query.next(new Map([["verseStart", "11"]]))
       navigationInFlight.set({ trigger: "popstate" } as Navigation)
       fixture = TestBed.createComponent(BibleReaderComponent)
       navigationInFlight.set(null)
@@ -509,6 +514,12 @@ describe("BibleReaderComponent", () => {
         expect.anything(),
         expect.anything(),
       )
+
+      // Review: the mark covers one emission only. Its address's own emission (still ?verseStart=11)
+      // is not a link; a later link to the same verse number is.
+      scrollToVerse.mockClear()
+      query.next(new Map([["verseStart", "11"]]))
+      expect(scrollToVerse.mock.calls[0]?.[0]).toEqual(parseVerseRef("11"))
       first.queryParams = {}
     })
 
