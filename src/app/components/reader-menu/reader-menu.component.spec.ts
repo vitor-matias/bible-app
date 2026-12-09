@@ -211,6 +211,26 @@ describe("ReaderMenuComponent", () => {
     expect(fixture.componentInstance.toggles()).toBe(1)
   })
 
+  // Review: disabledInteractive keeps the button's own click, which still flipped the preference
+  // (and ended a +365 day) while the player was up.
+  it("does not toggle auto-scroll from its greyed-out item while listening", () => {
+    const fixture = TestBed.createComponent(HostComponent)
+    fixture.componentInstance.viewMode.set("scrolling")
+    fixture.componentInstance.autoScroll.set(true)
+    fixture.componentInstance.listening.set(true)
+    fixture.detectChanges()
+    fixture.debugElement
+      .query(By.directive(MatMenuTrigger))
+      .injector.get(MatMenuTrigger)
+      .openMenu()
+    fixture.detectChanges()
+
+    const item = menuItem("Esconder deslocamento automático")
+    expect(item.getAttribute("aria-disabled")).toBe("true")
+    item.click()
+    expect(fixture.componentInstance.toggles()).toBe(0)
+  })
+
   // Desktop browsers have no share sheet; the link is what a share would send.
   it("copies the page's link where the page can't share", async () => {
     const writeText = vi

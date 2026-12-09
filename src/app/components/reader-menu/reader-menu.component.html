@@ -63,7 +63,7 @@
   }
   @if (autoScrollControlsVisible() !== null && viewMode() !== 'paged') {
   <!-- Shown but off while the audio player is open: it drives the scrolling. -->
-  <button type="button" mat-menu-item (click)="toggleAutoScrollControls.emit()" [disabled]="listening() === true" disabledInteractive>
+  <button type="button" mat-menu-item (click)="listening() !== true && toggleAutoScrollControls.emit()" [disabled]="listening() === true" disabledInteractive>
     <mat-icon>arrow_circle_down</mat-icon>
     <span>
       {{ autoScrollControlsVisible()
