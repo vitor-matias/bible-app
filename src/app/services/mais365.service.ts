@@ -444,8 +444,13 @@ export class Mais365Service {
       this.wayBackOffered = false
       return
     }
-    // A reader's page only: search and the others say what plays already.
-    if (this.wayBackOffered || !/^\/[^/]+\/\d+$/.test(path)) return
+    // A reader's page, or the index or book list, which have no player: search
+    // and the others say what plays already.
+    if (
+      this.wayBackOffered ||
+      !/^\/([^/]+\/\d+|indice(\/[^/]+)?|livros)$/.test(path)
+    )
+      return
     // A reference followed: its «Voltar para …» (and trail) stays (review).
     if (this.toast.wayBackShowing) return
     this.wayBackOffered = true
@@ -992,6 +997,10 @@ export class Mais365Service {
         // Over: nothing left to go on from.
         if (heardOut) this.keepPosition(day.day, null)
         this.end()
+        // Over, the player goes too: left in «Ouvir», every chapter opened
+        // came with a card nobody asked for (review). Not on a failure,
+        // whose card stays to retry.
+        if (heardOut) this.player.mode.set("scroll")
       })
     })
   }

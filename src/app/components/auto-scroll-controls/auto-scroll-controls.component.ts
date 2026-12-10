@@ -1059,7 +1059,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
    */
   protected readonly ticks = computed(() => {
     const marks = this.verseMarks()
-    const starts = new Set(this.sectionStarts())
+    // The open chapter's headings, not another's a +365 day is reading.
+    const starts = new Set(this.heardHere() ? this.sectionStarts() : [])
     // Not the chapter's own opening: a tick at the line's start says nothing
     // (owner saw «1» crowd «5» on Lc 1). One heading or none: every 5 verses.
     const sections = marks.filter(({ verse }, i) => i > 0 && starts.has(verse))

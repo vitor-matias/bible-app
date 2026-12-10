@@ -669,6 +669,27 @@ describe("Mais365Service", () => {
     }
   })
 
+  // Review: the index and the book list have no player of their own.
+  it.each(["/indice", "/indice/amor", "/livros"])(
+    "offers the way back from %s too",
+    async (path) => {
+      const events = new Subject<unknown>()
+      router.events = events
+      try {
+        const plan = await create()
+        const day = find(plan, 1)
+        await start(plan, day)
+        at((day.readings[0].episode.start as number) + 10)
+        router.url = path
+        events.next(new NavigationEnd(1, path, path))
+        await Promise.resolve()
+        expect(toast.showOpen).toHaveBeenCalledTimes(1)
+      } finally {
+        router.events = undefined
+      }
+    },
+  )
+
   // Review: a reference followed while a reading played lost its «Voltar».
   it("leaves a way back showing in place of the reading's offer", async () => {
     const events = new Subject<unknown>()
@@ -1836,12 +1857,14 @@ describe("Mais365Service", () => {
     // Named as itself for the system's player, not as a reflection.
     expect(player.current()?.title).toBe(intro.title)
 
+    expect(player.mode()).toBe("audio")
     at(intro.duration)
     player.current.set(null) // the stream ended
     TestBed.tick()
     expect(plan.done()).toEqual([0])
     expect(plan.active()).toBeNull()
     expect(player.throughEpisode()).toBe(false)
+    expect(player.mode()).toBe("scroll")
   })
 
   it("plays an introduction left further on again from its top", async () => {

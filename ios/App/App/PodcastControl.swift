@@ -161,11 +161,7 @@ final class PodcastControl: UIView {
     private lazy var sleepButton: UIButton = {
         let sleep = pill("moon", nil, "Temporizador") {}
         sleep.showsMenuAsPrimaryAction = true
-        sleep.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
-            return attributes
-        }
+        sleep.configuration?.titleTextAttributesTransformer = Self.sleepText
         return sleep
     }()
     /// [Auto ⏭]: play on into the next passage (a plan day has none); on shows as the pill's filled state.
@@ -207,6 +203,13 @@ final class PodcastControl: UIView {
     static let pillText = UIConfigurationTextAttributesTransformer { attributes in
         var attributes = attributes
         attributes.font = .systemFont(ofSize: 13, weight: .medium)
+        return attributes
+    }
+
+    /// The sleep pill's, its countdown's digits all one width; shared for the same reason.
+    static let sleepText = UIConfigurationTextAttributesTransformer { attributes in
+        var attributes = attributes
+        attributes.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
         return attributes
     }
 
@@ -263,7 +266,11 @@ final class PodcastControl: UIView {
 
     /// The output's glyph, and its name in the subtitle (after a plan day's line while it plays).
     private func showOutput() {
-        outputPill.configuration?.image = Self.icon(AudioRoute.symbol)
+        // The transformer set afresh with every write: see pillText.
+        var output = outputPill.configuration
+        output?.image = Self.icon(AudioRoute.symbol)
+        output?.titleTextAttributesTransformer = Self.pillText
+        outputPill.configuration = output
         // Mid-drag the line names the verse under the thumb (showVerse): the state's update leaves it.
         if dragging {
             outputPill.accessibilityValue = AudioRoute.name
@@ -919,8 +926,11 @@ final class PodcastControl: UIView {
 
     /// 🌙 as a native menu: the lengths, and while one is set what is left and «Desligar».
     private func showSleep(_ left: String?, enabled: Bool, inPlan: Bool) {
-        sleepButton.configuration?.image = Self.icon(left == nil ? "moon" : "moon.fill")
-        sleepButton.configuration?.title = Self.sleepTitle(left)
+        var config = sleepButton.configuration
+        config?.image = Self.icon(left == nil ? "moon" : "moon.fill")
+        config?.title = Self.sleepTitle(left)
+        config?.titleTextAttributesTransformer = Self.sleepText
+        sleepButton.configuration = config
         sleepButton.isEnabled = enabled
         sleepButton.accessibilityLabel = Self.sleepAccessibilityLabel(left)
         sleepButton.largeContentTitle = sleepButton.accessibilityLabel

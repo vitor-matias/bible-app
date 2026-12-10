@@ -4685,6 +4685,28 @@ describe("AutoScrollControlsComponent +365 mode", () => {
         expect(find(".audio-ticks")?.getAttribute("aria-hidden")).toBe("true")
       })
 
+      it("doesn't mark another chapter's reading with this one's headings", async () => {
+        const stream = await playing(twelve)
+        starts([1, 4, 9])
+        const plan = TestBed.inject(Mais365Service)
+        TestBed.inject(PodcastPlayerService).throughEpisode.set(true)
+        plan.active.set({
+          day: 3,
+          title: "A Arca de Noé",
+          theme: "",
+          url: day3.url,
+          duration: 1103,
+          reflection: 1000,
+          readings: [
+            { bookId: "gen", bookName: "Génesis", chapter: 6, episode: twelve },
+          ],
+        })
+        at(stream, 70)
+        TestBed.tick()
+        fixture.detectChanges()
+        expect(ticks().map((tick) => tick.verse)).toEqual(["5", "10"])
+      })
+
       it("ticks every 5th verse when only the opening has a heading", async () => {
         await playing(twelve)
         starts([1])

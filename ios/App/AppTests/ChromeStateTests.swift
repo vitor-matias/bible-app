@@ -687,6 +687,30 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(styled.uiKit.font?.pointSize, 13)
     }
 
+    /// Review: the sleep and output pills were still written back with each state.
+    func testStatesDontNestTheSleepAndOutputPillsTransformers() throws {
+        let podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        let control = card(podcast)
+        let buttons = views(UIButton.self, in: control)
+        let sleep = try XCTUnwrap(buttons.first { $0.accessibilityLabel?.hasPrefix("Temporizador") == true })
+        let output = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "Reproduzir em" })
+        for button in [sleep, output] {
+            var depth = 0
+            button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                depth = Thread.callStackSymbols.count
+                return attributes
+            }
+            _ = button.configuration?.titleTextAttributesTransformer?(AttributeContainer())
+            let start = depth
+            for _ in 0..<300 {
+                control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
+            }
+            depth = 0
+            _ = button.configuration?.titleTextAttributesTransformer?(AttributeContainer())
+            XCTAssertLessThanOrEqual(depth, start + 8)
+        }
+    }
+
     /// Owner: dragging on iOS showed «a black or white bar», not the verse (a label floating over the
     /// scrubber, flattened by iOS 26's glass). The verse now takes the line under the title while the
     /// drag lasts, through the state's updates, and the output's name comes back on release.
