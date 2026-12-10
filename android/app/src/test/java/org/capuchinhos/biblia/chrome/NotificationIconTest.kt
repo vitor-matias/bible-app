@@ -7,8 +7,8 @@ import org.junit.Test
 /** Owner: during a +365 day the notification's icon is the logo's «+», as the iPhone's Dynamic Island. */
 class NotificationIconTest {
     @Test
-    fun aPlanDayShowsThePlusAChapterTheHeadphones() {
+    fun aPlanDayShowsThePlusAChapterTheAppsMark() {
         assertEquals(R.drawable.ic_stat_plus, notificationIcon(CoverArtSpec.Plan(15, "reading", "Génesis 30", null)))
-        assertEquals(R.drawable.ic_headphones, notificationIcon(null))
+        assertEquals(R.drawable.ic_stat_app, notificationIcon(null))
     }
 }

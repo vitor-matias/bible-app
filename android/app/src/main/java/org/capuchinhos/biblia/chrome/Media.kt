@@ -36,9 +36,9 @@ import org.json.JSONObject
  * What the web app's player sends (MediaChrome in native-chrome.types.ts):
  * the +365 audio loaded (NativeAudioPlugin plays it), shown to the system.
  */
-/** The status bar's icon: the +365 logo's «+» during a +365 day (owner), as the iPhone's Dynamic Island; else headphones. */
+/** The status bar's icon: the +365 logo's «+» during a +365 day (owner), as the iPhone's Dynamic Island; else the app's mark (owner). */
 internal fun notificationIcon(art: CoverArtSpec?): Int =
-    if (art is CoverArtSpec.Plan) R.drawable.ic_stat_plus else R.drawable.ic_headphones
+    if (art is CoverArtSpec.Plan) R.drawable.ic_stat_plus else R.drawable.ic_stat_app
 
 data class MediaState(
     val title: String,
