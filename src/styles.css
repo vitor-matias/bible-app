@@ -1025,6 +1025,27 @@ html:has(bible-reader .index-page > .mat-drawer-opened) {
   scrollbar-gutter: stable;
 }
 
+/* A printed chapter is its whole text, with no controls: the reader scrolls
+   (or pages sideways) inside a box one screen tall, which printed that alone. */
+@media print {
+  bible-reader :is(.text-container, mat-drawer-container, mat-drawer-content, [role="main"], .paged-view) {
+    position: static !important;
+    height: auto !important;
+    overflow: visible !important;
+    columns: auto !important;
+  }
+
+  /* The pages' footer, pinned, took a page of its own. */
+  bible-reader .fixed-footer {
+    position: static !important;
+  }
+
+  bible-reader :is(.reader-header, mat-drawer, .mat-drawer-backdrop, .floating-nav-button, app-auto-scroll-controls),
+  .mat-mdc-snack-bar-container {
+    display: none !important;
+  }
+}
+
 /* A printed index is its themes alone. */
 @media print {
   bible-reader .text-container:has(> .index-page) > .reader-header,

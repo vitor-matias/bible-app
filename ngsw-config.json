@@ -13,7 +13,10 @@
           "/index.csr.html",
           "/manifest.webmanifest",
           "/*.css",
-          "/*.js"
+          "/*.js",
+          "/media/material-symbols-outlined-*.woff2",
+          "/media/literata-latin-wght-*.woff2",
+          "/media/roboto-latin-*.woff2"
         ]
       }
     },
