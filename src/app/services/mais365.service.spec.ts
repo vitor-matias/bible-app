@@ -2070,6 +2070,26 @@ describe("Mais365Service", () => {
       })
     })
 
+    // Only a section finished today: those finished before get no dialog.
+    it("calls a finished section once, and only on the day it was finished", async () => {
+      const plan = await create()
+      const [section] = planSections(plan.days()).filter((s) => s.name)
+      const numbers = section.days.map((day) => day.day)
+      const on = (date: string) =>
+        Object.fromEntries(numbers.map((day) => [day, date]))
+      plan.done.set(numbers)
+      plan.doneOn.set(on("2000-01-01"))
+      expect(plan.finished()).toBeNull()
+
+      plan.doneOn.set(on(plan.clockDay()))
+      expect(plan.finished()?.section).toBe(section.name)
+      plan.celebrate(plan.finished()?.key ?? "")
+      expect(plan.finished()).toBeNull()
+      expect(track).toHaveBeenCalledWith("plan_section_done", {
+        section: section.name,
+      })
+    })
+
     it("calls a milestone once, then not again for the same run", async () => {
       localStorage.setItem("mais365DoneOn", JSON.stringify(dated(7)))
       const plan = await create()

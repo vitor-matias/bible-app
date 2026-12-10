@@ -14,13 +14,6 @@
   font-weight: 500;
 }
 
-.chip .mat-icon {
-  width: 1.2em;
-  height: 1.2em;
-  font-size: 1.2em;
-}
-
-.chip .lit,
 .day-mark.filled {
   font-variation-settings: "FILL" 1;
 }

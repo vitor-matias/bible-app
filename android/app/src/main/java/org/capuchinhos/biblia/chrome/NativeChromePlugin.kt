@@ -2,15 +2,21 @@ package org.capuchinhos.biblia.chrome
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
+import android.util.Base64
 import android.view.View
 import androidx.activity.result.ActivityResult
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.IOException
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -262,11 +268,18 @@ class NativeChromePlugin : Plugin() {
             call.reject("The share sheet is already open")
             return
         }
-        val text = listOfNotNull(call.getString("text"), call.getString("url"))
-            .filter { it.isNotEmpty() }
-            .joinToString("\n")
+        val image = call.getString("image")?.let(::sharedPicture)
+        val text = shareText(call.getString("text"), call.getString("url"), image != null)
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
+            if (image != null) {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, image)
+                // The sheet's preview, and the target's right to read it.
+                clipData = ClipData.newRawUri(null, image)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } else {
+                type = "text/plain"
+            }
             putExtra(Intent.EXTRA_TEXT, text)
             putExtra(Intent.EXTRA_SUBJECT, call.getString("title"))
             putExtra(Intent.EXTRA_TITLE, call.getString("linkTitle"))
@@ -286,6 +299,18 @@ class NativeChromePlugin : Plugin() {
             shareSession.end()
             call.reject(e.message, e)
         }
+    }
+
+    /** A base64 PNG, as a file targets may read; null if it isn't one or can't be written. */
+    private fun sharedPicture(base64: String): Uri? = try {
+        val file = File(context.cacheDir, "share/mais365.png")
+        file.parentFile?.mkdirs()
+        file.writeBytes(Base64.decode(base64, Base64.DEFAULT))
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (_: IOException) {
+        null
     }
 
     @ActivityCallback
@@ -322,6 +347,15 @@ class NativeChromePlugin : Plugin() {
         const val SHARE_CHOSEN = "org.capuchinhos.biblia.SHARE_CHOSEN"
     }
 }
+
+/**
+ * What a share says: the text, then the link. A picture's caption is the text
+ * alone, which carries the link itself (NativeShareOptions.image).
+ */
+internal fun shareText(text: String?, url: String?, captioned: Boolean): String =
+    listOfNotNull(text, url.takeUnless { captioned })
+        .filter { it.isNotEmpty() }
+        .joinToString("\n")
 
 /** The one share sheet that may be open, and whether an app was chosen in it. */
 internal class ShareSession {

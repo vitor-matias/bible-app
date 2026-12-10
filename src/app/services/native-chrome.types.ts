@@ -475,6 +475,12 @@ export interface NativeShareOptions {
   url: string
   /** Heads the link's preview, beside the app's icon. */
   linkTitle: string
+  /**
+   * A PNG, base64 without a data: prefix, shared with `text` as its caption.
+   * With it `text` carries the link itself and `url` is not shared apart:
+   * targets given a picture and a link keep the link and drop the text.
+   */
+  image?: string
 }
 
 /** The space the bars cover, in CSS pixels. */

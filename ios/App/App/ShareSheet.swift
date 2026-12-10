@@ -10,15 +10,23 @@ struct ShareSheetState {
     let url: URL?
     /// Heads the link's preview, e.g. "Mateus 5 | Bíblia Sagrada".
     let linkTitle: String
+    /// A picture (the +365 streak's), whose caption `text` carries the link.
+    let image: UIImage?
 
     init(_ call: CAPPluginCall) {
         subject = call.getString("title", "")
         text = call.getString("text", "")
         url = call.getString("url").flatMap(URL.init(string:))
         linkTitle = call.getString("linkTitle", subject)
+        image = call.getString("image")
+            .flatMap { Data(base64Encoded: $0) }
+            .flatMap(UIImage.init(data:))
     }
 
     var activityItems: [Any] {
+        // No link item beside a picture: targets given both keep the link
+        // and drop the text.
+        if let image { return text.isEmpty ? [image] : [image, text] }
         var items: [Any] = []
         if !text.isEmpty { items.append(text) }
         if let url { items.append(SharedLink(url: url, title: linkTitle, subject: subject)) }

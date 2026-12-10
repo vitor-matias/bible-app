@@ -611,11 +611,32 @@ export class Mais365Service {
       : null
   })
 
+  /**
+   * A section of the plan finished today: celebrated once. Only today's, or
+   * everyone who had finished some would get them all at once.
+   */
+  readonly finished = computed(() => {
+    const done = new Set(this.done())
+    const on = this.doneOn()
+    const today = this.clockDay()
+    const section = planSections(this.days()).find(
+      ({ name, days }) =>
+        name &&
+        !this.celebrated().includes(`section:${name}`) &&
+        days.every((day) => done.has(day.day)) &&
+        days.some((day) => on[day.day] === today),
+    )
+    return section
+      ? { section: section.name, key: `section:${section.name}` }
+      : null
+  })
+
   /** A milestone seen: not shown again. */
   celebrate(key: string): void {
-    void this.analytics.track("plan_streak_milestone", {
-      days: Number(key.split(":")[1]),
-    })
+    const [start, what] = key.split(":")
+    void (start === "section"
+      ? this.analytics.track("plan_section_done", { section: what })
+      : this.analytics.track("plan_streak_milestone", { days: Number(what) }))
     // The latest few: a run's milestones, and the run before.
     this.celebrated.set([...this.celebrated(), key].slice(-24))
     try {

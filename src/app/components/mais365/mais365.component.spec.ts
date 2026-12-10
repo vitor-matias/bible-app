@@ -10,8 +10,11 @@ import {
   type PlanDay,
 } from "../../services/mais365.service"
 import { Mais365ReminderService } from "../../services/mais365-reminder.service"
+import { NativeChromeService } from "../../services/native-chrome.service"
+import type { NativeShareOptions } from "../../services/native-chrome.types"
 import { PodcastPlayerService } from "../../services/podcast-player.service"
 import { ToastService } from "../../services/toast.service"
+import { lastCall } from "../../testing/spy-obj"
 import { Mais365Component } from "./mais365.component"
 
 const reading = (bookId: string, bookName: string, chapter: number) => ({
@@ -66,6 +69,7 @@ describe("Mais365Component", () => {
     doneOn: signal<Record<number, string>>({}),
     streak: signal(0),
     milestone: signal<{ days: number; key: string } | null>(null),
+    finished: signal<{ section: string; key: string } | null>(null),
     celebrate: vi.fn(),
     today: signal(intro),
     active: signal<PlanDay | null>(null),
@@ -450,9 +454,7 @@ describe("Mais365Component", () => {
       TestBed.tick()
       await fixture.whenStable()
       expect(dialog()?.textContent).toContain("7 dias seguidos")
-      expect(dialog()?.textContent).toContain(
-        "Uma semana inteira com a Palavra.",
-      )
+      expect(dialog()?.textContent).toContain("Sete vezes por dia te louvo")
       inDialog("Continuar")?.click()
       await vi.waitFor(() => expect(dialog()).toBeNull())
       expect(plan.celebrate).toHaveBeenCalledWith("2026-11-20:7")
@@ -473,6 +475,81 @@ describe("Mais365Component", () => {
         }),
       )
       expect(plan.celebrate).toHaveBeenCalledWith("2026-10-28:30")
+    })
+
+    // Owner: "only shares a url, no text or image".
+    it("shares a picture of them, the link inside the words", async () => {
+      const share = vi.fn().mockResolvedValue(undefined)
+      const canShare = vi.fn().mockReturnValue(true)
+      vi.stubGlobal("navigator", { ...navigator, share, canShare })
+      plan.milestone.set({ days: 30, key: "2026-10-28:30" })
+      TestBed.tick()
+      await fixture.whenStable()
+      inDialog("Partilhar")?.click()
+      await vi.waitFor(() => expect(share).toHaveBeenCalled())
+      const [{ files, text, url }] = lastCall(share) as [ShareData]
+      expect(text).toBe(
+        `Há 30 dias seguidos que leio a Bíblia com o +365. ${window.location.origin}/mais365`,
+      )
+      expect(url).toBeUndefined()
+      expect(files?.[0].type).toBe("image/png")
+      expect(files?.[0].size).toBeGreaterThan(0)
+    })
+
+    it("goes from a finished section to the next one's introduction", async () => {
+      plan.days.set([
+        intro,
+        day1,
+        { ...intro, day: 6.5, title: "Introdução aos Patriarcas" },
+      ])
+      plan.finished.set({
+        section: "Criação do Mundo",
+        key: "section:Criação do Mundo",
+      })
+      TestBed.tick()
+      await fixture.whenStable()
+      inDialog("Próxima etapa")?.click()
+      await vi.waitFor(() => expect(dialog()).toBeNull())
+      fixture.detectChanges()
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector("#day-title")
+          ?.textContent,
+      ).toContain("Introdução aos Patriarcas")
+      plan.finished.set(null)
+    })
+
+    it("shares a finished section as a picture too", async () => {
+      const share = vi.fn().mockResolvedValue(undefined)
+      const canShare = vi.fn().mockReturnValue(true)
+      vi.stubGlobal("navigator", { ...navigator, share, canShare })
+      plan.finished.set({ section: "Deserto", key: "section:Deserto" })
+      TestBed.tick()
+      await fixture.whenStable()
+      inDialog("Partilhar")?.click()
+      await vi.waitFor(() => expect(share).toHaveBeenCalled())
+      const [{ files, text }] = lastCall(share) as [ShareData]
+      expect(text).toBe(
+        `Concluí a etapa «Deserto» da Bíblia com o +365. ${window.location.origin}/mais365`,
+      )
+      expect(files?.[0].type).toBe("image/png")
+      plan.finished.set(null)
+      await vi.waitFor(() => expect(dialog()).toBeNull())
+    })
+
+    it("hands the apps the picture, the link inside the words", async () => {
+      const native = TestBed.inject(NativeChromeService)
+      Object.assign(native, { enabled: true })
+      const share = vi.spyOn(native, "share").mockResolvedValue(true)
+      plan.milestone.set({ days: 30, key: "2026-10-28:30" })
+      TestBed.tick()
+      await fixture.whenStable()
+      inDialog("Partilhar")?.click()
+      await vi.waitFor(() => expect(share).toHaveBeenCalled())
+      const [options] = lastCall(share) as [NativeShareOptions]
+      expect(options.text).toBe(
+        `Há 30 dias seguidos que leio a Bíblia com o +365. ${window.location.origin}/mais365`,
+      )
+      expect(options.image).toMatch(/^iVBORw0KGgo/) // PNG, no data: prefix
     })
   })
 

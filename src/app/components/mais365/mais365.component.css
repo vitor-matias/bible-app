@@ -99,10 +99,19 @@
   font-weight: 500;
 }
 
-.streak .mat-icon {
-  width: 1.2em;
+/* The milestone dialog's flame (streak-image.ts): filled, or its outline. */
+.flame-mark {
+  width: 0.9em;
   height: 1.2em;
-  font-size: 1.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 4;
+}
+
+.flame-mark.lit {
+  fill: currentColor;
+  fill-rule: evenodd;
+  stroke: none;
 }
 
 progress {

@@ -28,7 +28,7 @@
       <label for="plan-progress">{{ read() }} de {{ planLength() }} dias lidos</label>
       <!-- From two: one day isn't a run yet. -->
       @if (plan.streak() >= 2) {
-      <span class="streak"><mat-icon aria-hidden="true">local_fire_department</mat-icon>{{ plan.streak() }} dias seguidos</span>
+      <span class="streak"><svg class="flame-mark lit" viewBox="0 0 48 64" aria-hidden="true"><path [attr.d]="flame" /></svg>{{ plan.streak() }} dias seguidos</span>
       }
       <!-- Behind the newest day out: how far, so catching up has a size. -->
       @if (behind() > 0) {
@@ -58,7 +58,7 @@
       <span class="kicker-end">
         <!-- From two, as the progress line's: lit once today is read. -->
         @if (plan.streak() >= 2) {
-        <span class="chip"><mat-icon aria-hidden="true" [class.lit]="readToday()">local_fire_department</mat-icon>{{ plan.streak() }}<span class="visually-hidden"> dias seguidos</span></span>
+        <span class="chip"><svg class="flame-mark" [class.lit]="readToday()" viewBox="0 0 48 64" aria-hidden="true"><path [attr.d]="flame" /></svg>{{ plan.streak() }}<span class="visually-hidden"> dias seguidos</span></span>
         }
       </span></p>
     <h2 id="day-title">{{ day.title }}</h2>

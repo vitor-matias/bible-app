@@ -2143,6 +2143,46 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertFalse(waiting())
     }
 
+    // MARK: Sharing
+
+    private func shareState(_ options: [String: Any]) -> ShareSheetState {
+        ShareSheetState(call(options))
+    }
+
+    func testSharesTheTextAndThePreviewedLink() {
+        let items = shareState([
+            "title": "+365", "text": "Dia 1 do +365.", "url": "https://biblia.capuchinhos.org/mais365?dia=1",
+            "linkTitle": "+365 | Bíblia Sagrada",
+        ]).activityItems
+        XCTAssertEqual(items.count, 2)
+        XCTAssertEqual(items.first as? String, "Dia 1 do +365.")
+        XCTAssertEqual((items.last as? SharedLink)?.url.absoluteString, "https://biblia.capuchinhos.org/mais365?dia=1")
+    }
+
+    // Given a link item beside a picture, targets keep the link and drop the text.
+    func testSharesAPictureCaptionedByTheTextAloneWithoutALinkItem() throws {
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).pngData { context in
+            UIColor.orange.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+        let text = "Há 30 dias seguidos que leio a Bíblia com o +365. https://biblia.capuchinhos.org/mais365"
+        let items = shareState([
+            "title": "+365", "text": text, "url": "https://biblia.capuchinhos.org/mais365",
+            "linkTitle": "+365 | Bíblia Sagrada", "image": png.base64EncodedString(),
+        ]).activityItems
+        XCTAssertEqual(items.count, 2)
+        XCTAssertNotNil(items.first as? UIImage)
+        XCTAssertEqual(items.last as? String, text)
+    }
+
+    func testAnUnreadablePictureSharesAsBefore() {
+        let items = shareState([
+            "text": "Dia 1.", "url": "https://biblia.capuchinhos.org/mais365", "image": "not a png",
+        ]).activityItems
+        XCTAssertEqual(items.count, 2)
+        XCTAssertNotNil(items.last as? SharedLink)
+    }
+
     // MARK: Verse seeking
 
     private func verseState(skipBy: String?, verses: Bool = true) throws -> PodcastState {

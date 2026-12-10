@@ -246,6 +246,9 @@ extension ChromeViewController {
     /// See `presentSheet`; `done` says whether something was shared.
     func presentShare(_ share: ShareSheetState, done: @escaping (Bool) -> Void) {
         let sheet = UIActivityViewController(activityItems: share.activityItems, applicationActivities: nil)
+        // Saving a picture needs NSPhotoLibraryAddUsageDescription, which the
+        // app doesn't declare: without it, «Guardar imagem» crashes.
+        sheet.excludedActivityTypes = [.saveToCameraRoll]
         sheet.completionWithItemsHandler = { activity, completed, _, error in
             // A cancelled target (Mail closed unsent) returns to the sheet, where
             // another can still share; a failed one answers at once.

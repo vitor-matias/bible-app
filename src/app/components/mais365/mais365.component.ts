@@ -23,7 +23,7 @@ import { MatIconModule } from "@angular/material/icon"
 import { Meta, Title } from "@angular/platform-browser"
 import { NavigationEnd, Router, RouterLink } from "@angular/router"
 import { filter } from "rxjs"
-import { shareableUrl } from "../../config"
+import { appConfig, shareableUrl } from "../../config"
 import { AnalyticsService } from "../../services/analytics.service"
 import { historyDepth } from "../../services/depth-location-strategy"
 import {
@@ -46,7 +46,12 @@ import { ToastService } from "../../services/toast.service"
  */
 import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
 import { Mais365ReminderComponent } from "./mais365-reminder.component"
-import { StreakMilestoneComponent } from "./streak-milestone.component"
+import { FLAME, milestoneImage } from "./streak-image"
+import {
+  type Milestone,
+  milestoneWords,
+  StreakMilestoneComponent,
+} from "./streak-milestone.component"
 
 @Component({
   selector: "mais365",
@@ -132,27 +137,45 @@ export class Mais365Component implements OnInit, OnDestroy {
     })
     // A streak's milestone just reached: celebrated once, here.
     effect(() => {
-      const due = this.plan.milestone()
+      const due = this.plan.milestone() ?? this.plan.finished()
       if (!due || this.celebrating) return
       this.celebrating = true
-      untracked(() =>
+      // Drawn now: drawn after «Partilhar» it could outlast the tap the
+      // browser's share sheet needs.
+      const image = milestoneImage(
+        due,
+        milestoneWords(due),
+        appConfig.domain,
+      ).catch(() => null)
+      untracked(() => {
+        const next =
+          "section" in due ? this.nextSection(due.section) : undefined
         this.dialog
-          .open<StreakMilestoneComponent, { days: number }, "share">(
+          .open<StreakMilestoneComponent, Milestone, "share" | "next">(
             StreakMilestoneComponent,
             {
-              data: { days: due.days },
+              data: next ? { ...due, next: next.day } : due,
               ariaModal: true,
               width: "90%",
               maxWidth: "360px",
+              // The reminder's pane: between the bars on a phone on its
+              // side, a lighter surface at night (styles.css).
+              panelClass: "mais365-reminder-dialog",
             },
           )
           .afterClosed()
           .subscribe((answer) => {
             this.celebrating = false
             this.plan.celebrate(due.key)
-            if (answer === "share") void this.shareStreak(due.days)
-          }),
-      )
+            if (answer === "next" && next) {
+              this.select(next)
+              this.showAsked(next)
+            }
+            if (answer !== "share") return
+            if ("days" in due) void this.shareStreak(due.days, image)
+            else void this.shareSection(due.section, image)
+          })
+      })
     })
     this.router.events
       .pipe(
@@ -435,6 +458,13 @@ export class Mais365Component implements OnInit, OnDestroy {
       .length
   }
 
+  /** The introduction that opens the section after `name`'s. */
+  private nextSection(name: string): PlanDay | undefined {
+    const sections = planSections(this.plan.days())
+    const index = sections.findIndex((section) => section.name === name)
+    return index < 0 ? undefined : sections[index + 1]?.days[0]
+  }
+
   protected sectionTotal(section: PlanSection): number {
     return section.days.filter((day) => day.readings.length).length
   }
@@ -611,6 +641,7 @@ export class Mais365Component implements OnInit, OnDestroy {
     },
   })
   protected readonly readingLabel = readingLabel
+  protected readonly flame = FLAME
 
   /** "m:ss" of a span in seconds. */
   protected time(seconds: number): string {
@@ -631,32 +662,68 @@ export class Mais365Component implements OnInit, OnDestroy {
     }
   }
 
-  /** The days in a row, to someone else, with the plan's page to start it. */
-  private async shareStreak(days: number): Promise<void> {
+  /**
+   * The days in a row, to someone else, with the plan's page to start it:
+   * as a picture, where it was drawn, captioned with the words and the link.
+   */
+  private async shareStreak(
+    days: number,
+    image: Promise<string | null>,
+  ): Promise<void> {
     const said = `Há ${days} dias seguidos que leio a Bíblia com o +365.`
-    if (await this.send(said, "")) {
+    if (await this.send(said, "", await image)) {
       void this.analytics.track("plan_streak_share", { days })
     }
   }
 
-  /** The share sheet, else the link copied. Whether it went. */
-  private async send(text: string, search: string): Promise<boolean> {
+  private async shareSection(
+    section: string,
+    image: Promise<string | null>,
+  ): Promise<void> {
+    const said = `Concluí a etapa «${section}» da Bíblia com o +365.`
+    if (await this.send(said, "", await image)) {
+      void this.analytics.track("plan_section_share", { section })
+    }
+  }
+
+  /**
+   * The share sheet, else the link copied. Whether it went. With a PNG (a
+   * data URL), the picture, and the link inside the text.
+   */
+  private async send(
+    text: string,
+    search: string,
+    image: string | null = null,
+  ): Promise<boolean> {
     const url = shareableUrl({
       href: `${window.location.origin}/mais365${search}`,
       pathname: "/mais365",
       search,
       hash: "",
     })
+    const png = image?.slice(image.indexOf(",") + 1)
     try {
       if (this.nativeChrome.enabled) {
         return await this.nativeChrome.share({
           title: "+365",
-          text,
+          text: png ? `${text} ${url}` : text,
           url,
           linkTitle: "+365 | Bíblia Sagrada",
+          ...(png && { image: png }),
         })
       }
-      if (typeof navigator.share === "function") {
+      const files = png
+        ? [
+            new File(
+              [Uint8Array.from(atob(png), (c) => c.charCodeAt(0))],
+              "mais365.png",
+              { type: "image/png" },
+            ),
+          ]
+        : []
+      if (files.length && navigator.canShare?.({ files })) {
+        await navigator.share({ files, text: `${text} ${url}` })
+      } else if (typeof navigator.share === "function") {
         await navigator.share({ title: "+365", text, url })
       } else {
         await navigator.clipboard.writeText(`${text} ${url}`)

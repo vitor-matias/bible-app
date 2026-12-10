@@ -37,6 +37,7 @@ describe("Mais365Component in the apps' bars", () => {
     done: signal([]),
     streak: signal(0),
     milestone: signal(null),
+    finished: signal(null),
     celebrate: vi.fn(),
     today: signal(undefined),
     active: signal(null),
