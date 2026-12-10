@@ -4,14 +4,13 @@ import { isDevMode, provideZonelessChangeDetection } from "@angular/core"
 import { bootstrapApplication } from "@angular/platform-browser"
 import { provideAnimationsAsync } from "@angular/platform-browser/animations/async"
 import { provideRouter } from "@angular/router"
-import { provideServiceWorker } from "@angular/service-worker"
 
 import { AppComponent } from "./app/app.component"
 import { routes } from "./app/app.routes"
 import { provideHydration } from "./app/config"
 import { loadTracker } from "./app/services/analytics.service"
 import { DepthLocationStrategy } from "./app/services/depth-location-strategy"
-import { isServiceWorkerEnabled } from "./app/utils/platform"
+import { appServiceWorker, isServiceWorkerEnabled } from "./app/utils/platform"
 
 const app = bootstrapApplication(AppComponent, {
   providers: [
@@ -19,14 +18,7 @@ const app = bootstrapApplication(AppComponent, {
     provideHydration(),
     provideRouter(routes),
     { provide: LocationStrategy, useClass: DepthLocationStrategy },
-    // Angular's worker behind a wrapper that keeps it off other origins' and
-    // audio requests: see public/app-worker.js.
-    provideServiceWorker("app-worker.js", {
-      // The wrapper imports ngsw-worker.js: check both for updates, uncached.
-      updateViaCache: "none",
-      enabled: isServiceWorkerEnabled(isDevMode()),
-      registrationStrategy: "registerWhenStable:30000",
-    }),
+    appServiceWorker(isServiceWorkerEnabled(isDevMode())),
     provideHttpClient(),
     provideAnimationsAsync(),
   ],

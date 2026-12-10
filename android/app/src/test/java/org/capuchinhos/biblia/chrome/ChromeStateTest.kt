@@ -523,8 +523,8 @@ class ChromeInsetsTest {
         // The title is what plays, as plain text; the reader keeps its passage, which opens the picker.
         assertEquals("+365 · Dia 1 · Reflexão", podcastTitle(page, day))
         assertFalse(podcastTitleOpensPicker(page))
-        val reader = reader.copy(passageLabel = "Génesis 2", podcast = day)
-        assertEquals("Génesis 2", podcastTitle(reader, day))
+        val reader = reader.copy(passageLabel = "Génesis 2", podcast = podcast)
+        assertEquals("Génesis 2", podcastTitle(reader, podcast))
         assertTrue(podcastTitleOpensPicker(reader))
     }
 
@@ -611,12 +611,13 @@ class ChromeInsetsTest {
         assertFalse(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = podcast.copy(intro = true))))
     }
 
-    // Owner, Dec 8: the mini always says the book and chapter, a +365 day's too (as iOS); TalkBack says the same.
+    // Owner, Dec 8: a +365 day names what it plays, not the chapter open behind it (as iOS); TalkBack says the same.
     @Test
     fun theMiniIsSpokenAsItReads() {
-        val day = podcast.copy(inPlan = true, context = "+365 · Dia 1 · Génesis 1")
+        val day = podcast.copy(inPlan = true, heading = "Salmo 104", context = "+365 · Dia 1 · Salmo 104")
         val open = reader.copy(passageLabel = "João 2", passageAccessibilityLabel = "Evangelho de São João 2")
-        assertEquals("Evangelho de São João 2", podcastMiniSpoken(open.copy(podcast = day), day))
+        assertEquals("Salmo 104", podcastTitle(open.copy(podcast = day), day))
+        assertEquals("Salmo 104", podcastMiniSpoken(open.copy(podcast = day), day))
         assertEquals("Evangelho de São João 2", podcastMiniSpoken(open.copy(podcast = podcast), podcast))
     }
 

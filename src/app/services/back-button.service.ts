@@ -63,6 +63,19 @@ export class BackButtonService {
     }
   }
 
+  /**
+   * For what stays up beside the page (the player): closed only once no other
+   * panel is, and the browser's Back gets no entry for it.
+   */
+  registerBeneath(closer: BackCloser): () => void {
+    const entry = { closer, isOpen: () => false }
+    this.entries.unshift(entry)
+    return () => {
+      const index = this.entries.indexOf(entry)
+      if (index !== -1) this.entries.splice(index, 1)
+    }
+  }
+
   /** Lets the back button dismiss `ref` until it is dismissed. */
   closeOnBack(ref: DismissableRef): void {
     let dismissing = false

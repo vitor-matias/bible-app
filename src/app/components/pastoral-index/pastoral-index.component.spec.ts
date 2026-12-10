@@ -405,6 +405,15 @@ describe("PastoralIndexComponent", () => {
     expect(getComputedStyle(intro).textAlign).toBe("justify")
   })
 
+  // Android's WebView drops the scroll-margin of a scroll container, which
+  // `hidden` makes: a theme opened from search sat under the bar.
+  it("keeps a theme from being a scroll container", async () => {
+    const fixture = await open()
+    const panel = fixture.nativeElement.querySelector("mat-expansion-panel")
+
+    expect(getComputedStyle(panel).overflow).toBe("clip")
+  })
+
   // PT Serif stayed named here after the reader moved to Literata, and the
   // index fell back to the system's serif.
   it("sets its text in the reader's font", async () => {

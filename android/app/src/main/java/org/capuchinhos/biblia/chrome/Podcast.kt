@@ -881,7 +881,7 @@ internal fun PodcastSheet(
                         chrome,
                         podcast,
                         podcastTitle(state, podcast),
-                        if (podcastTitleOpensPicker(state)) state.passageAccessibilityLabel else podcastTitle(state, podcast),
+                        podcastMiniSpoken(state, podcast),
                         podcastTitleOpensPicker(state),
                         device,
                         enabled && cardShown,
@@ -1072,7 +1072,7 @@ internal fun PodcastSidePanel(
                             chrome,
                             podcast,
                             podcastTitle(state, podcast),
-                            if (podcastTitleOpensPicker(state) && !showsArt) state.passageAccessibilityLabel else podcastTitle(state, podcast),
+                            if (showsArt) podcastTitle(state, podcast) else podcastMiniSpoken(state, podcast),
                             // With the cover, what plays is named under it, as a now-playing card does (owner).
                             podcastTitleOpensPicker(state) && !showsArt,
                             device,

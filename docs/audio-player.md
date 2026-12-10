@@ -140,14 +140,15 @@ line stays; the mini names the book and chapter, owner Dec 8). Sideways the card
 
 - In the reader the title is the passage («Génesis 3»), and opens the book/chapter picker.
   **Android:** the reader's top bar already names the chapter and opens the picker, so the
-  card has no title there (only a plan day's «+365 · Dia 2» line), and its 🌙 sits among the
+  card has no title there (a plan day names what plays, over its «+365 · Dia 2» line), and its 🌙 sits among the
   chips (Auto, speed, output, 🌙), which wrap on a narrow phone (owner, Dec 6). The mini
   names the book and chapter open, as the iOS pill (owner, Dec 8, which replaced the Dec 6 nameless
-  narrow mini): a plan day's too, never «+365 · Dia N · …»; on the +365 page, the reading that plays.
+  narrow mini), never «+365 · Dia N · …»; a plan day, and the +365 page, name what plays.
+  Android's Back tucks the open card (not the side card) once no other panel is open.
 - **iOS landscape is the iPad's only** (owner, Dec 8): there the passage goes to the top bar's centre and the player to the
   right edge (strip and card, as Android). An iPhone turned keeps the passage at the foot and the system sheet over the
   text (`ChromeViewController.isSideways(size:verticalBar:pad:)`).
-- **iOS pill, web and Android mini** (owner, Dec 8): always the book and chapter open (`PodcastPill.miniLine`), never «+365 · Dia N · …»; but a plan
+- **iOS pill, web and Android mini** (owner, Dec 8): the book and chapter open (`PodcastPill.miniLine`), never «+365 · Dia N · …»; but a plan
   day playing (card and mini) names what is heard, not the chapter open behind it (owner, Dec 8, later); on the +365 page, the page's title (what is heard).
 - On the +365 page (and for a plan day) the title is what plays without the plan part
   (`heading`: «Génesis 3», «Reflexão», «Magnificat», or a whole-episode day's own title

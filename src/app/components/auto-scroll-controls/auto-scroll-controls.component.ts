@@ -161,6 +161,7 @@ export function numberedTicks(
 /** ⟲ by verse: within this many audio seconds of a verse's start, the one before. */
 const VERSE_BACK_WITHIN = 2
 
+import { BackButtonService } from "../../services/back-button.service"
 import { SpeedMenuComponent } from "../speed-menu/speed-menu.component"
 
 /** How long a read-along scroll is the app's own, ms: its scroll event comes a frame later. */
@@ -375,12 +376,13 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   /**
    * The mini player's name for what plays (owner, Dec 8, as the apps'): the
-   * book and chapter open, a plan day's too; on the +365 page, which has no
-   * chapter open, the reading that plays.
+   * book and chapter open; in a plan day, and so on the +365 page, what plays.
    */
-  protected readonly miniCaption = computed(() =>
-    this.bookName() ? this.chapterTitle() : (this.planEntry()?.title ?? null),
-  )
+  protected readonly miniCaption = computed(() => {
+    const day = this.inPlan() ? this.plan.active() : null
+    if (day) return this.planHeading(day, !!this.reflection())
+    return this.bookName() ? this.chapterTitle() : null
+  })
 
   /**
    * A reading with no verse timings (no heading found in its audio): the
@@ -661,6 +663,16 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   }
 
   constructor() {
+    // Android's Back tucks an open card before it leaves the page; the side
+    // card covers no text and stays.
+    this.destroyRef.onDestroy(
+      inject(BackButtonService).registerBeneath(() => {
+        if (!this.audioMode() || this.side() || this.player.collapsed())
+          return false
+        this.tuck(true)
+        return true
+      }),
+    )
     afterRenderEffect(() => {
       this.caption()
       const text = this.host.nativeElement.querySelector<HTMLElement>(
@@ -1152,9 +1164,13 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       if (next) this.seekTo(next.at)
       return
     }
+    // Before verse 1 (the heading): back is the start, not ahead to it.
+    if (index < 0) {
+      this.seekTo(this.chapterStart())
+      return
+    }
     // Like ⏮: within 2 s of a verse's start, the one before.
-    const back = marks[index]?.at
-    const goBack = back !== undefined && here - back <= VERSE_BACK_WITHIN
+    const goBack = here - marks[index].at <= VERSE_BACK_WITHIN
     this.seekTo(marks[Math.max(0, index - (goBack ? 1 : 0))].at)
   }
 

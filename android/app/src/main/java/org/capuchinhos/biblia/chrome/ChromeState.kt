@@ -477,9 +477,9 @@ private fun podcastRoom(podcast: PodcastState, podcastCard: Float): Float = when
 fun podcastSheetShows(state: ChromeState): Boolean =
     (state.mode == ChromeMode.Reader || state.mode == ChromeMode.Page) && state.podcast != null && !state.inert
 
-/** The player's title: the reader's passage; on a page, which has none, what plays. */
+/** The player's title: the reader's passage; on a page, which has none, and in a plan day, what plays. */
 fun podcastTitle(state: ChromeState, podcast: PodcastState): String =
-    if (state.mode == ChromeMode.Page) podcast.heading ?: podcast.caption else state.passageLabel
+    if (podcastTitleOpensPicker(state)) state.passageLabel else podcast.heading ?: podcast.caption
 
 /** Whether the scrubber keeps room for its ticks: as last loaded, while the next chapter loads. */
 fun podcastTicksShow(shown: Boolean, podcast: PodcastState): Boolean =
@@ -504,8 +504,9 @@ fun podcastCardHeading(podcast: PodcastState, device: String?, opensPicker: Bool
         podcast.kicker?.takeIf { podcast.inPlan }?.let { null to it }
     }
 
-/** Only the reader's title opens the book and chapter picker. */
-fun podcastTitleOpensPicker(state: ChromeState): Boolean = state.mode != ChromeMode.Page
+/** Only the reader's passage opens the picker: a +365 day names what it plays, as on iOS (owner, Dec 8). */
+fun podcastTitleOpensPicker(state: ChromeState): Boolean =
+    state.mode != ChromeMode.Page && state.podcast?.inPlan != true
 
 /** The 🌙's choices: «Fim do capítulo» where a chapter is playing, «Fim do dia» in a plan day. */
 fun sleepChoices(choices: List<Pair<String, Int>>, podcast: PodcastState): List<Pair<String, Int>> =
@@ -527,7 +528,7 @@ fun podcastSheetAction(sheetCollapsed: Boolean, webCollapsed: Boolean): String? 
     else -> "podcast-expand"
 }
 
-/** What TalkBack says for the mini's title: the book and chapter it shows (owner, Dec 8), on a page what plays. */
+/** What TalkBack says for the mini's title: what it shows (owner, Dec 8). */
 fun podcastMiniSpoken(state: ChromeState, podcast: PodcastState): String =
     if (podcastTitleOpensPicker(state)) state.passageAccessibilityLabel else podcastTitle(state, podcast)
 

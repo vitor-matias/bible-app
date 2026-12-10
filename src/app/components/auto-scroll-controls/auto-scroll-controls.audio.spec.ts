@@ -13,6 +13,7 @@ import { page } from "vitest/browser"
 import { apiBaseUrl } from "../../config"
 import { AnalyticsService } from "../../services/analytics.service"
 import { AutoScrollService } from "../../services/auto-scroll.service"
+import { BackButtonService } from "../../services/back-button.service"
 import { BookService } from "../../services/book.service"
 import { KeepAwakeService } from "../../services/keep-awake.service"
 import { Mais365Service } from "../../services/mais365.service"
@@ -2240,6 +2241,46 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     )
   })
 
+  // Playtest: «João» over a +365 day playing Salmo 104.
+  it("names the mini by what a +365 day plays, not the chapter open", async () => {
+    vi.spyOn(TestBed.inject(Router), "navigate").mockResolvedValue(true)
+    TestBed.inject(PodcastPlayerService).throughEpisode.set(true)
+    await listen()
+    tap(toggle())
+    TestBed.inject(Mais365Service).active.set({
+      day: 6.5,
+      title: "Introdução aos Patriarcas",
+      theme: "Introdução aos Patriarcas",
+      url: day3.url,
+      duration: 2631,
+      readings: [],
+      reflection: 0,
+    })
+    render("exo", 7)
+    await answer(null, 7)
+    TestBed.inject(PodcastPlayerService).collapsed.set(true)
+    TestBed.tick()
+    fixture.detectChanges()
+    expect(find(".audio-mini")?.textContent).toContain(
+      "Introdução aos Patriarcas",
+    )
+  })
+
+  it("tucks the open card on Android's back, once", async () => {
+    const back = TestBed.inject(BackButtonService)
+    const player = TestBed.inject(PodcastPlayerService)
+    await listen()
+    player.collapsed.set(false)
+    expect(back.closeTopmost()).toBe(true)
+    expect(player.collapsed()).toBe(true)
+    // Tucked, back is the page's again.
+    expect(back.closeTopmost()).toBe(false)
+    // Closed, though last left open: nothing to tuck.
+    player.collapsed.set(false)
+    player.mode.set("scroll")
+    expect(back.closeTopmost()).toBe(false)
+  })
+
   it("plays on across chapters and when hidden in a +365 day", async () => {
     TestBed.inject(PodcastPlayerService).throughEpisode.set(true)
     await listen()
@@ -4457,9 +4498,10 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       at(stream, 60.5)
       tap(skipBack())
       expect(stream.currentTime).toBe(60)
+      // Before it, in the heading: back to the chapter's start, never ahead.
       at(stream, 58)
       tap(skipBack())
-      expect(stream.currentTime).toBe(60)
+      expect(stream.currentTime).toBe(56.5)
     })
 
     it("looks and speaks as a verse step, as 15 s otherwise", async () => {

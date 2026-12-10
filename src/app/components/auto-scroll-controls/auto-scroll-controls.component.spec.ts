@@ -1117,6 +1117,10 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     at(75)
     actions.next({ id: "podcast-verse", step: -1 })
     expect(audio.currentTime).toBe(70)
+    // Before verse 1, at 62 s: back never jumps ahead.
+    at(60.5)
+    actions.next({ id: "podcast-verse", step: -1 })
+    expect(audio.currentTime).toBe(60)
     localStorage.removeItem("audioSkipBy")
   })
 
