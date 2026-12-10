@@ -190,12 +190,12 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 },
                 actions = {
                     if (filter == null) {
-                        // As many as the width holds, in order of use; the rest in ⋮ (owner, M3).
+                        // As many as the width holds, by priority; the rest in ⋮ (owner, M3). Drawn in the bar's own
+                        // order, not the priority's: 🎧 left of Search, as it was; +365 beside 🎧.
                         val shown = barActionsShown(state, LocalConfiguration.current.screenWidthDp)
-                        if (BarAction.Search in shown) {
-                            BarButton(R.drawable.ic_search, "Pesquisar", enabled) { chrome.send("search") }
+                        if (BarAction.Podcast in shown) {
+                            BarButton(R.drawable.ic_mais365_star, podcastLabel(state.podcastBadge), enabled, dot = state.podcastBadge) { chrome.send("plan") }
                         }
-                        if (BarAction.Bookmarks in shown) BookmarksButton(chrome, state, enabled)
                         if (BarAction.Listen in shown) {
                             // Its chapter playing: filled in the accent, Material's selected icon button; a tap closes the player.
                             BarButton(
@@ -207,9 +207,10 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                                 chrome.send("listen")
                             }
                         }
-                        if (BarAction.Podcast in shown) {
-                            BarButton(R.drawable.ic_mais365_star, podcastLabel(state.podcastBadge), enabled, dot = state.podcastBadge) { chrome.send("plan") }
+                        if (BarAction.Search in shown) {
+                            BarButton(R.drawable.ic_search, "Pesquisar", enabled) { chrome.send("search") }
                         }
+                        if (BarAction.Bookmarks in shown) BookmarksButton(chrome, state, enabled)
                         if (BarAction.Appearance in shown) {
                             BarButton(R.drawable.ic_format_size, "Texto e aparência", enabled) {
                                 chrome.present(Sheet.Appearance)

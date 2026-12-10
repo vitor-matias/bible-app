@@ -192,6 +192,7 @@ line stays; the mini names the book and chapter, owner Dec 8). Sideways the card
 - **Five optional buttons, by priority** (the last to be added is the first to go into ⋯): Search, Bookmarks,
   🎧 (the chapter's audio), +365 (the plan and its podcast, the star), Aa. ⋯ is always there. The menu lists
   exactly what the bar had no room for, in the same order, never a button the bar shows.
+- **Android draws them** +365, 🎧, Search, Bookmarks, Aa, ⋮ (the priority only decides which go into ⋮).
 - **Auto-scroll and Share are ⋯'s alone**: too many buttons on top otherwise. Auto-scroll is checked while on and
   **disabled while a player is up** (`listening` or a podcast); Share (or «Copiar ligação» on web) by the old rules.
 - **Room**: iOS `ReaderMenu.barButtons` (44 pt + 12 per slot, ⋯ and the passage first); Android `barActionsShown`
