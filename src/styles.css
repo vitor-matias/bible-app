@@ -1359,12 +1359,6 @@ html.dark-theme .platform-ios.native-chrome:has(app-search, pastoral-index, mais
   }
 }
 
-/* Safari may break between a verse number and its first word, stranding the number at
-   the end of a heading's line: a word joiner on each side of the gap. */
-verse .verseMarker + .verseText > .verseRun:first-child::before {
-  content: "\2060";
-}
-
 /* The reader's choice over the default (TextAlignService): ragged-right,
    hyphenated as the ragged defaults are (unhyphenated, a verse number was
    left alone at a line's end), with balanced endings; or justified, the phone default's

@@ -197,6 +197,13 @@
           }
           }
         </button>
+        <!-- Over the row's circle, which looks like a checkbox (blind
+             playtest, 4 of 4): it marks the day, the rest of the row opens it. -->
+        @if (!plan.isActive(day)) {
+        <button type="button" class="day-toggle" [attr.aria-pressed]="isDone(day)"
+          [attr.aria-label]="(isDone(day) ? 'Marcar como não lido: ' : 'Marcar como lido: ') + day.title"
+          (click)="plan.markDone(day.day, !isDone(day))"></button>
+        }
       </li>
       }
     </ul>

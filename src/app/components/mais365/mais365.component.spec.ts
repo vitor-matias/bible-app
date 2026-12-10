@@ -438,6 +438,23 @@ describe("Mais365Component", () => {
     expect(text()).toContain("1 dia em atraso")
   })
 
+  // Blind playtest: the row's circle looked like a checkbox and only opened the day.
+  it("marks a day from its row's circle, without opening it", () => {
+    const toggle = (fixture.nativeElement as HTMLElement).querySelector(
+      'li[data-day="1"] .day-toggle',
+    ) as HTMLButtonElement
+    expect(toggle.getAttribute("aria-label")).toContain("Marcar como lido: ")
+    const before = (fixture.nativeElement as HTMLElement).querySelector(
+      "#day-title",
+    )?.textContent
+    toggle.click()
+    expect(plan.markDone).toHaveBeenCalledWith(1, true)
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector("#day-title")
+        ?.textContent,
+    ).toBe(before)
+  })
+
   // A week in a row: celebrated once, with a way to share it.
   describe("a streak's milestone", () => {
     afterEach(() => vi.unstubAllGlobals())

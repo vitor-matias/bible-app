@@ -1772,6 +1772,14 @@ describe("VerseComponent", () => {
     const space = () =>
       fixture.nativeElement.querySelector(".copySpace") as HTMLElement
 
+    // An atomic inline there gave WebKit a break after the number.
+    it("keeps that space out of the line", () => {
+      copied(
+        makeVerse({ number: 4, text: [{ type: "text", text: "Deus viu" }] }),
+      )
+      expect(getComputedStyle(space()).position).toBe("absolute")
+    })
+
     it("parts a verse's number from its first word", () => {
       const text = copied(
         makeVerse({
