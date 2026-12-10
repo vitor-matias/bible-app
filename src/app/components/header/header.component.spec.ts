@@ -445,6 +445,18 @@ describe("HeaderComponent", () => {
       plan.setBadge(true)
     })
 
+    // Owner: the button only while there is something to do; the menu keeps the way in.
+    it("moves +365 into the menu once today's reading is done", () => {
+      setWidths(1200, 200)
+      const plan = TestBed.inject(Mais365Service)
+      plan.done.set([1])
+      plan.doneOn.set({ 1: plan.clockDay() })
+      fixture.detectChanges()
+
+      expect(fixture.nativeElement.querySelector(".podcastButton")).toBeNull()
+      expect(menuEntries()).toContain("+365")
+    })
+
     it("dots the menu's +365 entry when the button has no room", () => {
       const plan = TestBed.inject(Mais365Service)
       plan.done.set([1])
@@ -1968,6 +1980,15 @@ describe("HeaderComponent with the iOS native bars", () => {
     expect(lastState().podcastBadge).toBe(true)
   })
 
+  it("asks for no +365 button once today's reading is done", () => {
+    expect(lastState().podcastButton).toBe(true)
+    const plan = TestBed.inject(Mais365Service)
+    plan.done.set([1])
+    plan.doneOn.set({ 1: plan.clockDay() })
+    TestBed.tick()
+    expect(lastState().podcastButton).toBe(false)
+  })
+
   it("sends no dot once the reader turned it off", () => {
     const plan = TestBed.inject(Mais365Service)
     plan.done.set([1])
@@ -2031,6 +2052,7 @@ describe("HeaderComponent with the iOS native bars", () => {
       canShare: true,
       canReport: true,
       podcastBadge: false,
+      podcastButton: true,
       bookmarkColor: null,
       bookmarkName: null,
       buildVersion: "20261016-120000Z",

@@ -416,6 +416,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
           canShare: true,
           canReport: this.analytics.areAnalyticsAvailable(),
           podcastBadge: this.mais365.unreadToday(),
+          podcastButton: this.mais365.offered(),
           bookmarkColor: color,
           bookmarkName: null,
           buildVersion: this.version()?.build ?? null,

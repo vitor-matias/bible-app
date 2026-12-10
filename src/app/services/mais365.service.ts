@@ -566,6 +566,12 @@ export class Mais365Service {
         .sort()
         .at(-1) ?? null,
   )
+  /**
+   * Whether the bar gives +365 a button of its own: not once today's reading is done (owner), and
+   * always for someone who never used it. The menu offers it either way.
+   */
+  readonly offered = computed(() => this.lastReadOn() !== this.clockDay())
+
   /** The header's dot on the +365 button; see `unreadToday`. */
   readonly unreadToday = computed(
     () =>

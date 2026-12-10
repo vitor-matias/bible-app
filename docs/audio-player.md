@@ -194,6 +194,8 @@ line stays; the mini names the book and chapter, owner Dec 8). Sideways the card
   exactly what the bar had no room for, in the same order, never a button the bar shows.
 - **Drawn left to right** (Android, web): Aa, +365, 🎧, Bookmarks, Search, then ⋮ (Android); the iPhone upright
   has Aa and +365 beside ⋯ on the left. The priority only decides which go into the menu.
+- **+365 has its button only while there is something to do**: never used, or today's reading not done
+  (`Mais365Service.offered`, `podcastButton`). Read today, it goes to the menu.
 - **Auto-scroll and Share are ⋯'s alone**: too many buttons on top otherwise. Auto-scroll is checked while on and
   **disabled while a player is up** (`listening` or a podcast); Share (or «Copiar ligação» on web) by the old rules.
 - **Room**: iOS `ReaderMenu.barButtons` (44 pt + 12 per slot, ⋯ and the passage first); Android `barActionsShown`

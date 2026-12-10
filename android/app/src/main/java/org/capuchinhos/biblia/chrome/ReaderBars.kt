@@ -750,7 +750,7 @@ internal fun barActionsWanted(state: ChromeState): List<BarAction> = listOfNotNu
     BarAction.Search.takeIf { state.search },
     BarAction.Bookmarks,
     BarAction.Listen.takeIf { state.listenAvailable },
-    BarAction.Podcast,
+    BarAction.Podcast.takeIf { state.podcastButton },
     BarAction.Appearance,
 )
 

@@ -61,6 +61,8 @@ struct ChromeState: Equatable {
     var listenAvailable = false
     /// Today's +365 episode isn't read yet: a badge on the +365 button.
     var podcastBadge = false
+    /// +365 has a bar button: not once today's reading is done. ⋯ offers it either way.
+    var podcastButton = true
     var listening = false
     var canShare = false
     var canReport = false
@@ -150,6 +152,7 @@ struct ChromeState: Equatable {
         autoScrollAvailable = call.getBool("autoScrollAvailable", false)
         listenAvailable = call.getBool("listenAvailable", false)
         podcastBadge = call.getBool("podcastBadge", false)
+        podcastButton = call.getBool("podcastButton", true)
         listening = call.getBool("listening", false)
         canShare = call.getBool("canShare", false)
         canReport = call.getBool("canReport", false)

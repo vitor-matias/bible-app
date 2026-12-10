@@ -240,7 +240,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     "search",
     "bookmarks",
     ...(!this.isPage && this.listening() !== null ? ["listen" as const] : []),
-    "podcast",
+    ...(this.mais365.offered() ? ["podcast" as const] : []),
     "appearance",
   ])
 
@@ -276,6 +276,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     // The native bars show the dot too: a change of day or of reading re-sends.
     effect(() => {
       this.mais365.unreadToday()
+      this.mais365.offered()
       untracked(() => this.syncNativeChrome())
     })
     afterNextRender(() => {
@@ -615,6 +616,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       canShare: this.canShare,
       canReport: this.analyticsService.areAnalyticsAvailable(),
       podcastBadge: this.mais365.unreadToday(),
+      podcastButton: this.mais365.offered(),
       buildVersion: this.version?.build ?? null,
       textSize: isAbout ? null : this.textSize(),
     })

@@ -42,7 +42,8 @@ extension ChromeViewController {
         shown.autoScroll = nil
         let compact = traitCollection.verticalSizeClass == .compact
         // Auto-scroll and Share are ⋯'s alone: too many buttons on top otherwise (owner).
-        var available: Set<ReaderMenu.BarButton> = [.bookmarks, .podcast, .appearance]
+        var available: Set<ReaderMenu.BarButton> = [.bookmarks, .appearance]
+        if state.podcastButton { available.insert(.podcast) }
         if state.search { available.insert(.search) }
         if state.listenAvailable { available.insert(.listen) }
         // Sideways the passage is the top bar's title and keeps its room first.
