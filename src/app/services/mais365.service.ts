@@ -612,19 +612,24 @@ export class Mais365Service {
   })
 
   /**
-   * A section of the plan finished today: celebrated once. Only today's, or
-   * everyone who had finished some would get them all at once.
+   * A section of the plan just finished: celebrated once. Only a day or so
+   * old, or everyone who had finished some would get them all at once. The
+   * plan grows daily, so its last section is open until the next one comes
+   * out (or day 365): for a reader caught up, the day after (review).
    */
   readonly finished = computed(() => {
     const done = new Set(this.done())
     const on = this.doneOn()
     const today = this.clockDay()
+    const [year, month, date] = today.split("-").map(Number)
+    const lately = [today, localDay(new Date(year, month - 1, date - 1))]
     const section = planSections(this.days()).find(
-      ({ name, days }) =>
+      ({ name, days }, index, sections) =>
         name &&
+        (index < sections.length - 1 || (days.at(-1)?.day ?? 0) >= 365) &&
         !this.celebrated().includes(`section:${name}`) &&
         days.every((day) => done.has(day.day)) &&
-        days.some((day) => on[day.day] === today),
+        days.some((day) => lately.includes(on[day.day])),
     )
     return section
       ? { section: section.name, key: `section:${section.name}` }

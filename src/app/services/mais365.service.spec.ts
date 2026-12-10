@@ -2090,6 +2090,33 @@ describe("Mais365Service", () => {
       })
     })
 
+    // The plan grows daily: catching up with it is not finishing its section.
+    it("holds the last section until the next one comes out", async () => {
+      const plan = await create()
+      const last = planSections(plan.days()).at(-1)
+      const numbers = last?.days.map((day) => day.day) ?? []
+      plan.done.set(numbers)
+      plan.doneOn.set(
+        Object.fromEntries(numbers.map((day) => [day, plan.clockDay()])),
+      )
+      expect(last?.name).toBeTruthy()
+      expect(plan.finished()).toBeNull()
+    })
+
+    // Which is the day after, for a reader caught up.
+    it("calls a section finished yesterday", async () => {
+      const plan = await create()
+      const [section] = planSections(plan.days()).filter((s) => s.name)
+      const numbers = section.days.map((day) => day.day)
+      const yesterday = new Date()
+      yesterday.setDate(yesterday.getDate() - 1)
+      plan.done.set(numbers)
+      plan.doneOn.set(
+        Object.fromEntries(numbers.map((day) => [day, localDay(yesterday)])),
+      )
+      expect(plan.finished()?.section).toBe(section.name)
+    })
+
     it("calls a milestone once, then not again for the same run", async () => {
       localStorage.setItem("mais365DoneOn", JSON.stringify(dated(7)))
       const plan = await create()
