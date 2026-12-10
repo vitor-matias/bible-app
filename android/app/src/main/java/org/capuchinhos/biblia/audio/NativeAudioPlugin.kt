@@ -508,9 +508,13 @@ class NativeAudioPlugin : Plugin() {
             setVolume(next.mp)
             wantPlay = false
             old?.mp?.release()
+            // Refused, as in start(): played once a call ends, and a pending ▶ fails (review).
             if (!focus()) {
-                stopped()
+                resumeOnGain = focusLost
+                stopped(keepFocus = focusLost)
                 emit("pause")
+                playCall?.reject("audio focus refused")
+                playCall = null
                 updateSession(g.start)
                 return
             }

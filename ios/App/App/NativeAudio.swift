@@ -1067,7 +1067,7 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private var slots: [String: AudioSlot] = [:]
     private var observing = false
-    private let release = SessionRelease()
+    var release = SessionRelease()
 
     /// Runs on the main thread, where the slots live, with the player the call names.
     private func with(_ call: CAPPluginCall, _ body: @escaping (AudioSlot) -> Void) {
@@ -1206,6 +1206,8 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             self.slots.values.forEach { $0.destroy() }
             self.slots = [:]
+            // Destroyed without an event: nothing else would give the session back (review).
+            self.release.schedule { [weak self] in self?.slots.values.contains(where: { $0.wantsPlay }) == false }
             call.resolve()
         }
     }

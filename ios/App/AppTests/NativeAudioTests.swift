@@ -1,5 +1,6 @@
 import AVFoundation
 import MediaPlayer
+import Capacitor
 import XCTest
 
 @testable import App
@@ -685,5 +686,14 @@ final class NativeAudioTests: XCTestCase {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { due.fulfill() }
         wait(for: [due], timeout: 2)
         XCTAssertEqual(released, 1)
+    }
+
+    /// Review: a page reload mid-listening left the session active, and other apps were never told to resume.
+    func testAReloadedPageGivesTheSessionBack() {
+        let plugin = NativeAudioPlugin()
+        let released = expectation(description: "released")
+        plugin.release = SessionRelease(delay: 0.05) { released.fulfill() }
+        plugin.reset(CAPPluginCall(callbackId: "reset", methodName: "reset", options: [:], success: { _, _ in }, error: { _ in }))
+        wait(for: [released], timeout: 2)
     }
 }
