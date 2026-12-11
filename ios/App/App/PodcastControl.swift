@@ -57,6 +57,9 @@ final class PodcastControl: UIView {
         config.baseForegroundColor = .label
         config.titleLineBreakMode = .byTruncatingTail
         config.contentInsets = NSDirectionalEdgeInsets(top: 2, leading: 6, bottom: 2, trailing: 6)
+        // The press's fill hugs the title: over the whole 44 pt it reached the grabber and the line
+        // under it (owner). The tap area keeps its height.
+        config.background.backgroundInsets = NSDirectionalEdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0)
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
             attributes.font = limitedFont(.systemFont(ofSize: 17, weight: .medium), .body, limit: 23 / 17)

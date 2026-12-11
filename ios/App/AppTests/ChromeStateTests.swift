@@ -711,6 +711,16 @@ final class ChromeStateTests: XCTestCase {
         }
     }
 
+    /// Owner: pressed, the title's grey reached the grabber and the output's name under it.
+    func testTheTitlesPressHugsTheTitle() throws {
+        let control = card(try XCTUnwrap(try fixture("reader-podcast").podcast))
+        let title = control.passageButton
+        title.isHighlighted = true
+        title.updateConfiguration()
+        XCTAssertEqual(title.configuration?.background.backgroundInsets.bottom, 8)
+        XCTAssertGreaterThanOrEqual(title.bounds.height, 44)
+    }
+
     /// Owner: dragging on iOS showed «a black or white bar», not the verse (a label floating over the
     /// scrubber, flattened by iOS 26's glass). The verse now takes the line under the title while the
     /// drag lasts, through the state's updates, and the output's name comes back on release.
