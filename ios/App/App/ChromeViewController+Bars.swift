@@ -249,7 +249,8 @@ extension ChromeViewController {
         return PlayerSide.insets(side: PlayerSide.width(view.bounds.width, view.bounds.height),
                                  collapsed: podcast.collapsed, reader: state.mode == .reader,
                                  // Only what the glass covers of the safe area (a little: it is padded in `sideInset`).
-                                 screenWidth: view.bounds.width, systemRight: sideRightInset)
+                                 screenWidth: view.bounds.width, systemRight: sideRightInset,
+                                 scrolling: state.viewMode == "scrolling")
     }
 
     /// iOS 27.1 places bars vertically here: the iPhone Duo, beside its status

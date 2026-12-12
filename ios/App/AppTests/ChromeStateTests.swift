@@ -409,6 +409,11 @@ final class ChromeStateTests: XCTestCase {
         let reflowed = PlayerSide.insets(side: 300, collapsed: false, reader: true, screenWidth: 1100, systemRight: 20)
         XCTAssertEqual(reflowed.right, 336, "the card, 16 of air, the system bar")
         XCTAssertEqual(reflowed.shift, 0)
+        // Review: scrolling, the column's margin is wider: an iPad 11"'s text shifts, pages reflow.
+        let scrolled = PlayerSide.insets(side: 300, collapsed: false, reader: true, screenWidth: 1194, systemRight: 0, scrolling: true)
+        XCTAssertEqual(scrolled.right, 0)
+        XCTAssertEqual(scrolled.shift, 316 - 0.225 * 1194, accuracy: 0.01)
+        XCTAssertEqual(PlayerSide.insets(side: 300, collapsed: false, reader: true, screenWidth: 1194, systemRight: 0).right, 316)
         // Tucked to the strip on a phone: its width on the right.
         let strip = PlayerSide.insets(side: 300, collapsed: true, reader: true, screenWidth: 700, systemRight: 0)
         XCTAssertEqual(strip.right, 96)

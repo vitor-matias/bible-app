@@ -547,13 +547,15 @@ enum PlayerSide {
     static func mini(_ side: CGFloat) -> CGFloat { min(80, side / 2) }
 
     /// The margin the reader's text leaves on each side (bible-reader.component.css's widths).
-    private static func readerMargin(_ screenWidth: CGFloat) -> CGFloat {
-        screenWidth >= 1400 ? screenWidth * 0.205 : screenWidth >= 768 ? screenWidth * 0.095 : 0
+    private static func readerMargin(_ screenWidth: CGFloat, scrolling: Bool) -> CGFloat {
+        // The scrolling column is narrower than the pages (min(55%, 48rem)): a wider margin.
+        if scrolling && screenWidth >= 768 { return screenWidth * 0.225 }
+        return screenWidth >= 1400 ? screenWidth * 0.205 : screenWidth >= 768 ? screenWidth * 0.095 : 0
     }
 
     /// Whether `width` of player and a gap fit in the reader's own margin: the text needn't move.
-    static func inMargin(_ screenWidth: CGFloat, _ width: CGFloat, gap: CGFloat = 8) -> Bool {
-        readerMargin(screenWidth) >= width + gap
+    static func inMargin(_ screenWidth: CGFloat, _ width: CGFloat, gap: CGFloat = 8, scrolling: Bool = false) -> Bool {
+        readerMargin(screenWidth, scrolling: scrolling) >= width + gap
     }
 
     /// The text keeps at least this much of its left side.
@@ -561,8 +563,8 @@ enum PlayerSide {
 
     /// How far the text, unchanged, moves left for a player `width` wide: 0 where the margin holds it, else
     /// what it needs while `leftFloor` stays on the text's left; nil where even that can't clear it (it reflows).
-    static func shift(_ screenWidth: CGFloat, _ width: CGFloat, gap: CGFloat = 8) -> CGFloat? {
-        let margin = readerMargin(screenWidth)
+    static func shift(_ screenWidth: CGFloat, _ width: CGFloat, gap: CGFloat = 8, scrolling: Bool = false) -> CGFloat? {
+        let margin = readerMargin(screenWidth, scrolling: scrolling)
         let need = width + gap - margin
         if need <= 0 { return 0 }
         return need <= margin - leftFloor ? need : nil
@@ -571,14 +573,16 @@ enum PlayerSide {
     /// The right inset and the shift for the player's panel `side` wide: the strip's (collapsed) or the card's.
     /// The card keeps 16 of air, the strip 24 (its island gap is no room for the text); the wider air never costs a reflow. Only the reader tilts;
     /// a page reflows. `systemRight` is the safe area beside the panel.
-    static func insets(side: CGFloat, collapsed: Bool, reader: Bool, screenWidth: CGFloat, systemRight: CGFloat)
-        -> (right: CGFloat, shift: CGFloat) {
+    static func insets(side: CGFloat, collapsed: Bool, reader: Bool, screenWidth: CGFloat, systemRight: CGFloat,
+                       scrolling: Bool = false) -> (right: CGFloat, shift: CGFloat) {
         // The tucked strip on a wide page (the +365 page, which doesn't tilt) leaves the page as it is (owner:
         // the mini should not reflow it); a narrow one's room is kept.
         if collapsed && !reader && screenWidth >= 926 { return (systemRight, 0) }
         let player = collapsed ? mini(side) : side
         let gap: CGFloat = collapsed ? 24 : 16
-        let tilt = reader ? shift(screenWidth, player, gap: gap) ?? shift(screenWidth, player) : nil
+        let tilt = reader
+            ? shift(screenWidth, player, gap: gap, scrolling: scrolling) ?? shift(screenWidth, player, scrolling: scrolling)
+            : nil
         // Reflowing, the text keeps 16 of air from the player (owner: it touched the strip).
         return ((tilt == nil ? player + 16 : 0) + systemRight, tilt ?? 0)
     }
