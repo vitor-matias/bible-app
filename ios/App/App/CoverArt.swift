@@ -138,6 +138,15 @@ enum CoverArtRenderer {
         return CTFontCreateWithFontDescriptor(descriptor, size, nil)
     }
 
+    /// PT Serif, the podcast's own face, for the +365 day covers (owner).
+    static func podcastFont(_ size: CGFloat, bold: Bool = false, italic: Bool = false) -> CTFont {
+        CTFontCreateWithName((italic ? "PTSerif-Italic" : bold ? "PTSerif-Bold" : "PTSerif-Regular") as CFString, size, nil)
+    }
+
+    static func podcastWidth(_ text: String, _ size: CGFloat, bold: Bool = false, italic: Bool = false) -> CGFloat {
+        width(line(text, podcastFont(size, bold: bold, italic: italic), color("#000000")))
+    }
+
     static func color(_ hex: String, _ alpha: CGFloat = 1) -> CGColor {
         let value = UInt32(hex.dropFirst(), radix: 16) ?? 0
         return CGColor(
@@ -262,8 +271,9 @@ enum CoverArtRenderer {
 
     /// The reading block (SPEC §3.1): at most three lines; with three, subtitle 40 and title at most 50.
     static func planLayout(
-        title: String, subtitle: String?, intro: Bool, boldMeasure: (String, CGFloat) -> CGFloat = bold,
-        italicMeasure: @escaping (String, CGFloat) -> CGFloat = { serifWidth($0, $1, italic: true) }
+        title: String, subtitle: String?, intro: Bool,
+        boldMeasure: (String, CGFloat) -> CGFloat = { podcastWidth($0, $1, bold: true) },
+        italicMeasure: @escaping (String, CGFloat) -> CGFloat = { podcastWidth($0, $1, italic: true) }
     ) -> PlanLayout {
         func subtitleLines(_ size: CGFloat) -> [String] {
             guard let subtitle, !subtitle.isEmpty else { return [] }
@@ -351,7 +361,7 @@ enum CoverArtRenderer {
             }
             drawPlan(ctx, day: day, intro: stage == "intro", title: title, subtitle: subtitle, phase: phase)
             // Over «DIA», whose capitals start at 240.
-            drawSpeakers(ctx, speakers, text: color(Self.cream), x: 285, centre: 160, width: 635)
+            drawSpeakers(ctx, speakers, text: color(Self.cream), x: 285, centre: 160, width: 635, plan: true)
         }
     }
 
@@ -397,10 +407,12 @@ enum CoverArtRenderer {
 
     /// From `x` (centred when nil), the lines' block centred on y `centre`; static, drawn in every frame.
     private static func drawSpeakers(
-        _ ctx: CGContext, _ speakers: [CoverSpeaker], text: CGColor, x: CGFloat?, centre: CGFloat, width: CGFloat
+        _ ctx: CGContext, _ speakers: [CoverSpeaker], text: CGColor, x: CGFloat?, centre: CGFloat, width: CGFloat,
+        plan: Bool = false
     ) {
-        guard let fit = speakersLayout(speakers, width: width) else { return }
-        let font = serif(fit.size, weight: 500)
+        let measure: (String, CGFloat) -> CGFloat = { plan ? podcastWidth($0, $1) : serifWidth($0, $1, weight: 500) }
+        guard let fit = speakersLayout(speakers, width: width, measure: measure) else { return }
+        let font = plan ? podcastFont(fit.size) : serif(fit.size, weight: 500)
         let step = 1.3 * fit.size
         let top = centre - CGFloat(fit.lines.count - 1) * step / 2 + cap * fit.size / 2
         for (i, lineText) in fit.lines.enumerated() {
@@ -534,19 +546,19 @@ enum CoverArtRenderer {
                 logo.draw(in: logoRect, blendMode: .destinationIn, alpha: 1)
             }
         }
-        if let day { draw("DIA \(day)", serif(96, weight: 500), cream, x: 285, baseline: 308, kern: 2, in: ctx) }
+        if let day { draw("DIA \(day)", podcastFont(96), cream, x: 285, baseline: 308, kern: 2, in: ctx) }
 
         let layout = planLayout(title: title, subtitle: subtitle, intro: intro)
         let step = 1.2 * layout.subtitleSize
         let first = 914 - CGFloat(max(0, layout.subtitle.count - 1)) * step
         for (i, lineText) in layout.subtitle.enumerated() {
-            draw(lineText, serif(layout.subtitleSize, italic: true), cream, x: 285, baseline: first + CGFloat(i) * step, in: ctx)
+            draw(lineText, podcastFont(layout.subtitleSize, italic: true), cream, x: 285, baseline: first + CGFloat(i) * step, in: ctx)
         }
         let last = layout.subtitle.isEmpty ? 914 : first - (step + 8)
         let lines = layout.title.lines
         for (i, lineText) in lines.enumerated() {
             let back = CGFloat(lines.count - 1 - i) * 1.08 * layout.title.size
-            draw(lineText, serif(layout.title.size, weight: 700), cream, x: 285, baseline: last - back, in: ctx)
+            draw(lineText, podcastFont(layout.title.size, bold: true), cream, x: 285, baseline: last - back, in: ctx)
         }
     }
 

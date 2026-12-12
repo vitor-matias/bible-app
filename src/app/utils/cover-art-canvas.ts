@@ -307,19 +307,21 @@ function drawSpeakers(
   x: number,
   centre: number,
   width: number,
+  face = serif,
+  weight = 500,
 ) {
   const layout = speakersLayout(
     art.speakers ?? [],
     art.credit,
     width,
-    measurer(ctx, 500),
+    measurer(ctx, weight, false, face),
   )
   if (!layout) return
   const step = 1.3 * layout.size
   const top =
     centre - ((layout.lines.length - 1) * step) / 2 + (CAP * layout.size) / 2
   layout.lines.forEach((line, i) => {
-    text(ctx, line, serif(layout.size, 500), colour, x, top + i * step)
+    text(ctx, line, face(layout.size, weight), colour, x, top + i * step)
   })
 }
 
@@ -359,13 +361,18 @@ function drawWatermark(
 const serif = (size: number, weight = 400, italic = false) =>
   `${italic ? "italic " : ""}${weight} ${size}px ${SERIF}`
 
+/** The +365 day covers' face, the podcast's own (owner); PT Serif has 400 and 700. */
+const podcast = (size: number, weight = 400, italic = false) =>
+  `${italic ? "italic " : ""}${weight} ${size}px "PT Serif", serif`
+
 function measurer(
   ctx: CanvasRenderingContext2D,
   weight: number,
   italic = false,
+  face = serif,
 ): Measure {
   return (text, size) => {
-    ctx.font = serif(size, weight, italic)
+    ctx.font = face(size, weight, italic)
     return ctx.measureText(text).width
   }
 }
@@ -477,15 +484,15 @@ function drawPlan(
   if (logo) ctx.drawImage(logo, 71.7, 371.7, 857.3, 354)
   if (art.day != null) {
     ctx.letterSpacing = "2px"
-    text(ctx, `DIA ${art.day}`, serif(96, 500), CREAM, 285, 308)
+    text(ctx, `DIA ${art.day}`, podcast(96), CREAM, 285, 308)
     ctx.letterSpacing = "0px"
   }
   const layout = planLayout(
     art.title,
     art.subtitle,
     art.stage === "intro",
-    measurer(ctx, 700),
-    measurer(ctx, 400, true),
+    measurer(ctx, 700, false, podcast),
+    measurer(ctx, 400, true, podcast),
   )
   const step = 1.2 * layout.subtitleSize
   const first = 914 - Math.max(0, layout.subtitle.length - 1) * step
@@ -493,7 +500,7 @@ function drawPlan(
     text(
       ctx,
       line,
-      serif(layout.subtitleSize, 400, true),
+      podcast(layout.subtitleSize, 400, true),
       CREAM,
       285,
       first + i * step,
@@ -503,9 +510,9 @@ function drawPlan(
   const lines = layout.title.lines
   lines.forEach((line, i) => {
     const back = (lines.length - 1 - i) * 1.08 * layout.title.size
-    text(ctx, line, serif(layout.title.size, 700), CREAM, 285, last - back)
+    text(ctx, line, podcast(layout.title.size, 700), CREAM, 285, last - back)
   })
-  drawSpeakers(ctx, art, CREAM, 285, 160, 635)
+  drawSpeakers(ctx, art, CREAM, 285, 160, 635, podcast, 400)
 }
 
 // Each src loaded once (a failure is tried again): a card is drawn per part.
@@ -538,6 +545,13 @@ export async function renderCoverArt(
   // Literata before measuring: a fallback font would set other line breaks.
   await Promise.all([
     document.fonts?.load(serif(100, 700), "Ág"),
+    ...(art.kind === "plan"
+      ? [
+          document.fonts?.load(podcast(100), "DIA"),
+          document.fonts?.load(podcast(100, 700), "Ág"),
+          document.fonts?.load(podcast(40, 400, true), "ª"),
+        ]
+      : []),
     document.fonts?.load(serif(100, 500), "DIA"),
     document.fonts?.load(serif(40, 400, true), "ª"),
   ]).catch(() => undefined)

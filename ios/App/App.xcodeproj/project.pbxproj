@@ -8,6 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		C0FE00A02FEC00000072D4E8 /* CoverArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FE00A12FEC00000072D4E8 /* CoverArt.swift */; };
+		C0FE05022FEC00000072D4E8 /* PTSerif-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0FE05032FEC00000072D4E8 /* PTSerif-Regular.ttf */; };
+		C0FE05122FEC00000072D4E8 /* PTSerif-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0FE05132FEC00000072D4E8 /* PTSerif-Italic.ttf */; };
+		C0FE05222FEC00000072D4E8 /* PTSerif-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0FE05232FEC00000072D4E8 /* PTSerif-Bold.ttf */; };
 		C0FE00A22FEC00000072D4E8 /* Literata.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0FE00A32FEC00000072D4E8 /* Literata.ttf */; };
 		C0FE00A42FEC00000072D4E8 /* Literata-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0FE00A52FEC00000072D4E8 /* Literata-Italic.ttf */; };
 		C0FE00A62FEC00000072D4E8 /* CoverArtTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FE00A72FEC00000072D4E8 /* CoverArtTests.swift */; };
@@ -56,6 +59,9 @@
 
 /* Begin PBXFileReference section */
 		C0FE00A12FEC00000072D4E8 /* CoverArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverArt.swift; sourceTree = "<group>"; };
+		C0FE05032FEC00000072D4E8 /* PTSerif-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Fonts/PTSerif-Regular.ttf"; sourceTree = "<group>"; };
+		C0FE05132FEC00000072D4E8 /* PTSerif-Italic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Fonts/PTSerif-Italic.ttf"; sourceTree = "<group>"; };
+		C0FE05232FEC00000072D4E8 /* PTSerif-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Fonts/PTSerif-Bold.ttf"; sourceTree = "<group>"; };
 		C0FE00A32FEC00000072D4E8 /* Literata.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fonts/Literata.ttf; sourceTree = "<group>"; };
 		C0FE00A52FEC00000072D4E8 /* Literata-Italic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Fonts/Literata-Italic.ttf"; sourceTree = "<group>"; };
 		C0FE00A72FEC00000072D4E8 /* CoverArtTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverArtTests.swift; sourceTree = "<group>"; };
@@ -140,6 +146,9 @@
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				9582B6902FE9A0000072D4E8 /* NativeChrome.swift */,
 				C0FE00A12FEC00000072D4E8 /* CoverArt.swift */,
+				C0FE05032FEC00000072D4E8 /* PTSerif-Regular.ttf */,
+				C0FE05132FEC00000072D4E8 /* PTSerif-Italic.ttf */,
+				C0FE05232FEC00000072D4E8 /* PTSerif-Bold.ttf */,
 				C0FE00A32FEC00000072D4E8 /* Literata.ttf */,
 				C0FE00A52FEC00000072D4E8 /* Literata-Italic.ttf */,
 				9582B8A22FEB00000072D4E8 /* NativeAudio.swift */,
@@ -276,6 +285,9 @@
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
 				9582B6A12FE9A0000072D4E8 /* PrivacyInfo.xcprivacy in Resources */,
+				C0FE05022FEC00000072D4E8 /* PTSerif-Regular.ttf in Resources */,
+				C0FE05122FEC00000072D4E8 /* PTSerif-Italic.ttf in Resources */,
+				C0FE05222FEC00000072D4E8 /* PTSerif-Bold.ttf in Resources */,
 				C0FE00A22FEC00000072D4E8 /* Literata.ttf in Resources */,
 				C0FE00A42FEC00000072D4E8 /* Literata-Italic.ttf in Resources */,
 			);

@@ -3,6 +3,10 @@
 /* Self-hosted fonts. Material Symbols is the full icon set, not a subset: a
    missing ligature renders as the icon's name. font-400 pins the weight axis
    but keeps FILL variable, which chapter-selector relies on. */
+/* The +365 day covers' text, the podcast's own (cover-art-canvas.ts). */
+@import "@fontsource/pt-serif/400.css";
+@import "@fontsource/pt-serif/400-italic.css";
+@import "@fontsource/pt-serif/700.css";
 @import "@fontsource/roboto/300.css";
 @import "@fontsource/roboto/400.css";
 @import "@fontsource/roboto/500.css";

@@ -72,6 +72,9 @@
 	<array>
 		<string>Literata.ttf</string>
 		<string>Literata-Italic.ttf</string>
+		<string>PTSerif-Regular.ttf</string>
+		<string>PTSerif-Italic.ttf</string>
+		<string>PTSerif-Bold.ttf</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

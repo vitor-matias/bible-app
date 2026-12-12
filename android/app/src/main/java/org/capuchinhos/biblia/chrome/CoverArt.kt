@@ -59,6 +59,7 @@ object CoverArt {
     }
 
     private var faces: Map<Face, Typeface>? = null
+    private var podcastFaces: Map<Face, Typeface>? = null
 
     // Only on the single [drawing] thread, so no lock: one held across a render blocked cached() on the
     // main thread (review); LruCache is thread-safe for the lookups.
@@ -86,8 +87,20 @@ object CoverArt {
         ).also { faces = it }
     }
 
+    /** PT Serif, the podcast's own face, for the +365 day covers (owner). */
+    private fun podcastFaces(context: Context): Map<Face, Typeface> = podcastFaces ?: run {
+        fun face(name: String) = Typeface.createFromAsset(context.assets, "fonts/ptserif_$name.ttf")
+        val regular = face("regular")
+        mapOf(
+            Face.Bold to face("bold"),
+            Face.Medium to regular,
+            Face.Regular to regular,
+            Face.Italic to face("italic"),
+        ).also { podcastFaces = it }
+    }
+
     private fun render(context: Context, spec: CoverArtSpec): Bitmap {
-        val faces = faces(context)
+        val faces = if (spec is CoverArtSpec.Plan) podcastFaces(context) else faces(context)
         val bitmap = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { fontFeatureSettings = "lnum" }

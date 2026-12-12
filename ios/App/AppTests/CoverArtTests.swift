@@ -239,8 +239,10 @@ final class CoverArtTests: XCTestCase {
 
     /// Owner: «…um dia de cada…» lacked only «vez.»: a little smaller, not cut, when that fits.
     func testATaglineShrinksALittleBeforeItIsCut() {
+        // Widths of its own: the face's are not what's tested.
         let layout = CoverArtRenderer.planLayout(
-            title: "Introdução à Criação do Mundo", subtitle: "A Bíblia inteira, um dia de cada vez.", intro: true)
+            title: "Introdução à Criação do Mundo", subtitle: "A Bíblia inteira, um dia de cada vez.", intro: true,
+            italicMeasure: { CGFloat($0.count) * $1 * 0.45 })
         XCTAssertEqual(layout.title.lines.count, 2)
         XCTAssertEqual(layout.subtitle, ["A Bíblia inteira, um dia de cada vez."])
         XCTAssertLessThan(layout.subtitleSize, 40)
@@ -320,7 +322,7 @@ final class CoverArtTests: XCTestCase {
     func testPlanReadingSizes() {
         XCTAssertEqual(CoverArtRenderer.planLayout(title: "Génesis 30", subtitle: "2.ª de 3 leituras", intro: false).title.size, 64)
         XCTAssertEqual(
-            CoverArtRenderer.planLayout(title: "Cântico dos Cânticos 2", subtitle: "2.ª de 3 leituras", intro: false).title.size, 52)
+            CoverArtRenderer.planLayout(title: "Cântico dos Cânticos 2", subtitle: "2.ª de 3 leituras", intro: false).title.size, 58)
     }
 
     func testIntroBreaksAfterCommaAndDropsTo40() {
