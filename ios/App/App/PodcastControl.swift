@@ -840,7 +840,17 @@ final class PodcastControl: UIView {
 
     /// Dragged, the times follow the thumb; set without a drag (VoiceOver's
     /// swipe up or down), it seeks at once, as no touch ends it.
+    /// How long after a release the slider's own echoes still arrive (measured: about 0.2 s).
+    static let releaseEcho = 0.5
+    private var releasedAt = -releaseEcho
+
     private func scrubbed() {
+        // Lifted, iOS goes on sending the finger's raw position: not asked for (owner: dragged to the end, it
+        // sought to unknown places, into the next chapter's end). The thumb stays where it was let go.
+        if !slider.isTracking, !dragging, CACurrentMediaTime() - releasedAt < Self.releaseEcho {
+            slider.value = sought ?? Float(position)
+            return
+        }
         showPosition(Double(slider.value))
         if slider.isTracking || dragging {
             showVerse(Double(slider.value))
@@ -859,6 +869,7 @@ final class PodcastControl: UIView {
     /// Let go on the start of the verse under the thumb, as the exact second means nothing in a chapter's text.
     private func released() {
         dragging = false
+        releasedAt = CACurrentMediaTime()
         showOutput()
         if let verse = Self.verse(at: Double(slider.value), in: state?.verses ?? []) {
             slider.value = Float(verse.at)

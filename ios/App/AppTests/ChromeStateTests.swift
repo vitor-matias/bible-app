@@ -740,6 +740,33 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertNil(line())
     }
 
+    /// Owner: dragged to the end, it sought to unknown places. After the finger lifted, iOS went on sending
+    /// the raw position: each sought again, the last ones in the next chapter, the first one having gone on.
+    func testTheSlidersEchoesAfterAReleaseDontSeek() throws {
+        var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
+        podcast.verses = [PodcastVerse(verse: 1, at: 0), PodcastVerse(verse: 2, at: 60), PodcastVerse(verse: 3, at: 120)]
+        var sought: [Double] = []
+        let control = card(podcast) { id, data in
+            if id == "podcast-seek", let seconds = data["seconds"] as? Double { sought.append(seconds) }
+        }
+        let slider = try XCTUnwrap(views(UISlider.self, in: control).first)
+        slider.sendActions(for: .touchDown)
+        slider.value = slider.maximumValue
+        slider.sendActions(for: .touchUpInside)
+        XCTAssertEqual(sought.map { $0.rounded() }, [120])
+        // The echo, after a state has come in.
+        control.configure(podcast, passage: "Génesis 5", passageAccessibility: "Génesis, capítulo 5", enabled: true)
+        slider.value = slider.maximumValue
+        slider.sendActions(for: .valueChanged)
+        XCTAssertEqual(sought.map { $0.rounded() }, [120])
+        XCTAssertLessThan(slider.value, slider.maximumValue)
+        // Later, a change is a new one (VoiceOver's swipe).
+        RunLoop.current.run(until: Date().addingTimeInterval(PodcastControl.releaseEcho + 0.1))
+        slider.value = 30
+        slider.sendActions(for: .valueChanged)
+        XCTAssertEqual(sought.map { $0.rounded() }, [120, 30])
+    }
+
     /// Owner: changing the speed on iOS changed the speed pill's size (and so the row around it).
     func testTheSpeedPillKeepsItsWidthWhateverTheSpeed() throws {
         var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)
