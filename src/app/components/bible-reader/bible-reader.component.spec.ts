@@ -3334,6 +3334,39 @@ describe("BibleReaderComponent", () => {
     })
   })
 
+  // Review: ✕ on the player shown while a chapter loads left the day's hold on
+  // the control, which came up on the chapter once it had loaded.
+  it("lets ✕ on the player shown while a chapter loads release the day's hold", () => {
+    fixture.detectChanges()
+    component.books = [component.book]
+    component.chapter = undefined
+    // A stream in the player, or the plan takes the day for over.
+    const episode = { day: 2, title: "Dia 2", url: "dia2", start: 0, end: 300 }
+    TestBed.inject(PodcastPlayerService).current.set(episode)
+    const plan = TestBed.inject(Mais365Service)
+    plan.active.set({
+      day: 2,
+      title: "A queda",
+      theme: "A queda",
+      url: "dia2",
+      duration: 1466,
+      readings: [{ bookId: "gen", bookName: "Génesis", chapter: 3, episode }],
+      reflection: 900,
+    })
+    ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+    fixture.detectChanges()
+    const held = component as unknown as { heldByPlan: () => boolean }
+    expect(held.heldByPlan()).toBe(true)
+    try {
+      fixture.debugElement
+        .query(By.css("app-auto-scroll-controls"))
+        .triggerEventHandler("playerClosed")
+      expect(held.heldByPlan()).toBe(false)
+    } finally {
+      plan.active.set(null)
+    }
+  })
+
   describe("Drawer Actions", () => {
     beforeEach(() => {
       fixture.detectChanges()
