@@ -942,15 +942,11 @@ final class AudioSlot {
         enteredSegment(at: target.start)
     }
 
-    /// A seek or a start inside a skip («1 a 4» read out) goes on past it,
-    /// as playing into it does: the boundary watches only skips ahead (review).
-    /// Landed in a skip, or on the end: acted on now, as no boundary observer fires for a time already passed.
+    /// Landed in a skip («1 a 4» read out), or on the end: acted on now, going on to the next part included,
+    /// as no boundary observer fires for a time already passed (review; owner: dragged to the end, it played on).
     private func leaveSkip() {
-        guard let schedule, segment >= 0 else { return }
-        switch schedule.action(at: segment, time: time) {
-        case .skip, .stop: boundaryHit()
-        default: break
-        }
+        guard let schedule, segment >= 0, schedule.action(at: segment, time: time) != .none else { return }
+        boundaryHit()
     }
 
     /// The covers from the part playing on, while the app is open to write them: the lock screen asks

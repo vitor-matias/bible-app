@@ -273,6 +273,30 @@ final class NativeAudioTests: XCTestCase {
         wait(for: [ended], timeout: 20)
     }
 
+    /// Owner: with continuous play, dragged to the end the chapter played on past it: a boundary observer
+    /// never fires for a time already passed, and only an end that stops was acted on.
+    func testASeekToAnEndThatGoesOnGoesOn() throws {
+        let a = try silence("sa"), b = try silence("sb")
+        let slot = AudioSlot(id: "s")
+        defer { slot.destroy() }
+        let ready = expectation(description: "ready")
+        let moved = expectation(description: "segment 1")
+        slot.emit = { event in
+            if event.type == "loadedmetadata" { ready.fulfill() }
+            if event.type == "segment", event.segment == 1 { moved.fulfill() }
+        }
+        slot.load(url: a.absoluteString, at: 0)
+        slot.setSchedule(
+            AudioSchedule(
+                segments: [
+                    AudioSegment(url: a.absoluteString, start: 0, end: 0.5, title: "A", artist: "X", offset: 0),
+                    AudioSegment(url: b.absoluteString, start: 0, title: "B", artist: "X", offset: 0.5),
+                ], length: 1.5))
+        wait(for: [ready], timeout: 20)
+        slot.seek(0.5) {}
+        wait(for: [moved], timeout: 5)
+    }
+
     /// Review: a schedule re-sent with another stream after the current one kept the old standby
     /// queued, and the player went on into it, named as the new one.
     func testAScheduleResentWithAnotherNextQueuesThatStream() throws {
