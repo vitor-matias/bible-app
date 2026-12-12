@@ -5,14 +5,17 @@ import {
   ChangeDetectorRef,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   HostListener,
   Injector,
   inject,
+  linkedSignal,
   type OnDestroy,
   type OnInit,
   PendingTasks,
   PLATFORM_ID,
+  signal,
   type Type,
   ViewChild,
 } from "@angular/core"
@@ -29,10 +32,16 @@ import {
   MatDrawerContent,
   MatSidenavModule,
 } from "@angular/material/sidenav"
-import { ActivatedRoute, Router, RouterLink } from "@angular/router"
+import {
+  ActivatedRoute,
+  NavigationStart,
+  type Params,
+  Router,
+  RouterLink,
+} from "@angular/router"
 import { Capacitor } from "@capacitor/core"
 import { combineLatest, of, Subject, Subscription } from "rxjs"
-import { first, switchMap, take, takeUntil } from "rxjs/operators"
+import { filter, first, switchMap, take, takeUntil } from "rxjs/operators"
 import { nextCanonBook, PASTORAL_INDEX_BOOK } from "../../bible-canon"
 import { CopyReferenceDirective } from "../../directives/copy-reference.directive"
 import {
@@ -55,15 +64,18 @@ import { BibleReaderAnimationService } from "../../services/bible-reader-animati
 import { BookService } from "../../services/book.service"
 import { REVERT_STATE } from "../../services/depth-location-strategy"
 import { HapticsService } from "../../services/haptics.service"
+import { Mais365Service } from "../../services/mais365.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NetworkService } from "../../services/network.service"
 import { OfflineDataService } from "../../services/offline-data.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
+import { PodcastPlayerService } from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
 import { CHAPTER_STEP, ToastService } from "../../services/toast.service"
 import { introductionTitle, passageLabel } from "../../utils/passage-label"
+import { isStandaloneApp } from "../../utils/platform"
 import {
   isAddition,
   parseVerseRef,
@@ -71,6 +83,7 @@ import {
   resolveVerseEndKey,
   resolveVerseKey,
   type VerseRef,
+  verseRefValue,
 } from "../../utils/verse-ref"
 import { AboutComponent } from "../about/about.component"
 import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
@@ -86,6 +99,15 @@ export const RETRY_FEEDBACK_MS = 1000
 
 /** The key of no verse, for a link to one the chapter lacks. */
 const NO_VERSE = -1
+
+/** The verse "/" reopens at, for the reader its redirect makes (another route). */
+let launchVerse: { bookId: string; chapter: number; verse: string } | undefined
+
+/**
+ * The verse a reader was left at, for the one Back makes of the same chapter:
+ * leaving for Pesquisar or the +365 page destroys it, and Back came to verse 1.
+ */
+let leftAt: { bookId: string; chapter: number; verse: string } | undefined
 
 @Component({
   selector: "bible-reader",
@@ -128,12 +150,15 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private indexState = inject(PastoralIndexState)
 
   /**
-   * The Índice Bíblico-Pastoral's page, on the web, where the reader hosts it
-   * as it does the About page: resolved by its route, so it stays in its own
-   * chunk and still renders while prerendering.
+   * A page the reader hosts on the web, as it does the About page: the Índice
+   * Bíblico-Pastoral, or the +365 plan. Resolved by its route, so it stays in
+   * its own chunk and still renders while prerendering.
    */
   readonly indexPage: Type<unknown> | undefined =
     this.route.snapshot.data["indexPage"]
+
+  /** How the header names a hosted page other than the index (+365). */
+  readonly pageBook: Book | undefined = this.route.snapshot.data["pageBook"]
 
   /** The index as the header names it: the theme open, for its ribbon and share. */
   readonly indexBook = computed<Book>(() => ({
@@ -183,6 +208,173 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private nativeFootnotes = inject(NativeFootnotesService)
   private location = inject(Location)
   protected readonly backButton = inject(BackButtonService)
+  protected readonly plan = inject(Mais365Service)
+  private readonly destroyRefForVerse = inject(DestroyRef)
+  private readonly player = inject(PodcastPlayerService)
+  /**
+   * Whether +365 reads the open chapter, looked up in page view on the web
+   * (where the control is only the +365 player); null until known.
+   */
+  protected readonly chapterAudio = signal<boolean | null>(null)
+
+  /**
+   * The menu's «Mostrar/Esconder»: left out in pages where +365 doesn't read
+   * the chapter, as there would be nothing to show.
+   */
+  /** The chapter's player open on its own, from the menu (owner: not through auto-scroll). */
+  protected readonly listening = computed(() => this.player.mode() === "audio")
+
+  /**
+   * The menu's «Ouvir este capítulo»: null where the chapter has no audio;
+   * true while a player is open, the apps' pages' own too, which hides their 🎧.
+   */
+  protected menuListening(): boolean | null {
+    if (this.indexPage || !this.chapter) return null
+    const open = this.listening() || this.pagedPlayerOpen()
+    return this.chapterAudio() || open ? open : null
+  }
+
+  /**
+   * «Ouvir este capítulo» opens its player; the 🎧, selected while it is open,
+   * closes it («Fechar o leitor»; owner), so no ✕ is needed beside it.
+   */
+  toggleListening(): void {
+    // Open as the menu says it is: the apps' pages' own player too (review).
+    if (this.listening() || this.pagedPlayerOpen()) {
+      if (this.plan.active()) this.plan.end()
+      this.player.stop()
+      // Nothing plays any more: a sleep timer would carry into the next episode.
+      this.player.setSleep(0)
+      this.player.mode.set("scroll")
+      this.onPlayerClosed()
+      return
+    }
+    this.autoScrollService.stop()
+    this.player.setClosedInPages(false)
+    this.player.playOnOpen.set(true)
+    this.player.mode.set("audio")
+    // The card the first time, then as the reader last left it (owner).
+    this.player.openCollapsed()
+    this.cdr.markForCheck()
+  }
+
+  protected menuControlVisible(): boolean | null {
+    const shown = this.showAutoScrollControls || this.heldByPlan()
+    // A day under way plays its part whatever the chapter; one let go
+    // (held only to keep its card) plays nothing here.
+    const nothingHere =
+      this.effectiveViewMode === "paged" &&
+      !this.chapterAudio() &&
+      !this.plan.active()
+    return nothingHere ? null : shown
+  }
+
+  /**
+   * The apps' pages show a chapter's +365 player, as the web's do: there's no
+   * auto-scroll there, and nothing else opened it (owner, Android tablet).
+   */
+  /** "gen/3": the chapter shown. */
+  private chapterKey(): string | null {
+    return this.chapter ? `${this.chapter.bookId}/${this.chapter.number}` : null
+  }
+
+  /**
+   * The control by the menu's choice: in the web's pages it is only the
+   * player, so ✕ puts it away for the chapter there too (review).
+   */
+  protected controlShown(): boolean {
+    return (
+      this.showAutoScrollControls &&
+      !(this.effectiveViewMode === "paged" && this.player.closedInPages())
+    )
+  }
+
+  /**
+   * The pages' chapter player showing, the apps' or the web's (its card, which
+   * only the 🎧 can put away there: the menu has no auto-scroll in pages).
+   */
+  protected pagedPlayerOpen(): boolean {
+    return (
+      this.nativePagedPlayer() ||
+      (this.effectiveViewMode === "paged" &&
+        this.controlShown() &&
+        !!this.chapterAudio())
+    )
+  }
+
+  protected nativePagedPlayer(): boolean {
+    return (
+      this.nativeChrome.enabled &&
+      this.effectiveViewMode === "paged" &&
+      !!this.chapterAudio() &&
+      !this.player.closedInPages()
+    )
+  }
+
+  /**
+   * A chapter's audio left playing on (search, then a result) where no
+   * control will show to pause it: the menu's control off, no +365 day
+   * holding one, not the apps' pages (which offer the chapter's own). Paused,
+   * as the control itself would (review).
+   */
+  private pauseUncontrolledAudio(): void {
+    const pagesOfferOne =
+      this.nativeChrome.enabled && this.effectiveViewMode === "paged"
+    if (
+      this.player.playing() &&
+      !this.plan.active() &&
+      !this.showAutoScrollControls &&
+      !this.heldByPlan() &&
+      !this.listening() &&
+      !pagesOfferOne
+    ) {
+      this.player.pause()
+    }
+  }
+
+  private lookUpChapterAudio(): void {
+    const chapter = this.chapter
+    // The apps' pages keep the last answer while the next is asked: cleared,
+    // the player unmounted mid-⏭ and the chapter stepped to paused.
+    // Listening on the web too (review: ⏭ there lost the play-on and paused).
+    if ((!this.nativeChrome.enabled && !this.listening()) || !chapter)
+      this.chapterAudio.set(null)
+    if (!chapter) return
+    // Every view: the menu's «Ouvir este capítulo» needs it too.
+    this.player
+      .episodesFor(chapter.bookId, chapter.number)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((episodes) => {
+        if (this.chapter !== chapter) return
+        this.chapterAudio.set(episodes.length > 0)
+        this.chapterAudioFor = this.chapterKey()
+        // Still in pages: turned back to scrolling meanwhile, the control
+        // there has the audio (review).
+        if (this.pagesDecideAudio && this.effectiveViewMode === "paged") {
+          this.pagesDecideAudio = false
+          this.pauseUnlessPagesPlay()
+        }
+      })
+  }
+
+  /** The chapter `chapterAudio` answers for ("gen/3"). */
+  private chapterAudioFor: string | null = null
+  /** Turned to pages before knowing if they'd show a player: decide once known. */
+  private pagesDecideAudio = false
+
+  /** The apps' pages carry a chapter's audio in their own player, else it's paused. */
+  private pauseUnlessPagesPlay(): void {
+    if (!this.plan.active() && !this.nativePagedPlayer()) this.player.pause()
+  }
+  /**
+   * A +365 day shows its player even with the control hidden, and keeps it
+   * once the day lets go (another episode played, the stream failed): only
+   * the menu takes it away, so it never vanishes under what it plays.
+   */
+  protected readonly heldByPlan = linkedSignal<boolean, boolean>({
+    source: () => !!this.plan.active(),
+    computation: (active, previous) => active || (previous?.value ?? false),
+  })
   /** The verses a link asked to open the notes of, until the chapter is here. */
   private linkedNotes: string | null = null
   private dismissLinkedNotes?: () => void
@@ -229,6 +421,44 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   book!: Book
   books: Book[] = []
+
+  /**
+   * The paged view has no scrolling, but on the web the control still plays
+   * +365 there. The apps' native bar has no +365 mode yet: it stays off in
+   * pages, where it could only offer auto-scroll and the menu can't hide it.
+   */
+  private autoScrollControlsShown(): boolean {
+    return (
+      this.autoScrollControlsPreference &&
+      (this.viewMode === "scrolling" || !this.nativeChrome.enabled)
+    )
+  }
+
+  /** The verse +365 is reading, marked and kept in view (read-along). */
+  protected readonly readingVerse = signal<number | null>(null)
+  /** The verse +365 reads now, marked (read-along). */
+  onReadingVerse(verse: number | null): void {
+    this.readingVerse.set(verse)
+  }
+
+  /**
+   * Read-along in pages: the control asks for the next page once the reading
+   * leaves this one, or for the page a verse starts on.
+   */
+  onPageTurn(target: "next" | HTMLElement): void {
+    if (this.effectiveViewMode !== "paged") return
+    const behavior = window.matchMedia?.("(prefers-reduced-motion: reduce)")
+      .matches
+      ? "auto"
+      : "smooth"
+    if (target === "next") this.pagedNav?.nextPage(behavior)
+    else this.pagedNav?.scrollToPage(target, behavior)
+  }
+
+  /** A book's short name, "Génesis", for the +365 card's caption. */
+  bookName(id: string): string {
+    return this.books.find((book) => book.id === id)?.shortName ?? ""
+  }
   /** The book list could not be loaded and nothing is cached. */
   booksUnavailable = false
   /** Whether to say the books are loading while there's nothing to show. */
@@ -236,6 +466,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   /** The loading is the Bible's first download, not a read of the copy kept. */
   firstDownload = false
   retryingBooks = false
+  /** The installed app, which stores the Bible: a browser tab doesn't. */
+  protected readonly installed = isStandaloneApp()
   /** The first chapter opened could not be loaded: there is none to stay on. */
   chapterUnavailable = false
   retryingChapter = false
@@ -247,6 +479,38 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   chapterNumber = 1
   chapter?: Chapter
 
+  /** The verses that open a section of the chapter (the player's ticks); the same array while the chapter is. */
+  get sectionStarts(): number[] {
+    const chapter = this.chapter
+    if (this.sectionsOf?.chapter !== chapter) {
+      // A heading at a verse's end (after its words) opens the next verse:
+      // the data keeps «Anúncio do nascimento de João» on Lc 1,4 (owner saw 4).
+      const verses = chapter?.verses ?? []
+      const starts = [
+        ...new Set(
+          verses.flatMap((verse, i) =>
+            verse.text.flatMap((part, at) =>
+              part.type !== "section"
+                ? []
+                : verse.text
+                      .slice(at + 1)
+                      // Poetry (quote) is text too: Job's, the psalms' headings (review).
+                      .some(
+                        (after) =>
+                          after.type === "text" || after.type === "quote",
+                      )
+                  ? [verse.number]
+                  : (verses[i + 1]?.number ?? []),
+            ),
+          ),
+        ),
+      ]
+      this.sectionsOf = { chapter, starts }
+    }
+    return this.sectionsOf?.starts ?? []
+  }
+  private sectionsOf?: { chapter?: Chapter; starts: number[] }
+
   bookParam: string | null = null
   chapterParam: string | null = null
   showBooks = true
@@ -256,6 +520,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   isNavigatingForwards = false
   isNavigatingBackwards = false
+  /** The step back under way (the player's ⏮) opens the chapter at its start, not its end. */
+  private landAtStart = false
   previousChapterLink: (string | number)[] = []
   nextChapterLink: (string | number)[] = []
   introLink: (string | number)[] = []
@@ -329,7 +595,71 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** The verse of a link's address that Back's restored place replaces. */
+  private staleLinkVerse:
+    | { book: string; chapter: number | undefined; verse: string }
+    | undefined
+
+  /** Arrived by Back (or Forward): the way back from Pesquisar, +365… */
+  private readonly cameBack =
+    this.router.currentNavigation()?.trigger === "popstate"
+
+  /**
+   * The verse being read, as links name it: the one +365 plays while the text
+   * follows it, else the one at the top. Undefined at the title.
+   */
+  private currentVerse(): string | undefined {
+    const chapter = this.chapter
+    if (!chapter) return undefined
+    const playing = this.readingVerse()
+    const key = playing === null ? this.verseBeingRead()?.id : `${playing}`
+    if (!key || key === "0") return undefined
+    // Kept as printed, as links name it: the key differs in Sir 1, Zec 3 (review).
+    const verse = chapter.verses?.find((v) => `${v.number}` === key)
+    return verse
+      ? `${verseRefValue(verse, chapter.bookId, chapter.number)}`
+      : key
+  }
+
+  /** The verse at the top as the app goes away, to reopen there. */
+  private keepLastVerse = () => {
+    const chapter = this.chapter
+    if (document.visibilityState !== "hidden" || !chapter || this.indexPage)
+      return
+    const verse = this.currentVerse()
+    // At the title: forgotten, or a verse kept earlier reopened (review).
+    if (!verse) return this.preferencesService.clearLastVerse()
+    this.preferencesService.setLastVerse(chapter.bookId, chapter.number, verse)
+  }
+
   ngOnInit(): void {
+    if (isPlatformBrowser(this.platformId)) {
+      document.addEventListener("visibilitychange", this.keepLastVerse)
+      this.destroyRefForVerse.onDestroy(() =>
+        document.removeEventListener("visibilitychange", this.keepLastVerse),
+      )
+    }
+    // Read as the navigation starts: by ngOnDestroy the DOM is gone, and the
+    // verse reads as none (Back from Pesquisar came to verse 1).
+    if (isPlatformBrowser(this.platformId) && !this.indexPage) {
+      this.router.events
+        .pipe(
+          filter((event) => event instanceof NavigationStart),
+          takeUntil(this.destroy$),
+        )
+        .subscribe(() => {
+          const verse = this.currentVerse()
+          // Nothing to remember (a title, an error): none, not an older verse (review).
+          leftAt =
+            verse && this.chapter
+              ? {
+                  bookId: this.chapter.bookId,
+                  chapter: this.chapter.number,
+                  verse,
+                }
+              : undefined
+        })
+    }
     // Hydration deletes the server DOM it hasn't claimed once the app is stable,
     // and waiting on IndexedDB doesn't count as work: the text would blank out.
     const prerendered = !!this.host.querySelector(".chapterBlock")
@@ -351,8 +681,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
     this.autoScrollControlsPreference =
       this.preferencesService.getAutoScrollControlsVisible()
-    this.showAutoScrollControls =
-      this.viewMode === "scrolling" && this.autoScrollControlsPreference
+    this.showAutoScrollControls = this.autoScrollControlsShown()
     this.bookService.books$
       .pipe(takeUntil(this.destroy$))
       .subscribe((books) => {
@@ -362,7 +691,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
     // Its page needs neither the books nor a route to read: it is all here.
     if (this.indexPage) {
-      this.book = PASTORAL_INDEX_BOOK
+      this.book = this.pageBook ?? PASTORAL_INDEX_BOOK
       this.getChapter(1)
       return
     }
@@ -407,7 +736,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
           this.chapterParam =
             this.router.routerState.snapshot.root.firstChild?.params["chapter"]
 
-          const queryParams =
+          const queryParams: Params =
             this.router.routerState.snapshot.root.firstChild?.queryParams || {}
 
           const storedBook =
@@ -431,7 +760,55 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             this.chapter = undefined
             this.rebuildChapterLinks()
 
-            const parsedVerseStart = parseVerseRef(queryParams["verseStart"])
+            // Opened as the app opens, on the last chapter read: at the verse
+            // it was left at (blind playtest: the chapter came back, not it).
+            // Not in the address: Share and links would carry a verse the
+            // reader never chose (review).
+            const lastVerse = this.preferencesService.getLastVerse()
+            // The redirect below makes a new reader (another route), which
+            // takes the verse from here, once: kept in the history's state,
+            // Back or a reload came back to it (review).
+            const handed = launchVerse
+            launchVerse = undefined
+            const back = this.cameBack ? leftAt : undefined
+            leftAt = undefined
+            // Back to a chapter opened by a verse link: the address still
+            // names that verse, but the reader left it elsewhere (Pixel:
+            // /jo/10?verseStart=11, read to 18, +365, Back jumped to 11).
+            const backHere =
+              back?.bookId === this.book.id &&
+              back.chapter === this.chapterNumber
+                ? back.verse
+                : undefined
+            const backOverLink = !!queryParams["verseStart"] && !!backHere
+            const restored =
+              queryParams["verseStart"] && !backOverLink
+                ? undefined
+                : this.bookParam
+                  ? handed?.bookId === this.book.id &&
+                    handed.chapter === this.chapterNumber
+                    ? handed.verse
+                    : backHere
+                  : lastVerse?.bookId === this.book.id &&
+                      lastVerse.chapter === this.chapterNumber
+                    ? lastVerse.verse
+                    : undefined
+            if (backOverLink)
+              this.staleLinkVerse = {
+                book: this.book.id,
+                chapter: this.chapterNumber,
+                verse: queryParams["verseStart"],
+              }
+            if (!this.bookParam && restored)
+              launchVerse = {
+                bookId: this.book.id,
+                chapter: this.chapterNumber,
+                verse: restored,
+              }
+
+            const parsedVerseStart = parseVerseRef(
+              restored ?? queryParams["verseStart"],
+            )
             const parsedVerseEnd = parseVerseRef(queryParams["verseEnd"])
 
             // Browser-only: while prerendering, this navigation would make
@@ -443,9 +820,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
                   this.bookService.getChapterUrlSegment(this.chapterNumber),
                 ],
                 {
-                  queryParams: Object.keys(queryParams).length
-                    ? queryParams
-                    : {},
+                  queryParams: backOverLink
+                    ? { ...queryParams, verseStart: null, verseEnd: null }
+                    : Object.keys(queryParams).length
+                      ? queryParams
+                      : {},
                   replaceUrl: true,
                 },
               )
@@ -455,6 +834,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
               this.chapterNumber,
               parsedVerseStart,
               parsedVerseEnd,
+              restored === undefined && queryParams["highlight"] !== "false",
             )
           }
 
@@ -467,8 +847,24 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         const chapterParam = this.bookService.parseChapterUrlSegment(
           params.get("chapter"),
         )
-        const verseStartParam = parseVerseRef(queryParams.get("verseStart"))
-        const verseEndParam = parseVerseRef(queryParams.get("verseEnd"))
+        // The address Back came to, still naming the verse the reader left: not
+        // a link to scroll to again, until the redirect strips it.
+        const tempBook = this.bookService.findUrlBook(bookParam, chapterParam)
+        const marked = this.staleLinkVerse
+        // The route's segment is a book's abbreviation ("jo"), the mark holds its id ("jhn").
+        const stale =
+          marked !== undefined &&
+          tempBook.id === marked.book &&
+          chapterParam === marked.chapter &&
+          queryParams.get("verseStart") === marked.verse
+        // Only this one emission: a later link to the same verse is a real link.
+        this.staleLinkVerse = undefined
+        const verseStartParam = stale
+          ? undefined
+          : parseVerseRef(queryParams.get("verseStart"))
+        const verseEndParam = stale
+          ? undefined
+          : parseVerseRef(queryParams.get("verseEnd"))
 
         const highlight =
           queryParams.get("highlight") === null
@@ -476,8 +872,6 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             : queryParams.get("highlight") === "true"
 
         this.linkedNotes = queryParams.get("notes")
-
-        const tempBook = this.bookService.findUrlBook(bookParam, chapterParam)
 
         // A step on its way goes with a route to another chapter than its own
         // (Back, a ribbon, a link, a pick), its direction and links with it.
@@ -567,6 +961,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.autoScrollService.stop()
     this.isNavigatingForwards = forwards
     this.isNavigatingBackwards = !forwards
+    this.landAtStart = false
     this.slideTo = { bookId: this.book.id, chapter: target }
     // A tap during the slide goes on from there.
     this.rebuildChapterLinks()
@@ -725,12 +1120,17 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     return this.hasIntro ? 0 : 1
   }
 
-  goToPreviousChapter(): void {
+  /**
+   * The chapter before. In the paged view ‹ opens it at its end, where the
+   * reader came from; the player's ⏮ (`fromStart`) opens it at its first page.
+   */
+  goToPreviousChapter(fromStart = false): void {
     if (this.keyRepeating) return
     const target = this.stepFrom - 1
     if (target >= this.minChapter) {
       this.haptics.light()
       this.prepareChapterNavigation(false)
+      this.landAtStart = fromStart
       this.navigateToAdjacentChapter(target)
     }
   }
@@ -966,6 +1366,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.chapter = undefined
       this.chapterUnavailable = true
       this.retryChapterLoad = retry
+      // No player on this screen to pause it: a chapter's audio stops here
+      // rather than play on unseen (blind test, offline). A +365 day keeps on.
+      if (!this.plan.active()) this.player.pause()
       // The tab names it too, not the app shell's generic title (offline, a
       // chapter never downloaded).
       this.seoService.updateForChapter(this.book, chapter)
@@ -1006,6 +1409,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       )
     }
     console.error(error)
+  }
+
+  /** Back online on the error screen: tried again by itself (blind test). */
+  @HostListener("window:online")
+  onOnline(): void {
+    if (this.chapterUnavailable && !this.chapter) this.retryChapter()
   }
 
   retryChapter(): void {
@@ -1090,6 +1499,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
     this.chapter = chapterData
     this.chapterNumber = chapter
+    this.lookUpChapterAudio()
+    this.pauseUncontrolledAudio()
     this.linkedVerse = undefined
     // Not the About page shown for want of the books: the passage asked for
     // (the address) is what a failed first load must keep.
@@ -1101,6 +1512,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.retryChapterLoad = undefined
     // The step has landed: the links go around this chapter, not past it.
     const startAtBottom = this.isNavigatingBackwards
+    const atEnd = startAtBottom && !this.landAtStart
+    this.landAtStart = false
     this.isNavigatingBackwards = false
     this.isNavigatingForwards = false
     this.slideTo = undefined
@@ -1128,9 +1541,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         this.bookContainer?.nativeElement,
         this.effectiveViewMode,
         startAtBottom,
-        startAtBottom
+        atEnd
           ? () => this.pagedNav?.scrollToEnd()
           : () => this.pagedNav?.openAtStart(),
+        !atEnd,
       )
     }
 
@@ -1141,7 +1555,39 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.preferencesService.setLastChapterNumber(this.chapterNumber)
     }
     this.releasePrerender()
-    afterNextRender(() => this.openLinkedNotes(), { injector: this.injector })
+    afterNextRender(
+      () => {
+        this.openLinkedNotes()
+        this.focusTextIfLost()
+      },
+      { injector: this.injector },
+    )
+  }
+
+  /**
+   * Focus lost with the page left (search, ‹ ›, the chapter picker): to the
+   * text, so PageDown, Space and ↓ scroll it (blind playtest: nothing moved
+   * until a note was tabbed to). Not a chapter a +365 day turned the reader
+   * to: its player takes focus there.
+   */
+  private focusTextIfLost(): void {
+    const chapter = this.chapter
+    const day = this.plan.active()
+    const dayReadsIt =
+      this.player.throughEpisode() &&
+      !!chapter &&
+      !!day?.readings.some(
+        (reading) =>
+          reading.bookId === chapter.bookId &&
+          reading.chapter === chapter.number,
+      )
+    if (dayReadsIt) return
+    const text = this.drawerContent?.nativeElement
+    if (!text || typeof document === "undefined") return
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    text.tabIndex = -1
+    text.focus({ preventScroll: true })
   }
 
   /**
@@ -1270,8 +1716,34 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.bookDrawer.close()
   }
 
+  /** ✕ in the apps: a control only the day held goes, not left as auto-scroll's. */
+  onPlayerClosed(): void {
+    this.heldByPlan.set(false)
+    // Put away until the 🎧 opens it, on this chapter and the next ones (owner),
+    // and in either view: closed in scrolling it came back in the pages.
+    this.player.setClosedInPages(true)
+    if (!this.showAutoScrollControls) this.readingVerse.set(null)
+  }
+
   toggleAutoScrollControlsVisibility(): void {
-    this.showAutoScrollControls = !this.showAutoScrollControls
+    // On screen by the preference or held by a +365 day, as the menu says:
+    // «Esconder» takes it away at once, both ways.
+    const visible = this.showAutoScrollControls || this.heldByPlan()
+    this.showAutoScrollControls = !visible
+    // Listening is its own (the menu's «Ouvir»): auto-scroll hidden leaves it.
+    // Not a +365 day's, which sets listening too and goes with the control (review).
+    const day = !!this.plan.active() || this.heldByPlan()
+    if (visible && (day || !this.listening())) {
+      // A +365 day under way goes with it, as playing does with the control;
+      // a chapter's audio too, let go, so the lock screen or a headset can't
+      // resume it with no player left on screen.
+      if (this.plan.active()) this.plan.end()
+      else this.player.stop()
+      this.heldByPlan.set(false)
+      if (day) this.player.mode.set("scroll")
+      // The control gone, nothing says which verse is read any more.
+      this.readingVerse.set(null)
+    }
     this.autoScrollControlsPreference = this.showAutoScrollControls
     this.preferencesService.setAutoScrollControlsVisible(
       this.showAutoScrollControls,
@@ -1280,8 +1752,30 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   onToggleViewMode(): void {
     const reading = this.verseBeingRead()
+    // A decision left for pages goes with them.
+    this.pagesDecideAudio = false
+    // The pages' player shows with no mode set (audioMode: `|| paged()`);
+    // scrolling shows it only in «audio» mode, so leaving pages with it open
+    // closed it, or stopped its audio. Open on its own, it goes with the reader.
+    if (
+      this.viewMode === "paged" &&
+      this.chapterAudio() &&
+      (this.nativePagedPlayer() || this.controlShown())
+    )
+      this.player.mode.set("audio")
     this.viewMode = this.viewMode === "scrolling" ? "paged" : "scrolling"
     this.preferencesService.setViewMode(this.viewMode)
+    // The apps' pages offer a chapter's player by themselves: tucked into its
+    // pill, not opened over page 1 at 0:00 (blind tests). Asked for, or
+    // playing, it stays as it is.
+    if (
+      this.nativeChrome.enabled &&
+      this.viewMode === "paged" &&
+      !this.listening() &&
+      !this.player.playing()
+    )
+      this.player.collapsed.set(true)
+    this.lookUpChapterAudio()
 
     void this.analyticsService.track("view_mode_toggle", {
       mode: this.viewMode,
@@ -1289,8 +1783,27 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       chapter: this.chapterNumber,
     })
 
-    this.showAutoScrollControls =
-      this.viewMode === "scrolling" && this.autoScrollControlsPreference
+    this.showAutoScrollControls = this.autoScrollControlsShown()
+    // Listening is its own (the menu's «Ouvir»): it carries on in either view.
+    if (
+      !this.showAutoScrollControls &&
+      !this.heldByPlan() &&
+      !this.listening()
+    ) {
+      this.readingVerse.set(null)
+      // The control goes: a chapter's audio with it, as when hidden, or
+      // nothing in the app could pause it. The apps' pages carry it on in
+      // their own player, or, where that won't show, keep it paused (review).
+      // Whether they show one is known only once the chapter's audio is
+      // (review: from scrolling it wasn't asked, and the audio was paused).
+      const pages =
+        this.nativeChrome.enabled && this.effectiveViewMode === "paged"
+      if (this.plan.active()) {
+      } else if (!pages) this.player.stop()
+      else if (this.chapterAudioFor === this.chapterKey())
+        this.pauseUnlessPagesPlay()
+      else this.pagesDecideAudio = true
+    }
     this.cdr.markForCheck()
     if (this.viewMode === "paged") this.autoScrollService.stop()
     // The verse being read stays on screen, once the new layout is in.
@@ -1436,6 +1949,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.textSize = size
     this.cdr.markForCheck()
     this.pagedNav?.relayout()
+  }
+
+  /** The verse after a front entry with no text: it carries the chapter's number (Is 9). */
+  opensChapter(index: number): boolean {
+    const front = this.chapter?.verses?.[index - 1]
+    return index === 1 && front?.number === 0 && front.text.length === 0
   }
 
   checkIfNextVerseStartsWithQuote(index: number): boolean {

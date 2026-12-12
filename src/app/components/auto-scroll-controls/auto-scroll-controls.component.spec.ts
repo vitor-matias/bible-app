@@ -1,15 +1,25 @@
+import { provideHttpClient } from "@angular/common/http"
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+} from "@angular/common/http/testing"
 import { ChangeDetectorRef } from "@angular/core"
 import { ComponentFixture, TestBed } from "@angular/core/testing"
 import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
 import { Subject } from "rxjs"
 import type { Mock } from "vitest"
+import { apiBaseUrl } from "../../config"
 import { AnalyticsService } from "../../services/analytics.service"
 import { AutoScrollService } from "../../services/auto-scroll.service"
+import { Mais365Service } from "../../services/mais365.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
+import { PodcastPlayerService } from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
+import { ToastService } from "../../services/toast.service"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
+import { STICKY_AUDIO_SHOWN } from "../../tokens"
 import { AutoScrollControlsComponent } from "./auto-scroll-controls.component"
 
 /** A page with a screenful of text below: half way through, not at its end. */
@@ -37,6 +47,7 @@ describe("AutoScrollControlsComponent", () => {
       "stop",
       "updateAutoScrollSpeed",
       "getAutoScrollSpeedLabel",
+      "getAutoScrollSpeedSpokenLabel",
     ])
     // Mock getters which can't be spied directly using createSpyObj on properties
     Object.defineProperty(autoScrollServiceSpy, "autoScrollEnabled", {
@@ -66,6 +77,8 @@ describe("AutoScrollControlsComponent", () => {
     await TestBed.configureTestingModule({
       imports: [AutoScrollControlsComponent, MatButtonModule, MatIconModule],
       providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
         { provide: AutoScrollService, useValue: autoScrollServiceSpy },
         { provide: PreferencesService, useValue: preferencesServiceSpy },
         { provide: AnalyticsService, useValue: analyticsServiceSpy },
@@ -79,6 +92,36 @@ describe("AutoScrollControlsComponent", () => {
 
   it("should create", () => {
     expect(component).toBeTruthy()
+  })
+
+  // Owner (Dec 2026): «Sincronizar» hidden for now, even for a chapter with
+  // verse timings.
+  it("doesn't offer the audio lock by default", async () => {
+    fixture.componentRef.setInput("bookId", "gen")
+    fixture.componentRef.setInput("chapter", 30)
+    fixture.componentRef.setInput("bookName", "Génesis")
+    fixture.detectChanges()
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${apiBaseUrl}/audio/gen/30`)
+      .flush({
+        episodes: [
+          {
+            day: 15,
+            title: "Dia 15",
+            url: "https://anchor.fm/s/x/15.m4a",
+            start: 60,
+            end: 300,
+            verses: [
+              [1, 62],
+              [2, 70],
+            ],
+          },
+        ],
+      })
+    await fixture.whenStable()
+    const offered = (component as unknown as { stickyOffered: () => boolean })
+      .stickyOffered
+    expect(offered()).toBe(false)
   })
 
   // In landscape, Android's 3-button navigation bar covered the + button.
@@ -280,6 +323,10 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     enabled: boolean
     actions$: Subject<NativeChromeAction>
     setAutoScroll: Mock
+    setPodcast: Mock
+    releasePodcast: Mock
+    setMedia: Mock
+    holdBars: Mock
   }
   let autoScroll: SpyObj<AutoScrollService>
   let playing: boolean
@@ -311,6 +358,10 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
       enabled: true,
       actions$: actions,
       setAutoScroll: vi.fn().mockName("setAutoScroll"),
+      setPodcast: vi.fn().mockName("setPodcast"),
+      releasePodcast: vi.fn().mockName("releasePodcast"),
+      setMedia: vi.fn().mockName("setMedia"),
+      holdBars: vi.fn().mockName("holdBars"),
     }
     playing = false
     speed = 1
@@ -347,8 +398,11 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     await TestBed.configureTestingModule({
       imports: [AutoScrollControlsComponent],
       providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
         { provide: NativeChromeService, useValue: nativeChrome },
         { provide: AutoScrollService, useValue: autoScroll },
+        { provide: STICKY_AUDIO_SHOWN, useValue: true },
         {
           provide: PreferencesService,
           useValue: {
@@ -375,6 +429,830 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
 
   const lastState = () => lastCall(vi.mocked(nativeChrome.setAutoScroll))[0]
 
+  const lastPodcast = () => lastCall(vi.mocked(nativeChrome.setPodcast))[0]
+  /** Génesis 30, which +365 reads from 60 s to 300 s in. */
+  const withEpisode = async (verses?: [number, number][]) => {
+    fixture.componentRef.setInput("bookId", "gen")
+    fixture.componentRef.setInput("chapter", 30)
+    fixture.componentRef.setInput("bookName", "Génesis")
+    fixture.detectChanges()
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${apiBaseUrl}/audio/gen/30`)
+      .flush({
+        episodes: [
+          {
+            day: 15,
+            title: "Dia 15",
+            url: "https://anchor.fm/s/x/15.m4a",
+            start: 60,
+            end: 300,
+            verses,
+          },
+        ],
+      })
+    await fixture.whenStable()
+    fixture.detectChanges()
+  }
+
+  // A +365 day mounts the control in pages too; let go, it plays nothing there.
+  it("shows no auto-scroll in pages", () => {
+    fixture.componentRef.setInput("paged", true)
+    fixture.detectChanges()
+    TestBed.tick()
+    expect(lastState()).toBeNull()
+  })
+
+  // Owner (Android tablet): in pages a chapter's player couldn't be opened.
+  // Pages make it the +365 player (audioMode), with ✕ to put it away.
+  it("shows a chapter's player in pages, which ✕ can put away", async () => {
+    await withEpisode()
+    fixture.componentRef.setInput("paged", true)
+    fixture.detectChanges()
+    TestBed.tick()
+    expect(lastPodcast()).not.toBeNull()
+    expect(lastPodcast()?.canClose).toBe(true)
+    expect(lastState()).toBeNull()
+  })
+
+  // Owner (Android): turning a chapter in pages, the card went and came
+  // back while the next chapter's audio was looked up.
+  it("keeps the player in pages while the next chapter's audio is looked up", async () => {
+    await withEpisode()
+    fixture.componentRef.setInput("paged", true)
+    fixture.detectChanges()
+    TestBed.tick()
+    expect(lastPodcast()).not.toBeNull()
+    vi.mocked(nativeChrome.setPodcast).mockClear()
+    fixture.componentRef.setInput("chapter", 31)
+    fixture.detectChanges()
+    TestBed.tick()
+    // Asked, not yet answered: never cleared meanwhile.
+    expect(nativeChrome.setPodcast).not.toHaveBeenCalledWith(null)
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${apiBaseUrl}/audio/gen/31`)
+      .flush({ episodes: [] })
+  })
+
+  it("shows no player in pages on a chapter +365 doesn't read", async () => {
+    fixture.componentRef.setInput("bookId", "gen")
+    fixture.componentRef.setInput("chapter", 30)
+    fixture.componentRef.setInput("paged", true)
+    fixture.detectChanges()
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${apiBaseUrl}/audio/gen/30`)
+      .flush({ episodes: [] })
+    await fixture.whenStable()
+    TestBed.tick()
+    expect(lastPodcast()).toBeNull()
+    expect(lastState()).toBeNull()
+  })
+
+  // Review: a paused day left auto-scroll over the pages of a chapter it
+  // doesn't read, with no episode of its own.
+  it("shows no auto-scroll in pages while a day is under way elsewhere", async () => {
+    const plan = TestBed.inject(Mais365Service)
+    try {
+      fixture.componentRef.setInput("bookId", "exo")
+      fixture.componentRef.setInput("chapter", 3)
+      fixture.componentRef.setInput("paged", true)
+      fixture.detectChanges()
+      TestBed.inject(HttpTestingController)
+        .expectOne(`${apiBaseUrl}/audio/exo/3`)
+        .flush({ episodes: [] })
+      await fixture.whenStable()
+      TestBed.tick()
+      // Paused, the day still held: a pause or a lookup ending syncs again.
+      plan.active.set({
+        day: 15,
+        title: "Dia 15",
+        theme: "Dia 15",
+        url: "u",
+        duration: 1300,
+        readings: [],
+        reflection: 1200,
+      } as unknown as NonNullable<ReturnType<typeof plan.active>>)
+      ;(
+        fixture.componentInstance as unknown as { syncNativeChrome(): void }
+      ).syncNativeChrome()
+      expect(lastState()).toBeNull()
+      expect(lastPodcast()).toBeNull()
+    } finally {
+      plan.active.set(null)
+    }
+  })
+
+  // The passage names the chapter open; the grey line, what of the day plays.
+  it("names the reading playing when another chapter is open", async () => {
+    // Elsewhere, the day offers its reading in a toast: not this spec's.
+    vi.spyOn(TestBed.inject(ToastService), "showOpen").mockImplementation(
+      () => {},
+    )
+    await withEpisode()
+    const episode = (start: number, end: number) => ({
+      day: 15,
+      title: "Dia 15",
+      url: "u",
+      start,
+      end,
+    })
+    const plan = TestBed.inject(Mais365Service)
+    plan.active.set({
+      day: 15,
+      title: "Dia 15",
+      theme: "Dia 15",
+      url: "u",
+      duration: 1300,
+      readings: [
+        {
+          bookId: "gen",
+          bookName: "Génesis",
+          chapter: 29,
+          episode: episode(60, 300),
+        },
+        {
+          bookId: "gen",
+          bookName: "Génesis",
+          chapter: 30,
+          episode: episode(300, 600),
+        },
+      ],
+      reflection: 900,
+    })
+    const player = TestBed.inject(PodcastPlayerService)
+    player.mode.set("audio")
+    player.current.set({ ...episode(60, 300), title: "Génesis 29" })
+    player.position.set(100)
+    TestBed.tick()
+    expect(lastPodcast()?.context).toBe("+365 · Dia 15 · Génesis 29")
+    expect(lastPodcast()?.heading).toBe("Génesis 29")
+    expect(lastPodcast()?.kicker).toBe("+365 · Dia 15")
+    // On the chapter being read: the passage says it, the line the day.
+    player.current.set({ ...episode(300, 600), title: "Génesis 30" })
+    player.position.set(400)
+    TestBed.tick()
+    expect(lastPodcast()?.context).toBe("+365 · Dia 15")
+    expect(lastPodcast()?.heading).toBe("Génesis 30")
+    player.current.set(null)
+    plan.active.set(null)
+    TestBed.tick()
+  })
+
+  // Owner (iPhone): turned to the next chapter mid-read, the card kept the
+  // last one's time (Génesis 7 at 3:25 of 3:25, Génesis 6 paused at 4:50 of
+  // another day's episode) till ▶ played it.
+  it("starts the next chapter's card at 0:00, the last one's episode still held", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    player.mode.set("audio")
+    player.current.set({
+      day: 14,
+      title: "Génesis 29",
+      url: "https://anchor.fm/s/x/14.m4a",
+      start: 50,
+      end: 400,
+    })
+    player.duration.set(1400)
+    player.position.set(350)
+    await withEpisode()
+    TestBed.tick()
+    expect(lastPodcast()?.loaded).toBe(false)
+    expect(lastPodcast()?.elapsed).toBe(0)
+    // On again, its lookup still out: no episode's time either.
+    fixture.componentRef.setInput("chapter", 31)
+    fixture.detectChanges()
+    TestBed.tick()
+    expect(lastPodcast()?.elapsed).toBe(0)
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${apiBaseUrl}/audio/gen/31`)
+      .flush({ episodes: [] })
+    player.current.set(null)
+    TestBed.tick()
+  })
+
+  // Owner: ⏭ to a chapter of the next day's episode took seconds to sound.
+  // While one plays, the next chapter's stream is made ready (the apps'
+  // second player), so the step swaps it in.
+  it("readies the next chapter's stream while one plays, for ⏭", async () => {
+    fixture.componentRef.setInput("chapterCount", 50)
+    await withEpisode()
+    const player = TestBed.inject(PodcastPlayerService)
+    Object.defineProperty(player, "readiesAhead", { value: true })
+    const preload = vi.spyOn(player, "preload").mockImplementation(() => {})
+    const http = TestBed.inject(HttpTestingController)
+    player.mode.set("audio")
+    player.current.set({
+      day: 15,
+      title: "Dia 15",
+      url: "https://anchor.fm/s/x/15.m4a",
+      start: 60,
+      end: 300,
+    })
+    TestBed.tick()
+    // Paused: nothing looked up.
+    http.expectNone(`${apiBaseUrl}/audio/gen/31`)
+    player.playing.set(true)
+    TestBed.tick()
+    const next = {
+      day: 16,
+      title: "Dia 16",
+      url: "https://anchor.fm/s/x/16.m4a",
+      start: 58,
+      end: 250,
+    }
+    http.expectOne(`${apiBaseUrl}/audio/gen/31`).flush({ episodes: [next] })
+    expect(preload).toHaveBeenCalledWith(next)
+    // Paused and played again: once is enough.
+    player.playing.set(false)
+    TestBed.tick()
+    player.playing.set(true)
+    TestBed.tick()
+    http.expectNone(`${apiBaseUrl}/audio/gen/31`)
+    player.playing.set(false)
+    player.current.set(null)
+    TestBed.tick()
+  })
+
+  // Playtest: a paused day's card named the chapter open (Lucas 15) and ▶
+  // played the day's introduction. Paused, it's the open chapter's card.
+  it("gives the card to the chapter open while a day it doesn't read is paused", async () => {
+    vi.spyOn(TestBed.inject(ToastService), "showOpen").mockImplementation(
+      () => {},
+    )
+    await withEpisode()
+    const plan = TestBed.inject(Mais365Service)
+    plan.active.set({
+      day: 0,
+      title: "Introdução à Criação do Mundo",
+      theme: "Introdução à Criação do Mundo",
+      url: "u0",
+      duration: 2269,
+      readings: [],
+      reflection: 0,
+    })
+    const player = TestBed.inject(PodcastPlayerService)
+    player.mode.set("audio")
+    player.current.set({
+      day: 0,
+      title: "Introdução",
+      url: "u0",
+      start: 0,
+      end: null,
+    })
+    player.position.set(55)
+    player.playing.set(false)
+    TestBed.tick()
+    expect(lastPodcast()?.inPlan).toBe(false)
+    expect(lastPodcast()?.context).toBeNull()
+    expect(lastPodcast()?.heading).toBeNull()
+    expect(lastPodcast()?.kicker).toBeNull()
+    expect(lastPodcast()?.loaded).toBe(false)
+    // Named as the chapter ▶ plays, not the day (review).
+    expect(lastPodcast()?.caption).toBe("Génesis 30")
+    // Playing, the day is the card's, named beside the chapter open.
+    player.playing.set(true)
+    TestBed.tick()
+    expect(lastPodcast()?.inPlan).toBe(true)
+    expect(lastPodcast()?.context).toBe("+365 · Introdução à Criação do Mundo")
+    expect(lastPodcast()?.heading).toBe("Introdução à Criação do Mundo")
+    expect(lastPodcast()?.kicker).toBe("+365 · Dia 0")
+    player.playing.set(false)
+    player.current.set(null)
+    plan.active.set(null)
+    TestBed.tick()
+  })
+
+  it("names an introduction between days (6.5) +365 alone", async () => {
+    vi.spyOn(TestBed.inject(ToastService), "showOpen").mockImplementation(
+      () => {},
+    )
+    await withEpisode()
+    const plan = TestBed.inject(Mais365Service)
+    plan.active.set({
+      day: 6.5,
+      title: "Introdução ao Êxodo",
+      theme: "Introdução ao Êxodo",
+      url: "u",
+      duration: 600,
+      readings: [],
+      reflection: 0,
+    })
+    const player = TestBed.inject(PodcastPlayerService)
+    player.mode.set("audio")
+    player.current.set({
+      day: 6.5,
+      title: "Introdução",
+      url: "u",
+      start: 0,
+      end: null,
+    })
+    player.playing.set(true)
+    TestBed.tick()
+    expect(lastPodcast()?.kicker).toBe("+365")
+    expect(lastPodcast()?.heading).toBe("Introdução ao Êxodo")
+    player.playing.set(false)
+    player.current.set(null)
+    plan.active.set(null)
+    TestBed.tick()
+  })
+
+  // Owner: the closing prayer is a section of its own: the card says so.
+  it("names the Magnificat after the reflection, with ⏮ back to it", async () => {
+    vi.spyOn(TestBed.inject(ToastService), "showOpen").mockImplementation(
+      () => {},
+    )
+    await withEpisode()
+    const plan = TestBed.inject(Mais365Service)
+    plan.active.set({
+      day: 15,
+      title: "Dia 15",
+      theme: "Dia 15",
+      url: "u",
+      duration: 1300,
+      readings: [
+        {
+          bookId: "gen",
+          bookName: "Génesis",
+          chapter: 30,
+          episode: { day: 15, title: "Dia 15", url: "u", start: 60, end: 300 },
+        },
+      ],
+      reflection: 900,
+      prayer: 1200,
+    })
+    const player = TestBed.inject(PodcastPlayerService)
+    player.mode.set("audio")
+    player.current.set({
+      day: 15,
+      title: "Reflexão",
+      url: "u",
+      start: 900,
+      end: null,
+    })
+    player.position.set(950)
+    TestBed.tick()
+    expect(lastPodcast()?.context).toBe("+365 · Dia 15 · Reflexão")
+    expect(lastPodcast()?.heading).toBe("Reflexão")
+    expect(lastPodcast()?.nextLabel).toBe("Saltar para o Magnificat")
+    player.position.set(1210)
+    TestBed.tick()
+    expect(lastPodcast()?.context).toBe("+365 · Dia 15 · Magnificat")
+    expect(lastPodcast()?.heading).toBe("Magnificat")
+    expect(lastPodcast()?.previousLabel).toBe("Voltar à reflexão")
+    player.current.set(null)
+    plan.active.set(null)
+    TestBed.tick()
+  })
+
+  it("leaves listening on ✕, a day under way ended", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("play"))
+      return Promise.resolve()
+    })
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("pause"))
+    })
+    const plan = TestBed.inject(Mais365Service)
+    const end = vi.spyOn(plan, "end")
+    await withEpisode()
+    actions.next({ id: "auto-scroll-listen" })
+    actions.next({ id: "podcast-toggle" })
+    TestBed.tick()
+    const player = TestBed.inject(PodcastPlayerService)
+    expect(player.playing()).toBe(true)
+
+    const closed = vi.fn()
+    fixture.componentInstance.playerClosed.subscribe(closed)
+    actions.next({ id: "podcast-close" })
+    TestBed.tick()
+    expect(closed).toHaveBeenCalled()
+    expect(player.playing()).toBe(false)
+    expect(player.mode()).toBe("scroll")
+    expect(lastPodcast()).toBeNull()
+    // No 🎧 left on auto-scroll: the menu opens the player (owner).
+    expect(lastState()).toEqual(expect.objectContaining({ canListen: false }))
+    // No day was under way: nothing to end.
+    expect(end).not.toHaveBeenCalled()
+    for (const request of TestBed.inject(HttpTestingController).match(
+      `${apiBaseUrl}/mais365`,
+    )) {
+      request.flush({ days: [] })
+    }
+  })
+
+  it("steps ⏮ ⏭ to the book's chapters outside a day, and skips by the app's seconds", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("play"))
+      return Promise.resolve()
+    })
+    const plan = TestBed.inject(Mais365Service)
+    const start = vi.spyOn(plan, "start").mockResolvedValue()
+    fixture.componentRef.setInput("chapterCount", 50)
+    await withEpisode()
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()).toEqual(
+      expect.objectContaining({
+        inPlan: false,
+        previousLabel: "Voltar a Génesis 29",
+        nextLabel: "Saltar para Génesis 31",
+      }),
+    )
+    const steps: number[] = []
+    fixture.componentInstance.chapterStep.subscribe((by) => steps.push(by))
+    actions.next({ id: "podcast-previous" })
+    actions.next({ id: "podcast-next" })
+    expect(steps).toEqual([-1, 1])
+    // Not a day of the plan: the episode isn't started from its reading.
+    expect(start).not.toHaveBeenCalled()
+
+    actions.next({ id: "podcast-toggle" })
+    const audio = vi.mocked(HTMLMediaElement.prototype.play).mock
+      .contexts[0] as HTMLMediaElement
+    audio.currentTime = 100
+    actions.next({ id: "podcast-skip", seconds: -15 })
+    expect(audio.currentTime).toBe(85)
+
+    // The apps' speed slider sends the speed chosen, on its steps.
+    const player = TestBed.inject(PodcastPlayerService)
+    actions.next({ id: "podcast-rate", rate: 1.3 })
+    expect(player.rate()).toBe(1.3)
+    // On the slider's 0,05 steps.
+    actions.next({ id: "podcast-rate", rate: 1.02 })
+    expect(player.rate()).toBe(1)
+    actions.next({ id: "podcast-rate", rate: 1.04 })
+    expect(player.rate()).toBe(1.05)
+  })
+
+  // ⏭ whose chapter never came (offline) played a chapter turned to later.
+  it("doesn't play a chapter turned to long after a ⏭ that never landed", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("play"))
+      return Promise.resolve()
+    })
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("pause"))
+    })
+    fixture.componentRef.setInput("chapterCount", 50)
+    await withEpisode()
+    actions.next({ id: "auto-scroll-listen" })
+    actions.next({ id: "podcast-toggle" })
+    TestBed.tick()
+    const player = TestBed.inject(PodcastPlayerService)
+    expect(player.playing()).toBe(true)
+    const http = TestBed.inject(HttpTestingController)
+    const turnTo = async (chapter: number, start: number) => {
+      fixture.componentRef.setInput("chapter", chapter)
+      fixture.detectChanges()
+      http.expectOne(`${apiBaseUrl}/audio/gen/${chapter}`).flush({
+        episodes: [
+          {
+            day: 15,
+            title: "Dia 15",
+            url: "https://anchor.fm/s/x/15.m4a",
+            start,
+            end: start + 200,
+          },
+        ],
+      })
+      await fixture.whenStable()
+      fixture.detectChanges()
+    }
+
+    vi.useFakeTimers({ toFake: ["Date"] })
+    actions.next({ id: "podcast-next" })
+    player.pause()
+    vi.advanceTimersByTime(60_000)
+    await turnTo(31, 300)
+    expect(player.playing()).toBe(false)
+    expect(player.current()?.start).toBe(60)
+  })
+
+  it("plays the chapter ⏭ turns to when one was playing, and not when paused", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("play"))
+      return Promise.resolve()
+    })
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("pause"))
+    })
+    fixture.componentRef.setInput("chapterCount", 50)
+    await withEpisode()
+    actions.next({ id: "auto-scroll-listen" })
+    actions.next({ id: "podcast-toggle" })
+    TestBed.tick()
+    const player = TestBed.inject(PodcastPlayerService)
+    expect(player.playing()).toBe(true)
+    const http = TestBed.inject(HttpTestingController)
+    const turnTo = async (chapter: number, start: number) => {
+      fixture.componentRef.setInput("chapter", chapter)
+      fixture.detectChanges()
+      http.expectOne(`${apiBaseUrl}/audio/gen/${chapter}`).flush({
+        episodes: [
+          {
+            day: 15,
+            title: "Dia 15",
+            url: "https://anchor.fm/s/x/15.m4a",
+            start,
+            end: start + 200,
+          },
+        ],
+      })
+      await fixture.whenStable()
+      fixture.detectChanges()
+    }
+
+    // The reader turns the chapter on chapterStep; the next one plays on.
+    actions.next({ id: "podcast-next" })
+    await turnTo(31, 300)
+    expect(player.playing()).toBe(true)
+    expect(player.current()?.start).toBe(300)
+
+    // Paused, ⏭ only turns it.
+    player.pause()
+    actions.next({ id: "podcast-next" })
+    await turnTo(32, 500)
+    expect(player.playing()).toBe(false)
+    expect(player.current()?.start).toBe(300)
+  })
+
+  // Tablet playtest: the apps' card couldn't be tucked away for the text.
+  it("tucks the apps' card into its pill on ⌄, and back on ⌃", async () => {
+    await withEpisode([
+      [1, 62],
+      [2, 70],
+    ])
+    localStorage.removeItem("audioCollapsed")
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    // The card the first time (owner).
+    expect(lastPodcast()?.collapsed).toBe(false)
+    actions.next({ id: "podcast-collapse" })
+    TestBed.tick()
+    const player = TestBed.inject(PodcastPlayerService)
+    expect(player.collapsed()).toBe(true)
+    expect(lastPodcast()?.collapsed).toBe(true)
+    // Then as the reader last left it (owner).
+    player.collapsed.set(false)
+    player.openCollapsed()
+    expect(player.collapsed()).toBe(true)
+    actions.next({ id: "podcast-expand" })
+    TestBed.tick()
+    expect(lastPodcast()?.collapsed).toBe(false)
+    player.openCollapsed()
+    expect(player.collapsed()).toBe(false)
+    localStorage.removeItem("audioCollapsed")
+  })
+
+  it("hands the apps the 🔗 switch: its state with verse timings, null without, and toggles it", async () => {
+    await withEpisode([
+      [1, 62],
+      [2, 70],
+    ])
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()?.sticky).toBe(false)
+    actions.next({ id: "podcast-sticky" })
+    TestBed.tick()
+    expect(TestBed.inject(PodcastPlayerService).sticky()).toBe(true)
+    expect(lastPodcast()?.sticky).toBe(true)
+  })
+
+  // Verse seeking: the apps snap and label the scrubber from these.
+  it("hands the apps the verse starts into the part, and the skip choice", async () => {
+    await withEpisode([
+      [1, 62],
+      [2, 70],
+    ])
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()?.skipBy).toBe("time")
+    // The part starts at 60 s in its episode.
+    expect(lastPodcast()?.verses).toEqual([
+      { verse: 1, at: 2 },
+      { verse: 2, at: 10 },
+    ])
+    actions.next({ id: "podcast-skip-by", by: "verse" })
+    TestBed.tick()
+    expect(lastPodcast()?.skipBy).toBe("verse")
+    expect(localStorage.getItem("audioSkipBy")).toBe("verse")
+    localStorage.removeItem("audioSkipBy")
+  })
+
+  it("hands the apps the scrubber's ticks into the part: sections, else every 5th verse", async () => {
+    await withEpisode([
+      [1, 62],
+      [2, 70],
+      [4, 90],
+      [5, 100],
+    ])
+    fixture.componentRef.setInput("sectionStarts", [1, 4])
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    // The part starts at 60 s in its episode.
+    // Not the opening verse 1: only the section after it.
+    expect(lastPodcast()?.ticks).toEqual([{ verse: 4, at: 30 }])
+    fixture.componentRef.setInput("sectionStarts", [1])
+    TestBed.tick()
+    expect(lastPodcast()?.ticks).toEqual([{ verse: 5, at: 40 }])
+  })
+
+  it("hands the apps no ticks without timings", async () => {
+    await withEpisode()
+    fixture.componentRef.setInput("sectionStarts", [1, 2])
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()?.ticks).toEqual([])
+  })
+
+  it("hands the apps no verses for a chapter without timings", async () => {
+    await withEpisode()
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()?.verses).toEqual([])
+  })
+
+  it("steps by verse when an app's skip button asks, by the 2 s rule", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("play"))
+      return Promise.resolve()
+    })
+    await withEpisode([
+      [1, 62],
+      [2, 70],
+      [3, 90],
+    ])
+    TestBed.inject(PodcastPlayerService).chooseSkipBy("verse")
+    actions.next({ id: "auto-scroll-listen" })
+    actions.next({ id: "podcast-toggle" })
+    TestBed.tick()
+    const audio = vi.mocked(HTMLMediaElement.prototype.play).mock
+      .contexts[0] as HTMLMediaElement
+    const at = (seconds: number) => {
+      audio.currentTime = seconds
+      audio.dispatchEvent(new Event("timeupdate"))
+    }
+    at(75)
+    actions.next({ id: "podcast-verse", step: 1 })
+    expect(audio.currentTime).toBe(90)
+    actions.next({ id: "podcast-verse", step: 1 })
+    expect(audio.currentTime).toBe(90)
+    at(91)
+    actions.next({ id: "podcast-verse", step: -1 })
+    expect(audio.currentTime).toBe(70)
+    at(75)
+    actions.next({ id: "podcast-verse", step: -1 })
+    expect(audio.currentTime).toBe(70)
+    // Before verse 1, at 62 s: back never jumps ahead.
+    at(60.5)
+    actions.next({ id: "podcast-verse", step: -1 })
+    expect(audio.currentTime).toBe(60)
+    localStorage.removeItem("audioSkipBy")
+  })
+
+  it("hands the apps no 🔗 for a chapter without verse timings", async () => {
+    await withEpisode()
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()?.sticky).toBeNull()
+  })
+
+  // The lock screen said «Salmos 19», the reader «Salmo 19 (18)».
+  it("names a psalm as the reader does", async () => {
+    fixture.componentRef.setInput("bookId", "psa")
+    fixture.componentRef.setInput("chapter", 19)
+    fixture.componentRef.setInput("bookName", "Salmos")
+    fixture.detectChanges()
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${apiBaseUrl}/audio/psa/19`)
+      .flush({
+        episodes: [
+          {
+            day: 100,
+            title: "Dia 100",
+            url: "u",
+            start: 10,
+            end: 120,
+            verses: [[1, 12]],
+          },
+        ],
+      })
+    await fixture.whenStable()
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()?.caption).toBe("Salmo 19 (18)")
+    // Before ▶: its length, known from the episode (it said −0:00).
+    expect(lastPodcast()?.loaded).toBe(false)
+    expect(lastPodcast()?.length).toBe(110)
+  })
+
+  // Owner: listening apart from auto-scroll; the menu's «Ouvir» opens it.
+  // Blind test (Android): the text following the audio hid the bar.
+  it("tells the apps the read-along's scroll is its own", () => {
+    ;(fixture.componentInstance as unknown as { ownScroll(): void }).ownScroll()
+    expect(nativeChrome.holdBars).toHaveBeenCalledWith(300)
+  })
+
+  it("offers no 🎧 on auto-scroll, even where +365 reads the chapter", async () => {
+    await withEpisode()
+    expect(lastState()).toEqual(expect.objectContaining({ canListen: false }))
+  })
+
+  it("hands the +365 player to the app, and plays, seeks and closes from it", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("play"))
+      return Promise.resolve()
+    })
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("pause"))
+    })
+    await withEpisode()
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastCall(vi.mocked(nativeChrome.setAutoScroll))[0]).toBeNull()
+    expect(lastPodcast()).toEqual(
+      expect.objectContaining({
+        // The chapter, as heard on its own; this one has no timings.
+        caption: "Génesis 30 · sem texto acompanhado",
+        playing: false,
+        canPlay: true,
+        inPlan: false,
+        // ✕, no ⇅: listening is its own (owner).
+        canScroll: false,
+        canClose: true,
+      }),
+    )
+
+    actions.next({ id: "podcast-toggle" })
+    TestBed.tick()
+    expect(lastPodcast()).toEqual(
+      expect.objectContaining({ playing: true, loaded: true }),
+    )
+    const audio = vi.mocked(HTMLMediaElement.prototype.play).mock
+      .contexts[0] as HTMLMediaElement
+    actions.next({ id: "podcast-seek", seconds: 30 })
+    expect(audio.currentTime).toBe(90)
+
+    actions.next({ id: "podcast-close" })
+    TestBed.tick()
+    expect(lastPodcast()).toBeNull()
+  })
+
+  // Owner (iPhone): the card counted the stream's load as listening, 0:03
+  // when the voice began, then fell back to 0:01: the start seemed skipped.
+  it("tells the app the stream is loading, so its scrubber waits for the voice", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("play"))
+      return Promise.resolve()
+    })
+    await withEpisode()
+    actions.next({ id: "auto-scroll-listen" })
+    TestBed.tick()
+    expect(lastPodcast()?.buffering).toBe(false)
+    actions.next({ id: "podcast-toggle" })
+    TestBed.tick()
+    expect(lastPodcast()).toEqual(
+      expect.objectContaining({ playing: true, buffering: true }),
+    )
+    const audio = vi.mocked(HTMLMediaElement.prototype.play).mock
+      .contexts[0] as HTMLMediaElement
+    audio.dispatchEvent(new Event("playing"))
+    TestBed.tick()
+    expect(lastPodcast()).toEqual(
+      expect.objectContaining({ playing: true, buffering: false }),
+    )
+  })
+
+  // Read-along glides in the apps too: a swipe of the reader's holds it off.
+  it("notices the reader's own swipe", () => {
+    const moved = () =>
+      (fixture.componentInstance as unknown as { readerMovedAt: number })
+        .readerMovedAt
+    expect(moved()).toBe(0)
+    page.dispatchEvent(new TouchEvent("touchmove"))
+    expect(moved()).toBeGreaterThan(0)
+  })
+
   it("draws no web controls; the toolbar shows them", () => {
     expect(
       fixture.nativeElement.querySelector(".auto-scroll-controls"),
@@ -386,6 +1264,7 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
       canSlower: true,
       canFaster: true,
       canPlay: true,
+      canListen: false,
     })
   })
 
@@ -458,5 +1337,7 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
   it("gives the toolbar back when closed", () => {
     fixture.destroy()
     expect(lastState()).toBeNull()
+    // The player let go once the next page has had its say (reader ↔ +365).
+    expect(nativeChrome.releasePodcast).toHaveBeenCalled()
   })
 })

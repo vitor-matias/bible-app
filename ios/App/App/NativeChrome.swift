@@ -12,6 +12,11 @@ final class MainViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(chromePlugin)
+        bridge?.registerPluginInstance(NativeAudioPlugin())
+        // A reminder's tap that opened the app, held till now (AppDelegate).
+        if let router = bridge?.notificationRouter {
+            NotificationRelay.shared.attach(router)
+        }
     }
 }
 
@@ -50,6 +55,15 @@ struct ChromeState: Equatable {
     var raggedText: Bool?
     var autoScrollVisible = false
     var autoScrollAvailable = false
+    /// A player is up, the chapter's or +365's: auto-scroll waits (shown, disabled).
+    var playerOn: Bool { listening || podcast != nil }
+    /// «Ouvir este capítulo»: the chapter has +365 audio; `listening`, its player is open.
+    var listenAvailable = false
+    /// Today's +365 episode isn't read yet: a badge on the +365 button.
+    var podcastBadge = false
+    /// +365 has a bar button: not once today's reading is done. ⋯ offers it either way.
+    var podcastButton = true
+    var listening = false
     var canShare = false
     var canReport = false
     /// The colour name of the ribbon on this chapter ("red"), if any.
@@ -60,6 +74,8 @@ struct ChromeState: Equatable {
     var buildVersion: String?
 
     var autoScroll: AutoScrollState?
+    /// The +365 player, in auto-scroll's place while the reader listens.
+    var podcast: PodcastState?
 
     /// A list's filter (the pastoral index), for a page with no chapter arrows:
     /// a button in their place, which opens the bottom search field.
@@ -71,6 +87,23 @@ struct ChromeState: Equatable {
 
     /// The bottom search field shows.
     var showsSearchField: Bool { mode == .search || (mode == .reader && filterOpen) }
+
+    /// Auto-scroll and +365 are read hands-free in the reader: the screen mustn't lock under them.
+    /// On the +365 page there's no text to follow: it locks as usual, the audio playing on (owner),
+    /// but for a day's introduction (owner, Dec 8).
+    static func keepsScreenAwake(_ state: ChromeState) -> Bool {
+        switch state.mode {
+        case .reader: state.autoScroll?.playing == true || state.podcast?.playing == true
+        case .page: state.podcast?.playing == true && state.podcast?.intro == true
+        default: false
+        }
+    }
+
+    /// Only with the app in front: written from the background (a chapter's turn, its breath read as a
+    /// pause and play), the system's idle timer restarted and woke a dimming screen over another app (owner).
+    static func keepsScreenAwake(_ state: ChromeState, active: Bool) -> Bool {
+        active && keepsScreenAwake(state)
+    }
 
     /// The field takes the keyboard as it shows, and on the way into search
     /// from a filter, the field shown all along.
@@ -89,6 +122,12 @@ struct ChromeState: Equatable {
 
     // Page
     var title = ""
+    /// The page's own large title is in sight: the bar holds its title back
+    /// until that one has scrolled under it. Nil on a page with none.
+    var largeTitle: Bool?
+    /// A bell in the bar for the page's daily reminder: whether it is on.
+    /// Nil on a page with none.
+    var reminder: Bool?
 
     init() {}
 
@@ -111,6 +150,10 @@ struct ChromeState: Equatable {
         raggedText = call.getBool("raggedText")
         autoScrollVisible = call.getBool("autoScrollVisible", false)
         autoScrollAvailable = call.getBool("autoScrollAvailable", false)
+        listenAvailable = call.getBool("listenAvailable", false)
+        podcastBadge = call.getBool("podcastBadge", false)
+        podcastButton = call.getBool("podcastButton", true)
+        listening = call.getBool("listening", false)
         canShare = call.getBool("canShare", false)
         canReport = call.getBool("canReport", false)
         bookmarkColor = call.getString("bookmarkColor")
@@ -120,7 +163,10 @@ struct ChromeState: Equatable {
         filterOpen = call.getBool("filterOpen", false)
         query = call.getString("query", "")
         title = call.getString("title", "")
+        largeTitle = call.getBool("largeTitle")
+        reminder = call.getBool("reminder")
         autoScroll = call.getObject("autoScroll").map(AutoScrollState.init)
+        podcast = call.getObject("podcast").map(PodcastState.init)
     }
 }
 
@@ -134,6 +180,8 @@ struct AutoScrollState: Equatable {
     var canFaster: Bool
     /// False at the page's end, where there's nothing left to play.
     var canPlay: Bool
+    /// +365 reads this chapter: a 🎧 (auto-scroll-listen) shows.
+    var canListen: Bool
 
     init(_ object: JSObject) {
         playing = object["playing"] as? Bool ?? false
@@ -142,7 +190,127 @@ struct AutoScrollState: Equatable {
         canSlower = object["canSlower"] as? Bool ?? false
         canFaster = object["canFaster"] as? Bool ?? false
         canPlay = object["canPlay"] as? Bool ?? true
+        canListen = object["canListen"] as? Bool ?? false
     }
+}
+
+/// The +365 player's card, floating over the text above the toolbar. Mirrors
+/// `PodcastChrome` in native-chrome.types.ts.
+struct PodcastState: Equatable {
+    /// "Génesis 2", or "+365 · Dia 1 · Génesis 2" in a day of the plan.
+    var caption: String
+    var playing: Bool
+    /// Asked to play, the stream still loading: ⏸ shows, the scrubber holds still.
+    var buffering: Bool
+    /// The chapter's episode is known.
+    var canPlay: Bool
+    /// In the player: ±10 s and the scrubber work.
+    var loaded: Bool
+    /// Whole seconds into the part, sent at most once a second.
+    var elapsed: Double
+    /// The part's length in seconds; 0 while unknown.
+    var length: Double
+    var rate: Double
+    /// In words, for VoiceOver: "1,25 vezes".
+    var rateAccessibilityLabel: String
+    var canSlower: Bool
+    var canFaster: Bool
+    /// In a day of the plan ⏮ and ⏭ show, as a pair; a nil label shows its
+    /// button disabled.
+    var inPlan: Bool
+    /// A +365 day's introduction: the screen stays on for it, the +365 page too (owner).
+    var intro: Bool
+    var previousLabel: String?
+    var nextLabel: String?
+    /// ⇅: scroll the text instead.
+    var canScroll: Bool
+    /// Said beside the passage: "+365 · Dia 1", or the reflection; nil when
+    /// it would only repeat the passage.
+    var context: String?
+    /// On a plan day, what plays without the «+365 · Dia N» part («Génesis 3», «Reflexão»); nil elsewhere
+    /// and from an older web.
+    var heading: String?
+    /// The plan part alone, «+365 · Dia 2» («+365» for a fractional day); nil outside a plan day.
+    var kicker: String?
+    /// The +365 page's title (big player and mini): the heading, else what it said before.
+    var pageTitle: String { heading ?? context ?? caption }
+    /// ▶ and ⏸ say what they play: «Ouvir o +365» in a day of the plan,
+    /// «Ouvir Mateus 5» for a chapter's own (blind playtest).
+    var toggleLabel: String {
+        "\(playing ? "Pausar" : "Ouvir") \(context == nil && !caption.isEmpty ? caption : "o +365")"
+    }
+    /// ✕ «Terminar», in ⇅'s slot when there is no ⇅.
+    var canClose: Bool
+    /// The audio follows the reading: on or off; nil hides the switch (a plan
+    /// day, or a chapter without verse timings).
+    var sticky: Bool?
+    /// Play on into the next passage: on or off; nil hides the switch (a plan day).
+    var continuous: Bool?
+    /// The sleep timer: what is left, «12 min» or «Fim do capítulo»; nil when none is set.
+    var sleep: String?
+    /// Tucked by its ⌄ (podcast-collapse): a pill in the toolbar's place, the
+    /// text taking the card's room back.
+    var collapsed: Bool
+    /// The listener's skip preference, "time" or "verse"; the web keeps it and says it back.
+    var skipBy: String
+    /// The chapter's verse starts, in seconds into the part (as `elapsed`); empty when none.
+    var verses: [PodcastVerse]
+    /// The scrubber's ticks (a section's first verse, or every 5th), in seconds into the part; empty when none.
+    var ticks: [PodcastVerse]
+    /// ⟲ ⟳ skip by verse: preferred, and the chapter has the timings (else they stay 15 s).
+    var skipsByVerse: Bool { skipBy == "verse" && !verses.isEmpty }
+
+    /// The scrubber runs on by itself: playing, the voice heard (not the load counted).
+    var running: Bool { playing && !buffering }
+
+    /// The chapter's (or day's) cover, drawn by the app: on the side card.
+    var art: CoverArt?
+
+    init(_ object: JSObject) {
+        // Whole numbers and fractions both arrive as NSNumber.
+        let number = { (key: String) in (object[key] as? NSNumber)?.doubleValue ?? 0 }
+        caption = object["caption"] as? String ?? ""
+        playing = object["playing"] as? Bool ?? false
+        buffering = object["buffering"] as? Bool ?? false
+        canPlay = object["canPlay"] as? Bool ?? false
+        loaded = object["loaded"] as? Bool ?? false
+        elapsed = number("elapsed")
+        length = number("length")
+        rate = (object["rate"] as? NSNumber)?.doubleValue ?? 1
+        rateAccessibilityLabel = object["rateAccessibilityLabel"] as? String ?? ""
+        canSlower = object["canSlower"] as? Bool ?? false
+        canFaster = object["canFaster"] as? Bool ?? false
+        inPlan = object["inPlan"] as? Bool ?? false
+        intro = object["intro"] as? Bool ?? false
+        previousLabel = object["previousLabel"] as? String
+        nextLabel = object["nextLabel"] as? String
+        canScroll = object["canScroll"] as? Bool ?? false
+        context = object["context"] as? String
+        heading = object["heading"] as? String
+        kicker = object["kicker"] as? String
+        canClose = object["canClose"] as? Bool ?? false
+        sticky = object["sticky"] as? Bool
+        continuous = object["continuous"] as? Bool
+        sleep = object["sleep"] as? String
+        collapsed = object["collapsed"] as? Bool ?? false
+        skipBy = object["skipBy"] as? String ?? "time"
+        let pairs = { (key: String) in
+            (object[key] as? [Any] ?? []).compactMap { item -> PodcastVerse? in
+                guard let item = item as? [String: Any], let verse = (item["verse"] as? NSNumber)?.intValue,
+                      let at = (item["at"] as? NSNumber)?.doubleValue else { return nil }
+                return PodcastVerse(verse: verse, at: at)
+            }
+        }
+        verses = pairs("verses")
+        ticks = pairs("ticks")
+        art = CoverArt(object["art"] as? [String: Any])
+    }
+}
+
+/// One verse's start, from the web's `verses`.
+struct PodcastVerse: Equatable {
+    var verse: Int
+    var at: Double
 }
 
 @objc(NativeChromePlugin)
@@ -153,6 +321,7 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showPicker", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showPassageHint", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "showSpeed", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showOnboarding", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showBookmarks", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "updateBookmarks", returnType: CAPPluginReturnPromise),
@@ -162,9 +331,21 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "showReport", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "finishReport", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setMedia", returnType: CAPPluginReturnPromise),
     ]
 
     weak var chrome: ChromeViewController?
+
+    private lazy var nowPlaying = NowPlayingCenter { [weak self] action, extra in self?.send(action, extra) }
+
+    /// The lock screen's and Control Center's now playing, for the +365 audio; null clears it.
+    @objc func setMedia(_ call: CAPPluginCall) {
+        let media = NowPlaying(call.getObject("media"))
+        DispatchQueue.main.async {
+            self.nowPlaying.update(media)
+            call.resolve()
+        }
+    }
 
     /// Applies the state and resolves with the space the bars cover, which the
     /// page pads its scrolling content by.
@@ -184,6 +365,22 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         let data = PassagePickerData(call)
         DispatchQueue.main.async {
             self.chrome?.presentPicker(data)
+            call.resolve()
+        }
+    }
+
+    /// The +365 page's speed sheet (its player is the web's); its choices come back as podcast-rate.
+    @objc func showSpeed(_ call: CAPPluginCall) {
+        let rate = call.getDouble("rate") ?? 1
+        DispatchQueue.main.async {
+            guard let chrome = self.chrome else { return call.resolve() }
+            var host: UIViewController = chrome
+            while let next = host.presentedViewController { host = next }
+            let bottom = CGRect(x: chrome.view.bounds.midX, y: chrome.view.bounds.maxY - 1, width: 1, height: 1)
+            // No native button to point at (the web draws it): a sheet from the bottom edge.
+            SpeedPicker.present(rate: rate, from: chrome.view, rect: bottom, popover: false, on: host) { [weak self] rate in
+                self?.send("podcast-rate", ["rate": rate])
+            }
             call.resolve()
         }
     }
@@ -326,6 +523,63 @@ struct ChromeInsets: Equatable {
     /// The reader's bars are hidden for reading. Not always when the page asks:
     /// under VoiceOver they stay, and the page keeps its edge fades for them.
     var collapsed = false
+    /// The player's side panel (a screen wider than tall) and the safe area beside it; 0 otherwise.
+    var right: CGFloat = 0
+    /// How far the reader's text, unchanged, moves left to clear the side player; 0 where it reflows or needn't.
+    var shift: CGFloat = 0
 
-    var dictionary: [String: Any] { ["top": top, "bottom": bottom, "collapsed": collapsed] }
+    var dictionary: [String: Any] {
+        ["top": top, "bottom": bottom, "right": right, "shift": shift, "collapsed": collapsed]
+    }
+}
+
+/// The +365 player on the right of a screen wider than tall, as Android's (ChromeState.kt: same numbers).
+enum PlayerSide {
+    /// The side card's width: 300 pt, at most 40% of a narrow screen's width; 0 upright.
+    static func width(_ width: CGFloat, _ height: CGFloat) -> CGFloat {
+        width > height ? min(300, width * 0.4) : 0
+    }
+
+    /// The corner arrows' reach from the edge (24 in, 56 wide).
+    static let marginClear: CGFloat = 80
+
+    /// The tucked strip's width: its handle and a button's column, within the card's `side`.
+    static func mini(_ side: CGFloat) -> CGFloat { min(80, side / 2) }
+
+    /// The margin the reader's text leaves on each side (bible-reader.component.css's widths).
+    private static func readerMargin(_ screenWidth: CGFloat) -> CGFloat {
+        screenWidth >= 1400 ? screenWidth * 0.205 : screenWidth >= 768 ? screenWidth * 0.095 : 0
+    }
+
+    /// Whether `width` of player and a gap fit in the reader's own margin: the text needn't move.
+    static func inMargin(_ screenWidth: CGFloat, _ width: CGFloat, gap: CGFloat = 8) -> Bool {
+        readerMargin(screenWidth) >= width + gap
+    }
+
+    /// The text keeps at least this much of its left side.
+    private static let leftFloor: CGFloat = 24
+
+    /// How far the text, unchanged, moves left for a player `width` wide: 0 where the margin holds it, else
+    /// what it needs while `leftFloor` stays on the text's left; nil where even that can't clear it (it reflows).
+    static func shift(_ screenWidth: CGFloat, _ width: CGFloat, gap: CGFloat = 8) -> CGFloat? {
+        let margin = readerMargin(screenWidth)
+        let need = width + gap - margin
+        if need <= 0 { return 0 }
+        return need <= margin - leftFloor ? need : nil
+    }
+
+    /// The right inset and the shift for the player's panel `side` wide: the strip's (collapsed) or the card's.
+    /// The card keeps 16 of air, the strip 24 (its island gap is no room for the text); the wider air never costs a reflow. Only the reader tilts;
+    /// a page reflows. `systemRight` is the safe area beside the panel.
+    static func insets(side: CGFloat, collapsed: Bool, reader: Bool, screenWidth: CGFloat, systemRight: CGFloat)
+        -> (right: CGFloat, shift: CGFloat) {
+        // The tucked strip on a wide page (the +365 page, which doesn't tilt) leaves the page as it is (owner:
+        // the mini should not reflow it); a narrow one's room is kept.
+        if collapsed && !reader && screenWidth >= 926 { return (systemRight, 0) }
+        let player = collapsed ? mini(side) : side
+        let gap: CGFloat = collapsed ? 24 : 16
+        let tilt = reader ? shift(screenWidth, player, gap: gap) ?? shift(screenWidth, player) : nil
+        // Reflowing, the text keeps 16 of air from the player (owner: it touched the strip).
+        return ((tilt == nil ? player + 16 : 0) + systemRight, tilt ?? 0)
+    }
 }

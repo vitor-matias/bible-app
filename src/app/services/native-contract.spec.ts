@@ -3,17 +3,22 @@ import { DOCUMENT } from "@angular/common"
 import { TestBed } from "@angular/core/testing"
 import { Capacitor } from "@capacitor/core"
 import type { Mock } from "vitest"
+import media from "../../../native-contract/media.json"
 import none from "../../../native-contract/none.json"
 import page from "../../../native-contract/page.json"
+import pageLargeTitle from "../../../native-contract/page-large-title.json"
+import pagePodcast from "../../../native-contract/page-podcast.json"
 import reader from "../../../native-contract/reader.json"
 import readerFilter from "../../../native-contract/reader-filter.json"
 import readerMinimal from "../../../native-contract/reader-minimal.json"
+import readerPodcast from "../../../native-contract/reader-podcast.json"
 import search from "../../../native-contract/search.json"
 import { lastCall } from "../testing/spy-obj"
 import { NATIVE_CHROME_PLUGIN } from "../tokens"
 import { NativeChromeService } from "./native-chrome.service"
 import type {
   AutoScrollChrome,
+  PodcastChrome,
   ReaderChrome,
   SearchChrome,
   TitledPageChrome,
@@ -37,8 +42,12 @@ const READER: ReaderChrome = {
   raggedText: true,
   autoScrollVisible: true,
   autoScrollAvailable: true,
+  listenAvailable: true,
+  listening: false,
   canShare: true,
   canReport: true,
+  podcastBadge: false,
+  podcastButton: true,
   bookmarkColor: "red",
   bookmarkName: "vermelho",
   buildVersion: "20261018-120000Z",
@@ -59,8 +68,12 @@ const READER_MINIMAL: ReaderChrome = {
   raggedText: null,
   autoScrollVisible: false,
   autoScrollAvailable: false,
+  listenAvailable: false,
+  listening: false,
   canShare: false,
   canReport: false,
+  podcastBadge: false,
+  podcastButton: true,
   bookmarkColor: null,
   bookmarkName: null,
   buildVersion: null,
@@ -80,6 +93,15 @@ const PAGE: TitledPageChrome = {
   search: true,
 }
 
+const PAGE_LARGE_TITLE: TitledPageChrome = {
+  mode: "page",
+  themeMode: "dark",
+  title: "+365",
+  search: false,
+  largeTitle: true,
+  reminder: true,
+}
+
 const READER_FILTER: ReaderChrome = {
   ...READER,
   passageLabel: "Índice Bíblico-Pastoral",
@@ -92,6 +114,8 @@ const READER_FILTER: ReaderChrome = {
   raggedText: null,
   autoScrollVisible: false,
   autoScrollAvailable: false,
+  listenAvailable: false,
+  listening: false,
   filterPlaceholder: "Filtrar temas",
   filterOpen: true,
   query: "amor",
@@ -104,6 +128,40 @@ const AUTO_SCROLL: AutoScrollChrome = {
   canSlower: true,
   canFaster: true,
   canPlay: false,
+  canListen: true,
+}
+
+const PODCAST: PodcastChrome = {
+  caption: "+365 · Dia 1 · Génesis 2",
+  context: "+365 · Dia 1",
+  heading: "Génesis 2",
+  kicker: "+365 · Dia 1",
+  playing: true,
+  buffering: false,
+  canPlay: true,
+  loaded: true,
+  elapsed: 40,
+  length: 210.4,
+  rate: 1.25,
+  rateAccessibilityLabel: "1,25 vezes",
+  canSlower: true,
+  canFaster: true,
+  inPlan: true,
+  intro: false,
+  previousLabel: "Voltar a Génesis 1",
+  nextLabel: "Saltar para Salmo 19",
+  canScroll: false,
+  canClose: true,
+  sticky: null,
+  continuous: null,
+  sleep: null,
+  collapsed: false,
+  skipBy: "time",
+  ticks: [{ verse: 1, at: 0 }],
+  verses: [
+    { verse: 1, at: 0 },
+    { verse: 2, at: 12.5 },
+  ],
 }
 
 /**
@@ -152,8 +210,10 @@ function driven(from: object, chrome: object): Record<string, unknown> {
 
 describe("the native chrome contract fixtures", () => {
   let setState: Mock
+  let setMedia: Mock
 
   beforeEach(() => {
+    setMedia = vi.fn().mockResolvedValue(undefined)
     setState = vi
       .fn()
       .mockName("setState")
@@ -166,6 +226,7 @@ describe("the native chrome contract fixtures", () => {
           useValue: {
             setState,
             setProgress: () => Promise.resolve(),
+            setMedia,
             addListener: () => Promise.resolve({ remove: () => {} }),
           },
         },
@@ -198,6 +259,12 @@ describe("the native chrome contract fixtures", () => {
 
   const sent = () => lastCall(vi.mocked(setState))[0]
 
+  it("matches what the player sends the Android system's media session", () => {
+    vi.spyOn(Capacitor, "getPlatform").mockReturnValue("android")
+    service().setMedia(media)
+    expect(lastCall(vi.mocked(setMedia))[0]).toEqual({ media })
+  })
+
   it("matches what the reader's bars send, with auto-scroll playing", () => {
     const chrome = service()
     chrome.show(READER)
@@ -205,6 +272,16 @@ describe("the native chrome contract fixtures", () => {
     expect(differences(sent(), reader)).toEqual([])
     expect(driven(sent(), READER)).toEqual(driven(reader, READER))
     expect(sent().autoScroll).toEqual(reader.autoScroll)
+  })
+
+  it("matches what the reader's bars send, with the +365 player in auto-scroll's place", () => {
+    const chrome = service()
+    chrome.show(READER)
+    chrome.setAutoScroll(null)
+    chrome.setPodcast(PODCAST)
+    expect(differences(sent(), readerPodcast)).toEqual([])
+    expect(sent().podcast).toEqual(readerPodcast.podcast)
+    expect(sent().autoScroll).toBeNull()
   })
 
   it("matches what the reader's bars send, with nothing optional", () => {
@@ -225,6 +302,43 @@ describe("the native chrome contract fixtures", () => {
     service().show(PAGE)
     expect(differences(sent(), page)).toEqual([])
     expect(driven(sent(), PAGE)).toEqual(driven(page, PAGE))
+  })
+
+  it("matches what a page with a large title of its own sends", () => {
+    service().show(PAGE_LARGE_TITLE)
+    expect(differences(sent(), pageLargeTitle)).toEqual([])
+    expect(driven(sent(), PAGE_LARGE_TITLE)).toEqual(
+      driven(pageLargeTitle, PAGE_LARGE_TITLE),
+    )
+  })
+
+  // The +365 plan's page hosts the one player, the reader's.
+  it("matches what the +365 page sends with a day playing", () => {
+    const chrome = service()
+    const PAGE_PLAYER: TitledPageChrome = {
+      mode: "page",
+      themeMode: "dark",
+      title: "+365",
+      search: false,
+      reminder: true,
+      player: true,
+    }
+    const podcast: PodcastChrome = {
+      ...PODCAST,
+      caption: "+365 · Dia 1 · Reflexão",
+      context: "+365 · Dia 1 · Reflexão",
+      heading: "Reflexão",
+      previousLabel: "Voltar a Salmo 19 (18)",
+      nextLabel: "Saltar para o Magnificat",
+      collapsed: true,
+    }
+    chrome.show(PAGE_PLAYER)
+    chrome.setPodcast(podcast)
+    expect(differences(sent(), pagePodcast)).toEqual([])
+    expect(driven(sent(), PAGE_PLAYER)).toEqual(
+      driven(pagePodcast, PAGE_PLAYER),
+    )
+    expect(sent().podcast).toEqual(pagePodcast.podcast)
   })
 
   it("matches what a page with a list's filter sends", () => {

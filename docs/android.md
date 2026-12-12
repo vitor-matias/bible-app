@@ -84,6 +84,8 @@ ANDROID_HOME=<sdk> ./gradlew installDebug
 
 ## Behaviour that is not obvious
 
+- **The player is Material 3's standard bottom sheet.** `PodcastSheet` (`chrome/Podcast.kt`) is a `BottomSheetScaffold` with `skipHiddenState = true` (no swipe away; only ✕ closes), no scrim, the stock drag handle laid out 18 dp shorter than it draws (the card's top was too airy), and a peek height of the mini's row. It shows in reader mode and in page mode on `/mais365` (`podcastSheetShows`); it sits after the mode `when` in `ChromeOverlay.kt`, at the same composition position in both, so a reader ↔ page switch keeps its state. A drag that settles sends `podcast-collapse`/`podcast-expand` once; a change of the web's `collapsed` animates the sheet and is not echoed back. Its rows must not change size with state: the loading ring uses `matchParentSize().requiredSize(...)` so it stays out of measuring (it resized the sheet when it went).
+
 - **System Back from a native-bar navigation.** Chromium skips, for Back, history entries
   that a page left via `pushState` without a user activation, and a tap on the native
   Compose bars is not an activation in the WebView. So on a fresh launch, opening Search

@@ -28,6 +28,12 @@ describe("global styles", () => {
 
   // Swapping in the reader's font (then PT Serif) rewrapped the prerendered
   // chapter once it was on screen, which alone made for a CLS of 0.75 on /gn/1.
+  it("doesn't zoom on a double tap, while pinching still can", () => {
+    expect(getComputedStyle(document.documentElement).touchAction).toBe(
+      "manipulation",
+    )
+  })
+
   it("does not swap the reader's font in after the text has painted", () => {
     const faces = Array.from(document.fonts).filter((face) =>
       face.family.includes("Literata"),
@@ -111,12 +117,13 @@ describe("global styles", () => {
       afterEach(() => controls.remove())
 
       it("lifts the arrows above them", () => {
-        // 16px up and 48px tall, as the controls are, and 8px apart.
-        expect(getComputedStyle(arrow).bottom).toBe("172px")
+        // 16px up and 48px tall, as the controls are, and 20px apart: room
+        // for the copyright centred between the arrows to clear them.
+        expect(getComputedStyle(arrow).bottom).toBe("184px")
       })
 
       it("lifts a toast above the lifted arrows", () => {
-        expect(getComputedStyle(openToast()).marginBottom).toBe("228px")
+        expect(getComputedStyle(openToast()).marginBottom).toBe("240px")
       })
     })
   })
@@ -358,6 +365,58 @@ describe("global styles", () => {
         rect(".paged-view-container").height,
         0,
       )
+    })
+
+    // Tablet playtest: with the +365 card up, the copyright ran behind it.
+    it("sits above the +365 card, which takes the arrows' row", () => {
+      document.body.classList.add(
+        "native-chrome",
+        "platform-android",
+        "native-podcast",
+      )
+      try {
+        const copyright = rect(".fixed-footer")
+        expect(copyright.bottom).toBeCloseTo(screen().bottom - BOTTOM, 0)
+        expect(rect(".paged-view-container").bottom).toBeCloseTo(
+          copyright.top - 8,
+          0,
+        )
+      } finally {
+        document.body.classList.remove("native-podcast")
+      }
+    })
+
+    // Owner: a comfortable measure; the open card never widens the paged text.
+    it("keeps the paged text's usual box beside the open card", () => {
+      const container = reader.querySelector(
+        ".paged-view-container",
+      ) as HTMLElement
+      const before = getComputedStyle(container).maxWidth
+      document.body.classList.add(
+        "native-chrome",
+        "platform-android",
+        "native-chrome-side",
+      )
+      try {
+        expect(getComputedStyle(container).maxWidth).toBe(before)
+        expect(before).not.toBe("100%")
+      } finally {
+        document.body.classList.remove("native-chrome-side")
+      }
+    })
+
+    it("tilts the text left, with its copyright, by --player-shift", () => {
+      const content = reader.querySelector(".mat-drawer-content") as HTMLElement
+      const main = content.querySelector("[role=main]") as HTMLElement | null
+      document.body.classList.add("player-shift")
+      document.documentElement.style.setProperty("--player-shift", "120px")
+      try {
+        expect(getComputedStyle(footer).translate).toBe("-120px")
+        if (main) expect(getComputedStyle(main).translate).toBe("-120px")
+      } finally {
+        document.body.classList.remove("player-shift")
+        document.documentElement.style.removeProperty("--player-shift")
+      }
     })
 
     it("pushes the page up when it is taller than the arrows", () => {
@@ -731,6 +790,16 @@ describe("global styles", () => {
       document.body.classList.add("platform-android")
       expect(background()).not.toBe("#f2f2f7")
     })
+
+    // The Duo's outer screen showed the body's cream beside the search box.
+    it("are the whole page's in the iOS app, not only the search box's", () => {
+      document.body.classList.add("platform-ios")
+      expect(
+        getComputedStyle(document.body)
+          .getPropertyValue("--background-color")
+          .trim(),
+      ).toBe("#f2f2f7")
+    })
   })
 
   // Orange on a grey tile was 1.7:1, under the 3:1 a ribbon's shape needs:
@@ -837,5 +906,86 @@ describe("global styles", () => {
       expect(style(".chapterSelectorButton").boxShadow).toBe("none")
       expect(style("input", "::placeholder").color).not.toBe(textColor())
     })
+  })
+
+  // The book selector hid the docked player (a visibility rule on an open drawer).
+  it("keeps the player showing while the book selector is open", () => {
+    const host = document.createElement("bible-reader")
+    host.innerHTML =
+      '<div class="mat-drawer mat-drawer-opened"></div><div class="auto-scroll-controls audio"></div>'
+    document.body.append(host)
+    const player = host.querySelector(".auto-scroll-controls") as HTMLElement
+
+    expect(getComputedStyle(player).visibility).toBe("visible")
+    host.remove()
+  })
+
+  it("keeps a chapter's mini, with no ✕, centred on its ⏯", async () => {
+    await page.viewport(390, 844)
+    const host = document.createElement("div")
+    host.innerHTML =
+      '<div class="auto-scroll-controls audio"><div class="audio-mini" style="display: flex">' +
+      '<span class="audio-mini-room"></span><button class="audio-mini-step"></button>' +
+      '<button class="audio-toggle"></button><button class="audio-mini-step"></button></div></div>'
+    for (const b of host.querySelectorAll("button")) {
+      b.style.cssText = "width: 40px; height: 40px; padding: 0; border: 0"
+    }
+    document.body.append(host)
+    try {
+      const mini = host.querySelector(".audio-mini") as HTMLElement
+      const toggle = host.querySelector(".audio-toggle") as HTMLElement
+      const middle = (e: HTMLElement) => {
+        const r = e.getBoundingClientRect()
+        return r.left + r.width / 2
+      }
+      expect(middle(toggle)).toBeCloseTo(middle(mini), 0)
+    } finally {
+      host.remove()
+      await page.viewport(800, 600)
+    }
+  })
+
+  it("ends the scrolling chapter its copyright level with the arrows over the mini", async () => {
+    await page.viewport(390, 844)
+    const host = document.createElement("div")
+    host.innerHTML =
+      '<bible-reader><div class="mat-drawer-content"><div class="copyright-footer"></div></div></bible-reader>' +
+      '<div class="auto-scroll-controls audio"><div class="audio-mini"></div></div>'
+    document.body.append(host)
+    try {
+      const content = host.querySelector(".mat-drawer-content") as HTMLElement
+      const room = document.createElement("div")
+      room.style.height = "var(--audio-card-room)"
+      host.append(room)
+      expect(getComputedStyle(content).paddingBottom).toBe(
+        getComputedStyle(room).height,
+      )
+    } finally {
+      host.remove()
+      await page.viewport(800, 600)
+    }
+  })
+
+  it("lets the book list scroll its last books above the player on a phone", async () => {
+    await page.viewport(390, 844)
+    const host = document.createElement("div")
+    host.innerHTML =
+      '<div class="bible-books-container"></div><div class="auto-scroll-controls"><div class="audio-mini"></div></div>'
+    document.body.append(host)
+    try {
+      const list = host.querySelector(".bible-books-container") as HTMLElement
+      const room = document.createElement("div")
+      room.style.height = "var(--audio-card-room)"
+      host.append(room)
+      expect(getComputedStyle(list).paddingBottom).toBe(
+        getComputedStyle(room).height,
+      )
+      expect(
+        parseFloat(getComputedStyle(list).paddingBottom),
+      ).toBeGreaterThanOrEqual(76)
+    } finally {
+      host.remove()
+      await page.viewport(800, 600)
+    }
   })
 })

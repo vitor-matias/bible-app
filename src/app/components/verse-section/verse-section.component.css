@@ -3,6 +3,10 @@
   font-weight: bold;
 }
 
+.allCaps {
+  font-variant: small-caps;
+}
+
 .s1Section {
   text-align: center;
   font-size: 130%;

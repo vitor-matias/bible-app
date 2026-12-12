@@ -33,8 +33,12 @@ const READER: ReaderChrome = {
   raggedText: false,
   autoScrollVisible: false,
   autoScrollAvailable: true,
+  listenAvailable: true,
+  listening: false,
   canShare: true,
   canReport: true,
+  podcastBadge: false,
+  podcastButton: true,
   bookmarkColor: null,
   bookmarkName: null,
   buildVersion: null,
@@ -47,6 +51,7 @@ describe("NativeChromeService", () => {
   let plugin: {
     setState: Mock
     setProgress: Mock
+    setMedia: Mock
     showPicker: Mock
     showPassageHint: Mock
     showBookmarks: Mock
@@ -72,6 +77,7 @@ describe("NativeChromeService", () => {
         .mockName("setState")
         .mockResolvedValue({ top: 116, bottom: 82 }),
       setProgress: vi.fn().mockName("setProgress").mockResolvedValue(undefined),
+      setMedia: vi.fn().mockName("setMedia").mockResolvedValue(undefined),
       showPicker: vi.fn().mockName("showPicker").mockResolvedValue(undefined),
       showPassageHint: vi
         .fn()
@@ -109,6 +115,8 @@ describe("NativeChromeService", () => {
       documentElement: root,
       addEventListener: root.addEventListener.bind(root),
       removeEventListener: root.removeEventListener.bind(root),
+      // The reader's text is in the real page, which the spec's own document stands for.
+      querySelector: (selector: string) => document.querySelector(selector),
     }
     TestBed.configureTestingModule({
       providers: [
@@ -202,8 +210,88 @@ describe("NativeChromeService", () => {
       scrolled: false,
       subtitle: null,
       autoScroll: null,
+      podcast: null,
       pageColor: null,
     })
+  })
+
+  // Owner: one +365 player, on the reader and the plan's page. Each page
+  // has its own copy, and a podcast null between them faded the iOS sheet
+  // out and presented it again.
+  it("hands the player from the reader to the +365 page with no gap", async () => {
+    vi.useFakeTimers()
+    const service = create("ios")
+    const podcast = {
+      caption: "+365 · Dia 1 · Génesis 2",
+      context: null,
+      heading: null,
+      kicker: null,
+      playing: true,
+      buffering: false,
+      canPlay: true,
+      loaded: true,
+      elapsed: 0,
+      length: 210,
+      rate: 1,
+      rateAccessibilityLabel: "1 vez",
+      canSlower: true,
+      canFaster: true,
+      inPlan: true,
+      intro: false,
+      previousLabel: null,
+      nextLabel: null,
+      canScroll: false,
+      canClose: true,
+      sticky: null,
+      continuous: null,
+      sleep: null,
+      collapsed: false,
+      skipBy: "time" as const,
+      verses: [],
+      ticks: [],
+    }
+    const plan = {
+      mode: "page",
+      themeMode: "light",
+      title: "+365",
+      search: false,
+      player: true,
+    } as const
+    service.show(READER)
+    service.setPodcast(podcast)
+    vi.mocked(plugin.setState).mockClear()
+    // The reader goes, with its player; the plan's page and its player come.
+    service.releasePodcast()
+    service.hide()
+    service.show(plan)
+    service.setPodcast({ ...podcast, elapsed: 1 })
+    await vi.advanceTimersByTimeAsync(0)
+    // And back.
+    service.releasePodcast()
+    service.hide()
+    service.show(READER)
+    service.setPodcast({ ...podcast, elapsed: 2 })
+    await vi.advanceTimersByTimeAsync(0)
+    const sent = vi.mocked(plugin.setState).mock.calls.map(([state]) => state)
+    expect(sent.length).toBeGreaterThan(0)
+    expect(
+      sent.every((state) => state.mode !== "none" && !!state.podcast),
+    ).toBe(true)
+    expect(lastState()).toEqual(
+      expect.objectContaining({
+        mode: "reader",
+        podcast: { ...podcast, elapsed: 2 },
+      }),
+    )
+    // To a page with no player (the books): none, at once.
+    service.releasePodcast()
+    service.show({ ...plan, title: "Livros", player: undefined })
+    expect(lastState()).toEqual(expect.objectContaining({ podcast: null }))
+    // ✕ lets go at once too.
+    service.show(READER)
+    service.setPodcast(podcast)
+    service.setPodcast(null)
+    expect(lastState()).toEqual(expect.objectContaining({ podcast: null }))
   })
 
   // The Android bar is the page's colour at rest and Material's container
@@ -310,6 +398,66 @@ describe("NativeChromeService", () => {
     // The search field rides up with the keyboard.
     listener("insets")({ top: 116, bottom: 380 })
     expect(root.style.getPropertyValue("--native-chrome-bottom")).toBe("380px")
+  })
+
+  // Android landscape: the player sits beside the text, so the page leaves its right clear.
+  it("keeps the page clear of the player's side panel", () => {
+    create("android")
+    listener("insets")({ top: 88, bottom: 0, right: 360 })
+    expect(root.style.getPropertyValue("--native-chrome-right")).toBe("360px")
+    expect(body.classList.contains("native-chrome-side")).toBe(true)
+    // Back in portrait (or on iOS, which sends none): nothing on the right.
+    listener("insets")({ top: 88, bottom: 150 })
+    expect(root.style.getPropertyValue("--native-chrome-right")).toBe("0px")
+    expect(body.classList.contains("native-chrome-side")).toBe(false)
+  })
+
+  // Owner: a comfortable measure; the player only tilts the text left, unchanged.
+  it("moves the text left for the side panel without padding the page", () => {
+    create("android")
+    listener("insets")({ top: 88, bottom: 0, right: 20, shift: 120 })
+    expect(root.style.getPropertyValue("--player-shift")).toBe("120px")
+    expect(body.classList.contains("player-shift")).toBe(true)
+    expect(root.style.getPropertyValue("--native-chrome-right")).toBe("20px")
+    listener("insets")({ top: 88, bottom: 0, right: 300 })
+    expect(root.style.getPropertyValue("--player-shift")).toBe("0px")
+    expect(body.classList.contains("player-shift")).toBe(false)
+    // Reflowing beside the player (not tilting, not just a system inset).
+    expect(body.classList.contains("player-reflow")).toBe(true)
+    listener("insets")({ top: 88, bottom: 0, right: 59 })
+    expect(body.classList.contains("player-reflow")).toBe(false)
+    listener("insets")({ top: 88, bottom: 0, right: 20, shift: 120 })
+    expect(body.classList.contains("player-reflow")).toBe(false)
+  })
+
+  // The text reflows into the room left of the panel: the verse at the top stays at the top.
+  it("keeps the verse at the top when the panel reflows the text", () => {
+    create("android")
+    const style = document.createElement("style")
+    // Each verse grows with the panel, as wrapped lines do.
+    style.textContent = `.mat-drawer-content { height: 100px; overflow: auto; position: fixed; top: 0; left: 0; width: 100px }
+      verse { display: block; height: calc(40px + var(--native-chrome-right, 0px)) }`
+    const reader = document.createElement("bible-reader")
+    const scroller = document.createElement("div")
+    scroller.className = "mat-drawer-content"
+    for (let i = 0; i < 20; i++)
+      scroller.appendChild(document.createElement("verse"))
+    reader.appendChild(scroller)
+    document.head.appendChild(style)
+    document.body.appendChild(reader)
+    // The spec's <html> is detached: the variable reaches the verses through the scroller.
+    const setProperty = root.style.setProperty.bind(root.style)
+    vi.spyOn(root.style, "setProperty").mockImplementation((name, value) => {
+      scroller.style.setProperty(name, value)
+      setProperty(name, value)
+    })
+    scroller.scrollTop = 80 // the third verse at the top
+    listener("insets")({ top: 0, bottom: 0, right: 40 })
+    expect(scroller.scrollTop).toBe(160)
+    listener("insets")({ top: 0, bottom: 0, right: 0 })
+    expect(scroller.scrollTop).toBe(80)
+    reader.remove()
+    style.remove()
   })
 
   // The Android bars take the wallpaper's colours: the cards among them follow.
@@ -461,6 +609,7 @@ describe("NativeChromeService", () => {
       scrolled: false,
       subtitle: null,
       autoScroll: null,
+      podcast: null,
       pageColor: null,
     })
   })
@@ -541,6 +690,21 @@ describe("NativeChromeService", () => {
 
       expect(goBack).toHaveBeenCalledTimes(1)
       expect(actions).toEqual([])
+    })
+
+    // Review: its ✕ in the apps never reached the page; a way back stayed «showing».
+    it("tells the page when its ✕ closes it, once, and forgets its action", () => {
+      const closed = vi.fn()
+      service.toast("Voltar para Mt 3", {
+        onTap: goBack,
+        returnToPage: true,
+        onHidden: closed,
+      })
+      listener("action")({ id: "toast-closed" })
+      listener("action")({ id: "toast-closed" })
+      listener("action")({ id: "toast-action" })
+      expect(closed).toHaveBeenCalledTimes(1)
+      expect(goBack).not.toHaveBeenCalled()
     })
 
     it("forgets the action once another toast replaces it", () => {
@@ -665,6 +829,7 @@ describe("NativeChromeService", () => {
         canSlower: true,
         canFaster: true,
         canPlay: true,
+        canListen: false,
       })
       tap()
 
@@ -904,6 +1069,7 @@ describe("NativeChromeService", () => {
         canSlower: true,
         canFaster: true,
         canPlay: true,
+        canListen: false,
       }
       service.trackScroll(scroller)
       service.setAutoScroll(autoScroll)
@@ -932,6 +1098,7 @@ describe("NativeChromeService", () => {
         canSlower: true,
         canFaster: true,
         canPlay: true,
+        canListen: false,
       }
       service.trackScroll(scroller)
       service.setAutoScroll(autoScroll)
@@ -949,6 +1116,138 @@ describe("NativeChromeService", () => {
       expect(collapsed()).toBe(true)
 
       service.setAutoScroll({ ...autoScroll, playing: false })
+      expect(collapsed()).toBe(false)
+    })
+
+    // Reading along with +365 is hands-free too.
+    it("hides them while +365 plays, and brings them back on pause or close", () => {
+      const podcast = {
+        caption: "Génesis 2",
+        context: null,
+        heading: null,
+        kicker: null,
+        playing: false,
+        buffering: false,
+        canPlay: true,
+        loaded: true,
+        elapsed: 0,
+        length: 210,
+        rate: 1,
+        rateAccessibilityLabel: "1 vez",
+        canSlower: true,
+        canFaster: true,
+        inPlan: false,
+        intro: false,
+        previousLabel: null,
+        nextLabel: null,
+        canScroll: true,
+        canClose: false,
+        sticky: null,
+        continuous: null,
+        sleep: null,
+        collapsed: false,
+        skipBy: "time" as const,
+        verses: [],
+        ticks: [],
+      }
+      service.trackScroll(scroller)
+      service.setPodcast(podcast)
+      expect(collapsed()).toBe(false)
+      listener("action")({ id: "podcast-toggle" })
+      service.setPodcast({ ...podcast, playing: true })
+      expect(collapsed()).toBe(true)
+      expect(lastState()).toEqual(
+        expect.objectContaining({ podcast: { ...podcast, playing: true } }),
+      )
+      // The time going on leaves them as they are.
+      service.setPodcast({ ...podcast, playing: true, elapsed: 1 })
+      expect(collapsed()).toBe(true)
+      service.setPodcast({ ...podcast, playing: false, elapsed: 1 })
+      expect(collapsed()).toBe(false)
+      // The page knows the card is up (styles.css keeps Android's copyright
+      // above it): tablet playtest.
+      expect(body.classList).toContain("native-podcast")
+      service.setPodcast({ ...podcast, playing: true })
+      service.setPodcast(null)
+      expect(collapsed()).toBe(false)
+      expect(body.classList).not.toContain("native-podcast")
+    })
+
+    // «Continuar» on the plan's page starts the audio a moment after the
+    // reader showed (Android: the bars were left as an empty band).
+    it("leaves them up when a reading's audio starts by itself after the reader shows", () => {
+      const podcast = {
+        caption: "Génesis 2",
+        context: "+365 · Dia 3",
+        heading: "Génesis 2",
+        kicker: "+365 · Dia 3",
+        playing: false,
+        buffering: false,
+        canPlay: true,
+        loaded: true,
+        elapsed: 0,
+        length: 210,
+        rate: 1,
+        rateAccessibilityLabel: "1 vez",
+        canSlower: true,
+        canFaster: true,
+        inPlan: true,
+        intro: false,
+        previousLabel: null,
+        nextLabel: null,
+        canScroll: false,
+        canClose: true,
+        sticky: null,
+        continuous: null,
+        sleep: null,
+        collapsed: false,
+        skipBy: "time" as const,
+        verses: [],
+        ticks: [],
+      }
+      service.trackScroll(scroller)
+      service.setPodcast(podcast)
+      service.setPodcast({ ...podcast, playing: true })
+      expect(collapsed()).toBe(false)
+      // A pause asked for, then the next start by itself: still not hidden.
+      listener("action")({ id: "podcast-toggle" })
+      service.setPodcast({ ...podcast, playing: false })
+      service.setPodcast({ ...podcast, playing: true })
+      expect(collapsed()).toBe(false)
+    })
+
+    // A +365 reading opened from the plan's page: the bars stay up on arrival.
+    it("keeps them up for a player that comes already playing", () => {
+      service.trackScroll(scroller)
+      service.setPodcast({
+        caption: "Génesis 1",
+        context: "+365 · Dia 1",
+        heading: "Génesis 2",
+        kicker: "+365 · Dia 1",
+        playing: true,
+        buffering: false,
+        canPlay: true,
+        loaded: true,
+        elapsed: 0,
+        length: 210,
+        rate: 1,
+        rateAccessibilityLabel: "1 vez",
+        canSlower: true,
+        canFaster: true,
+        inPlan: true,
+        intro: false,
+        previousLabel: null,
+        nextLabel: null,
+        canScroll: false,
+        canClose: true,
+        sticky: null,
+        continuous: null,
+        sleep: null,
+        collapsed: false,
+        skipBy: "time",
+        verses: [],
+        ticks: [],
+      })
       expect(collapsed()).toBe(false)
     })
 
@@ -1115,6 +1414,7 @@ describe("NativeChromeService", () => {
           canSlower: true,
           canFaster: true,
           canPlay: true,
+          canListen: false,
         })
         expect(collapsed()).toBe(true)
         line.click()
@@ -1321,17 +1621,22 @@ describe("NativeChromeService", () => {
     }
 
     it("goes once the reader has read on a screen's height", () => {
+      const onHidden = vi.fn()
       service.toast("Voltar para Mateus 5,3", {
         onTap: () => {},
         returnToPage: true,
+        onHidden,
       })
       now += 2000
       root.dispatchEvent(new Event("touchstart"))
       scrollTo(100)
       scrollTo(100 + window.innerHeight - 1)
       expect(plugin.hideToast).not.toHaveBeenCalled()
+      expect(onHidden).not.toHaveBeenCalled()
       scrollTo(100 + window.innerHeight)
       expect(plugin.hideToast).toHaveBeenCalledTimes(1)
+      // Review: told, so the way back it was is let go of too.
+      expect(onHidden).toHaveBeenCalledTimes(1)
     })
 
     // On a slow connection the chapter arrives long after the toast showed.
@@ -1439,6 +1744,36 @@ describe("NativeChromeService", () => {
       expect(getComputedStyle(host).getPropertyValue("--cap-brown")).toMatch(
         BROWN,
       )
+    })
+  })
+
+  // The apps play natively: no web view shows the session.
+  describe("the system media session", () => {
+    const media = {
+      title: "Génesis 2",
+      artist: "+365 · Dia 3",
+      playing: true,
+      position: 10,
+      duration: 200,
+      rate: 1,
+    }
+
+    it("is sent once for each change, and ended with null, in the Android app", () => {
+      const service = create("android")
+      service.setMedia(media)
+      service.setMedia({ ...media })
+      expect(plugin.setMedia).toHaveBeenCalledTimes(1)
+      expect(plugin.setMedia).toHaveBeenLastCalledWith({ media })
+      service.setMedia({ ...media, playing: false })
+      service.setMedia(null)
+      expect(plugin.setMedia).toHaveBeenCalledTimes(3)
+      expect(plugin.setMedia).toHaveBeenLastCalledWith({ media: null })
+    })
+
+    // iOS plays natively too (NativeAudio): its web view has no session.
+    it("is sent in the iOS app too", () => {
+      create("ios").setMedia(media)
+      expect(plugin.setMedia).toHaveBeenCalledWith({ media })
     })
   })
 })

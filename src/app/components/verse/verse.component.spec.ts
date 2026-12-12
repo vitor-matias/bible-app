@@ -87,6 +87,19 @@ describe("VerseComponent", () => {
     expect(component).toBeTruthy()
   })
 
+  // Read along (+365): the verse is underlined, not the space before its
+  // number, which justified text widens.
+  it("underlines the verse being read, not the space before its number", () => {
+    setData(fixture, makeVerse({ number: 2 }))
+    fixture.nativeElement.classList.add("verse-reading")
+    fixture.detectChanges()
+    const color = (selector: string) =>
+      getComputedStyle(fixture.nativeElement.querySelector(selector))
+        .textDecorationColor
+    expect(color(".verseLead")).toBe("rgba(0, 0, 0, 0)")
+    expect(color(".verseRun:not(.verseLead)")).not.toBe("rgba(0, 0, 0, 0)")
+  })
+
   // Ester's Greek additions are stored as verses after the one they trail, so
   // a verse's position is not what the page prints.
   describe("supplements", () => {
@@ -123,6 +136,29 @@ describe("VerseComponent", () => {
       expect(mark?.textContent?.trim()).toBe("A")
       expect(mark?.classList).toContain("supplementMark")
       expect(getComputedStyle(mark as Element).fontStyle).toBe("italic")
+    })
+
+    // Owner: Is 9 lost its number. Its front entry has no text at all (no
+    // heading, the chapter opening on a poem's line): verse 1 carries it,
+    // beside its first line, as the printed edition sets it.
+    it("prints the chapter number beside the first line of a verse opening the chapter", () => {
+      fixture.componentRef.setInput("opensChapter", true)
+      setData(
+        fixture,
+        makeVerse({
+          number: 1,
+          chapterNumber: 9,
+          text: [
+            { type: "quote", text: "\u200b", identLevel: 1 },
+            { type: "text", text: "O povo que andava nas trevas" },
+          ] as TextType[],
+        }),
+      )
+      fixture.detectChanges()
+      const mark = host().querySelector(".chapterNumber")
+      expect(mark?.textContent?.trim()).toBe("9")
+      // In the line, not above it: the poem's first line wraps beside it.
+      expect(mark?.closest(".quoteLineWrapper")).not.toBeNull()
     })
 
     it("prints a mid-chapter supplement's letter at its heading, or its first line", () => {
@@ -1160,6 +1196,30 @@ describe("VerseComponent", () => {
       expect(getComputedStyle(marker).paddingBottom).toBe(restingPadding)
     })
 
+    it("keeps a cross-reference link's own underline, read along or not", () => {
+      mockBibleRef.extract.mockReturnValue([
+        { book: "JHN", chapter: 1, verses: [], match: "Jo 1,1", index: 0 },
+      ] as never)
+      setData(
+        fixture,
+        makeVerse({
+          text: [
+            { type: "text", text: "plain" },
+            { type: "references", text: "Jo 1,1" },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+      const link = fixture.nativeElement.querySelector(
+        "a.verseRun",
+      ) as HTMLElement
+      expect(link).not.toBeNull()
+      const underline = () => getComputedStyle(link).textDecorationColor
+      expect(underline()).toBe(getComputedStyle(link).color)
+      fixture.nativeElement.classList.add("verse-reading")
+      expect(underline()).toBe(getComputedStyle(link).color)
+    })
+
     it("should wrap the space before a references block so the stroke does not break", () => {
       setData(
         fixture,
@@ -1563,7 +1623,9 @@ describe("VerseComponent", () => {
       setData(fixture, opening("psa", 23))
       fixture.detectChanges()
 
-      expect(liturgical().textContent?.trim()).toBe("na liturgia, (22)")
+      // Read in order: "23, (22) na liturgia" (blind playtest: it read
+      // "23 na liturgia, (22)", backwards).
+      expect(liturgical().textContent?.trim()).toBe(", (22) na liturgia")
       expect(liturgical().title).toContain("Numeração litúrgica")
     })
 
@@ -1709,6 +1771,14 @@ describe("VerseComponent", () => {
     }
     const space = () =>
       fixture.nativeElement.querySelector(".copySpace") as HTMLElement
+
+    // An atomic inline there gave WebKit a break after the number.
+    it("keeps that space out of the line", () => {
+      copied(
+        makeVerse({ number: 4, text: [{ type: "text", text: "Deus viu" }] }),
+      )
+      expect(getComputedStyle(space()).position).toBe("absolute")
+    })
 
     it("parts a verse's number from its first word", () => {
       const text = copied(

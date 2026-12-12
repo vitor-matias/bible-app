@@ -52,6 +52,7 @@
 
 .menu-control-label {
   display: block;
+  /* 11px: at 12 «Automático» didn't fit its button. */
   font-size: 0.6875rem;
   line-height: 1.15;
   text-align: center;
@@ -60,12 +61,6 @@
 .menu-control mat-icon {
   margin: 0;
   color: inherit;
-}
-
-/* The reason an item is disabled, under its label. */
-.menu-item-note {
-  display: block;
-  font-size: 0.75rem;
 }
 
 /* Small print under the last item, level with the items' icons, on one line. */
@@ -89,4 +84,20 @@
   width: 16px !important;
   height: 16px !important;
   opacity: 0.6;
+}
+
+/* The +365 star drawn in the icon's box, as a symbol is. */
+.plan-star svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.menu-badge {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: var(--text-secondary, #8b3a2e);
 }

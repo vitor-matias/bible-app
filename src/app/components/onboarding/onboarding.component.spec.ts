@@ -107,41 +107,92 @@ describe("OnboardingComponent", () => {
     fixture.detectChanges()
   }
 
+  /** The dialog as the app opens it: a panel of at most 90vh around the host. */
+  function createInPanel(width = 520): void {
+    create()
+    element.style.width = `${width}px`
+    component.fit()
+  }
+
+  function footerOnScreen(): boolean {
+    const next = (button("Seguinte") ?? button("Começar a ler")) as HTMLElement
+    const dots = element.querySelector(".dots") as HTMLElement
+    return [next, dots].every((el) => {
+      const box = el.getBoundingClientRect()
+      return box.top >= 0 && box.bottom <= window.innerHeight
+    })
+  }
+
   // At 320x256 (a page zoomed to 400%) the picture and the buttons left the
-  // text a 28 px window, cut after a line.
-  it("scrolls as a whole on a short screen, not in a window of its own", async () => {
+  // text a 28 px window, cut after a line: the page scrolls between them.
+  it("scrolls the page itself on a short screen, the footer staying in view", async () => {
     await page.viewport(320, 256)
     try {
-      create()
+      createInPanel(320)
       const body = element.querySelector(".body") as HTMLElement
 
-      expect(body.clientHeight).toBeGreaterThanOrEqual(body.scrollHeight)
-      expect(getComputedStyle(element).overflowY).toBe("auto")
-      expect(element.scrollHeight).toBeGreaterThan(element.clientHeight)
+      expect(element.classList).toContain("scroll")
+      expect(body.scrollHeight).toBeGreaterThan(body.clientHeight)
+      expect(footerOnScreen()).toBe(true)
     } finally {
       await page.viewport(800, 600)
     }
   })
 
-  // On a desktop the dialog jumped taller on the install step, its guides
-  // being longer than the other steps.
-  it("keeps its height on the install step, which scrolls inside", async () => {
-    await page.viewport(1280, 800)
+  // 1280x500: step 1 scrolled with the footer 4 px below the fold. A smaller
+  // picture and tighter type fit it instead.
+  it("takes the compact layout, not a scroll, when that is what fits", async () => {
+    await page.viewport(1280, 500)
     try {
-      create()
-      element.style.width = "520px"
-      component.goTo(component.steps.length - 2)
-      fixture.detectChanges()
-      const before = element.getBoundingClientRect().height
-
-      goToInstallStep()
+      createInPanel(520)
       const body = element.querySelector(".body") as HTMLElement
 
-      expect(element.getBoundingClientRect().height).toBe(before)
-      expect(body.scrollHeight).toBeGreaterThan(body.clientHeight)
+      expect(element.classList).toContain("compact")
+      expect(element.classList).not.toContain("scroll")
+      expect(body.scrollHeight).toBeLessThanOrEqual(body.clientHeight)
+      expect(footerOnScreen()).toBe(true)
     } finally {
       await page.viewport(800, 600)
     }
+  })
+
+  it("keeps the full layout where it fits", async () => {
+    await page.viewport(1280, 800)
+    try {
+      createInPanel(520)
+
+      expect(element.classList).not.toContain("compact")
+      expect(element.classList).not.toContain("scroll")
+      expect(footerOnScreen()).toBe(true)
+    } finally {
+      await page.viewport(800, 600)
+    }
+  })
+
+  // The install list scrolled in a fixed 300 px box on every screen.
+  it("sizes the install step to the room instead of a fixed box", async () => {
+    await page.viewport(1280, 800)
+    try {
+      createInPanel(520)
+      goToInstallStep()
+      const body = element.querySelector(".body") as HTMLElement
+
+      expect(getComputedStyle(body).maxHeight).toBe("none")
+      expect(body.clientHeight).toBeGreaterThanOrEqual(body.scrollHeight)
+      expect(footerOnScreen()).toBe(true)
+    } finally {
+      await page.viewport(800, 600)
+    }
+  })
+
+  // Blind playtest: the dialog's buttons showed no keyboard focus.
+  it("rings its buttons on keyboard focus", () => {
+    create()
+    const next = button("Seguinte") as HTMLButtonElement
+    next.focus({ focusVisible: true } as FocusOptions)
+    expect(next.matches(":focus-visible")).toBe(true)
+    expect(getComputedStyle(next).outlineStyle).toBe("solid")
+    expect(getComputedStyle(next).outlineWidth).toBe("2px")
   })
 
   it("shows the app logo on the welcome step and an icon afterwards", () => {

@@ -30,14 +30,82 @@ extension ChromeViewController {
         // reading (not its play button), but not over a panel, as the other
         // bars don't, nor under a toast.
         if bar === autoScrollControl { return state.inert || autoScrollTucked || toastCoversAutoScroll ? 0 : 1 }
+        // So does the player's, while it plays; the side player (on the right, out of the bars' way) always stays (owner).
+        if bar === floatCard { return state.inert || (!sideways && podcastTucked) ? 0 : 1 }
+        // Tucked by its ⌄, the pill stays, the bars shown or not.
+        if bar === floatPill { return state.inert ? 0 : 1 }
         // Not over a panel, which hides the bars too.
-        if bar === compactPassage { return collapsed && !state.inert ? 1 : 0 }
+        // Nor while the player shows the passage itself.
+        if bar === compactPassage {
+            // The side player names nothing (the strip has no title, the card's is the picker's): not "hers" sideways.
+            let playerHasIt = !sideways && (state.podcast.map { $0.collapsed || !podcastTucked } ?? false)
+            return collapsed && !state.inert && !playerHasIt ? 1 : 0
+        }
         return collapsed && bar !== searchField ? 0 : 1
     }
 
     /// The bars are hidden for reading while auto-scroll is paused: its play
     /// button goes with them, as nothing is scrolling to pause.
     private var autoScrollTucked: Bool { collapsed && state.autoScroll?.playing != true }
+
+    /// The same for the +365 player, paused.
+    private var podcastTucked: Bool { collapsed && state.podcast?.playing != true }
+
+    /// The player's card and its gap, while the reader listens: the
+    /// read-along keeps the line being read above it. Tucked away or behind a
+    /// dialog too, as the toolbar's room is kept while hidden: the paged
+    /// view, sized by it, laid its pages out again each time the bars hid.
+    private var podcastInset: CGFloat {
+        // Sideways the player is beside the text, not under it: it has no foot (`sideInsets`).
+        guard !sideways else { return 0 }
+        guard usesPlayerSheet else {
+            return Self.podcastInset(state.podcast, card: floatCard.bounds.height, toolbar: toolbar.bounds.height)
+        }
+        return max(0, playerSheetHeight - toolbar.bounds.height)
+    }
+
+    /// The sheet's mini or card, with the card's gap, while there is a podcast.
+    private var playerSheetHeight: CGFloat {
+        guard let podcast = state.podcast else { return 0 }
+        return podcast.collapsed ? PlayerSheetController.miniHeight : playerSheet.measuredCard + PodcastControl.gap
+    }
+
+    /// In the toolbar's place: only what the card stands taller than the
+    /// toolbar, and the gap above it, as Android's floatingGap. Tucked into its
+    /// pill, which is the toolbar's height, nothing more than the toolbar.
+    static func podcastInset(_ podcast: PodcastState?, card: CGFloat, toolbar: CGFloat) -> CGFloat {
+        guard let podcast, !podcast.collapsed else { return 0 }
+        return max(0, card - toolbar) + PodcastControl.gap
+    }
+
+    /// While the reader listens the card takes the toolbar's place: its
+    /// passage, and ⏮ ⏭ through the episode in the arrows' stead. Tucked into
+    /// the pill, the arrows come back either side of it; in the vertical bar
+    /// they are in its column, and the floating toolbar would be empty.
+    static func toolbarShows(_ state: ChromeState, verticalBar: Bool, playerSheet: Bool = false,
+                             sideways: Bool = false) -> Bool {
+        guard state.mode == .reader, !state.filterOpen else { return false }
+        // Sideways the passage is in the top bar: the toolbar is only the arrows, which stay with the side
+        // player up too (owner), in the corner beside the copyright.
+        if sideways { return state.chapterNavigation || state.filterPlaceholder != nil }
+        guard let podcast = state.podcast else { return true }
+        // With the player's sheet up the bar stays away: its mini has ⏮ ⏭ of its own.
+        return podcast.collapsed && !verticalBar && !playerSheet
+    }
+
+    /// The vertical bar's toolbar (‹ › or a list's filter): not while the player's sheet is up, whose
+    /// ⏮ ⏭ stand in for the arrows (as on Android) and which would cover the column's foot.
+    static func systemToolbarShows(_ state: ChromeState) -> Bool {
+        state.mode == .reader && !state.filterOpen && state.podcast == nil
+            && (state.chapterNavigation || state.filterPlaceholder != nil)
+    }
+
+    /// The +365 card in the reader or on the +365 page, or the pill its ⌄ leaves in its place. (The
+    /// page's player is iOS 15's card too, as the sheet takes it on 16+: review.)
+    static func podcastShows(_ state: ChromeState) -> (card: Bool, pill: Bool) {
+        guard state.mode == .reader || state.mode == .page, let podcast = state.podcast else { return (false, false) }
+        return (!podcast.collapsed, podcast.collapsed)
+    }
 
     /// Slides the top bar off screen and shrinks the toolbar into the small
     /// passage, as Safari's bar does; showing them, the passage grows back into
@@ -51,7 +119,8 @@ extension ChromeViewController {
             self.topBar.transform = slide ? CGAffineTransform(translationX: 0, y: -self.insets.top) : .identity
             self.toolbar.transform = slide ? morph.toolbar : .identity
             self.compactPassage.transform = motion && !self.collapsed ? morph.pill : .identity
-            for bar in [self.topBar, self.autoScrollControl] { bar.alpha = self.targetAlpha(bar) }
+            for bar in [self.topBar, self.autoScrollControl] + self.floatingPlayer { bar.alpha = self.targetAlpha(bar) }
+            self.placePodcastPill()
             self.view.layoutIfNeeded()
         }
         // The bar going fades in the first part of the move, and the one
@@ -81,13 +150,34 @@ extension ChromeViewController {
         }
     }
 
+    /// Sideways the passage is the top bar's title: the small pill grows back out of it and shrinks into it as the
+    /// bar slides away, as at the foot upright. The title's place is read in the top bar's own space, so the bar
+    /// being slid off screen doesn't move it.
+    private func sidewaysPassageMorph() -> (toolbar: CGAffineTransform, pill: CGAffineTransform) {
+        let pill = compactPassage.bounds.size
+        guard passageButton.window != nil, passageButton.isDescendant(of: topBar), pill.width > 0, pill.height > 0,
+              passageButton.bounds.width > 0 else { return (.identity, .identity) }
+        let local = passageButton.convert(passageButton.bounds, to: topBar)
+        let origin = CGPoint(x: topBar.center.x - topBar.bounds.width / 2, y: topBar.center.y - topBar.bounds.height / 2)
+        let target = CGPoint(x: origin.x + local.midX, y: origin.y + local.midY)
+        let sx = local.width / pill.width
+        let sy = local.height / pill.height
+        let moved = CGAffineTransform(translationX: target.x - compactPassage.center.x, y: target.y - compactPassage.center.y)
+            .scaledBy(x: sx, y: sy)
+        return (.identity, moved)
+    }
+
     /// Transforms that lay the toolbar's passage capsule over the small one,
     /// and the small one over the capsule, so the bar seems to shrink into it
     /// and grow back out of it. About each view's centre, as transforms are.
     func passageMorph() -> (toolbar: CGAffineTransform, pill: CGAffineTransform) {
+        if sideways && !usesVerticalBar { return sidewaysPassageMorph() }
         let pill = compactPassage.bounds.size
         let capsule = CGSize(width: passageButton.bounds.width + 2 * Glass.padding, height: toolbar.bounds.height)
-        guard pill.width > 0, pill.height > 0, capsule.width > 0, capsule.height > 0 else {
+        // With the +365 player in the bar the capsule isn't there: off the
+        // window, its old bounds would send the pill in from a wrong place.
+        guard state.podcast == nil, !sideways, passageButton.window != nil,
+              pill.width > 0, pill.height > 0, capsule.width > 0, capsule.height > 0 else {
             return (.identity, .identity)
         }
         // Where the capsule's centre is with the toolbar untransformed:
@@ -113,11 +203,19 @@ extension ChromeViewController {
     /// Without bars, only the status bar and home indicator cover the page.
     var insets: ChromeInsets {
         let safeArea = view.safeAreaInsets
+        // Turned, the copyright sits closer to the screen's edge (owner): 12 pt of the home indicator's room are given back.
+        let foot = sideways ? max(safeArea.bottom - 12, 0) : safeArea.bottom
         // In the vertical bar the system bars are part of the safe area.
         let top = usesVerticalBar ? safeArea.top : topBarOffset + topBar.bounds.height
         switch state.mode {
         case .none:
             return ChromeInsets(top: safeArea.top, bottom: safeArea.bottom)
+        case .reader where sideInsets != nil:
+            let side = sideInsets!
+            return ChromeInsets(top: top, bottom: foot, collapsed: collapsed, right: side.right, shift: side.shift)
+        case .page where sideInsets != nil:
+            let side = sideInsets!
+            return ChromeInsets(top: top, bottom: foot, right: side.right, shift: side.shift)
         case .reader:
             // Auto-scroll's controls float over the text: the page leaves
             // them no room, and the reader moves them off what they cover. A
@@ -125,13 +223,33 @@ extension ChromeViewController {
             return ChromeInsets(top: top,
                                 bottom: state.filterOpen
                                     ? view.bounds.height - searchField.frame.minY
-                                    : safeArea.bottom + toolbar.bounds.height,
+                                    : foot + arrowsRow + podcastInset,
                                 collapsed: collapsed)
         case .search:
             return ChromeInsets(top: top, bottom: view.bounds.height - searchField.frame.minY)
         case .page:
-            return ChromeInsets(top: top, bottom: safeArea.bottom)
+            // The +365 page has no toolbar: the player is all that covers its foot, the sheet, or on
+            // iOS 15 the card or pill in the toolbar's place.
+            let player = usesPlayerSheet
+                ? playerSheetHeight
+                : state.podcast == nil ? 0 : toolbar.bounds.height + podcastInset
+            return ChromeInsets(top: top, bottom: foot + player)
         }
+    }
+
+    /// The arrows' row under the text. Sideways they sit in the foot's corner, beside the copyright (which the page
+    /// keeps clear of them), and take no row: the text runs to the foot as without them (owner).
+    private var arrowsRow: CGFloat {
+        sideways ? 0 : toolbar.bounds.height
+    }
+
+    /// The side player's room beside the text, in the reader and on the +365 page: nil upright or without a player.
+    private var sideInsets: (right: CGFloat, shift: CGFloat)? {
+        guard sideways, let podcast = state.podcast, state.mode == .reader || state.mode == .page else { return nil }
+        return PlayerSide.insets(side: PlayerSide.width(view.bounds.width, view.bounds.height),
+                                 collapsed: podcast.collapsed, reader: state.mode == .reader,
+                                 // Only what the glass covers of the safe area (a little: it is padded in `sideInset`).
+                                 screenWidth: view.bounds.width, systemRight: sideRightInset)
     }
 
     /// iOS 27.1 places bars vertically here: the iPhone Duo, beside its status
@@ -170,6 +288,8 @@ extension ChromeViewController {
     }
 
     func reportInsets() {
+        // The text reflows once the closing player's sheet has gone, not under it.
+        guard !playerClosing else { return }
         let current = insets
         guard current != reportedInsets else { return }
         reportedInsets = current
@@ -184,6 +304,8 @@ extension ChromeViewController {
         view.layoutIfNeeded()
         let onTap: (() -> Void)? = button ? { [weak self] in self?.plugin.send("toast-action") } : nil
         toast.onHide = { [weak self] in self?.setToastShowing(false) }
+        // The web keeps a way back «showing» until it hears the reader closed it.
+        toast.onClose = { [weak self] in self?.plugin.send("toast-closed") }
         placeToast()
         toast.show(message, symbol: symbol, onTap: onTap)
         toast.layoutIfNeeded()
@@ -201,7 +323,7 @@ extension ChromeViewController {
         view.layoutIfNeeded()
         fadeAutoScrollForToast()
         // The passage's tip sits where a toast does: it steps aside, and comes back.
-        if showing { dismissPassageHint() } else { presentPassageHint() }
+        if showing { dismissPassageHint(keepPending: true) } else { presentPassageHint() }
     }
 
     /// Also once the reader drops auto-scroll's control onto a toast, or off one.
@@ -221,8 +343,11 @@ extension ChromeViewController {
         return shown.insetBy(dx: -8, dy: -8).intersects(autoScrollControl.glassFrame(in: view))
     }
 
-    /// Just above whatever is at the bottom: the toolbar, the search field.
+    /// Just above whatever is at the bottom: the toolbar, the search field; in the
+    /// pages with the +365 card up, above the copyright over it too (playtest).
     func placeToast() {
-        toastBottom.constant = -(insets.bottom + 12)
+        let pagedFooter: CGFloat =
+            state.mode == .reader && state.viewMode == "paged" && state.podcast != nil ? 48 : 0
+        toastBottom.constant = -(insets.bottom + 12 + pagedFooter)
     }
 }

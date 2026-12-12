@@ -24,17 +24,72 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// Auto-scroll's controls, while ⋯ shows them: floating over the text,
     /// where the reader drags them.
     let autoScrollControl = AutoScrollControl()
+    /// The +365 player, in auto-scroll's place while the reader listens: above
+    /// the toolbar, the width of its glass.
+    let podcastControl = PodcastControl()
+    /// The player tucked by its ⌄, in the card's place.
+    let podcastPill = PodcastPill()
+    /// The same player floating in the chrome's view instead of the sheet: where the sheet can't
+    /// stay out of the vertical bar's column, which it spans (the folded Duo; half open, where the
+    /// bars are right of the fold). Its own pair: the sheet's have dropped their glass.
+    let floatCard = PodcastControl()
+    let floatPill = PodcastPill()
+    /// From iOS 16 the card and the pill are the detents of a system sheet.
+    lazy var playerSheet = PlayerSheetController(card: podcastControl, pill: podcastPill)
+    var usesPlayerSheet: Bool {
+        if #available(iOS 16.0, *) { return !usesVerticalBar && !sideways }
+        return false
+    }
+    /// An iPad wider than tall (it is regular both ways, so not a size class): the passage moves up to the top
+    /// bar and the player to the right edge, as Android's landscape. Not on the Duo's vertical bar, and not on an
+    /// iPhone (owner, Dec 8): turned, it keeps the passage and the sheet at the foot.
+    var sideways = false
+    static func isSideways(size: CGSize, verticalBar: Bool, pad: Bool) -> Bool {
+        pad && !verticalBar && size.width > size.height
+    }
+    /// The floating player's two places: at the foot (upright) and on the right (sideways).
+    var playerFoot: [NSLayoutConstraint] = []
+    var playerSide: [NSLayoutConstraint] = []
+    var sideWidth: NSLayoutConstraint!
+    var sideMiniWidth: NSLayoutConstraint!
+    var cardTrailing: NSLayoutConstraint!
+    var pillTrailing: NSLayoutConstraint!
+    /// Between the top bar and the safe area's foot: the side player centres on it.
+    let sideArea = UILayoutGuide()
+    /// The player's sheet is sliding away: the bars and insets keep its layout till it has gone.
+    var playerClosing = false
+    /// The phone turned with its home bar on the left has the Dynamic Island on the right edge.
+    var islandOnRight: Bool {
+        view.window?.windowScene?.interfaceOrientation == .landscapeLeft && traitCollection.userInterfaceIdiom == .phone
+    }
+    /// The side player's glass reaches the screen's edge, except beside the island, where it stops short of it:
+    /// the gap is the island's own, not a margin. Inside the glass a little of the safe margin is padded (a wide
+    /// strip was a slab).
+    var sideEdge: CGFloat { islandOnRight ? 0 : min(view.safeAreaInsets.right, 8) }
+    /// What the text leaves on the right for the player: the island's gap too.
+    var sideRightInset: CGFloat { islandOnRight ? view.safeAreaInsets.right : sideEdge }
+    /// A refused present of the player's sheet is waiting for the sheet in its way to go.
+    var playerSheetWaiting = false
+    /// The card and pill floating in the chrome's view (iOS 15); none in a sheet.
+    var floatingPlayer: [UIView] { usesPlayerSheet ? [] : [floatCard, floatPill] }
     let searchField = SearchFieldView()
     let toast = ToastView()
     var toastBottom: NSLayoutConstraint!
     private var topBarTop: NSLayoutConstraint!
     private var compactPassageBottom: NSLayoutConstraint!
+    /// Sideways the passage is up top, so the small one stays there while the bars are hidden (owner).
+    private var compactPassageTop: NSLayoutConstraint!
     /// Where the toolbar, auto-scroll's bar and the toast go: the safe area's
     /// width, or, on an iPhone Duo folded part way, the screen right of the fold.
     let bottomBars = UILayoutGuide()
     private var bottomBarsLeft: NSLayoutConstraint!
     private var toolbarLeft: NSLayoutConstraint!
     private var toolbarRight: NSLayoutConstraint!
+    /// Narrower by the arrows either side, while they flank it (configureReader).
+    var podcastPillWidth: NSLayoutConstraint!
+    var podcastPillCenter: NSLayoutConstraint!
+    /// The arrows' room left of the tucked pill, while they are beside it.
+    var podcastArrowsRoom: CGFloat = 0
 
     private(set) var state = ChromeState()
     /// The buttons are in the navigation controller's bars, which iOS 27.1
@@ -47,6 +102,20 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     var passageHintView: PassageHintView?
     /// The web app asked for it and the reader hasn't yet used the passage.
     var passageHintPending = false
+    /// A toast took a visible tip away: a scroll meanwhile still ends it for the launch (review).
+    var passageHintCovered = false
+    /// What the reader's menus were last built for (configureReader).
+    var menusShownFor: ChromeState?
+    var menusCompact = false
+    var menusOnBar = Set<ReaderMenu.BarButton>()
+    var barButtonsShown = Set<ReaderMenu.BarButton>()
+    /// What each side of the sideways top bar takes, and the spacer that evens the left with the right.
+    var sideExtent = ChromeViewController.sideButtonsRoom
+    let leftSpace = UIBarButtonItem.fixedSpace(0)
+    let rightSpace = UIBarButtonItem.fixedSpace(0)
+    var balancedBar = false
+    var barSearch = false
+    var barListen: [UIBarButtonItem] = []
     /// Bars meant to be on screen; a fade-out may still be running for others.
     var shownBars = Set<ObjectIdentifier>()
     var reportedInsets = ChromeInsets()
@@ -59,6 +128,12 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     var leadingInsetSpace = UIBarButtonItem.fixedSpace(0)
     var plugin: NativeChromePlugin { bridgeController.chromePlugin }
 
+    /// Written only when it changes: rewritten, the idle timer restarts and the screen wakes.
+    @objc private func applyScreenAwake() {
+        let awake = ChromeState.keepsScreenAwake(state, active: UIApplication.shared.applicationState == .active)
+        if UIApplication.shared.isIdleTimerDisabled != awake { UIApplication.shared.isIdleTimerDisabled = awake }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         addChild(bridgeController)
@@ -67,11 +142,39 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         view.addSubview(bridgeController.view)
         bridgeController.didMove(toParent: self)
         plugin.chrome = self
+        // The vertical bar's title over the page, as Apple's: told what scrolls under it, it draws
+        // the soft edge over the page's own colour, not a solid band (owner, iPhone Duo).
+        if #available(iOS 26.0, *), let scroll = bridgeController.webView?.scrollView {
+            setContentScrollView(scroll, for: .top)
+            scroll.topEdgeEffect.style = .soft
+        }
 
         topBar.delegate = self
         toolbar.delegate = self
         autoScrollControl.send = { [weak self] id in self?.plugin.send(id) }
         autoScrollControl.onMoved = { [weak self] in self?.fadeAutoScrollForToast() }
+        for card in [podcastControl, floatCard] {
+            card.send = { [weak self] id, extra in self?.plugin.send(id, extra) }
+            // As the toolbar's passage: used, the tip is done with.
+            card.onPassage = { [weak self] in
+                self?.endPassageHint()
+                self?.plugin.send("passage")
+            }
+        }
+        for pill in [podcastPill, floatPill] {
+            pill.send = { [weak self] id, extra in
+                // As the toolbar's passage: used, the tip is done with.
+                if id == "passage" { self?.endPassageHint() }
+                self?.plugin.send(id, extra)
+            }
+        }
+        floatCard.floatsLikeTheSheet()
+        floatPill.floatsLikeTheSheet()
+        playerSheet.send = { [weak self] id, extra in self?.plugin.send(id, extra) }
+        playerSheet.onSettled = { [weak self] in
+            self?.reportInsets()
+            if self?.toastShowing == true { self?.placeToast() }
+        }
         // Bar glyphs stay monochrome, like the rest of the native parts.
         topBar.tintColor = .label
         toolbar.tintColor = .label
@@ -80,7 +183,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         searchField.onSubmit = { [weak self] text in self?.plugin.send("search-submit", ["text": text]) }
         searchField.onChange = { [weak self] text in self?.plugin.send("search-input", ["text": text]) }
 
-        for bar in [topBar, autoScrollControl, toolbar, compactPassage, searchField] as [UIView] {
+        // The pill over the toolbar, whose arrows flank it: its taps reach it.
+        for bar in [topBar, autoScrollControl, floatCard, toolbar, floatPill, compactPassage, searchField] as [UIView] {
             bar.translatesAutoresizingMaskIntoConstraints = false
             bar.alpha = 0
             bar.isHidden = true
@@ -92,6 +196,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         topBarTop = topBar.topAnchor.constraint(equalTo: view.topAnchor, constant: topBarOffset)
         compactPassageBottom = compactPassage.bottomAnchor.constraint(equalTo: view.bottomAnchor,
                                                                       constant: -compactPassageInset)
+        compactPassageTop = compactPassage.topAnchor.constraint(equalTo: view.topAnchor, constant: topBarOffset)
 
         // Dragging the page closes the search keyboard, as iOS search screens do.
         let drag = UIPanGestureRecognizer(target: self, action: #selector(pageDragged(_:)))
@@ -111,6 +216,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         NotificationCenter.default.addObserver(self, selector: #selector(voiceOverChanged),
                                                name: UIAccessibility.voiceOverStatusDidChangeNotification,
                                                object: nil)
+        for name in [UIApplication.didBecomeActiveNotification, UIApplication.willResignActiveNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(applyScreenAwake), name: name, object: nil)
+        }
 
         let safeArea = view.safeAreaLayoutGuide
         view.addLayoutGuide(bottomBars)
@@ -118,6 +226,10 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         bottomBarsLeft = bottomBars.leftAnchor.constraint(equalTo: safeArea.leftAnchor)
         toolbarLeft = toolbar.leftAnchor.constraint(equalTo: bottomBars.leftAnchor)
         toolbarRight = toolbar.rightAnchor.constraint(equalTo: bottomBars.rightAnchor)
+        podcastPillCenter = floatPill.centerXAnchor.constraint(equalTo: toolbar.centerXAnchor)
+        podcastPillCenter.priority = .init(999)
+        podcastPillWidth = floatPill.widthAnchor.constraint(lessThanOrEqualTo: bottomBars.widthAnchor,
+                                                              constant: -2 * Glass.barMargin)
         NSLayoutConstraint.activate([
             bottomBarsLeft,
             bottomBars.rightAnchor.constraint(equalTo: safeArea.rightAnchor),
@@ -157,6 +269,65 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             searchField.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -8),
         ])
 
+        // The floating player at the foot, where the toolbar rests; swapped for `side` while sideways.
+        playerFoot = [
+            // Where the toolbar rests, in its place, as wide as its glass up
+            // to a column's width.
+            floatCard.bottomAnchor.constraint(equalTo: toolbar.bottomAnchor),
+            {
+                let centre = floatCard.centerXAnchor.constraint(equalTo: toolbar.centerXAnchor)
+                centre.priority = .init(999)
+                return centre
+            }(),
+            {
+                let width = floatCard.widthAnchor.constraint(equalTo: bottomBars.widthAnchor,
+                                                                  constant: -2 * Glass.barMargin)
+                width.priority = .init(998)
+                return width
+            }(),
+            floatCard.widthAnchor.constraint(lessThanOrEqualToConstant: 520),
+            floatCard.leadingAnchor.constraint(greaterThanOrEqualTo: bottomBars.leadingAnchor,
+                                                    constant: Glass.barMargin),
+            floatCard.trailingAnchor.constraint(lessThanOrEqualTo: bottomBars.trailingAnchor,
+                                                     constant: -Glass.barMargin),
+            floatPill.bottomAnchor.constraint(equalTo: toolbar.bottomAnchor),
+            floatPill.heightAnchor.constraint(equalTo: toolbar.heightAnchor),
+            podcastPillCenter,
+            podcastPillWidth,
+            // Within the bars' room: centred on the screen, the pill ran under the vertical bar's column.
+            {
+                // As wide as the column, less its margins, so the title shows whole.
+                let width = floatPill.widthAnchor.constraint(equalTo: bottomBars.widthAnchor, constant: -2 * Glass.barMargin)
+                width.priority = .init(800)
+                return width
+            }(),
+            floatPill.leadingAnchor.constraint(greaterThanOrEqualTo: bottomBars.leadingAnchor, constant: Glass.barMargin),
+            floatPill.trailingAnchor.constraint(lessThanOrEqualTo: bottomBars.trailingAnchor, constant: -Glass.barMargin),
+        ]
+        // Sideways: the card on the right of the reading area, as tall as its content, anchored like Android's
+        // PodcastSidePanel (flush to the safe area's edge, centred between the bars); the strip likewise.
+        view.addLayoutGuide(sideArea)
+        sideWidth = floatCard.widthAnchor.constraint(equalToConstant: 300)
+        sideMiniWidth = floatPill.widthAnchor.constraint(equalToConstant: PlayerSide.mini(300))
+        cardTrailing = floatCard.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        pillTrailing = floatPill.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        playerSide = [
+            sideArea.topAnchor.constraint(equalTo: topBar.bottomAnchor),
+            sideArea.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor),
+            // To the screen's edge: the glass reaches it, and its controls keep the safe area's width clear inside.
+            cardTrailing,
+            sideWidth,
+            sideCentre(floatCard),
+            floatCard.topAnchor.constraint(greaterThanOrEqualTo: sideArea.topAnchor),
+            floatCard.bottomAnchor.constraint(lessThanOrEqualTo: sideArea.bottomAnchor),
+            pillTrailing,
+            sideMiniWidth,
+            sideCentre(floatPill),
+            floatPill.topAnchor.constraint(greaterThanOrEqualTo: sideArea.topAnchor),
+            floatPill.bottomAnchor.constraint(lessThanOrEqualTo: sideArea.bottomAnchor),
+        ]
+        NSLayoutConstraint.activate(playerFoot)
+
         if #available(iOS 27.1, *) {
             // The fold's region turns on and off with the hinge: lay the bars
             // out again each time.
@@ -164,12 +335,50 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         }
     }
 
+    /// Whether the bottom bars and the player centre on the screen, as the page's text does. Not in the
+    /// vertical bar on the folded Duo (466 pt): there the page keeps left of its column, so they centre
+    /// on that column, the text's own. On a wide screen (the web's desktop layout from 768 pt, the Duo
+    /// turned) the text is centred on the screen again, column or not: the player sat 42 pt left of it.
+    static func centresOnScreen(fold: CGFloat, verticalBar: Bool, width: CGFloat) -> Bool {
+        fold == 0 && (!verticalBar || width >= 768)
+    }
+
+    /// The side player on the screen's own middle on a phone, in line with the Dynamic Island on its edge (owner);
+    /// between the top bar and the foot on an iPad. The room still wins: it gives way where the card is tall.
+    private func sideCentre(_ player: UIView) -> NSLayoutConstraint {
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
+        let centre = player.centerYAnchor.constraint(equalTo: phone ? view.centerYAnchor : sideArea.centerYAnchor)
+        centre.priority = UILayoutPriority(750)
+        return centre
+    }
+
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         // Folding or unfolding the Duo turns the vertical bar on or off: the
         // reader's buttons move bars, outside this layout pass.
-        if verticalBarActive != usesVerticalBar {
+        let turned = Self.isSideways(size: view.bounds.size, verticalBar: verticalBarActive,
+                                     pad: traitCollection.userInterfaceIdiom == .pad)
+        // The glass reaches the screen's edge; a little of the safe area's margin is padded inside it.
+        // Only a little of it: the panel is vertically centred, far from the corner, and the whole 60 pt made the strip a wide slab.
+        let edge = sideways ? sideEdge : 0
+        sideWidth?.constant = PlayerSide.width(view.bounds.width, view.bounds.height) + edge
+        sideMiniWidth?.constant = PlayerSide.mini(300) + edge
+        let gap = sideways && islandOnRight ? -view.safeAreaInsets.right : 0
+        cardTrailing?.constant = gap
+        pillTrailing?.constant = gap
+        floatCard.setFlush(!(sideways && islandOnRight))
+        floatPill.setFlush(!(sideways && islandOnRight))
+        floatCard.setSideInset(edge)
+        floatPill.setSideInset(edge)
+        if verticalBarActive != usesVerticalBar || turned != sideways {
             usesVerticalBar = verticalBarActive
+            sideways = turned
+            NSLayoutConstraint.deactivate(turned ? playerFoot : playerSide)
+            NSLayoutConstraint.activate(turned ? playerSide : playerFoot)
+            floatPill.setStrip(turned)
+            floatCard.setSideways(turned)
+            // Its constraints are made when it shows: it comes back under the right bar.
+            dismissPassageHint(keepPending: true)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.apply(self.state)
@@ -177,6 +386,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         }
         topBarTop.constant = topBarOffset
         compactPassageBottom.constant = -compactPassageInset
+        compactPassageTop.constant = topBarOffset
+        compactPassageBottom.isActive = !sideways
+        compactPassageTop.isActive = sideways
         let fold = foldInset
         bottomBarsLeft.constant = fold
         // The open iPhone Duo's status bar runs down its right side: in the
@@ -187,8 +399,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         // stays right of the fold.
         let insets = view.safeAreaInsets
         let even = min(insets.left, insets.right)
-        toolbarLeft.constant = fold == 0 ? even - insets.left : 0
-        toolbarRight.constant = fold == 0 ? insets.right - even : 0
+        let centred = Self.centresOnScreen(fold: fold, verticalBar: usesVerticalBar, width: view.bounds.width)
+        toolbarLeft.constant = centred ? even - insets.left : 0
+        toolbarRight.constant = centred ? insets.right - even : 0
         toolbarLeadingInset = -toolbarLeft.constant
     }
 
@@ -196,13 +409,31 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// once the reader's scroller has gone (it kept the bar minimized), with
     /// no layout pass here to follow: the page would keep the smaller top
     /// inset, under the title.
+    /// A half turn (island left to right) is no change of size: nothing lays the side player out again, so it
+    /// is asked once the screen has turned, and it keeps clear of the island on its new side.
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            self?.view.setNeedsLayout()
+            self?.view.layoutIfNeeded()
+            self?.reportInsets()
+        }
+    }
+
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
+        // A half turn (island left to right) changes the margins and not the size: the side player's edge follows.
+        view.setNeedsLayout()
         reportInsets()
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        // Folded, unfolded or turned: the sheet's card, width and side follow.
+        if state.podcast != nil {
+            fitPlayerSheet()
+            if presentedViewController === playerSheet { playerSheet.remeasure() }
+        }
         reportInsets()
         placeToast()
         // Turned, or an iPad window resized: the book's name may fit now, or not.
@@ -224,7 +455,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         let previous = state
         state = next
         let animated = previous.mode != .none || next.mode != .none
-        if next.mode != .reader || next.collapsed || next.inert || next.filterOpen || usesVerticalBar || next.passageLabel != previous.passageLabel {
+        // The +365 card takes the toolbar's place: the tip would point at nothing.
+        if next.mode != .reader || next.collapsed || next.inert || next.filterOpen || usesVerticalBar
+            || next.podcast != nil || next.passageLabel != previous.passageLabel {
             dismissPassageHint()
         }
 
@@ -234,7 +467,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         if next.mode != .none {
             view.window?.overrideUserInterfaceStyle = Self.interfaceStyle(next.themeMode)
         }
-        for bar in [topBar, autoScrollControl, toolbar, compactPassage, searchField] as [UIView] {
+        for bar in [topBar, autoScrollControl, toolbar, compactPassage, searchField] + floatingPlayer {
             bar.isUserInteractionEnabled = !next.inert
             bar.accessibilityElementsHidden = next.inert
         }
@@ -245,6 +478,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         } else {
             setSystemBarItems(title: nil, left: [], right: [])
         }
+        // Off the reader the card is hidden: its scrubber's timer stops too.
+        if next.mode == .reader || next.mode == .page { configurePodcast(next) } else { podcastControl.stop(); floatCard.stop() }
         switch next.mode {
         case .reader:
             configureReader(next)
@@ -272,13 +507,37 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             }
         case .page:
             pageItem.title = next.title
+            // A page with a large title of its own: the bar's fades in as
+            // that one goes under it, and out as it comes back.
+            let titleView = next.largeTitle == nil ? nil : pageTitleView
+            if pageItem.titleView !== titleView { pageItem.titleView = titleView }
+            if let largeTitle = next.largeTitle {
+                pageTitleLabel.text = next.title
+                pageTitleLabel.sizeToFit()
+                pageTitleView.frame.size = pageTitleLabel.bounds.size
+                let alpha: CGFloat = largeTitle ? 0 : 1
+                if previous.largeTitle == nil {
+                    pageTitleLabel.alpha = alpha
+                } else {
+                    UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState]) {
+                        self.pageTitleLabel.alpha = alpha
+                    }
+                }
+            }
             pageSearchItem.isEnabled = !next.inert
-            let search = next.search ? pageSearchItem : nil
+            pageReminderItem.isEnabled = !next.inert
+            if let on = next.reminder {
+                // Ringing while a reminder is set, as the web's bell.
+                pageReminderItem.image = UIImage(systemName: on ? "bell.fill" : "bell.slash")
+                pageReminderItem.accessibilityValue = on ? "Ligado" : "Desligado"
+            }
+            let right = [next.search ? pageSearchItem : nil,
+                         next.reminder == nil ? nil : pageReminderItem].compactMap { $0 }
             if usesVerticalBar {
-                pageItem.rightBarButtonItem = nil
-                setSystemBarItems(title: next.title, left: [systemBackItem], right: search.map { [$0] } ?? [])
-            } else if pageItem.rightBarButtonItem !== search {
-                pageItem.rightBarButtonItem = search
+                pageItem.rightBarButtonItems = nil
+                setSystemBarItems(title: Self.verticalBarTitle(next), left: [systemBackItem], right: right)
+            } else if pageItem.rightBarButtonItems ?? [] != right {
+                pageItem.rightBarButtonItems = right
             }
             setTopBarItems([pageBackItem, pageItem], animated: previous.mode != .none)
         case .none:
@@ -297,31 +556,51 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         collapsed = collapse
         let systemBars = usesVerticalBar && next.mode != .none
         setShown(topBar, next.mode != .none && !systemBars, animated: animated)
-        setShown(toolbar, next.mode == .reader && !next.filterOpen, animated: animated)
+        setShown(toolbar, Self.toolbarShows(next, verticalBar: usesVerticalBar, playerSheet: usesPlayerSheet,
+                                                 sideways: sideways)
+                 && !playerClosing, animated: animated)
         setShown(compactPassage, next.mode == .reader && !next.filterOpen, animated: animated)
         navigationController?.setNavigationBarHidden(!systemBars, animated: animated)
-        let systemToolbar = next.mode == .reader && !next.filterOpen
-            && (next.chapterNavigation || next.filterPlaceholder != nil)
-        navigationController?.setToolbarHidden(!(systemBars && systemToolbar), animated: animated)
+        navigationController?.setToolbarHidden(!(systemBars && Self.systemToolbarShows(next)), animated: animated)
         setShown(searchField, next.showsSearchField, animated: animated)
         // Once shown: hidden, the field may not take the keyboard.
         if ChromeState.focusesSearchField(from: previous, to: next) {
             searchField.focus()
         }
-        setShown(autoScrollControl, next.mode == .reader && next.autoScroll != nil, animated: animated)
-        // Playing or paused, auto-scroll's controls stay or go with the bars.
+        // One at a time: the +365 player while the reader listens.
+        setShown(autoScrollControl, next.mode == .reader && next.autoScroll != nil && next.podcast == nil,
+                 animated: animated)
+        let podcast = Self.podcastShows(next)
+        if usesPlayerSheet {
+            syncPlayerSheet(from: previous, to: next)
+            setShown(floatCard, false, animated: false)
+            setShown(floatPill, false, animated: false)
+        } else {
+            // Folded (or half open) while the sheet is up: it gives way to the floating player.
+            if presentedViewController === playerSheet { dismiss(animated: false) }
+            setShown(floatCard, podcast.card, animated: animated)
+            setShown(floatPill, podcast.pill, animated: animated)
+        }
+        // Playing or paused, auto-scroll's controls and the player stay or go
+        // with the bars.
         if collapseChanged || previous.inert != next.inert
-            || previous.autoScroll?.playing != next.autoScroll?.playing {
+            || previous.autoScroll?.playing != next.autoScroll?.playing
+            || previous.podcast?.playing != next.podcast?.playing
+            || previous.podcast?.collapsed != next.podcast?.collapsed {
             animateCollapse(animated: animated)
         }
-        // The insets depend on the collapse too (auto-scroll's stack), which
-        // no layout pass follows.
+        // The insets depend on the collapse too, which no layout pass
+        // follows; the player shown for the first time needs its height first.
+        view.layoutIfNeeded()
         reportInsets()
 
-        // Auto-scroll is read hands-free: the screen mustn't lock under it.
-        UIApplication.shared.isIdleTimerDisabled = next.mode == .reader && next.autoScroll?.playing == true
+        // The web's wake lock aside.
+        applyScreenAwake()
 
         setNeedsStatusBarAppearanceUpdate()
+        // A toast shown before the bars changed (the +365 card arriving under
+        // «Voltar ao plano»): moved above them, not left on the scrubber.
+        if toastShowing { placeToast() }
         view.layoutIfNeeded()
         // Still wanted, and its passage is back on screen.
         if passageHintPending, passageHintView == nil {
@@ -345,6 +624,25 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         return item
     }()
 
+    /// «Ouvir este capítulo», left of Marcadores: a button of its own, not in ⋯ (owner).
+
+    lazy var listenItem = barButton("headphones", "Ouvir este capítulo", "listen")
+
+
+    /// Auto-scroll and Share, bar buttons when there is room (else in ⋯).
+    lazy var autoScrollItem: UIBarButtonItem = {
+        let item = barButton("chevron.down.2", "Deslocamento automático", "auto-scroll")
+        item.changesSelectionAsPrimaryAction = false
+        return item
+    }()
+    /// +365, the reading plan and its podcast: a button of its own beside «Ouvir este capítulo».
+    lazy var podcastItem: UIBarButtonItem = {
+        let item = barButton("calendar", "+365: ler um pouco por dia", "plan")
+        item.image = UIImage(named: "Mais365Star")?.withRenderingMode(.alwaysTemplate) ?? item.image
+        return item
+    }()
+    lazy var shareItem = barButton("square.and.arrow.up", "Partilhar", "share")
+
     /// Pesquisar, in the top bar's right corner, as in the web header.
     lazy var readerSearchItem = barButton("magnifyingglass", "Pesquisar", "search")
 
@@ -353,6 +651,27 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
 
     /// Pesquisar, on a plain page.
     private lazy var pageSearchItem = barButton("magnifyingglass", "Pesquisar", "search")
+
+    /// The page's daily reminder (the +365 plan), as the web's bell.
+    private lazy var pageReminderItem = barButton("bell.slash", "Notificações", "reminder")
+
+    /// A page's title in the bar, where the page has a large one of its own
+    /// (ChromeState.largeTitle): a view, so that it can fade.
+    private lazy var pageTitleLabel: UILabel = {
+        let label = UILabel()
+        label.font = limitedFont(.headline, limit: barTextScaleLimit)
+        label.adjustsFontForContentSizeCategory = true
+        label.accessibilityTraits = .header
+        return label
+    }()
+
+    /// The bar sets its title view's own alpha as its items change: the
+    /// label fades inside this.
+    private lazy var pageTitleView: UIView = {
+        let view = UIView()
+        view.addSubview(pageTitleLabel)
+        return view
+    }()
 
     // The toolbars' items too are made once and updated in place. Made anew
     // with each update, the one VoiceOver was on (an arrow, +) was gone after
@@ -365,10 +684,14 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     let passageSpaces = [UIBarButtonItem.flexibleSpace(), UIBarButtonItem.flexibleSpace()]
 
     /// "Marcos 1", which opens the passage picker.
-    lazy var passageButton: UIButton = {
+    /// The passage button's look: plain in the bottom toolbar, whose item the system draws in glass; in the top
+    /// bar (sideways) a glass capsule of its own, a title view having none (owner: it should look like a button).
+    static func passageConfiguration(glass: Bool) -> UIButton.Configuration {
         var config = UIButton.Configuration.plain()
+        if glass, #available(iOS 26.0, *) { config = UIButton.Configuration.glass() }
         config.baseForegroundColor = .label
         config.titleLineBreakMode = .byTruncatingTail
+        if glass { config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16) }
         // As Apple's bars do, it stops growing at the largest standard size
         // (XXXL); past it, a long press shows it large.
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
@@ -376,6 +699,11 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             attributes.font = limitedFont(.systemFont(ofSize: 17, weight: .medium), .body, limit: barTextScaleLimit)
             return attributes
         }
+        return config
+    }
+
+    lazy var passageButton: UIButton = {
+        let config = Self.passageConfiguration(glass: false)
         let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
             self?.endPassageHint()
             self?.plugin.send("passage")
@@ -395,6 +723,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         return width
     }()
 
+    /// Up in the top bar the button is as tall as its neighbours' circles (44 pt, owner); at the foot the system sizes it.
+    lazy var passageHeight: NSLayoutConstraint = passageButton.heightAnchor.constraint(equalToConstant: 44)
+
     lazy var passageItem = UIBarButtonItem(customView: passageButton)
 
     /// While the bars are hidden for reading, the passage stays at the bottom,
@@ -410,6 +741,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         config.cornerStyle = .capsule
         config.baseForegroundColor = .label
         config.titleLineBreakMode = .byTruncatingTail
+        // Snug around the passage: the bar visibly shrinks into it (owner chose this over Safari's size).
         config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16)
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
@@ -448,8 +780,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     }
 
     @objc private func statusBarTapped() {
-        // A sheet scrolls its own list.
-        guard presentedViewController == nil, state.mode != .none else { return }
+        // A sheet scrolls its own list; the player's has none.
+        guard sheetHost.presentedViewController == nil, state.mode != .none else { return }
         plugin.send("scroll-top")
     }
 
@@ -567,6 +899,16 @@ final class CentredToolbar: UIToolbar {
 /// Window root: hosts the chrome so the reader's buttons can use the system
 /// bars where iOS stands them up vertically; the chrome decides the bars, the
 /// status bar and the orientations.
+extension ChromeViewController {
+    /// The vertical bar's title for a page: none on a page with a large title of its own (the +365 page,
+    /// whose artwork names it): its band took the outer screen's room and pushed the page under the
+    /// floating «Dia N» (owner: no header there, whatever the scroll).
+    /// The +365 page doesn't say `largeTitle` (the web leaves it out), but it alone has the reminder's bell.
+    static func verticalBarTitle(_ state: ChromeState) -> String? {
+        state.largeTitle == nil && state.reminder == nil ? state.title : nil
+    }
+}
+
 final class ChromeNavigationController: UINavigationController {
     override var childForStatusBarStyle: UIViewController? { topViewController }
     override var childForStatusBarHidden: UIViewController? { topViewController }

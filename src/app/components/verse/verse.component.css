@@ -140,12 +140,12 @@ h3:not(:first-child) {
   content: "\2060";
 }
 
-/* The space after a verse number, for copied text only: it is drawn at no
-   width, and inside the nowrap pair, before its word joiner, it allows no
-   break. A box of its own, or justified text would widen it, and kept
-   (pre) where it ends a line, as beside a poetry line. */
+/* The space after a verse number, for copied text only: out of the line, so
+   it takes no room, justified text can't widen it and (as an inline-block it
+   did) WebKit gets no break after the number: one number in four ended a
+   line, parted from its verse. */
 .copySpace {
-  display: inline-block;
+  position: absolute;
   font-size: 0;
   white-space: pre;
 }
@@ -168,6 +168,16 @@ h3:not(:first-child) {
    reader chose unhyphenated text, rather than cut anywhere. */
 :host-context(.large-text) .quoteLineWrapper {
   hyphens: inherit;
+}
+
+/* Beside a chapter number opening the line (Is 9), as printed: «9 ¹ O povo».
+   Hung left of the line, it was cut at the screen's edge. */
+.chapterNumber ~ .quoteVerseNumber {
+  position: static;
+  /* The line's hanging indent pulled it back onto the numeral (iPhone). Its
+     notes marker, or the spacer in its place, keeps the gap to the text the
+     other verses' numbers have (owner). */
+  margin-left: min(1em, 6vw);
 }
 
 .quoteVerseNumber {
@@ -295,14 +305,31 @@ a.references::after {
   transition: background-color 0.4s ease;
 }
 
-:host(.verse-highlight) .verseRun,
-:host(.verse-highlight) .verseNumber,
-:host(.verse-highlight) .footnoteIndicator {
+:host(.verse-highlight) :is(.verseRun, .verseNumber, .footnoteIndicator) {
   background-color: var(--verse-highlight-color);
 }
 
 :host(.verse-highlight) .verseRun {
   padding-block: 0.1em;
+}
+
+/* Read-along (+365): only a faint line under the verse being read. Not on
+   cross-reference links (a.verseRun), whose own underline says "link". */
+/* :where() adds no specificity, so the reduced-motion rule below still wins. */
+.verseRun:where(:not(a)) {
+  text-decoration: underline transparent;
+  text-decoration-thickness: 0.06em;
+  text-underline-offset: 0.28em;
+  /* With the highlight's own fade, which this shorthand would otherwise drop. */
+  transition:
+    background-color 0.4s ease,
+    text-decoration-color 0.15s ease;
+}
+
+/* Not the space before its number, which justified text widens (the
+   highlight's stroke does need it, to run on into the number). */
+:host(.verse-reading) .verseRun:not(a, .verseLead) {
+  text-decoration-color: color-mix(in srgb, currentColor 28%, transparent);
 }
 
 /* Numbers are 65% size and top-aligned, so they need a much larger bottom

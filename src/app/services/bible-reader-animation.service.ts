@@ -88,6 +88,8 @@ export class BibleReaderAnimationService {
     viewMode: "scrolling" | "paged",
     startAtBottom = false,
     beforeScroll?: () => void,
+    /** Stepping back, but to the chapter's first page rather than its end. */
+    atStart = false,
   ): void {
     if (!this.isBrowser) return
     setTimeout(() => {
@@ -108,6 +110,7 @@ export class BibleReaderAnimationService {
                 const maxScroll = container.scrollWidth - container.clientWidth
                 container.scrollLeft = Math.max(maxScroll, 0)
               }
+              if (atStart) container.scrollLeft = 0
               this.triggerSlideAnimation(drawerContent, container, true)
             })
           }, 100)
@@ -262,7 +265,8 @@ export class BibleReaderAnimationService {
   /**
    * A linked or searched range is the reading: faded, a reader who looked a
    * moment later couldn't tell which verses it was. It stays marked until a
-   * tap elsewhere (not on it, nor in a dialog, menu or sheet over it) or the
+   * tap elsewhere (not on it, nor in a dialog, menu or sheet over it, nor on
+   * what opens one) or the
    * next navigation.
    */
   private keepMarked(verses: HTMLElement[]): void {
@@ -273,9 +277,10 @@ export class BibleReaderAnimationService {
       if (this.unmarkRange === unmark) this.unmarkRange = undefined
     }
     const onClick = ({ target }: MouseEvent) => {
+      // Nor the tap opening one: the Menu's erased it (playtest Dec 1).
       if (
         target instanceof Element &&
-        (target.closest(".cdk-overlay-container") ||
+        (target.closest(".cdk-overlay-container, [aria-haspopup]") ||
           verses.some((verse) => verse.contains(target)))
       ) {
         return

@@ -6,15 +6,16 @@
       <!-- data-tour: ringed by the onboarding step that names the button. -->
       <button class="menuButton" mat-icon-button [matMenuTriggerFor]="readerMenu.menu"
         (menuOpened)="readerMenu.opened(); backButton.changed()" (menuClosed)="backButton.changed()"
-        aria-label="Menu" data-tour="text">
+        aria-label="Menu" [attr.data-tour]="shown().has('appearance') ? null : 'text'">
         <mat-icon>menu</mat-icon>
       </button>
-      <reader-menu #readerMenu="readerMenu" [canShare]="canShare" [shareText]="shareText()" [version]="version"
-        [viewMode]="book().id === 'about' || isIndex ? null : viewMode()"
-        [alignText]="isIndex" [autoScrollControlsVisible]="isIndex ? null : autoScrollControlsVisible()" [textSize]="textSize()"
+      <reader-menu #readerMenu="readerMenu" [canShare]="canShare" [inHeader]="shown()" [podcastBadge]="mais365.unreadToday()" [shareText]="shareText()" [version]="version"
+        [viewMode]="isPage ? null : viewMode()"
+        [alignText]="isIndex" [autoScrollControlsVisible]="autoScrollState()" [textSize]="textSize()"
         (decreaseFontSize)="decreaseFontSize()" (increaseFontSize)="increaseFontSize()"
         (toggleViewMode)="toggleViewMode.emit()" (bookmarks)="openBookmarkSelector()"
         (toggleAutoScrollControls)="toggleAutoScrollControls.emit()" (share)="sharePassage()"
+        [listening]="isPage ? null : listening()" (listen)="listen.emit()"
         (about)="openAbout()" (reportProblem)="openReportProblem()" />
 
       <!-- The book/chapter picker is also the page's h1. aria-label pins its
@@ -39,7 +40,7 @@
         </mat-button-toggle>
 
         <!-- Standalone introductions have no chapters to pick. -->
-        @if(book().id !== 'about' && !book().introSlug && !isIndex){
+        @if(!isPage && !book().introSlug){
         <mat-button-toggle #chapterToggle mat-flat-button matTooltip="Escolher capítulo"
           class="bookSelectorButtonContent" [aria-label]="chapterButtonName"
           (click)="showChapterSelector(); chapterToggle.checked = false">
@@ -53,10 +54,48 @@
       </mat-button-toggle-group>
       </h1>
 
-      <button routerLink="/search" class="bookSelectorButton searchButton" mat-flat-button matTooltip="Pesquisar"
-        aria-label="Pesquisar" data-tour="search">
-        <mat-icon class="search-icon" aria-hidden="true">search</mat-icon>
-      </button>
+      <!-- What the width leaves room for, most important nearest the edge; the
+           menu lists the rest (see header-buttons.ts). -->
+      <div class="header-actions">
+        @if (shown().has('search')) {
+        <button routerLink="/search" class="bookSelectorButton searchButton" mat-flat-button matTooltip="Pesquisar"
+          aria-label="Pesquisar" data-tour="search">
+          <mat-icon class="search-icon" aria-hidden="true">search</mat-icon>
+        </button>
+        }
+        @if (shown().has('bookmarks')) {
+        <button type="button" class="bookSelectorButton actionButton bookmarksButton" mat-flat-button
+          matTooltip="Marcadores" aria-label="Marcadores" (click)="openBookmarkSelector()">
+          <mat-icon aria-hidden="true">bookmarks</mat-icon>
+        </button>
+        }
+        @if (shown().has('listen')) {
+        <!-- The menu's «Ouvir este capítulo», one tap away; the apps' bars have it too. -->
+        <button type="button" class="bookSelectorButton actionButton listenButton" mat-flat-button (click)="listen.emit()"
+          [class.listening]="listening()"
+          [attr.aria-label]="listening() ? 'Fechar o leitor' : 'Ouvir este capítulo'" [matTooltip]="listening() ? 'Fechar o leitor' : 'Ouvir este capítulo'">
+          <mat-icon aria-hidden="true">headphones</mat-icon>
+        </button>
+        }
+        @if (shown().has('podcast')) {
+        <button type="button" routerLink="/mais365" class="bookSelectorButton actionButton podcastButton" mat-flat-button
+          matTooltip="+365: ler um pouco por dia"
+          [attr.aria-label]="mais365.unreadToday() ? '+365: ler um pouco por dia, por ler hoje' : '+365: ler um pouco por dia'">
+          <!-- The +365 star, the podcast's own mark (owner). -->
+          <mat-icon aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M10.5,1H13.5V5C13.5,8.5 15.5,10.5 19,10.5H23V13.5H19C15.5,13.5 13.5,15.5 13.5,19V23H10.5V19C10.5,15.5 8.5,13.5 5,13.5H1V10.5H5C8.5,10.5 10.5,8.5 10.5,5Z"/></svg></mat-icon>
+          @if (mais365.unreadToday()) {
+          <span class="badge-dot" aria-hidden="true"></span>
+          }
+        </button>
+        }
+        @if (shown().has('appearance')) {
+        <button type="button" class="bookSelectorButton actionButton appearanceButton" mat-flat-button
+          [matMenuTriggerFor]="readerMenu.appearanceMenu" (menuOpened)="backButton.changed()" (menuClosed)="backButton.changed()"
+          matTooltip="Aspeto do texto" aria-label="Aspeto do texto" data-tour="text">
+          <mat-icon aria-hidden="true">text_fields</mat-icon>
+        </button>
+        }
+      </div>
     </div>
   </mat-toolbar>
 </div>

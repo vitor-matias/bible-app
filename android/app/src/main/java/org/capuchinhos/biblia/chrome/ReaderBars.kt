@@ -23,6 +23,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
@@ -76,6 +78,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -140,7 +143,8 @@ private fun readerBarHeight(): Dp {
  * web app says when: `collapsed`). They stay composed and slide off the
  * screen, so coming back costs no rebuilding while the page scrolls. The
  * chapter arrows wait in the bottom corners while the bars show; auto-scroll's
- * control floats over the text, between them.
+ * control floats over the text, between them. While the reader listens, the
+ * +365 card has the arrows' place instead.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -186,14 +190,33 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 },
                 actions = {
                     if (filter == null) {
-                        if (state.search) {
+                        // As many as the width holds, by priority; the rest in ⋮ (owner, M3). Drawn in the bar's own
+                        // order, not the priority's: as on the iPhone and the web, Search last.
+                        val shown = barActionsShown(state, LocalConfiguration.current.screenWidthDp)
+                        if (BarAction.Appearance in shown) {
+                            BarButton(R.drawable.ic_format_size, "Texto e aparência", enabled) {
+                                chrome.present(Sheet.Appearance)
+                            }
+                        }
+                        if (BarAction.Podcast in shown) {
+                            BarButton(R.drawable.ic_mais365_star, podcastLabel(state.podcastBadge), enabled, dot = state.podcastBadge) { chrome.send("plan") }
+                        }
+                        if (BarAction.Listen in shown) {
+                            // Its chapter playing: filled in the accent, Material's selected icon button; a tap closes the player.
+                            BarButton(
+                                if (state.listening) R.drawable.ic_headphones_filled else R.drawable.ic_headphones,
+                                listenLabel(state.listening),
+                                enabled,
+                                tint = if (state.listening) MaterialTheme.colorScheme.primary else null,
+                            ) {
+                                chrome.send("listen")
+                            }
+                        }
+                        if (BarAction.Bookmarks in shown) BookmarksButton(chrome, state, enabled)
+                        if (BarAction.Search in shown) {
                             BarButton(R.drawable.ic_search, "Pesquisar", enabled) { chrome.send("search") }
                         }
-                        BookmarksButton(chrome, state, enabled)
-                        BarButton(R.drawable.ic_format_size, "Texto e aparência", enabled) {
-                            chrome.present(Sheet.Appearance)
-                        }
-                        MoreMenu(chrome, state, enabled)
+                        MoreMenu(chrome, state, enabled, shown)
                     }
                 },
                 expandedHeight = barHeight,
@@ -221,7 +244,8 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .windowInsetsTopHeight(statusInsets)
-                .background(animateColorAsState(if (collapsed) page else barColor, label = "status bar").value),
+                .background(animateColorAsState(if (collapsed) page else barColor, label = "status bar").value)
+                .scrim(backdropScrim(state.inert)),
         )
 
         val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
@@ -235,7 +259,8 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 .padding(bottom = FloatingToolbarDefaults.ScreenOffset),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            if (state.chapterNavigation) {
+            // While the +365 player is up, its ⏮ ⏭ stand in for them.
+            if (chapterArrowsShow(state)) {
                 Box(
                     Modifier
                         .graphicsLayer { translationY = away * bottomPx }
@@ -261,7 +286,8 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
         // stays while they hide for reading; paused, it goes with them, as on
         // iOS. Not over a panel, which the bars make way for too.
         AnimatedVisibility(
-            visible = state.autoScroll != null && !state.inert && (state.autoScroll?.playing == true || !collapsed),
+            visible = state.autoScroll != null && state.podcast == null && !state.inert &&
+                (state.autoScroll?.playing == true || !collapsed),
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(statusInsets.only(WindowInsetsSides.Top))
@@ -279,10 +305,13 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
 }
 
 /** Auto-scroll's control keeps this far from the bars and the arrows. */
-private val AUTO_SCROLL_GAP = 12.dp
+private val AUTO_SCROLL_GAP = BarMetrics.floatingGap.dp
 
 /** How long between the ▾'s two bobs while the tip is up. */
 private const val PASSAGE_HINT_BOB_EVERY_MS = 8000L
+
+/** How long the tip stays a launch: back on the next until the title is tapped. */
+private const val PASSAGE_HINT_SHOWN_MS = 10_000L
 
 /**
  * "Mateus 5 ▾", the button to the book and chapter picker, with the heading
@@ -305,15 +334,24 @@ internal fun PassageTitle(chrome: ChromeController, state: ChromeState, enabled:
         val name = if (spoken.contains(label, ignoreCase = true)) spoken else "$label, $spoken"
         // For a reader who has never opened the picker (the web app decides):
         // a tip under the title that stays until they tap it, and the ▾
-        // bobbing twice now and then. It goes while the title does (a sheet
-        // or a toast over it, the bars hiding as the text is read) and comes back with it.
+        // bobbing twice now and then. It goes for this launch with the title
+        // (a sheet or a toast over it, the bars hiding as the text is read).
         val tooltip = rememberTooltipState(isPersistent = true)
         val nudge = remember { Animatable(0f) }
         val titleAway = chrome.sheet != null || chrome.collapsed || chrome.toast != null
         LaunchedEffect(chrome.passageHint, titleAway) {
+            // Gone with the title (the bars hiding as the text is read): not
+            // back this launch, over the text again (blind playtest).
+            if (chrome.passageHint && titleAway) chrome.endPassageHint()
             if (!chrome.passageHint || titleAway) return@LaunchedEffect
             try {
                 coroutineScope {
+                    // Not for minutes over the title: ten seconds a launch, back
+                    // on the next until the passage is used.
+                    launch {
+                        delay(PASSAGE_HINT_SHOWN_MS)
+                        chrome.endPassageHint()
+                    }
                     while (true) {
                         // Shown again if it was dismissed (a touch elsewhere).
                         if (!tooltip.isVisible) launch { tooltip.show() }
@@ -482,16 +520,15 @@ private val PROGRESS_GLIDE = spring<Float>(dampingRatio = Spring.DampingRatioNoB
  */
 @Composable
 private fun ChapterArrows(chrome: ChromeController, state: ChromeState, enabled: Boolean) {
-    val paged = state.viewMode == "paged"
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
         if (state.canGoPrevious) {
-            ChapterButton(R.drawable.ic_chevron_left, if (paged) "Página anterior" else "Capítulo anterior", enabled) {
+            ChapterButton(R.drawable.ic_chevron_left, chapterArrowLabel(state, next = false), enabled) {
                 chrome.send("previous")
             }
         }
         Spacer(Modifier.weight(1f))
         if (state.canGoNext) {
-            ChapterButton(R.drawable.ic_chevron_right, if (paged) "Página seguinte" else "Capítulo seguinte", enabled) {
+            ChapterButton(R.drawable.ic_chevron_right, chapterArrowLabel(state, next = true), enabled) {
                 chrome.send("next")
             }
         }
@@ -499,7 +536,8 @@ private fun ChapterArrows(chrome: ChromeController, state: ChromeState, enabled:
 }
 
 /**
- * A tonal floating button, Material's standard 56 dp. Its corners tighten as
+ * A floating button, Material's standard 56 dp, in the +365 card's colour
+ * (owner: the arrows, the tucked pill and the card one colour). Its corners tighten as
  * it is pressed and spring back (Material 3 Expressive), so a tap is seen to
  * land.
  */
@@ -520,8 +558,8 @@ private fun ChapterButton(@DrawableRes icon: Int, label: String, enabled: Boolea
     ) {
         FloatingActionButton(
             onClick = { if (enabled) onClick() },
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             shape = RoundedCornerShape(corner),
             elevation = FloatingActionButtonDefaults.loweredElevation(),
             interactionSource = interaction,
@@ -550,19 +588,41 @@ private fun BookmarksButton(chrome: ChromeController, state: ChromeState, enable
  * text settings, which have buttons of their own.
  */
 @Composable
-private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Boolean) {
+private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Boolean, shown: Set<BarAction>) {
     var open by remember { mutableStateOf(false) }
     Box {
-        BarButton(R.drawable.ic_more_vert, "Mais opções", enabled) { open = true }
+        // The +365 button's dot, when the button itself is in here (a portrait phone with audio).
+        val dot = moreMenuDot(state, shown)
+        BarButton(R.drawable.ic_more_vert, if (dot) "Mais opções, +365 por ler hoje" else "Mais opções", enabled, dot = dot) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             fun choose(action: String) {
                 open = false
                 chrome.send(action)
             }
-            // A page that can't have it at all (the pastoral index) leaves it
+            // Exactly what the bar had no room for, in the bar's order of priority.
+            val wanted = barActionsWanted(state)
+            if (BarAction.Search in wanted && BarAction.Search !in shown) {
+                MenuItem("Pesquisar", R.drawable.ic_search) { choose("search") }
+            }
+            if (BarAction.Bookmarks in wanted && BarAction.Bookmarks !in shown) {
+                MenuItem("Marcadores", R.drawable.ic_bookmark) { choose("bookmarks") }
+            }
+            if (BarAction.Listen in wanted && BarAction.Listen !in shown) {
+                MenuItem(listenLabel(state.listening), R.drawable.ic_headphones) { choose("listen") }
+            }
+            if (BarAction.Podcast !in shown) {
+                MenuItem("+365: ler um pouco por dia", R.drawable.ic_mais365_star, supporting = "Por ler hoje".takeIf { state.podcastBadge }) { choose("plan") }
+            }
+            if (BarAction.Appearance in wanted && BarAction.Appearance !in shown) {
+                MenuItem("Texto e aparência", R.drawable.ic_format_size) {
+                    open = false
+                    chrome.present(Sheet.Appearance)
+                }
+            }
+            // Menu-only. A page that can't have auto-scroll at all (the pastoral index) leaves it
             // out; a chapter in pages shows it disabled.
             if (state.autoScrollAvailable || state.viewMode != null) {
-                MenuItem("Deslocamento automático", R.drawable.ic_arrow_circle_down, state.autoScrollAvailable,
+                MenuItem("Deslocamento automático", R.drawable.ic_arrow_circle_down, autoScrollEnabled(state),
                     checked = state.autoScrollVisible) { choose("auto-scroll") }
             }
             if (state.canShare) MenuItem("Partilhar", R.drawable.ic_share) { choose("share") }
@@ -590,10 +650,21 @@ fun MenuItem(
     @DrawableRes icon: Int,
     enabled: Boolean = true,
     checked: Boolean = false,
+    /** A second, smaller line under [label] («Por ler hoje», as iOS's menu says it). */
+    supporting: String? = null,
     onClick: () -> Unit,
 ) {
     DropdownMenuItem(
-        text = { Text(label) },
+        text = {
+            if (supporting == null) {
+                Text(label)
+            } else {
+                Column {
+                    Text(label)
+                    Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
         onClick = onClick,
         enabled = enabled,
         leadingIcon = { Icon(painterResource(icon), contentDescription = null) },
@@ -634,16 +705,61 @@ private fun versionLine(buildVersion: String?): String? {
 @Composable
 internal fun PageBar(chrome: ChromeController, state: ChromeState, barColor: Color) {
     val enabled = !state.inert
-    Box {
+    // Under a web dialog's backdrop, which the bar sits above (the +365 reminder).
+    Box(Modifier.scrim(backdropScrim(state.inert))) {
         TopAppBar(
             modifier = Modifier.inert(state.inert),
             navigationIcon = { BarButton(R.drawable.ic_arrow_back, "Voltar", enabled) { chrome.send("back") } },
             title = { Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             actions = {
                 if (state.search) BarButton(R.drawable.ic_search, "Pesquisar", enabled) { chrome.send("search") }
+                // The page's daily reminder (the +365 plan): ringing while it is on.
+                state.reminder?.let { on ->
+                    BarButton(
+                        if (on) R.drawable.ic_notifications_active else R.drawable.ic_notifications_off,
+                        "Notificações",
+                        enabled,
+                    ) { chrome.send("reminder") }
+                }
             },
             colors = barColors(barColor),
         )
         if (state.scrolled) HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = MaterialTheme.colorScheme.outlineVariant)
     }
+}
+
+/** The reader bar's buttons that can go to ⋮ when the width runs short, in order of priority (⋮ itself always stays). */
+internal enum class BarAction { Search, Bookmarks, Listen, Podcast, Appearance }
+
+/** Room the passage title keeps, and an action button's width (M3: 48 dp). */
+private const val TITLE_MIN_DP = 200
+private const val ACTION_DP = 48
+
+/** The +365 button's spoken label; unread today's episode is said too. */
+internal fun podcastLabel(badge: Boolean) = if (badge) "+365: ler um pouco por dia, por ler hoje" else "+365: ler um pouco por dia"
+
+/** ⋮ wears the +365 badge's dot while the +365 button, which would, is in its menu. */
+internal fun moreMenuDot(state: ChromeState, shown: Set<BarAction>): Boolean = state.podcastBadge && BarAction.Podcast !in shown
+
+/** Auto-scroll can be switched on only where the page has it and no audio player is on (as on iOS). */
+internal fun autoScrollEnabled(state: ChromeState): Boolean =
+    state.autoScrollAvailable && !state.listening && state.podcast == null
+
+/** What this page offers as bar buttons, most important first. */
+internal fun barActionsWanted(state: ChromeState): List<BarAction> = listOfNotNull(
+    BarAction.Search.takeIf { state.search },
+    BarAction.Bookmarks,
+    BarAction.Listen.takeIf { state.listenAvailable },
+    BarAction.Podcast.takeIf { state.podcastButton },
+    BarAction.Appearance,
+)
+
+/**
+ * The buttons the bar shows at [widthDp]: as many as fit beside the title and ⋮, most important first;
+ * the rest go into ⋮ (owner).
+ */
+internal fun barActionsShown(state: ChromeState, widthDp: Int): Set<BarAction> {
+    // The bar's 16 dp of padding and ⋮'s own button out of what's left.
+    val room = ((widthDp - 16 - TITLE_MIN_DP) / ACTION_DP - 1).coerceAtLeast(0)
+    return barActionsWanted(state).take(room).toSet()
 }

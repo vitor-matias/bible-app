@@ -19,9 +19,8 @@ describe("TextAlignService", () => {
 
   afterEach(clear)
 
-  // As styles.css: only the reader's own ragged choice stops hyphenation; a
-  // phone's ragged default still hyphenates.
-  it("hyphenates unless the reader chose ragged-right", () => {
+  // As styles.css: ragged-right, chosen or default, hyphenates as the justified.
+  it("hyphenates, ragged-right chosen or not", () => {
     onPhone(true)
     const service = TestBed.inject(TextAlignService)
     expect(service.ragged).toBe(true)
@@ -31,7 +30,7 @@ describe("TextAlignService", () => {
     expect(service.hyphenated).toBe(true)
     service.toggle()
     expect(service.ragged).toBe(true)
-    expect(service.hyphenated).toBe(false)
+    expect(service.hyphenated).toBe(true)
   })
 
   it("is justified by default on a wider screen", () => {
@@ -74,6 +73,28 @@ describe("TextAlignService", () => {
       expect(service.ragged).toBe(false)
     } finally {
       reader.remove()
+    }
+  })
+
+  // Two narrow columns of an iPad's paged view: ragged by default, as styles.css.
+  it("is ragged-right by default in the paged view's narrow columns only", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) => ({ matches: !query.includes("480px") }) as MediaQueryList,
+    )
+    expect(TestBed.inject(TextAlignService).ragged).toBe(false)
+
+    const paged = document.createElement("div")
+    paged.className = "paged-view"
+    document.body.append(paged)
+    try {
+      TestBed.resetTestingModule()
+      const service = TestBed.inject(TextAlignService)
+      expect(service.ragged).toBe(true)
+
+      service.toggle()
+      expect(service.ragged).toBe(false)
+    } finally {
+      paged.remove()
     }
   })
 

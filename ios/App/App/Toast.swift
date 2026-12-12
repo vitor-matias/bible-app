@@ -22,6 +22,8 @@ final class ToastView: UIView {
     }
     /// Called once the toast is going away (timed, closed, or tapped).
     var onHide: (() -> Void)?
+    /// The reader closed it with its ✕ (not its button, a timeout or the web hiding it).
+    var onClose: (() -> Void)?
     /// Trailing, top and bottom: the buttons' padding stands in for these.
     private var rowMargins: [NSLayoutConstraint] = []
 
@@ -70,7 +72,7 @@ final class ToastView: UIView {
         close.contentInsets = padding
         closeButton.configuration = close
         closeButton.accessibilityLabel = "Fechar"
-        closeButton.addTarget(self, action: #selector(dismissNow), for: .primaryActionTriggered)
+        closeButton.addTarget(self, action: #selector(closed), for: .primaryActionTriggered)
 
         let row = UIStackView(arrangedSubviews: [label, mainButton, closeButton])
         row.alignment = .center
@@ -161,6 +163,12 @@ final class ToastView: UIView {
         let action = onTap
         dismissNow()
         action?()
+    }
+
+    @objc private func closed() {
+        guard !isHidden, alpha > 0 else { return }
+        dismissNow()
+        onClose?()
     }
 
     @objc func dismissNow() {

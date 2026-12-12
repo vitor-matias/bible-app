@@ -36,6 +36,9 @@ import {
   textSegments,
 } from "./onboarding-content"
 
+/** The body's least height where the room allows, so the footer stays put. */
+const FLOOR = 300
+
 export type OnboardingSource = "first_launch" | "menu"
 
 export interface OnboardingResult {
@@ -108,7 +111,12 @@ export class OnboardingComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.cdr.markForCheck())
 
-    afterNextRender(() => this.placeRing())
+    afterNextRender(() => {
+      this.fit()
+      this.placeRing()
+      // Late fonts change the text's height.
+      void this.document.fonts?.ready.then(() => this.fit())
+    })
     this.destroyRef.onDestroy(() => this.buttonResizes?.disconnect())
   }
 
@@ -152,12 +160,40 @@ export class OnboardingComponent {
     this.noteStoreShown()
     // Plain buttons (step dots) don't repaint on their own under coalesced CD.
     this.cdr.detectChanges()
+    this.fit()
     // Move focus so screen readers hear the new step. The @if re-creates the
     // heading each time, so query it rather than cache a ViewChild.
     this.elementRef.nativeElement
       .querySelector<HTMLElement>("#onboarding-title")
       ?.focus()
     this.placeRing()
+  }
+
+  /**
+   * Picks the roomiest layout whose page fits the dialog's height: as is,
+   * compact (a smaller picture and type, tighter gaps), and only if even that
+   * is too tall, scrolling between the picture and the footer. Measured, not
+   * a breakpoint: the pages differ in length and so do the screens.
+   */
+  @HostListener("window:resize")
+  fit(): void {
+    const host = this.elementRef.nativeElement
+    const part = (selector: string) =>
+      host.querySelector<HTMLElement>(selector)?.offsetHeight ?? 0
+    const classes = host.classList
+    classes.remove("compact", "scroll", "floor")
+    classes.add("measure")
+    const room = Number.parseFloat(getComputedStyle(host).maxHeight)
+    const chrome = () => part(".hero") + part(".actions")
+    const natural = () => chrome() + part(".body")
+    const available = Number.isFinite(room) ? room : Number.POSITIVE_INFINITY
+    if (natural() > available) {
+      classes.add("compact")
+      if (natural() > available) classes.add("scroll")
+    } else if (chrome() + Math.max(part(".body"), FLOOR) <= available) {
+      classes.add("floor")
+    }
+    classes.remove("measure")
   }
 
   /**
@@ -252,6 +288,7 @@ export class OnboardingComponent {
     this.store = this.appPromo.storeFor(platform, "onboarding")
     this.noteStoreShown()
     this.cdr.detectChanges()
+    this.fit()
   }
 
   /** The link itself opens the store. */

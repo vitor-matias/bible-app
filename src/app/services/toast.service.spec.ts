@@ -13,7 +13,7 @@ import {
   type MatSnackBarDismiss,
   type MatSnackBarRef,
 } from "@angular/material/snack-bar"
-import { provideRouter, Router } from "@angular/router"
+import { NavigationCancel, provideRouter, Router } from "@angular/router"
 import { Subject } from "rxjs"
 import type { Mock } from "vitest"
 import { TwoActionSnackComponent } from "../components/two-action-snackbar/two-action-snackbar.component"
@@ -96,6 +96,39 @@ describe("ToastService", () => {
     })
   })
 
+  // Where a +365 day went on to, for a reader gone elsewhere.
+  describe("somewhere to open", () => {
+    it("is the snackbar's button on the web", () => {
+      const actions = new Subject<void>()
+      const service = create(false)
+      snackBar.open.mockReturnValue({ onAction: () => actions } as never)
+      const open = vi.fn()
+      service.showOpen("+365 · Agora: Salmo 19", "Abrir", open)
+      expect(snackBar.open).toHaveBeenCalledWith(
+        "+365 · Agora: Salmo 19",
+        "Abrir",
+        { duration: 8000 },
+      )
+      actions.next()
+      expect(open).toHaveBeenCalled()
+    })
+
+    it("is the glass toast's tap in the apps, gone after 8 s", async () => {
+      vi.useFakeTimers()
+      const open = vi.fn()
+      create(true).showOpen("+365 · Agora: Salmo 19", "Abrir", open)
+      await vi.advanceTimersByTimeAsync(8000)
+      expect(hideToast).toHaveBeenCalled()
+      expect(nativeChrome.toast).toHaveBeenCalledWith(
+        "+365 · Agora: Salmo 19",
+        {
+          symbol: "headphones",
+          onTap: open,
+        },
+      )
+    })
+  })
+
   describe("over a sheet opened after it", () => {
     function popover(child: string): HTMLElement {
       const element = document.createElement("div")
@@ -167,6 +200,58 @@ describe("ToastService", () => {
     // The web's button label doesn't make a native one.
     expect(nativeChrome.toast).toHaveBeenCalledWith("Erro")
     expect(snackBar.open).not.toHaveBeenCalled()
+  })
+
+  it("offers the way back to the reading plan", () => {
+    const service = create(false)
+    const navigate = vi
+      .spyOn(TestBed.inject(Router), "navigate")
+      .mockResolvedValue(true)
+    service.showReturnToPlan()
+    const data = snackBar.openFromComponent.mock.lastCall?.[1]?.data as {
+      message: string
+      returnUrl: () => void
+    }
+    expect(data.message).toBe("Voltar ao plano de leitura")
+    data.returnUrl()
+    expect(navigate).toHaveBeenCalledWith(["/mais365"], {})
+  })
+
+  // Its day ended or let go: the way back to the plan leads nowhere.
+  it("takes down the way back to the plan, and only that one", () => {
+    const service = create(false)
+    const dismiss = vi.fn()
+    snackBar.openFromComponent.mockReturnValue({
+      dismiss,
+      afterDismissed: () => new Subject<void>(),
+    } as never)
+    service.showReturnToPlan()
+    expect(service.wayBackShowing).toBe(true)
+    service.dismissReturnToPlan()
+    expect(dismiss).toHaveBeenCalledTimes(1)
+    // Review: gone, it no longer holds back the +365 offer.
+    expect(service.wayBackShowing).toBe(false)
+    // Another way back since: left alone.
+    service.showReturnToPlan()
+    service.showReturnToIndex("amor")
+    service.dismissReturnToPlan()
+    expect(dismiss).toHaveBeenCalledTimes(1)
+  })
+
+  // Owner: it stayed for good, over the text or the copyright.
+  it("takes down the way back to the plan after 15 s", async () => {
+    vi.useFakeTimers()
+    const service = create(false)
+    const dismiss = vi.fn()
+    snackBar.openFromComponent.mockReturnValue({
+      dismiss,
+      afterDismissed: () => new Subject<void>(),
+    } as never)
+    service.showReturnToPlan()
+    await vi.advanceTimersByTimeAsync(14_000)
+    expect(dismiss).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(dismiss).toHaveBeenCalledTimes(1)
   })
 
   describe("showReturn", () => {
@@ -280,6 +365,7 @@ describe("ToastService", () => {
         onTap: expect.any(Function),
         // Android takes the way back down once the reader reads on.
         returnToPage: true,
+        onHidden: expect.any(Function),
       })
       lastCall(vi.mocked(nativeChrome.toast))[1].onTap()
       expect(navigate).toHaveBeenCalledWith(["gn", 3], {
@@ -316,6 +402,121 @@ describe("ToastService", () => {
         TestBed.inject(Location).back()
         await settle()
       }
+
+      // Owner: «Voltar» went back one jump only (Mt 3 → Mc 1 → Is 40).
+      it("goes back reference by reference, along the trail", async () => {
+        start(true)
+        await router.navigateByUrl("/gn/1")
+        toast.showReturn({ bookId: "gen", chapterNumber: 1, number: 1 })
+        await router.navigateByUrl("/gn/2")
+        toast.showReturn({ bookId: "gen", chapterNumber: 2, number: 1 })
+        await router.navigateByUrl("/gn/3")
+        const toasts = vi.mocked(nativeChrome.toast)
+        expect(lastCall(toasts)[0]).toBe("Voltar para Gn 2,1")
+
+        lastCall(toasts)[1].onTap()
+        await settle()
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        expect(router.url.split("?")[0]).toBe("/gn/2")
+        expect(lastCall(toasts)[0]).toBe("Voltar para Gn 1,1")
+
+        lastCall(toasts)[1].onTap()
+        await settle()
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        expect(router.url.split("?")[0]).toBe("/gn/1")
+      })
+
+      // Review: a step back that never landed (cancelled) left the wait
+      // open, so a later way away no longer cleared the way back showing.
+      it("ends the wait for a step back that was cancelled", async () => {
+        start(true)
+        await router.navigateByUrl("/gn/1")
+        toast.showReturn({ bookId: "gen", chapterNumber: 1, number: 1 })
+        await router.navigateByUrl("/gn/2")
+        toast.showReturn({ bookId: "gen", chapterNumber: 2, number: 1 })
+        await router.navigateByUrl("/gn/3")
+        const toasts = vi.mocked(nativeChrome.toast)
+        // The step goes nowhere: the router reports it cancelled instead.
+        vi.spyOn(TestBed.inject(Location), "historyGo").mockImplementation(
+          () => {},
+        )
+        const navigate = vi.spyOn(router, "navigate").mockResolvedValue(false)
+        const byUrl = vi.spyOn(router, "navigateByUrl").mockResolvedValue(false)
+        lastCall(toasts)[1].onTap()
+        ;(router.events as Subject<unknown>).next(
+          new NavigationCancel(1, "/gn/2", "guard"),
+        )
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        expect(toast.wayBackShowing).toBe(false)
+
+        navigate.mockRestore()
+        byUrl.mockRestore()
+        toast.showReturn({ bookId: "gen", chapterNumber: 3, number: 1 })
+        expect(toast.wayBackShowing).toBe(true)
+        await router.navigateByUrl("/search")
+        expect(toast.wayBackShowing).toBe(false)
+      })
+
+      // Review: back from the trail, the plan's way back missed its 15 s and
+      // the day's end, and stayed.
+      it("still takes down the plan's way back brought back from the trail", async () => {
+        start(true)
+        // Each toast its own hide, as the apps' are.
+        const hides: Mock[] = []
+        vi.mocked(nativeChrome.toast).mockImplementation(() => {
+          const hide = vi.fn()
+          hides.push(hide)
+          return hide
+        })
+        await router.navigateByUrl("/mais365")
+        await router.navigateByUrl("/gn/1")
+        toast.showReturnToPlan()
+        toast.showReturn({ bookId: "gen", chapterNumber: 1, number: 1 })
+        await router.navigateByUrl("/mt/3")
+        const toasts = vi.mocked(nativeChrome.toast)
+        lastCall(toasts)[1].onTap()
+        await settle()
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        expect(lastCall(toasts)[0]).toBe("Voltar ao plano de leitura")
+        toast.dismissReturnToPlan()
+        expect(hides.at(-1)).toHaveBeenCalled()
+        expect(toast.wayBackShowing).toBe(false)
+      })
+
+      // Review (Android): read on past it, the toast went but the way back
+      // stayed «showing», holding back the +365 offer.
+      it("lets go of a way back the app took down itself", async () => {
+        start(true)
+        await router.navigateByUrl("/gn/1")
+        toast.showReturn({ bookId: "gen", chapterNumber: 1, number: 1 })
+        await router.navigateByUrl("/gn/2")
+        expect(toast.wayBackShowing).toBe(true)
+        lastCall(vi.mocked(nativeChrome.toast))[1].onHidden?.()
+        expect(toast.wayBackShowing).toBe(false)
+      })
+
+      it("never offers again a way back already taken", async () => {
+        start(true)
+        await router.navigateByUrl("/gn/1")
+        toast.showReturn({ bookId: "gen", chapterNumber: 1, number: 1 })
+        await router.navigateByUrl("/gn/2")
+        expect(toast.wayBackShowing).toBe(true)
+        const toasts = vi.mocked(nativeChrome.toast)
+        lastCall(toasts)[1].onTap()
+        expect(toast.wayBackShowing).toBe(false)
+        await settle()
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        expect(router.url.split("?")[0]).toBe("/gn/1")
+
+        toast.showReturn({ bookId: "gen", chapterNumber: 1, number: 2 })
+        await router.navigateByUrl("/gn/3")
+        const shown = toasts.mock.calls.length
+        lastCall(toasts)[1].onTap()
+        await settle()
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        expect(router.url.split("?")[0]).toBe("/gn/1")
+        expect(toasts.mock.calls.length).toBe(shown)
+      })
 
       it("takes the snackbar down on a step back through history", async () => {
         // The back gesture, Android's back button and the browser's.

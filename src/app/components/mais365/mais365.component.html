@@ -1,0 +1,228 @@
+<!-- Named by the reader's header on the web, by the apps' bars natively. -->
+<div class="mais365" [attr.role]="nativeChrome.enabled ? 'main' : null">
+  <!-- What the page is and how far in: scrolls away, the day's card stays. -->
+  <!-- The page's own column: on a phone only the card in it stays put, on a
+       wide screen all of it does, beside the days. -->
+  <div class="side">
+  <div class="lead">
+  <div class="intro-row">
+    <!-- The podcast's own cover (EJNS), as podcast apps show a show. -->
+    <img class="cover" src="imgs/mais365-cover.jpg" width="160" height="160"
+      alt="+365, podcast: a Bíblia inteira, um dia de cada vez.">
+    <p class="intro">No +365, somos convidados a percorrer toda a Bíblia, os seus 73 livros, ao longo de 365 dias.
+      <a class="credit" href="https://ejns.pt/mais365/" target="_blank" rel="noopener">Um podcast EJNS</a></p>
+    <!-- The daily reminder, a tap away: it took a card of its own before.
+         The apps' bars carry it as one of their own buttons. -->
+    @if (!nativeChrome.enabled) {
+    <button type="button" mat-icon-button class="bell" aria-label="Notificações" title="Notificações"
+      [class.on]="reminder.enabled()" (click)="openReminder()">
+      <mat-icon>{{ reminder.enabled() ? 'notifications_active' : 'notifications_off' }}</mat-icon>
+    </button>
+    }
+  </div>
+  @if (plan.days().length) {
+  <div class="progress">
+    <progress id="plan-progress" [value]="read()" [max]="planLength()"
+      [attr.aria-valuetext]="read() + ' de ' + planLength() + ' dias lidos'"></progress>
+    <div class="progress-line">
+      <label for="plan-progress">{{ read() }} de {{ planLength() }} dias lidos</label>
+      <!-- From two: one day isn't a run yet. -->
+      @if (plan.streak() >= 2) {
+      <span class="streak"><svg class="flame-mark lit" viewBox="0 0 48 64" aria-hidden="true"><path [attr.d]="flame" /></svg>{{ plan.streak() }} dias seguidos</span>
+      }
+      <!-- Behind the newest day out: how far, so catching up has a size. -->
+      @if (behind() > 0) {
+      <span class="behind">{{ behind() === 1 ? '1 dia em atraso' : behind() + ' dias em atraso' }}</span>
+      }
+    </div>
+  </div>
+  }
+  </div>
+
+  <div class="today-column">
+  <!-- Said once a day is picked, not as the card loads or changes by itself. -->
+  <span class="visually-hidden" aria-live="polite">{{ announced() }}</span>
+  @if (plan.plan.isLoading() && !plan.days().length) {
+  <p class="status" role="status">A carregar o plano…</p>
+  } @else if (plan.plan.error() && !plan.days().length) {
+  <div class="status" role="alert">
+    <p>Não foi possível carregar o plano. Verifique a ligação à internet.</p>
+    <button type="button" mat-flat-button (click)="plan.plan.reload()">Tentar novamente</button>
+  </div>
+  }
+  <!-- The day picked, or the one playing: «Ouvir»/«Continuar» start it, the
+       player (the reader's, at the foot) plays it. -->
+  @if (selected(); as day) {
+  <section class="card today" aria-labelledby="day-title">
+    <p class="kicker"><span>{{ label(day) }}@if (day.day === plan.today()?.day && !isDone(day)) { · {{ readToday() ? 'A seguir' : 'Hoje' }}}@if (isDone(day)) { · Lido ✓}</span>
+      <span class="kicker-end">
+        <!-- From two, as the progress line's: lit once today is read. -->
+        @if (plan.streak() >= 2) {
+        <span class="chip"><svg class="flame-mark" [class.lit]="readToday()" viewBox="0 0 48 64" aria-hidden="true"><path [attr.d]="flame" /></svg>{{ plan.streak() }}<span class="visually-hidden"> dias seguidos</span></span>
+        }
+      </span></p>
+    <h2 id="day-title">{{ day.title }}</h2>
+    @if (day.priest) { <p class="priest">Com o {{ day.priest }}</p> }
+    @if (day.readings.length) {
+    <!-- A phone shows the first few: the card stays over the list. -->
+    <ol class="readings" [class.open]="expandedDay() === day.day">
+      @for (reading of day.readings; track reading.bookId + reading.chapter; let i = $index) {
+      <li [class.passed]="passed(day, i)" [class.extra]="i >= shownReadings">
+        <!-- Off to the chapter, with the way back to the plan. -->
+        <a [routerLink]="plan.link(reading)" [queryParams]="plan.query(reading)" (click)="toast.showReturnToPlan()">
+          <span>{{ readingLabel(reading) }}</span>
+          @if (passed(day, i)) { <span class="check" aria-label="ouvido">✓</span> }
+          <mat-icon aria-hidden="true">chevron_right</mat-icon>
+        </a>
+      </li>
+      }
+      @if (day.readings.length > shownReadings) {
+      <li class="more-row">
+        <button type="button" [attr.aria-expanded]="expandedDay() === day.day"
+          (click)="expandedDay.set(expandedDay() === day.day ? null : day.day)">
+          <mat-icon aria-hidden="true">{{ expandedDay() === day.day ? 'expand_less' : 'expand_more' }}</mat-icon>
+          @let more = day.readings.length - shownReadings;
+          {{ expandedDay() === day.day ? 'Menos leituras' : '+ ' + more + (more === 1 ? ' leitura' : ' leituras') }}
+        </button>
+      </li>
+      }
+    </ol>
+    }
+    @let after = isDone(day) && !plan.isActive(day) ? following(day) : undefined;
+    <div class="actions">
+      @if (plan.isActive(day)) {
+      <button type="button" mat-flat-button class="main" (click)="plan.toggle()">
+        <mat-icon class="filled">{{ playingDay(day) ? 'pause' : 'play_arrow' }}</mat-icon>
+        <span class="toggle-label" data-widest="Continuar"><span>{{ playingDay(day) ? 'Pausar' : 'Continuar' }}</span></span>
+      </button>
+      } @else if (after) {
+      <!-- Read: on to the next day; listening to this one stays at hand. -->
+      <button type="button" mat-flat-button class="main" (click)="select(after)">
+        Dia {{ after.day }} <mat-icon iconPositionEnd>arrow_forward</mat-icon>
+      </button>
+      <button type="button" mat-icon-button class="listen" [attr.aria-label]="day.readings.length ? 'Ouvir e ler' : 'Ouvir'"
+        [title]="day.readings.length ? 'Ouvir e ler' : 'Ouvir'" (click)="plan.start(day, 0, 'plan', true)">
+        <mat-icon>headphones</mat-icon>
+      </button>
+      } @else if (plan.resumeAt(day); as resume) {
+      <!-- Left part-heard: on from where it was left, to the second, or from
+           its first chapter not heard. -->
+      <button type="button" mat-flat-button class="main"
+        (click)="plan.start(day, resume.at, 'plan', false, resume.seconds)">
+        <mat-icon>headphones</mat-icon>
+        @if (resume.seconds !== undefined) { Continuar em {{ time(resume.seconds) }} } @else { Continuar }
+      </button>
+      <button type="button" mat-icon-button class="restart" aria-label="Recomeçar" title="Recomeçar"
+        (click)="plan.restart(day)">
+        <mat-icon>replay</mat-icon>
+      </button>
+      } @else {
+      <button type="button" mat-flat-button class="main" (click)="plan.start(day, 0, 'plan', true)">
+        <mat-icon>headphones</mat-icon> {{ day.readings.length ? 'Ouvir e ler' : 'Ouvir' }}
+      </button>
+      }
+      <!-- One row, as the card stays on screen: listening named, the rest
+           icons. Reading without audio is the readings' own rows above. -->
+      <span class="tools">
+        <button type="button" mat-button class="mark" [class.done]="isDone(day)"
+          [attr.aria-pressed]="isDone(day)"
+          [attr.aria-label]="isDone(day) ? 'Marcar como não lido' : 'Marcar como lido'"
+          [title]="isDone(day) ? 'Marcar como não lido' : 'Marcar como lido'"
+          (click)="plan.markDone(day.day, !isDone(day))">
+          <!-- A check in a circle, outlined, filled once read: a bare circle
+               read as a loading spinner (blind playtest). -->
+          <mat-icon>check_circle</mat-icon>
+        </button>
+        @if (canShare) {
+        <button type="button" mat-icon-button aria-label="Partilhar o dia" title="Partilhar o dia"
+          (click)="share(day)">
+          <mat-icon>{{ nativeChrome.enabled && !nativeChrome.android ? 'ios_share' : 'share' }}</mat-icon>
+        </button>
+        }
+      </span>
+    </div>
+  </section>
+  }
+
+  </div>
+  <!-- Where the card's place in the page ends (mais365.component.ts, fold). -->
+  <div class="card-fold-mark" aria-hidden="true"></div>
+  </div>
+  @if (plan.days().length) {
+  <div class="days-column">
+  <h2 class="days-title">Dias</h2>
+  <!-- Opened where the reader is: the days before, a tap away. -->
+  @if (foldable()) {
+  <button #earlier type="button" class="earlier" [attr.aria-expanded]="showEarlier()" (click)="toggleEarlier(earlier)">
+    <mat-icon aria-hidden="true">{{ showEarlier() ? 'expand_more' : 'expand_less' }}</mat-icon>
+    @if (showEarlier()) { Ocultar {{ foldableDays() === 1 ? 'o dia anterior' : 'os dias anteriores' }} }
+    @else { Mostrar {{ foldableDays() === 0 ? 'as introduções anteriores' : foldableDays() === 1 ? 'o dia anterior' : 'os ' + foldableDays() + ' dias anteriores' }} }
+  </button>
+  }
+  @for (shown of shownSections(); track shown.section.days[0].day; let i = $index) {
+  @let section = shown.section;
+  <section class="period" [attr.aria-labelledby]="section.name ? 'period-' + i : null">
+    @if (section.name) {
+    <h3 [id]="'period-' + i">{{ section.name }}
+      <span class="period-count">{{ sectionRead(section) }}/{{ sectionTotal(section) }}<span class="visually-hidden"> lidos</span></span></h3>
+    }
+    <ul class="days">
+      @for (day of shown.days; track day.day) {
+      <li [attr.data-day]="day.day" [attr.data-next]="day.day === plan.today()?.day ? '' : null">
+        <button type="button" class="day" [class.selected]="day.day === selected()?.day" [class.done]="isDone(day)"
+          [class.next]="day.day === plan.today()?.day && !isDone(day)"
+          [attr.aria-pressed]="day.day === selected()?.day" (click)="select(day)">
+          <span class="day-number">{{ label(day) }}</span>
+          <span class="day-text">
+            <span class="day-title">{{ day.title }}</span>
+            @if (day.readings.length) { <span class="day-summary">{{ summary(day) }}</span> }
+          </span>
+          <!-- Said, not only drawn: mat-icon hides itself from screen readers.
+               At the end, a circle that fills as the day is heard; a circle
+               with its check once read (owner). -->
+          @if (plan.isActive(day)) {
+          <mat-icon class="day-mark" aria-hidden="true">graphic_eq</mat-icon><span class="visually-hidden day-state">a ouvir</span>
+          } @else if (isDone(day)) {
+          <mat-icon class="day-mark filled" aria-hidden="true">check_circle</mat-icon><span class="visually-hidden day-state">lido</span>
+          } @else {
+          @let heard = heardPercent(day);
+          <svg class="day-mark ring" viewBox="0 0 18 18" aria-hidden="true">
+            <circle class="edge" cx="9" cy="9" r="7.5" />
+            <circle class="pie" cx="9" cy="9" r="3.75" pathLength="100" [attr.stroke-dasharray]="heard + ' 100'" />
+          </svg>
+          @if (heard) {
+          <span class="visually-hidden day-state">{{ heard }}% ouvido</span>
+          } @else if (day.day === plan.today()?.day) {
+          <span class="visually-hidden day-state">a seguir</span>
+          }
+          }
+        </button>
+        <!-- Over the row's circle, which looks like a checkbox (blind
+             playtest, 4 of 4): it marks the day, the rest of the row opens it. -->
+        @if (!plan.isActive(day)) {
+        <button type="button" class="day-toggle" [attr.aria-pressed]="isDone(day)"
+          [attr.aria-label]="(isDone(day) ? 'Marcar como não lido: ' : 'Marcar como lido: ') + day.title"
+          (click)="plan.markDone(day.day, !isDone(day))"></button>
+        }
+      </li>
+      }
+    </ul>
+  </section>
+  }
+  <!-- Scrolled away from the next day to read: a way back to it. -->
+  @if (nextAway(); as away) {
+  @if (plan.today(); as next) {
+  <button type="button" mat-flat-button class="to-next" (click)="toNext()">
+    <mat-icon>{{ away === 'up' ? 'arrow_upward' : 'arrow_downward' }}</mat-icon>
+    {{ label(next) }}
+  </button>
+  }
+  }
+  </div>
+  }
+</div>
+<!-- The one +365 player, the reader's: in the apps their sheet, sent from it.
+     The web's reader hosts this page and draws it outside its scroller. -->
+@if (nativeChrome.enabled) {
+<app-auto-scroll-controls [noText]="true" />
+}

@@ -2,20 +2,30 @@ package org.capuchinhos.biblia.chrome
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
+import android.util.Base64
+import android.view.View
 import androidx.activity.result.ActivityResult
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.IOException
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
+
+/** How long a media button keeps the page shown for its answer (setMedia), at most. */
+private const val WAKE_ANSWER_MS = 3000L
 
 /**
  * The Android app draws its bars and sheets natively, in Material 3; the iOS
@@ -28,18 +38,56 @@ import com.getcapacitor.annotation.CapacitorPlugin
 @CapacitorPlugin(name = "NativeChrome")
 class NativeChromePlugin : Plugin() {
     private lateinit var chrome: ChromeController
+    private lateinit var media: MediaSessionBridge
+    private val hook: (MediaState) -> Unit = { chrome.podcastArt = it.art; media.update(it) }
+    private val wake = PageWake()
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    // Not if the app came to the front meanwhile: start() let go of the wake.
+    private val rehide = Runnable {
+        if (wake.answered()) bridge.webView.dispatchWindowVisibilityChanged(View.GONE)
+    }
 
     override fun load() {
         chrome = ChromeController(activity, bridge.webView, ::send, ::sendInsets, ::sendPalette)
+        media = MediaSessionBridge(context) { action, seconds ->
+            if (wake.press()) {
+                bridge.webView.dispatchWindowVisibilityChanged(View.VISIBLE)
+                // A press that changes nothing (−15 s at a part's start, ⏸ while
+                // paused) gets no setMedia back: hidden again all the same.
+                handler.removeCallbacks(rehide)
+                handler.postDelayed(rehide, WAKE_ANSWER_MS)
+            }
+            send(action, JSObject().apply { if (seconds != null) put("seconds", seconds) })
+        }
+        MediaHook.update = hook
     }
 
     override fun handleOnConfigurationChanged(newConfig: Configuration) {
         super.handleOnConfigurationChanged(newConfig)
+        // The system's text size, taken in place: recreated for it, the page reloaded and the
+        // audio and its player went (blind test). The web view's text follows it as at launch.
+        bridge.webView.settings.textZoom = Math.round(newConfig.fontScale * 100)
         chrome.onConfigurationChanged()
     }
 
+    override fun handleOnStart() {
+        super.handleOnStart()
+        wake.start()
+    }
+
+    override fun handleOnStop() {
+        super.handleOnStop()
+        wake.stop()
+    }
+
     override fun handleOnDestroy() {
+        handler.removeCallbacks(rehide)
         chrome.destroy()
+        // Its own session always goes; a late destroy after a quick relaunch must not unhook the new
+        // instance or take down the notification and service it now owns (review).
+        val owner = MediaHook.update === hook
+        if (owner) MediaHook.update = null
+        media.end(shared = owner)
         super.handleOnDestroy()
     }
 
@@ -63,11 +111,36 @@ class NativeChromePlugin : Plugin() {
         }
     }
 
+    /** The system's media session for the +365 audio, which the WebView doesn't bridge; null ends it. */
+    @PluginMethod
+    fun setMedia(call: PluginCall) {
+        val state = call.getObject("media", null)?.let(MediaState::from)
+        activity.runOnUiThread {
+            chrome.podcastArt = state?.art
+            media.update(state)
+            if (wake.answered()) {
+                handler.removeCallbacks(rehide)
+                bridge.webView.dispatchWindowVisibilityChanged(View.GONE)
+            }
+            call.resolve()
+        }
+    }
+
     @PluginMethod
     fun showPicker(call: PluginCall) {
         val data = PassagePickerData.from(call)
         activity.runOnUiThread {
             chrome.present(Sheet.Picker(data))
+            call.resolve()
+        }
+    }
+
+    /** The +365 page's speed sheet, at [rate]; its choices come back as podcast-rate. */
+    @PluginMethod
+    fun showSpeed(call: PluginCall) {
+        val rate = call.getDouble("rate") ?: 1.0
+        activity.runOnUiThread {
+            chrome.showSpeed(rate)
             call.resolve()
         }
     }
@@ -195,11 +268,18 @@ class NativeChromePlugin : Plugin() {
             call.reject("The share sheet is already open")
             return
         }
-        val text = listOfNotNull(call.getString("text"), call.getString("url"))
-            .filter { it.isNotEmpty() }
-            .joinToString("\n")
+        val image = call.getString("image")?.let(::sharedPicture)
+        val text = shareText(call.getString("text"), call.getString("url"), image != null)
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
+            if (image != null) {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, image)
+                // The sheet's preview, and the target's right to read it.
+                clipData = ClipData.newRawUri(null, image)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } else {
+                type = "text/plain"
+            }
             putExtra(Intent.EXTRA_TEXT, text)
             putExtra(Intent.EXTRA_SUBJECT, call.getString("title"))
             putExtra(Intent.EXTRA_TITLE, call.getString("linkTitle"))
@@ -219,6 +299,18 @@ class NativeChromePlugin : Plugin() {
             shareSession.end()
             call.reject(e.message, e)
         }
+    }
+
+    /** A base64 PNG, as a file targets may read; null if it isn't one or can't be written. */
+    private fun sharedPicture(base64: String): Uri? = try {
+        val file = File(context.cacheDir, "share/mais365.png")
+        file.parentFile?.mkdirs()
+        file.writeBytes(Base64.decode(base64, Base64.DEFAULT))
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (_: IOException) {
+        null
     }
 
     @ActivityCallback
@@ -255,6 +347,15 @@ class NativeChromePlugin : Plugin() {
         const val SHARE_CHOSEN = "org.capuchinhos.biblia.SHARE_CHOSEN"
     }
 }
+
+/**
+ * What a share says: the text, then the link. A picture's caption is the text
+ * alone, which carries the link itself (NativeShareOptions.image).
+ */
+internal fun shareText(text: String?, url: String?, captioned: Boolean): String =
+    listOfNotNull(text, url.takeUnless { captioned })
+        .filter { it.isNotEmpty() }
+        .joinToString("\n")
 
 /** The one share sheet that may be open, and whether an app was chosen in it. */
 internal class ShareSession {

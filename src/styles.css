@@ -92,12 +92,32 @@
     "opsz" 24;
 }
 
+/* ▶ and ⏸ solid wherever they are (owner): the outlined set draws them hollow. */
+.mat-icon.filled {
+  font-variation-settings:
+    "FILL" 1,
+    "wght" 400,
+    "GRAD" 0,
+    "opsz" 24;
+}
+
 
 html,
 body {
   height: 100%;
   margin: 0;
   box-sizing: border-box;
+}
+
+/* No zoom on a double tap (two quick taps on ±15 s zoomed the page), and no
+   wait for one before a tap counts. Pinching still zooms, for those who
+   need it; where the reader pans only (pan-y), that wins. */
+html {
+  touch-action: manipulation;
+  /* WebKit inflates small text in landscape (the verse numbers grew by half) without changing
+     the computed size; the reader sizes its own text. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 *, *::before, *::after {
@@ -115,7 +135,8 @@ body {
   /* Side system insets: a phone turned sideways, or the status bar running
      down the folded iPhone Duo's right side. */
   --app-inset-left: env(safe-area-inset-left, 0px);
-  --app-inset-right: env(safe-area-inset-right, 0px);
+  /* max, not a sum: the native right (Android's landscape player panel) already counts the system bar beside it. */
+  --app-inset-right: max(env(safe-area-inset-right, 0px), var(--native-chrome-right, 0px));
   /* Space the web header takes at the top of the reader, and the parts of
      the reader floating native bars cover (see .native-chrome below). */
   --app-header-height: calc(56px + env(safe-area-inset-top));
@@ -404,9 +425,12 @@ html.dark-theme .onboarding-dialog .mat-mdc-button .mdc-button__label {
 }
 
 
-/* "Tentar novamente" when the Bible can't load: the span rule would paint its
-   label the text colour, which in the iOS app is also its fill. */
-.books-unavailable .mdc-button__label {
+/* "Tentar novamente" when the Bible can't load, and the +365 page's buttons:
+   the span rule would paint their labels the text colour, dark on the brown
+   fill (and in the iOS app the fill itself). */
+.books-unavailable .mdc-button__label,
+.mais365 .mdc-button__label,
+.milestone .mdc-button__label {
   color: inherit;
 }
 
@@ -469,16 +493,456 @@ bible-reader .books-loading {
   /* The auto-scroll controls take the foot of the screen, centred, 16px up
      and 48px tall (auto-scroll-controls.component.css): at 320 px they
      covered the arrows' corners, at 393 px they ran beside them. The arrows,
-     and a toast above them, go 20px higher while they show. */
+     and a toast above them, go 32px higher while they show: the copyright
+     centred between them, three lines tall, clears the controls too. */
   body:has(.auto-scroll-controls)
     .floating-nav-button:is(.prev-chapter, .next-chapter) {
-    bottom: calc(72px + var(--app-inset-bottom));
+    bottom: calc(84px + var(--app-inset-bottom));
   }
 
   body:not(.native-chrome):has(.auto-scroll-controls)
     .cdk-overlay-pane
     .mat-mdc-snack-bar-container {
-    margin-bottom: calc(128px + var(--app-inset-bottom));
+    margin-bottom: calc(140px + var(--app-inset-bottom));
+  }
+}
+
+/* The «Ouvir» card (auto-scroll-controls.component.css) is
+   --audio-card-height tall, 16px up on a phone and 24px elsewhere. While it
+   shows there, docked (not tucked into its pill), everything below keeps clear of it, from that one height: the text
+   (room after the last line when scrolling, shorter columns when paged), the
+   pages' copyright line just above it, and on a phone the ‹ › arrows and a
+   toast above them. */
+:root {
+  --audio-card-height: 150px;
+}
+
+/* The card has ⏮ ⏭ for the chapters: the scrolling text's ‹ › arrows go
+   into it while it shows (owner), not over the text beside it. The pages'
+   arrows turn pages, and stay. */
+body:not(.native-chrome):has(.auto-scroll-controls .audio-player)
+  bible-reader
+  a.floating-nav-button:is(.prev-chapter, .next-chapter) {
+  display: none;
+}
+
+/* The pill is 61px tall: its room is the card's rule with a shorter height. */
+body:has(.auto-scroll-controls .audio-mini) {
+  --audio-card-height: 44px;
+}
+
+body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
+  --audio-card-room: calc(var(--audio-card-height) + 32px + var(--app-inset-bottom));
+}
+
+/* Only where the card would cover text. On wider screens it sits in the
+   bottom-right corner (its left edge at 100vw - 384px) beside the text:
+   the scrolling text, at most 48rem wide and centred, clears it from 1536px;
+   the pages' columns, 65% wide less 3vw a side from 1400px, from 1873px. */
+@media (max-width: 1535px) and (orientation: portrait) {
+  /* Room after the last line, to scroll it above the card; the verse being
+     read is kept above it by the read-along. Not a shorter scroller: iOS
+     Safari clips the fixed card and arrows, inside it, to its box. */
+  body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) .mat-drawer-content:not(:has(.paged-view-container)) {
+    padding-bottom: var(--audio-card-room);
+  }
+}
+
+/* The book list scrolls its last books (Malaquias, Apocalipse) above the
+   player, which stays over the open selector. */
+@media (orientation: portrait) {
+  body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) .bible-books-container {
+    padding-bottom: var(--audio-card-room);
+  }
+}
+
+@media (max-width: 1872px) and (orientation: portrait) {
+  body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) .paged-view-container {
+    height: calc(
+      100dvh - var(--app-header-height) - var(--app-chrome-top) - 15px -
+        var(--audio-card-room)
+    );
+  }
+
+  body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) .fixed-footer {
+    bottom: calc(var(--audio-card-height) + 18px + var(--app-inset-bottom));
+  }
+}
+
+@media (max-width: 768px) and (orientation: portrait) {
+  body:has(.auto-scroll-controls :is(.audio-player, .audio-mini))
+    .floating-nav-button:is(.prev-chapter, .next-chapter) {
+    bottom: calc(var(--audio-card-height) + 36px + var(--app-inset-bottom));
+  }
+
+  body:not(.native-chrome):has(.auto-scroll-controls :is(.audio-player, .audio-mini))
+    .cdk-overlay-pane
+    .mat-mdc-snack-bar-container {
+    margin-bottom: calc(var(--audio-card-height) + 92px + var(--app-inset-bottom));
+  }
+}
+
+/* The pages over the card, on a phone: the copyright in the arrows' row,
+   between them, as the scrolling text's (below); full width, it ran under
+   them. From 520px the arrows sit beside the card, below the copyright.
+   Under 360px, eight lines between them ran into the card. */
+@media (min-width: 360px) and (max-width: 768px) and (orientation: portrait) {
+  body:not(.native-chrome):has(.auto-scroll-controls :is(.audio-player, .audio-mini))
+    bible-reader
+    .fixed-footer {
+    left: calc(88px + var(--app-inset-left));
+    right: calc(88px + var(--app-inset-right));
+    bottom: calc(var(--audio-card-height) + 36px + var(--app-inset-bottom));
+    height: 48px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+
+  body:not(.native-chrome):has(.auto-scroll-controls :is(.audio-player, .audio-mini))
+    bible-reader
+    .fixed-footer
+    .copyright-details {
+    font-size: 11px;
+  }
+}
+
+/* A phone, scrolling, on the web: the copyright ends the chapter between
+   the ‹ › arrows, in their row, as in the apps, not in a band under them
+   (it ran behind them). Its sides clear the arrows (24px in, 48px wide, and
+   16px of air); its bottom is theirs: 84px up, or level with them over the
+   «Ouvir» card (whose room under the text is the card's and 32px, the
+   arrows' bottom 4px more). */
+@media (max-width: 768px) {
+  /* Android's own sizes on a phone (14px over 11px, lines at 1.25), to keep
+     to three lines or so between the arrows; the box is the arrows' own
+     48px, its text centred on them and spilling evenly above and below,
+     with the room above for it. */
+  body:not(.native-chrome) bible-reader .mat-drawer-content > .copyright-footer:not(.fixed-footer) {
+    width: auto;
+    height: 48px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    /* The bottom inset off: the reader already stops above it, and the room
+       under the text (84px, or the card's) counts it again, which set the
+       copyright an inset (34px on an iPhone) above the arrows. */
+    margin: 24px calc(88px + var(--app-inset-right)) calc(-1 * var(--app-inset-bottom))
+      calc(88px + var(--app-inset-left));
+    padding: 0;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+
+  body:not(.native-chrome) bible-reader .mat-drawer-content > .copyright-footer:not(.fixed-footer) .copyright-details {
+    font-size: 11px;
+  }
+
+  /* The arrows' own bottom: 52px up, or 84px over the auto-scroll button
+     (above). At 84px always, it sat 32px over the arrows without it. */
+  body:not(.native-chrome) bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
+    padding-bottom: calc(52px + var(--app-inset-bottom));
+  }
+
+  body:not(.native-chrome):has(.auto-scroll-controls):not(:has(:is(.audio-player, .audio-mini)))
+    bible-reader
+    .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
+    padding-bottom: calc(84px + var(--app-inset-bottom));
+  }
+
+  /* Over the player, its room: the 52px above won here, which set the
+     copyright 24px under the arrows and its last line under the mini. */
+  body:not(.native-chrome):has(.auto-scroll-controls :is(.audio-player, .audio-mini))
+    bible-reader
+    .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
+    padding-bottom: var(--audio-card-room);
+  }
+
+  body:not(.native-chrome):has(.auto-scroll-controls :is(.audio-player, .audio-mini))
+    bible-reader
+    .mat-drawer-content
+    > .copyright-footer:not(.fixed-footer) {
+    margin-bottom: calc(4px - var(--app-inset-bottom));
+  }
+}
+
+/* Upright, as the Android app's sheet: the mini and the card dock to the
+   foot, full width up to 640px, rounded on top with the handle above (the card
+   is solid; the mini is as wide, narrow, 280px, only while it names nothing). The text keeps
+   --audio-card-room clear under it. */
+@media (orientation: portrait) {
+  body:not(.native-chrome) .auto-scroll-controls.audio {
+    left: var(--app-inset-left);
+    right: var(--app-inset-right);
+    bottom: 0;
+    transform: none;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  body .auto-scroll-controls.audio > :is(.audio-player, .audio-mini) {
+    pointer-events: auto;
+    border-radius: 28px 28px 0 0;
+    border-bottom: 0;
+  }
+
+  body .auto-scroll-controls.audio .audio-player {
+    width: min(640px, 100%);
+    height: calc(var(--audio-card-height) + var(--app-inset-bottom));
+    padding: 12px 16px calc(6px + var(--app-inset-bottom));
+  }
+
+  body .auto-scroll-controls .audio-mini {
+    width: 280px;
+    max-width: 100%;
+    justify-content: center;
+    padding: 12px 4px calc(8px + var(--app-inset-bottom));
+  }
+
+  /* A plan day's mini names it: the sheet's width. */
+  body .auto-scroll-controls .audio-mini:has(> .audio-expand.mat-mdc-button) {
+    width: min(640px, 100%);
+  }
+
+  /* The room on the left balanced the ✕, which a chapter's own mini no
+     longer has: the same room on the right keeps ⏯ in the middle. */
+  body .auto-scroll-controls .audio-mini:has(> .audio-mini-room):not(:has(> .audio-close))::after {
+    content: "";
+    flex: none;
+    width: 46px;
+  }
+
+  body .auto-scroll-controls .audio-mini .audio-mini-progress {
+    bottom: calc(2px + var(--app-inset-bottom));
+  }
+}
+
+/* Wider than tall: the player docks to the right edge, as the Android app's
+   side panel (docs/audio-player.md, "Landscape"). Tucked, a vertical strip
+   (⏮ ▶ ⏭ stacked, the grip on its left edge); open, a narrow, tall card with
+   the chapter's cover on top. Centred on the room under the header (and over
+   the ‹ › arrows' row, which keeps its corners). The text yields only as much
+   as it must (--audio-side-room, AutoScrollControlsComponent.watchSideRoom). */
+@media (orientation: landscape) {
+  body:not(.native-chrome) .auto-scroll-controls.audio:has(.audio-player, .audio-mini) {
+    top: var(--app-header-height);
+    /* Beside the reader's own scrollbar, not over it (--audio-scrollbar, measured by the card). */
+    right: calc(var(--app-inset-right) + var(--audio-scrollbar, 0px));
+    bottom: calc(72px + var(--app-inset-bottom));
+    left: auto;
+    transform: none;
+    pointer-events: none;
+  }
+
+  body .auto-scroll-controls.audio > :is(.audio-player, .audio-mini) {
+    pointer-events: auto;
+    max-height: 100%;
+    border-radius: 20px 0 0 20px;
+    border-right: 0;
+    animation: audio-side-in 200ms ease-out;
+  }
+
+  body .auto-scroll-controls.audio .audio-player {
+    display: flex;
+    flex-direction: column;
+    width: min(300px, 40vw) !important;
+    min-width: 0 !important;
+    height: auto;
+    overflow-y: auto;
+    touch-action: pan-y;
+    resize: none;
+    container-type: normal;
+    gap: 4px;
+    padding: 12px 12px 12px 26px;
+  }
+
+  body .auto-scroll-controls .audio-mini {
+    flex-direction: column;
+    width: 80px;
+    gap: 4px;
+    padding: 12px 6px 12px 22px;
+  }
+
+  body .auto-scroll-controls .audio-mini :is(.audio-grabber, .audio-mini-room) {
+    display: none;
+  }
+
+  body .auto-scroll-controls .audio-mini .audio-close {
+    margin: 0;
+  }
+
+  /* The grip on the left edge, a vertical grabber: a button to toggle by
+     keyboard («Minimizar o leitor» / «Mostrar o leitor»), a drag across, a tap. */
+  body .auto-scroll-controls :is(.audio-expand, button.audio-grabber) {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 24px;
+    height: auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 20px 0 0 20px;
+    background: none;
+    overflow: visible;
+    clip-path: none;
+    transform: none;
+    cursor: pointer;
+    pointer-events: auto;
+    /* Said by screen readers, not drawn: the grip is the picture. */
+    font-size: 0;
+  }
+
+  body .auto-scroll-controls :is(.audio-expand, button.audio-grabber)::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: auto;
+    bottom: auto;
+    left: 10px;
+    width: 4px;
+    height: 48px;
+    margin-top: -24px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--ink) 30%, transparent);
+  }
+
+  /* A plan day's line is in the card: the strip is icons only. */
+  body .auto-scroll-controls .audio-expand .mdc-button__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* The progress, a thin line down its side. */
+  body .auto-scroll-controls .audio-mini-progress {
+    inset: 12px 5px 12px auto;
+    width: 2px;
+    height: auto;
+  }
+
+  body .auto-scroll-controls .audio-mini-progress > span {
+    width: 100% !important;
+    height: var(--audio-progress, 0%);
+  }
+
+  /* The cover, its room held while it is drawn so the card never grows;
+     smaller on a shorter screen, and the first thing dropped on a short one. */
+  body .auto-scroll-controls .audio-art {
+    flex: none;
+    align-self: center;
+    width: min(
+      100%,
+      calc(100dvh - var(--app-header-height) - 72px - var(--app-inset-bottom) - 250px)
+    );
+    aspect-ratio: 1;
+    margin-bottom: 4px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+
+  body .auto-scroll-controls .audio-art img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  @media (max-height: 560px) {
+    body .auto-scroll-controls .audio-art {
+      display: none;
+    }
+  }
+
+  /* 🌙 among the chips, as big as the buttons beside it. */
+  body .auto-scroll-controls .audio-pills .audio-speed,
+  body .auto-scroll-controls .audio-player .audio-pills .audio-sleep {
+    height: 40px;
+  }
+
+  /* Both arrows in the bottom corners while the player is up (owner), as
+     the Android app's: clear of the strip and the card, which stand in the
+     middle of the edge, and of the text where it runs to the edges. */
+  body:has(.auto-scroll-controls.audio :is(.audio-player, .audio-mini)) .floating-nav-button:is(.prev-chapter, .next-chapter) {
+    top: auto;
+    transform: none;
+    bottom: calc(4px + var(--app-inset-bottom));
+  }
+
+  /* The text takes the room left of the player, where the reader's own
+     margin doesn't hold it: the scrolling text drops its 55% column; the
+     paged view its 85% or 65% box (below), and the copyright follows. */
+  body.audio-side bible-reader .mat-drawer-content {
+    padding-right: var(--audio-side-room, 0px);
+  }
+
+  /* The copyright between the ‹ › arrows' corners, centred under the text
+     as the room left of the player makes it (the arrows sit over the text's edges here). */
+  body:has(.auto-scroll-controls.audio :is(.audio-player, .audio-mini)) bible-reader .fixed-footer {
+    left: calc(var(--app-inset-left) + 76px);
+    right: calc(var(--app-inset-right) + var(--audio-side-room, 0px) + 76px);
+  }
+
+  body:has(.auto-scroll-controls.audio :is(.audio-player, .audio-mini)) bible-reader .copyright-footer:not(.fixed-footer) {
+    width: auto;
+    margin-inline: 76px;
+  }
+
+  /* The +365 page's way on, which sat above the card at the foot. */
+  body:has(.auto-scroll-controls.audio :is(.audio-player, .audio-mini)) .mais365 {
+    padding-bottom: 24px;
+  }
+
+  body:has(.auto-scroll-controls.audio :is(.audio-player, .audio-mini)) .mais365 .to-next {
+    bottom: calc(16px + var(--app-inset-bottom));
+  }
+}
+
+@keyframes audio-side-in {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+
+@media (orientation: landscape) and (prefers-reduced-motion: reduce) {
+  body .auto-scroll-controls.audio > :is(.audio-player, .audio-mini) {
+    animation: none;
+  }
+}
+
+/* The +365 plan's page under the player (the reader's): its last days and
+   its way back to the next day clear the card, or the pill. */
+body:has(.auto-scroll-controls .audio-mini) .mais365 {
+  padding-bottom: calc(96px + var(--app-inset-bottom));
+}
+
+body:has(.auto-scroll-controls .audio-player) .mais365 .to-next {
+  bottom: calc(
+    var(--audio-card-live-height, var(--audio-card-height)) + 40px +
+      var(--app-inset-bottom)
+  );
+}
+
+body:has(.auto-scroll-controls .audio-mini) .mais365 .to-next {
+  bottom: calc(88px + var(--app-inset-bottom));
+}
+
+/* Wider (a tablet upright): the card, docked at the foot, and the toast
+   centred over it covered ⏮ and ↺15. Above it. */
+@media (min-width: 769px) and (orientation: portrait) {
+  body:not(.native-chrome):has(.auto-scroll-controls .audio-player)
+    .cdk-overlay-pane
+    .mat-mdc-snack-bar-container {
+    margin-bottom: calc(
+      var(--audio-card-live-height, var(--audio-card-height)) + 40px +
+        var(--app-inset-bottom)
+    );
   }
 }
 
@@ -559,6 +1023,27 @@ bible-reader .index-page > :is(.mat-drawer, .mat-drawer-backdrop) {
 html:has(bible-reader .index-page > .mat-drawer-opened) {
   overflow: hidden;
   scrollbar-gutter: stable;
+}
+
+/* A printed chapter is its whole text, with no controls: the reader scrolls
+   (or pages sideways) inside a box one screen tall, which printed that alone. */
+@media print {
+  bible-reader :is(.text-container, mat-drawer-container, mat-drawer-content, [role="main"], .paged-view) {
+    position: static !important;
+    height: auto !important;
+    overflow: visible !important;
+    columns: auto !important;
+  }
+
+  /* The pages' footer, pinned, took a page of its own. */
+  bible-reader .fixed-footer {
+    position: static !important;
+  }
+
+  bible-reader :is(.reader-header, mat-drawer, .mat-drawer-backdrop, .floating-nav-button, app-auto-scroll-controls),
+  .mat-mdc-snack-bar-container {
+    display: none !important;
+  }
 }
 
 /* A printed index is its themes alone. */
@@ -664,21 +1149,21 @@ body .mat-mdc-form-field {
   --app-reader-gap: 8px;
 }
 
-/* The search page is a grouped list: on iOS, the system's grouped colours.
+/* The search page is a grouped list (the index and +365 too): on iOS, the
+   system's grouped colours, the whole page's (search's own box left the
+   body's cream beside it on the Duo's outer screen).
    Android keeps the theme's, as its Material bars do. */
-.platform-ios.native-chrome app-search,
-.platform-ios.native-chrome:has(pastoral-index) {
+.platform-ios.native-chrome:has(app-search, pastoral-index, mais365) {
   --background-color: #f2f2f7;
   --card-background: #ffffff;
 }
 
-html.dark-theme .platform-ios.native-chrome app-search,
-html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
+html.dark-theme .platform-ios.native-chrome:has(app-search, pastoral-index, mais365) {
   --background-color: #000000;
   --card-background: #1c1c1e;
 }
 
-.native-chrome :is(app-search, book-index, pastoral-index) {
+.native-chrome :is(app-search, book-index, pastoral-index, mais365) {
   --app-chrome-top: var(--native-chrome-top, env(safe-area-inset-top));
   --app-chrome-bottom: var(--native-chrome-bottom, env(safe-area-inset-bottom));
 }
@@ -716,7 +1201,8 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
    sideways. The paged view's fixed copyright footer follows the text. */
 @media (min-width: 768px) {
   .native-chrome bible-reader {
-    --app-centred-inset: calc((var(--app-inset-left) + var(--app-inset-right)) / 2);
+    /* Without the Android player's side panel, which is no bar to centre on. */
+    --app-centred-inset: calc((var(--app-inset-left) + var(--app-inset-right) - var(--native-chrome-right, 0px)) / 2);
   }
 
   .native-chrome bible-reader .mat-drawer-content > :is(:has(> .bookBlock), .copyright-footer:not(.fixed-footer)) {
@@ -724,9 +1210,16 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
     left: calc(var(--app-centred-inset) - var(--app-inset-left));
   }
 
+  /* iOS's right inset counts the side player and the safe area beside it, so the formula above would take
+     the safe area off the left too: the copyright's first letters ran under the island's side. The player
+     is no bar to centre on: keep to the safe area's left. */
+  .platform-ios.native-chrome.native-chrome-side bible-reader {
+    --app-centred-inset: var(--app-inset-left);
+  }
+
   .native-chrome bible-reader .fixed-footer {
     left: var(--app-centred-inset);
-    right: var(--app-centred-inset);
+    right: max(var(--app-centred-inset), var(--native-chrome-right, 0px));
   }
 
   /* Android's scrolling copyright has the insets in its own margins, between
@@ -802,6 +1295,21 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
   font-size: calc(18px * var(--copyright-scale));
 }
 
+/* The +365 card in the arrows' place: the copyright above it, not in the
+   row under it (it ran behind the card on a tablet, playtest). */
+.platform-android.native-chrome.native-podcast bible-reader .copyright-footer {
+  margin-bottom: 0;
+}
+
+/* A wide screen's ‹ › arrows sit in the margins beside the copyright, and the app reserves no
+   row for them (ChromeState.kt MARGIN_CLEAR, 926 dp): the text is as it is with the player's
+   strip or without either (owner). */
+@media (min-width: 926px) {
+  .platform-android.native-chrome bible-reader .copyright-footer {
+    margin-bottom: 0;
+  }
+}
+
 .platform-android.native-chrome bible-reader .copyright-footer .copyright-details {
   font-size: calc(13px * var(--copyright-scale));
 }
@@ -850,12 +1358,35 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
   text-align: start;
 }
 
+/* A phone turned sideways is past the 480 px rule above (its column is about 470 px
+   wide, 45 letters), so its text was justified into gaps ("esteve   três   dias").
+   Ragged, hyphenated, as upright; the reader's explicit choices below still win. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .bookBlock {
+    text-align: start;
+    hyphens: auto;
+  }
+}
+
+/* The paged view's two columns, each under about 520 px (an iPad in landscape,
+   a small desktop window; the widths where 85% or 65% of the window, halved,
+   is under 520): the same few words a line as a phone's. TextAlignService
+   follows these widths. */
+@media (min-width: 768px) and (max-width: 1222px),
+  (min-width: 1400px) and (max-width: 1599px) {
+  .bookBlock.paged-view {
+    text-align: start;
+    hyphens: auto;
+  }
+}
+
 /* The reader's choice over the default (TextAlignService): ragged-right,
-   unhyphenated, with balanced endings; or justified, the phone default's
+   hyphenated as the ragged defaults are (unhyphenated, a verse number was
+   left alone at a line's end), with balanced endings; or justified, the phone default's
    ragged-right included. */
 html.ragged-text .bookBlock {
   text-align: start;
-  hyphens: manual;
+  hyphens: auto;
   text-wrap: pretty;
 }
 
@@ -883,6 +1414,16 @@ html.ragged-text .footnotes-container {
   --android-on-surface-variant: #d2c4ba;
 }
 
+/* The iOS sheets' own background (systemBackground in light, the elevated
+   #1C1C1E in dark), for web panels that should read as the app's sheets. */
+.platform-ios {
+  --ios-sheet-background: #ffffff;
+}
+
+.dark-theme .platform-ios {
+  --ios-sheet-background: #1c1c1e;
+}
+
 /* The Android bars' colours (Theme.kt's brown; the palette event sets the
    wallpaper's on the body), for web surfaces that sit among them. */
 .platform-android {
@@ -905,7 +1446,7 @@ html.ragged-text .footnotes-container {
    layer, so a plain blur rather than glass. The Android app's Material bars
    are opaque, and Android's WebView before 140 garbled the blurred, masked
    layer into a frozen patch of old text. */
-.platform-ios.native-chrome :is(bible-reader, app-search, book-index, pastoral-index)::before,
+.platform-ios.native-chrome :is(bible-reader, app-search, book-index, pastoral-index, mais365)::before,
 .platform-ios.native-chrome :is(bible-reader, app-search, pastoral-index)::after {
   content: "";
   position: fixed;
@@ -918,7 +1459,7 @@ html.ragged-text .footnotes-container {
   transition: height 0.3s ease;
 }
 
-.platform-ios.native-chrome book-index::before,
+.platform-ios.native-chrome :is(book-index, mais365)::before,
 .platform-ios.native-chrome :is(bible-reader, app-search, pastoral-index)::before {
   top: 0;
   height: var(--app-chrome-top);
@@ -1013,10 +1554,480 @@ html:has(mat-snack-bar-container) .footnotes-container {
   }
 }
 
+/* ±15 s for +365, as the apps' players have: Material Symbols has replay_10
+   and _30 but no 15, so the circular arrow with the number set in it
+   (mirrored going forward). Used by the player card and the plan's page. */
+.skip-15 {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.skip-15.forward .mat-icon {
+  transform: scaleX(-1);
+}
+
+.skip-15 > span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 1px;
+  font: 700 8px/1 system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
 /* A run-in heading beside the chapter number, dash included, is not stretched:
    justified, its line (always one the verse text can't join) spread
    "Diálogo      com      Nicodemos      —" across the column. Chromium and
    Firefox; Safari has no text-justify. */
 .bookBlock verse-section .section.besideChapterNumber:not(.center) {
   text-justify: none;
+}
+
+/* The +365 ▶ asked to play while the stream loads (a weak signal took 3 s
+   in the playtest, with ⏸ showing and nothing heard): a ring turns round it.
+   Here, not in the card's stylesheet, which is at its size budget. */
+.auto-scroll-controls .audio-toggle.buffering {
+  position: relative;
+  overflow: visible;
+}
+
+.auto-scroll-controls .audio-toggle.buffering::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  border-top-color: var(--ink, currentColor);
+  animation: audio-buffering 0.9s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes audio-buffering {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auto-scroll-controls .audio-toggle.buffering::after {
+    animation: none;
+    border-color: color-mix(in srgb, var(--ink, currentColor) 40%, transparent);
+  }
+}
+
+/* Focused by the reader for the keyboard to scroll it (focusTextIfLost):
+   the text itself, no ring around the page. */
+bible-reader mat-drawer-content:focus {
+  outline: none;
+}
+
+/* The player's card (auto-scroll-controls), here as its own styles are at
+   their budget. What continuous play goes on to, centred under the passage;
+   the labelled utilities' row (owner's layout). */
+.auto-scroll-controls .audio-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  --mat-button-outlined-container-height: 32px;
+  --mat-button-outlined-horizontal-padding: 12px;
+  --mat-button-outlined-icon-spacing: 4px;
+}
+
+/* Auto and Sincronizar: Material's filter chips, in the card's ink. */
+.auto-scroll-controls .audio-chips {
+  --mat-chip-container-height: 32px;
+  --mat-chip-label-text-size: 13px;
+  --mat-chip-label-text-color: var(--ink);
+  --mat-chip-selected-label-text-color: var(--ink);
+  --mat-chip-outline-color: color-mix(in srgb, var(--ink) 45%, transparent);
+  /* The token Material paints the selected chip with: without it, a pale peach under the ink (unreadable in dark). */
+  --mat-chip-elevated-selected-container-color: color-mix(in srgb, var(--ink) 18%, transparent);
+  --mat-chip-with-icon-selected-icon-color: var(--ink);
+  --mat-chip-selected-trailing-icon-color: var(--ink);
+}
+
+.auto-scroll-controls .audio-chips .mdc-evolution-chip-set__chips {
+  flex-wrap: nowrap;
+  margin: 0;
+}
+
+/* Auto's skip icon sits inline behind the word, inside the tap target. */
+.auto-scroll-controls .audio-continuous .mat-icon {
+  vertical-align: middle;
+  margin-inline-start: 2px;
+}
+
+.auto-scroll-controls .audio-pills .mat-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+}
+
+/* The card and the mini-player follow a finger dragging them (owner), with
+   nothing in between; let go short, they spring back. The page doesn't
+   scroll under them. */
+.auto-scroll-controls :is(.audio-player, .audio-mini) {
+  touch-action: none;
+  transition: transform 300ms cubic-bezier(0.2, 0.9, 0.3, 1.2),
+    opacity 300ms ease-out;
+}
+
+/* The scrubber's track, and the section ticks over it (in the component they broke its style budget). */
+.auto-scroll-controls .audio-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+/* The thumb over the ticks, the verse label over both. */
+.auto-scroll-controls .audio-track .audio-position {
+  z-index: 1;
+}
+
+.auto-scroll-controls .audio-track .audio-verse {
+  z-index: 2;
+}
+
+/* Room for the numbers above the ticks, held from the start, loaded or not:
+   the card never grows while they arrive. */
+.auto-scroll-controls .audio-progress {
+  margin-top: 18px;
+}
+
+.auto-scroll-controls .audio-ticks {
+  position: absolute;
+  /* The thumb travels 3 px in from the rail's ends (measured: Material's handle). */
+  inset: 0 3px;
+  pointer-events: none;
+}
+
+.auto-scroll-controls .audio-tick {
+  position: absolute;
+  top: 50%;
+  width: 1px;
+  height: 6px;
+  /* 2 px above the 4 px track, under the thumb. */
+  margin-top: -10px;
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
+.auto-scroll-controls .audio-tick > span {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  line-height: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+/* The verse under a dragged thumb, over the scrubber (in the component it broke its style budget). */
+.auto-scroll-controls .audio-verse {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  /* The card's ink inverted, as the play button. */
+  background: var(--ink);
+  color: var(--background-color);
+}
+
+/* Their grabber, as a sheet's, centred on the top edge. */
+.auto-scroll-controls .audio-grabber {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 30%, transparent);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* 🌙 among the chips (as the apps'), as big as the buttons beside it. */
+.auto-scroll-controls .audio-player .audio-pills .audio-sleep {
+  position: relative;
+  inset: auto;
+  min-width: 40px;
+  height: var(--mat-button-outlined-container-height);
+  padding: 0 8px;
+  /* The outlined pills' own look (owner: it was plain and, wrapped, below them). */
+  border: 1px solid color-mix(in srgb, var(--ink) 45%, transparent);
+  border-radius: 999px;
+}
+
+/* The side card is narrow: Cast is its icon alone there, so ⏯ Auto, cast, speed and 🌙 share a row. */
+@media (orientation: landscape) {
+  .auto-scroll-controls .audio-player .audio-cast-label {
+    display: none;
+  }
+}
+
+/* A chapter's own card names nothing (the header does, as the apps'): only a plan day's line. */
+.auto-scroll-controls .audio-caption.unnamed {
+  visibility: hidden;
+}
+
+/* Sideways it names what plays under the cover (owner), where the cover shows. */
+@media (orientation: landscape) and (min-height: 561px) {
+  .auto-scroll-controls .audio-caption.unnamed {
+    visibility: visible;
+  }
+}
+
+/* The card's grabber is the web's collapse button: a 40 px target for the keyboard
+   and screen readers (touch drags the card, so it takes none), the bar drawn inside. */
+.auto-scroll-controls button.audio-grabber {
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  top: 0;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  padding: 0;
+  background: none;
+}
+
+.auto-scroll-controls button.audio-grabber::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  right: 2px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 30%, transparent);
+}
+
+.auto-scroll-controls .audio-mini .audio-grabber {
+  width: 24px;
+  height: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auto-scroll-controls :is(.audio-player, .audio-mini) {
+    transition: none;
+  }
+}
+
+/* The mini-player (owner): the passage a tap to the card, ⏯ and ✕, a thin
+   bar for how far into the chapter. */
+.auto-scroll-controls .audio-mini {
+  position: relative;
+  overflow: hidden;
+}
+
+.auto-scroll-controls .audio-mini .audio-expand {
+  max-width: 220px;
+  color: var(--ink);
+  --mat-button-text-icon-spacing: 6px;
+}
+
+/* With no name (the chapter open, in the header): room the pill opens
+   the card from, a drag or a tap. */
+/* As wide as ✕ and its 6px margin on the other side, so ⏯ sits in the middle (owner). */
+.auto-scroll-controls .audio-mini .audio-mini-room {
+  flex: none;
+  align-self: stretch;
+  width: 46px;
+  cursor: pointer;
+}
+
+.auto-scroll-controls .audio-mini .audio-mini-step {
+  --mat-icon-button-state-layer-size: 40px;
+  color: var(--ink);
+}
+
+/* One line, cut short: «+365 · Dia 1 · Introdução» wrapped to three. */
+.auto-scroll-controls .audio-mini .audio-expand .mdc-button__label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.auto-scroll-controls .audio-mini .audio-close {
+  --mat-icon-button-state-layer-size: 40px;
+}
+
+.auto-scroll-controls .audio-mini-progress {
+  position: absolute;
+  inset: auto 12px 2px;
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.auto-scroll-controls .audio-mini-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink);
+}
+
+.auto-scroll-controls .audio-pills .audio-cast {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+/* Playtest: the card's glass over the page's own colour, so the text under
+   it no longer shows through the pills; the title darker and bigger. */
+.auto-scroll-controls .audio-player {
+  background-color: var(--background-color);
+  background-image: linear-gradient(var(--glass), var(--glass));
+}
+
+.auto-scroll-controls .audio-player .audio-caption {
+  font-size: 13px;
+  color: color-mix(in srgb, var(--ink) 85%, transparent);
+}
+
+/* The title's own colour, not the one this sheet paints spans. */
+.auto-scroll-controls .audio-caption > span {
+  color: inherit;
+}
+
+/* A title wider than its line scrolls to its end and back, at rest 2 s each
+   way; with reduced motion it stays cut as before. */
+@media (prefers-reduced-motion: no-preference) {
+  body .auto-scroll-controls .audio-caption.marquee {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  body .auto-scroll-controls .audio-caption.marquee span {
+    display: inline-block;
+    animation: caption-marquee 14s ease-in-out infinite;
+  }
+}
+
+@keyframes caption-marquee {
+  0%,
+  15% {
+    transform: translateX(0);
+  }
+  50%,
+  65% {
+    transform: translateX(calc(-1px * var(--caption-shift)));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* 🌙 with what's left beside it while on: «12 min», «Fim». */
+.auto-scroll-controls .audio-player .audio-sleep {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 3px;
+  --mat-button-text-container-height: 24px;
+  --mat-button-text-horizontal-padding: 3px;
+  --mat-button-text-icon-spacing: 2px;
+  --mat-button-text-icon-offset: 0;
+  color: var(--ink);
+}
+
+.auto-scroll-controls .audio-sleep-left {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* The speed, a pill like its neighbours (it read as plain text). */
+.auto-scroll-controls .audio-pills .audio-speed {
+  width: auto;
+  min-width: 48px;
+  height: var(--mat-button-outlined-container-height);
+  padding: 0 10px;
+  border-radius: 999px;
+  color: var(--ink);
+}
+
+/* The mini-player: ⏯ and ✕ apart, so one isn't tapped for the other. */
+.auto-scroll-controls .audio-mini .audio-close {
+  margin-left: 6px;
+}
+
+/* Android landscape, the player on the right: the body's padding already keeps the page left
+   of it, so the copyright's margins mirror each other there rather than count the player twice
+   (owner: not centred with the text). */
+body.native-chrome-side.platform-android bible-reader .copyright-footer {
+  margin-right: calc(var(--app-inset-left) + 88px);
+}
+
+/* The player on the side, where the text's own margin can't hold it (owner: a comfortable
+   measure, so the text only tilts left, unchanged: --player-shift, from side-layout.ts's
+   sidePlan on the web and ChromeInsets.shift on Android). The copyright goes with it, centred
+   under the text; the ‹ › arrows stay in their corners. `translate`, not `transform`: the chapter's
+   slides use that. Only where even the whole left margin can't clear the player does the text
+   reflow narrower (--audio-side-room, --native-chrome-right), in its usual boxes. */
+bible-reader .mat-drawer-content > :is([role="main"], .copyright-footer) {
+  transition: translate 200ms ease;
+}
+
+body.player-shift bible-reader .mat-drawer-content > :is([role="main"], .copyright-footer) {
+  translate: calc(-1 * var(--player-shift, 0px));
+}
+
+/* Reflowing beside the player (owner: a bit larger columns): the paged boxes take more of the room left. */
+body.player-reflow bible-reader .paged-view-container {
+  width: 94%;
+  max-width: 94%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  bible-reader .mat-drawer-content > :is([role="main"], .copyright-footer) {
+    transition: none;
+  }
+}
+
+/* An iPhone turned: the ‹ › arrows sit in the foot's left corner (native chrome, inside the safe area) and keep
+   their row; the copyright, on that row, starts clear of them rather than under them (owner). */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.platform-ios.native-chrome bible-reader .copyright-footer {
+    box-sizing: border-box;
+    padding-left: 112px;
+  }
+}
+
+/* The +365 reminder, turned sideways: the native bars take most of the height, so the pane
+   centres in what is left between them (its content scrolls, see the component). */
+@media (orientation: landscape) and (max-height: 500px) {
+  .mais365-reminder-dialog {
+    margin-top: var(--native-chrome-top, 0px);
+    margin-bottom: var(--native-chrome-bottom, var(--app-inset-bottom));
+  }
+}
+
+/* The +365 reminder sheet at night: a lighter surface and a hairline, so it doesn't melt into the
+   near-black «Hoje» card it opens over. */
+.dark-theme .mais365-reminder-dialog .mdc-dialog__surface {
+  background-color: #2c2c2e !important; /* beats the dialog surface's forced card colour */
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 16%), 0 12px 40px rgb(0 0 0 / 60%);
+}
+
+/* On the web by day, the +365 dialogs in the page's card tint, not neutral grey. */
+html:not(.dark-theme)
+  body:not(.native-chrome)
+  .mais365-reminder-dialog
+  .mdc-dialog__surface {
+  background-color: color-mix(
+    in srgb,
+    var(--text-color) 5%,
+    var(--background-color)
+  ) !important; /* beats the dialog surface's forced card colour */
 }

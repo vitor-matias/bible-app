@@ -17,12 +17,14 @@ import type {
   BookmarksSheetState,
   ChromeInsets,
   FootnotesSheetState,
+  MediaChrome,
   NativeChromeAction,
   NativeChromeState,
   NativePalette,
   NativeShareOptions,
   NativeToastOptions,
   PageChrome,
+  PodcastChrome,
   ReportSheetState,
 } from "./native-chrome.types"
 
@@ -89,13 +91,23 @@ export class NativeChromeService {
   private readonly actionSubject = new Subject<NativeChromeAction>()
   private initialized = false
   private pendingHide?: ReturnType<typeof setTimeout>
+  private pendingRelease?: ReturnType<typeof setTimeout>
   /** What the current page asked for; null when it has no native bars. */
   private requested: PageChrome | null = null
   private modalOpen = false
   private collapsed = false
   private autoScroll: AutoScrollChrome | null = null
+  private podcast: PodcastChrome | null = null
+  /** ▶ was tapped on the shell's +365 controls, and the player hasn't played yet. */
+  private playAsked = false
+  /** Auto-scroll or +365 reads on by itself: the bars make way, its controls stay. */
+  private get handsFree(): boolean {
+    return !!(this.autoScroll?.playing || this.podcast?.playing)
+  }
   /** What tapping the current toast does, when it is a button. */
   private toastAction?: () => void
+  /** What the toast showing says when its ✕ closes it (`toast-closed`). */
+  private toastClosed?: () => void
   /** Counts the toasts shown, so a stale one's hide does nothing. */
   private toastCount = 0
   /** The bars' state as last sent to the shell (push). */
@@ -110,6 +122,8 @@ export class NativeChromeService {
   private tracked?: HTMLElement
   private lastScroller?: Element
   private readingFrame?: number
+  /** The media session as last sent (JSON). */
+  private sentMedia?: string
   /** The progress line's value as last sent. */
   private sentProgress?: number | null
   /** When the reading position was last worked out (scheduleReading). */
@@ -125,6 +139,7 @@ export class NativeChromeService {
   private barsHeldUntil = Number.NEGATIVE_INFINITY
   /** Where the top bar ends, in CSS pixels (--native-chrome-top). */
   private insetTop = 0
+  private insetRight = 0
 
   /** True in the iOS and Android apps, whose shells provide the NativeChrome plugin. */
   readonly enabled =
@@ -157,8 +172,21 @@ export class NativeChromeService {
         } else if (action.id === "toast-action") {
           const run = this.toastAction
           this.toastAction = undefined
+          this.toastClosed = undefined
           run?.()
+        } else if (action.id === "toast-closed") {
+          // Its ✕: gone for the page too (review: a way back stayed «showing»).
+          const closed = this.toastClosed
+          this.toastAction = this.toastClosed = undefined
+          this.returnToastHide = undefined
+          closed?.()
         } else {
+          if (
+            action.id === "podcast-toggle" ||
+            action.id === "auto-scroll-listen"
+          ) {
+            this.playAsked = true
+          }
           this.actionSubject.next(action)
         }
       }),
@@ -241,23 +269,61 @@ export class NativeChromeService {
   /** Shows auto-scroll's controls above the reader's toolbar; null hides them. */
   setAutoScroll(state: AutoScrollChrome | null): void {
     if (!this.enabled) return
-    const wasPlaying = this.autoScroll?.playing ?? false
-    if (!state) {
-      // Leaving auto-scroll leaves the bars up: its own scrolling doesn't
-      // count as reading on.
-      this.collapsed = false
-    } else if (state.playing !== wasPlaying) {
-      // Reading hands-free, the bars make way and auto-scroll's controls
-      // take the toolbar's place; pausing brings them back.
-      this.collapsed = state.playing
-    }
+    this.followHandsFree(this.autoScroll, state)
     this.autoScroll = state
     this.push()
+  }
+
+  /** Shows the +365 player over the text, in auto-scroll's place; null hides it. */
+  setPodcast(state: PodcastChrome | null): void {
+    if (!this.enabled) return
+    clearTimeout(this.pendingRelease)
+    this.pendingRelease = undefined
+    // Only a play asked for on the shell's own controls hides the bars: a
+    // reading opened from the plan's page arrives with them, whether its
+    // audio is already playing or starts a moment after the reader shows.
+    const starts = !!state?.playing && !this.podcast?.playing
+    if (!starts || this.playAsked) this.followHandsFree(this.podcast, state)
+    if (starts || !state || this.podcast?.playing) this.playAsked = false
+    this.podcast = state
+    this.push()
+  }
+
+  /**
+   * The player gone with its page: let go once the next page has had its
+   * say, as hide() does. The reader and the +365 page each have their own,
+   * and a podcast null between them faded the apps' sheet out and back in.
+   */
+  releasePodcast(): void {
+    if (!this.enabled) return
+    clearTimeout(this.pendingRelease)
+    this.pendingRelease = setTimeout(() => this.setPodcast(null))
+  }
+
+  private followHandsFree(
+    before: { playing: boolean } | null,
+    after: { playing: boolean } | null,
+  ): void {
+    if (!after) {
+      // Leaving the control leaves the bars up: its own scrolling doesn't
+      // count as reading on.
+      if (before) this.collapsed = false
+    } else if (after.playing !== (before?.playing ?? false)) {
+      // Reading hands-free, the bars make way and the control takes the
+      // toolbar's place; pausing brings them back.
+      this.collapsed = after.playing
+    }
   }
 
   showPicker(data: PassagePickerData): void {
     if (!this.enabled) return
     this.plugin.showPicker(data).catch(() => {})
+  }
+
+  /** The apps' own speed sheet, for a player the page draws (the +365 page's). */
+  showSpeed(rate: number): void {
+    if (!this.enabled) return
+    this.plugin.showSpeed({ rate }).catch(() => {})
   }
 
   /** The bar's tip that the passage opens the books; the app draws it once. */
@@ -283,9 +349,10 @@ export class NativeChromeService {
    */
   toast(message: string, options: NativeToastOptions = {}): () => void {
     if (!this.enabled) return () => {}
-    const { onTap, symbol, returnToPage } = options
+    const { onTap, symbol, returnToPage, onHidden } = options
     // It replaces the toast before, and that one's action with it.
     this.toastAction = onTap
+    this.toastClosed = onHidden
     const shown = ++this.toastCount
     this.returnToastHide = undefined
     this.returnToastScrollStart = undefined
@@ -298,12 +365,15 @@ export class NativeChromeService {
       .catch(() => {})
     const hide = () => {
       if (shown !== this.toastCount) return
-      this.toastAction = undefined
+      this.toastAction = this.toastClosed = undefined
       this.returnToastHide = undefined
       this.plugin.hideToast().catch(() => {})
     }
     if (onTap && returnToPage) {
-      this.returnToastHide = hide
+      this.returnToastHide = () => {
+        hide()
+        onHidden?.()
+      }
       this.returnToastShownAt = performance.now()
       this.returnToastTouched = false
     }
@@ -445,7 +515,7 @@ export class NativeChromeService {
         // Material's bars follow the scrolling; a tap only brings hidden
         // ones back, for whoever doesn't think to scroll up. Not while
         // auto-scroll reads on.
-        if (this.collapsed && !this.autoScroll?.playing) {
+        if (this.collapsed && !this.handsFree) {
           this.setCollapsed(false)
         }
         return
@@ -496,7 +566,7 @@ export class NativeChromeService {
       if (element.scrollTop > 0) {
         // Auto-scroll moves the text every frame, which would stop a glide.
         const jump =
-          this.autoScroll?.playing ||
+          this.handsFree ||
           view.matchMedia("(prefers-reduced-motion: reduce)").matches
         element.scrollTo({ top: 0, behavior: jump ? "auto" : "smooth" })
         return
@@ -614,6 +684,22 @@ export class NativeChromeService {
     this.plugin.setProgress({ value }).catch(() => {})
   }
 
+  /**
+   * The system's media session (lock screen, Control Center, the shade)
+   * shows `media`; null ends it. Both apps play natively (NativeAudio), so
+   * neither web view has the session to show.
+   */
+  setMedia(media: MediaChrome | null): void {
+    if (!this.enabled) return
+    const sent = JSON.stringify(media)
+    if (sent === this.sentMedia) return
+    this.sentMedia = sent
+    this.plugin.setMedia({ media }).catch(() => {
+      // Not applied: the next one must not be skipped as a repeat.
+      if (this.sentMedia === sent) this.sentMedia = undefined
+    })
+  }
+
   /** The page's background colour as declared (`#ffffff`, `#121212`). */
   private pageColor(): string | null {
     const view = this.document.defaultView
@@ -635,6 +721,9 @@ export class NativeChromeService {
 
   private push(): void {
     const reader = this.requested?.mode === "reader"
+    // The reader's player, or a page's that hosts one (the +365 plan's).
+    const player =
+      reader || (this.requested?.mode === "page" && !!this.requested.player)
     // The bars stay while a filter is open: its field is among them.
     const filtering =
       this.requested?.mode === "reader" && this.requested.filterOpen === true
@@ -647,6 +736,7 @@ export class NativeChromeService {
           collapsed: reader && !filtering && (this.modalOpen || this.collapsed),
           scrolled: this.scrolled,
           autoScroll: reader ? this.autoScroll : null,
+          podcast: player ? this.podcast : null,
           subtitle: reader ? this.subtitle : null,
           pageColor: this.pageColor(),
         }
@@ -660,6 +750,12 @@ export class NativeChromeService {
         state.mode === "reader" && state.collapsed,
       )
     }
+    // The +365 card over the reader's bottom: the page keeps what it put in
+    // the arrows' row (Android's copyright) above it (styles.css).
+    this.document.body.classList.toggle(
+      "native-podcast",
+      state.mode === "reader" && !!state.podcast,
+    )
     // Pages ask for the same bars several times as they start; each push has
     // the shell rebuild them.
     const sent = JSON.stringify(state)
@@ -688,11 +784,53 @@ export class NativeChromeService {
     }
   }
 
-  private applyInsets({ top, bottom, collapsed }: ChromeInsets): void {
+  /** The first verse in view of the scrolling text, and where it sits; none in the paged view, which keeps its own place. */
+  private topVerse():
+    | { scroller: HTMLElement; verse: Element; top: number }
+    | undefined {
+    const scroller = this.document.querySelector<HTMLElement>(
+      "bible-reader .mat-drawer-content",
+    )
+    if (!scroller || scroller.querySelector(".paged-view-container")) {
+      return undefined
+    }
+    const edge = scroller.getBoundingClientRect().top + this.insetTop
+    for (const verse of Array.from(scroller.querySelectorAll("verse"))) {
+      const { top, bottom } = verse.getBoundingClientRect()
+      if (bottom > edge) return { scroller, verse, top }
+    }
+    return undefined
+  }
+
+  private applyInsets({
+    top,
+    bottom,
+    right,
+    shift,
+    collapsed,
+  }: ChromeInsets): void {
     this.insetTop = top
+    // The player's side panel opening or closing reflows the text: the verse at the top stays there.
+    const reflows = (right ?? 0) !== this.insetRight
+    const place = reflows ? this.topVerse() : undefined
+    this.insetRight = right ?? 0
     const style = this.document.documentElement.style
     style.setProperty("--native-chrome-top", `${top}px`)
     style.setProperty("--native-chrome-bottom", `${bottom}px`)
+    style.setProperty("--native-chrome-right", `${right ?? 0}px`)
+    this.document.body.classList.toggle("native-chrome-side", (right ?? 0) > 0)
+    // The text tilts left, unchanged (styles.css): no reflow, so the verse at the top needs no keeping.
+    style.setProperty("--player-shift", `${shift ?? 0}px`)
+    this.document.body.classList.toggle("player-shift", (shift ?? 0) > 0)
+    // The text left to reflow beside the player (80 dp: more than a system inset): its paged boxes widen (styles.css).
+    this.document.body.classList.toggle(
+      "player-reflow",
+      (right ?? 0) >= 80 && !(shift ?? 0),
+    )
+    if (place) {
+      const scroller = place.scroller
+      scroller.scrollTop += place.verse.getBoundingClientRect().top - place.top
+    }
     if (collapsed !== undefined) {
       this.collapseReported = true
       this.document.body.classList.toggle("native-chrome-collapsed", collapsed)

@@ -31,11 +31,13 @@ import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
 import { NetworkService } from "../../services/network.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
+import { PodcastPlayerService } from "../../services/podcast-player.service"
 import { SearchMemoryService } from "../../services/search-memory.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { contrastRatio } from "../../testing/contrast"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
+import { NowPlayingComponent } from "../now-playing/now-playing.component"
 import { firstLine, SearchComponent, TYPING_PAUSE_MS } from "./search.component"
 
 // How the edition sets Psalm 23,1 and 94,1.
@@ -593,6 +595,105 @@ describe("SearchComponent", () => {
 
         expect(component.fieldValue).toBe("pastor")
         expect(document.activeElement).not.toBe(field)
+      })
+
+      // Before, the last query's results stayed as they were under what was
+      // typed next («Abrir João 10,11» over the verses of «pastor»).
+      describe("for an older query", () => {
+        const section = () =>
+          (fixture.nativeElement as HTMLElement).querySelector(
+            ".results-section",
+          ) as HTMLElement
+        const dimmed = () => section().classList.contains("stale")
+
+        beforeEach(async () => {
+          vi.useFakeTimers()
+          void component.onSearchSubmit("pastor")
+          await vi.advanceTimersByTimeAsync(0)
+          fixture.detectChanges()
+          expect(dimmed()).toBe(false)
+        })
+
+        it("dims them as new words are typed, until their own results come", async () => {
+          const results = new Subject<VersePage>()
+          apiService.search.mockReturnValue(results)
+
+          component.onTyping("bom pastor")
+          fixture.detectChanges()
+          // Still listed, not "Nenhum resultado": only dimmed, and busy.
+          expect(component.searchResults.length).toBe(1)
+          expect(dimmed()).toBe(true)
+          expect(section().getAttribute("aria-busy")).toBe("true")
+
+          await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS)
+          fixture.detectChanges()
+          expect(dimmed()).toBe(true)
+
+          results.next({
+            verses: [
+              {
+                bookId: "ezk",
+                chapterNumber: 34,
+                number: 23,
+                text: [{ type: "text", text: "um só pastor" }],
+              } as Verse,
+            ],
+            total: 1,
+            currentPage: 1,
+            totalPages: 1,
+          } as VersePage)
+          results.complete()
+          await vi.advanceTimersByTimeAsync(0)
+          fixture.detectChanges()
+          expect(component.searchTerm).toBe("bom pastor")
+          expect(dimmed()).toBe(false)
+          expect(section().hasAttribute("aria-busy")).toBe(false)
+        })
+
+        it("dims them under a reference typed over them", () => {
+          referenceService.extract.mockReturnValue([
+            {
+              book: "Jo",
+              chapter: 10,
+              verses: [{ type: "single", verse: 11 }],
+            },
+          ] as unknown as ReturnType<BibleReferenceService["extract"]>)
+          bookService.findBook.mockReturnValue({
+            id: "jhn",
+            name: "Evangelho segundo São João",
+            shortName: "João",
+            abrv: "Jo",
+          } as Book)
+
+          component.onTyping("Jo 10,11")
+          fixture.detectChanges()
+
+          expect(component.passageSuggestions[0]?.label).toBe(
+            "Abrir João 10,11",
+          )
+          expect(dimmed()).toBe(true)
+          // Nothing is loading: no search waits on a reference.
+          expect(section().hasAttribute("aria-busy")).toBe(false)
+
+          // Typed back to the query they answer: theirs again.
+          referenceService.extract.mockReturnValue([])
+          component.onTyping("pastor")
+          fixture.detectChanges()
+          expect(dimmed()).toBe(false)
+        })
+
+        it("leaves them as they are while the next page loads", () => {
+          component.totalResults = 2
+          apiService.search.mockReturnValue(new Subject<VersePage>())
+
+          void (
+            component as unknown as { loadMoreResults(): Promise<void> }
+          ).loadMoreResults()
+          fixture.detectChanges()
+
+          expect(component.isLoading).toBe(true)
+          expect(dimmed()).toBe(false)
+        })
       })
     })
   })
@@ -1460,15 +1561,26 @@ describe("SearchComponent", () => {
         )
       })
 
-      it("opens a list of ranges from the first verse to the last", async () => {
+      // Owner, after «Ez 34,11.23» marked 11-23 (playtest Dec 1): a list
+      // opens at its first part, named as it opens.
+      it("opens a list of verses at its first part", async () => {
         await opens(
           "Lc 15, 1-3. 11-32",
           [
             { type: "range", start: 1, end: 3 },
             { type: "range", start: 11, end: 32 },
           ],
-          "Abrir Lucas 15,1-32",
-          { verseStart: 1, verseEnd: 32 },
+          "Abrir Lucas 15,1-3",
+          { verseStart: 1, verseEnd: 3 },
+        )
+        await opens(
+          "Lc 15,11.23",
+          [
+            { type: "single", verse: 11 },
+            { type: "single", verse: 23 },
+          ],
+          "Abrir Lucas 15,11",
+          { verseStart: 11 },
         )
       })
     })
@@ -1985,9 +2097,22 @@ describe("SearchComponent", () => {
       fixture.detectChanges()
 
       expect(component.nothingStored).toBe(true)
+      // A browser tab: only the installed app stores the Bible.
       expect(fixture.nativeElement.textContent).toContain(
-        "a Bíblia ainda não está guardada neste dispositivo",
+        "Para pesquisar sem ligação, instale a app.",
       )
+    })
+
+    // A tab promised a download it never makes.
+    it("tells the installed app to open once online", () => {
+      vi.spyOn(window, "matchMedia").mockReturnValue({
+        matches: true,
+      } as MediaQueryList)
+      const installed = TestBed.createComponent(SearchComponent)
+      expect(installed.componentInstance.nothingStoredMessage).toContain(
+        "Abra a app uma vez com ligação",
+      )
+      installed.destroy()
     })
 
     it("tells what search can still do before searching", () => {
@@ -2678,6 +2803,7 @@ describe("SearchComponent in the iOS app", () => {
     show: Mock
     hide: Mock
     toast: Mock
+    setMedia: Mock
   }
   let location: SpyObj<Location>
   let apiService: SpyObj<BibleApiService>
@@ -2692,6 +2818,8 @@ describe("SearchComponent in the iOS app", () => {
       show: vi.fn().mockName("show"),
       hide: vi.fn().mockName("hide"),
       toast: vi.fn().mockName("toast"),
+      // The +365 pill's player tells the shell what plays.
+      setMedia: vi.fn().mockName("setMedia"),
     }
     location = createSpyObj("Location", ["back", "replaceState"])
     apiService = createSpyObj("BibleApiService", [
@@ -2759,8 +2887,9 @@ describe("SearchComponent in the iOS app", () => {
         },
       ],
     })
+      // The +365 pill stays: it takes its place under the apps' bars.
       .overrideComponent(SearchComponent, {
-        set: { schemas: [NO_ERRORS_SCHEMA], imports: [] },
+        set: { schemas: [NO_ERRORS_SCHEMA], imports: [NowPlayingComponent] },
       })
       .compileComponents()
 
@@ -2837,6 +2966,41 @@ describe("SearchComponent in the iOS app", () => {
     await fixture.whenStable()
 
     expect(nativeChrome.toast).not.toHaveBeenCalled()
+  })
+
+  // Playtest (iOS, large text): the +365 pill floated over the page's first
+  // lines and the first result. It now takes its place under the bars.
+  it("starts the page under the +365 pill in the apps", async () => {
+    document.body.classList.add("native-chrome")
+    document.documentElement.style.setProperty("--app-chrome-top", "100px")
+    const player = TestBed.inject(PodcastPlayerService)
+    try {
+      player.current.set({
+        day: 0,
+        title: "Introdução à Criação do Mundo",
+        url: "u",
+        start: 0,
+        end: null,
+      })
+      player.playing.set(true)
+      TestBed.tick()
+      await fixture.whenStable()
+      fixture.detectChanges()
+      const element = fixture.nativeElement as HTMLElement
+      const pill = element.querySelector(".now-playing") as HTMLElement
+      const empty = element.querySelector(".empty-state") as HTMLElement
+      expect(pill.getBoundingClientRect().top).toBeGreaterThanOrEqual(100)
+      // A pill, not a bar across a tablet (playtest).
+      expect(pill.getBoundingClientRect().width).toBeLessThanOrEqual(480)
+      expect(empty.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        pill.getBoundingClientRect().bottom,
+      )
+    } finally {
+      player.playing.set(false)
+      player.current.set(null)
+      document.body.classList.remove("native-chrome")
+      document.documentElement.style.removeProperty("--app-chrome-top")
+    }
   })
 
   it("lists the results as an iOS grouped list, matches in bold", async () => {

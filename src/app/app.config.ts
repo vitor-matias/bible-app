@@ -8,12 +8,15 @@ import {
 import { MAT_ICON_DEFAULT_OPTIONS } from "@angular/material/icon"
 import { provideAnimationsAsync } from "@angular/platform-browser/animations/async"
 import { provideRouter } from "@angular/router"
-import { provideServiceWorker } from "@angular/service-worker"
 import { routes } from "./app.routes"
 import { provideHydration } from "./config"
 import { BookService } from "./services/book.service"
 import { DepthLocationStrategy } from "./services/depth-location-strategy"
-import { isBrowser, isServiceWorkerEnabled } from "./utils/platform"
+import {
+  appServiceWorker,
+  isBrowser,
+  isServiceWorkerEnabled,
+} from "./utils/platform"
 
 export function initializeBookService(
   bookService: BookService,
@@ -39,10 +42,7 @@ export const appConfig: ApplicationConfig = {
     provideHydration(),
     provideRouter(routes),
     { provide: LocationStrategy, useClass: DepthLocationStrategy },
-    provideServiceWorker("ngsw-worker.js", {
-      enabled: isServiceWorkerEnabled(false),
-      registrationStrategy: "registerWhenStable:30000",
-    }),
+    appServiceWorker(isServiceWorkerEnabled(false)),
     provideHttpClient(),
     provideAnimationsAsync(),
     {

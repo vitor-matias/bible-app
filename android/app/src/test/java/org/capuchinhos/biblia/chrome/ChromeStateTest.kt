@@ -28,7 +28,7 @@ class ChromeStateTest {
                  "passageShortLabels":["Dt 3"],"passageAccessibilityLabel":"Deuteronómio, capítulo 3",
                  "chapterNavigation":true,"canGoPrevious":true,"canGoNext":false,"search":true,
                  "viewMode":"paged","raggedText":true,"autoScrollVisible":true,"autoScrollAvailable":true,
-                 "canShare":true,"canReport":false,"bookmarkColor":"red","bookmarkName":"vermelho",
+                 "canShare":true,"podcastBadge":true,"canReport":false,"bookmarkColor":"red","bookmarkName":"vermelho",
                  "buildVersion":"20261018-120000Z","inert":false,"collapsed":true,"scrolled":true,
                  "subtitle":"As bem-aventuranças",
                  "autoScroll":{"playing":true,"speedLabel":"1,5×","speedAccessibilityLabel":"1,5 linhas por segundo",
@@ -44,6 +44,7 @@ class ChromeStateTest {
         assertFalse(state.canGoNext)
         assertEquals("paged", state.viewMode)
         assertEquals(true, state.raggedText)
+        assertTrue(state.podcastBadge)
         assertEquals("red", state.bookmarkColor)
         assertTrue(state.collapsed)
         assertTrue(state.scrolled)
@@ -234,7 +235,207 @@ class ChromeStateTest {
 /** The space the bars cover, which the page pads its scrolling content by. */
 class ChromeInsetsTest {
     private val reader = ChromeState(mode = ChromeMode.Reader)
+
+    // Owner: the bar's buttons as the width allows (M3), the rest in ⋮.
+    @org.junit.Test
+    fun fitsTheBarsButtonsToTheWidth() {
+        val all = reader.copy(search = true, listenAvailable = true, autoScrollAvailable = true, canShare = true)
+        val order = listOf(
+            BarAction.Search, BarAction.Bookmarks, BarAction.Listen, BarAction.Podcast,
+            BarAction.Appearance,
+        )
+        assertEquals(order, barActionsWanted(all))
+        assertEquals(order.toSet(), barActionsShown(all, 800))
+        // Narrower: Aa goes first, then Podcast, Listen, Bookmarks, Search.
+        assertEquals(order.take(4).toSet(), barActionsShown(all, 500))
+        assertEquals(order.take(3).toSet(), barActionsShown(all, 411))
+        assertEquals(order.take(1).toSet(), barActionsShown(all, 320))
+        assertEquals(emptySet<BarAction>(), barActionsShown(all, 200))
+        // Whatever the width, the bar and the menu never share a button and together hold all.
+        for (w in 150..900 step 7) {
+            val shown = barActionsShown(all, w)
+            assertEquals(order.filter { it in shown }, order.take(shown.size))
+        }
+        // No search on the page: its room goes to the next.
+        assertEquals(
+            setOf(BarAction.Bookmarks, BarAction.Listen, BarAction.Podcast),
+            barActionsShown(all.copy(search = false), 411),
+        )
+    }
+
+    @org.junit.Test
+    fun theUnreadBadgeIsParsedAndSaidAloud() {
+        assertFalse(ChromeState().podcastBadge)
+        assertEquals("+365: ler um pouco por dia", podcastLabel(false))
+        assertEquals("+365: ler um pouco por dia, por ler hoje", podcastLabel(true))
+    }
+
+    // Review (Pixel 9): with audio, +365 is in ⋮ at 411 dp, and its dot went unseen.
+    @org.junit.Test
+    fun theMoreButtonWearsTheBadgeOnlyWhileThePlusButtonIsInItsMenu() {
+        val unread = reader.copy(search = true, listenAvailable = true, podcastBadge = true)
+        assertTrue(moreMenuDot(unread, barActionsShown(unread, 411)))
+        assertFalse(moreMenuDot(unread, barActionsShown(unread, 800)))
+        assertFalse(moreMenuDot(unread.copy(podcastBadge = false), barActionsShown(unread, 411)))
+    }
+
+    // The dot follows the app's theme, not the system's: 3:1 on the bar it sits on.
+    @org.junit.Test
+    fun theBadgeRedKeepsThreeToOneOnEitherBar() {
+        fun contrast(a: Color, b: Color): Float {
+            val (lighter, darker) = listOf(a.luminance(), b.luminance()).sortedDescending()
+            return (lighter + 0.05f) / (darker + 0.05f)
+        }
+        assertTrue(contrast(badgeRed(dark = true), pageBackground(dark = true)) >= 3f)
+        assertTrue(contrast(badgeRed(dark = false), pageBackground(dark = false)) >= 3f)
+        // The light theme's red on the dark bar was ~2:1 (app «Escuro» on a light system).
+        assertTrue(contrast(badgeRed(dark = false), pageBackground(dark = true)) < 3f)
+    }
+
+    @org.junit.Test
+    fun autoScrollIsDisabledWhileTheAudioPlayerIsOn() {
+        val on = reader.copy(autoScrollAvailable = true)
+        assertTrue(autoScrollEnabled(on))
+        assertFalse(autoScrollEnabled(on.copy(listening = true)))
+        assertFalse(autoScrollEnabled(on.copy(podcast = podcast)))
+        assertFalse(autoScrollEnabled(on.copy(autoScrollAvailable = false)))
+    }
+
+    @org.junit.Test
+    fun autoScrollAndShareNeverTakeBarRoom() {
+        val full = reader.copy(search = true, listenAvailable = true, autoScrollAvailable = true, canShare = true, viewMode = "paged")
+        assertEquals(
+            listOf(BarAction.Search, BarAction.Bookmarks, BarAction.Listen, BarAction.Podcast, BarAction.Appearance),
+            barActionsWanted(full),
+        )
+        assertEquals(5, BarAction.entries.size)
+    }
+
     private val autoScroll = AutoScrollState(false, "1×", "1 linha por segundo", canSlower = true, canFaster = true)
+    private val podcast = PodcastState(
+        "Génesis 12", context = null, playing = false, canPlay = true, loaded = true, elapsed = 0.0, length = 200.0,
+        rate = 1.0, rateAccessibilityLabel = "1 vez", canSlower = true, canFaster = true, inPlan = false,
+        previousLabel = null, nextLabel = null, canScroll = true, canClose = false,
+    )
+
+    /** Owner: the card shrank for a moment on ⏭, the next chapter's ticks not known while it loads. */
+    @Test
+    fun theTicksKeepTheirRoomWhileTheNextChapterLoads() {
+        val ticked = podcast.copy(ticks = listOf(VerseMark(5, 30.0)))
+        assertTrue(podcastTicksShow(false, ticked))
+        val loading = podcast.copy(loaded = false, length = 0.0, ticks = emptyList())
+        assertTrue(podcastTicksShow(true, loading))
+        assertFalse(podcastTicksShow(false, loading))
+        // Loaded without ticks: no room.
+        assertFalse(podcastTicksShow(true, podcast.copy(ticks = emptyList())))
+    }
+
+    /** Owner: on a tablet the tucked strip sits in the reader's margin; a phone's text makes room. */
+    @Test
+    fun theStripKeepsTheTabletsTextWidth() {
+        assertTrue(playerInMargin(1100f, 80f))
+        assertFalse(playerInMargin(900f, 80f))
+        assertFalse(playerInMargin(700f, 80f))
+        // The card (300 dp) fits only on a very wide screen, where the text mustn't flinch.
+        assertFalse(playerInMargin(1100f, 300f))
+        assertTrue(playerInMargin(1920f, 300f))
+    }
+
+    /** Owner: a comfortable measure; the player only tilts the text left, and reflows it only when it must. */
+    @Test
+    fun theSidePlayerTiltsTheTextBeforeItReflowsIt() {
+        // In the margin: no shift. Beyond it, what the player needs while 24 dp stay on the text's left.
+        assertEquals(0f, playerShift(1100f, 80f))
+        assertEquals(8f + 80f - 0.095f * 914f, playerShift(914f, 80f)!!, 0.01f)
+        assertEquals(300f + 8f - 0.205f * 1450f, playerShift(1450f, 300f)!!, 0.01f)
+        // Where even the whole left margin can't clear it (the TCL's card, a phone's strip): it reflows.
+        assertNull(playerShift(1100f, 300f))
+        assertNull(playerShift(700f, 80f))
+        val state = reader.copy(podcast = podcast)
+        val tilted = chromeInsets(state, collapsed = false, 24f, 48f, podcastSide = 300f, systemRight = 20f, screenWidth = 1450f)
+        assertEquals(20f, tilted.right)
+        // The open card keeps 32 dp of air (owner: "a bit more room").
+        assertEquals(playerShift(1450f, 300f, 32f)!!, tilted.shift, 0.01f)
+        val reflowed = chromeInsets(state, collapsed = false, 24f, 48f, podcastSide = 300f, systemRight = 20f, screenWidth = 1100f)
+        assertEquals(320f, reflowed.right)
+        assertEquals(0f, reflowed.shift)
+    }
+
+    /** Owner: the ‹ › arrows must not change the text on a wide screen; a phone's text keeps clear of them. */
+    @Test
+    fun theArrowsKeepNoRowOnAWideScreen() {
+        val reader = ChromeState(mode = ChromeMode.Reader, chapterNavigation = true)
+        assertEquals(0f, chromeInsets(reader, false, 24f, 0f, screenWidth = 1100f).bottom)
+        assertEquals(72f, chromeInsets(reader, false, 24f, 0f, screenWidth = 400f).bottom)
+    }
+
+    @Test
+    fun theCardSaysOnlyWhatTheBarDoesnt() {
+        // Reader, a chapter's own audio: the bar names it, nothing here.
+        assertNull(podcastCardHeading(podcast, "Telemóvel", opensPicker = true))
+        // Reader, a plan day: only the day.
+        val day = podcast.copy(inPlan = true, kicker = "+365 · Dia 2", heading = "Génesis 3", context = "+365 · Dia 2 · Génesis 3")
+        assertEquals(null to "+365 · Dia 2", podcastCardHeading(day, "Telemóvel", opensPicker = true))
+        // The +365 page: what plays, and its day.
+        assertEquals("Génesis 3" to "+365 · Dia 2", podcastCardHeading(day, "Telemóvel", opensPicker = false))
+    }
+
+    /** Owner: the 🎧 stays while its chapter plays, and closes the player. */
+    @Test
+    fun theHeadphonesCloseThePlayerWhileItsChapterPlays() {
+        assertEquals("Ouvir este capítulo", listenLabel(false))
+        assertEquals("Fechar o leitor", listenLabel(true))
+    }
+
+    /** The mini's ✕ stays only where no 🎧 closes the player: a plan day, the +365 page. */
+    @Test
+    fun miniClosesOnlyWhereNoHeadphonesDo() {
+        val closable = podcast.copy(canClose = true, inPlan = false)
+        assertFalse(miniShowsClose(reader, closable))
+        assertTrue(miniShowsClose(reader, closable.copy(inPlan = true)))
+        assertTrue(miniShowsClose(ChromeState(mode = ChromeMode.Page), closable))
+        assertFalse(miniShowsClose(reader, closable.copy(canClose = false, inPlan = true)))
+    }
+
+    /** The open card's ✕: wherever the bar has no 🎧 to close it, or it ends a plan day (review, Dec 9). */
+    @Test
+    fun theOpenCardClosesWhereTheBarsHeadphonesDoNot() {
+        val chapter = podcast.copy(canClose = true, inPlan = false)
+        val listening = reader.copy(search = true, listenAvailable = true, listening = true)
+        // 🎧 on the bar (wide), it closes the player: no ✕.
+        assertFalse(cardShowsClose(listening, chapter, 800))
+        // In ⋮ on a narrow phone (360 dp holds Search and Bookmarks only): ✕.
+        assertTrue(cardShowsClose(listening, chapter, 360))
+        // A plan day's «Terminar», and the +365 page, whatever the width.
+        assertTrue(cardShowsClose(listening, chapter.copy(inPlan = true), 800))
+        assertTrue(cardShowsClose(ChromeState(mode = ChromeMode.Page), chapter, 800))
+        assertFalse(cardShowsClose(listening, chapter.copy(canClose = false, inPlan = true), 360))
+        assertEquals("Terminar", podcastCloseLabel(chapter.copy(inPlan = true)))
+        assertEquals("Fechar o leitor", podcastCloseLabel(chapter))
+    }
+
+    /** Sideways the text sheet docks right, half the width at most, so the text beside it shows its size (review, Pixel 9). */
+    @Test
+    fun theTextSheetDocksRightSideways() {
+        assertEquals(400f, sideTextSheetWidth(914f, 411f))
+        assertEquals(320f, sideTextSheetWidth(640f, 360f))
+        assertNull(sideTextSheetWidth(411f, 914f))
+    }
+
+    /** ⏮ −15 +15 ⏭ keep 48 dp touch targets where the card holds them (review: 40 dp). */
+    @Test
+    fun theTransportKeepsMaterialsTouchTargetsWhereItFits() {
+        assertTrue(transportTouchTargets(360f - 16f - 96f))
+        assertTrue(transportTouchTargets(300f - 40f))
+        assertFalse(transportTouchTargets(683f * 0.4f - 40f))
+    }
+
+    /** Blind playtest: a chapter's own audio was «Ouvir o +365». */
+    @Test
+    fun playSaysWhatItPlays() {
+        assertEquals("Ouvir Génesis 12", podcastToggleLabel(podcast))
+        assertEquals("Pausar o +365", podcastToggleLabel(podcast.copy(context = "+365 · Dia 1", playing = true)))
+    }
 
     @Test
     fun coversOnlyTheSystemBarsWithoutBars() {
@@ -273,6 +474,221 @@ class ChromeInsetsTest {
         assertEquals(ChromeInsets(88f, 48f + 16f + 56f, collapsed = true), chromeInsets(state, collapsed = true, 24f, 48f))
         val alone = reader.copy(autoScroll = autoScroll)
         assertEquals(ChromeInsets(88f, 48f), chromeInsets(alone, collapsed = false, 24f, 48f))
+    }
+
+    // The +365 sheet's resting height is counted, never the live drag: the
+    // card's with a gap over it, so the line being read stays clear.
+    @Test
+    fun countsThePodcastCardSheet() {
+        val playing = podcast.copy(playing = true)
+        val state = reader.copy(chapterNavigation = true, podcast = playing)
+        val card = 48f + 250f + 12f
+        assertEquals(ChromeInsets(88f, card), chromeInsets(state, collapsed = false, 24f, 48f, podcastCard = 250f))
+        assertEquals(ChromeInsets(88f, card, collapsed = true), chromeInsets(state, collapsed = true, 24f, 48f, podcastCard = 250f))
+        // Paused, and under a web panel, it keeps its room: the paged view laid its pages out again each time.
+        assertEquals(ChromeInsets(88f, card, collapsed = true), chromeInsets(state.copy(podcast = podcast), collapsed = true, 24f, 48f, podcastCard = 250f))
+        assertEquals(ChromeInsets(88f, card), chromeInsets(state.copy(inert = true), collapsed = false, 24f, 48f, podcastCard = 250f))
+        // Before the card is first drawn, the mini's room.
+        assertEquals(ChromeInsets(88f, 48f + 86f), chromeInsets(state, collapsed = false, 24f, 48f))
+    }
+
+    // At the mini height the arrows are in its row (owner): only the mini is kept clear.
+    @Test
+    fun countsTheMiniSheetWithTheArrowsInIt() {
+        val tucked = reader.copy(chapterNavigation = true, podcast = podcast.copy(collapsed = true))
+        assertEquals(ChromeInsets(88f, 48f + 86f), chromeInsets(tucked, collapsed = false, 24f, 48f, podcastCard = 250f))
+        assertEquals(ChromeInsets(88f, 48f + 86f), chromeInsets(tucked.copy(chapterNavigation = false), collapsed = false, 24f, 48f, podcastCard = 250f))
+    }
+
+    // As on iOS: up while there is a podcast, playing or paused; not over a web panel.
+    @Test
+    fun showsTheSheetWhileThereIsAPodcast() {
+        val paused = reader.copy(chapterNavigation = true, podcast = podcast)
+        assertTrue(podcastSheetShows(paused))
+        assertTrue(podcastSheetShows(paused.copy(podcast = podcast.copy(collapsed = true))))
+        assertFalse(podcastSheetShows(paused.copy(inert = true)))
+        assertFalse(podcastSheetShows(reader.copy(chapterNavigation = true)))
+    }
+
+    // The +365 page has the same sheet, with no passage to pick (the web sends none).
+    @Test
+    fun showsTheSheetOnThePlayerPage() {
+        val day = podcast.copy(caption = "+365 · Dia 1 · Reflexão", context = "+365 · Dia 1 · Reflexão", inPlan = true, canClose = true)
+        val page = ChromeState(mode = ChromeMode.Page, podcast = day)
+        assertTrue(podcastSheetShows(page))
+        assertTrue(podcastSheetShows(page.copy(podcast = day.copy(collapsed = true))))
+        assertFalse(podcastSheetShows(page.copy(inert = true)))
+        assertFalse(podcastSheetShows(page.copy(podcast = null)))
+        assertFalse(podcastSheetShows(ChromeState(mode = ChromeMode.Search, podcast = day)))
+        // The title is what plays, as plain text; the reader keeps its passage, which opens the picker.
+        assertEquals("+365 · Dia 1 · Reflexão", podcastTitle(page, day))
+        assertFalse(podcastTitleOpensPicker(page))
+        val reader = reader.copy(passageLabel = "Génesis 2", podcast = podcast)
+        assertEquals("Génesis 2", podcastTitle(reader, podcast))
+        assertTrue(podcastTitleOpensPicker(reader))
+    }
+
+    // A plan day has no end of the chapter to sleep at, but its own end.
+    @Test
+    fun offersTheEndOfTheDayInAPlanDayAndOfTheChapterElsewhere() {
+        val choices = listOf("30 minutos" to 30, "Fim do capítulo" to -1, "Fim do dia" to -2)
+        assertEquals(choices.take(2), sleepChoices(choices, podcast))
+        assertEquals(listOf(choices[0], choices[2]), sleepChoices(choices, podcast.copy(inPlan = true)))
+    }
+
+    // Landscape: the player is a panel beside the text, so the page keeps its right, not its foot.
+    @Test
+    fun countsTheSidePanelInLandscape() {
+        val state = reader.copy(chapterNavigation = true, podcast = podcast)
+        val side = podcastSideWidth(914f, 411f)
+        assertEquals(300f, side)
+        assertEquals(ChromeInsets(88f, 48f, right = 300f + 20f), chromeInsets(state, collapsed = false, 24f, 48f, podcastCard = 250f, podcastSide = side, systemRight = 20f))
+        // Tucked to the strip: its width on the right, no foot.
+        assertEquals(ChromeInsets(88f, 48f, right = 80f, collapsed = true), chromeInsets(state.copy(podcast = podcast.copy(collapsed = true)), collapsed = true, 24f, 48f, podcastSide = side))
+        assertEquals(80f, podcastSideMini(300f))
+        assertEquals(60f, podcastSideMini(120f))
+        val page = ChromeState(mode = ChromeMode.Page, podcast = podcast)
+        assertEquals(ChromeInsets(88f, 48f, right = 300f), chromeInsets(page, collapsed = false, 24f, 48f, podcastSide = side))
+        // No player: the arrows' row and no right; portrait: no side.
+        assertEquals(ChromeInsets(88f, 48f + 16f + 56f), chromeInsets(state.copy(podcast = null), collapsed = false, 24f, 48f, podcastSide = side))
+        assertEquals(0f, podcastSideWidth(411f, 914f))
+        // A small phone: 40% of its width.
+        assertEquals(256f, podcastSideWidth(640f, 360f))
+    }
+
+    // On a page the bottom inset keeps the sheet clear: the mini's, or the card's with a gap.
+    @Test
+    fun countsTheSheetOnAPage() {
+        val page = ChromeState(mode = ChromeMode.Page)
+        assertEquals(ChromeInsets(88f, 48f), chromeInsets(page, collapsed = false, 24f, 48f))
+        val mini = page.copy(podcast = podcast.copy(collapsed = true))
+        assertEquals(ChromeInsets(88f, 48f + 86f), chromeInsets(mini, collapsed = false, 24f, 48f, podcastCard = 250f))
+        val card = page.copy(podcast = podcast)
+        assertEquals(ChromeInsets(88f, 48f + 250f + 12f), chromeInsets(card, collapsed = false, 24f, 48f, podcastCard = 250f))
+        assertEquals(ChromeInsets(88f, 48f + 86f), chromeInsets(card, collapsed = false, 24f, 48f))
+        assertEquals(ChromeInsets(88f, 48f + 250f + 12f), chromeInsets(card.copy(inert = true), collapsed = false, 24f, 48f, podcastCard = 250f))
+    }
+
+    // ‹ › in the bottom row without a player; while it is up, at either height, its ⏮ ⏭ stand in (owner).
+    @Test
+    fun hidesTheArrowsWhileThePlayerIsUp() {
+        val page = reader.copy(chapterNavigation = true)
+        assertTrue(chapterArrowsShow(page))
+        assertFalse(chapterArrowsShow(page.copy(podcast = podcast.copy(collapsed = true))))
+        assertFalse(chapterArrowsShow(page.copy(podcast = podcast)))
+        assertFalse(chapterArrowsShow(page.copy(chapterNavigation = false)))
+    }
+
+    // ‹ › named by the view.
+    @Test
+    fun namesTheArrowsByTheView() {
+        assertEquals("Capítulo anterior", chapterArrowLabel(reader, next = false))
+        assertEquals("Capítulo seguinte", chapterArrowLabel(reader, next = true))
+        assertEquals("Página anterior", chapterArrowLabel(reader.copy(viewMode = "paged"), next = false))
+        assertEquals("Página seguinte", chapterArrowLabel(reader.copy(viewMode = "paged"), next = true))
+    }
+
+    // Only a drag that settles on the other height speaks; the page's own change is not echoed.
+    @Test
+    fun aSettledDragAsksForItsHeightOnce() {
+        assertEquals("podcast-collapse", podcastSheetAction(sheetCollapsed = true, webCollapsed = false))
+        assertEquals("podcast-expand", podcastSheetAction(sheetCollapsed = false, webCollapsed = true))
+        assertNull(podcastSheetAction(sheetCollapsed = true, webCollapsed = true))
+        assertNull(podcastSheetAction(sheetCollapsed = false, webCollapsed = false))
+    }
+
+    // The screen stays awake while a day plays in the reader, where the text follows; on the
+    // +365 page, nothing to follow, the phone locks as usual (owner).
+    @Test
+    fun keepsTheScreenAwakeWhileThePlayerPlays() {
+        val playing = podcast.copy(playing = true)
+        assertTrue(keepsScreenAwake(reader.copy(podcast = playing)))
+        assertFalse(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = playing)))
+        assertFalse(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = podcast.copy(playing = false))))
+        assertFalse(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = null)))
+        // Owner, Dec 8: but not while a day's introduction plays there.
+        assertTrue(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = playing.copy(intro = true))))
+        assertFalse(keepsScreenAwake(reader.copy(mode = ChromeMode.Page, podcast = podcast.copy(intro = true))))
+    }
+
+    // Owner, Dec 8: a +365 day names what it plays, not the chapter open behind it (as iOS); TalkBack says the same.
+    @Test
+    fun theMiniIsSpokenAsItReads() {
+        val day = podcast.copy(inPlan = true, heading = "Salmo 104", context = "+365 · Dia 1 · Salmo 104")
+        val open = reader.copy(passageLabel = "João 2", passageAccessibilityLabel = "Evangelho de São João 2")
+        assertEquals("Salmo 104", podcastTitle(open.copy(podcast = day), day))
+        assertEquals("Salmo 104", podcastMiniSpoken(open.copy(podcast = day), day))
+        assertEquals("Evangelho de São João 2", podcastMiniSpoken(open.copy(podcast = podcast), podcast))
+    }
+
+    // Under the title: a plan day's own line, else the device playing (as iOS).
+    @Test
+    fun theSubtitleIsThePlanDayOrTheDevice() {
+        val day = podcast.copy(inPlan = true, context = "+365 · Dia 6")
+        assertEquals("+365 · Dia 6", podcastSubtitle(day, "AirPods"))
+        // Playing, the device after the plan's line.
+        assertEquals("+365 · Dia 6 · AirPods", podcastSubtitle(day.copy(playing = true), "AirPods"))
+        assertEquals("+365 · Dia 6", podcastSubtitle(day.copy(playing = true), null))
+        assertEquals("AirPods", podcastSubtitle(podcast.copy(playing = true), "AirPods"))
+        assertEquals("AirPods", podcastSubtitle(day.copy(context = null), "AirPods"))
+        assertEquals("AirPods", podcastSubtitle(podcast.copy(context = "+365 · Dia 6"), "AirPods"))
+        assertNull(podcastSubtitle(podcast, null))
+    }
+
+    // The +365 page: the heading is the title, the kicker the line under it (device after it while playing).
+    @Test
+    fun thePageTitlesWithTheHeadingAndSubtitlesWithTheKicker() {
+        val page = reader.copy(mode = ChromeMode.Page)
+        val day = podcast.copy(
+            inPlan = true, caption = "+365 · Dia 2 · Génesis 3", context = "+365 · Dia 2",
+            heading = "Génesis 3", kicker = "+365 · Dia 2",
+        )
+        assertEquals("Génesis 3", podcastTitle(page, day))
+        assertEquals("+365 · Dia 2", podcastSubtitle(day, "AirPods", opensPicker = false))
+        assertEquals("+365 · Dia 2 · AirPods", podcastSubtitle(day.copy(playing = true), "AirPods", opensPicker = false))
+        assertEquals("AirPods", podcastSubtitle(day.copy(kicker = null), "AirPods", opensPicker = false))
+        // An older web sends neither: today's title, the device alone.
+        val old = day.copy(heading = null, kicker = null)
+        assertEquals("+365 · Dia 2 · Génesis 3", podcastTitle(page, old))
+        assertEquals("AirPods", podcastSubtitle(old, "AirPods", opensPicker = false))
+        // The reader is unchanged.
+        assertEquals("+365 · Dia 2 · AirPods", podcastSubtitle(day.copy(playing = true), "AirPods"))
+    }
+
+    // ▶/⏸ circles only while asked to play and the stream is still loading (all platforms).
+    @Test
+    fun theRingShowsWhileTheStreamLoads() {
+        assertTrue(podcast.copy(playing = true, buffering = true).loading)
+        assertFalse(podcast.copy(playing = true, buffering = false).loading)
+        assertFalse(podcast.copy(playing = false, buffering = true).loading)
+        assertFalse(podcast.loading)
+    }
+
+    // Owner: the card counted the stream's load as heard (0:03 as the voice began).
+    @Test
+    fun theScrubberHoldsWhileTheStreamLoads() {
+        fun podcast(extra: String) = PodcastState.from(org.json.JSONObject("""{"playing":true$extra}"""))
+        assertFalse(podcast(""","buffering":true""").running)
+        assertTrue(podcast(""","buffering":true""").playing)
+        assertTrue(podcast(""","buffering":false""").running)
+        // An older web app, which doesn't say: as before.
+        assertTrue(podcast("").running)
+    }
+
+    @Test
+    fun readsCollapsed() {
+        assertTrue(PodcastState.from(org.json.JSONObject("""{"collapsed":true}""")).collapsed)
+        assertFalse(PodcastState.from(org.json.JSONObject("{}")).collapsed)
+    }
+
+    // Playtest: in the pages the toast covered the copyright over the +365 card.
+    @Test
+    fun liftsTheToastOverThePagesCopyrightWhileTheCardShows() {
+        val card = reader.copy(viewMode = "paged", podcast = podcast)
+        assertEquals(56f, pagedFooter(card))
+        assertEquals(0f, pagedFooter(card.copy(viewMode = "scrolling")))
+        assertEquals(56f, pagedFooter(card.copy(podcast = podcast.copy(collapsed = true))))
+        assertEquals(0f, pagedFooter(card.copy(podcast = null)))
     }
 
     // Large text makes the bar taller, a phone on its side shorter: the page
@@ -841,5 +1257,97 @@ class ClampDetailsTest {
     @Test
     fun aNegativeLimitKeepsNothing() {
         assertEquals("", clampDetails("abc", -1))
+    }
+}
+
+/** The +365 scrubber between the web's once-a-second states. */
+class PodcastPositionTest {
+    @Test
+    fun runsOnByTheRateWhilePlaying() {
+        assertEquals(41.25, podcastPosition(40.0, 1.0, 1.25, 210.4, playing = true), 1e-9)
+        assertEquals(40.0, podcastPosition(40.0, 1.0, 1.25, 210.4, playing = false), 1e-9)
+    }
+
+    @Test
+    fun neverRunsPastTheEnd() {
+        assertEquals(210.4, podcastPosition(210.0, 5.0, 2.0, 210.4, playing = true), 1e-9)
+        // A length not yet known (0) doesn't hold it at 0.
+        assertEquals(3.0, podcastPosition(2.0, 1.0, 1.0, 0.0, playing = true), 1e-9)
+    }
+
+    // With the decimal comma, as the slider's tenths (owner), whatever the
+    // device's language.
+    @Test
+    fun namesTheSpeedWithTheDecimalComma() {
+        val device = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.US)
+            assertEquals("1×", podcastSpeedTitle(1.0))
+            assertEquals("1,1×", podcastSpeedTitle(1.1))
+            assertEquals("0,5×", podcastSpeedTitle(0.5))
+            assertEquals("2×", podcastSpeedTitle(2.0))
+            // The slider's stops: tenths, within ½× and 2×.
+            assertEquals(1.25f, snapSpeed(1.234f), 0.001f)
+            assertEquals(1.05f, snapSpeed(1.04f), 0.001f)
+            assertEquals("1,05×", podcastSpeedTitle(1.05))
+            assertEquals(2f, snapSpeed(3f), 0.001f)
+            assertEquals(0.5f, snapSpeed(0.1f), 0.001f)
+            // The usual speeds a tap each, as the web's (owner: B).
+            assertEquals(listOf(0.8f, 1f, 1.2f, 1.5f, 2f), SPEED_PRESETS)
+        } finally {
+            java.util.Locale.setDefault(device)
+        }
+    }
+
+    @Test
+    fun readsAsTheWebsClock() {
+        assertEquals("0:00", podcastClock(-3.0))
+        assertEquals("1:03", podcastClock(63.9))
+        assertEquals("62:03", podcastClock(3723.0))
+    }
+
+    // optBoolean would read a null (or missing) sticky as false, and show the switch off.
+    @Test
+    fun readsStickyAsOnOffOrHidden() {
+        fun sticky(extra: String) = PodcastState.from(org.json.JSONObject("{$extra}")).sticky
+        assertEquals(true, sticky("\"sticky\":true"))
+        assertEquals(false, sticky("\"sticky\":false"))
+        assertEquals(null, sticky("\"sticky\":null"))
+        assertEquals(null, sticky(""))
+    }
+
+    @Test
+    fun readsContinuousAsOnOffOrHidden() {
+        fun continuous(extra: String) = PodcastState.from(org.json.JSONObject("{$extra}")).continuous
+        assertEquals(true, continuous("\"continuous\":true"))
+        assertEquals(false, continuous("\"continuous\":false"))
+        assertEquals(null, continuous("\"continuous\":null"))
+        assertEquals(null, continuous(""))
+    }
+
+    @Test
+    fun theMoonSaysWhatTheTimerDoes() {
+        assertEquals("12 min", sleepShortLabel("12 min"))
+        assertEquals("Fim", sleepShortLabel("Fim do capítulo"))
+        assertEquals("Fim", sleepShortLabel("Fim do dia"))
+        assertEquals("Temporizador", sleepDescription(null))
+        assertEquals("Temporizador: parar em 12 min", sleepDescription("12 min"))
+        assertEquals("Temporizador: parar no fim do dia", sleepDescription("Fim do dia"))
+        assertEquals("Restam 12 min", sleepLeftLine("12 min"))
+        assertEquals("Até ao fim do dia", sleepLeftLine("Fim do dia"))
+    }
+
+    @Test
+    fun sleepChoicesSendTheirMinutes() {
+        assertEquals(listOf(15, 30, 45, 60, -1, -2), SLEEP_CHOICES.map { it.second })
+        assertEquals("Fim do dia", SLEEP_CHOICES.last().first)
+    }
+
+    @Test
+    fun podcastSleepParsesValueNullOrAbsent() {
+        val base = org.json.JSONObject("{\"caption\":\"x\"}")
+        assertEquals(null, PodcastState.from(base).sleep)
+        assertEquals(null, PodcastState.from(org.json.JSONObject("{\"sleep\":null}")).sleep)
+        assertEquals("12 min", PodcastState.from(org.json.JSONObject("{\"sleep\":\"12 min\"}")).sleep)
     }
 }
