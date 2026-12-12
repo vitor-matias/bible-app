@@ -30,7 +30,7 @@ describe("milestoneImage", () => {
     const fill = vi.spyOn(CanvasRenderingContext2D.prototype, "fill")
     const texts = await drawn({ section: "tempo do Exílio" })
     expect(fill).not.toHaveBeenCalled()
-    expect(texts[0]).toBe("ETAPA CONCLUÍDA")
+    expect(texts[0]).toBe("PERÍODO CONCLUÍDO")
     expect(texts.join(" ")).toContain("Tempo do Exílio «Eu conheço bem")
     expect(texts.slice(-2)).toEqual(["Jr 29,11", `+365 · ${host}`])
   })

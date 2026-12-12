@@ -525,7 +525,7 @@ describe("Mais365Component", () => {
       })
       TestBed.tick()
       await fixture.whenStable()
-      inDialog("Próxima etapa")?.click()
+      inDialog("Próximo período")?.click()
       await vi.waitFor(() => expect(dialog()).toBeNull())
       fixture.detectChanges()
       expect(
@@ -546,7 +546,7 @@ describe("Mais365Component", () => {
       await vi.waitFor(() => expect(share).toHaveBeenCalled())
       const [{ files, text }] = lastCall(share) as [ShareData]
       expect(text).toBe(
-        `Concluí a etapa «Deserto» da Bíblia com o +365. ${window.location.origin}/mais365`,
+        `Concluí o período «Deserto» da Bíblia com o +365. ${window.location.origin}/mais365`,
       )
       expect(files?.[0].type).toBe("image/png")
       plan.finished.set(null)

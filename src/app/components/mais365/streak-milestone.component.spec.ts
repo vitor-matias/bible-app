@@ -123,7 +123,7 @@ describe("StreakMilestoneComponent", () => {
   it("celebrates a finished section with its name and a verse from it", () => {
     const el = render(0, { section: "tempo do Exílio" })
     expect(el.querySelector("h2")?.textContent).toContain("Tempo do Exílio")
-    expect(el.textContent).toContain("Etapa concluída")
+    expect(el.textContent).toContain("Período concluído")
     expect(el.querySelector("cite")?.textContent).toBe("Jr 29,11")
     expect(el.querySelector("cite")?.previousElementSibling?.textContent).toBe(
       "«Eu conheço bem os desígnios que tenho acerca de vós, desígnios de prosperidade e não de calamidade…»",
@@ -132,11 +132,11 @@ describe("StreakMilestoneComponent", () => {
 
   it("offers the next section only where there is one", () => {
     const el = render(0, { section: "Patriarcas", next: 26.5 })
-    button(el, "Próxima etapa").click()
+    button(el, "Próximo período").click()
     expect(ref.close).toHaveBeenLastCalledWith("next")
     TestBed.resetTestingModule()
     const last = render(0, { section: "Evangelho de São Lucas" })
-    expect(last.textContent).not.toContain("Próxima etapa")
+    expect(last.textContent).not.toContain("Próximo período")
   })
 
   it("keeps a hyphenated word of a verse on one line", () => {

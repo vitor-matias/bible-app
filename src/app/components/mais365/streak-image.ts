@@ -76,7 +76,7 @@ export async function milestoneImage(
         ...lines("a ler a Bíblia com o +365", sans(34), MUTED, 60),
       ]
     : [
-        ...lines("ETAPA CONCLUÍDA", sans(34), MUTED, 90),
+        ...lines("PERÍODO CONCLUÍDO", sans(34), MUTED, 90),
         ...lines(
           due.section.charAt(0).toUpperCase() + due.section.slice(1),
           serif(104),

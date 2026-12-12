@@ -680,7 +680,7 @@ export class Mais365Component implements OnInit, OnDestroy {
     section: string,
     image: Promise<string | null>,
   ): Promise<void> {
-    const said = `Concluí a etapa «${section}» da Bíblia com o +365.`
+    const said = `Concluí o período «${section}» da Bíblia com o +365.`
     if (await this.send(said, "", await image)) {
       void this.analytics.track("plan_section_share", { section })
     }

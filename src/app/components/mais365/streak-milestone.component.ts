@@ -174,7 +174,7 @@ export function milestoneWords(due: Milestone): MilestoneWords {
         </svg>
         <h2 mat-dialog-title><span class="count">{{ days }}</span> dias seguidos</h2>
         } @else {
-        <p class="kicker">Etapa concluída</p>
+        <p class="kicker">Período concluído</p>
         <h2 mat-dialog-title>{{ name }}</h2>
         }
         <hr />
@@ -186,7 +186,7 @@ export function milestoneWords(due: Milestone): MilestoneWords {
           <mat-icon>{{ shareIcon }}</mat-icon> Partilhar
         </button>
         @if (next !== undefined) {
-        <button type="button" mat-button class="next" (click)="ref.close('next')">Próxima etapa</button>
+        <button type="button" mat-button class="next" (click)="ref.close('next')">Próximo período</button>
         }
         <button type="button" mat-button (click)="ref.close()">Continuar</button>
       </div>
