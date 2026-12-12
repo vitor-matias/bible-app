@@ -487,7 +487,8 @@ final class AudioSlot {
                     return self.boundaryHit()
                 }
                 self.closeStretch(at: end)
-                return self.switchTo(next, advance: false)
+                // Told to pause there (a gap follows), or with nothing queued: the queue hasn't moved.
+                return self.switchTo(next, advance: self.player.actionAtItemEnd == .pause)
             }
             // The stream's own end, with another stream to go on to: the queue has moved on by itself.
             // Past the schedule (segment -1, a skip to a chain's end): the end, not its first part (review).
@@ -786,6 +787,11 @@ final class AudioSlot {
         let next = segment + 1
         if schedule.segments.indices.contains(next), schedule.segments[next].url != url {
             makeStandby(next)
+            // A breath first: advancing by itself, the next chapter sounded before holdForGap paused it
+            // (owner: «Ma…», 1.5 s of nothing, then on). The end observer moves the queue on instead.
+            // shortcut: a part with no end still advances by itself; give it this too if one is heard to.
+            let waits = hard != nil && (schedule.segments[next].gap ?? 0) > 0
+            if standby != nil { player.actionAtItemEnd = waits ? .pause : .advance }
         } else {
             dropStandby()
         }

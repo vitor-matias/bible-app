@@ -465,6 +465,27 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertEqual(slot.time, 0.5, accuracy: 0.01)
     }
 
+    /// Owner: the next chapter's first syllable, then the breath. Queued to advance by itself, it sounded.
+    func testAQueuedPartWithAGapDoesNotAdvanceByItself() throws {
+        let a = try silence("qa"), b = try silence("qb")
+        let slot = AudioSlot(id: "w")
+        defer { slot.destroy() }
+        let first = AudioSegment(url: a.absoluteString, start: 0, end: 0.4, title: "A", artist: "X", offset: 0)
+        var second = AudioSegment(url: b.absoluteString, start: 0, title: "B", artist: "X", offset: 0.4)
+        second.gap = 1.5
+        slot.load(url: a.absoluteString, at: 0)
+        slot.setSchedule(AudioSchedule(segments: [first, second], length: 1))
+        let ready = expectation(description: "ready")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { ready.fulfill() }
+        wait(for: [ready], timeout: 5)
+        XCTAssertEqual(slot.player.items().count, 2)
+        XCTAssertEqual(slot.player.actionAtItemEnd, .pause)
+        // Re-sent with the two played as one: on by itself again.
+        second.gap = nil
+        slot.setSchedule(AudioSchedule(segments: [first, second], length: 1))
+        XCTAssertEqual(slot.player.actionAtItemEnd, .advance)
+    }
+
     /// Review: a gap ending on a stream not loaded yet started it at the file start.
     func testAGapEndStartsOnlyAReadyStream() {
         XCTAssertTrue(AudioSlot.gapEndsStarting(wantsPlay: true, isReady: true))
