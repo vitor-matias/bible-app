@@ -1596,9 +1596,10 @@ export class PodcastPlayerService {
       // The app's own ±15 s where the system names no offset.
       ["seekbackward", ({ seekOffset }) => this.skip(-(seekOffset ?? 15))],
       ["seekforward", ({ seekOffset }) => this.skip(seekOffset ?? 15)],
-      // A +365 day's parts (Mais365Service takes the steps).
-      ["previoustrack", () => this.throughEpisode() && this.stepped.next(-1)],
-      ["nexttrack", () => this.throughEpisode() && this.stepped.next(1)],
+      // A +365 day's parts (Mais365Service takes the steps), else the chapter
+      // before or after: a car has no other buttons for it (owner).
+      ["previoustrack", () => this.stepTrack(-1)],
+      ["nexttrack", () => this.stepTrack(1)],
     ]
   }
 
@@ -1626,6 +1627,13 @@ export class PodcastPlayerService {
 
   /** ⏮ ⏭ from the system's player in a +365 day: to its previous or next part. */
   readonly stepped = new Subject<1 | -1>()
+
+  /** ⏮ ⏭ from the system's player for a chapter's audio: the reader turns. */
+  readonly chapterStepped = new Subject<1 | -1>()
+
+  private stepTrack(step: 1 | -1): void {
+    ;(this.throughEpisode() ? this.stepped : this.chapterStepped).next(step)
+  }
 
   /** The Android system's session (MediaChrome), asking as navigator.mediaSession does. */
   private onNativeMedia(action: NativeChromeAction): void {

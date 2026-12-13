@@ -1693,6 +1693,21 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(stream.currentTime).toBe(900)
   })
 
+  // Owner: the car's ⏮ ⏭ did nothing while a chapter played.
+  it("turns the chapter on the system's ⏮ ⏭ for a chapter's audio", async () => {
+    await listen()
+    tap(toggle())
+    const turned: number[] = []
+    fixture.componentInstance.chapterStep.subscribe((by) => turned.push(by))
+    const asks = Reflect.get(
+      TestBed.inject(NativeChromeService),
+      "actionSubject",
+    ) as Subject<NativeChromeAction>
+    asks.next({ id: "media-next" })
+    asks.next({ id: "media-previous" })
+    expect(turned).toEqual([1, -1])
+  })
+
   it("names a chapter's card by the chapter, saying nothing of timings it has", async () => {
     await listen([
       {

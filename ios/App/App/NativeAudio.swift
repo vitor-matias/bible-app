@@ -1380,8 +1380,9 @@ final class NowPlayingCenter {
         let tracks = media?.tracks == true
         commands.skipBackwardCommand.isEnabled = media != nil && !tracks
         commands.skipForwardCommand.isEnabled = media != nil && !tracks
-        commands.previousTrackCommand.isEnabled = tracks
-        commands.nextTrackCommand.isEnabled = tracks
+        // ⏮ ⏭ always: a car's buttons send nothing else (owner). With ±15 s on too, the lock screen keeps those.
+        commands.previousTrackCommand.isEnabled = media != nil
+        commands.nextTrackCommand.isEnabled = media != nil
         let center = MPNowPlayingInfoCenter.default()
         var info = media?.info
         // The Dynamic Island and the lock screen show it: without, nothing.

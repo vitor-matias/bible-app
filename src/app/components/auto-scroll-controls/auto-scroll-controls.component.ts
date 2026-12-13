@@ -891,6 +891,10 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       if (chapter && chapter !== this.chapter()) this.turnTo(chapter)
     })
     // Heard to its end: in continuous play, on to the next, playing.
+    // A car's or the headphones' ⏮ ⏭ while a chapter plays.
+    this.player.chapterStepped
+      .pipe(takeUntilDestroyed())
+      .subscribe((step) => (step < 0 ? this.stepBack() : this.stepOn()))
     this.player.slept
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.toast.show("Parado pelo temporizador"))
