@@ -22,17 +22,17 @@ describe("milestoneImage", () => {
       "a ler a Bíblia com o +365",
     ])
     // The verse whole, however it wrapped, between its marks.
-    expect(texts.slice(4, -2).join(" ")).toBe(
+    expect(texts.slice(4, -3).join(" ")).toBe(
       "«Nem só de pão vive o homem, mas de toda a palavra que sai da boca de Deus.»",
     )
-    expect(texts.slice(-2)).toEqual(["Mt 4,4", host])
+    expect(texts.slice(-3)).toEqual(["Mt 4,4", "ejns.pt/mais365", host])
   })
 
   it("draws a finished section's name and verse", async () => {
     const texts = await drawn({ section: "tempo do Exílio" })
     expect(texts[1]).toBe("PERÍODO CONCLUÍDO")
     expect(texts.join(" ")).toContain("Tempo do Exílio «Eu conheço bem")
-    expect(texts.slice(-2)).toEqual(["Jr 29,11", host])
+    expect(texts.slice(-3)).toEqual(["Jr 29,11", "ejns.pt/mais365", host])
   })
 
   it("draws a fact where one stands in the verse's place, unquoted", async () => {
@@ -54,12 +54,12 @@ describe("milestoneImage", () => {
     const site: number[] = []
     vi.spyOn(CanvasRenderingContext2D.prototype, "fillText").mockImplementation(
       function (this: CanvasRenderingContext2D, text, x, y) {
-        if (text === host) site.push(y)
+        if (text === host || text === "ejns.pt/mais365") site.push(y)
         else spots.push([x, x + this.measureText(text).width, y])
       },
     )
     await milestoneImage(due, milestoneWords(due), host)
-    expect(site.length).toBe(1)
+    expect(site.length).toBe(2)
     // Set from the left: each line's start and end, within the margins.
     for (const [left, right, y] of spots) {
       expect(left).toBeGreaterThanOrEqual(60)

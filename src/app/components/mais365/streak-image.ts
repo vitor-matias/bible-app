@@ -17,6 +17,8 @@ const WIDTH = SIDE - 2 * EDGE
 const CREAM = "#fdf4d5"
 const MUTED = "rgb(253 244 213 / 0.8)"
 const YELLOW = "#fcd040"
+/** Where the podcast itself is: its friars' page. */
+const PODCAST_PAGE = "ejns.pt/mais365"
 /** Baselines: the signature's, the site's, the source's; where the hero starts. */
 const SIGNATURE = 140
 const HOST = 1004
@@ -205,7 +207,10 @@ export async function milestoneImage(
 
   ctx.fillStyle = "rgb(253 244 213 / 0.3)"
   ctx.fillRect(EDGE, HOST - 46, WIDTH, 2)
-  put(host, serif(30, "400"), MUTED, HOST)
+  // The podcast's page on the left, the Bible's site on the right (owner).
+  const site = serif(30, "400")
+  put(PODCAST_PAGE, site, MUTED, HOST)
+  put(host, site, MUTED, HOST, EDGE + WIDTH - measure(host, site).width)
 
   return canvas.toDataURL("image/png")
 }
