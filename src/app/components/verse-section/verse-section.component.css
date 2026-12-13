@@ -13,6 +13,16 @@
   font-size: 120%;
 }
 
+/* The runs inside a heading keep its colour, not the global span's. */
+[data-section-heading] > span {
+  color: inherit;
+}
+
+/* The divine name in a heading, in small capitals as in the verses. */
+.allCaps {
+  font-variant: small-caps;
+}
+
 /* A heading centred on lines of its own, amid the verse's inline text. Not a
    block box: Safari misplaces a block inside inline text set in columns (the
    page-by-page view) and draws it over the lines before it (Is 14,23-24). An
