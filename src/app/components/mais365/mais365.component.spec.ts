@@ -3,6 +3,7 @@ import { signal } from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { MatDialog } from "@angular/material/dialog"
 import { provideRouter, Router } from "@angular/router"
+import { Capacitor } from "@capacitor/core"
 import { page } from "vitest/browser"
 import {
   localDay,
@@ -567,6 +568,23 @@ describe("Mais365Component", () => {
         `Há 30 dias seguidos que leio a Bíblia com o +365. #mais365 #Podcast365 #Bíblia ${window.location.origin}/mais365`,
       )
       expect(options.image).toMatch(/^iVBORw0KGgo/) // PNG, no data: prefix
+    })
+
+    // Owner: one button, a size for where it goes, picked by the apps' sheets.
+    it("hands the apps the picture in each shape", async () => {
+      vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true)
+      const native = TestBed.inject(NativeChromeService)
+      Object.assign(native, { enabled: true })
+      const share = vi.spyOn(native, "share").mockResolvedValue(true)
+      plan.milestone.set({ days: 30, key: "2026-10-28:30" })
+      TestBed.tick()
+      await fixture.whenStable()
+      inDialog("Partilhar")?.click()
+      await vi.waitFor(() => expect(share).toHaveBeenCalled())
+      const [{ image, post, square }] = lastCall(share) as [NativeShareOptions]
+      for (const png of [image, post, square])
+        expect(png).toMatch(/^iVBORw0KGgo/)
+      expect(new Set([image, post, square]).size).toBe(3)
     })
   })
 

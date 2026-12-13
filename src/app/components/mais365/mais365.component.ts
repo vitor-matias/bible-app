@@ -22,6 +22,7 @@ import { MatDialog } from "@angular/material/dialog"
 import { MatIconModule } from "@angular/material/icon"
 import { Meta, Title } from "@angular/platform-browser"
 import { NavigationEnd, Router, RouterLink } from "@angular/router"
+import { Capacitor } from "@capacitor/core"
 import { filter } from "rxjs"
 import { appConfig, shareableUrl } from "../../config"
 import { AnalyticsService } from "../../services/analytics.service"
@@ -46,12 +47,40 @@ import { ToastService } from "../../services/toast.service"
  */
 import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
 import { Mais365ReminderComponent } from "./mais365-reminder.component"
-import { FLAME, milestoneImage } from "./streak-image"
+import { FLAME, milestoneImage, type StreakImageFormat } from "./streak-image"
 import {
   type Milestone,
   milestoneWords,
   StreakMilestoneComponent,
 } from "./streak-milestone.component"
+
+/** A milestone's picture as base64 PNGs: tall, the post's and the chat's. */
+interface Pictures {
+  image: string
+  post?: string
+  square?: string
+}
+
+async function sharedPictures(due: Milestone): Promise<Pictures | null> {
+  const draw = async (format: StreakImageFormat) => {
+    const url = await milestoneImage(
+      due,
+      milestoneWords(due),
+      appConfig.domain,
+      format,
+    )
+    return url.slice(url.indexOf(",") + 1)
+  }
+  try {
+    const image = await draw("story")
+    // Only the apps' sheets can pick: the browser's takes the tall one.
+    if (!Capacitor.isNativePlatform()) return { image }
+    const [post, square] = await Promise.all([draw("post"), draw("square")])
+    return { image, post, square }
+  } catch {
+    return null
+  }
+}
 
 /** For the posts a shared milestone ends up in. */
 const HASHTAGS = "#mais365 #Podcast365 #Bíblia"
@@ -145,11 +174,8 @@ export class Mais365Component implements OnInit, OnDestroy {
       this.celebrating = true
       // Drawn now: drawn after «Partilhar» it could outlast the tap the
       // browser's share sheet needs.
-      const image = milestoneImage(
-        due,
-        milestoneWords(due),
-        appConfig.domain,
-      ).catch(() => null)
+      // One button, three shapes: the sheet picks by the app (owner).
+      const image = sharedPictures(due)
       untracked(() => {
         const next =
           "section" in due ? this.nextSection(due.section) : undefined
@@ -671,7 +697,7 @@ export class Mais365Component implements OnInit, OnDestroy {
    */
   private async shareStreak(
     days: number,
-    image: Promise<string | null>,
+    image: Promise<Pictures | null>,
   ): Promise<void> {
     const said = `Há ${days} dias seguidos que leio a Bíblia com o +365. ${HASHTAGS}`
     if (await this.send(said, "", await image)) {
@@ -681,7 +707,7 @@ export class Mais365Component implements OnInit, OnDestroy {
 
   private async shareSection(
     section: string,
-    image: Promise<string | null>,
+    image: Promise<Pictures | null>,
   ): Promise<void> {
     const said = `Concluí o período «${section}» da Bíblia com o +365. ${HASHTAGS}`
     if (await this.send(said, "", await image)) {
@@ -690,13 +716,13 @@ export class Mais365Component implements OnInit, OnDestroy {
   }
 
   /**
-   * The share sheet, else the link copied. Whether it went. With a PNG (a
-   * data URL), the picture, and the link inside the text.
+   * The share sheet, else the link copied. Whether it went. With a picture,
+   * it too, and the link inside the text.
    */
   private async send(
     text: string,
     search: string,
-    image: string | null = null,
+    pictures: Pictures | null = null,
   ): Promise<boolean> {
     const url = shareableUrl({
       href: `${window.location.origin}/mais365${search}`,
@@ -704,7 +730,7 @@ export class Mais365Component implements OnInit, OnDestroy {
       search,
       hash: "",
     })
-    const png = image?.slice(image.indexOf(",") + 1)
+    const png = pictures?.image
     try {
       if (this.nativeChrome.enabled) {
         return await this.nativeChrome.share({
@@ -712,7 +738,7 @@ export class Mais365Component implements OnInit, OnDestroy {
           text: png ? `${text} ${url}` : text,
           url,
           linkTitle: "+365 | Bíblia Sagrada",
-          ...(png && { image: png }),
+          ...pictures,
         })
       }
       const files = png

@@ -12,25 +12,68 @@ struct ShareSheetState {
     let linkTitle: String
     /// A picture (the +365 streak's), whose caption `text` carries the link.
     let image: UIImage?
+    /// The same picture as a post (4:5) and as a chat's square; `image` is tall.
+    let post: UIImage?
+    let square: UIImage?
 
     init(_ call: CAPPluginCall) {
         subject = call.getString("title", "")
         text = call.getString("text", "")
         url = call.getString("url").flatMap(URL.init(string:))
         linkTitle = call.getString("linkTitle", subject)
-        image = call.getString("image")
-            .flatMap { Data(base64Encoded: $0) }
-            .flatMap(UIImage.init(data:))
+        func picture(_ key: String) -> UIImage? {
+            call.getString(key).flatMap { Data(base64Encoded: $0) }.flatMap(UIImage.init(data:))
+        }
+        image = picture("image")
+        post = picture("post")
+        square = picture("square")
     }
 
     var activityItems: [Any] {
         // No link item beside a picture: targets given both keep the link
         // and drop the text.
-        if let image { return text.isEmpty ? [image] : [image, text] }
+        if let image {
+            let shaped: Any = post == nil && square == nil ? image : SizedPicture(story: image, post: post, square: square)
+            return text.isEmpty ? [shaped] : [shaped, text]
+        }
         var items: [Any] = []
         if !text.isEmpty { items.append(text) }
         if let url { items.append(SharedLink(url: url, title: linkTitle, subject: subject)) }
         return items
+    }
+}
+
+/// One picture in the shape the chosen app wants (owner: one button). WhatsApp
+/// and Instagram take the tall one, for Status and Stories: neither says
+/// which it will be.
+final class SizedPicture: NSObject, UIActivityItemSource {
+    let story: UIImage
+    private let post: UIImage?
+    private let square: UIImage?
+
+    init(story: UIImage, post: UIImage?, square: UIImage?) {
+        (self.story, self.post, self.square) = (story, post, square)
+    }
+
+    func picture(for activity: UIActivity.ActivityType?) -> UIImage {
+        let name = activity?.rawValue.lowercased() ?? ""
+        func has(_ parts: [String]) -> Bool { parts.contains { name.contains($0) } }
+        if activity == .message || activity == .mail || has(["telegra", "messenger", "signal", "gmail"]) {
+            return square ?? story
+        }
+        if activity == .postToFacebook || activity == .postToTwitter || has(["facebook", "twitter", "tweetie"]) {
+            return post ?? story
+        }
+        return story
+    }
+
+    func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any {
+        story
+    }
+
+    func activityViewController(_ controller: UIActivityViewController,
+                                itemForActivityType activityType: UIActivity.ActivityType?) -> Any? {
+        picture(for: activityType)
     }
 }
 

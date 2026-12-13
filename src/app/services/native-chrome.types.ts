@@ -481,6 +481,12 @@ export interface NativeShareOptions {
    * targets given a picture and a link keep the link and drop the text.
    */
   image?: string
+  /**
+   * The same picture in the shapes other apps want, as `image`: the sheets
+   * hand each app its own (`image`, tall, is Stories' and Status's).
+   */
+  post?: string
+  square?: string
 }
 
 /** The space the bars cover, in CSS pixels. */

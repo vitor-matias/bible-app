@@ -2211,6 +2211,20 @@ final class ChromeStateTests: XCTestCase {
 
     // MARK: Sharing
 
+    /// Owner: one share button, the size by where it goes.
+    func testEachAppGetsItsShapeOfThePicture() {
+        let (story, post, square) = (UIImage(), UIImage(), UIImage())
+        let picture = SizedPicture(story: story, post: post, square: square)
+        func given(_ name: String) -> UIImage { picture.picture(for: UIActivity.ActivityType(name)) }
+        XCTAssertTrue(given("net.whatsapp.WhatsApp.ShareExtension") === story)
+        XCTAssertTrue(given("com.burbn.instagram.shareextension") === story)
+        XCTAssertTrue(picture.picture(for: .message) === square)
+        XCTAssertTrue(given("ph.telegra.Telegraph.Share") === square)
+        XCTAssertTrue(given("com.facebook.Messenger.ShareExtension") === square)
+        XCTAssertTrue(given("com.facebook.Facebook.ShareExtension") === post)
+        XCTAssertTrue(picture.picture(for: nil) === story)
+    }
+
     private func shareState(_ options: [String: Any]) -> ShareSheetState {
         ShareSheetState(call(options))
     }

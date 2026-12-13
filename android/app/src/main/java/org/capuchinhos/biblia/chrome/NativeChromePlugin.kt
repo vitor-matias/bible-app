@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.Bundle
 import android.os.Build
 import android.util.Base64
 import android.view.View
@@ -268,14 +269,19 @@ class NativeChromePlugin : Plugin() {
             call.reject("The share sheet is already open")
             return
         }
-        val image = call.getString("image")?.let(::sharedPicture)
+        val image = call.getString("image")?.let { sharedPicture(it, "mais365") }
+        // The other shapes, each given to the apps that want it (owner: one button).
+        val shaped = if (image == null) emptyMap() else listOf("post", "square").mapNotNull { shape ->
+            call.getString(shape)?.let { sharedPicture(it, "mais365-$shape") }?.let { shape to it }
+        }.toMap()
         val text = shareText(call.getString("text"), call.getString("url"), image != null)
         val send = Intent(Intent.ACTION_SEND).apply {
             if (image != null) {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, image)
                 // The sheet's preview, and the target's right to read it.
-                clipData = ClipData.newRawUri(null, image)
+                // The other shapes among them: the grant covers what the clip holds.
+                clipData = ClipData.newRawUri(null, image).apply { shaped.values.forEach { addItem(ClipData.Item(it)) } }
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } else {
                 type = "text/plain"
@@ -292,7 +298,13 @@ class NativeChromePlugin : Plugin() {
         )
         try {
             ContextCompat.registerReceiver(context, shareChosen, IntentFilter(SHARE_CHOSEN), ContextCompat.RECEIVER_NOT_EXPORTED)
-            startActivityForResult(call, Intent.createChooser(send, null, chosen.intentSender), "shareClosed")
+            val chooser = Intent.createChooser(send, null, chosen.intentSender)
+            val extras = Bundle()
+            SHARE_SHAPES.forEach { (app, shape) ->
+                shaped[shape]?.let { extras.putBundle(app, Bundle().apply { putParcelable(Intent.EXTRA_STREAM, it) }) }
+            }
+            if (!extras.isEmpty) chooser.putExtra(Intent.EXTRA_REPLACEMENT_EXTRAS, extras)
+            startActivityForResult(call, chooser, "shareClosed")
         } catch (e: RuntimeException) {
             // No sheet came up, so no result will close this one.
             stopListeningForShare()
@@ -302,8 +314,8 @@ class NativeChromePlugin : Plugin() {
     }
 
     /** A base64 PNG, as a file targets may read; null if it isn't one or can't be written. */
-    private fun sharedPicture(base64: String): Uri? = try {
-        val file = File(context.cacheDir, "share/mais365.png")
+    private fun sharedPicture(base64: String, name: String): Uri? = try {
+        val file = File(context.cacheDir, "share/$name.png")
         file.parentFile?.mkdirs()
         file.writeBytes(Base64.decode(base64, Base64.DEFAULT))
         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -347,6 +359,21 @@ class NativeChromePlugin : Plugin() {
         const val SHARE_CHOSEN = "org.capuchinhos.biblia.SHARE_CHOSEN"
     }
 }
+
+/**
+ * The apps that get another shape than the tall one, which is Stories' and
+ * Status's (WhatsApp, Instagram): a chat's square, or a feed's post.
+ */
+internal val SHARE_SHAPES: Map<String, String> = mapOf(
+    "com.google.android.apps.messaging" to "square",
+    "com.samsung.android.messaging" to "square",
+    "com.google.android.gm" to "square",
+    "org.telegram.messenger" to "square",
+    "com.facebook.orca" to "square",
+    "org.thoughtcrime.securesms" to "square",
+    "com.facebook.katana" to "post",
+    "com.twitter.android" to "post",
+)
 
 /**
  * What a share says: the text, then the link. A picture's caption is the text
