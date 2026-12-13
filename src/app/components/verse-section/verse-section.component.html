@@ -18,7 +18,7 @@
   <span class="section headingMark" [class.supplementHeading]="text.supplement" data-section-heading
     role="heading" aria-level="4">{{text.text}}@for (part of headingRest.get(i); track $index) {<span [class.allCaps]="part.allCaps">{{part.text}}</span>}</span>
   } @else if (text.type === 'text' && !inHeading.has(i)) {
-  <span class="section">{{text.text}}</span>
+  <span class="section" [class.allCaps]="text.allCaps">{{text.text}}</span>
   }
   @if(text.type === "references"){
   @if (data().text[data().text.length - 1].type === 'quote' || nextIsQuote()) {

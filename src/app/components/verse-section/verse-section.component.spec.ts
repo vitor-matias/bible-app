@@ -5,6 +5,7 @@ import {
   type BibleReference,
   BibleReferenceService,
 } from "../../services/bible-reference.service"
+import { currentSectionHeading } from "../../services/native-chrome.helpers"
 import { ToastService } from "../../services/toast.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { VerseSectionComponent } from "./verse-section.component"
@@ -250,6 +251,36 @@ describe("VerseSectionComponent", () => {
 
       expect(component.parsedReferences.size).toBe(0)
     })
+  })
+
+  it("keeps the divine name inside its heading, in small capitals", () => {
+    // Naum 1,1: the edition splits «Hino à justiça do Senhor», and the
+    // Android bar, which reads the heading, said «Hino à justiça do».
+    fixture.componentRef.setInput("changeLine", false)
+    setData(
+      fixture,
+      makeVerse({
+        text: [
+          { type: "section", tag: "s2", text: "Hino à justiça do " },
+          { type: "text", text: "Senhor", allCaps: true },
+          { type: "text", text: "" },
+        ],
+      }),
+    )
+    fixture.detectChanges()
+
+    const host: HTMLElement = fixture.nativeElement
+    const heading = host.querySelector("[data-section-heading]") as HTMLElement
+    expect(heading.textContent).toBe("Hino à justiça do Senhor")
+    // The bar, past the heading: without the template's comment nodes.
+    expect(currentSectionHeading(host, Number.MAX_SAFE_INTEGER)).toBe(
+      "Hino à justiça do SENHOR",
+    )
+    const name = heading.querySelector(".allCaps") as HTMLElement
+    expect(getComputedStyle(name).fontVariantCaps).toBe("small-caps")
+    expect(getComputedStyle(name).color).toBe(getComputedStyle(heading).color)
+    expect(host.textContent?.match(/Senhor/g)).toHaveLength(1)
+    expect(host.textContent).toContain("—")
   })
 
   describe("references in a heading", () => {

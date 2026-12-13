@@ -1462,7 +1462,7 @@ describe("NativeChromeService", () => {
         <h3 data-section-heading style="height: 20px; margin: 0">O Verbo fez-se homem</h3>
         <div style="height: 500px"></div>
         <p style="height: 20px; margin: 0">
-          <span data-section-heading>O testemunho de João</span> (Mt 3,1-12)
+          <span data-section-heading>O testemunho de <span class="allCaps">João</span></span> (Mt 3,1-12)
         </p>
         <div style="height: 2000px"></div>`
       scroller.appendChild(content)
@@ -1531,7 +1531,7 @@ describe("NativeChromeService", () => {
       expect(lastState().subtitle).toBe("O Verbo fez-se homem")
 
       await scrollTo(700)
-      expect(lastState().subtitle).toBe("O testemunho de João")
+      expect(lastState().subtitle).toBe("O testemunho de JOÃO")
 
       await scrollTo(0)
       expect(lastState().subtitle).toBeNull()
