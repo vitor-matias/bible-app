@@ -2229,14 +2229,19 @@ final class ChromeStateTests: XCTestCase {
         ShareSheetState(call(options))
     }
 
-    func testSharesTheTextAndThePreviewedLink() {
+    /// Owner: some apps got the link alone, its words dropped.
+    func testSharesTheTextAndThePreviewedLink() throws {
         let items = shareState([
             "title": "+365", "text": "Dia 1 do +365.", "url": "https://biblia.capuchinhos.org/mais365?dia=1",
             "linkTitle": "+365 | Bíblia Sagrada",
         ]).activityItems
-        XCTAssertEqual(items.count, 2)
-        XCTAssertEqual(items.first as? String, "Dia 1 do +365.")
-        XCTAssertEqual((items.last as? SharedLink)?.url.absoluteString, "https://biblia.capuchinhos.org/mais365?dia=1")
+        XCTAssertEqual(items.count, 1)
+        let link = try XCTUnwrap(items.first as? SharedLink)
+        let address = "https://biblia.capuchinhos.org/mais365?dia=1"
+        XCTAssertEqual(link.url.absoluteString, address)
+        let whatsApp = UIActivity.ActivityType("net.whatsapp.WhatsApp.ShareExtension")
+        XCTAssertEqual(link.item(for: whatsApp) as? String, "Dia 1 do +365.\n" + address)
+        XCTAssertEqual(link.item(for: .airDrop) as? URL, link.url)
     }
 
     // Given a link item beside a picture, targets keep the link and drop the text.
@@ -2259,8 +2264,8 @@ final class ChromeStateTests: XCTestCase {
         let items = shareState([
             "text": "Dia 1.", "url": "https://biblia.capuchinhos.org/mais365", "image": "not a png",
         ]).activityItems
-        XCTAssertEqual(items.count, 2)
-        XCTAssertNotNil(items.last as? SharedLink)
+        XCTAssertEqual(items.count, 1)
+        XCTAssertNotNil(items.first as? SharedLink)
     }
 
     // MARK: Verse seeking

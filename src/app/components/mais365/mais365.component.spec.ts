@@ -295,8 +295,8 @@ describe("Mais365Component", () => {
       await fixture.whenStable()
       expect(share).toHaveBeenCalledWith({
         title: "+365",
-        text: "Dia 1 do +365: «No princípio» (Génesis 1–2 · Salmo 19).",
-        url: `${window.location.origin}/mais365?dia=1`,
+        // One message: apart, some apps kept the link alone (owner).
+        text: `Dia 1 do +365: «No princípio» (Génesis 1–2 · Salmo 19). ${window.location.origin}/mais365?dia=1`,
       })
     })
 
@@ -488,8 +488,7 @@ describe("Mais365Component", () => {
       await vi.waitFor(() =>
         expect(share).toHaveBeenCalledWith({
           title: "+365",
-          text: "Há 30 dias seguidos que leio a Bíblia com o +365. #mais365 #Podcast365 #Bíblia",
-          url: `${window.location.origin}/mais365`,
+          text: `Há 30 dias seguidos que leio a Bíblia com o +365. #mais365 #Podcast365 #Bíblia ${window.location.origin}/mais365`,
         }),
       )
       expect(plan.celebrate).toHaveBeenCalledWith("2026-10-28:30")

@@ -1315,7 +1315,9 @@ describe("HeaderComponent", () => {
     await component.sharePassage()
 
     expect(shareSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ url: window.location.href }),
+      expect.objectContaining({
+        text: expect.stringContaining(window.location.href),
+      }),
     )
   })
 
@@ -1346,8 +1348,7 @@ describe("HeaderComponent", () => {
 
       expect(shareSpy).toHaveBeenCalledWith({
         title: "Bíblia Sagrada",
-        text: "Mateus 5,3-12",
-        url: window.location.href,
+        text: `Mateus 5,3-12\n${window.location.href}`,
       })
     } finally {
       history.replaceState(history.state, "", address)
@@ -1399,7 +1400,9 @@ describe("HeaderComponent", () => {
       const { pathname, search, hash } = window.location
       expect(shareSpy).toHaveBeenCalledWith(
         expect.objectContaining({
-          url: `https://biblia.capuchinhos.org${pathname}${search}${hash}`,
+          text: expect.stringContaining(
+            `\nhttps://biblia.capuchinhos.org${pathname}${search}${hash}`,
+          ),
         }),
       )
     })

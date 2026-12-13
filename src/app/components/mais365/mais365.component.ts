@@ -753,7 +753,7 @@ export class Mais365Component implements OnInit, OnDestroy {
       if (files.length && navigator.canShare?.({ files })) {
         await navigator.share({ files, text: `${text} ${url}` })
       } else if (typeof navigator.share === "function") {
-        await navigator.share({ title: "+365", text, url })
+        await navigator.share({ title: "+365", text: `${text} ${url}` })
       } else {
         await navigator.clipboard.writeText(`${text} ${url}`)
         this.toast.show("Ligação copiada.")

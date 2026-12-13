@@ -36,10 +36,10 @@ struct ShareSheetState {
             let shaped: Any = post == nil && square == nil ? image : SizedPicture(story: image, post: post, square: square)
             return text.isEmpty ? [shaped] : [shaped, text]
         }
-        var items: [Any] = []
-        if !text.isEmpty { items.append(text) }
-        if let url { items.append(SharedLink(url: url, title: linkTitle, subject: subject)) }
-        return items
+        // One item, the words and the link together: given them apart, WhatsApp and others kept
+        // the link and dropped the words (owner).
+        if let url { return [SharedLink(url: url, title: linkTitle, subject: subject, text: text)] }
+        return text.isEmpty ? [] : [text]
     }
 }
 
@@ -83,11 +83,13 @@ final class SizedPicture: NSObject, UIActivityItemSource {
 final class SharedLink: NSObject, UIActivityItemSource {
     let url: URL
     let subject: String
+    let text: String
     let metadata = LPLinkMetadata()
 
-    init(url: URL, title: String, subject: String) {
+    init(url: URL, title: String, subject: String, text: String = "") {
         self.url = url
         self.subject = subject
+        self.text = text
         metadata.originalURL = url
         metadata.url = url
         metadata.title = title
@@ -97,13 +99,22 @@ final class SharedLink: NSObject, UIActivityItemSource {
         }
     }
 
+    /// The words over the link; the link alone where only a link will do (AirDrop opens it, Safari's
+    /// reading list keeps it, Facebook takes nothing else).
+    func item(for activity: UIActivity.ActivityType?) -> Any {
+        let name = activity?.rawValue.lowercased() ?? ""
+        let linkOnly = activity == .airDrop || activity == .addToReadingList || activity == .postToFacebook
+            || name.contains("facebook.facebook")
+        return text.isEmpty || linkOnly ? url : "\(text)\n\(url.absoluteString)"
+    }
+
     func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any {
-        url
+        item(for: nil)
     }
 
     func activityViewController(_ controller: UIActivityViewController,
                                 itemForActivityType activityType: UIActivity.ActivityType?) -> Any? {
-        url
+        item(for: activityType)
     }
 
     func activityViewController(_ controller: UIActivityViewController,

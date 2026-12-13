@@ -547,7 +547,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
         })
         if (!shared) return
       } else {
-        await navigator.share({ title, text, url })
+        // The words and the link as one: apart, some apps keep the link alone.
+        await navigator.share({ title, text: `${text}\n${url}` })
       }
 
       // Shared successfully
