@@ -1,7 +1,8 @@
 import {
   milestoneImage,
-  STREAK_IMAGE_HEIGHT,
+  STREAK_IMAGE_HEIGHTS,
   STREAK_IMAGE_SIZE,
+  type StreakImageFormat,
 } from "./streak-image"
 import { milestoneWords } from "./streak-milestone.component"
 
@@ -18,6 +19,7 @@ describe("milestoneImage", () => {
   const set = async (
     due: { days: number } | { section: string },
     said = milestoneWords(due),
+    format?: StreakImageFormat,
   ) => {
     const out: {
       text: string
@@ -39,7 +41,7 @@ describe("milestoneImage", () => {
         })
       },
     )
-    await milestoneImage(due, said, host)
+    await milestoneImage(due, said, host, format)
     return out
   }
 
@@ -109,53 +111,107 @@ describe("milestoneImage", () => {
     fact: false,
   }
 
+  const formats: StreakImageFormat[] = ["story", "post", "square"]
+  /** The headline's lines: its words at each baseline of the largest type. */
+  const headLines = (texts: Awaited<ReturnType<typeof set>>) => {
+    const size = Math.max(...texts.map((t) => t.size))
+    const head = texts.filter((t) => t.size === size)
+    return [...new Set(head.map((t) => t.y))].map((y) =>
+      head.filter((t) => t.y === y).map((t) => t.text),
+    )
+  }
+
   // The longest of each: nothing past the picture's sides or over the sites' line.
-  it.each([
-    [{ days: 250 }, undefined],
-    [{ days: 365 }, long],
-    [{ section: "Revolução dos Macabeus" }, undefined],
-    [{ section: "Revolução dos Macabeus" }, long],
-    [{ section: "Evangelho de São Marcos" }, long],
-    [{ section: "tempo do Exílio" }, undefined],
-  ])("keeps %o inside the picture, no line over another", async (due, said) => {
-    const texts = await set(due, said)
-    const site = texts.filter((t) => sites.includes(t.text))
-    expect(site.length).toBe(3)
-    const rest = texts.filter((t) => !sites.includes(t.text))
-    if (said) expect(rest.filter((t) => t.size === 46).length).toBe(5)
-    for (const t of rest) {
-      // Set from the left: a hung mark apart, within the margins.
-      expect(t.left).toBeGreaterThanOrEqual(60)
-      expect(t.right).toBeLessThanOrEqual(STREAK_IMAGE_SIZE - 60)
-      expect(t.y - t.size).toBeGreaterThan(60)
-      expect(t.y).toBeLessThan(site[0].y - 50)
-    }
-    // Each line under the one before: its type's top below that baseline's x-height.
-    const baselines = [...new Set(rest.map((t) => t.y))]
-    expect(baselines).toEqual([...baselines].sort((a, b) => a - b))
-    for (const [i, t] of rest.entries()) {
-      const before = rest[i - 1]
-      if (before && before.y !== t.y)
-        expect(t.y - t.size * 0.75).toBeGreaterThan(
-          before.y - before.size * 0.5,
+  describe.each(formats)("as a %s", (format) => {
+    it.each([
+      [{ days: 250 }, undefined],
+      [{ days: 365 }, long],
+      [{ section: "Revolução dos Macabeus" }, undefined],
+      [{ section: "Revolução dos Macabeus" }, long],
+      [{ section: "Evangelho de São Marcos" }, long],
+      [{ section: "tempo do Exílio" }, undefined],
+    ])(
+      "keeps %o inside the picture, no line over another",
+      async (due, said) => {
+        const texts = await set(due, said, format)
+        const height = STREAK_IMAGE_HEIGHTS[format]
+        const site = texts.filter((t) => sites.includes(t.text))
+        expect(site.length).toBe(3)
+        const rest = texts.filter((t) => !sites.includes(t.text))
+        // The verse in five lines at the most, at a smaller size if it must.
+        const verse = rest.filter((t) => /^italic/.test(t.font) && t.size < 64)
+        expect(verse.length).toBeGreaterThan(0)
+        expect(verse.length).toBeLessThanOrEqual(5)
+        for (const t of rest) {
+          // Set from the left: a hung mark apart, within the margins.
+          expect(t.left).toBeGreaterThanOrEqual(60)
+          expect(t.right).toBeLessThanOrEqual(STREAK_IMAGE_SIZE - 60)
+          expect(t.y).toBeLessThan(site[0].y - 50)
+        }
+        // A story's type clear of what the apps lay over it: 250 px at the
+        // top, 300 at the bottom; the others within their margins.
+        const [top, bottom] = format === "story" ? [250, 300] : [60, 30]
+        for (const t of texts) {
+          expect(t.y - t.size * 0.75).toBeGreaterThanOrEqual(top)
+          expect(t.y + t.size * 0.3).toBeLessThanOrEqual(height - bottom)
+        }
+        // Each line under the one before: its type's top below that baseline's x-height.
+        const baselines = [...new Set(rest.map((t) => t.y))]
+        expect(baselines).toEqual([...baselines].sort((a, b) => a - b))
+        for (const [i, t] of rest.entries()) {
+          const before = rest[i - 1]
+          if (before && before.y !== t.y)
+            expect(t.y - t.size * 0.75).toBeGreaterThan(
+              before.y - before.size * 0.5,
+            )
+        }
+      },
+    )
+
+    // «+365» stood alone under 50 and 250 days, «dos» under «Revolução».
+    it.each([
+      ...[3, 7, 14, 30, 50, 100, 150, 200, 250, 300, 365].map((days) => ({
+        days,
+      })),
+      { section: "Revolução dos Macabeus" },
+      { section: "Evangelho de São João" },
+      { section: "tempo do Exílio" },
+      { section: "Egipto e Êxodo" },
+    ])("leaves no line of %o's headline to a lone short word", async (due) => {
+      const lines = headLines(await set(due, undefined, format))
+      expect(lines.length).toBeGreaterThan(1)
+      for (const line of lines)
+        if (line.length === 1) expect(line[0].length).toBeGreaterThanOrEqual(5)
+      // A period's name starts its own line, under what is said of it.
+      if ("section" in due)
+        expect(lines.find((line) => line.includes("concluído"))?.at(-1)).toBe(
+          "concluído",
         )
-    }
+    })
+
+    it("is 1080 pixels wide and as tall as its format", async () => {
+      const image = new Image()
+      image.src = await milestoneImage(
+        { days: 7 },
+        milestoneWords({ days: 7 }),
+        host,
+        format,
+      )
+      await image.decode()
+      expect([image.naturalWidth, image.naturalHeight]).toEqual([
+        STREAK_IMAGE_SIZE,
+        STREAK_IMAGE_HEIGHTS[format],
+      ])
+    })
+
+    it("keeps the headline the hero, over the verse's type", async () => {
+      const texts = await set({ days: 250 }, undefined, format)
+      const verse = texts.find((t) => t.text.startsWith("«"))?.size ?? 0
+      expect(Math.max(...texts.map((t) => t.size))).toBeGreaterThan(2 * verse)
+    })
   })
 
-  // «Revolução / dos / Macabeus» at the size its room alone would take.
-  it("leaves no line of the headline to a lone short word", async () => {
-    const texts = await set({ section: "Revolução dos Macabeus" })
-    const head = texts.filter((t) => t.size >= 60)
-    const lone = head.filter(
-      (t) => head.filter((other) => other.y === t.y).length === 1,
-    )
-    expect(lone.map((t) => t.text)).not.toContain("dos")
-    expect(head.map((t) => t.text).join(" ")).toBe(
-      "Período concluído Revolução dos Macabeus",
-    )
-  })
-
-  it("is a 4:5 picture, 1080 pixels wide, as the posts are", async () => {
+  it("is a story unless asked otherwise: 9:16, a post 4:5, a chat's square", async () => {
     const image = new Image()
     image.src = await milestoneImage(
       { days: 7 },
@@ -163,11 +219,23 @@ describe("milestoneImage", () => {
       host,
     )
     await image.decode()
-    expect([image.naturalWidth, image.naturalHeight]).toEqual([
-      STREAK_IMAGE_SIZE,
-      STREAK_IMAGE_HEIGHT,
-    ])
-    expect(STREAK_IMAGE_HEIGHT / STREAK_IMAGE_SIZE).toBe(1.25)
+    expect([image.naturalWidth, image.naturalHeight]).toEqual([1080, 1920])
+    expect(STREAK_IMAGE_HEIGHTS).toEqual({
+      story: 1920,
+      post: 1350,
+      square: 1080,
+    })
+  })
+
+  it("sets a story's small type larger than a post's, to be read on a phone", async () => {
+    const size = async (format: StreakImageFormat, text: string) =>
+      (await set({ days: 7 }, undefined, format)).find((t) =>
+        t.text.startsWith(text),
+      )?.size ?? 0
+    for (const text of ["«", "Sl 119", host, "@mais365_pt"])
+      expect(await size("story", text)).toBeGreaterThan(
+        1.2 * (await size("post", text)),
+      )
   })
 
   it("is drawn without the logo's picture, its name in type", async () => {

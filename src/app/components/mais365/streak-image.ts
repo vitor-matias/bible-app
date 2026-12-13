@@ -1,9 +1,18 @@
 import { wrap } from "../../utils/cover-art-canvas"
 import type { Milestone, MilestoneWords } from "./streak-milestone.component"
 
-/** The share image's width and height, in pixels: 4:5, as the podcast's posts are. */
+/**
+ * Where the picture is shared: a story or status (9:16), a post (4:5, as the
+ * podcast's own are), a chat (square).
+ */
+export type StreakImageFormat = "story" | "post" | "square"
+/** The share image's width, in pixels, and each format's height. */
 export const STREAK_IMAGE_SIZE = 1080
-export const STREAK_IMAGE_HEIGHT = 1350
+export const STREAK_IMAGE_HEIGHTS: Record<StreakImageFormat, number> = {
+  story: 1920,
+  post: 1350,
+  square: 1080,
+}
 
 /** The flame, its heart cut out (even-odd), on a 48 × 64 box: the dialog's and the picture's. */
 export const FLAME =
@@ -11,7 +20,6 @@ export const FLAME =
   "M24 35C27 41 32 45 32 52 32 58 28 62 24 62 20 62 16 58 16 52 16 46 21 42 24 35Z"
 
 const W = STREAK_IMAGE_SIZE
-const H = STREAK_IMAGE_HEIGHT
 /** The margin its posts keep: all of it set from the left, as they are. */
 const EDGE = 104
 const WIDTH = W - 2 * EDGE
@@ -22,10 +30,49 @@ const YELLOW = "#fcd040"
 const PODCAST_PAGE = "ejns.pt/mais365"
 /** Its Instagram, as that page links it. */
 const PODCAST_HANDLE = "@mais365_pt"
-/** Baselines: the signature's, the sites'; the headline's room between them. */
-const SIGNATURE = 152
-const SITES = H - 100
-const TOP = 250
+/**
+ * A format's measures: the signature's baseline, where the headline's room
+ * starts, the sites' baseline and size, the verse's sizes (the first that
+ * sets it in five lines) and its source's. A story keeps its type off the
+ * top 250 px and the bottom 300, which the apps' own controls cover, and
+ * has its small type larger: read on a phone, full screen.
+ */
+type Frame = {
+  signature: number
+  head: number
+  sites: number
+  site: number
+  verse: number[]
+  source: number
+}
+const FRAMES: Record<StreakImageFormat, Frame> = {
+  story: {
+    signature: 302,
+    head: 390,
+    sites: 1550,
+    site: 38,
+    verse: [60, 52, 46],
+    source: 54,
+  },
+  post: {
+    signature: 152,
+    head: 250,
+    sites: 1250,
+    site: 28,
+    verse: [46, 42],
+    source: 44,
+  },
+  square: {
+    signature: 128,
+    head: 196,
+    sites: 996,
+    site: 26,
+    verse: [40, 36, 32],
+    source: 38,
+  },
+}
+/** The posts' height: the lights are placed on it, and follow a format's. */
+const POST = STREAK_IMAGE_HEIGHTS.post
 /** The logo in the signature: its own 857.3 × 354 shape. */
 const LOGO_HEIGHT = 50
 const LOGO_WIDTH = Math.round((LOGO_HEIGHT * 857.3) / 354)
@@ -148,7 +195,12 @@ const sans = (size: number) =>
   `700 ${size}px "Avenir Next", system-ui, sans-serif`
 
 /** A headline's word and its face: the posts mix the two in a sentence. */
-type Word = { text: string; face: (size: number) => string }
+type Word = {
+  text: string
+  face: (size: number) => string
+  /** Starts a line: a name under what is said of it. */
+  fresh?: boolean
+}
 const words = (text: string, face: Word["face"]): Word[] =>
   text
     .split(" ")
@@ -167,21 +219,23 @@ function headline(due: Milestone): Word[] {
         ...words(
           due.section.charAt(0).toUpperCase() + due.section.slice(1),
           sans,
-        ),
+        ).map((word, i) => ({ ...word, fresh: !i })),
       ]
 }
 
 /**
  * A milestone to share as a picture, made as the podcast's own posts are
- * (owner): 4:5, a soft ground in one of their palettes, «PODCAST +365» at the
- * top, the days in a row (or the finished period) as the headline, bold sans
- * and serif italic in one sentence, then at the bottom its verse or fact,
- * where that is from, and the sites. A PNG data URL.
+ * (owner), in the format of where it goes: a soft ground in one of their
+ * palettes, «PODCAST +365» at the top, the days in a row (or the finished
+ * period) as the headline, bold sans and serif italic in one sentence, then
+ * at the bottom its verse or fact, where that is from, and the sites.
+ * A PNG data URL.
  */
 export async function milestoneImage(
   due: Milestone,
   said: MilestoneWords,
   host: string,
+  format: StreakImageFormat = "story",
 ): Promise<string> {
   // Drawn with the fallback if a font or picture can't be had.
   const [logo] = await Promise.all([
@@ -191,6 +245,8 @@ export async function milestoneImage(
     ),
   ])
 
+  const frame = FRAMES[format]
+  const H = STREAK_IMAGE_HEIGHTS[format]
   const canvas = document.createElement("canvas")
   canvas.width = W
   canvas.height = H
@@ -212,7 +268,10 @@ export async function milestoneImage(
   ctx.fillStyle = ground
   ctx.fillRect(0, 0, W, H)
   for (const [x, y, r, colour] of look.lights) {
-    const light = ctx.createRadialGradient(x, y, 0, x, y, r)
+    const at = (y * H) / POST
+    // No wider on a shorter picture: the type's side stays clear of them.
+    const reach = r * Math.min(1, H / POST)
+    const light = ctx.createRadialGradient(x, at, 0, x, at, reach)
     light.addColorStop(0, `${colour}f2`)
     light.addColorStop(0.5, `${colour}73`)
     light.addColorStop(1, `${colour}00`)
@@ -223,74 +282,110 @@ export async function milestoneImage(
   // The posts' signature.
   ctx.fillStyle = look.small
   const podcast = serif(56, "400")
-  put("PODCAST", podcast, SIGNATURE)
+  put("PODCAST", podcast, frame.signature)
   const after = EDGE + measure("PODCAST", podcast) + 10
   if (logo)
-    ctx.drawImage(tinted(logo, look.small), after, SIGNATURE - LOGO_HEIGHT + 1)
-  else put("+365", podcast, SIGNATURE, after)
+    ctx.drawImage(
+      tinted(logo, look.small),
+      after,
+      frame.signature - LOGO_HEIGHT + 1,
+    )
+  else put("+365", podcast, frame.signature, after)
 
-  const head = headline(due)
   // The bottom block, as the posts end: the verse or fact in the serif's
-  // italic, where it is from in the bold sans.
-  const foot: [string, string][] = [
-    ...wrap(said.text, WIDTH, 0, (t) => measure(t, serif(46))).map(
-      (line): [string, string] => [line, serif(46)],
-    ),
-    [said.source, sans(44)],
-  ]
-  const footTop = SITES - 80 - foot.length * 64
+  // italic, where it is from in the bold sans, over the sites.
+  const verses = frame.verse.map((size) => ({
+    size,
+    lines: wrap(said.text, WIDTH, 0, (t) => measure(t, serif(size))),
+  }))
+  const verse =
+    verses.find((v) => v.lines.length <= 5) ?? verses[verses.length - 1]
+  const step = Math.round(verse.size * 1.38)
+  const source = frame.sites - Math.round(frame.site * 3.3)
+  const first = source - verse.lines.length * step
+  const room = first - Math.round(verse.size * 2.6) - frame.head
 
-  // The headline's lines at a size: each word where it falls.
-  const set = (size: number) => {
-    const lines: { text: string; font: string; x: number }[][] = [[]]
-    let x = 0
-    let fits = true
-    for (const word of head) {
+  // The headline at a size, in `most` lines at most: each word where it
+  // falls, the lines as even as they go, none left to a lone «dos» or «+365».
+  const head = headline(due)
+  const set = (size: number, most: number) => {
+    const sized = head.map((word) => {
       const font = word.face(size)
-      const width = measure(word.text, font)
-      let at = x && x + measure(" ", font)
-      if (at + width > WIDTH) {
-        // Not at this size: a word wider than the line, or a line left to
-        // a lone «e» or «dos».
-        const line = lines[lines.length - 1]
-        if (!x || (line.length === 1 && line[0].text.length < 4)) fits = false
-        if (x) lines.push([])
-        at = 0
+      return {
+        ...word,
+        font,
+        width: measure(word.text, font),
+        space: measure(" ", font),
       }
-      lines[lines.length - 1].push({ text: word.text, font, x: at })
-      x = at + width
+    })
+    const breaks = (
+      from: number,
+      left: number,
+    ): { cost: number; ends: number[] } | null => {
+      if (from === sized.length) return { cost: 0, ends: [] }
+      if (!left) return null
+      let found: { cost: number; ends: number[] } | null = null
+      let x = 0
+      for (let end = from + 1; end <= sized.length; end++) {
+        const word = sized[end - 1]
+        x += (end - 1 > from ? word.space : 0) + word.width
+        if (x > WIDTH || (word.fresh && end - 1 > from)) break
+        if (end - from === 1 && word.text.length < 5) continue
+        const rest = breaks(end, left - 1)
+        const cost = rest ? rest.cost + (WIDTH - x) ** 2 : Infinity
+        if (rest && cost < (found?.cost ?? Infinity))
+          found = { cost, ends: [end, ...rest.ends] }
+      }
+      return found
     }
-    const height = lines.length * size * 1.06
-    return { lines, size, height, fits }
+    const ends = breaks(0, most)?.ends
+    if (!ends) return null
+    let from = 0
+    return ends.map((end) => {
+      let x = 0
+      const line = sized.slice(from, end).map((word, i) => {
+        const at = i ? x + word.space : 0
+        x = at + word.width
+        return { text: word.text, font: word.font, x: at }
+      })
+      from = end
+      return line
+    })
   }
-  // As large as its room takes.
-  const room = footTop - 70 - TOP
-  let type = set(60)
-  for (let size = 176; size > 60; size -= 4) {
-    const tried = set(size)
-    if (tried.fits && tried.height <= room) {
-      type = tried
-      break
+  // As large as its room takes, a line fewer worth a little of its size
+  // («Evangelho de / São Mateus», not «Evangelho / de São / Mateus»).
+  let size = 60
+  let lines = set(size, head.length) ?? []
+  let best = 0
+  for (let tried = 176; tried > 60; tried -= 4) {
+    const fit = set(tried, Math.floor(room / (tried * 1.06)))
+    const worth = fit ? tried * (1 - 0.04 * fit.length) : 0
+    if (fit && worth > best) {
+      best = worth
+      size = tried
+      lines = fit
     }
   }
   ctx.fillStyle = look.ink
-  let y = TOP + (room - type.height) * 0.45 + type.size * 0.8
-  for (const line of type.lines) {
+  let y = frame.head + (room - lines.length * size * 1.06) * 0.45 + size * 0.8
+  for (const line of lines) {
     for (const word of line) put(word.text, word.font, y, EDGE + word.x)
-    y += type.size * 1.06
+    y += size * 1.06
   }
 
   ctx.fillStyle = look.small
   // The verse's opening mark hung in the margin, its letters on it.
-  const hang = said.text.startsWith("«") ? measure("«", foot[0][1]) : 0
-  foot.forEach(([text, font], i) => {
-    put(text, font, footTop + 50 + i * 64, i ? EDGE : EDGE - hang)
+  const italic = serif(verse.size)
+  const hang = said.text.startsWith("«") ? measure("«", italic) : 0
+  verse.lines.forEach((line, i) => {
+    put(line, italic, first + i * step, i ? EDGE : EDGE - hang)
   })
+  put(said.source, sans(frame.source), source)
   // The podcast's page on the left, the Bible's site on the right (owner).
-  const site = serif(28, "400")
-  put(PODCAST_PAGE, site, SITES)
-  put(host, site, SITES, EDGE + WIDTH - measure(host, site))
-  put(PODCAST_HANDLE, site, SITES + 38)
+  const site = serif(frame.site, "400")
+  put(PODCAST_PAGE, site, frame.sites)
+  put(host, site, frame.sites, EDGE + WIDTH - measure(host, site))
+  put(PODCAST_HANDLE, site, frame.sites + Math.round(frame.site * 1.3))
 
   return canvas.toDataURL("image/png")
 }
