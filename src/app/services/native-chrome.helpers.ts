@@ -38,11 +38,13 @@ export function scrollProgress(element: Element): number | null {
  * divine name is written in capitals.
  */
 function headingText(heading: Element): string {
-  return Array.from(heading.childNodes, (node) =>
-    node instanceof Element && node.classList.contains("allCaps")
+  return Array.from(heading.childNodes, (node) => {
+    // Angular's anchors: a development build writes "container" in them.
+    if (node.nodeType === Node.COMMENT_NODE) return ""
+    return node instanceof Element && node.classList.contains("allCaps")
       ? node.textContent?.toLocaleUpperCase("pt")
-      : node.textContent,
-  )
+      : node.textContent
+  })
     .join("")
     .replace(/\s+/g, " ")
     .trim()

@@ -5,6 +5,7 @@ import {
   type BibleReference,
   BibleReferenceService,
 } from "../../services/bible-reference.service"
+import { currentSectionHeading } from "../../services/native-chrome.helpers"
 import { ToastService } from "../../services/toast.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { VerseSectionComponent } from "./verse-section.component"
@@ -240,6 +241,10 @@ describe("VerseSectionComponent", () => {
     const host: HTMLElement = fixture.nativeElement
     const heading = host.querySelector("[data-section-heading]") as HTMLElement
     expect(heading.textContent).toBe("Hino à justiça do Senhor")
+    // The bar, past the heading: without the template's comment nodes.
+    expect(currentSectionHeading(host, Number.MAX_SAFE_INTEGER)).toBe(
+      "Hino à justiça do SENHOR",
+    )
     const name = heading.querySelector(".allCaps") as HTMLElement
     expect(getComputedStyle(name).fontVariantCaps).toBe("small-caps")
     expect(getComputedStyle(name).color).toBe(getComputedStyle(heading).color)
