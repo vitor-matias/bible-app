@@ -371,6 +371,8 @@ final class AudioSlot {
     }
 
     private(set) var atEnd = false
+    /// Paused by a schedule's end, the stream going on past it: a remote ▶ starts the chapter again.
+    private(set) var stoppedAtEnd = false
     /// The item the player is on, or is moving to: at a stream's own end the queue hasn't moved yet.
     private weak var attached: AVPlayerItem?
     /// Where the attached item is to start, until it is ready there.
@@ -445,6 +447,7 @@ final class AudioSlot {
         adopted = false
         ready = false
         atEnd = false
+        stoppedAtEnd = false
         pendingAt = nil
         itemObservation = nil
         dropStandby()
@@ -658,6 +661,7 @@ final class AudioSlot {
         }
         if player.timeControlStatus == .playing && wantsPlay { return }
         cancelGap()  // asked to play: no waiting
+        stoppedAtEnd = false
         if !wantsPlay {
             wantsPlay = true
             send("play")
@@ -710,6 +714,7 @@ final class AudioSlot {
 
     func seek(_ seconds: Double, done: @escaping () -> Void) {
         atEnd = false
+        stoppedAtEnd = false
         let held = cancelGap()
         closeStretch()
         send("seeking", time: seconds)
@@ -762,6 +767,14 @@ final class AudioSlot {
     private func removeBoundaries() {
         if let boundaryObserver { player.removeTimeObserver(boundaryObserver) }
         boundaryObserver = nil
+    }
+
+    /// Where the chapter being heard starts in this stream; nil where its first part is in another.
+    var chapterStart: Double? {
+        guard let schedule, schedule.segments.indices.contains(segment) else { return nil }
+        var first = segment
+        while first > 0 && schedule.segments[first - 1].title == schedule.segments[segment].title { first -= 1 }
+        return schedule.segments[first].url == url ? schedule.segments[first].start : nil
     }
 
     /// Boundary observers for what the segment has ahead, and the next stream made ready.
@@ -857,6 +870,7 @@ final class AudioSlot {
             LateOutput.partEnded()
             closeStretch(at: min(now, end))
             wantsPlay = false
+            stoppedAtEnd = true
             player.pause()
             // Stopped: lifted, so a play from here goes on as it did. Sought too, or the item stayed there.
             let lifted = player.currentItem?.forwardPlaybackEndTime.isValid == true
@@ -1120,6 +1134,8 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func play(_ call: CAPPluginCall) {
         with(call) { slot in
+            // Nothing to play (its load failed): rejected there, and the session left to whoever has it.
+            guard slot.canPlay else { return slot.play(call) }
             self.activate()
             self.lastPlayed = slot
             slot.play(call)
@@ -1143,8 +1159,21 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     func resumeFromRemote() -> Bool {
         // Ended, the page decides what plays (review: replayed from 0:00 off its part, the page knowing nothing).
         guard let slot = lastPlayed, slot.canPlay, !slot.atEnd else { return false }
+        if slot.stoppedAtEnd && !slot.wantsPlay { return restart(slot) }
         if !slot.wantsPlay {
             activate()
+            slot.resume()
+            slot.showPlaying()
+        }
+        return true
+    }
+
+    /// A remote ▶ on a chapter stopped at its end, the stream going on past it: from the chapter's first
+    /// part again, as the in-app ▶ does. False where that part is in another stream: the page's to do.
+    private func restart(_ slot: AudioSlot) -> Bool {
+        guard let start = slot.chapterStart else { return false }
+        slot.seek(start) {
+            self.activate()
             slot.resume()
             slot.showPlaying()
         }
@@ -1277,7 +1306,11 @@ struct NowPlaying: Equatable {
         var media = NowPlaying(
             title: segment.title, artist: segment.artist, playing: playing,
             position: (segment.span == nil ? segment.offset : 0) + (time - segment.start),
-            duration: segment.span ?? (schedule.length > 0 ? schedule.length : media - segment.start), rate: rate, art: segment.art)
+            // An open part after others (a chapter in parts): the schedule's length lacks it, the stream has it.
+            duration: segment.span
+                ?? (segment.end == nil && segment.offset > 0 && media > 0 ? segment.offset + media - segment.start
+                    : schedule.length > 0 ? schedule.length : media - segment.start),
+            rate: rate, art: segment.art)
         // A day's parts each shown on their own: ⏮ ⏭ step through them.
         media.tracks = segment.span != nil
         return media

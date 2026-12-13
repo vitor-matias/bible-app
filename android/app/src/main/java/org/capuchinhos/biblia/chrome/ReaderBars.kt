@@ -111,6 +111,13 @@ import org.capuchinhos.biblia.R
 /** Above this text scale the section heading leaves the bar: the passage keeps its room. */
 internal const val SUBTITLE_MAX_FONT_SCALE = 1.3f
 
+/**
+ * A sheet or the bars leaving ends the tip for this launch only if it has been
+ * seen: one not shown yet waits for the title. A toast only hides it (review).
+ */
+internal fun passageHintEnds(shown: Boolean, sheetOpen: Boolean, collapsed: Boolean): Boolean =
+    shown && (sheetOpen || collapsed)
+
 internal fun subtitleFits(fontScale: Float) = fontScale < SUBTITLE_MAX_FONT_SCALE
 
 /**
@@ -339,11 +346,13 @@ internal fun PassageTitle(chrome: ChromeController, state: ChromeState, enabled:
         val tooltip = rememberTooltipState(isPersistent = true)
         val nudge = remember { Animatable(0f) }
         val titleAway = chrome.sheet != null || chrome.collapsed || chrome.toast != null
-        LaunchedEffect(chrome.passageHint, titleAway) {
+        var shown by remember { mutableStateOf(false) }
+        LaunchedEffect(chrome.passageHint, titleAway, chrome.toast) {
             // Gone with the title (the bars hiding as the text is read): not
             // back this launch, over the text again (blind playtest).
-            if (chrome.passageHint && titleAway) chrome.endPassageHint()
+            if (chrome.passageHint && passageHintEnds(shown, chrome.sheet != null, chrome.collapsed)) chrome.endPassageHint()
             if (!chrome.passageHint || titleAway) return@LaunchedEffect
+            shown = true
             try {
                 coroutineScope {
                     // Not for minutes over the title: ten seconds a launch, back

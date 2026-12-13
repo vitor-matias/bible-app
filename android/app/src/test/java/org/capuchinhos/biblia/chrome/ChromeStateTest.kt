@@ -489,15 +489,15 @@ class ChromeInsetsTest {
         assertEquals(ChromeInsets(88f, card, collapsed = true), chromeInsets(state.copy(podcast = podcast), collapsed = true, 24f, 48f, podcastCard = 250f))
         assertEquals(ChromeInsets(88f, card), chromeInsets(state.copy(inert = true), collapsed = false, 24f, 48f, podcastCard = 250f))
         // Before the card is first drawn, the mini's room.
-        assertEquals(ChromeInsets(88f, 48f + 86f), chromeInsets(state, collapsed = false, 24f, 48f))
+        assertEquals(ChromeInsets(88f, 48f + 94f), chromeInsets(state, collapsed = false, 24f, 48f))
     }
 
     // At the mini height the arrows are in its row (owner): only the mini is kept clear.
     @Test
     fun countsTheMiniSheetWithTheArrowsInIt() {
         val tucked = reader.copy(chapterNavigation = true, podcast = podcast.copy(collapsed = true))
-        assertEquals(ChromeInsets(88f, 48f + 86f), chromeInsets(tucked, collapsed = false, 24f, 48f, podcastCard = 250f))
-        assertEquals(ChromeInsets(88f, 48f + 86f), chromeInsets(tucked.copy(chapterNavigation = false), collapsed = false, 24f, 48f, podcastCard = 250f))
+        assertEquals(ChromeInsets(88f, 48f + 94f), chromeInsets(tucked, collapsed = false, 24f, 48f, podcastCard = 250f))
+        assertEquals(ChromeInsets(88f, 48f + 94f), chromeInsets(tucked.copy(chapterNavigation = false), collapsed = false, 24f, 48f, podcastCard = 250f))
     }
 
     // As on iOS: up while there is a podcast, playing or paused; not over a web panel.
@@ -526,6 +526,16 @@ class ChromeInsetsTest {
         val reader = reader.copy(passageLabel = "Génesis 2", podcast = podcast)
         assertEquals("Génesis 2", podcastTitle(reader, podcast))
         assertTrue(podcastTitleOpensPicker(reader))
+    }
+
+    // Review: a tip asked for under a sheet or a toast was dropped before it was ever seen.
+    @Test
+    fun endsOnlyATipThatWasSeen() {
+        assertFalse(passageHintEnds(shown = false, sheetOpen = true, collapsed = false))
+        assertFalse(passageHintEnds(shown = false, sheetOpen = false, collapsed = true))
+        assertTrue(passageHintEnds(shown = true, sheetOpen = true, collapsed = false))
+        assertTrue(passageHintEnds(shown = true, sheetOpen = false, collapsed = true))
+        assertFalse(passageHintEnds(shown = true, sheetOpen = false, collapsed = false))
     }
 
     // A plan day has no end of the chapter to sleep at, but its own end.
@@ -562,10 +572,10 @@ class ChromeInsetsTest {
         val page = ChromeState(mode = ChromeMode.Page)
         assertEquals(ChromeInsets(88f, 48f), chromeInsets(page, collapsed = false, 24f, 48f))
         val mini = page.copy(podcast = podcast.copy(collapsed = true))
-        assertEquals(ChromeInsets(88f, 48f + 86f), chromeInsets(mini, collapsed = false, 24f, 48f, podcastCard = 250f))
+        assertEquals(ChromeInsets(88f, 48f + 94f), chromeInsets(mini, collapsed = false, 24f, 48f, podcastCard = 250f))
         val card = page.copy(podcast = podcast)
         assertEquals(ChromeInsets(88f, 48f + 250f + 12f), chromeInsets(card, collapsed = false, 24f, 48f, podcastCard = 250f))
-        assertEquals(ChromeInsets(88f, 48f + 86f), chromeInsets(card, collapsed = false, 24f, 48f))
+        assertEquals(ChromeInsets(88f, 48f + 94f), chromeInsets(card, collapsed = false, 24f, 48f))
         assertEquals(ChromeInsets(88f, 48f + 250f + 12f), chromeInsets(card.copy(inert = true), collapsed = false, 24f, 48f, podcastCard = 250f))
     }
 

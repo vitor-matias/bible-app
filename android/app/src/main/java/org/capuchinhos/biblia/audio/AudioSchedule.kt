@@ -126,7 +126,11 @@ internal fun sessionPosition(seg: Segment, pos: Double): Double = (if (seg.span 
  * schedule whose end is unknown (a chapter with no end) the stream's, [media] s.
  */
 internal fun sessionLength(seg: Segment, sched: Schedule, media: Double = 0.0): Double =
-    seg.span ?: sched.length.takeIf { it > 0 } ?: (media - seg.start).coerceAtLeast(0.0)
+    seg.span
+        // An open part after others (a chapter in parts): the schedule's length lacks it, the stream has it.
+        ?: (seg.offset + media - seg.start).takeIf { seg.end == null && seg.offset > 0 && media > 0 }
+        ?: sched.length.takeIf { it > 0 }
+        ?: (media - seg.start).coerceAtLeast(0.0)
 
 /** Stretches played without a seek, jump or change of stream (NativePlayed). */
 internal data class Played(val url: String, val from: Double, val to: Double)

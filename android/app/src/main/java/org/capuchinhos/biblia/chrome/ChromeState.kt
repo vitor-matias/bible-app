@@ -613,8 +613,8 @@ object BarMetrics {
     /** What floats over the text (auto-scroll, +365) keeps this far from the bars and the arrows. */
     const val floatingGap = 12f
 
-    /** The +365 sheet's mini height over the navigation bar: the drag handle (22 dp as laid out), the 56 dp row and 8 dp clear of the bar. */
-    const val podcastMini = 86f
+    /** The +365 sheet's mini height over the navigation bar: the drag handle (30 dp as laid out), the 56 dp row and 8 dp clear of the bar. */
+    const val podcastMini = 94f
 }
 
 /** The books and chapters the picker offers (utils/passage-picker.ts). */

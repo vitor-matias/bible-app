@@ -205,6 +205,11 @@ final class NativeAudioTests: XCTestCase {
         let chapter = try XCTUnwrap(
             NowPlaying.segment(AudioSchedule(segments: [open], length: 0), index: 0, time: 17.5, playing: true, rate: 1, media: 300))
         XCTAssertEqual(chapter.info[MPMediaItemPropertyPlaybackDuration] as? Double, 290)
+        // Review: a chapter in parts, its last one open, counted the earlier parts alone.
+        let last = try XCTUnwrap(AudioSegment(["url": "b", "start": 10, "offset": 100]))
+        let parts = try XCTUnwrap(
+            NowPlaying.segment(AudioSchedule(segments: [last], length: 100), index: 0, time: 17.5, playing: true, rate: 1, media: 300))
+        XCTAssertEqual(parts.info[MPMediaItemPropertyPlaybackDuration] as? Double, 390)
         XCTAssertEqual(try XCTUnwrap(media.info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double), 7.5, accuracy: 0.001)
         // A day's parts: ⏮ ⏭ on the lock screen (owner); a chapter's parts keep ±15 s.
         XCTAssertTrue(media.tracks)
@@ -764,5 +769,34 @@ final class NativeAudioTests: XCTestCase {
         LateOutput.announce { told.append(4) }
         LateOutput.now()
         XCTAssertEqual(told, [1, 2, 3, 4])
+    }
+
+    /// Review: stopped at a chapter's end inside a longer stream, the lock screen's ▶ played on past it.
+    func testAChapterStoppedAtItsEndStartsAgainFromItsFirstPart() throws {
+        let a = try silence("cs")
+        let slot = AudioSlot(id: "cs")
+        defer { slot.destroy() }
+        let ready = expectation(description: "ready")
+        let paused = expectation(description: "stopped at the end")
+        slot.emit = { event in
+            if event.type == "loadedmetadata" { ready.fulfill() }
+            if event.type == "pause" { paused.fulfill() }
+        }
+        slot.load(url: a.absoluteString, at: 0)
+        slot.setSchedule(
+            AudioSchedule(
+                segments: [
+                    AudioSegment(url: a.absoluteString, start: 0, end: 0.2, title: "A", artist: "X", offset: 0),
+                    AudioSegment(url: a.absoluteString, start: 0.2, end: 0.6, title: "A", artist: "X", offset: 0.2),
+                ], length: 0.6))
+        wait(for: [ready], timeout: 20)
+        XCTAssertFalse(slot.stoppedAtEnd)
+        slot.wantsPlay = true
+        slot.start()
+        wait(for: [paused], timeout: 20)
+        XCTAssertTrue(slot.stoppedAtEnd)
+        XCTAssertEqual(slot.chapterStart, 0)
+        slot.seek(0) {}
+        XCTAssertFalse(slot.stoppedAtEnd)
     }
 }
