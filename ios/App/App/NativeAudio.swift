@@ -480,6 +480,7 @@ final class AudioSlot {
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) {
             [weak self] _ in
             guard let self else { return }
+            LateOutput.partEnded()
             // The segment's end, which the item was told to stop at.
             if item.forwardPlaybackEndTime.isValid, let schedule = self.schedule, let end = schedule.hardEnd(at: self.segment) {
                 let next = self.segment + 1
@@ -639,6 +640,7 @@ final class AudioSlot {
     }
 
     func play(_ call: CAPPluginCall) {
+        LateOutput.now()
         guard canPlay else { return call.reject("Nothing to play") }
         if player.timeControlStatus == .playing && wantsPlay && !atEnd { return call.resolve() }
         playCalls.append(call)
@@ -691,6 +693,7 @@ final class AudioSlot {
     }
 
     func pause() {
+        LateOutput.now()
         let was = wantsPlay
         closeStretch()
         wantsPlay = false
@@ -851,6 +854,7 @@ final class AudioSlot {
                 }
             }
         case .stop(let end):
+            LateOutput.partEnded()
             closeStretch(at: min(now, end))
             wantsPlay = false
             player.pause()
@@ -878,6 +882,7 @@ final class AudioSlot {
             holdForGap(next)
             enteredSegment(at: schedule.segments[next].start)
         case .switchTo(let next):
+            LateOutput.partEnded()
             switchTo(next, advance: true)
         }
     }
@@ -970,19 +975,22 @@ final class AudioSlot {
     func showStopped() {
         NowPlayingCenter.playing = false
         let center = MPNowPlayingInfoCenter.default()
-        center.playbackState = .paused
+        LateOutput.announce { center.playbackState = .paused }
         if schedule != nil, segment >= 0 { return updateNowPlaying() }
-        guard var info = center.nowPlayingInfo else { return }
-        info[MPNowPlayingInfoPropertyPlaybackRate] = 0.0
-        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = time
-        center.nowPlayingInfo = info
+        let stoppedAt = time
+        LateOutput.announce {
+            guard var info = center.nowPlayingInfo else { return }
+            info[MPNowPlayingInfoPropertyPlaybackRate] = 0.0
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = stoppedAt
+            center.nowPlayingInfo = info
+        }
     }
 
     /// The reverse of showStopped: playing on by itself (the network back after a hold), the lock screen's
     /// toggle must pause, not send a "play" the page ignores (review).
     func showPlaying() {
         NowPlayingCenter.playing = true
-        MPNowPlayingInfoCenter.default().playbackState = .playing
+        LateOutput.announce { MPNowPlayingInfoCenter.default().playbackState = .playing }
     }
 
     func updateNowPlaying() {
@@ -993,7 +1001,7 @@ final class AudioSlot {
         var info = media.info
         if let artwork = CoverArtRenderer.artwork(media.art) ?? NowPlayingCenter.artwork { info[MPMediaItemPropertyArtwork] = artwork }
         CoverMotion.add(media.art, to: &info)
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        LateOutput.announce { MPNowPlayingInfoCenter.default().nowPlayingInfo = info }
     }
 
     func destroy() {
@@ -1021,7 +1029,7 @@ final class SessionRelease {
     private var work: DispatchWorkItem?
 
     init(
-        delay: Double = 1,
+        delay: Double = 1 + LateOutput.tail,
         deactivate: @escaping () -> Void = { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     ) {
         (self.delay, self.deactivate) = (delay, deactivate)
@@ -1303,6 +1311,52 @@ struct NowPlaying: Equatable {
 }
 
 /// Wires the remote commands once; they stay enabled only while media is set.
+/// A car or Bluetooth speaker plays a second or so behind the phone, and drops what it still holds on
+/// hearing «paused» or a new track: the end of a chapter was cut (owner, car radio). So what a part's own end
+/// changes is told it that much later. Main thread.
+enum LateOutput {
+    static let tail = 2.0
+    private static var until = Date.distantPast
+    private static var pending: [() -> Void] = []
+
+    static func lags(_ outputs: [AVAudioSession.Port]) -> Bool {
+        outputs.contains { [.bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .carAudio, .airPlay].contains($0) }
+    }
+
+    /// A part has just ended by itself.
+    static func partEnded(lagging: Bool = lags(AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType))) {
+        if lagging { until = Date() + tail }
+    }
+
+    /// Asked for by someone (play, pause): told at once, anything held first.
+    static func now() {
+        until = .distantPast
+        flush()
+    }
+
+    static func announce(_ write: @escaping () -> Void) {
+        let wait = until.timeIntervalSinceNow
+        guard wait > 0 else {
+            flush()
+            return write()
+        }
+        pending.append(write)
+        if pending.count == 1 { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { flushWhenDue() } }
+    }
+
+    private static func flushWhenDue() {
+        let wait = until.timeIntervalSinceNow
+        if wait > 0 { return DispatchQueue.main.asyncAfter(deadline: .now() + wait) { flushWhenDue() } }
+        flush()
+    }
+
+    private static func flush() {
+        let writes = pending
+        pending = []
+        writes.forEach { $0() }
+    }
+}
+
 final class NowPlayingCenter {
     private let send: (String, [String: Any]) -> Void
     private var wired = false
@@ -1310,6 +1364,10 @@ final class NowPlayingCenter {
     init(send: @escaping (String, [String: Any]) -> Void) { self.send = send }
 
     func update(_ media: NowPlaying?) {
+        LateOutput.announce { self.publish(media) }
+    }
+
+    private func publish(_ media: NowPlaying?) {
         let commands = MPRemoteCommandCenter.shared()
         wire(commands)
         let all: [MPRemoteCommand] = [

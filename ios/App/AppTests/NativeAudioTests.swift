@@ -741,4 +741,28 @@ final class NativeAudioTests: XCTestCase {
         plugin.reset(CAPPluginCall(callbackId: "reset", methodName: "reset", options: [:], success: { _, _ in }, error: { _ in }))
         wait(for: [released], timeout: 2)
     }
+
+    /// Owner: the car radio cut each chapter's end, told «paused» and the next title while still playing it.
+    func testACarHearsOfAPartsEndOnlyOnceItHasPlayedIt() {
+        XCTAssertTrue(LateOutput.lags([.bluetoothA2DP]))
+        XCTAssertTrue(LateOutput.lags([.carAudio]))
+        XCTAssertFalse(LateOutput.lags([.builtInSpeaker]))
+        var told: [Int] = []
+        LateOutput.partEnded(lagging: false)
+        LateOutput.announce { told.append(1) }
+        XCTAssertEqual(told, [1], "the phone's own speaker: at once")
+        LateOutput.partEnded(lagging: true)
+        LateOutput.announce { told.append(2) }
+        LateOutput.announce { told.append(3) }
+        XCTAssertEqual(told, [1])
+        let due = expectation(description: "due")
+        DispatchQueue.main.asyncAfter(deadline: .now() + LateOutput.tail + 0.3) { due.fulfill() }
+        wait(for: [due], timeout: LateOutput.tail + 2)
+        XCTAssertEqual(told, [1, 2, 3])
+        // A tap is told at once, what was held first.
+        LateOutput.partEnded(lagging: true)
+        LateOutput.announce { told.append(4) }
+        LateOutput.now()
+        XCTAssertEqual(told, [1, 2, 3, 4])
+    }
 }
