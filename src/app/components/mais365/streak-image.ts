@@ -30,6 +30,7 @@ const YELLOW = "#fcd040"
 const PODCAST_PAGE = "ejns.pt/mais365"
 /** Its Instagram, as that page links it. */
 const PODCAST_HANDLE = "@mais365_pt"
+const APP_NAME = "Bíblia Sagrada"
 /**
  * A format's measures: the signature's baseline, where the headline's room
  * starts, the sites' baseline and size, the verse's sizes (the first that
@@ -238,8 +239,9 @@ export async function milestoneImage(
   format: StreakImageFormat = "story",
 ): Promise<string> {
   // Drawn with the fallback if a font or picture can't be had.
-  const [logo] = await Promise.all([
+  const [logo, icon] = await Promise.all([
     picture("/cover/logo.png"),
+    picture("/icons/maskable_icon_x192.png"),
     ...[serif(100), serif(40, "400")].map((font) =>
       document.fonts.load(font, "PODCAST dias").catch(() => undefined),
     ),
@@ -381,11 +383,29 @@ export async function milestoneImage(
     put(line, italic, first + i * step, i ? EDGE : EDGE - hang)
   })
   put(said.source, sans(frame.source), source)
-  // The podcast's page on the left, the Bible's site on the right (owner).
+  // The podcast's page and Instagram on the left; on the right this app, its
+  // icon beside its name and site (owner).
   const site = serif(frame.site, "400")
+  const under = frame.sites + Math.round(frame.site * 1.3)
   put(PODCAST_PAGE, site, frame.sites)
-  put(host, site, frame.sites, EDGE + WIDTH - measure(host, site))
-  put(PODCAST_HANDLE, site, frame.sites + Math.round(frame.site * 1.3))
+  put(PODCAST_HANDLE, site, under)
+  const name = sans(frame.site)
+  const app = Math.max(measure(APP_NAME, name), measure(host, site))
+  const left = EDGE + WIDTH - app
+  put(APP_NAME, name, frame.sites, left)
+  put(host, site, under, left)
+  if (icon) {
+    // As tall as the two lines, rounded as the app's on a home screen.
+    const size = Math.round(frame.site * 2.3)
+    const x = left - size - Math.round(frame.site * 0.5)
+    const y = frame.sites - Math.round(frame.site * 0.85)
+    ctx.save()
+    ctx.beginPath()
+    ctx.roundRect(x, y, size, size, size * 0.22)
+    ctx.clip()
+    ctx.drawImage(icon, x, y, size, size)
+    ctx.restore()
+  }
 
   return canvas.toDataURL("image/png")
 }

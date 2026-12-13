@@ -8,7 +8,7 @@ import { milestoneWords } from "./streak-milestone.component"
 
 describe("milestoneImage", () => {
   const host = "biblia.capuchinhos.org"
-  const sites = ["ejns.pt/mais365", host, "@mais365_pt"]
+  const sites = ["ejns.pt/mais365", "@mais365_pt", "Bíblia Sagrada", host]
   const drawn = async (due: { days: number } | { section: string }) => {
     const fillText = vi.spyOn(CanvasRenderingContext2D.prototype, "fillText")
     const url = await milestoneImage(due, milestoneWords(due), host)
@@ -49,15 +49,15 @@ describe("milestoneImage", () => {
     const picture = vi.spyOn(CanvasRenderingContext2D.prototype, "drawImage")
     const texts = await drawn({ days: 30 })
     // The +365 logo after «PODCAST», as on its posts: tinted, then drawn.
-    expect(picture).toHaveBeenCalledTimes(2)
+    expect(picture).toHaveBeenCalledTimes(3)
     expect(texts[0]).toBe("PODCAST")
     // The headline, word by word, then the verse whole between its marks.
     const verse =
       "«Nem só de pão vive o homem, mas de toda a palavra que sai da boca de Deus.»"
-    expect(texts.slice(1, -4).join(" ")).toBe(
+    expect(texts.slice(1, -5).join(" ")).toBe(
       `30 dias seguidos a ler a Bíblia com o +365 ${verse}`,
     )
-    expect(texts.slice(-4)).toEqual(["Mt 4,4", ...sites])
+    expect(texts.slice(-5)).toEqual(["Mt 4,4", ...sites])
   })
 
   it("draws a finished section's name and verse", async () => {
@@ -65,7 +65,7 @@ describe("milestoneImage", () => {
     expect(texts.join(" ")).toContain(
       "Período concluído Tempo do Exílio «Eu conheço bem os desígnios",
     )
-    expect(texts.slice(-4)).toEqual(["Jr 29,11", ...sites])
+    expect(texts.slice(-5)).toEqual(["Jr 29,11", ...sites])
   })
 
   it("draws a fact where one stands in the verse's place, unquoted", async () => {
@@ -85,7 +85,7 @@ describe("milestoneImage", () => {
     expect(face("seguidos")).toMatch(/^italic .*"PT Serif"/)
     expect(face("+365")).toMatch(/^italic .*"PT Serif"/)
     // The verse in the serif's italic, where it is from bold, as the posts end.
-    expect(texts.at(-5)?.font).toMatch(/^italic .*"PT Serif"/)
+    expect(texts.at(-6)?.font).toMatch(/^italic .*"PT Serif"/)
     expect(face("Sl 119 (118),164")).toMatch(/^(bold|700) .*sans-serif$/)
   })
 
@@ -136,7 +136,7 @@ describe("milestoneImage", () => {
         const texts = await set(due, said, format)
         const height = STREAK_IMAGE_HEIGHTS[format]
         const site = texts.filter((t) => sites.includes(t.text))
-        expect(site.length).toBe(3)
+        expect(site.length).toBe(4)
         const rest = texts.filter((t) => !sites.includes(t.text))
         // The verse in five lines at the most, at a smaller size if it must.
         const verse = rest.filter((t) => /^italic/.test(t.font) && t.size <= 80)
