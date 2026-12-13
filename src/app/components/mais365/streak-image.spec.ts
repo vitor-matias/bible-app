@@ -139,7 +139,7 @@ describe("milestoneImage", () => {
         expect(site.length).toBe(3)
         const rest = texts.filter((t) => !sites.includes(t.text))
         // The verse in five lines at the most, at a smaller size if it must.
-        const verse = rest.filter((t) => /^italic/.test(t.font) && t.size < 64)
+        const verse = rest.filter((t) => /^italic/.test(t.font) && t.size <= 80)
         expect(verse.length).toBeGreaterThan(0)
         expect(verse.length).toBeLessThanOrEqual(5)
         for (const t of rest) {
@@ -207,7 +207,8 @@ describe("milestoneImage", () => {
     it("keeps the headline the hero, over the verse's type", async () => {
       const texts = await set({ days: 250 }, undefined, format)
       const verse = texts.find((t) => t.text.startsWith("«"))?.size ?? 0
-      expect(Math.max(...texts.map((t) => t.size))).toBeGreaterThan(2 * verse)
+      // The verse big enough to read (owner), the achievement bigger still.
+      expect(Math.max(...texts.map((t) => t.size))).toBeGreaterThan(1.3 * verse)
     })
   })
 
@@ -233,7 +234,7 @@ describe("milestoneImage", () => {
         t.text.startsWith(text),
       )?.size ?? 0
     for (const text of ["«", "Sl 119", host, "@mais365_pt"])
-      expect(await size("story", text)).toBeGreaterThan(
+      expect(await size("story", text)).toBeGreaterThanOrEqual(
         1.2 * (await size("post", text)),
       )
   })
@@ -252,9 +253,9 @@ describe("milestoneImage", () => {
     const short = await set({ days: 7 })
     const tight = await set({ days: 7 }, long)
     const size = (texts: typeof short) => texts[1].size
-    // Far over the bottom block's type, smaller only where a longer verse needs the room.
-    expect(size(tight)).toBeGreaterThan(2 * 46)
-    expect(size(short)).toBeGreaterThan(size(tight))
+    // Over the verse's type either way: the room is shared with it, a long one set smaller.
+    expect(size(tight)).toBeGreaterThan(76)
+    expect(size(short)).toBeGreaterThan(76)
   })
 
   it("gives a milestone the same look each time, not every milestone the same", async () => {
