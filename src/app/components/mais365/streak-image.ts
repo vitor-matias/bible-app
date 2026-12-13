@@ -51,7 +51,7 @@ const FRAMES: Record<StreakImageFormat, Frame> = {
     signature: 302,
     head: 390,
     sites: 1550,
-    site: 38,
+    site: 34,
     verse: [76, 68, 60, 52, 46],
     source: 60,
   },
@@ -239,9 +239,10 @@ export async function milestoneImage(
   format: StreakImageFormat = "story",
 ): Promise<string> {
   // Drawn with the fallback if a font or picture can't be had.
-  const [logo, icon] = await Promise.all([
+  const [logo, icon, cover] = await Promise.all([
     picture("/cover/logo.png"),
     picture("/icons/maskable_icon_x192.png"),
+    picture("/imgs/mais365-cover.jpg"),
     ...[serif(100), serif(40, "400")].map((font) =>
       document.fonts.load(font, "PODCAST dias").catch(() => undefined),
     ),
@@ -383,29 +384,32 @@ export async function milestoneImage(
     put(line, italic, first + i * step, i ? EDGE : EDGE - hang)
   })
   put(said.source, sans(frame.source), source)
-  // The podcast's page and Instagram on the left; on the right this app, its
-  // icon beside its name and site (owner).
+  // The podcast on the left, this app on the right, each with its icon
+  // (owner): the podcast's cover, its page and Instagram; the app's name and site.
   const site = serif(frame.site, "400")
   const under = frame.sites + Math.round(frame.site * 1.3)
-  put(PODCAST_PAGE, site, frame.sites)
-  put(PODCAST_HANDLE, site, under)
-  const name = sans(frame.site)
-  const app = Math.max(measure(APP_NAME, name), measure(host, site))
-  const left = EDGE + WIDTH - app
-  put(APP_NAME, name, frame.sites, left)
-  put(host, site, under, left)
-  if (icon) {
-    // As tall as the two lines, rounded as the app's on a home screen.
-    const size = Math.round(frame.site * 2.3)
-    const x = left - size - Math.round(frame.site * 0.5)
-    const y = frame.sites - Math.round(frame.site * 0.85)
+  // As tall as the two lines, rounded as an app's on a home screen.
+  const tile = Math.round(frame.site * 2.3)
+  const gap = Math.round(frame.site * 0.5)
+  const top = frame.sites - Math.round(frame.site * 0.85)
+  const badge = (image: HTMLImageElement, x: number) => {
     ctx.save()
     ctx.beginPath()
-    ctx.roundRect(x, y, size, size, size * 0.22)
+    ctx.roundRect(x, top, tile, tile, tile * 0.22)
     ctx.clip()
-    ctx.drawImage(icon, x, y, size, size)
+    ctx.drawImage(image, x, top, tile, tile)
     ctx.restore()
   }
+  const beside = cover ? EDGE + tile + gap : EDGE
+  if (cover) badge(cover, EDGE)
+  put(PODCAST_PAGE, site, frame.sites, beside)
+  put(PODCAST_HANDLE, site, under, beside)
+  const name = sans(frame.site)
+  const left =
+    EDGE + WIDTH - Math.max(measure(APP_NAME, name), measure(host, site))
+  if (icon) badge(icon, left - tile - gap)
+  put(APP_NAME, name, frame.sites, left)
+  put(host, site, under, left)
 
   return canvas.toDataURL("image/png")
 }

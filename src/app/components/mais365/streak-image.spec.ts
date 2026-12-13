@@ -49,7 +49,7 @@ describe("milestoneImage", () => {
     const picture = vi.spyOn(CanvasRenderingContext2D.prototype, "drawImage")
     const texts = await drawn({ days: 30 })
     // The +365 logo after «PODCAST», as on its posts: tinted, then drawn.
-    expect(picture).toHaveBeenCalledTimes(3)
+    expect(picture).toHaveBeenCalledTimes(4)
     expect(texts[0]).toBe("PODCAST")
     // The headline, word by word, then the verse whole between its marks.
     const verse =
