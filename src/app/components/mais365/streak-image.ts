@@ -1,32 +1,119 @@
-import { fit, wrap } from "../../utils/cover-art-canvas"
+import { wrap } from "../../utils/cover-art-canvas"
 import type { Milestone, MilestoneWords } from "./streak-milestone.component"
 
-/** The share image's side, in pixels: square, as the feeds crop it. */
+/** The share image's width and height, in pixels: 4:5, as the podcast's posts are. */
 export const STREAK_IMAGE_SIZE = 1080
+export const STREAK_IMAGE_HEIGHT = 1350
 
 /** The flame, its heart cut out (even-odd), on a 48 × 64 box: the dialog's and the picture's. */
 export const FLAME =
   "M25 2C27 15 41 23 41 41 41 53 33 62 24 62 15 62 7 53 7 41 7 33 11 27 15 22 16 28 18 31 21 32 19 21 20 11 25 2Z" +
   "M24 35C27 41 32 45 32 52 32 58 28 62 24 62 20 62 16 58 16 52 16 46 21 42 24 35Z"
 
-const SIDE = STREAK_IMAGE_SIZE
+const W = STREAK_IMAGE_SIZE
+const H = STREAK_IMAGE_HEIGHT
 /** The margin its posts keep: all of it set from the left, as they are. */
-const EDGE = 96
-const WIDTH = SIDE - 2 * EDGE
-/** The podcast's cream, as its covers set it, and its posts' yellow. */
+const EDGE = 104
+const WIDTH = W - 2 * EDGE
+const BLUE = "#0a3bc9"
 const CREAM = "#fdf4d5"
-const MUTED = "rgb(253 244 213 / 0.8)"
 const YELLOW = "#fcd040"
 /** Where the podcast itself is: its friars' page. */
 const PODCAST_PAGE = "ejns.pt/mais365"
-/** Baselines: the signature's, the site's, the source's; where the hero starts. */
-const SIGNATURE = 140
-const HOST = 1004
-const SOURCE = 920
-const HEAD = 206
+/** Baselines: the signature's, the sites'; the headline's room between them. */
+const SIGNATURE = 152
+const SITES = H - 84
+const TOP = 250
 /** The logo in the signature: its own 857.3 × 354 shape. */
-const LOGO_HEIGHT = 60
+const LOGO_HEIGHT = 50
 const LOGO_WIDTH = Math.round((LOGO_HEIGHT * 857.3) / 354)
+
+/**
+ * A post's colours: its ground from top to bottom, the soft lights on it
+ * (x, y, radius, colour), its type's colour and its small type's.
+ */
+type Look = {
+  ground: [string, string]
+  lights: [number, number, number, string][]
+  ink: string
+  small: string
+}
+
+/** The posts' own palettes: the lights kept off the type's side. */
+const LOOKS: Look[] = [
+  // The cover's blue, a cyan light.
+  {
+    ground: [BLUE, "#0a36bd"],
+    lights: [
+      [1200, 1080, 640, "#2f9fe2"],
+      [0, 0, 600, "#0c2fa8"],
+    ],
+    ink: YELLOW,
+    small: CREAM,
+  },
+  // Terracotta, an amber light.
+  {
+    ground: ["#c4501d", "#b03d1b"],
+    lights: [
+      [1080, 60, 640, "#ea8a22"],
+      [0, 1350, 700, "#98301a"],
+    ],
+    ink: CREAM,
+    small: CREAM,
+  },
+  // Light blue, a yellow-green light.
+  {
+    ground: ["#a9cdf2", "#8fbdec"],
+    lights: [
+      [1000, 1180, 760, "#e9ec8c"],
+      [80, 120, 620, "#cfe4fa"],
+    ],
+    ink: BLUE,
+    small: BLUE,
+  },
+  // Warm yellow fading to cream.
+  {
+    ground: ["#f7cd48", "#fbefc9"],
+    lights: [
+      [1080, 200, 640, "#f4b23a"],
+      [100, 1250, 700, "#fdf6dc"],
+    ],
+    ink: BLUE,
+    small: BLUE,
+  },
+  // Pale blue to cream.
+  {
+    ground: ["#b7d3f3", "#fbf0d2"],
+    lights: [
+      [980, 260, 620, "#8fbdf0"],
+      [140, 1200, 680, "#fdf3d8"],
+    ],
+    ink: BLUE,
+    small: BLUE,
+  },
+  // Brick red, a cream light in its corner.
+  {
+    ground: ["#a8321f", "#b84a2c"],
+    lights: [
+      [1200, -120, 640, "#f1d2a6"],
+      [0, 1350, 700, "#8f2619"],
+    ],
+    ink: CREAM,
+    small: CREAM,
+  },
+]
+
+/**
+ * A milestone's look: the same one each time it is shared. The hash's two
+ * numbers were picked for an even spread: no two milestones in a row alike,
+ * a year's days in the cover's own blue.
+ */
+function lookOf(due: Milestone): Look {
+  const key = "days" in due ? `${due.days}` : due.section
+  let n = 81
+  for (const c of key) n = (n * 22 + c.charCodeAt(0)) % 9973
+  return LOOKS[n % LOOKS.length]
+}
 
 /** A cover's picture; null if it can't be had: drawn without it, never held up. */
 async function picture(src: string): Promise<HTMLImageElement | null> {
@@ -38,179 +125,169 @@ async function picture(src: string): Promise<HTMLImageElement | null> {
   )
 }
 
-/** The logo's four-point star, `size` tall, about (x, y). */
-function star(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  size: number,
-) {
-  const u = size / 418
-  const [a, r, v, h] = [21 * u, 108 * u, 209 * u, 156 * u]
-  ctx.beginPath()
-  ctx.moveTo(x - a, y - v)
-  ctx.lineTo(x + a, y - v)
-  ctx.arcTo(x + a, y - a, x + h, y - a, r)
-  ctx.lineTo(x + h, y - a)
-  ctx.lineTo(x + h, y + a)
-  ctx.arcTo(x + a, y + a, x + a, y + v, r)
-  ctx.lineTo(x + a, y + v)
-  ctx.lineTo(x - a, y + v)
-  ctx.arcTo(x - a, y + a, x - h, y + a, r)
-  ctx.lineTo(x - h, y + a)
-  ctx.lineTo(x - h, y - a)
-  ctx.arcTo(x - a, y - a, x - a, y - v, r)
-  ctx.closePath()
-  ctx.fill()
+/** The cream logo in a look's colour. */
+function tinted(logo: HTMLImageElement, colour: string): CanvasImageSource {
+  const layer = document.createElement("canvas")
+  layer.width = LOGO_WIDTH
+  layer.height = LOGO_HEIGHT
+  const l = layer.getContext("2d")
+  if (!l) return logo
+  l.drawImage(logo, 0, 0, LOGO_WIDTH, LOGO_HEIGHT)
+  l.globalCompositeOperation = "source-in"
+  l.fillStyle = colour
+  l.fillRect(0, 0, LOGO_WIDTH, LOGO_HEIGHT)
+  return layer
+}
+
+const serif = (size: number, style = "italic 400") =>
+  `${style} ${size}px "PT Serif", serif`
+/** shortcut: the posts' geometric sans isn't in the app; Avenir Next where the system has it (Apple's), else its own bold sans. */
+const sans = (size: number) =>
+  `700 ${size}px "Avenir Next", system-ui, sans-serif`
+
+/** A headline's word and its face: the posts mix the two in a sentence. */
+type Word = { text: string; face: (size: number) => string }
+const words = (text: string, face: Word["face"]): Word[] =>
+  text
+    .split(" ")
+    .filter(Boolean)
+    .map((text) => ({ text, face }))
+
+/** The achievement as a headline: the days or the period bold, the rest in the serif's italic. */
+function headline(due: Milestone): Word[] {
+  return "days" in due
+    ? [
+        ...words(`${due.days} dias`, sans),
+        ...words("seguidos a ler a Bíblia com o +365", serif),
+      ]
+    : [
+        ...words("Período concluído", serif),
+        ...words(
+          due.section.charAt(0).toUpperCase() + due.section.slice(1),
+          sans,
+        ),
+      ]
 }
 
 /**
- * A milestone to share as a picture, in the look of the podcast's own posts
- * (owner: the first was dull): its cover's blue, set from the left under the
- * «PODCAST +365» signature, the days in a row (or the finished period's name)
- * as large as the picture has room for, in the posts' yellow, then its verse
- * or fact, where that is from, and the site. A PNG data URL.
+ * A milestone to share as a picture, made as the podcast's own posts are
+ * (owner): 4:5, a soft ground in one of their palettes, «PODCAST +365» at the
+ * top, the days in a row (or the finished period) as the headline, bold sans
+ * and serif italic in one sentence, then at the bottom its verse or fact,
+ * where that is from, and the sites. A PNG data URL.
  */
 export async function milestoneImage(
   due: Milestone,
-  words: MilestoneWords,
+  said: MilestoneWords,
   host: string,
 ): Promise<string> {
-  const serif = (size: number, style = "700") =>
-    `${style} ${size}px "PT Serif", serif`
   // Drawn with the fallback if a font or picture can't be had.
   const [logo] = await Promise.all([
     picture("/cover/logo.png"),
-    ...[serif(100), serif(40, "400"), serif(40, "italic 400")].map((font) =>
-      document.fonts.load(font, "0123456789 dias").catch(() => undefined),
+    ...[serif(100), serif(40, "400")].map((font) =>
+      document.fonts.load(font, "PODCAST dias").catch(() => undefined),
     ),
   ])
 
   const canvas = document.createElement("canvas")
-  canvas.width = canvas.height = SIDE
+  canvas.width = W
+  canvas.height = H
   const ctx = canvas.getContext("2d")
   if (!ctx) throw new Error("No 2D canvas")
   const measure = (text: string, font: string) => {
     ctx.font = font
-    return ctx.measureText(text)
+    return ctx.measureText(text).width
   }
-  const put = (
-    text: string,
-    font: string,
-    colour: string,
-    y: number,
-    x = EDGE,
-  ) => {
+  const put = (text: string, font: string, y: number, x = EDGE) => {
     ctx.font = font
-    ctx.fillStyle = colour
     ctx.fillText(text, x, y)
   }
 
-  // The cover's blue, its light from the top right and its pale band, drawn
-  // here: the day covers' picture is too pale at the top for cream type.
-  ctx.fillStyle = "#0a3bc9"
-  ctx.fillRect(0, 0, SIDE, SIDE)
-  const light = ctx.createRadialGradient(870, 330, 0, 870, 330, 760)
-  light.addColorStop(0, "rgb(96 176 226 / 0.5)")
-  light.addColorStop(0.45, "rgb(60 130 215 / 0.3)")
-  light.addColorStop(1, "rgb(10 59 201 / 0)")
-  ctx.fillStyle = light
-  ctx.fillRect(0, 0, SIDE, SIDE)
-  ctx.save()
-  ctx.translate(260, 470)
-  ctx.rotate(-0.2)
-  ctx.scale(1, 0.24)
-  const band = ctx.createRadialGradient(0, 0, 0, 0, 0, 640)
-  band.addColorStop(0, "rgb(236 214 170 / 0.24)")
-  band.addColorStop(1, "rgb(236 214 170 / 0)")
-  ctx.fillStyle = band
-  ctx.fillRect(-640, -640, 1280, 1280)
-  ctx.restore()
-  // The logo's star in that light, as on the cover; faint, the hero goes over it.
-  ctx.fillStyle = "rgb(253 244 213 / 0.14)"
-  star(ctx, 870, 330, 520)
+  const look = lookOf(due)
+  const ground = ctx.createLinearGradient(0, 0, 0, H)
+  ground.addColorStop(0, look.ground[0])
+  ground.addColorStop(1, look.ground[1])
+  ctx.fillStyle = ground
+  ctx.fillRect(0, 0, W, H)
+  for (const [x, y, r, colour] of look.lights) {
+    const light = ctx.createRadialGradient(x, y, 0, x, y, r)
+    light.addColorStop(0, `${colour}f2`)
+    light.addColorStop(0.5, `${colour}73`)
+    light.addColorStop(1, `${colour}00`)
+    ctx.fillStyle = light
+    ctx.fillRect(0, 0, W, H)
+  }
 
   // The posts' signature.
-  ctx.letterSpacing = "7px"
-  const podcast = serif(30, "400")
-  put("PODCAST", podcast, CREAM, SIGNATURE)
-  const after = EDGE + measure("PODCAST", podcast).width + 12
-  ctx.letterSpacing = "0px"
+  ctx.fillStyle = look.small
+  const podcast = serif(56, "400")
+  put("PODCAST", podcast, SIGNATURE)
+  const after = EDGE + measure("PODCAST", podcast) + 10
   if (logo)
-    ctx.drawImage(
-      logo,
-      after,
-      SIGNATURE - LOGO_HEIGHT + 1,
-      LOGO_WIDTH,
-      LOGO_HEIGHT,
-    )
-  else put("+365", serif(56), CREAM, SIGNATURE, after)
+    ctx.drawImage(tinted(logo, look.small), after, SIGNATURE - LOGO_HEIGHT + 1)
+  else put("+365", podcast, SIGNATURE, after)
 
-  // The verse or fact, over its source: `size` px, and where its block starts.
-  const body = (size: number) => {
-    const font = serif(size, words.fact ? "400" : "italic 400")
-    const lines = wrap(words.text, WIDTH, 0, (t) => measure(t, font).width)
-    const step = Math.round(size * 1.36)
-    const last = SOURCE - Math.round(size * 1.5)
-    const first = last - (lines.length - 1) * step
-    return { font, lines, step, first, top: first - size }
-  }
-  let text = body(44)
+  const head = headline(due)
+  // The bottom block, as the posts end: the verse or fact in the serif's
+  // italic, where it is from in the bold sans.
+  const foot: [string, string][] = [
+    ...wrap(said.text, WIDTH, 0, (t) => measure(t, serif(46))).map(
+      (line): [string, string] => [line, serif(46)],
+    ),
+    [said.source, sans(44)],
+  ]
+  const footTop = SITES - 80 - foot.length * 64
 
-  if ("days" in due) {
-    // The days, as large as the width and the verse leave room for.
-    const digits = `${due.days}`
-    const at100 = measure(digits, serif(100))
-    const ascent = (at100.actualBoundingBoxAscent || 70) / 100
-    const size = Math.floor(
-      Math.min(
-        540,
-        (WIDTH * 100) / at100.width,
-        (text.top - 60 - 172 - HEAD) / ascent,
-      ),
-    )
-    const y = HEAD + ascent * size
-    // Its ink on the margin, not its side bearing.
-    const ink = ((at100.actualBoundingBoxLeft || 0) * size) / 100
-    put(digits, serif(size), YELLOW, y, EDGE + ink)
-    put("dias seguidos", serif(86), CREAM, y + 110)
-    put("a ler a Bíblia com o +365", serif(38, "italic 400"), MUTED, y + 172)
-  } else {
-    ctx.letterSpacing = "6px"
-    put("PERÍODO CONCLUÍDO", serif(32, "400"), CREAM, HEAD + 40)
-    ctx.letterSpacing = "0px"
-    const name = fit(
-      due.section.charAt(0).toUpperCase() + due.section.slice(1),
-      WIDTH,
-      {
-        one: [224, 200, 176, 160, 144],
-        two: [160, 144, 128, 112],
-        single: [112, 96],
-        scaleFrom: 96,
-      },
-      (t, size) => measure(t, serif(size)).width,
-    )
-    let y = HEAD + 76 + 0.72 * name.size
-    for (const line of name.lines) {
-      put(line, serif(name.size), YELLOW, y)
-      y += 1.06 * name.size
+  // The headline's lines at a size: each word where it falls.
+  const set = (size: number) => {
+    const lines: { text: string; font: string; x: number }[][] = [[]]
+    let x = 0
+    let fits = true
+    for (const word of head) {
+      const font = word.face(size)
+      const width = measure(word.text, font)
+      let at = x && x + measure(" ", font)
+      if (at + width > WIDTH) {
+        // Not at this size: a word wider than the line, or a line left to
+        // a lone «e» or «dos».
+        const line = lines[lines.length - 1]
+        if (!x || (line.length === 1 && line[0].text.length < 4)) fits = false
+        if (x) lines.push([])
+        at = 0
+      }
+      lines[lines.length - 1].push({ text: word.text, font, x: at })
+      x = at + width
     }
-    // The verse larger where the name leaves it room.
-    const end = y - 0.8 * name.size
-    text = [58, 52, 46].map(body).find((b) => b.top - 60 >= end) ?? text
+    const height = lines.length * size * 1.06
+    return { lines, size, height, fits }
+  }
+  // As large as its room takes.
+  const room = footTop - 70 - TOP
+  let type = set(60)
+  for (let size = 176; size > 60; size -= 4) {
+    const tried = set(size)
+    if (tried.fits && tried.height <= room) {
+      type = tried
+      break
+    }
+  }
+  ctx.fillStyle = look.ink
+  let y = TOP + (room - type.height) * 0.45 + type.size * 0.8
+  for (const line of type.lines) {
+    for (const word of line) put(word.text, word.font, y, EDGE + word.x)
+    y += type.size * 1.06
   }
 
-  text.lines.forEach((line, i) => {
-    put(line, text.font, CREAM, text.first + i * text.step)
+  ctx.fillStyle = look.small
+  // The verse's opening mark hung in the margin, its letters on it.
+  const hang = said.text.startsWith("«") ? measure("«", foot[0][1]) : 0
+  foot.forEach(([text, font], i) => {
+    put(text, font, footTop + 50 + i * 64, i ? EDGE : EDGE - hang)
   })
-  put(words.source, serif(36, "italic 400"), YELLOW, SOURCE)
-
-  ctx.fillStyle = "rgb(253 244 213 / 0.3)"
-  ctx.fillRect(EDGE, HOST - 46, WIDTH, 2)
   // The podcast's page on the left, the Bible's site on the right (owner).
-  const site = serif(30, "400")
-  put(PODCAST_PAGE, site, MUTED, HOST)
-  put(host, site, MUTED, HOST, EDGE + WIDTH - measure(host, site).width)
+  const site = serif(28, "400")
+  put(PODCAST_PAGE, site, SITES)
+  put(host, site, SITES, EDGE + WIDTH - measure(host, site))
 
   return canvas.toDataURL("image/png")
 }
