@@ -8,7 +8,8 @@ import { milestoneWords } from "./streak-milestone.component"
 
 describe("milestoneImage", () => {
   const host = "biblia.capuchinhos.org"
-  const sites = ["ejns.pt/mais365", "@mais365_pt", "Bíblia Sagrada", host]
+  // The header's references: the podcast's, then this app's.
+  const header = ["ejns.pt/mais365", "@mais365_pt", "Bíblia Sagrada", host]
   const drawn = async (due: { days: number } | { section: string }) => {
     const fillText = vi.spyOn(CanvasRenderingContext2D.prototype, "fillText")
     const url = await milestoneImage(due, milestoneWords(due), host)
@@ -49,15 +50,16 @@ describe("milestoneImage", () => {
     const picture = vi.spyOn(CanvasRenderingContext2D.prototype, "drawImage")
     const texts = await drawn({ days: 30 })
     // The +365 logo after «PODCAST», as on its posts: tinted, then drawn.
-    expect(picture).toHaveBeenCalledTimes(4)
-    expect(texts[0]).toBe("PODCAST")
+    expect(picture).toHaveBeenCalledTimes(3)
+    // The podcast and the app, each with where to find it, at the top.
+    expect(texts.slice(0, 5)).toEqual(["PODCAST", ...header])
     // The headline, word by word, then the verse whole between its marks.
     const verse =
       "«Nem só de pão vive o homem, mas de toda a palavra que sai da boca de Deus.»"
-    expect(texts.slice(1, -5).join(" ")).toBe(
+    expect(texts.slice(5, -1).join(" ")).toBe(
       `30 dias seguidos a ler a Bíblia com o +365 ${verse}`,
     )
-    expect(texts.slice(-5)).toEqual(["Mt 4,4", ...sites])
+    expect(texts.at(-1)).toBe("Mt 4,4")
   })
 
   it("draws a finished section's name and verse", async () => {
@@ -65,7 +67,7 @@ describe("milestoneImage", () => {
     expect(texts.join(" ")).toContain(
       "Período concluído Tempo do Exílio «Eu conheço bem os desígnios",
     )
-    expect(texts.slice(-5)).toEqual(["Jr 29,11", ...sites])
+    expect(texts.at(-1)).toBe("Jr 29,11")
   })
 
   it("draws a fact where one stands in the verse's place, unquoted", async () => {
@@ -85,7 +87,7 @@ describe("milestoneImage", () => {
     expect(face("seguidos")).toMatch(/^italic .*"PT Serif"/)
     expect(face("+365")).toMatch(/^italic .*"PT Serif"/)
     // The verse in the serif's italic, where it is from bold, as the posts end.
-    expect(texts.at(-6)?.font).toMatch(/^italic .*"PT Serif"/)
+    expect(texts.at(-2)?.font).toMatch(/^italic .*"PT Serif"/)
     expect(face("Sl 119 (118),164")).toMatch(/^(bold|700) .*sans-serif$/)
   })
 
@@ -135,9 +137,11 @@ describe("milestoneImage", () => {
       async (due, said) => {
         const texts = await set(due, said, format)
         const height = STREAK_IMAGE_HEIGHTS[format]
-        const site = texts.filter((t) => sites.includes(t.text))
-        expect(site.length).toBe(4)
-        const rest = texts.filter((t) => !sites.includes(t.text))
+        const heading = texts.filter((t) => header.includes(t.text))
+        expect(heading.length).toBe(4)
+        const rest = texts.filter(
+          (t) => !header.includes(t.text) && t.text !== "PODCAST",
+        )
         // The verse in five lines at the most, at a smaller size if it must.
         const verse = rest.filter((t) => /^italic/.test(t.font) && t.size <= 80)
         expect(verse.length).toBeGreaterThan(0)
@@ -146,7 +150,10 @@ describe("milestoneImage", () => {
           // Set from the left: a hung mark apart, within the margins.
           expect(t.left).toBeGreaterThanOrEqual(60)
           expect(t.right).toBeLessThanOrEqual(STREAK_IMAGE_SIZE - 60)
-          expect(t.y).toBeLessThan(site[0].y - 50)
+          // Under the header.
+          expect(t.y - t.size * 0.75).toBeGreaterThan(
+            Math.max(...heading.map((h) => h.y)),
+          )
         }
         // A story's type clear of what the apps lay over it: 250 px at the
         // top, 300 at the bottom; the others within their margins.
@@ -246,13 +253,20 @@ describe("milestoneImage", () => {
     const picture = vi.spyOn(CanvasRenderingContext2D.prototype, "drawImage")
     const texts = await drawn({ days: 7 })
     expect(picture).not.toHaveBeenCalled()
-    expect(texts.slice(0, 4)).toEqual(["PODCAST", "+365", "7", "dias"])
+    expect(texts.slice(0, 8)).toEqual([
+      "PODCAST",
+      "+365",
+      ...header,
+      "7",
+      "dias",
+    ])
   })
 
   it("sets the headline as large as the picture has room for", async () => {
     const short = await set({ days: 7 })
     const tight = await set({ days: 7 }, long)
-    const size = (texts: typeof short) => texts[1].size
+    const size = (texts: typeof short) =>
+      texts.find((t) => t.text === "7")?.size ?? 0
     // Over the verse's type either way: the room is shared with it, a long one set smaller.
     expect(size(tight)).toBeGreaterThan(76)
     expect(size(short)).toBeGreaterThan(76)
