@@ -494,6 +494,32 @@ describe("Mais365Component", () => {
       expect(plan.celebrate).toHaveBeenCalledWith("2026-10-28:30")
     })
 
+    // Playtest: the sheet called off, the celebration and its picture were gone.
+    it("offers a share called off again", async () => {
+      const share = vi
+        .fn()
+        .mockRejectedValueOnce(new DOMException("", "AbortError"))
+        .mockResolvedValue(undefined)
+      vi.stubGlobal("navigator", { ...navigator, share })
+      const offer = vi
+        .spyOn(TestBed.inject(ToastService), "showOpen")
+        .mockImplementation(() => {})
+      plan.milestone.set({ days: 30, key: "2026-10-28:30" })
+      TestBed.tick()
+      await fixture.whenStable()
+      inDialog("Partilhar")?.click()
+      await vi.waitFor(() =>
+        expect(offer).toHaveBeenCalledWith(
+          "Não partilhado.",
+          "Partilhar",
+          expect.any(Function),
+        ),
+      )
+      offer.mock.lastCall?.[2]()
+      await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(2))
+      expect(share.mock.calls[1]).toEqual(share.mock.calls[0])
+    })
+
     // Owner: "only shares a url, no text or image".
     it("shares a picture of them, the link inside the words", async () => {
       const share = vi.fn().mockResolvedValue(undefined)

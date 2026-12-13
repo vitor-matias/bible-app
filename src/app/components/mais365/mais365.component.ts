@@ -702,7 +702,7 @@ export class Mais365Component implements OnInit, OnDestroy {
     const said = `Há ${days} dias seguidos que leio a Bíblia com o +365. ${HASHTAGS}`
     if (await this.send(said, "", await image)) {
       void this.analytics.track("plan_streak_share", { days })
-    }
+    } else this.offerAgain(() => void this.shareStreak(days, image))
   }
 
   private async shareSection(
@@ -712,7 +712,15 @@ export class Mais365Component implements OnInit, OnDestroy {
     const said = `Concluí o período «${section}» da Bíblia com o +365. ${HASHTAGS}`
     if (await this.send(said, "", await image)) {
       void this.analytics.track("plan_section_share", { section })
-    }
+    } else this.offerAgain(() => void this.shareSection(section, image))
+  }
+
+  /**
+   * A milestone's dialog is gone for good once closed: a share called off, or
+   * failed, is offered again while the picture is still here (playtest).
+   */
+  private offerAgain(again: () => void): void {
+    this.toast.showOpen("Não partilhado.", "Partilhar", again)
   }
 
   /**
