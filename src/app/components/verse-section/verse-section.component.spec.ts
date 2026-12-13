@@ -221,6 +221,32 @@ describe("VerseSectionComponent", () => {
     })
   })
 
+  it("keeps the divine name inside its heading, in small capitals", () => {
+    // Naum 1,1: the edition splits «Hino à justiça do Senhor», and the
+    // Android bar, which reads the heading, said «Hino à justiça do».
+    fixture.componentRef.setInput("changeLine", false)
+    setData(
+      fixture,
+      makeVerse({
+        text: [
+          { type: "section", tag: "s2", text: "Hino à justiça do " },
+          { type: "text", text: "Senhor", allCaps: true },
+          { type: "text", text: "" },
+        ],
+      }),
+    )
+    fixture.detectChanges()
+
+    const host: HTMLElement = fixture.nativeElement
+    const heading = host.querySelector("[data-section-heading]") as HTMLElement
+    expect(heading.textContent).toBe("Hino à justiça do Senhor")
+    const name = heading.querySelector(".allCaps") as HTMLElement
+    expect(getComputedStyle(name).fontVariantCaps).toBe("small-caps")
+    expect(getComputedStyle(name).color).toBe(getComputedStyle(heading).color)
+    expect(host.textContent?.match(/Senhor/g)).toHaveLength(1)
+    expect(host.textContent).toContain("—")
+  })
+
   describe("references in a heading", () => {
     // "(Mc 4,21; 9,50)": two links between the edition's own punctuation.
     const text = "(Mc 4,21; 9,50)"
