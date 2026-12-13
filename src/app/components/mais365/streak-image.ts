@@ -11,10 +11,12 @@ export const FLAME =
 
 const SIDE = STREAK_IMAGE_SIZE
 const MIDDLE = SIDE / 2
-const INK = "#1f1b17"
-/** The page's muted text and its accent, by day. */
-const MUTED = "rgb(31 27 23 / 0.68)"
-const BROWN = "#543d27"
+/** The podcast's cream, as its covers set it. */
+const CREAM = "#fdf4d5"
+const MUTED = "rgb(253 244 213 / 0.82)"
+/** The logo as drawn: its own 857.3 × 354 shape. */
+const LOGO_WIDTH = 520
+const LOGO_HEIGHT = Math.round((LOGO_WIDTH * 354) / 857.3)
 
 type Line = {
   text: string
@@ -24,33 +26,42 @@ type Line = {
   height: number
 }
 
+/** A cover's picture; null if it can't be had: drawn without it, never held up. */
+async function picture(src: string): Promise<HTMLImageElement | null> {
+  const image = new Image()
+  image.src = src
+  return image.decode().then(
+    () => image,
+    () => null,
+  )
+}
+
 /**
- * A milestone to share as a picture, in the +365 page's terms by day: the
- * flame and the days in a row (or the finished section's name) as its card's
- * title, its verse or fact and where that is from, and the site under them. A PNG data URL.
+ * A milestone to share as a picture, in the podcast's own look (owner): its
+ * cover's colours, logo and type, the days in a row (or the finished period's
+ * name), its verse or fact and where that is from, and the site under them.
+ * A PNG data URL.
  */
 export async function milestoneImage(
   due: Milestone,
   words: MilestoneWords,
   host: string,
 ): Promise<string> {
-  const reading =
-    getComputedStyle(document.documentElement)
-      .getPropertyValue("--font-reading")
-      .trim() || "Georgia, serif"
-  const serif = (size: number, style = "700") => `${style} ${size}px ${reading}`
-  // Drawn with the fallback if the font can't be had: never held up by it.
-  await Promise.all(
-    [serif(100), serif(100, "400")].map((font) =>
+  const serif = (size: number, style = "700") =>
+    `${style} ${size}px "PT Serif", serif`
+  // Drawn with the fallback if a font or picture can't be had.
+  const [background, logo] = await Promise.all([
+    picture("/cover/bg48.png"),
+    picture("/cover/logo.png"),
+    ...[serif(100), serif(40, "400"), serif(40, "italic 400")].map((font) =>
       document.fonts.load(font, "0123456789 dias").catch(() => undefined),
     ),
-  )
+  ])
 
   const canvas = document.createElement("canvas")
   canvas.width = canvas.height = SIDE
   const ctx = canvas.getContext("2d")
   if (!ctx) throw new Error("No 2D canvas")
-  const sans = (size: number) => `400 ${size}px sans-serif`
   const measure = (text: string, font: string) => {
     ctx.font = font
     return ctx.measureText(text).width
@@ -71,50 +82,55 @@ export async function milestoneImage(
   const streak = "days" in due
   const head: Line[] = streak
     ? [
-        { text: `${due.days}`, font: serif(200), colour: INK, height: 190 },
-        ...lines("dias seguidos", serif(64), INK, 88),
-        ...lines("a ler a Bíblia com o +365", sans(34), MUTED, 60),
+        { text: `${due.days}`, font: serif(190), colour: CREAM, height: 180 },
+        ...lines("dias seguidos", serif(62), CREAM, 84),
+        ...lines("a ler a Bíblia com o +365", serif(34, "400"), MUTED, 52),
       ]
     : [
-        ...lines("PERÍODO CONCLUÍDO", sans(34), MUTED, 90),
+        ...lines("PERÍODO CONCLUÍDO", serif(34, "400"), MUTED, 80),
         ...lines(
           due.section.charAt(0).toUpperCase() + due.section.slice(1),
-          serif(104),
-          INK,
-          126,
+          serif(92),
+          CREAM,
+          110,
         ),
       ]
-  const rule = 80
+  const rule = 70
   const body: Line[] = [
-    ...lines(words.text, words.fact ? sans(40) : serif(42, "400"), INK, 62),
-    {
-      text: words.source,
-      font: sans(32),
-      colour: MUTED,
-      height: 70,
-    },
+    ...lines(
+      words.text,
+      serif(words.fact ? 40 : 42, words.fact ? "400" : "italic 400"),
+      CREAM,
+      58,
+    ),
+    { text: words.source, font: serif(32, "400"), colour: MUTED, height: 64 },
   ]
-  const flame = streak ? 180 : 0
+  const gap = 24
   const height =
-    flame + [...head, ...body].reduce((sum, l) => sum + l.height, rule)
+    LOGO_HEIGHT +
+    gap +
+    [...head, ...body].reduce((sum, l) => sum + l.height, rule)
 
-  ctx.fillStyle = "#fffbf7"
+  if (background) ctx.drawImage(background, 0, 0, SIDE, SIDE)
+  else {
+    const fallback = ctx.createLinearGradient(0, 0, SIDE, SIDE)
+    fallback.addColorStop(0, "#4E97C8")
+    fallback.addColorStop(1, "#0B3ECB")
+    ctx.fillStyle = fallback
+    ctx.fillRect(0, 0, SIDE, SIDE)
+  }
+  // The cover's light corner: deepened, for cream small type to read on it.
+  ctx.fillStyle = "rgb(8 36 130 / 0.3)"
   ctx.fillRect(0, 0, SIDE, SIDE)
   ctx.textAlign = "center"
   ctx.textBaseline = "middle"
 
   // All of it centred over the site's line.
-  let y = (SIDE - 110 - height) / 2
-  if (streak) {
-    const scale = 150 / 64
-    ctx.save()
-    ctx.translate(MIDDLE - 24 * scale, y)
-    ctx.scale(scale, scale)
-    ctx.fillStyle = BROWN
-    ctx.fill(new Path2D(FLAME), "evenodd")
-    ctx.restore()
-    y += flame
+  let y = (SIDE - 100 - height) / 2
+  if (logo) {
+    ctx.drawImage(logo, MIDDLE - LOGO_WIDTH / 2, y, LOGO_WIDTH, LOGO_HEIGHT)
   }
+  y += LOGO_HEIGHT + gap
   const draw = (line: Line) => {
     ctx.fillStyle = line.colour
     ctx.font = line.font
@@ -122,14 +138,14 @@ export async function milestoneImage(
     y += line.height
   }
   head.forEach(draw)
-  ctx.fillStyle = "rgb(31 27 23 / 0.14)"
-  ctx.fillRect(120, y + rule / 2, SIDE - 240, 2)
+  ctx.fillStyle = "rgb(253 244 213 / 0.4)"
+  ctx.fillRect(MIDDLE - 90, y + rule / 2, 180, 2)
   y += rule
   body.forEach(draw)
 
-  ctx.fillStyle = BROWN
-  ctx.font = sans(32)
-  ctx.fillText(streak ? host : `+365 · ${host}`, MIDDLE, SIDE - 76)
+  ctx.fillStyle = MUTED
+  ctx.font = serif(30, "400")
+  ctx.fillText(host, MIDDLE, SIDE - 64)
 
   return canvas.toDataURL("image/png")
 }

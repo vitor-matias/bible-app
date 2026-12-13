@@ -10,10 +10,11 @@ describe("milestoneImage", () => {
     return fillText.mock.calls.map(([text]) => text)
   }
 
-  it("draws the flame, the days in a row, the plan, the verse and the site", async () => {
-    const fill = vi.spyOn(CanvasRenderingContext2D.prototype, "fill")
+  it("draws the podcast's cover, the days in a row, the verse and the site", async () => {
+    const picture = vi.spyOn(CanvasRenderingContext2D.prototype, "drawImage")
     const texts = await drawn({ days: 30 })
-    expect(fill).toHaveBeenCalledTimes(1)
+    // The cover's background and the +365 logo.
+    expect(picture).toHaveBeenCalledTimes(2)
     expect(texts.slice(0, 3)).toEqual([
       "30",
       "dias seguidos",
@@ -26,13 +27,11 @@ describe("milestoneImage", () => {
     expect(texts.slice(-2)).toEqual(["Mt 4,4", host])
   })
 
-  it("draws a finished section's name and verse, with no flame", async () => {
-    const fill = vi.spyOn(CanvasRenderingContext2D.prototype, "fill")
+  it("draws a finished section's name and verse", async () => {
     const texts = await drawn({ section: "tempo do Exílio" })
-    expect(fill).not.toHaveBeenCalled()
     expect(texts[0]).toBe("PERÍODO CONCLUÍDO")
     expect(texts.join(" ")).toContain("Tempo do Exílio «Eu conheço bem")
-    expect(texts.slice(-2)).toEqual(["Jr 29,11", `+365 · ${host}`])
+    expect(texts.slice(-2)).toEqual(["Jr 29,11", host])
   })
 
   it("draws a fact where one stands in the verse's place, unquoted", async () => {
@@ -78,7 +77,7 @@ describe("milestoneImage", () => {
     ])
   })
 
-  it("sets the days in the reader's type", async () => {
+  it("sets the days in the podcast's type", async () => {
     const fonts: string[] = []
     vi.spyOn(CanvasRenderingContext2D.prototype, "fillText").mockImplementation(
       function (this: CanvasRenderingContext2D) {
@@ -86,6 +85,6 @@ describe("milestoneImage", () => {
       },
     )
     await milestoneImage({ days: 7 }, milestoneWords({ days: 7 }), host)
-    expect(fonts[0]).toContain("Literata Variable")
+    expect(fonts[0]).toContain("PT Serif")
   })
 })
