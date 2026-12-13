@@ -10,18 +10,19 @@ describe("milestoneImage", () => {
     return fillText.mock.calls.map(([text]) => text)
   }
 
-  it("draws the podcast's cover, the days in a row, the verse and the site", async () => {
+  it("draws the podcast's signature, the days in a row, the verse and the site", async () => {
     const picture = vi.spyOn(CanvasRenderingContext2D.prototype, "drawImage")
     const texts = await drawn({ days: 30 })
-    // The cover's background and the +365 logo.
-    expect(picture).toHaveBeenCalledTimes(2)
-    expect(texts.slice(0, 3)).toEqual([
+    // The +365 logo, after «PODCAST» as on its posts.
+    expect(picture).toHaveBeenCalledTimes(1)
+    expect(texts.slice(0, 4)).toEqual([
+      "PODCAST",
       "30",
       "dias seguidos",
       "a ler a Bíblia com o +365",
     ])
     // The verse whole, however it wrapped, between its marks.
-    expect(texts.slice(3, -2).join(" ")).toBe(
+    expect(texts.slice(4, -2).join(" ")).toBe(
       "«Nem só de pão vive o homem, mas de toda a palavra que sai da boca de Deus.»",
     )
     expect(texts.slice(-2)).toEqual(["Mt 4,4", host])
@@ -29,7 +30,7 @@ describe("milestoneImage", () => {
 
   it("draws a finished section's name and verse", async () => {
     const texts = await drawn({ section: "tempo do Exílio" })
-    expect(texts[0]).toBe("PERÍODO CONCLUÍDO")
+    expect(texts[1]).toBe("PERÍODO CONCLUÍDO")
     expect(texts.join(" ")).toContain("Tempo do Exílio «Eu conheço bem")
     expect(texts.slice(-2)).toEqual(["Jr 29,11", host])
   })
@@ -47,19 +48,24 @@ describe("milestoneImage", () => {
     { days: 250 },
     { section: "Revolução dos Macabeus" },
     { section: "Evangelho de São Marcos" },
+    { section: "tempo do Exílio" },
   ])("keeps %o inside the picture", async (due) => {
     const spots: [number, number, number][] = []
+    const site: number[] = []
     vi.spyOn(CanvasRenderingContext2D.prototype, "fillText").mockImplementation(
-      function (this: CanvasRenderingContext2D, text, _x, y) {
-        spots.push([this.measureText(text).width, y, text.length])
+      function (this: CanvasRenderingContext2D, text, x, y) {
+        if (text === host) site.push(y)
+        else spots.push([x, x + this.measureText(text).width, y])
       },
     )
     await milestoneImage(due, milestoneWords(due), host)
-    const site = spots.pop() as [number, number, number]
-    for (const [width, y] of spots) {
-      expect(width).toBeLessThanOrEqual(STREAK_IMAGE_SIZE - 120)
+    expect(site.length).toBe(1)
+    // Set from the left: each line's start and end, within the margins.
+    for (const [left, right, y] of spots) {
+      expect(left).toBeGreaterThanOrEqual(60)
+      expect(right).toBeLessThanOrEqual(STREAK_IMAGE_SIZE - 60)
       expect(y).toBeGreaterThan(60)
-      expect(y).toBeLessThan(site[1] - 50)
+      expect(y).toBeLessThan(site[0] - 50)
     }
   })
 
@@ -85,6 +91,30 @@ describe("milestoneImage", () => {
       },
     )
     await milestoneImage({ days: 7 }, milestoneWords({ days: 7 }), host)
-    expect(fonts[0]).toContain("PT Serif")
+    expect(fonts[1]).toContain("PT Serif")
+  })
+
+  it("is drawn without the logo's picture, its name in type", async () => {
+    vi.spyOn(HTMLImageElement.prototype, "decode").mockRejectedValue(
+      new Error("no picture"),
+    )
+    const picture = vi.spyOn(CanvasRenderingContext2D.prototype, "drawImage")
+    const texts = await drawn({ days: 7 })
+    expect(picture).not.toHaveBeenCalled()
+    expect(texts.slice(0, 3)).toEqual(["PODCAST", "+365", "7"])
+  })
+
+  it("sets the hero as large as the picture has room for", async () => {
+    const sizes: Record<string, number> = {}
+    vi.spyOn(CanvasRenderingContext2D.prototype, "fillText").mockImplementation(
+      function (this: CanvasRenderingContext2D, text) {
+        sizes[text] = Number(/(\d+)px/.exec(this.font)?.[1])
+      },
+    )
+    await milestoneImage({ days: 7 }, milestoneWords({ days: 7 }), host)
+    await milestoneImage({ days: 250 }, milestoneWords({ days: 250 }), host)
+    // Far over its label, and smaller only where a longer verse needs the room.
+    expect(sizes["250"]).toBeGreaterThan(3 * sizes["dias seguidos"])
+    expect(sizes["7"]).toBeGreaterThan(sizes["250"])
   })
 })
