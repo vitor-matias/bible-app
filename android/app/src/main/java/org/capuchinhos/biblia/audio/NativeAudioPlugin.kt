@@ -512,6 +512,8 @@ class NativeAudioPlugin : Plugin() {
             if (!focus()) {
                 resumeOnGain = focusLost
                 stopped(keepFocus = focusLost)
+                // The next part's first, as hold() does: the web drops a "pause" naming a stream not its own (review).
+                emit("segment")
                 emit("pause")
                 playCall?.reject("audio focus refused")
                 playCall = null
