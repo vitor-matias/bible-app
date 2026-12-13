@@ -53,6 +53,9 @@ import {
   StreakMilestoneComponent,
 } from "./streak-milestone.component"
 
+/** For the posts a shared milestone ends up in. */
+const HASHTAGS = "#mais365 #Podcast365 #Bíblia"
+
 @Component({
   selector: "mais365",
   imports: [
@@ -670,7 +673,7 @@ export class Mais365Component implements OnInit, OnDestroy {
     days: number,
     image: Promise<string | null>,
   ): Promise<void> {
-    const said = `Há ${days} dias seguidos que leio a Bíblia com o +365.`
+    const said = `Há ${days} dias seguidos que leio a Bíblia com o +365. ${HASHTAGS}`
     if (await this.send(said, "", await image)) {
       void this.analytics.track("plan_streak_share", { days })
     }
@@ -680,7 +683,7 @@ export class Mais365Component implements OnInit, OnDestroy {
     section: string,
     image: Promise<string | null>,
   ): Promise<void> {
-    const said = `Concluí o período «${section}» da Bíblia com o +365.`
+    const said = `Concluí o período «${section}» da Bíblia com o +365. ${HASHTAGS}`
     if (await this.send(said, "", await image)) {
       void this.analytics.track("plan_section_share", { section })
     }

@@ -7,7 +7,7 @@ import { milestoneWords } from "./streak-milestone.component"
 
 describe("milestoneImage", () => {
   const host = "biblia.capuchinhos.org"
-  const sites = ["ejns.pt/mais365", host]
+  const sites = ["ejns.pt/mais365", host, "@mais365_pt"]
   const drawn = async (due: { days: number } | { section: string }) => {
     const fillText = vi.spyOn(CanvasRenderingContext2D.prototype, "fillText")
     const url = await milestoneImage(due, milestoneWords(due), host)
@@ -52,10 +52,10 @@ describe("milestoneImage", () => {
     // The headline, word by word, then the verse whole between its marks.
     const verse =
       "«Nem só de pão vive o homem, mas de toda a palavra que sai da boca de Deus.»"
-    expect(texts.slice(1, -3).join(" ")).toBe(
+    expect(texts.slice(1, -4).join(" ")).toBe(
       `30 dias seguidos a ler a Bíblia com o +365 ${verse}`,
     )
-    expect(texts.slice(-3)).toEqual(["Mt 4,4", ...sites])
+    expect(texts.slice(-4)).toEqual(["Mt 4,4", ...sites])
   })
 
   it("draws a finished section's name and verse", async () => {
@@ -63,7 +63,7 @@ describe("milestoneImage", () => {
     expect(texts.join(" ")).toContain(
       "Período concluído Tempo do Exílio «Eu conheço bem os desígnios",
     )
-    expect(texts.slice(-3)).toEqual(["Jr 29,11", ...sites])
+    expect(texts.slice(-4)).toEqual(["Jr 29,11", ...sites])
   })
 
   it("draws a fact where one stands in the verse's place, unquoted", async () => {
@@ -83,7 +83,7 @@ describe("milestoneImage", () => {
     expect(face("seguidos")).toMatch(/^italic .*"PT Serif"/)
     expect(face("+365")).toMatch(/^italic .*"PT Serif"/)
     // The verse in the serif's italic, where it is from bold, as the posts end.
-    expect(texts.at(-4)?.font).toMatch(/^italic .*"PT Serif"/)
+    expect(texts.at(-5)?.font).toMatch(/^italic .*"PT Serif"/)
     expect(face("Sl 119 (118),164")).toMatch(/^(bold|700) .*sans-serif$/)
   })
 
@@ -120,7 +120,7 @@ describe("milestoneImage", () => {
   ])("keeps %o inside the picture, no line over another", async (due, said) => {
     const texts = await set(due, said)
     const site = texts.filter((t) => sites.includes(t.text))
-    expect(site.length).toBe(2)
+    expect(site.length).toBe(3)
     const rest = texts.filter((t) => !sites.includes(t.text))
     if (said) expect(rest.filter((t) => t.size === 46).length).toBe(5)
     for (const t of rest) {

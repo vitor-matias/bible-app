@@ -20,9 +20,11 @@ const CREAM = "#fdf4d5"
 const YELLOW = "#fcd040"
 /** Where the podcast itself is: its friars' page. */
 const PODCAST_PAGE = "ejns.pt/mais365"
+/** Its Instagram, as that page links it. */
+const PODCAST_HANDLE = "@mais365_pt"
 /** Baselines: the signature's, the sites'; the headline's room between them. */
 const SIGNATURE = 152
-const SITES = H - 84
+const SITES = H - 100
 const TOP = 250
 /** The logo in the signature: its own 857.3 × 354 shape. */
 const LOGO_HEIGHT = 50
@@ -288,6 +290,7 @@ export async function milestoneImage(
   const site = serif(28, "400")
   put(PODCAST_PAGE, site, SITES)
   put(host, site, SITES, EDGE + WIDTH - measure(host, site))
+  put(PODCAST_HANDLE, site, SITES + 38)
 
   return canvas.toDataURL("image/png")
 }

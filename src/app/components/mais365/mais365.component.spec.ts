@@ -487,7 +487,7 @@ describe("Mais365Component", () => {
       await vi.waitFor(() =>
         expect(share).toHaveBeenCalledWith({
           title: "+365",
-          text: "Há 30 dias seguidos que leio a Bíblia com o +365.",
+          text: "Há 30 dias seguidos que leio a Bíblia com o +365. #mais365 #Podcast365 #Bíblia",
           url: `${window.location.origin}/mais365`,
         }),
       )
@@ -506,7 +506,7 @@ describe("Mais365Component", () => {
       await vi.waitFor(() => expect(share).toHaveBeenCalled())
       const [{ files, text, url }] = lastCall(share) as [ShareData]
       expect(text).toBe(
-        `Há 30 dias seguidos que leio a Bíblia com o +365. ${window.location.origin}/mais365`,
+        `Há 30 dias seguidos que leio a Bíblia com o +365. #mais365 #Podcast365 #Bíblia ${window.location.origin}/mais365`,
       )
       expect(url).toBeUndefined()
       expect(files?.[0].type).toBe("image/png")
@@ -546,7 +546,7 @@ describe("Mais365Component", () => {
       await vi.waitFor(() => expect(share).toHaveBeenCalled())
       const [{ files, text }] = lastCall(share) as [ShareData]
       expect(text).toBe(
-        `Concluí o período «Deserto» da Bíblia com o +365. ${window.location.origin}/mais365`,
+        `Concluí o período «Deserto» da Bíblia com o +365. #mais365 #Podcast365 #Bíblia ${window.location.origin}/mais365`,
       )
       expect(files?.[0].type).toBe("image/png")
       plan.finished.set(null)
@@ -564,7 +564,7 @@ describe("Mais365Component", () => {
       await vi.waitFor(() => expect(share).toHaveBeenCalled())
       const [options] = lastCall(share) as [NativeShareOptions]
       expect(options.text).toBe(
-        `Há 30 dias seguidos que leio a Bíblia com o +365. ${window.location.origin}/mais365`,
+        `Há 30 dias seguidos que leio a Bíblia com o +365. #mais365 #Podcast365 #Bíblia ${window.location.origin}/mais365`,
       )
       expect(options.image).toMatch(/^iVBORw0KGgo/) // PNG, no data: prefix
     })
