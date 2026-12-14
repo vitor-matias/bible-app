@@ -2299,6 +2299,17 @@ describe("VerseComponent", () => {
     })
 
     // A keyboard reaches the number, a button: Enter and Space choose.
+    // A chosen verse's number turned the text colour, white on the dark
+    // theme among red ones; the underline alone marks the choice.
+    it("keeps the number's colour when the verse is chosen", () => {
+      const host = render()
+      const before = getComputedStyle(number()).color
+      number().click()
+      fixture.detectChanges()
+      expect(host.classList).toContain("verse-selected")
+      expect(getComputedStyle(number()).color).toBe(before)
+    })
+
     it("chooses from the keyboard on the number", () => {
       const host = render()
       expect(number().tabIndex).toBe(0)
