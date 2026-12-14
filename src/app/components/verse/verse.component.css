@@ -400,17 +400,14 @@ a.references::after {
   font-style: italic;
 }
 
-/* Chosen for the selection bar: an underline and the number in the text colour
-   (the iOS app has no accent, and the brown is lost on the dark theme),
-   paint only, so neither the lines nor the paged columns move. */
+/* Chosen for the selection bar: an underline in the text colour (the iOS app
+   has no accent, and the brown is lost on the dark theme), paint only, so
+   neither the lines nor the paged columns move. The number keeps its red:
+   white among red ones it read as a fault (owner, Dec 14). */
 :host(.verse-selected) .verseRun {
   text-decoration: underline 0.1em var(--text-color);
   text-underline-offset: 0.25em;
   text-decoration-skip-ink: none;
-}
-
-:host(.verse-selected) .verseNumber {
-  color: var(--text-color);
 }
 
 /* Not the space before the number, which belongs to the verse before. */
