@@ -241,10 +241,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   /** The header's buttons, most important first, that this page has. */
   private readonly available = computed<HeaderButton[]>(() => [
     "search",
-    "bookmarks",
     ...(!this.isPage && this.listening() !== null ? ["listen" as const] : []),
     ...(this.mais365.offered() ? ["podcast" as const] : []),
-    "appearance",
   ])
 
   /** What the width leaves room for; the menu lists the rest. */

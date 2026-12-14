@@ -306,10 +306,8 @@ describe("HeaderComponent", () => {
     const inHeader = (): string[] =>
       [
         ["search", ".searchButton"],
-        ["bookmarks", ".bookmarksButton"],
         ["listen", ".listenButton"],
         ["podcast", ".podcastButton"],
-        ["appearance", ".appearanceButton"],
       ]
         .filter(([, css]) => fixture.nativeElement.querySelector(css))
         .map(([name]) => name)
@@ -329,42 +327,31 @@ describe("HeaderComponent", () => {
       fixture.componentRef.setInput("autoScrollControlsVisible", true)
     })
 
-    it("shows all five on a wide window, and lists none of them in the menu", () => {
+    it("shows all three on a wide window, and lists none of them in the menu", () => {
       setWidths(1200, 200)
 
-      expect(inHeader()).toEqual([
-        "search",
-        "bookmarks",
-        "listen",
-        "podcast",
-        "appearance",
-      ])
+      expect(inHeader()).toEqual(["search", "listen", "podcast"])
       const menu = menuEntries()
-      for (const gone of [
-        "Pesquisar",
-        "Marcadores",
-        "Ouvir este capítulo",
-        "+365",
-      ])
+      for (const gone of ["Pesquisar", "Ouvir este capítulo", "+365"])
         expect(menu).not.toContain(gone)
-      // Never header buttons: auto-scroll and share stay in the menu.
+      // Never header buttons: auto-scroll, share and the text's controls (owner).
       expect(menu).toContain("deslocamento automático")
       expect(menu).toContain("Partilhar")
+      expect(menu).toContain("Marcadores")
       expect(
         document.querySelector(".mat-mdc-menu-panel .menu-controls"),
-      ).toBeNull()
+      ).toBeTruthy()
       // Menu-only entries stay.
       expect(menu).toContain("Como usar a app")
     })
 
     it("sends what has no room to the menu, in priority order, never both", () => {
-      // Room for search and bookmarks.
-      setWidths(1200, 872 + 104)
+      // Room for search alone.
+      setWidths(1200, 1080)
 
-      expect(inHeader()).toEqual(["search", "bookmarks"])
+      expect(inHeader()).toEqual(["search"])
       const menu = menuEntries()
       expect(menu).not.toContain("Pesquisar")
-      expect(menu).not.toContain("Marcadores")
       const panel = document.querySelector(".mat-mdc-menu-panel") as HTMLElement
       expect(panel.querySelector(".menu-controls")).toBeTruthy()
       const text = panel.textContent ?? ""
@@ -380,16 +367,12 @@ describe("HeaderComponent", () => {
     })
 
     // The onboarding's «Letra maior» step rings where the text settings are.
-    it("marks the text button for the onboarding, or the menu without one", () => {
-      const ringed = () =>
-        fixture.nativeElement.querySelectorAll('[data-tour="text"]')
+    it("marks the menu for the onboarding's text step", () => {
       setWidths(1200, 200)
-      expect(ringed().length).toBe(1)
-      expect(ringed()[0].ariaLabel).toBe("Aspeto do texto")
-
-      setWidths(1200, 872 + 104)
-      expect(ringed().length).toBe(1)
-      expect(ringed()[0].ariaLabel).toBe("Menu")
+      const ringed =
+        fixture.nativeElement.querySelectorAll('[data-tour="text"]')
+      expect(ringed.length).toBe(1)
+      expect(ringed[0].ariaLabel).toBe("Menu")
     })
 
     it("keeps a phone held sideways to search, as upright", () => {
@@ -409,7 +392,7 @@ describe("HeaderComponent", () => {
       media.mockReturnValue({ matches: false } as MediaQueryList)
       component.updateMobile()
       fixture.detectChanges()
-      expect(inHeader().length).toBe(5)
+      expect(inHeader().length).toBe(3)
     })
 
     it("moves the search to the menu last of all", () => {
@@ -1001,9 +984,8 @@ describe("HeaderComponent", () => {
       fixture.detectChanges()
       await fixture.whenStable()
       fixture.detectChanges()
-      // Room for the Aa button: the text's controls open from it.
       fixture.debugElement
-        .query(By.css(".appearanceButton"))
+        .query(By.css(".menuButton"))
         .injector.get(MatMenuTrigger)
         .openMenu()
       fixture.detectChanges()
@@ -1106,10 +1088,9 @@ describe("HeaderComponent", () => {
 
   // One button in the menu's row of icons cycles through the three themes.
   describe("the theme in the menu", () => {
-    // Room for the Aa button: the controls open from it, not the main menu.
     const trigger = () =>
       fixture.debugElement
-        .query(By.css(".appearanceButton"))
+        .query(By.css(".menuButton"))
         .injector.get(MatMenuTrigger)
     const themeButton = () => {
       trigger().openMenu()
@@ -1205,16 +1186,21 @@ describe("HeaderComponent", () => {
     it("can be reached with the menu's arrow keys", () => {
       themeButton()
       trigger().menu?.focusFirstItem("keyboard")
+      const panel = document.querySelector(".mat-mdc-menu-panel") as HTMLElement
+      const down = (): void => {
+        const event = new KeyboardEvent("keydown", {
+          key: "ArrowDown",
+          bubbles: true,
+        })
+        Object.defineProperty(event, "keyCode", { get: () => 40 })
+        panel.dispatchEvent(event)
+      }
+      // Marcadores comes first; the text's controls follow it.
+      down()
       expect(document.activeElement?.getAttribute("aria-label")).toBe(
         "Tema: Automático",
       )
-      const panel = document.querySelector(".mat-mdc-menu-panel") as HTMLElement
-      const down = new KeyboardEvent("keydown", {
-        key: "ArrowDown",
-        bubbles: true,
-      })
-      Object.defineProperty(down, "keyCode", { get: () => 40 })
-      panel.dispatchEvent(down)
+      down()
       expect(document.activeElement).toBe(
         document.querySelectorAll(".menu-controls .menu-control")[1],
       )

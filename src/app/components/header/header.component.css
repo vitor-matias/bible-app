@@ -146,15 +146,13 @@ mat-icon {
   color: var(--cap-brown, #543d27);
 }
 
-/* On (its chapter playing, auto-scroll's controls up): Material's selected
-   icon button, the filled icon on the cap's own brown (the colours swapped),
-   so it reads at a glance. */
+/* On (its chapter playing): the filled icon on a warmer pill. The bar is the
+   cap's brown, so a brown pill vanished into it (owner). */
 .actionButton.listening {
-  background-color: var(--cap-brown, #543d27);
+  background-color: #f3c48b;
 }
 
 .actionButton.listening mat-icon {
-  color: antiquewhite;
   font-variation-settings: "FILL" 1;
 }
 

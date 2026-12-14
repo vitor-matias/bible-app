@@ -6,7 +6,7 @@
       <!-- data-tour: ringed by the onboarding step that names the button. -->
       <button class="menuButton" mat-icon-button [matMenuTriggerFor]="readerMenu.menu"
         (menuOpened)="readerMenu.opened(); backButton.changed()" (menuClosed)="backButton.changed()"
-        aria-label="Menu" [attr.data-tour]="shown().has('appearance') ? null : 'text'">
+        aria-label="Menu" data-tour="text">
         <mat-icon>menu</mat-icon>
       </button>
       <reader-menu #readerMenu="readerMenu" [canShare]="canShare" [inHeader]="shown()" [podcastBadge]="mais365.unreadToday()" [shareText]="shareText()" [version]="version"
@@ -63,12 +63,6 @@
           <mat-icon class="search-icon" aria-hidden="true">search</mat-icon>
         </button>
         }
-        @if (shown().has('bookmarks')) {
-        <button type="button" class="bookSelectorButton actionButton bookmarksButton" mat-flat-button
-          matTooltip="Marcadores" aria-label="Marcadores" (click)="openBookmarkSelector()">
-          <mat-icon aria-hidden="true">bookmarks</mat-icon>
-        </button>
-        }
         @if (shown().has('listen')) {
         <!-- The menu's «Ouvir este capítulo», one tap away; the apps' bars have it too. -->
         <button type="button" class="bookSelectorButton actionButton listenButton" mat-flat-button (click)="listen.emit()"
@@ -86,13 +80,6 @@
           @if (mais365.unreadToday()) {
           <span class="badge-dot" aria-hidden="true"></span>
           }
-        </button>
-        }
-        @if (shown().has('appearance')) {
-        <button type="button" class="bookSelectorButton actionButton appearanceButton" mat-flat-button
-          [matMenuTriggerFor]="readerMenu.appearanceMenu" (menuOpened)="backButton.changed()" (menuClosed)="backButton.changed()"
-          matTooltip="Aspeto do texto" aria-label="Aspeto do texto" data-tour="text">
-          <mat-icon aria-hidden="true">text_fields</mat-icon>
         </button>
         }
       </div>

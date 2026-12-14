@@ -1,11 +1,5 @@
 /** The header's optional buttons, most important first; the menu button is always there. */
-export const HEADER_BUTTONS = [
-  "search",
-  "bookmarks",
-  "listen",
-  "podcast",
-  "appearance",
-] as const
+export const HEADER_BUTTONS = ["search", "listen", "podcast"] as const
 export type HeaderButton = (typeof HEADER_BUTTONS)[number]
 
 /** A button is 48 px wide, 4 px from the next; 8 px from the window's edge. */

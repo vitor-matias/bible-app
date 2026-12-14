@@ -5,30 +5,23 @@ describe("shownHeaderButtons", () => {
     ...shownHeaderButtons(toolbar, title, HEADER_BUTTONS),
   ]
 
-  it("shows all five where the title leaves room", () => {
+  it("shows all three where the title leaves room", () => {
     expect(shown(1200, 200)).toEqual([...HEADER_BUTTONS])
   })
 
-  it("drops Aa first, then podcast, listen, bookmarks, search", () => {
+  it("drops podcast first, then listen, search", () => {
     // Each 104 px of title takes one 52 px button from each side.
-    const counts = [664, 768, 872, 976, 1080].map(
-      (title) => shown(1200, title).length,
-    )
-    expect(counts).toEqual([5, 4, 3, 2, 1])
-    expect(shown(1200, 768)).toEqual([
-      "search",
-      "bookmarks",
-      "listen",
-      "podcast",
-    ])
+    const counts = [872, 976, 1080].map((title) => shown(1200, title).length)
+    expect(counts).toEqual([3, 2, 1])
+    expect(shown(1200, 976)).toEqual(["search", "listen"])
     expect(shown(1200, 1190)).toEqual([])
   })
 
   it("lists the rest of the available buttons only, in order", () => {
-    const available = ["search", "bookmarks", "appearance"] as const
+    const available = ["search", "listen", "podcast"] as const
     expect([...shownHeaderButtons(1200, 976, available)]).toEqual([
       "search",
-      "bookmarks",
+      "listen",
     ])
   })
 

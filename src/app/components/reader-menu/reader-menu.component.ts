@@ -62,9 +62,6 @@ export class ReaderMenuComponent {
   /** Static: the page's trigger reads it before this view's first check. */
   @ViewChild(MatMenu, { static: true }) menu!: MatMenu
 
-  /** The text's controls, for the header's Aa button. */
-  @ViewChild("appearance", { static: true }) appearanceMenu!: MatMenu
-
   /**
    * What the header shows as buttons of its own, which the menu then leaves
    * out; null on a page whose header has none.
