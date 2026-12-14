@@ -246,15 +246,16 @@ export class VerseSelectionService {
       const done = name
         ? `${label} sublinhado a ${name.toLocaleLowerCase("pt")}`
         : `Sublinhado tirado de ${label}`
-      void this.announcer.announce(done)
       // Said, with Desfazer, whenever a colour came or went: a colour over
       // another changed it with no way back, and the reader wondered
-      // whether it had been kept.
+      // whether it had been kept. The toast speaks it; else the announcer.
       const was = new Map(change.before.map((m) => [m.verse, m.color]))
       if (verses.some((v) => was.get(v.number) !== (color ?? undefined))) {
         this.toast.showUndo(done, `${done}. Toque para desfazer.`, () =>
           this.undoMarks(change),
         )
+      } else {
+        void this.announcer.announce(done)
       }
     } catch (error) {
       console.error("Failed to save the highlight:", error)
