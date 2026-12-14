@@ -65,6 +65,47 @@ describe("MarksService", () => {
     expect(marks.colorOf(verse(8))).toBeUndefined()
   })
 
+  // «Sem cor» while the colour before was still being saved: the undo read
+  // the marks shown, not the ones stored, and lost that colour.
+  it("undoes against the marks as stored, after a save still pending", async () => {
+    let finish: () => void = () => {}
+    const update = db.update.getMockImplementation()
+    db.update.mockImplementationOnce(
+      (...args: Parameters<DatabaseService["update"]>) =>
+        new Promise((resolve) => {
+          finish = () => resolve(update?.(...args) as never)
+        }),
+    )
+    const coloured = marks.setColor([verse(3)], "yellow")
+    const cleared = marks.setColor([verse(3), verse(9)], null)
+    // The first save has reached the store, and waits there.
+    await vi.waitFor(() => expect(db.update).toHaveBeenCalledTimes(1))
+    finish()
+    await coloured
+    const before = await cleared
+
+    expect(before.map((m) => [m.verse, m.color])).toEqual([
+      [9, "blue"],
+      [3, "yellow"],
+    ])
+  })
+
+  // The store couldn't be read: no colours, and new ones still save.
+  it("starts empty when the marks can't be read", async () => {
+    vi.spyOn(console, "error").mockReturnValue(undefined)
+    db.getAll.mockRejectedValue(new Error("blocked"))
+    TestBed.resetTestingModule()
+    TestBed.configureTestingModule({
+      providers: [{ provide: DatabaseService, useValue: db }],
+    })
+    const fresh = TestBed.inject(MarksService)
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalled())
+    expect(fresh.colorOf(verse(9))).toBeUndefined()
+
+    await fresh.setColor([verse(4)], "orange")
+    expect(fresh.colorOf(verse(4))).toBe("orange")
+  })
+
   // A private window has no IndexedDB: the colours last for the visit.
   it("keeps them for the visit without IndexedDB", async () => {
     db.update.mockResolvedValue(null)

@@ -81,9 +81,6 @@ export class MarksService {
     const keys = new Set(
       verses.map((v) => key(v.bookId, v.chapterNumber, v.number)),
     )
-    const before = this.marks().filter((m) =>
-      keys.has(key(m.bookId, m.chapter, m.verse)),
-    )
     const updated = Date.now()
     const added: Mark[] = color
       ? verses.map((v) => ({
@@ -94,10 +91,17 @@ export class MarksService {
           updated,
         }))
       : []
-    return this.save((marks) => [
-      ...marks.filter((m) => !keys.has(key(m.bookId, m.chapter, m.verse))),
-      ...added,
-    ]).then(() => before)
+    // What they had, read in the queued save from the marks as stored: a
+    // save still pending (or the first load) isn't in the signal yet, and
+    // the undo restored the wrong colours or wasn't offered.
+    let before: Mark[] = []
+    return this.save((marks) => {
+      before = marks.filter((m) => keys.has(key(m.bookId, m.chapter, m.verse)))
+      return [
+        ...marks.filter((m) => !keys.has(key(m.bookId, m.chapter, m.verse))),
+        ...added,
+      ]
+    }).then(() => before)
   }
 
   /** Puts the verses' marks back as they were (setColor's answer). */

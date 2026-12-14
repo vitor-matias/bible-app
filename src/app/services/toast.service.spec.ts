@@ -411,6 +411,18 @@ describe("ToastService", () => {
         })
       }
 
+      // The undo replaces the way back, whose watch must not take the undo
+      // down on the next passage.
+      it("leaves an undo shown after it to its own time", async () => {
+        await followReference(true)
+        toast.showUndo("…", "Desfazer: o sublinhado volta a Jo 5,2", () => {})
+        hideToast.mockClear()
+
+        await router.navigateByUrl("/jo/5?verseStart=2")
+
+        expect(hideToast).not.toHaveBeenCalled()
+      })
+
       it("takes it down on a passage after a step", async () => {
         await followReference(false)
         await step("/jo/2")
