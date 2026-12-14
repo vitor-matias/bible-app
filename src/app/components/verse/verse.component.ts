@@ -54,6 +54,7 @@ const NOT_A_VERSE_TAP =
   host: {
     "[class.supplement]": "data().supplement",
     "[class.verse-selected]": "selected()",
+    "(pointerdown)": "onPointerDown()",
     "(click)": "onClick($event)",
   },
 })
@@ -120,6 +121,15 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
   private readonly selection = inject(VerseSelectionService)
   private readonly nativeChrome = inject(NativeChromeService)
+
+  /** The tap under way began over a text selection, which it lets go. */
+  private dismissingSelection = false
+
+  onPointerDown(): void {
+    this.dismissingSelection = !(
+      this.document.getSelection()?.isCollapsed ?? true
+    )
+  }
 
   /** Chosen for the selection bar. */
   readonly selected = computed(() => this.selection.isSelected(this.data()))
@@ -425,22 +435,26 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
    * A tap on the verse's text or number chooses it (VerseSelectionService),
    * where the notes marker opens its notes. Not a tap on a link, a heading
    * or the parallel references; nor the one that ends a drag selecting text,
-   * the reader is copying; nor one while the apps' bars are away, which
-   * brings them back first.
+   * the reader is copying, or that only lets such a selection go; nor one on
+   * the text while the apps' bars are away, which brings them back first.
    */
   onClick(event: MouseEvent): void {
     const target = event.target as Element | null
+    const dismissing = this.dismissingSelection
+    this.dismissingSelection = false
     if (!target || this.data().number <= 0 || event.defaultPrevented) return
     if (target.closest(NOT_A_VERSE_TAP)) return
     const selection = this.document.getSelection()
     if (
-      selection &&
-      !selection.isCollapsed &&
-      selection.containsNode(this.host.nativeElement, true)
+      dismissing ||
+      (selection &&
+        !selection.isCollapsed &&
+        selection.containsNode(this.host.nativeElement, true))
     ) {
       return
     }
-    if (this.nativeChrome.barsHidden) return
+    // The number is a button, which the bars leave alone: it always chooses.
+    if (this.nativeChrome.barsHidden && !target.closest(".verseNumber")) return
     // The bars' own tap handler leaves a handled one alone.
     event.preventDefault()
     this.selection.tap(this.data())

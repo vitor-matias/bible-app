@@ -2,6 +2,8 @@ package org.capuchinhos.biblia.chrome
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -180,6 +182,18 @@ class NativeChromePlugin : Plugin() {
             }
             if (target != null) shareSession.choose()
         }
+    }
+
+    /**
+     * The page may write the clipboard only from a tap of its own, and a tap
+     * on these bars isn't one: the WebView refused it. From Android 13 the
+     * system shows the copy itself, and the page needn't.
+     */
+    @PluginMethod
+    fun copy(call: PluginCall) {
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("Bíblia Sagrada", call.getString("text", "")))
+        call.resolve(JSObject().put("confirmed", Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU))
     }
 
     /**

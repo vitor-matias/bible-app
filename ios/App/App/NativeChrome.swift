@@ -166,6 +166,7 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "showReport", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "finishReport", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "copy", returnType: CAPPluginReturnPromise),
     ]
 
     weak var chrome: ChromeViewController?
@@ -270,6 +271,17 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
             chrome.presentFootnotes(state) { presented in
                 call.resolve(["presented": presented])
             }
+        }
+    }
+
+    /// The page may write the clipboard only from a tap of its own, and a
+    /// tap on these bars isn't one. iOS shows no copy of its own: the page's
+    /// toast does.
+    @objc func copy(_ call: CAPPluginCall) {
+        let text = call.getString("text", "")
+        DispatchQueue.main.async {
+            UIPasteboard.general.string = text
+            call.resolve(["confirmed": false])
         }
     }
 

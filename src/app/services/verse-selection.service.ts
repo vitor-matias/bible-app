@@ -103,12 +103,15 @@ export class VerseSelectionService {
 
   async copy(): Promise<void> {
     if (!this.count()) return
-    try {
-      await navigator.clipboard.writeText(this.text())
-      this.toast.show("Copiado")
-    } catch {
-      this.toast.show("Não foi possível copiar")
-    }
+    const text = this.text()
+    const result = this.nativeChrome.enabled
+      ? await this.nativeChrome.copy(text)
+      : await navigator.clipboard.writeText(text).then(
+          () => "copied" as const,
+          () => "failed" as const,
+        )
+    if (result === "copied") this.toast.show("Copiado")
+    else if (result === "failed") this.toast.show("Não foi possível copiar")
   }
 
   async share(): Promise<void> {

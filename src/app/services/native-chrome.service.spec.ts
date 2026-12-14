@@ -57,6 +57,7 @@ describe("NativeChromeService", () => {
     finishReport: Mock
     showOnboarding: Mock
     share: Mock
+    copy: Mock
     addListener: Mock
   }
   /** Tests that need more of the document add it. */
@@ -97,6 +98,7 @@ describe("NativeChromeService", () => {
         .mockName("showOnboarding")
         .mockResolvedValue(undefined),
       share: vi.fn().mockName("share").mockResolvedValue(undefined),
+      copy: vi.fn().mockName("copy").mockResolvedValue({ confirmed: false }),
       addListener: vi.fn().mockName("addListener").mockResolvedValue(undefined),
     }
     body = document.createElement("body")
@@ -436,6 +438,21 @@ describe("NativeChromeService", () => {
       Reflect.deleteProperty(page(), "scrollTop")
       Reflect.deleteProperty(page(), "scrollHeight")
     })
+  })
+
+  // A tap on a bar's Copiar isn't the page's: Android's WebView refused
+  // navigator.clipboard, and the shell copies instead.
+  it("copies through the shell, saying whether the system shows it", async () => {
+    const service = create("android")
+
+    expect(await service.copy("Jo 3,16")).toBe("copied")
+    expect(plugin.copy).toHaveBeenCalledWith({ text: "Jo 3,16" })
+
+    vi.mocked(plugin.copy).mockResolvedValue({ confirmed: true })
+    expect(await service.copy("Jo 3,16")).toBe("confirmed")
+
+    vi.mocked(plugin.copy).mockRejectedValue(new Error("no clipboard"))
+    expect(await service.copy("Jo 3,16")).toBe("failed")
   })
 
   it("relays taps, with their details", () => {
@@ -885,6 +902,20 @@ describe("NativeChromeService", () => {
 
       listener("insets")({ top: 116, bottom: 82, collapsed: true })
       expect(body.classList).toContain("native-chrome-collapsed")
+    })
+
+    // A tap on the text there chose no verse: the page took the bars for
+    // hidden, and left the tap to them.
+    it("takes the bars as shown while the shell keeps them, for a tap on a verse", () => {
+      listener("insets")({ top: 116, bottom: 82, collapsed: false })
+      service.trackScroll(scroller)
+      scrollTo(200)
+
+      expect(collapsed()).toBe(true)
+      expect(service.barsHidden).toBe(false)
+
+      listener("insets")({ top: 116, bottom: 82, collapsed: true })
+      expect(service.barsHidden).toBe(true)
     })
 
     it("takes whether they hid from the shell's answer to a push too", async () => {

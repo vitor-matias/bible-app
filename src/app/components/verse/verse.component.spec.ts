@@ -2097,25 +2097,57 @@ describe("VerseComponent", () => {
       expect(number().hasAttribute("aria-pressed")).toBe(false)
     })
 
-    // A tap brings the apps' hidden bars back; the next one chooses.
-    it("leaves a tap to the bars while they are away", () => {
+    const text = () =>
+      fixture.nativeElement.querySelector(
+        ".verseRun:not(:empty)",
+      ) as HTMLElement
+    const tap = (target: HTMLElement) => {
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true })
+      target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }))
+      target.dispatchEvent(click)
+      fixture.detectChanges()
+      return click
+    }
+
+    // A tap on the text brings the apps' hidden bars back; the next chooses.
+    it("leaves a tap on the text to the bars while they are away", () => {
       const bars = TestBed.inject(NativeChromeService)
       const hidden = vi.spyOn(bars, "barsHidden", "get").mockReturnValue(true)
       const host = render()
-      const click = new MouseEvent("click", { bubbles: true, cancelable: true })
-      number().dispatchEvent(click)
+
+      expect(tap(text()).defaultPrevented).toBe(false)
+      expect(host.classList).not.toContain("verse-selected")
+
+      hidden.mockReturnValue(false)
+      // So the bars' own tap handler doesn't hide them.
+      expect(tap(text()).defaultPrevented).toBe(true)
+      expect(host.classList).toContain("verse-selected")
+    })
+
+    // The number is a button, which the bars never take a tap from.
+    it("chooses from the number even while the bars are away", () => {
+      const bars = TestBed.inject(NativeChromeService)
+      vi.spyOn(bars, "barsHidden", "get").mockReturnValue(true)
+      const host = render()
+      tap(number())
+
+      expect(host.classList).toContain("verse-selected")
+    })
+
+    // The tap that lets a text selection go found it already gone at click.
+    it("leaves alone a tap that only lets a text selection go", () => {
+      const host = render()
+      const selection = document.getSelection() as Selection
+      selection.selectAllChildren(text())
+      text().dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }))
+      selection.removeAllRanges()
+      text().click()
       fixture.detectChanges()
 
       expect(host.classList).not.toContain("verse-selected")
-      expect(click.defaultPrevented).toBe(false)
 
-      hidden.mockReturnValue(false)
-      const next = new MouseEvent("click", { bubbles: true, cancelable: true })
-      number().dispatchEvent(next)
-      fixture.detectChanges()
+      tap(text())
       expect(host.classList).toContain("verse-selected")
-      // So the bars' own tap handler doesn't hide them.
-      expect(next.defaultPrevented).toBe(true)
     })
 
     it("is not for a link, a heading or a verse without a number", () => {

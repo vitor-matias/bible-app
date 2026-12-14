@@ -102,6 +102,8 @@ export class NativeChromeService {
   private lastSent?: string
   /** The shell says whether its bars did hide (ChromeInsets.collapsed). */
   private collapseReported = false
+  /** Whether they did, as it last said. */
+  private reportedCollapsed = false
   /** Text under the top bar; followed in the Android app only (see scrolled). */
   private scrolled = false
   /** The section heading under the passage (Android); see currentSectionHeading. */
@@ -337,6 +339,19 @@ export class NativeChromeService {
     return this.plugin.share(options).then(
       (result) => result?.completed === true,
       () => false,
+    )
+  }
+
+  /**
+   * Copies through the shell: the page may write the clipboard only from a
+   * tap of its own, and a tap on a native bar isn't one (Android's WebView
+   * refused it). "confirmed" when the system shows the copy itself.
+   */
+  copy(text: string): Promise<"copied" | "confirmed" | "failed"> {
+    if (!this.enabled) return Promise.resolve("failed")
+    return this.plugin.copy({ text }).then(
+      (result) => (result?.confirmed ? "confirmed" : "copied"),
+      () => "failed" as const,
     )
   }
 
@@ -632,7 +647,12 @@ export class NativeChromeService {
    * them (bringing them back) rather than for the verse under it.
    */
   get barsHidden(): boolean {
-    return this.enabled && this.collapsed && !this.holdingBars()
+    // The shell's word, once it has given it: under VoiceOver, and in the
+    // Duo's vertical bar, the bars stay though the page asked them to hide.
+    const hidden = this.collapseReported
+      ? this.reportedCollapsed
+      : this.collapsed
+    return this.enabled && hidden && !this.holdingBars()
   }
 
   /** A filter's field or a verse selection is in the bars: they stay. */
@@ -712,6 +732,7 @@ export class NativeChromeService {
     style.setProperty("--native-chrome-bottom", `${bottom}px`)
     if (collapsed !== undefined) {
       this.collapseReported = true
+      this.reportedCollapsed = collapsed
       this.document.body.classList.toggle("native-chrome-collapsed", collapsed)
     }
   }

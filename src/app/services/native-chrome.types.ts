@@ -334,6 +334,11 @@ export interface NativeChromePlugin {
    * when it didn't come up.
    */
   share(options: NativeShareOptions): Promise<{ completed: boolean }>
+  /**
+   * Puts the text on the clipboard. `confirmed`: the system shows that it
+   * did (Android 13 and later), so the page needn't.
+   */
+  copy(options: { text: string }): Promise<{ confirmed: boolean }>
   addListener(
     eventName: "action",
     listener: (action: NativeChromeAction) => void,
