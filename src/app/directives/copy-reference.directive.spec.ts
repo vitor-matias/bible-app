@@ -248,6 +248,8 @@ describe("CopyReferenceDirective in the reader's verses", () => {
       }),
     )
     expect(selection.anchorNode).toBe(end)
+    expect(selection.anchorOffset).toBe(end.childNodes.length)
     expect(selection.focusNode).toBe(start)
+    expect(selection.focusOffset).toBe(0)
   })
 })
