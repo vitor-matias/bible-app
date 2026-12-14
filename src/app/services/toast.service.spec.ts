@@ -178,7 +178,7 @@ describe("ToastService", () => {
       expect(undo).toHaveBeenCalled()
     })
 
-    it("is the glass toast as a button in the apps, taken down in a while", () => {
+    it("is the glass toast as a button in the apps, taken down in a while", async () => {
       vi.useFakeTimers()
       const service = create(true)
       const undo = vi.fn()
@@ -188,7 +188,7 @@ describe("ToastService", () => {
         "Desfazer: o sublinhado volta a Gn 1,3",
         { symbol: "arrow.uturn.backward", onTap: undo },
       )
-      vi.advanceTimersByTime(UNDO_MS)
+      await vi.advanceTimersByTimeAsync(UNDO_MS)
       expect(hideToast).toHaveBeenCalled()
     })
   })

@@ -1,5 +1,11 @@
-import { computed, Injectable, inject, signal } from "@angular/core"
-import { isBrowser } from "../utils/platform"
+import { isPlatformBrowser } from "@angular/common"
+import {
+  computed,
+  Injectable,
+  inject,
+  PLATFORM_ID,
+  signal,
+} from "@angular/core"
 import { DatabaseService } from "./database.service"
 
 /**
@@ -52,7 +58,7 @@ export class MarksService {
 
   constructor() {
     // Not while prerendering: no IndexedDB, and no reader's marks.
-    if (isBrowser()) this.saving = this.load()
+    if (isPlatformBrowser(inject(PLATFORM_ID))) this.saving = this.load()
   }
 
   private async load(): Promise<void> {

@@ -200,6 +200,24 @@ describe("VerseSelectionService", () => {
       expect(toast.showUndo).not.toHaveBeenCalled()
     })
 
+    // A screen reader hears the colour given, or taken away.
+    it("announces the colour given or taken", async () => {
+      const announce = vi
+        .spyOn(TestBed.inject(LiveAnnouncer), "announce")
+        .mockResolvedValue(undefined)
+      selection.tap(verses[1])
+      await selection.mark("orange")
+      expect(announce).toHaveBeenLastCalledWith(
+        "Salmo 23 (22),2 sublinhado a laranja",
+      )
+
+      selection.tap(verses[1])
+      await selection.mark(null)
+      expect(announce).toHaveBeenLastCalledWith(
+        "Sublinhado tirado de Salmo 23 (22),2",
+      )
+    })
+
     // «Sem cor» in one tap: Desfazer puts the colours back.
     it("offers to undo taking a highlight away", async () => {
       const before = [

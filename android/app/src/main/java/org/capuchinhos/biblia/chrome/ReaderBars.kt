@@ -239,15 +239,23 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
         val bottomPx = bottomInsets.getBottom(density) +
             with(density) { (FloatingToolbarDefaults.ScreenOffset + BarMetrics.chapterButton.dp).toPx() }
         // The contextual bar for chosen verses replaces the arrows while any are chosen.
+        // Held over while the bar fades out, when the state has none: its
+        // Sublinhar would drop and the other buttons jump.
         var lastTitle by remember { mutableStateOf("") }
-        state.selectionTitle?.let { lastTitle = it }
+        var lastColors by remember { mutableStateOf(emptyList<MarkColor>()) }
+        var lastColor by remember { mutableStateOf<String?>(null) }
+        state.selectionTitle?.let {
+            lastTitle = it
+            lastColors = state.selectionColors
+            lastColor = state.selectionColor
+        }
         Crossfade(
             targetState = state.selectionTitle != null,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             label = "selection",
         ) { selecting ->
         if (selecting) {
-            SelectionBar(chrome, lastTitle, state.selectionColors, state.selectionColor, enabled)
+            SelectionBar(chrome, lastTitle, lastColors, lastColor, enabled)
             return@Crossfade
         }
         Box(

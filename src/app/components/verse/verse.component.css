@@ -434,7 +434,8 @@ a.references::after {
   text-decoration-skip-ink: none;
 }
 
-:host([data-mark]:not(.verse-highlight)) .verseRun {
+/* Not on the space before the number, the verse before's. */
+:host([data-mark]:not(.verse-highlight)) .verseRun:not(.verseText) {
   background-color: var(--mark);
 }
 
@@ -454,10 +455,10 @@ a.references::after {
   color: var(--text-color);
 }
 
-/* Not the space before the number, which belongs to the verse before. */
+/* Not the space before the number, which belongs to the verse before (a
+   link's gold band stays on it). */
 :host(.verse-selected) .verseText.verseRun,
-:host([data-mark]:not(.verse-highlight)) .verseText.verseRun {
-  background-color: transparent;
+:host([data-mark]) .verseText.verseRun {
   text-decoration: none;
 }
 

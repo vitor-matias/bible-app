@@ -1,3 +1,4 @@
+import { PLATFORM_ID } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { createSpyObj, type SpyObj } from "../testing/spy-obj"
 import { DatabaseService } from "./database.service"
@@ -115,6 +116,21 @@ describe("MarksService", () => {
     await marks.restore(before)
     expect(marks.colorOf(verse(8))).toBe("yellow")
     expect(marks.colorOf(verse(9))).toBe("orange")
+  })
+
+  // The prerender has no IndexedDB and no reader's marks to show.
+  it("reads nothing while prerendering", () => {
+    db.getAll.mockClear()
+    TestBed.resetTestingModule()
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DatabaseService, useValue: db },
+        { provide: PLATFORM_ID, useValue: "server" },
+      ],
+    })
+    TestBed.inject(MarksService)
+
+    expect(db.getAll).not.toHaveBeenCalled()
   })
 
   // A private window has no IndexedDB: the colours last for the visit.

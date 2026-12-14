@@ -960,6 +960,29 @@ describe("VerseComponent", () => {
       expect(getComputedStyle(run).textDecorationLine).toBe("none")
     })
 
+    // Chosen inside a link's range, its gap went transparent: the band broke.
+    it("keeps the gold on the gap before a chosen verse", () => {
+      TestBed.inject(VerseSelectionService).setChapter(
+        { id: "gen", shortName: "Génesis" } as Book,
+        1,
+        [],
+      )
+      setData(
+        fixture,
+        makeVerse({ number: 2, text: [{ type: "text", text: "plain" }] }),
+      )
+      fixture.detectChanges()
+      const host = fixture.nativeElement as HTMLElement
+      host.classList.add("verse-selected")
+      const gap = host.querySelector(
+        ":scope > .verseText.verseRun",
+      ) as HTMLElement
+      gap.style.transition = "none"
+      highlightHost()
+
+      expect(getComputedStyle(gap).backgroundColor).not.toBe(TRANSPARENT)
+    })
+
     it("should leave the run unpainted while the verse is not highlighted", () => {
       setData(
         fixture,
