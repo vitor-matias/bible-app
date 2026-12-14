@@ -333,12 +333,15 @@ final class ChromeStateTests: XCTestCase {
     func testTheShareSheetGrowsFromThePartilharTapped() {
         let chrome = ChromeViewController()
         chrome.loadViewIfNeeded()
-        let reader = state(["mode": "reader", "passageLabel": "Mt 5"])
-        let chosen = state(["mode": "reader", "passageLabel": "Mt 5",
-                            "selection": ["title": "2 versículos"]])
+        let plugin = NativeChromePlugin()
+        plugin.chrome = chrome
 
-        XCTAssertEqual(chrome.shareSource(for: chosen), chrome.selectionShareItem)
-        XCTAssertEqual(chrome.shareSource(for: reader), chrome.moreItem)
+        plugin.send("selection-share")
+        XCTAssertEqual(chrome.shareSource(for: chrome.shareTapped), chrome.selectionShareItem)
+        // ⋯ keeps the chapter's Partilhar while verses are chosen.
+        plugin.send("share")
+        XCTAssertEqual(chrome.shareSource(for: chrome.shareTapped), chrome.moreItem)
+        XCTAssertEqual(chrome.shareSource(for: nil), chrome.moreItem)
     }
 
     func testTheToolbarSwapsItsItemsWhileVersesAreChosen() {

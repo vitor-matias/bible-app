@@ -144,6 +144,47 @@ describe("VerseSelectionBarComponent", () => {
       expect(document.activeElement).toBe(number())
     })
 
+    // Clicking verse 5's text, then ArrowRight: the next chapter's verse 5
+    // took the focus, ring and all, and Space chose it.
+    it("leaves the focus alone when a new chapter lets the pick go", () => {
+      create()
+      selection.tap(verses[1])
+      fixture.detectChanges()
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      selection.clear()
+      fixture.detectChanges()
+      TestBed.tick()
+
+      expect(document.activeElement).toBe(document.body)
+    })
+
+    // Choosing 2, then 1: Tab from 1 came here, Shift+Tab went to 2.
+    it("gives the focus back to the verse that sent it", () => {
+      page.insertAdjacentHTML(
+        "afterbegin",
+        '<verse id="1"><span class="verseNumber" tabindex="0">1</span></verse>',
+      )
+      const first = page.querySelector<HTMLElement>(
+        'verse[id="1"] .verseNumber',
+      )
+      create()
+      selection.tap(verses[1])
+      selection.tap(verses[0])
+      fixture.detectChanges()
+      first?.focus()
+      button("Cancelar seleção").focus()
+      button("Cancelar seleção").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Tab", shiftKey: true }),
+      )
+      expect(document.activeElement).toBe(first)
+
+      button("Cancelar seleção").focus()
+      button("Cancelar seleção").click()
+      fixture.detectChanges()
+      TestBed.tick()
+      expect(document.activeElement).toBe(first)
+    })
+
     it("goes back to the verse on Shift+Tab from its first button", () => {
       create()
       selection.tap(verses[1])
@@ -176,6 +217,32 @@ describe("VerseSelectionBarComponent", () => {
       expect(data.getData("text/plain")).toBe("v1\n— Génesis 1,1")
       expect(copy.defaultPrevented).toBe(true)
     })
+  })
+
+  // Firefox reports text selected in a field as no selection: Ctrl+C in the
+  // problem report put the verses on the clipboard.
+  it("leaves a copy from a text field alone", () => {
+    create()
+    const field = document.createElement("textarea")
+    field.value = "uma frase"
+    document.body.append(field)
+    field.select()
+    selection.tap(verses[0])
+    fixture.detectChanges()
+    vi.spyOn(document, "getSelection").mockReturnValue({
+      isCollapsed: true,
+    } as Selection)
+    const data = new DataTransfer()
+    const copy = new ClipboardEvent("copy", {
+      clipboardData: data,
+      cancelable: true,
+      bubbles: true,
+    })
+    field.dispatchEvent(copy)
+    field.remove()
+
+    expect(data.getData("text/plain")).toBe("")
+    expect(copy.defaultPrevented).toBe(false)
   })
 
   // The apps show the selection in their native bars.

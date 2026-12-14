@@ -327,6 +327,7 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     func send(_ action: String, _ extra: [String: Any] = [:]) {
+        if action == "share" || action == "selection-share" { chrome?.shareTapped = action }
         notifyListeners("action", data: extra.merging(["id": action]) { _, new in new })
     }
 

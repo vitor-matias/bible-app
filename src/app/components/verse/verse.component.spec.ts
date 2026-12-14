@@ -2158,20 +2158,44 @@ describe("VerseComponent", () => {
       ).toBe(icon)
     })
 
-    // From the number of a verse chosen, Tab goes to the bar's actions.
-    it("tabs from a chosen number to the selection bar", () => {
+    // Right after a verse is chosen with Enter, Tab goes to the bar's
+    // actions; the next Tab from it goes on, to the verse after.
+    it("tabs once from a number just chosen to the selection bar", () => {
       const bar = document.createElement("verse-selection-bar")
       bar.innerHTML = '<div class="bar"><button>✕</button></div>'
       document.body.append(bar)
       render()
-      number().click()
+      number().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }))
       fixture.detectChanges()
-      const tab = new KeyboardEvent("keydown", { key: "Tab", cancelable: true })
-      number().dispatchEvent(tab)
+      const tab = () => {
+        const event = new KeyboardEvent("keydown", {
+          key: "Tab",
+          cancelable: true,
+        })
+        number().dispatchEvent(event)
+        return event
+      }
 
+      expect(tab().defaultPrevented).toBe(true)
       expect(document.activeElement).toBe(bar.querySelector("button"))
-      expect(tab.defaultPrevented).toBe(true)
+      expect(tab().defaultPrevented).toBe(false)
       bar.remove()
+    })
+
+    // A range opened from a link stays marked, and the mark lets taps
+    // through its number: a tap there hit the verse before or the notes.
+    it("takes a tap on a marked verse's number", () => {
+      render()
+      ;(fixture.nativeElement as HTMLElement).classList.add("verse-highlight")
+      fixture.detectChanges()
+      const glyph = number().getBoundingClientRect()
+      // The glyph, above the mark's long bottom padding.
+      const size = Number.parseFloat(getComputedStyle(number()).fontSize)
+      const hit = document.elementFromPoint(
+        glyph.left + glyph.width / 2,
+        glyph.top + size * 0.6,
+      )
+      expect(hit?.closest(".verseNumber")).toBe(number())
     })
 
     // A keyboard reaches the number, a button: Enter and Space choose.

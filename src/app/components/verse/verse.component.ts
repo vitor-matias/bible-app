@@ -480,11 +480,17 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   }
 
   /**
-   * Tab from a chosen verse's number goes to the website's selection bar:
-   * last in the page, it was some 80 Tabs away. Shift+Tab there comes back.
+   * The Tab right after this verse was chosen from the keyboard goes to the
+   * website's selection bar: last in the page, it was some 80 Tabs away.
+   * Shift+Tab there comes back, and Tab then goes on to the next verse.
    */
   toActions(event: Event): void {
-    if ((event as KeyboardEvent).shiftKey || !this.selected()) return
+    if (
+      (event as KeyboardEvent).shiftKey ||
+      !this.selection.takeTabToActions(this.data())
+    ) {
+      return
+    }
     const bar = this.document.querySelector<HTMLElement>(
       "verse-selection-bar .bar button",
     )

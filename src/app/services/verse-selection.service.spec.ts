@@ -126,6 +126,36 @@ describe("VerseSelectionService", () => {
       expect(toast.show).not.toHaveBeenCalled()
       expect(preferences.setVerseHintSeen).toHaveBeenCalled()
     })
+
+    // Leaving the reader within the delay: the hint showed over the next
+    // page and was spent there.
+    it("is withdrawn with the reader, for the next one to offer", async () => {
+      selection.offerHint()
+      selection.withdrawHint()
+      await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
+      expect(toast.show).not.toHaveBeenCalled()
+      expect(preferences.setVerseHintSeen).not.toHaveBeenCalled()
+
+      selection.offerHint()
+      await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
+      expect(toast.show).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  // Tab from a verse chosen with Enter went to the bar every time, so
+  // Tab never reached the next verse to add it.
+  it("sends one Tab to the actions, right after a verse is chosen from the keyboard", () => {
+    selection.tap(verses[0])
+    expect(selection.takeTabToActions(verses[0])).toBe(false)
+
+    selection.tap(verses[1], true)
+    expect(selection.takeTabToActions(verses[0])).toBe(false)
+    expect(selection.takeTabToActions(verses[1])).toBe(true)
+    expect(selection.takeTabToActions(verses[1])).toBe(false)
+
+    selection.tap(verses[2], true)
+    selection.tap(verses[2], true)
+    expect(selection.takeTabToActions(verses[2])).toBe(false)
   })
 
   it("says the choice was let go, and how to reach the actions from the keyboard", () => {
@@ -369,6 +399,20 @@ describe("VerseSelectionService", () => {
       await selection.share()
 
       expect(link().search).toBe("?verseStart=A1")
+    })
+
+    // A17 prints a higher number than the chapter's own 1, which the link
+    // opened at, past the addition.
+    it("opens at the addition read first, whatever its printed number", async () => {
+      const esther = { id: "est", shortName: "Ester", abrv: "Est" } as Book
+      const addition = { ...verse(17), bookId: "est", supplement: true }
+      const own = { ...verse(18), bookId: "est", numberLabel: "1" }
+      selection.setChapter(esther, 1, [addition, own])
+      selection.tap(addition)
+      selection.tap(own)
+      await selection.share()
+
+      expect(link().search).toBe("?verseStart=A17")
     })
   })
 })

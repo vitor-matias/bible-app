@@ -519,8 +519,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    // Back would let a pick go that no page shows.
+    // Back would let a pick go that no page shows, and the hint show over
+    // another page.
     this.verseSelection.clear()
+    this.verseSelection.withdrawHint()
     // Nor may a load still on its way (an introduction's body) apply here,
     // which would hand the selection a passage no reader shows.
     this.chapterRequest++
