@@ -32,6 +32,12 @@ describe("shownHeaderButtons", () => {
     ])
   })
 
+  it("keeps a phone's header to search, whatever the title leaves", () => {
+    expect(shown(390, 100)).toEqual(["search"])
+    expect(shown(599, 100)).toEqual(["search"])
+    expect(shown(600, 40)).toEqual([...HEADER_BUTTONS])
+  })
+
   it("shows none before it is measured", () => {
     expect(shown(0, 0)).toEqual([])
   })
