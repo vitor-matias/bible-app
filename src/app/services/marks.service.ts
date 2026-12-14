@@ -104,15 +104,20 @@ export class MarksService {
     }).then(() => before)
   }
 
-  /** Puts the verses' marks back as they were (setColor's answer). */
-  restore(verses: readonly Verse[], before: readonly Mark[]): Promise<void> {
-    const keys = new Set(
-      verses.map((v) => key(v.bookId, v.chapterNumber, v.number)),
-    )
-    return this.save((marks) => [
-      ...marks.filter((m) => !keys.has(key(m.bookId, m.chapter, m.verse))),
-      ...before,
-    ])
+  /**
+   * Puts back the marks «Sem cor» took (setColor's answer), on the verses
+   * that have none since: a colour picked meanwhile stays.
+   */
+  restore(before: readonly Mark[]): Promise<void> {
+    return this.save((marks) => {
+      const marked = new Set(
+        marks.map((m) => key(m.bookId, m.chapter, m.verse)),
+      )
+      return [
+        ...marks,
+        ...before.filter((m) => !marked.has(key(m.bookId, m.chapter, m.verse))),
+      ]
+    })
   }
 
   /**

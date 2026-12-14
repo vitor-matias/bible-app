@@ -151,7 +151,7 @@ export class VerseSelectionService {
         this.toast.showUndo(
           `Sublinhado tirado de ${label}`,
           `Desfazer: o sublinhado volta a ${label}`,
-          () => void this.marks.restore(verses, before),
+          () => void this.marks.restore(before),
         )
       }
     } catch (error) {

@@ -402,7 +402,7 @@ a.references::after {
 
 /* Highlighted (MarksService): the tint, and an underline whose style tells
    the colours apart where colour doesn't (colour blindness, forced colours,
-   which drop the tint). Paint only, as the selection's. No tint while a link
+   which drop the tint). Paint only, as the selection's. Neither while a link
    or a search marks the verse (.verse-highlight): its gold band is the range's. */
 :host([data-mark="yellow"]) {
   --mark: var(--mark-yellow);
@@ -427,7 +427,7 @@ a.references::after {
   --mark-style: double;
 }
 
-:host([data-mark]) .verseRun {
+:host([data-mark]:not(.verse-highlight)) .verseRun {
   text-decoration: underline 0.08em var(--mark-line);
   text-decoration-style: var(--mark-style, solid);
   text-underline-offset: 0.25em;
@@ -441,9 +441,10 @@ a.references::after {
 /* Chosen for the selection bar: an underline and the number in the text colour
    (the iOS app has no accent, and the brown is lost on the dark theme),
    paint only, so neither the lines nor the paged columns move. Over a
-   highlight's own underline too (later, as specific): a chosen highlighted
-   verse keeps its tint, so its colour still shows. */
-:host(.verse-selected) .verseRun {
+   highlight's own underline too ([data-mark], later, as specific): a chosen
+   highlighted verse keeps its tint, so its colour still shows. */
+:host(.verse-selected) .verseRun,
+:host(.verse-selected[data-mark]) .verseRun {
   text-decoration: underline 0.1em var(--text-color);
   text-underline-offset: 0.25em;
   text-decoration-skip-ink: none;
@@ -461,7 +462,8 @@ a.references::after {
 }
 
 @media (forced-colors: active) {
-  :host(.verse-selected) .verseRun {
+  :host(.verse-selected) .verseRun,
+  :host(.verse-selected[data-mark]) .verseRun {
     text-decoration-color: Highlight;
   }
 

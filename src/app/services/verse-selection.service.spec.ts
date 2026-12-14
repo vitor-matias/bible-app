@@ -213,7 +213,7 @@ describe("VerseSelectionService", () => {
       expect(message).toBe("Sublinhado tirado de Salmo 23 (22),2")
       expect(label).toBe("Desfazer: o sublinhado volta a Salmo 23 (22),2")
       undo()
-      expect(marks.restore).toHaveBeenCalledWith([verses[1]], before)
+      expect(marks.restore).toHaveBeenCalledWith(before)
     })
 
     it("offers no undo where there was no colour to take", async () => {

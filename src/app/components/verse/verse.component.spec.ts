@@ -956,6 +956,8 @@ describe("VerseComponent", () => {
       const [runPaint, goldPaint] = paint(run)
       expect(runPaint).toBe(goldPaint)
       expect(paint(gap)[0]).toBe(goldPaint)
+      // Nor its underline, which read as the verse chosen.
+      expect(getComputedStyle(run).textDecorationLine).toBe("none")
     })
 
     it("should leave the run unpainted while the verse is not highlighted", () => {

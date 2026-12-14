@@ -60,7 +60,7 @@ describe("MarksService", () => {
     expect(marks.colorOf(verse(9))).toBeUndefined()
     expect(stored).toEqual([])
 
-    await marks.restore([verse(8), verse(9)], before)
+    await marks.restore(before)
     expect(marks.colorOf(verse(9))).toBe("blue")
     expect(marks.colorOf(verse(8))).toBeUndefined()
   })
@@ -104,6 +104,17 @@ describe("MarksService", () => {
 
     await fresh.setColor([verse(4)], "orange")
     expect(fresh.colorOf(verse(4))).toBe("orange")
+  })
+
+  // Desfazer after a colour picked since: it put the old one back over it.
+  it("puts back only on verses still without a colour", async () => {
+    await marks.setColor([verse(8)], "yellow")
+    const before = await marks.setColor([verse(8), verse(9)], null)
+    await marks.setColor([verse(9)], "orange")
+
+    await marks.restore(before)
+    expect(marks.colorOf(verse(8))).toBe("yellow")
+    expect(marks.colorOf(verse(9))).toBe("orange")
   })
 
   // A private window has no IndexedDB: the colours last for the visit.
