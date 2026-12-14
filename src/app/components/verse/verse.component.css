@@ -413,6 +413,11 @@ a.references::after {
   color: var(--text-color);
 }
 
+/* Not the space before the number, which belongs to the verse before. */
+:host(.verse-selected) .verseText.verseRun {
+  text-decoration: none;
+}
+
 @media (forced-colors: active) {
   :host(.verse-selected) .verseRun {
     text-decoration-color: Highlight;
