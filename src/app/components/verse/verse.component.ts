@@ -4,6 +4,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   ElementRef,
   inject,
   input,
@@ -26,11 +27,17 @@ import {
   type BibleReference,
   BibleReferenceService,
 } from "../../services/bible-reference.service"
+import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import { liturgicalPsalmNumber, PSALMS_BOOK_ID } from "../../utils/psalms"
 import { FootnotesBottomSheetComponent } from "../footnotes-bottom-sheet/footnotes-bottom-sheet.component"
 import { VerseSectionComponent } from "../verse-section/verse-section.component"
 import { getVerseQueryParams, parseReferences } from "./verse.utils"
+
+/** Where a tap is for something else than choosing the verse. */
+const NOT_A_VERSE_TAP =
+  "a, .footnoteIndicator, [data-section-heading], verse-section, .references, .chapterNumber"
 
 @Component({
   selector: "verse",
@@ -44,7 +51,11 @@ import { getVerseQueryParams, parseReferences } from "./verse.utils"
   styleUrls: ["./verse.component.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  host: { "[class.supplement]": "data().supplement" },
+  host: {
+    "[class.supplement]": "data().supplement",
+    "[class.verse-selected]": "selected()",
+    "(click)": "onClick($event)",
+  },
 })
 export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   private bibleRef = inject(BibleReferenceService)
@@ -56,12 +67,6 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   /** Pre-computed: does this verse have footnotes? */
   hasFootnotes = false
-
-  /**
-   * Whether tapping the verse's text opens its notes. Not in the native apps: a tap
-   * on the text shows or hides its bars there, and the notes marker opens them.
-   */
-  notesOnText = false
 
   /**
    * Where an unnumbered verse with notes (Ester 1's Greek addition) shows
@@ -113,13 +118,17 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   private readonly document = inject(DOCUMENT)
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
+  private readonly selection = inject(VerseSelectionService)
+  private readonly nativeChrome = inject(NativeChromeService)
+
+  /** Chosen for the selection bar. */
+  readonly selected = computed(() => this.selection.isSelected(this.data()))
 
   ngOnChanges(_changes: SimpleChanges): void {
     const data = this.data()
     if (data) {
       this.chapterNumberDisplayIndex = this.computeChapterNumberIndex()
       this.hasFootnotes = data.text.some((t) => t.type === "footnote")
-      this.notesOnText = this.hasFootnotes && !this.nativeFootnotes.enabled
       this.unnumberedNotesAt =
         this.hasFootnotes && data.number === 0
           ? data.text.findIndex(
@@ -413,20 +422,28 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   }
 
   /**
-   * A click on the verse's text opens its notes, where the text does, but not
-   * the one that ends a drag selecting it: the reader is copying, not asking.
+   * A tap on the verse's text or number chooses it (VerseSelectionService),
+   * where the notes marker opens its notes. Not a tap on a link, a heading
+   * or the parallel references; nor the one that ends a drag selecting text,
+   * the reader is copying; nor one while the apps' bars are away, which
+   * brings them back first.
    */
-  onTextClick(event: Event): void {
-    if (!this.notesOnText) return
+  onClick(event: MouseEvent): void {
+    const target = event.target as Element | null
+    if (!target || this.data().number <= 0 || event.defaultPrevented) return
+    if (target.closest(NOT_A_VERSE_TAP)) return
     const selection = this.document.getSelection()
     if (
       selection &&
       !selection.isCollapsed &&
-      selection.containsNode(event.currentTarget as Node, true)
+      selection.containsNode(this.host.nativeElement, true)
     ) {
       return
     }
-    this.toggleFootnotes(event)
+    if (this.nativeChrome.barsHidden) return
+    // The bars' own tap handler leaves a handled one alone.
+    event.preventDefault()
+    this.selection.tap(this.data())
   }
 
   toggleFootnotes(event?: Event): void {

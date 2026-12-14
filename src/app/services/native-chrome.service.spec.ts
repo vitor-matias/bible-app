@@ -402,6 +402,40 @@ describe("NativeChromeService", () => {
       Reflect.deleteProperty(page(), "scrollTop")
       Reflect.deleteProperty(page(), "scrollHeight")
     })
+
+    // Their buttons are the selection's: a scroll to read on must not
+    // take them away, nor make the next tap on a verse one for the bars.
+    it("keeps the bars up while verses are chosen", () => {
+      const service = create("ios")
+      service.show({ ...READER, selection: { title: "2 versículos" } })
+      const stop = service.trackScroll(page(), document)
+      page().dispatchEvent(new Event("touchstart"))
+      Object.defineProperty(page(), "scrollTop", {
+        value: 200,
+        configurable: true,
+      })
+      Object.defineProperty(page(), "scrollHeight", {
+        value: 5000,
+        configurable: true,
+      })
+      document.dispatchEvent(new Event("scroll"))
+      expect(lastState()).toEqual(expect.objectContaining({ collapsed: false }))
+      expect(service.barsHidden).toBe(false)
+
+      // Without them, the same scroll hides the bars, and a tap is theirs.
+      service.show({ ...READER, selection: null })
+      page().dispatchEvent(new Event("touchstart"))
+      Object.defineProperty(page(), "scrollTop", {
+        value: 600,
+        configurable: true,
+      })
+      document.dispatchEvent(new Event("scroll"))
+      expect(lastState()).toEqual(expect.objectContaining({ collapsed: true }))
+      expect(service.barsHidden).toBe(true)
+      stop()
+      Reflect.deleteProperty(page(), "scrollTop")
+      Reflect.deleteProperty(page(), "scrollHeight")
+    })
   })
 
   it("relays taps, with their details", () => {

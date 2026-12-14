@@ -4,6 +4,7 @@ import {
   ChangeDetectorRef,
   Component,
   DestroyRef,
+  effect,
   HostListener,
   inject,
   input,
@@ -14,6 +15,7 @@ import {
   PLATFORM_ID,
   type QueryList,
   type SimpleChanges,
+  untracked,
   ViewChildren,
 } from "@angular/core"
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
@@ -56,6 +58,7 @@ import {
 } from "../../services/passage-picker-hint.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import {
   passageLabel,
   passageShortLabels,
@@ -207,6 +210,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   private readonly destroyRef = inject(DestroyRef)
   private readonly router = inject(Router)
   private readonly nativeChrome = inject(NativeChromeService)
+  private readonly verseSelection = inject(VerseSelectionService)
   private readonly textAlign = inject(TextAlignService)
   private readonly bookService = inject(BookService)
   private readonly nativeBookmarks = inject(NativeBookmarksService)
@@ -228,6 +232,14 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     },
     () => !!this.menuTriggers?.some((trigger) => trigger.menuOpen),
   )
+
+  constructor() {
+    // The bars follow the verses chosen in the text (ReaderChrome.selection).
+    effect(() => {
+      this.verseSelection.count()
+      untracked(() => this.syncNativeChrome())
+    })
+  }
 
   /**
    * Initializes responsive and sharing state, follows bookmark changes, and
@@ -519,6 +531,9 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       canReport: this.analyticsService.areAnalyticsAvailable(),
       buildVersion: this.version?.build ?? null,
       textSize: isAbout ? null : this.textSize(),
+      selection: this.verseSelection.count()
+        ? { title: this.verseSelection.title() }
+        : null,
     })
   }
 
@@ -580,6 +595,15 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
         break
       case "share":
         void this.sharePassage()
+        break
+      case "selection-copy":
+        void this.verseSelection.copy()
+        break
+      case "selection-share":
+        void this.verseSelection.share()
+        break
+      case "selection-done":
+        this.verseSelection.clear()
         break
       case "report":
         this.openReportProblem()

@@ -180,10 +180,6 @@ h3:not(:first-child) {
   margin-right: 2px;
 }
 
-.interactive {
-  cursor: pointer;
-}
-
 /* A psalm's liturgical number, small under its own, as the edition prints it
    in parentheses. */
 .liturgicalNumber {
@@ -402,4 +398,27 @@ a.references::after {
 .chapterNumber.supplementMark {
   color: var(--text-secondary);
   font-style: italic;
+}
+
+/* Chosen for the selection bar: an underline and the number in the text colour
+   (the iOS app has no accent, and the brown is lost on the dark theme),
+   paint only, so neither the lines nor the paged columns move. */
+:host(.verse-selected) .verseRun {
+  text-decoration: underline 0.1em var(--text-color);
+  text-underline-offset: 0.25em;
+  text-decoration-skip-ink: none;
+}
+
+:host(.verse-selected) .verseNumber {
+  color: var(--text-color);
+}
+
+@media (forced-colors: active) {
+  :host(.verse-selected) .verseRun {
+    text-decoration-color: Highlight;
+  }
+
+  :host(.verse-selected) .verseNumber {
+    color: Highlight;
+  }
 }

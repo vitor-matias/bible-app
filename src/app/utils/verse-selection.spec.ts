@@ -1,0 +1,57 @@
+import {
+  nextSelection,
+  selectionTitle,
+  selectionVerses,
+  verseLabel,
+} from "./verse-selection"
+
+function verse(number: number, numberLabel?: string): Verse {
+  return {
+    bookId: "mat",
+    chapterNumber: 5,
+    number,
+    verseLabel: String(number),
+    numberLabel,
+    text: [{ type: "text", text: `v${number}` }],
+  }
+}
+
+describe("verse selection", () => {
+  const chapter = Array.from({ length: 12 }, (_, i) => verse(i + 1))
+  const [v1, v2, v3, , v5, , v7, , , , , v12] = chapter
+
+  it("chooses the verse tapped first", () => {
+    expect(nextSelection(chapter, [], v3)).toEqual([v3])
+  })
+
+  // Tiago's 3 to 12: two taps, not ten.
+  it("takes the verses between with a second tap, either way", () => {
+    expect(nextSelection(chapter, [v3], v12)).toEqual(chapter.slice(2))
+    expect(nextSelection(chapter, [v5], v2)).toEqual(chapter.slice(1, 5))
+  })
+
+  it("lets a chosen verse go when tapped again", () => {
+    expect(nextSelection(chapter, [v3], v3)).toEqual([])
+    expect(nextSelection(chapter, [v1, v2, v3], v2)).toEqual([v1, v3])
+  })
+
+  it("adds one verse, in the chapter's order, once two are chosen", () => {
+    expect(nextSelection(chapter, [v5, v7], v1)).toEqual([v1, v5, v7])
+  })
+
+  it("cites runs with a hyphen and gaps with a full stop", () => {
+    expect(selectionVerses(chapter, [v3])).toBe("3")
+    expect(selectionVerses(chapter, [v3, chapter[3], v5, v7])).toBe("3-5.7")
+    expect(selectionVerses(chapter, [v1, v12])).toBe("1.12")
+  })
+
+  it("names a verse as printed", () => {
+    expect(verseLabel(verse(14, "B1"))).toBe("B1")
+    expect(verseLabel(v3)).toBe("3")
+  })
+
+  it("counts the verses in the title", () => {
+    expect(selectionTitle(1)).toBe("1 versículo")
+    expect(selectionTitle(3)).toBe("3 versículos")
+  })
+})

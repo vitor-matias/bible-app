@@ -1,0 +1,24 @@
+.bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px calc(6px + var(--app-inset-bottom));
+  background: var(--card-background);
+  color: var(--text-color);
+  border-top: 1px solid var(--border-color);
+  box-shadow: 0 -2px 8px rgb(0 0 0 / 0.12);
+}
+
+.title {
+  flex: 1;
+  font-weight: 500;
+}
+
+.mat-mdc-button,
+.mat-mdc-icon-button {
+  color: var(--text-color);
+}

@@ -40,6 +40,10 @@ export type NativeChromeAction =
         | "toast-action"
         /** A tap on the passage left while the bars hide; handled here. */
         | "show-bars"
+        /** The selection bar's buttons (ReaderChrome.selection). */
+        | "selection-copy"
+        | "selection-share"
+        | "selection-done"
     }
   /** A size down or up; the Android sheet asks for a `step` (percent) of its own. */
   | { id: "font-decrease" | "font-increase"; step?: number }
@@ -99,6 +103,13 @@ export interface ReaderChrome {
   filterOpen?: boolean
   /** The filter's text, for the field to follow when the page clears it. */
   query?: string
+  /**
+   * Verses chosen in the text ("3 versículos"): the bottom bar swaps its
+   * items for Copiar and Partilhar (selection-copy, selection-share) and the
+   * top bar shows the title with ✕ (selection-done). The bars stay while it
+   * is set. Null or absent: nothing chosen.
+   */
+  selection?: { title: string } | null
 }
 
 /** The search page's bars: Back on top, the search field at the bottom. */

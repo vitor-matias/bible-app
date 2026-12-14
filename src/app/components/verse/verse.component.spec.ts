@@ -11,7 +11,9 @@ import { AutoScrollService } from "../../services/auto-scroll.service"
 import { BackButtonService } from "../../services/back-button.service"
 import { BibleReferenceService } from "../../services/bible-reference.service"
 import { KeepAwakeService } from "../../services/keep-awake.service"
+import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { VerseComponent } from "./verse.component"
 
@@ -813,7 +815,7 @@ describe("VerseComponent", () => {
   // Each verse with notes was two tab stops, the marker and the text, both
   // opening the same notes: about 200 per chapter.
   describe("a11y — one tab stop per verse with notes", () => {
-    it("is the notes marker; the text is not focusable nor a button", () => {
+    it("is the notes marker; the text and the number are not focusable", () => {
       setData(
         fixture,
         makeVerse({
@@ -829,8 +831,13 @@ describe("VerseComponent", () => {
 
       expect(stops.length).toBe(1)
       expect(stops[0].getAttribute("aria-label")).toBe("Notas do versículo 1")
-      expect(host.querySelectorAll("[role='button']").length).toBe(1)
-      expect(host.querySelector(".interactive")?.hasAttribute("tabindex")).toBe(
+      // The number is a button to a screen reader, reached by swiping.
+      const buttons = host.querySelectorAll("[role='button']")
+      expect([...buttons].map((b) => b.getAttribute("aria-label"))).toEqual([
+        "Versículo 1",
+        "Notas do versículo 1",
+      ])
+      expect(host.querySelector(".verseRun")?.hasAttribute("tabindex")).toBe(
         false,
       )
     })
@@ -887,29 +894,6 @@ describe("VerseComponent", () => {
           ".footnoteIndicator[tabindex='0']",
         ).length,
       ).toBe(1)
-    })
-
-    // The text takes no focus: after notes opened from it closed, the focus
-    // fell to the page's body.
-    it("returns the focus to the marker after notes opened from the text", () => {
-      setData(
-        fixture,
-        makeVerse({
-          text: [
-            { type: "text", text: "verse text" },
-            { type: "footnote", text: "note", reference: "a" },
-          ],
-        }),
-      )
-      fixture.detectChanges()
-      const host = fixture.nativeElement as HTMLElement
-
-      ;(host.querySelector(".interactive") as HTMLElement).click()
-      dismissed.next()
-
-      expect(document.activeElement).toBe(
-        host.querySelector(".footnoteIndicator"),
-      )
     })
   })
 
@@ -1323,25 +1307,34 @@ describe("VerseComponent", () => {
       })
     })
 
-    it("opens the notes from the text on the web", () => {
+    // On the website too a tap on the text chooses the verse, as in the
+    // apps: the notes open from their marker (owner, Dec 14 2026).
+    it("chooses the verse from its text on the web, and leaves the notes to the marker", () => {
+      const tap = vi.spyOn(TestBed.inject(VerseSelectionService), "tap")
       render()
       text().click()
 
-      expect(mockBottomSheet.open).toHaveBeenCalled()
+      expect(tap).toHaveBeenCalledWith(component.data())
+      expect(mockBottomSheet.open).not.toHaveBeenCalled()
+
+      asterisk().click()
+      expect(tap).toHaveBeenCalledTimes(1)
+      expect(mockBottomSheet.open).toHaveBeenCalledTimes(1)
     })
 
-    // Mouse-up after drag-selecting the text clicked it, opening the notes.
-    it("leaves text being selected alone, and opens on the next plain click", () => {
+    // Mouse-up after drag-selecting the text to copy it clicked it.
+    it("leaves text being selected alone, and chooses on the next plain click", () => {
+      const tap = vi.spyOn(TestBed.inject(VerseSelectionService), "tap")
       render()
       const selection = document.getSelection() as Selection
       selection.selectAllChildren(text())
       text().click()
 
-      expect(mockBottomSheet.open).not.toHaveBeenCalled()
+      expect(tap).not.toHaveBeenCalled()
 
       selection.removeAllRanges()
       text().click()
-      expect(mockBottomSheet.open).toHaveBeenCalledTimes(1)
+      expect(tap).toHaveBeenCalledTimes(1)
     })
 
     // The marker was a 13x16 px target for a mouse.
@@ -1425,7 +1418,7 @@ describe("VerseComponent", () => {
     it("stops auto-scroll as the notes open", () => {
       const autoScroll = play()
       render()
-      text().click()
+      asterisk().click()
 
       expect(mockBottomSheet.open).toHaveBeenCalled()
       expect(autoScroll.autoScrollEnabled).toBe(false)
@@ -2077,5 +2070,70 @@ describe("VerseComponent", () => {
 
     expect(rects).toBeGreaterThan(3)
     expect(outside).toEqual([])
+  })
+
+  describe("choosing the verse", () => {
+    const book = { id: "gen", shortName: "Génesis" } as Book
+    const render = (verse = makeVerse({})) => {
+      TestBed.inject(VerseSelectionService).setChapter(book, 1, [verse])
+      setData(fixture, verse)
+      fixture.detectChanges()
+      return fixture.nativeElement as HTMLElement
+    }
+    const number = () =>
+      fixture.nativeElement.querySelector(".verseNumber") as HTMLElement
+
+    it("marks the verse chosen by a tap on its number, and lets it go", () => {
+      const host = render()
+      number().click()
+      fixture.detectChanges()
+
+      expect(host.classList).toContain("verse-selected")
+      expect(number().getAttribute("aria-pressed")).toBe("true")
+
+      number().click()
+      fixture.detectChanges()
+      expect(host.classList).not.toContain("verse-selected")
+      expect(number().hasAttribute("aria-pressed")).toBe(false)
+    })
+
+    // A tap brings the apps' hidden bars back; the next one chooses.
+    it("leaves a tap to the bars while they are away", () => {
+      const bars = TestBed.inject(NativeChromeService)
+      const hidden = vi.spyOn(bars, "barsHidden", "get").mockReturnValue(true)
+      const host = render()
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true })
+      number().dispatchEvent(click)
+      fixture.detectChanges()
+
+      expect(host.classList).not.toContain("verse-selected")
+      expect(click.defaultPrevented).toBe(false)
+
+      hidden.mockReturnValue(false)
+      const next = new MouseEvent("click", { bubbles: true, cancelable: true })
+      number().dispatchEvent(next)
+      fixture.detectChanges()
+      expect(host.classList).toContain("verse-selected")
+      // So the bars' own tap handler doesn't hide them.
+      expect(next.defaultPrevented).toBe(true)
+    })
+
+    it("is not for a link, a heading or a verse without a number", () => {
+      const tap = vi.spyOn(TestBed.inject(VerseSelectionService), "tap")
+      const host = render(
+        makeVerse({
+          text: [
+            { type: "section", tag: "s1", text: "A criação" },
+            { type: "text", text: "No princípio" },
+          ],
+        }),
+      )
+      ;(host.querySelector("[data-section-heading]") as HTMLElement).click()
+      expect(tap).not.toHaveBeenCalled()
+
+      render(makeVerse({ number: 0, verseLabel: "front" }))
+      ;(host.querySelector(".verseRun:not(:empty)") as HTMLElement).click()
+      expect(tap).not.toHaveBeenCalled()
+    })
   })
 })

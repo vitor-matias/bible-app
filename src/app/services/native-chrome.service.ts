@@ -627,7 +627,24 @@ export class NativeChromeService {
     )
   }
 
+  /**
+   * Whether the reader's bars are away, so that a tap on the text is for
+   * them (bringing them back) rather than for the verse under it.
+   */
+  get barsHidden(): boolean {
+    return this.enabled && this.collapsed && !this.holdingBars()
+  }
+
+  /** A filter's field or a verse selection is in the bars: they stay. */
+  private holdingBars(): boolean {
+    const page = this.requested
+    return (
+      page?.mode === "reader" && (page.filterOpen === true || !!page.selection)
+    )
+  }
+
   private setCollapsed(collapsed: boolean): void {
+    if (collapsed && this.holdingBars()) return
     if (collapsed === this.collapsed) return
     this.collapsed = collapsed
     this.push()
@@ -635,9 +652,9 @@ export class NativeChromeService {
 
   private push(): void {
     const reader = this.requested?.mode === "reader"
-    // The bars stay while a filter is open: its field is among them.
-    const filtering =
-      this.requested?.mode === "reader" && this.requested.filterOpen === true
+    // The bars stay while a filter is open, its field among them, or verses
+    // are chosen, their buttons among them.
+    const filtering = this.holdingBars()
     const state: NativeChromeState = this.requested
       ? {
           ...this.requested,

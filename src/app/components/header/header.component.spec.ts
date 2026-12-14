@@ -30,6 +30,7 @@ import { NetworkService } from "../../services/network.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PICKER_HINT_DELAY_MS } from "../../services/passage-picker-hint.service"
 import { ThemeService } from "../../services/theme.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
 import {
   MENU_BUTTON,
@@ -1669,7 +1670,10 @@ describe("HeaderComponent with the iOS native bars", () => {
         { provide: NativeChromeService, useValue: nativeChrome },
         { provide: NativeBookmarksService, useValue: nativeBookmarks },
         { provide: NativeReportService, useValue: nativeReport },
-        { provide: BookService, useValue: { getBooks: () => [genesis] } },
+        {
+          provide: BookService,
+          useValue: { getBooks: () => [genesis], getUrlAbrv: () => "gn" },
+        },
         { provide: Router, useValue: router },
         { provide: ThemeService, useValue: theme },
         { provide: BookmarkService, useValue: bookmarks },
@@ -1746,6 +1750,7 @@ describe("HeaderComponent with the iOS native bars", () => {
       bookmarkName: null,
       buildVersion: "20261016-120000Z",
       textSize: null,
+      selection: null,
     })
   })
 
@@ -2011,6 +2016,42 @@ describe("HeaderComponent with the iOS native bars", () => {
       book: "gen",
       chapter: 3,
     })
+  })
+
+  // The bottom bar swaps to the selection's buttons, which act on it.
+  it("shows the verses chosen in the bars and acts on their buttons", async () => {
+    const selection = TestBed.inject(VerseSelectionService)
+    const verses = [1, 2, 3].map(
+      (number) =>
+        ({
+          bookId: "gen",
+          chapterNumber: 3,
+          number,
+          verseLabel: String(number),
+          text: [{ type: "text", text: `v${number}` }],
+        }) as Verse,
+    )
+    const lastSelection = () => nativeChrome.show.mock.lastCall?.[0].selection
+    selection.setChapter(genesis, 3, verses)
+    selection.tap(verses[0])
+    selection.tap(verses[2])
+    TestBed.tick()
+
+    expect(lastSelection()).toEqual({ title: "3 versículos" })
+
+    actions.next({ id: "selection-share" })
+    await fixture.whenStable()
+    expect(nativeChrome.share).toHaveBeenCalledWith({
+      title: "Bíblia Sagrada",
+      text: "v1 v2 v3\n— Génesis 3,1-3",
+      url: expect.stringMatching(/\/gn\/3\?verseStart=1&verseEnd=3$/),
+      linkTitle: "Génesis 3,1-3",
+    })
+
+    actions.next({ id: "selection-done" })
+    TestBed.tick()
+    expect(selection.count()).toBe(0)
+    expect(lastSelection()).toBeNull()
   })
 
   it("counts no share when the sheet is closed without one", async () => {
