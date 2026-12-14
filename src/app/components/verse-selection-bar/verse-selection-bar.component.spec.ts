@@ -85,6 +85,28 @@ describe("VerseSelectionBarComponent", () => {
     fixture.nativeElement.remove()
   })
 
+  // Partilhar shows where the browser has a share sheet.
+  it("offers Partilhar where the browser can share", () => {
+    vi.stubGlobal("navigator", { ...navigator, share: vi.fn() })
+    create()
+    const share = vi.spyOn(selection, "share").mockResolvedValue(undefined)
+    selection.tap(verses[0])
+    fixture.detectChanges()
+    button("Partilhar").click()
+
+    expect(share).toHaveBeenCalled()
+  })
+
+  it("leaves Partilhar out where the browser can't share", () => {
+    vi.stubGlobal("navigator", { ...navigator, share: undefined })
+    create()
+    selection.tap(verses[0])
+    fixture.detectChanges()
+
+    expect(button("Partilhar")).toBeUndefined()
+    expect(button("Copiar")).toBeTruthy()
+  })
+
   // The apps show the selection in their native bars.
   it("is not shown in the apps", () => {
     create(true)

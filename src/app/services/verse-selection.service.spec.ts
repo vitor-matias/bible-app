@@ -1,3 +1,4 @@
+import { LiveAnnouncer } from "@angular/cdk/a11y"
 import { TestBed } from "@angular/core/testing"
 import { provideRouter } from "@angular/router"
 import { AnalyticsService } from "./analytics.service"
@@ -76,6 +77,63 @@ describe("VerseSelectionService", () => {
     await selection.copy()
 
     expect(toast.show).not.toHaveBeenCalled()
+  })
+
+  describe("copying on the website", () => {
+    beforeEach(() => {
+      native.enabled = false
+      selection.tap(verses[2])
+    })
+
+    it("writes the clipboard", async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } })
+      await selection.copy()
+
+      expect(writeText).toHaveBeenCalledWith("v3\n— Salmo 23 (22),3")
+      expect(toast.show).toHaveBeenCalledWith("Copiado")
+    })
+
+    it("says so when the browser refuses", async () => {
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        clipboard: { writeText: vi.fn().mockRejectedValue(new Error("no")) },
+      })
+      await selection.copy()
+
+      expect(toast.show).toHaveBeenCalledWith("Não foi possível copiar")
+    })
+
+    // Over plain http there is no navigator.clipboard: it threw, and
+    // nothing was said.
+    it("says so where there is no clipboard", async () => {
+      vi.stubGlobal("navigator", { ...navigator, clipboard: undefined })
+      await selection.copy()
+
+      expect(toast.show).toHaveBeenCalledWith("Não foi possível copiar")
+    })
+  })
+
+  // A screen reader hears each verse chosen or let go, and how many.
+  it("announces each verse chosen or let go", () => {
+    const announce = vi
+      .spyOn(TestBed.inject(LiveAnnouncer), "announce")
+      .mockResolvedValue(undefined)
+    selection.tap(verses[0])
+    selection.tap(verses[2])
+    expect(announce).toHaveBeenLastCalledWith(
+      "Versículo 3 selecionado. 3 versículos.",
+    )
+    selection.tap(verses[1])
+    expect(announce).toHaveBeenLastCalledWith(
+      "Versículo 2 removido. 2 versículos.",
+    )
+    selection.clear()
+    selection.tap(verses[0])
+    selection.tap(verses[0])
+    expect(announce).toHaveBeenLastCalledWith(
+      "Versículo 1 removido. Nenhum versículo selecionado.",
+    )
   })
 
   it("says when the copy failed", async () => {

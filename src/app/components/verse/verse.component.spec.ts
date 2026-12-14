@@ -2274,6 +2274,48 @@ describe("VerseComponent", () => {
       expect(host.classList).toContain("verse-selected")
     })
 
+    // A cross-reference is followed, the chapter number is the chapter's,
+    // and a click something else handled is theirs.
+    it("is not for a cross-reference, the chapter number or a handled click", () => {
+      const tap = vi.spyOn(TestBed.inject(VerseSelectionService), "tap")
+      mockBibleRef.extract.mockReturnValue([
+        { match: "Sl 8", index: 0, book: "psa", chapter: 8 },
+      ])
+      // A supplement's closing line shows its letter as the chapter number.
+      const host = render(
+        makeVerse({
+          supplementLetter: "C",
+          text: [
+            { type: "text", text: "No princípio" },
+            { type: "references", text: "Sl 8" },
+          ],
+        }),
+      )
+      // With a modifier the router leaves it to the browser, whose default
+      // a listener after the verse's cancels: the spec stays on its page.
+      const stay = (e: Event) => e.preventDefault()
+      document.addEventListener("click", stay)
+      ;(host.querySelector("a.references") as HTMLElement).dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          ctrlKey: true,
+        }),
+      )
+      document.removeEventListener("click", stay)
+      ;(host.querySelector(".references") as HTMLElement).click()
+      const chapterNumber = host.querySelector<HTMLElement>(".chapterNumber")
+      expect(chapterNumber).toBeTruthy()
+      chapterNumber?.click()
+      expect(tap).not.toHaveBeenCalled()
+
+      const handled = (e: Event) => e.preventDefault()
+      document.addEventListener("click", handled, { capture: true })
+      ;(host.querySelector(".verseRun:not(:empty)") as HTMLElement).click()
+      document.removeEventListener("click", handled, { capture: true })
+      expect(tap).not.toHaveBeenCalled()
+    })
+
     it("is not for a link, a heading or a verse without a number", () => {
       const tap = vi.spyOn(TestBed.inject(VerseSelectionService), "tap")
       const host = render(

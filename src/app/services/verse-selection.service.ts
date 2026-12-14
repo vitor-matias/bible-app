@@ -127,12 +127,23 @@ export class VerseSelectionService {
     const text = this.text()
     const result = this.nativeChrome.enabled
       ? await this.nativeChrome.copy(text)
-      : await navigator.clipboard.writeText(text).then(
-          () => "copied" as const,
-          () => "failed" as const,
-        )
+      : await this.writeClipboard(text)
     if (result === "copied") this.toast.show("Copiado")
     else if (result === "failed") this.toast.show("Não foi possível copiar")
+  }
+
+  /**
+   * The website's clipboard: a page served over plain http (ng serve opened
+   * from a phone) has none, and navigator.clipboard is undefined.
+   */
+  private async writeClipboard(text: string): Promise<"copied" | "failed"> {
+    try {
+      if (!navigator.clipboard) return "failed"
+      await navigator.clipboard.writeText(text)
+      return "copied"
+    } catch {
+      return "failed"
+    }
   }
 
   async share(): Promise<void> {
