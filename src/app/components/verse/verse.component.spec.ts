@@ -2126,6 +2126,54 @@ describe("VerseComponent", () => {
       expect(host.classList).toContain("verse-selected")
     })
 
+    // The notes icon's target covered the whole number of a verse with notes
+    // (Jo 15,1): a click on "1" opened the notes.
+    it("takes a click on the number, and left of it, before the notes icon", () => {
+      render(
+        makeVerse({
+          text: [
+            { type: "text", text: "Eu sou a videira" },
+            { type: "footnote", text: "nota", reference: "1" },
+          ],
+        }),
+      )
+      // Room on the left, where the number's target reaches.
+      ;(fixture.nativeElement as HTMLElement).style.paddingLeft = "40px"
+      const box = number().getBoundingClientRect()
+      const at = (x: number) =>
+        document.elementFromPoint(x, box.top + box.height / 2)
+      expect(at(box.left + box.width / 2)?.closest(".verseNumber")).toBe(
+        number(),
+      )
+      expect(at(box.left - 8)?.closest(".verseNumber")).toBe(number())
+      // Right of the number, the icon still opens the notes.
+      const icon = fixture.nativeElement.querySelector(
+        ".footnoteIndicator",
+      ) as HTMLElement
+      const iconBox = icon.getBoundingClientRect()
+      expect(
+        document
+          .elementFromPoint(iconBox.right - 1, iconBox.top + iconBox.height / 2)
+          ?.closest(".footnoteIndicator"),
+      ).toBe(icon)
+    })
+
+    // From the number of a verse chosen, Tab goes to the bar's actions.
+    it("tabs from a chosen number to the selection bar", () => {
+      const bar = document.createElement("verse-selection-bar")
+      bar.innerHTML = '<div class="bar"><button>✕</button></div>'
+      document.body.append(bar)
+      render()
+      number().click()
+      fixture.detectChanges()
+      const tab = new KeyboardEvent("keydown", { key: "Tab", cancelable: true })
+      number().dispatchEvent(tab)
+
+      expect(document.activeElement).toBe(bar.querySelector("button"))
+      expect(tab.defaultPrevented).toBe(true)
+      bar.remove()
+    })
+
     // A keyboard reaches the number, a button: Enter and Space choose.
     it("chooses from the keyboard on the number", () => {
       const host = render()

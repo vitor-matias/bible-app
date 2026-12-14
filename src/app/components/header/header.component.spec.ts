@@ -2047,15 +2047,17 @@ describe("HeaderComponent with the iOS native bars", () => {
       title: "Bíblia Sagrada",
       text: "v1 v2 v3\n— Génesis 3,1-3",
       url: expect.stringMatching(/\/gn\/3\?verseStart=1&verseEnd=3$/),
-      linkTitle: "Génesis 3,1-3",
+      linkTitle: "Génesis 3,1-3: v1 v2 v3",
     })
 
     actions.next({ id: "selection-copy" })
     await fixture.whenStable()
     expect(nativeChrome.copy).toHaveBeenCalledWith("v1 v2 v3\n— Génesis 3,1-3")
 
+    const cancel = vi.spyOn(selection, "cancel")
     actions.next({ id: "selection-done" })
     TestBed.tick()
+    expect(cancel).toHaveBeenCalled()
     expect(selection.count()).toBe(0)
     expect(lastSelection()).toBeNull()
   })

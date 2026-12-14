@@ -5,8 +5,15 @@ import { AnalyticsService } from "./analytics.service"
 import { BackButtonService } from "./back-button.service"
 import { BookService } from "./book.service"
 import { NativeChromeService } from "./native-chrome.service"
+import { PassagePickerHintService } from "./passage-picker-hint.service"
+import { PreferencesService } from "./preferences.service"
 import { ToastService } from "./toast.service"
-import { VerseSelectionService } from "./verse-selection.service"
+import {
+  VERSE_HINT,
+  VERSE_HINT_DELAY_MS,
+  VERSE_HINT_MS,
+  VerseSelectionService,
+} from "./verse-selection.service"
 
 describe("VerseSelectionService", () => {
   const book = { id: "psa", shortName: "Salmos", abrv: "Sl" } as Book
@@ -26,6 +33,11 @@ describe("VerseSelectionService", () => {
   }
   let toast: { show: ReturnType<typeof vi.fn> }
   let analytics: { track: ReturnType<typeof vi.fn> }
+  let preferences: {
+    getVerseHintSeen: ReturnType<typeof vi.fn>
+    setVerseHintSeen: ReturnType<typeof vi.fn>
+  }
+  let pickerHint: { claim: ReturnType<typeof vi.fn> }
   let selection: VerseSelectionService
 
   beforeEach(() => {
@@ -36,12 +48,19 @@ describe("VerseSelectionService", () => {
     }
     toast = { show: vi.fn() }
     analytics = { track: vi.fn().mockResolvedValue(undefined) }
+    preferences = {
+      getVerseHintSeen: vi.fn().mockReturnValue(false),
+      setVerseHintSeen: vi.fn(),
+    }
+    pickerHint = { claim: vi.fn().mockReturnValue("done") }
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: NativeChromeService, useValue: native },
         { provide: ToastService, useValue: toast },
         { provide: AnalyticsService, useValue: analytics },
+        { provide: PreferencesService, useValue: preferences },
+        { provide: PassagePickerHintService, useValue: pickerHint },
         {
           provide: BookService,
           useValue: { getUrlAbrv: (b: Book) => b.abrv.toLowerCase() },
@@ -50,6 +69,80 @@ describe("VerseSelectionService", () => {
     })
     selection = TestBed.inject(VerseSelectionService)
     selection.setChapter(book, 23, verses)
+  })
+
+  // Poetry pasted into WhatsApp kept none of its lines.
+  it("keeps poetry's lines in the text", () => {
+    const poem = (number: number) =>
+      ({
+        ...verse(number),
+        text: [
+          { type: "quote", text: `linha ${number}a`, identLevel: 1 },
+          { type: "quote", text: `linha ${number}b`, identLevel: 2 },
+        ],
+      }) as Verse
+    const psalm = [poem(1), poem(2)]
+    selection.setChapter(book, 23, psalm)
+    selection.tap(psalm[0])
+    selection.tap(psalm[1])
+
+    expect(selection.text()).toBe(
+      "linha 1a\nlinha 1b\nlinha 2a\nlinha 2b\n— Salmo 23 (22),1-2",
+    )
+  })
+
+  describe("the once-only hint", () => {
+    beforeEach(() => vi.useFakeTimers())
+
+    // A first-time reader tried a drag and a long press before a tap.
+    it("says, a few seconds into a chapter, that a verse is chosen by a tap", async () => {
+      selection.offerHint()
+      selection.offerHint()
+      await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
+
+      expect(toast.show).toHaveBeenCalledTimes(1)
+      expect(toast.show).toHaveBeenCalledWith(VERSE_HINT, {
+        duration: VERSE_HINT_MS,
+      })
+      expect(preferences.setVerseHintSeen).toHaveBeenCalled()
+    })
+
+    it("stays quiet once seen, or under the picker's own hint", async () => {
+      preferences.getVerseHintSeen.mockReturnValue(true)
+      selection.offerHint()
+      preferences.getVerseHintSeen.mockReturnValue(false)
+      pickerHint.claim.mockReturnValue("play")
+      selection.offerHint()
+      await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
+
+      expect(toast.show).not.toHaveBeenCalled()
+    })
+
+    it("stays quiet for a reader who has chosen a verse meanwhile", async () => {
+      selection.offerHint()
+      selection.tap(verses[0])
+      await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
+
+      expect(toast.show).not.toHaveBeenCalled()
+      expect(preferences.setVerseHintSeen).toHaveBeenCalled()
+    })
+  })
+
+  it("says the choice was let go, and how to reach the actions from the keyboard", () => {
+    native.enabled = false
+    const announce = vi
+      .spyOn(TestBed.inject(LiveAnnouncer), "announce")
+      .mockResolvedValue(undefined)
+    selection.tap(verses[0], true)
+    expect(announce).toHaveBeenLastCalledWith(
+      "Versículo 1 selecionado. 1 versículo. Tab para as ações.",
+    )
+
+    selection.cancel()
+    expect(announce).toHaveBeenLastCalledWith("Seleção cancelada")
+    expect(selection.count()).toBe(0)
+    selection.cancel()
+    expect(announce).toHaveBeenCalledTimes(2)
   })
 
   // A psalm is cited with its liturgical number, a gap with a full stop.
@@ -189,7 +282,7 @@ describe("VerseSelectionService", () => {
         expect.objectContaining({
           title: "Bíblia Sagrada",
           text: "v2 v3 v4\n— Salmo 23 (22),2-4",
-          linkTitle: "Salmo 23 (22),2-4",
+          linkTitle: "Salmo 23 (22),2-4: v2 v3 v4",
         }),
       )
       expect(link().pathname).toBe("/sl/23")

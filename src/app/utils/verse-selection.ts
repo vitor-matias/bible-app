@@ -31,7 +31,7 @@ export function nextSelection(
  * and one numbered apart from the chapter's own (Ester's additions, Ben
  * Sira's prologue) with its letter, as a link does ("A17").
  */
-function citation(verse: Verse): string {
+export function citation(verse: Verse): string {
   return isAddition(verse)
     ? String(verseRefValue(verse, verse.bookId, verse.chapterNumber))
     : verseLabel(verse)
@@ -76,6 +76,15 @@ export function selectionVerses(
       return `${letter}${Math.min(...numbers)}-${Math.max(...numbers)}`
     })
     .join(".")
+}
+
+/**
+ * A verse's name to a screen reader: "Versículo 3", and one numbered apart
+ * with its letter, "Versículo A1" (Est 1's addition A and the chapter's own
+ * verses both read "Versículo 1…17").
+ */
+export function verseName(verse: Verse): string {
+  return `Versículo ${citation(verse)}`
 }
 
 /** The bar's title: "1 versículo", "3 versículos". */

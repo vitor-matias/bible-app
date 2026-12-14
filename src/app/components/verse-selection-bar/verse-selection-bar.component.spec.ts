@@ -107,6 +107,77 @@ describe("VerseSelectionBarComponent", () => {
     expect(button("Copiar")).toBeTruthy()
   })
 
+  describe("from the keyboard", () => {
+    /** A verse number the bar hands the focus back to, as the reader has. */
+    let page: HTMLElement
+    const number = () => page.querySelector(".verseNumber") as HTMLElement
+
+    beforeEach(() => {
+      page = document.createElement("div")
+      page.innerHTML =
+        '<verse id="2"><span class="verseNumber" tabindex="0">2</span></verse>'
+      document.body.append(page)
+    })
+    afterEach(() => page.remove())
+
+    it("lets the choice go on Escape", () => {
+      create()
+      const cancel = vi.spyOn(selection, "cancel")
+      selection.tap(verses[1])
+      fixture.detectChanges()
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
+
+      expect(cancel).toHaveBeenCalled()
+      expect(selection.count()).toBe(0)
+    })
+
+    // ✕, a colour or Escape took the focus away with the bar.
+    it("gives the focus back to the verse when the bar goes", () => {
+      create()
+      selection.tap(verses[1])
+      fixture.detectChanges()
+      button("Cancelar seleção").focus()
+      button("Cancelar seleção").click()
+      fixture.detectChanges()
+      TestBed.tick()
+
+      expect(document.activeElement).toBe(number())
+    })
+
+    it("goes back to the verse on Shift+Tab from its first button", () => {
+      create()
+      selection.tap(verses[1])
+      fixture.detectChanges()
+      const back = new KeyboardEvent("keydown", {
+        key: "Tab",
+        shiftKey: true,
+        cancelable: true,
+      })
+      button("Cancelar seleção").dispatchEvent(back)
+
+      expect(document.activeElement).toBe(number())
+      expect(back.defaultPrevented).toBe(true)
+    })
+
+    // Cmd+C with verses chosen and no text selected copied nothing.
+    it("copies the verses chosen on Cmd/Ctrl+C with no text selected", () => {
+      create()
+      document.getSelection()?.removeAllRanges()
+      selection.tap(verses[0])
+      fixture.detectChanges()
+      const data = new DataTransfer()
+      const copy = new ClipboardEvent("copy", {
+        clipboardData: data,
+        cancelable: true,
+        bubbles: true,
+      })
+      document.dispatchEvent(copy)
+
+      expect(data.getData("text/plain")).toBe("v1\n— Génesis 1,1")
+      expect(copy.defaultPrevented).toBe(true)
+    })
+  })
+
   // The apps show the selection in their native bars.
   it("is not shown in the apps", () => {
     create(true)

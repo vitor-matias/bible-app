@@ -120,7 +120,11 @@ describe("BibleReaderComponent", () => {
       "setLastChapterNumber",
       // TextAlignService reads it, for the notes' alignment (NativeFootnotesService).
       "getRaggedText",
+      // VerseSelectionService's once-only hint: seen, so it stays out of the way.
+      "getVerseHintSeen",
+      "setVerseHintSeen",
     ])
+    preferencesServiceSpy.getVerseHintSeen.mockReturnValue(true)
 
     routerSpy = createSpyObj("Router", ["navigate"])
     routerSpy.navigate.mockResolvedValue(true)
@@ -2963,6 +2967,23 @@ describe("BibleReaderComponent", () => {
         1,
         mockChapter.verses,
       )
+    })
+
+    // A first-time reader is told, once, that a verse is chosen by a tap.
+    it("offers the verse hint on a chapter with verses", async () => {
+      vi.useFakeTimers()
+      const offer = vi.spyOn(TestBed.inject(VerseSelectionService), "offerHint")
+      apiServiceSpy.getChapter.mockReturnValue(
+        of({
+          ...mockChapter,
+          verses: [{ bookId: "gen", chapterNumber: 1, number: 1, text: [] }],
+        } as unknown as Chapter),
+      )
+
+      component.getChapter(1)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(offer).toHaveBeenCalled()
     })
 
     // Back would otherwise let go a pick no page shows, before leaving.

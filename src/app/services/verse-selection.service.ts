@@ -1,20 +1,41 @@
 import { LiveAnnouncer } from "@angular/cdk/a11y"
-import { computed, Injectable, inject, signal } from "@angular/core"
+import { isPlatformBrowser } from "@angular/common"
+import {
+  computed,
+  Injectable,
+  inject,
+  PLATFORM_ID,
+  signal,
+} from "@angular/core"
 import { shareableUrl } from "../config"
 import { passageLabel } from "../utils/passage-label"
-import { verseText } from "../utils/text-search"
+import { verseLines, verseText } from "../utils/text-search"
 import { printedNumber, verseRefValue } from "../utils/verse-ref"
 import {
   nextSelection,
   selectionTitle,
   selectionVerses,
-  verseLabel,
+  verseName,
 } from "../utils/verse-selection"
 import { AnalyticsService } from "./analytics.service"
 import { BackButtonService } from "./back-button.service"
 import { BookService } from "./book.service"
 import { NativeChromeService } from "./native-chrome.service"
+import { PassagePickerHintService } from "./passage-picker-hint.service"
+import { PreferencesService } from "./preferences.service"
 import { ToastService } from "./toast.service"
+
+/** The once-only hint that a verse is chosen by a tap. */
+export const VERSE_HINT =
+  "Toque num versículo para o escolher, copiar ou partilhar."
+export const VERSE_HINT_DELAY_MS = 3000
+export const VERSE_HINT_MS = 8000
+
+/** The first words of a passage, for a share's preview: "Felizes os pobres…". */
+function excerpt(text: string): string {
+  const first = text.split("\n")[0]
+  return first.length > 60 ? `${first.slice(0, 60).trimEnd()}…` : first
+}
 
 /**
  * The verses the reader has chosen in the chapter shown, by a tap on their
@@ -30,6 +51,10 @@ export class VerseSelectionService {
   private readonly analytics = inject(AnalyticsService)
   private readonly announcer = inject(LiveAnnouncer)
   private readonly backButton = inject(BackButtonService)
+  private readonly preferences = inject(PreferencesService)
+  private readonly pickerHint = inject(PassagePickerHintService)
+  private readonly platformId = inject(PLATFORM_ID)
+  private hintOffered = false
 
   private passage?: { book: Book; chapter: number; verses: Verse[] }
   private readonly chosen = signal<readonly Verse[]>([])
@@ -46,7 +71,7 @@ export class VerseSelectionService {
     this.backButton.register(
       () => {
         if (!this.count()) return false
-        this.clear()
+        this.cancel()
         return true
       },
       () => this.count() > 0,
@@ -67,21 +92,59 @@ export class VerseSelectionService {
     return this.chosen().includes(verse)
   }
 
-  tap(verse: Verse): void {
+  /**
+   * Chooses the verse or lets it go. From the keyboard, the announcement
+   * says how to reach the bar's actions (Tab from the verse chosen).
+   */
+  tap(verse: Verse, fromKeyboard = false): void {
     const passage = this.passage
     if (!passage || verse.number <= 0) return
+    this.preferences.setVerseHintSeen()
     const added = !this.chosen().includes(verse)
     this.lastTap = { verse, before: this.chosen() }
     this.set(nextSelection(passage.verses, this.chosen(), verse))
     const state = added ? "selecionado" : "removido"
+    const howTo =
+      fromKeyboard && added && !this.nativeChrome.enabled
+        ? " Tab para as ações."
+        : ""
     void this.announcer.announce(
-      `Versículo ${verseLabel(verse)} ${state}. ${this.count() ? this.title() : "Nenhum versículo selecionado"}.`,
+      `${verseName(verse)} ${state}. ${this.count() ? this.title() : "Nenhum versículo selecionado"}.${howTo}`,
     )
   }
 
   clear(): void {
     this.lastTap = undefined
     this.set([])
+  }
+
+  /** The reader let the choice go (✕, Escape, Back): said, unlike a new chapter's. */
+  cancel(): void {
+    if (!this.count()) return
+    this.clear()
+    void this.announcer.announce("Seleção cancelada")
+  }
+
+  /**
+   * Once, a few seconds into a chapter, the hint that a verse is chosen by a
+   * tap: a first-time reader tried a drag and a long press. Not over the
+   * welcome, nor before the book picker's own hint is done with, nor to a
+   * reader who has chosen a verse already.
+   */
+  offerHint(): void {
+    if (this.hintOffered || !isPlatformBrowser(this.platformId)) return
+    if (
+      this.preferences.getVerseHintSeen() ||
+      this.pickerHint.claim() !== "done"
+    ) {
+      return
+    }
+    this.hintOffered = true
+    setTimeout(() => {
+      if (this.count() || this.preferences.getVerseHintSeen()) return
+      this.preferences.setVerseHintSeen()
+      this.toast.show(VERSE_HINT, { duration: VERSE_HINT_MS })
+    }, VERSE_HINT_DELAY_MS)
   }
 
   /** A click that chose nothing: no double click may undo an older tap. */
@@ -118,7 +181,15 @@ export class VerseSelectionService {
    * (Mt 5,3 opens «Felizes…).
    */
   text(): string {
-    const quote = this.chosen().map(verseText).filter(Boolean).join(" ")
+    const verses = this.chosen()
+    // Poetry keeps its lines, as WhatsApp shows them; prose runs on.
+    const poetry = verses.some((v) => v.text.some((t) => t.type === "quote"))
+    const quote = poetry
+      ? verses
+          .flatMap((v) => verseLines(v).map((line) => line.text))
+          .filter(Boolean)
+          .join("\n")
+      : verses.map(verseText).filter(Boolean).join(" ")
     return `${quote}\n— ${this.label()}`
   }
 
@@ -159,7 +230,8 @@ export class VerseSelectionService {
           title,
           text,
           url,
-          linkTitle: this.label(),
+          // The preview's title, so the share sheet shows what goes out.
+          linkTitle: `${this.label()}: ${excerpt(text)}`,
         })
         if (!shared) return
       } else {

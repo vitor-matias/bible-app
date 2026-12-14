@@ -31,6 +31,7 @@ import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { liturgicalPsalmNumber, PSALMS_BOOK_ID } from "../../utils/psalms"
+import { verseName } from "../../utils/verse-selection"
 import { FootnotesBottomSheetComponent } from "../footnotes-bottom-sheet/footnotes-bottom-sheet.component"
 import { VerseSectionComponent } from "../verse-section/verse-section.component"
 import { getVerseQueryParams, parseReferences } from "./verse.utils"
@@ -130,6 +131,9 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
       this.document.getSelection()?.isCollapsed ?? true
     )
   }
+
+  /** The number's name: "Versículo 3", an addition's "Versículo A1". */
+  readonly numberName = computed(() => verseName(this.data()))
 
   /** Chosen for the selection bar. */
   readonly selected = computed(() => this.selection.isSelected(this.data()))
@@ -472,7 +476,21 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   chooseFromKeyboard(event: Event): void {
     // Space would scroll the page too.
     event.preventDefault()
-    this.selection.tap(this.data())
+    this.selection.tap(this.data(), true)
+  }
+
+  /**
+   * Tab from a chosen verse's number goes to the website's selection bar:
+   * last in the page, it was some 80 Tabs away. Shift+Tab there comes back.
+   */
+  toActions(event: Event): void {
+    if ((event as KeyboardEvent).shiftKey || !this.selected()) return
+    const bar = this.document.querySelector<HTMLElement>(
+      "verse-selection-bar .bar button",
+    )
+    if (!bar) return
+    event.preventDefault()
+    bar.focus()
   }
 
   toggleFootnotes(event?: Event): void {

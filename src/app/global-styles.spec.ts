@@ -96,6 +96,26 @@ describe("global styles", () => {
       expect(getComputedStyle(openToast()).marginBottom).toBe("108px")
     })
 
+    // With verses chosen the selection bar takes the foot: the arrows sat
+    // on the last line above it, and «Copiado» over them.
+    describe("with the selection bar showing", () => {
+      let bar: HTMLElement
+
+      beforeEach(() => {
+        arrow.classList.add("next-chapter")
+        bar = document.createElement("div")
+        bar.className = "verse-selection-bar"
+        document.body.append(bar)
+      })
+
+      afterEach(() => bar.remove())
+
+      it("lifts the arrows and a toast above it", () => {
+        expect(getComputedStyle(arrow).bottom).toBe("172px")
+        expect(getComputedStyle(openToast()).marginBottom).toBe("228px")
+      })
+    })
+
     // The auto-scroll controls, centred at the foot, covered the arrows'
     // corners at 320 px and ran beside them at 393.
     describe("with the auto-scroll controls showing", () => {

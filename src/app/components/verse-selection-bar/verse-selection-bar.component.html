@@ -1,15 +1,15 @@
 @if (!native && selection.count()) {
 <div class="bar verse-selection-bar" role="toolbar" aria-label="Versículos selecionados">
-  <button type="button" mat-icon-button aria-label="Cancelar seleção" (click)="selection.clear()">
+  <button type="button" mat-icon-button aria-label="Cancelar seleção" (click)="selection.cancel()" (keydown.shift.tab)="backToVerse($event)">
     <mat-icon>close</mat-icon>
   </button>
   <span class="title">{{ selection.title() }}</span>
-  <button type="button" mat-button (click)="selection.copy()">
-    <mat-icon>content_copy</mat-icon>Copiar
+  <button type="button" mat-button aria-label="Copiar" (click)="selection.copy()">
+    <mat-icon>content_copy</mat-icon><span class="label">Copiar</span>
   </button>
   @if (canShare) {
-  <button type="button" mat-button (click)="selection.share()">
-    <mat-icon>share</mat-icon>Partilhar
+  <button type="button" mat-button aria-label="Partilhar" (click)="selection.share()">
+    <mat-icon>share</mat-icon><span class="label">Partilhar</span>
   </button>
   }
 </div>

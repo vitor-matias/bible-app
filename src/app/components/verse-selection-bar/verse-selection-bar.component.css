@@ -15,10 +15,35 @@
 
 .title {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 500;
 }
 
 .mat-mdc-button,
 .mat-mdc-icon-button {
   color: var(--text-color);
+}
+
+/* Apple's 44 pt minimum, for a finger. */
+.mat-mdc-button,
+.mat-mdc-icon-button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Plain to see from the keyboard, in either theme. */
+button:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+}
+
+/* A phone's width holds the buttons only as icons: their names stay their
+   accessible names. */
+@media (max-width: 480px) {
+  .label {
+    display: none;
+  }
 }
