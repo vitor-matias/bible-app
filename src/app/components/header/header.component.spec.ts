@@ -337,7 +337,10 @@ describe("HeaderComponent", () => {
       // Never header buttons: auto-scroll, share and the text's controls (owner).
       expect(menu).toContain("deslocamento automático")
       expect(menu).toContain("Partilhar")
-      expect(menu).toContain("Marcadores")
+      // Under the text's controls, where the live site has it (owner).
+      expect(menu.indexOf("Marcadores")).toBeGreaterThan(
+        menu.indexOf("text_increase"),
+      )
       expect(
         document.querySelector(".mat-mdc-menu-panel .menu-controls"),
       ).toBeTruthy()
@@ -1186,21 +1189,16 @@ describe("HeaderComponent", () => {
     it("can be reached with the menu's arrow keys", () => {
       themeButton()
       trigger().menu?.focusFirstItem("keyboard")
-      const panel = document.querySelector(".mat-mdc-menu-panel") as HTMLElement
-      const down = (): void => {
-        const event = new KeyboardEvent("keydown", {
-          key: "ArrowDown",
-          bubbles: true,
-        })
-        Object.defineProperty(event, "keyCode", { get: () => 40 })
-        panel.dispatchEvent(event)
-      }
-      // Marcadores comes first; the text's controls follow it.
-      down()
       expect(document.activeElement?.getAttribute("aria-label")).toBe(
         "Tema: Automático",
       )
-      down()
+      const panel = document.querySelector(".mat-mdc-menu-panel") as HTMLElement
+      const down = new KeyboardEvent("keydown", {
+        key: "ArrowDown",
+        bubbles: true,
+      })
+      Object.defineProperty(down, "keyCode", { get: () => 40 })
+      panel.dispatchEvent(down)
       expect(document.activeElement).toBe(
         document.querySelectorAll(".menu-controls .menu-control")[1],
       )
