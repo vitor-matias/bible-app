@@ -54,6 +54,14 @@ class ChromeStateTest {
         )
     }
 
+    @Test
+    fun readsTheChosenVerses() {
+        val chosen = ChromeState.from(call("""{"mode":"reader","selection":{"title":"3 versículos"}}"""))
+        assertEquals("3 versículos", chosen.selectionTitle)
+        assertNull(ChromeState.from(call("""{"mode":"reader","selection":null}""")).selectionTitle)
+        assertNull(ChromeState.from(call("""{"mode":"reader"}""")).selectionTitle)
+    }
+
     // The web app sends null for what a page doesn't show.
     @Test
     fun readsNullAsAbsent() {

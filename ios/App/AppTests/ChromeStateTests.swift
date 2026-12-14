@@ -319,6 +319,39 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertNotNil(item.image)
     }
 
+    // MARK: Verse selection
+
+    func testReadsTheSelectionTitleOrNone() {
+        XCTAssertEqual(state(["mode": "reader", "selection": ["title": "3 versículos"]]).selectionTitle, "3 versículos")
+        XCTAssertNil(state(["mode": "reader"]).selectionTitle)
+        XCTAssertNil(state(["mode": "reader", "selection": NSNull()]).selectionTitle)
+        XCTAssertNil(state(["mode": "reader", "selection": "3"]).selectionTitle)
+    }
+
+    func testTheToolbarSwapsItsItemsWhileVersesAreChosen() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        let reader = state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true])
+        let chosen = state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true,
+                            "selection": ["title": "3 versículos"]])
+
+        chrome.configureReader(chosen)
+        let items = chrome.toolbar.items ?? []
+        XCTAssertEqual(items.first, chrome.selectionDoneItem)
+        XCTAssertEqual(items.suffix(2), [chrome.selectionCopyItem, chrome.selectionShareItem])
+        XCTAssertTrue(items.contains(chrome.selectionTitleItem))
+        XCTAssertFalse(items.contains(chrome.passageItem))
+        XCTAssertEqual(chrome.selectionTitleLabel.text, "3 versículos")
+        XCTAssertEqual(chrome.selectionDoneItem.title, "Cancelar seleção")
+        XCTAssertEqual(chrome.selectionCopyItem.title, "Copiar")
+        XCTAssertEqual(chrome.selectionShareItem.title, "Partilhar")
+
+        chrome.configureReader(reader)
+        let normal = chrome.toolbar.items ?? []
+        XCTAssertTrue(normal.contains(chrome.passageItem))
+        XCTAssertFalse(normal.contains(chrome.selectionDoneItem))
+    }
+
     // MARK: Onboarding
 
     // A page naming a bar button shows that button, ringed, instead of its symbol.

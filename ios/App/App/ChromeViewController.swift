@@ -224,7 +224,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         let previous = state
         state = next
         let animated = previous.mode != .none || next.mode != .none
-        if next.mode != .reader || next.collapsed || next.inert || next.filterOpen || usesVerticalBar || next.passageLabel != previous.passageLabel {
+        if next.mode != .reader || next.collapsed || next.inert || next.filterOpen || next.selectionTitle != nil || usesVerticalBar || next.passageLabel != previous.passageLabel {
             dismissPassageHint()
         }
 
@@ -250,6 +250,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             configureReader(next)
             setTopBarItems([readerItem], animated: previous.mode == .search)
             announceChanges(from: previous, to: next)
+            if previous.selectionTitle != nil, next.selectionTitle != nil, previous.selectionTitle != next.selectionTitle {
+                selectionFeedback.selectionChanged()
+            }
             if let placeholder = next.filterPlaceholder, next.filterOpen {
                 searchField.placeholder = placeholder
                 searchField.onClose = { [weak self] in self?.plugin.send("filter-close") }
@@ -301,7 +304,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         setShown(compactPassage, next.mode == .reader && !next.filterOpen, animated: animated)
         navigationController?.setNavigationBarHidden(!systemBars, animated: animated)
         let systemToolbar = next.mode == .reader && !next.filterOpen
-            && (next.chapterNavigation || next.filterPlaceholder != nil)
+            && (next.chapterNavigation || next.filterPlaceholder != nil || next.selectionTitle != nil)
         navigationController?.setToolbarHidden(!(systemBars && systemToolbar), animated: animated)
         setShown(searchField, next.showsSearchField, animated: animated)
         // Once shown: hidden, the field may not take the keyboard.
@@ -357,6 +360,27 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     // The toolbars' items too are made once and updated in place. Made anew
     // with each update, the one VoiceOver was on (an arrow, +) was gone after
     // a tap, and VoiceOver lost its place.
+
+    /// The bar while verses are chosen, as Photos': close, the count, Copiar,
+    /// Partilhar. Made once, like the rest.
+    lazy var selectionDoneItem = barButton("xmark", "Cancelar seleção", "selection-done")
+    lazy var selectionCopyItem = barButton("doc.on.doc", "Copiar", "selection-copy")
+    lazy var selectionShareItem = barButton("square.and.arrow.up", "Partilhar", "selection-share")
+    /// Read by VoiceOver, not tappable.
+    lazy var selectionTitleLabel: UILabel = {
+        let label = UILabel()
+        label.font = limitedFont(.systemFont(ofSize: 17, weight: .medium), .body, limit: barTextScaleLimit)
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = .label
+        label.lineBreakMode = .byTruncatingTail
+        label.accessibilityTraits = .staticText
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return label
+    }()
+    lazy var selectionTitleItem = UIBarButtonItem(customView: selectionTitleLabel)
+    /// The system toolbar's own space: an item shows in one bar at a time.
+    let selectionSpace = UIBarButtonItem.flexibleSpace()
+    let selectionFeedback = UISelectionFeedbackGenerator()
 
     lazy var previousItem = barButton("chevron.backward", "Capítulo anterior", "previous")
     lazy var nextItem = barButton("chevron.forward", "Capítulo seguinte", "next")

@@ -118,6 +118,8 @@ data class ChromeState(
     val filterPlaceholder: String? = null,
     /** The filter's field has the top bar. */
     val filterOpen: Boolean = false,
+    /** The reader has verses chosen: the title ("3 versículos") for the contextual bar; null when none. */
+    val selectionTitle: String? = null,
     // Search, or a list's filter
     val query: String = "",
     // Page
@@ -159,6 +161,7 @@ data class ChromeState(
                 autoScroll = call.getObject("autoScroll", null)?.let(AutoScrollState::from),
                 filterPlaceholder = call.getString("filterPlaceholder"),
                 filterOpen = call.getBoolean("filterOpen", false)!!,
+                selectionTitle = call.getObject("selection", null)?.optString("title")?.takeIf { it.isNotBlank() },
                 query = call.getString("query", "")!!,
                 title = call.getString("title", "")!!,
             )

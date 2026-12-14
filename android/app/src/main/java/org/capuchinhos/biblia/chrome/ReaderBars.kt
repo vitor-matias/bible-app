@@ -1,9 +1,11 @@
 package org.capuchinhos.biblia.chrome
 
 import android.content.pm.PackageManager
+import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -40,10 +42,13 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,6 +62,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
@@ -79,6 +85,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -227,9 +234,20 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
         val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
         val bottomPx = bottomInsets.getBottom(density) +
             with(density) { (FloatingToolbarDefaults.ScreenOffset + BarMetrics.chapterButton.dp).toPx() }
+        // The contextual bar for chosen verses replaces the arrows while any are chosen.
+        var lastTitle by remember { mutableStateOf("") }
+        state.selectionTitle?.let { lastTitle = it }
+        Crossfade(
+            targetState = state.selectionTitle != null,
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            label = "selection",
+        ) { selecting ->
+        if (selecting) {
+            SelectionBar(chrome, lastTitle, enabled)
+            return@Crossfade
+        }
         Box(
             Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(bottomInsets)
                 .padding(bottom = FloatingToolbarDefaults.ScreenOffset),
@@ -257,6 +275,7 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 }
             }
         }
+        }
         // Over the text, anywhere between the bars as they rest. Playing, it
         // stays while they hide for reading; paused, it goes with them, as on
         // iOS. Not over a panel, which the bars make way for too.
@@ -274,6 +293,44 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
             exit = fadeOut(),
         ) {
             state.autoScroll?.let { AutoScrollControl(chrome, it, enabled) }
+        }
+    }
+}
+
+/**
+ * Material 3's contextual bar for chosen verses: close, the count, then copy
+ * and share. Icons with labels where they fit.
+ */
+@Composable
+private fun SelectionBar(chrome: ChromeController, title: String, enabled: Boolean) {
+    val view = LocalView.current
+    LaunchedEffect(title) { if (title.isNotEmpty()) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+    BottomAppBar(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
+        BarButton(R.drawable.ic_close, "Cancelar seleção", enabled) { chrome.send("selection-done") }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                // Not a live region: the page announces each verse chosen.
+                .padding(horizontal = 8.dp),
+        )
+        val wide = LocalConfiguration.current.screenWidthDp >= 400 && LocalDensity.current.fontScale <= 1.3f
+        for ((icon, label, action) in listOf(
+            Triple(R.drawable.ic_content_copy, "Copiar", "selection-copy"),
+            Triple(R.drawable.ic_share, "Partilhar", "selection-share"),
+        )) {
+            if (wide) {
+                TextButton(onClick = { chrome.send(action) }, enabled = enabled) {
+                    Icon(painterResource(icon), contentDescription = null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(label)
+                }
+            } else {
+                BarButton(icon, label, enabled) { chrome.send(action) }
+            }
         }
     }
 }

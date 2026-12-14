@@ -51,6 +51,9 @@ struct ChromeState: Equatable {
     var autoScrollVisible = false
     var autoScrollAvailable = false
     var canShare = false
+    /// The verses the reader chose, as the title the selection bar shows
+    /// ("3 versículos"); nil when none is chosen.
+    var selectionTitle: String?
     var canReport = false
     /// The colour name of the ribbon on this chapter ("red"), if any.
     var bookmarkColor: String?
@@ -112,6 +115,7 @@ struct ChromeState: Equatable {
         autoScrollVisible = call.getBool("autoScrollVisible", false)
         autoScrollAvailable = call.getBool("autoScrollAvailable", false)
         canShare = call.getBool("canShare", false)
+        selectionTitle = call.getObject("selection")?["title"] as? String
         canReport = call.getBool("canReport", false)
         bookmarkColor = call.getString("bookmarkColor")
         bookmarkName = call.getString("bookmarkName")

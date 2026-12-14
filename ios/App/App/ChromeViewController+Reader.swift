@@ -24,7 +24,7 @@ extension ChromeViewController {
         if usesVerticalBar {
             readerItem.leftBarButtonItems = nil
             readerItem.rightBarButtonItems = nil
-            navigationItem.title = nil
+            navigationItem.title = state.selectionTitle
         }
         if barItem.leftBarButtonItems?.first !== moreItem {
             // As the web header: its menu in the left corner, here ⋯, then the
@@ -78,11 +78,29 @@ extension ChromeViewController {
         // the floating toolbar, which centres it on the screen, under the page;
         // the system toolbar would centre it in its own strip, off the text.
         let leading = usesVerticalBar ? [] : (toolbarLeadingInset > 0 ? [leadingInsetSpace] : []) + arrows
-        let floating = leading + [passageSpaces[0], passageItem, passageSpaces[1]]
-        let system = usesVerticalBar ? arrows : []
+        var floating = leading + [passageSpaces[0], passageItem, passageSpaces[1]]
+        var system = usesVerticalBar ? arrows : []
+        // Verses chosen: the bar swaps its items, as Photos' does. The passage
+        // is gone from the floating bar (the small one only shows with the bars
+        // hidden, which a selection prevents); in the vertical bar, whose
+        // column keeps the passage, its title goes to the system bar's.
+        let wasSelecting = (toolbar.items ?? []).contains(selectionDoneItem)
+            || (toolbarItems ?? []).contains(selectionDoneItem)
+        if let title = state.selectionTitle {
+            selectionTitleLabel.text = title
+            selectionTitleLabel.accessibilityLabel = title
+            for item in [selectionDoneItem, selectionCopyItem, selectionShareItem] { item.isEnabled = enabled }
+            if usesVerticalBar {
+                system = [selectionDoneItem, selectionSpace, selectionCopyItem, selectionShareItem]
+            } else {
+                floating = [selectionDoneItem, passageSpaces[0], selectionTitleItem, passageSpaces[1],
+                            selectionCopyItem, selectionShareItem]
+            }
+        }
+        let swap = (state.selectionTitle != nil) != wasSelecting && toolbar.window != nil
         // An item shows in one bar at a time: the bar losing it lets go first.
-        let setFloating = { if self.toolbar.items ?? [] != floating { self.toolbar.setItems(floating, animated: false) } }
-        let setSystem = { if self.toolbarItems ?? [] != system { self.setToolbarItems(system, animated: false) } }
+        let setFloating = { if self.toolbar.items ?? [] != floating { self.toolbar.setItems(floating, animated: swap) } }
+        let setSystem = { if self.toolbarItems ?? [] != system { self.setToolbarItems(system, animated: swap) } }
         if usesVerticalBar {
             setFloating()
             setSystem()
