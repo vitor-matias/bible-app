@@ -1593,6 +1593,7 @@ describe("HeaderComponent with the iOS native bars", () => {
     showPicker: Mock
     showPassageHint: Mock
     share: Mock
+    copy: Mock
   }
   let router: SpyObj<Router>
   let theme: SpyObj<ThemeService>
@@ -1623,6 +1624,7 @@ describe("HeaderComponent with the iOS native bars", () => {
       showPicker: vi.fn().mockName("showPicker"),
       showPassageHint: vi.fn().mockName("showPassageHint"),
       share: vi.fn().mockName("share").mockResolvedValue(true),
+      copy: vi.fn().mockName("copy").mockResolvedValue("confirmed"),
     }
     router = createSpyObj("Router", ["navigate"])
     router.navigate.mockResolvedValue(true)
@@ -2047,6 +2049,10 @@ describe("HeaderComponent with the iOS native bars", () => {
       url: expect.stringMatching(/\/gn\/3\?verseStart=1&verseEnd=3$/),
       linkTitle: "Génesis 3,1-3",
     })
+
+    actions.next({ id: "selection-copy" })
+    await fixture.whenStable()
+    expect(nativeChrome.copy).toHaveBeenCalledWith("v1 v2 v3\n— Génesis 3,1-3")
 
     actions.next({ id: "selection-done" })
     TestBed.tick()

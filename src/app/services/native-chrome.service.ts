@@ -220,6 +220,9 @@ export class NativeChromeService {
     this.pendingHide = undefined
     // Another kind of page starts at its top.
     if (this.requested?.mode !== page.mode) this.scrolled = false
+    // Verses chosen bring the bars back, and they stay once the choice goes:
+    // they hid under the finger that had just closed it.
+    if (page.mode === "reader" && page.selection) this.collapsed = false
     this.requested = page
     this.push()
     // A chapter of its own: where it is read from may not scroll to tell.

@@ -152,8 +152,15 @@ export class VerseSelectionService {
       verseRefValue(verse, passage.book.id, passage.chapter)
     const first = verses[0]
     const last = verses[verses.length - 1]
-    const query = new URLSearchParams({ verseStart: String(ref(first)) })
-    if (last !== first) query.set("verseEnd", String(ref(last)))
+    const start = ref(first)
+    const end = ref(last)
+    const query = new URLSearchParams({ verseStart: String(start) })
+    // The reader reads the end in the start's numbering: from an addition
+    // ("A17") into the chapter's own verses ("1") it would stop inside the
+    // addition. Such a link opens at the first verse.
+    if (last !== first && typeof start === typeof end) {
+      query.set("verseEnd", String(end))
+    }
     const path = `/${this.bookService.getUrlAbrv(passage.book)}/${passage.chapter}`
     const url = new URL(`${path}?${query}`, window.location.origin)
     return shareableUrl(url)

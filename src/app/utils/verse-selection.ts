@@ -40,11 +40,15 @@ export function selectionVerses(
     else runs.push([verse])
     previous = index
   }
+  // A verse the edition prints merged ("8-9", Zc 3) starts or ends a run
+  // by its first or last number: 8-9 and 10 are "8-10", not "8-9-10".
   return runs
     .map((run) =>
       run.length === 1
         ? verseLabel(run[0])
-        : `${verseLabel(run[0])}-${verseLabel(run[run.length - 1])}`,
+        : `${verseLabel(run[0]).split("-")[0]}-${verseLabel(run[run.length - 1])
+            .split("-")
+            .at(-1)}`,
     )
     .join(".")
 }

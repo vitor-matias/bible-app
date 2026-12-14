@@ -815,7 +815,7 @@ describe("VerseComponent", () => {
   // Each verse with notes was two tab stops, the marker and the text, both
   // opening the same notes: about 200 per chapter.
   describe("a11y — one tab stop per verse with notes", () => {
-    it("is the notes marker; the text and the number are not focusable", () => {
+    it("is the notes marker and the number; the text is not focusable", () => {
       setData(
         fixture,
         makeVerse({
@@ -829,9 +829,11 @@ describe("VerseComponent", () => {
       const host = fixture.nativeElement as HTMLElement
       const stops = host.querySelectorAll("[tabindex='0']")
 
-      expect(stops.length).toBe(1)
-      expect(stops[0].getAttribute("aria-label")).toBe("Notas do versículo 1")
-      // The number is a button to a screen reader, reached by swiping.
+      // The number chooses the verse, the marker opens its notes.
+      expect([...stops].map((b) => b.getAttribute("aria-label"))).toEqual([
+        "Versículo 1",
+        "Notas do versículo 1",
+      ])
       const buttons = host.querySelectorAll("[role='button']")
       expect([...buttons].map((b) => b.getAttribute("aria-label"))).toEqual([
         "Versículo 1",
@@ -2122,6 +2124,23 @@ describe("VerseComponent", () => {
       // So the bars' own tap handler doesn't hide them.
       expect(tap(text()).defaultPrevented).toBe(true)
       expect(host.classList).toContain("verse-selected")
+    })
+
+    // A keyboard reaches the number, a button: Enter and Space choose.
+    it("chooses from the keyboard on the number", () => {
+      const host = render()
+      expect(number().tabIndex).toBe(0)
+
+      const space = new KeyboardEvent("keydown", { key: " ", cancelable: true })
+      number().dispatchEvent(space)
+      fixture.detectChanges()
+      expect(host.classList).toContain("verse-selected")
+      // Nor does the page scroll.
+      expect(space.defaultPrevented).toBe(true)
+
+      number().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }))
+      fixture.detectChanges()
+      expect(host.classList).not.toContain("verse-selected")
     })
 
     // The number is a button, which the bars never take a tap from.

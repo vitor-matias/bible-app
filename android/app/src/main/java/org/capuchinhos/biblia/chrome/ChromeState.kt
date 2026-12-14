@@ -203,11 +203,13 @@ fun chromeInsets(
     if (state.mode != ChromeMode.Reader) return ChromeInsets(top = systemTop + BarMetrics.topBar, bottom = systemBottom)
     // The end of the text stays clear of the arrows' row even while they
     // hide, so the page doesn't grow and shrink with them. Auto-scroll's
-    // control floats over the text, as on iOS: it keeps no row.
+    // control floats over the text, as on iOS: it keeps no row. Verses
+    // chosen put Material's taller bottom app bar in their place.
     return ChromeInsets(
         top = systemTop + readerBar,
         bottom = systemBottom +
-            if (state.chapterNavigation || state.filterPlaceholder != null) BarMetrics.toolbarOffset + BarMetrics.chapterButton else 0f,
+            if (state.selectionTitle != null) BarMetrics.selectionBar
+            else if (state.chapterNavigation || state.filterPlaceholder != null) BarMetrics.toolbarOffset + BarMetrics.chapterButton else 0f,
         collapsed = collapsed,
     )
 }
@@ -263,6 +265,9 @@ object BarMetrics {
 
     /** The chapter arrows' buttons, at the bottom corners: Material's standard FAB. */
     const val chapterButton = 56f
+
+    /** The bar for verses chosen: Material 3's bottom app bar (BottomAppBarDefaults). */
+    const val selectionBar = 80f
 }
 
 /** The books and chapters the picker offers (utils/passage-picker.ts). */

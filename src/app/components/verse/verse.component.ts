@@ -460,6 +460,13 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
     this.selection.tap(this.data())
   }
 
+  /** Enter or Space on the number: no bars to bring back first. */
+  chooseFromKeyboard(event: Event): void {
+    // Space would scroll the page too.
+    event.preventDefault()
+    this.selection.tap(this.data())
+  }
+
   toggleFootnotes(event?: Event): void {
     const footnotes = this.data().text.filter((t) => t.type === "footnote")
     if (footnotes.length === 0) return

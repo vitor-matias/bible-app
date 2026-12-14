@@ -434,6 +434,13 @@ describe("NativeChromeService", () => {
       document.dispatchEvent(new Event("scroll"))
       expect(lastState()).toEqual(expect.objectContaining({ collapsed: true }))
       expect(service.barsHidden).toBe(true)
+
+      // Chosen while hidden (the number), they come back, and stay as the
+      // choice goes: they hid under the finger that had just closed it.
+      service.show({ ...READER, selection: { title: "1 versículo" } })
+      expect(lastState()).toEqual(expect.objectContaining({ collapsed: false }))
+      service.show({ ...READER, selection: null })
+      expect(lastState()).toEqual(expect.objectContaining({ collapsed: false }))
       stop()
       Reflect.deleteProperty(page(), "scrollTop")
       Reflect.deleteProperty(page(), "scrollHeight")

@@ -41,6 +41,7 @@ import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
 import { CHAPTER_STEP } from "../../services/toast.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import {
   BibleReaderComponent,
@@ -2672,6 +2673,45 @@ describe("BibleReaderComponent", () => {
       })
     })
 
+    // Left through Search before it landed, the introduction gave the
+    // selection its passage, over the next reader's chapter.
+    it("keeps a gone reader's late introduction from the verse selection", async () => {
+      const samuel = {
+        id: "1sa",
+        name: "1 Samuel",
+        shortName: "1 Samuel",
+        abrv: "1 Sm",
+        chapterCount: 31,
+        sharedIntroSlug: "samuel",
+        introduction: [],
+      } as unknown as Book
+      component.book = samuel
+      let resolveIntro: (book: Book) => void = () => {}
+      bookServiceSpy.loadGroupIntroBody.mockReturnValue(
+        new Promise<Book>((resolve) => {
+          resolveIntro = resolve
+        }),
+      )
+      const setChapter = vi.spyOn(
+        TestBed.inject(VerseSelectionService),
+        "setChapter",
+      )
+
+      component.getChapter(0)
+      component.ngOnDestroy()
+      resolveIntro({
+        ...samuel,
+        introduction: [{ type: "introParagraph", text: "Texto" }],
+      } as unknown as Book)
+      await fixture.whenStable()
+
+      expect(setChapter).not.toHaveBeenCalledWith(
+        expect.objectContaining({ id: "1sa" }),
+        0,
+        undefined,
+      )
+    })
+
     it("stays on the shown chapter when an introduction body fails to load", async () => {
       // Tapping "previous" on chapter 1 of a shared-introduction book while
       // offline: the slide direction used to stay set, so the next chapter
@@ -2902,6 +2942,36 @@ describe("BibleReaderComponent", () => {
         1,
         mockChapter as unknown as Chapter,
       )
+    })
+
+    // The verses chosen belong to the chapter shown: a new one lets them go.
+    it("hands the verse selection each chapter applied", async () => {
+      vi.useFakeTimers()
+      const setChapter = vi.spyOn(
+        TestBed.inject(VerseSelectionService),
+        "setChapter",
+      )
+      apiServiceSpy.getChapter.mockReturnValue(
+        of(mockChapter as unknown as Chapter),
+      )
+
+      component.getChapter(1)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(setChapter).toHaveBeenCalledWith(
+        component.book,
+        1,
+        mockChapter.verses,
+      )
+    })
+
+    // Back would otherwise let go a pick no page shows, before leaving.
+    it("lets the verses chosen go when the reader goes", () => {
+      const clear = vi.spyOn(TestBed.inject(VerseSelectionService), "clear")
+
+      component.ngOnDestroy()
+
+      expect(clear).toHaveBeenCalled()
     })
 
     it("should call scrollToEnd when navigating backwards in paged mode", async () => {

@@ -45,6 +45,15 @@ describe("verse selection", () => {
     expect(selectionVerses(chapter, [v1, v12])).toBe("1.12")
   })
 
+  // Zechariah 3 prints "8-9" as one verse, followed by 10.
+  it("cites a run from a merged verse by its first and last numbers", () => {
+    const merged = [verse(1), verse(2, "8-9"), verse(3, "10"), verse(4, "11")]
+
+    expect(selectionVerses(merged, [merged[1], merged[2]])).toBe("8-10")
+    expect(selectionVerses(merged, [merged[0], merged[1]])).toBe("1-9")
+    expect(selectionVerses(merged, [merged[1]])).toBe("8-9")
+  })
+
   it("names a verse as printed", () => {
     expect(verseLabel(verse(14, "B1"))).toBe("B1")
     expect(verseLabel(v3)).toBe("3")

@@ -11,10 +11,10 @@
     <span role="button" tabindex="0" (click)="toggleFootnotes($event)" (keydown.enter)="toggleFootnotes($event)" (keydown.space)="$event.preventDefault(); toggleFootnotes($event)" class="footnoteIndicator" [attr.aria-label]="notesLabel"><ng-container *ngTemplateOutlet="noteIcon"></ng-container></span>
   </ng-template>
 
-  <!-- A tap on it, as on the verse's text, chooses the verse (onClick); a
-       button to a screen reader, which reaches it by swiping. -->
+  <!-- A tap on it, as on the verse's text, chooses the verse (onClick); so
+       do Enter and Space, for it is a button, the one way from a keyboard. -->
   <ng-template #verseNumber>
-    <span class="verseNumber" role="button" [attr.aria-label]="'Versículo ' + (data().numberLabel || data().number)" [attr.aria-pressed]="selected() ? 'true' : null">{{ data().numberLabel || data().number }}</span>
+    <span class="verseNumber" role="button" tabindex="0" [attr.aria-label]="'Versículo ' + (data().numberLabel || data().number)" [attr.aria-pressed]="selected() ? 'true' : null" (keydown.enter)="chooseFromKeyboard($event)" (keydown.space)="chooseFromKeyboard($event)">{{ data().numberLabel || data().number }}</span>
   </ng-template>
 
   <!-- Verse Number -->

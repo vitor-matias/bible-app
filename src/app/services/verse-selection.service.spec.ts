@@ -1,5 +1,7 @@
 import { TestBed } from "@angular/core/testing"
 import { provideRouter } from "@angular/router"
+import { AnalyticsService } from "./analytics.service"
+import { BookService } from "./book.service"
 import { NativeChromeService } from "./native-chrome.service"
 import { ToastService } from "./toast.service"
 import { VerseSelectionService } from "./verse-selection.service"
@@ -15,18 +17,33 @@ describe("VerseSelectionService", () => {
       text: [{ type: "text", text: `v${number}` }],
     }) as Verse
   const verses = [1, 2, 3, 4].map(verse)
-  let native: { enabled: boolean; copy: ReturnType<typeof vi.fn> }
+  let native: {
+    enabled: boolean
+    copy: ReturnType<typeof vi.fn>
+    share: ReturnType<typeof vi.fn>
+  }
   let toast: { show: ReturnType<typeof vi.fn> }
+  let analytics: { track: ReturnType<typeof vi.fn> }
   let selection: VerseSelectionService
 
   beforeEach(() => {
-    native = { enabled: true, copy: vi.fn().mockResolvedValue("copied") }
+    native = {
+      enabled: true,
+      copy: vi.fn().mockResolvedValue("copied"),
+      share: vi.fn().mockResolvedValue(true),
+    }
     toast = { show: vi.fn() }
+    analytics = { track: vi.fn().mockResolvedValue(undefined) }
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: NativeChromeService, useValue: native },
         { provide: ToastService, useValue: toast },
+        { provide: AnalyticsService, useValue: analytics },
+        {
+          provide: BookService,
+          useValue: { getUrlAbrv: (b: Book) => b.abrv.toLowerCase() },
+        },
       ],
     })
     selection = TestBed.inject(VerseSelectionService)
@@ -73,5 +90,78 @@ describe("VerseSelectionService", () => {
     selection.setChapter(book, 24, verses)
 
     expect(selection.count()).toBe(0)
+  })
+
+  describe("sharing", () => {
+    const link = () => new URL(native.share.mock.lastCall?.[0].url)
+
+    it("sends the text and a link to the range through the shell", async () => {
+      selection.tap(verses[1])
+      selection.tap(verses[3])
+      await selection.share()
+
+      expect(native.share).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Bíblia Sagrada",
+          text: "v2 v3 v4\n— Salmo 23 (22),2-4",
+          linkTitle: "Salmo 23 (22),2-4",
+        }),
+      )
+      expect(link().pathname).toBe("/sl/23")
+      expect(link().search).toBe("?verseStart=2&verseEnd=4")
+      expect(analytics.track).toHaveBeenCalledWith("share", {
+        book: "psa",
+        chapter: 23,
+        verses: "2-4",
+      })
+    })
+
+    it("counts no share when the sheet closes without one", async () => {
+      native.share.mockResolvedValue(false)
+      selection.tap(verses[0])
+      await selection.share()
+
+      expect(analytics.track).not.toHaveBeenCalled()
+    })
+
+    it("uses the browser's share sheet on the website", async () => {
+      native.enabled = false
+      const share = vi.fn().mockResolvedValue(undefined)
+      vi.stubGlobal("navigator", { ...navigator, share })
+      selection.tap(verses[0])
+      await selection.share()
+
+      expect(native.share).not.toHaveBeenCalled()
+      expect(share).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "v1\n— Salmo 23 (22),1" }),
+      )
+    })
+
+    it("tells nothing when the share is cancelled", async () => {
+      native.enabled = false
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        share: vi.fn().mockRejectedValue(new DOMException("", "AbortError")),
+      })
+      selection.tap(verses[0])
+      await selection.share()
+
+      expect(toast.show).not.toHaveBeenCalled()
+      expect(analytics.track).not.toHaveBeenCalled()
+    })
+
+    // Ester 1 opens with an addition ("A1"...) before its own verses: the
+    // reader reads the end in the start's numbering, and stopped inside it.
+    it("opens at the first verse when the pick runs out of an addition", async () => {
+      const esther = { id: "est", shortName: "Ester", abrv: "Est" } as Book
+      const addition = { ...verse(1), bookId: "est", supplement: true }
+      const own = { ...verse(2), bookId: "est", numberLabel: "1" }
+      selection.setChapter(esther, 1, [addition, own])
+      selection.tap(addition)
+      selection.tap(own)
+      await selection.share()
+
+      expect(link().search).toBe("?verseStart=A1")
+    })
   })
 })
