@@ -228,6 +228,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   /** The toolbar's and the title's widths; 0 until measured (and when prerendered). */
   private readonly toolbarWidth = signal(0)
   private readonly titleWidth = signal(0)
+  /** Wide enough for the buttons, but still a phone: search only (owner). */
+  private readonly phoneSideways = signal(false)
 
   /** Auto-scroll's state, or null on a page that has none (the menu's own rule). */
   readonly autoScrollState = computed(() =>
@@ -250,7 +252,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     shownHeaderButtons(
       this.toolbarWidth(),
       this.titleWidth(),
-      this.available(),
+      this.phoneSideways() ? this.available().slice(0, 1) : this.available(),
     ),
   )
 
@@ -380,6 +382,10 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   updateMobile(): void {
     if (typeof window === "undefined") return
     const isMobile = window.matchMedia("(max-width: 480px)").matches
+    this.phoneSideways.set(
+      window.matchMedia("(orientation: landscape) and (max-height: 500px)")
+        .matches,
+    )
     if (isMobile !== this.mobile) {
       this.mobile = isMobile
       this.cdr.markForCheck()

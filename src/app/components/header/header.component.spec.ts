@@ -392,6 +392,26 @@ describe("HeaderComponent", () => {
       expect(ringed()[0].ariaLabel).toBe("Menu")
     })
 
+    it("keeps a phone held sideways to search, as upright", () => {
+      const media = vi.spyOn(window, "matchMedia").mockImplementation(
+        (query) =>
+          ({
+            matches:
+              query === "(orientation: landscape) and (max-height: 500px)",
+          }) as MediaQueryList,
+      )
+      component.updateMobile()
+      setWidths(844, 200)
+
+      expect(inHeader()).toEqual(["search"])
+      expect(menuEntries()).toContain("Marcadores")
+
+      media.mockReturnValue({ matches: false } as MediaQueryList)
+      component.updateMobile()
+      fixture.detectChanges()
+      expect(inHeader().length).toBe(5)
+    })
+
     it("moves the search to the menu last of all", () => {
       setWidths(1200, 1190)
 
