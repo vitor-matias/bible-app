@@ -72,6 +72,7 @@ import {
 } from "../../utils/passage-label"
 import { buildPassagePicker } from "../../utils/passage-picker"
 import { PSALMS_BOOK_ID } from "../../utils/psalms"
+import { shownLocation } from "../../utils/shown-location"
 import { BookmarkSelectorComponent } from "../bookmark-selector/bookmark-selector.component"
 import {
   MENU_BUTTON,
@@ -521,7 +522,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     if (!book || book.id === "about") return "Leia a Bíblia nesta app."
     if (book.id === MAIS365_BOOK.id) return "A Bíblia num ano, com o +365."
     if (this.isIndex) return this.indexShareText() ?? book.name
-    const search = typeof window === "undefined" ? "" : window.location.search
+    const search = typeof window === "undefined" ? "" : shownLocation().search
     return sharedPassage(book, this.chapterNumber(), search)
   }
 
@@ -534,7 +535,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     const title = "Bíblia Sagrada"
     const text = this.shareText()
     const url =
-      typeof window === "undefined" ? "" : shareableUrl(window.location)
+      typeof window === "undefined" ? "" : shareableUrl(shownLocation())
 
     try {
       if (this.native) {

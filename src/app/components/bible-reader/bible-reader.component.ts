@@ -76,6 +76,7 @@ import { SeoService } from "../../services/seo.service"
 import { CHAPTER_STEP, ToastService } from "../../services/toast.service"
 import { introductionTitle, passageLabel } from "../../utils/passage-label"
 import { isStandaloneApp } from "../../utils/platform"
+import { markLinked } from "../../utils/shown-location"
 import {
   isAddition,
   parseVerseRef,
@@ -1234,6 +1235,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     highlight = true,
   ) {
     this.pendingChapter = chapter
+    // The last link's verses: not this chapter's, which may share their numbers.
+    markLinked()
     clearTimeout(this.retryFeedbackTimer)
     // The failure page's retry is for an older load: it would cancel this one.
     if (this.chapterUnavailable) {
@@ -1658,6 +1661,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         ? undefined
         : resolveVerseEndKey(verses, end, start.addition)
     this.linkedVerse = verseStart
+    markLinked(resolved, verseEnd)
     const pagedNav = this.pagedNav
     this.animationService.scrollToVerseElement(
       this.bookBlock?.nativeElement,

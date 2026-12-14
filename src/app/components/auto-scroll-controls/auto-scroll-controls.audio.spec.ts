@@ -652,9 +652,20 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     tap(toggle())
     audio().dispatchEvent(new Event("error"))
     expect(show).toHaveBeenCalledWith(
-      "Não foi possível ouvir o +365. Verifique a ligação à internet.",
+      "Não foi possível ouvir este capítulo. Verifique a ligação à internet.",
     )
     expect(TestBed.inject(PodcastPlayerService).current()).toBeNull()
+  })
+
+  it("blames the +365 when it is a day's stream that can't load", async () => {
+    const show = vi.spyOn(TestBed.inject(ToastService), "show")
+    TestBed.inject(PodcastPlayerService).throughEpisode.set(true)
+    await listen()
+    tap(toggle())
+    audio().dispatchEvent(new Event("error"))
+    expect(show).toHaveBeenCalledWith(
+      "Não foi possível ouvir o +365. Verifique a ligação à internet.",
+    )
   })
 
   // Leaving the reader (for search, say) doesn't stop it: search says what

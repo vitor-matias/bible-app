@@ -26,7 +26,7 @@ export class CopyReferenceDirective {
     const selection = this.document.getSelection()
     if (!selection?.rangeCount || !event.clipboardData) return
     // Without the edition's zero-width spaces, as verseLines leaves them out.
-    const text = selection
+    let text = selection
       .toString()
       .replace(/\u200b/g, "")
       .trim()
@@ -37,6 +37,7 @@ export class CopyReferenceDirective {
       .map((verse) => Number(verse.id))
       .filter((number) => number > 0)
     if (!text || !verses.length) return
+    text = this.withoutNextHeading(selection, range, block) || text
     const first = Math.min(...verses)
     const last = Math.max(...verses)
     const reference = passageLabel(
@@ -46,6 +47,54 @@ export class CopyReferenceDirective {
     )
     event.clipboardData.setData("text/plain", `${text} — ${reference}`)
     event.preventDefault()
+  }
+
+  /**
+   * A selection dragged, or a triple click, past the last verse's words takes
+   * the next section's heading with it: the quote ends before it (playtest).
+   * Read from a selection ending there, not cut by the heading's words, which
+   * recur in it and in the verses (review).
+   */
+  private withoutNextHeading(
+    selection: Selection,
+    range: Range,
+    block: Element,
+  ): string | null {
+    // Firefox's Ctrl+drag: cutting one range would drop the others (review).
+    if (selection.rangeCount > 1) return null
+    const walker = this.document.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+    let words: Node | undefined
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (this.takesVerseText(range, node)) words = node
+    }
+    const next = Array.from(
+      block.querySelectorAll("[data-section-heading], verse-section"),
+    ).find(
+      (heading) =>
+        !!words &&
+        range.intersectsNode(heading) &&
+        !!(
+          words.compareDocumentPosition(heading) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+        ),
+    )
+    if (!next) return null
+    // Put back end for end: the drag may have run backwards (review).
+    const { anchorNode, anchorOffset, focusNode, focusOffset } = selection
+    const before = range.cloneRange()
+    before.setEndBefore(next)
+    selection.removeAllRanges()
+    selection.addRange(before)
+    const text = selection.toString()
+    if (anchorNode && focusNode) {
+      selection.setBaseAndExtent(
+        anchorNode,
+        anchorOffset,
+        focusNode,
+        focusOffset,
+      )
+    }
+    return text.replace(/\u200b/g, "").trim()
   }
 
   /**
@@ -60,19 +109,22 @@ export class CopyReferenceDirective {
     // elements around it, so they could not be taken out of a copy.
     const walker = this.document.createTreeWalker(verse, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (!range.intersectsNode(node)) continue
-      if (node.parentElement?.closest(NOT_VERSE_TEXT)) continue
-      const text = node.textContent ?? ""
-      const from = node === range.startContainer ? range.startOffset : 0
-      const to = node === range.endContainer ? range.endOffset : text.length
-      if (
-        text
-          .slice(from, to)
-          .replace(/\u200b/g, "")
-          .trim()
-      )
-        return true
+      if (this.takesVerseText(range, node)) return true
     }
     return false
+  }
+
+  /** Whether the selection takes some of this text node's words, a verse's own. */
+  private takesVerseText(range: Range, node: Node): boolean {
+    if (!range.intersectsNode(node)) return false
+    if (node.parentElement?.closest(NOT_VERSE_TEXT)) return false
+    if (!node.parentElement?.closest("verse")) return false
+    const text = node.textContent ?? ""
+    const from = node === range.startContainer ? range.startOffset : 0
+    const to = node === range.endContainer ? range.endOffset : text.length
+    return !!text
+      .slice(from, to)
+      .replace(/\u200b/g, "")
+      .trim()
   }
 }

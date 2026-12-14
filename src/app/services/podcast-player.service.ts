@@ -1291,8 +1291,10 @@ export class PodcastPlayerService {
   }
 
   private unavailable(): void {
+    // Named as what was asked for: a chapter's ▶ blamed «o +365» (playtest).
+    const what = this.throughEpisode() ? "o +365" : "este capítulo"
     this.toast.show(
-      "Não foi possível ouvir o +365. Verifique a ligação à internet.",
+      `Não foi possível ouvir ${what}. Verifique a ligação à internet.`,
     )
   }
 
