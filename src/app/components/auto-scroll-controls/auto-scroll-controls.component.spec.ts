@@ -628,6 +628,42 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     TestBed.tick()
   })
 
+  // Review: an entry without an end borrowed the held episode's length.
+  it("gives no length to an open-ended episode while another's is loaded", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    player.mode.set("audio")
+    player.current.set({
+      day: 14,
+      title: "Génesis 29",
+      url: "https://anchor.fm/s/x/14.m4a",
+      start: 50,
+      end: 400,
+    })
+    player.duration.set(1400)
+    await withEpisode()
+    fixture.componentRef.setInput("chapter", 31)
+    fixture.detectChanges()
+    TestBed.tick()
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${apiBaseUrl}/audio/gen/31`)
+      .flush({
+        episodes: [
+          {
+            day: 16,
+            title: "Dia 16",
+            url: "https://anchor.fm/s/x/16.m4a",
+            start: 58,
+            end: null,
+          },
+        ],
+      })
+    TestBed.tick()
+    expect(lastPodcast()?.loaded).toBe(false)
+    expect(lastPodcast()?.length).toBe(0)
+    player.current.set(null)
+    TestBed.tick()
+  })
+
   // Owner: ⏭ to a chapter of the next day's episode took seconds to sound.
   // While one plays, the next chapter's stream is made ready (the apps'
   // second player), so the step swaps it in.

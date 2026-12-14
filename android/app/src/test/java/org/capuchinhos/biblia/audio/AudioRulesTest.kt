@@ -143,4 +143,12 @@ class FailureRulesTest {
         assertEquals(false to true, afterHold(isCur = false, seeking = true, jumping = true))
         assertEquals(false to false, afterHold(isCur = true, seeking = false, jumping = false))
     }
+
+    // Review: paused and sought to the end, the next chapter started by itself.
+    @Test
+    fun aPausedPartSoughtToItsEndStaysPaused() {
+        assertFalse(movesOnAtEnd(wantPlay = false, playWhenReady = false))
+        assertTrue(movesOnAtEnd(wantPlay = false, playWhenReady = true)) // ran out while playing
+        assertTrue(movesOnAtEnd(wantPlay = true, playWhenReady = false)) // told to, waiting on it
+    }
 }

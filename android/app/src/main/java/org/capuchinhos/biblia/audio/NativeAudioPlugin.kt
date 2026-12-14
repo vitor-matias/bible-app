@@ -632,7 +632,8 @@ class NativeAudioPlugin : Plugin() {
             // A segment without an end ran to the stream's: on to the next.
             val next = seg + 1
             if (seg >= 0 && schedule?.segments?.size?.let { next < it } == true) {
-                switchTo(next)
+                // Sought there while paused: stays so, and ▶ moves on (resumeFrom).
+                if (movesOnAtEnd(wantPlay, slot.mp.playWhenReady)) switchTo(next) else updateSession()
             } else {
                 // Not left told to play: a seek back would start it by itself.
                 slot.mp.pause()

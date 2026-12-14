@@ -14,6 +14,12 @@ internal fun audioReadyState(prepared: Boolean, playing: Boolean): Int = when {
  */
 internal fun audioPaused(wantPlay: Boolean, playing: Boolean): Boolean = !(wantPlay || playing)
 
+/**
+ * Whether a stream's end goes on to the next part: not for a paused player
+ * sought to its end, which Media3 ends too (review).
+ */
+internal fun movesOnAtEnd(wantPlay: Boolean, playWhenReady: Boolean): Boolean = wantPlay || playWhenReady
+
 /** The 🌙 timer counts when told to play or sounding: after a swap `wantPlay` is false while it plays. */
 internal fun sleepCounts(wantPlay: Boolean, playing: Boolean): Boolean = wantPlay || playing
 

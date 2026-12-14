@@ -593,8 +593,12 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       this.whole()?.length ??
       this.prayerSplit()?.end ??
       this.entry()?.end ??
-      this.player.duration(),
+      this.streamEnd(),
   )
+  /** An entry without an end runs to its stream's, unknown while another's is loaded (review). */
+  private streamEnd(): number {
+    return this.loaded() ? this.player.duration() : 0
+  }
   /**
    * A day's reflection with a closing prayer: the Magnificat a section of its
    * own (owner), the reflection up to it, each with its own span.
@@ -603,7 +607,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     const prayer = this.plan.active()?.prayer
     if (!this.reflection() || prayer == null) return null
     return this.plan.inPrayer()
-      ? { start: prayer, end: this.entry()?.end ?? this.player.duration() }
+      ? { start: prayer, end: this.entry()?.end ?? this.streamEnd() }
       : { start: this.entry()?.start ?? 0, end: prayer }
   })
 
