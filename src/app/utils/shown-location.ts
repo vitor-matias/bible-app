@@ -6,7 +6,8 @@ let linked: readonly [number, number] | undefined
  * ("A1", Zechariah's "10"), which is no element's id (review).
  */
 export function markLinked(from?: number, to = from): void {
-  linked = from === undefined ? undefined : [from, to as number]
+  // A reversed link (5 to 3) marks its first verse alone (review).
+  linked = from === undefined ? undefined : [from, Math.max(from, to as number)]
 }
 
 /**
@@ -31,7 +32,9 @@ export function shownLocation(): Pick<
     return { href, pathname, search, hash }
   for (const name of ["verseStart", "verseEnd", "highlight"])
     params.delete(name)
-  const left = params.size ? `?${params}` : ""
+  // Not params.size: undefined before iOS 17, and the app runs from 15 (review).
+  const query = params.toString()
+  const left = query ? `?${query}` : ""
   const url = new URL(href)
   url.search = left
   return { href: url.href, pathname, search: left, hash }

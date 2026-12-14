@@ -34,6 +34,22 @@ describe("shownLocation", () => {
     },
   )
 
+  // Review: before iOS 17 the query has no size, and the rest of it was lost.
+  it("keeps the other parameters where the query has no size", () => {
+    vi.spyOn(URLSearchParams.prototype, "size", "get").mockReturnValue(
+      undefined as unknown as number,
+    )
+    verse.style.cssText = "position:fixed;top:-500px;left:10px"
+    expect(shownLocation().search).toBe("?x=1")
+  })
+
+  // Review: «3-1» matched no verse, so it was resent for good.
+  it("drops a reversed range once its first verse is gone", () => {
+    markLinked(3, 1)
+    verse.style.cssText = "position:fixed;top:-500px;left:10px"
+    expect(shownLocation().search).toBe("?x=1")
+  })
+
   // Review: verse 1 gone, the reader still inside "1-20".
   it("keeps the range while any of its verses is on screen", () => {
     verse.style.cssText = "position:fixed;top:-500px;left:10px"
