@@ -361,19 +361,26 @@ describe("VerseSelectionService", () => {
       expect(toast.showUndo).not.toHaveBeenCalled()
     })
 
-    // A screen reader hears the colour given, or taken away.
-    it("announces the colour given or taken", async () => {
+    // A screen reader hears the colour given or taken once: the toast with
+    // Desfazer speaks it, and the announcer only where no toast shows. Both
+    // spoke it, so it was heard twice or cut off.
+    it("says the colour given or taken once", async () => {
       const announce = vi
         .spyOn(TestBed.inject(LiveAnnouncer), "announce")
         .mockResolvedValue(undefined)
       selection.tap(verses[1])
+      announce.mockClear()
       await selection.mark("orange")
-      expect(announce).toHaveBeenLastCalledWith(
+      expect(toast.showUndo.mock.lastCall?.[0]).toBe(
         "Salmo 23 (22),2 sublinhado a laranja",
       )
+      expect(announce).not.toHaveBeenCalled()
 
+      // «Sem cor» on a verse with none: no toast, so the announcer says it.
+      toast.showUndo.mockClear()
       selection.tap(verses[1])
       await selection.mark(null)
+      expect(toast.showUndo).not.toHaveBeenCalled()
       expect(announce).toHaveBeenLastCalledWith(
         "Sublinhado tirado de Salmo 23 (22),2",
       )
