@@ -193,6 +193,8 @@ line stays; the mini names the book and chapter, owner Dec 8). Sideways the card
 - **Five optional buttons, by priority** (the last to be added is the first to go into ⋯): Search, Bookmarks,
   🎧 (the chapter's audio), +365 (the plan and its podcast, the star), Aa. ⋯ is always there. The menu lists
   exactly what the bar had no room for, in the same order, never a button the bar shows.
+  **On the web, a phone has Search only** (owner, Dec 14), upright (a window under 600 px, our figure) or
+  sideways (landscape, at most 500 px high): the rest are in ☰.
 - **Drawn left to right** (Android, web): Aa, +365, 🎧, Bookmarks, Search, then ⋮ (Android); the iPhone upright
   has Aa and +365 beside ⋯ on the left. The priority only decides which go into the menu.
 - **+365 has its button only while there is something to do**: never used, or today's reading not done
