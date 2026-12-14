@@ -216,6 +216,24 @@ describe("VerseSelectionService", () => {
       expect(marks.restore).toHaveBeenCalledWith(before)
     })
 
+    // Desfazer's own save failed with nothing said, the promise unhandled.
+    it("says so when the undo can't be saved", async () => {
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      marks.setColor.mockResolvedValue([
+        { bookId: "psa", chapter: 23, verse: 2, color: "blue", updated: 1 },
+      ])
+      marks.restore.mockRejectedValue(new Error("QuotaExceededError"))
+      selection.tap(verses[1])
+      await selection.mark(null)
+      const [, , undo] = toast.showUndo.mock.lastCall ?? []
+      undo()
+      await vi.waitFor(() =>
+        expect(toast.show).toHaveBeenCalledWith(
+          "Não foi possível guardar o sublinhado",
+        ),
+      )
+    })
+
     it("offers no undo where there was no colour to take", async () => {
       selection.tap(verses[1])
       await selection.mark(null)

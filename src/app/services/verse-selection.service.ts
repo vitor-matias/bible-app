@@ -13,7 +13,12 @@ import {
 import { AnalyticsService } from "./analytics.service"
 import { BackButtonService } from "./back-button.service"
 import { BookService } from "./book.service"
-import { MARK_COLORS, type MarkColorId, MarksService } from "./marks.service"
+import {
+  MARK_COLORS,
+  type Mark,
+  type MarkColorId,
+  MarksService,
+} from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import { ToastService } from "./toast.service"
 
@@ -151,13 +156,21 @@ export class VerseSelectionService {
         this.toast.showUndo(
           `Sublinhado tirado de ${label}`,
           `Desfazer: o sublinhado volta a ${label}`,
-          () => void this.marks.restore(before),
+          () => this.restoreMarks(before),
         )
       }
     } catch (error) {
       console.error("Failed to save the highlight:", error)
       this.toast.show("Não foi possível guardar o sublinhado")
     }
+  }
+
+  /** Desfazer's: a failed save is said, as the first one is. */
+  private restoreMarks(before: readonly Mark[]): void {
+    this.marks.restore(before).catch((error) => {
+      console.error("Failed to restore the highlight:", error)
+      this.toast.show("Não foi possível guardar o sublinhado")
+    })
   }
 
   async copy(): Promise<void> {
