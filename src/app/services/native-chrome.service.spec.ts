@@ -1421,13 +1421,11 @@ describe("NativeChromeService", () => {
         expect(collapsed()).toBe(true)
       })
 
-      it("still shows and hides them in pages, which don't scroll", () => {
+      it("keeps them on a tap in pages, which don't scroll", () => {
         const content = scroller.firstElementChild as HTMLElement
         content.style.height = "50px"
         service.trackScroll(scroller)
 
-        line.click()
-        expect(collapsed()).toBe(true)
         line.click()
         expect(collapsed()).toBe(false)
       })

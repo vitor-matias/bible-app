@@ -511,10 +511,11 @@ export class NativeChromeService {
       if (event.defaultPrevented || selecting || target?.closest(TAP_TARGETS)) {
         return
       }
-      if (this.android && element.scrollHeight > element.clientHeight + 1) {
+      if (this.android) {
         // Material's bars follow the scrolling; a tap only brings hidden
         // ones back, for whoever doesn't think to scroll up. Not while
-        // auto-scroll reads on.
+        // auto-scroll reads on. Pages don't scroll, so their bars stay: the
+        // text doesn't move into the room a hidden one leaves (owner).
         if (this.collapsed && !this.handsFree) {
           this.setCollapsed(false)
         }
