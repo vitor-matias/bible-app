@@ -37,7 +37,7 @@ export class CopyReferenceDirective {
       .map((verse) => Number(verse.id))
       .filter((number) => number > 0)
     if (!text || !verses.length) return
-    text = this.withoutNextHeading(text, range, block)
+    text = this.withoutNextHeading(selection, range, block) || text
     const first = Math.min(...verses)
     const last = Math.max(...verses)
     const reference = passageLabel(
@@ -52,12 +52,14 @@ export class CopyReferenceDirective {
   /**
    * A selection dragged, or a triple click, past the last verse's words takes
    * the next section's heading with it: the quote ends before it (playtest).
+   * Read from a selection ending there, not cut by the heading's words, which
+   * recur in it and in the verses (review).
    */
   private withoutNextHeading(
-    text: string,
+    selection: Selection,
     range: Range,
     block: Element,
-  ): string {
+  ): string | null {
     const walker = this.document.createTreeWalker(block, NodeFilter.SHOW_TEXT)
     let words: Node | undefined
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -74,10 +76,16 @@ export class CopyReferenceDirective {
           Node.DOCUMENT_POSITION_FOLLOWING
         ),
     )
-    // Its first words: the selection may stop short inside it.
-    const start = next?.textContent?.replace(/\u200b/g, "").trim()
-    const at = start ? text.lastIndexOf(start.split(/\s+/)[0]) : -1
-    return at > 0 ? text.slice(0, at).trim() : text
+    if (!next) return null
+    const whole = range.cloneRange()
+    const before = range.cloneRange()
+    before.setEndBefore(next)
+    selection.removeAllRanges()
+    selection.addRange(before)
+    const text = selection.toString()
+    selection.removeAllRanges()
+    selection.addRange(whole)
+    return text.replace(/\u200b/g, "").trim()
   }
 
   /**

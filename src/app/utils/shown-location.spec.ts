@@ -1,4 +1,4 @@
-import { shownLocation } from "./shown-location"
+import { markLinked, shownLocation } from "./shown-location"
 
 describe("shownLocation", () => {
   const address = window.location.href
@@ -11,10 +11,12 @@ describe("shownLocation", () => {
     verse.style.cssText = "position:fixed;top:100px;left:10px"
     verse.textContent = "Felizes"
     document.body.append(verse)
+    markLinked(3, 4)
   })
 
   afterEach(() => {
     verse.remove()
+    markLinked()
     history.replaceState(history.state, "", address)
   })
 
@@ -31,4 +33,28 @@ describe("shownLocation", () => {
       expect(shownLocation().href).not.toContain("verseStart")
     },
   )
+
+  // Review: verse 1 gone, the reader still inside "1-20".
+  it("keeps the range while any of its verses is on screen", () => {
+    verse.style.cssText = "position:fixed;top:-500px;left:10px"
+    const last = document.createElement("verse")
+    last.id = "4"
+    last.style.cssText = "position:fixed;top:100px;left:10px"
+    last.textContent = "Bem-aventurados"
+    document.body.append(last)
+    try {
+      expect(shownLocation().search).toBe("?verseStart=3&verseEnd=4&x=1")
+    } finally {
+      last.remove()
+    }
+  })
+
+  // Review: «A1» is no element's id; the reader's stored numbers are.
+  it("goes by the reader's numbers, not the address's", () => {
+    history.replaceState(history.state, "", "?verseStart=A1")
+    markLinked(3)
+    expect(shownLocation().search).toBe("?verseStart=A1")
+    verse.style.cssText = "position:fixed;top:-500px;left:10px"
+    expect(shownLocation().search).toBe("")
+  })
 })

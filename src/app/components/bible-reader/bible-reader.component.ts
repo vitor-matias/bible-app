@@ -76,6 +76,7 @@ import { SeoService } from "../../services/seo.service"
 import { CHAPTER_STEP, ToastService } from "../../services/toast.service"
 import { introductionTitle, passageLabel } from "../../utils/passage-label"
 import { isStandaloneApp } from "../../utils/platform"
+import { markLinked } from "../../utils/shown-location"
 import {
   isAddition,
   parseVerseRef,
@@ -1658,6 +1659,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         ? undefined
         : resolveVerseEndKey(verses, end, start.addition)
     this.linkedVerse = verseStart
+    markLinked(resolved, verseEnd)
     const pagedNav = this.pagedNav
     this.animationService.scrollToVerseElement(
       this.bookBlock?.nativeElement,

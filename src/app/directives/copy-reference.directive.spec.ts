@@ -91,6 +91,23 @@ describe("CopyReferenceDirective", () => {
     )
   })
 
+  // Review: the heading's first word also sits inside it («A» of «Abraão»),
+  // and the selection can stop partway through it.
+  it.each([1, 5, 19])(
+    "cuts the whole of a heading selected to its character %i",
+    (end) => {
+      const heading = document.createElement("span")
+      heading.setAttribute("data-section-heading", "")
+      heading.textContent = "A vocação de Abraão"
+      host.querySelector('verse[id="4"]')?.append(heading)
+      const { text } = copy([textOf("3"), 1], [heading.firstChild as Text, end])
+      expect(text).toBe(
+        "Felizes os pobres em espírito. 4 Felizes os que choram. — Mateus 5,3-4",
+      )
+      expect(document.getSelection()?.toString()).toContain("Felizes")
+    },
+  )
+
   it("names one verse alone", () => {
     expect(copy([textOf("4"), 1], [textOf("4"), 9]).text).toBe(
       "Felizes — Mateus 5,4",
