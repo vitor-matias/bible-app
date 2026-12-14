@@ -76,6 +76,21 @@ describe("CopyReferenceDirective", () => {
     )
   })
 
+  // Playtest (/jd/1): the next section's heading came with the quote.
+  it("leaves out a heading selected after the last verse's words", () => {
+    const heading = document.createElement("span")
+    heading.setAttribute("data-section-heading", "")
+    heading.textContent = "Os falsos mestres"
+    host.querySelector('verse[id="4"]')?.append(heading)
+    const { text } = copy(
+      [textOf("3"), 1],
+      [heading.firstChild as Text, heading.textContent.length],
+    )
+    expect(text).toBe(
+      "Felizes os pobres em espírito. 4 Felizes os que choram. — Mateus 5,3-4",
+    )
+  })
+
   it("names one verse alone", () => {
     expect(copy([textOf("4"), 1], [textOf("4"), 9]).text).toBe(
       "Felizes — Mateus 5,4",

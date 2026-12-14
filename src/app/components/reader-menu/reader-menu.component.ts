@@ -27,6 +27,7 @@ import { PwaInstallService } from "../../services/pwa-install.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
+import { shownLocation } from "../../utils/shown-location"
 import type { HeaderButton } from "../header/header-buttons"
 
 /**
@@ -206,7 +207,7 @@ export class ReaderMenuComponent {
 
   async copyLink(): Promise<void> {
     try {
-      const url = shareableUrl(window.location)
+      const url = shareableUrl(shownLocation())
       const text = this.shareText()
       // On a line of its own, as Android's share sheet sends it.
       await navigator.clipboard.writeText(text ? `${text}\n${url}` : url)
