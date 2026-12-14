@@ -219,6 +219,21 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(byLabel("Fechar o leitor")).toBeNull()
   })
 
+  // Owner: a phone's blue flash on the player's pullers.
+  it("flashes no blue as the player's grip is tapped, nor the small player", async () => {
+    await listen()
+    const calm = (selector: string) => {
+      const style = getComputedStyle(find(selector) as HTMLElement)
+      expect(style.getPropertyValue("-webkit-tap-highlight-color")).toBe(
+        "rgba(0, 0, 0, 0)",
+      )
+      expect(style.userSelect).toBe("none")
+    }
+    calm(".audio-grabber")
+    tap(find(".audio-grabber"))
+    calm(".audio-mini")
+  })
+
   it("cancels the sleep timer when the player closes", async () => {
     const player = TestBed.inject(PodcastPlayerService)
     const closed = vi.fn()

@@ -1762,6 +1762,12 @@ bible-reader mat-drawer-content:focus {
   pointer-events: none;
 }
 
+/* No blue flash or selection as the player's grips are tapped or pulled (owner). */
+.auto-scroll-controls :is(.audio-grabber, .audio-mini, .audio-expand) {
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
 /* 🌙 among the chips (as the apps'), as big as the buttons beside it. */
 .auto-scroll-controls .audio-player .audio-pills .audio-sleep {
   position: relative;
