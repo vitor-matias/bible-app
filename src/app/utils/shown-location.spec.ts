@@ -57,4 +57,24 @@ describe("shownLocation", () => {
     verse.style.cssText = "position:fixed;top:-500px;left:10px"
     expect(shownLocation().search).toBe("")
   })
+
+  // Review: under the header, clipped by the reader yet still in the window.
+  it.each(["mat-drawer-content", "div"])(
+    "drops a verse the reader's area no longer shows (%s)",
+    (tag) => {
+      const area = document.createElement(tag)
+      if (tag === "div") area.className = "paged-view-container"
+      area.style.cssText =
+        "display:block;position:fixed;top:200px;left:0;width:300px;height:300px"
+      document.body.append(area)
+      area.append(verse)
+      try {
+        expect(shownLocation().search).toBe("?x=1")
+        verse.style.cssText = "position:fixed;top:250px;left:10px"
+        expect(shownLocation().search).toBe("?verseStart=3&verseEnd=4&x=1")
+      } finally {
+        area.remove()
+      }
+    },
+  )
 })

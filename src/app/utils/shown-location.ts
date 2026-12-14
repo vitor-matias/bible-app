@@ -27,10 +27,7 @@ export function shownLocation(): Pick<
           (verse) => Number(verse.id) >= from && Number(verse.id) <= to,
         )
       : []
-  if (
-    !verses.length ||
-    verses.some((verse) => onScreen(verse.getBoundingClientRect()))
-  )
+  if (!verses.length || verses.some(onScreen))
     return { href, pathname, search, hash }
   for (const name of ["verseStart", "verseEnd", "highlight"])
     params.delete(name)
@@ -40,12 +37,21 @@ export function shownLocation(): Pick<
   return { href: url.href, pathname, search: left, hash }
 }
 
-/** Sideways too: the pages view keeps the other pages beside this one. */
-function onScreen({ top, bottom, left, right }: DOMRect): boolean {
+/**
+ * Within what the reader shows: its scroller or page, which clips the text
+ * under the header while the window still holds it (review). Sideways too:
+ * the pages view keeps the other pages beside this one.
+ */
+function onScreen(verse: Element): boolean {
+  const shown = (
+    verse.closest(".paged-view-container") ??
+    verse.closest("mat-drawer-content")
+  )?.getBoundingClientRect()
+  const { top, bottom, left, right } = verse.getBoundingClientRect()
   return (
-    bottom > 0 &&
-    top < window.innerHeight &&
-    right > 0 &&
-    left < window.innerWidth
+    bottom > Math.max(0, shown?.top ?? 0) &&
+    top < Math.min(window.innerHeight, shown?.bottom ?? window.innerHeight) &&
+    right > Math.max(0, shown?.left ?? 0) &&
+    left < Math.min(window.innerWidth, shown?.right ?? window.innerWidth)
   )
 }
