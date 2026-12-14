@@ -2180,6 +2180,23 @@ describe("VerseComponent", () => {
       expect(number().getAttribute("aria-label")).toBe("Versículo 1")
     })
 
+    // Choosing a highlighted verse (to change its colour) left its own
+    // dotted underline: the choice barely showed. Its tint stays.
+    it("underlines a highlighted verse as chosen, keeping its tint", () => {
+      vi.spyOn(TestBed.inject(MarksService), "colorOf").mockReturnValue("blue")
+      const host = render()
+      const run = host.querySelector(".verseRun:not(:empty)") as HTMLElement
+      run.style.transition = "none"
+      const tint = getComputedStyle(run).backgroundColor
+      number().click()
+      fixture.detectChanges()
+
+      const chosen = getComputedStyle(run)
+      expect(chosen.textDecorationStyle).toBe("solid")
+      expect(chosen.textDecorationColor).toBe(getComputedStyle(host).color)
+      expect(chosen.backgroundColor).toBe(tint)
+    })
+
     // A keyboard reaches the number, a button: Enter and Space choose.
     it("chooses from the keyboard on the number", () => {
       const host = render()

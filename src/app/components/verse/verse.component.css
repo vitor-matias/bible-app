@@ -436,8 +436,11 @@ a.references::after {
 
 /* Chosen for the selection bar: an underline and the number in the text colour
    (the iOS app has no accent, and the brown is lost on the dark theme),
-   paint only, so neither the lines nor the paged columns move. */
-:host(.verse-selected) .verseRun {
+   paint only, so neither the lines nor the paged columns move. Over a
+   highlight's own underline too, which outranks the plain rule: a chosen
+   highlighted verse keeps its tint, so its colour still shows. */
+:host(.verse-selected) .verseRun,
+:host(.verse-selected[data-mark]) .verseRun {
   text-decoration: underline 0.1em var(--text-color);
   text-underline-offset: 0.25em;
   text-decoration-skip-ink: none;
@@ -455,7 +458,8 @@ a.references::after {
 }
 
 @media (forced-colors: active) {
-  :host(.verse-selected) .verseRun {
+  :host(.verse-selected) .verseRun,
+  :host(.verse-selected[data-mark]) .verseRun {
     text-decoration-color: Highlight;
   }
 
