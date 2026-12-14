@@ -358,6 +358,19 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(menu?.map(\.state), [.off, .off, .on, .off, .off])
     }
 
+    // On iPad the popover pointed at ⋯ in the top bar, not at the selection's
+    // Partilhar that was tapped.
+    func testTheShareSheetGrowsFromThePartilharTapped() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        let reader = state(["mode": "reader", "passageLabel": "Mt 5"])
+        let chosen = state(["mode": "reader", "passageLabel": "Mt 5",
+                            "selection": ["title": "2 versículos"]])
+
+        XCTAssertEqual(chrome.shareSource(for: chosen), chrome.selectionShareItem)
+        XCTAssertEqual(chrome.shareSource(for: reader), chrome.moreItem)
+    }
+
     func testTheToolbarSwapsItsItemsWhileVersesAreChosen() {
         let chrome = ChromeViewController()
         chrome.loadViewIfNeeded()

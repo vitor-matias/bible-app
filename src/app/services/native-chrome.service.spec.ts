@@ -407,6 +407,38 @@ describe("NativeChromeService", () => {
 
     // Their buttons are the selection's: a scroll to read on must not
     // take them away, nor make the next tap on a verse one for the bars.
+    // Android's bars stay away while auto-scroll reads on, and a tap doesn't
+    // bring them back: left to them, it did nothing at all.
+    it("lets a tap choose a verse while Android's auto-scroll reads on", () => {
+      const service = create("android")
+      service.show(READER)
+      const stop = service.trackScroll(page(), document)
+      page().dispatchEvent(new Event("touchstart"))
+      Object.defineProperty(page(), "scrollTop", {
+        value: 400,
+        configurable: true,
+      })
+      Object.defineProperty(page(), "scrollHeight", {
+        value: 5000,
+        configurable: true,
+      })
+      document.dispatchEvent(new Event("scroll"))
+      expect(service.barsHidden).toBe(true)
+
+      service.setAutoScroll({
+        playing: true,
+        speedLabel: "1",
+        speedAccessibilityLabel: "1 linha por segundo",
+        canSlower: true,
+        canFaster: true,
+        canPlay: true,
+      })
+      expect(service.barsHidden).toBe(false)
+      stop()
+      Reflect.deleteProperty(page(), "scrollTop")
+      Reflect.deleteProperty(page(), "scrollHeight")
+    })
+
     it("keeps the bars up while verses are chosen", () => {
       const service = create("ios")
       service.show({

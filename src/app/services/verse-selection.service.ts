@@ -3,7 +3,7 @@ import { computed, Injectable, inject, signal } from "@angular/core"
 import { shareableUrl } from "../config"
 import { passageLabel } from "../utils/passage-label"
 import { verseText } from "../utils/text-search"
-import { verseRefValue } from "../utils/verse-ref"
+import { printedNumber, verseRefValue } from "../utils/verse-ref"
 import {
   nextSelection,
   selectionTitle,
@@ -220,8 +220,14 @@ export class VerseSelectionService {
   ): string {
     const ref = (verse: Verse) =>
       verseRefValue(verse, passage.book.id, passage.chapter)
-    const first = verses[0]
-    const last = verses[verses.length - 1]
+    // From the lowest printed number to the highest, as the citation runs:
+    // Zc 3 stores 9a, 8, 9b, 10, and its first and last chosen made a link
+    // that ran backwards (9 to 8) or left 8 out.
+    const byPrinted = [...verses].sort(
+      (a, b) => printedNumber(a) - printedNumber(b),
+    )
+    const first = byPrinted[0]
+    const last = byPrinted[byPrinted.length - 1]
     const start = ref(first)
     const end = ref(last)
     const query = new URLSearchParams({ verseStart: String(start) })

@@ -313,6 +313,35 @@ describe("VerseSelectionService", () => {
       expect(analytics.track).not.toHaveBeenCalled()
     })
 
+    // Zc 3 stores 9a, 8, 9b, 10: the first and last chosen in that order
+    // made a link that ran backwards (9 to 8) or left 8 out.
+    it("links from the lowest printed verse to the highest", async () => {
+      const zc = { id: "zec", shortName: "Zacarias", abrv: "Zc" } as Book
+      const printed = (key: number, label: string) => ({
+        ...verse(key),
+        bookId: "zec",
+        chapterNumber: 3,
+        numberLabel: label,
+      })
+      const z = [
+        printed(8, "9a"),
+        printed(9, "8"),
+        printed(10, "9b"),
+        printed(11, "10"),
+      ]
+      selection.setChapter(zc, 3, z)
+      selection.tap(z[0])
+      selection.tap(z[1])
+      await selection.share()
+      expect(link().search).toBe("?verseStart=8&verseEnd=9")
+
+      selection.clear()
+      selection.tap(z[0])
+      selection.tap(z[3])
+      await selection.share()
+      expect(link().search).toBe("?verseStart=8&verseEnd=10")
+    })
+
     // Ester 1 opens with an addition ("A1"...) before its own verses: the
     // reader reads the end in the start's numbering, and stopped inside it.
     it("opens at the first verse when the pick runs out of an addition", async () => {

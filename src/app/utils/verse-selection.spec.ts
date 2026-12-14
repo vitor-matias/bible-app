@@ -79,8 +79,30 @@ describe("verse selection", () => {
     expect(selectionVerses(est, [est[1]])).toBe("A17")
   })
 
+  // An addition mid-chapter, stored between the chapter's own verses with a
+  // digit for its label (Est 3's B, printed after verse 13): "7-14" named
+  // another passage, a lone B3 the chapter's own verse 3.
+  it("keeps an addition's letter where it sits between the chapter's verses", () => {
+    const b = (key: number, printed: string) => ({
+      ...verse(key, printed),
+      bookId: "est",
+      chapterNumber: 3,
+      supplement: true,
+    })
+    const own = (key: number, printed: string) => ({
+      ...verse(key, printed),
+      bookId: "est",
+      chapterNumber: 3,
+    })
+    const est3 = [own(13, "13"), b(14, "1"), b(20, "7"), own(21, "14")]
+
+    expect(selectionVerses(est3, [est3[2], est3[3]])).toBe("B7.14")
+    expect(selectionVerses(est3, [est3[1]])).toBe("B1")
+  })
+
+  // As the data has it: Zc 3 stores its 9a under key 8.
   it("names a verse as printed", () => {
-    expect(verseLabel(verse(14, "B1"))).toBe("B1")
+    expect(verseLabel(verse(8, "9a"))).toBe("9a")
     expect(verseLabel(v3)).toBe("3")
   })
 
