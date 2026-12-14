@@ -650,6 +650,9 @@ export class NativeChromeService {
    * them (bringing them back) rather than for the verse under it.
    */
   get barsHidden(): boolean {
+    // Android's bars stay away while auto-scroll reads on: a tap doesn't
+    // bring them back (trackScroll), so it chooses the verse instead.
+    if (this.android && this.autoScroll?.playing) return false
     // The shell's word, once it has given it: under VoiceOver, and in the
     // Duo's vertical bar, the bars stay though the page asked them to hide.
     const hidden = this.collapseReported

@@ -137,6 +137,12 @@ extension ChromeViewController {
 
     // MARK: - Share
 
+    /// The Partilhar the share sheet grows from: the selection's while verses
+    /// are chosen, else ⋯, whose menu has the chapter's.
+    func shareSource(for state: ChromeState) -> UIBarButtonItem {
+        state.selectionTitle != nil ? selectionShareItem : moreItem
+    }
+
     /// See `presentSheet`; `done` says whether something was shared.
     func presentShare(_ share: ShareSheetState, done: @escaping (Bool) -> Void) {
         let sheet = UIActivityViewController(activityItems: share.activityItems, applicationActivities: nil)
@@ -146,14 +152,16 @@ extension ChromeViewController {
             if !completed && activity != nil && error == nil { return }
             done(completed)
         }
-        // From ⋯, whose menu has Partilhar: a popover on iPad, and on iOS 26
-        // the iPhone's sheet grows out of it too.
+        // From the Partilhar tapped: the selection's, or ⋯, whose menu has the
+        // chapter's. A popover on iPad; on iOS 26 the iPhone's sheet grows out
+        // of it too.
         if let popover = sheet.popoverPresentationController {
             if state.mode == .reader {
+                let source = shareSource(for: state)
                 if #available(iOS 16.0, *) {
-                    popover.sourceItem = moreItem
+                    popover.sourceItem = source
                 } else {
-                    popover.barButtonItem = moreItem
+                    popover.barButtonItem = source
                 }
             } else {
                 popover.sourceView = view
