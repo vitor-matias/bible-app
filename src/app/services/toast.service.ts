@@ -68,10 +68,10 @@ export class ToastService {
   }
 
   /**
-   * Undo for a change made in one tap: the glass toast as a button that says
-   * it ("Desfazer: o sublinhado volta a Mt 5,3"), as the ribbons' undo does,
-   * or the snackbar's message with its action. It goes after a while, or
-   * when another toast replaces it.
+   * Undo for a change made in one tap: the snackbar's message with its
+   * «Desfazer» action, or in the apps the glass toast as a button saying so
+   * ("Mt 5,3 sublinhado a azul. Toque para desfazer."). It goes after a
+   * while, or when another toast replaces it.
    */
   showUndo(message: string, undoLabel: string, undo: () => void): void {
     this.returnWatch?.unsubscribe()

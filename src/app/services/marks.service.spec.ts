@@ -56,12 +56,12 @@ describe("MarksService", () => {
 
   // «Sem cor», then Desfazer: the colour comes back.
   it("takes a highlight away, and puts it back", async () => {
-    const before = await marks.setColor([verse(8), verse(9)], null)
+    const change = await marks.setColor([verse(8), verse(9)], null)
 
     expect(marks.colorOf(verse(9))).toBeUndefined()
     expect(stored).toEqual([])
 
-    await marks.restore(before)
+    await marks.undo(change)
     expect(marks.colorOf(verse(9))).toBe("blue")
     expect(marks.colorOf(verse(8))).toBeUndefined()
   })
@@ -83,7 +83,7 @@ describe("MarksService", () => {
     await vi.waitFor(() => expect(db.update).toHaveBeenCalledTimes(1))
     finish()
     await coloured
-    const before = await cleared
+    const { before } = await cleared
 
     expect(before.map((m) => [m.verse, m.color])).toEqual([
       [9, "blue"],
@@ -108,14 +108,33 @@ describe("MarksService", () => {
   })
 
   // Desfazer after a colour picked since: it put the old one back over it.
-  it("puts back only on verses still without a colour", async () => {
+  it("undoes only verses still as the change left them", async () => {
     await marks.setColor([verse(8)], "yellow")
-    const before = await marks.setColor([verse(8), verse(9)], null)
+    const cleared = await marks.setColor([verse(8), verse(9)], null)
     await marks.setColor([verse(9)], "orange")
 
-    await marks.restore(before)
+    await marks.undo(cleared)
     expect(marks.colorOf(verse(8))).toBe("yellow")
     expect(marks.colorOf(verse(9))).toBe("orange")
+  })
+
+  // A colour over another, then Desfazer: the one before comes back.
+  it("undoes a colour given over another", async () => {
+    const recoloured = await marks.setColor([verse(9)], "purple")
+    expect(marks.colorOf(verse(9))).toBe("purple")
+
+    await marks.undo(recoloured)
+    expect(marks.colorOf(verse(9))).toBe("blue")
+  })
+
+  it("leaves a verse recoloured after the change it undoes", async () => {
+    const recoloured = await marks.setColor([verse(9)], "purple")
+    // Date.now() may repeat within a test: a later save is told apart by it.
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    await marks.setColor([verse(9)], "yellow")
+
+    await marks.undo(recoloured)
+    expect(marks.colorOf(verse(9))).toBe("yellow")
   })
 
   // The prerender has no IndexedDB and no reader's marks to show.

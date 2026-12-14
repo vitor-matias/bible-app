@@ -355,6 +355,7 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(chrome.selectionHighlightItem.title, "Sublinhar")
         let menu = chrome.selectionHighlightItem.menu?.children.compactMap { $0 as? UIAction }
         XCTAssertEqual(menu?.map(\.title), ["Sem cor", "Amarelo", "Azul", "Laranja", "Roxo"])
+        XCTAssertEqual(chrome.selectionHighlightItem.menu?.title, "1 versículo")
         XCTAssertEqual(menu?.map(\.state), [.off, .off, .on, .off, .off])
     }
 

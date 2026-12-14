@@ -39,7 +39,7 @@ describe("VerseSelectionService", () => {
   let marks: {
     colorOf: ReturnType<typeof vi.fn>
     setColor: ReturnType<typeof vi.fn>
-    restore: ReturnType<typeof vi.fn>
+    undo: ReturnType<typeof vi.fn>
   }
   let analytics: { track: ReturnType<typeof vi.fn> }
   let preferences: {
@@ -58,8 +58,8 @@ describe("VerseSelectionService", () => {
     toast = { show: vi.fn(), showUndo: vi.fn() }
     marks = {
       colorOf: vi.fn().mockReturnValue(undefined),
-      setColor: vi.fn().mockResolvedValue([]),
-      restore: vi.fn().mockResolvedValue(undefined),
+      setColor: vi.fn().mockResolvedValue({ keys: [], before: [], after: [] }),
+      undo: vi.fn().mockResolvedValue(undefined),
     }
     analytics = { track: vi.fn().mockResolvedValue(undefined) }
     preferences = {
@@ -290,6 +290,44 @@ describe("VerseSelectionService", () => {
         "orange",
       )
       expect(selection.count()).toBe(0)
+    })
+
+    // A colour, on verses with none or another: said, with Desfazer, as a
+    // colour over another changed it with no way back.
+    it("confirms a colour given, with Desfazer", async () => {
+      const change = {
+        keys: ["psa 23 2"],
+        before: [
+          { bookId: "psa", chapter: 23, verse: 2, color: "blue", updated: 1 },
+        ],
+        after: [
+          { bookId: "psa", chapter: 23, verse: 2, color: "orange", updated: 2 },
+        ],
+      }
+      marks.setColor.mockResolvedValue(change)
+      selection.tap(verses[1])
+      await selection.mark("orange")
+
+      const [message, label, undo] = toast.showUndo.mock.lastCall ?? []
+      expect(message).toBe("Salmo 23 (22),2 sublinhado a laranja")
+      expect(label).toBe(
+        "Salmo 23 (22),2 sublinhado a laranja. Toque para desfazer.",
+      )
+      undo()
+      expect(marks.undo).toHaveBeenCalledWith(change)
+    })
+
+    it("says nothing when the colour was already the verses'", async () => {
+      marks.setColor.mockResolvedValue({
+        keys: ["psa 23 2"],
+        before: [
+          { bookId: "psa", chapter: 23, verse: 2, color: "orange", updated: 1 },
+        ],
+        after: [],
+      })
+      selection.tap(verses[1])
+      await selection.mark("orange")
+
       expect(toast.showUndo).not.toHaveBeenCalled()
     })
 
@@ -313,27 +351,37 @@ describe("VerseSelectionService", () => {
 
     // «Sem cor» in one tap: Desfazer puts the colours back.
     it("offers to undo taking a highlight away", async () => {
-      const before = [
-        { bookId: "psa", chapter: 23, verse: 2, color: "blue", updated: 1 },
-      ]
-      marks.setColor.mockResolvedValue(before)
+      const change = {
+        keys: ["psa 23 2"],
+        before: [
+          { bookId: "psa", chapter: 23, verse: 2, color: "blue", updated: 1 },
+        ],
+        after: [],
+      }
+      marks.setColor.mockResolvedValue(change)
       selection.tap(verses[1])
       await selection.mark(null)
 
       const [message, label, undo] = toast.showUndo.mock.lastCall ?? []
       expect(message).toBe("Sublinhado tirado de Salmo 23 (22),2")
-      expect(label).toBe("Desfazer: o sublinhado volta a Salmo 23 (22),2")
+      expect(label).toBe(
+        "Sublinhado tirado de Salmo 23 (22),2. Toque para desfazer.",
+      )
       undo()
-      expect(marks.restore).toHaveBeenCalledWith(before)
+      expect(marks.undo).toHaveBeenCalledWith(change)
     })
 
     // Desfazer's own save failed with nothing said, the promise unhandled.
     it("says so when the undo can't be saved", async () => {
       vi.spyOn(console, "error").mockReturnValue(undefined)
-      marks.setColor.mockResolvedValue([
-        { bookId: "psa", chapter: 23, verse: 2, color: "blue", updated: 1 },
-      ])
-      marks.restore.mockRejectedValue(new Error("QuotaExceededError"))
+      marks.setColor.mockResolvedValue({
+        keys: ["psa 23 2"],
+        before: [
+          { bookId: "psa", chapter: 23, verse: 2, color: "blue", updated: 1 },
+        ],
+        after: [],
+      })
+      marks.undo.mockRejectedValue(new Error("QuotaExceededError"))
       selection.tap(verses[1])
       await selection.mark(null)
       const [, , undo] = toast.showUndo.mock.lastCall ?? []

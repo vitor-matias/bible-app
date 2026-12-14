@@ -22,7 +22,7 @@ import { BackButtonService } from "./back-button.service"
 import { BookService } from "./book.service"
 import {
   MARK_COLORS,
-  type Mark,
+  type MarkChange,
   type MarkColorId,
   MarksService,
 } from "./marks.service"
@@ -216,18 +216,19 @@ export class VerseSelectionService {
     const label = this.label()
     this.clear()
     try {
-      const before = await this.marks.setColor(verses, color)
+      const change = await this.marks.setColor(verses, color)
       const name = MARK_COLORS.find((c) => c.id === color)?.name
-      void this.announcer.announce(
-        name
-          ? `${label} sublinhado a ${name.toLocaleLowerCase("pt")}`
-          : `Sublinhado tirado de ${label}`,
-      )
-      if (!color && before.length) {
-        this.toast.showUndo(
-          `Sublinhado tirado de ${label}`,
-          `Desfazer: o sublinhado volta a ${label}`,
-          () => this.restoreMarks(before),
+      const done = name
+        ? `${label} sublinhado a ${name.toLocaleLowerCase("pt")}`
+        : `Sublinhado tirado de ${label}`
+      void this.announcer.announce(done)
+      // Said, with Desfazer, whenever a colour came or went: a colour over
+      // another changed it with no way back, and the reader wondered
+      // whether it had been kept.
+      const was = new Map(change.before.map((m) => [m.verse, m.color]))
+      if (verses.some((v) => was.get(v.number) !== (color ?? undefined))) {
+        this.toast.showUndo(done, `${done}. Toque para desfazer.`, () =>
+          this.undoMarks(change),
         )
       }
     } catch (error) {
@@ -237,9 +238,9 @@ export class VerseSelectionService {
   }
 
   /** Desfazer's: a failed save is said, as the first one is. */
-  private restoreMarks(before: readonly Mark[]): void {
-    this.marks.restore(before).catch((error) => {
-      console.error("Failed to restore the highlight:", error)
+  private undoMarks(change: MarkChange): void {
+    this.marks.undo(change).catch((error) => {
+      console.error("Failed to undo the highlight:", error)
       this.toast.show("Não foi possível guardar o sublinhado")
     })
   }

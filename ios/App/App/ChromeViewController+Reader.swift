@@ -178,7 +178,8 @@ extension ChromeViewController {
             mark($0.id, $0.name, UIImage(systemName: "circle.fill")?.withTintColor($0.color, renderingMode: .alwaysOriginal),
                  $0.id == state.selectionColor)
         }
-        return UIMenu(children: [none] + colors)
+        // Open, it covers the bar's count: the menu says it.
+        return UIMenu(title: state.selectionTitle ?? "", children: [none] + colors)
     }
 
     func barButton(_ symbol: String, _ label: String, _ action: String) -> UIBarButtonItem {

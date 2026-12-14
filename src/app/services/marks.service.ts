@@ -41,6 +41,14 @@ export const MARK_COLORS: readonly {
 
 const key = (bookId: string, chapter: number, verse: number) =>
   `${bookId} ${chapter} ${verse}`
+const markKey = (m: Mark) => key(m.bookId, m.chapter, m.verse)
+
+/** What a setColor changed: the verses, their marks before and after. */
+export interface MarkChange {
+  keys: string[]
+  before: Mark[]
+  after: Mark[]
+}
 
 /**
  * The verses' highlights, kept in IndexedDB on this device only. Loaded
@@ -78,17 +86,16 @@ export class MarksService {
 
   /**
    * Highlights the verses in `color`, or takes their highlight away (null).
-   * Resolves to the marks they had before, for an undo (restore).
+   * Resolves to what changed, for an undo.
    */
   setColor(
     verses: readonly Verse[],
     color: MarkColorId | null,
-  ): Promise<Mark[]> {
-    const keys = new Set(
-      verses.map((v) => key(v.bookId, v.chapterNumber, v.number)),
-    )
+  ): Promise<MarkChange> {
+    const keys = verses.map((v) => key(v.bookId, v.chapterNumber, v.number))
+    const chosen = new Set(keys)
     const updated = Date.now()
-    const added: Mark[] = color
+    const after: Mark[] = color
       ? verses.map((v) => ({
           bookId: v.bookId,
           chapter: v.chapterNumber,
@@ -102,26 +109,33 @@ export class MarksService {
     // the undo restored the wrong colours or wasn't offered.
     let before: Mark[] = []
     return this.save((marks) => {
-      before = marks.filter((m) => keys.has(key(m.bookId, m.chapter, m.verse)))
-      return [
-        ...marks.filter((m) => !keys.has(key(m.bookId, m.chapter, m.verse))),
-        ...added,
-      ]
-    }).then(() => before)
+      before = marks.filter((m) => chosen.has(markKey(m)))
+      return [...marks.filter((m) => !chosen.has(markKey(m))), ...after]
+    }).then(() => ({ keys, before, after }))
   }
 
   /**
-   * Puts back the marks «Sem cor» took (setColor's answer), on the verses
-   * that have none since: a colour picked meanwhile stays.
+   * Takes a change back (Desfazer): each verse gets the mark it had before,
+   * if it is still as the change left it; a verse coloured again since
+   * keeps its new colour.
    */
-  restore(before: readonly Mark[]): Promise<void> {
+  undo(change: MarkChange): Promise<void> {
     return this.save((marks) => {
-      const marked = new Set(
-        marks.map((m) => key(m.bookId, m.chapter, m.verse)),
+      const now = new Map(marks.map((m) => [markKey(m), m]))
+      const left = new Map(change.after.map((m) => [markKey(m), m]))
+      const undone = new Set(
+        change.keys.filter((k) => {
+          const current = now.get(k)
+          const expected = left.get(k)
+          return (
+            current?.color === expected?.color &&
+            current?.updated === expected?.updated
+          )
+        }),
       )
       return [
-        ...marks,
-        ...before.filter((m) => !marked.has(key(m.bookId, m.chapter, m.verse))),
+        ...marks.filter((m) => !undone.has(markKey(m))),
+        ...change.before.filter((m) => undone.has(markKey(m))),
       ]
     })
   }
