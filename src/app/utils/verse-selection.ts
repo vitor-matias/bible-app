@@ -1,3 +1,5 @@
+import { isAddition, verseRefValue } from "./verse-ref"
+
 /** The verse as the edition prints it and a link names it: "3", "B1". */
 export function verseLabel(verse: Verse): string {
   return verse.numberLabel || String(verse.number)
@@ -25,8 +27,23 @@ export function nextSelection(
 }
 
 /**
+ * A verse as a citation names it: as printed ("3", "9a", the merged "8-9"),
+ * and one numbered apart from the chapter's own (Ester's additions, Ben
+ * Sira's prologue) with its letter, as a link does ("A17").
+ */
+function citation(verse: Verse): string {
+  return isAddition(verse)
+    ? String(verseRefValue(verse, verse.bookId, verse.chapterNumber))
+    : verseLabel(verse)
+}
+
+/**
  * The verses of a pick as the text cites them, runs of the chapter's
  * neighbours joined with a hyphen and the runs with a full stop: "3-5.7".
+ * A run goes from its lowest printed number to its highest, which the
+ * edition's own order and merged verses don't always put at its ends
+ * (Zc 3 reads 9a, 8, 9b, 10: "8-10"); it stops where verses numbered apart
+ * meet the chapter's own (Est 1: "A17.1", not "17-1").
  */
 export function selectionVerses(
   chapter: readonly Verse[],
@@ -36,20 +53,28 @@ export function selectionVerses(
   let previous = -2
   for (const verse of selected) {
     const index = chapter.indexOf(verse)
-    if (index === previous + 1 && runs.length) runs[runs.length - 1].push(verse)
-    else runs.push([verse])
+    const run = runs.at(-1)
+    if (
+      index === previous + 1 &&
+      run &&
+      isAddition(run[0]) === isAddition(verse)
+    ) {
+      run.push(verse)
+    } else {
+      runs.push([verse])
+    }
     previous = index
   }
-  // A verse the edition prints merged ("8-9", Zc 3) starts or ends a run
-  // by its first or last number: 8-9 and 10 are "8-10", not "8-9-10".
   return runs
-    .map((run) =>
-      run.length === 1
-        ? verseLabel(run[0])
-        : `${verseLabel(run[0]).split("-")[0]}-${verseLabel(run[run.length - 1])
-            .split("-")
-            .at(-1)}`,
-    )
+    .map((run) => {
+      if (run.length === 1) return citation(run[0])
+      const numbers = run.flatMap((v) =>
+        (verseLabel(v).match(/\d+/g) ?? []).map(Number),
+      )
+      // An addition's letter, once: "A1-5", as a link's end inherits it.
+      const letter = citation(run[0]).replace(/\d.*$/, "")
+      return `${letter}${Math.min(...numbers)}-${Math.max(...numbers)}`
+    })
     .join(".")
 }
 

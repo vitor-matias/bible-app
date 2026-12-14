@@ -244,9 +244,9 @@ body {
   --highlight-color: darkgrey;
   --verse-highlight-color: rgba(238, 176, 46, 0.3);
   /* Fainter on the dark page, where the text is light. */
-  --mark-yellow: rgb(242 194 0 / 0.2);
+  --mark-yellow: rgb(242 194 0 / 0.3);
   --mark-blue: rgb(96 160 255 / 0.22);
-  --mark-orange: rgb(240 140 0 / 0.2);
+  --mark-orange: rgb(240 140 0 / 0.28);
   --mark-purple: rgb(170 120 240 / 0.24);
   --mark-yellow-line: #e0b400;
   --mark-blue-line: #7fb0ff;

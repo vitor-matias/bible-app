@@ -8,7 +8,7 @@
     <mat-icon>border_color</mat-icon><span class="label">Sublinhar</span>
   </button>
   <mat-menu #colorMenu="matMenu" yPosition="above">
-    <button type="button" mat-menu-item role="menuitemradio" [attr.aria-checked]="selection.color() === null" (click)="selection.mark(null)">
+    <button type="button" mat-menu-item role="menuitemradio" aria-checked="false" (click)="selection.mark(null)">
       <span class="swatch none" aria-hidden="true"></span>Sem cor
     </button>
     @for (color of colors; track color.id) {

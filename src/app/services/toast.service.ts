@@ -39,8 +39,8 @@ export interface ToastOptions {
  * the iOS app, a native Material snackbar in the Android app
  * (NativeChromeService).
  */
-/** How long an undo is offered. */
-export const UNDO_MS = 6000
+/** How long an undo is offered: the longest Material allows, for a slow hand. */
+export const UNDO_MS = 10_000
 
 @Injectable({
   providedIn: "root",

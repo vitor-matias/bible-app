@@ -321,7 +321,8 @@ private fun SelectionBar(chrome: ChromeController, title: String, colors: List<M
                 // Not a live region: the page announces each verse chosen.
                 .padding(horizontal = 8.dp),
         )
-        val wide = LocalConfiguration.current.screenWidthDp >= 400 && LocalDensity.current.fontScale <= 1.3f
+        // Five controls: labels from a small tablet up; a phone keeps the count readable.
+        val wide = LocalConfiguration.current.screenWidthDp >= 480 && LocalDensity.current.fontScale <= 1.3f
         if (colors.isNotEmpty()) {
             var open by remember { mutableStateOf(false) }
             Box {
