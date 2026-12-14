@@ -925,6 +925,39 @@ describe("VerseComponent", () => {
       expect(getComputedStyle(run).backgroundColor).not.toBe(TRANSPARENT)
     })
 
+    // A highlighted verse in a linked range stayed blue among gold ones,
+    // with a gap before its number: the range is the link's while it shows.
+    it("paints the link's gold over a verse's own highlight", () => {
+      vi.spyOn(TestBed.inject(MarksService), "colorOf").mockReturnValue("blue")
+      setData(
+        fixture,
+        makeVerse({ number: 2, text: [{ type: "text", text: "plain" }] }),
+      )
+      fixture.detectChanges()
+      const host = fixture.nativeElement as HTMLElement
+      const run = host.querySelector(".verseRun:not(:empty)") as HTMLElement
+      const gap = host.querySelector(
+        ":scope > .verseText.verseRun",
+      ) as HTMLElement
+      for (const el of [run, gap]) el.style.transition = "none"
+      const gold = getComputedStyle(host).getPropertyValue(
+        "--verse-highlight-color",
+      )
+      const paint = (el: HTMLElement) => {
+        const probe = document.createElement("span")
+        probe.style.backgroundColor = gold
+        document.body.append(probe)
+        const expected = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        return [getComputedStyle(el).backgroundColor, expected]
+      }
+      highlightHost()
+
+      const [runPaint, goldPaint] = paint(run)
+      expect(runPaint).toBe(goldPaint)
+      expect(paint(gap)[0]).toBe(goldPaint)
+    })
+
     it("should leave the run unpainted while the verse is not highlighted", () => {
       setData(
         fixture,

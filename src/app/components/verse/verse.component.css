@@ -402,7 +402,8 @@ a.references::after {
 
 /* Highlighted (MarksService): the tint, and an underline whose style tells
    the colours apart where colour doesn't (colour blindness, forced colours,
-   which drop the tint). Paint only, as the selection's. */
+   which drop the tint). Paint only, as the selection's. Not while a link or
+   a search marks the verse (.verse-highlight): its gold band is the range's. */
 :host([data-mark]) .verseRun {
   text-decoration-line: underline;
   text-decoration-thickness: 0.08em;
@@ -410,24 +411,24 @@ a.references::after {
   text-decoration-skip-ink: none;
 }
 
-:host([data-mark="yellow"]) .verseRun {
+:host([data-mark="yellow"]:not(.verse-highlight)) .verseRun {
   background-color: var(--mark-yellow);
   text-decoration-color: var(--mark-yellow-line);
 }
 
-:host([data-mark="blue"]) .verseRun {
+:host([data-mark="blue"]:not(.verse-highlight)) .verseRun {
   background-color: var(--mark-blue);
   text-decoration-color: var(--mark-blue-line);
   text-decoration-style: dotted;
 }
 
-:host([data-mark="orange"]) .verseRun {
+:host([data-mark="orange"]:not(.verse-highlight)) .verseRun {
   background-color: var(--mark-orange);
   text-decoration-color: var(--mark-orange-line);
   text-decoration-style: dashed;
 }
 
-:host([data-mark="purple"]) .verseRun {
+:host([data-mark="purple"]:not(.verse-highlight)) .verseRun {
   background-color: var(--mark-purple);
   text-decoration-color: var(--mark-purple-line);
   text-decoration-style: double;
@@ -448,7 +449,7 @@ a.references::after {
 
 /* Not the space before the number, which belongs to the verse before. */
 :host(.verse-selected) .verseText.verseRun,
-:host([data-mark]) .verseText.verseRun {
+:host([data-mark]:not(.verse-highlight)) .verseText.verseRun {
   background-color: transparent;
   text-decoration: none;
 }
