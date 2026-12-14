@@ -7,7 +7,7 @@
   <button type="button" mat-button [matMenuTriggerFor]="colorMenu" aria-label="Sublinhar">
     <mat-icon>border_color</mat-icon><span class="label">Sublinhar</span>
   </button>
-  <mat-menu #colorMenu="matMenu" yPosition="above" class="verse-selection-colors" aria-label="Cores do sublinhado">
+  <mat-menu #colorMenu="matMenu" yPosition="above" aria-label="Cores do sublinhado">
     <button type="button" mat-menu-item role="menuitemradio" aria-checked="false" (click)="selection.mark(null)">
       <span class="swatch none" aria-hidden="true"></span>Sem cor
     </button>

@@ -59,7 +59,13 @@ export class VerseSelectionBarComponent {
       this.lastChosen = this.origin = undefined
       // Only focus the bar takes with it (✕, Escape, a colour): a new
       // chapter letting the pick go leaves the focus where it was.
-      if (!was || !this.hadFocus()) return
+      // A colour's menu has given the focus back to Sublinhar by then.
+      if (
+        !was ||
+        !this.host.nativeElement.contains(this.document.activeElement)
+      ) {
+        return
+      }
       // Back to the verse, not the top of the page, once the bar has left it.
       afterNextRender(
         () => {
@@ -71,15 +77,6 @@ export class VerseSelectionBarComponent {
         { injector: this.injector },
       )
     })
-  }
-
-  /** Whether the focus is in the bar, or in its menu of colours. */
-  private hadFocus(): boolean {
-    const active = this.document.activeElement
-    return (
-      this.host.nativeElement.contains(active) ||
-      !!active?.closest(".verse-selection-colors")
-    )
   }
 
   /** Where the focus came from, when a verse's number sent it. */
