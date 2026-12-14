@@ -66,6 +66,25 @@ describe("VerseSelectionBarComponent", () => {
     expect(write).toHaveBeenCalledWith("v2\n— Génesis 1,2")
   })
 
+  // Auto-scroll's controls were drawn over Copiar and Partilhar and took
+  // their taps (styles.css lifts them).
+  it("puts auto-scroll's controls above it", () => {
+    create()
+    const controls = document.createElement("div")
+    controls.className = "auto-scroll-controls"
+    // Fixed, as auto-scroll-controls.component.css sets them.
+    controls.style.position = "fixed"
+    document.body.append(controls)
+    selection.tap(verses[0])
+    fixture.detectChanges()
+    document.body.append(fixture.nativeElement)
+
+    expect(getComputedStyle(controls).bottom).toBe("68px")
+    expect(bar()?.getBoundingClientRect().height).toBeLessThanOrEqual(68)
+    controls.remove()
+    fixture.nativeElement.remove()
+  })
+
   // The apps show the selection in their native bars.
   it("is not shown in the apps", () => {
     create(true)

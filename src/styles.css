@@ -482,6 +482,13 @@ bible-reader .books-loading {
   }
 }
 
+/* The website's bar for verses chosen takes the foot of the screen, 52px
+   tall (verse-selection-bar.component.css): auto-scroll's controls, drawn
+   over it, took the taps meant for Copiar and Partilhar. They go above it. */
+body:has(.verse-selection-bar) .auto-scroll-controls {
+  bottom: calc(68px + var(--app-inset-bottom));
+}
+
 /* A toast under an overlay shown after it (a dialog, a menu, the bookmarks),
    whose backdrop takes its taps: faded, so it doesn't look tappable. Overlays
    follow the order they were shown, which ToastService.bringToFront keeps for

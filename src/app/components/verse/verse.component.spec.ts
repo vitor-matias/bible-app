@@ -2153,6 +2153,32 @@ describe("VerseComponent", () => {
       expect(host.classList).toContain("verse-selected")
     })
 
+    // A double click selects a word to copy: its first click had chosen the
+    // verse, and the second found the word selected and left it chosen.
+    it("takes back the first click of a double or triple click", () => {
+      const host = render()
+      const click = (detail: number) => {
+        text().dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }))
+        text().dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true, detail }),
+        )
+        fixture.detectChanges()
+      }
+
+      click(1)
+      expect(host.classList).toContain("verse-selected")
+      click(2)
+      click(3)
+      expect(host.classList).not.toContain("verse-selected")
+
+      // A verse chosen before stays chosen through a double click on it.
+      click(1)
+      expect(host.classList).toContain("verse-selected")
+      click(1)
+      click(2)
+      expect(host.classList).toContain("verse-selected")
+    })
+
     // The tap that lets a text selection go found it already gone at click.
     it("leaves alone a tap that only lets a text selection go", () => {
       const host = render()
