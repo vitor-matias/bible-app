@@ -54,8 +54,55 @@ describe("verse selection", () => {
     expect(selectionVerses(merged, [merged[1]])).toBe("8-9")
   })
 
+  // Zc 3 reads 9a, 8, 9b, 10, its verses stored in that order: "9a-10"
+  // named a range that left 8 out.
+  it("cites a run from its lowest printed number to its highest", () => {
+    const zc = [verse(8, "9a"), verse(9, "8"), verse(10, "9b"), verse(11, "10")]
+
+    expect(selectionVerses(zc, zc)).toBe("8-10")
+    expect(selectionVerses(zc, [zc[0]])).toBe("9a")
+  })
+
+  // Ester 1's addition A is stored as its verses 1-17, ahead of the
+  // chapter's own: "17-1" read as a range backwards.
+  it("cites verses numbered apart with their letter, apart from the chapter's", () => {
+    const addition = (n: number) => ({
+      ...verse(n),
+      bookId: "est",
+      chapterNumber: 1,
+      supplement: true,
+    })
+    const own = { ...verse(18, "1"), bookId: "est", chapterNumber: 1 }
+    const est = [addition(16), addition(17), own]
+
+    expect(selectionVerses(est, est)).toBe("A16-17.1")
+    expect(selectionVerses(est, [est[1]])).toBe("A17")
+  })
+
+  // An addition mid-chapter, stored between the chapter's own verses with a
+  // digit for its label (Est 3's B, printed after verse 13): "7-14" named
+  // another passage, a lone B3 the chapter's own verse 3.
+  it("keeps an addition's letter where it sits between the chapter's verses", () => {
+    const b = (key: number, printed: string) => ({
+      ...verse(key, printed),
+      bookId: "est",
+      chapterNumber: 3,
+      supplement: true,
+    })
+    const own = (key: number, printed: string) => ({
+      ...verse(key, printed),
+      bookId: "est",
+      chapterNumber: 3,
+    })
+    const est3 = [own(13, "13"), b(14, "1"), b(20, "7"), own(21, "14")]
+
+    expect(selectionVerses(est3, [est3[2], est3[3]])).toBe("B7.14")
+    expect(selectionVerses(est3, [est3[1]])).toBe("B1")
+  })
+
+  // As the data has it: Zc 3 stores its 9a under key 8.
   it("names a verse as printed", () => {
-    expect(verseLabel(verse(14, "B1"))).toBe("B1")
+    expect(verseLabel(verse(8, "9a"))).toBe("9a")
     expect(verseLabel(v3)).toBe("3")
   })
 
