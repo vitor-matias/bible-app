@@ -2165,17 +2165,65 @@ describe("VerseComponent", () => {
         fixture.detectChanges()
       }
 
+      // The browser selects the word, then the line, as the clicks come.
+      const wordSelected = () =>
+        (document.getSelection() as Selection).selectAllChildren(text())
+      const done = () =>
+        (document.getSelection() as Selection).removeAllRanges()
+
       click(1)
       expect(host.classList).toContain("verse-selected")
+      wordSelected()
       click(2)
       click(3)
+      done()
       expect(host.classList).not.toContain("verse-selected")
 
       // A verse chosen before stays chosen through a double click on it.
       click(1)
       expect(host.classList).toContain("verse-selected")
       click(1)
+      wordSelected()
       click(2)
+      done()
+      expect(host.classList).toContain("verse-selected")
+    })
+
+    // The click count is the page's: a quick second tap on another verse,
+    // for a range, came as a double click and was dropped.
+    it("takes a quick tap after one on another verse as a tap", () => {
+      const selection = TestBed.inject(VerseSelectionService)
+      const verse = makeVerse({ number: 4, verseLabel: "4" })
+      const before = makeVerse({ number: 3, verseLabel: "3" })
+      selection.setChapter(book, 1, [before, verse])
+      setData(fixture, verse)
+      fixture.detectChanges()
+      selection.tap(before)
+      text().dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 2 }),
+      )
+
+      expect(selection.verses()).toEqual([before, verse])
+    })
+
+    // Text, then quickly the notes marker: the notes opened and the verse
+    // was let go.
+    it("leaves the verse chosen when the second click opens its notes", () => {
+      const host = render(
+        makeVerse({
+          text: [
+            { type: "text", text: "No princípio" },
+            { type: "footnote", text: "nota", reference: "1" },
+          ],
+        }),
+      )
+      text().click()
+      const marker = host.querySelector(".footnoteIndicator") as HTMLElement
+      marker.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 2 }),
+      )
+      fixture.detectChanges()
+
       expect(host.classList).toContain("verse-selected")
     })
 

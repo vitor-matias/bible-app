@@ -85,6 +85,20 @@ describe("VerseSelectionService", () => {
     expect(toast.show).toHaveBeenCalledWith("Não foi possível copiar")
   })
 
+  // A double click's first tap had filled a range (3, then 1 to 3): taken
+  // back, the pick is 3 again, not 1 to 2.
+  it("undoes the last tap, range and all, only on its own verse", () => {
+    selection.tap(verses[2])
+    selection.tap(verses[0])
+    expect(selection.count()).toBe(3)
+
+    expect(selection.undoTap(verses[1])).toBe(false)
+    expect(selection.undoTap(verses[0])).toBe(true)
+    expect(selection.verses()).toEqual([verses[2]])
+    // Once: a triple click's third doesn't take back what came before.
+    expect(selection.undoTap(verses[0])).toBe(false)
+  })
+
   it("lets the pick go with a new chapter", () => {
     selection.tap(verses[2])
     selection.setChapter(book, 24, verses)

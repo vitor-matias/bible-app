@@ -74,6 +74,9 @@ extension ChromeViewController {
         if leadingInsetSpace.width != toolbarLeadingInset {
             leadingInsetSpace = .fixedSpace(toolbarLeadingInset)
         }
+        if trailingInsetSpace.width != toolbarTrailingInset {
+            trailingInsetSpace = .fixedSpace(toolbarTrailingInset)
+        }
         // In the vertical bar the arrows join its column. The passage stays in
         // the floating toolbar, which centres it on the screen, under the page;
         // the system toolbar would centre it in its own strip, off the text.
@@ -93,8 +96,12 @@ extension ChromeViewController {
             if usesVerticalBar {
                 system = [selectionDoneItem, selectionSpace, selectionCopyItem, selectionShareItem]
             } else {
-                floating = [selectionDoneItem, passageSpaces[0], selectionTitleItem, passageSpaces[1],
-                            selectionCopyItem, selectionShareItem]
+                // ✕ and Partilhar sit at the ends: kept out of a wider side
+                // inset the bar reaches into, as the arrows are.
+                floating = (toolbarLeadingInset > 0 ? [leadingInsetSpace] : [])
+                    + [selectionDoneItem, passageSpaces[0], selectionTitleItem, passageSpaces[1],
+                       selectionCopyItem, selectionShareItem]
+                    + (toolbarTrailingInset > 0 ? [trailingInsetSpace] : [])
             }
         }
         let swap = (state.selectionTitle != nil) != wasSelecting && toolbar.window != nil

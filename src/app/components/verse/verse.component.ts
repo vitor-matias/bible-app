@@ -125,9 +125,6 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   /** The tap under way began over a text selection, which it lets go. */
   private dismissingSelection = false
 
-  /** The last click chose the verse or let it go: a double click undoes it. */
-  private tappedOnClick = false
-
   onPointerDown(): void {
     this.dismissingSelection = !(
       this.document.getSelection()?.isCollapsed ?? true
@@ -445,16 +442,12 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
     const target = event.target as Element | null
     const dismissing = this.dismissingSelection
     this.dismissingSelection = false
-    // A double or triple click selects a word or a line to copy: its first
-    // click, which chose the verse or let it go, is taken back.
-    if (event.detail > 1) {
-      if (this.tappedOnClick) this.selection.tap(this.data())
-      this.tappedOnClick = false
-      return
-    }
-    this.tappedOnClick = false
     if (!target || this.data().number <= 0 || event.defaultPrevented) return
     if (target.closest(NOT_A_VERSE_TAP)) return
+    // A double or triple click on this verse selects a word or a line to
+    // copy: its first click's tap is taken back. One on another verse (a
+    // quick second tap for a range) is a tap of its own.
+    if (event.detail > 1 && this.selection.undoTap(this.data())) return
     const selection = this.document.getSelection()
     if (
       dismissing ||
@@ -469,7 +462,6 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
     // The bars' own tap handler leaves a handled one alone.
     event.preventDefault()
     this.selection.tap(this.data())
-    this.tappedOnClick = true
   }
 
   /** Enter or Space on the number: no bars to bring back first. */

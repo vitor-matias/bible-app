@@ -33,6 +33,8 @@ export class VerseSelectionService {
 
   private passage?: { book: Book; chapter: number; verses: Verse[] }
   private readonly chosen = signal<readonly Verse[]>([])
+  /** The last tap, and the pick before it, for a double click to undo. */
+  private lastTap?: { verse: Verse; before: readonly Verse[] }
 
   /** The verses chosen, in the chapter's order. */
   readonly verses = this.chosen.asReadonly()
@@ -69,6 +71,7 @@ export class VerseSelectionService {
     const passage = this.passage
     if (!passage || verse.number <= 0) return
     const added = !this.chosen().includes(verse)
+    this.lastTap = { verse, before: this.chosen() }
     this.set(nextSelection(passage.verses, this.chosen(), verse))
     const state = added ? "selecionado" : "removido"
     void this.announcer.announce(
@@ -77,7 +80,20 @@ export class VerseSelectionService {
   }
 
   clear(): void {
+    this.lastTap = undefined
     this.set([])
+  }
+
+  /**
+   * Takes back the last tap when it was on this verse: the first click of a
+   * double or triple click, which selects a word or a line to copy. Whether
+   * there was one. The pick goes back to what it was, range and all.
+   */
+  undoTap(verse: Verse): boolean {
+    if (this.lastTap?.verse !== verse) return false
+    this.set(this.lastTap.before)
+    this.lastTap = undefined
+    return true
   }
 
   /** "Mateus 5,3-5.7". */

@@ -352,6 +352,28 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertFalse(normal.contains(chrome.selectionDoneItem))
     }
 
+    // The bar reaches into a wider side inset (the open Duo's status bar on
+    // the right): ✕ or Partilhar sat in it, past the safe area.
+    func testTheSelectionKeepsItsButtonsOutOfAWiderSideInset() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        let chosen = state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true,
+                            "selection": ["title": "1 versículo"]])
+
+        chrome.toolbarLeadingInset = 30
+        chrome.configureReader(chosen)
+        XCTAssertEqual(chrome.toolbar.items?.first, chrome.leadingInsetSpace)
+        XCTAssertEqual(chrome.leadingInsetSpace.width, 30)
+        XCTAssertEqual(chrome.toolbar.items?.last, chrome.selectionShareItem)
+
+        chrome.toolbarLeadingInset = 0
+        chrome.toolbarTrailingInset = 84
+        chrome.configureReader(chosen)
+        XCTAssertEqual(chrome.toolbar.items?.first, chrome.selectionDoneItem)
+        XCTAssertEqual(chrome.toolbar.items?.last, chrome.trailingInsetSpace)
+        XCTAssertEqual(chrome.trailingInsetSpace.width, 84)
+    }
+
     // MARK: Onboarding
 
     // A page naming a bar button shows that button, ringed, instead of its symbol.

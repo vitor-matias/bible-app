@@ -57,6 +57,10 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// items keep for it.
     var toolbarLeadingInset: CGFloat = 0
     var leadingInsetSpace = UIBarButtonItem.fixedSpace(0)
+    /// The same on the right (the open iPhone Duo's status bar), which only
+    /// the selection's items, ending in buttons, keep clear.
+    var toolbarTrailingInset: CGFloat = 0
+    var trailingInsetSpace = UIBarButtonItem.fixedSpace(0)
     var plugin: NativeChromePlugin { bridgeController.chromePlugin }
 
     override func viewDidLoad() {
@@ -190,6 +194,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         toolbarLeft.constant = fold == 0 ? even - insets.left : 0
         toolbarRight.constant = fold == 0 ? insets.right - even : 0
         toolbarLeadingInset = -toolbarLeft.constant
+        toolbarTrailingInset = toolbarRight.constant
     }
 
     /// The vertical bar's title can grow the system bar after a mode change,
@@ -208,7 +213,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         // Turned, or an iPad window resized: the book's name may fit now, or not.
         // Turned the other way, the wider inset may have changed sides.
         if state.mode == .reader
-            && (toolbarWidth != fittedToolbarWidth || toolbarLeadingInset != leadingInsetSpace.width) {
+            && (toolbarWidth != fittedToolbarWidth || toolbarLeadingInset != leadingInsetSpace.width
+                || toolbarTrailingInset != trailingInsetSpace.width) {
             UIView.performWithoutAnimation { configureReader(state) }
         }
         // Hidden, the small passage waits where the toolbar's is, ready to
