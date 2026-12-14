@@ -480,6 +480,19 @@ bible-reader .books-loading {
     .mat-mdc-snack-bar-container {
     margin-bottom: calc(128px + var(--app-inset-bottom));
   }
+
+  /* Verses chosen too: the controls go above the selection bar, 68px up
+     (below), and the arrows and a toast above them in turn. */
+  body:has(.verse-selection-bar):has(.auto-scroll-controls)
+    .floating-nav-button:is(.prev-chapter, .next-chapter) {
+    bottom: calc(124px + var(--app-inset-bottom));
+  }
+
+  body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
+    .cdk-overlay-pane
+    .mat-mdc-snack-bar-container {
+    margin-bottom: calc(180px + var(--app-inset-bottom));
+  }
 }
 
 /* The website's bar for verses chosen takes the foot of the screen, 52px

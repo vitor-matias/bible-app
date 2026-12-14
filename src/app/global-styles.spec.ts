@@ -118,6 +118,31 @@ describe("global styles", () => {
       it("lifts a toast above the lifted arrows", () => {
         expect(getComputedStyle(openToast()).marginBottom).toBe("228px")
       })
+
+      // With verses chosen the controls go above the selection bar, into
+      // the arrows' band: at 320 px they covered the arrows' corners again.
+      describe("and the selection bar", () => {
+        let bar: HTMLElement
+
+        beforeEach(() => {
+          bar = document.createElement("div")
+          bar.className = "verse-selection-bar"
+          document.body.append(bar)
+          controls.style.position = "fixed"
+        })
+
+        afterEach(() => bar.remove())
+
+        it("lifts the controls above the bar, and the arrows above them", () => {
+          // The bar 52px tall; the controls 68px up and 48px tall, 8px apart.
+          expect(getComputedStyle(controls).bottom).toBe("168px")
+          expect(getComputedStyle(arrow).bottom).toBe("224px")
+        })
+
+        it("lifts a toast above the arrows", () => {
+          expect(getComputedStyle(openToast()).marginBottom).toBe("280px")
+        })
+      })
     })
   })
 

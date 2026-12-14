@@ -84,6 +84,11 @@ export class VerseSelectionService {
     this.set([])
   }
 
+  /** A click that chose nothing: no double click may undo an older tap. */
+  forgetTap(): void {
+    this.lastTap = undefined
+  }
+
   /**
    * Takes back the last tap when it was on this verse: the first click of a
    * double or triple click, which selects a word or a line to copy. Whether

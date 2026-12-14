@@ -442,6 +442,10 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
     const target = event.target as Element | null
     const dismissing = this.dismissingSelection
     this.dismissingSelection = false
+    // A first click starts afresh: a double click takes back only the tap
+    // its own first click made, none older (that click may have chosen
+    // nothing, over a text selection or hidden bars).
+    if (event.detail <= 1) this.selection.forgetTap()
     if (!target || this.data().number <= 0 || event.defaultPrevented) return
     if (target.closest(NOT_A_VERSE_TAP)) return
     // A double or triple click on this verse selects a word or a line to

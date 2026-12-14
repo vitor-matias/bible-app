@@ -2206,6 +2206,37 @@ describe("VerseComponent", () => {
       expect(selection.verses()).toEqual([before, verse])
     })
 
+    // Its first click chose nothing (it let a text selection go): the
+    // second took back the tap before, and 3 to 5 became 3.
+    it("takes back no older tap than its own first click's", () => {
+      const selection = TestBed.inject(VerseSelectionService)
+      const verse = makeVerse({ number: 5, verseLabel: "5" })
+      const three = makeVerse({ number: 3, verseLabel: "3" })
+      selection.setChapter(book, 1, [three, verse])
+      setData(fixture, verse)
+      fixture.detectChanges()
+      selection.tap(three)
+      selection.tap(verse)
+      const text = document.getSelection() as Selection
+      text.selectAllChildren(fixture.nativeElement)
+      const click = (detail: number) => {
+        fixture.nativeElement
+          .querySelector(".verseRun:not(:empty)")
+          .dispatchEvent(
+            new MouseEvent("click", {
+              bubbles: true,
+              cancelable: true,
+              detail,
+            }),
+          )
+      }
+      click(1)
+      click(2)
+      text.removeAllRanges()
+
+      expect(selection.verses()).toEqual([three, verse])
+    })
+
     // Text, then quickly the notes marker: the notes opened and the verse
     // was let go.
     it("leaves the verse chosen when the second click opens its notes", () => {

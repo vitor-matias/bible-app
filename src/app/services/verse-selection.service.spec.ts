@@ -1,6 +1,7 @@
 import { TestBed } from "@angular/core/testing"
 import { provideRouter } from "@angular/router"
 import { AnalyticsService } from "./analytics.service"
+import { BackButtonService } from "./back-button.service"
 import { BookService } from "./book.service"
 import { NativeChromeService } from "./native-chrome.service"
 import { ToastService } from "./toast.service"
@@ -97,6 +98,18 @@ describe("VerseSelectionService", () => {
     expect(selection.verses()).toEqual([verses[2]])
     // Once: a triple click's third doesn't take back what came before.
     expect(selection.undoTap(verses[0])).toBe(false)
+  })
+
+  // Back lets the pick go before it leaves the chapter (Android's button,
+  // the browser's on the website).
+  it("lets the pick go on Back, and leaves Back alone without one", () => {
+    const back = TestBed.inject(BackButtonService)
+    expect(back.closeTopmost()).toBe(false)
+
+    selection.tap(verses[0])
+    expect(back.closeTopmost()).toBe(true)
+    expect(selection.count()).toBe(0)
+    expect(back.closeTopmost()).toBe(false)
   })
 
   it("lets the pick go with a new chapter", () => {
