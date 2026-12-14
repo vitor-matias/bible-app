@@ -167,6 +167,16 @@ body {
   --ribbon-text: antiquewhite;
   /* Painted over body text, so translucent, unlike --highlight-color. */
   --verse-highlight-color: rgba(238, 176, 46, 0.42);
+  /* The verses' highlights (MarksService): translucent tints over the text,
+     each with an underline of its own colour and style (verse.component.css). */
+  --mark-yellow: rgb(242 194 0 / 0.3);
+  --mark-blue: rgb(61 139 253 / 0.2);
+  --mark-orange: rgb(240 140 0 / 0.24);
+  --mark-purple: rgb(156 106 222 / 0.22);
+  --mark-yellow-line: #b08c00;
+  --mark-blue-line: #2f6fd0;
+  --mark-orange-line: #c06a00;
+  --mark-purple-line: #7a4cc0;
   --cap-brown: #543d27;
   --mat-menu-item-label-text-size: 15px;
   --mat-menu-container-color: var(--card-background);
@@ -233,6 +243,15 @@ body {
   --border-color: #333333;
   --highlight-color: darkgrey;
   --verse-highlight-color: rgba(238, 176, 46, 0.3);
+  /* Fainter on the dark page, where the text is light. */
+  --mark-yellow: rgb(242 194 0 / 0.2);
+  --mark-blue: rgb(96 160 255 / 0.22);
+  --mark-orange: rgb(240 140 0 / 0.2);
+  --mark-purple: rgb(170 120 240 / 0.24);
+  --mark-yellow-line: #e0b400;
+  --mark-blue-line: #7fb0ff;
+  --mark-orange-line: #f0a040;
+  --mark-purple-line: #b994f0;
   --mat-menu-container-color: var(--card-background);
   --mat-menu-item-label-text-color: var(--text-color);
   --mat-menu-item-icon-color: var(--text-color);

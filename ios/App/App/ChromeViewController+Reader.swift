@@ -92,15 +92,16 @@ extension ChromeViewController {
         if let title = state.selectionTitle {
             selectionTitleLabel.text = title
             selectionTitleLabel.accessibilityLabel = title
-            for item in [selectionDoneItem, selectionCopyItem, selectionShareItem] { item.isEnabled = enabled }
+            for item in [selectionDoneItem, selectionHighlightItem, selectionCopyItem, selectionShareItem] { item.isEnabled = enabled }
+            selectionHighlightItem.menu = highlightMenu(state)
             if usesVerticalBar {
-                system = [selectionDoneItem, selectionSpace, selectionCopyItem, selectionShareItem]
+                system = [selectionDoneItem, selectionSpace, selectionHighlightItem, selectionCopyItem, selectionShareItem]
             } else {
                 // ✕ and Partilhar sit at the ends: kept out of a wider side
                 // inset the bar reaches into, as the arrows are.
                 floating = (toolbarLeadingInset > 0 ? [leadingInsetSpace] : [])
                     + [selectionDoneItem, passageSpaces[0], selectionTitleItem, passageSpaces[1],
-                       selectionCopyItem, selectionShareItem]
+                       selectionHighlightItem, selectionCopyItem, selectionShareItem]
                     + (toolbarTrailingInset > 0 ? [trailingInsetSpace] : [])
             }
         }
@@ -165,6 +166,21 @@ extension ChromeViewController {
 
     /// The bar shows the symbol; the title names it to VoiceOver and in the
     /// ⋯ menu iOS 27 makes of whatever doesn't fit.
+    /// Sem cor, then one entry per colour, the shared one ticked.
+    func highlightMenu(_ state: ChromeState) -> UIMenu {
+        let mark = { (id: String, name: String, image: UIImage?, on: Bool) in
+            UIAction(title: name, image: image, state: on ? .on : .off) { [weak self] _ in
+                self?.plugin.send("selection-mark", ["color": id])
+            }
+        }
+        let none = mark("none", "Sem cor", UIImage(systemName: "circle.slash"), false)
+        let colors = state.selectionColors.map {
+            mark($0.id, $0.name, UIImage(systemName: "circle.fill")?.withTintColor($0.color, renderingMode: .alwaysOriginal),
+                 $0.id == state.selectionColor)
+        }
+        return UIMenu(children: [none] + colors)
+    }
+
     func barButton(_ symbol: String, _ label: String, _ action: String) -> UIBarButtonItem {
         UIBarButtonItem(title: label, image: UIImage(systemName: symbol), primaryAction: UIAction { [weak self] _ in
             self?.plugin.send(action)

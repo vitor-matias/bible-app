@@ -17,6 +17,24 @@ final class MainViewController: CAPBridgeViewController {
 
 /// What the web app wants the bars to show. Mirrors `NativeChromeState` in
 /// native-chrome.service.ts.
+/// A highlight colour the verse selection offers: id, spoken name, swatch hex.
+struct SelectionColor: Equatable {
+    let id: String, name: String, swatch: String
+
+    init?(_ dict: [String: Any]) {
+        guard let id = dict["id"] as? String, let name = dict["name"] as? String,
+              let swatch = dict["swatch"] as? String else { return nil }
+        (self.id, self.name, self.swatch) = (id, name, swatch)
+    }
+
+    /// The swatch as a colour; a malformed hex shows as the label colour.
+    var color: UIColor {
+        guard swatch.hasPrefix("#"), let value = UInt32(swatch.dropFirst(), radix: 16), swatch.count == 7 else { return .label }
+        return UIColor(red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+                       blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
+}
+
 struct ChromeState: Equatable {
     enum Mode: String {
         /// No native bars (e.g. the reader before its books load).
@@ -54,6 +72,10 @@ struct ChromeState: Equatable {
     /// The verses the reader chose, as the title the selection bar shows
     /// ("3 versículos"); nil when none is chosen.
     var selectionTitle: String?
+    /// The highlight colours the selection offers, and the id all chosen verses
+    /// share (nil: none, or mixed).
+    var selectionColors: [SelectionColor] = []
+    var selectionColor: String?
     var canReport = false
     /// The colour name of the ribbon on this chapter ("red"), if any.
     var bookmarkColor: String?
@@ -115,7 +137,10 @@ struct ChromeState: Equatable {
         autoScrollVisible = call.getBool("autoScrollVisible", false)
         autoScrollAvailable = call.getBool("autoScrollAvailable", false)
         canShare = call.getBool("canShare", false)
-        selectionTitle = call.getObject("selection")?["title"] as? String
+        let selection = call.getObject("selection")
+        selectionTitle = selection?["title"] as? String
+        selectionColors = (selection?["colors"] as? [Any] ?? []).compactMap { ($0 as? [String: Any]).flatMap(SelectionColor.init) }
+        selectionColor = selection?["color"] as? String
         canReport = call.getBool("canReport", false)
         bookmarkColor = call.getString("bookmarkColor")
         bookmarkName = call.getString("bookmarkName")

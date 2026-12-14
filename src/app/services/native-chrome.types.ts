@@ -59,6 +59,8 @@ export type NativeChromeAction =
     }
   | { id: "bookmarks-closed" }
   | { id: "footnote-link"; index: number }
+  /** A colour from Sublinhar's menu, "none" for «Sem cor». */
+  | { id: "selection-mark"; color: string }
   | { id: "footnotes-closed" }
   | { id: "search-input"; text: string }
   | { id: "search-submit"; text: string }
@@ -107,9 +109,15 @@ export interface ReaderChrome {
    * Verses chosen in the text ("3 versículos"): the bottom bar swaps its
    * items for Copiar and Partilhar (selection-copy, selection-share) and the
    * top bar shows the title with ✕ (selection-done). The bars stay while it
-   * is set. Null or absent: nothing chosen.
+   * is set. Null or absent: nothing chosen. Sublinhar opens a menu of
+   * «Sem cor» and the colours, the one the verses share ticked; a choice
+   * sends selection-mark with its id ("none" for «Sem cor»).
    */
-  selection?: { title: string } | null
+  selection?: {
+    title: string
+    colors: { id: string; name: string; swatch: string }[]
+    color: string | null
+  } | null
 }
 
 /** The search page's bars: Back on top, the search field at the bottom. */

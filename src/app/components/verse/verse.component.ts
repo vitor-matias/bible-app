@@ -27,6 +27,7 @@ import {
   type BibleReference,
   BibleReferenceService,
 } from "../../services/bible-reference.service"
+import { MARK_COLORS, MarksService } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
@@ -54,6 +55,7 @@ const NOT_A_VERSE_TAP =
   host: {
     "[class.supplement]": "data().supplement",
     "[class.verse-selected]": "selected()",
+    "[attr.data-mark]": "mark() ?? null",
     "(pointerdown)": "onPointerDown()",
     "(click)": "onClick($event)",
   },
@@ -130,6 +132,20 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
       this.document.getSelection()?.isCollapsed ?? true
     )
   }
+
+  private readonly marks = inject(MarksService)
+
+  /** Its highlight's colour, if it has one. */
+  readonly mark = computed(() => this.marks.colorOf(this.data()))
+
+  /** The number's name: "Versículo 3", and its highlight, "sublinhado a azul". */
+  readonly numberLabel = computed(() => {
+    const color = MARK_COLORS.find((c) => c.id === this.mark())
+    const number = `Versículo ${this.data().numberLabel || this.data().number}`
+    return color
+      ? `${number}, sublinhado a ${color.name.toLocaleLowerCase("pt")}`
+      : number
+  })
 
   /** Chosen for the selection bar. */
   readonly selected = computed(() => this.selection.isSelected(this.data()))

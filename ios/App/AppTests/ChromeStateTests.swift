@@ -328,6 +328,36 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertNil(state(["mode": "reader", "selection": "3"]).selectionTitle)
     }
 
+    private static let colors: [[String: String]] = [
+        ["id": "yellow", "name": "Amarelo", "swatch": "#f2c200"], ["id": "blue", "name": "Azul", "swatch": "#3d8bfd"],
+        ["id": "orange", "name": "Laranja", "swatch": "#f08c00"], ["id": "purple", "name": "Roxo", "swatch": "#9c6ade"],
+    ]
+
+    func testReadsTheSelectionColours() {
+        let chosen = state(["mode": "reader", "selection": ["title": "1 versículo", "colors": Self.colors, "color": "blue"]])
+        XCTAssertEqual(chosen.selectionColors.map(\.id), ["yellow", "blue", "orange", "purple"])
+        XCTAssertEqual(chosen.selectionColors[0].name, "Amarelo")
+        XCTAssertEqual(chosen.selectionColors[0].swatch, "#f2c200")
+        XCTAssertEqual(chosen.selectionColor, "blue")
+        let bare = state(["mode": "reader", "selection": ["title": "1 versículo", "colors": "x", "color": NSNull()]])
+        XCTAssertEqual(bare.selectionColors, [])
+        XCTAssertNil(bare.selectionColor)
+    }
+
+    func testSublinharSitsBetweenTheTitleAndCopiarWithItsMenu() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        chrome.configureReader(state(["mode": "reader", "selection": ["title": "1 versículo", "colors": Self.colors, "color": "blue"]]))
+        let items = chrome.toolbar.items ?? []
+        let at = { (item: UIBarButtonItem) in items.firstIndex(of: item) ?? -1 }
+        XCTAssertTrue(at(chrome.selectionTitleItem) < at(chrome.selectionHighlightItem))
+        XCTAssertEqual(at(chrome.selectionHighlightItem) + 1, at(chrome.selectionCopyItem))
+        XCTAssertEqual(chrome.selectionHighlightItem.title, "Sublinhar")
+        let menu = chrome.selectionHighlightItem.menu?.children.compactMap { $0 as? UIAction }
+        XCTAssertEqual(menu?.map(\.title), ["Sem cor", "Amarelo", "Azul", "Laranja", "Roxo"])
+        XCTAssertEqual(menu?.map(\.state), [.off, .off, .on, .off, .off])
+    }
+
     func testTheToolbarSwapsItsItemsWhileVersesAreChosen() {
         let chrome = ChromeViewController()
         chrome.loadViewIfNeeded()

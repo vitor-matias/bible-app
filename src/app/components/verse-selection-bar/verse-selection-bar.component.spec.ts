@@ -107,6 +107,38 @@ describe("VerseSelectionBarComponent", () => {
     expect(button("Copiar")).toBeTruthy()
   })
 
+  // Sublinhar opens «Sem cor» and the colours; a pick highlights the verses.
+  it("offers the colours under Sublinhar, the shared one ticked", async () => {
+    create()
+    const mark = vi.spyOn(selection, "mark").mockResolvedValue(undefined)
+    vi.spyOn(selection, "color").mockReturnValue("orange")
+    selection.tap(verses[0])
+    fixture.detectChanges()
+    button("Sublinhar").click()
+    fixture.detectChanges()
+    await fixture.whenStable()
+
+    const items = [
+      ...document.querySelectorAll<HTMLElement>("[role='menuitemradio']"),
+    ]
+    expect(items.map((i) => i.textContent?.trim())).toEqual([
+      "Sem cor",
+      "Amarelo",
+      "Azul",
+      "Laranja",
+      "Roxo",
+    ])
+    expect(items.map((i) => i.getAttribute("aria-checked"))).toEqual([
+      "false",
+      "false",
+      "false",
+      "true",
+      "false",
+    ])
+    items[2].click()
+    expect(mark).toHaveBeenCalledWith("blue")
+  })
+
   // The apps show the selection in their native bars.
   it("is not shown in the apps", () => {
     create(true)

@@ -4,6 +4,7 @@ import { provideRouter } from "@angular/router"
 import { AnalyticsService } from "./analytics.service"
 import { BackButtonService } from "./back-button.service"
 import { BookService } from "./book.service"
+import { MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import { ToastService } from "./toast.service"
 import { VerseSelectionService } from "./verse-selection.service"
@@ -24,7 +25,15 @@ describe("VerseSelectionService", () => {
     copy: ReturnType<typeof vi.fn>
     share: ReturnType<typeof vi.fn>
   }
-  let toast: { show: ReturnType<typeof vi.fn> }
+  let toast: {
+    show: ReturnType<typeof vi.fn>
+    showUndo: ReturnType<typeof vi.fn>
+  }
+  let marks: {
+    colorOf: ReturnType<typeof vi.fn>
+    setColor: ReturnType<typeof vi.fn>
+    restore: ReturnType<typeof vi.fn>
+  }
   let analytics: { track: ReturnType<typeof vi.fn> }
   let selection: VerseSelectionService
 
@@ -34,13 +43,19 @@ describe("VerseSelectionService", () => {
       copy: vi.fn().mockResolvedValue("copied"),
       share: vi.fn().mockResolvedValue(true),
     }
-    toast = { show: vi.fn() }
+    toast = { show: vi.fn(), showUndo: vi.fn() }
+    marks = {
+      colorOf: vi.fn().mockReturnValue(undefined),
+      setColor: vi.fn().mockResolvedValue([]),
+      restore: vi.fn().mockResolvedValue(undefined),
+    }
     analytics = { track: vi.fn().mockResolvedValue(undefined) }
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: NativeChromeService, useValue: native },
         { provide: ToastService, useValue: toast },
+        { provide: MarksService, useValue: marks },
         { provide: AnalyticsService, useValue: analytics },
         {
           provide: BookService,
@@ -168,6 +183,69 @@ describe("VerseSelectionService", () => {
     expect(back.closeTopmost()).toBe(true)
     expect(selection.count()).toBe(0)
     expect(back.closeTopmost()).toBe(false)
+  })
+
+  describe("highlighting", () => {
+    // The pick goes, so the colour shows.
+    it("colours the verses chosen and lets them go", async () => {
+      selection.tap(verses[1])
+      selection.tap(verses[2])
+      await selection.mark("orange")
+
+      expect(marks.setColor).toHaveBeenCalledWith(
+        [verses[1], verses[2]],
+        "orange",
+      )
+      expect(selection.count()).toBe(0)
+      expect(toast.showUndo).not.toHaveBeenCalled()
+    })
+
+    // «Sem cor» in one tap: Desfazer puts the colours back.
+    it("offers to undo taking a highlight away", async () => {
+      const before = [
+        { bookId: "psa", chapter: 23, verse: 2, color: "blue", updated: 1 },
+      ]
+      marks.setColor.mockResolvedValue(before)
+      selection.tap(verses[1])
+      await selection.mark(null)
+
+      const [message, label, undo] = toast.showUndo.mock.lastCall ?? []
+      expect(message).toBe("Sublinhado tirado de Salmo 23 (22),2")
+      expect(label).toBe("Desfazer: o sublinhado volta a Salmo 23 (22),2")
+      undo()
+      expect(marks.restore).toHaveBeenCalledWith([verses[1]], before)
+    })
+
+    it("offers no undo where there was no colour to take", async () => {
+      selection.tap(verses[1])
+      await selection.mark(null)
+
+      expect(toast.showUndo).not.toHaveBeenCalled()
+    })
+
+    it("says so when the colour can't be saved", async () => {
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      marks.setColor.mockRejectedValue(new Error("QuotaExceededError"))
+      selection.tap(verses[1])
+      await selection.mark("yellow")
+
+      expect(toast.show).toHaveBeenCalledWith(
+        "Não foi possível guardar o sublinhado",
+      )
+    })
+
+    // The menus tick the colour the verses chosen share.
+    it("gives the colour every verse chosen shares, or none", () => {
+      marks.colorOf.mockImplementation((v: Verse) =>
+        v.number === 4 ? "purple" : "blue",
+      )
+      selection.tap(verses[0])
+      selection.tap(verses[2])
+      expect(selection.color()).toBe("blue")
+
+      selection.tap(verses[3])
+      expect(selection.color()).toBeNull()
+    })
   })
 
   it("lets the pick go with a new chapter", () => {

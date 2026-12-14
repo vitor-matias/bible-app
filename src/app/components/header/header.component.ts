@@ -47,6 +47,7 @@ import {
   BuildVersionService,
   type DisplayVersion,
 } from "../../services/build-version.service"
+import { MARK_COLORS } from "../../services/marks.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
@@ -237,6 +238,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     // The bars follow the verses chosen in the text (ReaderChrome.selection).
     effect(() => {
       this.verseSelection.count()
+      this.verseSelection.color()
       untracked(() => this.syncNativeChrome())
     })
   }
@@ -532,7 +534,11 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       buildVersion: this.version?.build ?? null,
       textSize: isAbout ? null : this.textSize(),
       selection: this.verseSelection.count()
-        ? { title: this.verseSelection.title() }
+        ? {
+            title: this.verseSelection.title(),
+            colors: [...MARK_COLORS],
+            color: this.verseSelection.color(),
+          }
         : null,
     })
   }
@@ -604,6 +610,11 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
         break
       case "selection-done":
         this.verseSelection.clear()
+        break
+      case "selection-mark":
+        void this.verseSelection.mark(
+          MARK_COLORS.find((c) => c.id === action.color)?.id ?? null,
+        )
         break
       case "report":
         this.openReportProblem()

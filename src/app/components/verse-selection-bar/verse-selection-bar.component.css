@@ -22,3 +22,25 @@
 .mat-mdc-icon-button {
   color: var(--text-color);
 }
+
+/* A phone's width holds the four buttons only as icons: their names stay
+   their accessible names. */
+@media (max-width: 480px) {
+  .label {
+    display: none;
+  }
+}
+
+.swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-inline-end: 12px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.swatch.none {
+  border: 2px solid var(--text-color);
+  box-sizing: border-box;
+}

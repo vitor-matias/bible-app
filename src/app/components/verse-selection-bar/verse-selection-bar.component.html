@@ -4,12 +4,25 @@
     <mat-icon>close</mat-icon>
   </button>
   <span class="title">{{ selection.title() }}</span>
-  <button type="button" mat-button (click)="selection.copy()">
-    <mat-icon>content_copy</mat-icon>Copiar
+  <button type="button" mat-button [matMenuTriggerFor]="colorMenu" aria-label="Sublinhar">
+    <mat-icon>border_color</mat-icon><span class="label">Sublinhar</span>
+  </button>
+  <mat-menu #colorMenu="matMenu" yPosition="above">
+    <button type="button" mat-menu-item role="menuitemradio" [attr.aria-checked]="selection.color() === null" (click)="selection.mark(null)">
+      <span class="swatch none" aria-hidden="true"></span>Sem cor
+    </button>
+    @for (color of colors; track color.id) {
+    <button type="button" mat-menu-item role="menuitemradio" [attr.aria-checked]="selection.color() === color.id" (click)="selection.mark(color.id)">
+      <span class="swatch" [style.background-color]="color.swatch" aria-hidden="true"></span>{{ color.name }}
+    </button>
+    }
+  </mat-menu>
+  <button type="button" mat-button aria-label="Copiar" (click)="selection.copy()">
+    <mat-icon>content_copy</mat-icon><span class="label">Copiar</span>
   </button>
   @if (canShare) {
-  <button type="button" mat-button (click)="selection.share()">
-    <mat-icon>share</mat-icon>Partilhar
+  <button type="button" mat-button aria-label="Partilhar" (click)="selection.share()">
+    <mat-icon>share</mat-icon><span class="label">Partilhar</span>
   </button>
   }
 </div>

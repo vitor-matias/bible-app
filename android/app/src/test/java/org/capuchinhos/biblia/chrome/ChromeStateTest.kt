@@ -55,6 +55,21 @@ class ChromeStateTest {
     }
 
     @Test
+    fun readsTheHighlightColours() {
+        val json = """{"mode":"reader","selection":{"title":"2 versículos","color":"blue","colors":[
+            {"id":"yellow","name":"Amarelo","swatch":"#f2c200"},{"id":"blue","name":"Azul","swatch":"#3d8bfd"},{"id":"bad","name":"X","swatch":"red"}]}}"""
+        val state = ChromeState.from(call(json))
+        assertEquals(listOf(MarkColor("yellow", "Amarelo", 0xFFF2C200.toInt()), MarkColor("blue", "Azul", 0xFF3D8BFD.toInt())), state.selectionColors)
+        assertEquals("blue", state.selectionColor)
+        val none = ChromeState.from(call("""{"mode":"reader","selection":{"title":"1 versículo","colors":[],"color":null}}"""))
+        assertEquals(emptyList<MarkColor>(), none.selectionColors)
+        assertNull(none.selectionColor)
+        val old = ChromeState.from(call("""{"mode":"reader","selection":{"title":"1 versículo"}}"""))
+        assertEquals(emptyList<MarkColor>(), old.selectionColors)
+        assertNull(old.selectionColor)
+    }
+
+    @Test
     fun readsTheChosenVerses() {
         val chosen = ChromeState.from(call("""{"mode":"reader","selection":{"title":"3 versículos"}}"""))
         assertEquals("3 versículos", chosen.selectionTitle)

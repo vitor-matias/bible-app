@@ -22,6 +22,7 @@ import {
   BuildVersionService,
   type DisplayVersion,
 } from "../../services/build-version.service"
+import { MARK_COLORS } from "../../services/marks.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
@@ -2039,7 +2040,18 @@ describe("HeaderComponent with the iOS native bars", () => {
     selection.tap(verses[2])
     TestBed.tick()
 
-    expect(lastSelection()).toEqual({ title: "3 versículos" })
+    expect(lastSelection()).toEqual({
+      title: "3 versículos",
+      colors: [...MARK_COLORS],
+      color: null,
+    })
+
+    // A colour from Sublinhar's menu highlights the verses and lets them go.
+    const mark = vi.spyOn(selection, "mark").mockResolvedValue(undefined)
+    actions.next({ id: "selection-mark", color: "blue" })
+    expect(mark).toHaveBeenCalledWith("blue")
+    actions.next({ id: "selection-mark", color: "none" })
+    expect(mark).toHaveBeenLastCalledWith(null)
 
     actions.next({ id: "selection-share" })
     await fixture.whenStable()

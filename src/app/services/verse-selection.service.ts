@@ -13,6 +13,7 @@ import {
 import { AnalyticsService } from "./analytics.service"
 import { BackButtonService } from "./back-button.service"
 import { BookService } from "./book.service"
+import { MARK_COLORS, type MarkColorId, MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import { ToastService } from "./toast.service"
 
@@ -30,6 +31,7 @@ export class VerseSelectionService {
   private readonly analytics = inject(AnalyticsService)
   private readonly announcer = inject(LiveAnnouncer)
   private readonly backButton = inject(BackButtonService)
+  private readonly marks = inject(MarksService)
 
   private passage?: { book: Book; chapter: number; verses: Verse[] }
   private readonly chosen = signal<readonly Verse[]>([])
@@ -40,6 +42,11 @@ export class VerseSelectionService {
   readonly verses = this.chosen.asReadonly()
   readonly count = computed(() => this.chosen().length)
   readonly title = computed(() => selectionTitle(this.count()))
+  /** The colour all the verses chosen share, for the menus' tick. */
+  readonly color = computed(() => {
+    const colors = new Set(this.chosen().map((v) => this.marks.colorOf(v)))
+    return colors.size === 1 ? ([...colors][0] ?? null) : null
+  })
 
   constructor() {
     // Back lets the pick go before it leaves the chapter.
@@ -120,6 +127,37 @@ export class VerseSelectionService {
   text(): string {
     const quote = this.chosen().map(verseText).filter(Boolean).join(" ")
     return `${quote}\n— ${this.label()}`
+  }
+
+  /**
+   * Highlights the verses chosen in `color`, or takes their highlight away
+   * (null), and lets them go, so the colour shows. Taken away, it can be put
+   * back: Desfazer.
+   */
+  async mark(color: MarkColorId | null): Promise<void> {
+    const verses = this.chosen()
+    if (!verses.length) return
+    const label = this.label()
+    this.clear()
+    try {
+      const before = await this.marks.setColor(verses, color)
+      const name = MARK_COLORS.find((c) => c.id === color)?.name
+      void this.announcer.announce(
+        name
+          ? `${label} sublinhado a ${name.toLocaleLowerCase("pt")}`
+          : `Sublinhado tirado de ${label}`,
+      )
+      if (!color && before.length) {
+        this.toast.showUndo(
+          `Sublinhado tirado de ${label}`,
+          `Desfazer: o sublinhado volta a ${label}`,
+          () => void this.marks.restore(verses, before),
+        )
+      }
+    } catch (error) {
+      console.error("Failed to save the highlight:", error)
+      this.toast.show("Não foi possível guardar o sublinhado")
+    }
   }
 
   async copy(): Promise<void> {

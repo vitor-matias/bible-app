@@ -400,6 +400,39 @@ a.references::after {
   font-style: italic;
 }
 
+/* Highlighted (MarksService): the tint, and an underline whose style tells
+   the colours apart where colour doesn't (colour blindness, forced colours,
+   which drop the tint). Paint only, as the selection's. */
+:host([data-mark]) .verseRun {
+  text-decoration-line: underline;
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.25em;
+  text-decoration-skip-ink: none;
+}
+
+:host([data-mark="yellow"]) .verseRun {
+  background-color: var(--mark-yellow);
+  text-decoration-color: var(--mark-yellow-line);
+}
+
+:host([data-mark="blue"]) .verseRun {
+  background-color: var(--mark-blue);
+  text-decoration-color: var(--mark-blue-line);
+  text-decoration-style: dotted;
+}
+
+:host([data-mark="orange"]) .verseRun {
+  background-color: var(--mark-orange);
+  text-decoration-color: var(--mark-orange-line);
+  text-decoration-style: dashed;
+}
+
+:host([data-mark="purple"]) .verseRun {
+  background-color: var(--mark-purple);
+  text-decoration-color: var(--mark-purple-line);
+  text-decoration-style: double;
+}
+
 /* Chosen for the selection bar: an underline and the number in the text colour
    (the iOS app has no accent, and the brown is lost on the dark theme),
    paint only, so neither the lines nor the paged columns move. */
@@ -414,7 +447,9 @@ a.references::after {
 }
 
 /* Not the space before the number, which belongs to the verse before. */
-:host(.verse-selected) .verseText.verseRun {
+:host(.verse-selected) .verseText.verseRun,
+:host([data-mark]) .verseText.verseRun {
+  background-color: transparent;
   text-decoration: none;
 }
 

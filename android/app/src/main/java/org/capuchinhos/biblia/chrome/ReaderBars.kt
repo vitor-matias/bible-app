@@ -20,6 +20,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -47,6 +48,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.DropdownMenu
@@ -94,6 +96,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -243,7 +247,7 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
             label = "selection",
         ) { selecting ->
         if (selecting) {
-            SelectionBar(chrome, lastTitle, enabled)
+            SelectionBar(chrome, lastTitle, state.selectionColors, state.selectionColor, enabled)
             return@Crossfade
         }
         Box(
@@ -298,11 +302,11 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
 }
 
 /**
- * Material 3's contextual bar for chosen verses: close, the count, then copy
- * and share. Icons with labels where they fit.
+ * Material 3's contextual bar for chosen verses: close, the count, then
+ * highlight (a menu of colours), copy and share. Icons with labels where they fit.
  */
 @Composable
-private fun SelectionBar(chrome: ChromeController, title: String, enabled: Boolean) {
+private fun SelectionBar(chrome: ChromeController, title: String, colors: List<MarkColor>, current: String?, enabled: Boolean) {
     val view = LocalView.current
     LaunchedEffect(title) { if (title.isNotEmpty()) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
     BottomAppBar(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
@@ -318,6 +322,46 @@ private fun SelectionBar(chrome: ChromeController, title: String, enabled: Boole
                 .padding(horizontal = 8.dp),
         )
         val wide = LocalConfiguration.current.screenWidthDp >= 400 && LocalDensity.current.fontScale <= 1.3f
+        if (colors.isNotEmpty()) {
+            var open by remember { mutableStateOf(false) }
+            Box {
+                if (wide) {
+                    TextButton(onClick = { open = true }, enabled = enabled) {
+                        Icon(painterResource(R.drawable.ic_ink_highlighter), contentDescription = null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Sublinhar")
+                    }
+                } else {
+                    BarButton(R.drawable.ic_ink_highlighter, "Sublinhar", enabled) { open = true }
+                }
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    fun mark(id: String) {
+                        open = false
+                        chrome.sendWithColor("selection-mark", id)
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Sem cor") },
+                        onClick = { mark("none") },
+                        leadingIcon = {
+                            Box(Modifier.size(20.dp).border(2.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                        },
+                    )
+                    for (color in colors) {
+                        DropdownMenuItem(
+                            text = { Text(color.name) },
+                            onClick = { mark(color.id) },
+                            modifier = if (color.id == current) Modifier.semantics { selected = true } else Modifier,
+                            leadingIcon = { Box(Modifier.size(20.dp).background(Color(color.swatch), CircleShape)) },
+                            trailingIcon = if (color.id == current) {
+                                { Icon(painterResource(R.drawable.ic_check), contentDescription = "Selecionado") }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+            }
+        }
         for ((icon, label, action) in listOf(
             Triple(R.drawable.ic_content_copy, "Copiar", "selection-copy"),
             Triple(R.drawable.ic_share, "Partilhar", "selection-share"),

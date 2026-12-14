@@ -409,7 +409,10 @@ describe("NativeChromeService", () => {
     // take them away, nor make the next tap on a verse one for the bars.
     it("keeps the bars up while verses are chosen", () => {
       const service = create("ios")
-      service.show({ ...READER, selection: { title: "2 versículos" } })
+      service.show({
+        ...READER,
+        selection: { title: "2 versículos", colors: [], color: null },
+      })
       const stop = service.trackScroll(page(), document)
       page().dispatchEvent(new Event("touchstart"))
       Object.defineProperty(page(), "scrollTop", {
@@ -437,7 +440,10 @@ describe("NativeChromeService", () => {
 
       // Chosen while hidden (the number), they come back, and stay as the
       // choice goes: they hid under the finger that had just closed it.
-      service.show({ ...READER, selection: { title: "1 versículo" } })
+      service.show({
+        ...READER,
+        selection: { title: "1 versículo", colors: [], color: null },
+      })
       expect(lastState()).toEqual(expect.objectContaining({ collapsed: false }))
       service.show({ ...READER, selection: null })
       expect(lastState()).toEqual(expect.objectContaining({ collapsed: false }))

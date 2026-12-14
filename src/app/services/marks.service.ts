@@ -1,0 +1,132 @@
+import { computed, Injectable, inject, signal } from "@angular/core"
+import { isBrowser } from "../utils/platform"
+import { DatabaseService } from "./database.service"
+
+/**
+ * A verse's highlight, by the verse as stored (Verse.number, not as printed:
+ * Ester's additions number apart). Notes will join it here.
+ */
+export interface Mark {
+  bookId: string
+  chapter: number
+  verse: number
+  color: MarkColorId
+  updated: number
+}
+
+export type MarkColorId = "yellow" | "blue" | "orange" | "purple"
+
+/**
+ * The highlight colours: four a colour-blind reader tells apart (no red
+ * against green), each with an underline style of its own, which forced
+ * colours and greyscale keep (verse.component.css).
+ */
+export const MARK_COLORS: readonly {
+  id: MarkColorId
+  name: string
+  /** The swatch in the menus, the light theme's tint at full strength. */
+  swatch: string
+}[] = [
+  { id: "yellow", name: "Amarelo", swatch: "#f2c200" },
+  { id: "blue", name: "Azul", swatch: "#3d8bfd" },
+  { id: "orange", name: "Laranja", swatch: "#f08c00" },
+  { id: "purple", name: "Roxo", swatch: "#9c6ade" },
+]
+
+const key = (bookId: string, chapter: number, verse: number) =>
+  `${bookId} ${chapter} ${verse}`
+
+/**
+ * The verses' highlights, kept in IndexedDB on this device only. Loaded
+ * whole: a reader's few hundred marks are a small list.
+ */
+@Injectable({ providedIn: "root" })
+export class MarksService {
+  private readonly db = inject(DatabaseService)
+  private readonly marks = signal<readonly Mark[]>([])
+  private readonly byVerse = computed(
+    () =>
+      new Map(this.marks().map((m) => [key(m.bookId, m.chapter, m.verse), m])),
+  )
+  private saving: Promise<unknown> = Promise.resolve()
+
+  constructor() {
+    // Not while prerendering: no IndexedDB, and no reader's marks.
+    if (isBrowser()) this.saving = this.load()
+  }
+
+  private async load(): Promise<void> {
+    try {
+      this.marks.set(await this.db.getAll<Mark>("marks"))
+    } catch (error) {
+      console.error("Failed to load the verses' marks:", error)
+    }
+  }
+
+  /** The verse's highlight colour, if it has one. */
+  colorOf(verse: Pick<Verse, "bookId" | "chapterNumber" | "number">) {
+    return this.byVerse().get(
+      key(verse.bookId, verse.chapterNumber, verse.number),
+    )?.color
+  }
+
+  /**
+   * Highlights the verses in `color`, or takes their highlight away (null).
+   * Resolves to the marks they had before, for an undo (restore).
+   */
+  setColor(
+    verses: readonly Verse[],
+    color: MarkColorId | null,
+  ): Promise<Mark[]> {
+    const keys = new Set(
+      verses.map((v) => key(v.bookId, v.chapterNumber, v.number)),
+    )
+    const before = this.marks().filter((m) =>
+      keys.has(key(m.bookId, m.chapter, m.verse)),
+    )
+    const updated = Date.now()
+    const added: Mark[] = color
+      ? verses.map((v) => ({
+          bookId: v.bookId,
+          chapter: v.chapterNumber,
+          verse: v.number,
+          color,
+          updated,
+        }))
+      : []
+    return this.save((marks) => [
+      ...marks.filter((m) => !keys.has(key(m.bookId, m.chapter, m.verse))),
+      ...added,
+    ]).then(() => before)
+  }
+
+  /** Puts the verses' marks back as they were (setColor's answer). */
+  restore(verses: readonly Verse[], before: readonly Mark[]): Promise<void> {
+    const keys = new Set(
+      verses.map((v) => key(v.bookId, v.chapterNumber, v.number)),
+    )
+    return this.save((marks) => [
+      ...marks.filter((m) => !keys.has(key(m.bookId, m.chapter, m.verse))),
+      ...before,
+    ])
+  }
+
+  /**
+   * Applies `change` to the marks as stored, one save at a time. Without
+   * IndexedDB (a private window) they are kept for this visit only.
+   */
+  private save(change: (marks: Mark[]) => Mark[]): Promise<void> {
+    const saving = this.saving
+      .catch(() => {})
+      .then(async () => {
+        const saved = await this.db.update<Mark>(
+          "marks",
+          (m) => [m.bookId, m.chapter, m.verse],
+          change,
+        )
+        this.marks.set(saved ?? change([...this.marks()]))
+      })
+    this.saving = saving
+    return saving
+  }
+}

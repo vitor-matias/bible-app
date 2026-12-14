@@ -5,7 +5,7 @@ import { Injectable } from "@angular/core"
 })
 export class DatabaseService {
   private readonly DB_NAME = "offline-bible"
-  private readonly DB_VERSION = 2 // Incremented to add bookmarks store
+  private readonly DB_VERSION = 3 // 3 added the verses' marks
   private db: IDBDatabase | null = null
   private dbPromise: Promise<IDBDatabase | null> | null = null
 
@@ -32,6 +32,12 @@ export class DatabaseService {
           // For bookmarks, we can use a combination of bookId and chapter, or just a unique id.
           // The current Bookmark interface doesn't have a unique ID, but bookId+chapter is unique per bookmark in this app's context.
           db.createObjectStore("bookmarks", { keyPath: ["bookId", "chapter"] })
+        }
+        // A verse's highlight (and, later, its note), by the verse as stored.
+        if (!db.objectStoreNames.contains("marks")) {
+          db.createObjectStore("marks", {
+            keyPath: ["bookId", "chapter", "verse"],
+          })
         }
       }
 

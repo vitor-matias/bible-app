@@ -11,6 +11,7 @@ import { AutoScrollService } from "../../services/auto-scroll.service"
 import { BackButtonService } from "../../services/back-button.service"
 import { BibleReferenceService } from "../../services/bible-reference.service"
 import { KeepAwakeService } from "../../services/keep-awake.service"
+import { MarksService } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
@@ -2124,6 +2125,26 @@ describe("VerseComponent", () => {
       // So the bars' own tap handler doesn't hide them.
       expect(tap(text()).defaultPrevented).toBe(true)
       expect(host.classList).toContain("verse-selected")
+    })
+
+    // Highlighted: the tint and its underline style, and the number says it.
+    it("shows its highlight, with an underline style of the colour's own", () => {
+      const marks = TestBed.inject(MarksService)
+      const colorOf = vi.spyOn(marks, "colorOf").mockReturnValue("blue")
+      const host = render()
+      const run = host.querySelector(".verseRun:not(:empty)") as HTMLElement
+
+      expect(host.getAttribute("data-mark")).toBe("blue")
+      expect(getComputedStyle(run).textDecorationStyle).toBe("dotted")
+      expect(number().getAttribute("aria-label")).toBe(
+        "Versículo 1, sublinhado a azul",
+      )
+
+      colorOf.mockReturnValue(undefined)
+      setData(fixture, makeVerse({ text: [{ type: "text", text: "x" }] }))
+      fixture.detectChanges()
+      expect(host.hasAttribute("data-mark")).toBe(false)
+      expect(number().getAttribute("aria-label")).toBe("Versículo 1")
     })
 
     // A keyboard reaches the number, a button: Enter and Space choose.

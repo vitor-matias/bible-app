@@ -120,6 +120,10 @@ data class ChromeState(
     val filterOpen: Boolean = false,
     /** The reader has verses chosen: the title ("3 versículos") for the contextual bar; null when none. */
     val selectionTitle: String? = null,
+    /** The highlight colours the chosen verses can take, in menu order. */
+    val selectionColors: List<MarkColor> = emptyList(),
+    /** The colour id all chosen verses share; null when they differ or have none. */
+    val selectionColor: String? = null,
     // Search, or a list's filter
     val query: String = "",
     // Page
@@ -162,9 +166,22 @@ data class ChromeState(
                 filterPlaceholder = call.getString("filterPlaceholder"),
                 filterOpen = call.getBoolean("filterOpen", false)!!,
                 selectionTitle = call.getObject("selection", null)?.optString("title")?.takeIf { it.isNotBlank() },
+                selectionColors = objects(call.getObject("selection", null)?.optJSONArray("colors")).mapNotNull(MarkColor::from),
+                selectionColor = call.getObject("selection", null)?.optNullableString("color"),
                 query = call.getString("query", "")!!,
                 title = call.getString("title", "")!!,
             )
+        }
+    }
+}
+
+/** A highlight colour: [id] is what comes back in `selection-mark`, [swatch] its ARGB colour. */
+data class MarkColor(val id: String, val name: String, val swatch: Int) {
+    companion object {
+        fun from(json: JSONObject): MarkColor? {
+            val id = json.optString("id").takeIf { it.isNotBlank() } ?: return null
+            val swatch = cssHexColor(json.optString("swatch")) ?: return null
+            return MarkColor(id, json.optString("name").ifBlank { id }, swatch)
         }
     }
 }

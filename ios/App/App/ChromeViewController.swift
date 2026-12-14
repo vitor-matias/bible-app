@@ -370,6 +370,12 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// The bar while verses are chosen, as Photos': close, the count, Copiar,
     /// Partilhar. Made once, like the rest.
     lazy var selectionDoneItem = barButton("xmark", "Cancelar seleção", "selection-done")
+    /// Its menu opens on tap and is rebuilt with each state.
+    lazy var selectionHighlightItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(title: "Sublinhar", image: UIImage(systemName: "highlighter"), menu: nil)
+        item.accessibilityLabel = "Sublinhar"
+        return item
+    }()
     lazy var selectionCopyItem = barButton("doc.on.doc", "Copiar", "selection-copy")
     lazy var selectionShareItem = barButton("square.and.arrow.up", "Partilhar", "selection-share")
     /// Read by VoiceOver, not tappable.
