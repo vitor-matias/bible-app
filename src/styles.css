@@ -500,6 +500,20 @@ bible-reader .books-loading {
     margin-bottom: calc(128px + var(--app-inset-bottom));
   }
 
+  /* The selection bar, 56px with its 44px buttons, takes the foot of the
+     screen: the arrows sat on the last line above it, and «Copiado» over
+     them. Both go above it. */
+  body:has(.verse-selection-bar)
+    .floating-nav-button:is(.prev-chapter, .next-chapter) {
+    bottom: calc(72px + var(--app-inset-bottom));
+  }
+
+  body:not(.native-chrome):has(.verse-selection-bar)
+    .cdk-overlay-pane
+    .mat-mdc-snack-bar-container {
+    margin-bottom: calc(128px + var(--app-inset-bottom));
+  }
+
   /* Verses chosen too: the controls go above the selection bar, 68px up
      (below), and the arrows and a toast above them in turn. */
   body:has(.verse-selection-bar):has(.auto-scroll-controls)
@@ -519,6 +533,48 @@ bible-reader .books-loading {
    over it, took the taps meant for Copiar and Partilhar. They go above it. */
 body:has(.verse-selection-bar) .auto-scroll-controls {
   bottom: calc(68px + var(--app-inset-bottom));
+}
+
+/* A verse number's target, which chooses the verse: it was its 5-13 px
+   glyph, and in a verse with notes the notes icon's own target (centred on
+   the icon, verse.component.css) covered it whole. It reaches left from the
+   number's right edge, over the end of the verse before, and wins where the
+   two meet; the icon keeps what lies right of the number. Here rather than in
+   verse.component.css, whose 6 kB budget it would break (the role marks the
+   verse's own numbers, unscoped here). */
+.verseNumber[role="button"] {
+  position: relative;
+}
+
+.verseNumber[role="button"]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  transform: translateY(-50%);
+}
+
+@media (pointer: coarse) {
+  .verseNumber[role="button"]::after {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.native-chrome .verseNumber[role="button"]::after {
+  width: 44px;
+  height: 44px;
+}
+
+/* The number from the keyboard: a 2px ring, not the default hairline around
+   a 5 px glyph. */
+.verseNumber[role="button"]:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 /* A toast under an overlay shown after it (a dialog, a menu, the bookmarks),

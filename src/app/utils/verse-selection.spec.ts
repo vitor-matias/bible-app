@@ -3,6 +3,7 @@ import {
   selectionTitle,
   selectionVerses,
   verseLabel,
+  verseName,
 } from "./verse-selection"
 
 function verse(number: number, numberLabel?: string): Verse {
@@ -101,6 +102,19 @@ describe("verse selection", () => {
   })
 
   // As the data has it: Zc 3 stores its 9a under key 8.
+  // Ester 1's addition A and the chapter's own verses both read
+  // "Versículo 1…17" to a screen reader.
+  it("names a verse for a screen reader, with an addition's letter", () => {
+    const a1 = {
+      ...verse(1),
+      bookId: "est",
+      chapterNumber: 1,
+      supplement: true,
+    }
+    expect(verseName(a1)).toBe("Versículo A1")
+    expect(verseName(verse(3))).toBe("Versículo 3")
+  })
+
   it("names a verse as printed", () => {
     expect(verseLabel(verse(8, "9a"))).toBe("9a")
     expect(verseLabel(v3)).toBe("3")

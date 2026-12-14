@@ -609,7 +609,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
         void this.verseSelection.share()
         break
       case "selection-done":
-        this.verseSelection.clear()
+        this.verseSelection.cancel()
         break
       case "selection-mark":
         void this.verseSelection.mark(

@@ -7,8 +7,8 @@ const NOT_VERSE_TEXT =
   "[data-section-heading], verse-section, .verseNumber, .footnoteIndicator, .chapterNumber, .references"
 
 /**
- * Verses copied from the block carry their reference after them:
- * «Bem-aventurados os pobres… — Mateus 5,3-4». Only the verses
+ * Verses copied from the block carry their reference after them, on a line
+ * of its own as Copiar writes it: «Bem-aventurados os pobres…\n— Mateus 5,3-4». Only the verses
  * whose text is in the selection count (the reader gives each its number as
  * id); a selection with none (a heading, the introduction) copies as is.
  */
@@ -44,7 +44,8 @@ export class CopyReferenceDirective {
       passage.chapter,
       first === last ? first : `${first}-${last}`,
     )
-    event.clipboardData.setData("text/plain", `${text} — ${reference}`)
+    // As Copiar writes it: the citation on a line of its own.
+    event.clipboardData.setData("text/plain", `${text}\n— ${reference}`)
     event.preventDefault()
   }
 
