@@ -50,6 +50,7 @@ import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
 import { CHAPTER_STEP } from "../../services/toast.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
+import { markLinked, shownLocation } from "../../utils/shown-location"
 import { parseVerseRef } from "../../utils/verse-ref"
 import {
   BibleReaderComponent,
@@ -1709,6 +1710,26 @@ describe("BibleReaderComponent", () => {
     const introBook = (): Book => ({
       ...(mockBooks[0] as unknown as Book),
       introduction: [{ type: "introParagraph", text: "intro" }],
+    })
+
+    // Review: the old link's numbers would be read in the chapter loading.
+    it("forgets the last link's verses as another chapter is asked for", () => {
+      const address = window.location.href
+      history.replaceState(history.state, "", "?verseStart=3")
+      const verse = document.createElement("verse")
+      verse.id = "3"
+      verse.style.cssText = "position:fixed;top:-500px"
+      verse.textContent = "Bem-aventurados"
+      document.body.append(verse)
+      try {
+        markLinked(3)
+        expect(shownLocation().search).toBe("")
+        component.getChapter(5)
+        expect(shownLocation().search).toBe("?verseStart=3")
+      } finally {
+        verse.remove()
+        history.replaceState(history.state, "", address)
+      }
     })
 
     it("exposes router link arrays for the prev/next chapter anchors", async () => {

@@ -1235,6 +1235,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     highlight = true,
   ) {
     this.pendingChapter = chapter
+    // The last link's verses: not this chapter's, which may share their numbers.
+    markLinked()
     clearTimeout(this.retryFeedbackTimer)
     // The failure page's retry is for an older load: it would cancel this one.
     if (this.chapterUnavailable) {

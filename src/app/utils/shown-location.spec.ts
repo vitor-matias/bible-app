@@ -77,4 +77,23 @@ describe("shownLocation", () => {
       }
     },
   )
+
+  // Review: the apps' bars float over a scroller that fills the screen.
+  it.each(["top:220px", "top:470px"])(
+    "drops a verse under the native bars (%s)",
+    (place) => {
+      const area = document.createElement("mat-drawer-content")
+      area.style.cssText =
+        "display:block;position:fixed;top:200px;left:0;width:300px;height:300px;" +
+        "scroll-padding-top:60px;scroll-padding-bottom:60px"
+      document.body.append(area)
+      area.append(verse)
+      try {
+        verse.style.cssText = `position:fixed;${place};left:10px;height:20px`
+        expect(shownLocation().search).toBe("?x=1")
+      } finally {
+        area.remove()
+      }
+    },
+  )
 })

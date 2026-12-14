@@ -43,14 +43,22 @@ export function shownLocation(): Pick<
  * the pages view keeps the other pages beside this one.
  */
 function onScreen(verse: Element): boolean {
-  const shown = (
+  const area =
     verse.closest(".paged-view-container") ??
     verse.closest("mat-drawer-content")
-  )?.getBoundingClientRect()
+  const shown = area?.getBoundingClientRect()
+  // The apps' bars float over the scroller, which pads by their size (review).
+  const style = area && getComputedStyle(area)
+  const above = Number.parseFloat(style?.scrollPaddingTop ?? "") || 0
+  const below = Number.parseFloat(style?.scrollPaddingBottom ?? "") || 0
   const { top, bottom, left, right } = verse.getBoundingClientRect()
   return (
-    bottom > Math.max(0, shown?.top ?? 0) &&
-    top < Math.min(window.innerHeight, shown?.bottom ?? window.innerHeight) &&
+    bottom > Math.max(0, (shown?.top ?? 0) + above) &&
+    top <
+      Math.min(
+        window.innerHeight,
+        (shown?.bottom ?? window.innerHeight) - below,
+      ) &&
     right > Math.max(0, shown?.left ?? 0) &&
     left < Math.min(window.innerWidth, shown?.right ?? window.innerWidth)
   )

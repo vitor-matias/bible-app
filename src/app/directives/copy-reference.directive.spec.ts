@@ -233,4 +233,21 @@ describe("CopyReferenceDirective in the reader's verses", () => {
       /Bom Pastor[\s\S]*ovelhas\. — Ezequiel 34,11$/,
     )
   })
+
+  // Review: a drag upwards is still upwards after the copy.
+  it("leaves a backward selection as it was", () => {
+    const end = heading()
+    const start = host.querySelector('verse[id="10"]') as HTMLElement
+    const selection = document.getSelection() as Selection
+    selection.setBaseAndExtent(end, end.childNodes.length, start, 0)
+    host.querySelector("verse")?.dispatchEvent(
+      new ClipboardEvent("copy", {
+        clipboardData: new DataTransfer(),
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    expect(selection.anchorNode).toBe(end)
+    expect(selection.focusNode).toBe(start)
+  })
 })

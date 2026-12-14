@@ -77,14 +77,21 @@ export class CopyReferenceDirective {
         ),
     )
     if (!next) return null
-    const whole = range.cloneRange()
+    // Put back end for end: the drag may have run backwards (review).
+    const { anchorNode, anchorOffset, focusNode, focusOffset } = selection
     const before = range.cloneRange()
     before.setEndBefore(next)
     selection.removeAllRanges()
     selection.addRange(before)
     const text = selection.toString()
-    selection.removeAllRanges()
-    selection.addRange(whole)
+    if (anchorNode && focusNode) {
+      selection.setBaseAndExtent(
+        anchorNode,
+        anchorOffset,
+        focusNode,
+        focusOffset,
+      )
+    }
     return text.replace(/\u200b/g, "").trim()
   }
 
