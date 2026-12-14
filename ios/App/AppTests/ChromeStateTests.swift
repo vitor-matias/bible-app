@@ -555,11 +555,19 @@ final class ChromeStateTests: XCTestCase {
         window.rootViewController = picker
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
+        // On screen before the push, or it doesn't animate: a slow CI runner
+        // pushed before then, with no transition to wait for.
+        let shown = Date().addingTimeInterval(5)
+        while picker.view.window == nil || picker.topViewController?.view.window == nil,
+              Date() < shown {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         let swipe = RightwardPan()
 
+        // Asked at once: a fixed wait could outlast a fast push, or a slow
+        // runner's start.
         picker.pushViewController(UIViewController(), animated: true)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(picker.viewControllers.count, 2)
         XCTAssertNotNil(picker.transitionCoordinator)
         XCTAssertFalse(picker.gestureRecognizerShouldBegin(swipe))
