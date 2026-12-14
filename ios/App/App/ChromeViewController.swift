@@ -378,6 +378,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     }()
     lazy var selectionCopyItem = barButton("doc.on.doc", "Copiar", "selection-copy")
     lazy var selectionShareItem = barButton("square.and.arrow.up", "Partilhar", "selection-share")
+    /// The last Partilhar tapped ("share" in ⋯ or "selection-share"), which the
+    /// share sheet grows from.
+    var shareTapped: String?
     /// Read by VoiceOver, not tappable.
     lazy var selectionTitleLabel: UILabel = {
         let label = UILabel()

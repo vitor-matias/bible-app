@@ -1,5 +1,5 @@
 @if (!native && selection.count()) {
-<div class="bar verse-selection-bar" role="toolbar" aria-label="Versículos selecionados">
+<div class="bar verse-selection-bar" role="toolbar" aria-label="Versículos selecionados" (focusin)="onFocusIn($event)">
   <button type="button" mat-icon-button aria-label="Cancelar seleção" (click)="selection.cancel()" (keydown.shift.tab)="backToVerse($event)">
     <mat-icon>close</mat-icon>
   </button>
@@ -7,7 +7,7 @@
   <button type="button" mat-button [matMenuTriggerFor]="colorMenu" aria-label="Sublinhar">
     <mat-icon>border_color</mat-icon><span class="label">Sublinhar</span>
   </button>
-  <mat-menu #colorMenu="matMenu" yPosition="above" aria-label="Cores do sublinhado">
+  <mat-menu #colorMenu="matMenu" yPosition="above" class="verse-selection-colors" aria-label="Cores do sublinhado">
     <button type="button" mat-menu-item role="menuitemradio" aria-checked="false" (click)="selection.mark(null)">
       <span class="swatch none" aria-hidden="true"></span>Sem cor
     </button>

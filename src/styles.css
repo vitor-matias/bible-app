@@ -569,6 +569,14 @@ body:has(.verse-selection-bar) .auto-scroll-controls {
   height: 44px;
 }
 
+/* A marked verse's number lets taps through (verse.component.css): its
+   target takes them still, centred on the glyph above the long bottom
+   padding ((1.45em - 0.05em) / 2 above the box's middle). */
+.verse-highlight .verseNumber[role="button"]::after {
+  top: calc(50% - 0.7em);
+  pointer-events: auto;
+}
+
 /* The number from the keyboard: a 2px ring, not the default hairline around
    a 5 px glyph. */
 .verseNumber[role="button"]:focus-visible {

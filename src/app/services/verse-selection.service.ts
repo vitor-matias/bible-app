@@ -62,11 +62,14 @@ export class VerseSelectionService {
   private readonly pickerHint = inject(PassagePickerHintService)
   private readonly platformId = inject(PLATFORM_ID)
   private hintOffered = false
+  private hintTimer?: ReturnType<typeof setTimeout>
 
   private passage?: { book: Book; chapter: number; verses: Verse[] }
   private readonly chosen = signal<readonly Verse[]>([])
   /** The last tap, and the pick before it, for a double click to undo. */
   private lastTap?: { verse: Verse; before: readonly Verse[] }
+  /** The verse chosen from the keyboard whose next Tab goes to the bar. */
+  private tabToActions?: Verse
 
   /** The verses chosen, in the chapter's order. */
   readonly verses = this.chosen.asReadonly()
@@ -115,6 +118,7 @@ export class VerseSelectionService {
     const added = !this.chosen().includes(verse)
     this.lastTap = { verse, before: this.chosen() }
     this.set(nextSelection(passage.verses, this.chosen(), verse))
+    this.tabToActions = fromKeyboard && added ? verse : undefined
     const state = added ? "selecionado" : "removido"
     const howTo =
       fromKeyboard && added && !this.nativeChrome.enabled
@@ -126,8 +130,20 @@ export class VerseSelectionService {
   }
 
   clear(): void {
-    this.lastTap = undefined
+    this.lastTap = this.tabToActions = undefined
     this.set([])
+  }
+
+  /**
+   * Whether a Tab from this verse's number goes to the bar: once, right after
+   * it was chosen from the keyboard, so Tab still reaches the next verse.
+   */
+  takeTabToActions(verse: Verse): boolean {
+    if (this.tabToActions !== verse || !this.chosen().includes(verse)) {
+      return false
+    }
+    this.tabToActions = undefined
+    return true
   }
 
   /** The reader let the choice go (✕, Escape, Back): said, unlike a new chapter's. */
@@ -152,11 +168,20 @@ export class VerseSelectionService {
       return
     }
     this.hintOffered = true
-    setTimeout(() => {
+    this.hintTimer = setTimeout(() => {
+      this.hintTimer = undefined
       if (this.count() || this.preferences.getVerseHintSeen()) return
       this.preferences.setVerseHintSeen()
       this.toast.show(VERSE_HINT, { duration: VERSE_HINT_MS })
     }, VERSE_HINT_DELAY_MS)
+  }
+
+  /** The reader closed before the hint was due: the next one offers it. */
+  withdrawHint(): void {
+    if (this.hintTimer === undefined) return
+    clearTimeout(this.hintTimer)
+    this.hintTimer = undefined
+    this.hintOffered = false
   }
 
   /** A click that chose nothing: no double click may undo an older tap. */
@@ -316,13 +341,15 @@ export class VerseSelectionService {
     const last = byPrinted[byPrinted.length - 1]
     const start = ref(first)
     const end = ref(last)
-    const query = new URLSearchParams({ verseStart: String(start) })
     // The reader reads the end in the start's numbering: from an addition
     // ("A17") into the chapter's own verses ("1") it would stop inside the
-    // addition. Such a link opens at the first verse.
-    if (last !== first && typeof start === typeof end) {
-      query.set("verseEnd", String(end))
-    }
+    // addition. Such a link opens at the first verse read, whose printed
+    // number (17) may be higher than the rest's.
+    const mixed = typeof start !== typeof end
+    const query = new URLSearchParams({
+      verseStart: String(mixed ? ref(verses[0]) : start),
+    })
+    if (last !== first && !mixed) query.set("verseEnd", String(end))
     const path = `/${this.bookService.getUrlAbrv(passage.book)}/${passage.chapter}`
     const url = new URL(`${path}?${query}`, window.location.origin)
     return shareableUrl(url)
