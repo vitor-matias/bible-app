@@ -60,6 +60,8 @@ export class CopyReferenceDirective {
     range: Range,
     block: Element,
   ): string | null {
+    // Firefox's Ctrl+drag: cutting one range would drop the others (review).
+    if (selection.rangeCount > 1) return null
     const walker = this.document.createTreeWalker(block, NodeFilter.SHOW_TEXT)
     let words: Node | undefined
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {

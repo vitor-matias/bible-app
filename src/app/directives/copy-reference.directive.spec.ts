@@ -91,6 +91,23 @@ describe("CopyReferenceDirective", () => {
     )
   })
 
+  // Review: the cut is of one range, and Firefox can select several.
+  it("leaves a selection of several ranges whole", () => {
+    const heading = document.createElement("span")
+    heading.setAttribute("data-section-heading", "")
+    heading.textContent = "Os falsos mestres"
+    host.querySelector('verse[id="4"]')?.append(heading)
+    vi.spyOn(Selection.prototype, "rangeCount", "get").mockReturnValue(2)
+    const remove = vi.spyOn(Selection.prototype, "removeAllRanges")
+    const { text } = copy(
+      [textOf("3"), 1],
+      [heading.firstChild as Text, heading.textContent.length],
+    )
+    expect(text).toContain("Os falsos mestres")
+    // Once, by the spec's own selecting.
+    expect(remove).toHaveBeenCalledTimes(1)
+  })
+
   // Review: the heading's first word also sits inside it («A» of «Abraão»),
   // and the selection can stop partway through it.
   it.each([1, 5, 19])(
