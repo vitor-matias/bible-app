@@ -2434,6 +2434,21 @@ describe("BibleReaderComponent", () => {
       expect(component.studyModeActive).toBe(false)
     })
 
+    // The rail picks books and chapters where the drawer is not even rendered.
+    it("opens a book or a chapter from the rail, which has no drawer to close", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      turnStudyModeOn()
+      fixture.detectChanges()
+      expect(component.bookDrawer).toBeUndefined()
+
+      expect(() => component.onBookSubmit({ bookId: "gen" })).not.toThrow()
+      expect(() =>
+        component.onChapterSubmit({ chapterNumber: 2 }),
+      ).not.toThrow()
+      expect(routerSpy.navigate).toHaveBeenCalled()
+    })
+
     // The view-mode switch is hidden in study mode: it could only change what is saved.
     it("leaves the saved view mode alone while it is on", async () => {
       fixture.detectChanges()

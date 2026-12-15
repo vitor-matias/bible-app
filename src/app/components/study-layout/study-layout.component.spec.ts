@@ -24,7 +24,9 @@ const VERSES = [1, 2, 3].map(verse)
   imports: [StudyLayoutComponent, VerseComponent],
   template: `
     <div class="text-container">
-      <study-layout [autoScrollControls]="autoScroll()" (ready)="readies.set(readies() + 1)">
+      <study-layout [books]="books" [book]="books[0]" [chapters]="chapters" [chapterNumber]="2"
+        [autoScrollControls]="autoScroll()" (ready)="readies.set(readies() + 1)"
+        (selectBook)="picked.set($event.bookId)" (selectChapter)="chapterPicked.set($event.chapterNumber)">
         <div #bookContainer>
           <div #bookBlock class="bookBlock study-text">
             @for (v of verses; track v.number) {
@@ -38,6 +40,19 @@ const VERSES = [1, 2, 3].map(verse)
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 class HostComponent {
+  readonly books = [
+    {
+      id: "gen",
+      name: "Génesis",
+      shortName: "Gn",
+      abrv: "Gn",
+      chapterCount: 50,
+    },
+    { id: "exo", name: "Êxodo", shortName: "Ex", abrv: "Ex", chapterCount: 40 },
+  ] as Book[]
+  readonly chapters = [1, 2, 3].map((number) => ({ number })) as Chapter[]
+  readonly picked = signal("")
+  readonly chapterPicked = signal(0)
   readonly verses = VERSES
   readonly autoScroll = signal(false)
   readonly readies = signal(0)
@@ -151,6 +166,44 @@ describe("StudyLayoutComponent", () => {
 
       layout().toggleRail()
       expect(rail()).toBe("min(300px, 28vw)")
+    })
+  })
+
+  describe("the rail", () => {
+    const rail = () =>
+      fixture.nativeElement.querySelector(
+        "study-sidebar.study-rail",
+      ) as HTMLElement
+    const foldButton = () =>
+      rail().querySelector(".collapse-toggle") as HTMLButtonElement
+
+    it("lists the chapters of the book being read, and marks the open one", async () => {
+      await render()
+
+      const open = rail().querySelector(".chapter-cell.current")
+      expect(rail().querySelectorAll(".chapter-cell")).toHaveLength(3)
+      expect(open?.textContent?.trim()).toBe("2")
+    })
+
+    it("tells the reader which book and chapter the reader chose", async () => {
+      await render()
+
+      ;(
+        rail().querySelector(".chapter-cell:not(.current)") as HTMLElement
+      ).click()
+      expect(fixture.componentInstance.chapterPicked()).toBe(1)
+    })
+
+    // Its fold button stays rendered, so the focus is where it was.
+    it("folds from its own button, which keeps the focus", async () => {
+      await render()
+      foldButton().focus()
+
+      foldButton().click()
+
+      expect(container().classList.contains("rail-collapsed")).toBe(true)
+      expect(foldButton().getAttribute("aria-expanded")).toBe("false")
+      expect(document.activeElement).toBe(foldButton())
     })
   })
 

@@ -15,6 +15,7 @@ import {
 import { PreferencesService } from "../../services/preferences.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
+import { StudySidebarComponent } from "../study-sidebar/study-sidebar.component"
 import { StudyColumns } from "./study-columns"
 
 /** The reader's classes the layout puts on the container it sits in. */
@@ -38,7 +39,7 @@ const CONTAINER_CLASSES = {
 @Component({
   selector: "study-layout",
   standalone: true,
-  imports: [AutoScrollControlsComponent],
+  imports: [AutoScrollControlsComponent, StudySidebarComponent],
   templateUrl: "./study-layout.component.html",
   styleUrl: "./study-layout.component.css",
   // The classes it shares with the header's chrome and the reader's own text
@@ -48,9 +49,16 @@ const CONTAINER_CLASSES = {
   host: { class: "study-layout" },
 })
 export class StudyLayoutComponent {
+  readonly books = input<Book[]>([])
+  readonly book = input<Book>()
+  /** The book's chapters, introduction included, for the rail. */
+  readonly chapters = input<Chapter[]>([])
+  readonly chapterNumber = input(1)
   /** The reader asked for auto-scroll's controls. */
   readonly autoScrollControls = input(false)
 
+  readonly selectBook = output<{ bookId: Book["id"] }>()
+  readonly selectChapter = output<{ chapterNumber: Chapter["number"] }>()
   /** The layout is drawn: the reader puts the text back where it was. */
   readonly ready = output<void>()
 

@@ -17,7 +17,9 @@
        stand in for the drawer's, so chapter transitions and deep-linked verse
        scrolling work here without knowing which layout is on screen. -->
   @defer {
-  <study-layout [autoScrollControls]="showAutoScrollControls" (ready)="onStudyReady()">
+  <study-layout [books]="books" [book]="book" [chapters]="chaptersWithIntro" [chapterNumber]="chapterNumber"
+    [autoScrollControls]="showAutoScrollControls" (ready)="onStudyReady()" (selectBook)="onBookSubmit($event)"
+    (selectChapter)="onChapterSubmit($event)">
     <div #bookContainer>
       <div #bookBlock class="bookBlock study-text">
         @if (chapter) {

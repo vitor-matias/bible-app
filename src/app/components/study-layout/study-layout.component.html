@@ -1,5 +1,6 @@
-<!-- The rail: the books and chapters (see the rail's own component). -->
-<div class="study-rail"></div>
+<study-sidebar class="study-rail" [books]="books()" [book]="book()" [chapters]="chapters()"
+  [selectedChapter]="chapterNumber()" [collapsed]="railFolded()" (selectBook)="selectBook.emit($event)"
+  (selectChapter)="selectChapter.emit($event)" (toggleCollapsed)="toggleRail()"></study-sidebar>
 
 <!-- Dividers: drag them, or focus one and use the arrows. Home hands the
      column back to the width the layout chose for it. -->
