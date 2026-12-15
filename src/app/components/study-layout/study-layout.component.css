@@ -440,9 +440,12 @@
 }
 
 /* The selection bar is fixed to the window's foot: under study mode it spans
-   the reading column, not the two columns beside it. */
+   the reading column, not the two columns beside it, and stands on the
+   edition's notice rather than covering it (--study-footer-height is measured
+   by the layout, for the notice wraps at a narrow window or a large text). */
 .text-container.study-active verse-selection-bar .bar {
   inset-inline: var(--study-rail-width) var(--study-panel-width);
+  bottom: var(--study-footer-height, 0px);
 }
 
 /* Auto-scroll's controls are fixed to the window; here they belong to the

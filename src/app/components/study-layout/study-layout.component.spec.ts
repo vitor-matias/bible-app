@@ -164,6 +164,57 @@ describe("StudyLayoutComponent", () => {
     expect(container().classList.contains("study-active")).toBe(false)
   })
 
+  // The selection bar is fixed to the window's foot, over the edition's notice.
+  describe("the edition's notice under the columns", () => {
+    const footer = () =>
+      fixture.nativeElement.querySelector(".study-footer") as HTMLElement
+    const measured = () =>
+      container().style.getPropertyValue("--study-footer-height")
+
+    it("has its height measured for the container, as the text grows", async () => {
+      await render()
+      await vi.waitFor(() =>
+        expect(measured()).toBe(`${footer().getBoundingClientRect().height}px`),
+      )
+      const oneLine = parseFloat(measured())
+
+      container().style.setProperty("--reader-text-scale", "1.5")
+
+      await vi.waitFor(() =>
+        expect(parseFloat(measured())).toBeGreaterThan(oneLine),
+      )
+      expect(measured()).toBe(`${footer().getBoundingClientRect().height}px`)
+    })
+
+    it("gives the container its height back when the layout goes", async () => {
+      await render()
+      await vi.waitFor(() => expect(measured()).not.toBe(""))
+
+      fixture.destroy()
+
+      expect(measured()).toBe("")
+    })
+
+    // The rule that stands the bar on it.
+    it("is where the selection bar stands, rather than behind it", async () => {
+      await render()
+      const reader = document.createElement("div")
+      reader.className = "text-container study-active"
+      reader.style.setProperty("--study-footer-height", "37px")
+      const host = reader.appendChild(
+        document.createElement("verse-selection-bar"),
+      )
+      const bar = host.appendChild(document.createElement("div"))
+      bar.className = "bar"
+      bar.style.position = "fixed"
+      document.body.appendChild(reader)
+
+      expect(getComputedStyle(bar).bottom).toBe("37px")
+
+      reader.remove()
+    })
+  })
+
   // The header swaps its toolbar for the chrome row once the layout is drawn.
   it("says it is drawn, once, and that it is gone when it leaves", async () => {
     await render()

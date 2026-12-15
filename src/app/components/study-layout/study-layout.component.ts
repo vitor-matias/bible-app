@@ -174,6 +174,7 @@ export class StudyLayoutComponent {
       {
         write: () => {
           this.syncContainer()
+          this.watchFooter()
           this.studyMode.layoutDrawn.set(true)
           this.ready.emit()
         },
@@ -216,9 +217,30 @@ export class StudyLayoutComponent {
       if (this.visibleFrame !== undefined) {
         cancelAnimationFrame(this.visibleFrame)
       }
+      this.footerWatch?.disconnect()
       this.studyMode.layoutDrawn.set(false)
       this.releaseContainer()
     })
+  }
+
+  private footerWatch?: ResizeObserver
+
+  /**
+   * The notice under the columns is as tall as its text wraps to, so its height
+   * is measured and handed to the container: the selection bar, fixed to the
+   * window's foot, sits above it instead of over it.
+   */
+  private watchFooter(): void {
+    const footer =
+      this.host.nativeElement.querySelector<HTMLElement>(".study-footer")
+    if (!footer || typeof ResizeObserver === "undefined") return
+    this.footerWatch = new ResizeObserver(() =>
+      this.container?.style.setProperty(
+        "--study-footer-height",
+        `${footer.getBoundingClientRect().height}px`,
+      ),
+    )
+    this.footerWatch.observe(footer)
   }
 
   /** Kept: the host has left the page by the time it is destroyed. */
@@ -560,5 +582,6 @@ export class StudyLayoutComponent {
     container.classList.remove(...Object.values(CONTAINER_CLASSES))
     container.style.removeProperty("--study-rail-width")
     container.style.removeProperty("--study-panel-width")
+    container.style.removeProperty("--study-footer-height")
   }
 }
