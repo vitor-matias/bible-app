@@ -46,6 +46,12 @@ export class StudyModeService {
   /** The reader asked for study mode. */
   readonly enabled = this.asked.asReadonly()
   readonly active = computed(() => this.wide() && this.asked())
+  /**
+   * The study layout is on screen, which is when the header swaps its toolbar
+   * for the one-row chrome: that row reads tokens the layout's chunk brings, so
+   * it waits for it. Set by the layout itself.
+   */
+  readonly layoutDrawn = signal(false)
 
   constructor() {
     // Server-rendered HTML has no window to measure, and the apps have no

@@ -90,3 +90,10 @@
   height: 16px !important;
   opacity: 0.6;
 }
+
+/* An entry with a second line, for what it gives. */
+.two-lines.mat-mdc-menu-item {
+  height: auto;
+  min-height: 56px;
+  padding-block: 8px;
+}

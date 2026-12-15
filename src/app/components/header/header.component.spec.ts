@@ -31,6 +31,7 @@ import { NetworkService } from "../../services/network.service"
 import { NotesService } from "../../services/notes.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PICKER_HINT_DELAY_MS } from "../../services/passage-picker-hint.service"
+import { StudyModeService } from "../../services/study-mode.service"
 import { ThemeService } from "../../services/theme.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
@@ -358,6 +359,94 @@ describe("HeaderComponent", () => {
     component.openMyNotes()
 
     expect(routerSpy.navigate).toHaveBeenCalledWith(["/notas"])
+  })
+
+  describe("study mode's entry in the menu", () => {
+    let study: StudyModeService
+
+    /** The window as wide as study mode needs, or not: the service measures a real one. */
+    const setWindow = (wide: boolean) =>
+      (study as unknown as { wide: { set: (wide: boolean) => void } }).wide.set(
+        wide,
+      )
+    const render = () => {
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+    }
+    const setBook = (id: string) => {
+      fixture.componentRef.setInput("book", {
+        id,
+        name: id,
+        shortName: id,
+        abrv: id,
+        chapterCount: 50,
+      })
+      render()
+    }
+
+    beforeEach(() => {
+      localStorage.removeItem("studyMode")
+      study = TestBed.inject(StudyModeService)
+    })
+
+    afterEach(() => {
+      localStorage.removeItem("studyMode")
+    })
+
+    // Nothing to offer below 1024 px, and in the apps the service never says it can.
+    it("is not offered where study mode cannot be shown", () => {
+      setWindow(false)
+      render()
+
+      expect(component.studyModeItem).toBeNull()
+    })
+
+    it("offers the way in, then the way back out", () => {
+      setWindow(true)
+      render()
+      expect(component.studyModeItem).toBe("off")
+
+      study.setEnabled(true)
+      render()
+      expect(component.studyModeItem).toBe("on")
+    })
+
+    // The About page and the index have no study layout.
+    it("is not offered on the About page or the index", () => {
+      setWindow(true)
+
+      setBook("about")
+      expect(component.studyModeItem).toBeNull()
+
+      setBook("indice/amor")
+      expect(component.studyModeItem).toBeNull()
+    })
+
+    it("turns study mode on from the menu and counts it", () => {
+      setWindow(true)
+
+      component.onToggleStudyMode()
+
+      expect(study.enabled()).toBe(true)
+      expect(analyticsServiceSpy.track).toHaveBeenCalledWith(
+        "study_mode_toggle",
+        expect.objectContaining({ enabled: true, book: "gen" }),
+      )
+    })
+
+    // The toolbar's own search and book chip give way to the one row.
+    it("swaps the toolbar for the one-row chrome once the layout is drawn", () => {
+      const toolbar = () => fixture.nativeElement.querySelector("mat-toolbar")
+      const chrome = () => fixture.nativeElement.querySelector(".study-chrome")
+      expect(toolbar()).not.toBeNull()
+
+      study.layoutDrawn.set(true)
+      render()
+
+      expect(toolbar()).toBeNull()
+      expect(chrome()).not.toBeNull()
+      expect(chrome().querySelector(".menuButton")).not.toBeNull()
+    })
   })
 
   describe("Android back button", () => {

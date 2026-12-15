@@ -6,7 +6,8 @@
       <mat-icon>{{ getThemeIcon() }}</mat-icon>
       <span class="menu-control-label">{{ getThemeLabel() }}</span>
     </button>
-    @if (viewMode() !== null) {
+    @if (viewMode() !== null && studyMode() !== 'on') {
+    <!-- Study mode never pages: the switch would change only what is saved. -->
     <button type="button" mat-menu-item class="menu-control labelled" (click)="toggleViewMode.emit()" [matTooltip]="getViewModeTooltip()" matTooltipPosition="above" [attr.aria-label]="getViewModeTooltip()">
       <mat-icon>{{ getViewModeIcon() }}</mat-icon>
       <span class="menu-control-label">{{ getViewModeLabel() }}</span>
@@ -36,6 +37,17 @@
     <mat-icon>edit_note</mat-icon>
     <span>As minhas notas</span>
   </button>
+  @if (studyMode(); as study) {
+  <button type="button" mat-menu-item class="two-lines" (click)="toggleStudyMode.emit()">
+    <mat-icon>view_sidebar</mat-icon>
+    <span>
+      {{ study === 'on' ? 'Voltar ao modo de leitura' : 'Modo de estudo' }}
+      @if (study === 'off') {
+      <small class="menu-item-note">Referências, notas de rodapé e pesquisa ao lado do texto</small>
+      }
+    </span>
+  </button>
+  }
   @if (autoScrollControlsVisible() !== null) {
   <button type="button" mat-menu-item (click)="viewMode() !== 'paged' && toggleAutoScrollControls.emit()" [disabled]="viewMode() === 'paged'" disabledInteractive>
     <mat-icon>arrow_circle_down</mat-icon>

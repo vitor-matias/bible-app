@@ -15,6 +15,7 @@ import { ReaderMenuComponent } from "./reader-menu.component"
       (increaseFontSize)="increases.set(increases() + 1)"
       (decreaseFontSize)="decreases.set(decreases() + 1)"
       (toggleAutoScrollControls)="toggles.set(toggles() + 1)"
+      [studyMode]="studyMode()" (toggleStudyMode)="studyToggles.set(studyToggles() + 1)"
       (myNotes)="myNotes.set(myNotes() + 1)" />
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -30,9 +31,64 @@ class HostComponent {
   readonly decreases = signal(0)
   readonly toggles = signal(0)
   readonly myNotes = signal(0)
+  readonly studyMode = signal<"off" | "on" | null>(null)
+  readonly studyToggles = signal(0)
 }
 
 describe("ReaderMenuComponent", () => {
+  describe("study mode's entry", () => {
+    const entry = () =>
+      Array.from(
+        document.querySelectorAll(".mat-mdc-menu-panel .mat-mdc-menu-item"),
+      ).find((item) => item.classList.contains("two-lines")) as
+        | HTMLElement
+        | undefined
+
+    const openWith = (item: "off" | "on" | null) => {
+      const fixture = TestBed.createComponent(HostComponent)
+      fixture.componentInstance.viewMode.set("scrolling")
+      fixture.componentInstance.studyMode.set(item)
+      fixture.detectChanges()
+      fixture.debugElement
+        .query(By.directive(MatMenuTrigger))
+        .injector.get(MatMenuTrigger)
+        .openMenu()
+      fixture.detectChanges()
+      return fixture
+    }
+
+    it("is absent where the page offers none", () => {
+      openWith(null)
+
+      expect(entry()).toBeUndefined()
+    })
+
+    it("names the way in, with what it gives", () => {
+      openWith("off")
+
+      expect(entry()?.textContent).toContain("Modo de estudo")
+      expect(entry()?.textContent).toContain("ao lado do texto")
+    })
+
+    // In study mode the text never pages: the switch would only change what is saved.
+    it("names the way back, and takes the page-by-page switch away", () => {
+      openWith("on")
+
+      expect(entry()?.textContent).toContain("Voltar ao modo de leitura")
+      expect(
+        document.querySelector('[aria-label^="Texto contínuo"]'),
+      ).toBeNull()
+    })
+
+    it("asks to turn study mode on or off", () => {
+      const fixture = openWith("off")
+
+      entry()?.click()
+
+      expect(fixture.componentInstance.studyToggles()).toBe(1)
+    })
+  })
+
   function open(
     viewMode: "scrolling" | "paged" | null,
     autoScroll: boolean | null,

@@ -1,11 +1,14 @@
 import { CommonModule, DOCUMENT, isPlatformBrowser } from "@angular/common"
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   DestroyRef,
+  ElementRef,
   effect,
   HostListener,
+  Injector,
   inject,
   input,
   type OnChanges,
@@ -58,6 +61,7 @@ import {
   PassagePickerHintService,
   PICKER_HINT_DELAY_MS,
 } from "../../services/passage-picker-hint.service"
+import { StudyModeService } from "../../services/study-mode.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
@@ -73,6 +77,7 @@ import { BookmarkSelectorComponent } from "../bookmark-selector/bookmark-selecto
 import {
   MENU_BUTTON,
   ReaderMenuComponent,
+  type StudyModeItem,
 } from "../reader-menu/reader-menu.component"
 import { ReportProblemComponent } from "../report-problem/report-problem.component"
 
@@ -213,6 +218,9 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   private readonly router = inject(Router)
   private readonly nativeChrome = inject(NativeChromeService)
   private readonly verseSelection = inject(VerseSelectionService)
+  protected readonly studyModeService = inject(StudyModeService)
+  private readonly injector = inject(Injector)
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef)
   private readonly notes = inject(NotesService)
   private readonly textAlign = inject(TextAlignService)
   private readonly bookService = inject(BookService)
@@ -399,6 +407,41 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       width: "90%",
       maxWidth: "500px",
     })
+  }
+
+  /**
+   * What the menu offers of study mode: nothing below 1024 px, in the apps
+   * (the service is never available there), or on the About page and the
+   * index, which have no study layout.
+   */
+  get studyModeItem(): StudyModeItem | null {
+    if (
+      !this.studyModeService.available() ||
+      this.book().id === "about" ||
+      this.isIndex
+    ) {
+      return null
+    }
+    return this.studyModeService.enabled() ? "on" : "off"
+  }
+
+  onToggleStudyMode(): void {
+    this.studyModeService.toggle()
+    void this.analyticsService.track("study_mode_toggle", {
+      enabled: this.studyModeService.enabled(),
+      book: this.book().id,
+      chapter: this.chapterNumber(),
+    })
+    // The menu closes and gives the focus back to the button that opened it,
+    // but each chrome draws its own button, so that one is gone: the focus
+    // goes to the one that took its place, not to the top of the page.
+    afterNextRender(
+      () =>
+        this.host.nativeElement
+          .querySelector<HTMLElement>(MENU_BUTTON)
+          ?.focus({ preventScroll: true }),
+      { injector: this.injector },
+    )
   }
 
   /** The About page, which the book pickers no longer list. */

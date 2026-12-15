@@ -1,0 +1,44 @@
+<!-- The rail: the books and chapters (see the rail's own component). -->
+<div class="study-rail"></div>
+
+<!-- Dividers: drag them, or focus one and use the arrows. Home hands the
+     column back to the width the layout chose for it. -->
+<div data-no-swipe class="study-resizer rail-divider" role="separator" aria-orientation="vertical" tabindex="0"
+  aria-label="Largura da lista de livros" [attr.aria-valuenow]="columns.values.rail"
+  [attr.aria-valuemin]="columns.limits.rail.min" [attr.aria-valuemax]="columns.limits.rail.max"
+  (focus)="columns.announce()" (pointerdown)="columns.start('rail', $event)"
+  (pointermove)="columns.move($event)" (pointerup)="columns.end($event)"
+  (pointercancel)="columns.end($event)" (keydown)="columns.key('rail', $event)"
+  (dblclick)="columns.reset('rail')"></div>
+
+<!-- The chapter, and beside it whatever the reader opens next to it. The text
+     is the reader's, projected in: its #bookContainer and #bookBlock are the
+     reader's own refs, so chapter transitions and deep-linked verse scrolling
+     work without knowing which layout is on screen. -->
+<div class="study-column">
+  <div class="study-pane" #pane>
+    <ng-content />
+    @if (autoScrollControls() && pane) {
+    <app-auto-scroll-controls [scrollElement]="pane" [lineHeightElement]="pane.querySelector('.bookBlock') ?? pane">
+    </app-auto-scroll-controls>
+    }
+  </div>
+</div>
+
+<div data-no-swipe class="study-resizer panel-divider" role="separator" aria-orientation="vertical" tabindex="0"
+  aria-label="Largura do aparato" [attr.aria-valuenow]="columns.values.panel"
+  [attr.aria-valuemin]="columns.limits.panel.min" [attr.aria-valuemax]="columns.limits.panel.max"
+  (focus)="columns.announce()" (pointerdown)="columns.start('panel', $event)"
+  (pointermove)="columns.move($event)" (pointerup)="columns.end($event)"
+  (pointercancel)="columns.end($event)" (keydown)="columns.key('panel', $event)"
+  (dblclick)="columns.reset('panel')"></div>
+
+<!-- The panel: references, footnotes, search (see its own component). -->
+<div class="study-aside"></div>
+
+<!-- Spans all three columns: the notice covers the edition, so it runs the
+     width of the page. -->
+<footer class="study-footer">
+  <b>© DIFUSORA BÍBLICA</b> — Reservados todos os direitos. É proibida a reprodução, total ou parcial, do texto,
+  sem autorização, por escrito, da Editora.
+</footer>

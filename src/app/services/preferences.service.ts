@@ -56,6 +56,9 @@ export class PreferencesService {
     FONT_SIZE_PREFIX: "fontSize",
     VIEW_MODE: "viewMode",
     STUDY_MODE: "studyMode",
+    STUDY_SIDEBAR_COLLAPSED: "studySidebarCollapsed",
+    STUDY_PANEL_COLLAPSED: "studyPanelCollapsed",
+    STUDY_COLUMN_WIDTHS: "studyColumnWidths",
     ONBOARDING_SEEN: "onboardingSeen",
     APP_PROMO_SEEN: "appPromoSeen",
     NATIVE_BARS_ONBOARDING_SEEN: "nativeBarsOnboardingSeen",
@@ -212,6 +215,55 @@ export class PreferencesService {
     this.write(this.KEYS.STUDY_MODE, enabled.toString())
   }
 
+  /**
+   * Whether each of study mode's side columns is folded away. Kept apart from
+   * study mode itself: a reader who wants the text wide keeps it wide.
+   */
+  getStudySidebarCollapsed(): boolean {
+    return this.read(this.KEYS.STUDY_SIDEBAR_COLLAPSED) === "true"
+  }
+
+  setStudySidebarCollapsed(collapsed: boolean): void {
+    this.write(this.KEYS.STUDY_SIDEBAR_COLLAPSED, collapsed.toString())
+  }
+
+  getStudyPanelCollapsed(): boolean {
+    return this.read(this.KEYS.STUDY_PANEL_COLLAPSED) === "true"
+  }
+
+  setStudyPanelCollapsed(collapsed: boolean): void {
+    this.write(this.KEYS.STUDY_PANEL_COLLAPSED, collapsed.toString())
+  }
+
+  /**
+   * The widths the reader dragged study mode's columns to (pixels), and the
+   * share of the reading column its text keeps beside an open passage. Anything
+   * missing was never moved, and the layout's own width applies.
+   */
+  getStudyColumnWidths(): StudyColumnWidths {
+    const stored = this.read(this.KEYS.STUDY_COLUMN_WIDTHS)
+    if (!stored) return {}
+    try {
+      const parsed: unknown = JSON.parse(stored)
+      if (!parsed || typeof parsed !== "object") return {}
+      const widths = parsed as Record<string, unknown>
+      const read = (key: string): number | undefined => {
+        const value = widths[key]
+        return typeof value === "number" && Number.isFinite(value)
+          ? value
+          : undefined
+      }
+      return { rail: read("rail"), panel: read("panel"), split: read("split") }
+    } catch {
+      // Written by hand or by something else: the defaults apply.
+      return {}
+    }
+  }
+
+  setStudyColumnWidths(widths: StudyColumnWidths): void {
+    this.write(this.KEYS.STUDY_COLUMN_WIDTHS, JSON.stringify(widths))
+  }
+
   /** As getOnboardingSeen: seen when storage is unusable. */
   getAppPromoSeen(): boolean {
     const stored = this.read(this.KEYS.APP_PROMO_SEEN)
@@ -221,4 +273,11 @@ export class PreferencesService {
   setAppPromoSeen(seen: boolean): void {
     this.write(this.KEYS.APP_PROMO_SEEN, seen.toString())
   }
+}
+
+/** Pixels for the side columns, and a percentage for the reading split. */
+export type StudyColumnWidths = {
+  rail?: number
+  panel?: number
+  split?: number
 }

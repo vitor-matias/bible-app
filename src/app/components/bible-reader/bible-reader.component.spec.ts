@@ -8,7 +8,12 @@ import {
   PLATFORM_ID,
   signal,
 } from "@angular/core"
-import { ComponentFixture, TestBed } from "@angular/core/testing"
+import {
+  ComponentFixture,
+  DeferBlockBehavior,
+  DeferBlockState,
+  TestBed,
+} from "@angular/core/testing"
 import { MatBottomSheet } from "@angular/material/bottom-sheet"
 import { type MatDrawer, MatSidenavModule } from "@angular/material/sidenav"
 import { MatSnackBar } from "@angular/material/snack-bar"
@@ -40,6 +45,7 @@ import { OfflineDataService } from "../../services/offline-data.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
+import { StudyModeService } from "../../services/study-mode.service"
 import { CHAPTER_STEP } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
@@ -56,6 +62,16 @@ class IndexPageStub {}
 const STEP = { info: CHAPTER_STEP }
 /** A failed chapter going back to the one shown (DepthLocationStrategy). */
 const REVERT = { replaceUrl: true, state: REVERT_STATE }
+
+/** Whether the reader asked for auto-scroll's controls (it shows them only where the text scrolls). */
+function setAutoScrollPreference(
+  component: BibleReaderComponent,
+  asked: boolean,
+): void {
+  ;(
+    component as unknown as { autoScrollControlsPreference: boolean }
+  ).autoScrollControlsPreference = asked
+}
 
 describe("BibleReaderComponent", () => {
   let component: BibleReaderComponent
@@ -123,8 +139,12 @@ describe("BibleReaderComponent", () => {
       // VerseSelectionService's once-only hint: seen, so it stays out of the way.
       "getVerseHintSeen",
       "setVerseHintSeen",
+      // StudyModeService: off, as it is for anyone who never asked for it.
+      "getStudyMode",
+      "setStudyMode",
     ])
     preferencesServiceSpy.getVerseHintSeen.mockReturnValue(true)
+    preferencesServiceSpy.getStudyMode.mockReturnValue(false)
 
     routerSpy = createSpyObj("Router", ["navigate"])
     routerSpy.navigate.mockResolvedValue(true)
@@ -217,9 +237,11 @@ describe("BibleReaderComponent", () => {
   function setUpTestBed(options?: {
     platformId?: string
     imports?: unknown[]
+    deferBlockBehavior?: DeferBlockBehavior
   }): Promise<void> {
     hapticsSpy = createSpyObj("HapticsService", ["light", "success"])
     return TestBed.configureTestingModule({
+      deferBlockBehavior: options?.deferBlockBehavior,
       imports: [BibleReaderComponent, BrowserAnimationsModule],
       providers: [
         { provide: AutoScrollService, useValue: autoScrollServiceSpy },
@@ -2334,13 +2356,103 @@ describe("BibleReaderComponent", () => {
     })
   })
 
+  describe("study mode", () => {
+    /** The service as the browser has it once the window is measured: wide, and asked for. */
+    function turnStudyModeOn(): void {
+      const study = TestBed.inject(StudyModeService)
+      ;(study as unknown as { widthQuery: { matches: boolean } }).widthQuery = {
+        matches: true,
+      }
+      study.refreshAvailability()
+      study.setEnabled(true)
+    }
+
+    beforeEach(async () => {
+      // Its blocks wait to be told: what loads, and when, is the thing under test.
+      TestBed.resetTestingModule()
+      await setUpTestBed({ deferBlockBehavior: DeferBlockBehavior.Manual })
+      fixture = TestBed.createComponent(BibleReaderComponent)
+      component = fixture.componentInstance
+    })
+
+    // The reading layout is what everyone gets until they ask for more.
+    it("is the reading layout, and loads nothing of study mode, until it is asked for", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      expect(component.studyModeActive).toBe(false)
+      expect(
+        fixture.nativeElement.querySelector("mat-drawer-container"),
+      ).not.toBeNull()
+      expect(await fixture.getDeferBlocks()).toHaveLength(0)
+    })
+
+    // Lazy: the layout is behind a @defer, so its chunk is fetched only now.
+    it("opens the three columns behind a defer block, and puts the reader's text in them", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      turnStudyModeOn()
+      fixture.detectChanges()
+
+      const [block] = await fixture.getDeferBlocks()
+      expect(component.studyModeActive).toBe(true)
+      expect(
+        fixture.nativeElement.querySelector("mat-drawer-container"),
+      ).toBeNull()
+      expect(fixture.nativeElement.querySelector("study-layout")).toBeNull()
+
+      await block.render(DeferBlockState.Complete)
+
+      const layout = fixture.nativeElement.querySelector("study-layout")
+      expect(layout).not.toBeNull()
+      expect(
+        layout.querySelector("#bookContainer, [class~='bookBlock']"),
+      ).not.toBeNull()
+    })
+
+    // Study mode always scrolls: the panel follows the scroll position.
+    it("scrolls whatever the reading layout's view mode is", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      component.viewMode = "paged"
+      expect(component.effectiveViewMode).toBe("paged")
+
+      turnStudyModeOn()
+
+      expect(component.effectiveViewMode).toBe("scrolling")
+    })
+
+    // The About page and the index are the app's own pages, not scripture.
+    it("is not the layout of the About page", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      turnStudyModeOn()
+      expect(component.studyModeActive).toBe(true)
+
+      component.book = { ...component.book, id: "about" } as Book
+
+      expect(component.studyModeActive).toBe(false)
+    })
+
+    // The view-mode switch is hidden in study mode: it could only change what is saved.
+    it("leaves the saved view mode alone while it is on", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      turnStudyModeOn()
+
+      component.onToggleViewMode()
+
+      expect(preferencesServiceSpy.setViewMode).not.toHaveBeenCalled()
+    })
+  })
+
   describe("View and Settings toggles", () => {
     beforeEach(() => {
       fixture.detectChanges()
     })
 
     it("toggleAutoScrollControlsVisibility should toggle and save state", () => {
-      component.showAutoScrollControls = false
+      setAutoScrollPreference(component, false)
       component.toggleAutoScrollControlsVisibility()
       expect(component.showAutoScrollControls).toBe(true)
       expect(
@@ -3867,7 +3979,7 @@ describe("BibleReaderComponent", () => {
 
     it("has no chapters to step through, nor the reading tools", () => {
       component.viewMode = "paged"
-      component.showAutoScrollControls = true
+      setAutoScrollPreference(component, true)
       ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
       fixture.detectChanges()
 
