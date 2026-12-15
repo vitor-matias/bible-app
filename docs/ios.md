@@ -190,6 +190,12 @@ which checkout that server runs from: `lsof -p <pid> | grep cwd`.
   with CoreText (`CTFontCreateUIFontForLanguage(.system, 13)`, within 1 pt of the
   simulator).
 
+- **Verse actions in the text's edit menu.** `MainViewController.buildMenu(with:)` puts
+  «Sublinhar versículo(s)» and «Nota» before the system's items while `setTextSelection`
+  last reported more than 0 verses (`TextSelectionMenu`). It is hooked on the bridge
+  controller, not the chrome controller, so native sheets' text views never get it; the
+  count change calls `UIMenuSystem.context.setNeedsRebuild()`. Not confirmed on screen.
+
 ## Safari and WebKit
 
 - **Block boxes inside the inline verse text are misplaced in CSS columns.** Safari

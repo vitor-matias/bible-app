@@ -792,6 +792,15 @@ final class ChromeStateTests: XCTestCase {
         while waiting() && Date() < deadline { wait(0.05) }
         XCTAssertFalse(waiting())
     }
+
+    // MARK: The text selection's menu items
+
+    func testTextSelectionMenu() {
+        XCTAssertTrue(TextSelectionMenu.items(verses: 0).isEmpty)
+        XCTAssertEqual(TextSelectionMenu.items(verses: 1).map(\.title), ["Sublinhar versículo", "Nota"])
+        XCTAssertEqual(TextSelectionMenu.items(verses: 3).map(\.title), ["Sublinhar versículos", "Nota"])
+        XCTAssertEqual(TextSelectionMenu.items(verses: 3).map(\.action), ["text-highlight", "text-note"])
+    }
 }
 
 /// The book picker's filter.

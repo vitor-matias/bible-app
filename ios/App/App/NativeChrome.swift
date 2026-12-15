@@ -13,6 +13,34 @@ final class MainViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(chromePlugin)
     }
+
+    /// How many verses the words selected in the web view touch (0: none).
+    var textSelectionVerses = 0 {
+        didSet {
+            // The system caches the menu it built from buildMenu(with:).
+            if oldValue != textSelectionVerses { UIMenuSystem.context.setNeedsRebuild() }
+        }
+    }
+
+    /// The web view's edit menu gets the verse actions first. Only this controller is
+    /// asked: the native sheets' text views sit under the chrome controller, not here.
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard builder.system == .context, !TextSelectionMenu.items(verses: textSelectionVerses).isEmpty else { return }
+        let actions = TextSelectionMenu.items(verses: textSelectionVerses).map { item in
+            UIAction(title: item.title) { [weak self] _ in self?.chromePlugin.send(item.action) }
+        }
+        builder.insertChild(UIMenu(options: .displayInline, children: actions), atStartOfMenu: .standardEdit)
+    }
+}
+
+/// The verse actions over the words selected in the text, for a selection touching
+/// `verses` verses; none when it touches none.
+enum TextSelectionMenu {
+    static func items(verses: Int) -> [(title: String, action: String)] {
+        guard verses > 0 else { return [] }
+        return [(verses == 1 ? "Sublinhar versículo" : "Sublinhar versículos", "text-highlight"), ("Nota", "text-note")]
+    }
 }
 
 /// What the web app wants the bars to show. Mirrors `NativeChromeState` in
@@ -196,6 +224,7 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "showNote", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "copy", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setTextSelection", returnType: CAPPluginReturnPromise),
     ]
 
     weak var chrome: ChromeViewController?
@@ -211,6 +240,14 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
             }
             chrome.apply(state)
             call.resolve(chrome.insets.dictionary)
+        }
+    }
+
+    @objc func setTextSelection(_ call: CAPPluginCall) {
+        let verses = max(call.getInt("verses") ?? 0, 0)
+        DispatchQueue.main.async {
+            self.chrome?.bridgeController.textSelectionVerses = verses
+            call.resolve()
         }
     }
 
