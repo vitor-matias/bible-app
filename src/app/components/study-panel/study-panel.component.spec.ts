@@ -2459,6 +2459,52 @@ describe("StudyPanelComponent", () => {
   })
 
   // Said to assistive technology, which cannot see the strip's hints.
+  describe("the notes tab", () => {
+    const tabNames = () =>
+      Array.from(fixture.nativeElement.querySelectorAll(".tab")).map((tab) =>
+        (tab as HTMLElement).textContent?.trim(),
+      )
+
+    beforeEach(() => {
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [] },
+      })
+    })
+
+    // Between the footnotes and the search, as the keys 3 and 4 say.
+    it("sits between the footnotes and the search", () => {
+      expect(tabNames()).toEqual([
+        "Referências",
+        "Rodapé",
+        "Notas",
+        "Pesquisar",
+      ])
+    })
+
+    it("shows the reader's notes for the chapter when chosen", () => {
+      component.selectTab("notes")
+      fixture.detectChanges()
+
+      expect(fixture.nativeElement.querySelector("study-notes")).not.toBeNull()
+      expect(
+        fixture.nativeElement.querySelector("#study-tabpanel-notes"),
+      ).not.toBeNull()
+      expect(
+        fixture.nativeElement.querySelector(".chapter-notes"),
+      ).not.toBeNull()
+    })
+
+    it("is left, with its text saved, when another tab is chosen", () => {
+      component.selectTab("notes")
+      fixture.detectChanges()
+      component.selectTab("search")
+      fixture.detectChanges()
+
+      expect(fixture.nativeElement.querySelector("study-notes")).toBeNull()
+    })
+  })
+
   describe("the keys it names", () => {
     const keys = () =>
       Array.from(fixture.nativeElement.querySelectorAll(".tab")).map((tab) =>
@@ -2473,7 +2519,7 @@ describe("StudyPanelComponent", () => {
     })
 
     it("names the key of each tab and of the fold button", () => {
-      expect(keys()).toEqual(["1", "2", "3"])
+      expect(keys()).toEqual(["1", "2", "3", "4"])
       expect(
         fixture.nativeElement
           .querySelector(".collapse-toggle")
@@ -2485,7 +2531,7 @@ describe("StudyPanelComponent", () => {
       TestBed.inject(StudyModeService).setShortcutsEnabled(false)
       fixture.detectChanges()
 
-      expect(keys()).toEqual([null, null, null])
+      expect(keys()).toEqual([null, null, null, null])
       expect(
         fixture.nativeElement
           .querySelector(".collapse-toggle")

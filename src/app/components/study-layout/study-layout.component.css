@@ -454,6 +454,17 @@
   bottom: var(--study-footer-height, 0px);
 }
 
+/* In the reading column the bar's four buttons plus the title can be wider
+   than the column (a larger text makes them so), and the last was cut off,
+   out of reach. They wrap onto a second line instead, each keeping its 44px. */
+.text-container.study-active verse-selection-bar .bar {
+  flex-wrap: wrap;
+}
+
+.text-container.study-active verse-selection-bar .title {
+  flex: 1 1 5em;
+}
+
 /* Auto-scroll's controls are fixed to the window; here they belong to the
    text, so they sit at the foot of its column, clear of the panel and of the
    edition's notice. */

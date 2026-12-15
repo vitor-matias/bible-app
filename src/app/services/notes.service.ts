@@ -8,6 +8,7 @@ import {
 import { BackButtonService } from "./back-button.service"
 import { type Citation, MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
+import { StudyModeService } from "./study-mode.service"
 import { ToastService } from "./toast.service"
 import { VerseSelectionService } from "./verse-selection.service"
 
@@ -33,6 +34,7 @@ export class NotesService {
   private readonly bottomSheet = inject(MatBottomSheet)
   private readonly backButton = inject(BackButtonService)
   private readonly toast = inject(ToastService)
+  private readonly studyMode = inject(StudyModeService)
   private session?: Subscription
 
   /**
@@ -40,6 +42,13 @@ export class NotesService {
    * over the verses chosen, or a new one. The choice goes, as for a colour.
    */
   openForSelection(): void {
+    // Study mode has the notes in a tab beside the text, which edits the
+    // verses chosen: they stay chosen, and the sheet stays shut. The sheet is
+    // for everywhere else, and for when the panel is not drawn.
+    if (!this.nativeChrome.enabled && this.studyMode.layoutDrawn()) {
+      this.studyMode.focusInPanel("notes")
+      return
+    }
     const verses = this.selection.verses()
     const cite = this.selection.citation(verses)
     const from = verses[0]
@@ -76,7 +85,8 @@ export class NotesService {
   }
 
   /** «Apagar nota», with Desfazer: the note is the reader's own work. */
-  private remove(
+  /** Also the notes tab's, when its field is emptied. */
+  remove(
     from: Verse,
     text: string,
     cite: Citation,

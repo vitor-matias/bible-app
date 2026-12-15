@@ -247,6 +247,20 @@ describe("StudyModeService", () => {
     expect(asked).toHaveBeenCalledExactlyOnceWith("footnotes")
   })
 
+  // The bar's Nota: the tab, and the caret in it.
+  it("asks the panel for a tab to write in, apart from one to look at", () => {
+    const { service } = configure(1400, false)
+    const shown = vi.fn()
+    const written = vi.fn()
+    service.panelRequests$.subscribe(shown)
+    service.panelFocusRequests$.subscribe(written)
+
+    service.focusInPanel("notes")
+
+    expect(written).toHaveBeenCalledExactlyOnceWith("notes")
+    expect(shown).not.toHaveBeenCalled()
+  })
+
   // The apps draw their own bars: #122 let study mode through there.
   it("is never available in the apps, whatever the window and the choice", () => {
     const { service, setWide } = configure(1400, true, { app: true })

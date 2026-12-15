@@ -1,0 +1,158 @@
+/* The panel's own tab body (study-panel.component.css), restated: component
+   styles do not reach into this one. */
+:host {
+  display: contents;
+}
+
+.tab-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 16px 32px;
+  font-family: "PT Serif", serif;
+}
+
+.group-label,
+.field-label,
+.status,
+.note-ref,
+.all-notes,
+.warning {
+  font-family: Roboto, "Helvetica Neue", sans-serif;
+  font-size: var(--study-type-label);
+}
+
+.group-label {
+  margin: 0 0 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--study-muted);
+}
+
+.panel-empty {
+  margin: 8px 0 16px;
+  font-size: var(--study-type-ui);
+  line-height: 1.5;
+  color: var(--study-muted);
+}
+
+.field-label {
+  display: block;
+  margin: 10px 0 4px;
+  color: var(--study-muted);
+}
+
+/* Sixteen, like the search box: below it, Safari on an iPad zooms the page to
+   the field on focus. */
+.field {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--study-rule);
+  border-radius: 6px;
+  background: none;
+  color: var(--text-color);
+  font-family: "PT Serif", serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+textarea.field {
+  min-height: 9em;
+  resize: vertical;
+}
+
+.field:focus-visible,
+.note-item:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--study-focus);
+  outline-offset: 1px;
+}
+
+/* Quiet: a line that is there when a save happened, and not a banner. */
+.status {
+  min-height: 1.4em;
+  margin: 6px 0 0;
+  color: var(--study-muted);
+}
+
+.warning {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--study-rule);
+  border-radius: 6px;
+  line-height: 1.5;
+}
+
+a {
+  color: var(--study-accent-text);
+}
+
+.chapter-notes {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--study-rule);
+}
+
+.note-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-color);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.note-item.current {
+  background-color: color-mix(in srgb, var(--cap-brown) 11%, transparent);
+}
+
+@media (hover: hover) {
+  .note-item:hover {
+    background-color: color-mix(in srgb, var(--cap-brown) 11%, transparent);
+  }
+}
+
+.note-ref {
+  display: block;
+  font-weight: 600;
+}
+
+.note-title {
+  display: block;
+  font-weight: bold;
+  font-size: var(--study-type-reading);
+}
+
+.note-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--study-type-reading);
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.all-notes {
+  margin: 14px 0 0;
+}
+
+@media (forced-colors: active) {
+  .note-item.current {
+    outline: 2px solid Highlight;
+  }
+}

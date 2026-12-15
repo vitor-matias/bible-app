@@ -11,7 +11,9 @@ describe("study mode's shortcuts", () => {
     expect(studyShortcutFor(press("j"))).toBe("nextVerse")
     expect(studyShortcutFor(press("k"))).toBe("previousVerse")
     expect(studyShortcutFor(press("3"))).toBe("tab3")
-    expect(studyShortcutFor(press("n"))).toBeNull()
+    expect(studyShortcutFor(press("4"))).toBe("tab4")
+    expect(studyShortcutFor(press("n"))).toBe("notes")
+    expect(studyShortcutFor(press("N", { shiftKey: true }))).toBe("notes")
   })
 
   it("lets Shift through, which is how / and ? are typed on many layouts", () => {
@@ -29,6 +31,7 @@ describe("study mode's shortcuts", () => {
     expect(
       studyShortcutFor(press("n", { ctrlKey: true, altKey: true })),
     ).toBeNull()
+    expect(studyShortcutFor(press("n", { metaKey: true }))).toBeNull()
   })
 
   it("has no use for a key it does not list, nor for the ones it only lists", () => {
@@ -59,6 +62,19 @@ describe("the shortcuts dialog's switch", () => {
   }
   const checkbox = (fixture: ReturnType<typeof render>) =>
     fixture.nativeElement.querySelector(".switch input") as HTMLInputElement
+
+  // The help lists what the keys do from the same list the reader acts on.
+  it("lists the keys of the notes and of the fourth tab", () => {
+    const keys = Array.from(
+      render().nativeElement.querySelectorAll(".shortcut"),
+    ).map((row) =>
+      (row as HTMLElement).textContent?.replace(/\s+/g, " ").trim(),
+    )
+
+    expect(keys).toContain("3Notas")
+    expect(keys).toContain("4Pesquisar")
+    expect(keys).toContain("nEscrever a nota do versículo")
+  })
 
   it("shows the keys as on, as they are until the reader says otherwise", () => {
     expect(checkbox(render()).checked).toBe(true)

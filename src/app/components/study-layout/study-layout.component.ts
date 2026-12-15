@@ -186,6 +186,9 @@ export class StudyLayoutComponent {
     this.studyMode.panelRequests$
       .pipe(takeUntilDestroyed())
       .subscribe((tab) => this.showTab(tab))
+    this.studyMode.panelFocusRequests$
+      .pipe(takeUntilDestroyed())
+      .subscribe((tab) => this.showTab(tab, true))
     // The old chapter's top verse is gone with it; and where the reader has
     // arrived goes on the trail.
     effect(() => {
@@ -450,6 +453,12 @@ export class StudyLayoutComponent {
         break
       case "tab3":
         this.showTab(this.panel()?.tabs[2]?.id)
+        break
+      case "tab4":
+        this.showTab(this.panel()?.tabs[3]?.id)
+        break
+      case "notes":
+        this.showTab("notes", true)
         break
       case "toggleRail":
         this.toggleRail()

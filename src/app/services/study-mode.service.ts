@@ -41,7 +41,7 @@ export const STUDY_CHUNK = new InjectionToken<() => Promise<unknown>>(
 export const STUDY_MODE_MIN_WIDTH = 1024
 
 /** The tabs of study mode's panel, which the text can ask for by name. */
-export type StudyPanelTab = "references" | "footnotes" | "search"
+export type StudyPanelTab = "references" | "footnotes" | "notes" | "search"
 
 /**
  * Study mode is the website's own: the apps draw their own bars and have no
@@ -107,6 +107,15 @@ export class StudyModeService {
 
   showInPanel(tab: StudyPanelTab): void {
     this.panelRequests.next(tab)
+  }
+
+  private readonly panelFocusRequests = new Subject<StudyPanelTab>()
+  /** As panelRequests$, and the caret goes to where the tab is written in. */
+  readonly panelFocusRequests$ = this.panelFocusRequests.asObservable()
+
+  /** Shows the tab and puts the caret in it: the bar's Nota, in study mode. */
+  focusInPanel(tab: StudyPanelTab): void {
+    this.panelFocusRequests.next(tab)
   }
 
   constructor() {

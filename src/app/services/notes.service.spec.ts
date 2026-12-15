@@ -12,6 +12,7 @@ import { type Citation, MarksService, type Note } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import type { NativeChromeAction } from "./native-chrome.types"
 import { NOTE_KEPT_APP, NotesService } from "./notes.service"
+import { StudyModeService } from "./study-mode.service"
 import { ToastService } from "./toast.service"
 import { VerseSelectionService } from "./verse-selection.service"
 
@@ -113,6 +114,33 @@ describe("NotesService", () => {
         cite,
         5,
       )
+    })
+
+    // In study mode the notes are a tab beside the text: it edits the verses
+    // chosen, which therefore stay chosen, and no sheet covers the page.
+    it("asks study mode's notes tab for the verses chosen, and opens no sheet", () => {
+      TestBed.inject(StudyModeService).layoutDrawn.set(true)
+      const asked = vi.fn()
+      TestBed.inject(StudyModeService).panelFocusRequests$.subscribe(asked)
+
+      notes.openForSelection()
+
+      expect(asked).toHaveBeenCalledExactlyOnceWith("notes")
+      expect(bottomSheet.open).not.toHaveBeenCalled()
+      expect(selection.clear).not.toHaveBeenCalled()
+    })
+
+    // The panel is not there to answer (its chunk is on its way, or the window
+    // is narrow, or study mode is off): the sheet it always was.
+    it("keeps the sheet while the study layout is not drawn", () => {
+      TestBed.inject(StudyModeService).layoutDrawn.set(false)
+      const asked = vi.fn()
+      TestBed.inject(StudyModeService).panelFocusRequests$.subscribe(asked)
+
+      notes.openForSelection()
+
+      expect(asked).not.toHaveBeenCalled()
+      expect(lastCall(bottomSheet.open)[0]).toBe(NoteSheetComponent)
     })
 
     // A single verse is no range: `to` would repeat the verse it starts on.
@@ -220,6 +248,18 @@ describe("NotesService", () => {
       notes.openForSelection()
       await vi.advanceTimersByTimeAsync(0)
     }
+
+    // Study mode is the website's: whatever the layout says, an app's bar is native.
+    it("never asks the study panel", async () => {
+      TestBed.inject(StudyModeService).layoutDrawn.set(true)
+      const asked = vi.fn()
+      TestBed.inject(StudyModeService).panelFocusRequests$.subscribe(asked)
+
+      await open()
+
+      expect(asked).not.toHaveBeenCalled()
+      expect(nativeChrome.showNote).toHaveBeenCalled()
+    })
 
     it("shows the native sheet, not the website's", async () => {
       await open()

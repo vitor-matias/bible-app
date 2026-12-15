@@ -1,11 +1,20 @@
-import { ChangeDetectionStrategy, Component, signal } from "@angular/core"
+import {
+  ApplicationRef,
+  ChangeDetectionStrategy,
+  Component,
+  createComponent,
+  EnvironmentInjector,
+  signal,
+} from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
+import { MatBottomSheet } from "@angular/material/bottom-sheet"
 import { MatDialog } from "@angular/material/dialog"
 import { By } from "@angular/platform-browser"
 import { provideRouter } from "@angular/router"
 import { of, Subject, throwError } from "rxjs"
 import { BibleApiService } from "../../services/bible-api.service"
 import { BibleReferenceService } from "../../services/bible-reference.service"
+import { NotesService } from "../../services/notes.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { ReadingTrailService } from "../../services/reading-trail.service"
 import { StudyModeService } from "../../services/study-mode.service"
@@ -14,6 +23,7 @@ import { StudyBesideComponent } from "../study-beside/study-beside.component"
 import { StudyPanelComponent } from "../study-panel/study-panel.component"
 import { StudyShortcutsComponent } from "../study-shortcuts/study-shortcuts.component"
 import { VerseComponent } from "../verse/verse.component"
+import { VerseSelectionBarComponent } from "../verse-selection-bar/verse-selection-bar.component"
 import { StudyLayoutComponent } from "./study-layout.component"
 
 const verse = (number: number): Verse =>
@@ -193,6 +203,56 @@ describe("StudyLayoutComponent", () => {
       fixture.destroy()
 
       expect(measured()).toBe("")
+    })
+
+    // At a larger text, or a narrow column, the bar's buttons are wider than
+    // the column: the last, Partilhar, was cut off. They wrap instead.
+    it("holds the bar's every button inside a narrow column, 44px high", async () => {
+      await render()
+      Object.defineProperty(navigator, "share", {
+        value: () => Promise.resolve(),
+        configurable: true,
+      })
+      const selection = TestBed.inject(VerseSelectionService)
+      selection.setChapter(
+        { id: "gen", abrv: "Gn" } as Book,
+        2,
+        fixture.componentInstance.verses,
+      )
+      selection.tap(fixture.componentInstance.verses[0])
+      // Not TestBed.createComponent: a second fixture takes the first's root
+      // out of the page.
+      const bar = createComponent(VerseSelectionBarComponent, {
+        environmentInjector: TestBed.inject(EnvironmentInjector),
+      })
+      TestBed.inject(ApplicationRef).attachView(bar.hostView)
+      container().appendChild(bar.location.nativeElement)
+      // 200px of the 800px window is left to the reading column.
+      container().style.setProperty("--study-rail-width", "300px")
+      container().style.setProperty("--study-panel-width", "300px")
+      container().style.setProperty("--reader-text-scale", "1.5")
+      bar.changeDetectorRef.detectChanges()
+
+      const strip = bar.location.nativeElement.querySelector(
+        ".bar",
+      ) as HTMLElement
+      const edge = strip.getBoundingClientRect()
+      const buttons = Array.from(strip.querySelectorAll<HTMLElement>("button"))
+      expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
+        "Cancelar seleção",
+        "Sublinhar",
+        "Nota",
+        "Copiar",
+        "Partilhar",
+      ])
+      for (const button of buttons) {
+        const box = button.getBoundingClientRect()
+        expect(box.right).toBeLessThanOrEqual(edge.right + 0.5)
+        expect(box.left).toBeGreaterThanOrEqual(edge.left - 0.5)
+        expect(box.height).toBeGreaterThanOrEqual(44)
+      }
+      bar.destroy()
+      Reflect.deleteProperty(navigator, "share")
     })
 
     // The rule that stands the bar on it.
@@ -773,7 +833,7 @@ describe("StudyLayoutComponent", () => {
       ).toContain("Versículo 2")
     })
 
-    it("shows the tabs with 1, 2 and 3, and searches with /", async () => {
+    it("shows the tabs with 1, 2, 3 and 4, and searches with /", async () => {
       await prepare()
       const active = () =>
         fixture.nativeElement.querySelector(".tab.active")?.textContent?.trim()
@@ -781,12 +841,62 @@ describe("StudyLayoutComponent", () => {
       press("2")
       expect(active()).toBe("Rodapé")
       press("3")
+      expect(active()).toBe("Notas")
+      press("4")
       expect(active()).toBe("Pesquisar")
       press("1")
       expect(active()).toBe("Referências")
       press("/")
       expect(active()).toBe("Pesquisar")
       expect(document.activeElement?.id).toBe("study-search")
+    })
+
+    // n is for writing: the tab, and the caret in the note of the verse chosen.
+    it("shows the notes with n, and puts the caret in the note of the verse chosen", async () => {
+      await prepare()
+      press("j")
+
+      press("n")
+
+      expect(
+        fixture.nativeElement.querySelector(".tab.active")?.textContent?.trim(),
+      ).toBe("Notas")
+      await vi.waitFor(() =>
+        expect(document.activeElement?.id).toBe("study-note-text"),
+      )
+    })
+
+    // n typed into a box is an n.
+    it("leaves n to a text box", async () => {
+      await prepare()
+      press("/")
+      const box = document.getElementById("study-search") as HTMLInputElement
+
+      const typed = press("n", {}, box)
+
+      expect(typed.defaultPrevented).toBe(false)
+      expect(
+        fixture.nativeElement.querySelector(".tab.active")?.textContent?.trim(),
+      ).toBe("Pesquisar")
+    })
+
+    // The bar's Nota, in study mode: the tab beside the text, not a sheet over it.
+    it("answers the bar's Nota with the notes tab, and keeps the verse chosen", async () => {
+      await prepare()
+      press("j")
+      const sheet = vi.spyOn(TestBed.inject(MatBottomSheet), "open")
+
+      TestBed.inject(NotesService).openForSelection()
+      fixture.detectChanges()
+
+      expect(sheet).not.toHaveBeenCalled()
+      expect(chosen()).toEqual([1])
+      expect(
+        fixture.nativeElement.querySelector(".tab.active")?.textContent?.trim(),
+      ).toBe("Notas")
+      await vi.waitFor(() =>
+        expect(document.activeElement?.id).toBe("study-note-text"),
+      )
     })
 
     it("folds the rail with l and the panel with p, and unfolds the panel for a tab", async () => {

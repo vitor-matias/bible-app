@@ -12,6 +12,7 @@ import {
   type OnChanges,
   Output,
   type SimpleChanges,
+  viewChild,
 } from "@angular/core"
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { MatIconModule } from "@angular/material/icon"
@@ -47,11 +48,12 @@ import {
   sectionStartsIn,
 } from "../../utils/chapter-references"
 import { clickIfMouse } from "../../utils/pointer-hint"
+import { StudyNotesComponent } from "../study-notes/study-notes.component"
 import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
 
 /**
- * The panel's tabs. The reader's own notes are the next one: they go between
- * the footnotes and the search, and the keys that name the tabs follow.
+ * The panel's tabs: the edition's references and footnotes, then the reader's
+ * own notes, then the search. The keys that name them follow that order.
  */
 export type PanelTab = StudyPanelTab
 
@@ -212,7 +214,13 @@ function isControl(target: EventTarget | null, panel: Element): boolean {
 @Component({
   selector: "study-panel",
   standalone: true,
-  imports: [CommonModule, RouterModule, MatIconModule, MatTooltipModule],
+  imports: [
+    CommonModule,
+    RouterModule,
+    MatIconModule,
+    MatTooltipModule,
+    StudyNotesComponent,
+  ],
   templateUrl: "./study-panel.component.html",
   styleUrl: "./study-panel.component.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -239,6 +247,8 @@ export class StudyPanelComponent implements OnChanges {
   @Output() toggleCollapsed = new EventEmitter<void>()
   /** A cross reference the reader wants open beside the chapter. */
   @Output() openBeside = new EventEmitter<ParallelRequest>()
+
+  private readonly notesTab = viewChild(StudyNotesComponent)
 
   activeTab: PanelTab = "references"
   referenceGroups: ReferenceGroup[] = []
@@ -280,6 +290,7 @@ export class StudyPanelComponent implements OnChanges {
   readonly tabs: { id: PanelTab; label: string; name: string }[] = [
     { id: "references", label: "Referências", name: "Referências" },
     { id: "footnotes", label: "Rodapé", name: "Notas de rodapé" },
+    { id: "notes", label: "Notas", name: "Notas" },
     { id: "search", label: "Pesquisar", name: "Pesquisar" },
   ]
 
@@ -440,6 +451,7 @@ export class StudyPanelComponent implements OnChanges {
   openTab(tab: PanelTab, focus = false): void {
     this.selectTab(tab)
     if (!focus) return
+    if (tab === "notes") this.notesTab()?.focusText()
     if (tab !== "search") return
     this.host.nativeElement.querySelector<HTMLElement>("#study-search")?.focus()
   }

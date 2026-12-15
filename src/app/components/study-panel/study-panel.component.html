@@ -196,6 +196,10 @@
   </div>
   }
 
+  @case ('notes') {
+  <study-notes [book]="book" [chapter]="chapter" [folded]="collapsed" />
+  }
+
   @case ('search') {
   <div class="tab-body" role="tabpanel" id="study-tabpanel-search" aria-labelledby="study-tab-search">
     <!-- Enter rather than as-you-type: online, this search goes to the server. -->

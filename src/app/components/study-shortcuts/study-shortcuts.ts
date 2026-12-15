@@ -13,6 +13,8 @@ export type StudyShortcutAction =
   | "tab1"
   | "tab2"
   | "tab3"
+  | "tab4"
+  | "notes"
   | "toggleRail"
   | "togglePanel"
   | "help"
@@ -45,7 +47,9 @@ export const STUDY_SHORTCUTS: StudyShortcut[] = [
   { keys: ["/"], does: "Pesquisar na Bíblia", action: "search" },
   { keys: ["1"], does: "Referências", action: "tab1" },
   { keys: ["2"], does: "Notas de rodapé", action: "tab2" },
-  { keys: ["3"], does: "Pesquisar", action: "tab3" },
+  { keys: ["3"], does: "Notas", action: "tab3" },
+  { keys: ["4"], does: "Pesquisar", action: "tab4" },
+  { keys: ["n"], does: "Escrever a nota do versículo", action: "notes" },
   { keys: ["l"], does: "Esconder ou mostrar os livros", action: "toggleRail" },
   { keys: ["p"], does: "Esconder ou mostrar o painel", action: "togglePanel" },
   { keys: ["?"], does: "Estes atalhos", action: "help" },
