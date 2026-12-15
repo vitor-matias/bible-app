@@ -342,6 +342,21 @@
   background-color: antiquewhite;
 }
 
+/* Forced colours drop background colours, so the line drawn above would not
+   show at all, and the focused divider could not be told from the rest. */
+@media (forced-colors: active) {
+  :is(.dark-theme, :root) .study-resizer:hover::after,
+  :is(.dark-theme, :root) .study-resizer:active::after,
+  :is(.dark-theme, :root) .study-resizer:focus-visible::after {
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+
+  :is(.dark-theme, :root) .study-resizer:focus-visible::after {
+    width: 5px;
+  }
+}
+
 .rail-divider {
   grid-row: 1;
   grid-column: 1;
