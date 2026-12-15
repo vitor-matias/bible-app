@@ -379,6 +379,21 @@ describe("StudyLayoutComponent", () => {
         expect(document.activeElement).toBe(tab)
       })
 
+      // Safari does not focus a button when it is clicked: the page is what had
+      // the focus, and "giving it back" there leaves it on the page.
+      it("does not take the page itself for what asked, and goes to the panel's tab", async () => {
+        await render()
+        ;(document.activeElement as HTMLElement).blur()
+        expect(document.activeElement).toBe(document.body)
+        layout().openBeside(REQUEST)
+
+        layout().closeBeside()
+
+        expect(document.activeElement).toBe(
+          fixture.nativeElement.querySelector(".tab.active"),
+        )
+      })
+
       // The panel was folded since, so there are no tabs to go to.
       it("goes to the text when there is no tab either", async () => {
         await render()

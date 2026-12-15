@@ -296,8 +296,12 @@ export class StudyLayoutComponent {
   openBeside(request: ParallelRequest): void {
     this.besideRequest?.unsubscribe()
     if (!this.beside()) {
-      const active = this.host.nativeElement.ownerDocument.activeElement
-      this.opener = active instanceof HTMLElement ? active : null
+      const doc = this.host.nativeElement.ownerDocument
+      const active = doc.activeElement
+      // Safari does not focus a button a click lands on: the page itself is
+      // then what "had the focus", and is no place to give it back to.
+      this.opener =
+        active instanceof HTMLElement && active !== doc.body ? active : null
     }
     this.beside.set({ ...request })
     if (!this.panelFolded()) {
