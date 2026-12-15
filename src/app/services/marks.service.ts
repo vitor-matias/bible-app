@@ -512,9 +512,12 @@ export class MarksService {
       // merge with a copy taken before it must not overrule.
       const restored = undone
         .map((k) => {
-          const base = now.get(k) ?? was.get(k)
-          if (!base) return null
           const before = was.get(k)
+          const current = now.get(k) ?? before
+          if (!current) return null
+          // With no mark left, a note the verse had then was deleted since.
+          const { note: _n, ...bare } = current
+          const base: Mark = now.has(k) ? current : bare
           const updated = later(base.updated)
           return withColour(base, {
             color: before?.color,
