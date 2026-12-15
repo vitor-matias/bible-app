@@ -65,6 +65,8 @@ describe("StudyNotesComponent", () => {
   let openGate: () => void
   /** Writes to the store fail while this is set. */
   let failing: boolean
+  /** Writes wait for this: a slow disk. */
+  let held: Promise<void>
 
   const select = (...numbers: number[]) =>
     chosen.set(numbers.map((n) => verse(n, chapter().number)))
@@ -117,6 +119,7 @@ describe("StudyNotesComponent", () => {
     })
     spy.update.mockImplementation(
       async (_s: string, _k: unknown, change: (m: Mark[]) => Mark[]) => {
+        await held
         if (failing) throw new Error("disk full")
         stored = change([...stored])
         return [...stored]
@@ -157,6 +160,7 @@ describe("StudyNotesComponent", () => {
   beforeEach(() => {
     vi.useFakeTimers()
     failing = false
+    held = Promise.resolve()
   })
 
   describe("the note of the verse chosen", () => {
@@ -208,6 +212,24 @@ describe("StudyNotesComponent", () => {
 
       expect(savedNote(3)?.text).toBe("Uma nota")
       expect(db.update).toHaveBeenCalledTimes(1)
+    })
+
+    // Typed on while the first write is still on its way to the disk.
+    it("writes what was typed while an earlier write was in flight", async () => {
+      await start([])
+      select(3)
+      await settle()
+      let release: () => void = () => {}
+      held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await type("Um")
+      await settle(NOTES_TAB_SAVE_MS)
+      await type("Um dois")
+      release()
+      await settle(NOTES_TAB_SAVE_MS * 2)
+
+      expect(savedNote(3)?.text).toBe("Um dois")
     })
 
     it("saves the title with the text", async () => {

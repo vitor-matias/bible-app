@@ -109,15 +109,6 @@ export class StudyModeService {
     this.panelRequests.next(tab)
   }
 
-  private readonly panelFocusRequests = new Subject<StudyPanelTab>()
-  /** As panelRequests$, and the caret goes to where the tab is written in. */
-  readonly panelFocusRequests$ = this.panelFocusRequests.asObservable()
-
-  /** Shows the tab and puts the caret in it: the bar's Nota, in study mode. */
-  focusInPanel(tab: StudyPanelTab): void {
-    this.panelFocusRequests.next(tab)
-  }
-
   constructor() {
     // Server-rendered HTML has no window to measure, and the apps have no
     // study mode: both always ship the one-column reader.

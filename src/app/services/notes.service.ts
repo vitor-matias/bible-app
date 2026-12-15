@@ -46,7 +46,7 @@ export class NotesService {
     // verses chosen: they stay chosen, and the sheet stays shut. The sheet is
     // for everywhere else, and for when the panel is not drawn.
     if (!this.nativeChrome.enabled && this.studyMode.layoutDrawn()) {
-      this.studyMode.focusInPanel("notes")
+      this.studyMode.showInPanel("notes")
       return
     }
     const verses = this.selection.verses()

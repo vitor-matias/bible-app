@@ -185,10 +185,9 @@ export class StudyLayoutComponent {
     // the reader was on and whether or not the panel is folded.
     this.studyMode.panelRequests$
       .pipe(takeUntilDestroyed())
-      .subscribe((tab) => this.showTab(tab))
-    this.studyMode.panelFocusRequests$
-      .pipe(takeUntilDestroyed())
-      .subscribe((tab) => this.showTab(tab, true))
+      // The notes are asked for to write in (the bar's Nota), so the caret
+      // goes there; the footnotes are asked for to be read.
+      .subscribe((tab) => this.showTab(tab, tab === "notes"))
     // The old chapter's top verse is gone with it; and where the reader has
     // arrived goes on the trail.
     effect(() => {

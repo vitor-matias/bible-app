@@ -452,12 +452,8 @@
 .text-container.study-active verse-selection-bar .bar {
   inset-inline: var(--study-rail-width) var(--study-panel-width);
   bottom: var(--study-footer-height, 0px);
-}
-
-/* In the reading column the bar's four buttons plus the title can be wider
-   than the column (a larger text makes them so), and the last was cut off,
-   out of reach. They wrap onto a second line instead, each keeping its 44px. */
-.text-container.study-active verse-selection-bar .bar {
+  /* A larger text made the buttons wider than the column: Partilhar was cut
+     off. They wrap, each keeping its 44px. */
   flex-wrap: wrap;
 }
 

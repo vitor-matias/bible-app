@@ -243,7 +243,8 @@ export class StudyNotesComponent implements OnDestroy {
   private write(leaving: boolean): void {
     clearTimeout(this.timer)
     const bound = this.bound()
-    if (!bound || !this.dirty || !this.marks.loaded()) return
+    // A field is only bound once the marks are loaded, so none is written before.
+    if (!bound || !this.dirty) return
     const text = this.text()
     const title = this.title()
     const stored = this.marks.noteOf(bound.from)

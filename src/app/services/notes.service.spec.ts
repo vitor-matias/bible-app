@@ -121,7 +121,7 @@ describe("NotesService", () => {
     it("asks study mode's notes tab for the verses chosen, and opens no sheet", () => {
       TestBed.inject(StudyModeService).layoutDrawn.set(true)
       const asked = vi.fn()
-      TestBed.inject(StudyModeService).panelFocusRequests$.subscribe(asked)
+      TestBed.inject(StudyModeService).panelRequests$.subscribe(asked)
 
       notes.openForSelection()
 
@@ -135,7 +135,7 @@ describe("NotesService", () => {
     it("keeps the sheet while the study layout is not drawn", () => {
       TestBed.inject(StudyModeService).layoutDrawn.set(false)
       const asked = vi.fn()
-      TestBed.inject(StudyModeService).panelFocusRequests$.subscribe(asked)
+      TestBed.inject(StudyModeService).panelRequests$.subscribe(asked)
 
       notes.openForSelection()
 
@@ -253,7 +253,7 @@ describe("NotesService", () => {
     it("never asks the study panel", async () => {
       TestBed.inject(StudyModeService).layoutDrawn.set(true)
       const asked = vi.fn()
-      TestBed.inject(StudyModeService).panelFocusRequests$.subscribe(asked)
+      TestBed.inject(StudyModeService).panelRequests$.subscribe(asked)
 
       await open()
 
