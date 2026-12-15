@@ -2,7 +2,7 @@ import { PLATFORM_ID } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { createSpyObj, type SpyObj } from "../testing/spy-obj"
 import { DatabaseService } from "./database.service"
-import { type Mark, MarksService } from "./marks.service"
+import { type Mark, MarksService, mergeMarks } from "./marks.service"
 
 describe("MarksService", () => {
   let db: SpyObj<DatabaseService>
@@ -59,7 +59,11 @@ describe("MarksService", () => {
     const change = await marks.setColor([verse(8), verse(9)], null)
 
     expect(marks.colorOf(verse(9))).toBeUndefined()
-    expect(stored).toEqual([])
+    // Kept as when it went, so an older copy doesn't bring it back.
+    expect(stored.map((m) => [m.verse, m.color, typeof m.updated])).toEqual([
+      [8, undefined, "number"],
+      [9, undefined, "number"],
+    ])
 
     await marks.undo(change)
     expect(marks.colorOf(verse(9))).toBe("blue")
@@ -197,15 +201,19 @@ describe("MarksService", () => {
     })
 
     // A record with neither colour nor note is clutter in «As minhas notas».
-    it("drops a verse left with neither colour nor note", async () => {
+    // A deletion is remembered, as its time only: a copy taken before it,
+    // restored or synced, brought the note back.
+    it("keeps only when a note was taken away", async () => {
       await marks.setNote(verse(3), "Paz", cite)
       await marks.setNote(verse(3), "", cite)
-      expect(stored.map((m) => m.verse)).toEqual([9])
+      const gone = stored.find((m) => m.verse === 3)
+      expect(gone?.note).toBeUndefined()
+      expect(gone?.noteCleared).toEqual(expect.any(Number))
+      expect(marks.noteOf(verse(3))).toBeUndefined()
 
-      await marks.setNote(verse(9), "Paz", cite)
-      await marks.setColor([verse(9)], null)
-      await marks.setNote(verse(9), "", cite)
-      expect(stored).toEqual([])
+      // Nothing to remember for a verse that never had a note.
+      await marks.setNote(verse(4), "", cite)
+      expect(stored.some((m) => m.verse === 4)).toBe(false)
     })
 
     // «Sem cor» took the note with the colour.
@@ -242,11 +250,16 @@ describe("MarksService", () => {
       expect(noteOf(8)?.text).toBe("Também")
     })
 
-    it("lets the verses coloured, and left with no note, go on undo", async () => {
+    // The undo is stamped now: a copy from before it mustn't overrule it.
+    it("leaves an undone colour with no colour, stamped as undone", async () => {
+      const before = Date.now()
       const change = await marks.setColor([verse(8)], "yellow")
       await marks.undo(change)
 
-      expect(stored.map((m) => m.verse)).toEqual([9])
+      const eight = stored.find((m) => m.verse === 8)
+      expect(eight?.color).toBeUndefined()
+      expect(eight?.updated).toBeGreaterThanOrEqual(before)
+      expect(marks.colorOf(verse(8))).toBeUndefined()
     })
 
     // The colour changes only colour fields: a note's text and range stay.
@@ -264,6 +277,86 @@ describe("MarksService", () => {
 
       expect(await marks.setNote(verse(3), "Paz", cite)).toBe(false)
       expect(marks.noteOf(verse(3))?.text).toBe("Paz")
+    })
+  })
+
+  // A copy restored, or another device's, meets the marks here.
+  describe("merging another copy", () => {
+    const at = (verse: number, extra: Partial<Mark>): Mark => ({
+      bookId: "mat",
+      chapter: 5,
+      verse,
+      ...extra,
+    })
+    const note = (text: string, updated: number) => ({
+      text,
+      cite: { label: "Mateus 5,3", link: { verseStart: 3 } },
+      updated,
+    })
+    const byVerse = (m: Mark[]) =>
+      [...m].sort((a, b) => a.verse - b.verse).map((x) => JSON.stringify(x))
+
+    it("adds what only the copy has, and keeps what only this one has", () => {
+      const merged = mergeMarks(
+        [at(1, { color: "blue", updated: 5 })],
+        [at(2, { note: note("Paz", 5) })],
+      )
+      expect(merged.map((m) => m.verse).sort()).toEqual([1, 2])
+    })
+
+    // An old copy restored brought back every note deleted since.
+    it("keeps a deletion against an older copy", () => {
+      const merged = mergeMarks(
+        [at(3, { noteCleared: 20, updated: 20 })],
+        [at(3, { note: note("Velha", 10), color: "blue", updated: 10 })],
+      )
+      expect(merged[0].note).toBeUndefined()
+      expect(merged[0].color).toBeUndefined()
+    })
+
+    it("lets a newer note or colour beat an older deletion", () => {
+      const merged = mergeMarks(
+        [at(3, { noteCleared: 10, updated: 10 })],
+        [at(3, { note: note("Nova", 20), color: "purple", updated: 20 })],
+      )
+      expect(merged[0].note?.text).toBe("Nova")
+      expect(merged[0].color).toBe("purple")
+      expect(merged[0].noteCleared).toBeUndefined()
+    })
+
+    // The colour and the note each go by their own clock.
+    it("takes the colour and the note from whichever copy is newer for each", () => {
+      const merged = mergeMarks(
+        [at(3, { color: "blue", updated: 30, note: note("Aqui", 10) })],
+        [at(3, { color: "yellow", updated: 20, note: note("Lá", 40) })],
+      )
+      expect(merged[0].color).toBe("blue")
+      expect(merged[0].note?.text).toBe("Lá")
+    })
+
+    it("gives the same marks merged twice, or the other way round", () => {
+      const a = [
+        at(1, { color: "blue", updated: 5 }),
+        at(3, { note: note("A", 30), updated: 9 }),
+      ]
+      const b = [
+        at(1, { noteCleared: 7, updated: 8 }),
+        at(3, { note: note("B", 20), color: "orange", updated: 40 }),
+        at(4, { color: "purple", updated: 1 }),
+      ]
+      const ab = mergeMarks(a, b)
+      expect(byVerse(mergeMarks(ab, b))).toEqual(byVerse(ab))
+      expect(byVerse(mergeMarks(b, a))).toEqual(byVerse(ab))
+    })
+
+    it("saves the merge and says how many verses changed", async () => {
+      const changed = await marks.merge([
+        { bookId: "mat", chapter: 5, verse: 9, color: "blue", updated: 1 },
+        at(10, { color: "yellow", updated: 2 }),
+      ])
+      expect(changed).toBe(1)
+      expect(marks.colorOf(verse(10))).toBe("yellow")
+      expect(stored.map((m) => m.verse).sort((x, y) => x - y)).toEqual([9, 10])
     })
   })
 })

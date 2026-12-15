@@ -41,11 +41,17 @@ export interface Mark {
   chapter: number
   verse: number
   color?: MarkColorId
-  /** When the colour was given: the undo's clock, and the list's. */
+  /**
+   * When the colour was given or taken away: the undo's clock, the list's,
+   * and which side wins when two copies merge. Kept after «Sem cor», so an
+   * older copy doesn't bring the colour back.
+   */
   updated?: number
   /** The verses coloured together, for «As minhas notas». */
   colorCite?: Citation
   note?: Note
+  /** When the note was taken away, so an older copy doesn't restore it. */
+  noteCleared?: number
 }
 
 export type MarkColorId = "yellow" | "blue" | "orange" | "purple"
@@ -81,11 +87,58 @@ export interface MarkChange {
 /** The colour fields of a mark, which setColor and undo change, and only they. */
 type Colour = Pick<Mark, "color" | "updated" | "colorCite">
 
-/** A mark with its colour replaced, or dropped when nothing is left. */
+/** A mark with its colour replaced; taken away, the time it went stays. */
 function withColour(mark: Mark, colour: Colour): Mark | null {
   const { color: _c, updated: _u, colorCite: _cc, ...rest } = mark
-  const next: Mark = colour.color ? { ...rest, ...colour } : rest
-  return next.color || next.note ? next : null
+  const next: Mark = colour.color
+    ? { ...rest, ...colour }
+    : { ...rest, ...(colour.updated ? { updated: colour.updated } : {}) }
+  return kept(next) ? next : null
+}
+
+/** Whether a record still says something: a colour, a note, or that one went. */
+function kept(mark: Mark): boolean {
+  return !!(mark.color || mark.note || mark.updated || mark.noteCleared)
+}
+
+/** When the note was last written or taken away. */
+const noteTime = (m: Mark | undefined) =>
+  m?.note?.updated ?? m?.noteCleared ?? 0
+
+/**
+ * Two sets of marks as one: per verse, the newer colour and the newer note
+ * (each by its own clock), a removal included, so a deletion survives an
+ * older copy and a newer edit beats an older deletion. A tie keeps `mine`.
+ */
+export function mergeMarks(
+  mine: readonly Mark[],
+  theirs: readonly Mark[],
+): Mark[] {
+  const merged = new Map(mine.map((m) => [markKey(m), m]))
+  for (const other of theirs) {
+    const k = markKey(other)
+    const own = merged.get(k)
+    if (!own) {
+      merged.set(k, other)
+      continue
+    }
+    const colour = (other.updated ?? 0) > (own.updated ?? 0) ? other : own
+    const note = noteTime(other) > noteTime(own) ? other : own
+    const next: Mark = {
+      bookId: own.bookId,
+      chapter: own.chapter,
+      verse: own.verse,
+      ...(colour.color ? { color: colour.color } : {}),
+      ...(colour.updated ? { updated: colour.updated } : {}),
+      ...(colour.colorCite ? { colorCite: colour.colorCite } : {}),
+      ...(note.note ? { note: note.note } : {}),
+      ...(!note.note && note.noteCleared
+        ? { noteCleared: note.noteCleared }
+        : {}),
+    }
+    merged.set(k, next)
+  }
+  return [...merged.values()]
 }
 
 /**
@@ -145,7 +198,9 @@ export class MarksService {
     const keys = verses.map((v) => key(v.bookId, v.chapterNumber, v.number))
     const chosen = new Set(keys)
     const updated = Date.now()
-    const colour: Colour = color ? { color, updated, colorCite: cite } : {}
+    const colour: Colour = color
+      ? { color, updated, colorCite: cite }
+      : { updated }
     // What they had, read in the queued save from the marks as stored: a
     // save still pending (or the first load) isn't in the signal yet, and
     // the undo restored the wrong colours or wasn't offered.
@@ -188,6 +243,9 @@ export class MarksService {
           current?.updated === expected?.updated
         )
       })
+      // Stamped now: the undo is the latest word on the colour, which a
+      // merge with a copy taken before it must not overrule.
+      const updated = Date.now()
       const restored = undone
         .map((k) => {
           const base = now.get(k) ?? was.get(k)
@@ -195,7 +253,7 @@ export class MarksService {
           const before = was.get(k)
           return withColour(base, {
             color: before?.color,
-            updated: before?.updated,
+            updated,
             colorCite: before?.colorCite,
           })
         })
@@ -233,13 +291,34 @@ export class MarksService {
         chapter: from.chapterNumber,
         verse: from.number,
       }
-      const { note: _n, ...rest } = current
-      const next: Mark = note ? { ...rest, note } : rest
+      const { note: _n, noteCleared: _c, ...rest } = current
+      const next: Mark = note
+        ? { ...rest, note }
+        : current.note
+          ? { ...rest, noteCleared: Date.now() }
+          : current
       return [
         ...marks.filter((m) => markKey(m) !== k),
-        ...(next.color || next.note ? [next] : []),
+        ...(kept(next) ? [next] : []),
       ]
     })
+  }
+
+  /**
+   * Another copy's marks into these (Restaurar, iCloud): per verse, the
+   * newer colour and the newer note win (mergeMarks). Nothing here is lost
+   * to an older copy. Resolves to how many verses changed.
+   */
+  merge(theirs: readonly Mark[]): Promise<number> {
+    let changed = 0
+    return this.save((marks) => {
+      const was = new Map(marks.map((m) => [markKey(m), JSON.stringify(m)]))
+      const next = mergeMarks(marks, theirs)
+      changed = next.filter(
+        (m) => was.get(markKey(m)) !== JSON.stringify(m),
+      ).length
+      return next
+    }).then(() => changed)
   }
 
   /**
