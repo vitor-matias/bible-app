@@ -71,15 +71,27 @@ export class NotesBackupService {
       })
       return
     }
-    const url = URL.createObjectURL(
-      new Blob([text], { type: "application/json" }),
+    this.download(name, text, "application/json")
+    this.toast.show("Cópia guardada nas transferências")
+  }
+
+  /** «Guardar como texto» (the website only): what the page shows, readable anywhere. */
+  saveText(text: string, now = new Date()): void {
+    this.download(
+      `biblia-notas-${now.toISOString().slice(0, 10)}.txt`,
+      text,
+      "text/plain;charset=utf-8",
     )
+    this.toast.show("Texto guardado nas transferências")
+  }
+
+  private download(name: string, text: string, mime: string): void {
+    const url = URL.createObjectURL(new Blob([text], { type: mime }))
     const link = this.document.createElement("a")
     link.href = url
     link.download = name
     link.click()
     setTimeout(() => URL.revokeObjectURL(url))
-    this.toast.show("Cópia guardada nas transferências")
   }
 
   /** «Restaurar» from a file the reader picked: merged, and said. */

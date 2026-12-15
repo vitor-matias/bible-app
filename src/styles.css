@@ -756,6 +756,18 @@ html:has(bible-reader .index-page > .mat-drawer-opened) {
   }
 }
 
+/* «As minhas notas» prints black on white from the dark theme too, with no toast over it. */
+@media print {
+  html:has(my-notes),
+  html:has(my-notes) body {
+    background: #fff !important;
+  }
+
+  html:has(my-notes) .cdk-overlay-popover:has(.mat-mdc-snack-bar-container) {
+    display: none;
+  }
+}
+
 .bookSelector .mat-drawer-inner-container {
   scrollbar-gutter: stable;
   overscroll-behavior: none;

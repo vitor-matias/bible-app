@@ -184,6 +184,18 @@ describe("NotesBackupService", () => {
     })
   })
 
+  // The text file is its own download, named for the day, never JSON.
+  it("downloads the list as a .txt file", () => {
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {})
+    backup.saveText("As minhas notas\n", new Date("2026-12-15T10:00:00Z"))
+    const link = click.mock.contexts[0] as unknown as HTMLAnchorElement
+    expect(link.download).toBe("biblia-notas-2026-12-15.txt")
+    expect(link.href).toMatch(/^blob:/)
+    expect(toast.show).toHaveBeenCalledWith("Texto guardado nas transferências")
+  })
+
   describe("restoring", () => {
     const picked = (text: string) =>
       new File([text], "copia.json", { type: "application/json" })

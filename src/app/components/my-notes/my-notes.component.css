@@ -68,3 +68,204 @@
 :host-context(.platform-ios.native-chrome) .backup mat-icon {
   color: inherit;
 }
+
+.kind {
+  font-size: 90%;
+}
+
+/* The reader's own heading for a note, above its text. */
+.title {
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+.warning {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0 0 1rem;
+  padding: 12px;
+  border: 2px solid var(--text-color);
+  border-radius: 4px;
+  background-color: var(--card-background);
+}
+
+.warning mat-icon {
+  flex: none;
+}
+
+/* The website's search and filters. */
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 12px;
+  margin: 0 0 8px;
+}
+
+/* Two selects side by side on a phone, until large text needs the width. */
+.filters .search {
+  grid-column: 1 / -1;
+}
+
+.field select {
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 768px) {
+  .filters {
+    grid-template-columns: 2fr 1.4fr 1fr;
+  }
+
+  .filters .search {
+    grid-column: auto;
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 90%;
+}
+
+.field input,
+.field select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background-color: var(--background-color);
+  color: var(--text-color);
+  font: inherit;
+  font-size: 16px;
+}
+
+.field :is(input, select):focus-visible,
+.tools button:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+}
+
+.results {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.count {
+  margin: 0;
+}
+
+.results button {
+  min-height: 44px;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 1rem;
+}
+
+.tools button {
+  min-height: 44px;
+}
+
+.print-title {
+  display: none;
+}
+
+/* A colour swatch is background only: forced colours would drop it. */
+.swatch {
+  forced-color-adjust: none;
+  border: 1px solid var(--text-color);
+  box-sizing: border-box;
+}
+
+@media (forced-colors: active) {
+  .group li a {
+    border: 1px solid CanvasText;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .field :is(input, select) {
+    border-color: var(--text-color);
+  }
+
+  .group li a {
+    box-shadow: inset 0 0 0 1px var(--text-color);
+  }
+
+  .note {
+    color: var(--text-color);
+  }
+}
+
+/* Printed: the list alone, black on white from either theme, notes whole. */
+@media print {
+  :host,
+  :host * {
+    color: #000 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+
+  .toolbar-wrapper,
+  .intro-text,
+  .warning,
+  .backup,
+  .filters,
+  .results,
+  .tools {
+    display: none !important;
+  }
+
+  .book-index-container {
+    padding: 0;
+  }
+
+  .print-title {
+    display: block;
+    margin: 0 0 12px;
+  }
+
+  .print-title h2 {
+    margin: 0 0 4px;
+    font-size: 18pt;
+  }
+
+  .print-title p {
+    margin: 0;
+    font-size: 11pt;
+  }
+
+  .group li {
+    break-inside: avoid;
+    margin: 0;
+    border-bottom: 1px solid #000;
+  }
+
+  .group li a {
+    padding: 8px 0;
+    font-size: 11pt;
+    text-decoration: none;
+  }
+
+  .note {
+    display: block;
+    line-clamp: unset;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+  }
+
+  .swatch {
+    border: 1px solid #000;
+  }
+}
