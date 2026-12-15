@@ -872,6 +872,27 @@ describe("MarksService", () => {
         expect(there.color).toBe("blue")
       })
 
+      // The colour here was not the copy's: its deletion was undone.
+      it("lets a deletion take what the copy didn't bring", async () => {
+        await marks.merge([
+          at({ note: note("Daqui", 10), color: "blue", updated: 10 }),
+          at({ verse: 4, note: note("Daqui", 10), color: "blue", updated: 10 }),
+        ])
+        await marks.restore([
+          at({ note: note("Paz", 11) }),
+          at({ verse: 4, color: "yellow", updated: 11 }),
+        ])
+        await marks.merge([
+          at({ noteCleared: 20, updated: 20 }),
+          at({ verse: 4, noteCleared: 20, updated: 20 }),
+        ])
+
+        expect(marks.noteOf(verse(3))?.text).toBe("Paz")
+        expect(marks.colorOf(verse(3))).toBeUndefined()
+        expect(marks.noteOf(verse(4))).toBeUndefined()
+        expect(marks.colorOf(verse(4))).toBe("yellow")
+      })
+
       it("takes a newer edit, which the copy is not the last word on", async () => {
         await marks.restore(copy)
         await marks.merge([
