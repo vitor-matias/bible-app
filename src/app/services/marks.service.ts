@@ -260,11 +260,14 @@ export class MarksService {
   private saving: Promise<unknown> = Promise.resolve()
 
   /**
-   * When each verse «Restaurar» brought back was restored, for a deletion
-   * that iCloud delivers after it (merge).
+   * When «Restaurar» brought back each verse's colour and note, for a
+   * deletion that iCloud delivers after it (merge).
    * shortcut: this visit only; store it if first downloads outlast a visit.
    */
-  private readonly restored = new Map<string, number>()
+  private readonly restored = new Map<
+    string,
+    { color?: number; note?: number }
+  >()
 
   private channel?: BroadcastChannel
 
@@ -514,10 +517,12 @@ export class MarksService {
         return [
           {
             ...verse,
-            ...(color && !next.color && (next.updated ?? 0) < at
+            ...(color && !next.color && (next.updated ?? 0) < (at.color ?? 0)
               ? { color, updated, colorCite }
               : {}),
-            ...(note && !next.note && noteTime(next) < at ? { note } : {}),
+            ...(note && !next.note && noteTime(next) < (at.note ?? 0)
+              ? { note }
+              : {}),
           },
         ]
       })
@@ -532,7 +537,11 @@ export class MarksService {
   restore(copy: readonly Mark[]): Promise<number> {
     const at = Date.now()
     for (const mark of copy) {
-      if (mark.color || mark.note) this.restored.set(markKey(mark), at)
+      this.restored.set(markKey(mark), {
+        ...this.restored.get(markKey(mark)),
+        ...(mark.color && { color: at }),
+        ...(mark.note && { note: at }),
+      })
     }
     return this.take(copy, restoreMarks)
   }
