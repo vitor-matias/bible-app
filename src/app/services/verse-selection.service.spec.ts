@@ -324,6 +324,21 @@ describe("VerseSelectionService", () => {
       expect(selection.count()).toBe(0)
     })
 
+    // Verses apart (2 and 4): the link ran over 3 as well, and opening it from
+    // «As minhas notas» lit up a verse that was not chosen.
+    it("links verses apart to their first run, not over the gap", async () => {
+      selection.tap(verses[1])
+      selection.tap(verses[3])
+      selection.tap(verses[2])
+      await selection.mark("orange")
+
+      expect(marks.setColor).toHaveBeenCalledWith(
+        [verses[1], verses[3]],
+        "orange",
+        { label: "Salmo 23 (22),2.4", link: { verseStart: 2 } },
+      )
+    })
+
     // A colour, on verses with none or another: said, with Desfazer, as a
     // colour over another changed it with no way back.
     it("confirms a colour given, with Desfazer", async () => {

@@ -1,7 +1,7 @@
 import type { Citation, VerseLink } from "../services/marks.service"
 import { passageLabel } from "./passage-label"
 import { printedNumber, verseRefValue } from "./verse-ref"
-import { selectionVerses } from "./verse-selection"
+import { selectionRuns, selectionVerses } from "./verse-selection"
 
 /** verseStart and verseEnd that open the verses of a chapter. */
 export function verseLink(
@@ -43,6 +43,8 @@ export function citationFor(
   if (!chosen.length) return undefined
   return {
     label: passageLabel(book, chapter, selectionVerses(chapterVerses, chosen)),
-    link: verseLink(book, chapter, chosen),
+    // A link holds one run: of verses apart (3 and 5), one over all would
+    // light up those between them too. It opens the first.
+    link: verseLink(book, chapter, selectionRuns(chapterVerses, chosen)[0]),
   }
 }

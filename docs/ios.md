@@ -214,14 +214,17 @@ stays on the device and no change notification arrives. Write rules:
   removed (a book the page sent nothing for keeps its value), and a key that is not an
   array of dictionaries is never written. The 1 MB limit applies to the merged value.
 
-The entitlement is **not** added yet (the App ID belongs to another team). To enable it:
+The entitlement is **not** granted yet (the App ID belongs to another team). Shipped
+builds get their entitlements only in `ios/scripts/sign-ipa.sh`, which adds this one
+by itself once the profile allows it, and says in its log whether it did. To turn it on:
 
-1. In the developer portal, open the App ID and tick the iCloud capability (key-value
-   storage needs no container); the Apple team's Account Holder or Admin does this.
-2. Add to the app's `.entitlements` file (create it and set `CODE_SIGN_ENTITLEMENTS` if there is none):
-   `com.apple.developer.ubiquity-kvstore-identifier` = `$(TeamIdentifierPrefix)$(CFBundleIdentifier)`.
-3. In Xcode, Signing & Capabilities, add iCloud and tick Key-value storage (this does
-   step 2), then regenerate the provisioning profile.
+1. In the developer portal, the Apple team's Account Holder opens the App ID
+   `org.capuchinhos.biblia` and ticks iCloud. Key-value storage needs no container.
+2. The Account Holder regenerates the App Store profile, which the change made invalid.
+3. Update the `IOS_PROFILE_BASE64` secret with it. The next signed build syncs.
+
+Debug builds (`.dev`, another team) don't have it: the sync can only be tried on a
+TestFlight build, on two devices with the same Apple account.
 
 ## Safari and WebKit
 
