@@ -127,3 +127,9 @@ ANDROID_HOME=<sdk> ./gradlew installDebug
   constraints: give it an explicit `Modifier.size(...)` (the auto-scroll button does).
 - The "Livro seguinte" card at the end of a book follows `CANON_ORDER` in
   `src/app/bible-canon.ts`, not the API's order, which lists the deuterocanonical books last.
+- **Selection toolbar items.** `SelectionWebView` (the web view in our own
+  `capacitor_bridge_layout_main.xml`) wraps the floating `ActionMode.Callback2` and adds
+  «Sublinhar versículo(s)» and «Nota» in `onPrepareActionMode`, which Chromium re-runs after a
+  `menu.clear()` on every selection change; `Activity.onActionModeStarted` items would be lost.
+  The page's `setTextSelection({verses})` drives them (0 = none). Never seen on a screen
+  yet: check the order (ours first, via category 5 in the item order) and the title while dragging a handle.
