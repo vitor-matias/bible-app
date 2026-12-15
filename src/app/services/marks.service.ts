@@ -261,6 +261,8 @@ export class MarksService {
       new Map(this.marks().map((m) => [key(m.bookId, m.chapter, m.verse), m])),
   )
   private saving: Promise<unknown> = Promise.resolve()
+  /** The verses a note was written on in this visit. */
+  private readonly typed = new Set<string>()
   private readonly isLoaded = signal(false)
   private readonly isUnsaved = signal(false)
 
@@ -504,8 +506,10 @@ export class MarksService {
   ): Promise<boolean> {
     const k = key(from.bookId, from.chapterNumber, from.number)
     const body = text.slice(0, MAX_NOTE)
-    // A note in memory was written in this visit: the reader does see it.
-    if (!body.trim() && !this.isLoaded() && !this.noteOf(from)) {
+    // A verse written on in this visit is one the reader does see, its save
+    // perhaps still waiting for the load: emptied, the note must go.
+    if (body.trim()) this.typed.add(k)
+    else if (!this.isLoaded() && !this.typed.has(k)) {
       return Promise.resolve(true)
     }
     return this.save((marks) => {

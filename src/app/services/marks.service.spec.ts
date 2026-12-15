@@ -941,6 +941,20 @@ describe("MarksService before the marks are loaded", () => {
     expect(marks.noteOf(verse)?.text).toBe("Paz")
   })
 
+  // The save of «abc» was still waiting for the load when the field was
+  // emptied, so the clearing was passed over and «abc» stored.
+  it("takes away a note typed and emptied before the load", async () => {
+    const other = { ...verse, number: 4 } as Verse
+    const written = marks.setNote(other, "abc", cite)
+    const emptied = marks.setNote(other, "", cite)
+    release()
+    await Promise.all([written, emptied])
+
+    expect(marks.noteOf(other)).toBeUndefined()
+    expect(stored.find((m) => m.verse === 4)?.note).toBeUndefined()
+    expect(stored.find((m) => m.verse === 9)?.note?.text).toBe("Paz")
+  })
+
   it("still takes it away on purpose once loaded", async () => {
     release()
     await vi.waitFor(() => expect(marks.loaded()).toBe(true))
