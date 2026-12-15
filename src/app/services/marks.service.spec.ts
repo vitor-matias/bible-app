@@ -255,6 +255,17 @@ describe("MarksService", () => {
       expect(noteOf(9)?.text).toBe("Paz")
     })
 
+    // «Sem cor», then the note emptied: Desfazer brought both back.
+    it("does not bring back a note deleted since the colour change it undoes", async () => {
+      await marks.setNote(verse(9), "Paz", cite)
+      const cleared = await marks.setColor([verse(9)], null)
+      await marks.setNote(verse(9), "", cite)
+      await marks.undo(cleared)
+
+      expect(marks.colorOf(verse(9))).toBe("blue")
+      expect(marks.noteOf(verse(9))).toBeUndefined()
+    })
+
     // Written after the colour change, the note is newer than what the undo
     // remembers: undoing the colour must not take it away.
     it("keeps a note written after a colour change that is undone", async () => {

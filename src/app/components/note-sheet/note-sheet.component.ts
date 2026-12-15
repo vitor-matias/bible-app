@@ -20,8 +20,11 @@ export interface NoteSheetData {
   text: string
   /** Saves the text; resolves to whether it is kept on this device. */
   save: (text: string) => Promise<boolean>
-  /** Deletes the note (Apagar nota): only for a note that exists. */
-  remove?: () => void
+  /**
+   * Deletes the note (Apagar nota), given the text as typed for its undo:
+   * only for a note that exists.
+   */
+  remove?: (typed: string) => void
 }
 
 /** How long typing pauses before the note saves. */
@@ -154,7 +157,7 @@ export class NoteSheetComponent implements OnDestroy {
   remove(): void {
     this.removed = true
     clearTimeout(this.timer)
-    this.data.remove?.()
+    this.data.remove?.(this.text())
     this.ref.dismiss()
   }
 
