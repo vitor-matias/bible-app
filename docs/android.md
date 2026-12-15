@@ -131,5 +131,6 @@ ANDROID_HOME=<sdk> ./gradlew installDebug
   `capacitor_bridge_layout_main.xml`) wraps the floating `ActionMode.Callback2` and adds
   «Sublinhar versículo(s)» and «Nota» in `onPrepareActionMode`, which Chromium re-runs after a
   `menu.clear()` on every selection change; `Activity.onActionModeStarted` items would be lost.
-  The page's `setTextSelection({verses})` drives them (0 = none). Never seen on a screen
-  yet: check the order (ours first, via category 5 in the item order) and the title while dragging a handle.
+  The page's `setTextSelection({verses})` drives them (0 = none). They ask for
+  `SHOW_AS_ACTION_ALWAYS`: by order alone the floating toolbar put them last, behind its ⋮. Google's
+  «Translate» still comes first where the text isn't in the phone's language.
