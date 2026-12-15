@@ -446,14 +446,12 @@ describe("NativeBookmarksService", () => {
         canMark: true,
         ribbons: [
           { color: "red", name: "Vermelho", label: "Mt 0", current: true },
-          ...pinned.names
-            .slice(1)
-            .map(([color, name]) => ({
-              color,
-              name,
-              label: null,
-              current: false,
-            })),
+          ...pinned.names.slice(1).map(([color, name]) => ({
+            color,
+            name,
+            label: null,
+            current: false,
+          })),
         ],
         move: null,
       })
@@ -488,14 +486,12 @@ describe("NativeBookmarksService", () => {
         canMark: true,
         ribbons: [
           { color: "red", name: "Vermelho", label: "Mt 7", current: true },
-          ...pinned.names
-            .slice(1)
-            .map(([color, name]) => ({
-              color,
-              name,
-              label: null,
-              current: false,
-            })),
+          ...pinned.names.slice(1).map(([color, name]) => ({
+            color,
+            name,
+            label: null,
+            current: false,
+          })),
         ],
         move: { color: "red", name: "vermelho", from: "Mateus 5", done: true },
       })
