@@ -16,7 +16,14 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
+      testIgnore: ["prerendered/**", "**/*.webkit.spec.ts"],
       use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      // What only Safari's engine does, the iOS app's too.
+      name: "webkit",
+      testMatch: "**/*.webkit.spec.ts",
+      use: { ...devices["iPhone 15"] },
     },
   ],
   webServer: {
