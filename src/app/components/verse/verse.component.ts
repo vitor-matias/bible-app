@@ -4,6 +4,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   ElementRef,
   inject,
   input,
@@ -27,6 +28,7 @@ import {
   BibleReferenceService,
 } from "../../services/bible-reference.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
+import { hasItalicPoetry } from "../../utils/italic-poetry"
 import { liturgicalPsalmNumber, PSALMS_BOOK_ID } from "../../utils/psalms"
 import { FootnotesBottomSheetComponent } from "../footnotes-bottom-sheet/footnotes-bottom-sheet.component"
 import { VerseSectionComponent } from "../verse-section/verse-section.component"
@@ -44,12 +46,17 @@ import { getVerseQueryParams, parseReferences } from "./verse.utils"
   styleUrls: ["./verse.component.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  host: { "[class.supplement]": "data().supplement" },
+  host: {
+    "[class.supplement]": "data().supplement",
+    "[class.italicPoetry]": "italicPoetry()",
+  },
 })
 export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   private bibleRef = inject(BibleReferenceService)
   private bottomSheet = inject(MatBottomSheet)
   private cdr = inject(ChangeDetectorRef)
+
+  protected readonly italicPoetry = computed(() => hasItalicPoetry(this.data()))
 
   /** Pre-computed index where the chapter number should be displayed, or -1 */
   chapterNumberDisplayIndex = -1

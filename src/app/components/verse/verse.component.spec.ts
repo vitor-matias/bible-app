@@ -2001,6 +2001,44 @@ describe("VerseComponent", () => {
     })
   })
 
+  it("sets poetry in italics in the Gospels and upright in the Old Testament", () => {
+    const styleOf = (bookId: string, selector: string): string => {
+      setData(
+        fixture,
+        makeVerse({
+          bookId,
+          text: [
+            { type: "quote", text: "A minha alma glorifica o Senhor" },
+          ] as TextType[],
+        }),
+      )
+      fixture.detectChanges()
+      return getComputedStyle(fixture.nativeElement.querySelector(selector))
+        .fontStyle
+    }
+    const line = ".quoteLineWrapper > .verseRun"
+
+    expect(styleOf("luk", line)).toBe("italic")
+    expect(styleOf("luk", ".verseNumber")).toBe("normal")
+    expect(styleOf("psa", line)).toBe("normal")
+  })
+
+  it("leaves a Gospel's prose upright", () => {
+    setData(
+      fixture,
+      makeVerse({
+        bookId: "luk",
+        text: [{ type: "text", text: "Maria disse, então:" }] as TextType[],
+      }),
+    )
+    fixture.detectChanges()
+
+    expect(
+      getComputedStyle(fixture.nativeElement.querySelector(".verseRun"))
+        .fontStyle,
+    ).toBe("normal")
+  })
+
   // In justified prose, a wrapped line of poetry was spread into wide gaps
   // ("Felizes  os  que  sofrem  perseguição  por") and hyphenated.
   it("sets a line of poetry ragged-right and unhyphenated", () => {
