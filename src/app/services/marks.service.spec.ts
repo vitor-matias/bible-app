@@ -111,13 +111,13 @@ describe("MarksService", () => {
       expect(hasNewer(stored, other)).toBe(true)
     })
 
-    it("has another device cite a run coloured again in the same colour", async () => {
+    it("has another device cite a run coloured again past its end", async () => {
       const other = structuredClone(stored)
-      await marks.setColor([verse(3)], "yellow", cite([3]), cite)
+      await marks.setColor([verse(5), verse(6)], "yellow", cite([5, 6]), cite)
 
       const merged = mergeMarks(other, stored)
-      expect(merged.find((m) => m.verse === 3)?.colorCite?.label).toBe(
-        "Mateus 5,3",
+      expect(merged.find((m) => m.verse === 5)?.colorCite?.label).toBe(
+        "Mateus 5,5.6",
       )
     })
 
@@ -128,6 +128,20 @@ describe("MarksService", () => {
       for (const n of [3, 5]) {
         expect(stored.find((m) => m.verse === n)?.updated).toBeLessThan(blue)
       }
+    })
+
+    it("stays whole when a verse of it is given the colour it has", async () => {
+      const was = structuredClone(stored)
+      const change = await marks.setColor([verse(4)], "yellow", cite([4]), cite)
+
+      expect(stored).toEqual(was)
+      expect(change.after).toEqual(change.before)
+    })
+
+    it("is cited again when the colour is given past its end", async () => {
+      await marks.setColor([verse(5), verse(6)], "yellow", cite([5, 6]), cite)
+
+      expect(labels()).toEqual(["Mateus 5,3.4", "Mateus 5,3.4", "Mateus 5,5.6"])
     })
 
     it("leaves runs it takes nothing from as they are", async () => {

@@ -337,6 +337,12 @@ export class MarksService {
     return this.save((marks) => {
       const now = new Map(marks.map((m) => [markKey(m), m]))
       before = marks.filter((m) => chosen.has(markKey(m)))
+      // The colour they all have already: cited anew, part of a run would be
+      // listed apart from the rest of it.
+      if (color && keys.every((k) => now.get(k)?.color === color)) {
+        after = before
+        return [...marks]
+      }
       rest = citeRest ? runsLeft(marks, chosen, citeRest) : []
       // Past the rest of a cut run: the colour chosen now is the last one given.
       const newest = Math.max(0, ...rest.map((m) => m.updated ?? 0))
