@@ -61,3 +61,17 @@ button:focus-visible {
   border: 2px solid var(--text-color);
   box-sizing: border-box;
 }
+
+/* The colour the verses share, as the apps' menus show it. */
+.tick {
+  margin-inline-start: 12px;
+  vertical-align: middle;
+}
+
+.tick mat-icon {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  font-size: 20px;
+  vertical-align: middle;
+}

@@ -570,6 +570,16 @@ body:has(.verse-selection-bar) .auto-scroll-controls {
   height: 44px;
 }
 
+/* Forced colours drop the tint: a highlighted verse a link opens has only its
+   underline to show for it. Here for verse.component.css's 6 kB budget. */
+@media (forced-colors: active) {
+  .verse-highlight[data-mark]:not(.verse-selected) .verseRun:not(.verseText) {
+    text-decoration: underline 0.08em;
+    text-decoration-style: var(--mark-style, solid);
+    text-underline-offset: 0.25em;
+  }
+}
+
 /* A marked verse's number lets taps through (verse.component.css): its
    target takes them still, centred on the glyph above the long bottom
    padding ((1.45em - 0.05em) / 2 above the box's middle). */
