@@ -2051,6 +2051,44 @@ describe("VerseComponent", () => {
     })
   })
 
+  // Mt 5,27 and Lc 1,46 as the API sends them: single words in prose, or a
+  // whole line of poetry.
+  it("sets in italics the words the API marks, and only those", () => {
+    setData(
+      fixture,
+      makeVerse({
+        text: [
+          { type: "text", text: "Ouvistes o que foi dito: " },
+          { type: "text", text: "Não cometerás adultério", italic: true },
+          { type: "text", text: "." },
+          {
+            type: "quote",
+            text: "A minha alma glorifica o Senhor",
+            identLevel: 1,
+            italic: true,
+          },
+          { type: "quote", text: "e o meu espírito", identLevel: 1 },
+        ] as TextType[],
+      }),
+    )
+    fixture.detectChanges()
+
+    const styles = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        ".verseRun",
+      ) as NodeListOf<HTMLElement>,
+    )
+      .filter((run) => run.textContent?.trim())
+      .map((run) => [run.textContent?.trim(), getComputedStyle(run).fontStyle])
+    expect(styles).toEqual([
+      ["Ouvistes o que foi dito:", "normal"],
+      ["Não cometerás adultério", "italic"],
+      [".", "normal"],
+      ["A minha alma glorifica o Senhor", "italic"],
+      ["e o meu espírito", "normal"],
+    ])
+  })
+
   // In justified prose, a wrapped line of poetry was spread into wide gaps
   // ("Felizes  os  que  sofrem  perseguição  por") and hyphenated.
   it("sets a line of poetry ragged-right and unhyphenated", () => {

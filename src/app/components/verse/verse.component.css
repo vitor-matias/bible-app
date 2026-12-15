@@ -113,6 +113,10 @@ h3:not(:first-child) {
   font-variant: small-caps;
 }
 
+.italic {
+  font-style: italic;
+}
+
 .references {
   font-size: 85%;
   color: var(--text-color);
