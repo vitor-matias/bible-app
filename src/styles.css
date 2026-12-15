@@ -996,11 +996,11 @@ html:has(mat-snack-bar-container) .footnotes-container {
 
   /* The sheet's tiles are a tint of the surface too; a free one where nothing
      can be marked stays readable, told by its dashed edge, not by fading. */
-  app-bookmark-selector :is(.tile, .move-row) {
+  .bookmark-sheet :is(.tile, .move-row) {
     box-shadow: inset 0 0 0 1px var(--text-color);
   }
 
-  app-bookmark-selector .tile:disabled {
+  .bookmark-sheet .tile:disabled {
     opacity: 1 !important;
     box-shadow: none;
     outline: 1px dashed var(--text-color);
@@ -1012,7 +1012,7 @@ html:has(mat-snack-bar-container) .footnotes-container {
       pastoral-index .index-intro,
       pastoral-index .letter > h2,
       app-search :is(.empty-state, .empty-state-icon, .loading, .results-count, .results-hint, .psalm-note),
-      app-bookmark-selector :is(.hint, .tile-label, .move-detail),
+      .bookmark-sheet :is(.hint, .tile:not(.current) .tile-label, .move-detail),
       .mat-mdc-menu-panel :is(.menu-version, .open-in-new-icon),
       .onboarding-dialog .note
     ) {

@@ -19,6 +19,7 @@ import {
   ribbonColor,
 } from "../../services/bookmark-ribbons.service"
 import { HapticsService } from "../../services/haptics.service"
+import { moreContrast } from "../../testing/forced-colors"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { BookmarkSelectorComponent } from "./bookmark-selector.component"
 
@@ -576,6 +577,30 @@ describe("BookmarkSelectorComponent", () => {
         "Vermelho, Mc 1, este capítulo",
       )
     })
+
+    // More contrast painted every caption in the page's text colour, which on
+    // the current tile (filled with that colour) was invisible.
+    for (const dark of [false, true]) {
+      it(`keeps its label readable under more contrast${dark ? " in the dark theme" : ""}`, async () => {
+        const root = document.documentElement
+        const wasDark = root.classList.contains("dark-theme")
+        root.classList.toggle("dark-theme", dark)
+        try {
+          await moreContrast(true)
+          const tile = fixture.nativeElement.querySelector(
+            ".tile.current",
+          ) as HTMLElement
+          const label = tile.querySelector(".tile-label") as HTMLElement
+
+          expect(getComputedStyle(label).color).not.toBe(
+            getComputedStyle(tile).backgroundColor,
+          )
+        } finally {
+          await moreContrast(false)
+          root.classList.toggle("dark-theme", wasDark)
+        }
+      })
+    }
 
     it("says so under the ribbons", () => {
       expect(
