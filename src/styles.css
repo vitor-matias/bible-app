@@ -999,7 +999,7 @@ html:has(mat-snack-bar-container) .footnotes-container {
       pastoral-index .index-intro,
       pastoral-index .letter > h2,
       app-search :is(.empty-state, .empty-state-icon, .loading, .results-count, .results-hint, .psalm-note),
-      app-bookmark-selector .ribbon-hint,
+      app-bookmark-selector .hint,
       .mat-mdc-menu-panel :is(.menu-version, .open-in-new-icon),
       .onboarding-dialog .note
     ) {
