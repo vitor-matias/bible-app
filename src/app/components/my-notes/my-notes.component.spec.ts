@@ -387,6 +387,42 @@ describe("MyNotesComponent", () => {
       expect(navigate).not.toHaveBeenCalled()
     })
 
+    // The apps' page is the list as it is: no filter, print or text file,
+    // and every note and highlight listed, however many.
+    it("lists every note and highlight with no filters, print or text file", () => {
+      const marks: Mark[] = [1, 2, 3, 4].map((verse) => ({
+        bookId: "mat",
+        chapter: 5,
+        verse,
+        color: "blue" as const,
+        updated: verse,
+        colorCite: cite(`Mateus 5,${verse}`, verse),
+        note: {
+          text: `Nota ${verse}`,
+          cite: cite(`Mateus 5,${verse}`, verse),
+          updated: 10 + verse,
+        },
+      }))
+      create(true, marks)
+
+      expect(host().querySelectorAll("li")).toHaveLength(8)
+      expect(host().querySelector("input:not([type=file]), select")).toBeNull()
+      const buttons = [...host().querySelectorAll("button")].map((b) =>
+        b.textContent?.trim(),
+      )
+      expect(buttons).toEqual(["downloadGuardar uma cópia", "uploadRestaurar"])
+      expect(host().querySelector(".empty")).toBeNull()
+    })
+
+    it("names a highlight by its colour for a screen reader only", () => {
+      create(true, [
+        { bookId: "mat", chapter: 5, verse: 3, color: "blue", updated: 1 },
+      ])
+
+      const kind = host().querySelector("li .visually-hidden")
+      expect(kind?.textContent).toBe("Sublinhado a azul:")
+    })
+
     it("leaves the bars alone on the website", () => {
       create(false)
       fixture.destroy()
