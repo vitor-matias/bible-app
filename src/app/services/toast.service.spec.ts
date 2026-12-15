@@ -423,6 +423,18 @@ describe("ToastService", () => {
         expect(hideToast).not.toHaveBeenCalled()
       })
 
+      // "Gn 1,5 sublinhado a azul. Toque para desfazer." stayed over «As
+      // minhas notas», undoing a change on a page they had left.
+      it("takes an undo down when they leave the text", async () => {
+        await followReference(true)
+        toast.showUndo("…", "Toque para desfazer.", () => {})
+        hideToast.mockClear()
+
+        await router.navigateByUrl("/search?q=luz")
+
+        expect(hideToast).toHaveBeenCalled()
+      })
+
       it("takes it down on a passage after a step", async () => {
         await followReference(false)
         await step("/jo/2")
