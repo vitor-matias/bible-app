@@ -321,12 +321,6 @@ export class StudyPanelComponent implements OnChanges {
       this.cdr.markForCheck()
     })
 
-    // A click on a verse's footnote marker asks for the footnotes, whichever
-    // tab the reader was on.
-    this.studyMode.panelRequests$
-      .pipe(takeUntilDestroyed())
-      .subscribe((tab) => this.selectTab(tab))
-
     this.destroyRef.onDestroy(() => {
       this.searchSubscription?.unsubscribe()
       this.stopGlide()

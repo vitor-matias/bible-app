@@ -540,17 +540,29 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   /**
    * The marker beside the number. In study mode the notes are a column already
    * on screen, so it chooses the verse and asks that column for them, rather
-   * than covering the three of them with a sheet. Not for verse 0, the
+   * than covering the three of them with a sheet. Only once that column is
+   * drawn (its chunk may still be on its way), and not for verse 0, the
    * chapter's front matter: there is no verse to choose, so its notes stay in
    * the sheet.
    */
   onFootnoteMarkerClick(event: Event): void {
     const verse = this.data()
-    if (!this.studyMode.active() || verse.number <= 0 || !this.selectable()) {
+    if (
+      !this.studyMode.layoutDrawn() ||
+      verse.number <= 0 ||
+      !this.selectable()
+    ) {
       this.toggleFootnotes(event)
       return
     }
-    if (!this.selected()) this.selection.tap(verse)
+    // The notes of this verse, so the pick becomes this verse alone: added to
+    // one chosen elsewhere it would make a range, and the panel follows the
+    // range's first verse, not the one whose marker was clicked.
+    const chosen = this.selection.verses()
+    if (chosen.length !== 1 || chosen[0] !== verse) {
+      this.selection.clear()
+      this.selection.tap(verse)
+    }
     this.studyMode.showInPanel("footnotes")
   }
 

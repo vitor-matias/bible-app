@@ -17,6 +17,7 @@ import {
   ViewEncapsulation,
   viewChild,
 } from "@angular/core"
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { MatDialog } from "@angular/material/dialog"
 import type { Subscription } from "rxjs"
 import { BibleApiService } from "../../services/bible-api.service"
@@ -179,6 +180,11 @@ export class StudyLayoutComponent {
       },
       { injector: this.injector },
     )
+    // A click on a verse's footnote marker asks for the footnotes, whichever tab
+    // the reader was on and whether or not the panel is folded.
+    this.studyMode.panelRequests$
+      .pipe(takeUntilDestroyed())
+      .subscribe((tab) => this.showTab(tab))
     // The old chapter's top verse is gone with it; and where the reader has
     // arrived goes on the trail.
     effect(() => {

@@ -10,6 +10,7 @@ import { PreferencesService } from "../../services/preferences.service"
 import { ReadingTrailService } from "../../services/reading-trail.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
+import { StudyBesideComponent } from "../study-beside/study-beside.component"
 import { StudyPanelComponent } from "../study-panel/study-panel.component"
 import { StudyShortcutsComponent } from "../study-shortcuts/study-shortcuts.component"
 import { VerseComponent } from "../verse/verse.component"
@@ -338,6 +339,26 @@ describe("StudyLayoutComponent", () => {
 
       expect(selection.verses()).toEqual([])
       expect(pane().querySelector(".verseNumber[role=button]")).toBeNull()
+    })
+
+    // The passage scrolls on its own, to the verses cited: its body is as tall as
+    // the column, not as the chapter, or nothing could be scrolled.
+    it("scrolls inside its own pane, and opens at the verses cited", async () => {
+      await render()
+      layout().openBeside(REQUEST)
+      for (const verse of pane().querySelectorAll("verse")) {
+        ;(verse as HTMLElement).style.display = "block"
+        ;(verse as HTMLElement).style.height = "500px"
+      }
+      const body = pane().querySelector(".parallel-body") as HTMLElement
+      expect(body.clientHeight).toBeLessThan(body.scrollHeight)
+
+      fixture.debugElement
+        .query(By.directive(StudyBesideComponent))
+        .componentInstance.scrollToCitation()
+
+      // Verse 3 stands above the cited 4: its height is scrolled past.
+      expect(body.scrollTop).toBeGreaterThan(400)
     })
 
     it("names the passage before its text arrives", async () => {
@@ -823,8 +844,6 @@ describe("StudyLayoutComponent", () => {
     // The marker's click is the verse chosen and the footnotes asked for.
     it("shows the footnotes when a footnote marker in the text is clicked", async () => {
       await render()
-      const study = TestBed.inject(StudyModeService)
-      vi.spyOn(study, "active").mockReturnValue(true)
       TestBed.inject(VerseSelectionService).setChapter(
         { id: "gen" } as Book,
         2,
@@ -847,6 +866,28 @@ describe("StudyLayoutComponent", () => {
       expect(
         fixture.nativeElement.querySelector("study-panel .footnote.current"),
       ).not.toBeNull()
+    })
+
+    // The marker must not look dead while the panel is folded, as it is
+    // beside an open passage.
+    it("unfolds a folded panel for a footnote marker, and shows the footnotes", async () => {
+      await render({ panel: true })
+      giveChapter()
+      expect(container().classList.contains("panel-collapsed")).toBe(true)
+
+      ;(
+        fixture.nativeElement.querySelector(".footnoteIndicator") as HTMLElement
+      ).click()
+      fixture.detectChanges()
+      await fixture.whenStable()
+      fixture.detectChanges()
+
+      expect(container().classList.contains("panel-collapsed")).toBe(false)
+      expect(
+        fixture.nativeElement
+          .querySelector("study-panel .tab.active")
+          ?.textContent?.trim(),
+      ).toBe("Rodapé")
     })
 
     it("selects it by a click on its text, as in the reading layout", async () => {

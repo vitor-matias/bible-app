@@ -2428,6 +2428,20 @@ describe("BibleReaderComponent", () => {
       expect(component.effectiveViewMode).toBe("scrolling")
     })
 
+    // Auto-scroll's controls follow the text: where it pages they are away, and
+    // study mode scrolls whatever the stored view mode says.
+    it("shows auto-scroll's controls where the text scrolls, study mode's included", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      setAutoScrollPreference(component, true)
+      component.viewMode = "paged"
+      expect(component.showAutoScrollControls).toBe(false)
+
+      turnStudyModeOn()
+
+      expect(component.showAutoScrollControls).toBe(true)
+    })
+
     // The About page and the index are the app's own pages, not scripture.
     it("is not the layout of the About page", async () => {
       fixture.detectChanges()

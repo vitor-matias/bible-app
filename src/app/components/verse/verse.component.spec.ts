@@ -2141,7 +2141,8 @@ describe("VerseComponent", () => {
       })
     const render = (verse = withNote(), study = true) => {
       const mode = TestBed.inject(StudyModeService)
-      vi.spyOn(mode, "active").mockReturnValue(study)
+      // The layout is drawn: the column the notes would go to is there.
+      mode.layoutDrawn.set(study)
       TestBed.inject(VerseSelectionService).setChapter(book, 1, [verse])
       setData(fixture, verse)
       fixture.detectChanges()
@@ -2162,6 +2163,36 @@ describe("VerseComponent", () => {
       ])
       expect(asked).toHaveBeenCalledExactlyOnceWith("footnotes")
       expect(mockBottomSheet.open).not.toHaveBeenCalled()
+    })
+
+    // Added to a verse chosen elsewhere it would make a range, and the panel
+    // follows a range's first verse: not the one whose notes were asked for.
+    it("makes the verse whose marker is clicked the one chosen, not a range with another", () => {
+      const verse = withNote()
+      const other = makeVerse({
+        number: 4,
+        text: [{ type: "text", text: "x" }],
+      })
+      const mode = render(verse)
+      TestBed.inject(VerseSelectionService).setChapter(book, 1, [other, verse])
+      TestBed.inject(VerseSelectionService).tap(other)
+      expect(TestBed.inject(VerseSelectionService).verses()).toEqual([other])
+      const asked = vi.fn()
+      mode.panelRequests$.subscribe(asked)
+
+      marker().click()
+
+      expect(TestBed.inject(VerseSelectionService).verses()).toEqual([verse])
+      expect(asked).toHaveBeenCalledWith("footnotes")
+    })
+
+    // Before the chunk arrives there is no column to ask: the sheet it is.
+    it("opens the sheet while the columns are still on their way", () => {
+      render(withNote(), false)
+
+      marker().click()
+
+      expect(mockBottomSheet.open).toHaveBeenCalled()
     })
 
     // A second click on the marker is no second thought about the verse.
@@ -2228,7 +2259,7 @@ describe("VerseComponent", () => {
           { type: "footnote", reference: "1, 1", text: "uma nota" },
         ],
       })
-      vi.spyOn(TestBed.inject(StudyModeService), "active").mockReturnValue(true)
+      TestBed.inject(StudyModeService).layoutDrawn.set(true)
       fixture.componentRef.setInput("selectable", false)
       setData(fixture, verse)
       fixture.detectChanges()

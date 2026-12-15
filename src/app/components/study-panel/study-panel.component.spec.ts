@@ -1367,7 +1367,8 @@ describe("StudyPanelComponent", () => {
         selection: { verse: target },
       })
 
-      TestBed.inject(StudyModeService).showInPanel("footnotes")
+      // What the layout does for a click on a marker.
+      component.openTab("footnotes")
 
       expect(component.activeTab).toBe("footnotes")
     })
@@ -1394,7 +1395,7 @@ describe("StudyPanelComponent", () => {
       await vi.advanceTimersByTimeAsync(50)
 
       setInputs({ selection: { verse: seventh } })
-      TestBed.inject(StudyModeService).showInPanel("footnotes")
+      component.openTab("footnotes")
       await vi.advanceTimersByTimeAsync(50)
 
       expect(component.activeTab).toBe("footnotes")

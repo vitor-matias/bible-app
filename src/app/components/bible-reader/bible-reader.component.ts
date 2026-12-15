@@ -277,7 +277,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   get showAutoScrollControls(): boolean {
     return (
       this.autoScrollControlsPreference &&
-      this.effectiveViewMode === "scrolling"
+      (this.studyModeActive || this.viewMode === "scrolling")
     )
   }
   viewMode: "scrolling" | "paged" = "scrolling"
