@@ -66,7 +66,11 @@ describe("NotesService", () => {
     vi.useFakeTimers()
     existing = undefined
     chosen = [verse(3), verse(4), verse(5)]
-    marks = createSpyObj<MarksService>("MarksService", ["noteOf", "setNote"])
+    marks = createSpyObj<MarksService>("MarksService", [
+      "noteOf",
+      "setNote",
+      "putNoteBack",
+    ])
     marks.noteOf.mockImplementation(() => existing)
     marks.setNote.mockResolvedValue(true)
     selection = createSpyObj<VerseSelectionService>("VerseSelectionService", [
@@ -174,7 +178,12 @@ describe("NotesService", () => {
       expect(message).toBe("Nota apagada")
 
       undo()
-      expect(marks.setNote).toHaveBeenLastCalledWith(verse(3), "Antes", cite, 5)
+      expect(marks.putNoteBack).toHaveBeenLastCalledWith(
+        verse(3),
+        "Antes",
+        cite,
+        5,
+      )
     })
 
     it("says so when the note could not be deleted, with no undo offered", async () => {
@@ -289,7 +298,12 @@ describe("NotesService", () => {
       expect(message).toBe("Nota apagada")
 
       undo()
-      expect(marks.setNote).toHaveBeenLastCalledWith(verse(3), "Antes", cite, 5)
+      expect(marks.putNoteBack).toHaveBeenLastCalledWith(
+        verse(3),
+        "Antes",
+        cite,
+        5,
+      )
     })
 
     // A private window has no IndexedDB: once is enough.

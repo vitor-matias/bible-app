@@ -350,6 +350,29 @@ export class MarksService {
     cite: Citation,
     to?: number,
   ): Promise<boolean> {
+    return this.writeNote(from, text, cite, to)
+  }
+
+  /**
+   * Desfazer: a note taken away goes back, unless the verse has a note again.
+   * That one was written since, and an undo must not take it.
+   */
+  putNoteBack(
+    from: Verse,
+    text: string,
+    cite: Citation,
+    to?: number,
+  ): Promise<boolean> {
+    return this.writeNote(from, text, cite, to, true)
+  }
+
+  private writeNote(
+    from: Verse,
+    text: string,
+    cite: Citation,
+    to: number | undefined,
+    onlyIfNone = false,
+  ): Promise<boolean> {
     const k = key(from.bookId, from.chapterNumber, from.number)
     const body = text.slice(0, MAX_NOTE)
     return this.save((marks) => {
@@ -358,6 +381,7 @@ export class MarksService {
         chapter: from.chapterNumber,
         verse: from.number,
       }
+      if (current.note && onlyIfNone) return marks
       const updated = later(noteTime(current))
       const note: Note | undefined = body.trim()
         ? {
