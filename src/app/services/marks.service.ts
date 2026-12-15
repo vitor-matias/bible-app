@@ -1,6 +1,7 @@
 import { isPlatformBrowser } from "@angular/common"
 import {
   computed,
+  DestroyRef,
   Injectable,
   inject,
   PLATFORM_ID,
@@ -50,6 +51,9 @@ export interface MarkChange {
   after: Mark[]
 }
 
+/** Tells the other tabs that the marks stored changed. */
+export const MARKS_CHANNEL = "offline-bible-marks"
+
 /**
  * The verses' highlights, kept in IndexedDB on this device only. Loaded
  * whole: a reader's few hundred marks are a small list.
@@ -64,9 +68,21 @@ export class MarksService {
   )
   private saving: Promise<unknown> = Promise.resolve()
 
+  private channel?: BroadcastChannel
+
   constructor() {
-    // Not while prerendering: no IndexedDB, and no reader's marks.
-    if (isPlatformBrowser(inject(PLATFORM_ID))) this.saving = this.load()
+    // Not while prerendering: no IndexedDB, no reader's marks, and an open
+    // channel would keep Node running.
+    if (!isPlatformBrowser(inject(PLATFORM_ID))) return
+    this.saving = this.load()
+    if (typeof BroadcastChannel === "undefined") return
+    const channel = new BroadcastChannel(MARKS_CHANNEL)
+    this.channel = channel
+    // Another tab changed the marks: show what is stored now.
+    channel.onmessage = () => {
+      this.saving = this.saving.catch(() => {}).then(() => this.load())
+    }
+    inject(DestroyRef).onDestroy(() => channel.close())
   }
 
   private async load(): Promise<void> {
@@ -161,6 +177,7 @@ export class MarksService {
           change,
         )
         this.marks.set(saved ?? change([...this.marks()]))
+        if (saved) this.channel?.postMessage("changed")
       })
     this.saving = saving
     return saving
