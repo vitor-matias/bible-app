@@ -3,6 +3,7 @@ import type { OnboardingResult } from "../components/onboarding/onboarding.compo
 import type { NativeOnboardingStep } from "../components/onboarding/onboarding-content"
 import type { TextSize } from "../directives/unified-gesture.directive"
 import type { PassagePickerData } from "../utils/passage-picker"
+import type { Mark } from "./marks.service"
 import type { ThemeMode } from "./theme.service"
 
 /** A tap on a native bar, its menu, the passage picker or the search field. */
@@ -68,6 +69,10 @@ export type NativeChromeAction =
   /** A colour from Sublinhar's menu, "none" for «Sem cor». */
   | { id: "selection-mark"; color: string }
   | { id: "footnotes-closed" }
+  /** iOS: the marks iCloud holds (untrusted), at launch and when another device changes them. */
+  | { id: "marks-cloud"; marks: unknown[] }
+  /** iOS: iCloud refused the marks for lack of space. */
+  | { id: "marks-cloud-full" }
   | { id: "search-input"; text: string }
   | { id: "search-submit"; text: string }
   | { id: "report-submit"; topic: string; details: string }
@@ -381,6 +386,11 @@ export interface NativeChromePlugin {
    * Resolves once it closes, with whether the file went somewhere.
    */
   shareFile(options: NativeFileOptions): Promise<{ completed: boolean }>
+  /**
+   * iOS only: hands the native side every mark (deletion records included)
+   * to keep in iCloud. Never called on Android or the website.
+   */
+  syncMarks(options: { marks: Mark[] }): Promise<void>
   /**
    * Puts the text on the clipboard. `confirmed`: the system shows that it
    * did (Android 13 and later), so the page needn't.

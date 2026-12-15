@@ -7,7 +7,7 @@ import type { Citation, Mark } from "../../services/marks.service"
 import { MarksService } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
-import { NOTE_KEPT } from "../../services/notes.service"
+import { NOTE_KEPT_APP, NOTE_KEPT_WEB } from "../../services/notes.service"
 import { NotesBackupService } from "../../services/notes-backup.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
@@ -239,7 +239,17 @@ describe("MyNotesComponent", () => {
         "As minhas notas",
       )
       expect(host().querySelector("[aria-label=Voltar]")).toBeTruthy()
-      expect(host().querySelector(".intro-text")?.textContent).toBe(NOTE_KEPT)
+      expect(host().querySelector(".intro-text")?.textContent).toBe(
+        NOTE_KEPT_WEB,
+      )
+    })
+
+    // The website's notes live in the browser only, which it says.
+    it("tells the website's reader to keep a copy", () => {
+      create(false)
+      expect(host().querySelector(".intro-text")?.textContent).toContain(
+        "Guarde uma cópia",
+      )
     })
 
     // «Guardar uma cópia» and «Restaurar»: the notes leave the device only
@@ -326,6 +336,15 @@ describe("MyNotesComponent", () => {
   })
 
   describe("in the apps", () => {
+    // The apps' notes are in the phone's backups.
+    it("says where the apps' notes are kept", () => {
+      create(true)
+
+      expect(host().querySelector(".intro-text")?.textContent).toBe(
+        NOTE_KEPT_APP,
+      )
+    })
+
     it("shows the native page bars with the title and search, and no toolbar of its own", () => {
       create(true)
 

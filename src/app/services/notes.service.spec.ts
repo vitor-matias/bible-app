@@ -11,7 +11,7 @@ import { BackButtonService } from "./back-button.service"
 import { type Citation, MarksService, type Note } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import type { NativeChromeAction } from "./native-chrome.types"
-import { NOTE_KEPT, NotesService } from "./notes.service"
+import { NOTE_KEPT_APP, NotesService } from "./notes.service"
 import { ToastService } from "./toast.service"
 import { VerseSelectionService } from "./verse-selection.service"
 
@@ -205,7 +205,7 @@ describe("NotesService", () => {
         title: "Mateus 5,3-5",
         text: "",
         placeholder: "Escreva aqui a sua nota…",
-        footnote: NOTE_KEPT,
+        footnote: NOTE_KEPT_APP,
         canDelete: false,
       })
     })

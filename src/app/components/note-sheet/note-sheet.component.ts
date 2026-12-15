@@ -11,6 +11,8 @@ import {
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
 import { MatButtonModule } from "@angular/material/button"
+import { NativeChromeService } from "../../services/native-chrome.service"
+import { noteKept } from "../../services/notes.service"
 
 /** What the note sheet edits, and how it saves. */
 export interface NoteSheetData {
@@ -95,7 +97,8 @@ export class NoteSheetComponent implements OnDestroy {
   readonly data = inject<NoteSheetData>(MAT_BOTTOM_SHEET_DATA)
   private readonly ref = inject(MatBottomSheetRef<NoteSheetComponent>)
   readonly text = signal(this.data.text)
-  readonly status = signal("Guardado só neste dispositivo.")
+  private readonly kept = noteKept(inject(NativeChromeService))
+  readonly status = signal(this.kept)
   private timer?: ReturnType<typeof setTimeout>
   private dirty = false
   private removed = false
@@ -123,7 +126,7 @@ export class NoteSheetComponent implements OnDestroy {
       (kept) =>
         this.status.set(
           kept
-            ? "Guardado só neste dispositivo."
+            ? this.kept
             : "Este navegador não guarda notas: fica só até fechar a página.",
         ),
       () => {

@@ -4,6 +4,8 @@ import {
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
 import { Subject } from "rxjs"
+import { NativeChromeService } from "../../services/native-chrome.service"
+import { NOTE_KEPT_APP, NOTE_KEPT_WEB } from "../../services/notes.service"
 import {
   NOTE_SAVE_MS,
   NoteSheetComponent,
@@ -58,12 +60,22 @@ describe("NoteSheetComponent", () => {
     remove = vi.fn().mockName("remove")
   })
 
+  // Apps keep notes in the phone's backups, not just in the browser.
+  it("says the apps' notes are in the phone's backups", () => {
+    TestBed.overrideProvider(NativeChromeService, {
+      useValue: { enabled: true },
+    })
+    create()
+
+    expect(status()).toBe(NOTE_KEPT_APP)
+  })
+
   it("shows the passage and the note so far", () => {
     create({ text: "Antes" })
 
     expect(host().querySelector("h2")?.textContent).toBe("Mateus 5,3")
     expect(field().value).toBe("Antes")
-    expect(status()).toBe("Guardado só neste dispositivo.")
+    expect(status()).toBe(NOTE_KEPT_WEB)
   })
 
   // In the headings' red, "Guardado" read as an error.
@@ -136,7 +148,7 @@ describe("NoteSheetComponent", () => {
     type("Já")
     window.dispatchEvent(new Event("pagehide"))
     await settle()
-    expect(status()).toBe("Guardado só neste dispositivo.")
+    expect(status()).toBe(NOTE_KEPT_WEB)
 
     save.mockResolvedValue(false)
     type("Já!")

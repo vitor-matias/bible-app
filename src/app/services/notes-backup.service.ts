@@ -126,10 +126,22 @@ export class NotesBackupService {
       return null
     }
     const known = new Set(this.books.getBooks().map((b) => b.id))
-    return file["marks"]
-      .map((m) => mark(m))
-      .filter((m): m is Mark => !!m && known.has(m.bookId))
+    return checkMarks(file["marks"], known)
   }
+}
+
+/**
+ * The marks in untrusted input (a copy file, the iCloud store), each rebuilt
+ * from what checks out; a bad one, or one of a book this Bible lacks, is
+ * left out.
+ */
+export function checkMarks(
+  raw: readonly unknown[],
+  knownBookIds: ReadonlySet<string>,
+): Mark[] {
+  return raw
+    .map((m) => mark(m))
+    .filter((m): m is Mark => !!m && knownBookIds.has(m.bookId))
 }
 
 const NOT_A_COPY = "Este ficheiro não é uma cópia das suas notas"

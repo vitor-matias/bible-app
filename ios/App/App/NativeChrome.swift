@@ -196,6 +196,7 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "showNote", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "shareFile", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncMarks", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "copy", returnType: CAPPluginReturnPromise),
     ]
 
@@ -360,6 +361,28 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Verse notes and highlights, mirrored to iCloud key-value storage. Without the
+    /// iCloud entitlement the store keeps to this device and nothing arrives.
+    lazy var marksCloud = MarksCloud(store: CloudStore()) { [weak self] action, extra in
+        self?.send(action, extra)
+    }
+
+    override public func load() {
+        NotificationCenter.default.addObserver(
+            forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+            object: nil, queue: .main
+        ) { [weak self] note in
+            let reason = note.userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int
+            self?.marksCloud.externalChange(reason: reason)
+        }
+    }
+
+    @objc func syncMarks(_ call: CAPPluginCall) {
+        let marks = (call.getArray("marks") as? [[String: Any]]) ?? []
+        marksCloud.sync(marks)
+        call.resolve()
+    }
+
     @objc func updateBookmarks(_ call: CAPPluginCall) {
         let state = BookmarksSheetState(call)
         DispatchQueue.main.async {
@@ -405,4 +428,104 @@ struct ChromeInsets: Equatable {
     var collapsed = false
 
     var dictionary: [String: Any] { ["top": top, "bottom": bottom, "collapsed": collapsed] }
+}
+
+/// The slice of `NSUbiquitousKeyValueStore` the marks need, so a spec can swap it.
+protocol MarksStore: AnyObject {
+    func data(forKey key: String) -> Data?
+    func set(_ data: Data, forKey key: String)
+    func removeObject(forKey key: String)
+    var keys: [String] { get }
+    func synchronize()
+}
+
+final class CloudStore: MarksStore {
+    private let store = NSUbiquitousKeyValueStore.default
+    func data(forKey key: String) -> Data? { store.object(forKey: key) as? Data }
+    func set(_ data: Data, forKey key: String) { store.set(data, forKey: key) }
+    func removeObject(forKey key: String) { store.removeObject(forKey: key) }
+    var keys: [String] { Array(store.dictionaryRepresentation.keys) }
+    func synchronize() { store.synchronize() }
+}
+
+/// One `marks.<bookId>` key per book, each a JSON array. Apple's limits: 1 MB in
+/// all, 1024 keys, 1 MB a value; a book over the value limit is not written.
+final class MarksCloud {
+    static let prefix = "marks."
+    static let maxValueBytes = 1_000_000
+
+    private let store: MarksStore
+    private let send: (String, [String: Any]) -> Void
+    private var listening = false
+    private var baseline: [String: Data] = [:]
+
+    init(store: MarksStore, send: @escaping (String, [String: Any]) -> Void) {
+        self.store = store
+        self.send = send
+    }
+
+    /// The first call of a run only reads: the page has not merged the cloud yet, so
+    /// writing its set would delete what other devices stored. Later calls write a key
+    /// only if it still holds what we last read or wrote; a key someone else changed is
+    /// left alone and the page gets everything again to merge.
+    func sync(_ marks: [[String: Any]]) {
+        guard listening else {
+            listening = true
+            sendAll()
+            return
+        }
+        var books: [String: [[String: Any]]] = [:]
+        for mark in marks {
+            if let book = mark["bookId"] as? String, !book.isEmpty { books[book, default: []].append(mark) }
+        }
+        var full = false
+        var skipped = false
+        for (book, list) in books {
+            let key = Self.prefix + book
+            guard let data = try? JSONSerialization.data(withJSONObject: list, options: [.sortedKeys]) else { continue }
+            let current = store.data(forKey: key)
+            if current != baseline[key] {
+                skipped = true
+            } else if data.count > Self.maxValueBytes {
+                full = true
+            } else if current != data {
+                store.set(data, forKey: key)
+                baseline[key] = data
+            }
+        }
+        for key in store.keys where key.hasPrefix(Self.prefix) && books[String(key.dropFirst(Self.prefix.count))] == nil {
+            if store.data(forKey: key) != baseline[key] {
+                skipped = true
+            } else {
+                store.removeObject(forKey: key)
+                baseline[key] = nil
+            }
+        }
+        store.synchronize()
+        if full { send("marks-cloud-full", [:]) }
+        if skipped { sendAll() }
+    }
+
+    func externalChange(reason: Int?) {
+        switch reason {
+        case NSUbiquitousKeyValueStoreServerChange, NSUbiquitousKeyValueStoreInitialSyncChange:
+            if listening { sendAll() }
+        case NSUbiquitousKeyValueStoreQuotaViolationChange:
+            send("marks-cloud-full", [:])
+        default:
+            break
+        }
+    }
+
+    func all() -> [[String: Any]] {
+        baseline = [:]
+        return store.keys.filter { $0.hasPrefix(Self.prefix) }.sorted().flatMap { key -> [[String: Any]] in
+            guard let data = store.data(forKey: key) else { return [] }
+            baseline[key] = data
+            guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+            return list
+        }
+    }
+
+    private func sendAll() { send("marks-cloud", ["marks": all()]) }
 }

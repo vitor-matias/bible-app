@@ -190,6 +190,21 @@ which checkout that server runs from: `lsof -p <pid> | grep cwd`.
   with CoreText (`CTFontCreateUIFontForLanguage(.system, 13)`, within 1 pt of the
   simulator).
 
+## iCloud sync of notes and highlights
+
+`NativeChrome.syncMarks` mirrors the marks to `NSUbiquitousKeyValueStore` (`MarksCloud`,
+one `marks.<bookId>` key per book, 1 MB a key, 1 MB and 1024 keys in all). It does
+nothing visible until the iCloud key-value entitlement exists; without it the store
+stays on the device and no change notification arrives. The entitlement is **not**
+added yet (the App ID belongs to another team). To enable it:
+
+1. In the developer portal, open the App ID and tick the iCloud capability (key-value
+   storage needs no container); the Apple team's Account Holder or Admin does this.
+2. Add to the app's `.entitlements` file (create it and set `CODE_SIGN_ENTITLEMENTS` if there is none):
+   `com.apple.developer.ubiquity-kvstore-identifier` = `$(TeamIdentifierPrefix)$(CFBundleIdentifier)`.
+3. In Xcode, Signing & Capabilities, add iCloud and tick Key-value storage (this does
+   step 2), then regenerate the provisioning profile.
+
 ## Safari and WebKit
 
 - **Block boxes inside the inline verse text are misplaced in CSS columns.** Safari

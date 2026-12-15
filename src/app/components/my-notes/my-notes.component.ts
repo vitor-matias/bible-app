@@ -21,7 +21,7 @@ import {
   MarksService,
 } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
-import { NOTE_KEPT } from "../../services/notes.service"
+import { noteKept } from "../../services/notes.service"
 import { NotesBackupService } from "../../services/notes-backup.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
@@ -61,7 +61,7 @@ export class MyNotesComponent implements OnInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef)
   readonly native = this.nativeChrome.enabled
   readonly backup = inject(NotesBackupService)
-  readonly kept = NOTE_KEPT
+  readonly kept = noteKept(this.nativeChrome)
   private readonly books = toSignal(this.bookService.books$, {
     initialValue: [] as Book[],
   })

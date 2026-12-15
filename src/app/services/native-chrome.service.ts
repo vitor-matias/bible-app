@@ -7,6 +7,7 @@ import type { OnboardingResult } from "../components/onboarding/onboarding.compo
 import type { NativeOnboardingStep } from "../components/onboarding/onboarding-content"
 import { NATIVE_CHROME_PLUGIN } from "../tokens"
 import type { PassagePickerData } from "../utils/passage-picker"
+import type { Mark } from "./marks.service"
 import {
   currentSectionHeading,
   presented,
@@ -140,6 +141,9 @@ export class NativeChromeService {
    * where in the chapter the reader is, and leave chapter cards in the text.
    */
   readonly android = this.enabled && Capacitor.getPlatform() === "android"
+
+  /** The iOS app, the only one that keeps the marks in iCloud. */
+  readonly ios = this.enabled && Capacitor.getPlatform() === "ios"
 
   /**
    * Taps on the native bars. The app is zoneless: a handler re-renders what it
@@ -345,6 +349,12 @@ export class NativeChromeService {
    * to itself, iOS fetches the website's, which has the WEB sash. Whether
    * something was shared.
    */
+  /** iOS: the marks for iCloud (NotesSyncService); a no-op elsewhere. */
+  syncMarks(marks: Mark[]): Promise<void> {
+    if (!this.ios) return Promise.resolve()
+    return this.plugin.syncMarks({ marks })
+  }
+
   /** The share sheet with a file; whether it went somewhere. */
   shareFile(options: NativeFileOptions): Promise<boolean> {
     if (!this.enabled) return Promise.resolve(false)

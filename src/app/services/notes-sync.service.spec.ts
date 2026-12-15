@@ -1,0 +1,210 @@
+import { signal } from "@angular/core"
+import { TestBed } from "@angular/core/testing"
+import { BehaviorSubject, Subject } from "rxjs"
+import { BookService } from "./book.service"
+import { type Mark, MarksService } from "./marks.service"
+import { NativeChromeService } from "./native-chrome.service"
+import type { NativeChromeAction } from "./native-chrome.types"
+import { NotesSyncService, SYNC_DEBOUNCE_MS } from "./notes-sync.service"
+import { ToastService } from "./toast.service"
+
+describe("NotesSyncService", () => {
+  const now = Date.now()
+  const blue: Mark = {
+    bookId: "mat",
+    chapter: 5,
+    verse: 3,
+    color: "blue",
+    updated: now - 10,
+  }
+  let all: ReturnType<typeof signal<readonly Mark[]>>
+  let actions: Subject<NativeChromeAction>
+  let merge: ReturnType<typeof vi.fn>
+  let syncMarks: ReturnType<typeof vi.fn>
+  let show: ReturnType<typeof vi.fn>
+  let books$: BehaviorSubject<Book[]>
+
+  const start = (ios = true, loaded = true) => {
+    books$ = new BehaviorSubject<Book[]>(loaded ? [{ id: "mat" } as Book] : [])
+    all = signal<readonly Mark[]>([blue])
+    actions = new Subject()
+    merge = vi.fn().mockResolvedValue(0)
+    syncMarks = vi.fn().mockResolvedValue(undefined)
+    show = vi.fn()
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: MarksService, useValue: { all, merge } },
+        {
+          provide: NativeChromeService,
+          useValue: { ios, actions$: actions, syncMarks },
+        },
+        { provide: ToastService, useValue: { show } },
+        { provide: BookService, useValue: { books$ } },
+      ],
+    })
+    TestBed.inject(NotesSyncService).init()
+    TestBed.tick()
+  }
+  const wait = () => vi.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS)
+
+  beforeEach(() => vi.useFakeTimers())
+
+  // The page's ask for the cloud's marks is its first push.
+  it("hands the marks over once at startup", async () => {
+    start()
+    expect(syncMarks).not.toHaveBeenCalled()
+    await wait()
+
+    expect(syncMarks).toHaveBeenCalledExactlyOnceWith([blue])
+  })
+
+  // Typing a note changes the marks per keystroke.
+  it("sends a burst of changes once, after the debounce", async () => {
+    start()
+    await wait()
+    actions.next({ id: "marks-cloud", marks: [] })
+    await vi.advanceTimersByTimeAsync(0)
+    syncMarks.mockClear()
+    all.set([blue, { ...blue, verse: 4 }])
+    TestBed.tick()
+    await vi.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS - 1)
+    all.set([blue, { ...blue, verse: 5 }])
+    TestBed.tick()
+    await vi.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS - 1)
+    expect(syncMarks).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(syncMarks).toHaveBeenCalledExactlyOnceWith([
+      blue,
+      { ...blue, verse: 5 },
+    ])
+  })
+
+  // Bad marks from iCloud must not reach the merge: a half mark can erase.
+  it("merges only the cloud's valid marks of known books", async () => {
+    start()
+    const good = { ...blue, verse: 9 }
+    actions.next({
+      id: "marks-cloud",
+      marks: [
+        good,
+        { ...blue, verse: 10, color: "pink" },
+        { ...blue, bookId: "zzz" },
+        "junk",
+      ],
+    })
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(merge).toHaveBeenCalledExactlyOnceWith([good])
+  })
+
+  it("ignores a cloud payload that is not a list", async () => {
+    start()
+    actions.next({ id: "marks-cloud", marks: "x" as never })
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(merge).not.toHaveBeenCalled()
+  })
+
+  // A merge that changed something changes the marks, and goes back out.
+  it("sends the merged marks back when a merge changed something", async () => {
+    start()
+    await wait()
+    syncMarks.mockClear()
+    merge.mockImplementation(async () => {
+      all.set([blue, { ...blue, verse: 9 }])
+      return 1
+    })
+    actions.next({ id: "marks-cloud", marks: [{ ...blue, verse: 9 }] })
+    await vi.advanceTimersByTimeAsync(0)
+    TestBed.tick()
+    await wait()
+
+    expect(syncMarks).toHaveBeenCalledExactlyOnceWith([
+      blue,
+      { ...blue, verse: 9 },
+    ])
+  })
+
+  // Otherwise two devices would echo each other for ever.
+  it("sends nothing when a merge changed nothing", async () => {
+    start()
+    await wait()
+    syncMarks.mockClear()
+    merge.mockImplementation(async () => {
+      all.set([{ ...blue }]) // a new list with the same marks
+      return 0
+    })
+    actions.next({ id: "marks-cloud", marks: [blue] })
+    await vi.advanceTimersByTimeAsync(0)
+    TestBed.tick()
+    await wait()
+
+    expect(syncMarks).not.toHaveBeenCalled()
+  })
+
+  it("warns once per run that iCloud is full", () => {
+    start()
+    actions.next({ id: "marks-cloud-full" })
+    actions.next({ id: "marks-cloud-full" })
+
+    expect(show).toHaveBeenCalledExactlyOnceWith(
+      "O iCloud não tem espaço para todas as notas. Guarde uma cópia em «As minhas notas».",
+    )
+  })
+
+  // Android has no syncMarks, and the website no iCloud.
+  it("does nothing on Android or the website", async () => {
+    start(false)
+    actions.next({ id: "marks-cloud", marks: [blue] })
+    actions.next({ id: "marks-cloud-full" })
+    all.set([])
+    TestBed.tick()
+    await wait()
+
+    expect(merge).not.toHaveBeenCalled()
+    expect(syncMarks).not.toHaveBeenCalled()
+    expect(show).not.toHaveBeenCalled()
+  })
+
+  // An edit in the moment before the cloud's reply was merged went out on
+  // its own, without the books only the cloud had: the store took them as
+  // emptied and removed them.
+  it("holds later pushes until the cloud's reply is merged, then sends both", async () => {
+    start()
+    await wait()
+    expect(syncMarks).toHaveBeenCalledTimes(1)
+
+    const note: Mark = {
+      bookId: "mat",
+      chapter: 5,
+      verse: 4,
+      color: "yellow",
+      updated: now,
+    }
+    all.set([blue, note])
+    TestBed.tick()
+    await wait()
+    expect(syncMarks).toHaveBeenCalledTimes(1)
+
+    actions.next({ id: "marks-cloud", marks: [] })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(syncMarks).toHaveBeenCalledTimes(2)
+    expect(syncMarks).toHaveBeenLastCalledWith([blue, note])
+  })
+
+  // On a first launch the books load late: every cloud mark was dropped as
+  // an unknown book, and the push after took them out of iCloud.
+  it("waits for the books before merging the cloud's marks", async () => {
+    start(true, false)
+    await wait()
+    actions.next({ id: "marks-cloud", marks: [blue] })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(merge).not.toHaveBeenCalled()
+    expect(syncMarks).toHaveBeenCalledTimes(1)
+
+    books$.next([{ id: "mat" } as Book])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(merge).toHaveBeenCalledWith([blue])
+  })
+})

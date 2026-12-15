@@ -11,8 +11,13 @@ import { NativeChromeService } from "./native-chrome.service"
 import { ToastService } from "./toast.service"
 import { VerseSelectionService } from "./verse-selection.service"
 
-/** Under the field, in both editors: notes have no copy elsewhere yet. */
-export const NOTE_KEPT = "Guardado só neste dispositivo."
+/** Under the field, in both editors, and on «As minhas notas». */
+export const NOTE_KEPT_WEB =
+  "Guardado neste navegador. Guarde uma cópia para não perder as notas."
+export const NOTE_KEPT_APP =
+  "Guardado neste dispositivo e nas cópias de segurança do telemóvel."
+export const noteKept = (native: { enabled: boolean }) =>
+  native.enabled ? NOTE_KEPT_APP : NOTE_KEPT_WEB
 
 /**
  * The reader's own notes: opened for the verses chosen (the selection's
@@ -125,7 +130,7 @@ export class NotesService {
         title: cite.label,
         text,
         placeholder: "Escreva aqui a sua nota…",
-        footnote: NOTE_KEPT,
+        footnote: noteKept(this.nativeChrome),
         canDelete: !!remove,
       })
       .then((up) => {
