@@ -492,6 +492,19 @@ describe("MyNotesComponent", () => {
       )
     })
 
+    // «Só: com "?"» headed the printed page and the file over the whole list.
+    it("takes a search with no letters or numbers for no filter", () => {
+      create(false, many())
+      type("Pesquisar", " ? ")
+
+      expect(labels()).toHaveLength(7)
+      expect(clearButton()).toBeUndefined()
+      expect(fixture.componentInstance.filterLine()).toBe("")
+
+      type("Livro", "jhn", "change")
+      expect(fixture.componentInstance.filterLine()).toBe("Só: João")
+    })
+
     // The page says plainly that nothing matches, and offers the one way out.
     it("says when nothing matches and clears the filters on the one button", () => {
       create(false, many())

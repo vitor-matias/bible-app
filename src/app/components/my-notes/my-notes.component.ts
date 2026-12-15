@@ -90,6 +90,8 @@ export class MyNotesComponent implements OnInit, OnDestroy {
 
   /** What the reader typed, and the choices of «Mostrar» and «Livro» ("" is all). */
   readonly query = signal("")
+  /** What of it is looked for: "?" alone has no word, and filters nothing. */
+  private readonly words = computed(() => searchWords(this.query()))
   private readonly kind = signal<string | null>(null)
   private readonly bookChoice = signal("")
   private readonly search = viewChild<ElementRef<HTMLInputElement>>("search")
@@ -108,7 +110,7 @@ export class MyNotesComponent implements OnInit, OnDestroy {
   )
   readonly active = computed(
     () =>
-      !!this.query().trim() ||
+      !!this.words().length ||
       !!this.bookChoice() ||
       (this.kind() ?? "all") !== "all",
   )
@@ -148,7 +150,7 @@ export class MyNotesComponent implements OnInit, OnDestroy {
     if (!this.filtering()) return this.entries()
     const kind = this.kindValue()
     const book = this.bookValue()
-    const words = searchWords(this.query())
+    const words = this.words()
     const noteHits = new Set(
       words.length
         ? this.marks.searchNotes(this.query()).map((m) => noteKey(m))
@@ -195,7 +197,7 @@ export class MyNotesComponent implements OnInit, OnDestroy {
             ? "notas"
             : "sublinhados"
           : undefined,
-      this.query().trim() ? `com "${this.query().trim()}"` : undefined,
+      this.words().length ? `com "${this.query().trim()}"` : undefined,
     ].filter(Boolean)
     return `Só: ${parts.join(", ")}`
   })
