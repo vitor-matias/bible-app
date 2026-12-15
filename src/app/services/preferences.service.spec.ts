@@ -11,6 +11,15 @@ describe("PreferencesService", () => {
     service = TestBed.inject(PreferencesService)
   })
 
+  // Nobody gets study mode unasked.
+  it("has study mode off until it is asked for, and keeps the choice", () => {
+    expect(service.getStudyMode()).toBe(false)
+
+    service.setStudyMode(true)
+
+    expect(service.getStudyMode()).toBe(true)
+  })
+
   it("should store and read the theme", () => {
     service.setTheme("dark")
 

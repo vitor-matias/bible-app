@@ -55,6 +55,7 @@ export class PreferencesService {
     THEME: "theme",
     FONT_SIZE_PREFIX: "fontSize",
     VIEW_MODE: "viewMode",
+    STUDY_MODE: "studyMode",
     ONBOARDING_SEEN: "onboardingSeen",
     APP_PROMO_SEEN: "appPromoSeen",
     NATIVE_BARS_ONBOARDING_SEEN: "nativeBarsOnboardingSeen",
@@ -197,6 +198,18 @@ export class PreferencesService {
 
   setNativeBarsOnboardingSeen(seen: boolean): void {
     this.write(this.KEYS.NATIVE_BARS_ONBOARDING_SEEN, seen.toString())
+  }
+
+  /**
+   * Whether the reader asked for study mode on the web. Off by default: the
+   * layout only exists on wide windows, so nobody gets it unasked.
+   */
+  getStudyMode(): boolean {
+    return this.read(this.KEYS.STUDY_MODE) === "true"
+  }
+
+  setStudyMode(enabled: boolean): void {
+    this.write(this.KEYS.STUDY_MODE, enabled.toString())
   }
 
   /** As getOnboardingSeen: seen when storage is unusable. */
