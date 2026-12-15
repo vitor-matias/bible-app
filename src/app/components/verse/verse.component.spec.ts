@@ -926,9 +926,9 @@ describe("VerseComponent", () => {
       expect(getComputedStyle(run).backgroundColor).not.toBe(TRANSPARENT)
     })
 
-    // A highlighted verse in a linked range stayed blue among gold ones,
-    // with a gap before its number: the range is the link's while it shows.
-    it("paints the link's gold over a verse's own highlight", () => {
+    // Opened from «As minhas notas», a blue highlight turned the link's gold,
+    // which read as a yellow or orange one.
+    it("paints a link's band in the verse's own highlight colour", () => {
       vi.spyOn(TestBed.inject(MarksService), "colorOf").mockReturnValue("blue")
       setData(
         fixture,
@@ -941,28 +941,22 @@ describe("VerseComponent", () => {
         ":scope > .verseText.verseRun",
       ) as HTMLElement
       for (const el of [run, gap]) el.style.transition = "none"
-      const gold = getComputedStyle(host).getPropertyValue(
-        "--verse-highlight-color",
-      )
-      const paint = (el: HTMLElement) => {
-        const probe = document.createElement("span")
-        probe.style.backgroundColor = gold
-        document.body.append(probe)
-        const expected = getComputedStyle(probe).backgroundColor
-        probe.remove()
-        return [getComputedStyle(el).backgroundColor, expected]
-      }
+      const probe = document.createElement("span")
+      probe.style.backgroundColor = "var(--mark-blue)"
+      document.body.append(probe)
+      const blue = getComputedStyle(probe).backgroundColor
+      probe.remove()
       highlightHost()
 
-      const [runPaint, goldPaint] = paint(run)
-      expect(runPaint).toBe(goldPaint)
-      expect(paint(gap)[0]).toBe(goldPaint)
+      expect(getComputedStyle(run).backgroundColor).toBe(blue)
+      // With no gap before its number.
+      expect(getComputedStyle(gap).backgroundColor).toBe(blue)
       // Nor its underline, which read as the verse chosen.
       expect(getComputedStyle(run).textDecorationLine).toBe("none")
     })
 
     // Chosen inside a link's range, its gap went transparent: the band broke.
-    it("keeps the gold on the gap before a chosen verse", () => {
+    it("keeps the band on the gap before a chosen verse", () => {
       TestBed.inject(VerseSelectionService).setChapter(
         { id: "gen", shortName: "Génesis" } as Book,
         1,
