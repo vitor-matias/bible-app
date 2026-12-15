@@ -2,7 +2,7 @@ import { PLATFORM_ID } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { createSpyObj, type SpyObj } from "../testing/spy-obj"
 import { DatabaseService } from "./database.service"
-import { MARKS_CHANNEL, type Mark, MarksService } from "./marks.service"
+import { type Mark, MARKS_CHANNEL, MarksService } from "./marks.service"
 
 describe("MarksService", () => {
   let db: SpyObj<DatabaseService>
@@ -277,6 +277,7 @@ describe("MarksService", () => {
 
       expect(await marks.setNote(verse(3), "Paz", cite)).toBe(false)
       expect(marks.noteOf(verse(3))?.text).toBe("Paz")
+    })
   })
 
   // A second tab never saw a colour given in the first.
