@@ -59,6 +59,7 @@ describe("NativeChromeService", () => {
     share: Mock
     copy: Mock
     syncMarks: Mock
+    shareFile: Mock
     addListener: Mock
   }
   /** Tests that need more of the document add it. */
@@ -101,6 +102,10 @@ describe("NativeChromeService", () => {
       share: vi.fn().mockName("share").mockResolvedValue(undefined),
       copy: vi.fn().mockName("copy").mockResolvedValue({ confirmed: false }),
       syncMarks: vi.fn().mockName("syncMarks").mockResolvedValue(undefined),
+      shareFile: vi
+        .fn()
+        .mockName("shareFile")
+        .mockResolvedValue({ completed: true }),
       addListener: vi.fn().mockName("addListener").mockResolvedValue(undefined),
     }
     body = document.createElement("body")
@@ -521,6 +526,34 @@ describe("NativeChromeService", () => {
       [{ marks: [], first: true }],
       [{ marks: [] }],
     ])
+  })
+
+  it("hands no marks over on Android or the website, which have no iCloud", async () => {
+    await create("android").syncMarks([], true)
+    expect(plugin.syncMarks).not.toHaveBeenCalled()
+  })
+
+  it("shares a file through the shell, saying whether it went somewhere", async () => {
+    const service = create("ios")
+    const copy = { name: "notas.json", text: "{}", mime: "application/json" }
+
+    expect(await service.shareFile(copy)).toBe(true)
+    expect(plugin.shareFile).toHaveBeenCalledExactlyOnceWith(copy)
+
+    vi.mocked(plugin.shareFile).mockResolvedValue({ completed: false })
+    expect(await service.shareFile(copy)).toBe(false)
+
+    vi.mocked(plugin.shareFile).mockRejectedValue(new Error("no sheet"))
+    expect(await service.shareFile(copy)).toBe(false)
+  })
+
+  it("shares no file on the website", async () => {
+    const service = create("web")
+
+    expect(await service.shareFile({ name: "a", text: "b", mime: "c" })).toBe(
+      false,
+    )
+    expect(plugin.shareFile).not.toHaveBeenCalled()
   })
 
   it("relays taps, with their details", () => {

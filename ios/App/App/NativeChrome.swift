@@ -417,8 +417,12 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func syncMarks(_ call: CAPPluginCall) {
         let marks = (call.getArray("marks") as? [[String: Any]]) ?? []
-        marksCloud.sync(marks, first: call.getBool("first") ?? false)
-        call.resolve()
+        let first = call.getBool("first") ?? false
+        // On main, as the store's change notification is: both touch the baseline.
+        DispatchQueue.main.async {
+            self.marksCloud.sync(marks, first: first)
+            call.resolve()
+        }
     }
 
     @objc func updateBookmarks(_ call: CAPPluginCall) {

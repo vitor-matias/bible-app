@@ -1,7 +1,7 @@
 import { effect, Injectable, Injector, inject } from "@angular/core"
 import { filter, firstValueFrom } from "rxjs"
 import { BookService } from "./book.service"
-import { type Mark, MarksService } from "./marks.service"
+import { hasNewer, type Mark, MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import { checkMarks } from "./notes-backup.service"
 import { ToastService } from "./toast.service"
@@ -63,15 +63,21 @@ export class NotesSyncService {
       this.books.books$.pipe(filter((list) => list.length > 0)),
     )
     const known = new Set(books.map((b) => b.id))
+    const cloud = checkMarks(raw, known)
     try {
-      await this.marks.merge(checkMarks(raw, known))
+      await this.marks.merge(cloud)
     } catch {
       console.error("Failed to merge the iCloud marks")
       return
     }
     this.heard = true
-    // What changed here meanwhile, merged with the cloud's, goes back.
-    this.push(this.marks.all())
+    // What the cloud lacks goes to it: what changed here meanwhile, and what
+    // was here before it held anything. The first push only asked, so what it
+    // was given counts as sent no more. Nothing to add, nothing sent, or two
+    // devices would echo each other for ever.
+    const all = this.marks.all()
+    this.sent = hasNewer(all, cloud) ? undefined : JSON.stringify(all)
+    this.push(all)
   }
 
   private push(all: readonly Mark[]): void {
