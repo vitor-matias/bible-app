@@ -3,6 +3,7 @@ import { TestBed } from "@angular/core/testing"
 import { createSpyObj, type SpyObj } from "../testing/spy-obj"
 import { DatabaseService } from "./database.service"
 import {
+  MARKS_CHANNEL,
   MAX_NOTE,
   type Mark,
   MarksService,
@@ -511,5 +512,34 @@ describe("MarksService", () => {
     expect(marks.lastColor()).toBe("purple")
     await marks.setColor([verse(3), verse(9)], null)
     expect(marks.lastColor()).toBe("yellow")
+  })
+
+  // A second tab never saw a colour given in the first.
+  describe("with another tab open", () => {
+    let otherTab: BroadcastChannel
+
+    beforeEach(() => {
+      otherTab = new BroadcastChannel(MARKS_CHANNEL)
+    })
+
+    afterEach(() => otherTab.close())
+
+    it("shows what the other tab stored", async () => {
+      stored = [
+        { bookId: "mat", chapter: 5, verse: 3, color: "orange", updated: 9 },
+      ]
+      otherTab.postMessage("changed")
+
+      await vi.waitFor(() => expect(marks.colorOf(verse(3))).toBe("orange"))
+      expect(marks.colorOf(verse(9))).toBeUndefined()
+    })
+
+    it("tells the other tab of a change it stored", async () => {
+      const heard = new Promise((resolve) => {
+        otherTab.onmessage = resolve
+      })
+      await marks.setColor([verse(3)], "purple")
+      await expect(heard).resolves.toBeDefined()
+    })
   })
 })

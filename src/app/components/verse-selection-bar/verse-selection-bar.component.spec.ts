@@ -1,5 +1,6 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { provideRouter } from "@angular/router"
+import { BackButtonService } from "../../services/back-button.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NotesService } from "../../services/notes.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
@@ -127,19 +128,23 @@ describe("VerseSelectionBarComponent", () => {
     const items = [
       ...document.querySelectorAll<HTMLElement>("[role='menuitemradio']"),
     ]
-    expect(items.map((i) => i.textContent?.trim())).toEqual([
-      "Sem cor",
-      "Amarelo",
-      "Azul",
-      "Laranja",
-      "Roxo",
-    ])
+    expect(
+      items.map((i) => i.textContent?.replace("check", "").trim()),
+    ).toEqual(["Sem cor", "Amarelo", "Azul", "Laranja", "Roxo"])
     expect(items.map((i) => i.getAttribute("aria-checked"))).toEqual([
       "false",
       "false",
       "false",
       "true",
       "false",
+    ])
+    // Seen, too: aria-checked draws nothing.
+    expect(items.map((i) => !!i.querySelector(".tick"))).toEqual([
+      false,
+      false,
+      false,
+      true,
+      false,
     ])
     items[2].click()
     expect(mark).toHaveBeenCalledWith("blue")
@@ -156,6 +161,25 @@ describe("VerseSelectionBarComponent", () => {
     button("Nota").click()
 
     expect(open).toHaveBeenCalledTimes(1)
+  })
+
+  // Back with the colours open let the verses go, menu and all.
+  it("closes the colours on Back, and keeps the verses", async () => {
+    create()
+    selection.tap(verses[0])
+    fixture.detectChanges()
+    button("Sublinhar").click()
+    fixture.detectChanges()
+    await fixture.whenStable()
+    const back = TestBed.inject(BackButtonService)
+
+    expect(back.closeTopmost()).toBe(true)
+    fixture.detectChanges()
+    expect(selection.count()).toBe(1)
+    expect(button("Sublinhar").getAttribute("aria-expanded")).toBe("false")
+
+    expect(back.closeTopmost()).toBe(true)
+    expect(selection.count()).toBe(0)
   })
 
   describe("from the keyboard", () => {
