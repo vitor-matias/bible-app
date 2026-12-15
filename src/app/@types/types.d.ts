@@ -119,6 +119,8 @@ type _Text = {
   type: "text"
   text: string
   allCaps?: boolean
+  /** Set in italics in the printed edition; the API says which words are. */
+  italic?: boolean
 }
 
 type _Footnote = {
@@ -136,6 +138,8 @@ type Quote = {
   type: "quote"
   text: string
   identLevel: number
+  allCaps?: boolean
+  italic?: boolean
 }
 
 type References = {

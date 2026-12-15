@@ -252,6 +252,37 @@ describe("VerseSectionComponent", () => {
     expect(host.textContent).toContain("—")
   })
 
+  // Runs after a heading are drawn here, not by the verse: inside the heading
+  // itself, or on their own once its references have ended it.
+  it("sets in italics the runs the API marks, in a heading and after its references", () => {
+    fixture.componentRef.setInput("changeLine", false)
+    setData(
+      fixture,
+      makeVerse({
+        text: [
+          { type: "section", tag: "s2", text: "Cântico " },
+          { type: "text", text: "Abbá", italic: true },
+          { type: "references", text: "(Mc 14,36)" },
+          { type: "text", text: "Não cometerás adultério", italic: true },
+          { type: "text", text: " disse" },
+        ],
+      }),
+    )
+    fixture.detectChanges()
+
+    const styleOf = (text: string): string => {
+      const run = Array.from(
+        fixture.nativeElement.querySelectorAll(
+          "span",
+        ) as NodeListOf<HTMLElement>,
+      ).find((span) => span.textContent === text) as HTMLElement
+      return getComputedStyle(run).fontStyle
+    }
+    expect(styleOf("Abbá")).toBe("italic")
+    expect(styleOf("Não cometerás adultério")).toBe("italic")
+    expect(styleOf(" disse")).toBe("normal")
+  })
+
   describe("references in a heading", () => {
     // "(Mc 4,21; 9,50)": two links between the edition's own punctuation.
     const text = "(Mc 4,21; 9,50)"

@@ -1939,6 +1939,56 @@ describe("VerseComponent", () => {
       // new line with no blank one in front of it.
       expect(hasBlankLine(fixture.nativeElement)).toBe(false)
     })
+
+    // Ex 15,3: the line "Senhor é o seu nome." arrives as an empty quote
+    // followed by the text, and used to run on from "um guerreiro:".
+    for (const identLevel of [1, 2]) {
+      it(`starts a line for the text after an empty quote (indent ${identLevel})`, () => {
+        setData(
+          fixture,
+          makeVerse({
+            number: 3,
+            text: [
+              {
+                type: "quote",
+                text: "O Senhor é um guerreiro:",
+                identLevel: 1,
+              },
+              { type: "quote", text: "", identLevel },
+              { type: "text", text: "Senhor", allCaps: true },
+              { type: "text", text: " é o seu nome." },
+            ] as TextType[],
+          }),
+        )
+        fixture.detectChanges()
+
+        const lines = Array.from<HTMLElement>(
+          fixture.nativeElement.querySelectorAll(".quoteLineWrapper"),
+        )
+        expect(lines.length).toBe(2)
+        expect(lines[0].textContent).not.toContain("Senhor é o seu nome")
+        expect(lines[1].textContent?.replace(/\s+/g, " ").trim()).toBe(
+          "Senhor é o seu nome.",
+        )
+        expect(lines[1].classList.contains("indent2")).toBe(identLevel === 2)
+        expect(hasBlankLine(fixture.nativeElement)).toBe(false)
+      })
+    }
+
+    it("still drops an empty quote followed by another quote", () => {
+      setData(
+        fixture,
+        makeVerse({
+          number: 3,
+          text: [
+            { type: "quote", text: "a", identLevel: 1 },
+            { type: "quote", text: "", identLevel: 1 },
+            { type: "quote", text: "b", identLevel: 1 },
+          ] as TextType[],
+        }),
+      )
+      expect(component.displayGroups.length).toBe(2)
+    })
   })
 
   // Safari draws a block box inside the verse's inline text over the lines
@@ -2048,6 +2098,44 @@ describe("VerseComponent", () => {
       expect(heading.classList).toContain("besideChapterNumber")
       expect(getComputedStyle(heading).display).toBe("table")
     })
+  })
+
+  // Mt 5,27 and Lc 1,46 as the API sends them: single words in prose, or a
+  // whole line of poetry.
+  it("sets in italics the words the API marks, and only those", () => {
+    setData(
+      fixture,
+      makeVerse({
+        text: [
+          { type: "text", text: "Ouvistes o que foi dito: " },
+          { type: "text", text: "Não cometerás adultério", italic: true },
+          { type: "text", text: "." },
+          {
+            type: "quote",
+            text: "A minha alma glorifica o Senhor",
+            identLevel: 1,
+            italic: true,
+          },
+          { type: "quote", text: "e o meu espírito", identLevel: 1 },
+        ] as TextType[],
+      }),
+    )
+    fixture.detectChanges()
+
+    const styles = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        ".verseRun",
+      ) as NodeListOf<HTMLElement>,
+    )
+      .filter((run) => run.textContent?.trim())
+      .map((run) => [run.textContent?.trim(), getComputedStyle(run).fontStyle])
+    expect(styles).toEqual([
+      ["Ouvistes o que foi dito:", "normal"],
+      ["Não cometerás adultério", "italic"],
+      [".", "normal"],
+      ["A minha alma glorifica o Senhor", "italic"],
+      ["e o meu espírito", "normal"],
+    ])
   })
 
   // In justified prose, a wrapped line of poetry was spread into wide gaps

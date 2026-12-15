@@ -100,7 +100,15 @@ export class NotesBackupService {
       this.toast.show(NOT_A_COPY)
       return
     }
-    const marks = this.parse(await file.text())
+    const text = await file.text()
+    try {
+      // Without the book list every mark reads as of a book this Bible lacks.
+      await this.books.initializeBooks()
+    } catch {
+      this.toast.show("Não foi possível restaurar a cópia")
+      return
+    }
+    const marks = this.parse(text)
     if (!marks) {
       this.toast.show(NOT_A_COPY)
       return
