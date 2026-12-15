@@ -349,11 +349,17 @@ export class MarksService {
     } catch {
       return
     }
-    for (const k of keys) {
-      let draft: Draft | null = null
-      try {
-        draft = parseDraft(localStorage.getItem(k))
-      } catch {}
+    // Oldest first: of two drafts for one verse, the last typed is written last.
+    const drafts = keys
+      .map((k) => {
+        let draft: Draft | null = null
+        try {
+          draft = parseDraft(localStorage.getItem(k))
+        } catch {}
+        return { k, draft }
+      })
+      .sort((a, b) => (a.draft?.typed ?? 0) - (b.draft?.typed ?? 0))
+    for (const { k, draft } of drafts) {
       const done = () => {
         try {
           localStorage.removeItem(k)
@@ -563,6 +569,10 @@ export class MarksService {
       // Until the write is confirmed, a draft stands in for it if the page goes.
       this.unconfirmed.set(k, draft)
       if (this.leaving) this.journal(k, draft)
+    } else {
+      // Taken away: a draft of it still waiting must not bring it back.
+      this.unconfirmed.delete(k)
+      this.unjournal(k)
     }
     const written = this.write(from, body, cite, to, title, k)
     if (draft) {
@@ -579,6 +589,21 @@ export class MarksService {
     return written
   }
 
+  /**
+   * Desfazer: a note taken away goes back, unless the verse has a note again.
+   * That one was written since, and an undo must not take it.
+   */
+  putNoteBack(
+    from: Verse,
+    text: string,
+    cite: Citation,
+    to?: number,
+    title?: string,
+  ): Promise<boolean> {
+    const k = key(from.bookId, from.chapterNumber, from.number)
+    return this.write(from, text, cite, to, title, k, true)
+  }
+
   private write(
     from: Verse,
     body: string,
@@ -586,6 +611,7 @@ export class MarksService {
     to: number | undefined,
     title: string | undefined,
     k: string,
+    onlyIfNone = false,
   ): Promise<boolean> {
     return this.save((marks) => {
       const current = marks.find((m) => markKey(m) === k) ?? {
@@ -599,6 +625,7 @@ export class MarksService {
           : title.trim().slice(0, MAX_TITLE).trim() || undefined
       const range = to !== undefined && to !== from.number ? to : undefined
       const had = current.note
+      if (had && onlyIfNone) return marks
       if (
         had &&
         had.text === body &&

@@ -980,6 +980,63 @@ describe("MarksService's departure journal", () => {
     expect(journal()).toEqual([])
   })
 
+  // A private window never confirms a write, so the draft of a note since
+  // deleted was still waiting, and the next page brought the note back.
+  it("drops the draft of a note that is then taken away", async () => {
+    const marks = await page()
+    held = Promise.reject(new Error("no disk"))
+    held.catch(() => {})
+    await marks.setNote(verse(3), "Apagada depois", cite(3)).catch(() => {})
+    window.dispatchEvent(new Event("pagehide"))
+    expect(journal()).toHaveLength(1)
+    await marks.setNote(verse(3), "", cite(3)).catch(() => {})
+    window.dispatchEvent(new Event("pagehide"))
+
+    expect(journal()).toEqual([])
+  })
+
+  // The order of their keys, which are random, decided which one stayed.
+  it.each([
+    ["a", "b"],
+    ["b", "a"],
+  ])(
+    "keeps the last typed of two drafts for one verse (%s, %s)",
+    async (older, newer) => {
+      const now = Date.now()
+      localStorage.setItem(
+        `${PREFIX}${older}:mat 5 3`,
+        JSON.stringify(draft(3, { text: "Velha", typed: now - 2000 })),
+      )
+      localStorage.setItem(
+        `${PREFIX}${newer}:mat 5 3`,
+        JSON.stringify(draft(3, { text: "Nova", typed: now - 1000 })),
+      )
+      const marks = await page()
+      await vi.waitFor(() => expect(journal()).toEqual([]))
+
+      expect(marks.noteOf(verse(3))?.text).toBe("Nova")
+    },
+  )
+
+  // Desfazer put the deleted note over one written since.
+  it("puts a deleted note back only while the verse has none", async () => {
+    const marks = await page()
+    await marks.setNote(verse(3), "Primeira", cite(3))
+    await marks.setNote(verse(3), "", cite(3))
+    await marks.putNoteBack(verse(3), "Primeira", cite(3), undefined, "T")
+    expect(marks.noteOf(verse(3))).toMatchObject({
+      text: "Primeira",
+      title: "T",
+    })
+
+    await marks.setNote(verse(3), "", cite(3))
+    // Still being written as the undo is tapped.
+    const writing = marks.setNote(verse(3), "Escrita depois", cite(3))
+    await marks.putNoteBack(verse(3), "Primeira", cite(3))
+    await writing
+    expect(marks.noteOf(verse(3))?.text).toBe("Escrita depois")
+  })
+
   it("leaves the apps' native sheets as they are: no journal", async () => {
     const marks = await page(true)
     held = never()

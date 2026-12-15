@@ -67,7 +67,11 @@ describe("NotesService", () => {
     vi.useFakeTimers()
     existing = undefined
     chosen = [verse(3), verse(4), verse(5)]
-    marks = createSpyObj<MarksService>("MarksService", ["noteOf", "setNote"])
+    marks = createSpyObj<MarksService>("MarksService", [
+      "noteOf",
+      "setNote",
+      "putNoteBack",
+    ])
     marks.noteOf.mockImplementation(() => existing)
     marks.setNote.mockResolvedValue(true)
     selection = createSpyObj<VerseSelectionService>("VerseSelectionService", [
@@ -217,7 +221,7 @@ describe("NotesService", () => {
       expect(message).toBe("Nota apagada")
 
       undo()
-      expect(marks.setNote).toHaveBeenLastCalledWith(
+      expect(marks.putNoteBack).toHaveBeenLastCalledWith(
         verse(3),
         "Antes",
         cite,
@@ -235,7 +239,7 @@ describe("NotesService", () => {
 
       lastCall(toast.showUndo)[2]()
 
-      expect(marks.setNote).toHaveBeenLastCalledWith(
+      expect(marks.putNoteBack).toHaveBeenLastCalledWith(
         verse(3),
         "Antes",
         cite,
@@ -368,7 +372,7 @@ describe("NotesService", () => {
       expect(message).toBe("Nota apagada")
 
       undo()
-      expect(marks.setNote).toHaveBeenLastCalledWith(
+      expect(marks.putNoteBack).toHaveBeenLastCalledWith(
         verse(3),
         "Antes",
         cite,
