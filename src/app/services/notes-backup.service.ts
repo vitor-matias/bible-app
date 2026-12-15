@@ -179,9 +179,7 @@ function citation(v: unknown): Citation | null {
   if (!isObject(v) || !isObject(v["link"])) return null
   const label = v["label"]
   const { verseStart, verseEnd } = v["link"]
-  if (typeof label !== "string" || !label || label.length > MAX_LABEL) {
-    return null
-  }
+  if (typeof label !== "string" || !label) return null
   if (
     !verseRef(verseStart) ||
     (verseEnd !== undefined && !verseRef(verseEnd))
@@ -189,7 +187,10 @@ function citation(v: unknown): Citation | null {
     return null
   }
   return {
-    label,
+    // A pick of many verses apart has a long one: cut, not a reason to lose
+    // the mark.
+    label:
+      label.length > MAX_LABEL ? `${label.slice(0, MAX_LABEL - 1)}…` : label,
     link: verseEnd === undefined ? { verseStart } : { verseStart, verseEnd },
   }
 }
@@ -198,17 +199,16 @@ function note(v: unknown): Note | null {
   if (!isObject(v)) return null
   const { text, to, updated, title } = v
   const cite = citation(v["cite"])
-  if (typeof text !== "string" || !text.trim() || text.length > MAX_NOTE) {
-    return null
-  }
+  if (typeof text !== "string" || !text.trim()) return null
   if (!cite || !time(updated) || (to !== undefined && !whole(to, 9999))) {
     return null
   }
   // A title that doesn't check out costs only the title, never the note.
   const heading =
     typeof title === "string" ? title.trim().slice(0, MAX_TITLE).trim() : ""
+  // Cut as a new one is when written: one saved before the cap is longer.
   return {
-    text,
+    text: text.slice(0, MAX_NOTE),
     ...(heading ? { title: heading } : {}),
     ...(to !== undefined ? { to } : {}),
     cite,

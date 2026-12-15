@@ -126,6 +126,22 @@ describe("NotesSyncService", () => {
     )
   })
 
+  // Notes from before iCloud was on: the first push only asks, and what it
+  // was given counted as sent, so they never left the phone.
+  it("uploads the marks already here when the cloud lacks them", async () => {
+    start()
+    await wait()
+    syncMarks.mockClear()
+    actions.next({ id: "marks-cloud", marks: [] })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(syncMarks).toHaveBeenCalledExactlyOnceWith([blue], false)
+
+    // The cloud has them now: its next word sends nothing back.
+    actions.next({ id: "marks-cloud", marks: [blue] })
+    await wait()
+    expect(syncMarks).toHaveBeenCalledTimes(1)
+  })
+
   // Otherwise two devices would echo each other for ever.
   it("sends nothing when a merge changed nothing", async () => {
     start()

@@ -15,6 +15,7 @@ import { AppPromoService } from "./services/app-promo.service"
 import { BackButtonService } from "./services/back-button.service"
 import { BookService } from "./services/book.service"
 import { NativeShellService } from "./services/native-shell.service"
+import { NotesSyncService } from "./services/notes-sync.service"
 import { OfflineDataService } from "./services/offline-data.service"
 import { OnboardingService } from "./services/onboarding.service"
 import { PreferencesService } from "./services/preferences.service"
@@ -39,6 +40,7 @@ describe("AppComponent", () => {
   let appPromoSpy: SpyObj<AppPromoService>
   let books$: Subject<Book[]>
   let updatePromptSpy: SpyObj<UpdatePromptService>
+  let notesSyncSpy: SpyObj<NotesSyncService>
 
   beforeEach(async () => {
     pageHostname = "localhost"
@@ -53,6 +55,7 @@ describe("AppComponent", () => {
     toastSpy = createSpyObj("ToastService", ["show"])
     appPromoSpy = createSpyObj("AppPromoService", ["scheduleOnce"])
     updatePromptSpy = createSpyObj("UpdatePromptService", ["init"])
+    notesSyncSpy = createSpyObj("NotesSyncService", ["init"])
 
     const offlineDataSpy = createSpyObj("OfflineDataService", [
       "preloadAllBooksAndChapters",
@@ -81,12 +84,21 @@ describe("AppComponent", () => {
         { provide: ToastService, useValue: toastSpy },
         { provide: AppPromoService, useValue: appPromoSpy },
         { provide: UpdatePromptService, useValue: updatePromptSpy },
+        { provide: NotesSyncService, useValue: notesSyncSpy },
         { provide: PAGE_HOSTNAME, useFactory: () => pageHostname },
       ],
     }).compileComponents()
 
     ngZone = TestBed.inject(NgZone)
     vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true)
+  })
+
+  // Nothing else starts it: without this the notes would never sync.
+  it("starts the notes' iCloud sync", () => {
+    mockAppPlugin.addListener.mockResolvedValue({ remove: () => {} })
+    TestBed.createComponent(AppComponent).detectChanges()
+
+    expect(notesSyncSpy.init).toHaveBeenCalledOnce()
   })
 
   // Nothing else asks for these two: ThemeService applies the saved theme, and
