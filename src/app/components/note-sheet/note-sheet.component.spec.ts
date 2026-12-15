@@ -4,6 +4,7 @@ import {
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
 import { Subject } from "rxjs"
+import { ToastService } from "../../services/toast.service"
 import {
   NOTE_SAVE_MS,
   NoteSheetComponent,
@@ -16,6 +17,7 @@ describe("NoteSheetComponent", () => {
   let ref: { dismiss: ReturnType<typeof vi.fn>; afterDismissed: () => unknown }
   let save: ReturnType<typeof vi.fn>
   let remove: ReturnType<typeof vi.fn>
+  let toast: { show: ReturnType<typeof vi.fn> }
 
   const host = () => fixture.nativeElement as HTMLElement
   const field = () => host().querySelector("textarea") as HTMLTextAreaElement
@@ -41,6 +43,7 @@ describe("NoteSheetComponent", () => {
           useValue: { title: "Mateus 5,3", text: "", save, remove, ...data },
         },
         { provide: MatBottomSheetRef, useValue: ref },
+        { provide: ToastService, useValue: toast },
       ],
     })
     fixture = TestBed.createComponent(NoteSheetComponent)
@@ -56,6 +59,7 @@ describe("NoteSheetComponent", () => {
     }
     save = vi.fn().mockName("save").mockResolvedValue(true)
     remove = vi.fn().mockName("remove")
+    toast = { show: vi.fn().mockName("show") }
   })
 
   it("shows the passage and the note so far", () => {
@@ -102,6 +106,39 @@ describe("NoteSheetComponent", () => {
   })
 
   // The tab closing within the pause lost the note.
+  // Typed and closed within the pause: the sheet is gone as the save fails,
+  // and the note looked saved.
+  it("says so in a toast when the save that fails comes after closing", async () => {
+    save.mockResolvedValueOnce(false)
+    create()
+    type("Fica até fechar")
+    dismissed.next()
+    await settle()
+    expect(toast.show).toHaveBeenLastCalledWith(
+      "A nota fica só até fechar a página",
+    )
+
+    save.mockRejectedValueOnce(new Error("quota"))
+    type("Não fica")
+    dismissed.next()
+    await settle()
+    expect(toast.show).toHaveBeenLastCalledWith(
+      "Não foi possível guardar a nota",
+    )
+  })
+
+  it("shows no toast while the sheet is open to say it, nor for a saved note", async () => {
+    save.mockResolvedValueOnce(false)
+    create()
+    type("Aberta")
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+    type("Guardada")
+    dismissed.next()
+    await settle()
+
+    expect(toast.show).not.toHaveBeenCalled()
+  })
+
   it("saves on pagehide", () => {
     create()
     type("Já")

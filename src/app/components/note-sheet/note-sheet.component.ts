@@ -11,6 +11,7 @@ import {
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
 import { MatButtonModule } from "@angular/material/button"
+import { ToastService } from "../../services/toast.service"
 
 /** What the note sheet edits, and how it saves. */
 export interface NoteSheetData {
@@ -94,16 +95,26 @@ export const NOTE_SAVE_MS = 600
 export class NoteSheetComponent implements OnDestroy {
   readonly data = inject<NoteSheetData>(MAT_BOTTOM_SHEET_DATA)
   private readonly ref = inject(MatBottomSheetRef<NoteSheetComponent>)
+  private readonly toast = inject(ToastService)
   readonly text = signal(this.data.text)
   readonly status = signal("Guardado só neste dispositivo.")
   private timer?: ReturnType<typeof setTimeout>
   private dirty = false
   private removed = false
+  private closed = false
 
   constructor() {
     // However it closes (Concluído, a tap outside, Back): what was typed
     // last is saved.
-    this.ref.afterDismissed().subscribe(() => this.flush())
+    this.ref.afterDismissed().subscribe(() => {
+      this.closed = true
+      this.flush()
+    })
+  }
+
+  /** The status went with the sheet: what it would say goes in a toast. */
+  private sayIfClosed(message: string): void {
+    if (this.closed) this.toast.show(message)
   }
 
   onInput(text: string): void {
@@ -120,13 +131,16 @@ export class NoteSheetComponent implements OnDestroy {
     if (!this.dirty || this.removed) return
     this.dirty = false
     this.data.save(this.text()).then(
-      (kept) =>
+      (kept) => {
+        if (!kept) this.sayIfClosed("A nota fica só até fechar a página")
         this.status.set(
           kept
             ? "Guardado só neste dispositivo."
             : "Este navegador não guarda notas: fica só até fechar a página.",
-        ),
+        )
+      },
       () => {
+        this.sayIfClosed("Não foi possível guardar a nota")
         this.dirty = true
         this.status.set("Não foi possível guardar a nota. Tente outra vez.")
       },

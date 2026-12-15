@@ -13,6 +13,7 @@ import { verseLines, verseText } from "../utils/text-search"
 import { printedNumber, verseRefValue } from "../utils/verse-ref"
 import {
   nextSelection,
+  selectionRuns,
   selectionTitle,
   selectionVerses,
   verseName,
@@ -374,7 +375,9 @@ export class VerseSelectionService {
         passage.chapter,
         selectionVerses(passage.verses, verses),
       ),
-      link: this.linkParams(passage, verses),
+      // A link holds one run: of verses apart (3 and 5), one over all would
+      // light up those between them too. It opens the first.
+      link: this.linkParams(passage, selectionRuns(passage.verses, verses)[0]),
     }
   }
 
