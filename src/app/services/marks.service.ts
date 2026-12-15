@@ -115,6 +115,29 @@ function kept(mark: Mark): boolean {
 const noteTime = (m: Mark | undefined) =>
   m?.note?.updated ?? m?.noteCleared ?? 0
 
+/** Whether `mine` has a colour or a note, or that one went, newer than `theirs`. */
+export function hasNewer(
+  mine: readonly Mark[],
+  theirs: readonly Mark[],
+): boolean {
+  const other = new Map(theirs.map((m) => [markKey(m), m]))
+  return mine.some((m) => {
+    const o = other.get(markKey(m))
+    if (!o) return true
+    return (m.updated ?? 0) > (o.updated ?? 0) || noteTime(m) > noteTime(o)
+  })
+}
+
+/** A mark as text whatever the order its fields were written in. */
+const canonical = (mark: Mark): string =>
+  JSON.stringify(mark, (_key, value) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : value,
+  )
+
 /**
  * Two sets of marks as one: per verse, the newer colour and the newer note
  * (each by its own clock), a removal included, so a deletion survives an
@@ -471,11 +494,9 @@ export class MarksService {
   ): Promise<number> {
     let changed = 0
     return this.save((marks) => {
-      const was = new Map(marks.map((m) => [markKey(m), JSON.stringify(m)]))
+      const was = new Map(marks.map((m) => [markKey(m), canonical(m)]))
       const next = combine(marks, theirs)
-      changed = next.filter(
-        (m) => was.get(markKey(m)) !== JSON.stringify(m),
-      ).length
+      changed = next.filter((m) => was.get(markKey(m)) !== canonical(m)).length
       return next
     }).then(() => changed)
   }

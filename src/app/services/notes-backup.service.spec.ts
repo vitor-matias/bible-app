@@ -1,6 +1,6 @@
 import { TestBed } from "@angular/core/testing"
 import { BookService } from "./book.service"
-import { type Mark, MarksService } from "./marks.service"
+import { MAX_NOTE, type Mark, MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import {
   BACKUP_KIND,
@@ -81,6 +81,35 @@ describe("NotesBackupService", () => {
     expect(backup.parse(file({ marks: {} }))).toBeNull()
   })
 
+  // Both were reason to leave out the mark, colour and all: a pick of many
+  // verses apart, and a note saved before notes had a longest length.
+  it("cuts a long label and a long note, and keeps the mark", () => {
+    const label = `Salmo 119,${Array.from({ length: 88 }, (_, i) => i * 2 + 1).join(".")}`
+    const cite = { label, link: { verseStart: 1 } }
+    const [read] =
+      backup.parse(
+        file({
+          marks: [
+            {
+              bookId: "mat",
+              chapter: 5,
+              verse: 6,
+              color: "blue",
+              updated: now,
+              colorCite: cite,
+              note: { text: "x".repeat(MAX_NOTE + 1), cite, updated: now },
+            },
+          ],
+        }),
+      ) ?? []
+
+    expect(read.color).toBe("blue")
+    expect(read.note?.text).toHaveLength(MAX_NOTE)
+    expect(read.colorCite?.label).toHaveLength(200)
+    expect(read.colorCite?.label).toMatch(/^Salmo 119,1\.3\..*…$/)
+    expect(backup.parse(file({ marks: [read] }))).toEqual([read])
+  })
+
   it("leaves out marks that don't check out, and keeps the rest", () => {
     const good = marks[0]
     const parsed = backup.parse(
@@ -99,16 +128,6 @@ describe("NotesBackupService", () => {
             note: {
               text: "x",
               cite: { label: "Mt", link: { verseStart: "1&evil=1" } },
-              updated: now,
-            },
-          },
-          {
-            bookId: "mat",
-            chapter: 5,
-            verse: 6,
-            note: {
-              text: "x".repeat(20_001),
-              cite: { label: "Mt 5,6", link: { verseStart: 6 } },
               updated: now,
             },
           },

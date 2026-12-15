@@ -552,6 +552,26 @@ describe("MarksService", () => {
       ).toEqual(mine)
     })
 
+    // A note coloured later is stored with its fields in another order than a
+    // copy read back has them, and was counted as restored.
+    it("counts nothing for a copy of a verse with a note and a colour", async () => {
+      await marks.setNote(verse(3), "Paz", {
+        label: "Mateus 5,3",
+        link: { verseStart: 3 },
+      })
+      await marks.setColor([verse(3)], "yellow", {
+        link: { verseStart: 3 },
+        label: "Mateus 5,3",
+      })
+      const copy = JSON.parse(JSON.stringify(stored)) as Mark[]
+      const reversed = copy.map(
+        (m) =>
+          Object.fromEntries(Object.entries(m).reverse()) as unknown as Mark,
+      )
+
+      expect(await marks.restore(reversed)).toBe(0)
+    })
+
     it("has nothing more to bring back the second time", async () => {
       const copy = [at({ note: note("Paz", 10) })]
       expect(await marks.restore(copy)).toBe(1)
