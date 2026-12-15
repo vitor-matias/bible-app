@@ -127,6 +127,19 @@ describe("MarksService", () => {
     expect(marks.colorOf(verse(9))).toBe("blue")
   })
 
+  // Picking the same colour again stamped the verse anew: the Desfazer still
+  // showing took it for a later change and did nothing.
+  it("still undoes a colour after the same one is picked again", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(100)
+    const change = await marks.setColor([verse(9)], "purple")
+    clock.mockReturnValue(200)
+    await marks.setColor([verse(9), verse(10)], "purple")
+
+    await marks.undo(change)
+    expect(marks.colorOf(verse(9))).toBe("blue")
+    expect(marks.colorOf(verse(10))).toBe("purple")
+  })
+
   it("leaves a verse recoloured after the change it undoes", async () => {
     const recoloured = await marks.setColor([verse(9)], "purple")
     // Date.now() may repeat within a test: a later save is told apart by it.

@@ -86,7 +86,8 @@ export class MarksService {
 
   /**
    * Highlights the verses in `color`, or takes their highlight away (null).
-   * Resolves to what changed, for an undo.
+   * A verse already in that colour is left as it is, so an undo still
+   * offered for it works. Resolves to what changed, for an undo.
    */
   setColor(
     verses: readonly Verse[],
@@ -95,7 +96,7 @@ export class MarksService {
     const keys = verses.map((v) => key(v.bookId, v.chapterNumber, v.number))
     const chosen = new Set(keys)
     const updated = Date.now()
-    const after: Mark[] = color
+    const coloured: Mark[] = color
       ? verses.map((v) => ({
           bookId: v.bookId,
           chapter: v.chapterNumber,
@@ -108,8 +109,14 @@ export class MarksService {
     // save still pending (or the first load) isn't in the signal yet, and
     // the undo restored the wrong colours or wasn't offered.
     let before: Mark[] = []
+    let after: Mark[] = []
     return this.save((marks) => {
       before = marks.filter((m) => chosen.has(markKey(m)))
+      const had = new Map(before.map((m) => [markKey(m), m]))
+      after = coloured.map((m) => {
+        const mark = had.get(markKey(m))
+        return mark?.color === color ? mark : m
+      })
       return [...marks.filter((m) => !chosen.has(markKey(m))), ...after]
     }).then(() => ({ keys, before, after }))
   }
