@@ -58,7 +58,19 @@ export class NotesService {
   private open(from: Verse, cite: Citation, to?: number): void {
     const text = this.marks.noteOf(from)?.text ?? ""
     const save = (next: string) => this.marks.setNote(from, next, cite, to)
-    const remove = text ? () => this.remove(from, text, cite, to) : undefined
+    // Desfazer brings back what the reader last wrote, not what the sheet
+    // opened with: its saves since, and what was typed and not yet saved.
+    const remove = text
+      ? (typed: string) => {
+          const stored = this.marks.noteOf(from)
+          this.remove(
+            from,
+            typed.trim() ? typed : (stored?.text ?? text),
+            stored?.cite ?? cite,
+            stored ? stored.to : to,
+          )
+        }
+      : undefined
     if (this.nativeChrome.enabled) {
       this.openNative(cite, text, save, remove)
       return
@@ -94,34 +106,44 @@ export class NotesService {
     cite: Citation,
     text: string,
     save: (text: string) => Promise<boolean>,
-    remove?: () => void,
+    remove?: (typed: string) => void,
   ): void {
     this.session?.unsubscribe()
     let timer: ReturnType<typeof setTimeout> | undefined
     let presented = false
     let warned = false
+    let typed = text
+    // What the store has: closing a sheet with nothing typed since writes
+    // nothing, or an old note only read would become the newest.
+    let saved: string | undefined = text
     const write = (next: string) => {
       clearTimeout(timer)
+      saved = next
       save(next).then(
         (kept) => {
           if (kept || warned) return
           warned = true
           this.toast.show("A nota fica só até fechar a app")
         },
-        () => this.toast.show("Não foi possível guardar a nota"),
+        () => {
+          saved = undefined
+          this.toast.show("Não foi possível guardar a nota")
+        },
       )
     }
     const session = this.nativeChrome.actions$.subscribe((action) => {
       if (action.id === "note-input") {
         clearTimeout(timer)
+        typed = action.text
         timer = setTimeout(() => write(action.text), NOTE_SAVE_MS)
       } else if (action.id === "note-closed" && presented) {
-        write(action.text)
+        clearTimeout(timer)
+        if (action.text !== saved) write(action.text)
         session.unsubscribe()
       } else if (action.id === "note-delete") {
         clearTimeout(timer)
         session.unsubscribe()
-        remove?.()
+        remove?.(typed)
       }
     })
     this.session = session
