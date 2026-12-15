@@ -85,7 +85,8 @@ export const MAX_TITLE = 120
 
 const key = (bookId: string, chapter: number, verse: number) =>
   `${bookId} ${chapter} ${verse}`
-const markKey = (m: Mark) => key(m.bookId, m.chapter, m.verse)
+export const markKey = (m: Pick<Mark, "bookId" | "chapter" | "verse">) =>
+  key(m.bookId, m.chapter, m.verse)
 
 /** What a setColor changed: the verses, their marks before and after. */
 export interface MarkChange {
@@ -118,7 +119,7 @@ function kept(mark: Mark): boolean {
 }
 
 /** When the note was last written or taken away. */
-const noteTime = (m: Mark | undefined) =>
+export const noteTime = (m: Mark | undefined) =>
   m?.note?.updated ?? m?.noteCleared ?? 0
 
 /** Whether `mine` has a colour or a note, or that one went, newer than `theirs`. */
@@ -135,7 +136,7 @@ export function hasNewer(
 }
 
 /** A mark as text whatever the order its fields were written in. */
-const canonical = (mark: Mark): string =>
+export const canonical = (mark: unknown): string =>
   JSON.stringify(mark, (_key, value) =>
     value && typeof value === "object" && !Array.isArray(value)
       ? Object.fromEntries(

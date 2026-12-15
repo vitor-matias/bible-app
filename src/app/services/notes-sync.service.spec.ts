@@ -2,7 +2,7 @@ import { signal } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { BehaviorSubject, Subject } from "rxjs"
 import { BookService } from "./book.service"
-import { type Mark, MarksService } from "./marks.service"
+import { MAX_NOTE, type Mark, MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import type { NativeChromeAction } from "./native-chrome.types"
 import { NotesSyncService, SYNC_DEBOUNCE_MS } from "./notes-sync.service"
@@ -140,6 +140,90 @@ describe("NotesSyncService", () => {
     actions.next({ id: "marks-cloud", marks: [blue] })
     await wait()
     expect(syncMarks).toHaveBeenCalledTimes(1)
+  })
+
+  // The native side skipped a key another device changed, and the edit here
+  // won the merge: nothing changed, and it was never sent again.
+  it("sends an edit again when the cloud answers with an older one", async () => {
+    start()
+    await wait()
+    const older = { ...blue, color: "yellow" as const, updated: now - 99 }
+    actions.next({ id: "marks-cloud", marks: [blue] })
+    await wait()
+    syncMarks.mockClear()
+    actions.next({ id: "marks-cloud", marks: [older] })
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(syncMarks).toHaveBeenCalledExactlyOnceWith([blue], false)
+  })
+
+  describe("a cloud record this page can't read whole", () => {
+    const at = (verse: number, text: string, updated: number): Mark => ({
+      bookId: "mat",
+      chapter: 5,
+      verse,
+      note: {
+        text,
+        cite: { label: `Mateus 5,${verse}`, link: { verseStart: verse } },
+        updated,
+      },
+    })
+    /** The marks here, then the cloud's word; what goes back. */
+    const answered = async (mine: Mark[], cloud: unknown[]) => {
+      start()
+      all.set(mine)
+      TestBed.tick()
+      await wait()
+      syncMarks.mockClear()
+      actions.next({ id: "marks-cloud", marks: cloud })
+      await wait()
+      return syncMarks.mock.calls.map(([marks]) => marks)
+    }
+
+    // The short copy went back over the whole note, the only one left.
+    it("doesn't send a note cut to our length over the whole one", async () => {
+      const long = at(3, "x".repeat(MAX_NOTE + 5), now - 10)
+      const cut = at(3, "x".repeat(MAX_NOTE), now - 10)
+      expect(await answered([cut, at(4, "Outra", now)], [long])).toEqual([
+        [at(4, "Outra", now)],
+      ])
+
+      // Written again here, it is the newer one and goes.
+      all.set([at(3, "Nova", now + 5), at(4, "Outra", now)])
+      TestBed.tick()
+      syncMarks.mockClear()
+      await wait()
+      expect(syncMarks.mock.calls[0][0]).toHaveLength(2)
+    })
+
+    // From a clock two days ahead: each device put its own back, for ever.
+    it("doesn't send an older note over one dated too far ahead", async () => {
+      const ahead = at(3, "Do futuro", now + 2 * 86_400_000)
+      expect(await answered([at(3, "Minha", now - 10)], [ahead])).toEqual([])
+    })
+
+    it("leaves alone a record with a field it doesn't know", async () => {
+      const newer = { ...blue, shape: "star" }
+      expect(await answered([blue], [newer])).toEqual([])
+    })
+  })
+
+  it("says so when the cloud's marks can't be merged, and waits for the next", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    start()
+    await wait()
+    syncMarks.mockClear()
+    merge.mockRejectedValueOnce(new Error("quota"))
+    actions.next({ id: "marks-cloud", marks: [] })
+    await wait()
+    expect(console.error).toHaveBeenCalledWith(
+      "Failed to merge the iCloud marks",
+    )
+    expect(syncMarks).not.toHaveBeenCalled()
+
+    actions.next({ id: "marks-cloud", marks: [] })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(syncMarks).toHaveBeenCalledExactlyOnceWith([blue], false)
   })
 
   // Otherwise two devices would echo each other for ever.

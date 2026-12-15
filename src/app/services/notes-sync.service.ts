@@ -1,10 +1,47 @@
 import { effect, Injectable, Injector, inject } from "@angular/core"
 import { filter, firstValueFrom } from "rxjs"
 import { BookService } from "./book.service"
-import { hasNewer, type Mark, MarksService } from "./marks.service"
+import {
+  canonical,
+  hasNewer,
+  type Mark,
+  MarksService,
+  markKey,
+  noteTime,
+} from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import { checkMarks } from "./notes-backup.service"
 import { ToastService } from "./toast.service"
+
+interface HeldTimes {
+  colour: number
+  note: number
+}
+
+/** A time in a record we don't vouch for: one we can't read is never older. */
+const rawTime = (v: unknown): number =>
+  v === undefined ? 0 : typeof v === "number" ? v : Number.POSITIVE_INFINITY
+
+/** The records of `raw` that `read`, what checked out of them, doesn't say whole. */
+function heldBack(
+  raw: readonly unknown[],
+  read: readonly Mark[],
+): Map<string, HeldTimes> {
+  const whole = new Map(read.map((m) => [markKey(m), canonical(m)]))
+  const held = new Map<string, HeldTimes>()
+  for (const record of raw) {
+    if (typeof record !== "object" || record === null) continue
+    const key = markKey(record as Mark)
+    if (whole.get(key) === canonical(record)) continue
+    const { updated, note, noteCleared } = record as Record<string, unknown>
+    const written = (note as { updated?: unknown } | null | undefined)?.updated
+    held.set(key, {
+      colour: rawTime(updated),
+      note: Math.max(rawTime(written), rawTime(noteCleared)),
+    })
+  }
+  return held
+}
 
 /** Marks changing in a burst (typing a note) go out once, this long after. */
 export const SYNC_DEBOUNCE_MS = 2000
@@ -35,6 +72,13 @@ export class NotesSyncService {
   private heard = false
   /** Whether this load's first push, the ask, has gone out. */
   private asked = false
+  /**
+   * The cloud's records this page could not read whole, by verse, with their
+   * times: from a newer app, cut to our limits, dated by a clock far ahead.
+   * Its own copy of such a verse is not sent, and the native side then leaves
+   * the cloud's as it is, until the reader changes the verse here.
+   */
+  private held = new Map<string, HeldTimes>()
 
   /** Starts once, in the iOS app only. */
   init(): void {
@@ -75,24 +119,37 @@ export class NotesSyncService {
     // was here before it held anything. The first push only asked, so what it
     // was given counts as sent no more. Nothing to add, nothing sent, or two
     // devices would echo each other for ever.
+    this.held = heldBack(raw, cloud)
     const all = this.marks.all()
-    this.sent = hasNewer(all, cloud) ? undefined : JSON.stringify(all)
+    const mine = this.sendable(all)
+    this.sent = hasNewer(mine, cloud) ? undefined : JSON.stringify(mine)
     this.push(all)
   }
 
   private push(all: readonly Mark[]): void {
     // After the first push, nothing more until the cloud's reply is merged.
     if (this.sent !== undefined && !this.heard) return
-    const text = JSON.stringify(all)
+    const mine = this.sendable(all)
+    const text = JSON.stringify(mine)
     if (text === this.sent) return
     this.sent = text
     const first = !this.asked
     this.asked = true
-    this.nativeChrome.syncMarks([...all], first).catch(() => {
+    this.nativeChrome.syncMarks(mine, first).catch(() => {
       this.sent = undefined
       // The ask never got through: the retry asks again, reading only.
       if (first) this.asked = false
       console.error("Failed to hand the marks to iCloud")
+    })
+  }
+
+  private sendable(all: readonly Mark[]): Mark[] {
+    return all.filter((mark) => {
+      const held = this.held.get(markKey(mark))
+      if (!held) return true
+      const colour = (mark.updated ?? 0) - held.colour
+      const note = noteTime(mark) - held.note
+      return colour >= 0 && note >= 0 && colour + note > 0
     })
   }
 
