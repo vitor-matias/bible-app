@@ -202,6 +202,45 @@ describe("NotesSyncService", () => {
       expect(await answered([at(3, "Minha", now - 10)], [ahead])).toEqual([])
     })
 
+    // Its time read as later than any: no edit of the verse ever went.
+    describe("with a time it can't read", () => {
+      const odd = {
+        ...at(3, "De outra versão", 0),
+        note: { text: "De outra versão", updated: "2030-01-01" },
+      }
+      const mine = at(3, "Minha", now - 10)
+      const edited = at(3, "Mudada", now + 5)
+
+      it("is left alone until the verse is changed here", async () => {
+        expect(await answered([mine], [odd])).toEqual([])
+
+        all.set([edited])
+        TestBed.tick()
+        await wait()
+        expect(syncMarks).toHaveBeenCalledExactlyOnceWith([edited], false)
+      })
+
+      it("takes a change the cloud's next word came in before", async () => {
+        await answered([mine], [odd])
+        all.set([edited])
+        actions.next({ id: "marks-cloud", marks: [odd] })
+        TestBed.tick()
+        await wait()
+        expect(syncMarks).toHaveBeenCalledExactlyOnceWith([edited], false)
+      })
+
+      it("isn't fought over when it comes back", async () => {
+        await answered([mine], [odd])
+        all.set([edited])
+        TestBed.tick()
+        await wait()
+        syncMarks.mockClear()
+        actions.next({ id: "marks-cloud", marks: [odd] })
+        await wait()
+        expect(syncMarks.mock.calls.flatMap(([marks]) => marks)).toEqual([])
+      })
+    })
+
     it("leaves alone a record with a field it doesn't know", async () => {
       const newer = { ...blue, shape: "star" }
       expect(await answered([blue], [newer])).toEqual([])
