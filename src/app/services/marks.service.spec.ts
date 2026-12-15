@@ -88,6 +88,20 @@ describe("MarksService", () => {
       },
     )
 
+    it("stays whole when a verse of it is given the colour it has", async () => {
+      const was = structuredClone(stored)
+      const change = await marks.setColor([verse(4)], "yellow", cite([4]), cite)
+
+      expect(stored).toEqual(was)
+      expect(change.after).toEqual(change.before)
+    })
+
+    it("is cited again when the colour is given past its end", async () => {
+      await marks.setColor([verse(5), verse(6)], "yellow", cite([5, 6]), cite)
+
+      expect(labels()).toEqual(["Mateus 5,3.4", "Mateus 5,3.4", "Mateus 5,5.6"])
+    })
+
     it("leaves runs it takes nothing from as they are", async () => {
       await marks.setColor([verse(7)], "yellow", cite([7]), cite)
 
