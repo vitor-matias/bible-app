@@ -5,6 +5,7 @@ import {
   computed,
   DestroyRef,
   type ElementRef,
+  effect,
   inject,
   type OnDestroy,
   type OnInit,
@@ -97,24 +98,24 @@ export class MyNotesComponent implements OnInit, OnDestroy {
     () => !this.native && this.entries().length >= FILTER_FROM,
   )
 
-  /** Notes by default; the highlights are one choice away, or the list if there are no notes. */
-  readonly kindValue = computed(
-    () =>
-      this.kind() ??
-      (this.entries().some((e) => !e.color) ? "notes" : "highlights"),
-  )
+  /** «Tudo» by default: notes and highlights together, as the page was. */
+  readonly kindValue = computed(() => this.kind() ?? "all")
   readonly bookValue = computed(() =>
     this.bookOptions().some((b) => b.id === this.bookChoice())
       ? this.bookChoice()
       : "",
   )
   readonly active = computed(
-    () => !!this.query().trim() || !!this.bookChoice() || this.kind() !== null,
+    () =>
+      !!this.query().trim() ||
+      !!this.bookChoice() ||
+      (this.kind() ?? "all") !== "all",
   )
 
   readonly kindOptions = computed(() => {
     const entries = this.entries()
     const options = [
+      { value: "all", label: "Tudo", count: entries.length },
       {
         value: "notes",
         label: "Notas",
@@ -122,12 +123,12 @@ export class MyNotesComponent implements OnInit, OnDestroy {
       },
       {
         value: "highlights",
-        label: "Sublinhados, todas as cores",
+        label: "Sublinhados",
         count: entries.filter((e) => e.color).length,
       },
       ...MARK_COLORS.map((c) => ({
         value: c.id as string,
-        label: `Sublinhados a ${c.name.toLocaleLowerCase("pt")}`,
+        label: c.name,
         count: entries.filter((e) => e.color?.id === c.id).length,
       })),
     ]
@@ -153,8 +154,9 @@ export class MyNotesComponent implements OnInit, OnDestroy {
         : [],
     )
     return this.entries().filter((e) => {
-      if (kind === "notes" ? e.color : !e.color) return false
-      if (kind !== "notes" && kind !== "highlights" && e.color?.id !== kind) {
+      if (kind === "notes" && e.color) return false
+      if (kind === "highlights" && !e.color) return false
+      if (MARK_COLORS.some((c) => c.id === kind) && e.color?.id !== kind) {
         return false
       }
       if (book && e.bookId !== book) return false
@@ -165,14 +167,55 @@ export class MyNotesComponent implements OnInit, OnDestroy {
     })
   })
 
-  /** "3 notas", said politely as the filters change. */
+  /** "5 notas e 3 sublinhados", of what is shown. */
   readonly count = computed(() => {
-    const n = this.shown().length
-    if (!n) return "Nada encontrado"
-    const highlights = this.kindValue() !== "notes" && this.filtering()
-    const noun = highlights ? ["sublinhado", "sublinhados"] : ["nota", "notas"]
-    return `${n} ${noun[n === 1 ? 0 : 1]}`
+    const shown = this.shown()
+    const highlights = shown.filter((e) => e.color).length
+    const notes = shown.length - highlights
+    const parts = [
+      notes && `${notes} ${notes === 1 ? "nota" : "notas"}`,
+      highlights &&
+        `${highlights} ${highlights === 1 ? "sublinhado" : "sublinhados"}`,
+    ].filter(Boolean)
+    return parts.join(" e ") || "Nada encontrado"
   })
+
+  /** What the filters leave out, in one line; empty when none is on. */
+  readonly filterLine = computed(() => {
+    if (!this.filtering() || !this.active()) return ""
+    const kind = this.kindValue()
+    const color = MARK_COLORS.find((c) => c.id === kind)
+    const parts = [
+      this.bookOptions().find((b) => b.id === this.bookValue())?.name,
+      color
+        ? `sublinhados a ${color.name.toLocaleLowerCase("pt")}`
+        : kind === "notes" || kind === "highlights"
+          ? kind === "notes"
+            ? "notas"
+            : "sublinhados"
+          : undefined,
+      this.query().trim() ? `com "${this.query().trim()}"` : undefined,
+    ].filter(Boolean)
+    return `Só: ${parts.join(", ")}`
+  })
+
+  /** The count as the screen reader hears it: after typing pauses. */
+  readonly said = signal("")
+
+  constructor() {
+    // A book whose entries are all gone is no filter any more.
+    effect(() => {
+      if (this.bookChoice() && !this.bookValue()) this.bookChoice.set("")
+    })
+    effect((onCleanup) => {
+      const count = this.count()
+      const timer = setTimeout(
+        () => this.said.set(count),
+        this.said() ? 600 : 0,
+      )
+      onCleanup(() => clearTimeout(timer))
+    })
+  }
 
   setKind(value: string): void {
     this.kind.set(value)
@@ -204,6 +247,7 @@ export class MyNotesComponent implements OnInit, OnDestroy {
           colorName: e.color?.name,
         })),
         this.count(),
+        this.filterLine(),
       ),
     )
   }

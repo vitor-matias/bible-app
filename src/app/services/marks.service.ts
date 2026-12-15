@@ -247,7 +247,12 @@ export class MarksService {
 
   private async load(): Promise<void> {
     try {
-      this.marks.set(await this.db.getAll<Mark>("marks"))
+      const stored = await this.db.getAll<Mark>("marks")
+      // Marks kept for this visit only are not in the store: a message from
+      // another tab must not replace them.
+      this.marks.set(
+        this.isUnsaved() ? mergeMarks(stored, this.marks()) : stored,
+      )
       this.isLoaded.set(true)
     } catch (error) {
       console.error("Failed to load the verses' marks:", error)
@@ -507,6 +512,9 @@ export class MarksService {
           )
           .catch((error) => {
             this.isUnsaved.set(true)
+            // Kept in memory, as for no IndexedDB: the next save stores it
+            // (applying a change again to what it meets changes nothing).
+            this.marks.set(change([...this.marks()]))
             throw error
           })
         this.isUnsaved.set(!saved)

@@ -21,8 +21,8 @@
   @if (unsaved()) {
   <p class="warning" role="alert">
     <mat-icon aria-hidden="true">warning</mat-icon>
-    <span>As suas notas só ficam guardadas até fechar esta página. Use
-      «Guardar uma cópia» já, para as não perder.</span>
+    <span>As suas notas só ficam guardadas até fechar esta página. @if (entries().length) {Use
+      «Guardar uma cópia» já, para as não perder.}</span>
   </p>
   }
   <div class="backup">
@@ -59,7 +59,8 @@
     </label>
   </div>
   <div class="results">
-    <p class="count" role="status">{{ count() }}</p>
+    <p class="count" aria-hidden="true">{{ count() }}</p>
+    <p class="visually-hidden" role="status">{{ said() }}</p>
     @if (active()) {
     <button type="button" mat-button (click)="clear()">Limpar filtros</button>
     }
@@ -75,7 +76,13 @@
       <mat-icon>article</mat-icon>Guardar como texto
     </button>
   </div>
-  <h2 class="print-title">As minhas notas ({{ count() }})</h2>
+  <div class="print-title">
+    <h2>As minhas notas</h2>
+    <p>{{ count() }}</p>
+    @if (filterLine()) {
+    <p>{{ filterLine() }}</p>
+    }
+  </div>
   }
   <div class="group">
     <ul>

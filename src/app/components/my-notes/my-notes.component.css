@@ -97,13 +97,27 @@
 /* The website's search and filters. */
 .filters {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
   gap: 12px;
   margin: 0 0 8px;
+}
+
+/* Two selects side by side on a phone, until large text needs the width. */
+.filters .search {
+  grid-column: 1 / -1;
+}
+
+.field select {
+  text-overflow: ellipsis;
 }
 
 @media (min-width: 768px) {
   .filters {
     grid-template-columns: 2fr 1.4fr 1fr;
+  }
+
+  .filters .search {
+    grid-column: auto;
   }
 }
 
@@ -174,6 +188,12 @@
   box-sizing: border-box;
 }
 
+@media (forced-colors: active) {
+  .group li a {
+    border: 1px solid CanvasText;
+  }
+}
+
 @media (prefers-contrast: more) {
   .field :is(input, select) {
     border-color: var(--text-color);
@@ -214,7 +234,16 @@
   .print-title {
     display: block;
     margin: 0 0 12px;
+  }
+
+  .print-title h2 {
+    margin: 0 0 4px;
     font-size: 18pt;
+  }
+
+  .print-title p {
+    margin: 0;
+    font-size: 11pt;
   }
 
   .group li {

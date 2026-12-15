@@ -427,15 +427,30 @@ describe("MyNotesComponent", () => {
         b.textContent?.includes("Limpar filtros"),
       ) as HTMLButtonElement | undefined
 
-    // The highlights without a note are one choice away, not mixed in.
-    it("lists the notes by default and the highlights on choosing them", () => {
+    // «Tudo» is the page as it was: notes and highlights together.
+    it("lists notes and highlights together, and each alone on choosing it", () => {
       create(false, many())
+      expect(labels()).toHaveLength(7)
+      expect(host().querySelector(".count")?.textContent).toBe(
+        "4 notas e 3 sublinhados",
+      )
+
+      type("Mostrar", "notes", "change")
       expect(labels()).toHaveLength(4)
       expect(host().querySelector(".count")?.textContent).toBe("4 notas")
 
       type("Mostrar", "highlights", "change")
       expect(labels()).toHaveLength(3)
       expect(host().querySelector(".count")?.textContent).toBe("3 sublinhados")
+    })
+
+    // The noun follows what is listed, with no filters offered either.
+    it("counts notes and highlights right on a short list too", () => {
+      create(false, many().slice(3, 5))
+      expect(host().querySelector(".filters")).toBeNull()
+
+      fixture.componentInstance.setKind("all")
+      expect(fixture.componentInstance.count()).toBe("1 nota e 1 sublinhado")
     })
 
     // A colour is named in words, not shown by the swatch alone.
@@ -453,7 +468,12 @@ describe("MyNotesComponent", () => {
       create(false, many())
       type("Livro", "jhn", "change")
 
-      expect(labels()).toEqual(["Nota: João 3,16", "Nota: João 1,1"])
+      expect(labels()).toEqual([
+        "Nota: João 3,16",
+        "Nota: João 1,1",
+        "Sublinhado a amarelo João 2,2",
+        "Sublinhado a azul João 4,4",
+      ])
     })
 
     it("searches the notes' text and title, with accents and case ignored", () => {
@@ -479,7 +499,7 @@ describe("MyNotesComponent", () => {
       clearButton()?.click()
       fixture.detectChanges()
 
-      expect(labels()).toHaveLength(4)
+      expect(labels()).toHaveLength(7)
       expect(clearButton()).toBeUndefined()
       expect(field("Pesquisar").value).toBe("")
     })
@@ -496,10 +516,74 @@ describe("MyNotesComponent", () => {
       host().remove()
     })
 
-    it("announces the count politely", () => {
+    // A screen reader hears the count once typing pauses, not per key.
+    it("announces the count politely, after typing pauses", async () => {
+      vi.useFakeTimers()
       create(false, many())
-      expect(host().querySelector(".count")?.getAttribute("role")).toBe(
-        "status",
+      await vi.advanceTimersByTimeAsync(1)
+      fixture.detectChanges()
+      const status = () =>
+        host().querySelector("[role=status]")?.textContent?.trim()
+      expect(status()).toBe("4 notas e 3 sublinhados")
+
+      type("Pesquisar", "pastor")
+      await vi.advanceTimersByTimeAsync(200)
+      fixture.detectChanges()
+      expect(status()).toBe("4 notas e 3 sublinhados")
+
+      await vi.advanceTimersByTimeAsync(600)
+      fixture.detectChanges()
+      expect(status()).toBe("Nada encontrado")
+    })
+
+    // A book whose entries are gone is no filter: nothing to clear.
+    it("lets go of a chosen book when its entries disappear", () => {
+      create(false, many())
+      type("Livro", "jhn", "change")
+      expect(clearButton()).toBeTruthy()
+
+      all.set(many().filter((m) => m.bookId !== "jhn"))
+      fixture.detectChanges()
+      fixture.detectChanges()
+
+      expect(clearButton()).toBeUndefined()
+      expect(fixture.componentInstance.bookValue()).toBe("")
+      all.set(many())
+      fixture.detectChanges()
+      expect(clearButton()).toBeUndefined()
+      expect(labels()).toHaveLength(7)
+    })
+
+    // The colour chosen stays an option while nothing has it, so the select
+    // keeps saying what is chosen.
+    it("keeps the chosen colour as an option when none is left", () => {
+      create(false, many())
+      type("Mostrar", "blue", "change")
+      all.set(many().filter((m) => m.color !== "blue"))
+      fixture.detectChanges()
+
+      const options = [...field("Mostrar").options].map((o) => o.value)
+      expect(options).toContain("blue")
+      expect(field("Mostrar").value).toBe("blue")
+      expect(host().querySelector(".count")?.textContent).toBe(
+        "Nada encontrado",
+      )
+    })
+
+    // The print heading and the text say what was left out.
+    it("says in one line what the filters leave out, in print and in the text", () => {
+      create(false, many())
+      expect(host().querySelector(".print-title")?.textContent).not.toContain(
+        "Só:",
+      )
+
+      type("Livro", "jhn", "change")
+      type("Mostrar", "blue", "change")
+      type("Pesquisar", "joão")
+      const line = 'Só: João, sublinhados a azul, com "joão"'
+      expect(host().querySelector(".print-title")?.textContent).toContain(line)
+      expect(host().querySelector(".print-title h2")?.textContent).toBe(
+        "As minhas notas",
       )
     })
 
@@ -529,13 +613,14 @@ describe("MyNotesComponent", () => {
     it("saves what is shown as text", () => {
       create(false, many())
       type("Livro", "jhn", "change")
+      type("Mostrar", "notes", "change")
       const save = [...host().querySelectorAll("button")].find((b) =>
         b.textContent?.includes("Guardar como texto"),
       ) as HTMLButtonElement
       save.click()
 
       expect(backup.saveText).toHaveBeenCalledWith(
-        "As minhas notas\n\n2 notas\n\nAmor\n— João 3,16\n\nPrincípio\n— João 1,1\n",
+        "As minhas notas\n\n2 notas\n\nSó: João, notas\n\nAmor\n— João 3,16\n\nPrincípio\n— João 1,1\n",
       )
     })
 
@@ -554,10 +639,14 @@ describe("MyNotesComponent", () => {
   })
 
   describe("the warning for notes kept for this visit only", () => {
+    const one: Mark[] = [
+      { bookId: "mat", chapter: 5, verse: 3, color: "blue", updated: 1 },
+    ]
+
     it("shows on the website and in the apps, and says what to do", () => {
       for (const native of [false, true]) {
         TestBed.resetTestingModule()
-        create(native)
+        create(native, one)
         expect(host().querySelector(".warning")).toBeNull()
         unsaved.set(true)
         fixture.detectChanges()
@@ -567,6 +656,17 @@ describe("MyNotesComponent", () => {
         expect(warning?.textContent).toContain("até fechar esta página")
         expect(warning?.textContent).toContain("Guardar uma cópia")
       }
+    })
+
+    // «Guardar uma cópia» is disabled with nothing to save: not offered.
+    it("leaves out the advice while there is nothing to save", () => {
+      create(false)
+      unsaved.set(true)
+      fixture.detectChanges()
+
+      const warning = host().querySelector(".warning")?.textContent
+      expect(warning).toContain("até fechar esta página")
+      expect(warning).not.toContain("Guardar uma cópia")
     })
   })
 

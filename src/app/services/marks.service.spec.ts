@@ -510,6 +510,38 @@ describe("MarksService", () => {
 
       await marks.setNote(verse(4), "Bem", cite)
       expect(marks.unsaved()).toBe(false)
+      expect(noteOf(3)?.text).toBe("Paz")
+      expect(stored.map((m) => m.note?.text).sort()).toEqual([
+        "Bem",
+        "Paz",
+        undefined,
+      ])
+    })
+
+    // A rejected write is kept for the visit, and a retry adds nothing.
+    it("keeps a rejected note in memory, and a retry stores it once", async () => {
+      db.update.mockRejectedValueOnce(new Error("quota"))
+      await marks.setNote(verse(3), "Paz", cite).catch(() => {})
+      expect(marks.noteOf(verse(3))?.text).toBe("Paz")
+
+      await marks.setNote(verse(3), "Paz", cite)
+
+      expect(stored.filter((m) => m.note)).toHaveLength(1)
+      expect(marks.unsaved()).toBe(false)
+    })
+
+    // Another tab's message while the notes are kept for the visit only.
+    it("keeps notes kept for the visit when another tab says it changed", async () => {
+      db.update.mockResolvedValueOnce(null)
+      await marks.setNote(verse(3), "Paz", cite)
+      const other = new BroadcastChannel(MARKS_CHANNEL)
+      other.postMessage("changed")
+      await new Promise((r) => setTimeout(r, 50))
+      other.close()
+
+      expect(marks.noteOf(verse(3))?.text).toBe("Paz")
+      expect(marks.colorOf(verse(9))).toBe("blue")
+      expect(marks.unsaved()).toBe(true)
     })
 
     // A mark kept for the visit only is not stored by a later save of

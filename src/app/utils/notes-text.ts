@@ -15,6 +15,7 @@ export interface NotesTextEntry {
 export function notesText(
   entries: readonly NotesTextEntry[],
   count: string,
+  filter = "",
 ): string {
   const blocks = entries.map((e) =>
     [
@@ -26,5 +27,5 @@ export function notesText(
       .filter(Boolean)
       .join("\n"),
   )
-  return `${["As minhas notas", count, ...blocks].join("\n\n")}\n`
+  return `${["As minhas notas", count, ...(filter ? [filter] : []), ...blocks].join("\n\n")}\n`
 }

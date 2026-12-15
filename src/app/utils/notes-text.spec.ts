@@ -25,4 +25,11 @@ describe("notesText", () => {
       "As minhas notas\n\n2 sublinhados\n\nSublinhado a azul\n— Mateus 5,3\n\nAmor\n— João 3,16\n",
     )
   })
+
+  // What the filters left out is said once, under the count.
+  it("says what the filters leave out under the count", () => {
+    expect(
+      notesText([{ label: "João 3,16", note: "Amor" }], "1 nota", "Só: João"),
+    ).toBe("As minhas notas\n\n1 nota\n\nSó: João\n\nAmor\n— João 3,16\n")
+  })
 })
