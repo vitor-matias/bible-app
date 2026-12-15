@@ -1,11 +1,15 @@
+import { DOCUMENT } from "@angular/common"
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  type ElementRef,
   inject,
   type OnDestroy,
   type OnInit,
+  signal,
+  viewChild,
 } from "@angular/core"
 import { takeUntilDestroyed, toSignal } from "@angular/core/rxjs-interop"
 import { MatButtonModule } from "@angular/material/button"
@@ -25,15 +29,22 @@ import { noteKept } from "../../services/notes.service"
 import { NotesBackupService } from "../../services/notes-backup.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
+import { notesText } from "../../utils/notes-text"
+import { foldText, indexOfWord, searchWords } from "../../utils/text-search"
+
+/** From this many entries the website offers search and filters. */
+export const FILTER_FROM = 5
 
 /** One line of the list: a note, or verses coloured together. */
 export interface MyNotesEntry {
   key: string
+  bookId: string
   label: string
   link: string[]
   query: Citation["link"]
   updated: number
   note?: string
+  title?: string
   color?: { id: MarkColorId; name: string; swatch: string }
 }
 
@@ -58,10 +69,13 @@ export class MyNotesComponent implements OnInit, OnDestroy {
   private readonly seo = inject(SeoService)
   private readonly theme = inject(ThemeService)
   private readonly router = inject(Router)
+  private readonly document = inject(DOCUMENT)
   private readonly destroyRef = inject(DestroyRef)
   readonly native = this.nativeChrome.enabled
   readonly backup = inject(NotesBackupService)
   readonly kept = noteKept(this.nativeChrome)
+  /** True when a save was kept for this visit only. */
+  readonly unsaved = this.marks.unsaved
   private readonly books = toSignal(this.bookService.books$, {
     initialValue: [] as Book[],
   })
@@ -71,6 +85,128 @@ export class MyNotesComponent implements OnInit, OnDestroy {
       this.bookService.getUrlAbrv(book),
     ),
   )
+
+  /** What the reader typed, and the choices of «Mostrar» and «Livro» ("" is all). */
+  readonly query = signal("")
+  private readonly kind = signal<string | null>(null)
+  private readonly bookChoice = signal("")
+  private readonly search = viewChild<ElementRef<HTMLInputElement>>("search")
+
+  /** The website's search and filters, once there is a handful to filter. */
+  readonly filtering = computed(
+    () => !this.native && this.entries().length >= FILTER_FROM,
+  )
+
+  /** Notes by default; the highlights are one choice away, or the list if there are no notes. */
+  readonly kindValue = computed(
+    () =>
+      this.kind() ??
+      (this.entries().some((e) => !e.color) ? "notes" : "highlights"),
+  )
+  readonly bookValue = computed(() =>
+    this.bookOptions().some((b) => b.id === this.bookChoice())
+      ? this.bookChoice()
+      : "",
+  )
+  readonly active = computed(
+    () => !!this.query().trim() || !!this.bookChoice() || this.kind() !== null,
+  )
+
+  readonly kindOptions = computed(() => {
+    const entries = this.entries()
+    const options = [
+      {
+        value: "notes",
+        label: "Notas",
+        count: entries.filter((e) => !e.color).length,
+      },
+      {
+        value: "highlights",
+        label: "Sublinhados, todas as cores",
+        count: entries.filter((e) => e.color).length,
+      },
+      ...MARK_COLORS.map((c) => ({
+        value: c.id as string,
+        label: `Sublinhados a ${c.name.toLocaleLowerCase("pt")}`,
+        count: entries.filter((e) => e.color?.id === c.id).length,
+      })),
+    ]
+    return options.filter((o) => o.count || o.value === this.kindValue())
+  })
+
+  readonly bookOptions = computed(() => {
+    const ids = new Set(this.entries().map((e) => e.bookId))
+    return this.books()
+      .filter((b) => ids.has(b.id))
+      .map((b) => ({ id: b.id, name: b.shortName }))
+  })
+
+  /** The list as shown: all of it on a short list and in the apps. */
+  readonly shown = computed(() => {
+    if (!this.filtering()) return this.entries()
+    const kind = this.kindValue()
+    const book = this.bookValue()
+    const words = searchWords(this.query())
+    const noteHits = new Set(
+      words.length
+        ? this.marks.searchNotes(this.query()).map((m) => noteKey(m))
+        : [],
+    )
+    return this.entries().filter((e) => {
+      if (kind === "notes" ? e.color : !e.color) return false
+      if (kind !== "notes" && kind !== "highlights" && e.color?.id !== kind) {
+        return false
+      }
+      if (book && e.bookId !== book) return false
+      if (!words.length) return true
+      if (!e.color) return noteHits.has(e.key)
+      const folded = foldText(e.label)
+      return words.every((w) => indexOfWord(folded, w) >= 0)
+    })
+  })
+
+  /** "3 notas", said politely as the filters change. */
+  readonly count = computed(() => {
+    const n = this.shown().length
+    if (!n) return "Nada encontrado"
+    const highlights = this.kindValue() !== "notes" && this.filtering()
+    const noun = highlights ? ["sublinhado", "sublinhados"] : ["nota", "notas"]
+    return `${n} ${noun[n === 1 ? 0 : 1]}`
+  })
+
+  setKind(value: string): void {
+    this.kind.set(value)
+  }
+
+  setBook(value: string): void {
+    this.bookChoice.set(value)
+  }
+
+  /** «Limpar filtros»: the button goes, so the field takes the focus. */
+  clear(): void {
+    this.query.set("")
+    this.bookChoice.set("")
+    this.kind.set(null)
+    this.search()?.nativeElement.focus()
+  }
+
+  print(): void {
+    this.document.defaultView?.print()
+  }
+
+  saveText(): void {
+    this.backup.saveText(
+      notesText(
+        this.shown().map((e) => ({
+          label: e.label,
+          title: e.title,
+          note: e.note,
+          colorName: e.color?.name,
+        })),
+        this.count(),
+      ),
+    )
+  }
 
   ngOnInit(): void {
     this.seo.updateForMyNotes()
@@ -120,13 +256,15 @@ export function entriesOf(
     const link = ["/", urlAbrv(book), String(mark.chapter)]
     const place = `${mark.bookId} ${mark.chapter}`
     if (mark.note) {
-      entries.set(`note ${place} ${mark.verse}`, {
-        key: `note ${place} ${mark.verse}`,
+      entries.set(noteKey(mark), {
+        key: noteKey(mark),
+        bookId: mark.bookId,
         label: mark.note.cite.label,
         link,
         query: mark.note.cite.link,
         updated: mark.note.updated,
         note: mark.note.text,
+        ...(mark.note.title ? { title: mark.note.title } : {}),
       })
     }
     const color = MARK_COLORS.find((c) => c.id === mark.color)
@@ -141,6 +279,7 @@ export function entriesOf(
     if (!seen || seen.updated < updated) {
       entries.set(key, {
         key,
+        bookId: mark.bookId,
         label: cite.label,
         link,
         query: cite.link,
@@ -151,3 +290,7 @@ export function entriesOf(
   }
   return [...entries.values()].sort((a, b) => b.updated - a.updated)
 }
+
+/** A note's key in the list, which the search's results are matched by. */
+const noteKey = (mark: Mark) =>
+  `note ${mark.bookId} ${mark.chapter} ${mark.verse}`

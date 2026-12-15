@@ -170,6 +170,7 @@ describe("entriesOf", () => {
 describe("MyNotesComponent", () => {
   let fixture: ComponentFixture<MyNotesComponent>
   let all: ReturnType<typeof signal<readonly Mark[]>>
+  let unsaved: ReturnType<typeof signal<boolean>>
   let actions: Subject<NativeChromeAction>
   let nativeChrome: {
     enabled: boolean
@@ -182,11 +183,13 @@ describe("MyNotesComponent", () => {
   let backup: {
     save: ReturnType<typeof vi.fn>
     restore: ReturnType<typeof vi.fn>
+    saveText: ReturnType<typeof vi.fn>
   }
 
   const host = () => fixture.nativeElement as HTMLElement
   const create = (native: boolean, marks: Mark[] = []) => {
     all = signal(marks)
+    unsaved = signal(false)
     actions = new Subject()
     nativeChrome = {
       enabled: native,
@@ -198,12 +201,25 @@ describe("MyNotesComponent", () => {
     backup = {
       save: vi.fn().mockResolvedValue(undefined),
       restore: vi.fn().mockResolvedValue(undefined),
+      saveText: vi.fn(),
     }
     TestBed.configureTestingModule({
       imports: [MyNotesComponent],
       providers: [
         provideRouter([]),
-        { provide: MarksService, useValue: { all } },
+        {
+          provide: MarksService,
+          useValue: {
+            all,
+            unsaved,
+            searchNotes: (q: string) =>
+              all().filter((m) =>
+                `${m.note?.title ?? ""} ${m.note?.text ?? ""}`
+                  .toLowerCase()
+                  .includes(q.toLowerCase()),
+              ),
+          },
+        },
         { provide: NativeChromeService, useValue: nativeChrome },
         { provide: SeoService, useValue: seo },
         { provide: NotesBackupService, useValue: backup },
@@ -311,7 +327,7 @@ describe("MyNotesComponent", () => {
       expect(items[0].textContent).toContain("Nota:")
       expect(items[0].textContent).toContain("Mateus 5,9")
       expect(items[0].querySelector(".note")?.textContent).toBe("Paz")
-      expect(items[1].textContent).toContain("Sublinhado a azul:")
+      expect(items[1].textContent).toContain("Sublinhado a azul")
       expect(items[0].querySelector("a")?.getAttribute("href")).toBe(
         "/mt/5?verseStart=9",
       )
@@ -333,6 +349,249 @@ describe("MyNotesComponent", () => {
 
       expect(host().querySelector(".note")?.textContent).toBe("Amor")
     })
+  })
+
+  describe("on the website, with enough to filter", () => {
+    // Four notes (one titled, in two books) and three highlights.
+    const many = (): Mark[] => [
+      {
+        bookId: "mat",
+        chapter: 5,
+        verse: 9,
+        note: {
+          text: "Paz entre irmãos",
+          title: "Os pacificadores",
+          cite: cite("Mateus 5,9", 9),
+          updated: 40,
+        },
+      },
+      {
+        bookId: "mat",
+        chapter: 6,
+        verse: 1,
+        note: { text: "Esmola", cite: cite("Mateus 6,1", 1), updated: 30 },
+      },
+      {
+        bookId: "jhn",
+        chapter: 3,
+        verse: 16,
+        note: { text: "Amor", cite: cite("João 3,16", 16), updated: 20 },
+      },
+      {
+        bookId: "jhn",
+        chapter: 1,
+        verse: 1,
+        note: { text: "Princípio", cite: cite("João 1,1", 1), updated: 10 },
+      },
+      {
+        bookId: "mat",
+        chapter: 2,
+        verse: 2,
+        color: "blue",
+        updated: 5,
+        colorCite: cite("Mateus 2,2", 2),
+      },
+      {
+        bookId: "jhn",
+        chapter: 2,
+        verse: 2,
+        color: "yellow",
+        updated: 4,
+        colorCite: cite("João 2,2", 2),
+      },
+      {
+        bookId: "jhn",
+        chapter: 4,
+        verse: 4,
+        color: "blue",
+        updated: 3,
+        colorCite: cite("João 4,4", 4),
+      },
+    ]
+    const labels = () =>
+      [...host().querySelectorAll("li .label")].map((l) =>
+        l.textContent?.replace("edit_note", "").replace(/\s+/g, " ").trim(),
+      )
+    const field = (name: string) =>
+      [...host().querySelectorAll("label.field")]
+        .find((l) => l.textContent?.includes(name))
+        ?.querySelector("input, select") as HTMLInputElement & HTMLSelectElement
+    const type = (name: string, value: string, event = "input") => {
+      const el = field(name)
+      el.value = value
+      el.dispatchEvent(new Event(event))
+      fixture.detectChanges()
+    }
+    const clearButton = () =>
+      [...host().querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("Limpar filtros"),
+      ) as HTMLButtonElement | undefined
+
+    // The highlights without a note are one choice away, not mixed in.
+    it("lists the notes by default and the highlights on choosing them", () => {
+      create(false, many())
+      expect(labels()).toHaveLength(4)
+      expect(host().querySelector(".count")?.textContent).toBe("4 notas")
+
+      type("Mostrar", "highlights", "change")
+      expect(labels()).toHaveLength(3)
+      expect(host().querySelector(".count")?.textContent).toBe("3 sublinhados")
+    })
+
+    // A colour is named in words, not shown by the swatch alone.
+    it("names the colour of a highlight in visible text, and filters by it", () => {
+      create(false, many())
+      type("Mostrar", "blue", "change")
+
+      expect(labels()).toEqual([
+        "Sublinhado a azul Mateus 2,2",
+        "Sublinhado a azul João 4,4",
+      ])
+    })
+
+    it("filters by book", () => {
+      create(false, many())
+      type("Livro", "jhn", "change")
+
+      expect(labels()).toEqual(["Nota: João 3,16", "Nota: João 1,1"])
+    })
+
+    it("searches the notes' text and title, with accents and case ignored", () => {
+      create(false, many())
+      type("Pesquisar", "PACIFICADORES")
+
+      expect(labels()).toEqual(["Nota: Mateus 5,9"])
+      expect(host().querySelector(".title")?.textContent).toBe(
+        "Os pacificadores",
+      )
+    })
+
+    // The page says plainly that nothing matches, and offers the one way out.
+    it("says when nothing matches and clears the filters on the one button", () => {
+      create(false, many())
+      type("Pesquisar", "zzzz")
+
+      expect(host().querySelector("li")).toBeNull()
+      expect(host().querySelector(".count")?.textContent).toBe(
+        "Nada encontrado",
+      )
+      expect(host().querySelector(".empty")?.textContent).toContain("Nada")
+      clearButton()?.click()
+      fixture.detectChanges()
+
+      expect(labels()).toHaveLength(4)
+      expect(clearButton()).toBeUndefined()
+      expect(field("Pesquisar").value).toBe("")
+    })
+
+    // The button that held the focus goes: the search field takes it.
+    it("moves the focus to the search field when the filters clear", () => {
+      create(false, many())
+      document.body.append(host())
+      type("Livro", "jhn", "change")
+      clearButton()?.focus()
+      clearButton()?.click()
+
+      expect(document.activeElement).toBe(field("Pesquisar"))
+      host().remove()
+    })
+
+    it("announces the count politely", () => {
+      create(false, many())
+      expect(host().querySelector(".count")?.getAttribute("role")).toBe(
+        "status",
+      )
+    })
+
+    it("shows every entry and no filters while the list is short", () => {
+      create(false, many().slice(0, 4))
+
+      expect(host().querySelector(".filters")).toBeNull()
+      expect(host().querySelectorAll("li")).toHaveLength(4)
+    })
+
+    // With no note at all the highlights are the list.
+    it("lists the highlights when there are no notes", () => {
+      create(
+        false,
+        [1, 2, 3, 4, 5].map((verse) => ({
+          bookId: "mat",
+          chapter: 1,
+          verse,
+          color: "blue" as const,
+          updated: verse,
+        })),
+      )
+
+      expect(host().querySelectorAll("li")).toHaveLength(5)
+    })
+
+    it("saves what is shown as text", () => {
+      create(false, many())
+      type("Livro", "jhn", "change")
+      const save = [...host().querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("Guardar como texto"),
+      ) as HTMLButtonElement
+      save.click()
+
+      expect(backup.saveText).toHaveBeenCalledWith(
+        "As minhas notas\n\n2 notas\n\nAmor\n— João 3,16\n\nPrincípio\n— João 1,1\n",
+      )
+    })
+
+    it("prints", () => {
+      create(false, many())
+      const print = vi
+        .spyOn(document.defaultView as Window, "print")
+        .mockImplementation(() => {})
+      const button = [...host().querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("Imprimir"),
+      ) as HTMLButtonElement
+      button.click()
+
+      expect(print).toHaveBeenCalled()
+    })
+  })
+
+  describe("the warning for notes kept for this visit only", () => {
+    it("shows on the website and in the apps, and says what to do", () => {
+      for (const native of [false, true]) {
+        TestBed.resetTestingModule()
+        create(native)
+        expect(host().querySelector(".warning")).toBeNull()
+        unsaved.set(true)
+        fixture.detectChanges()
+
+        const warning = host().querySelector(".warning")
+        expect(warning?.getAttribute("role")).toBe("alert")
+        expect(warning?.textContent).toContain("até fechar esta página")
+        expect(warning?.textContent).toContain("Guardar uma cópia")
+      }
+    })
+  })
+
+  // A note's own heading is shown above its text.
+  it("shows a note's title above its text, on the website and in the apps", () => {
+    for (const native of [false, true]) {
+      TestBed.resetTestingModule()
+      create(native, [
+        {
+          bookId: "mat",
+          chapter: 5,
+          verse: 9,
+          note: {
+            text: "Paz",
+            title: "Pacificadores",
+            cite: cite("Mateus 5,9", 9),
+            updated: 2,
+          },
+        },
+      ])
+      const kids = [...host().querySelectorAll(".entry > span")].map(
+        (e) => e.className,
+      )
+      expect(kids).toEqual(["label", "title", "note"])
+    }
   })
 
   describe("in the apps", () => {
