@@ -3,15 +3,18 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   effect,
   HostListener,
   Injector,
   inject,
+  viewChild,
 } from "@angular/core"
 import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
-import { MatMenuModule } from "@angular/material/menu"
+import { MatMenuModule, MatMenuTrigger } from "@angular/material/menu"
+import { BackButtonService } from "../../services/back-button.service"
 import { MARK_COLORS } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NotesService } from "../../services/notes.service"
@@ -38,6 +41,8 @@ export class VerseSelectionBarComponent {
   readonly notes = inject(NotesService)
   readonly native = inject(NativeChromeService).enabled
   readonly colors = MARK_COLORS
+  protected readonly backButton = inject(BackButtonService)
+  private readonly menu = viewChild(MatMenuTrigger)
   private readonly toast = inject(ToastService)
   private readonly document = inject(DOCUMENT)
   private readonly injector = inject(Injector)
@@ -50,6 +55,17 @@ export class VerseSelectionBarComponent {
   private origin?: HTMLElement
 
   constructor() {
+    // Back closes the colours first, and only then lets the verses go.
+    const unregister = this.backButton.register(
+      () => {
+        const menu = this.menu()
+        if (!menu?.menuOpen) return false
+        menu.closeMenu()
+        return true
+      },
+      () => !!this.menu()?.menuOpen,
+    )
+    inject(DestroyRef).onDestroy(unregister)
     effect(() => {
       const verses = this.selection.verses()
       if (verses.length) {

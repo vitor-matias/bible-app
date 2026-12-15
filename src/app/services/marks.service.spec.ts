@@ -3,6 +3,7 @@ import { TestBed } from "@angular/core/testing"
 import { createSpyObj, type SpyObj } from "../testing/spy-obj"
 import { DatabaseService } from "./database.service"
 import {
+  MARKS_CHANNEL,
   MAX_NOTE,
   type Mark,
   MarksService,
@@ -489,6 +490,48 @@ describe("MarksService", () => {
       expect(await marks.restore(copy)).toBe(1)
       expect(await marks.restore(copy)).toBe(0)
       expect(marks.noteOf(verse(3))?.text).toBe("Paz")
+    })
+  })
+
+  // Picking the same colour again stamped the verse anew: the Desfazer still
+  // showing took it for a later change and did nothing.
+  it("still undoes a colour after the same one is picked again", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(100)
+    const change = await marks.setColor([verse(9)], "purple")
+    clock.mockReturnValue(200)
+    await marks.setColor([verse(9), verse(10)], "purple")
+
+    await marks.undo(change)
+    expect(marks.colorOf(verse(9))).toBe("blue")
+    expect(marks.colorOf(verse(10))).toBe("purple")
+  })
+
+  // A second tab never saw a colour given in the first.
+  describe("with another tab open", () => {
+    let otherTab: BroadcastChannel
+
+    beforeEach(() => {
+      otherTab = new BroadcastChannel(MARKS_CHANNEL)
+    })
+
+    afterEach(() => otherTab.close())
+
+    it("shows what the other tab stored", async () => {
+      stored = [
+        { bookId: "mat", chapter: 5, verse: 3, color: "orange", updated: 9 },
+      ]
+      otherTab.postMessage("changed")
+
+      await vi.waitFor(() => expect(marks.colorOf(verse(3))).toBe("orange"))
+      expect(marks.colorOf(verse(9))).toBeUndefined()
+    })
+
+    it("tells the other tab of a change it stored", async () => {
+      const heard = new Promise((resolve) => {
+        otherTab.onmessage = resolve
+      })
+      await marks.setColor([verse(3)], "purple")
+      await expect(heard).resolves.toBeDefined()
     })
   })
 })

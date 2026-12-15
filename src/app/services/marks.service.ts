@@ -1,6 +1,7 @@
 import { isPlatformBrowser } from "@angular/common"
 import {
   computed,
+  DestroyRef,
   Injectable,
   inject,
   PLATFORM_ID,
@@ -86,6 +87,9 @@ export interface MarkChange {
   before: Mark[]
   after: Mark[]
 }
+
+/** Tells the other tabs that the marks stored changed. */
+export const MARKS_CHANNEL = "offline-bible-marks"
 
 /** The colour fields of a mark, which setColor and undo change, and only they. */
 type Colour = Pick<Mark, "color" | "updated" | "colorCite">
@@ -202,9 +206,21 @@ export class MarksService {
   )
   private saving: Promise<unknown> = Promise.resolve()
 
+  private channel?: BroadcastChannel
+
   constructor() {
-    // Not while prerendering: no IndexedDB, and no reader's marks.
-    if (isPlatformBrowser(inject(PLATFORM_ID))) this.saving = this.load()
+    // Not while prerendering: no IndexedDB, no reader's marks, and an open
+    // channel would keep Node running.
+    if (!isPlatformBrowser(inject(PLATFORM_ID))) return
+    this.saving = this.load()
+    if (typeof BroadcastChannel === "undefined") return
+    const channel = new BroadcastChannel(MARKS_CHANNEL)
+    this.channel = channel
+    // Another tab changed the marks: show what is stored now.
+    channel.onmessage = () => {
+      this.saving = this.saving.catch(() => {}).then(() => this.load())
+    }
+    inject(DestroyRef).onDestroy(() => channel.close())
   }
 
   private async load(): Promise<void> {
@@ -234,8 +250,9 @@ export class MarksService {
 
   /**
    * Highlights the verses in `color`, or takes their highlight away (null).
-   * Only the colour: a verse's note stays. Resolves to what changed, for an
-   * undo.
+   * Only the colour: a verse's note stays. One already in that colour keeps
+   * its time, so an undo still offered for it works. Resolves to what
+   * changed, for an undo.
    */
   setColor(
     verses: readonly Verse[],
@@ -257,7 +274,8 @@ export class MarksService {
           const had = now.get(key(v.bookId, v.chapterNumber, v.number))
           // Nothing to take away: no deletion-only record.
           if (!color && !had?.color) return had ?? null
-          const updated = later(had?.updated)
+          const updated =
+            color && had?.color === color ? had.updated : later(had?.updated)
           return withColour(
             had ?? {
               bookId: v.bookId,
@@ -403,6 +421,7 @@ export class MarksService {
           change,
         )
         this.marks.set(saved ?? change([...this.marks()]))
+        if (saved) this.channel?.postMessage("changed")
         return saved !== null
       })
     this.saving = saving
