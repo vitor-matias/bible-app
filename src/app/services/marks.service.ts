@@ -73,6 +73,9 @@ export const MARK_COLORS: readonly {
   { id: "purple", name: "Roxo", swatch: "#9c6ade" },
 ]
 
+/** The longest note kept: a longer one is cut when written. */
+export const MAX_NOTE = 20_000
+
 const key = (bookId: string, chapter: number, verse: number) =>
   `${bookId} ${chapter} ${verse}`
 const markKey = (m: Mark) => key(m.bookId, m.chapter, m.verse)
@@ -95,6 +98,9 @@ function withColour(mark: Mark, colour: Colour): Mark | null {
     : { ...rest, ...(colour.updated ? { updated: colour.updated } : {}) }
   return kept(next) ? next : null
 }
+
+/** A time after `existing`, so an edit or deletion beats what it replaces. */
+const later = (existing = 0) => Math.max(Date.now(), existing + 1)
 
 /** Whether a record still says something: a colour, a note, or that one went. */
 function kept(mark: Mark): boolean {
@@ -197,10 +203,6 @@ export class MarksService {
   ): Promise<MarkChange> {
     const keys = verses.map((v) => key(v.bookId, v.chapterNumber, v.number))
     const chosen = new Set(keys)
-    const updated = Date.now()
-    const colour: Colour = color
-      ? { color, updated, colorCite: cite }
-      : { updated }
     // What they had, read in the queued save from the marks as stored: a
     // save still pending (or the first load) isn't in the signal yet, and
     // the undo restored the wrong colours or wasn't offered.
@@ -210,16 +212,20 @@ export class MarksService {
       const now = new Map(marks.map((m) => [markKey(m), m]))
       before = marks.filter((m) => chosen.has(markKey(m)))
       after = verses
-        .map((v) =>
-          withColour(
-            now.get(key(v.bookId, v.chapterNumber, v.number)) ?? {
+        .map((v) => {
+          const had = now.get(key(v.bookId, v.chapterNumber, v.number))
+          // Nothing to take away: no deletion-only record.
+          if (!color && !had?.color) return had ?? null
+          const updated = later(had?.updated)
+          return withColour(
+            had ?? {
               bookId: v.bookId,
               chapter: v.chapterNumber,
               verse: v.number,
             },
-            colour,
-          ),
-        )
+            color ? { color, updated, colorCite: cite } : { updated },
+          )
+        })
         .filter((m): m is Mark => !!m)
       return [...marks.filter((m) => !chosen.has(markKey(m))), ...after]
     }).then(() => ({ keys, before, after }))
@@ -245,12 +251,12 @@ export class MarksService {
       })
       // Stamped now: the undo is the latest word on the colour, which a
       // merge with a copy taken before it must not overrule.
-      const updated = Date.now()
       const restored = undone
         .map((k) => {
           const base = now.get(k) ?? was.get(k)
           if (!base) return null
           const before = was.get(k)
+          const updated = later(base.updated)
           return withColour(base, {
             color: before?.color,
             updated,
@@ -277,25 +283,27 @@ export class MarksService {
     to?: number,
   ): Promise<boolean> {
     const k = key(from.bookId, from.chapterNumber, from.number)
-    const note: Note | undefined = text.trim()
-      ? {
-          text,
-          ...(to !== undefined && to !== from.number ? { to } : {}),
-          cite,
-          updated: Date.now(),
-        }
-      : undefined
+    const body = text.slice(0, MAX_NOTE)
     return this.save((marks) => {
       const current = marks.find((m) => markKey(m) === k) ?? {
         bookId: from.bookId,
         chapter: from.chapterNumber,
         verse: from.number,
       }
+      const updated = later(noteTime(current))
+      const note: Note | undefined = body.trim()
+        ? {
+            text: body,
+            ...(to !== undefined && to !== from.number ? { to } : {}),
+            cite,
+            updated,
+          }
+        : undefined
       const { note: _n, noteCleared: _c, ...rest } = current
       const next: Mark = note
         ? { ...rest, note }
         : current.note
-          ? { ...rest, noteCleared: Date.now() }
+          ? { ...rest, noteCleared: updated }
           : current
       return [
         ...marks.filter((m) => markKey(m) !== k),

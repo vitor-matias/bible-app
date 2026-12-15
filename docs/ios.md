@@ -195,8 +195,20 @@ which checkout that server runs from: `lsof -p <pid> | grep cwd`.
 `NativeChrome.syncMarks` mirrors the marks to `NSUbiquitousKeyValueStore` (`MarksCloud`,
 one `marks.<bookId>` key per book, 1 MB a key, 1 MB and 1024 keys in all). It does
 nothing visible until the iCloud key-value entitlement exists; without it the store
-stays on the device and no change notification arrives. The entitlement is **not**
-added yet (the App ID belongs to another team). To enable it:
+stays on the device and no change notification arrives. Write rules:
+
+- A call with `first: true` (the web side sends it on every page load, and the WebView
+  can reload within one native run) and the first call of a run only read and send
+  `marks-cloud`; they write nothing.
+- Later calls write a key only if it still holds what was last read or written; a key
+  changed elsewhere is skipped and the page gets everything again to merge.
+- The page drops records it can't use (a newer app's field, a note over the cap, a book
+  this Bible lacks), so a book's key is the page's records plus every stored record whose
+  `(chapter, verse)` the page did not send, kept as raw JSON. A `marks.*` key is never
+  removed (a book the page sent nothing for keeps its value), and a key that is not an
+  array of dictionaries is never written. The 1 MB limit applies to the merged value.
+
+The entitlement is **not** added yet (the App ID belongs to another team). To enable it:
 
 1. In the developer portal, open the App ID and tick the iCloud capability (key-value
    storage needs no container); the Apple team's Account Holder or Admin does this.

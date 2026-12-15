@@ -33,6 +33,8 @@ export class NotesSyncService {
    * the cloud has, which the store would then take as emptied.
    */
   private heard = false
+  /** Whether this load's first push, the ask, has gone out. */
+  private asked = false
 
   /** Starts once, in the iOS app only. */
   init(): void {
@@ -78,8 +80,12 @@ export class NotesSyncService {
     const text = JSON.stringify(all)
     if (text === this.sent) return
     this.sent = text
-    this.nativeChrome.syncMarks([...all]).catch(() => {
+    const first = !this.asked
+    this.asked = true
+    this.nativeChrome.syncMarks([...all], first).catch(() => {
       this.sent = undefined
+      // The ask never got through: the retry asks again, reading only.
+      if (first) this.asked = false
       console.error("Failed to hand the marks to iCloud")
     })
   }

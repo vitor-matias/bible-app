@@ -924,14 +924,56 @@ final class MarksCloudTests: XCTestCase {
         XCTAssertEqual((sent[0].1["marks"] as? [[String: Any]])?.compactMap { $0["bookId"] as? String }, ["lc"])
     }
 
-    func testLaterSyncShardsByBookAndRemovesEmptiedBooks() {
+    func testLaterSyncShardsByBookAndNeverRemovesAKey() {
         store.values["other"] = Data("x".utf8)
         cloud.sync([])
         cloud.sync([mark("mt", 1), mark("mt", 2), mark("jo", 3)])
         XCTAssertEqual(Set(store.values.keys), ["marks.mt", "marks.jo", "other"])
         cloud.sync([mark("jo", 3)])
-        XCTAssertEqual(Set(store.values.keys), ["marks.jo", "other"])
-        XCTAssertEqual(cloud.all().count, 1)
+        XCTAssertEqual(Set(store.values.keys), ["marks.mt", "marks.jo", "other"])
+        XCTAssertEqual(cloud.all().count, 3)
+    }
+
+    func testStoreRecordThePageDidNotSendSurvivesUntouched() {
+        var theirs = mark("mt", 2)
+        theirs["futureField"] = ["a": 1]
+        store.values["marks.mt"] = try! JSONSerialization.data(withJSONObject: [mark("mt", 1), theirs], options: [.sortedKeys])
+        cloud.sync([])
+        var changed = mark("mt", 1)
+        changed["color"] = "green"
+        cloud.sync([changed])
+        let list = try! JSONSerialization.jsonObject(with: store.values["marks.mt"]!) as! [[String: Any]]
+        XCTAssertEqual(list.count, 2)
+        XCTAssertEqual(list[0]["color"] as? String, "green")
+        XCTAssertEqual(list[1]["verse"] as? Int, 2)
+        XCTAssertEqual((list[1]["futureField"] as? [String: Int]), ["a": 1])
+    }
+
+    func testBookThePageSentNothingForKeepsItsKey() {
+        store.values["marks.lc"] = stored("lc", 9)
+        cloud.sync([])
+        cloud.sync([mark("mt", 1)])
+        XCTAssertEqual(store.values["marks.lc"], stored("lc", 9))
+    }
+
+    func testKeyHoldingNonArrayJSONIsLeftAlone() {
+        let odd = Data("{\"a\":1}".utf8)
+        store.values["marks.mt"] = odd
+        cloud.sync([])
+        store.writes = []
+        cloud.sync([mark("mt", 1)])
+        XCTAssertEqual(store.values["marks.mt"], odd)
+        XCTAssertTrue(store.writes.isEmpty)
+    }
+
+    func testFirstFlagMidRunWritesNothingAndSendsTheStore() {
+        store.values["marks.lc"] = stored("lc", 9)
+        cloud.sync([])
+        sent = []
+        cloud.sync([mark("mt", 1)], first: true)
+        XCTAssertTrue(store.writes.isEmpty)
+        XCTAssertNil(store.values["marks.mt"])
+        XCTAssertEqual(sent.map(\.0), ["marks-cloud"])
     }
 
     func testUnchangedKeysAreNotRewritten() {
@@ -953,10 +995,10 @@ final class MarksCloudTests: XCTestCase {
         cloud.sync([mark("mt", 1), mark("mt", 5)]) // jo is gone locally
         XCTAssertEqual(store.values["marks.mt"], theirs)
         XCTAssertNotNil(store.values["marks.lc"])
-        XCTAssertNil(store.values["marks.jo"])
+        XCTAssertNotNil(store.values["marks.jo"])
         XCTAssertEqual(sent.map(\.0), ["marks-cloud"])
         let ids = (sent[0].1["marks"] as? [[String: Any]])?.compactMap { $0["verse"] as? Int }
-        XCTAssertEqual(ids, [1, 2])
+        XCTAssertEqual(ids, [1, 1, 2]) // jo (kept), mt 1 and 2
         // The read refreshed the baseline, so the merged push now goes through.
         store.writes = []
         cloud.sync([mark("mt", 1), mark("mt", 2), mark("lc", 1)])

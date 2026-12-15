@@ -11,6 +11,7 @@ import {
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
 import { MatButtonModule } from "@angular/material/button"
+import { MAX_NOTE } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { noteKept } from "../../services/notes.service"
 
@@ -43,6 +44,7 @@ export const NOTE_SAVE_MS = 600
       aria-labelledby="note-title"
       placeholder="Escreva aqui a sua nota…"
       rows="6"
+      [attr.maxlength]="maxNote"
       [value]="text()"
       (input)="onInput($any($event.target).value)"
     ></textarea>
@@ -96,6 +98,7 @@ export const NOTE_SAVE_MS = 600
 export class NoteSheetComponent implements OnDestroy {
   readonly data = inject<NoteSheetData>(MAT_BOTTOM_SHEET_DATA)
   private readonly ref = inject(MatBottomSheetRef<NoteSheetComponent>)
+  readonly maxNote = MAX_NOTE
   readonly text = signal(this.data.text)
   private readonly kept = noteKept(inject(NativeChromeService))
   readonly status = signal(this.kept)

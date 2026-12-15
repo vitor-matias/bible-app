@@ -58,6 +58,7 @@ describe("NativeChromeService", () => {
     showOnboarding: Mock
     share: Mock
     copy: Mock
+    syncMarks: Mock
     addListener: Mock
   }
   /** Tests that need more of the document add it. */
@@ -99,6 +100,7 @@ describe("NativeChromeService", () => {
         .mockResolvedValue(undefined),
       share: vi.fn().mockName("share").mockResolvedValue(undefined),
       copy: vi.fn().mockName("copy").mockResolvedValue({ confirmed: false }),
+      syncMarks: vi.fn().mockName("syncMarks").mockResolvedValue(undefined),
       addListener: vi.fn().mockName("addListener").mockResolvedValue(undefined),
     }
     body = document.createElement("body")
@@ -508,6 +510,17 @@ describe("NativeChromeService", () => {
 
     vi.mocked(plugin.copy).mockRejectedValue(new Error("no clipboard"))
     expect(await service.copy("Jo 3,16")).toBe("failed")
+  })
+
+  it("marks the first push to iCloud, and no other", async () => {
+    const service = create("ios")
+    await service.syncMarks([], true)
+    await service.syncMarks([])
+
+    expect(plugin.syncMarks.mock.calls).toEqual([
+      [{ marks: [], first: true }],
+      [{ marks: [] }],
+    ])
   })
 
   it("relays taps, with their details", () => {

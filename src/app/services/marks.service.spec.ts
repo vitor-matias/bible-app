@@ -2,7 +2,8 @@ import { PLATFORM_ID } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { createSpyObj, type SpyObj } from "../testing/spy-obj"
 import { DatabaseService } from "./database.service"
-import { type Mark, MarksService, mergeMarks } from "./marks.service"
+import { MAX_NOTE, type Mark, MarksService, mergeMarks } from "./marks.service"
+import { checkMarks } from "./notes-backup.service"
 
 describe("MarksService", () => {
   let db: SpyObj<DatabaseService>
@@ -61,7 +62,6 @@ describe("MarksService", () => {
     expect(marks.colorOf(verse(9))).toBeUndefined()
     // Kept as when it went, so an older copy doesn't bring it back.
     expect(stored.map((m) => [m.verse, m.color, typeof m.updated])).toEqual([
-      [8, undefined, "number"],
       [9, undefined, "number"],
     ])
 
@@ -214,6 +214,78 @@ describe("MarksService", () => {
       // Nothing to remember for a verse that never had a note.
       await marks.setNote(verse(4), "", cite)
       expect(stored.some((m) => m.verse === 4)).toBe(false)
+    })
+
+    // Otherwise the backup rejects the mark, and other devices drop it.
+    it("cuts a note at the longest one kept, which survives a backup", async () => {
+      await marks.setNote(verse(4), "x".repeat(MAX_NOTE + 50), cite)
+
+      expect(marks.noteOf(verse(4))?.text).toHaveLength(MAX_NOTE)
+      const copy = JSON.parse(JSON.stringify(stored)) as Mark[]
+      const back = checkMarks(copy, new Set(["mat"]))
+      expect(back.find((m) => m.verse === 4)?.note?.text).toHaveLength(MAX_NOTE)
+    })
+
+    // A copy from a device whose clock runs ahead: the deletion, and an
+    // edit, must still be later than what they replace.
+    describe("against a time ahead of this clock", () => {
+      const ahead = Date.now() + 3_600_000
+      const aheadMark = (extra: Partial<Mark>): Mark => ({
+        bookId: "mat",
+        chapter: 5,
+        verse: 4,
+        ...extra,
+      })
+      const written = (updated: number) => ({ text: "Paz", cite, updated })
+
+      it("takes a note away later than the note", async () => {
+        await marks.merge([aheadMark({ note: written(ahead) })])
+        await marks.setNote(verse(4), "", cite)
+
+        expect(stored.find((m) => m.verse === 4)?.noteCleared).toBeGreaterThan(
+          ahead,
+        )
+      })
+
+      it("rewrites a note later than the note", async () => {
+        await marks.merge([aheadMark({ note: written(ahead) })])
+        await marks.setNote(verse(4), "Outra", cite)
+
+        expect(noteOf(4)?.updated).toBeGreaterThan(ahead)
+      })
+
+      it("removes a colour, and undoes it, later than the colour", async () => {
+        await marks.merge([
+          aheadMark({ color: "blue", updated: ahead, colorCite: cite }),
+        ])
+        const change = await marks.setColor([verse(4)], null)
+        const removed = stored.find((m) => m.verse === 4)?.updated ?? 0
+        expect(removed).toBeGreaterThan(ahead)
+
+        await marks.undo(change)
+        expect(stored.find((m) => m.verse === 4)?.updated).toBeGreaterThan(
+          removed,
+        )
+        expect(marks.colorOf(verse(4))).toBe("blue")
+      })
+
+      it("colours a verse later than its old colour", async () => {
+        await marks.merge([aheadMark({ color: "blue", updated: ahead })])
+        await marks.setColor([verse(4)], "orange")
+
+        expect(stored.find((m) => m.verse === 4)?.updated).toBeGreaterThan(
+          ahead,
+        )
+      })
+    })
+
+    it("leaves no record when «Sem cor» meets a verse with no colour", async () => {
+      await marks.setColor([verse(4)], null)
+      expect(stored.some((m) => m.verse === 4)).toBe(false)
+
+      await marks.setNote(verse(5), "Paz", cite)
+      await marks.setColor([verse(5)], null)
+      expect(stored.find((m) => m.verse === 5)?.updated).toBeUndefined()
     })
 
     // «Sem cor» took the note with the colour.

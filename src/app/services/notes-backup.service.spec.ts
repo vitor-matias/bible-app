@@ -120,6 +120,12 @@ describe("NotesBackupService", () => {
     expect(parsed).toEqual([good])
   })
 
+  // A colour with no time can't be merged against.
+  it("leaves out a colour that has no time", () => {
+    const { updated: _u, ...bare } = marks[0]
+    expect(backup.parse(file({ marks: [bare] }))).toEqual([])
+  })
+
   // Nothing passes unchecked: a field we don't know is dropped.
   it("drops fields that aren't ours", () => {
     const [parsed] =

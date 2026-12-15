@@ -350,9 +350,9 @@ export class NativeChromeService {
    * something was shared.
    */
   /** iOS: the marks for iCloud (NotesSyncService); a no-op elsewhere. */
-  syncMarks(marks: Mark[]): Promise<void> {
+  syncMarks(marks: Mark[], first = false): Promise<void> {
     if (!this.ios) return Promise.resolve()
-    return this.plugin.syncMarks({ marks })
+    return this.plugin.syncMarks({ marks, ...(first ? { first } : {}) })
   }
 
   /** The share sheet with a file; whether it went somewhere. */

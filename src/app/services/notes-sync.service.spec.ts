@@ -55,7 +55,7 @@ describe("NotesSyncService", () => {
     expect(syncMarks).not.toHaveBeenCalled()
     await wait()
 
-    expect(syncMarks).toHaveBeenCalledExactlyOnceWith([blue])
+    expect(syncMarks).toHaveBeenCalledExactlyOnceWith([blue], true)
   })
 
   // Typing a note changes the marks per keystroke.
@@ -74,10 +74,10 @@ describe("NotesSyncService", () => {
     expect(syncMarks).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
 
-    expect(syncMarks).toHaveBeenCalledExactlyOnceWith([
-      blue,
-      { ...blue, verse: 5 },
-    ])
+    expect(syncMarks).toHaveBeenCalledExactlyOnceWith(
+      [blue, { ...blue, verse: 5 }],
+      false,
+    )
   })
 
   // Bad marks from iCloud must not reach the merge: a half mark can erase.
@@ -120,10 +120,10 @@ describe("NotesSyncService", () => {
     TestBed.tick()
     await wait()
 
-    expect(syncMarks).toHaveBeenCalledExactlyOnceWith([
-      blue,
-      { ...blue, verse: 9 },
-    ])
+    expect(syncMarks).toHaveBeenCalledExactlyOnceWith(
+      [blue, { ...blue, verse: 9 }],
+      false,
+    )
   })
 
   // Otherwise two devices would echo each other for ever.
@@ -190,7 +190,7 @@ describe("NotesSyncService", () => {
     actions.next({ id: "marks-cloud", marks: [] })
     await vi.advanceTimersByTimeAsync(0)
     expect(syncMarks).toHaveBeenCalledTimes(2)
-    expect(syncMarks).toHaveBeenLastCalledWith([blue, note])
+    expect(syncMarks).toHaveBeenLastCalledWith([blue, note], false)
   })
 
   // On a first launch the books load late: every cloud mark was dropped as
@@ -206,5 +206,20 @@ describe("NotesSyncService", () => {
     books$.next([{ id: "mat" } as Book])
     await vi.advanceTimersByTimeAsync(0)
     expect(merge).toHaveBeenCalledWith([blue])
+  })
+
+  // A first push that failed was retried as a write, before the cloud's
+  // marks were ever merged.
+  it("asks again, reading only, when the first push failed", async () => {
+    start()
+    syncMarks.mockRejectedValueOnce(new Error("bridge"))
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    await wait()
+    all.set([blue, { ...blue, verse: 7 }])
+    TestBed.tick()
+    await wait()
+
+    expect(syncMarks).toHaveBeenCalledTimes(2)
+    expect(syncMarks.mock.calls.map((c) => c[1])).toEqual([true, true])
   })
 })

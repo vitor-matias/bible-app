@@ -388,9 +388,11 @@ export interface NativeChromePlugin {
   shareFile(options: NativeFileOptions): Promise<{ completed: boolean }>
   /**
    * iOS only: hands the native side every mark (deletion records included)
-   * to keep in iCloud. Never called on Android or the website.
+   * to keep in iCloud. Never called on Android or the website. `first`: the
+   * page's first push of this load, which only asks: the native side reads
+   * the store, writes nothing, and replies with `marks-cloud`.
    */
-  syncMarks(options: { marks: Mark[] }): Promise<void>
+  syncMarks(options: { marks: Mark[]; first?: boolean }): Promise<void>
   /**
    * Puts the text on the clipboard. `confirmed`: the system shows that it
    * did (Android 13 and later), so the page needn't.

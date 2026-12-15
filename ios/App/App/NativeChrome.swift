@@ -379,7 +379,7 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func syncMarks(_ call: CAPPluginCall) {
         let marks = (call.getArray("marks") as? [[String: Any]]) ?? []
-        marksCloud.sync(marks)
+        marksCloud.sync(marks, first: call.getBool("first") ?? false)
         call.resolve()
     }
 
@@ -464,12 +464,16 @@ final class MarksCloud {
         self.send = send
     }
 
-    /// The first call of a run only reads: the page has not merged the cloud yet, so
+    /// A call with `first` (the page just loaded, possibly again within one native run) or
+    /// the first call of a run only reads: the page has not merged the cloud yet, so
     /// writing its set would delete what other devices stored. Later calls write a key
     /// only if it still holds what we last read or wrote; a key someone else changed is
-    /// left alone and the page gets everything again to merge.
-    func sync(_ marks: [[String: Any]]) {
-        guard listening else {
+    /// left alone and the page gets everything again to merge. The page drops records it
+    /// can't use, so a book's key is the page's records plus every stored record whose
+    /// (chapter, verse) the page did not send, kept as raw JSON. Keys are never removed,
+    /// and a key that is not an array of dictionaries is never touched.
+    func sync(_ marks: [[String: Any]], first: Bool = false) {
+        guard listening, !first else {
             listening = true
             sendAll()
             return
@@ -482,28 +486,35 @@ final class MarksCloud {
         var skipped = false
         for (book, list) in books {
             let key = Self.prefix + book
-            guard let data = try? JSONSerialization.data(withJSONObject: list, options: [.sortedKeys]) else { continue }
             let current = store.data(forKey: key)
             if current != baseline[key] {
                 skipped = true
-            } else if data.count > Self.maxValueBytes {
+                continue
+            }
+            var stored: [[String: Any]] = []
+            if let current {
+                guard let parsed = try? JSONSerialization.jsonObject(with: current) as? [[String: Any]] else { continue }
+                stored = parsed
+            }
+            let sent = Set(list.compactMap(Self.verseId))
+            let merged = list + stored.filter { Self.verseId($0).map { !sent.contains($0) } ?? true }
+            guard let data = try? JSONSerialization.data(withJSONObject: merged, options: [.sortedKeys]) else { continue }
+            if data.count > Self.maxValueBytes {
                 full = true
             } else if current != data {
                 store.set(data, forKey: key)
                 baseline[key] = data
             }
         }
-        for key in store.keys where key.hasPrefix(Self.prefix) && books[String(key.dropFirst(Self.prefix.count))] == nil {
-            if store.data(forKey: key) != baseline[key] {
-                skipped = true
-            } else {
-                store.removeObject(forKey: key)
-                baseline[key] = nil
-            }
-        }
         store.synchronize()
         if full { send("marks-cloud-full", [:]) }
         if skipped { sendAll() }
+    }
+
+    private static func verseId(_ mark: [String: Any]) -> String? {
+        guard let chapter = (mark["chapter"] as? NSNumber)?.intValue,
+              let verse = (mark["verse"] as? NSNumber)?.intValue else { return nil }
+        return "\(chapter):\(verse)"
     }
 
     func externalChange(reason: Int?) {

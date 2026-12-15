@@ -4,6 +4,7 @@ import { BookService } from "./book.service"
 import {
   type Citation,
   MARK_COLORS,
+  MAX_NOTE,
   type Mark,
   MarksService,
   type Note,
@@ -16,7 +17,6 @@ export const BACKUP_KIND = "org.capuchinhos.biblia/marks"
 export const BACKUP_VERSION = 1
 /** Far above a lifetime of notes; a bigger file is not one of ours. */
 export const BACKUP_MAX_BYTES = 5_000_000
-const MAX_NOTE = 20_000
 const MAX_LABEL = 200
 /** A link's verse as the reader takes it: "3", "A17", "P35", "9a". */
 const VERSE_REF = /^[A-Z]?\d{1,4}[a-z]?$/

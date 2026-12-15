@@ -4,6 +4,7 @@ import {
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
 import { Subject } from "rxjs"
+import { MAX_NOTE } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NOTE_KEPT_APP, NOTE_KEPT_WEB } from "../../services/notes.service"
 import {
@@ -68,6 +69,12 @@ describe("NoteSheetComponent", () => {
     create()
 
     expect(status()).toBe(NOTE_KEPT_APP)
+  })
+
+  it("stops the field at the longest note kept", () => {
+    create({ text: "" })
+
+    expect(field().maxLength).toBe(MAX_NOTE)
   })
 
   it("shows the passage and the note so far", () => {
