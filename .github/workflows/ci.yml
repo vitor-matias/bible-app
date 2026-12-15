@@ -62,7 +62,7 @@ jobs:
           node-version-file: '.nvmrc'
           cache: 'npm'
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - name: Run Playwright tests
         run: npx playwright test
       - name: Upload Playwright report
