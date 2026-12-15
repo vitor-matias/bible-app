@@ -55,6 +55,8 @@ describe("NativeChromeService", () => {
     hideToast: Mock
     showReport: Mock
     finishReport: Mock
+    showNote: Mock
+    setTextSelection: Mock
     showOnboarding: Mock
     share: Mock
     copy: Mock
@@ -92,6 +94,11 @@ describe("NativeChromeService", () => {
       finishReport: vi
         .fn()
         .mockName("finishReport")
+        .mockResolvedValue(undefined),
+      showNote: vi.fn().mockName("showNote").mockResolvedValue(undefined),
+      setTextSelection: vi
+        .fn()
+        .mockName("setTextSelection")
         .mockResolvedValue(undefined),
       showOnboarding: vi
         .fn()
@@ -811,6 +818,46 @@ describe("NativeChromeService", () => {
 
     plugin.showBookmarks.mockRejectedValue(new Error("no chrome"))
     expect(await service.showBookmarks(state)).toBe(false)
+  })
+
+  describe("a verse's note and the words selected", () => {
+    const note = {
+      title: "Mateus 5,3-4",
+      text: "Felizes",
+      placeholder: "",
+      footnote: "",
+      canDelete: true,
+    }
+
+    it("shows the note, and tells a sheet that came up from one that didn't", async () => {
+      const service = create("ios")
+      plugin.showNote.mockResolvedValue({ presented: true })
+      expect(await service.showNote(note)).toBe(true)
+      expect(plugin.showNote).toHaveBeenCalledExactlyOnceWith(note)
+
+      plugin.showNote.mockResolvedValue({ presented: false })
+      expect(await service.showNote(note)).toBe(false)
+
+      plugin.showNote.mockRejectedValue(new Error("no chrome"))
+      expect(await service.showNote(note)).toBe(false)
+    })
+
+    it("tells the app how many verses the words selected touch", () => {
+      create("ios").setTextSelection(2)
+
+      expect(plugin.setTextSelection).toHaveBeenCalledExactlyOnceWith({
+        verses: 2,
+      })
+    })
+
+    it("asks the app for neither on the website", async () => {
+      const service = create("web")
+      service.setTextSelection(2)
+
+      expect(await service.showNote(note)).toBe(false)
+      expect(plugin.showNote).not.toHaveBeenCalled()
+      expect(plugin.setTextSelection).not.toHaveBeenCalled()
+    })
   })
 
   // A sheet that never came up (UIKit refuses one while another is on its
