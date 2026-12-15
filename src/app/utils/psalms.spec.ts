@@ -122,6 +122,9 @@ describe("psalm numbering", () => {
       ["Sl 23 (22) 1-6", "Sl 23,1-6"],
       ["Sl 23 (22) 1", "Sl 23,1"],
       ["Salmo 23 (22)", "Sl 23"],
+      // Words, not verses: not turned into a reference to the psalm.
+      ["Sl 94 (95) amor", "Sl 95amor"],
+      ["Sl 94 (95), amor", "Sl 95,amor"],
     ])("names the reference of %j as %j", (text, reference) => {
       const pair = parsePsalmPair(text)
       expect(pair && pairedReference(pair, "Sl")).toBe(reference)

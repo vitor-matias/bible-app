@@ -122,6 +122,10 @@ export function pairedReference(
   // Whatever one separator the leaflet used before the verses: "Sl 94 (95), 1-2",
   // "Sl 23 (22): 1-6" and "Sl 94 (95). 1-2" all read the same.
   const verses = pair.rest.replace(/^[,:.]\s*/, "")
+  // Anything but verses after the pair ("Sl 94 (95) amor") is words to search
+  // for, left as typed so that they are not taken for a reference.
+  if (verses && !/^\d/.test(verses))
+    return `${abrv} ${pair.psalm}${pair.rest.replace(/^,\s*/, ",")}`
   return `${abrv} ${pair.psalm}${verses ? `,${verses}` : ""}`
 }
 
