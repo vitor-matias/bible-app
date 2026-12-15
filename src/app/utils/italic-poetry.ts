@@ -18,7 +18,8 @@ const UPRIGHT: Readonly<Record<string, [number, number, number][]>> = {
   luk: [[6, 20, 26]],
   rom: [
     [8, 35, 39],
-    [11, 33, 36],
+    [11, 33, 33],
+    [11, 36, 36],
   ],
   "1co": [[13, 1, 13]],
   "2co": [
@@ -43,7 +44,8 @@ const UPRIGHT: Readonly<Record<string, [number, number, number][]>> = {
   tit: [[2, 11, 13]],
   "1pe": [
     [1, 3, 5],
-    [2, 21, 25],
+    [2, 21, 21],
+    [2, 23, 25],
     [3, 18, 18],
   ],
   "1jn": [

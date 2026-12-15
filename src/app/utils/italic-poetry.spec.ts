@@ -41,4 +41,20 @@ describe("hasItalicPoetry", () => {
       true,
     ])
   })
+
+  // Rm 11,34-35 quote Isaiah and Job, and 1Pe 2,22 Isaiah, inside the
+  // author's own hymn.
+  it("sets a quotation inside the author's own poetry in italics", () => {
+    expect([33, 34, 35, 36].map((verse) => at("rom", 11, verse))).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ])
+    expect([21, 22, 23].map((verse) => at("1pe", 2, verse))).toEqual([
+      false,
+      true,
+      false,
+    ])
+  })
 })
