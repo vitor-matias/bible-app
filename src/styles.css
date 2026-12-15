@@ -1200,6 +1200,20 @@ html:has(mat-snack-bar-container) .footnotes-container {
   }
 }
 
+/* Selecting words in a psalm froze the page in Safari and the iOS app. Each
+   line of poetry is an inline-block, and where it wraps, WebKit looks for the
+   line after its second row in the line outside, the one the <br> ends, finds
+   the same box there and starts again, for ever (nextParagraphPosition, as a
+   handle of the selection is dragged). It passes over a hidden <br>, which
+   still breaks the line, on screen and in what is copied. For WebKit alone
+   (nothing else has hanging-punctuation): Chromium's own line moves stop at a
+   hidden one. e2e/poetry-selection.webkit.spec.ts. */
+@supports (hanging-punctuation: first) {
+  verse br {
+    visibility: hidden;
+  }
+}
+
 /* A run-in heading beside the chapter number, dash included, is not stretched:
    justified, its line (always one the verse text can't join) spread
    "Diálogo      com      Nicodemos      —" across the column. Chromium and

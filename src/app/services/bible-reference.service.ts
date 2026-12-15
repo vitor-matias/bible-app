@@ -32,6 +32,19 @@ export interface BibleReference {
   chapter: number
   verses?: VerseReference[]
   crossChapter?: CrossChapterRange
+  /**
+   * The last chapter of a run of whole chapters — "Jb 38-39". Distinct from
+   * crossChapter, which runs between two *verses* in different chapters; here
+   * no verse is named on either end. Only set when extract is asked for runs.
+   */
+  endChapter?: number
+}
+
+/** The place a search names, as opposed to words it asks for. */
+export type SearchDestination = {
+  book: Book
+  chapter: Chapter["number"]
+  verseStart?: Verse["number"]
 }
 
 const stripDiacritics = (value: string) =>
@@ -50,6 +63,8 @@ export class BibleReferenceService {
 
   private bookAlternation = ""
   private explicitRe?: RegExp
+  /** explicitRe, reading "Jb 38-39" as a run of chapters; see extract. */
+  private explicitRunsRe?: RegExp
   /**
    * A book's name with its own reference after a comma or a spaced dot ("Jo
    * 3,16, 2 Cor 5,17"): the next reference, not more verses of this one.
@@ -133,13 +148,25 @@ export class BibleReferenceService {
     // Note: cross-chapter branch FIRST to handle "Jb 38,1-39,30" correctly.
     // The space after the book may be left out ("Is50,5-9a", "1Cor13,4"),
     // but only before chapter and verse (extract skips a bare "Is50").
-    const pattern =
+    const pattern = (runs: boolean) =>
       String.raw`\b(?<book>${this.bookAlternation})(?<gap>\s*)(?<chapter>\d+)` +
       String.raw`(?:\s*(?:[:.]|,(?!\s))\s*(?<v1>\d+(?:[a-c]{1,2})?)` +
       String.raw`(?:\s*[-\u2010-\u2015\u2212]\s*(?:(?<endCh>\d+)\s*(?::|,(?!\s))\s*(?<endV>\d+(?:[a-c]{1,2})?)|(?<v2>\d+(?:[a-c]{1,2})?)))?` +
+      (runs
+        ? // Whole chapters, no verse named on either side: "Jb 38-39". Only
+          // when no verse follows the second number, so "Jb 38,1-39,30" still
+          // parses as the verse range it is, through the branch above — and
+          // only when the number is not the front of the next book, so
+          // "1 Sm 31 - 2 Sm 1" stays two references instead of "1 Sm 31-2" and
+          // an orphaned "Sm 1". The space before that book's chapter may be
+          // left out, as above.
+          String.raw`|\s*[-\u2010-\u2015\u2212]\s*(?<endChapterOnly>\d+)(?!\s*(?:[:.]|,(?!\s))\s*\d)` +
+          String.raw`(?!\s*(?:${this.bookAlternation})\s*\d)`
+        : "") +
       String.raw`)?\b`
 
-    this.explicitRe = new RegExp(pattern, "gi")
+    this.explicitRe = new RegExp(pattern(false), "gi")
+    this.explicitRunsRe = new RegExp(pattern(true), "gi")
     // Spaceless too, like explicitRe: else «Jo 3,16, 1Cor13,4» read «1» as a verse.
     this.nextBookRe = new RegExp(
       String.raw`^(?:\s*\(n\))?(?:\s*,\s*|\.\s+)(?:${this.bookAlternation})\s*\d`,
@@ -147,10 +174,59 @@ export class BibleReferenceService {
     )
   }
 
+  /**
+   * Where a search should land, when what was typed names a place rather
+   * than something to look for: a reference ("Mt 22,37"), or a book by name
+   * or abbreviation. Null when it is words to search for.
+   */
+  destinationOf(text: string): SearchDestination | null {
+    const query = text.trim()
+    const [reference] = this.extract(query, undefined, undefined, {
+      chapterRuns: true,
+    })
+    // A place only when the reference is the whole query. extract() finds
+    // references inside any text, so "amor em Mt 22,37" would otherwise open
+    // Matthew 22 instead of searching for the words around it.
+    const whole =
+      reference !== undefined &&
+      !query.slice(0, reference.index).trim() &&
+      !query.slice(reference.index + reference.match.length).trim()
+    if (reference && whole) {
+      // The book of the Bible the text names: "joao 3,16" is the Gospel, not
+      // the introduction to the Letters of John, which has the id "joao".
+      const book = this.bookService.findTypedBook(reference.book)
+      if (!book) return null
+      const first = reference.verses?.[0]
+      return {
+        book,
+        chapter: reference.chapter || 1,
+        verseStart:
+          first === undefined
+            ? reference.crossChapter?.startVerse
+            : first.type === "single"
+              ? first.verse
+              : first.start,
+      }
+    }
+    if (reference) return null
+    // A bare name may also be an introduction's ("Pentateuco"), which only
+    // findBook knows, and which answers with the About page for a name it
+    // does not know either.
+    const book =
+      this.bookService.findTypedBook(query) ?? this.bookService.findBook(query)
+    return !book || book.id === "about" ? null : { book, chapter: 1 }
+  }
+
+  /**
+   * The references in `text`. With `chapterRuns`, "Jb 38-39" is one reference
+   * to a run of whole chapters (`endChapter`) rather than "Jb 38" and a stray
+   * "-39"; the reader's links and the search page leave it off.
+   */
   extract(
     text: string,
     currentBook?: string,
     currentChapter?: number,
+    { chapterRuns = false }: { chapterRuns?: boolean } = {},
   ): BibleReference[] {
     if (!text) return []
     if (!this.explicitRe) this.rebuildPattern()
@@ -171,7 +247,7 @@ export class BibleReferenceService {
     const explicitAnchors: Array<{ index: number; book: string }> = []
     if (!this.explicitRe) this.rebuildPattern()
     // rebuildPattern guarantees explicitRe is set, but to be safe and satisfy linter:
-    const explicitRe = this.explicitRe
+    const explicitRe = chapterRuns ? this.explicitRunsRe : this.explicitRe
     if (!explicitRe) return []
     explicitRe.lastIndex = 0
 
@@ -185,6 +261,7 @@ export class BibleReferenceService {
             v2?: string
             endCh?: string
             endV?: string
+            endChapterOnly?: string
           }
         | undefined
       if (!gs) continue
@@ -196,8 +273,20 @@ export class BibleReferenceService {
       const startChapter = Number(gs.chapter)
 
       explicitAnchors.push({ index: start, book })
+      const oneChapter = this.oneChapterBooks.has(compactName(book))
 
-      if (gs.endCh && gs.endV && gs.v1) {
+      if (gs.endChapterOnly && !oneChapter) {
+        // A run of whole chapters: no verse is named, so the reference points
+        // at the first of them and says how far it runs. Not in a book of one
+        // chapter, whose "Jd 6-7" is verses.
+        push({
+          match: m[0],
+          index: start,
+          book,
+          chapter: startChapter,
+          endChapter: Number(gs.endChapterOnly),
+        })
+      } else if (gs.endCh && gs.endV && gs.v1) {
         // Cross-chapter ... (unchanged)
         const { num: sv, part: sp } = this.parseNumPart(gs.v1)
         const endChapter = Number(gs.endCh)
@@ -220,15 +309,19 @@ export class BibleReferenceService {
         })
       } else {
         // Same-chapter (with or without verses)
-        const lastIsVerse =
-          !gs.v1 && this.oneChapterBooks.has(compactName(book))
-        // Its range has no comma to come after: "Jd 6-7".
-        const range = lastIsVerse
-          ? ONE_CHAPTER_RANGE_RE.exec(text.slice(start + m[0].length))
-          : null
+        const lastIsVerse = !gs.v1 && oneChapter
+        // Its range has no comma to come after: "Jd 6-7". The pattern may have
+        // taken the range already, as a run of chapters.
+        const range =
+          lastIsVerse && !gs.endChapterOnly
+            ? ONE_CHAPTER_RANGE_RE.exec(text.slice(start + m[0].length))
+            : null
         const verses =
           (lastIsVerse
-            ? this.buildVerses(gs.chapter, range?.groups?.["v2"])
+            ? this.buildVerses(
+                gs.chapter,
+                gs.endChapterOnly ?? range?.groups?.["v2"],
+              )
             : this.buildVerses(gs.v1, gs.v2)) || []
         const head = m[0] + (range?.[0] ?? "")
         const matchStr =
