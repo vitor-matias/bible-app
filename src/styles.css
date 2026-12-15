@@ -165,8 +165,9 @@ body {
   --ribbon-grey: var(--ribbon-light-grey);
   /* Text on a ribbon: light on the dark tones, dark on the light ones. */
   --ribbon-text: antiquewhite;
-  /* Painted over body text, so translucent, unlike --highlight-color. */
-  --verse-highlight-color: rgba(238, 176, 46, 0.42);
+  /* The verses a link or a search opens, over body text, so translucent. A
+     neutral grey: gold read as a yellow or orange highlight of the reader's. */
+  --verse-highlight-color: rgb(60 55 50 / 0.15);
   /* The verses' highlights (MarksService): translucent tints over the text,
      each with an underline of its own colour and style (verse.component.css). */
   --mark-yellow: rgb(242 194 0 / 0.3);
@@ -242,7 +243,7 @@ body {
   --card-background: #1e1e1e;
   --border-color: #333333;
   --highlight-color: darkgrey;
-  --verse-highlight-color: rgba(238, 176, 46, 0.3);
+  --verse-highlight-color: rgb(255 255 255 / 0.18);
   /* Fainter on the dark page, where the text is light. */
   --mark-yellow: rgb(242 194 0 / 0.3);
   --mark-blue: rgb(96 160 255 / 0.22);

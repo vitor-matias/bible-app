@@ -402,8 +402,12 @@ a.references::after {
 
 /* Highlighted (MarksService): the tint, and an underline whose style tells
    the colours apart where colour doesn't (colour blindness, forced colours,
-   which drop the tint). Paint only, as the selection's. Neither while a link
-   or a search marks the verse (.verse-highlight): its gold band is the range's. */
+   which drop the tint). Paint only, as the selection's. While a link or a
+   search marks the verse (.verse-highlight), the band is in this colour. */
+:host([data-mark]) {
+  --verse-highlight-color: var(--mark);
+}
+
 :host([data-mark="yellow"]) {
   --mark: var(--mark-yellow);
   --mark-line: var(--mark-yellow-line);
