@@ -24,6 +24,9 @@ internal fun selectionItems(verses: Int): List<SelectionItem> = when {
     )
 }
 
+/** The action of one of [selectionItems], or null for an item of the system's. */
+internal fun selectionAction(id: Int): String? = selectionItems(1).firstOrNull { it.id == id }?.action
+
 private const val ID_HIGHLIGHT = 0x7e570001
 private const val ID_NOTE = 0x7e570002
 
@@ -90,9 +93,10 @@ class SelectionWebView(context: Context, attrs: AttributeSet?) : CapacitorWebVie
         }
 
         override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
-            val ours = selectionItems(selectedVerses).firstOrNull { it.id == item.itemId }
-                ?: return inner.onActionItemClicked(mode, item)
-            onSelectionAction?.invoke(ours.action)
+            // By the item, not the count now: the page may have taken it to 0
+            // between the tap and here.
+            val action = selectionAction(item.itemId) ?: return inner.onActionItemClicked(mode, item)
+            onSelectionAction?.invoke(action)
             mode.finish()
             return true
         }

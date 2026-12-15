@@ -1,6 +1,7 @@
 package org.capuchinhos.biblia.chrome
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,5 +25,12 @@ class SelectionItemsTest {
         assertEquals(listOf("Sublinhar versículos", "Nota"), items.map { it.title })
         assertEquals(listOf("text-highlight", "text-note"), items.map { it.action })
         assertEquals(2, items.map { it.id }.toSet().size)
+    }
+
+    // The page can take the count to 0 between the tap and its handling.
+    @Test
+    fun anItemTappedKeepsItsActionWhateverTheCountNow() {
+        assertEquals(listOf("text-highlight", "text-note"), selectionItems(3).map { selectionAction(it.id) })
+        assertNull(selectionAction(android.R.id.copy))
     }
 }
