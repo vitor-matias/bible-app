@@ -1,12 +1,20 @@
+import { LiveAnnouncer } from "@angular/cdk/a11y"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
-import { provideRouter } from "@angular/router"
-import { of, throwError } from "rxjs"
+import { provideRouter, Router } from "@angular/router"
+import { of, Subject, throwError } from "rxjs"
 import { BibleApiService } from "../../services/bible-api.service"
 import {
   type BibleReference,
   BibleReferenceService,
 } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
+import { NetworkService } from "../../services/network.service"
+import { OfflineDataService } from "../../services/offline-data.service"
+import { OfflineSearchService } from "../../services/offline-search.service"
+import {
+  type IncomingReference,
+  ReverseReferencesService,
+} from "../../services/reverse-references.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import {
@@ -1502,6 +1510,18 @@ describe("StudyPanelComponent", () => {
     beforeEach(() => document.body.appendChild(fixture.nativeElement))
     afterEach(() => fixture.nativeElement.remove())
 
+    it("puts the caret in the search box, not just the tab on screen", () => {
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [] },
+      })
+
+      component.openTab("search", true)
+
+      expect(component.activeTab).toBe("search")
+      expect(document.activeElement?.id).toBe("study-search")
+    })
+
     it("only shows a tab that has nowhere to type", () => {
       setInputs({
         book: BOOK,
@@ -1725,6 +1745,565 @@ describe("StudyPanelComponent", () => {
 
       const group = fixture.nativeElement.querySelector(".reference-group")
       expect(group.getAttribute("aria-current")).toBe("true")
+    })
+  })
+
+  describe("searching for a reference", () => {
+    let router: Router
+
+    beforeEach(() => {
+      router = TestBed.inject(Router)
+      vi.spyOn(router, "navigate").mockResolvedValue(true)
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [] },
+      })
+    })
+
+    it("goes to the passage instead of searching for its digits", () => {
+      bibleRef.destinationOf.mockReturnValue({
+        book: MARK,
+        chapter: 12,
+        verseStart: 31,
+      })
+      api.getVerse.mockReturnValue(of(verse(31, [])))
+
+      component.onSearchSubmit("Mc 12,31")
+
+      expect(api.search).not.toHaveBeenCalled()
+      expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+        ["/", "mc", "12"],
+        {
+          queryParams: { verseStart: 31 },
+        },
+      )
+    })
+
+    it("says aloud what a search found", () => {
+      const announce = vi
+        .spyOn(TestBed.inject(LiveAnnouncer), "announce")
+        .mockResolvedValue(undefined)
+      api.search.mockReturnValue(
+        of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
+      )
+
+      component.onSearchSubmit("amarás")
+
+      // On screen "A procurar…" is simply replaced, which says nothing to a
+      // reader who cannot see it.
+      expect(announce).toHaveBeenCalledExactlyOnceWith(
+        "Nada encontrado para amarás.",
+      )
+    })
+
+    it("says aloud where a reference opened, since nothing else changes", () => {
+      const announce = vi
+        .spyOn(TestBed.inject(LiveAnnouncer), "announce")
+        .mockResolvedValue(undefined)
+      bibleRef.destinationOf.mockReturnValue({
+        book: MARK,
+        chapter: 12,
+        verseStart: 31,
+      })
+      api.getVerse.mockReturnValue(of(verse(31, [])))
+
+      component.onSearchSubmit("Mc 12,31")
+
+      expect(announce).toHaveBeenCalledWith(`${MARK.shortName} 12,31 aberto.`)
+    })
+
+    it("offers both psalms a leaflet's number may mean, rather than guessing", () => {
+      const psalms = { ...BOOK, id: "psa", abrv: "Sl", shortName: "Salmos" }
+      bibleRef.destinationOf.mockReturnValue({ book: psalms, chapter: 94 })
+      const announce = vi
+        .spyOn(TestBed.inject(LiveAnnouncer), "announce")
+        .mockResolvedValue(undefined)
+      component.openTab("search")
+
+      component.onSearchSubmit("Sl 94")
+      fixture.detectChanges()
+
+      expect(router.navigate).not.toHaveBeenCalled()
+      const links = Array.from<Element>(
+        fixture.nativeElement.querySelectorAll(
+          "#study-tabpanel-search .reference-label",
+        ),
+      ).map((link) => ({
+        text: link.textContent?.trim(),
+        href: link.getAttribute("href"),
+      }))
+      expect(links).toEqual([
+        { text: "Salmo 94 (93)", href: "/sl/94" },
+        { text: "Salmo 95 (94)", href: "/sl/95" },
+      ])
+      expect(announce).toHaveBeenCalledWith(
+        "Qual salmo procura? Salmo 94 (93), nesta Bíblia; Salmo 95 (94), como na Missa.",
+      )
+    })
+
+    it("says so when the reference names a verse that is not there", () => {
+      bibleRef.destinationOf.mockReturnValue({ book: MARK, chapter: 40 })
+      api.getVerse.mockReturnValue(throwError(() => ({ status: 404 })))
+
+      component.onSearchSubmit("Mc 40")
+
+      expect(router.navigate).not.toHaveBeenCalled()
+      expect(component.searchState).toBe("missing")
+    })
+
+    it("still searches the text for anything else", () => {
+      api.search.mockReturnValue(
+        of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
+      )
+
+      component.onSearchSubmit("amarás")
+
+      expect(api.search).toHaveBeenCalled()
+      expect(router.navigate).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("searching with no connection", () => {
+    beforeEach(() => {
+      vi.spyOn(
+        TestBed.inject(NetworkService),
+        "isOffline",
+        "get",
+      ).mockReturnValue(true)
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [] },
+      })
+    })
+
+    it("looks in the Bible kept on the device rather than refusing", async () => {
+      vi.spyOn(
+        TestBed.inject(OfflineSearchService),
+        "search",
+      ).mockResolvedValue([verse(37, [plain("Amarás o Senhor")])])
+
+      component.onSearchSubmit("amarás")
+
+      await vi.waitFor(() => expect(component.searchState).toBe("done"))
+      expect(api.search).not.toHaveBeenCalled()
+      expect(component.searchResults).toHaveLength(1)
+    })
+
+    it("says so when no Bible is kept on the device", async () => {
+      vi.spyOn(
+        TestBed.inject(OfflineSearchService),
+        "search",
+      ).mockResolvedValue(null)
+
+      component.onSearchSubmit("amarás")
+
+      await vi.waitFor(() =>
+        expect(component.searchState).toBe("nothingStored"),
+      )
+      expect(component.searchResults).toEqual([])
+    })
+  })
+
+  describe("what cites this verse", () => {
+    it("offers to look rather than indexing the corpus unasked", () => {
+      const reverse = TestBed.inject(ReverseReferencesService)
+      const build = vi.spyOn(reverse, "ensureIndex").mockResolvedValue()
+      const target = verse(37, [plain("Amarás ao Senhor")])
+
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [target] },
+        selection: { verse: target },
+      })
+
+      expect(build).not.toHaveBeenCalled()
+      expect(component.incomingState).toBe("idle")
+    })
+
+    it("builds the index only when the reader asks", async () => {
+      const reverse = TestBed.inject(ReverseReferencesService)
+      const build = vi.spyOn(reverse, "ensureIndex").mockResolvedValue()
+      const target = verse(37, [plain("Amarás ao Senhor")])
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [target] },
+        selection: { verse: target },
+      })
+
+      await component.showIncoming()
+
+      expect(build).toHaveBeenCalled()
+    })
+  })
+
+  describe("what cites this verse, without the offline text", () => {
+    const target = verse(37, [plain("Amarás ao Senhor")])
+    let reverse: ReverseReferencesService
+    let offlineData: OfflineDataService
+
+    const choose = (): void =>
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [target] },
+        selection: { verse: target },
+      })
+    const action = (): HTMLButtonElement | null =>
+      fixture.nativeElement.querySelector(".incoming .verse-action")
+    const incomingText = (): string =>
+      (fixture.nativeElement.querySelector(".incoming")?.textContent ?? "")
+        .replace(/\s+/g, " ")
+        .trim()
+
+    beforeEach(() => {
+      reverse = TestBed.inject(ReverseReferencesService)
+      offlineData = TestBed.inject(OfflineDataService)
+      vi.spyOn(reverse, "state", "get").mockReturnValue("unavailable")
+      vi.spyOn(window, "matchMedia").mockReturnValue({
+        matches: false,
+      } as MediaQueryList)
+    })
+
+    it("says what it needs and how much it is, and offers to fetch it", () => {
+      choose()
+
+      expect(incomingText()).toContain(
+        "Precisa da Bíblia guardada neste dispositivo (cerca de 5 MB).",
+      )
+      expect(action()?.textContent).toContain("Descarregar o texto")
+    })
+
+    it("fetches the Bible when asked, and then looks", async () => {
+      const preload = vi
+        .spyOn(offlineData, "preloadAllBooksAndChapters")
+        .mockResolvedValue()
+      vi.spyOn(offlineData, "isBibleStored").mockResolvedValue(true)
+      const build = vi.spyOn(reverse, "ensureIndex").mockResolvedValue()
+      choose()
+
+      action()?.click()
+      await fixture.whenStable()
+
+      expect(preload).toHaveBeenCalledExactlyOnceWith("study")
+      expect(build).toHaveBeenCalled()
+    })
+
+    it("does not go on to look when the fetch did not store anything", async () => {
+      vi.spyOn(offlineData, "preloadAllBooksAndChapters").mockResolvedValue()
+      vi.spyOn(offlineData, "isBibleStored").mockResolvedValue(false)
+      const build = vi.spyOn(reverse, "ensureIndex").mockResolvedValue()
+      choose()
+
+      await component.downloadText()
+
+      expect(build).not.toHaveBeenCalled()
+      expect(component.downloading).toBe(false)
+    })
+
+    it("fetches nothing without a connection, and says to try again", () => {
+      vi.spyOn(
+        TestBed.inject(NetworkService),
+        "isOffline",
+        "get",
+      ).mockReturnValue(true)
+      TestBed.inject(NetworkService).isOffline$.subscribe()
+      component.offline = true
+      choose()
+      fixture.detectChanges()
+
+      expect(action()).toBeNull()
+      expect(incomingText()).toContain("Sem ligação")
+    })
+
+    it("in the installed app only asks again, since the app fetches it by itself", async () => {
+      vi.spyOn(window, "matchMedia").mockReturnValue({
+        matches: true,
+      } as MediaQueryList)
+      const build = vi.spyOn(reverse, "ensureIndex").mockResolvedValue()
+      choose()
+
+      expect(action()?.textContent).toContain("Procurar de novo")
+
+      action()?.click()
+      await fixture.whenStable()
+      expect(build).toHaveBeenCalled()
+    })
+  })
+
+  describe("more of a search, and reading a hit beside the chapter", () => {
+    const hits = (from: number, count: number): Verse[] =>
+      Array.from({ length: count }, (_, i) => ({
+        bookId: "mat",
+        chapterNumber: 22,
+        number: from + i,
+        verseLabel: String(from + i),
+        text: [{ type: "text", text: `Amarás ${from + i}` }],
+      })) as Verse[]
+    const found = (verses: Verse[], total: number) =>
+      of({ verses, total, currentPage: 1, totalPages: 2 })
+
+    beforeEach(() => {
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [] },
+      })
+      component.openTab("search")
+    })
+
+    it("says who answered, so two lists are not mistaken for each other", () => {
+      api.search.mockReturnValue(found(hits(1, 2), 2))
+
+      component.onSearchSubmit("amarás")
+      fixture.detectChanges()
+
+      expect(
+        fixture.nativeElement.querySelector(
+          "#study-tabpanel-search .notes-caption",
+        ).textContent,
+      ).toContain("Pesquisa no servidor, por sentido.")
+    })
+
+    it("offers more when there is more, and adds the next page below", () => {
+      api.search.mockReturnValueOnce(found(hits(1, 30), 45))
+      component.onSearchSubmit("amarás")
+      fixture.detectChanges()
+      const more = fixture.nativeElement.querySelector(
+        "#study-tabpanel-search .verse-action",
+      ) as HTMLButtonElement
+      expect(more.textContent).toContain("Mais resultados")
+
+      api.search.mockReturnValueOnce(found(hits(31, 15), 45))
+      more.click()
+      fixture.detectChanges()
+
+      expect(api.search).toHaveBeenLastCalledWith("amarás", 2, 30)
+      expect(component.searchResults).toHaveLength(45)
+      // Nothing left to ask for.
+      expect(
+        fixture.nativeElement.querySelector(
+          "#study-tabpanel-search .verse-action",
+        ),
+      ).toBeNull()
+    })
+
+    it("stops saying it is loading when a new search cancels the page on its way", () => {
+      api.search.mockReturnValueOnce(found(hits(1, 30), 45))
+      component.onSearchSubmit("amarás")
+      api.search.mockReturnValueOnce(new Subject())
+      component.loadMoreResults()
+      expect(component.searchLoadingMore).toBe(true)
+
+      // A new search leaves that page unanswered, and its handlers cancelled.
+      api.search.mockReturnValueOnce(found(hits(1, 30), 45))
+      component.onSearchSubmit("outra")
+      fixture.detectChanges()
+
+      expect(component.searchLoadingMore).toBe(false)
+      const more = fixture.nativeElement.querySelector(
+        "#study-tabpanel-search .verse-action",
+      ) as HTMLButtonElement
+      expect(more.disabled).toBe(false)
+      expect(more.textContent).toContain("Mais resultados")
+    })
+
+    // The two engines rank differently, so a list is one engine's from end to
+    // end: pages from both would skip verses and repeat others at the seam.
+    describe("when the connection changes between pages", () => {
+      const offline = (value: boolean) =>
+        vi
+          .spyOn(TestBed.inject(NetworkService), "isOffline", "get")
+          .mockReturnValue(value)
+
+      it("keeps asking the server for the next page of a server list", () => {
+        const stored = vi.spyOn(TestBed.inject(OfflineSearchService), "search")
+        api.search.mockReturnValueOnce(found(hits(1, 30), 45))
+        component.onSearchSubmit("amarás")
+
+        offline(true)
+        api.search.mockReturnValueOnce(found(hits(31, 15), 45))
+        component.loadMoreResults()
+
+        expect(api.search).toHaveBeenLastCalledWith("amarás", 2, 30)
+        expect(stored).not.toHaveBeenCalled()
+        expect(component.searchEngine).toBe("server")
+        expect(component.searchResults).toHaveLength(45)
+      })
+
+      it("keeps reading the stored Bible for the next page of a stored list", async () => {
+        offline(true)
+        const stored = vi
+          .spyOn(TestBed.inject(OfflineSearchService), "search")
+          .mockResolvedValue(hits(1, 45))
+        component.onSearchSubmit("amarás")
+        await vi.waitFor(() => expect(component.searchState).toBe("done"))
+        expect(component.searchEngine).toBe("stored")
+
+        offline(false)
+        component.loadMoreResults()
+        await vi.waitFor(() => expect(component.searchResults).toHaveLength(45))
+
+        expect(stored).toHaveBeenCalledTimes(2)
+        expect(api.search).not.toHaveBeenCalled()
+        expect(component.searchEngine).toBe("stored")
+      })
+    })
+
+    it("does not list a verse twice when a page overlaps the last", () => {
+      api.search.mockReturnValueOnce(found(hits(1, 30), 40))
+      component.onSearchSubmit("amarás")
+      api.search.mockReturnValueOnce(found(hits(26, 15), 40))
+
+      component.loadMoreResults()
+
+      expect(component.searchResults).toHaveLength(40)
+    })
+
+    it("keeps what is listed, and says so, when the next page cannot be had", () => {
+      const announce = vi
+        .spyOn(TestBed.inject(LiveAnnouncer), "announce")
+        .mockResolvedValue(undefined)
+      api.search.mockReturnValueOnce(found(hits(1, 30), 45))
+      component.onSearchSubmit("amarás")
+      api.search.mockReturnValueOnce(throwError(() => new Error("503")))
+
+      component.loadMoreResults()
+
+      expect(component.searchResults).toHaveLength(30)
+      expect(component.searchLoadingMore).toBe(false)
+      expect(announce).toHaveBeenCalledWith(
+        "Não foi possível carregar mais resultados.",
+      )
+    })
+
+    it("opens a hit beside the chapter, as a cross reference can be", () => {
+      api.search.mockReturnValue(found(hits(37, 1), 1))
+      component.onSearchSubmit("amarás")
+      const opened: ParallelRequest[] = []
+      component.openBeside.subscribe((request) => opened.push(request))
+
+      component.openHitBeside(component.searchResults[0])
+
+      expect(opened).toEqual([
+        expect.objectContaining({
+          bookId: "mat",
+          chapterNumber: 22,
+          verseStart: 37,
+          label: "Mateus 22,37",
+        }),
+      ])
+    })
+  })
+
+  describe("what cites this verse, with the text stored", () => {
+    const target = verse(37, [plain("Amarás ao Senhor")])
+    let reverse: ReverseReferencesService
+
+    const citation = (
+      overrides: Partial<IncomingReference> = {},
+    ): IncomingReference => ({
+      key: "a",
+      label: "Marcos 12,31",
+      bookId: "mrk",
+      chapterNumber: 12,
+      link: ["/", "mc", "12"],
+      queryParams: { verseStart: 31 },
+      fromVerse: 37,
+      toVerse: 37,
+      source: "referência",
+      excerpt: "Amarás o teu próximo como a ti mesmo",
+      ...overrides,
+    })
+
+    beforeEach(() => {
+      reverse = TestBed.inject(ReverseReferencesService)
+      vi.spyOn(reverse, "state", "get").mockReturnValue("ready")
+      vi.spyOn(reverse, "incomingFor").mockReturnValue([
+        citation(),
+        citation({
+          key: "b",
+          label: "Lucas 10,27",
+          source: "nota",
+          excerpt: "",
+        }),
+      ])
+      vi.spyOn(window, "matchMedia").mockReturnValue({
+        matches: false,
+      } as MediaQueryList)
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [target] },
+        selection: { verse: target },
+      })
+    })
+
+    it("says where each citation is printed, and quotes the citing verse", () => {
+      const part = (row: Element, selector: string): string | undefined =>
+        row.querySelector(selector)?.textContent?.trim()
+      const rows = Array.from<Element>(
+        fixture.nativeElement.querySelectorAll(".incoming .reference"),
+      ).map((row) => ({
+        label: part(row, ".reference-label"),
+        source: part(row, ".reference-source"),
+        excerpt: part(row, ".reference-excerpt"),
+      }))
+
+      expect(rows).toEqual([
+        {
+          label: "Marcos 12,31",
+          source: "referência cruzada",
+          excerpt: "Amarás o teu próximo como a ti mesmo",
+        },
+        { label: "Lucas 10,27", source: "nota de rodapé", excerpt: undefined },
+      ])
+    })
+
+    it("opens a citing passage beside the chapter", () => {
+      const opened: ParallelRequest[] = []
+      component.openBeside.subscribe((request) => opened.push(request))
+
+      component.openCitationBeside(citation())
+
+      expect(opened).toEqual([
+        expect.objectContaining({
+          bookId: "mrk",
+          chapterNumber: 12,
+          verseStart: 31,
+          label: "Marcos 12,31",
+        }),
+      ])
+    })
+
+    it("lets the reader take the text away again, and forgets what it was built from", async () => {
+      const offlineData = TestBed.inject(OfflineDataService)
+      const remove = vi
+        .spyOn(offlineData, "removeStoredBible")
+        .mockResolvedValue()
+      const reset = vi.spyOn(reverse, "reset")
+      const button = Array.from(
+        fixture.nativeElement.querySelectorAll(".incoming .verse-action"),
+      ).find((b) =>
+        (b as HTMLElement).textContent?.includes("Remover"),
+      ) as HTMLButtonElement
+
+      button.click()
+      await fixture.whenStable()
+
+      expect(remove).toHaveBeenCalled()
+      expect(reset).toHaveBeenCalled()
+      expect(component.incoming).toEqual([])
+    })
+
+    it("does not offer to remove what the installed app keeps on purpose", async () => {
+      vi.spyOn(window, "matchMedia").mockReturnValue({
+        matches: true,
+      } as MediaQueryList)
+      vi.spyOn(reverse, "ensureIndex").mockResolvedValue()
+      await component.showIncoming()
+      fixture.detectChanges()
+
+      const labels = Array.from(
+        fixture.nativeElement.querySelectorAll(".incoming .verse-action"),
+      ).map((b) => (b as HTMLElement).textContent)
+      expect(labels.join(" ")).not.toContain("Remover")
     })
   })
 })

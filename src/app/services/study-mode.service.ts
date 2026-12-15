@@ -21,7 +21,7 @@ import { PreferencesService } from "./preferences.service"
 export const STUDY_MODE_MIN_WIDTH = 1024
 
 /** The tabs of study mode's panel, which the text can ask for by name. */
-export type StudyPanelTab = "references" | "footnotes"
+export type StudyPanelTab = "references" | "footnotes" | "search"
 
 /**
  * Study mode is the website's own: the apps draw their own bars and have no

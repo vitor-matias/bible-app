@@ -1,3 +1,4 @@
+import { LiveAnnouncer } from "@angular/cdk/a11y"
 import { CommonModule } from "@angular/common"
 import {
   ChangeDetectionStrategy,
@@ -15,7 +16,8 @@ import {
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { MatIconModule } from "@angular/material/icon"
 import { MatTooltipModule } from "@angular/material/tooltip"
-import { RouterModule } from "@angular/router"
+import { Router, RouterModule } from "@angular/router"
+import { Capacitor } from "@capacitor/core"
 import { catchError, from, map, mergeMap, of, type Subscription } from "rxjs"
 import { BibleApiService } from "../../services/bible-api.service"
 import {
@@ -23,6 +25,18 @@ import {
   BibleReferenceService,
 } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
+import { NetworkService } from "../../services/network.service"
+import { OfflineDataService } from "../../services/offline-data.service"
+import {
+  type IncomingReference,
+  type IndexState,
+  ReverseReferencesService,
+} from "../../services/reverse-references.service"
+import {
+  type PsalmChoice,
+  type SearchHit,
+  SearchService,
+} from "../../services/search.service"
 import {
   StudyModeService,
   type StudyPanelTab,
@@ -84,6 +98,13 @@ export type ParallelRequest = {
   link: (string | number)[]
   queryParams: Record<string, string | number> | null
 }
+
+/** How far a panel-width list of results is worth going. */
+const SEARCH_RESULT_LIMIT = 30
+
+/** The same words the search page gives when offline with no Bible stored. */
+const NOTHING_STORED =
+  "Sem ligação, e a Bíblia ainda não está guardada neste dispositivo. Abra a app uma vez com ligação para a guardar."
 
 /**
  * How many verses of a cited passage the panel quotes. Enough to recognise
@@ -211,6 +232,33 @@ export class StudyPanelComponent implements OnChanges {
   activeTab: PanelTab = "references"
   referenceGroups: ReferenceGroup[] = []
   footnotes: FootnoteEntry[] = []
+  /** The page of results the list has got to, for asking for the next one. */
+  searchPage = 1
+  searchLoadingMore = false
+  /** Who answered, as the reader is told: see SearchResults.engine. */
+  searchEngine: "server" | "stored" = "server"
+  /** The Bible is being fetched for "Citado em": see downloadText. */
+  downloading = false
+  searchQuery = ""
+  searchResults: SearchHit[] = []
+  searchState:
+    | "idle"
+    | "searching"
+    | "done"
+    | "failed"
+    | "missing"
+    | "psalm"
+    | "nothingStored" = "idle"
+  /** The psalms a bare number may mean, to choose between: see SearchService. */
+  psalmOptions: PsalmChoice[] = []
+  readonly nothingStoredMessage = NOTHING_STORED
+  searchTotal = 0
+  /** The search is the API's, so it is the one thing here that needs the net. */
+  offline = false
+  /** Passages that cite the selected verse, once the reader asks for them. */
+  incoming: IncomingReference[] = []
+  incomingState: IndexState = "idle"
+
   /**
    * `label` is what the strip shows and `name` what the tab is called. At the
    * panel's default width the full names wrapped onto two lines, doubling
@@ -221,11 +269,18 @@ export class StudyPanelComponent implements OnChanges {
   readonly tabs: { id: PanelTab; label: string; name: string }[] = [
     { id: "references", label: "Referências", name: "Referências" },
     { id: "footnotes", label: "Rodapé", name: "Notas de rodapé" },
+    { id: "search", label: "Pesquisar", name: "Pesquisar" },
   ]
 
   private readonly bibleRef = inject(BibleReferenceService)
   private readonly api = inject(BibleApiService)
   private readonly bookService = inject(BookService)
+  private readonly router = inject(Router)
+  private readonly announcer = inject(LiveAnnouncer)
+  private readonly searchService = inject(SearchService)
+  private readonly reverseRefs = inject(ReverseReferencesService)
+  private readonly network = inject(NetworkService)
+  private readonly offlineData = inject(OfflineDataService)
   private readonly studyMode = inject(StudyModeService)
   private readonly cdr = inject(ChangeDetectorRef)
   private readonly destroyRef = inject(DestroyRef)
@@ -257,8 +312,15 @@ export class StudyPanelComponent implements OnChanges {
    */
   private readerHoldsPanel = false
   private referenceRequests: Subscription[] = []
+  private searchSubscription?: Subscription
 
   constructor() {
+    this.offline = this.network.isOffline
+    this.network.isOffline$.pipe(takeUntilDestroyed()).subscribe((offline) => {
+      this.offline = offline
+      this.cdr.markForCheck()
+    })
+
     // A click on a verse's footnote marker asks for the footnotes, whichever
     // tab the reader was on.
     this.studyMode.panelRequests$
@@ -266,6 +328,7 @@ export class StudyPanelComponent implements OnChanges {
       .subscribe((tab) => this.selectTab(tab))
 
     this.destroyRef.onDestroy(() => {
+      this.searchSubscription?.unsubscribe()
       this.stopGlide()
       if (this.followFrame !== undefined) cancelAnimationFrame(this.followFrame)
       this.cancelReferenceRequests()
@@ -319,6 +382,7 @@ export class StudyPanelComponent implements OnChanges {
         // when they are in view.
         this.scrolledAnchor = undefined
       }
+      this.loadIncoming()
       this.scrollActiveIntoView()
     }
     if (changes["visibleVerse"] && !this.selection && !this.readerHoldsPanel) {
@@ -357,7 +421,8 @@ export class StudyPanelComponent implements OnChanges {
   openTab(tab: PanelTab, focus = false): void {
     this.selectTab(tab)
     if (!focus) return
-    // Only the search has somewhere to type, and it is not here yet.
+    if (tab !== "search") return
+    this.host.nativeElement.querySelector<HTMLElement>("#study-search")?.focus()
   }
 
   /**
@@ -468,6 +533,245 @@ export class StudyPanelComponent implements OnChanges {
 
   isReference(part: string | BibleReference): part is BibleReference {
     return typeof part === "object"
+  }
+
+  /**
+   * Builds the reverse index and shows what cites this verse. Asked for
+   * explicitly: the answer needs the whole corpus, and a reader who has not
+   * downloaded it should not have a Bible fetched under them for a panel
+   * section they did not open.
+   */
+  /**
+   * Whether this is the installed app, which stores the Bible by design and
+   * fetches it by itself; in a browser tab nothing does, so the reader is
+   * offered the download and the way to take it away again.
+   */
+  get installedApp(): boolean {
+    return (
+      Capacitor.isNativePlatform() ||
+      (typeof window !== "undefined" &&
+        window.matchMedia?.("(display-mode: standalone)").matches === true)
+    )
+  }
+
+  /** The reader's own choice, with the size said: nothing is fetched unasked. */
+  async downloadText(): Promise<void> {
+    this.downloading = true
+    this.cdr.markForCheck()
+    try {
+      await this.offlineData.preloadAllBooksAndChapters("study")
+    } finally {
+      this.downloading = false
+    }
+    if (!(await this.offlineData.isBibleStored())) {
+      void this.announcer.announce("Não foi possível descarregar o texto.")
+      this.cdr.markForCheck()
+      return
+    }
+    await this.showIncoming()
+  }
+
+  /** Gives the space back, and forgets the index built from the text. */
+  async removeText(): Promise<void> {
+    await this.offlineData.removeStoredBible()
+    this.reverseRefs.reset()
+    this.incomingState = this.reverseRefs.state
+    this.incoming = []
+    void this.announcer.announce("Texto removido deste navegador.")
+    this.cdr.markForCheck()
+  }
+
+  async showIncoming(): Promise<void> {
+    this.incomingState = "building"
+    this.cdr.detectChanges()
+    await this.reverseRefs.ensureIndex()
+    this.incomingState = this.reverseRefs.state
+    this.loadIncoming()
+    this.cdr.detectChanges()
+    // The answer replaces "A procurar…" on screen and nothing more: said
+    // aloud, or a reader who cannot see the panel never learns it arrived.
+    void this.announcer.announce(
+      this.incomingState === "unavailable"
+        ? "Precisa da Bíblia guardada neste dispositivo."
+        : this.incoming.length === 0
+          ? "Nenhuma referência cruzada nem nota de rodapé da edição cita este versículo."
+          : this.incoming.length === 1
+            ? "1 passagem cita este versículo."
+            : `${this.incoming.length} passagens citam este versículo.`,
+    )
+  }
+
+  private loadIncoming(): void {
+    const verse = this.selectedVerse
+    this.incomingState = this.reverseRefs.state
+    this.incoming =
+      verse && this.book && this.reverseRefs.state === "ready"
+        ? this.reverseRefs.incomingFor(
+            this.book.id,
+            verse.chapterNumber,
+            verse.number,
+          )
+        : []
+  }
+
+  /**
+   * Runs the reader's search, on Enter rather than as they type: this one goes
+   * to the server, and a semantic search of the whole Bible is not something
+   * to fire off once per keystroke.
+   */
+  onSearchSubmit(text: string): void {
+    const query = text.trim()
+    this.searchQuery = query
+    this.searchSubscription?.unsubscribe()
+    // A page still on its way was cancelled with it, and the handlers that
+    // would have ended its "A carregar…" were cancelled too.
+    this.searchLoadingMore = false
+    if (!query) {
+      this.searchResults = []
+      this.searchTotal = 0
+      this.searchState = "idle"
+      return
+    }
+
+    this.searchState = "searching"
+    this.searchResults = []
+    this.cdr.markForCheck()
+
+    // A reference, or a book's name, is somewhere to go rather than words to
+    // look for. The search service says which: this box used to have a copy
+    // of its own, which did not know, so "Mt 22,37" listed verses with a 22
+    // in them.
+    this.searchSubscription = this.searchService
+      .run(query, SEARCH_RESULT_LIMIT)
+      .subscribe({
+        next: (outcome) => {
+          if (outcome.kind === "destination") {
+            this.searchState = "idle"
+            // The panel changes nothing the reader can hear: say where it went.
+            void this.announcer.announce(`${outcome.label} aberto.`)
+            void this.router.navigate(
+              outcome.link,
+              outcome.queryParams ? { queryParams: outcome.queryParams } : {},
+            )
+          } else if (outcome.kind === "missing") {
+            this.searchState = "missing"
+            void this.announcer.announce(`${query} não existe.`)
+          } else if (outcome.kind === "psalmChoice") {
+            this.psalmOptions = outcome.options
+            this.searchState = "psalm"
+            void this.announcer.announce(
+              `Qual salmo procura? ${outcome.options
+                .map((option) => `${option.label}, ${option.note}`)
+                .join("; ")}.`,
+            )
+          } else if (outcome.kind === "nothingStored") {
+            this.searchState = "nothingStored"
+            void this.announcer.announce(NOTHING_STORED)
+          } else {
+            this.searchTotal = outcome.total
+            this.searchResults = outcome.hits
+            this.searchPage = outcome.page
+            this.searchEngine = outcome.engine
+            this.searchState = "done"
+            void this.announcer.announce(
+              outcome.hits.length
+                ? this.searchSummary
+                : `Nada encontrado para ${query}.`,
+            )
+          }
+          this.cdr.markForCheck()
+        },
+        error: () => {
+          this.searchResults = []
+          this.searchTotal = 0
+          this.searchState = "failed"
+          void this.announcer.announce("Não foi possível procurar agora.")
+          this.cdr.markForCheck()
+        },
+      })
+  }
+
+  /** The next page of the same search, added below what is already listed. */
+  loadMoreResults(): void {
+    if (this.searchLoadingMore || !this.searchQuery) return
+    this.searchLoadingMore = true
+    this.cdr.markForCheck()
+    this.searchSubscription?.unsubscribe()
+    this.searchSubscription = this.searchService
+      .page(
+        this.searchQuery,
+        this.searchPage + 1,
+        SEARCH_RESULT_LIMIT,
+        this.searchEngine,
+      )
+      .subscribe({
+        next: (outcome) => {
+          if (outcome.kind === "results") {
+            const listed = new Set(this.searchResults.map((hit) => hit.key))
+            this.searchResults = [
+              ...this.searchResults,
+              ...outcome.hits.filter((hit) => !listed.has(hit.key)),
+            ]
+            this.searchPage = outcome.page
+            this.searchTotal = outcome.total
+          }
+          this.searchLoadingMore = false
+          this.cdr.markForCheck()
+          void this.announcer.announce(this.searchSummary)
+        },
+        error: () => {
+          this.searchLoadingMore = false
+          this.cdr.markForCheck()
+          void this.announcer.announce(
+            "Não foi possível carregar mais resultados.",
+          )
+        },
+      })
+  }
+
+  /** What answered, in the reader's terms. */
+  get searchEngineNote(): string {
+    return this.searchEngine === "stored"
+      ? "Palavras no texto guardado neste dispositivo."
+      : "Pesquisa no servidor, por sentido."
+  }
+
+  /** A search hit, read beside the chapter instead of instead of it. */
+  openHitBeside(hit: SearchHit): void {
+    this.openBeside.emit({
+      key: hit.key,
+      label: hit.reference,
+      bookId: hit.bookId,
+      chapterNumber: hit.chapterNumber,
+      verseStart: hit.number,
+      link: hit.link,
+      queryParams: hit.queryParams,
+    })
+  }
+
+  /** A passage that cites the verse, read beside the chapter. */
+  openCitationBeside(entry: IncomingReference): void {
+    this.openBeside.emit({
+      key: entry.key,
+      label: entry.label,
+      bookId: entry.bookId,
+      chapterNumber: entry.chapterNumber,
+      verseStart: entry.queryParams?.["verseStart"],
+      link: entry.link,
+      queryParams: entry.queryParams,
+    })
+  }
+
+  /**
+   * What the search found, and how much of it is on screen: the panel lists a
+   * page of results, and a bare total would promise a list that is not there.
+   */
+  get searchSummary(): string {
+    const shown = this.searchResults.length
+    if (this.searchTotal > shown) {
+      return `Primeiros ${shown} de ${this.searchTotal} resultados`
+    }
+    return shown === 1 ? "1 resultado" : `${shown} resultados`
   }
 
   /**
