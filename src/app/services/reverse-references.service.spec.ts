@@ -337,6 +337,49 @@ describe("ReverseReferencesService", () => {
     expect(service.incomingFor("mrk", 13, 11)).toEqual([])
   })
 
+  // A run that does not go forward is no run: it cites its first chapter.
+  it("reads a run that ends before it starts as its first chapter alone", async () => {
+    bibleRefWith([{ book: "mrk", chapter: 12, endChapter: 10, verses: [] }])
+
+    await service.ensureIndex()
+
+    expect(service.incomingFor("mrk", 12, 5).length).toBe(1)
+    expect(service.incomingFor("mrk", 11, 5)).toEqual([])
+    expect(service.incomingFor("mrk", 10, 5)).toEqual([])
+  })
+
+  // A mis-parsed range must not index the whole Bible under every verse.
+  it("stops a run of chapters at 150 past where it starts", async () => {
+    bibleRefWith([{ book: "mrk", chapter: 12, endChapter: 9999, verses: [] }])
+
+    await service.ensureIndex()
+
+    expect(service.incomingFor("mrk", 162, 1).length).toBe(1)
+    expect(service.incomingFor("mrk", 163, 1)).toEqual([])
+  })
+
+  it("stops a range across chapters at 150 past where it starts", async () => {
+    bibleRefWith([
+      {
+        book: "mrk",
+        chapter: 12,
+        verses: [],
+        crossChapter: {
+          type: "crossChapterRange",
+          startChapter: 12,
+          startVerse: 1,
+          endChapter: 9999,
+          endVerse: 5,
+        },
+      },
+    ])
+
+    await service.ensureIndex()
+
+    expect(service.incomingFor("mrk", 162, 1).length).toBe(1)
+    expect(service.incomingFor("mrk", 163, 1)).toEqual([])
+  })
+
   it("does not list a citation of an unresolvable book", async () => {
     bibleRefWith([{ book: "nonsense", chapter: 1, verses: [] }])
 

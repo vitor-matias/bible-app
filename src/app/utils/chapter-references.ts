@@ -45,7 +45,7 @@ function nextVerseNumber(
   return fallback
 }
 
-export function lastVerseNumber(verses: Verse[]): Verse["number"] {
+function lastVerseNumber(verses: Verse[]): Verse["number"] {
   return verses.reduce((highest, verse) => Math.max(highest, verse.number), 0)
 }
 

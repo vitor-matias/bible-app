@@ -1043,6 +1043,65 @@ describe("OfflineDataService", () => {
 
         expect(httpMock.match("v1/books?withChapters=true")).toHaveLength(1)
       })
+
+      // The books arriving after the removal were the removed Bible's: stored,
+      // they would bring it back, and its introductions would follow.
+      it("stores nothing when the books arrive after the removal", async () => {
+        vi.useFakeTimers()
+        databaseService.getAll.mockResolvedValue([])
+        void service.preloadAllBooksAndChapters("study")
+        await vi.advanceTimersByTimeAsync(0)
+        const books = httpMock.expectOne("v1/books?withChapters=true")
+
+        await service.removeStoredBible()
+        databaseService.clearAndPutAll.mockClear()
+        books.flush(mockBooks)
+        await vi.advanceTimersByTimeAsync(50)
+
+        expect(databaseService.clearAndPutAll).not.toHaveBeenCalled()
+        expect(mockLocalStorage._storage["booksCacheReady"]).toBeUndefined()
+        nothingAsked()
+      })
+
+      // The run that was overtaken ends after the newer one began: its end must
+      // not forget the newer run, or the next caller starts a third download.
+      it("keeps the newer run when the overtaken one ends", async () => {
+        vi.useFakeTimers()
+        vi.spyOn(console, "error").mockReturnValue(undefined)
+        databaseService.getAll.mockResolvedValue([])
+        void service.preloadAllBooksAndChapters("study")
+        await vi.advanceTimersByTimeAsync(0)
+        await service.removeStoredBible()
+        const newer = service.preloadAllBooksAndChapters("study")
+        await vi.advanceTimersByTimeAsync(0)
+        const [older, newest] = httpMock.match("v1/books?withChapters=true")
+
+        older.flush(mockBooks)
+        await vi.advanceTimersByTimeAsync(50)
+
+        expect(service.preloadAllBooksAndChapters("study")).toBe(newer)
+        newest.error(new ProgressEvent("error"))
+        await vi.advanceTimersByTimeAsync(0)
+        httpMock.expectOne("v1/intros").error(new ProgressEvent("error"))
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+      it("sets no ready flag when it is removed while the books are being written", async () => {
+        let written!: () => void
+        databaseService.clearAndPutAll.mockReturnValueOnce(
+          new Promise<void>((resolve) => (written = resolve)),
+        )
+        const write = service.setCachedBooks(mockBooks)
+        await flushMacrotask()
+        expect(databaseService.clearAndPutAll).toHaveBeenCalled()
+
+        await service.removeStoredBible()
+        written()
+        await write
+
+        expect(mockLocalStorage._storage["booksCacheReady"]).toBeUndefined()
+        expect(mockLocalStorage._storage["booksCacheTimestamp"]).toBeUndefined()
+      })
     })
 
     // A caller joining between the retry's arming and the run's end cleared

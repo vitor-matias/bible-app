@@ -148,7 +148,6 @@ export class ReverseReferencesService {
     }
 
     const index = new Map<string, IncomingReference[]>()
-    const seen = new Set<string>()
 
     for (const book of books) {
       for (const chapter of book.chapters ?? []) {
@@ -181,15 +180,7 @@ export class ReverseReferencesService {
               placed.underHeading || placed.verse.number < 1
                 ? placed.startsAt
                 : placed.verse.number
-            this.add(
-              index,
-              seen,
-              book,
-              chapter,
-              citedFrom,
-              reference,
-              "referência",
-            )
+            this.add(index, book, chapter, citedFrom, reference, "referência")
           }
         }
         // The footnotes cite Scripture too (the Rodapé tab links them), and a
@@ -207,7 +198,6 @@ export class ReverseReferencesService {
             )) {
               this.add(
                 index,
-                seen,
                 book,
                 chapter,
                 Math.max(footnoted.number, 1),
@@ -226,7 +216,6 @@ export class ReverseReferencesService {
 
   private add(
     index: Map<string, IncomingReference[]>,
-    seen: Set<string>,
     book: Book,
     chapter: Chapter,
     /** The verse the citing passage starts at. */
@@ -248,10 +237,6 @@ export class ReverseReferencesService {
     for (const span of ReverseReferencesService.spansFor(reference)) {
       const targetKey = `${target.id}:${span.chapter}`
       const key = `${source}->${targetKey}:${span.from}-${span.to}`
-      // The same passage cites the same target once, however many references
-      // blocks it prints either side of a quote.
-      if (seen.has(key)) continue
-      seen.add(key)
 
       const entry: IncomingReference = {
         key,

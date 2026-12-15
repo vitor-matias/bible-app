@@ -100,6 +100,16 @@ describe("SearchService", () => {
     })
   })
 
+  // The API answers 400 for a chapter or verse number it cannot read.
+  it("answers a reference the API refuses as a bad request as missing", async () => {
+    references.destinationOf.mockReturnValue({ book: MATTHEW, chapter: 0 })
+    api.getVerse.mockReturnValue(throwError(() => ({ status: 400 })))
+
+    expect(await firstValueFrom(service.run("Mt 0"))).toEqual({
+      kind: "missing",
+    })
+  })
+
   it("leaves any other failure to whoever asked", async () => {
     references.destinationOf.mockReturnValue({ book: MATTHEW, chapter: 22 })
     api.getVerse.mockReturnValue(throwError(() => ({ status: 503 })))
@@ -413,6 +423,44 @@ describe("SearchService", () => {
       ).toEqual(Array.from({ length: 30 }, (_, i) => i + 31))
       const third = await firstValueFrom(service.page("amarás", 3, 30))
       expect(third.kind === "results" && third.hits).toHaveLength(5)
+    })
+  })
+
+  // The two engines rank differently: a page from the other one would skip
+  // some verses and repeat others at the seam.
+  describe("a later page after the connection changed", () => {
+    const result = (number: number): Verse =>
+      ({
+        bookId: "mat",
+        chapterNumber: 22,
+        number,
+        text: [{ type: "text", text: `Amarás ${number}` }],
+      }) as Verse
+
+    it("stays with the stored Bible when the connection came back", async () => {
+      network.isOffline = false
+      offline.search.mockResolvedValue([result(1), result(2), result(3)])
+
+      const outcome = await firstValueFrom(
+        service.page("amarás", 2, 2, "stored"),
+      )
+
+      expect(api.search).not.toHaveBeenCalled()
+      expect(outcome).toMatchObject({ engine: "stored", page: 2 })
+    })
+
+    it("stays with the server when the connection went", async () => {
+      network.isOffline = true
+      api.search.mockReturnValue(
+        of({ verses: [result(3)], total: 3, currentPage: 2, totalPages: 2 }),
+      )
+
+      const outcome = await firstValueFrom(
+        service.page("amarás", 2, 2, "server"),
+      )
+
+      expect(offline.search).not.toHaveBeenCalled()
+      expect(outcome).toMatchObject({ engine: "server", page: 2 })
     })
   })
 

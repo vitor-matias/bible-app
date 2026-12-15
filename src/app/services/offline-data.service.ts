@@ -288,6 +288,11 @@ export class OfflineDataService implements OnDestroy {
    * that vouch for them, so nothing claims text that is no longer there. For a
    * reader who downloaded it in a browser tab and wants the space back; an
    * installed app stores it by design and fetches it again on its next start.
+   *
+   * Does not clear the service worker's /v1/books** cache, nor the in-memory
+   * index of OfflineSearchService, which keeps answering from the removed text
+   * until the page is reloaded. An installed PWA downloads the Bible again on
+   * its next reconnect.
    */
   async removeStoredBible(): Promise<void> {
     // Whatever download or retry is under way, or waiting, belongs to the text

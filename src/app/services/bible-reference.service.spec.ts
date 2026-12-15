@@ -112,6 +112,25 @@ describe("BibleReferenceService", () => {
       }
     })
 
+    // A book of one chapter has verses where others have chapters.
+    it("keeps the verses of a book of one chapter, runs or not", () => {
+      const [ref] = service.extract("Jd 6-7", "gen", 1, RUNS)
+
+      expect(ref.endChapter).toBeUndefined()
+      expect(ref.chapter).toBe(1)
+      expect(ref.verses).toEqual([{ type: "range", start: 6, end: 7 }])
+    })
+
+    // The second number is a chapter only when no verse follows it.
+    it("does not read the start of a verse range as a chapter", () => {
+      for (const text of ["Gn 1-2:3", "Gn 1-2,3"]) {
+        const [ref] = service.extract(text, "gen", 1, RUNS)
+
+        expect(ref.endChapter, text).toBeUndefined()
+        expect(ref.match, text).toBe("Gn 1")
+      }
+    })
+
     it("leaves a verse range alone", () => {
       const [ref] = service.extract("Gn 46,1-27", "gen", 1, RUNS)
 
