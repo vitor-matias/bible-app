@@ -14,6 +14,7 @@ import { BookService } from "../../services/book.service"
 import { BookmarkService } from "../../services/bookmark.service"
 import {
   BookmarkRibbonsService,
+  RIBBON_COLORS,
   type RibbonState,
   ribbonColor,
 } from "../../services/bookmark-ribbons.service"
@@ -149,7 +150,7 @@ describe("BookmarkSelectorComponent", () => {
   })
 
   it("should initialize ribbons based on current bookmarks", () => {
-    expect(component.ribbons.length).toBe(component.colors.length)
+    expect(component.ribbons.length).toBe(RIBBON_COLORS.length)
     const blueRibbon = component.ribbons.find((r) => r.value === "blue")
     expect(blueRibbon?.currentRef).toBe("Mc 2")
     expect(blueRibbon?.bookmark).toBeTruthy()
@@ -412,6 +413,27 @@ describe("BookmarkSelectorComponent", () => {
       expect(undoButton()).toBeNull()
     })
 
+    // Neither the removal nor its undo was said, and the undo row left the page
+    // with the focus on it, which fell to the body.
+    it("says the removal and its undo, and puts focus on the ribbon back", async () => {
+      const said = () =>
+        fixture.nativeElement.querySelector(".hint").textContent
+      rightClick(button("Azul,"))
+      await settle()
+      removeItem()?.click()
+      bookmarksSubject.next([])
+      fixture.detectChanges()
+      expect(said()).toContain("O marcador azul foi removido de Marcos 2.")
+
+      undoButton()?.focus()
+      undoButton()?.click()
+      bookmarksSubject.next(mockBookmarks)
+      await settle()
+
+      expect(said()).toContain("O marcador azul voltou a Marcos 2.")
+      expect(document.activeElement).toBe(button("Azul,"))
+    })
+
     it("offers no undo for a removal that failed to save", async () => {
       bookmarkServiceSpy.removeBookmark.mockRejectedValue(new Error("Quota"))
       rightClick(button("Azul,"))
@@ -477,6 +499,19 @@ describe("BookmarkSelectorComponent", () => {
       expect(hint()?.textContent).toContain(
         "Clique com o botão direito num marcador para o remover.",
       )
+    })
+
+    // The hint above said "Toque" where the line below said "right-click".
+    it("says click, not tap, where only a mouse is", () => {
+      withPointers("fine")
+      const said = fixture.nativeElement.querySelector(".hint").textContent
+      expect(said).toContain("Clique numa fita")
+      expect(said).not.toContain("Toque")
+
+      withPointers("coarse")
+      expect(
+        fixture.nativeElement.querySelector(".hint").textContent,
+      ).toContain("Toque numa fita")
     })
 
     it("tells a finger to hold", () => {
@@ -545,9 +580,7 @@ describe("BookmarkSelectorComponent", () => {
     it("says so under the ribbons", () => {
       expect(
         fixture.nativeElement.querySelector(".hint").textContent,
-      ).toContain(
-        "Marcos 1 está marcado. Toque noutra fita livre para mudar a cor.",
-      )
+      ).toContain("Marcos 1 está marcado.")
     })
   })
 

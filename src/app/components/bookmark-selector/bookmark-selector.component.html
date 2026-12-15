@@ -38,6 +38,7 @@
       <button type="button" class="tile"
         [class.used]="tile.label !== null" [class.current]="tile.current"
         [disabled]="tile.label === null && !sheet.canMark"
+        [attr.data-color]="tile.color"
         [style.--tone-theme]="ribbonColor(tile.color)"
         [style.--tone-light]="ribbonColor(tile.color, 'light')"
         [style.--tone-dark]="ribbonColor(tile.color, 'dark')"

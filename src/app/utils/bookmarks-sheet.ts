@@ -68,18 +68,25 @@ export function bookmarksSheetState(
   }
 }
 
-/** What the ribbons do now, under them: to mark, to go back. */
-export function bookmarksHint(state: BookmarksSheetState): string {
+/**
+ * What the ribbons do now, under them: to mark, to go back. `verb` is how a
+ * tap is said where only a mouse is: "clique".
+ */
+export function bookmarksHint(
+  state: BookmarksSheetState,
+  verb: "toque" | "clique" = "toque",
+): string {
+  const Verb = verb[0].toUpperCase() + verb.slice(1)
   const anyUsed = state.ribbons.some((ribbon) => ribbon.label !== null)
   if (!state.canMark) {
     return anyUsed
-      ? "Esta página não se pode marcar. Toque numa fita com nome para abrir essa passagem."
+      ? `Esta página não se pode marcar. ${Verb} numa fita com nome para abrir essa passagem.`
       : "Esta página não se pode marcar."
   }
   if (state.ribbons.some((ribbon) => ribbon.current)) {
-    return `${state.currentLabel} está marcado. Toque noutra fita livre para mudar a cor.`
+    return `${state.currentLabel} está marcado. ${Verb} noutra fita livre para mudar a cor.`
   }
   return anyUsed
-    ? `Toque numa fita com nome para voltar a essa passagem, ou numa fita livre para marcar ${state.currentLabel}.`
-    : `Escolha uma cor para marcar ${state.currentLabel}. Para voltar, abra Marcadores e toque nessa fita.`
+    ? `${Verb} numa fita com nome para voltar a essa passagem, ou numa fita livre para marcar ${state.currentLabel}.`
+    : `Escolha uma cor para marcar ${state.currentLabel}. Para voltar, abra Marcadores e ${verb} nessa fita.`
 }

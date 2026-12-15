@@ -1,9 +1,12 @@
 import { CommonModule, DOCUMENT } from "@angular/common"
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   DestroyRef,
+  ElementRef,
+  Injector,
   inject,
   OnInit,
 } from "@angular/core"
@@ -20,7 +23,6 @@ import { BookService } from "../../services/book.service"
 import { BookmarkService } from "../../services/bookmark.service"
 import {
   BookmarkRibbonsService,
-  RIBBON_COLORS,
   type RibbonMove,
   type RibbonState,
   ribbonColor,
@@ -62,10 +64,16 @@ function swallowNextClick(): void {
  * How to remove a ribbon with the pointers there are, not only the primary
  * one: a tablet with a mouse, or a laptop with a touch screen, takes both.
  */
-function removeHint(view: Window | null): string {
+function pointers(view: Window | null) {
   const has = (query: string) => !!view?.matchMedia?.(query).matches
-  const mouse = has("(any-pointer: fine)")
-  const touch = has("(any-pointer: coarse)")
+  return {
+    mouse: has("(any-pointer: fine)"),
+    touch: has("(any-pointer: coarse)"),
+  }
+}
+
+function removeHint(view: Window | null): string {
+  const { mouse, touch } = pointers(view)
   if (mouse && touch) {
     return "Mantenha premido ou clique com o botão direito num marcador para o remover."
   }
@@ -101,7 +109,6 @@ export class BookmarkSelectorComponent implements OnInit {
   private bookmarkService = inject(BookmarkService)
   private bookService = inject(BookService)
 
-  colors = RIBBON_COLORS
   /** Each ribbon in the theme's tone for it. */
   readonly ribbonColor = ribbonColor
 
@@ -111,6 +118,12 @@ export class BookmarkSelectorComponent implements OnInit {
   state?: BookmarksSheetState
   /** A mouse has no long press: it removes by right-click. */
   readonly removeHint = removeHint(inject(DOCUMENT).defaultView)
+  /** "Clique" where only a mouse is, as the remove hint tells it. */
+  private readonly verb = ((p) => (p.mouse && !p.touch ? "clique" : "toque"))(
+    pointers(inject(DOCUMENT).defaultView),
+  )
+  /** What a removal or its undo did, said under the ribbons until the next tap. */
+  private notice = ""
 
   removed?: RemoveOffer
   private pressTimer?: ReturnType<typeof setTimeout>
@@ -119,6 +132,8 @@ export class BookmarkSelectorComponent implements OnInit {
   private destroyRef = inject(DestroyRef)
   private ribbonsService = inject(BookmarkRibbonsService)
   private changeDetector = inject(ChangeDetectorRef)
+  private host = inject<ElementRef<HTMLElement>>(ElementRef)
+  private injector = inject(Injector)
   private readonly mover: RibbonMove
 
   constructor() {
@@ -139,7 +154,9 @@ export class BookmarkSelectorComponent implements OnInit {
   }
 
   get hint(): string {
-    return this.state ? bookmarksHint(this.state) : ""
+    return (
+      this.notice || (this.state ? bookmarksHint(this.state, this.verb) : "")
+    )
   }
 
   /** As a screen reader should say a tile: its colour, where it is, whether it is here. */
@@ -148,6 +165,7 @@ export class BookmarkSelectorComponent implements OnInit {
   }
 
   onTile(color: string): void {
+    this.notice = ""
     const ribbon = this.ribbons.find((r) => r.value === color)
     if (ribbon) this.handleRibbonClick(ribbon)
   }
@@ -209,13 +227,24 @@ export class BookmarkSelectorComponent implements OnInit {
       name: ribbon.spoken.toLowerCase(),
       from: this.passageLabel(bookmark.bookId, bookmark.chapter),
     }
+    this.notice = `O marcador ${this.removed.name} foi removido de ${this.removed.from}.`
     this.changeDetector.markForCheck()
   }
 
   undoRemove(): void {
     if (!this.removed) return
-    this.ribbonsService.restore(this.removed.bookmark)
+    const { bookmark, name, from } = this.removed
+    this.ribbonsService.restore(bookmark)
     this.removed = undefined
+    this.notice = `O marcador ${name} voltou a ${from}.`
+    // The undo row leaves the page: focus goes to the ribbon it put back.
+    afterNextRender(
+      () =>
+        this.host.nativeElement
+          .querySelector<HTMLElement>(`.tile[data-color="${bookmark.color}"]`)
+          ?.focus(),
+      { injector: this.injector },
+    )
     this.changeDetector.markForCheck()
   }
 
@@ -272,6 +301,7 @@ export class BookmarkSelectorComponent implements OnInit {
 
   /** Moves the ribbon read on from to this chapter, or undoes that. */
   moveOrUndo(): void {
+    this.notice = ""
     if (this.mover.undo()) return
     const ribbon = ribbonToMove(
       this.ribbons,

@@ -28,6 +28,13 @@ describe("bookmarksHint", () => {
     )
   })
 
+  it("says click, where the caller is a mouse alone", () => {
+    expect(bookmarksHint(state({ ribbons: ribbons("Mt 7") }), "clique")).toBe(
+      "Clique numa fita com nome para voltar a essa passagem, ou numa fita livre para marcar Mateus 5.",
+    )
+    expect(bookmarksHint(state({}), "clique")).toContain("e clique nessa fita.")
+  })
+
   it("says the chapter is marked, and how to change the colour", () => {
     expect(bookmarksHint(state({ ribbons: ribbons("Mt 5", true) }))).toBe(
       "Mateus 5 está marcado. Toque noutra fita livre para mudar a cor.",
