@@ -100,8 +100,10 @@ export class NotesBackupService {
       this.toast.show(NOT_A_COPY)
       return
     }
-    const text = await file.text()
+    let text: string
     try {
+      // Moved or deleted since it was picked, or the cloud's and out of reach.
+      text = await file.text()
       // Without the book list every mark reads as of a book this Bible lacks.
       await this.books.initializeBooks()
     } catch {
