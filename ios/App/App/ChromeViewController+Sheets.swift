@@ -164,8 +164,8 @@ extension ChromeViewController {
     }
 
     /// See `presentSheet`; `done` says whether something was shared.
-    func presentShare(_ share: ShareSheetState, done: @escaping (Bool) -> Void) {
-        let sheet = UIActivityViewController(activityItems: share.activityItems, applicationActivities: nil)
+    func presentShare(_ items: [Any], done: @escaping (Bool) -> Void) {
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         sheet.completionWithItemsHandler = { activity, completed, _, error in
             // A cancelled target (Mail closed unsent) returns to the sheet, where
             // another can still share; a failed one answers at once.

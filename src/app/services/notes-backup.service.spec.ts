@@ -1,0 +1,204 @@
+import { TestBed } from "@angular/core/testing"
+import { BookService } from "./book.service"
+import { type Mark, MarksService } from "./marks.service"
+import { NativeChromeService } from "./native-chrome.service"
+import {
+  BACKUP_KIND,
+  BACKUP_MAX_BYTES,
+  BACKUP_VERSION,
+  NotesBackupService,
+} from "./notes-backup.service"
+import { ToastService } from "./toast.service"
+
+describe("NotesBackupService", () => {
+  const now = Date.now()
+  const marks: Mark[] = [
+    { bookId: "mat", chapter: 5, verse: 3, color: "blue", updated: now - 10 },
+    {
+      bookId: "mat",
+      chapter: 5,
+      verse: 9,
+      note: {
+        text: "Paz\nsegunda linha",
+        to: 10,
+        cite: { label: "Mateus 5,9-10", link: { verseStart: 9, verseEnd: 10 } },
+        updated: now - 5,
+      },
+    },
+    { bookId: "est", chapter: 1, verse: 17, noteCleared: now - 1 },
+  ]
+  let store: {
+    all: () => readonly Mark[]
+    merge: ReturnType<typeof vi.fn>
+  }
+  let native: { enabled: boolean; shareFile: ReturnType<typeof vi.fn> }
+  let toast: { show: ReturnType<typeof vi.fn> }
+  let backup: NotesBackupService
+
+  beforeEach(() => {
+    store = { all: () => marks, merge: vi.fn().mockResolvedValue(2) }
+    native = { enabled: false, shareFile: vi.fn().mockResolvedValue(true) }
+    toast = { show: vi.fn() }
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: MarksService, useValue: store },
+        { provide: NativeChromeService, useValue: native },
+        { provide: ToastService, useValue: toast },
+        {
+          provide: BookService,
+          useValue: { getBooks: () => [{ id: "mat" }, { id: "est" }] },
+        },
+      ],
+    })
+    backup = TestBed.inject(NotesBackupService)
+  })
+
+  const file = (body: unknown) =>
+    JSON.stringify({
+      kind: BACKUP_KIND,
+      version: BACKUP_VERSION,
+      ...(body as object),
+    })
+
+  it("reads back exactly what it saved", () => {
+    expect(backup.parse(backup.serialize())).toEqual(marks)
+  })
+
+  it("names the copy by the day", () => {
+    expect(backup.fileName(new Date("2026-12-15T10:00:00Z"))).toBe(
+      "biblia-notas-2026-12-15.json",
+    )
+  })
+
+  // A file can come from anywhere: only a copy of ours, field by field.
+  it("refuses a file that is not a copy of the notes", () => {
+    expect(backup.parse("not json")).toBeNull()
+    expect(backup.parse("[]")).toBeNull()
+    expect(
+      backup.parse(JSON.stringify({ kind: "other", version: 1, marks: [] })),
+    ).toBeNull()
+    expect(backup.parse(file({ version: 2, marks: [] }))).toBeNull()
+    expect(backup.parse(file({ marks: {} }))).toBeNull()
+  })
+
+  it("leaves out marks that don't check out, and keeps the rest", () => {
+    const good = marks[0]
+    const parsed = backup.parse(
+      file({
+        marks: [
+          good,
+          { ...good, bookId: "xyz" }, // a book this Bible lacks
+          { ...good, verse: -1 },
+          { ...good, chapter: 2.5 },
+          { ...good, color: "red", updated: now }, // not one of the colours
+          { ...good, updated: now + 10 * 86_400_000 }, // from the future
+          {
+            bookId: "mat",
+            chapter: 5,
+            verse: 4,
+            note: {
+              text: "x",
+              cite: { label: "Mt", link: { verseStart: "1&evil=1" } },
+              updated: now,
+            },
+          },
+          {
+            bookId: "mat",
+            chapter: 5,
+            verse: 6,
+            note: {
+              text: "x".repeat(20_001),
+              cite: { label: "Mt 5,6", link: { verseStart: 6 } },
+              updated: now,
+            },
+          },
+          "a string",
+          null,
+        ],
+      }),
+    )
+    expect(parsed).toEqual([good])
+  })
+
+  // Nothing passes unchecked: a field we don't know is dropped.
+  it("drops fields that aren't ours", () => {
+    const [parsed] =
+      backup.parse(
+        file({
+          marks: [{ ...marks[0], extra: "<script>", __proto__: { x: 1 } }],
+        }),
+      ) ?? []
+    expect(Object.keys(parsed).sort()).toEqual(
+      ["bookId", "chapter", "color", "updated", "verse"].sort(),
+    )
+  })
+
+  describe("saving", () => {
+    it("hands the file to the share sheet in the apps", async () => {
+      native.enabled = true
+      await backup.save()
+      const [options] = native.shareFile.mock.lastCall ?? []
+      expect(options.name).toMatch(/^biblia-notas-\d{4}-\d\d-\d\d\.json$/)
+      expect(options.mime).toBe("application/json")
+      expect(backup.parse(options.text)).toEqual(marks)
+    })
+
+    it("downloads the file on the website", async () => {
+      const click = vi
+        .spyOn(HTMLAnchorElement.prototype, "click")
+        .mockImplementation(() => {})
+      await backup.save()
+      const link = click.mock.contexts[0] as unknown as HTMLAnchorElement
+      expect(link.download).toMatch(/^biblia-notas-.*\.json$/)
+      expect(link.href).toMatch(/^blob:/)
+      expect(toast.show).toHaveBeenCalledWith(
+        "Cópia guardada nas transferências",
+      )
+    })
+  })
+
+  describe("restoring", () => {
+    const picked = (text: string) =>
+      new File([text], "copia.json", { type: "application/json" })
+
+    // Restaurar merges: a newer note here is never lost to an old copy.
+    it("merges the copy and says how many verses changed", async () => {
+      await backup.restore(picked(backup.serialize()))
+      expect(store.merge).toHaveBeenCalledWith(marks)
+      expect(toast.show).toHaveBeenCalledWith("Cópia restaurada: 2 versículos")
+    })
+
+    it("says so when the copy had nothing new", async () => {
+      store.merge.mockResolvedValue(0)
+      await backup.restore(picked(backup.serialize()))
+      expect(toast.show).toHaveBeenCalledWith(
+        "Nada a restaurar: já tinha tudo desta cópia",
+      )
+    })
+
+    it("refuses another file, or one far too big, without touching the notes", async () => {
+      await backup.restore(picked('{"hello": 1}'))
+      const big = {
+        size: BACKUP_MAX_BYTES + 1,
+        text: vi.fn(),
+      } as unknown as File
+      await backup.restore(big)
+
+      expect(store.merge).not.toHaveBeenCalled()
+      expect(big.text).not.toHaveBeenCalled()
+      expect(toast.show).toHaveBeenCalledTimes(2)
+      expect(toast.show).toHaveBeenLastCalledWith(
+        "Este ficheiro não é uma cópia das suas notas",
+      )
+    })
+
+    it("says so when the restore fails", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {})
+      store.merge.mockRejectedValue(new Error("disk"))
+      await backup.restore(picked(backup.serialize()))
+      expect(toast.show).toHaveBeenCalledWith(
+        "Não foi possível restaurar a cópia",
+      )
+    })
+  })
+})

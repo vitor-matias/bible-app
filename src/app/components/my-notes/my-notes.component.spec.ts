@@ -8,6 +8,7 @@ import { MarksService } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
 import { NOTE_KEPT } from "../../services/notes.service"
+import { NotesBackupService } from "../../services/notes-backup.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { createSpyObj, lastCall } from "../../testing/spy-obj"
@@ -178,6 +179,10 @@ describe("MyNotesComponent", () => {
   }
   let seo: { updateForMyNotes: ReturnType<typeof vi.fn> }
   let navigate: ReturnType<typeof vi.spyOn>
+  let backup: {
+    save: ReturnType<typeof vi.fn>
+    restore: ReturnType<typeof vi.fn>
+  }
 
   const host = () => fixture.nativeElement as HTMLElement
   const create = (native: boolean, marks: Mark[] = []) => {
@@ -190,6 +195,10 @@ describe("MyNotesComponent", () => {
       hide: vi.fn().mockName("hide"),
     }
     seo = { updateForMyNotes: vi.fn().mockName("updateForMyNotes") }
+    backup = {
+      save: vi.fn().mockResolvedValue(undefined),
+      restore: vi.fn().mockResolvedValue(undefined),
+    }
     TestBed.configureTestingModule({
       imports: [MyNotesComponent],
       providers: [
@@ -197,6 +206,7 @@ describe("MyNotesComponent", () => {
         { provide: MarksService, useValue: { all } },
         { provide: NativeChromeService, useValue: nativeChrome },
         { provide: SeoService, useValue: seo },
+        { provide: NotesBackupService, useValue: backup },
         {
           provide: BookService,
           useValue: {
@@ -230,6 +240,35 @@ describe("MyNotesComponent", () => {
       )
       expect(host().querySelector("[aria-label=Voltar]")).toBeTruthy()
       expect(host().querySelector(".intro-text")?.textContent).toBe(NOTE_KEPT)
+    })
+
+    // «Guardar uma cópia» and «Restaurar»: the notes leave the device only
+    // as a file the reader keeps.
+    it("saves a copy, and restores the file picked", async () => {
+      create(false, [
+        { bookId: "mat", chapter: 5, verse: 3, color: "blue", updated: 1 },
+      ])
+      const button = (name: string) =>
+        [...host().querySelectorAll("button")].find((b) =>
+          b.textContent?.includes(name),
+        ) as HTMLButtonElement
+      button("Guardar uma cópia").click()
+      expect(backup.save).toHaveBeenCalled()
+
+      const input = host().querySelector("input[type=file]") as HTMLInputElement
+      const picked = new File(["{}"], "copia.json")
+      Object.defineProperty(input, "files", { value: [picked] })
+      input.dispatchEvent(new Event("change"))
+      await fixture.whenStable()
+      expect(backup.restore).toHaveBeenCalledWith(picked)
+    })
+
+    it("has no copy to save while nothing is marked", () => {
+      create(false)
+      const save = [...host().querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("Guardar uma cópia"),
+      ) as HTMLButtonElement
+      expect(save.disabled).toBe(true)
     })
 
     it("explains the empty list", () => {

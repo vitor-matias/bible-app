@@ -22,6 +22,7 @@ import {
 } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NOTE_KEPT } from "../../services/notes.service"
+import { NotesBackupService } from "../../services/notes-backup.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 
@@ -59,6 +60,7 @@ export class MyNotesComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router)
   private readonly destroyRef = inject(DestroyRef)
   readonly native = this.nativeChrome.enabled
+  readonly backup = inject(NotesBackupService)
   readonly kept = NOTE_KEPT
   private readonly books = toSignal(this.bookService.books$, {
     initialValue: [] as Book[],
@@ -85,6 +87,14 @@ export class MyNotesComponent implements OnInit, OnDestroy {
         if (id === "back") void this.router.navigate(["/"])
         if (id === "search") void this.router.navigate(["/search"])
       })
+  }
+
+  /** «Restaurar»: the file picked, then the field let go for the next. */
+  async restore(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement
+    const file = input.files?.[0]
+    input.value = ""
+    if (file) await this.backup.restore(file)
   }
 
   ngOnDestroy(): void {

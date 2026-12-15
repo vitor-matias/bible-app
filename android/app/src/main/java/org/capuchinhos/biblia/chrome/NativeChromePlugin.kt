@@ -12,6 +12,7 @@ import android.content.res.Configuration
 import android.os.Build
 import androidx.activity.result.ActivityResult
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -224,6 +225,39 @@ class NativeChromePlugin : Plugin() {
             putExtra(Intent.EXTRA_SUBJECT, call.getString("title"))
             putExtra(Intent.EXTRA_TITLE, call.getString("linkTitle"))
         }
+        openChooser(call, send, null)
+    }
+
+    /**
+     * «Guardar uma cópia»: the text written to a file of the given name, shared
+     * through the system sheet. `completed` false at once when the name is
+     * unsafe or the file can't be written.
+     */
+    @PluginMethod
+    fun shareFile(call: PluginCall) {
+        val file = SharedFiles.write(
+            java.io.File(context.cacheDir, SharedFiles.DIR),
+            call.getString("name", "") ?: "",
+            call.getString("text", "") ?: "",
+        )
+        if (file == null) {
+            call.resolve(JSObject().put("completed", false))
+            return
+        }
+        if (!shareSession.begin()) {
+            call.reject("The share sheet is already open")
+            return
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = call.getString("mime") ?: "application/octet-stream"
+            putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        openChooser(call, send, "Guardar uma cópia")
+    }
+
+    /** Shows the sheet for [send]; the call resolves in [shareClosed]. Needs [shareSession] begun. */
+    private fun openChooser(call: PluginCall, send: Intent, title: String?) {
         val chosen = PendingIntent.getBroadcast(
             context,
             0,
@@ -232,7 +266,7 @@ class NativeChromePlugin : Plugin() {
         )
         try {
             ContextCompat.registerReceiver(context, shareChosen, IntentFilter(SHARE_CHOSEN), ContextCompat.RECEIVER_NOT_EXPORTED)
-            startActivityForResult(call, Intent.createChooser(send, null, chosen.intentSender), "shareClosed")
+            startActivityForResult(call, Intent.createChooser(send, title, chosen.intentSender), "shareClosed")
         } catch (e: RuntimeException) {
             // No sheet came up, so no result will close this one.
             stopListeningForShare()

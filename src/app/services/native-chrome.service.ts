@@ -19,6 +19,7 @@ import type {
   FootnotesSheetState,
   NativeChromeAction,
   NativeChromeState,
+  NativeFileOptions,
   NativePalette,
   NativeShareOptions,
   NativeToastOptions,
@@ -344,6 +345,15 @@ export class NativeChromeService {
    * to itself, iOS fetches the website's, which has the WEB sash. Whether
    * something was shared.
    */
+  /** The share sheet with a file; whether it went somewhere. */
+  shareFile(options: NativeFileOptions): Promise<boolean> {
+    if (!this.enabled) return Promise.resolve(false)
+    return this.plugin.shareFile(options).then(
+      (result) => result?.completed === true,
+      () => false,
+    )
+  }
+
   share(options: NativeShareOptions): Promise<boolean> {
     if (!this.enabled) return Promise.resolve(false)
     return this.plugin.share(options).then(

@@ -47,3 +47,10 @@
 .group li a:focus-visible {
   background-color: color-mix(in srgb, var(--text-color) 10%, var(--card-background));
 }
+
+.backup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 1rem;
+}

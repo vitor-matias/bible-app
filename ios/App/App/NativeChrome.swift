@@ -195,6 +195,7 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "finishReport", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showNote", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "shareFile", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "copy", returnType: CAPPluginReturnPromise),
     ]
 
@@ -336,7 +337,24 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["completed": false])
                 return
             }
-            chrome.presentShare(state) { completed in
+            chrome.presentShare(state.activityItems) { completed in
+                call.resolve(["completed": completed])
+            }
+        }
+    }
+
+    /// «Guardar uma cópia»: the share sheet over a temporary file; the file goes
+    /// once the sheet closes. `completed: false` at once when it can't come up.
+    @objc func shareFile(_ call: CAPPluginCall) {
+        let name = call.getString("name", "")
+        let text = call.getString("text", "")
+        DispatchQueue.main.async {
+            guard let chrome = self.chrome, let url = try? SharedFile.write(name: name, text: text) else {
+                call.resolve(["completed": false])
+                return
+            }
+            chrome.presentShare([url]) { completed in
+                try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
                 call.resolve(["completed": completed])
             }
         }

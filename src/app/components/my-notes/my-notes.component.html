@@ -18,6 +18,15 @@
 
 <main class="book-index-container">
   <p class="intro-text">{{ kept }}</p>
+  <div class="backup">
+    <button type="button" mat-stroked-button (click)="backup.save()" [disabled]="!entries().length">
+      <mat-icon>download</mat-icon>Guardar uma cópia
+    </button>
+    <button type="button" mat-stroked-button (click)="file.click()">
+      <mat-icon>upload</mat-icon>Restaurar
+    </button>
+    <input #file type="file" accept="application/json,.json" hidden (change)="restore($event)" />
+  </div>
   @if (entries().length) {
   <div class="group">
     <ul>

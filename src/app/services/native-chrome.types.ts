@@ -301,6 +301,14 @@ export interface NativeShareOptions {
   linkTitle: string
 }
 
+/** A file for the share sheet: «Guardar uma cópia» of the notes. */
+export interface NativeFileOptions {
+  /** "biblia-notas-2026-12-15.json". */
+  name: string
+  text: string
+  mime: string
+}
+
 /** The space the bars cover, in CSS pixels. */
 export interface ChromeInsets {
   top: number
@@ -368,6 +376,11 @@ export interface NativeChromePlugin {
    * when it didn't come up.
    */
   share(options: NativeShareOptions): Promise<{ completed: boolean }>
+  /**
+   * The share sheet with a file: «Guardar em Ficheiros», Drive, Mail.
+   * Resolves once it closes, with whether the file went somewhere.
+   */
+  shareFile(options: NativeFileOptions): Promise<{ completed: boolean }>
   /**
    * Puts the text on the clipboard. `confirmed`: the system shows that it
    * did (Android 13 and later), so the page needn't.

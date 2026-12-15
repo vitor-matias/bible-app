@@ -64,3 +64,18 @@ final class SharedLink: NSObject, UIActivityItemSource {
         metadata
     }
 }
+
+/// A file for the share sheet, written to a folder of its own in the temporary
+/// directory (the caller removes the folder when the sheet closes).
+enum SharedFile {
+    struct BadName: Error {}
+
+    static func write(name: String, text: String) throws -> URL {
+        guard !name.isEmpty, !name.contains("/"), !name.contains("\\"), !name.contains("..") else { throw BadName() }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(name)
+        try Data(text.utf8).write(to: url)
+        return url
+    }
+}

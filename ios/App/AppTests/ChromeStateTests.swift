@@ -875,3 +875,18 @@ final class NoteTests: XCTestCase {
         XCTAssertEqual(deleted, 0)
     }
 }
+
+final class SharedFileTests: XCTestCase {
+    func testWritesTheTextUnderTheName() throws {
+        let url = try SharedFile.write(name: "biblia-notas-2026-12-15.json", text: "{\"a\": \"ç\"}")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        XCTAssertEqual(url.lastPathComponent, "biblia-notas-2026-12-15.json")
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "{\"a\": \"ç\"}")
+    }
+
+    func testRefusesBadNames() {
+        for name in ["", "a/b.json", "a\\b.json", "..", "../x.json"] {
+            XCTAssertThrowsError(try SharedFile.write(name: name, text: "x"), name)
+        }
+    }
+}
