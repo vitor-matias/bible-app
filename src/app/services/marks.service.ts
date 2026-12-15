@@ -125,6 +125,15 @@ export class MarksService {
   /** Everything marked, for «As minhas notas». */
   readonly all = this.marks.asReadonly()
 
+  /** The colour given last, or yellow: for a highlight with no menu of them. */
+  lastColor(): MarkColorId {
+    let last: Mark | undefined
+    for (const mark of this.marks()) {
+      if (mark.color && (mark.updated ?? 0) > (last?.updated ?? -1)) last = mark
+    }
+    return last?.color ?? "yellow"
+  }
+
   /** The note that starts at this verse, if any. */
   noteOf(verse: Pick<Verse, "bookId" | "chapterNumber" | "number">) {
     return this.byVerse().get(

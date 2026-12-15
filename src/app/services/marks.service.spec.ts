@@ -266,4 +266,12 @@ describe("MarksService", () => {
       expect(marks.noteOf(verse(3))?.text).toBe("Paz")
     })
   })
+
+  it("knows the colour given last, yellow before any", async () => {
+    expect(marks.lastColor()).toBe("blue")
+    await marks.setColor([verse(3)], "purple")
+    expect(marks.lastColor()).toBe("purple")
+    await marks.setColor([verse(3), verse(9)], null)
+    expect(marks.lastColor()).toBe("yellow")
+  })
 })
