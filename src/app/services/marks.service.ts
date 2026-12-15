@@ -288,7 +288,9 @@ function runsLeft(
   }
   return [...left.values()].flatMap((verses) => {
     const colorCite = cite(verses.map((m) => m.verse))
-    return colorCite ? verses.map((m) => ({ ...m, colorCite })) : []
+    return colorCite
+      ? verses.map((m) => ({ ...m, colorCite, updated: later(m.updated) }))
+      : []
   })
 }
 
@@ -305,6 +307,8 @@ export class MarksService {
       new Map(this.marks().map((m) => [key(m.bookId, m.chapter, m.verse), m])),
   )
   private saving: Promise<unknown> = Promise.resolve()
+  /** The verses a note was written on in this visit. */
+  private readonly typed = new Set<string>()
   private readonly isLoaded = signal(false)
   private readonly isUnsaved = signal(false)
 
@@ -501,8 +505,9 @@ export class MarksService {
 
   /**
    * Highlights the verses in `color`, or takes their highlight away (null).
-   * Only the colour: a verse's note stays. One already in that colour keeps
-   * its time, so an undo still offered for it works. Resolves to what
+   * Only the colour: a verse's note stays. One already in that colour, and
+   * cited the same, keeps its time, so an undo still offered for it works; a
+   * new citation is stamped, or a merge would keep the other device's old one. Resolves to what
    * changed, for an undo.
    *
    * `citeRest` cites the verses of a run that is cut (4 out of 3-5) and keep
@@ -525,13 +530,21 @@ export class MarksService {
     return this.save((marks) => {
       const now = new Map(marks.map((m) => [markKey(m), m]))
       before = marks.filter((m) => chosen.has(markKey(m)))
+      rest = citeRest ? runsLeft(marks, chosen, citeRest) : []
+      // Past the rest of a cut run: the colour chosen now is the last one given.
+      const newest = Math.max(0, ...rest.map((m) => m.updated ?? 0))
       after = verses
         .map((v) => {
           const had = now.get(key(v.bookId, v.chapterNumber, v.number))
           // Nothing to take away: no deletion-only record.
           if (!color && !had?.color) return had ?? null
-          const updated =
-            color && had?.color === color ? had.updated : later(had?.updated)
+          const same =
+            color &&
+            had?.color === color &&
+            canonical(had.colorCite) === canonical(cite)
+          const updated = same
+            ? had.updated
+            : later(Math.max(had?.updated ?? 0, newest))
           return withColour(
             had ?? {
               bookId: v.bookId,
@@ -542,7 +555,6 @@ export class MarksService {
           )
         })
         .filter((m): m is Mark => !!m)
-      rest = citeRest ? runsLeft(marks, chosen, citeRest) : []
       const left = new Map(rest.map((m) => [markKey(m), m]))
       before.push(...marks.filter((m) => left.has(markKey(m))))
       after.push(...rest)
@@ -617,8 +629,10 @@ export class MarksService {
   ): Promise<boolean> {
     const k = key(from.bookId, from.chapterNumber, from.number)
     const body = text.slice(0, MAX_NOTE)
-    // A note in memory was written in this visit: the reader does see it.
-    if (!body.trim() && !this.isLoaded() && !this.noteOf(from)) {
+    // A verse written on in this visit is one the reader does see, its save
+    // perhaps still waiting for the load: emptied, the note must go.
+    if (body.trim()) this.typed.add(k)
+    else if (!this.isLoaded() && !this.typed.has(k)) {
       return Promise.resolve(true)
     }
     const draft: Draft | undefined =
