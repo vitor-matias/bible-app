@@ -1890,6 +1890,56 @@ describe("VerseComponent", () => {
       // new line with no blank one in front of it.
       expect(hasBlankLine(fixture.nativeElement)).toBe(false)
     })
+
+    // Ex 15,3: the line "Senhor é o seu nome." arrives as an empty quote
+    // followed by the text, and used to run on from "um guerreiro:".
+    for (const identLevel of [1, 2]) {
+      it(`starts a line for the text after an empty quote (indent ${identLevel})`, () => {
+        setData(
+          fixture,
+          makeVerse({
+            number: 3,
+            text: [
+              {
+                type: "quote",
+                text: "O Senhor é um guerreiro:",
+                identLevel: 1,
+              },
+              { type: "quote", text: "", identLevel },
+              { type: "text", text: "Senhor", allCaps: true },
+              { type: "text", text: " é o seu nome." },
+            ] as TextType[],
+          }),
+        )
+        fixture.detectChanges()
+
+        const lines = Array.from<HTMLElement>(
+          fixture.nativeElement.querySelectorAll(".quoteLineWrapper"),
+        )
+        expect(lines.length).toBe(2)
+        expect(lines[0].textContent).not.toContain("Senhor é o seu nome")
+        expect(lines[1].textContent?.replace(/\s+/g, " ").trim()).toBe(
+          "Senhor é o seu nome.",
+        )
+        expect(lines[1].classList.contains("indent2")).toBe(identLevel === 2)
+        expect(hasBlankLine(fixture.nativeElement)).toBe(false)
+      })
+    }
+
+    it("still drops an empty quote followed by another quote", () => {
+      setData(
+        fixture,
+        makeVerse({
+          number: 3,
+          text: [
+            { type: "quote", text: "a", identLevel: 1 },
+            { type: "quote", text: "", identLevel: 1 },
+            { type: "quote", text: "b", identLevel: 1 },
+          ] as TextType[],
+        }),
+      )
+      expect(component.displayGroups.length).toBe(2)
+    })
   })
 
   // Safari draws a block box inside the verse's inline text over the lines
