@@ -2,7 +2,7 @@ import { PLATFORM_ID } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { createSpyObj, type SpyObj } from "../testing/spy-obj"
 import { DatabaseService } from "./database.service"
-import { type Mark, MARKS_CHANNEL, MarksService } from "./marks.service"
+import { MARKS_CHANNEL, type Mark, MarksService } from "./marks.service"
 
 describe("MarksService", () => {
   let db: SpyObj<DatabaseService>
