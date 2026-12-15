@@ -20,6 +20,10 @@
   --study-accent-text: var(--text-secondary);
   /* The focus ring of study mode's own controls. */
   --study-focus: var(--cap-brown);
+  /* What marks the panel's entries for the verse chosen, and the verses a
+     passage beside the chapter cites: a wash of the brand brown, written out
+     for a WebView without color-mix(). */
+  --study-selection-color: rgba(84, 61, 39, 0.12);
 }
 
 .dark-theme {
@@ -29,6 +33,7 @@
   /* Crimson on the dark columns is 3.5:1: lightened to clear 4.5:1 there. */
   --study-accent-text: #f0506e;
   --study-focus: antiquewhite;
+  --study-selection-color: rgba(238, 176, 46, 0.16);
 }
 
 /* The columns' type follows the reader's text size, as the text does. Set on
@@ -185,12 +190,12 @@
    measure grows with it — the text keeps flowing the same way, there is just
    more of it on a line. It stays capped: past this a line gets long enough
    that the eye loses its place returning to the left margin. */
-.text-container.rail-collapsed {
+.text-container.study-active.rail-collapsed {
   --study-rail-width: 48px;
   --study-measure: 980px;
 }
 
-.text-container.panel-collapsed {
+.text-container.study-active.panel-collapsed {
   --study-panel-width: 48px;
   --study-measure: 980px;
 }
@@ -423,4 +428,12 @@
    the reading column, not the two columns beside it. */
 .text-container.study-active verse-selection-bar .bar {
   inset-inline: var(--study-rail-width) var(--study-panel-width);
+}
+
+/* Auto-scroll's controls are fixed to the window; here they belong to the
+   text, so they sit at the foot of its column, clear of the panel and of the
+   edition's notice. */
+.text-container.study-active .auto-scroll-controls {
+  right: calc(var(--study-panel-width) + 16px);
+  bottom: 56px;
 }

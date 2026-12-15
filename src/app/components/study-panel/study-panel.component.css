@@ -95,7 +95,7 @@
 
 .tab.active {
   color: var(--text-color);
-  border-bottom-color: var(--text-secondary);
+  border-bottom-color: var(--study-accent-text);
   font-weight: 600;
 }
 
@@ -217,7 +217,7 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-secondary);
+  color: var(--study-accent-text);
   text-decoration: none;
 }
 
@@ -285,7 +285,7 @@
 .footnote-reference {
   margin-right: 8px;
   font-weight: 700;
-  color: var(--text-secondary);
+  color: var(--study-accent-text);
 }
 
 .footnote-text {
@@ -294,7 +294,7 @@
 }
 
 .footnote-text a {
-  color: var(--text-secondary);
+  color: var(--study-accent-text);
 }
 
 /* A dashed box, not a filled field: the note is the reader's own mark on the
@@ -421,4 +421,9 @@
     forced-color-adjust: none;
     background: Highlight;
   }
+}
+
+/* The hint under the gloss, above the first list. */
+.panel-empty.how-to {
+  margin: 0 0 16px;
 }

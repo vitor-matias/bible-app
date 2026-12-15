@@ -70,11 +70,7 @@
 /* The verses the reference names, quietly set apart from the chapter around
    them. */
 .parallel-body .verse.cited {
-  background-color: var(--study-cited, rgba(84, 61, 39, 0.1));
-}
-
-.dark-theme .parallel-body .verse.cited {
-  background-color: var(--study-cited, rgba(238, 176, 46, 0.14));
+  background-color: var(--study-selection-color);
 }
 
 /* Ragged right once the column is split: justification needs a measure, and at

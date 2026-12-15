@@ -414,6 +414,20 @@ describe("StudyLayoutComponent", () => {
       expect(panelFolded()).toBe(false)
     })
 
+    // The widths a passage beside the chapter asks the columns for must not
+    // beat a fold: the folded panel was left as wide as it is unfolded.
+    it("keeps the borrowed panel a strip, whatever the width a passage asks of it", async () => {
+      await render()
+
+      layout().openBeside(REQUEST)
+
+      expect(
+        getComputedStyle(container())
+          .getPropertyValue("--study-panel-width")
+          .trim(),
+      ).toBe("48px")
+    })
+
     it("leaves a panel the reader folded folded", async () => {
       await render({ panel: true })
 
@@ -848,6 +862,24 @@ describe("StudyLayoutComponent", () => {
       expect(selection.verses()).toEqual([verses[1]])
       expect(second.classList.contains("verse-selected")).toBe(true)
     })
+  })
+
+  // The side columns' controls read these, and they ship with this chunk.
+  it("defines every token the study components paint with", async () => {
+    await render()
+    const style = getComputedStyle(container())
+
+    for (const token of [
+      "--study-surface",
+      "--study-rule",
+      "--study-muted",
+      "--study-accent-text",
+      "--study-focus",
+      "--study-selection-color",
+      "--study-type-label",
+    ]) {
+      expect(style.getPropertyValue(token).trim(), token).not.toBe("")
+    }
   })
 
   describe("its type, as the reader sizes the text", () => {
