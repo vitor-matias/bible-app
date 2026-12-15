@@ -56,9 +56,11 @@ export class NotesService {
   }
 
   private open(from: Verse, cite: Citation, to?: number): void {
-    const text = this.marks.noteOf(from)?.text ?? ""
+    const { text = "", title } = this.marks.noteOf(from) ?? {}
     const save = (next: string) => this.marks.setNote(from, next, cite, to)
-    const remove = text ? () => this.remove(from, text, cite, to) : undefined
+    const remove = text
+      ? () => this.remove(from, text, cite, to, title)
+      : undefined
     if (this.nativeChrome.enabled) {
       this.openNative(cite, text, save, remove)
       return
@@ -74,13 +76,19 @@ export class NotesService {
   }
 
   /** «Apagar nota», with Desfazer: the note is the reader's own work. */
-  private remove(from: Verse, text: string, cite: Citation, to?: number) {
+  private remove(
+    from: Verse,
+    text: string,
+    cite: Citation,
+    to?: number,
+    title?: string,
+  ) {
     this.marks.setNote(from, "", cite, to).then(
       () =>
         this.toast.showUndo(
           "Nota apagada",
           "Nota apagada. Toque para desfazer.",
-          () => void this.marks.setNote(from, text, cite, to),
+          () => void this.marks.setNote(from, text, cite, to, title),
         ),
       () => this.toast.show("Não foi possível apagar a nota"),
     )

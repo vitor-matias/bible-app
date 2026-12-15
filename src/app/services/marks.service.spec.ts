@@ -441,6 +441,8 @@ describe("MarksService", () => {
         await marks.setNote(verse(2), "paz no mar", label("Mt 5,2"))
         await marks.setNote(verse(2), "", label("Mt 5,2"))
 
+        // One word found and another not is no match.
+        expect(marks.searchNotes("paz deserto")).toEqual([])
         expect(marks.searchNotes("paz terra").map((m) => m.verse)).toEqual([1])
         expect(marks.searchNotes("paz").map((m) => m.verse)).toEqual([1])
       })
@@ -458,6 +460,27 @@ describe("MarksService", () => {
 
         expect(noteOf(3)).toEqual(first)
       })
+
+      // Each field alone is a change: saved, not taken for a repeat.
+      it.each([
+        ["title", [3, undefined, "Outro"]],
+        ["range", [3, 6, "Título"]],
+        [
+          "citation",
+          [3, 5, "Título", { label: "Outra", link: { verseStart: 3 } }],
+        ],
+      ] as const)(
+        "stores a change of only the %s",
+        async (_f, [, to, title, cited]) => {
+          await marks.setNote(verse(3), "Paz", cite, 5, "Título")
+          await new Promise((r) => setTimeout(r, 5))
+          const first = noteOf(3)
+
+          await marks.setNote(verse(3), "Paz", cited ?? cite, to ?? 5, title)
+
+          expect(noteOf(3)?.updated).toBeGreaterThan(first?.updated ?? 0)
+        },
+      )
 
       it("still stamps a real edit later", async () => {
         await marks.setNote(verse(3), "Paz", cite)
@@ -477,6 +500,30 @@ describe("MarksService", () => {
       db.update.mockResolvedValueOnce(null)
       await marks.setNote(verse(4), "Paz", cite)
       expect(marks.unsaved()).toBe(true)
+    })
+
+    // A later write that really is stored ends the warning.
+    it("stops warning once a later save is stored, with the earlier one", async () => {
+      db.update.mockRejectedValueOnce(new Error("quota"))
+      await marks.setNote(verse(3), "Paz", cite).catch(() => {})
+      expect(marks.unsaved()).toBe(true)
+
+      await marks.setNote(verse(4), "Bem", cite)
+      expect(marks.unsaved()).toBe(false)
+    })
+
+    // A mark kept for the visit only is not stored by a later save of
+    // another verse unless that save writes it too.
+    it("keeps warning until what was kept for the visit is written too", async () => {
+      db.update.mockResolvedValueOnce(null)
+      await marks.setNote(verse(3), "Paz", cite)
+      expect(marks.unsaved()).toBe(true)
+
+      await marks.setNote(verse(4), "Bem", cite)
+
+      expect(marks.unsaved()).toBe(false)
+      expect(noteOf(3)?.text).toBe("Paz")
+      expect(noteOf(4)?.text).toBe("Bem")
     })
 
     it("says a failed write was not kept", async () => {
@@ -692,9 +739,11 @@ describe("MarksService before the marks are loaded", () => {
   } as Verse
   let stored: Mark[]
   let release: () => void
+  let failLoad: boolean
   let marks: MarksService
 
   beforeEach(() => {
+    failLoad = false
     stored = [
       {
         bookId: "mat",
@@ -707,7 +756,11 @@ describe("MarksService before the marks are loaded", () => {
       release = resolve
     })
     const spy = createSpyObj("DatabaseService", ["getAll", "update"])
-    spy.getAll.mockImplementation(() => gate.then(() => [...stored]))
+    spy.getAll.mockImplementation(() =>
+      gate.then(() =>
+        failLoad ? Promise.reject(new Error("x")) : [...stored],
+      ),
+    )
     spy.update.mockImplementation(
       async (_s: string, _k: unknown, change: (m: Mark[]) => Mark[]) => {
         stored = change([...stored])
@@ -756,5 +809,20 @@ describe("MarksService before the marks are loaded", () => {
     await saved
 
     expect(stored[0].note?.text).toBe("Outra")
+  })
+
+  // A store that failed to read but writes fine has been read back by then.
+  it("is loaded after a failed load once a save is stored, so a delete works", async () => {
+    failLoad = true
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    release()
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalled())
+    expect(marks.loaded()).toBe(false)
+
+    await marks.setNote(verse, "Nova", cite)
+    expect(marks.loaded()).toBe(true)
+
+    await marks.setNote(verse, "", cite)
+    expect(marks.noteOf(verse)).toBeUndefined()
   })
 })

@@ -192,15 +192,12 @@ function note(v: unknown): Note | null {
   if (!cite || !time(updated) || (to !== undefined && !whole(to, 9999))) {
     return null
   }
-  if (
-    title !== undefined &&
-    (typeof title !== "string" || !title.trim() || title.length > MAX_TITLE)
-  ) {
-    return null
-  }
+  // A title that doesn't check out costs only the title, never the note.
+  const heading =
+    typeof title === "string" ? title.trim().slice(0, MAX_TITLE).trim() : ""
   return {
     text,
-    ...(title ? { title: title.trim() } : {}),
+    ...(heading ? { title: heading } : {}),
     ...(to !== undefined ? { to } : {}),
     cite,
     updated,

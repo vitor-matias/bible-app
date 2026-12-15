@@ -174,7 +174,31 @@ describe("NotesService", () => {
       expect(message).toBe("Nota apagada")
 
       undo()
-      expect(marks.setNote).toHaveBeenLastCalledWith(verse(3), "Antes", cite, 5)
+      expect(marks.setNote).toHaveBeenLastCalledWith(
+        verse(3),
+        "Antes",
+        cite,
+        5,
+        undefined,
+      )
+    })
+
+    // The undo wrote the text back without its title.
+    it("brings a deleted note's title back with its text", async () => {
+      existing = { text: "Antes", title: "Paz", to: 5, cite, updated: 1 }
+      notes.openAt(verse(3))
+      sheetData().remove?.()
+      await vi.advanceTimersByTimeAsync(0)
+
+      lastCall(toast.showUndo)[2]()
+
+      expect(marks.setNote).toHaveBeenLastCalledWith(
+        verse(3),
+        "Antes",
+        cite,
+        5,
+        "Paz",
+      )
     })
 
     it("says so when the note could not be deleted, with no undo offered", async () => {
@@ -289,7 +313,13 @@ describe("NotesService", () => {
       expect(message).toBe("Nota apagada")
 
       undo()
-      expect(marks.setNote).toHaveBeenLastCalledWith(verse(3), "Antes", cite, 5)
+      expect(marks.setNote).toHaveBeenLastCalledWith(
+        verse(3),
+        "Antes",
+        cite,
+        5,
+        undefined,
+      )
     })
 
     // A private window has no IndexedDB: once is enough.

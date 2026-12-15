@@ -495,13 +495,23 @@ export class MarksService {
     const saving = this.saving
       .catch(() => {})
       .then(async () => {
+        // Marks kept for this visit only go in with this write, or the
+        // warning would have to stay (and the stored list would drop them).
+        const pending = this.isUnsaved()
         const saved = await this.db
-          .update<Mark>("marks", (m) => [m.bookId, m.chapter, m.verse], change)
+          .update<Mark>(
+            "marks",
+            (m) => [m.bookId, m.chapter, m.verse],
+            (items) =>
+              change(pending ? mergeMarks(items, this.marks()) : items),
+          )
           .catch((error) => {
             this.isUnsaved.set(true)
             throw error
           })
-        if (!saved) this.isUnsaved.set(true)
+        this.isUnsaved.set(!saved)
+        // The list just read back is as good as a successful load.
+        if (saved) this.isLoaded.set(true)
         this.marks.set(saved ?? change([...this.marks()]))
         if (saved) this.channel?.postMessage("changed")
         return saved !== null
