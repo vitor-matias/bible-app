@@ -31,6 +31,7 @@ import { NotesBackupService } from "../../services/notes-backup.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { notesText } from "../../utils/notes-text"
+import { passageLabel } from "../../utils/passage-label"
 import { foldText, indexOfWord, searchWords } from "../../utils/text-search"
 
 /** From this many entries the website offers search and filters. */
@@ -42,7 +43,7 @@ export interface MyNotesEntry {
   bookId: string
   label: string
   link: string[]
-  query: Citation["link"]
+  query?: Citation["link"]
   updated: number
   note?: string
   title?: string
@@ -285,7 +286,8 @@ export class MyNotesComponent implements OnInit, OnDestroy {
 /**
  * The list, newest first: each note, and each run of verses coloured
  * together (one line, as cited when coloured). A colour from before the
- * citation was kept falls back to its verse, as stored.
+ * citation was kept is listed under its chapter: the verse as stored is not
+ * its printed number (Sir 1, Ester, Zc 3), and would name another.
  */
 export function entriesOf(
   marks: readonly Mark[],
@@ -313,20 +315,17 @@ export function entriesOf(
     }
     const color = MARK_COLORS.find((c) => c.id === mark.color)
     if (!color) continue
-    const cite = mark.colorCite ?? {
-      label: `${book.shortName} ${mark.chapter},${mark.verse}`,
-      link: { verseStart: mark.verse },
-    }
-    const key = `color ${place} ${color.id} ${cite.label}`
+    const label = mark.colorCite?.label ?? passageLabel(book, mark.chapter)
+    const key = `color ${place} ${color.id} ${label}`
     const updated = mark.updated ?? 0
     const seen = entries.get(key)
     if (!seen || seen.updated < updated) {
       entries.set(key, {
         key,
         bookId: mark.bookId,
-        label: cite.label,
+        label,
         link,
-        query: cite.link,
+        query: mark.colorCite?.link,
         updated,
         color,
       })
