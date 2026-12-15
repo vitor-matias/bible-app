@@ -162,6 +162,13 @@ internal class PageWake {
 internal fun mediaSkipSeconds(forward: Boolean): Int = if (forward) MEDIA_SKIP_SECONDS else -MEDIA_SKIP_SECONDS
 
 /**
+ * Whether the media service must be (re)started: never [started] for this session, or no longer
+ * [alive]. Android 17 takes a service paused 10 minutes out of the foreground and, the app off
+ * screen, stops it a minute later; audio resumed without one is frozen in the background.
+ */
+internal fun mustStartMediaService(started: Boolean, alive: Boolean): Boolean = !started || !alive
+
+/**
  * The system's media session and its notification while +365 audio is loaded:
  * lock screen, shade and headset buttons. It only shows; the web player
  * decides, and is asked back through [send] (media-play, media-pause,
@@ -411,9 +418,9 @@ internal class MediaSessionBridge(
             .build()
         manager.notify(NOTIFICATION_ID, notification)
         shown = true
-        // Once per session: later notifications on the same id update the
+        // Once while the service lives: later notifications on the same id update the
         // service's. Started, it is also told when the task is swiped away.
-        if (foreground) return
+        if (!mustStartMediaService(foreground, MediaCleanupService.alive)) return
         try {
             ContextCompat.startForegroundService(
                 context,
@@ -445,6 +452,22 @@ internal class MediaSessionBridge(
  * without any other cleanup.
  */
 internal class MediaCleanupService : Service() {
+    companion object {
+        /** Between its onCreate and onDestroy: the system stops it by itself too. Main thread only. */
+        var alive = false
+            private set
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        alive = true
+    }
+
+    override fun onDestroy() {
+        alive = false
+        super.onDestroy()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
