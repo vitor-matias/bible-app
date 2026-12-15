@@ -30,6 +30,7 @@ import type { BookmarksSheetState } from "../../services/native-chrome.types"
 import {
   bookmarksHint,
   bookmarksSheetState,
+  canMark,
   sheetPassageLabel,
 } from "../../utils/bookmarks-sheet"
 
@@ -287,7 +288,8 @@ export class BookmarkSelectorComponent implements OnInit {
       return
     }
 
-    // 2. If empty -> Assign to current
+    // 2. If empty -> Assign to current, where there is a chapter to mark
+    if (!canMark(this.data.bookId)) return
     this.ribbonsService.assign(
       ribbon.value,
       this.data.bookId,

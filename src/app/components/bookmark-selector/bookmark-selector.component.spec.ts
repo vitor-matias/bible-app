@@ -14,6 +14,7 @@ import { BookService } from "../../services/book.service"
 import { BookmarkService } from "../../services/bookmark.service"
 import {
   BookmarkRibbonsService,
+  type RibbonState,
   ribbonColor,
 } from "../../services/bookmark-ribbons.service"
 import { HapticsService } from "../../services/haptics.service"
@@ -547,6 +548,39 @@ describe("BookmarkSelectorComponent", () => {
       ).toContain(
         "Marcos 1 está marcado. Toque noutra fita livre para mudar a cor.",
       )
+    })
+  })
+
+  // The About page has no chapters; a ribbon there would lead nowhere to read.
+  describe("on the About page", () => {
+    beforeEach(() => {
+      component.data = { bookId: "about", chapter: 1 }
+      bookmarksSubject.next(mockBookmarks)
+      fixture.detectChanges()
+    })
+
+    it("leaves the free ribbons unmarkable, and says why", () => {
+      const tiles: HTMLButtonElement[] = Array.from(
+        fixture.nativeElement.querySelectorAll(".tile"),
+      )
+      expect(tiles.filter((tile) => tile.disabled).length).toBe(7)
+      expect(
+        fixture.nativeElement.querySelector(".hint").textContent,
+      ).toContain("Esta página não se pode marcar.")
+
+      component.handleRibbonClick(
+        component.ribbons.find((r) => r.value === "red") as RibbonState,
+      )
+      expect(bookmarkServiceSpy.addBookmark).not.toHaveBeenCalled()
+    })
+
+    it("still opens a ribbon's passage", () => {
+      const tiles: HTMLButtonElement[] = Array.from(
+        fixture.nativeElement.querySelectorAll(".tile"),
+      )
+      tiles[4].click()
+
+      expect(routerSpy.navigate).toHaveBeenCalledWith(["mrk", "2"])
     })
   })
 
