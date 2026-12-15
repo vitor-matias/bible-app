@@ -462,6 +462,24 @@ describe("BibleReferenceService", () => {
       // Spaces around a reference that is the whole query are still that.
       expect(service.destinationOf("  Mt 22,37  ")?.chapter).toBe(22)
     })
+
+    // «Mt 22,37.» was searched for as words.
+    it("ignores the punctuation that ends a sentence", () => {
+      for (const typed of ["Mt 22,37.", "Mt 22,37;", "Mt 22,37?!"]) {
+        expect(service.destinationOf(typed)).toMatchObject({
+          chapter: 22,
+          verseStart: 37,
+        })
+      }
+      expect(service.destinationOf("Mateus.")?.book.id).toBe("mat")
+      expect(service.destinationOf("Mt 22,37. amor")).toBeNull()
+    })
+
+    // It opened chapter 1; the search says there is no such passage.
+    it("keeps a chapter 0 as typed, which no book has", () => {
+      expect(service.destinationOf("Mt 0")?.chapter).toBe(0)
+      expect(service.destinationOf("Mt 0,1")?.chapter).toBe(0)
+    })
   })
 
   it("reads the dots after a bookless chapter as its verses", () => {
