@@ -2201,6 +2201,46 @@ describe("VerseComponent", () => {
     })
   })
 
+  // A passage read beside the chapter is not the chapter the bar works on.
+  describe("a verse that is only to be read", () => {
+    const book = { id: "gen", shortName: "Génesis" } as Book
+
+    it("is not chosen by a tap, and its number is no button", () => {
+      const verse = makeVerse({})
+      TestBed.inject(VerseSelectionService).setChapter(book, 1, [verse])
+      fixture.componentRef.setInput("selectable", false)
+      setData(fixture, verse)
+      fixture.detectChanges()
+      const number = fixture.nativeElement.querySelector(".verseNumber")
+
+      number.click()
+      ;(fixture.nativeElement.querySelector(".verseRun") as HTMLElement).click()
+
+      expect(TestBed.inject(VerseSelectionService).verses()).toEqual([])
+      expect(number.hasAttribute("role")).toBe(false)
+      expect(number.hasAttribute("tabindex")).toBe(false)
+    })
+
+    it("opens the notes sheet from its marker, even in study mode", () => {
+      const verse = makeVerse({
+        text: [
+          { type: "text", text: "No princípio" },
+          { type: "footnote", reference: "1, 1", text: "uma nota" },
+        ],
+      })
+      vi.spyOn(TestBed.inject(StudyModeService), "active").mockReturnValue(true)
+      fixture.componentRef.setInput("selectable", false)
+      setData(fixture, verse)
+      fixture.detectChanges()
+
+      ;(
+        fixture.nativeElement.querySelector(".footnoteIndicator") as HTMLElement
+      ).click()
+
+      expect(mockBottomSheet.open).toHaveBeenCalled()
+    })
+  })
+
   describe("choosing the verse", () => {
     const book = { id: "gen", shortName: "Génesis" } as Book
     const render = (verse = makeVerse({})) => {

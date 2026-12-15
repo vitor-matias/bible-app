@@ -1,10 +1,14 @@
 import { ChangeDetectionStrategy, Component, signal } from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
+import { By } from "@angular/platform-browser"
 import { provideRouter } from "@angular/router"
+import { of, Subject, throwError } from "rxjs"
+import { BibleApiService } from "../../services/bible-api.service"
 import { BibleReferenceService } from "../../services/bible-reference.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
+import { StudyPanelComponent } from "../study-panel/study-panel.component"
 import { VerseComponent } from "../verse/verse.component"
 import { StudyLayoutComponent } from "./study-layout.component"
 
@@ -17,12 +21,34 @@ const verse = (number: number): Verse =>
     text: [{ type: "text", text: `Versículo ${number}` }],
   }) as Verse
 
+/** The passage a reference opens beside the chapter. */
+const JOB = {
+  bookId: "job",
+  number: 38,
+  verses: [3, 4, 5, 6, 7].map((number) => ({
+    ...verse(number),
+    bookId: "job",
+    chapterNumber: 38,
+  })),
+} as Chapter
+
+const REQUEST = {
+  key: "job:38",
+  label: "Job 38,4-6",
+  bookId: "job",
+  chapterNumber: 38,
+  verseStart: 4,
+  verseEnd: 6,
+  link: ["/", "jb", 38],
+  queryParams: { verseStart: 4 },
+}
+
 /** The reader's side of it: a container, and the text projected into the layout. */
 @Component({
   imports: [StudyLayoutComponent, VerseComponent],
   template: `
     <div class="text-container">
-      <study-layout [books]="books" [book]="books[0]" [chapter]="chapter" [chapters]="chapters" [chapterNumber]="2"
+      <study-layout [books]="books" [book]="books[0]" [chapter]="chapter()" [chapters]="chapters" [chapterNumber]="2"
         [autoScrollControls]="autoScroll()" (ready)="readies.set(readies() + 1)"
         (selectBook)="picked.set($event.bookId)" (selectChapter)="chapterPicked.set($event.chapterNumber)">
         <div #bookContainer>
@@ -49,7 +75,7 @@ class HostComponent {
     { id: "exo", name: "Êxodo", shortName: "Ex", abrv: "Ex", chapterCount: 40 },
   ] as Book[]
   readonly chapters = [1, 2, 3].map((number) => ({ number })) as Chapter[]
-  readonly chapter = {
+  readonly chapter = signal({
     bookId: "gen",
     number: 2,
     verses: [
@@ -63,10 +89,10 @@ class HostComponent {
       },
       verse(3),
     ],
-  } as Chapter
+  } as Chapter)
   readonly picked = signal("")
   readonly chapterPicked = signal(0)
-  readonly verses = this.chapter.verses as Verse[]
+  readonly verses = this.chapter().verses as Verse[]
   readonly autoScroll = signal(false)
   readonly readies = signal(0)
 }
@@ -74,6 +100,7 @@ class HostComponent {
 describe("StudyLayoutComponent", () => {
   let fixture: ComponentFixture<HostComponent>
   let preferences: PreferencesService
+  let api: { getChapter: ReturnType<typeof vi.fn> }
   const container = () =>
     fixture.nativeElement.querySelector(".text-container") as HTMLElement
 
@@ -81,6 +108,7 @@ describe("StudyLayoutComponent", () => {
     stored: { rail?: boolean; panel?: boolean; widths?: object } = {},
   ) {
     localStorage.clear()
+    api = { getChapter: vi.fn().mockReturnValue(of(JOB)) }
     if (stored.rail) localStorage.setItem("studySidebarCollapsed", "true")
     if (stored.panel) localStorage.setItem("studyPanelCollapsed", "true")
     if (stored.widths) {
@@ -90,6 +118,7 @@ describe("StudyLayoutComponent", () => {
       imports: [HostComponent],
       providers: [
         provideRouter([]),
+        { provide: BibleApiService, useValue: api },
         {
           provide: BibleReferenceService,
           useValue: { extract: () => [] },
@@ -217,6 +246,256 @@ describe("StudyLayoutComponent", () => {
       expect(container().classList.contains("rail-collapsed")).toBe(true)
       expect(foldButton().getAttribute("aria-expanded")).toBe("false")
       expect(document.activeElement).toBe(foldButton())
+    })
+  })
+
+  describe("a passage open beside the chapter", () => {
+    const pane = () =>
+      fixture.nativeElement.querySelector(".study-parallel") as HTMLElement
+    const panelFolded = () => container().classList.contains("panel-collapsed")
+
+    it("fetches the whole chapter, not only the verses named", async () => {
+      await render()
+
+      layout().openBeside(REQUEST)
+
+      expect(api.getChapter).toHaveBeenCalledWith("job", 38)
+      expect(layout().beside()?.chapter).toBe(JOB)
+      expect(pane().querySelectorAll("verse")).toHaveLength(5)
+    })
+
+    describe("where the focus goes", () => {
+      let opener: HTMLButtonElement
+
+      beforeEach(() => {
+        opener = document.createElement("button")
+        opener.textContent = "Abrir ao lado"
+        document.body.appendChild(opener)
+        opener.focus()
+      })
+
+      afterEach(() => opener.remove())
+
+      it("is on the passage asked for, not left on a button that has folded away", async () => {
+        await render()
+        opener.focus()
+
+        layout().openBeside(REQUEST)
+
+        expect(document.activeElement).toBe(pane())
+      })
+
+      it("goes back to what asked, when the passage is closed", async () => {
+        await render()
+        opener.focus()
+        layout().openBeside(REQUEST)
+
+        layout().closeBeside()
+
+        expect(document.activeElement).toBe(opener)
+      })
+
+      it("does not take the focus from where the reader has put it since", async () => {
+        await render()
+        opener.focus()
+        layout().openBeside(REQUEST)
+        const elsewhere = document.createElement("input")
+        document.body.appendChild(elsewhere)
+        elsewhere.focus()
+
+        layout().closeBeside()
+
+        expect(document.activeElement).toBe(elsewhere)
+        elsewhere.remove()
+      })
+
+      it("copes with an opener that has gone in the meantime", async () => {
+        await render()
+        opener.focus()
+        layout().openBeside(REQUEST)
+        opener.remove()
+
+        expect(() => layout().closeBeside()).not.toThrow()
+      })
+    })
+
+    // The bar and the panel work on the chapter being read, not on this one.
+    it("sets the passage to be read, not as verses to choose", async () => {
+      await render()
+      const selection = TestBed.inject(VerseSelectionService)
+      selection.setChapter(
+        { id: "gen" } as Book,
+        2,
+        fixture.componentInstance.verses,
+      )
+      layout().openBeside(REQUEST)
+
+      ;(pane().querySelector("verse") as HTMLElement).click()
+      fixture.detectChanges()
+
+      expect(selection.verses()).toEqual([])
+      expect(pane().querySelector(".verseNumber[role=button]")).toBeNull()
+    })
+
+    it("names the passage before its text arrives", async () => {
+      await render()
+      const pending = new Subject<Chapter>()
+      api.getChapter.mockReturnValue(pending)
+
+      layout().openBeside(REQUEST)
+
+      expect(layout().beside()?.label).toBe("Job 38,4-6")
+      expect(pane().textContent).toContain("A carregar…")
+
+      pending.next(JOB)
+      fixture.detectChanges()
+      expect(pane().querySelectorAll("verse")).toHaveLength(5)
+    })
+
+    it("says when a passage could not be fetched, and asks again on request", async () => {
+      await render()
+      api.getChapter.mockReturnValue(throwError(() => new Error("offline")))
+      layout().openBeside(REQUEST)
+      expect(layout().beside()?.failed).toBe(true)
+      expect(pane().textContent).toContain("Não foi possível carregar")
+
+      api.getChapter.mockReturnValue(of(JOB))
+      layout().retryBeside()
+
+      expect(layout().beside()?.failed).toBeFalsy()
+      expect(layout().beside()?.chapter).toBe(JOB)
+    })
+
+    // The verses the reference names stand out in the chapter around them.
+    it("marks the verses the reference names, and no others", async () => {
+      await render()
+      layout().openBeside(REQUEST)
+
+      const cited = Array.from(pane().querySelectorAll("verse.cited")).map(
+        (verse) => verse.id,
+      )
+      expect(cited).toEqual(["parallel-4", "parallel-5", "parallel-6"])
+    })
+
+    it("marks a single named verse, and nothing for a whole chapter", async () => {
+      await render()
+
+      layout().openBeside({ ...REQUEST, verseEnd: undefined })
+      expect(pane().querySelectorAll("verse.cited")).toHaveLength(1)
+
+      layout().openBeside({
+        ...REQUEST,
+        verseStart: undefined,
+        verseEnd: undefined,
+      })
+      expect(pane().querySelectorAll("verse.cited")).toHaveLength(0)
+    })
+
+    it("marks the rest of the chapter for a reference that runs on", async () => {
+      await render()
+
+      layout().openBeside({ ...REQUEST, runsOn: true })
+
+      expect(pane().querySelectorAll("verse.cited")).toHaveLength(4)
+    })
+
+    it("folds the panel away to make room, and gives it back", async () => {
+      await render()
+
+      layout().openBeside(REQUEST)
+      expect(panelFolded()).toBe(true)
+      // Borrowed, not chosen: the reader's own preference is untouched.
+      expect(preferences.getStudyPanelCollapsed()).toBe(false)
+
+      layout().closeBeside()
+      expect(panelFolded()).toBe(false)
+    })
+
+    it("leaves a panel the reader folded folded", async () => {
+      await render({ panel: true })
+
+      layout().openBeside(REQUEST)
+      layout().closeBeside()
+
+      expect(panelFolded()).toBe(true)
+    })
+
+    it("does not unfold a panel the reader opened while comparing", async () => {
+      await render()
+      layout().openBeside(REQUEST)
+
+      layout().togglePanel()
+      expect(panelFolded()).toBe(false)
+      layout().closeBeside()
+
+      expect(panelFolded()).toBe(false)
+    })
+
+    it("closes from its own button", async () => {
+      await render()
+      layout().openBeside(REQUEST)
+
+      ;(pane().querySelector(".parallel-close") as HTMLElement).click()
+
+      expect(layout().beside()).toBeNull()
+      expect(pane()).toBeNull()
+    })
+
+    // The same text twice is not a parallel.
+    it("closes itself once the chapter it holds is the one being read", async () => {
+      await render()
+      layout().openBeside(REQUEST)
+
+      fixture.componentInstance.chapter.set({
+        bookId: "job",
+        number: 38,
+        verses: [],
+      } as unknown as Chapter)
+      fixture.detectChanges()
+
+      expect(layout().beside()).toBeNull()
+    })
+
+    it("stays open on a chapter it is not a copy of", async () => {
+      await render()
+      layout().openBeside(REQUEST)
+
+      fixture.componentInstance.chapter.set({
+        bookId: "gen",
+        number: 3,
+        verses: [],
+      } as unknown as Chapter)
+      fixture.detectChanges()
+
+      expect(layout().beside()?.label).toBe("Job 38,4-6")
+    })
+
+    it("has a divider of its own, moved by the keys like the others", async () => {
+      await render()
+      layout().openBeside(REQUEST)
+      const divider = fixture.nativeElement.querySelector(
+        ".split-divider",
+      ) as HTMLElement
+      expect(divider.getAttribute("role")).toBe("separator")
+
+      divider.dispatchEvent(new Event("focus"))
+      divider.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+      )
+
+      expect(preferences.getStudyColumnWidths().split).toBeGreaterThan(0)
+    })
+
+    // The panel is where "Abrir ao lado" comes from.
+    it("opens when the panel asks for a passage", async () => {
+      await render()
+      const panel = fixture.debugElement.query(
+        By.directive(StudyPanelComponent),
+      )
+
+      panel.componentInstance.openBeside.emit(REQUEST)
+
+      expect(layout().beside()?.key).toBe("job:38")
     })
   })
 

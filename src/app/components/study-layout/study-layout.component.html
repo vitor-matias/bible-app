@@ -24,6 +24,19 @@
     </app-auto-scroll-controls>
     }
   </div>
+
+  <!-- A cross reference read beside the chapter rather than instead of it: it
+       scrolls on its own, so following it never moves the chapter. -->
+  @if (beside(); as passage) {
+  <div data-no-swipe class="study-resizer split-divider" role="separator" aria-orientation="vertical" tabindex="0"
+    aria-label="Largura da passagem ao lado" [attr.aria-valuenow]="columns.values.split"
+    [attr.aria-valuemin]="columns.limits.split.min" [attr.aria-valuemax]="columns.limits.split.max"
+    (focus)="columns.announce()" (pointerdown)="columns.start('split', $event)"
+    (pointermove)="columns.move($event)" (pointerup)="columns.end($event)"
+    (pointercancel)="columns.end($event)" (keydown)="columns.key('split', $event)"
+    (dblclick)="columns.reset('split')"></div>
+  <study-beside [passage]="passage" (closed)="closeBeside()" (retry)="retryBeside()"></study-beside>
+  }
 </div>
 
 <div data-no-swipe class="study-resizer panel-divider" role="separator" aria-orientation="vertical" tabindex="0"
@@ -35,7 +48,7 @@
   (dblclick)="columns.reset('panel')"></div>
 
 <study-panel class="study-aside" [book]="chapterBook()" [chapter]="chapter()" [selection]="selection()"
-  [visibleVerse]="visibleVerse()" [collapsed]="panelFolded()" (toggleCollapsed)="togglePanel()"></study-panel>
+  [visibleVerse]="visibleVerse()" [collapsed]="panelFolded()" (toggleCollapsed)="togglePanel()" (openBeside)="openBeside($event)"></study-panel>
 
 <!-- Spans all three columns: the notice covers the edition, so it runs the
      width of the page. -->

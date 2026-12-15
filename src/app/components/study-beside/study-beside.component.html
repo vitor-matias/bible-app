@@ -1,0 +1,28 @@
+<!-- tabindex -1: it takes the focus when the passage opens, so a screen reader
+     says which passage this is, without becoming a stop in the tab order. -->
+<aside class="study-parallel" #pane tabindex="-1" [attr.aria-label]="'Passagem ao lado: ' + passage().label">
+  <div class="parallel-head">
+    <a class="study-label parallel-title" [routerLink]="passage().link" [queryParams]="passage().queryParams"
+      title="Ler esta passagem na coluna principal">{{ passage().label }}</a>
+    <button type="button" class="study-quiet-button parallel-close" (click)="closed.emit()"
+      aria-label="Fechar a passagem ao lado" title="Fechar a passagem ao lado">×</button>
+  </div>
+  <div class="parallel-body" #body>
+    @if (passage().chapter; as chapter) {
+    <div class="bookBlock study-text">
+      @for (verse of chapter.verses; track verse; let i = $index) {
+      <!-- Not selectable: the panel follows the chapter being read, not the one
+           being compared with it. -->
+      <verse [id]="'parallel-' + verse.number" class="verse" [class.cited]="isCited(verse)" [data]="verse"
+        [nextVerseStartsWithQuote]="nextStartsWithQuote(i)" [selectable]="false"></verse>
+      }
+    </div>
+    } @else if (passage().failed) {
+    <!-- What went wrong, and the way on from it. -->
+    <p class="study-note parallel-message">Não foi possível carregar esta passagem. Verifique a ligação.</p>
+    <button type="button" class="study-quiet-button parallel-retry" (click)="retry.emit()">Tentar de novo</button>
+    } @else {
+    <p class="study-note parallel-message">A carregar…</p>
+    }
+  </div>
+</aside>

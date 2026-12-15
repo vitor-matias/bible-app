@@ -1,3 +1,4 @@
+import { LiveAnnouncer } from "@angular/cdk/a11y"
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -14,12 +15,22 @@ import {
   signal,
   untracked,
   ViewEncapsulation,
+  viewChild,
 } from "@angular/core"
+import type { Subscription } from "rxjs"
+import { BibleApiService } from "../../services/bible-api.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
-import { StudyPanelComponent } from "../study-panel/study-panel.component"
+import {
+  type BesidePassage,
+  StudyBesideComponent,
+} from "../study-beside/study-beside.component"
+import {
+  type ParallelRequest,
+  StudyPanelComponent,
+} from "../study-panel/study-panel.component"
 import { StudySidebarComponent } from "../study-sidebar/study-sidebar.component"
 import { StudyColumns } from "./study-columns"
 
@@ -46,6 +57,7 @@ const CONTAINER_CLASSES = {
   standalone: true,
   imports: [
     AutoScrollControlsComponent,
+    StudyBesideComponent,
     StudyPanelComponent,
     StudySidebarComponent,
   ],
@@ -78,6 +90,8 @@ export class StudyLayoutComponent {
   private readonly cdr = inject(ChangeDetectorRef)
   private readonly injector = inject(Injector)
   private readonly verseSelection = inject(VerseSelectionService)
+  private readonly api = inject(BibleApiService)
+  private readonly announcer = inject(LiveAnnouncer)
 
   /**
    * The book the chapter on screen belongs to. `book` runs ahead of `chapter`:
@@ -104,6 +118,23 @@ export class StudyLayoutComponent {
   /** The verse at the top of the text, as the reader scrolls: the one being read. */
   readonly visibleVerse = signal<Verse["number"] | undefined>(undefined)
   private visibleFrame?: number
+
+  /** The passage open beside the chapter, if any, and what became of its fetch. */
+  readonly beside = signal<BesidePassage | null>(null)
+  private readonly besidePane = viewChild(StudyBesideComponent)
+  private besideRequest?: Subscription
+  /**
+   * What had the focus when a passage was opened (the button that asked), so
+   * closing it can give the focus back: without that it fell to the top of the
+   * page both ways.
+   */
+  private opener: HTMLElement | null = null
+  /**
+   * The panel is folded on loan while a passage is open: two texts side by side
+   * need the width more than a list of references does. It is not kept, and it
+   * is given back on closing, unless the reader folded it themselves since.
+   */
+  private panelOnLoan = false
 
   readonly railFolded = signal(this.preferences.getStudySidebarCollapsed())
   readonly panelFolded = signal(this.preferences.getStudyPanelCollapsed())
@@ -140,7 +171,25 @@ export class StudyLayoutComponent {
       this.chapter()
       untracked(() => this.visibleVerse.set(undefined))
     })
+    // The chapter followed into the reading column is no longer one to compare
+    // with: the copy beside it has nothing left to say.
+    effect(() => {
+      const chapter = this.chapter()
+      untracked(() => {
+        const open = this.beside()
+        if (
+          chapter &&
+          open &&
+          open.bookId === chapter.bookId &&
+          open.chapterNumber === chapter.number
+        ) {
+          this.clearBeside()
+          this.cdr.markForCheck()
+        }
+      })
+    })
     inject(DestroyRef).onDestroy(() => {
+      this.besideRequest?.unsubscribe()
       if (this.visibleFrame !== undefined) {
         cancelAnimationFrame(this.visibleFrame)
       }
@@ -194,6 +243,92 @@ export class StudyLayoutComponent {
     return undefined
   }
 
+  /**
+   * Opens a cross reference beside the chapter. The whole chapter is fetched,
+   * not the verses named: read without its context it is the three verses the
+   * panel already quotes.
+   */
+  openBeside(request: ParallelRequest): void {
+    this.besideRequest?.unsubscribe()
+    if (!this.beside()) {
+      const active = this.host.nativeElement.ownerDocument.activeElement
+      this.opener = active instanceof HTMLElement ? active : null
+    }
+    this.beside.set({ ...request })
+    if (!this.panelFolded()) {
+      this.panelFolded.set(true)
+      this.panelOnLoan = true
+    }
+    // Rendered now rather than left to a coalesced pass: the pane takes the
+    // focus below, and the panel's buttons are plain ones.
+    this.syncContainer()
+    this.cdr.detectChanges()
+    // To the passage asked for: the button that asked is in a folded panel.
+    this.besidePane()?.focus()
+
+    this.besideRequest = this.api
+      .getChapter(request.bookId, request.chapterNumber)
+      .subscribe({
+        next: (chapter) => this.settleBeside(request, { chapter }),
+        error: () => this.settleBeside(request, { failed: true }),
+      })
+  }
+
+  retryBeside(): void {
+    const open = this.beside()
+    if (!open) return
+    const { chapter: _chapter, failed: _failed, ...request } = open
+    this.openBeside(request)
+  }
+
+  closeBeside(): void {
+    const opener = this.opener
+    this.opener = null
+    // Only a reader whose focus is in the pane being closed is put back: one
+    // who has moved on since is where they chose to be.
+    const focusWasInPane = !!this.besidePane()?.contains(
+      this.host.nativeElement.ownerDocument.activeElement,
+    )
+    this.clearBeside()
+    this.cdr.detectChanges()
+    if (focusWasInPane && opener?.isConnected) {
+      opener.focus({ preventScroll: true })
+    }
+  }
+
+  /** Applies a fetch's outcome, unless the reader has moved on since. */
+  private settleBeside(
+    request: ParallelRequest,
+    outcome: { chapter?: Chapter; failed?: boolean },
+  ): void {
+    const open = this.beside()
+    if (open?.key !== request.key) return
+    this.beside.set({ ...open, ...outcome })
+    this.cdr.detectChanges()
+    // "A carregar…" gives way to the text, or to a failure, without a word to
+    // a reader who cannot see it happen.
+    void this.announcer.announce(
+      outcome.chapter
+        ? `${request.label} aberto ao lado.`
+        : `Não foi possível carregar ${request.label}.`,
+    )
+    if (outcome.chapter) {
+      afterNextRender(() => this.besidePane()?.scrollToCitation(), {
+        injector: this.injector,
+      })
+    }
+  }
+
+  private clearBeside(): void {
+    this.besideRequest?.unsubscribe()
+    this.beside.set(null)
+    if (this.panelOnLoan) {
+      this.panelOnLoan = false
+      this.panelFolded.set(false)
+    }
+    this.syncContainer()
+  }
+
   toggleRail(): void {
     this.setRail(!this.railFolded())
   }
@@ -209,6 +344,8 @@ export class StudyLayoutComponent {
   }
 
   setPanel(folded: boolean): void {
+    // Whatever the passage borrowed, the fold is the reader's now.
+    this.panelOnLoan = false
     this.panelFolded.set(folded)
     this.preferences.setStudyPanelCollapsed(folded)
     this.repaintFolds()

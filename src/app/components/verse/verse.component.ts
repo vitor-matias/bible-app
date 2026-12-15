@@ -103,6 +103,14 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   readonly nextVerseStartsWithQuote = input(false)
 
+  /**
+   * Whether a tap or click chooses the verse (the selection bar's). Not for a
+   * passage read beside the chapter in study mode: its verses are not the
+   * chapter the bar and the panel work on, so they are left to be read, and
+   * their notes marker opens the sheet.
+   */
+  readonly selectable = input(true)
+
   @ViewChildren("indentable")
   indentableElements!: QueryList<ElementRef<HTMLElement>>
 
@@ -471,6 +479,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
    * the text while the apps' bars are away, which brings them back first.
    */
   onClick(event: MouseEvent): void {
+    if (!this.selectable()) return
     const target = event.target as Element | null
     const dismissing = this.dismissingSelection
     this.dismissingSelection = false
@@ -502,6 +511,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   /** Enter or Space on the number: no bars to bring back first. */
   chooseFromKeyboard(event: Event): void {
+    if (!this.selectable()) return
     // Space would scroll the page too.
     event.preventDefault()
     this.selection.tap(this.data(), true)
@@ -536,7 +546,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
    */
   onFootnoteMarkerClick(event: Event): void {
     const verse = this.data()
-    if (!this.studyMode.active() || verse.number <= 0) {
+    if (!this.studyMode.active() || verse.number <= 0 || !this.selectable()) {
       this.toggleFootnotes(event)
       return
     }
