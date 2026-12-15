@@ -2306,4 +2306,40 @@ describe("StudyPanelComponent", () => {
       expect(labels.join(" ")).not.toContain("Remover")
     })
   })
+
+  // Said to assistive technology, which cannot see the strip's hints.
+  describe("the keys it names", () => {
+    const keys = () =>
+      Array.from(fixture.nativeElement.querySelectorAll(".tab")).map((tab) =>
+        (tab as HTMLElement).getAttribute("aria-keyshortcuts"),
+      )
+
+    beforeEach(() => {
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [] },
+      })
+    })
+
+    it("names the key of each tab and of the fold button", () => {
+      expect(keys()).toEqual(["1", "2", "3"])
+      expect(
+        fixture.nativeElement
+          .querySelector(".collapse-toggle")
+          .getAttribute("aria-keyshortcuts"),
+      ).toBe("p")
+    })
+
+    it("names none once the reader has turned the keys off", () => {
+      TestBed.inject(StudyModeService).setShortcutsEnabled(false)
+      fixture.detectChanges()
+
+      expect(keys()).toEqual([null, null, null])
+      expect(
+        fixture.nativeElement
+          .querySelector(".collapse-toggle")
+          .hasAttribute("aria-keyshortcuts"),
+      ).toBe(false)
+    })
+  })
 })

@@ -425,6 +425,13 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     return this.studyModeService.enabled() ? "on" : "off"
   }
 
+  /** The list of study mode's keys: its code loads with the first look at it. */
+  openShortcuts(): void {
+    void import("../study-shortcuts/study-shortcuts.component").then((m) =>
+      m.openStudyShortcuts(this.dialog),
+    )
+  }
+
   onToggleStudyMode(): void {
     this.studyModeService.toggle()
     void this.analyticsService.track("study_mode_toggle", {

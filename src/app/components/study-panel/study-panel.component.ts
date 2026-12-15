@@ -352,6 +352,16 @@ export class StudyPanelComponent implements OnChanges {
     ].join(" · ")
   }
 
+  /** The key that opens a tab, for assistive technology to announce; none when off. */
+  shortcutKeyFor(index: number): string | null {
+    return this.studyMode.shortcutsEnabled() ? String(index + 1) : null
+  }
+
+  /** The key that folds the panel, or none when the keys are off. */
+  get foldShortcut(): string | null {
+    return this.studyMode.shortcutsEnabled() ? "p" : null
+  }
+
   get selectedVerse(): Verse | undefined {
     return this.selection?.verse
   }

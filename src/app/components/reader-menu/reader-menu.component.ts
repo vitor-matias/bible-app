@@ -72,6 +72,8 @@ export class ReaderMenuComponent {
   readonly autoScrollControlsVisible = input<boolean | null>(null)
   /** Study mode's entry, or null where the page has none. */
   readonly studyMode = input<StudyModeItem | null>(null)
+  /** Whether the list of study mode's keys is on offer. */
+  readonly shortcuts = input(false)
   /** The text's size and range, or null until it is known. */
   readonly textSize = input<TextSize | null>(null)
   /** The justified/ragged button, for a page with no view mode that sets its text so too. */
@@ -91,6 +93,7 @@ export class ReaderMenuComponent {
   readonly bookmarks = output<void>()
   readonly myNotes = output<void>()
   readonly toggleStudyMode = output<void>()
+  readonly openShortcuts = output<void>()
   readonly toggleAutoScrollControls = output<void>()
   readonly share = output<void>()
   readonly about = output<void>()

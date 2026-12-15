@@ -7,7 +7,7 @@
     <h2 class="sidebar-heading rail-title">Livros</h2>
     }
     <button type="button" class="collapse-toggle" (click)="toggleCollapsed.emit()"
-      [attr.aria-expanded]="!collapsed"
+      [attr.aria-expanded]="!collapsed" [attr.aria-keyshortcuts]="foldShortcut"
       [attr.aria-label]="collapsed ? 'Mostrar livros e capítulos' : 'Esconder livros e capítulos'"
       [matTooltip]="collapsed ? 'Mostrar livros e capítulos' : 'Esconder livros e capítulos'">
       <mat-icon>{{ collapsed ? 'chevron_right' : 'chevron_left' }}</mat-icon>

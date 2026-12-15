@@ -86,6 +86,7 @@ import { ChapterSelectorComponent } from "../chapter-selector/chapter-selector.c
 import { FootnotesBottomSheetComponent } from "../footnotes-bottom-sheet/footnotes-bottom-sheet.component"
 import { HeaderComponent } from "../header/header.component"
 import { StudyLayoutComponent } from "../study-layout/study-layout.component"
+import { StudyTrailComponent } from "../study-trail/study-trail.component"
 import { VerseComponent } from "../verse/verse.component"
 import { VerseSelectionBarComponent } from "../verse-selection-bar/verse-selection-bar.component"
 
@@ -122,6 +123,7 @@ const NO_VERSE = -1
     // Only ever used inside @defer: its own chunk, fetched when study mode
     // turns on, so nothing of study mode is in the first download.
     StudyLayoutComponent,
+    StudyTrailComponent,
   ],
 })
 export class BibleReaderComponent implements OnInit, OnDestroy {

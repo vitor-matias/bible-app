@@ -48,6 +48,14 @@
     </span>
   </button>
   }
+  <!-- Only where they work; "?" opens it too, which a reader has to have been
+       told about to press. -->
+  @if (shortcuts()) {
+  <button type="button" mat-menu-item (click)="openShortcuts.emit()">
+    <mat-icon>keyboard</mat-icon>
+    <span>Atalhos de teclado</span>
+  </button>
+  }
   @if (autoScrollControlsVisible() !== null) {
   <button type="button" mat-menu-item (click)="viewMode() !== 'paged' && toggleAutoScrollControls.emit()" [disabled]="viewMode() === 'paged'" disabledInteractive>
     <mat-icon>arrow_circle_down</mat-icon>

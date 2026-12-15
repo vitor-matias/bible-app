@@ -15,7 +15,7 @@ import { ReaderMenuComponent } from "./reader-menu.component"
       (increaseFontSize)="increases.set(increases() + 1)"
       (decreaseFontSize)="decreases.set(decreases() + 1)"
       (toggleAutoScrollControls)="toggles.set(toggles() + 1)"
-      [studyMode]="studyMode()" (toggleStudyMode)="studyToggles.set(studyToggles() + 1)"
+      [studyMode]="studyMode()" [shortcuts]="shortcuts()" (openShortcuts)="shortcutsOpened.set(shortcutsOpened() + 1)" (toggleStudyMode)="studyToggles.set(studyToggles() + 1)"
       (myNotes)="myNotes.set(myNotes() + 1)" />
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -33,6 +33,8 @@ class HostComponent {
   readonly myNotes = signal(0)
   readonly studyMode = signal<"off" | "on" | null>(null)
   readonly studyToggles = signal(0)
+  readonly shortcuts = signal(false)
+  readonly shortcutsOpened = signal(0)
 }
 
 describe("ReaderMenuComponent", () => {
@@ -78,6 +80,35 @@ describe("ReaderMenuComponent", () => {
       expect(
         document.querySelector('[aria-label^="Texto contínuo"]'),
       ).toBeNull()
+    })
+
+    const keysEntry = () =>
+      Array.from(
+        document.querySelectorAll(".mat-mdc-menu-panel .mat-mdc-menu-item"),
+      ).find((item) => item.textContent?.includes("Atalhos de teclado")) as
+        | HTMLElement
+        | undefined
+
+    // The list of keys is only worth offering where the keys work.
+    it("lists the keys only when they are on offer, and asks for the list", () => {
+      openWith("on")
+      expect(keysEntry()).toBeUndefined()
+      TestBed.resetTestingModule()
+
+      const fixture = TestBed.createComponent(HostComponent)
+      fixture.componentInstance.viewMode.set("scrolling")
+      fixture.componentInstance.studyMode.set("on")
+      fixture.componentInstance.shortcuts.set(true)
+      fixture.detectChanges()
+      fixture.debugElement
+        .query(By.directive(MatMenuTrigger))
+        .injector.get(MatMenuTrigger)
+        .openMenu()
+      fixture.detectChanges()
+
+      keysEntry()?.click()
+
+      expect(fixture.componentInstance.shortcutsOpened()).toBe(1)
     })
 
     it("asks to turn study mode on or off", () => {

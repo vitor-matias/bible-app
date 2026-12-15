@@ -57,6 +57,20 @@ export class StudyModeService {
    */
   readonly layoutDrawn = signal(false)
 
+  private readonly keys = signal(true)
+  /**
+   * Whether study mode's one-letter keys act. A letter a screen reader also
+   * uses, or one pressed by accident, folds a column or leaves the verse; they
+   * are on by default and the reader can turn them off (WCAG 2.1.4).
+   */
+  readonly shortcutsEnabled = this.keys.asReadonly()
+
+  setShortcutsEnabled(enabled: boolean): void {
+    if (enabled === this.keys()) return
+    this.keys.set(enabled)
+    this.preferences.setStudyShortcuts(enabled)
+  }
+
   private readonly panelRequests = new Subject<StudyPanelTab>()
   /** What the text asks the panel to show: a click on a footnote marker, say. */
   readonly panelRequests$ = this.panelRequests.asObservable()
@@ -71,6 +85,7 @@ export class StudyModeService {
     if (!isPlatformBrowser(this.platformId) || this.nativeChrome.enabled) return
 
     this.asked.set(this.preferences.getStudyMode())
+    this.keys.set(this.preferences.getStudyShortcuts())
     this.widthQuery =
       typeof window.matchMedia === "function"
         ? window.matchMedia(`(min-width: ${STUDY_MODE_MIN_WIDTH}px)`)

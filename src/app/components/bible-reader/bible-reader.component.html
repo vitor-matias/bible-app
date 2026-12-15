@@ -8,7 +8,15 @@
     (toggleViewMode)="onToggleViewMode()" (increaseFontSizeEvent)="onIncreaseFontSize($event)"
     (decreaseFontSizeEvent)="onDecreaseFontSize($event)" (resetFontSizeEvent)="onResetFontSize()" [textSize]="textSize"
     [canGoPrevious]="canGoPrevious" [canGoNext]="canGoNext"
-    (previous)="stepBackward()" (next)="stepForward()" (selectPassage)="goToPassage($event)"></header>
+    (previous)="stepBackward()" (next)="stepForward()" (selectPassage)="goToPassage($event)">
+    <!-- The way back through this session's reading, in the header's one row of
+         chrome in study mode; it carries the page's heading there. -->
+    @if (studyModeActive) {
+    @defer {
+    <study-trail data-no-swipe></study-trail>
+    }
+    }
+  </header>
   @if (studyModeActive) {
   <!-- Study mode: the drawer becomes a rail and the edition's apparatus a column
        beside the text. The layout is a chunk of its own, fetched only for a

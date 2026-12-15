@@ -40,6 +40,7 @@ import {
   ReaderMenuComponent,
 } from "../reader-menu/reader-menu.component"
 import { ReportProblemComponent } from "../report-problem/report-problem.component"
+import { StudyShortcutsComponent } from "../study-shortcuts/study-shortcuts.component"
 import { HeaderComponent } from "./header.component"
 
 describe("HeaderComponent", () => {
@@ -420,6 +421,14 @@ describe("HeaderComponent", () => {
 
       setBook("indice/amor")
       expect(component.studyModeItem).toBeNull()
+    })
+
+    // Its code loads with the first look at the list, not with the page.
+    it("opens the list of study mode's keys", async () => {
+      component.openShortcuts()
+
+      await vi.waitFor(() => expect(dialogSpy.open).toHaveBeenCalled())
+      expect(dialogSpy.open.mock.lastCall?.[0]).toBe(StudyShortcutsComponent)
     })
 
     it("turns study mode on from the menu and counts it", () => {

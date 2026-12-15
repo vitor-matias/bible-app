@@ -1,14 +1,17 @@
 import { ChangeDetectionStrategy, Component, signal } from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
+import { MatDialog } from "@angular/material/dialog"
 import { By } from "@angular/platform-browser"
 import { provideRouter } from "@angular/router"
 import { of, Subject, throwError } from "rxjs"
 import { BibleApiService } from "../../services/bible-api.service"
 import { BibleReferenceService } from "../../services/bible-reference.service"
 import { PreferencesService } from "../../services/preferences.service"
+import { ReadingTrailService } from "../../services/reading-trail.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { StudyPanelComponent } from "../study-panel/study-panel.component"
+import { StudyShortcutsComponent } from "../study-shortcuts/study-shortcuts.component"
 import { VerseComponent } from "../verse/verse.component"
 import { StudyLayoutComponent } from "./study-layout.component"
 
@@ -496,6 +499,199 @@ describe("StudyLayoutComponent", () => {
       panel.componentInstance.openBeside.emit(REQUEST)
 
       expect(layout().beside()?.key).toBe("job:38")
+    })
+  })
+
+  describe("the reading trail", () => {
+    // Where the reader has arrived, so the trail can lead back.
+    it("notes the chapter on screen, and each one the reader goes on to", async () => {
+      await render()
+      const trail = TestBed.inject(ReadingTrailService)
+      expect(trail.entries.map((e) => e.label)).toEqual(["Gn 2"])
+      expect(trail.entries[0].link).toEqual(["/", "gn", "2"])
+
+      fixture.componentInstance.chapter.set({
+        bookId: "gen",
+        number: 3,
+        verses: [],
+      } as unknown as Chapter)
+      fixture.detectChanges()
+
+      expect(trail.entries.map((e) => e.label)).toEqual(["Gn 2", "Gn 3"])
+    })
+
+    it("names an introduction as one", async () => {
+      await render()
+
+      fixture.componentInstance.chapter.set({
+        bookId: "gen",
+        number: 0,
+        verses: [],
+      } as unknown as Chapter)
+      fixture.detectChanges()
+
+      expect(TestBed.inject(ReadingTrailService).entries.at(-1)?.label).toBe(
+        "Gn · Intro",
+      )
+    })
+  })
+
+  describe("the keyboard", () => {
+    const press = (
+      key: string,
+      init: KeyboardEventInit = {},
+      target?: Element,
+    ) => {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      })
+      ;(target ?? document.body).dispatchEvent(event)
+      fixture.detectChanges()
+      return event
+    }
+    const chosen = () =>
+      TestBed.inject(VerseSelectionService)
+        .verses()
+        .map((verse) => verse.number)
+    const prepare = async () => {
+      await render()
+      TestBed.inject(VerseSelectionService).setChapter(
+        { id: "gen" } as Book,
+        2,
+        fixture.componentInstance.verses,
+      )
+    }
+
+    // The one that matters: a verse is what the panel is about.
+    it("steps through the verses with j and k, through the reader's own selection", async () => {
+      await prepare()
+
+      press("j")
+      expect(chosen()).toEqual([1])
+      press("j")
+      expect(chosen()).toEqual([2])
+      press("k")
+      expect(chosen()).toEqual([1])
+    })
+
+    it("stops at the ends of the chapter", async () => {
+      await prepare()
+      press("j")
+
+      press("k")
+      press("k")
+      expect(chosen()).toEqual([1])
+
+      for (let i = 0; i < 5; i++) press("j")
+      expect(chosen()).toEqual([3])
+    })
+
+    // The panel is following it too: the chosen verse is named there.
+    it("lets the panel follow the verse stepped to", async () => {
+      await prepare()
+
+      press("j")
+      press("j")
+      await fixture.whenStable()
+      fixture.detectChanges()
+
+      expect(
+        fixture.nativeElement.querySelector("study-panel .verse-caption")
+          ?.textContent,
+      ).toContain("Versículo 2")
+    })
+
+    it("shows the tabs with 1, 2 and 3, and searches with /", async () => {
+      await prepare()
+      const active = () =>
+        fixture.nativeElement.querySelector(".tab.active")?.textContent?.trim()
+
+      press("2")
+      expect(active()).toBe("Rodapé")
+      press("3")
+      expect(active()).toBe("Pesquisar")
+      press("1")
+      expect(active()).toBe("Referências")
+      press("/")
+      expect(active()).toBe("Pesquisar")
+      expect(document.activeElement?.id).toBe("study-search")
+    })
+
+    it("folds the rail with l and the panel with p, and unfolds the panel for a tab", async () => {
+      await prepare()
+
+      press("l")
+      expect(container().classList.contains("rail-collapsed")).toBe(true)
+      press("p")
+      expect(container().classList.contains("panel-collapsed")).toBe(true)
+
+      press("2")
+      expect(container().classList.contains("panel-collapsed")).toBe(false)
+    })
+
+    it("lists the keys with ?", async () => {
+      await prepare()
+      const open = vi.spyOn(TestBed.inject(MatDialog), "open")
+
+      press("?", { shiftKey: true })
+
+      expect(open).toHaveBeenCalledWith(
+        StudyShortcutsComponent,
+        expect.anything(),
+      )
+      TestBed.inject(MatDialog).closeAll()
+    })
+
+    // A text box's own keys: the caret, not the page.
+    it("stays out of a text box's way, and Escape leaves it", async () => {
+      await prepare()
+      press("2")
+      press("/")
+      const box = document.getElementById("study-search") as HTMLInputElement
+      expect(document.activeElement).toBe(box)
+
+      const typed = press("j", {}, box)
+      expect(typed.defaultPrevented).toBe(false)
+      expect(chosen()).toEqual([])
+
+      press("Escape", {}, box)
+      expect(document.activeElement).not.toBe(box)
+    })
+
+    it("is for the reader to turn off, and then the keys are left alone", async () => {
+      await prepare()
+      TestBed.inject(StudyModeService).setShortcutsEnabled(false)
+
+      const event = press("j")
+
+      expect(event.defaultPrevented).toBe(false)
+      expect(chosen()).toEqual([])
+    })
+
+    it("leaves a key held with Ctrl to the browser", async () => {
+      await prepare()
+
+      const event = press("l", { ctrlKey: true })
+
+      expect(event.defaultPrevented).toBe(false)
+      expect(container().classList.contains("rail-collapsed")).toBe(false)
+    })
+
+    // A dialog or menu is open: the keys are theirs.
+    it("waits while a dialog is open over the page", async () => {
+      await prepare()
+      const backdrop = document.createElement("div")
+      backdrop.className = "cdk-overlay-backdrop-showing"
+      document.body.appendChild(backdrop)
+
+      const event = press("j")
+      backdrop.remove()
+
+      expect(event.defaultPrevented).toBe(false)
+      expect(chosen()).toEqual([])
     })
   })
 

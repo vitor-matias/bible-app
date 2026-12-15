@@ -22,6 +22,7 @@ import {
   withIntros,
 } from "../../bible-canon"
 import { BookService } from "../../services/book.service"
+import { StudyModeService } from "../../services/study-mode.service"
 import { foldText } from "../../utils/text-search"
 
 /**
@@ -89,6 +90,7 @@ export class StudySidebarComponent implements OnChanges {
   }>()
   @Output() toggleCollapsed = new EventEmitter<void>()
 
+  private readonly studyMode = inject(StudyModeService)
   private readonly cdr = inject(ChangeDetectorRef)
   private readonly router = inject(Router)
   private readonly bookService = inject(BookService)
@@ -120,6 +122,11 @@ export class StudySidebarComponent implements OnChanges {
       const owning = this.groupOf(this.book?.id)
       if (owning) this.expandedGroup = owning
     }
+  }
+
+  /** The key that folds the rail, or none when the keys are off. */
+  get foldShortcut(): string | null {
+    return this.studyMode.shortcutsEnabled() ? "l" : null
   }
 
   get filtering(): boolean {

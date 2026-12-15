@@ -17,9 +17,12 @@ import {
   ViewEncapsulation,
   viewChild,
 } from "@angular/core"
+import { MatDialog } from "@angular/material/dialog"
 import type { Subscription } from "rxjs"
 import { BibleApiService } from "../../services/bible-api.service"
+import { BookService } from "../../services/book.service"
 import { PreferencesService } from "../../services/preferences.service"
+import { ReadingTrailService } from "../../services/reading-trail.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
@@ -28,9 +31,12 @@ import {
   StudyBesideComponent,
 } from "../study-beside/study-beside.component"
 import {
+  type PanelTab,
   type ParallelRequest,
   StudyPanelComponent,
 } from "../study-panel/study-panel.component"
+import { studyShortcutFor } from "../study-shortcuts/study-shortcuts"
+import { openStudyShortcuts } from "../study-shortcuts/study-shortcuts.component"
 import { StudySidebarComponent } from "../study-sidebar/study-sidebar.component"
 import { StudyColumns } from "./study-columns"
 
@@ -67,7 +73,10 @@ const CONTAINER_CLASSES = {
   // are global, and so are the tokens: see the stylesheet.
   encapsulation: ViewEncapsulation.None,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: "study-layout" },
+  host: {
+    class: "study-layout",
+    "(window:keydown)": "onKeydown($event)",
+  },
 })
 export class StudyLayoutComponent {
   readonly books = input<Book[]>([])
@@ -92,6 +101,10 @@ export class StudyLayoutComponent {
   private readonly verseSelection = inject(VerseSelectionService)
   private readonly api = inject(BibleApiService)
   private readonly announcer = inject(LiveAnnouncer)
+  private readonly dialog = inject(MatDialog)
+  private readonly bookService = inject(BookService)
+  private readonly trail = inject(ReadingTrailService)
+  private readonly panel = viewChild(StudyPanelComponent)
 
   /**
    * The book the chapter on screen belongs to. `book` runs ahead of `chapter`:
@@ -166,10 +179,14 @@ export class StudyLayoutComponent {
       },
       { injector: this.injector },
     )
-    // The old chapter's top verse is gone with it.
+    // The old chapter's top verse is gone with it; and where the reader has
+    // arrived goes on the trail.
     effect(() => {
-      this.chapter()
-      untracked(() => this.visibleVerse.set(undefined))
+      const chapter = this.chapter()
+      untracked(() => {
+        this.visibleVerse.set(undefined)
+        this.recordTrail(chapter)
+      })
     })
     // The chapter followed into the reading column is no longer one to compare
     // with: the copy beside it has nothing left to say.
@@ -327,6 +344,151 @@ export class StudyLayoutComponent {
       this.panelFolded.set(false)
     }
     this.syncContainer()
+  }
+
+  /**
+   * Notes where the reader has arrived, so the trail can lead back. The
+   * chapter on screen is the place; the About page and the index never get
+   * here (the plain reader keeps them).
+   */
+  private recordTrail(chapter: Chapter | null): void {
+    const book = this.chapterBook()
+    if (!chapter || !book || chapter.bookId !== book.id) return
+    this.trail.visit({
+      key: `${book.id}:${chapter.number}`,
+      label:
+        chapter.number === 0
+          ? `${book.shortName} · Intro`
+          : `${book.shortName} ${chapter.number}`,
+      link: [
+        "/",
+        this.bookService.getUrlAbrv(book),
+        this.bookService.getChapterUrlSegment(chapter.number),
+      ],
+    })
+  }
+
+  /**
+   * Study mode's keys (see STUDY_SHORTCUTS, which the help lists from). A
+   * desktop layout for close reading, used until now with the mouse alone:
+   * stepping through the verses is the one that matters, since a verse is what
+   * the panel is about, and the rest are where a hand otherwise leaves the keys.
+   */
+  onKeydown(event: KeyboardEvent): void {
+    const target = event.target
+    if (StudyLayoutComponent.isTextEntry(target)) {
+      // The keyboard's way back out of a box it was the way into.
+      if (
+        event.key === "Escape" &&
+        this.host.nativeElement.contains(target as Node)
+      ) {
+        ;(target as HTMLElement).blur()
+      }
+      return
+    }
+    if (!this.studyMode.shortcutsEnabled() || !this.pressIsThePage(event)) {
+      return
+    }
+    const action = studyShortcutFor(event)
+    if (!action) return
+    event.preventDefault()
+    switch (action) {
+      case "nextVerse":
+        this.stepVerse(1)
+        break
+      case "previousVerse":
+        this.stepVerse(-1)
+        break
+      case "search":
+        this.showTab(this.panel()?.tabs.at(-1)?.id, true)
+        break
+      case "tab1":
+        this.showTab(this.panel()?.tabs[0]?.id)
+        break
+      case "tab2":
+        this.showTab(this.panel()?.tabs[1]?.id)
+        break
+      case "tab3":
+        this.showTab(this.panel()?.tabs[2]?.id)
+        break
+      case "toggleRail":
+        this.toggleRail()
+        break
+      case "togglePanel":
+        this.togglePanel()
+        break
+      case "help":
+        openStudyShortcuts(this.dialog)
+        break
+    }
+  }
+
+  private static isTextEntry(target: EventTarget | null): boolean {
+    const element = target as HTMLElement | null
+    if (!element?.tagName) return false
+    const tag = element.tagName.toLowerCase()
+    return tag === "input" || tag === "textarea" || element.isContentEditable
+  }
+
+  /** Not an open menu, sheet or dialog: the keys are theirs while they are up. */
+  private pressIsThePage(event: KeyboardEvent): boolean {
+    if (event.defaultPrevented) return false
+    const target = event.target
+    if (
+      target instanceof HTMLElement &&
+      target.closest("select, mat-drawer, .cdk-overlay-container")
+    ) {
+      return false
+    }
+    // A closed backdrop stays in the page while it fades out, so only one
+    // still showing counts.
+    return !this.host.nativeElement.ownerDocument.querySelector(
+      ".cdk-overlay-backdrop-showing",
+    )
+  }
+
+  /**
+   * Moves the choice a verse on or back. With nothing chosen it starts from the
+   * verse at the top of the text, which is the one being read, not from verse 1,
+   * which would throw the reader back up the chapter.
+   */
+  private stepVerse(by: -1 | 1): void {
+    const verses = (this.chapter()?.verses ?? []).filter(
+      (verse) => verse.number > 0,
+    )
+    if (!verses.length) return
+    const chosen = this.verseSelection.verses()
+    const from = chosen.length
+      ? by > 0
+        ? chosen.at(-1)
+        : chosen[0]
+      : undefined
+    const at = from
+      ? verses.indexOf(from)
+      : verses.findIndex((verse) => verse.number === this.visibleVerse())
+    // Nothing to step from: the first press lands on the verse being read, or
+    // on the first verse when that is not known either.
+    const index =
+      from && at !== -1
+        ? Math.min(verses.length - 1, Math.max(0, at + by))
+        : Math.max(at, 0)
+    const verse = verses[index]
+    this.verseSelection.clear()
+    this.verseSelection.tap(verse)
+    this.cdr.detectChanges()
+    // Only as far as it takes to see it: a step within the screen moves the
+    // mark, not the text under the reader's eyes.
+    this.scroller
+      ?.querySelector<HTMLElement>(`verse[id="${verse.number}"]`)
+      ?.scrollIntoView({ block: "nearest" })
+  }
+
+  private showTab(tab: PanelTab | undefined, focus = false): void {
+    if (!tab) return
+    // A folded panel has no tabs to show.
+    if (this.panelFolded()) this.setPanel(false)
+    this.cdr.detectChanges()
+    this.panel()?.openTab(tab, focus)
   }
 
   toggleRail(): void {

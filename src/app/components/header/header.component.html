@@ -10,11 +10,11 @@
   <reader-menu #readerMenu="readerMenu" [canShare]="canShare" [shareText]="shareText()" [version]="version"
     [viewMode]="book().id === 'about' || isIndex ? null : viewMode()"
     [alignText]="isIndex" [autoScrollControlsVisible]="isIndex ? null : autoScrollControlsVisible()" [textSize]="textSize()"
-    [studyMode]="studyModeItem"
+    [studyMode]="studyModeItem" [shortcuts]="studyModeItem === 'on'"
     (decreaseFontSize)="decreaseFontSize()" (increaseFontSize)="increaseFontSize()"
     (toggleViewMode)="toggleViewMode.emit()" (bookmarks)="openBookmarkSelector()" (myNotes)="openMyNotes()"
     (toggleAutoScrollControls)="toggleAutoScrollControls.emit()" (share)="sharePassage()"
-    (toggleStudyMode)="onToggleStudyMode()"
+    (toggleStudyMode)="onToggleStudyMode()" (openShortcuts)="openShortcuts()"
     (about)="openAbout()" (reportProblem)="openReportProblem()" />
 </ng-template>
 

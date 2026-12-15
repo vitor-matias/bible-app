@@ -142,9 +142,11 @@ describe("BibleReaderComponent", () => {
       // StudyModeService: off, as it is for anyone who never asked for it.
       "getStudyMode",
       "setStudyMode",
+      "getStudyShortcuts",
     ])
     preferencesServiceSpy.getVerseHintSeen.mockReturnValue(true)
     preferencesServiceSpy.getStudyMode.mockReturnValue(false)
+    preferencesServiceSpy.getStudyShortcuts.mockReturnValue(true)
 
     routerSpy = createSpyObj("Router", ["navigate"])
     routerSpy.navigate.mockResolvedValue(true)
@@ -2394,7 +2396,11 @@ describe("BibleReaderComponent", () => {
       turnStudyModeOn()
       fixture.detectChanges()
 
-      const [block] = await fixture.getDeferBlocks()
+      // The columns and the trail in the header's row: two chunks, neither loaded.
+      const blocks = await fixture.getDeferBlocks()
+      expect(blocks).toHaveLength(2)
+      // The header's comes first in the template.
+      const block = blocks[1]
       expect(component.studyModeActive).toBe(true)
       expect(
         fixture.nativeElement.querySelector("mat-drawer-container"),

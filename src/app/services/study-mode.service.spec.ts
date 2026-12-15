@@ -8,7 +8,7 @@ import { STUDY_MODE_MIN_WIDTH, StudyModeService } from "./study-mode.service"
 function configure(
   width: number,
   stored: boolean,
-  { platformId = "browser", app = false } = {},
+  { platformId = "browser", app = false, keys = true } = {},
 ): {
   service: StudyModeService
   preferences: SpyObj<PreferencesService>
@@ -18,8 +18,11 @@ function configure(
   const preferences = createSpyObj<PreferencesService>("PreferencesService", [
     "getStudyMode",
     "setStudyMode",
+    "getStudyShortcuts",
+    "setStudyShortcuts",
   ])
   preferences.getStudyMode.mockReturnValue(stored)
+  preferences.getStudyShortcuts.mockReturnValue(keys)
 
   TestBed.configureTestingModule({
     providers: [
@@ -103,6 +106,41 @@ describe("StudyModeService", () => {
     expect(preferences.setStudyMode).not.toHaveBeenCalled()
   })
 
+  describe("the one-letter keys", () => {
+    it("are on until the reader turns them off", () => {
+      expect(configure(1400, false).service.shortcutsEnabled()).toBe(true)
+    })
+
+    it("start off when the reader turned them off before", () => {
+      const { service } = configure(1400, false, { keys: false })
+
+      expect(service.shortcutsEnabled()).toBe(false)
+    })
+
+    it("are kept when turned off, and only written when they change", () => {
+      const { service, preferences } = configure(1400, false)
+
+      service.setShortcutsEnabled(false)
+      service.setShortcutsEnabled(false)
+
+      expect(service.shortcutsEnabled()).toBe(false)
+      expect(preferences.setStudyShortcuts).toHaveBeenCalledExactlyOnceWith(
+        false,
+      )
+    })
+  })
+
+  // A click on a footnote marker, say: the text asks, the panel answers.
+  it("passes what the text asks of the panel on to it", () => {
+    const { service } = configure(1400, false)
+    const asked = vi.fn()
+    service.panelRequests$.subscribe(asked)
+
+    service.showInPanel("footnotes")
+
+    expect(asked).toHaveBeenCalledExactlyOnceWith("footnotes")
+  })
+
   // The apps draw their own bars: #122 let study mode through there.
   it("is never available in the apps, whatever the window and the choice", () => {
     const { service, setWide } = configure(1400, true, { app: true })
@@ -127,7 +165,10 @@ describe("StudyModeService", () => {
       providers: [
         {
           provide: PreferencesService,
-          useValue: { getStudyMode: () => true, setStudyMode: () => {} },
+          useValue: {
+            getStudyMode: () => true,
+            getStudyShortcuts: () => true,
+          },
         },
         { provide: NativeChromeService, useValue: { enabled: false } },
       ],
