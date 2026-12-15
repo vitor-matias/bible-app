@@ -189,6 +189,78 @@ describe("StudyPanelComponent", () => {
       expect(api.getChapter).not.toHaveBeenCalledWith("about", 25)
     })
 
+    // Mt 5 prints "(Mateus 5,1-7,29)" under the sermon's heading: the sermon
+    // is what is being read, so the panel offered the page to itself.
+    it("leaves out a range that holds the passage it is printed under", () => {
+      const sermon: BibleReference = {
+        match: "Mateus 5,1-7,29",
+        index: 0,
+        book: "mat",
+        chapter: 5,
+        crossChapter: {
+          type: "crossChapterRange",
+          startChapter: 5,
+          startVerse: 1,
+          endChapter: 7,
+          endVerse: 29,
+        },
+      }
+      bibleRef.extract.mockReturnValue([sermon, reference("mrk", 1, 1, 8)])
+      const at = (number: number, text: TextType[]) => ({
+        ...verse(number, text),
+        chapterNumber: 5,
+      })
+      setInputs({
+        book: BOOK,
+        chapter: {
+          bookId: "mat",
+          number: 5,
+          verses: [
+            at(0, [
+              heading("O sermão da montanha"),
+              references("(Mateus 5,1-7,29)"),
+            ]),
+            at(1, [plain("Vendo ele as multidões")]),
+            at(12, [plain("Alegrai-vos")]),
+          ],
+        },
+      })
+
+      const labels = component.referenceGroups.flatMap((group) =>
+        group.entries.map((entry) => entry.label),
+      )
+      expect(labels).toEqual(["Marcos 1,1-8"])
+    })
+
+    // Part of the chapter under reading is a reference worth following.
+    it("keeps a range inside the passage, and one that only overlaps it", () => {
+      bibleRef.extract.mockReturnValue([
+        reference("mat", 5, 3, 12),
+        reference("mat", 4, 1, 25),
+      ])
+      const at = (number: number, text: TextType[]) => ({
+        ...verse(number, text),
+        chapterNumber: 5,
+      })
+      setInputs({
+        book: BOOK,
+        chapter: {
+          bookId: "mat",
+          number: 5,
+          verses: [
+            at(0, [heading("O sermão"), references("Mt 5,3-12; 4,1-25")]),
+            at(1, [plain("Vendo ele")]),
+            at(20, [plain("Digo-vos")]),
+          ],
+        },
+      })
+
+      const labels = component.referenceGroups.flatMap((group) =>
+        group.entries.map((entry) => entry.label),
+      )
+      expect(labels).toEqual(["Mateus 5,3-12", "Mateus 4,1-25"])
+    })
+
     it("does not fetch a chapter again to quote from it a second time", () => {
       bibleRef.extract.mockImplementation((text: string) =>
         text === "Mc 12,28-34" ? [reference("mrk", 12, 28, 34)] : [],
@@ -1422,6 +1494,30 @@ describe("StudyPanelComponent", () => {
       expect(fixture.nativeElement.querySelector(".tab-body").id).toBe(
         "study-tabpanel-footnotes",
       )
+    })
+
+    // Only the panel of the tab being read is in the page: a tab naming the
+    // others pointed a screen reader at nothing.
+    it("names, in aria-controls, only a panel that is in the page", () => {
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [] },
+      })
+      component.selectTab("footnotes")
+      fixture.detectChanges()
+
+      const tabs = Array.from(
+        fixture.nativeElement.querySelectorAll(".tab"),
+      ) as HTMLElement[]
+      const controls = tabs.map((tab) => tab.getAttribute("aria-controls"))
+
+      expect(controls.filter(Boolean)).toEqual(["study-tabpanel-footnotes"])
+      expect(tabs[1].getAttribute("aria-controls")).toBe(
+        "study-tabpanel-footnotes",
+      )
+      for (const id of controls.filter(Boolean)) {
+        expect(fixture.nativeElement.querySelector(`#${id}`)).not.toBeNull()
+      }
     })
 
     it("leaves the reader on the tab they were reading otherwise", () => {

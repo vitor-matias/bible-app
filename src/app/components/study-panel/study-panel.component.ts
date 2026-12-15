@@ -82,6 +82,16 @@ type ReferenceEntry = {
   failed?: boolean
 }
 
+/** A passage as its first and last verse, each a [chapter, verse] pair. */
+type Span = [[number, number], [number, number]]
+
+/** Whether the span `outer` holds all of `inner`. */
+function contains(outer: Span, inner: Span): boolean {
+  const before = (a: [number, number], b: [number, number]) =>
+    a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1])
+  return before(outer[0], inner[0]) && before(inner[1], outer[1])
+}
+
 /**
  * A passage the reader has asked to read beside the chapter, rather than
  * instead of it. Only what the reading column needs to fetch and name it.
@@ -1066,6 +1076,11 @@ export class StudyPanelComponent implements OnChanges {
     const verses = this.chapter.verses ?? []
     const lastVerse = lastVerseNumber(verses)
     const sectionStarts = sectionStartsIn(verses)
+    /** The verse the passage starting at `start` ends with. */
+    const sectionEnd = (start: Verse["number"]) => {
+      const next = sectionStarts.find((at) => at > start)
+      return next === undefined ? lastVerse : next - 1
+    }
 
     // Collected by the verse each passage *starts* at, which is not the verse
     // its references are printed on — see placeReferences.
@@ -1113,7 +1128,18 @@ export class StudyPanelComponent implements OnChanges {
           continue
         }
         const groupKey = division ? `${startsAt}|${division}` : `${startsAt}`
-        for (const entry of entries) {
+        const spans = StudyPanelComponent.spansOf(reference)
+        const section: Span = [
+          [verse.chapterNumber, startsAt],
+          [verse.chapterNumber, sectionEnd(startsAt)],
+        ]
+        for (const [at, entry] of entries.entries()) {
+          // A range that holds the very passage it is printed under (Mt 5,
+          // under the sermon's heading: "Mateus 5,1-7,29") is where the reader
+          // already is, not a parallel to go and read.
+          if (entry.bookId === verse.bookId && contains(spans[at], section)) {
+            continue
+          }
           // The same passage can be cited twice (two references blocks either
           // side of a quote); list it once.
           const key = `${groupKey}:${entry.key}`
@@ -1136,10 +1162,7 @@ export class StudyPanelComponent implements OnChanges {
     const groups: ReferenceGroup[] = Array.from(byStart.values())
       .sort((a, b) => a.verseNumber - b.verseNumber)
       .map((group) => {
-        const nextStart = sectionStarts.find(
-          (start) => start > group.verseNumber,
-        )
-        const endsAt = nextStart === undefined ? lastVerse : nextStart - 1
+        const endsAt = sectionEnd(group.verseNumber)
         return {
           verseNumber: group.verseNumber,
           // A division names its own extent; a passage is named by where it
@@ -1152,6 +1175,49 @@ export class StudyPanelComponent implements OnChanges {
 
     this.referenceGroups = groups
     this.fetchReferenceTexts(groups)
+  }
+
+  /**
+   * The passage a reference names, one span for each entry `toEntries` makes
+   * of it: a whole chapter reaches from verse 0 to as far as there is.
+   */
+  private static spansOf(reference: BibleReference): Span[] {
+    const chapter = reference.chapter
+    const cross = reference.crossChapter
+    if (cross) {
+      return [
+        [
+          [cross.startChapter, cross.startVerse],
+          [cross.endChapter, cross.endVerse],
+        ],
+      ]
+    }
+    if (reference.endChapter) {
+      return [
+        [
+          [chapter, 0],
+          [reference.endChapter, Infinity],
+        ],
+      ]
+    }
+    const listed = reference.verses ?? []
+    if (!listed.length)
+      return [
+        [
+          [chapter, 0],
+          [chapter, Infinity],
+        ],
+      ]
+    return listed.map((item): Span => {
+      const [from, to] =
+        item.type === "single"
+          ? [item.verse, item.verse]
+          : [item.start, item.end]
+      return [
+        [chapter, from],
+        [chapter, to],
+      ]
+    })
   }
 
   /** "1,8-22" — the passage a group of references covers. */
