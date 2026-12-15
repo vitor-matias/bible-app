@@ -180,7 +180,8 @@ export class BibleReferenceService {
    * or abbreviation. Null when it is words to search for.
    */
   destinationOf(text: string): SearchDestination | null {
-    const query = text.trim()
+    // As typed at the end of a sentence: "Mt 22,37." names the place too.
+    const query = text.trim().replace(/[.,;:!?]+$/, "")
     const [reference] = this.extract(query, undefined, undefined, {
       chapterRuns: true,
     })
@@ -199,7 +200,7 @@ export class BibleReferenceService {
       const first = reference.verses?.[0]
       return {
         book,
-        chapter: reference.chapter || 1,
+        chapter: reference.chapter,
         verseStart:
           first === undefined
             ? reference.crossChapter?.startVerse
