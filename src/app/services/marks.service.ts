@@ -143,8 +143,9 @@ export class MarksService {
 
   /**
    * Highlights the verses in `color`, or takes their highlight away (null).
-   * Only the colour: a verse's note stays. Resolves to what changed, for an
-   * undo.
+   * Only the colour: a verse's note stays. One already in that colour keeps
+   * its time, so an undo still offered for it works. Resolves to what
+   * changed, for an undo.
    */
   setColor(
     verses: readonly Verse[],
@@ -164,16 +165,21 @@ export class MarksService {
       const now = new Map(marks.map((m) => [markKey(m), m]))
       before = marks.filter((m) => chosen.has(markKey(m)))
       after = verses
-        .map((v) =>
-          withColour(
-            now.get(key(v.bookId, v.chapterNumber, v.number)) ?? {
-              bookId: v.bookId,
-              chapter: v.chapterNumber,
-              verse: v.number,
-            },
-            colour,
-          ),
-        )
+        .map((v) => {
+          const mark: Mark = now.get(
+            key(v.bookId, v.chapterNumber, v.number),
+          ) ?? {
+            bookId: v.bookId,
+            chapter: v.chapterNumber,
+            verse: v.number,
+          }
+          return withColour(
+            mark,
+            color && mark.color === color
+              ? { ...colour, updated: mark.updated }
+              : colour,
+          )
+        })
         .filter((m): m is Mark => !!m)
       return [...marks.filter((m) => !chosen.has(markKey(m))), ...after]
     }).then(() => ({ keys, before, after }))
