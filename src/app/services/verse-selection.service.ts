@@ -8,9 +8,9 @@ import {
   signal,
 } from "@angular/core"
 import { shareableUrl } from "../config"
+import { citationFor, verseLink } from "../utils/citation"
 import { cleanAbbreviation, passageLabel } from "../utils/passage-label"
 import { verseLines, verseText } from "../utils/text-search"
-import { printedNumber, verseRefValue } from "../utils/verse-ref"
 import {
   nextSelection,
   selectionTitle,
@@ -26,7 +26,6 @@ import {
   type MarkChange,
   type MarkColorId,
   MarksService,
-  type VerseLink,
 } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import { PassagePickerHintService } from "./passage-picker-hint.service"
@@ -354,7 +353,7 @@ export class VerseSelectionService {
     passage: { book: Book; chapter: number },
     verses: readonly Verse[],
   ): string {
-    const params = this.linkParams(passage, verses)
+    const params = verseLink(passage.book, passage.chapter, verses)
     const query = new URLSearchParams({ verseStart: String(params.verseStart) })
     if (params.verseEnd !== undefined) {
       query.set("verseEnd", String(params.verseEnd))
@@ -367,42 +366,8 @@ export class VerseSelectionService {
   /** The verses chosen as a list keeps them: their citation and its link. */
   citation(verses: readonly Verse[] = this.chosen()): Citation | undefined {
     const passage = this.passage
-    if (!passage || !verses.length) return undefined
-    return {
-      label: passageLabel(
-        passage.book,
-        passage.chapter,
-        selectionVerses(passage.verses, verses),
-      ),
-      link: this.linkParams(passage, verses),
-    }
-  }
-
-  /** verseStart and verseEnd that open the verses. */
-  private linkParams(
-    passage: { book: Book; chapter: number },
-    verses: readonly Verse[],
-  ): VerseLink {
-    const ref = (verse: Verse) =>
-      verseRefValue(verse, passage.book.id, passage.chapter)
-    // From the lowest printed number to the highest, as the citation runs:
-    // Zc 3 stores 9a, 8, 9b, 10, and its first and last chosen made a link
-    // that ran backwards (9 to 8) or left 8 out.
-    const byPrinted = [...verses].sort(
-      (a, b) => printedNumber(a) - printedNumber(b),
-    )
-    const first = byPrinted[0]
-    const last = byPrinted[byPrinted.length - 1]
-    const start = ref(first)
-    const end = ref(last)
-    // The reader reads the end in the start's numbering: from an addition
-    // ("A17") into the chapter's own verses ("1") it would stop inside the
-    // addition. Such a link opens at the first verse read, whose printed
-    // number (17) may be higher than the rest's.
-    if (typeof start !== typeof end) return { verseStart: ref(verses[0]) }
-    return last !== first
-      ? { verseStart: start, verseEnd: end }
-      : { verseStart: start }
+    if (!passage) return undefined
+    return citationFor(passage.book, passage.chapter, passage.verses, verses)
   }
 
   private set(verses: readonly Verse[]): void {

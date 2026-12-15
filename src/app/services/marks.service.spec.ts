@@ -5,6 +5,7 @@ import { DatabaseService } from "./database.service"
 import {
   MARKS_CHANNEL,
   MAX_NOTE,
+  MAX_TITLE,
   type Mark,
   MarksService,
   mergeMarks,
@@ -350,6 +351,141 @@ describe("MarksService", () => {
       expect(marks.noteOf(verse(8))).toMatchObject({ text: "Paz", to: 9 })
     })
 
+    describe("titles", () => {
+      it("writes a trimmed title and cuts a long one", async () => {
+        await marks.setNote(
+          verse(3),
+          "Paz",
+          cite,
+          undefined,
+          "  Bem-aventuranças ",
+        )
+        expect(noteOf(3)?.title).toBe("Bem-aventuranças")
+
+        await marks.setNote(verse(4), "Paz", cite, undefined, "t".repeat(500))
+        expect(noteOf(4)?.title).toHaveLength(MAX_TITLE)
+      })
+
+      // The apps' note sheets know no titles: saving through them must not lose it.
+      it("keeps the title when a caller does not pass one", async () => {
+        await marks.setNote(verse(3), "Paz", cite, undefined, "Título")
+        await marks.setNote(verse(3), "Paz e bem", cite)
+
+        expect(noteOf(3)).toMatchObject({ text: "Paz e bem", title: "Título" })
+      })
+
+      it("leaves the title out when empty, and takes it away with ''", async () => {
+        await marks.setNote(verse(3), "Paz", cite, undefined, "   ")
+        expect(noteOf(3)).not.toHaveProperty("title")
+
+        await marks.setNote(verse(3), "Paz", cite, undefined, "Título")
+        await marks.setNote(verse(3), "Paz", cite, undefined, "")
+        expect(noteOf(3)).not.toHaveProperty("title")
+      })
+
+      // A title is kept by merge and restore as part of its note.
+      it("survives a merge and a restore", async () => {
+        await marks.setNote(verse(3), "Paz", cite, undefined, "Título")
+        const copy = JSON.parse(JSON.stringify(stored)) as Mark[]
+
+        const titleOf = (m: Mark[]) => m.find((x) => x.verse === 3)?.note?.title
+        expect(titleOf(mergeMarks([], copy))).toBe("Título")
+        expect(titleOf(restoreMarks([], copy))).toBe("Título")
+      })
+    })
+
+    describe("notesIn", () => {
+      it("lists the chapter's notes in verse order, without deletions", async () => {
+        await marks.setNote(verse(9), "Nove", cite)
+        await marks.setNote(verse(3), "Três", cite)
+        await marks.setNote(verse(4), "Quatro", cite)
+        await marks.setNote(verse(4), "", cite)
+        await marks.setNote(verse(2, 6), "Outro capítulo", cite)
+
+        expect(marks.notesIn("mat", 5).map((m) => m.verse)).toEqual([3, 9])
+        expect(marks.notesIn("mat", 7)).toEqual([])
+      })
+    })
+
+    describe("searchNotes", () => {
+      const label = (l: string) => ({ label: l, link: { verseStart: 1 } })
+
+      it("finds by text, title or citation, ignoring case and accents, newest first", async () => {
+        const at = (
+          n: number,
+          text: string,
+          l: string,
+          title?: string,
+          updated = Date.now() - 1000 + n,
+        ): Mark => ({
+          bookId: "mat",
+          chapter: 5,
+          verse: n,
+          note: { text, ...(title ? { title } : {}), cite: label(l), updated },
+        })
+        await marks.merge([
+          at(1, "Misericórdia", "Mateus 5,1"),
+          at(2, "x", "Mateus 5,2", "MISERICORDIA"),
+          at(3, "y", "Misericórdia 5,3"),
+          at(4, "nada", "Mateus 5,4"),
+        ])
+
+        const found = marks.searchNotes("misericordia")
+
+        expect(found.map((m) => m.verse)).toEqual([3, 2, 1])
+        expect(marks.searchNotes("   ")).toEqual([])
+      })
+
+      it("needs every word, and ignores notes taken away", async () => {
+        await marks.setNote(verse(1), "paz na terra", label("Mt 5,1"))
+        await marks.setNote(verse(2), "paz no mar", label("Mt 5,2"))
+        await marks.setNote(verse(2), "", label("Mt 5,2"))
+
+        expect(marks.searchNotes("paz terra").map((m) => m.verse)).toEqual([1])
+        expect(marks.searchNotes("paz").map((m) => m.verse)).toEqual([1])
+      })
+    })
+
+    // The study box saves on blur even when nothing was typed.
+    describe("saving what is already stored", () => {
+      it("changes nothing and stamps nothing", async () => {
+        await marks.setNote(verse(3), "Paz", cite, 5, "Título")
+        const first = noteOf(3)
+        await new Promise((r) => setTimeout(r, 5))
+
+        await marks.setNote(verse(3), "Paz", cite, 5, "Título")
+        await marks.setNote(verse(3), "Paz", cite, 5)
+
+        expect(noteOf(3)).toEqual(first)
+      })
+
+      it("still stamps a real edit later", async () => {
+        await marks.setNote(verse(3), "Paz", cite)
+        const first = noteOf(3)?.updated ?? 0
+
+        await marks.setNote(verse(3), "Paz!", cite)
+
+        expect(noteOf(3)?.updated).toBeGreaterThan(first)
+      })
+    })
+
+    it("says nothing was lost only while the writes are kept", async () => {
+      expect(marks.unsaved()).toBe(false)
+      await marks.setNote(verse(3), "Paz", cite)
+      expect(marks.unsaved()).toBe(false)
+
+      db.update.mockResolvedValueOnce(null)
+      await marks.setNote(verse(4), "Paz", cite)
+      expect(marks.unsaved()).toBe(true)
+    })
+
+    it("says a failed write was not kept", async () => {
+      db.update.mockRejectedValueOnce(new Error("quota"))
+
+      await expect(marks.setNote(verse(3), "Paz", cite)).rejects.toThrow()
+      expect(marks.unsaved()).toBe(true)
+    })
+
     // A private window has no IndexedDB: the note lasts for the visit.
     it("says a note is not kept on the device without IndexedDB", async () => {
       db.update.mockResolvedValue(null)
@@ -541,5 +677,84 @@ describe("MarksService", () => {
       await marks.setColor([verse(3)], "purple")
       await expect(heard).resolves.toBeDefined()
     })
+  })
+})
+
+// The study box shows its field at once, and the store loads a moment later.
+describe("MarksService before the marks are loaded", () => {
+  const cite = { label: "Mateus 5,9", link: { verseStart: 9 } }
+  const verse = {
+    bookId: "mat",
+    chapterNumber: 5,
+    number: 9,
+    verseLabel: "9",
+    text: [],
+  } as Verse
+  let stored: Mark[]
+  let release: () => void
+  let marks: MarksService
+
+  beforeEach(() => {
+    stored = [
+      {
+        bookId: "mat",
+        chapter: 5,
+        verse: 9,
+        note: { text: "Paz", cite, updated: 1 },
+      },
+    ]
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const spy = createSpyObj("DatabaseService", ["getAll", "update"])
+    spy.getAll.mockImplementation(() => gate.then(() => [...stored]))
+    spy.update.mockImplementation(
+      async (_s: string, _k: unknown, change: (m: Mark[]) => Mark[]) => {
+        stored = change([...stored])
+        return [...stored]
+      },
+    )
+    TestBed.configureTestingModule({
+      providers: [{ provide: DatabaseService, useValue: spy }],
+    })
+    marks = TestBed.inject(MarksService)
+  })
+
+  it("is loaded only once the marks are read", async () => {
+    expect(marks.loaded()).toBe(false)
+    release()
+    await vi.waitFor(() => expect(marks.loaded()).toBe(true))
+  })
+
+  // The reader saw no note yet, so an empty field was a field not filled in:
+  // it must not take the stored note away.
+  it("does not take a stored note away with an empty save made too early", async () => {
+    await marks.setNote(verse, "", cite)
+    release()
+    await vi.waitFor(() => expect(marks.loaded()).toBe(true))
+
+    expect(stored[0].note?.text).toBe("Paz")
+    expect(stored[0].noteCleared).toBeUndefined()
+    expect(marks.noteOf(verse)?.text).toBe("Paz")
+  })
+
+  it("still takes it away on purpose once loaded", async () => {
+    release()
+    await vi.waitFor(() => expect(marks.loaded()).toBe(true))
+
+    await marks.setNote(verse, "", cite)
+
+    expect(marks.noteOf(verse)).toBeUndefined()
+    expect(stored[0].noteCleared).toEqual(expect.any(Number))
+  })
+
+  // A text typed before the load is written over what is stored, as a
+  // deliberate edit; the load did not lose it either.
+  it("keeps a text written too early, after the load", async () => {
+    const saved = marks.setNote(verse, "Outra", cite)
+    release()
+    await saved
+
+    expect(stored[0].note?.text).toBe("Outra")
   })
 })

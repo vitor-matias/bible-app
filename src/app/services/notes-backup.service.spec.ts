@@ -120,6 +120,22 @@ describe("NotesBackupService", () => {
     expect(parsed).toEqual([good])
   })
 
+  // A title is part of a note, so a restore or an iCloud sync keeps it.
+  it("keeps a note's title, and leaves out a mark whose title is wrong", () => {
+    const withTitle = (title: unknown): Mark =>
+      ({
+        ...marks[1],
+        note: { ...marks[1].note, title },
+      }) as Mark
+
+    expect(
+      backup.parse(file({ marks: [withTitle(" Paz ")] }))?.[0].note?.title,
+    ).toBe("Paz")
+    for (const bad of [5, "  ", "t".repeat(121)]) {
+      expect(backup.parse(file({ marks: [withTitle(bad)] }))).toEqual([])
+    }
+  })
+
   // A colour with no time can't be merged against.
   it("leaves out a colour that has no time", () => {
     const { updated: _u, ...bare } = marks[0]

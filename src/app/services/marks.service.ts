@@ -7,6 +7,7 @@ import {
   PLATFORM_ID,
   signal,
 } from "@angular/core"
+import { foldText, indexOfWord, searchWords } from "../utils/text-search"
 import { DatabaseService } from "./database.service"
 
 /** Query parameters that open a passage: verseStart, and verseEnd for a range. */
@@ -25,6 +26,8 @@ export interface Citation {
 /** The reader's own note on a verse, or on a range that starts there. */
 export interface Note {
   text: string
+  /** The reader's own heading for it; absent when none (MAX_TITLE at most). */
+  title?: string
   /** The range's last verse, as stored; absent for one verse. */
   to?: number
   /** The range, for «As minhas notas». */
@@ -76,6 +79,8 @@ export const MARK_COLORS: readonly {
 
 /** The longest note kept: a longer one is cut when written. */
 export const MAX_NOTE = 20_000
+/** The longest title kept: a longer one is cut when written. */
+export const MAX_TITLE = 120
 
 const key = (bookId: string, chapter: number, verse: number) =>
   `${bookId} ${chapter} ${verse}`
@@ -205,13 +210,30 @@ export class MarksService {
       new Map(this.marks().map((m) => [key(m.bookId, m.chapter, m.verse), m])),
   )
   private saving: Promise<unknown> = Promise.resolve()
+  private readonly isLoaded = signal(false)
+  private readonly isUnsaved = signal(false)
+
+  /**
+   * Whether the stored marks have been read. Until then notes read as absent:
+   * an editor shows its field only once this is true.
+   */
+  readonly loaded = this.isLoaded.asReadonly()
+
+  /**
+   * True once a save was kept for this visit only (no IndexedDB, or the write
+   * failed): a page can warn the reader that it will be lost.
+   */
+  readonly unsaved = this.isUnsaved.asReadonly()
 
   private channel?: BroadcastChannel
 
   constructor() {
     // Not while prerendering: no IndexedDB, no reader's marks, and an open
     // channel would keep Node running.
-    if (!isPlatformBrowser(inject(PLATFORM_ID))) return
+    if (!isPlatformBrowser(inject(PLATFORM_ID))) {
+      this.isLoaded.set(true)
+      return
+    }
     this.saving = this.load()
     if (typeof BroadcastChannel === "undefined") return
     const channel = new BroadcastChannel(MARKS_CHANNEL)
@@ -226,6 +248,7 @@ export class MarksService {
   private async load(): Promise<void> {
     try {
       this.marks.set(await this.db.getAll<Mark>("marks"))
+      this.isLoaded.set(true)
     } catch (error) {
       console.error("Failed to load the verses' marks:", error)
     }
@@ -255,6 +278,31 @@ export class MarksService {
     return this.byVerse().get(
       key(verse.bookId, verse.chapterNumber, verse.number),
     )?.note
+  }
+
+  /** The notes of one chapter, in verse order (deletion records left out). */
+  notesIn(bookId: string, chapter: number): Mark[] {
+    return this.marks()
+      .filter((m) => m.note && m.bookId === bookId && m.chapter === chapter)
+      .sort((a, b) => a.verse - b.verse)
+  }
+
+  /**
+   * The notes whose text, title or citation has every word of `query` (case
+   * and accents ignored, as the Bible's search), newest first.
+   */
+  searchNotes(query: string): Mark[] {
+    const words = searchWords(query)
+    if (!words.length) return []
+    return this.marks()
+      .filter((m) => {
+        if (!m.note) return false
+        const folded = foldText(
+          `${m.note.title ?? ""} ${m.note.text} ${m.note.cite.label}`,
+        )
+        return words.every((w) => indexOfWord(folded, w) >= 0)
+      })
+      .sort((a, b) => (b.note?.updated ?? 0) - (a.note?.updated ?? 0))
   }
 
   /**
@@ -339,30 +387,53 @@ export class MarksService {
 
   /**
    * Writes the note that starts at `from` (to verse `to`, stored number, for
-   * a range), or takes
-   * it away (empty text). Only the note: the verse's colour stays. Resolves
-   * to whether it is kept on this device (false: for this visit only, as a
-   * private window has no IndexedDB).
+   * a range), or takes it away (empty text). Only the note: the verse's
+   * colour stays. `title` left out keeps the note's title; "" takes it away.
+   * Writing what is already stored changes nothing and stamps nothing.
+   * Resolves to whether it is kept on this device (false: for this visit
+   * only, as a private window has no IndexedDB).
+   *
+   * Taking a note away before the marks are loaded is not done (it resolves
+   * as kept): the reader couldn't see the note yet, so an empty field is
+   * only a field not filled in, and the note must not go with it.
    */
   setNote(
     from: Verse,
     text: string,
     cite: Citation,
     to?: number,
+    title?: string,
   ): Promise<boolean> {
     const k = key(from.bookId, from.chapterNumber, from.number)
     const body = text.slice(0, MAX_NOTE)
+    if (!body.trim() && !this.isLoaded()) return Promise.resolve(true)
     return this.save((marks) => {
       const current = marks.find((m) => markKey(m) === k) ?? {
         bookId: from.bookId,
         chapter: from.chapterNumber,
         verse: from.number,
       }
+      const heading =
+        title === undefined
+          ? current.note?.title
+          : title.trim().slice(0, MAX_TITLE).trim() || undefined
+      const range = to !== undefined && to !== from.number ? to : undefined
+      const had = current.note
+      if (
+        had &&
+        had.text === body &&
+        had.title === heading &&
+        had.to === range &&
+        JSON.stringify(had.cite) === JSON.stringify(cite)
+      ) {
+        return marks
+      }
       const updated = later(noteTime(current))
       const note: Note | undefined = body.trim()
         ? {
             text: body,
-            ...(to !== undefined && to !== from.number ? { to } : {}),
+            ...(heading ? { title: heading } : {}),
+            ...(range !== undefined ? { to: range } : {}),
             cite,
             updated,
           }
@@ -424,11 +495,13 @@ export class MarksService {
     const saving = this.saving
       .catch(() => {})
       .then(async () => {
-        const saved = await this.db.update<Mark>(
-          "marks",
-          (m) => [m.bookId, m.chapter, m.verse],
-          change,
-        )
+        const saved = await this.db
+          .update<Mark>("marks", (m) => [m.bookId, m.chapter, m.verse], change)
+          .catch((error) => {
+            this.isUnsaved.set(true)
+            throw error
+          })
+        if (!saved) this.isUnsaved.set(true)
         this.marks.set(saved ?? change([...this.marks()]))
         if (saved) this.channel?.postMessage("changed")
         return saved !== null

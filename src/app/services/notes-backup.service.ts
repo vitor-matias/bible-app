@@ -5,6 +5,7 @@ import {
   type Citation,
   MARK_COLORS,
   MAX_NOTE,
+  MAX_TITLE,
   type Mark,
   MarksService,
   type Note,
@@ -183,7 +184,7 @@ function citation(v: unknown): Citation | null {
 
 function note(v: unknown): Note | null {
   if (!isObject(v)) return null
-  const { text, to, updated } = v
+  const { text, to, updated, title } = v
   const cite = citation(v["cite"])
   if (typeof text !== "string" || !text.trim() || text.length > MAX_NOTE) {
     return null
@@ -191,7 +192,19 @@ function note(v: unknown): Note | null {
   if (!cite || !time(updated) || (to !== undefined && !whole(to, 9999))) {
     return null
   }
-  return { text, ...(to !== undefined ? { to } : {}), cite, updated }
+  if (
+    title !== undefined &&
+    (typeof title !== "string" || !title.trim() || title.length > MAX_TITLE)
+  ) {
+    return null
+  }
+  return {
+    text,
+    ...(title ? { title: title.trim() } : {}),
+    ...(to !== undefined ? { to } : {}),
+    cite,
+    updated,
+  }
 }
 
 /**
