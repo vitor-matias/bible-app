@@ -125,7 +125,11 @@ export class BookmarkSelectorComponent implements OnInit {
   /** What a removal or its undo did, said under the ribbons until the next tap. */
   private notice = ""
 
+  /** A removal asked for and not yet in the list. */
+  private removing?: RemoveOffer
   removed?: RemoveOffer
+  /** The undo was pressed here: a ribbon back from another tab takes no focus. */
+  private undoing = false
   private pressTimer?: ReturnType<typeof setTimeout>
   private pressOrigin?: { x: number; y: number }
 
@@ -217,35 +221,59 @@ export class BookmarkSelectorComponent implements OnInit {
     const ribbon = this.ribbons.find((r) => r.value === color)
     const bookmark = ribbon?.bookmark && { ...ribbon.bookmark }
     if (!ribbon || !bookmark) return
-    // A removal that could not be saved has nothing to take back.
-    this.ribbonsService.remove(ribbon, () => {
-      this.removed = undefined
-      this.changeDetector.markForCheck()
-    })
-    this.removed = {
+    this.removing = {
       bookmark,
       name: ribbon.spoken.toLowerCase(),
       from: this.passageLabel(bookmark.bookId, bookmark.chapter),
     }
-    this.notice = `O marcador ${this.removed.name} foi removido de ${this.removed.from}.`
-    this.changeDetector.markForCheck()
+    // Said, and its undo offered, once the list has it (updateRibbons): one
+    // that could not be saved has nothing to say or to take back.
+    this.ribbonsService.remove(ribbon, () => {
+      this.removing = undefined
+    })
   }
 
+  /** The offer stays until the ribbon is back, to try again if it isn't. */
   undoRemove(): void {
     if (!this.removed) return
+    this.undoing = true
+    this.ribbonsService.restore(this.removed.bookmark)
+  }
+
+  /** What the list says of a removal under way, and of the undo offered. */
+  private followRemoval(allBookmarks: Bookmark[]): void {
+    const marked = (color: string) =>
+      allBookmarks.find((b) => b.color === color)
+    const removing = this.removing
+    if (removing && !marked(removing.bookmark.color)) {
+      this.removing = undefined
+      this.removed = removing
+      this.undoing = false
+      this.notice = `O marcador ${removing.name} foi removido de ${removing.from}.`
+      return
+    }
+    // The offer ends when the removed ribbon is marked again (its undo, a new
+    // mark) or another ribbon takes its chapter: a chapter holds one ribbon,
+    // so putting this one back would delete that other one.
+    if (!this.removed) return
     const { bookmark, name, from } = this.removed
-    this.ribbonsService.restore(bookmark)
+    const { bookId, chapter, color } = bookmark
+    const here = (b: Bookmark) => b.bookId === bookId && b.chapter === chapter
+    const back = marked(color)
+    if (!back && !allBookmarks.some(here)) return
     this.removed = undefined
+    if (!back || !here(back)) return
     this.notice = `O marcador ${name} voltou a ${from}.`
+    if (!this.undoing) return
+    this.undoing = false
     // The undo row leaves the page: focus goes to the ribbon it put back.
     afterNextRender(
       () =>
         this.host.nativeElement
-          .querySelector<HTMLElement>(`.tile[data-color="${bookmark.color}"]`)
+          .querySelector<HTMLElement>(`.tile[data-color="${color}"]`)
           ?.focus(),
       { injector: this.injector },
     )
-    this.changeDetector.markForCheck()
   }
 
   private passageLabel(bookId: string, chapter: number): string {
@@ -275,20 +303,7 @@ export class BookmarkSelectorComponent implements OnInit {
 
   updateRibbons(allBookmarks: Bookmark[]) {
     this.ribbons = this.ribbonsService.ribbons(allBookmarks)
-    // The offer ends when the removed ribbon is marked again (its undo, a new
-    // mark) or another ribbon takes its chapter: a chapter holds one ribbon,
-    // so putting this one back would delete that other one.
-    const gone = this.removed?.bookmark
-    if (
-      gone &&
-      allBookmarks.some(
-        (b) =>
-          b.color === gone.color ||
-          (b.bookId === gone.bookId && b.chapter === gone.chapter),
-      )
-    ) {
-      this.removed = undefined
-    }
+    this.followRemoval(allBookmarks)
     this.state = bookmarksSheetState(
       this.ribbons,
       this.data.bookId,

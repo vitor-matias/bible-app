@@ -435,6 +435,79 @@ describe("BookmarkSelectorComponent", () => {
       expect(document.activeElement).toBe(button("Azul,"))
     })
 
+    // Said at once, it stayed said when the save then failed.
+    it("says nothing of a removal, nor of an undo, that could not be saved", async () => {
+      const said = () =>
+        fixture.nativeElement.querySelector(".hint").textContent
+      bookmarkServiceSpy.removeBookmark.mockRejectedValueOnce(
+        new Error("Quota"),
+      )
+      rightClick(button("Azul,"))
+      await settle()
+      removeItem()?.click()
+      await settle()
+      expect(said()).not.toContain("foi removido")
+
+      rightClick(button("Azul,"))
+      await settle()
+      removeItem()?.click()
+      bookmarksSubject.next([])
+      await settle()
+      bookmarkServiceSpy.addBookmark.mockRejectedValueOnce(new Error("Quota"))
+      undoButton()?.focus()
+      undoButton()?.click()
+      await settle()
+
+      expect(said()).not.toContain("voltou")
+      // Still there, with the focus, to try again.
+      expect(undoButton()).not.toBeNull()
+      expect(document.activeElement).toBe(undoButton())
+    })
+
+    // «Sobre a Bíblia» disables free tiles: focused before the list had the
+    // ribbon back, the tile refused it and the focus fell to the body.
+    it("puts focus on the ribbon back where free ribbons are disabled", async () => {
+      // The data is one object for every test: the page goes back after this.
+      const { data } = fixture.componentInstance
+      const { bookId } = data
+      onTestFinished(() => {
+        data.bookId = bookId
+      })
+      data.bookId = "about"
+      bookmarksSubject.next([...mockBookmarks])
+      await settle()
+      rightClick(button("Azul,"))
+      await settle()
+      removeItem()?.click()
+      bookmarksSubject.next([])
+      await settle()
+      expect(button("Azul,").hasAttribute("disabled")).toBe(true)
+
+      undoButton()?.focus()
+      undoButton()?.click()
+      await settle()
+      bookmarksSubject.next(mockBookmarks)
+      await settle()
+
+      expect(document.activeElement).toBe(button("Azul,"))
+    })
+
+    it("takes no focus for a ribbon marked again in another tab", async () => {
+      rightClick(button("Azul,"))
+      await settle()
+      removeItem()?.click()
+      bookmarksSubject.next([])
+      await settle()
+      // The menu gives the focus back to its ribbon as it goes.
+      await vi.waitFor(() => expect(removeItem()).toBeNull())
+      const red = button("Vermelho")
+      red.focus()
+      bookmarksSubject.next(mockBookmarks)
+      await settle()
+
+      expect(document.activeElement).toBe(red)
+    })
+
     it("offers no undo for a removal that failed to save", async () => {
       bookmarkServiceSpy.removeBookmark.mockRejectedValue(new Error("Quota"))
       rightClick(button("Azul,"))
