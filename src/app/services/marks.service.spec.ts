@@ -533,6 +533,37 @@ describe("MarksService", () => {
       ])
     })
 
+    // «Não foi possível apagar a nota», and the next save took it away.
+    it("does not do a refused deletion, colour or copy behind the reader's back", async () => {
+      await marks.setNote(verse(3), "Paz", cite)
+      const refuse = () => db.update.mockRejectedValueOnce(new Error("quota"))
+      refuse()
+      await expect(marks.setNote(verse(3), "", cite)).rejects.toThrow()
+      refuse()
+      await expect(marks.setColor([verse(3)], "purple")).rejects.toThrow()
+      refuse()
+      await expect(
+        marks.restore([
+          {
+            bookId: "mat",
+            chapter: 5,
+            verse: 20,
+            color: "blue",
+            updated: Date.now() + 1000,
+          },
+        ]),
+      ).rejects.toThrow()
+
+      expect(marks.noteOf(verse(3))?.text).toBe("Paz")
+      expect(marks.colorOf(verse(3))).toBeUndefined()
+      expect(marks.colorOf(verse(20))).toBeUndefined()
+      expect(marks.unsaved()).toBe(false)
+
+      await marks.setNote(verse(4), "Bem", cite)
+      expect(noteOf(3)?.text).toBe("Paz")
+      expect(stored.some((m) => m.verse === 20)).toBe(false)
+    })
+
     // A rejected write is kept for the visit, and a retry adds nothing.
     it("keeps a rejected note in memory, and a retry stores it once", async () => {
       db.update.mockRejectedValueOnce(new Error("quota"))
@@ -856,6 +887,22 @@ describe("MarksService before the marks are loaded", () => {
     await saved
 
     expect(stored[0].note?.text).toBe("Outra")
+  })
+
+  // «Nota apagada», with the note still on its verse.
+  it("does not say a note was taken away when the store neither reads nor writes", async () => {
+    failLoad = true
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    release()
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalled())
+    const spy = TestBed.inject(DatabaseService) as unknown as {
+      update: ReturnType<typeof vi.fn>
+    }
+    spy.update.mockRejectedValue(new Error("blocked"))
+    await marks.setNote(verse, "Nova", cite).catch(() => {})
+    expect(marks.noteOf(verse)?.text).toBe("Nova")
+
+    await expect(marks.setNote(verse, "", cite)).rejects.toThrow("blocked")
   })
 
   // A store that failed to read but writes fine has been read back by then.

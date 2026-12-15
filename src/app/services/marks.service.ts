@@ -436,7 +436,10 @@ export class MarksService {
   ): Promise<boolean> {
     const k = key(from.bookId, from.chapterNumber, from.number)
     const body = text.slice(0, MAX_NOTE)
-    if (!body.trim() && !this.isLoaded()) return Promise.resolve(true)
+    // A note in memory was written in this visit: the reader does see it.
+    if (!body.trim() && !this.isLoaded() && !this.noteOf(from)) {
+      return Promise.resolve(true)
+    }
     return this.save((marks) => {
       const current = marks.find((m) => markKey(m) === k) ?? {
         bookId: from.bookId,
@@ -479,7 +482,7 @@ export class MarksService {
         ...marks.filter((m) => markKey(m) !== k),
         ...(kept(next) ? [next] : []),
       ]
-    })
+    }, body.trim() !== "")
   }
 
   /**
@@ -522,7 +525,15 @@ export class MarksService {
     return this.save(change).then(() => {})
   }
 
-  private save(change: (marks: Mark[]) => Mark[]): Promise<boolean> {
+  /**
+   * `keepRejected`: a write the store refuses stays for this visit and goes in
+   * with the next save. Only for what the reader typed. Callers tell them that
+   * anything else refused was not done, so nothing of it may stay behind.
+   */
+  private save(
+    change: (marks: Mark[]) => Mark[],
+    keepRejected = false,
+  ): Promise<boolean> {
     const saving = this.saving
       .catch(() => {})
       .then(async () => {
@@ -537,10 +548,10 @@ export class MarksService {
               change(pending ? mergeMarks(items, this.marks()) : items),
           )
           .catch((error) => {
-            this.isUnsaved.set(true)
-            // Kept in memory, as for no IndexedDB: the next save stores it
-            // (applying a change again to what it meets changes nothing).
-            this.marks.set(change([...this.marks()]))
+            if (keepRejected) {
+              this.isUnsaved.set(true)
+              this.marks.set(change([...this.marks()]))
+            }
             throw error
           })
         this.isUnsaved.set(!saved)
