@@ -196,9 +196,20 @@ h3 {
     fill: CanvasText;
   }
 
+  /* Without its fill, the chapter being read is told by its outline. */
   .tile.current {
     outline: 3px solid Highlight;
     outline-offset: -3px;
+  }
+
+  .tile:disabled {
+    opacity: 1;
+    border-color: GrayText;
+    color: GrayText;
+  }
+
+  .tile:disabled .glyph {
+    fill: GrayText;
   }
 }
 
