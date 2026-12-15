@@ -12,7 +12,7 @@
     <!-- The way back through this session's reading, in the header's one row of
          chrome in study mode; it carries the page's heading there. -->
     @if (studyModeActive) {
-    @defer {
+    @defer (on immediate) {
     <study-trail data-no-swipe></study-trail>
     }
     }
@@ -24,7 +24,7 @@
        reader's, projected into its middle column: #bookContainer and #bookBlock
        stand in for the drawer's, so chapter transitions and deep-linked verse
        scrolling work here without knowing which layout is on screen. -->
-  @defer {
+  @defer (on immediate) {
   <study-layout [books]="books" [book]="book" [chapter]="chapter ?? null" [chapters]="chaptersWithIntro" [chapterNumber]="chapterNumber"
     [autoScrollControls]="showAutoScrollControls" (ready)="onStudyReady()" (selectBook)="onBookSubmit($event)"
     (selectChapter)="onChapterSubmit($event)">

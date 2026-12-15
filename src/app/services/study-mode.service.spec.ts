@@ -3,14 +3,25 @@ import { TestBed } from "@angular/core/testing"
 import { createSpyObj, type SpyObj } from "../testing/spy-obj"
 import { NativeChromeService } from "./native-chrome.service"
 import { PreferencesService } from "./preferences.service"
-import { STUDY_MODE_MIN_WIDTH, StudyModeService } from "./study-mode.service"
+import {
+  STUDY_CHUNK,
+  STUDY_MODE_MIN_WIDTH,
+  StudyModeService,
+} from "./study-mode.service"
+import { ToastService } from "./toast.service"
 
 function configure(
   width: number,
   stored: boolean,
-  { platformId = "browser", app = false, keys = true } = {},
+  {
+    platformId = "browser",
+    app = false,
+    keys = true,
+    chunk = () => Promise.resolve(),
+  } = {},
 ): {
   service: StudyModeService
+  toast: SpyObj<ToastService>
   preferences: SpyObj<PreferencesService>
   /** Flips the window across the threshold, as the media query would. */
   setWide: (wide: boolean) => void
@@ -23,10 +34,13 @@ function configure(
   ])
   preferences.getStudyMode.mockReturnValue(stored)
   preferences.getStudyShortcuts.mockReturnValue(keys)
+  const toast = createSpyObj<ToastService>("ToastService", ["show"])
 
   TestBed.configureTestingModule({
     providers: [
       { provide: PreferencesService, useValue: preferences },
+      { provide: ToastService, useValue: toast },
+      { provide: STUDY_CHUNK, useValue: chunk },
       { provide: PLATFORM_ID, useValue: platformId },
       { provide: NativeChromeService, useValue: { enabled: app } },
     ],
@@ -50,7 +64,7 @@ function configure(
     query.matches = wide
     for (const handler of listeners) handler()
   }
-  return { service, preferences, setWide }
+  return { service, toast, preferences, setWide }
 }
 
 describe("StudyModeService", () => {
@@ -75,6 +89,98 @@ describe("StudyModeService", () => {
     expect(configure(1400, false).service.active()).toBe(false)
     TestBed.resetTestingModule()
     expect(configure(800, true).service.active()).toBe(false)
+  })
+
+  describe("its chunk", () => {
+    /** A chunk that arrives, or fails, when the spec says. */
+    function pending() {
+      let arrive = () => {}
+      let fail = () => {}
+      const chunk = vi.fn(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            arrive = resolve
+            fail = () => reject(new Error("Failed to fetch"))
+          }),
+      )
+      return { chunk, arrive: () => arrive(), fail: () => fail() }
+    }
+    const settle = async () => {
+      TestBed.tick()
+      await vi.waitFor(() => Promise.resolve())
+      await Promise.resolve()
+      TestBed.tick()
+    }
+
+    // An empty page for a second on a slow link, and for good offline.
+    it("is not shown until it has arrived, and is then", async () => {
+      const { chunk, arrive } = pending()
+      const { service } = configure(1400, true, { chunk })
+
+      await settle()
+      expect(service.active()).toBe(true)
+      expect(service.shown()).toBe(false)
+
+      arrive()
+      await settle()
+      expect(service.shown()).toBe(true)
+    })
+
+    it("is fetched only for a reader who asked for study mode, and only once", async () => {
+      const { chunk } = pending()
+      const { service, setWide } = configure(1400, false, { chunk })
+      await settle()
+      expect(chunk).not.toHaveBeenCalled()
+
+      service.setEnabled(true)
+      await settle()
+      setWide(false)
+      setWide(true)
+      await settle()
+
+      expect(chunk).toHaveBeenCalledTimes(1)
+    })
+
+    // Offline, or a deploy that replaced it: say so, keep the choice, ask once.
+    it("failing tells the reader, keeps the choice, and is not asked for again at a resize", async () => {
+      const { chunk, fail } = pending()
+      const { service, toast, preferences, setWide } = configure(1400, true, {
+        chunk,
+      })
+      await settle()
+
+      fail()
+      await settle()
+
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Não foi possível abrir o modo de estudo",
+      )
+      expect(service.shown()).toBe(false)
+      expect(service.enabled()).toBe(true)
+      expect(preferences.setStudyMode).not.toHaveBeenCalled()
+      setWide(false)
+      setWide(true)
+      await settle()
+      expect(chunk).toHaveBeenCalledTimes(1)
+    })
+
+    it("tries again when the reader turns study mode on again", async () => {
+      const { chunk, fail, arrive } = pending()
+      const { service } = configure(1400, true, { chunk })
+      await settle()
+      fail()
+      await settle()
+
+      service.setEnabled(false)
+      await settle()
+      service.setEnabled(true)
+      await settle()
+      expect(chunk).toHaveBeenCalledTimes(2)
+      arrive()
+      await settle()
+
+      expect(service.shown()).toBe(true)
+    })
   })
 
   // Shrinking a window must not forget what the reader chose.

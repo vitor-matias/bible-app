@@ -3,7 +3,9 @@ import {
   afterNextRender,
   computed,
   DestroyRef,
+  effect,
   Injectable,
+  InjectionToken,
   Injector,
   inject,
   PLATFORM_ID,
@@ -12,6 +14,24 @@ import {
 import { Subject } from "rxjs"
 import { NativeChromeService } from "./native-chrome.service"
 import { PreferencesService } from "./preferences.service"
+import { ToastService } from "./toast.service"
+
+/**
+ * Fetches what study mode is drawn with: the layout and the trail, the two
+ * lazy chunks the reader's @defer blocks hold. A token so that specs need not
+ * go to the network, and can make it fail.
+ */
+export const STUDY_CHUNK = new InjectionToken<() => Promise<unknown>>(
+  "STUDY_CHUNK",
+  {
+    providedIn: "root",
+    factory: () => () =>
+      Promise.all([
+        import("../components/study-layout/study-layout.component"),
+        import("../components/study-trail/study-trail.component"),
+      ]),
+  },
+)
 
 /**
  * Narrowest window the three-column study layout is offered at. Below it the
@@ -40,6 +60,7 @@ export class StudyModeService {
   private readonly nativeChrome = inject(NativeChromeService)
   private readonly destroyRef = inject(DestroyRef)
   private readonly injector = inject(Injector)
+  private readonly fetchChunk = inject(STUDY_CHUNK)
 
   private readonly widthQuery?: MediaQueryList
   private readonly wide = signal(false)
@@ -50,6 +71,15 @@ export class StudyModeService {
   /** The reader asked for study mode. */
   readonly enabled = this.asked.asReadonly()
   readonly active = computed(() => this.wide() && this.asked())
+
+  private readonly chunk = signal(false)
+  private tried = false
+  /**
+   * The layout is the page: study mode is asked for, fits, and its chunk is
+   * here. Until then the reader keeps the one-column chapter, rather than an
+   * empty page while a slow link fetches it, or for good if it never comes.
+   */
+  readonly shown = computed(() => this.active() && this.chunk())
   /**
    * The study layout is on screen, which is when the header swaps its toolbar
    * for the one-row chrome: that row reads tokens the layout's chunk brings, so
@@ -98,6 +128,10 @@ export class StudyModeService {
       injector: this.injector,
     })
 
+    effect(() => {
+      if (this.active()) this.load()
+    })
+
     const onChange = () => this.refreshAvailability()
     const query = this.widthQuery
     if (query?.addEventListener) {
@@ -115,6 +149,23 @@ export class StudyModeService {
     }
   }
 
+  /**
+   * One try per page load, and one more each time the reader turns study mode
+   * on: a chunk that is not coming (offline, a deploy that replaced it) is not
+   * asked for again at every resize. The choice is kept either way.
+   */
+  private load(): void {
+    if (this.chunk() || this.tried) return
+    this.tried = true
+    this.fetchChunk().then(
+      () => this.chunk.set(true),
+      () =>
+        this.injector
+          .get(ToastService)
+          .show("Não foi possível abrir o modo de estudo"),
+    )
+  }
+
   /** Re-measures the window. Called when the query flips, and by tests. */
   refreshAvailability(): void {
     if (!isPlatformBrowser(this.platformId) || this.nativeChrome.enabled) return
@@ -125,6 +176,7 @@ export class StudyModeService {
 
   setEnabled(enabled: boolean): void {
     if (enabled === this.asked()) return
+    if (enabled) this.tried = false
     this.asked.set(enabled)
     this.preferences.setStudyMode(enabled)
   }

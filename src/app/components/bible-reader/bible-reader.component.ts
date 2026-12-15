@@ -310,7 +310,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    * index stay in the plain reader). The layout itself is a lazy chunk.
    */
   get studyModeActive(): boolean {
-    return this.studyMode.active() && !this.isPage
+    return this.studyMode.shown() && !this.isPage
   }
 
   private studyWas = false
@@ -321,11 +321,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    * Switching layout swaps the element that scrolls, and left at that dropped a
    * reader halfway down a chapter at the top of it. The verse being read is
    * noted before the swap and put back after: when the layout is on screen for
-   * study mode (its chunk may still be on its way), at once on the way out.
+   * study mode (it comes up a moment after the swap), at once on the way out.
    */
   constructor() {
     effect(() => {
-      const active = this.studyMode.active()
+      const active = this.studyMode.shown()
       untracked(() => {
         if (active === this.studyWas) return
         this.studyReading =

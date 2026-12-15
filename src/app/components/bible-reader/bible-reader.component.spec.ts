@@ -45,7 +45,10 @@ import { OfflineDataService } from "../../services/offline-data.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
-import { StudyModeService } from "../../services/study-mode.service"
+import {
+  STUDY_CHUNK,
+  StudyModeService,
+} from "../../services/study-mode.service"
 import { CHAPTER_STEP } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
@@ -2359,20 +2362,43 @@ describe("BibleReaderComponent", () => {
   })
 
   describe("study mode", () => {
+    /** The chunk study mode is drawn with, arriving or failing when a spec says. */
+    let arrive: () => void
+    let fail: () => void
+
     /** The service as the browser has it once the window is measured: wide, and asked for. */
-    function turnStudyModeOn(): void {
+    function askForStudyMode(): StudyModeService {
       const study = TestBed.inject(StudyModeService)
       ;(study as unknown as { widthQuery: { matches: boolean } }).widthQuery = {
         matches: true,
       }
       study.refreshAvailability()
       study.setEnabled(true)
+      return study
+    }
+
+    /** Asked for, and its chunk here: study mode is the layout. */
+    async function turnStudyModeOn(): Promise<void> {
+      const study = askForStudyMode()
+      TestBed.tick()
+      arrive()
+      await vi.waitFor(() => {
+        TestBed.tick()
+        expect(study.shown()).toBe(true)
+      })
     }
 
     beforeEach(async () => {
       // Its blocks wait to be told: what loads, and when, is the thing under test.
       TestBed.resetTestingModule()
       await setUpTestBed({ deferBlockBehavior: DeferBlockBehavior.Manual })
+      TestBed.overrideProvider(STUDY_CHUNK, {
+        useValue: () =>
+          new Promise<void>((resolve, reject) => {
+            arrive = resolve
+            fail = () => reject(new Error("Failed to fetch"))
+          }),
+      })
       fixture = TestBed.createComponent(BibleReaderComponent)
       component = fixture.componentInstance
     })
@@ -2393,7 +2419,7 @@ describe("BibleReaderComponent", () => {
     it("opens the three columns behind a defer block, and puts the reader's text in them", async () => {
       fixture.detectChanges()
       await fixture.whenStable()
-      turnStudyModeOn()
+      await turnStudyModeOn()
       fixture.detectChanges()
 
       // The columns and the trail in the header's row: two chunks, neither loaded.
@@ -2416,6 +2442,57 @@ describe("BibleReaderComponent", () => {
       ).not.toBeNull()
     })
 
+    // The columns were projected inside the @defer, so the page was empty while
+    // the chunk came (a second on a slow link) and for good if it never did.
+    it("keeps the one-column chapter until the chunk has arrived", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      const study = askForStudyMode()
+      fixture.detectChanges()
+
+      expect(study.active()).toBe(true)
+      expect(component.studyModeActive).toBe(false)
+      expect(
+        fixture.nativeElement.querySelector("mat-drawer-container"),
+      ).not.toBeNull()
+      expect(await fixture.getDeferBlocks()).toHaveLength(0)
+
+      arrive()
+      await vi.waitFor(() => {
+        TestBed.tick()
+        expect(component.studyModeActive).toBe(true)
+      })
+      fixture.detectChanges()
+
+      expect(
+        fixture.nativeElement.querySelector("mat-drawer-container"),
+      ).toBeNull()
+    })
+
+    it("stays the one-column chapter when the chunk cannot be fetched", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      const study = askForStudyMode()
+      TestBed.tick()
+
+      fail()
+      await vi.waitFor(() =>
+        expect(snackBarSpy.open).toHaveBeenCalledWith(
+          "Não foi possível abrir o modo de estudo",
+          expect.anything(),
+          expect.anything(),
+        ),
+      )
+      fixture.detectChanges()
+
+      expect(study.enabled()).toBe(true)
+      expect(component.studyModeActive).toBe(false)
+      expect(
+        fixture.nativeElement.querySelector("mat-drawer-container"),
+      ).not.toBeNull()
+    })
+
     // Study mode always scrolls: the panel follows the scroll position.
     it("scrolls whatever the reading layout's view mode is", async () => {
       fixture.detectChanges()
@@ -2423,7 +2500,7 @@ describe("BibleReaderComponent", () => {
       component.viewMode = "paged"
       expect(component.effectiveViewMode).toBe("paged")
 
-      turnStudyModeOn()
+      await turnStudyModeOn()
 
       expect(component.effectiveViewMode).toBe("scrolling")
     })
@@ -2437,7 +2514,7 @@ describe("BibleReaderComponent", () => {
       component.viewMode = "paged"
       expect(component.showAutoScrollControls).toBe(false)
 
-      turnStudyModeOn()
+      await turnStudyModeOn()
 
       expect(component.showAutoScrollControls).toBe(true)
     })
@@ -2446,7 +2523,7 @@ describe("BibleReaderComponent", () => {
     it("is not the layout of the About page", async () => {
       fixture.detectChanges()
       await fixture.whenStable()
-      turnStudyModeOn()
+      await turnStudyModeOn()
       expect(component.studyModeActive).toBe(true)
 
       component.book = { ...component.book, id: "about" } as Book
@@ -2458,7 +2535,7 @@ describe("BibleReaderComponent", () => {
     it("opens a book or a chapter from the rail, which has no drawer to close", async () => {
       fixture.detectChanges()
       await fixture.whenStable()
-      turnStudyModeOn()
+      await turnStudyModeOn()
       fixture.detectChanges()
       expect(component.bookDrawer).toBeUndefined()
 
@@ -2473,7 +2550,7 @@ describe("BibleReaderComponent", () => {
     it("leaves the saved view mode alone while it is on", async () => {
       fixture.detectChanges()
       await fixture.whenStable()
-      turnStudyModeOn()
+      await turnStudyModeOn()
 
       component.onToggleViewMode()
 
