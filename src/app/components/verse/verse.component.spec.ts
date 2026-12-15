@@ -2308,6 +2308,32 @@ describe("VerseComponent", () => {
         expect(event.defaultPrevented).toBe(true)
       })
 
+      // In poetry the number hangs in the margin: the pencil beside it pushed
+      // "3" off a phone's screen.
+      it("sits under a poetry verse's number, which stays where it was", () => {
+        const psalm = makeVerse({
+          number: 119,
+          text: [
+            { type: "quote", text: "que não praticam o mal", identLevel: 1 },
+            { type: "footnote", text: "nota", reference: "1" },
+          ],
+        })
+        render(psalm)
+        ;(fixture.nativeElement as HTMLElement).style.paddingLeft = "60px"
+        const left = number().getBoundingClientRect().left
+        withNote()
+        render({ ...psalm })
+
+        const pencil = icon().getBoundingClientRect()
+        const digits = number().getBoundingClientRect()
+        expect(digits.left).toBeCloseTo(left, 0)
+        expect(pencil.left).toBeGreaterThanOrEqual(digits.left)
+        expect(pencil.top).toBeGreaterThan(digits.top)
+        const at = (box: DOMRect) =>
+          document.elementFromPoint(box.left + box.width / 2, box.bottom - 2)
+        expect(at(pencil)?.closest(".personalNote")).toBe(icon())
+      })
+
       // The icon's target reaches over the number, as the notes icon's did:
       // the number must keep a click on itself, and the icon on its own.
       it("takes a click on the number before the icon, and on the icon before the number", () => {
