@@ -7,6 +7,7 @@ import {
   MAX_NOTE,
   type Mark,
   MarksService,
+  hasNewer,
   mergeMarks,
   restoreMarks,
 } from "./marks.service"
@@ -95,6 +96,39 @@ describe("MarksService", () => {
         expect(marks.colorOf(verse(4))).toBe("yellow")
       },
     )
+
+    // Another device merges by time: at their old one, its «3-5» stayed.
+    it("has another device cite what is left too", async () => {
+      const other = structuredClone(stored)
+      await marks.setColor([verse(4)], null, undefined, cite)
+
+      const label = (m: Mark) => [m.verse, m.colorCite?.label]
+      const merged = mergeMarks(other, stored).filter((m) => m.color)
+      expect(merged.map(label).slice(-2)).toEqual([
+        [3, "Mateus 5,3.5"],
+        [5, "Mateus 5,3.5"],
+      ])
+      expect(hasNewer(stored, other)).toBe(true)
+    })
+
+    it("has another device cite a run coloured again in the same colour", async () => {
+      const other = structuredClone(stored)
+      await marks.setColor([verse(3)], "yellow", cite([3]), cite)
+
+      const merged = mergeMarks(other, stored)
+      expect(merged.find((m) => m.verse === 3)?.colorCite?.label).toBe(
+        "Mateus 5,3",
+      )
+    })
+
+    it("still knows the colour given last, however the marks are ordered", async () => {
+      await marks.setColor([verse(4)], "blue", cite([4]), cite)
+
+      const blue = stored.find((m) => m.verse === 4)?.updated ?? 0
+      for (const n of [3, 5]) {
+        expect(stored.find((m) => m.verse === n)?.updated).toBeLessThan(blue)
+      }
+    })
 
     it("leaves runs it takes nothing from as they are", async () => {
       await marks.setColor([verse(7)], "yellow", cite([7]), cite)

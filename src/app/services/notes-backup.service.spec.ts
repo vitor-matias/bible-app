@@ -34,11 +34,15 @@ describe("NotesBackupService", () => {
   let native: { enabled: boolean; shareFile: ReturnType<typeof vi.fn> }
   let toast: { show: ReturnType<typeof vi.fn> }
   let backup: NotesBackupService
+  let books: { id: string }[]
+  let loadBooks: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
     store = { all: () => marks, restore: vi.fn().mockResolvedValue(2) }
     native = { enabled: false, shareFile: vi.fn().mockResolvedValue(true) }
     toast = { show: vi.fn() }
+    books = [{ id: "mat" }, { id: "est" }]
+    loadBooks = vi.fn().mockResolvedValue(undefined)
     TestBed.configureTestingModule({
       providers: [
         { provide: MarksService, useValue: store },
@@ -46,7 +50,7 @@ describe("NotesBackupService", () => {
         { provide: ToastService, useValue: toast },
         {
           provide: BookService,
-          useValue: { getBooks: () => [{ id: "mat" }, { id: "est" }] },
+          useValue: { getBooks: () => books, initializeBooks: loadBooks },
         },
       ],
     })
@@ -191,6 +195,27 @@ describe("NotesBackupService", () => {
       await backup.restore(picked(backup.serialize()))
       expect(store.restore).toHaveBeenCalledWith(marks)
       expect(toast.show).toHaveBeenCalledWith("Cópia restaurada: 2 versículos")
+    })
+
+    // Every mark was of a book not known yet, and dropped: «já tinha tudo».
+    it("waits for the book list when the page opened without it", async () => {
+      const loaded = books
+      books = []
+      loadBooks.mockImplementation(async () => {
+        books = loaded
+      })
+      await backup.restore(picked(backup.serialize()))
+      expect(store.restore).toHaveBeenCalledWith(marks)
+    })
+
+    it("says so when the book list can't be had", async () => {
+      books = []
+      loadBooks.mockRejectedValue(new Error("offline"))
+      await backup.restore(picked(backup.serialize()))
+      expect(store.restore).not.toHaveBeenCalled()
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Não foi possível restaurar a cópia",
+      )
     })
 
     it("says so when the copy had nothing new", async () => {
