@@ -271,6 +271,35 @@ describe("StudyPanelComponent", () => {
       expect(labels).toEqual(["Mateus 5,3-12", "Mateus 4,1-25"])
     })
 
+    // The old chapter's request, still out when the reader moved on, answered
+    // into what the panel keeps for the chapters it has quoted.
+    it("lets go of the references still being fetched when the chapter changes", () => {
+      bibleRef.extract.mockImplementation((text: string) =>
+        text === "Mc 12,28-34" ? [reference("mrk", 12, 28, 34)] : [],
+      )
+      const pending = new Subject<Chapter>()
+      api.getChapter.mockReturnValue(pending)
+      const citing = (number: number): Chapter => ({
+        bookId: "mat",
+        number,
+        verses: [verse(1, [plain("Texto"), references("Mc 12,28-34")])],
+      })
+      setInputs({ book: BOOK, chapter: citing(22) })
+      expect(api.getChapter).toHaveBeenCalledTimes(1)
+
+      setInputs({ chapter: { bookId: "mat", number: 23, verses: [] } })
+      expect(pending.observed).toBe(false)
+      pending.next({
+        bookId: "mrk",
+        number: 12,
+        verses: [verse(28, [plain("Qual é o primeiro?")])],
+      })
+
+      // Not remembered as quoted: the next chapter to cite it asks again.
+      setInputs({ chapter: citing(24) })
+      expect(api.getChapter).toHaveBeenCalledTimes(2)
+    })
+
     it("does not fetch a chapter again to quote from it a second time", () => {
       bibleRef.extract.mockImplementation((text: string) =>
         text === "Mc 12,28-34" ? [reference("mrk", 12, 28, 34)] : [],

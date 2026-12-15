@@ -3,7 +3,9 @@ import {
   ChangeDetectorRef,
   Component,
   ElementRef,
+  input,
   NO_ERRORS_SCHEMA,
+  output,
   PendingTasks,
   PLATFORM_ID,
   signal,
@@ -2614,6 +2616,121 @@ describe("BibleReaderComponent", () => {
       expect(preferencesServiceSpy.setViewMode).toHaveBeenCalledWith(
         "scrolling",
       )
+    })
+  })
+
+  // Study mode swaps the element that scrolls: the verse being read had to be
+  // put back, in the layout the reader arrived in and in the one they left.
+  describe("the verse being read, across study mode", () => {
+    /** Stands in for the layout: a scroller of its own, which says when it is drawn. */
+    @Component({
+      selector: "study-layout",
+      template: `<div class="study-pane" style="height: 300px; overflow: auto"><ng-content /></div>`,
+    })
+    class StubLayout {
+      readonly ready = output<void>()
+    }
+
+    /** A verse several lines tall. */
+    @Component({
+      selector: "verse",
+      template: `{{ data().number }} {{ "Palavra ".repeat(60) }}`,
+      host: { style: "display: block" },
+    })
+    class StubVerse {
+      readonly data = input.required<{ number: number }>()
+      readonly nextVerseStartsWithQuote = input(false)
+    }
+
+    let host: HTMLElement
+    let study: StudyModeService
+
+    beforeEach(async () => {
+      TestBed.resetTestingModule()
+      await setUpTestBed({
+        imports: [MatSidenavModule, StubLayout, StubVerse],
+      })
+      TestBed.overrideProvider(STUDY_CHUNK, {
+        useValue: () => Promise.resolve(),
+      })
+      fixture = TestBed.createComponent(BibleReaderComponent, {
+        inferTagName: true,
+      })
+      component = fixture.componentInstance
+      const verses = Array.from({ length: 40 }, (_, i) => ({
+        bookId: "gen",
+        chapterNumber: 1,
+        number: i + 1,
+        text: [],
+      }))
+      apiServiceSpy.getChapter.mockReturnValue(
+        of({ ...mockChapter, verses } as unknown as Chapter),
+      )
+      fixture.detectChanges()
+      await fixture.whenStable()
+      host = fixture.nativeElement as HTMLElement
+      study = TestBed.inject(StudyModeService)
+    })
+
+    const verse = (id: number) =>
+      host.querySelector(`verse[id="${id}"]`) as HTMLElement
+    const drawer = () => host.querySelector("mat-drawer-content") as HTMLElement
+    const pane = () => host.querySelector(".study-pane") as HTMLElement
+    /** Whether the verse's first line is at the top of the scroller, give or take a line. */
+    const atTop = (id: number, scroller: HTMLElement) =>
+      Math.abs(
+        verse(id).getClientRects()[0].top -
+          scroller.getBoundingClientRect().top,
+      ) < 40
+
+    async function settle(): Promise<void> {
+      for (let pass = 0; pass < 4; pass++) {
+        TestBed.tick()
+        fixture.detectChanges()
+        await fixture.whenStable()
+      }
+    }
+
+    /** The layout says it is drawn, as its first frame is. */
+    const layoutReady = () =>
+      fixture.debugElement
+        .query(By.directive(StubLayout))
+        .componentInstance.ready.emit()
+
+    async function turnStudyMode(on: boolean): Promise<void> {
+      if (on) {
+        ;(study as unknown as { widthQuery: unknown }).widthQuery = {
+          matches: true,
+        }
+        study.refreshAvailability()
+      }
+      study.setEnabled(on)
+      await settle()
+    }
+
+    it("is put back at the top when study mode comes up", async () => {
+      verse(20).scrollIntoView({ block: "start" })
+      expect(atTop(20, drawer())).toBe(true)
+
+      await turnStudyMode(true)
+      layoutReady()
+
+      expect(pane()).not.toBeNull()
+      expect(pane().scrollTop).toBeGreaterThan(0)
+      expect(atTop(20, pane())).toBe(true)
+    })
+
+    it("is put back at the top when study mode goes", async () => {
+      await turnStudyMode(true)
+      layoutReady()
+      verse(25).scrollIntoView({ block: "start" })
+      expect(atTop(25, pane())).toBe(true)
+
+      await turnStudyMode(false)
+
+      expect(pane()).toBeNull()
+      expect(drawer().scrollTop).toBeGreaterThan(0)
+      expect(atTop(25, drawer())).toBe(true)
     })
   })
 

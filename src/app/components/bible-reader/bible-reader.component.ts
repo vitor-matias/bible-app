@@ -349,6 +349,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private restoreReading(): void {
     const id = this.studyReading
     this.studyReading = undefined
+    // The text's element is looked up through a view query, which is only as
+    // fresh as the reader's last pass: draw first, so it is the layout's now.
+    if (id) this.cdr.detectChanges()
     const verse = id
       ? (
           this.bookBlock?.nativeElement as HTMLElement | undefined

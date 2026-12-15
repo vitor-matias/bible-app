@@ -2236,18 +2236,39 @@ describe("VerseComponent", () => {
   describe("a verse that is only to be read", () => {
     const book = { id: "gen", shortName: "Génesis" } as Book
 
-    it("is not chosen by a tap, and its number is no button", () => {
+    const render = () => {
       const verse = makeVerse({})
       TestBed.inject(VerseSelectionService).setChapter(book, 1, [verse])
       fixture.componentRef.setInput("selectable", false)
       setData(fixture, verse)
       fixture.detectChanges()
-      const number = fixture.nativeElement.querySelector(".verseNumber")
+      return fixture.nativeElement.querySelector(".verseNumber") as HTMLElement
+    }
+    const chosen = () => TestBed.inject(VerseSelectionService).verses()
 
-      number.click()
+    // Each way in is tried on its own, and the result read after each: a
+    // second tap would choose the verse again and let it go, hiding the first.
+    it("is not chosen by a tap on its number", () => {
+      render().click()
+
+      expect(chosen()).toEqual([])
+    })
+
+    it("is not chosen by a tap on its text", () => {
+      render()
+
       ;(fixture.nativeElement.querySelector(".verseRun") as HTMLElement).click()
 
-      expect(TestBed.inject(VerseSelectionService).verses()).toEqual([])
+      expect(chosen()).toEqual([])
+    })
+
+    it("is not chosen from the keyboard, and its number is no button", () => {
+      const number = render()
+
+      number.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }))
+      expect(chosen()).toEqual([])
+      number.dispatchEvent(new KeyboardEvent("keydown", { key: " " }))
+      expect(chosen()).toEqual([])
       expect(number.hasAttribute("role")).toBe(false)
       expect(number.hasAttribute("tabindex")).toBe(false)
     })
