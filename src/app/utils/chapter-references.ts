@@ -118,7 +118,10 @@ export function placeReferences(
         continue
       }
       if (part.type !== "references") {
-        if (part.type !== "footnote" && part.text.trim()) words = true
+        if (part.type !== "footnote" && part.text.trim()) {
+          words = true
+          previousSection = undefined
+        }
         continue
       }
       placed.push({

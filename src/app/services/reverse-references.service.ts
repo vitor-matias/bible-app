@@ -2,6 +2,7 @@ import { Injectable, inject } from "@angular/core"
 import { BehaviorSubject, type Observable } from "rxjs"
 import { placeReferences } from "../utils/chapter-references"
 import { verseText } from "../utils/text-search"
+import { printedNumber, verseRefValue } from "../utils/verse-ref"
 import {
   type BibleReference,
   BibleReferenceService,
@@ -18,7 +19,7 @@ export type IncomingReference = {
   bookId: Book["id"]
   chapterNumber: Chapter["number"]
   link: (string | number)[]
-  queryParams: Record<string, number> | null
+  queryParams: { verseStart: string | number } | null
   /** The span of the target this citation covers, for matching a verse. */
   fromVerse: Verse["number"]
   toVerse: Verse["number"]
@@ -123,7 +124,7 @@ export class ReverseReferencesService {
     const byPassage = new Map<string, IncomingReference>()
     for (const entry of candidates) {
       if (verse < entry.fromVerse || verse > entry.toVerse) continue
-      const passage = `${entry.bookId}:${entry.chapterNumber}:${entry.queryParams?.["verseStart"]}`
+      const passage = `${entry.bookId}:${entry.chapterNumber}:${entry.queryParams?.verseStart}`
       const kept = byPassage.get(passage)
       if (!kept || (kept.source === "nota" && entry.source === "referência")) {
         byPassage.set(passage, entry)
@@ -170,7 +171,7 @@ export class ReverseReferencesService {
             if (
               placed.underMajorHeading &&
               position === 0 &&
-              this.bookService.findBook(reference.book).id === book.id
+              this.bookService.findTypedBook(reference.book)?.id === book.id
             ) {
               continue
             }
@@ -223,12 +224,18 @@ export class ReverseReferencesService {
     reference: BibleReference,
     via: IncomingReference["source"],
   ): void {
-    const target = this.bookService.findBook(reference.book)
-    // findBook falls back to the About page for anything it cannot resolve;
-    // a citation of that is a parse artefact, not a passage.
-    if (target.id === "about") return
+    // The book of the Bible the text names: "joao 3,16" is the Gospel, not the
+    // introduction with the id "joao". One of no book is a parse artefact.
+    const target = this.bookService.findTypedBook(reference.book)
+    if (!target) return
 
     const source = `${book.id}:${chapter.number}:${citedFrom}`
+    // Named and linked as printed, which is not always as stored (Ester).
+    const citing = chapter.verses?.find((verse) => verse.number === citedFrom)
+    const printed = citing ? printedNumber(citing) : citedFrom
+    const verseStart = citing
+      ? verseRefValue(citing, book.id, chapter.number)
+      : citedFrom
 
     // A citation covers what it names, which is not always verses in one
     // chapter: "Mc 12" is a whole chapter, "Jb 38-39" a run of them, and
@@ -240,7 +247,7 @@ export class ReverseReferencesService {
 
       const entry: IncomingReference = {
         key,
-        label: `${book.shortName} ${chapter.number},${citedFrom}`,
+        label: `${book.shortName} ${chapter.number},${printed}`,
         bookId: book.id,
         chapterNumber: chapter.number,
         link: [
@@ -248,7 +255,7 @@ export class ReverseReferencesService {
           this.bookService.getUrlAbrv(book),
           this.bookService.getChapterUrlSegment(chapter.number),
         ],
-        queryParams: { verseStart: citedFrom },
+        queryParams: { verseStart },
         fromVerse: span.from,
         toVerse: span.to,
         source: via,

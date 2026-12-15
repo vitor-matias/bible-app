@@ -408,6 +408,8 @@ export class OfflineDataService implements OnDestroy {
       safeLocalStorage()?.setItem(this.groupIntrosCacheFlagKey, "true")
       return true
     } catch (error) {
+      // The flag may by now be a newer run's.
+      if (removed()) return true
       // An expired refresh stores the books with a new timestamp: a flag left
       // from before would make the retry skip the introductions.
       safeLocalStorage()?.removeItem(this.groupIntrosCacheFlagKey)

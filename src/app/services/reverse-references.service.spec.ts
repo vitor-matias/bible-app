@@ -24,7 +24,7 @@ const MARK = {
   chapterCount: 16,
 } as Book
 
-const ABOUT = { id: "about", shortName: "Sobre", abrv: "Sobre" } as Book
+const JOHN = { id: "jhn", shortName: "João", abrv: "Jo" } as Book
 
 function verse(number: number, references?: string): Verse {
   return {
@@ -56,14 +56,16 @@ describe("ReverseReferencesService", () => {
     bibleRef.extract.mockReturnValue([])
 
     const bookService = createSpyObj<BookService>("BookService", [
-      "findBook",
+      "findTypedBook",
       "getUrlAbrv",
       "getChapterUrlSegment",
     ])
-    bookService.findBook.mockImplementation((id: string) => {
+    bookService.findTypedBook.mockImplementation((id: string) => {
       if (id === "mat" || id === "Mt") return MATTHEW
       if (id === "mrk" || id === "Mc") return MARK
-      return ABOUT
+      // The introduction to the Letters of John has this id: not a book typed.
+      if (id === "joao") return JOHN
+      return undefined
     })
     bookService.getUrlAbrv.mockImplementation((book: Book) =>
       book.abrv.toLowerCase(),
@@ -388,6 +390,65 @@ describe("ReverseReferencesService", () => {
     expect(service.state).toBe("ready")
     expect(service.incomingFor("about", 1, 1)).toEqual([])
   })
+
+  it("indexes a book by the name typed for it, as a link to it opens", async () => {
+    bibleRefWith([
+      { book: "joao", chapter: 3, verses: [{ type: "single", verse: 16 }] },
+    ])
+
+    await service.ensureIndex()
+
+    expect(service.incomingFor("jhn", 3, 16)).toHaveLength(1)
+  })
+
+  // Ester 1 stores its addition first, so the chapter's own verse 1 is key 18.
+  it.each([
+    { number: 18, numberLabel: "1", label: "Ester 1,1", verseStart: 1 },
+    {
+      number: 17,
+      numberLabel: "17",
+      supplement: true,
+      label: "Ester 1,17",
+      verseStart: "A17",
+    },
+  ])(
+    "names and links the citing verse as printed: $verseStart",
+    async ({ label, verseStart, ...stored }) => {
+      const citing = {
+        ...stored,
+        bookId: "est",
+        chapterNumber: 1,
+        text: [
+          { type: "text", text: "palavras" },
+          { type: "references", text: "Mc 12,31" },
+          { type: "footnote", text: "Mc 12,32", reference: "" },
+        ],
+      } as unknown as Verse
+      configure([
+        {
+          id: "est",
+          shortName: "Ester",
+          abrv: "Est",
+          chapters: [{ bookId: "est", number: 1, verses: [citing] }],
+        } as unknown as Book,
+      ])
+      bibleRef.extract.mockImplementation((text: string) => [
+        {
+          book: "mrk",
+          chapter: 12,
+          verses: [{ type: "single", verse: Number(text.split(",")[1]) }],
+        } as BibleReference,
+      ])
+
+      await service.ensureIndex()
+
+      for (const verse of [31, 32]) {
+        expect(service.incomingFor("mrk", 12, verse)).toMatchObject([
+          { label, queryParams: { verseStart }, excerpt: "palavras" },
+        ])
+      }
+    },
+  )
 
   it("builds once, however many callers ask", async () => {
     bibleRefWith([{ book: "mrk", chapter: 12, verses: [] }])
