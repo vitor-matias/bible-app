@@ -211,10 +211,16 @@
 /* Printed: the list alone, black on white from either theme, notes whole. */
 @media print {
   :host,
-  :host * {
+  :host *:not(.swatch) {
     color: #000 !important;
     background: #fff !important;
     box-shadow: none !important;
+  }
+
+  /* Printers leave backgrounds out unless told: this one is the colour. */
+  .swatch {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 
   .toolbar-wrapper,

@@ -11,6 +11,7 @@ import { NOTE_KEPT_APP, NOTE_KEPT_WEB } from "../../services/notes.service"
 import { NotesBackupService } from "../../services/notes-backup.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
+import { printMedia } from "../../testing/forced-colors"
 import { createSpyObj, lastCall } from "../../testing/spy-obj"
 import { entriesOf, MyNotesComponent } from "./my-notes.component"
 
@@ -658,6 +659,22 @@ describe("MyNotesComponent", () => {
       button.click()
 
       expect(print).toHaveBeenCalled()
+    })
+
+    // All white but the swatches, which are the highlight's colour.
+    it("prints the colour of a highlight", async () => {
+      create(false, many())
+      const swatch = host().querySelector(".swatch") as HTMLElement
+      const onScreen = getComputedStyle(swatch).backgroundColor
+      try {
+        await printMedia(true)
+        const printed = getComputedStyle(swatch)
+        expect(printed.backgroundColor).toBe(onScreen)
+        expect(printed.backgroundColor).not.toBe("rgb(255, 255, 255)")
+        expect(printed.printColorAdjust).toBe("exact")
+      } finally {
+        await printMedia(false)
+      }
     })
   })
 

@@ -549,7 +549,10 @@ export class MarksService {
   ): Promise<boolean> {
     const k = key(from.bookId, from.chapterNumber, from.number)
     const body = text.slice(0, MAX_NOTE)
-    if (!body.trim() && !this.isLoaded()) return Promise.resolve(true)
+    // A note in memory was written in this visit: the reader does see it.
+    if (!body.trim() && !this.isLoaded() && !this.noteOf(from)) {
+      return Promise.resolve(true)
+    }
     const draft: Draft | undefined =
       body.trim() && !this.app
         ? {
@@ -569,23 +572,21 @@ export class MarksService {
       // Until the write is confirmed, a draft stands in for it if the page goes.
       this.unconfirmed.set(k, draft)
       if (this.leaving) this.journal(k, draft)
-    } else {
-      // Taken away: a draft of it still waiting must not bring it back.
-      this.unconfirmed.delete(k)
-      this.unjournal(k)
     }
+    // This text's own, or the one of the note being taken away.
+    const waiting = this.unconfirmed.get(k)
     const written = this.write(from, body, cite, to, title, k)
-    if (draft) {
-      void written.then(
-        (kept) => {
-          if (kept && this.unconfirmed.get(k) === draft) {
-            this.unconfirmed.delete(k)
-            this.unjournal(k)
-          }
-        },
-        () => {},
-      )
-    }
+    void written.then(
+      (kept) => {
+        // Stored, or taken away: its draft must not bring it back. One typed
+        // since stays, and a refused write rejects and leaves the draft too.
+        if ((kept || !draft) && this.unconfirmed.get(k) === waiting) {
+          this.unconfirmed.delete(k)
+          this.unjournal(k)
+        }
+      },
+      () => {},
+    )
     return written
   }
 
@@ -655,7 +656,7 @@ export class MarksService {
         ...marks.filter((m) => markKey(m) !== k),
         ...(kept(next) ? [next] : []),
       ]
-    })
+    }, body.trim() !== "")
   }
 
   /**
@@ -698,7 +699,15 @@ export class MarksService {
     return this.save(change).then(() => {})
   }
 
-  private save(change: (marks: Mark[]) => Mark[]): Promise<boolean> {
+  /**
+   * `keepRejected`: a write the store refuses stays for this visit and goes in
+   * with the next save. Only for what the reader typed. Callers tell them that
+   * anything else refused was not done, so nothing of it may stay behind.
+   */
+  private save(
+    change: (marks: Mark[]) => Mark[],
+    keepRejected = false,
+  ): Promise<boolean> {
     const saving = this.saving
       .catch(() => {})
       .then(async () => {
@@ -713,10 +722,10 @@ export class MarksService {
               change(pending ? mergeMarks(items, this.marks()) : items),
           )
           .catch((error) => {
-            this.isUnsaved.set(true)
-            // Kept in memory, as for no IndexedDB: the next save stores it
-            // (applying a change again to what it meets changes nothing).
-            this.marks.set(change([...this.marks()]))
+            if (keepRejected) {
+              this.isUnsaved.set(true)
+              this.marks.set(change([...this.marks()]))
+            }
             throw error
           })
         this.isUnsaved.set(!saved)
