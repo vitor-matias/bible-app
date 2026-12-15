@@ -25,6 +25,7 @@ import { noteKept } from "../../services/notes.service"
 import { NotesBackupService } from "../../services/notes-backup.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
+import { clickIfMouse } from "../../utils/pointer-hint"
 
 /** One line of the list: a note, or verses coloured together. */
 export interface MyNotesEntry {
@@ -60,6 +61,11 @@ export class MyNotesComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router)
   private readonly destroyRef = inject(DestroyRef)
   readonly native = this.nativeChrome.enabled
+  /** The apps are touch: only the website says «Clique» to a mouse. */
+  readonly emptyHint = (() => {
+    const hint = "Toque num versículo para o sublinhar ou escrever uma nota."
+    return this.native ? hint : clickIfMouse(hint)
+  })()
   readonly backup = inject(NotesBackupService)
   readonly kept = noteKept(this.nativeChrome)
   private readonly books = toSignal(this.bookService.books$, {

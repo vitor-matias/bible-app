@@ -41,7 +41,7 @@
          even when its references are a long way down. -->
     <p class="verse-caption">{{ verseCaption }}</p>
     } @else {
-    <p class="panel-empty small how-to">Toque num versículo para ver o que a edição diz dele.</p>
+    <p class="panel-empty small how-to">{{ chooseHint }}</p>
     }
     @if (referenceGroups.length) {
     <!-- Tracked by label as well: a division and the first passage inside it

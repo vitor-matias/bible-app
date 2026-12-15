@@ -91,6 +91,16 @@ function reference(
   }
 }
 
+/** The window has these pointers and no others. */
+function pointersAre(...found: ("fine" | "coarse")[]): void {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query: string) =>
+      ({
+        matches: found.some((kind) => query === `(any-pointer: ${kind})`),
+      }) as MediaQueryList,
+  )
+}
+
 describe("StudyPanelComponent", () => {
   let component: StudyPanelComponent
   let fixture: ComponentFixture<StudyPanelComponent>
@@ -1794,12 +1804,27 @@ describe("StudyPanelComponent", () => {
     })
 
     it("tells a reader with nothing chosen how to begin", () => {
+      pointersAre("coarse")
+      fixture = TestBed.createComponent(StudyPanelComponent)
+      component = fixture.componentInstance
       setInputs({ book: BOOK, chapter: chapterWith() })
 
       expect(text(".how-to")).toBe(
         "Toque num versículo para ver o que a edição diz dele.",
       )
       expect(fixture.nativeElement.querySelector(".verse-caption")).toBeNull()
+    })
+
+    // A mouse, and no finger to tap with.
+    it("says «Clique» to a mouse and no touch", () => {
+      pointersAre("fine")
+      fixture = TestBed.createComponent(StudyPanelComponent)
+      component = fixture.componentInstance
+      setInputs({ book: BOOK, chapter: chapterWith() })
+
+      expect(text(".how-to")).toBe(
+        "Clique num versículo para ver o que a edição diz dele.",
+      )
     })
 
     it("says which verse is chosen and how many references it has", () => {

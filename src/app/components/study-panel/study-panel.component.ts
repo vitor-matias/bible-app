@@ -46,6 +46,7 @@ import {
   placeReferences,
   sectionStartsIn,
 } from "../../utils/chapter-references"
+import { clickIfMouse } from "../../utils/pointer-hint"
 import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
 
 /**
@@ -292,6 +293,10 @@ export class StudyPanelComponent implements OnChanges {
   private readonly network = inject(NetworkService)
   private readonly offlineData = inject(OfflineDataService)
   private readonly studyMode = inject(StudyModeService)
+  /** What the references tab says before a verse is chosen: a click, for a mouse. */
+  protected readonly chooseHint = clickIfMouse(
+    "Toque num versículo para ver o que a edição diz dele.",
+  )
   private readonly cdr = inject(ChangeDetectorRef)
   private readonly destroyRef = inject(DestroyRef)
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef)

@@ -16,6 +16,16 @@ import {
   VerseSelectionService,
 } from "./verse-selection.service"
 
+/** The window has these pointers and no others. */
+function pointersAre(...found: ("fine" | "coarse")[]): void {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query: string) =>
+      ({
+        matches: found.some((kind) => query === `(any-pointer: ${kind})`),
+      }) as MediaQueryList,
+  )
+}
+
 describe("VerseSelectionService", () => {
   const book = { id: "psa", shortName: "Salmos", abrv: "Sl" } as Book
   const verse = (number: number) =>
@@ -120,6 +130,41 @@ describe("VerseSelectionService", () => {
         duration: VERSE_HINT_MS,
       })
       expect(preferences.setVerseHintSeen).toHaveBeenCalled()
+    })
+
+    // The website with a mouse and no touch: nothing to «tocar» with.
+    it("says «Clique» on the website to a mouse and no touch", async () => {
+      native.enabled = false
+      pointersAre("fine")
+      selection.offerHint()
+      await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
+
+      expect(toast.show).toHaveBeenCalledWith(
+        "Clique num versículo para o sublinhar, copiar ou partilhar.",
+        { duration: VERSE_HINT_MS },
+      )
+    })
+
+    it("keeps «Toque» on the website for a touch screen", async () => {
+      native.enabled = false
+      pointersAre("fine", "coarse")
+      selection.offerHint()
+      await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
+
+      expect(toast.show).toHaveBeenCalledWith(VERSE_HINT, {
+        duration: VERSE_HINT_MS,
+      })
+    })
+
+    // The apps are touch, whatever a tablet's keyboard brings with it.
+    it("keeps «Toque» in the apps, even where a mouse is attached", async () => {
+      pointersAre("fine")
+      selection.offerHint()
+      await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
+
+      expect(toast.show).toHaveBeenCalledWith(VERSE_HINT, {
+        duration: VERSE_HINT_MS,
+      })
     })
 
     it("stays quiet once seen, or under the picker's own hint", async () => {

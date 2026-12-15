@@ -26,6 +26,7 @@ import {
   ribbonColor,
   ribbonToMove,
 } from "../../services/bookmark-ribbons.service"
+import { pointers } from "../../utils/pointer-hint"
 
 /** The move offered above the ribbons, or, once made, its undo. */
 interface MoveOffer {
@@ -64,9 +65,7 @@ function swallowNextClick(): void {
  * one: a tablet with a mouse, or a laptop with a touch screen, takes both.
  */
 function removeHint(view: Window | null): string {
-  const has = (query: string) => !!view?.matchMedia?.(query).matches
-  const mouse = has("(any-pointer: fine)")
-  const touch = has("(any-pointer: coarse)")
+  const { mouse, touch } = pointers(view)
   if (mouse && touch) {
     return "Mantenha premido ou clique com o botão direito num marcador para o remover."
   }
