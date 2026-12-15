@@ -22,6 +22,11 @@
   color: inherit;
 }
 
+/* Words the printed edition sets in italics (the API marks them). */
+.italic {
+  font-style: italic;
+}
+
 /* A heading centred on lines of its own, amid the verse's inline text. Not a
    block box: Safari misplaces a block inside inline text set in columns (the
    page-by-page view) and draws it over the lines before it (Is 14,23-24). An

@@ -68,7 +68,7 @@
         @if (i === unnumberedNotesAt) {
           <ng-container *ngTemplateOutlet="noteMark"></ng-container>
         }
-        <span class="verseRun" [ngClass]="{'allCaps': text.allCaps}" [class.interactive]="notesOnText" (click)="onTextClick($event)">{{ text.text }}</span>
+        <span class="verseRun" [ngClass]="{'allCaps': text.allCaps, 'italic': text.italic}" [class.interactive]="notesOnText" (click)="onTextClick($event)">{{ text.text }}</span>
       }
 
       <!-- References -->
