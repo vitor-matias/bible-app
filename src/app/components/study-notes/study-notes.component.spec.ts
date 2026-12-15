@@ -157,6 +157,12 @@ describe("StudyNotesComponent", () => {
     await settle()
   }
 
+  afterEach(() => {
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith("offline-bible-note-draft:")) localStorage.removeItem(k)
+    }
+  })
+
   beforeEach(() => {
     vi.useFakeTimers()
     failing = false
@@ -461,6 +467,48 @@ describe("StudyNotesComponent", () => {
 
       expect(db.update).not.toHaveBeenCalled()
       expect(toast.showUndo).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("a title with no text", () => {
+    // It cannot be a note of its own, and would go with the verse.
+    it("becomes the note's text when the reader leaves, rather than being lost", async () => {
+      await start([])
+      select(3)
+      await settle()
+      await type("Só o título", titleField())
+      await blur(titleField())
+
+      expect(savedNote(3)?.text).toBe("Só o título")
+      expect(savedNote(3)?.title).toBeUndefined()
+      expect(field().value).toBe("Só o título")
+      expect(titleField().value).toBe("")
+    })
+
+    it("becomes the note's text when another verse is chosen", async () => {
+      await start([])
+      select(3)
+      await settle()
+      await type("Título solto", titleField())
+      select(4)
+      await settle()
+
+      expect(savedNote(3)?.text).toBe("Título solto")
+    })
+
+    // Going from the title to the text is not leaving: the text is next.
+    it("stays a title while the reader moves on to the text", async () => {
+      await start([])
+      select(3)
+      await settle()
+      await type("Título", titleField())
+      titleField().dispatchEvent(
+        new FocusEvent("blur", { relatedTarget: field() }),
+      )
+      await settle(NOTES_TAB_SAVE_MS * 2)
+
+      expect(db.update).not.toHaveBeenCalled()
+      expect(titleField().value).toBe("Título")
     })
   })
 

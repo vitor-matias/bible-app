@@ -220,6 +220,12 @@ export class StudyNotesComponent implements OnDestroy {
     this.timer = setTimeout(() => this.write(false), NOTES_TAB_SAVE_MS)
   }
 
+  /** Focus moving between the two fields is not leaving them. */
+  protected onBlur(event: FocusEvent): void {
+    const to = event.relatedTarget
+    this.write(!(to instanceof Node && this.host.nativeElement.contains(to)))
+  }
+
   /** Blur, the page going away, a fold: leaves the field, so saves for good. */
   flush(): void {
     this.write(true)
@@ -245,8 +251,8 @@ export class StudyNotesComponent implements OnDestroy {
     const bound = this.bound()
     // A field is only bound once the marks are loaded, so none is written before.
     if (!bound || !this.dirty) return
-    const text = this.text()
-    const title = this.title()
+    let text = this.text()
+    let title = this.title()
     const stored = this.marks.noteOf(bound.from)
     if (
       !this.failed &&
@@ -257,17 +263,25 @@ export class StudyNotesComponent implements OnDestroy {
       return
     }
     if (!text.trim()) {
-      // Nothing stored: nothing to take away (a title alone is not a note).
-      if (!stored || !leaving) return
-      this.dirty = false
-      this.notes.remove(
-        bound.from,
-        stored.text,
-        stored.cite,
-        stored.to,
-        stored.title,
-      )
-      return
+      if (!leaving) return
+      if (stored) {
+        this.dirty = false
+        this.notes.remove(
+          bound.from,
+          stored.text,
+          stored.cite,
+          stored.to,
+          stored.title,
+        )
+        return
+      }
+      // A title with no text is not a note, and would be lost on leaving: it
+      // becomes the note's text.
+      if (!title.trim()) return
+      text = title.trim()
+      title = ""
+      this.text.set(text)
+      this.title.set(title)
     }
     const sending = this.sending
     if (

@@ -4,10 +4,10 @@
     <h2 class="group-label" id="study-note-cite">{{ note.cite.label }}</h2>
     <label class="field-label" for="study-note-title">Título (opcional)</label>
     <input id="study-note-title" class="field title" type="text" autocomplete="off" [attr.maxlength]="maxTitle"
-      [value]="title()" (input)="onTitle($any($event.target).value)" (blur)="flush()" />
+      [value]="title()" (input)="onTitle($any($event.target).value)" (blur)="onBlur($event)" />
     <label class="field-label" for="study-note-text">Nota</label>
     <textarea id="study-note-text" class="field" rows="7" placeholder="Escreva aqui a sua nota…"
-      [attr.maxlength]="maxNote" [value]="text()" (input)="onText($any($event.target).value)" (blur)="flush()"></textarea>
+      [attr.maxlength]="maxNote" [value]="text()" (input)="onText($any($event.target).value)" (blur)="onBlur($event)"></textarea>
     <p class="status">
       @switch (status()) {
       @case ('saved') { Guardado }

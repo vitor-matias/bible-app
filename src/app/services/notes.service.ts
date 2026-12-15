@@ -61,7 +61,20 @@ export class NotesService {
   /** The note that starts at this verse, from its icon. */
   openAt(verse: Verse): void {
     const note = this.marks.noteOf(verse)
-    if (note) this.open(verse, note.cite, note.to)
+    if (!note) return
+    if (!this.nativeChrome.enabled && this.studyMode.layoutDrawn()) {
+      // The notes tab, with the note's own verses chosen, as the bar's Nota.
+      const last = note.to ?? verse.number
+      this.selection.choose(
+        Array.from(
+          { length: last - verse.number + 1 },
+          (_, i) => verse.number + i,
+        ),
+      )
+      this.studyMode.showInPanel("notes")
+      return
+    }
+    this.open(verse, note.cite, note.to)
   }
 
   private open(from: Verse, cite: Citation, to?: number): void {

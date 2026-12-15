@@ -2482,6 +2482,24 @@ describe("StudyPanelComponent", () => {
       ])
     })
 
+    // At a large text four tabs are wider than a narrow panel: the last was
+    // reached by scrolling the strip sideways. They wrap.
+    it("keeps every tab inside a narrow panel, wrapping rather than scrolling", () => {
+      document.body.append(fixture.nativeElement)
+      fixture.nativeElement.style.cssText =
+        "display:block;width:260px;font-size:24px"
+      fixture.detectChanges()
+
+      const strip = fixture.nativeElement.querySelector(".tab-strip")
+      const edge = strip.getBoundingClientRect()
+      for (const tab of fixture.nativeElement.querySelectorAll(".tab")) {
+        expect(tab.getBoundingClientRect().right).toBeLessThanOrEqual(
+          edge.right + 0.5,
+        )
+      }
+      fixture.nativeElement.remove()
+    })
+
     it("shows the reader's notes for the chapter when chosen", () => {
       component.selectTab("notes")
       fixture.detectChanges()

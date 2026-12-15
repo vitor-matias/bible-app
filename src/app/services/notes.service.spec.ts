@@ -74,6 +74,7 @@ describe("NotesService", () => {
       "verses",
       "citation",
       "clear",
+      "choose",
     ])
     selection.verses.mockImplementation(() => chosen)
     selection.citation.mockReturnValue(cite)
@@ -141,6 +142,20 @@ describe("NotesService", () => {
 
       expect(asked).not.toHaveBeenCalled()
       expect(lastCall(bottomSheet.open)[0]).toBe(NoteSheetComponent)
+    })
+
+    // The note's icon beside the verse number, in study mode: the same tab.
+    it("opens the notes tab from a note's icon, over the verses the note covers", () => {
+      TestBed.inject(StudyModeService).layoutDrawn.set(true)
+      const asked = vi.fn()
+      TestBed.inject(StudyModeService).panelRequests$.subscribe(asked)
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+
+      notes.openAt(verse(3))
+
+      expect(selection.choose).toHaveBeenCalledWith([3, 4, 5])
+      expect(asked).toHaveBeenCalledExactlyOnceWith("notes")
+      expect(bottomSheet.open).not.toHaveBeenCalled()
     })
 
     // A single verse is no range: `to` would repeat the verse it starts on.
