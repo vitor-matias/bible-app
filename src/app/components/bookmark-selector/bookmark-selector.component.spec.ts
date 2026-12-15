@@ -511,6 +511,19 @@ describe("BookmarkSelectorComponent", () => {
     expect(bottomSheetRefSpy.dismiss).toHaveBeenCalled()
   })
 
+  // It was 40 px, under a thumb's 44, and the light theme's grey on the dark one.
+  it("makes its close button a 44 px target in the text colour", () => {
+    const close = fixture.nativeElement.querySelector(
+      ".close-button",
+    ) as HTMLButtonElement
+    const { width, height } = close.getBoundingClientRect()
+
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(44)
+    expect(getComputedStyle(close).color).toBe(
+      getComputedStyle(fixture.nativeElement.querySelector("h3")).color,
+    )
+  })
+
   describe("the chapter being read", () => {
     beforeEach(() => {
       bookmarksSubject.next([

@@ -21,6 +21,15 @@
   padding-left: 4px;
 }
 
+/* The icon button's own 40px is under a thumb's 44, and its colour is a light
+   theme's grey on the dark one. */
+.close-button {
+  width: 44px;
+  height: 44px;
+  --mat-icon-button-icon-color: var(--text-color);
+  color: var(--text-color);
+}
+
 h3 {
   margin: 0;
   font-size: 20px;
