@@ -333,6 +333,12 @@ export class NativeChromeService {
     return presented(this.plugin.showNote(state))
   }
 
+  /** How many verses the words selected touch, for the system's menu. */
+  setTextSelection(verses: number): void {
+    if (!this.enabled) return
+    this.plugin.setTextSelection({ verses }).catch(() => {})
+  }
+
   finishReport(result: { sent: boolean; message?: string }): void {
     if (!this.enabled) return
     this.plugin.finishReport(result).catch(() => {})

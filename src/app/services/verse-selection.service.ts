@@ -196,6 +196,14 @@ export class VerseSelectionService {
     this.hintOffered = false
   }
 
+  /** Chooses these verses, as stored, in place of any chosen. */
+  choose(numbers: readonly number[]): void {
+    this.lastTap = this.tabToActions = undefined
+    this.set(
+      this.passage?.verses.filter((v) => numbers.includes(v.number)) ?? [],
+    )
+  }
+
   /** A click that chose nothing: no double click may undo an older tap. */
   forgetTap(): void {
     this.lastTap = undefined

@@ -225,6 +225,15 @@ export class MarksService {
   /** Everything marked, for «As minhas notas». */
   readonly all = this.marks.asReadonly()
 
+  /** The colour given last, or yellow: for a highlight with no menu of them. */
+  lastColor(): MarkColorId {
+    let last: Mark | undefined
+    for (const mark of this.marks()) {
+      if (mark.color && (mark.updated ?? 0) > (last?.updated ?? -1)) last = mark
+    }
+    return last?.color ?? "yellow"
+  }
+
   /** The note that starts at this verse, if any. */
   noteOf(verse: Pick<Verse, "bookId" | "chapterNumber" | "number">) {
     return this.byVerse().get(
@@ -234,8 +243,9 @@ export class MarksService {
 
   /**
    * Highlights the verses in `color`, or takes their highlight away (null).
-   * Only the colour: a verse's note stays. Resolves to what changed, for an
-   * undo.
+   * Only the colour: a verse's note stays. One already in that colour keeps
+   * its time, so an undo still offered for it works. Resolves to what
+   * changed, for an undo.
    */
   setColor(
     verses: readonly Verse[],
@@ -257,7 +267,8 @@ export class MarksService {
           const had = now.get(key(v.bookId, v.chapterNumber, v.number))
           // Nothing to take away: no deletion-only record.
           if (!color && !had?.color) return had ?? null
-          const updated = later(had?.updated)
+          const updated =
+            color && had?.color === color ? had.updated : later(had?.updated)
           return withColour(
             had ?? {
               bookId: v.bookId,

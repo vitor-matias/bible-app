@@ -491,4 +491,25 @@ describe("MarksService", () => {
       expect(marks.noteOf(verse(3))?.text).toBe("Paz")
     })
   })
+
+  // Picking the same colour again stamped the verse anew: the Desfazer still
+  // showing took it for a later change and did nothing.
+  it("still undoes a colour after the same one is picked again", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(100)
+    const change = await marks.setColor([verse(9)], "purple")
+    clock.mockReturnValue(200)
+    await marks.setColor([verse(9), verse(10)], "purple")
+
+    await marks.undo(change)
+    expect(marks.colorOf(verse(9))).toBe("blue")
+    expect(marks.colorOf(verse(10))).toBe("purple")
+  })
+
+  it("knows the colour given last, yellow before any", async () => {
+    expect(marks.lastColor()).toBe("blue")
+    await marks.setColor([verse(3)], "purple")
+    expect(marks.lastColor()).toBe("purple")
+    await marks.setColor([verse(3), verse(9)], null)
+    expect(marks.lastColor()).toBe("yellow")
+  })
 })

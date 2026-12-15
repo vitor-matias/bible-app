@@ -5,6 +5,7 @@ import {
   ChangeDetectorRef,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   HostListener,
   Injector,
@@ -62,6 +63,7 @@ import { OfflineDataService } from "../../services/offline-data.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
+import { TextSelectionService } from "../../services/text-selection.service"
 import { CHAPTER_STEP, ToastService } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { introductionTitle, passageLabel } from "../../utils/passage-label"
@@ -167,6 +169,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private haptics = inject(HapticsService)
   private nativeChrome = inject(NativeChromeService)
   private verseSelection = inject(VerseSelectionService)
+  private textSelection = inject(TextSelectionService)
+  private destroyRef = inject(DestroyRef)
   /**
    * The Android app's chapter cards, for what its corner arrows don't reach:
    * the introduction, above chapter 1, and the next book, after a book's last
@@ -334,6 +338,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.textSelection.watch(
+      () => this.bookBlock?.nativeElement,
+      this.destroyRef,
+    )
     // Hydration deletes the server DOM it hasn't claimed once the app is stable,
     // and waiting on IndexedDB doesn't count as work: the text would blank out.
     const prerendered = !!this.host.querySelector(".chapterBlock")

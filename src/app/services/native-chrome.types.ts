@@ -48,6 +48,9 @@ export type NativeChromeAction =
         | "selection-copy"
         | "selection-share"
         | "selection-done"
+        /** «Sublinhar versículo» and «Nota» in the system's menu over words. */
+        | "text-highlight"
+        | "text-note"
     }
   /** A size down or up; the Android sheet asks for a `step` (percent) of its own. */
   | { id: "font-decrease" | "font-increase"; step?: number }
@@ -367,6 +370,13 @@ export interface NativeChromePlugin {
   hideToast(): Promise<void>
   showReport(state: ReportSheetState): Promise<SheetPresented>
   showNote(state: NoteSheetState): Promise<SheetPresented>
+  /**
+   * How many verses the words selected in the text touch (0: none, or the
+   * words are elsewhere). While there are any, the system's menu over them
+   * has «Sublinhar versículo» («versículos» for more) and «Nota» first,
+   * sent as text-highlight and text-note.
+   */
+  setTextSelection(options: { verses: number }): Promise<void>
   /** The answer to report-submit: the sheet closes, or shows `message`. */
   finishReport(result: { sent: boolean; message?: string }): Promise<void>
   /**
