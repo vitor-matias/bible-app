@@ -148,6 +148,47 @@ export function mergeMarks(
 }
 
 /**
+ * A copy the reader restores: what it has comes back, even deleted here
+ * since (unlike a sync, where a deletion holds); a newer colour or note here
+ * stays. Deletions in the copy are passed over: restoring never takes
+ * anything away. What comes back is stamped just past its deletion, so the
+ * next sync doesn't delete it again.
+ */
+export function restoreMarks(
+  mine: readonly Mark[],
+  copy: readonly Mark[],
+): Mark[] {
+  const own = new Map(mine.map((m) => [markKey(m), m]))
+  const back = copy
+    .map((theirs): Mark => {
+      const here = own.get(markKey(theirs))
+      const { bookId, chapter, verse, color, updated = 0, colorCite } = theirs
+      return {
+        bookId,
+        chapter,
+        verse,
+        ...(color && {
+          color,
+          updated: here?.color
+            ? updated
+            : Math.max(updated, (here?.updated ?? -1) + 1),
+          ...(colorCite && { colorCite }),
+        }),
+        ...(theirs.note && {
+          note: {
+            ...theirs.note,
+            updated: here?.note
+              ? theirs.note.updated
+              : Math.max(theirs.note.updated, noteTime(here) + 1),
+          },
+        }),
+      }
+    })
+    .filter((m) => m.color || m.note)
+  return mergeMarks(mine, back)
+}
+
+/**
  * The verses' highlights and notes, kept in IndexedDB on this device only.
  * Loaded whole: a reader's few hundred marks are a small list.
  */
@@ -313,15 +354,30 @@ export class MarksService {
   }
 
   /**
-   * Another copy's marks into these (Restaurar, iCloud): per verse, the
+   * Another device's marks into these (iCloud): per verse, the
    * newer colour and the newer note win (mergeMarks). Nothing here is lost
    * to an older copy. Resolves to how many verses changed.
    */
   merge(theirs: readonly Mark[]): Promise<number> {
+    return this.take(theirs, mergeMarks)
+  }
+
+  /**
+   * A copy's marks back into these (Restaurar), deleted ones too
+   * (restoreMarks). Resolves to how many verses changed.
+   */
+  restore(copy: readonly Mark[]): Promise<number> {
+    return this.take(copy, restoreMarks)
+  }
+
+  private take(
+    theirs: readonly Mark[],
+    combine: typeof mergeMarks,
+  ): Promise<number> {
     let changed = 0
     return this.save((marks) => {
       const was = new Map(marks.map((m) => [markKey(m), JSON.stringify(m)]))
-      const next = mergeMarks(marks, theirs)
+      const next = combine(marks, theirs)
       changed = next.filter(
         (m) => was.get(markKey(m)) !== JSON.stringify(m),
       ).length

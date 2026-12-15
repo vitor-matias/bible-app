@@ -32,7 +32,7 @@ interface BackupFile {
 /**
  * «Guardar uma cópia» and «Restaurar»: the notes and highlights as a file
  * the reader keeps (Files, Drive, an e-mail to themselves), and back.
- * Restoring merges (MarksService.merge): nothing here is lost to a copy.
+ * Restoring adds (MarksService.restore): nothing here is lost to a copy.
  */
 @Injectable({ providedIn: "root" })
 export class NotesBackupService {
@@ -93,7 +93,7 @@ export class NotesBackupService {
       return
     }
     try {
-      const changed = await this.marks.merge(marks)
+      const changed = await this.marks.restore(marks)
       this.toast.show(
         changed
           ? `Cópia restaurada: ${changed} ${changed === 1 ? "versículo" : "versículos"}`

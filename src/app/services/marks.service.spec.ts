@@ -2,7 +2,13 @@ import { PLATFORM_ID } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { createSpyObj, type SpyObj } from "../testing/spy-obj"
 import { DatabaseService } from "./database.service"
-import { MAX_NOTE, type Mark, MarksService, mergeMarks } from "./marks.service"
+import {
+  MAX_NOTE,
+  type Mark,
+  MarksService,
+  mergeMarks,
+  restoreMarks,
+} from "./marks.service"
 import { checkMarks } from "./notes-backup.service"
 
 describe("MarksService", () => {
@@ -429,6 +435,60 @@ describe("MarksService", () => {
       expect(changed).toBe(1)
       expect(marks.colorOf(verse(10))).toBe("yellow")
       expect(stored.map((m) => m.verse).sort((x, y) => x - y)).toEqual([9, 10])
+    })
+  })
+
+  // «Restaurar» is asked for: what was deleted by mistake comes back.
+  describe("restoring a copy", () => {
+    const at = (extra: Partial<Mark>): Mark => ({
+      bookId: "mat",
+      chapter: 5,
+      verse: 3,
+      ...extra,
+    })
+    const note = (text: string, updated: number) => ({
+      text,
+      cite: { label: "Mateus 5,3", link: { verseStart: 3 } },
+      updated,
+    })
+
+    // "Nada a restaurar: já tinha tudo", with the note still gone.
+    it("brings back a note and a colour deleted since the copy", () => {
+      const deleted = [at({ noteCleared: 20, updated: 20 })]
+      const [back] = restoreMarks(deleted, [
+        at({ note: note("Paz", 10), color: "blue", updated: 10 }),
+      ])
+      expect(back.note?.text).toBe("Paz")
+      expect(back.color).toBe("blue")
+      // A sync with a device that still has the deletion keeps them.
+      const [synced] = mergeMarks(deleted, [back])
+      expect(synced.note?.text).toBe("Paz")
+      expect(synced.color).toBe("blue")
+    })
+
+    it("keeps a newer edit here, and takes a newer one from the copy", () => {
+      const mine = [at({ note: note("Nova", 30), color: "blue", updated: 5 })]
+      const copy = [
+        at({ note: note("Velha", 10), color: "orange", updated: 9 }),
+      ]
+      const [merged] = restoreMarks(mine, copy)
+      expect(merged.note?.text).toBe("Nova")
+      expect(merged.color).toBe("orange")
+    })
+
+    // A copy from another device, where the note had been deleted later.
+    it("never takes anything away, whatever the copy had deleted", () => {
+      const mine = [at({ note: note("Paz", 10), color: "blue", updated: 10 })]
+      expect(
+        restoreMarks(mine, [at({ noteCleared: 99, updated: 99 })]),
+      ).toEqual(mine)
+    })
+
+    it("has nothing more to bring back the second time", async () => {
+      const copy = [at({ note: note("Paz", 10) })]
+      expect(await marks.restore(copy)).toBe(1)
+      expect(await marks.restore(copy)).toBe(0)
+      expect(marks.noteOf(verse(3))?.text).toBe("Paz")
     })
   })
 })

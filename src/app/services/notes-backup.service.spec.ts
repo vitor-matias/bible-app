@@ -29,14 +29,14 @@ describe("NotesBackupService", () => {
   ]
   let store: {
     all: () => readonly Mark[]
-    merge: ReturnType<typeof vi.fn>
+    restore: ReturnType<typeof vi.fn>
   }
   let native: { enabled: boolean; shareFile: ReturnType<typeof vi.fn> }
   let toast: { show: ReturnType<typeof vi.fn> }
   let backup: NotesBackupService
 
   beforeEach(() => {
-    store = { all: () => marks, merge: vi.fn().mockResolvedValue(2) }
+    store = { all: () => marks, restore: vi.fn().mockResolvedValue(2) }
     native = { enabled: false, shareFile: vi.fn().mockResolvedValue(true) }
     toast = { show: vi.fn() }
     TestBed.configureTestingModule({
@@ -170,12 +170,12 @@ describe("NotesBackupService", () => {
     // Restaurar merges: a newer note here is never lost to an old copy.
     it("merges the copy and says how many verses changed", async () => {
       await backup.restore(picked(backup.serialize()))
-      expect(store.merge).toHaveBeenCalledWith(marks)
+      expect(store.restore).toHaveBeenCalledWith(marks)
       expect(toast.show).toHaveBeenCalledWith("Cópia restaurada: 2 versículos")
     })
 
     it("says so when the copy had nothing new", async () => {
-      store.merge.mockResolvedValue(0)
+      store.restore.mockResolvedValue(0)
       await backup.restore(picked(backup.serialize()))
       expect(toast.show).toHaveBeenCalledWith(
         "Nada a restaurar: já tinha tudo desta cópia",
@@ -190,7 +190,7 @@ describe("NotesBackupService", () => {
       } as unknown as File
       await backup.restore(big)
 
-      expect(store.merge).not.toHaveBeenCalled()
+      expect(store.restore).not.toHaveBeenCalled()
       expect(big.text).not.toHaveBeenCalled()
       expect(toast.show).toHaveBeenCalledTimes(2)
       expect(toast.show).toHaveBeenLastCalledWith(
@@ -200,7 +200,7 @@ describe("NotesBackupService", () => {
 
     it("says so when the restore fails", async () => {
       vi.spyOn(console, "error").mockImplementation(() => {})
-      store.merge.mockRejectedValue(new Error("disk"))
+      store.restore.mockRejectedValue(new Error("disk"))
       await backup.restore(picked(backup.serialize()))
       expect(toast.show).toHaveBeenCalledWith(
         "Não foi possível restaurar a cópia",
