@@ -12,9 +12,9 @@
   @if (text.type === 'section') {
   <!-- A heading names the section in the Android bar (NativeChromeService), so
        the runs after it, the divine name among them, go inside it. -->
-  <span class="section headingMark" [class.supplementHeading]="text.supplement" data-section-heading>{{text.text}}@for (run of headingRuns.get(i); track $index) {<span [class.allCaps]="run.allCaps">{{run.text}}</span>}</span>
+  <span class="section headingMark" [class.supplementHeading]="text.supplement" data-section-heading>{{text.text}}@for (run of headingRuns.get(i); track $index) {<span [class.allCaps]="run.allCaps" [class.italic]="run.italic">{{run.text}}</span>}</span>
   } @else if (text.type === 'text' && !runIndexes.has(i)) {
-  <span class="section" [class.allCaps]="text.allCaps">{{text.text}}</span>
+  <span class="section" [class.allCaps]="text.allCaps" [class.italic]="text.italic">{{text.text}}</span>
   }
   @if(text.type === "references"){
   @if (data().text[data().text.length - 1].type === 'quote' || nextIsQuote()) {
