@@ -365,6 +365,7 @@ describe("VerseSelectionService", () => {
         [verses[1], verses[2]],
         "orange",
         { label: "Salmo 23 (22),2-3", link: { verseStart: 2, verseEnd: 3 } },
+        expect.any(Function),
       )
       expect(selection.count()).toBe(0)
     })
@@ -381,7 +382,25 @@ describe("VerseSelectionService", () => {
         [verses[1], verses[3]],
         "orange",
         { label: "Salmo 23 (22),2.4", link: { verseStart: 2 } },
+        expect.any(Function),
       )
+    })
+
+    // 3 taken out of a run 2-4: what is left is cited for what it is, in the
+    // chapter of the pick even if another is open by then.
+    it("cites again the verses a cut run leaves", async () => {
+      selection.tap(verses[2])
+      await selection.mark(null)
+      const citeRest = marks.setColor.mock.lastCall?.[3]
+
+      expect(citeRest?.([2, 4])).toEqual({
+        label: "Salmo 23 (22),2.4",
+        link: { verseStart: 2 },
+      })
+      expect(citeRest?.([4])).toEqual({
+        label: "Salmo 23 (22),4",
+        link: { verseStart: 4 },
+      })
     })
 
     // A colour, on verses with none or another: said, with Desfazer, as a

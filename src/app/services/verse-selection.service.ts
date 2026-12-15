@@ -263,12 +263,19 @@ export class VerseSelectionService {
     const verses = this.chosen()
     if (!verses.length) return
     const label = this.label()
+    const passage = this.passage
     this.clear()
     try {
       const change = await this.marks.setColor(
         verses,
         color,
         this.citation(verses),
+        // The chapter of the pick, whatever is open when the save runs.
+        (left) =>
+          this.citation(
+            passage?.verses.filter((v) => left.includes(v.number)),
+            passage,
+          ),
       )
       const name = MARK_COLORS.find((c) => c.id === color)?.name
       const done = name
@@ -369,8 +376,10 @@ export class VerseSelectionService {
   }
 
   /** The verses chosen as a list keeps them: their citation and its link. */
-  citation(verses: readonly Verse[] = this.chosen()): Citation | undefined {
-    const passage = this.passage
+  citation(
+    verses: readonly Verse[] = this.chosen(),
+    passage = this.passage,
+  ): Citation | undefined {
     if (!passage) return undefined
     return citationFor(passage.book, passage.chapter, passage.verses, verses)
   }
