@@ -75,7 +75,7 @@ export class NotesService {
         this.toast.showUndo(
           "Nota apagada",
           "Nota apagada. Toque para desfazer.",
-          () => void this.marks.setNote(from, text, cite, to),
+          () => void this.marks.putNoteBack(from, text, cite, to),
         ),
       () => this.toast.show("Não foi possível apagar a nota"),
     )

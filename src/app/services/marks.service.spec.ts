@@ -209,6 +209,21 @@ describe("MarksService", () => {
       expect(marks.colorOf(verse(9))).toBe("blue")
     })
 
+    // Desfazer put the deleted note over one written since.
+    it("puts a deleted note back only while the verse has none", async () => {
+      await marks.setNote(verse(3), "Primeira", cite, 5)
+      await marks.setNote(verse(3), "", cite, 5)
+      await marks.putNoteBack(verse(3), "Primeira", cite, 5)
+      expect(marks.noteOf(verse(3))).toMatchObject({ text: "Primeira", to: 5 })
+
+      await marks.setNote(verse(3), "", cite, 5)
+      // Still being written as the undo is tapped.
+      const writing = marks.setNote(verse(3), "Escrita depois", cite)
+      await marks.putNoteBack(verse(3), "Primeira", cite, 5)
+      await writing
+      expect(marks.noteOf(verse(3))?.text).toBe("Escrita depois")
+    })
+
     // A record with neither colour nor note is clutter in «As minhas notas».
     it("drops a verse left with neither colour nor note", async () => {
       await marks.setNote(verse(3), "Paz", cite)
