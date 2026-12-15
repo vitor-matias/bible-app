@@ -63,6 +63,47 @@ describe("MarksService", () => {
     ])
   })
 
+  // Mt 5,3-5 in yellow, then 4 changed: 3 and 5 were still listed as «3-5»,
+  // and opening it lit up 4.
+  describe("a run of one colour that is cut", () => {
+    const cite = (verses: number[]) => ({
+      label: `Mateus 5,${verses.join(".")}`,
+      link: { verseStart: verses[0] },
+    })
+    const run = { label: "Mateus 5,3-5", link: { verseStart: 3, verseEnd: 5 } }
+    const labels = () =>
+      [3, 4, 5].map(
+        (n) => stored.find((m) => m.verse === n && m.color)?.colorCite?.label,
+      )
+
+    beforeEach(() =>
+      marks.setColor([verse(3), verse(4), verse(5)], "yellow", run, cite),
+    )
+
+    it.each([null, "blue"] as const)(
+      "cites what is left when a verse is set to %s, and the run again on undo",
+      async (color) => {
+        const change = await marks.setColor([verse(4)], color, cite([4]), cite)
+        expect(labels()).toEqual([
+          "Mateus 5,3.5",
+          color ? "Mateus 5,4" : undefined,
+          "Mateus 5,3.5",
+        ])
+        expect(marks.colorOf(verse(3))).toBe("yellow")
+
+        await marks.undo(change)
+        expect(labels()).toEqual(Array(3).fill("Mateus 5,3-5"))
+        expect(marks.colorOf(verse(4))).toBe("yellow")
+      },
+    )
+
+    it("leaves runs it takes nothing from as they are", async () => {
+      await marks.setColor([verse(7)], "yellow", cite([7]), cite)
+
+      expect(labels()).toEqual(Array(3).fill("Mateus 5,3-5"))
+    })
+  })
+
   // «Sem cor», then Desfazer: the colour comes back.
   it("takes a highlight away, and puts it back", async () => {
     const change = await marks.setColor([verse(8), verse(9)], null)

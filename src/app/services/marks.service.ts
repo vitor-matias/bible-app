@@ -198,6 +198,33 @@ export function restoreMarks(
 }
 
 /**
+ * The marks left of the runs that `chosen` takes verses out of, each cited
+ * again for the verses that stay together.
+ */
+function runsLeft(
+  marks: readonly Mark[],
+  chosen: ReadonlySet<string>,
+  cite: (verses: number[]) => Citation | undefined,
+): Mark[] {
+  const run = (m: Mark) =>
+    m.color && m.colorCite
+      ? `${m.bookId} ${m.chapter} ${m.color} ${m.colorCite.label}`
+      : undefined
+  const cut = new Set(marks.filter((m) => chosen.has(markKey(m))).map(run))
+  cut.delete(undefined)
+  const left = new Map<string, Mark[]>()
+  for (const mark of marks) {
+    const id = run(mark)
+    if (!id || !cut.has(id) || chosen.has(markKey(mark))) continue
+    left.set(id, [...(left.get(id) ?? []), mark])
+  }
+  return [...left.values()].flatMap((verses) => {
+    const colorCite = cite(verses.map((m) => m.verse))
+    return colorCite ? verses.map((m) => ({ ...m, colorCite })) : []
+  })
+}
+
+/**
  * The verses' highlights and notes, kept in IndexedDB on this device only.
  * Loaded whole: a reader's few hundred marks are a small list.
  */
@@ -315,11 +342,15 @@ export class MarksService {
    * Only the colour: a verse's note stays. One already in that colour keeps
    * its time, so an undo still offered for it works. Resolves to what
    * changed, for an undo.
+   *
+   * `citeRest` cites the verses of a run that is cut (4 out of 3-5) and keep
+   * their colour: they were still listed as the whole run, 4 included.
    */
   setColor(
     verses: readonly Verse[],
     color: MarkColorId | null,
     cite?: Citation,
+    citeRest?: (verses: number[]) => Citation | undefined,
   ): Promise<MarkChange> {
     const keys = verses.map((v) => key(v.bookId, v.chapterNumber, v.number))
     const chosen = new Set(keys)
@@ -328,6 +359,7 @@ export class MarksService {
     // the undo restored the wrong colours or wasn't offered.
     let before: Mark[] = []
     let after: Mark[] = []
+    let rest: Mark[] = []
     return this.save((marks) => {
       const now = new Map(marks.map((m) => [markKey(m), m]))
       before = marks.filter((m) => chosen.has(markKey(m)))
@@ -348,8 +380,17 @@ export class MarksService {
           )
         })
         .filter((m): m is Mark => !!m)
-      return [...marks.filter((m) => !chosen.has(markKey(m))), ...after]
-    }).then(() => ({ keys, before, after }))
+      rest = citeRest ? runsLeft(marks, chosen, citeRest) : []
+      const left = new Map(rest.map((m) => [markKey(m), m]))
+      before.push(...marks.filter((m) => left.has(markKey(m))))
+      after.push(...rest)
+      return [
+        ...marks.filter(
+          (m) => !chosen.has(markKey(m)) && !left.has(markKey(m)),
+        ),
+        ...after,
+      ]
+    }).then(() => ({ keys: [...keys, ...rest.map(markKey)], before, after }))
   }
 
   /**
