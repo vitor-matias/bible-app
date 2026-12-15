@@ -364,13 +364,36 @@ describe("StudyLayoutComponent", () => {
         elsewhere.remove()
       })
 
-      it("copes with an opener that has gone in the meantime", async () => {
+      // The chapter changed and the panel drew the new one's references: the
+      // button that asked is gone, and the focus fell to the page.
+      it("goes to the panel's tab when the opener has gone in the meantime", async () => {
         await render()
         opener.focus()
         layout().openBeside(REQUEST)
         opener.remove()
 
-        expect(() => layout().closeBeside()).not.toThrow()
+        layout().closeBeside()
+
+        const tab = fixture.nativeElement.querySelector(".tab.active")
+        expect(tab).not.toBeNull()
+        expect(document.activeElement).toBe(tab)
+      })
+
+      // The panel was folded since, so there are no tabs to go to.
+      it("goes to the text when there is no tab either", async () => {
+        await render()
+        opener.focus()
+        layout().openBeside(REQUEST)
+        opener.remove()
+        layout().setPanel(true)
+        // The focus is still in the passage being closed.
+        expect(pane().contains(document.activeElement)).toBe(true)
+
+        layout().closeBeside()
+
+        expect(document.activeElement).toBe(
+          fixture.nativeElement.querySelector(".study-pane"),
+        )
       })
     })
 
@@ -425,6 +448,51 @@ describe("StudyLayoutComponent", () => {
       pending.next(JOB)
       fixture.detectChanges()
       expect(pane().querySelectorAll("verse")).toHaveLength(5)
+    })
+
+    // The first passage's answer comes after the reader asked for a second.
+    it("is not replaced by the late answer of a passage asked for before it", async () => {
+      await render()
+      const first = new Subject<Chapter>()
+      const second = new Subject<Chapter>()
+      api.getChapter.mockReturnValueOnce(first).mockReturnValueOnce(second)
+      layout().openBeside(REQUEST)
+      layout().openBeside({ ...REQUEST, key: "job:39", label: "Job 39,1" })
+
+      first.next(JOB)
+      expect(layout().beside()?.chapter).toBeUndefined()
+      expect(layout().beside()?.label).toBe("Job 39,1")
+
+      second.next({ ...JOB, number: 39 })
+      expect(layout().beside()?.chapter?.number).toBe(39)
+    })
+
+    // The subscription is let go as the second is asked for; the check is the
+    // second line of defence, for an answer that gets in all the same.
+    it("ignores an outcome for a passage that is no longer the one open", async () => {
+      await render()
+      api.getChapter.mockReturnValue(new Subject<Chapter>())
+      layout().openBeside(REQUEST)
+      layout().openBeside({ ...REQUEST, key: "job:39", label: "Job 39,1" })
+      const settle = layout()["settleBeside"].bind(layout())
+
+      settle(REQUEST, { chapter: JOB })
+      settle(REQUEST, { failed: true })
+
+      expect(layout().beside()?.chapter).toBeUndefined()
+      expect(layout().beside()?.failed).toBeUndefined()
+      expect(pane().textContent).toContain("A carregar…")
+    })
+
+    it("does not come back for an outcome that arrives after it was closed", async () => {
+      await render()
+      api.getChapter.mockReturnValue(new Subject<Chapter>())
+      layout().openBeside(REQUEST)
+      layout().closeBeside()
+
+      layout()["settleBeside"](REQUEST, { chapter: JOB })
+
+      expect(layout().beside()).toBeNull()
     })
 
     it("says when a passage could not be fetched, and asks again on request", async () => {

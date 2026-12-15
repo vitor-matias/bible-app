@@ -17,7 +17,7 @@
      reader's own refs, so chapter transitions and deep-linked verse scrolling
      work without knowing which layout is on screen. -->
 <div class="study-column">
-  <div class="study-pane" #pane (scroll)="onScroll()">
+  <div class="study-pane" #pane tabindex="-1" (scroll)="onScroll()">
     <ng-content />
     @if (autoScrollControls() && pane) {
     <app-auto-scroll-controls [scrollElement]="pane" [lineHeightElement]="pane.querySelector('.bookBlock') ?? pane">

@@ -336,8 +336,16 @@ export class StudyLayoutComponent {
     )
     this.clearBeside()
     this.cdr.detectChanges()
-    if (focusWasInPane && opener?.isConnected) {
+    if (!focusWasInPane) return
+    if (opener?.isConnected) {
       opener.focus({ preventScroll: true })
+    } else {
+      // The button that asked went with the chapter's references: the panel's
+      // tab is the nearest place that is still there, and the text when the
+      // reader has folded the panel since. Else the focus fell to the page.
+      if (!this.panel()?.focusTab()) {
+        this.scroller?.focus({ preventScroll: true })
+      }
     }
   }
 

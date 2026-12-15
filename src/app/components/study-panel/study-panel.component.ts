@@ -444,6 +444,14 @@ export class StudyPanelComponent implements OnChanges {
     this.host.nativeElement.querySelector<HTMLElement>("#study-search")?.focus()
   }
 
+  /** Puts the focus on the tab being read; false when the panel is folded and has none. */
+  focusTab(): boolean {
+    const tab =
+      this.host.nativeElement.querySelector<HTMLElement>(".tab.active")
+    tab?.focus({ preventScroll: true })
+    return !!tab
+  }
+
   /**
    * The keyboard half of the tablist contract: the strip is one tab stop
    * (roving tabindex), and the arrows move between tabs within it. Without

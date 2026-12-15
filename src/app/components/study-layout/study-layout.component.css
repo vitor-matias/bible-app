@@ -406,6 +406,12 @@
   overscroll-behavior: contain;
 }
 
+/* Focusable for the code to rest the focus on (a passage beside the chapter
+   closed over a button that is gone), not a control to tab to or to ring. */
+.study-pane:focus {
+  outline: none;
+}
+
 /* The measure, not the column: a comfortable line length for continuous
    reading, centred in whatever width the grid hands it. Capped in px rather
    than em on purpose: an em cap shrinks with the reader's font size, leaving
