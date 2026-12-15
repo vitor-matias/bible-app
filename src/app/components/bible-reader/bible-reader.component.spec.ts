@@ -2442,6 +2442,23 @@ describe("BibleReaderComponent", () => {
       ).not.toBeNull()
     })
 
+    // The plain reader's text is the page's main; so is this one.
+    it("marks the text in the columns as the page's main", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      await turnStudyModeOn()
+      fixture.detectChanges()
+      const blocks = await fixture.getDeferBlocks()
+      await blocks[1].render(DeferBlockState.Complete)
+
+      const main = fixture.nativeElement.querySelectorAll(
+        "study-layout [role='main']",
+      )
+
+      expect(main).toHaveLength(1)
+      expect(main[0].querySelector(".chapterBlock")).not.toBeNull()
+    })
+
     // The columns were projected inside the @defer, so the page was empty while
     // the chunk came (a second on a slow link) and for good if it never did.
     it("keeps the one-column chapter until the chunk has arrived", async () => {
