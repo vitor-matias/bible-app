@@ -18,14 +18,23 @@ interface HeldTimes {
   note: number
 }
 
-/** A time in a record we don't vouch for: one we can't read is never older. */
-const rawTime = (v: unknown): number =>
-  v === undefined ? 0 : typeof v === "number" ? v : Number.POSITIVE_INFINITY
+const timesOf = (mark?: Mark): HeldTimes => ({
+  colour: mark?.updated ?? 0,
+  note: noteTime(mark),
+})
 
-/** The records of `raw` that `read`, what checked out of them, doesn't say whole. */
+/** A time in a record we don't vouch for: one we can't read is `unread`. */
+const rawTime = (v: unknown, unread: number): number =>
+  v === undefined ? 0 : typeof v === "number" ? v : unread
+
+/**
+ * The records of `raw` that `read`, what checked out of them, doesn't say
+ * whole. `unread` has the times to take for those that can't be read.
+ */
 function heldBack(
   raw: readonly unknown[],
   read: readonly Mark[],
+  unread: (key: string) => HeldTimes,
 ): Map<string, HeldTimes> {
   const whole = new Map(read.map((m) => [markKey(m), canonical(m)]))
   const held = new Map<string, HeldTimes>()
@@ -35,9 +44,13 @@ function heldBack(
     if (whole.get(key) === canonical(record)) continue
     const { updated, note, noteCleared } = record as Record<string, unknown>
     const written = (note as { updated?: unknown } | null | undefined)?.updated
+    const times = unread(key)
     held.set(key, {
-      colour: rawTime(updated),
-      note: Math.max(rawTime(written), rawTime(noteCleared)),
+      colour: rawTime(updated, times.colour),
+      note: Math.max(
+        rawTime(written, times.note),
+        rawTime(noteCleared, times.note),
+      ),
     })
   }
   return held
@@ -119,8 +132,18 @@ export class NotesSyncService {
     // was here before it held anything. The first push only asked, so what it
     // was given counts as sent no more. Nothing to add, nothing sent, or two
     // devices would echo each other for ever.
-    this.held = heldBack(raw, cloud)
     const all = this.marks.all()
+    const here = new Map(all.map((m) => [markKey(m), m]))
+    this.held = heldBack(raw, cloud, (key) => {
+      const mark = here.get(key)
+      const was = this.held.get(key)
+      // A time we can't read is as old as the copy here, so any change here
+      // goes. One already made but not yet sent still does; one sent that the
+      // cloud's record came back over doesn't go again, or two devices would
+      // take turns for ever.
+      const waiting = !!mark && !this.sent?.includes(JSON.stringify(mark))
+      return was && waiting ? was : timesOf(mark)
+    })
     const mine = this.sendable(all)
     this.sent = hasNewer(mine, cloud) ? undefined : JSON.stringify(mine)
     this.push(all)
@@ -147,8 +170,9 @@ export class NotesSyncService {
     return all.filter((mark) => {
       const held = this.held.get(markKey(mark))
       if (!held) return true
-      const colour = (mark.updated ?? 0) - held.colour
-      const note = noteTime(mark) - held.note
+      const times = timesOf(mark)
+      const colour = times.colour - held.colour
+      const note = times.note - held.note
       return colour >= 0 && note >= 0 && colour + note > 0
     })
   }

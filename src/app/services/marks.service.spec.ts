@@ -620,6 +620,50 @@ describe("MarksService", () => {
       expect(await marks.restore(reversed)).toBe(0)
     })
 
+    // A new phone: the copy was restored before iCloud's first download.
+    describe("before iCloud says what was deleted or changed", () => {
+      const copy = [at({ note: note("Paz", 10), color: "blue", updated: 10 })]
+
+      it("keeps what came back, past the older deletion", async () => {
+        await marks.restore(copy)
+        const gone = [at({ noteCleared: 20, updated: 20 })]
+        await marks.merge(gone)
+
+        expect(marks.noteOf(verse(3))?.text).toBe("Paz")
+        expect(marks.colorOf(verse(3))).toBe("blue")
+        // It wins on the other devices too.
+        const [there] = mergeMarks(
+          gone,
+          stored.filter((m) => m.verse === 3),
+        )
+        expect(there.note?.text).toBe("Paz")
+        expect(there.color).toBe("blue")
+      })
+
+      it("takes a newer edit, which the copy is not the last word on", async () => {
+        await marks.restore(copy)
+        await marks.merge([
+          at({ note: note("Nova", 20), color: "orange", updated: 20 }),
+        ])
+
+        expect(marks.noteOf(verse(3))?.text).toBe("Nova")
+        expect(marks.colorOf(verse(3))).toBe("orange")
+      })
+
+      it("takes a deletion made after the restore, there or here", async () => {
+        await marks.restore(copy)
+        const after = Date.now() + 1000
+        await marks.merge([at({ noteCleared: after, updated: after })])
+        expect(marks.noteOf(verse(3))).toBeUndefined()
+        expect(marks.colorOf(verse(3))).toBeUndefined()
+
+        await marks.restore(copy)
+        await marks.setColor([verse(3)], null)
+        await marks.merge([at({ updated: 20 })])
+        expect(marks.colorOf(verse(3))).toBeUndefined()
+      })
+    })
+
     it("has nothing more to bring back the second time", async () => {
       const copy = [at({ note: note("Paz", 10) })]
       expect(await marks.restore(copy)).toBe(1)
