@@ -14,6 +14,7 @@ import { MatButtonModule } from "@angular/material/button"
 import { MAX_NOTE } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { noteKept } from "../../services/notes.service"
+import { ToastService } from "../../services/toast.service"
 
 /** What the note sheet edits, and how it saves. */
 export interface NoteSheetData {
@@ -99,17 +100,27 @@ export class NoteSheetComponent implements OnDestroy {
   readonly data = inject<NoteSheetData>(MAT_BOTTOM_SHEET_DATA)
   private readonly ref = inject(MatBottomSheetRef<NoteSheetComponent>)
   readonly maxNote = MAX_NOTE
+  private readonly toast = inject(ToastService)
   readonly text = signal(this.data.text)
   private readonly kept = noteKept(inject(NativeChromeService))
   readonly status = signal(this.kept)
   private timer?: ReturnType<typeof setTimeout>
   private dirty = false
   private removed = false
+  private closed = false
 
   constructor() {
     // However it closes (Concluído, a tap outside, Back): what was typed
     // last is saved.
-    this.ref.afterDismissed().subscribe(() => this.flush())
+    this.ref.afterDismissed().subscribe(() => {
+      this.closed = true
+      this.flush()
+    })
+  }
+
+  /** The status went with the sheet: what it would say goes in a toast. */
+  private sayIfClosed(message: string): void {
+    if (this.closed) this.toast.show(message)
   }
 
   onInput(text: string): void {
@@ -126,13 +137,16 @@ export class NoteSheetComponent implements OnDestroy {
     if (!this.dirty || this.removed) return
     this.dirty = false
     this.data.save(this.text()).then(
-      (kept) =>
+      (kept) => {
+        if (!kept) this.sayIfClosed("A nota fica só até fechar a página")
         this.status.set(
           kept
             ? this.kept
             : "Este navegador não guarda notas: fica só até fechar a página.",
-        ),
+        )
+      },
       () => {
+        this.sayIfClosed("Não foi possível guardar a nota")
         this.dirty = true
         this.status.set("Não foi possível guardar a nota. Tente outra vez.")
       },

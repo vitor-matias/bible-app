@@ -65,6 +65,16 @@ cat > "$WORK/entitlements.plist" << EOF
 </plist>
 EOF
 
+# iCloud key-value storage (the notes' sync), from the day the App Store
+# profile allows it: without it the build is signed as before and the sync
+# does nothing.
+if plutil -extract 'Entitlements.com\.apple\.developer\.ubiquity-kvstore-identifier' raw -o - "$WORK/profile.plist" > /dev/null 2>&1; then
+  plutil -insert 'com\.apple\.developer\.ubiquity-kvstore-identifier' -string "$APP_ID" "$WORK/entitlements.plist"
+  echo "iCloud key-value storage: on."
+else
+  echo "iCloud key-value storage: off, the profile doesn't allow it (docs/ios.md)."
+fi
+
 for framework in "$WORK"/Payload/App.app/Frameworks/*.framework; do
   codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" --generate-entitlement-der "$framework"
 done
