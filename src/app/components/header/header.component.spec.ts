@@ -458,6 +458,68 @@ describe("HeaderComponent", () => {
     })
   })
 
+  // The toolbar and the one-row chrome each draw their own menu button: the
+  // swap destroyed the one the reader was on, and the focus fell to the page.
+  describe("the focus across the swap of chrome", () => {
+    let study: StudyModeService
+    const menuButton = () =>
+      fixture.nativeElement.querySelector(MENU_BUTTON) as HTMLElement
+    const swapTo = async (drawn: boolean) => {
+      study.layoutDrawn.set(drawn)
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+      await fixture.whenStable()
+      TestBed.tick()
+    }
+
+    beforeEach(() => {
+      study = TestBed.inject(StudyModeService)
+    })
+
+    it("goes to the new menu button after Modo de estudo is chosen", async () => {
+      const toolbarButton = menuButton()
+      toolbarButton.focus()
+      component.onToggleStudyMode()
+      // The layout's chunk is still on its way: the toolbar is what is drawn.
+      await swapTo(false)
+      expect(document.activeElement).toBe(toolbarButton)
+
+      await swapTo(true)
+
+      expect(menuButton()).not.toBe(toolbarButton)
+      expect(menuButton().closest(".study-chrome")).not.toBeNull()
+      expect(document.activeElement).toBe(menuButton())
+    })
+
+    // The window narrowed with the menu open: it closed with its button.
+    it("goes to the new menu button when the layout goes with the menu open", async () => {
+      await swapTo(true)
+      // Inside the chrome, so that it goes with it, as the menu does with its button.
+      const panel = fixture.nativeElement
+        .querySelector(".study-chrome")
+        .appendChild(document.createElement("div"))
+      panel.className = "mat-mdc-menu-panel"
+      panel.appendChild(document.createElement("button")).focus()
+      expect(document.activeElement?.closest(".mat-mdc-menu-panel")).toBe(panel)
+
+      await swapTo(false)
+
+      expect(menuButton().closest("mat-toolbar")).not.toBeNull()
+      expect(document.activeElement).toBe(menuButton())
+    })
+
+    // A reader who is typing a search is not taken off it by a window resize.
+    it("leaves the focus where the reader has it, away from the menu", async () => {
+      const search = fixture.nativeElement.querySelector(
+        ".searchButton",
+      ) as HTMLElement
+      search.focus()
+
+      await swapTo(true)
+      expect(document.activeElement).not.toBe(menuButton())
+    })
+  })
+
   describe("Android back button", () => {
     const menuTrigger = () =>
       fixture.debugElement

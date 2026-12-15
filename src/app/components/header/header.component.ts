@@ -251,6 +251,48 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       this.verseSelection.color()
       untracked(() => this.syncNativeChrome())
     })
+    // The toolbar and the one-row chrome each draw their own menu button, so
+    // when the layout comes up or goes the button the reader was on is
+    // destroyed, and with it the focus. This runs before that swap is drawn.
+    let drawn = this.studyModeService.layoutDrawn()
+    effect(() => {
+      const now = this.studyModeService.layoutDrawn()
+      untracked(() => {
+        if (now === drawn) return
+        drawn = now
+        if (this.focusIsInMenu()) this.refocusMenuButton()
+      })
+    })
+  }
+
+  /** The reader chose study mode from the menu, or is in the menu or on its button. */
+  private focusIsInMenu(): boolean {
+    const toggled = this.toggledStudyMode
+    this.toggledStudyMode = false
+    const active = this.document.activeElement
+    return (
+      toggled ||
+      (active instanceof HTMLElement &&
+        (!!active.closest(".mat-mdc-menu-panel") ||
+          (active.matches(MENU_BUTTON) &&
+            this.host.nativeElement.contains(active))))
+    )
+  }
+
+  private toggledStudyMode = false
+
+  /** After the swap is drawn, unless the reader has put the focus elsewhere since. */
+  private refocusMenuButton(): void {
+    afterNextRender(
+      () => {
+        const active = this.document.activeElement
+        if (active && active !== this.document.body) return
+        this.host.nativeElement
+          .querySelector<HTMLElement>(MENU_BUTTON)
+          ?.focus({ preventScroll: true })
+      },
+      { injector: this.injector },
+    )
   }
 
   /**
@@ -439,16 +481,9 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       book: this.book().id,
       chapter: this.chapterNumber(),
     })
-    // The menu closes and gives the focus back to the button that opened it,
-    // but each chrome draws its own button, so that one is gone: the focus
-    // goes to the one that took its place, not to the top of the page.
-    afterNextRender(
-      () =>
-        this.host.nativeElement
-          .querySelector<HTMLElement>(MENU_BUTTON)
-          ?.focus({ preventScroll: true }),
-      { injector: this.injector },
-    )
+    // The layout comes up (or goes) a moment later, and with it the other
+    // chrome's button: the constructor's effect puts the focus on that one.
+    this.toggledStudyMode = true
   }
 
   /** The About page, which the book pickers no longer list. */
