@@ -86,12 +86,6 @@ h3:not(:first-child) {
   margin-left: calc(var(--number-room) + min(1.5em, 8.5vw));
 }
 
-/* As in the printed edition (see hasItalicPoetry). The verse numbers and
-   references beside the poetry stay upright. */
-:host(.italicPoetry) .quoteLineWrapper > .verseRun {
-  font-style: italic;
-}
-
 .chapterNumber {
   float: left;
   /* Makes the chapter number float to the left */
@@ -117,6 +111,10 @@ h3:not(:first-child) {
 
 .allCaps {
   font-variant: small-caps;
+}
+
+.italic {
+  font-style: italic;
 }
 
 .references {

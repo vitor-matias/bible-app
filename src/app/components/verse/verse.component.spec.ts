@@ -2001,42 +2001,42 @@ describe("VerseComponent", () => {
     })
   })
 
-  it("sets poetry in italics in the Gospels and upright in the Old Testament", () => {
-    const styleOf = (bookId: string, selector: string): string => {
-      setData(
-        fixture,
-        makeVerse({
-          bookId,
-          text: [
-            { type: "quote", text: "A minha alma glorifica o Senhor" },
-          ] as TextType[],
-        }),
-      )
-      fixture.detectChanges()
-      return getComputedStyle(fixture.nativeElement.querySelector(selector))
-        .fontStyle
-    }
-    const line = ".quoteLineWrapper > .verseRun"
-
-    expect(styleOf("luk", line)).toBe("italic")
-    expect(styleOf("luk", ".verseNumber")).toBe("normal")
-    expect(styleOf("psa", line)).toBe("normal")
-  })
-
-  it("leaves a Gospel's prose upright", () => {
+  // Mt 5,27 and Lc 1,46 as the API sends them: single words in prose, or a
+  // whole line of poetry.
+  it("sets in italics the words the API marks, and only those", () => {
     setData(
       fixture,
       makeVerse({
-        bookId: "luk",
-        text: [{ type: "text", text: "Maria disse, então:" }] as TextType[],
+        text: [
+          { type: "text", text: "Ouvistes o que foi dito: " },
+          { type: "text", text: "Não cometerás adultério", italic: true },
+          { type: "text", text: "." },
+          {
+            type: "quote",
+            text: "A minha alma glorifica o Senhor",
+            identLevel: 1,
+            italic: true,
+          },
+          { type: "quote", text: "e o meu espírito", identLevel: 1 },
+        ] as TextType[],
       }),
     )
     fixture.detectChanges()
 
-    expect(
-      getComputedStyle(fixture.nativeElement.querySelector(".verseRun"))
-        .fontStyle,
-    ).toBe("normal")
+    const styles = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        ".verseRun",
+      ) as NodeListOf<HTMLElement>,
+    )
+      .filter((run) => run.textContent?.trim())
+      .map((run) => [run.textContent?.trim(), getComputedStyle(run).fontStyle])
+    expect(styles).toEqual([
+      ["Ouvistes o que foi dito:", "normal"],
+      ["Não cometerás adultério", "italic"],
+      [".", "normal"],
+      ["A minha alma glorifica o Senhor", "italic"],
+      ["e o meu espírito", "normal"],
+    ])
   })
 
   // In justified prose, a wrapped line of poetry was spread into wide gaps
