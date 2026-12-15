@@ -230,7 +230,8 @@ describe("NoteSheetComponent", () => {
     fixture.destroy()
     await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS * 2)
 
-    expect(remove).toHaveBeenCalledTimes(1)
+    // What was typed and not yet saved, for the undo.
+    expect(remove).toHaveBeenCalledExactlyOnceWith("Antes!")
     expect(ref.dismiss).toHaveBeenCalled()
     expect(save).not.toHaveBeenCalled()
   })

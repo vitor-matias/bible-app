@@ -170,7 +170,7 @@ describe("NotesService", () => {
     it("deletes a note with an undo that writes the old text back", async () => {
       existing = { text: "Antes", to: 5, cite, updated: 1 }
       notes.openAt(verse(3))
-      sheetData().remove?.()
+      sheetData().remove?.("Antes")
       await vi.advanceTimersByTimeAsync(0)
 
       expect(marks.setNote).toHaveBeenLastCalledWith(verse(3), "", cite, 5)
@@ -191,7 +191,7 @@ describe("NotesService", () => {
     it("brings a deleted note's title back with its text", async () => {
       existing = { text: "Antes", title: "Paz", to: 5, cite, updated: 1 }
       notes.openAt(verse(3))
-      sheetData().remove?.()
+      sheetData().remove?.("Antes")
       await vi.advanceTimersByTimeAsync(0)
 
       lastCall(toast.showUndo)[2]()
@@ -205,11 +205,35 @@ describe("NotesService", () => {
       )
     })
 
+    // Saved as it was typed, or typed and not yet saved: the undo gave back
+    // the text the sheet had opened with.
+    it("undoes a deletion to what was last typed, not to what the sheet opened with", async () => {
+      existing = { text: "A", to: 5, cite, updated: 1 }
+      notes.openAt(verse(3))
+      existing = { text: "AB", title: "Paz", to: 5, cite, updated: 2 }
+      sheetData().remove?.("ABC")
+      await vi.advanceTimersByTimeAsync(0)
+      lastCall(toast.showUndo)[2]()
+      expect(lastCall(marks.putNoteBack)).toEqual([
+        verse(3),
+        "ABC",
+        cite,
+        5,
+        "Paz",
+      ])
+
+      // Emptied and then deleted: what was stored.
+      sheetData().remove?.("")
+      await vi.advanceTimersByTimeAsync(0)
+      lastCall(toast.showUndo)[2]()
+      expect(lastCall(marks.putNoteBack).slice(0, 2)).toEqual([verse(3), "AB"])
+    })
+
     it("says so when the note could not be deleted, with no undo offered", async () => {
       existing = { text: "Antes", cite, updated: 1 }
       marks.setNote.mockRejectedValue(new Error("blocked"))
       notes.openAt(verse(3))
-      sheetData().remove?.()
+      sheetData().remove?.("Antes")
       await vi.advanceTimersByTimeAsync(0)
 
       expect(toast.show).toHaveBeenCalledWith("Não foi possível apagar a nota")
@@ -319,11 +343,37 @@ describe("NotesService", () => {
       undo()
       expect(marks.putNoteBack).toHaveBeenLastCalledWith(
         verse(3),
-        "Antes",
+        "Antes!",
         cite,
         5,
         undefined,
       )
+    })
+
+    // A note opened only to be read became the newest, over the verses
+    // chosen now instead of its own.
+    it("writes nothing when the sheet closes as it opened, or as last saved", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      await open()
+      actions.next({ id: "note-closed", text: "Antes" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+      expect(marks.setNote).not.toHaveBeenCalled()
+
+      await open()
+      actions.next({ id: "note-input", text: "Depois" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+      actions.next({ id: "note-closed", text: "Depois" })
+      expect(marks.setNote).toHaveBeenCalledTimes(1)
+    })
+
+    it("tries a refused save again as the sheet closes", async () => {
+      marks.setNote.mockRejectedValueOnce(new Error("full"))
+      await open()
+      actions.next({ id: "note-input", text: "A" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+      actions.next({ id: "note-closed", text: "A" })
+
+      expect(marks.setNote).toHaveBeenCalledTimes(2)
     })
 
     // A private window has no IndexedDB: once is enough.
