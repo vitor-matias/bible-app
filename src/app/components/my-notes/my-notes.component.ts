@@ -24,13 +24,14 @@ import { NativeChromeService } from "../../services/native-chrome.service"
 import { NOTE_KEPT } from "../../services/notes.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
+import { passageLabel } from "../../utils/passage-label"
 
 /** One line of the list: a note, or verses coloured together. */
 export interface MyNotesEntry {
   key: string
   label: string
   link: string[]
-  query: Citation["link"]
+  query?: Citation["link"]
   updated: number
   note?: string
   color?: { id: MarkColorId; name: string; swatch: string }
@@ -95,7 +96,8 @@ export class MyNotesComponent implements OnInit, OnDestroy {
 /**
  * The list, newest first: each note, and each run of verses coloured
  * together (one line, as cited when coloured). A colour from before the
- * citation was kept falls back to its verse, as stored.
+ * citation was kept is listed under its chapter: the verse as stored is not
+ * its printed number (Sir 1, Ester, Zc 3), and would name another.
  */
 export function entriesOf(
   marks: readonly Mark[],
@@ -121,19 +123,16 @@ export function entriesOf(
     }
     const color = MARK_COLORS.find((c) => c.id === mark.color)
     if (!color) continue
-    const cite = mark.colorCite ?? {
-      label: `${book.shortName} ${mark.chapter},${mark.verse}`,
-      link: { verseStart: mark.verse },
-    }
-    const key = `color ${place} ${color.id} ${cite.label}`
+    const label = mark.colorCite?.label ?? passageLabel(book, mark.chapter)
+    const key = `color ${place} ${color.id} ${label}`
     const updated = mark.updated ?? 0
     const seen = entries.get(key)
     if (!seen || seen.updated < updated) {
       entries.set(key, {
         key,
-        label: cite.label,
+        label,
         link,
-        query: cite.link,
+        query: mark.colorCite?.link,
         updated,
         color,
       })

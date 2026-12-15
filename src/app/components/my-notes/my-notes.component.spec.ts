@@ -29,18 +29,23 @@ describe("entriesOf", () => {
   const list = (marks: Mark[]) => entriesOf(marks, [mateus, joao], urlAbrv)
 
   // A colour saved before the citation was kept still has to be listed.
-  it("lists a colour saved without its citation under its verse", () => {
-    const [entry] = list([
+  // Its verse as stored is not the printed number everywhere (Sir 1 stores
+  // the printed 1 as 9): the list named, and opened, another verse.
+  it("lists colours saved without their citation under their chapter", () => {
+    const entries = list([
       { bookId: "mat", chapter: 5, verse: 9, color: "blue", updated: 5 },
+      { bookId: "mat", chapter: 5, verse: 2, color: "blue", updated: 3 },
     ])
+    const [entry] = entries
 
     expect(entry).toMatchObject({
-      label: "Mateus 5,9",
+      label: "Mateus 5",
       link: ["/", "mt", "5"],
-      query: { verseStart: 9 },
+      query: undefined,
       updated: 5,
       color: { id: "blue" },
     })
+    expect(entries).toHaveLength(1)
     expect(entry.note).toBeUndefined()
   })
 
@@ -142,8 +147,8 @@ describe("entriesOf", () => {
 
     expect(entries.map((e) => e.label)).toEqual([
       "João 3,16",
-      "Mateus 2,2",
-      "Mateus 1,1",
+      "Mateus 2",
+      "Mateus 1",
     ])
   })
 
