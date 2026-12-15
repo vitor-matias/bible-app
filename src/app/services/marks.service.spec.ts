@@ -3,11 +3,11 @@ import { TestBed } from "@angular/core/testing"
 import { createSpyObj, type SpyObj } from "../testing/spy-obj"
 import { DatabaseService } from "./database.service"
 import {
+  hasNewer,
   MARKS_CHANNEL,
   MAX_NOTE,
   type Mark,
   MarksService,
-  hasNewer,
   mergeMarks,
   restoreMarks,
 } from "./marks.service"

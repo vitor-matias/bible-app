@@ -574,8 +574,16 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
     const groups: DisplayGroup[] = []
     let currentGroup: DisplayGroup | null = null
 
-    this.data().text.forEach((text, originalIndex) => {
-      if (VerseComponent.isBlank(text)) return
+    const parts = this.data().text
+    parts.forEach((text, originalIndex) => {
+      // An empty quote still starts the line of the text that follows it
+      // (Ex 15,3: "um guerreiro:" / "Senhor é o seu nome.").
+      const next = parts[originalIndex + 1]
+      const startsLine =
+        text.type === "quote" &&
+        next?.type === "text" &&
+        !VerseComponent.isBlank(next)
+      if (VerseComponent.isBlank(text) && !startsLine) return
 
       // Elements that should be considered continuation if they follow a quote
       const isContinuationType =
