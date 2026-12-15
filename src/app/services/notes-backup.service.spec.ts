@@ -208,6 +208,18 @@ describe("NotesBackupService", () => {
       expect(store.restore).toHaveBeenCalledWith(marks)
     })
 
+    it("says so when the file picked can't be read", async () => {
+      const gone = picked("")
+      vi.spyOn(gone, "text").mockRejectedValue(
+        new DOMException("gone", "NotReadableError"),
+      )
+      await backup.restore(gone)
+      expect(store.restore).not.toHaveBeenCalled()
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Não foi possível restaurar a cópia",
+      )
+    })
+
     it("says so when the book list can't be had", async () => {
       books = []
       loadBooks.mockRejectedValue(new Error("offline"))
