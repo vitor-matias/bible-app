@@ -208,6 +208,8 @@ stays on the device and no change notification arrives. Write rules:
   `marks-cloud`; they write nothing.
 - Later calls write a key only if it still holds what was last read or written; a key
   changed elsewhere is skipped and the page gets everything again to merge.
+- A change of iCloud account sends the page everything again, so the new account's marks are
+  merged before anything is written to its store.
 - The page drops records it can't use (a newer app's field, a note over the cap, a book
   this Bible lacks), so a book's key is the page's records plus every stored record whose
   `(chapter, verse)` the page did not send, kept as raw JSON. A `marks.*` key is never

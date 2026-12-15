@@ -561,7 +561,9 @@ final class MarksCloud {
 
     func externalChange(reason: Int?) {
         switch reason {
-        case NSUbiquitousKeyValueStoreServerChange, NSUbiquitousKeyValueStoreInitialSyncChange:
+        // Another account's store is merged before anything is written to it.
+        case NSUbiquitousKeyValueStoreServerChange, NSUbiquitousKeyValueStoreInitialSyncChange,
+             NSUbiquitousKeyValueStoreAccountChange:
             if listening { sendAll() }
         case NSUbiquitousKeyValueStoreQuotaViolationChange:
             send("marks-cloud-full", [:])

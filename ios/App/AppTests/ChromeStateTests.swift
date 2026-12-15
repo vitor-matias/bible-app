@@ -1048,8 +1048,20 @@ final class MarksCloudTests: XCTestCase {
         sent = []
         cloud.externalChange(reason: NSUbiquitousKeyValueStoreServerChange)
         cloud.externalChange(reason: NSUbiquitousKeyValueStoreInitialSyncChange)
-        cloud.externalChange(reason: NSUbiquitousKeyValueStoreAccountChange)
         XCTAssertEqual(sent.map(\.0), ["marks-cloud", "marks-cloud"])
+    }
+
+    func testAnotherAccountsMarksAreReadBeforeAnyWrite() {
+        cloud.sync([])
+        cloud.sync([mark("mt", 1)])
+        sent = []
+        store.values = ["marks.jo": stored("jo", 3)]
+        cloud.externalChange(reason: NSUbiquitousKeyValueStoreAccountChange)
+        XCTAssertEqual(sent.map(\.0), ["marks-cloud"])
+        XCTAssertEqual((sent[0].1["marks"] as? [[String: Any]])?.compactMap { $0["bookId"] as? String }, ["jo"])
+        // The baseline is the new store's: the merged push goes through.
+        cloud.sync([mark("mt", 1), mark("jo", 3)])
+        XCTAssertEqual(store.values["marks.mt"], stored("mt", 1))
     }
 
     func testQuotaViolationSignalsFull() {
