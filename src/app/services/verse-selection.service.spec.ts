@@ -309,7 +309,8 @@ describe("VerseSelectionService", () => {
   })
 
   describe("highlighting", () => {
-    // The pick goes, so the colour shows.
+    // The pick goes, so the colour shows. It keeps where it is from, for
+    // «As minhas notas».
     it("colours the verses chosen and lets them go", async () => {
       selection.tap(verses[1])
       selection.tap(verses[2])
@@ -318,6 +319,7 @@ describe("VerseSelectionService", () => {
       expect(marks.setColor).toHaveBeenCalledWith(
         [verses[1], verses[2]],
         "orange",
+        { label: "Salmo 23 (22),2-3", link: { verseStart: 2, verseEnd: 3 } },
       )
       expect(selection.count()).toBe(0)
     })

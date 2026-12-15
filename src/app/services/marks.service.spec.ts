@@ -159,4 +159,111 @@ describe("MarksService", () => {
 
     expect(marks.colorOf(verse(3))).toBe("purple")
   })
+
+  describe("notes", () => {
+    const cite = { label: "Mateus 5,9", link: { verseStart: 9 } }
+    const noteOf = (n: number) => stored.find((m) => m.verse === n)?.note
+
+    it("saves a note on a verse, over a range, and reads it back", async () => {
+      expect(await marks.setNote(verse(3), "Paz", cite, 5)).toBe(true)
+
+      expect(marks.noteOf(verse(3))).toMatchObject({ text: "Paz", to: 5, cite })
+      expect(marks.noteOf(verse(4))).toBeUndefined()
+      expect(marks.all().map((m) => m.verse)).toEqual([9, 3])
+    })
+
+    // `to` on the verse itself would say the note runs over one verse.
+    it("keeps no range for a note over one verse", async () => {
+      await marks.setNote(verse(3), "Paz", cite, 3)
+
+      expect(marks.noteOf(verse(3))?.to).toBeUndefined()
+    })
+
+    // A note written on a coloured verse replaced its colour.
+    it("keeps the colour of a verse given a note", async () => {
+      await marks.setNote(verse(9), "Paz", cite)
+
+      expect(marks.colorOf(verse(9))).toBe("blue")
+      expect(marks.noteOf(verse(9))?.text).toBe("Paz")
+    })
+
+    // Emptying the field is how a note is taken away: the colour stays.
+    it("takes a note away with empty text, keeping the colour", async () => {
+      await marks.setNote(verse(9), "Paz", cite)
+      await marks.setNote(verse(9), "  ", cite)
+
+      expect(marks.noteOf(verse(9))).toBeUndefined()
+      expect(marks.colorOf(verse(9))).toBe("blue")
+    })
+
+    // A record with neither colour nor note is clutter in «As minhas notas».
+    it("drops a verse left with neither colour nor note", async () => {
+      await marks.setNote(verse(3), "Paz", cite)
+      await marks.setNote(verse(3), "", cite)
+      expect(stored.map((m) => m.verse)).toEqual([9])
+
+      await marks.setNote(verse(9), "Paz", cite)
+      await marks.setColor([verse(9)], null)
+      await marks.setNote(verse(9), "", cite)
+      expect(stored).toEqual([])
+    })
+
+    // «Sem cor» took the note with the colour.
+    it("keeps a note when its colour is taken away", async () => {
+      await marks.setNote(verse(9), "Paz", cite)
+      await marks.setColor([verse(9)], null)
+
+      expect(marks.colorOf(verse(9))).toBeUndefined()
+      expect(noteOf(9)?.text).toBe("Paz")
+    })
+
+    // Desfazer of «Sem cor» wrote the verse back as it was, or dropped the note.
+    it("keeps the note through «Sem cor» and its Desfazer", async () => {
+      await marks.setNote(verse(9), "Paz", cite)
+      const change = await marks.setColor([verse(9)], null)
+      await marks.undo(change)
+
+      expect(marks.colorOf(verse(9))).toBe("blue")
+      expect(noteOf(9)?.text).toBe("Paz")
+    })
+
+    // Written after the colour change, the note is newer than what the undo
+    // remembers: undoing the colour must not take it away.
+    it("keeps a note written after a colour change that is undone", async () => {
+      const change = await marks.setColor([verse(9), verse(8)], "purple")
+      await marks.setNote(verse(9), "Depois", cite)
+      await marks.setNote(verse(8), "Também", cite)
+      await marks.undo(change)
+
+      expect(marks.colorOf(verse(9))).toBe("blue")
+      expect(noteOf(9)?.text).toBe("Depois")
+      // The verse had no colour before: it stays, for its note.
+      expect(marks.colorOf(verse(8))).toBeUndefined()
+      expect(noteOf(8)?.text).toBe("Também")
+    })
+
+    it("lets the verses coloured, and left with no note, go on undo", async () => {
+      const change = await marks.setColor([verse(8)], "yellow")
+      await marks.undo(change)
+
+      expect(stored.map((m) => m.verse)).toEqual([9])
+    })
+
+    // The colour changes only colour fields: a note's text and range stay.
+    it("keeps a note, and its range, when its verse is coloured", async () => {
+      await marks.setNote(verse(8), "Paz", cite, 9)
+      await marks.setColor([verse(8)], "orange", cite)
+
+      expect(marks.colorOf(verse(8))).toBe("orange")
+      expect(marks.noteOf(verse(8))).toMatchObject({ text: "Paz", to: 9 })
+    })
+
+    // A private window has no IndexedDB: the note lasts for the visit.
+    it("says a note is not kept on the device without IndexedDB", async () => {
+      db.update.mockResolvedValue(null)
+
+      expect(await marks.setNote(verse(3), "Paz", cite)).toBe(false)
+      expect(marks.noteOf(verse(3))?.text).toBe("Paz")
+    })
+  })
 })

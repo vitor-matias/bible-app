@@ -91,17 +91,17 @@ extension ChromeViewController {
             || (toolbarItems ?? []).contains(selectionDoneItem)
         if let title = state.selectionTitle {
             selectionTitleLabel.text = title
-            selectionTitleLabel.accessibilityLabel = title
-            for item in [selectionDoneItem, selectionHighlightItem, selectionCopyItem, selectionShareItem] { item.isEnabled = enabled }
+            selectionTitleLabel.accessibilityLabel = state.selectionLabel ?? title
+            for item in [selectionDoneItem, selectionHighlightItem, selectionNoteItem, selectionCopyItem, selectionShareItem] { item.isEnabled = enabled }
             selectionHighlightItem.menu = highlightMenu(state)
             if usesVerticalBar {
-                system = [selectionDoneItem, selectionSpace, selectionHighlightItem, selectionCopyItem, selectionShareItem]
+                system = [selectionDoneItem, selectionSpace, selectionHighlightItem, selectionNoteItem, selectionCopyItem, selectionShareItem]
             } else {
                 // ✕ and Partilhar sit at the ends: kept out of a wider side
                 // inset the bar reaches into, as the arrows are.
                 floating = (toolbarLeadingInset > 0 ? [leadingInsetSpace] : [])
                     + [selectionDoneItem, passageSpaces[0], selectionTitleItem, passageSpaces[1],
-                       selectionHighlightItem, selectionCopyItem, selectionShareItem]
+                       selectionHighlightItem, selectionNoteItem, selectionCopyItem, selectionShareItem]
                     + (toolbarTrailingInset > 0 ? [trailingInsetSpace] : [])
             }
         }

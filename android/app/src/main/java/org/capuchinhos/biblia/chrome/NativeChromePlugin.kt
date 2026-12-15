@@ -133,6 +133,12 @@ class NativeChromePlugin : Plugin() {
         activity.runOnUiThread { chrome.present(Sheet.Report(state)) { call.resolve(presented(it)) } }
     }
 
+    @PluginMethod
+    fun showNote(call: PluginCall) {
+        val state = NoteSheetState.from(call)
+        activity.runOnUiThread { chrome.present(Sheet.Note(state)) { call.resolve(presented(it)) } }
+    }
+
     /** The web app's answer to report-submit: sent, or the error to show. */
     @PluginMethod
     fun finishReport(call: PluginCall) {

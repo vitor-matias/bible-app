@@ -4,7 +4,7 @@ import { passageLabel } from "../utils/passage-label"
 
 /** What a verse's element shows besides the verse's own text. */
 const NOT_VERSE_TEXT =
-  "[data-section-heading], verse-section, .verseNumber, .footnoteIndicator, .chapterNumber, .references"
+  "[data-section-heading], verse-section, .verseNumber, .footnoteIndicator, .personalNote, .chapterNumber, .references"
 
 /**
  * Verses copied from the block carry their reference after them, on a line

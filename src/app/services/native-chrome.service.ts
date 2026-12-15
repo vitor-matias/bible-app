@@ -22,6 +22,7 @@ import type {
   NativePalette,
   NativeShareOptions,
   NativeToastOptions,
+  NoteSheetState,
   PageChrome,
   ReportSheetState,
 } from "./native-chrome.types"
@@ -319,6 +320,12 @@ export class NativeChromeService {
   showReport(state: ReportSheetState): Promise<boolean> {
     if (!this.enabled) return Promise.resolve(false)
     return presented(this.plugin.showReport(state))
+  }
+
+  /** Whether the note sheet came up; it doesn't over another one. */
+  showNote(state: NoteSheetState): Promise<boolean> {
+    if (!this.enabled) return Promise.resolve(false)
+    return presented(this.plugin.showNote(state))
   }
 
   finishReport(result: { sent: boolean; message?: string }): void {

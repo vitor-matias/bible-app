@@ -1,0 +1,49 @@
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.note-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+}
+
+/* A long note shows its start; the verse opens on a tap. */
+.note {
+  font-size: 90%;
+  color: color-mix(in srgb, var(--text-color) 75%, transparent);
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.empty {
+  margin: 2rem 0;
+  text-align: center;
+}
+
+/* The book index's hover is dark grey under white text on the dark theme. */
+.group li a:hover,
+.group li a:focus-visible {
+  background-color: color-mix(in srgb, var(--text-color) 10%, var(--card-background));
+}

@@ -8,16 +8,44 @@ import {
 } from "@angular/core"
 import { DatabaseService } from "./database.service"
 
+/** Query parameters that open a passage: verseStart, and verseEnd for a range. */
+export interface VerseLink {
+  verseStart: string | number
+  verseEnd?: string | number
+}
+
+/** How a list names and opens what was marked, written when it was. */
+export interface Citation {
+  /** "Mateus 5,3-5", as the text cites it. */
+  label: string
+  link: VerseLink
+}
+
+/** The reader's own note on a verse, or on a range that starts there. */
+export interface Note {
+  text: string
+  /** The range's last verse, as stored; absent for one verse. */
+  to?: number
+  /** The range, for «As minhas notas». */
+  cite: Citation
+  updated: number
+}
+
 /**
- * A verse's highlight, by the verse as stored (Verse.number, not as printed:
- * Ester's additions number apart). Notes will join it here.
+ * What the reader marked on a verse, by the verse as stored (Verse.number,
+ * not as printed: Ester's additions number apart): its highlight, its note,
+ * or both. A record with neither goes.
  */
 export interface Mark {
   bookId: string
   chapter: number
   verse: number
-  color: MarkColorId
-  updated: number
+  color?: MarkColorId
+  /** When the colour was given: the undo's clock, and the list's. */
+  updated?: number
+  /** The verses coloured together, for «As minhas notas». */
+  colorCite?: Citation
+  note?: Note
 }
 
 export type MarkColorId = "yellow" | "blue" | "orange" | "purple"
@@ -50,9 +78,19 @@ export interface MarkChange {
   after: Mark[]
 }
 
+/** The colour fields of a mark, which setColor and undo change, and only they. */
+type Colour = Pick<Mark, "color" | "updated" | "colorCite">
+
+/** A mark with its colour replaced, or dropped when nothing is left. */
+function withColour(mark: Mark, colour: Colour): Mark | null {
+  const { color: _c, updated: _u, colorCite: _cc, ...rest } = mark
+  const next: Mark = colour.color ? { ...rest, ...colour } : rest
+  return next.color || next.note ? next : null
+}
+
 /**
- * The verses' highlights, kept in IndexedDB on this device only. Loaded
- * whole: a reader's few hundred marks are a small list.
+ * The verses' highlights and notes, kept in IndexedDB on this device only.
+ * Loaded whole: a reader's few hundred marks are a small list.
  */
 @Injectable({ providedIn: "root" })
 export class MarksService {
@@ -84,58 +122,122 @@ export class MarksService {
     )?.color
   }
 
+  /** Everything marked, for «As minhas notas». */
+  readonly all = this.marks.asReadonly()
+
+  /** The note that starts at this verse, if any. */
+  noteOf(verse: Pick<Verse, "bookId" | "chapterNumber" | "number">) {
+    return this.byVerse().get(
+      key(verse.bookId, verse.chapterNumber, verse.number),
+    )?.note
+  }
+
   /**
    * Highlights the verses in `color`, or takes their highlight away (null).
-   * Resolves to what changed, for an undo.
+   * Only the colour: a verse's note stays. Resolves to what changed, for an
+   * undo.
    */
   setColor(
     verses: readonly Verse[],
     color: MarkColorId | null,
+    cite?: Citation,
   ): Promise<MarkChange> {
     const keys = verses.map((v) => key(v.bookId, v.chapterNumber, v.number))
     const chosen = new Set(keys)
     const updated = Date.now()
-    const after: Mark[] = color
-      ? verses.map((v) => ({
-          bookId: v.bookId,
-          chapter: v.chapterNumber,
-          verse: v.number,
-          color,
-          updated,
-        }))
-      : []
+    const colour: Colour = color ? { color, updated, colorCite: cite } : {}
     // What they had, read in the queued save from the marks as stored: a
     // save still pending (or the first load) isn't in the signal yet, and
     // the undo restored the wrong colours or wasn't offered.
     let before: Mark[] = []
+    let after: Mark[] = []
     return this.save((marks) => {
+      const now = new Map(marks.map((m) => [markKey(m), m]))
       before = marks.filter((m) => chosen.has(markKey(m)))
+      after = verses
+        .map((v) =>
+          withColour(
+            now.get(key(v.bookId, v.chapterNumber, v.number)) ?? {
+              bookId: v.bookId,
+              chapter: v.chapterNumber,
+              verse: v.number,
+            },
+            colour,
+          ),
+        )
+        .filter((m): m is Mark => !!m)
       return [...marks.filter((m) => !chosen.has(markKey(m))), ...after]
     }).then(() => ({ keys, before, after }))
   }
 
   /**
-   * Takes a change back (Desfazer): each verse gets the mark it had before,
-   * if it is still as the change left it; a verse coloured again since
-   * keeps its new colour.
+   * Takes a colour change back (Desfazer): each verse gets the colour it had
+   * before, if it is still as the change left it; a verse coloured again
+   * since keeps its new colour. Notes are left as they are.
    */
   undo(change: MarkChange): Promise<void> {
-    return this.save((marks) => {
+    return this.saveVoid((marks) => {
       const now = new Map(marks.map((m) => [markKey(m), m]))
       const left = new Map(change.after.map((m) => [markKey(m), m]))
-      const undone = new Set(
-        change.keys.filter((k) => {
-          const current = now.get(k)
-          const expected = left.get(k)
-          return (
-            current?.color === expected?.color &&
-            current?.updated === expected?.updated
-          )
-        }),
-      )
+      const was = new Map(change.before.map((m) => [markKey(m), m]))
+      const undone = change.keys.filter((k) => {
+        const current = now.get(k)
+        const expected = left.get(k)
+        return (
+          current?.color === expected?.color &&
+          current?.updated === expected?.updated
+        )
+      })
+      const restored = undone
+        .map((k) => {
+          const base = now.get(k) ?? was.get(k)
+          if (!base) return null
+          const before = was.get(k)
+          return withColour(base, {
+            color: before?.color,
+            updated: before?.updated,
+            colorCite: before?.colorCite,
+          })
+        })
+        .filter((m): m is Mark => !!m)
+      const gone = new Set(undone)
+      return [...marks.filter((m) => !gone.has(markKey(m))), ...restored]
+    })
+  }
+
+  /**
+   * Writes the note that starts at `from` (to verse `to`, stored number, for
+   * a range), or takes
+   * it away (empty text). Only the note: the verse's colour stays. Resolves
+   * to whether it is kept on this device (false: for this visit only, as a
+   * private window has no IndexedDB).
+   */
+  setNote(
+    from: Verse,
+    text: string,
+    cite: Citation,
+    to?: number,
+  ): Promise<boolean> {
+    const k = key(from.bookId, from.chapterNumber, from.number)
+    const note: Note | undefined = text.trim()
+      ? {
+          text,
+          ...(to !== undefined && to !== from.number ? { to } : {}),
+          cite,
+          updated: Date.now(),
+        }
+      : undefined
+    return this.save((marks) => {
+      const current = marks.find((m) => markKey(m) === k) ?? {
+        bookId: from.bookId,
+        chapter: from.chapterNumber,
+        verse: from.number,
+      }
+      const { note: _n, ...rest } = current
+      const next: Mark = note ? { ...rest, note } : rest
       return [
-        ...marks.filter((m) => !undone.has(markKey(m))),
-        ...change.before.filter((m) => undone.has(markKey(m))),
+        ...marks.filter((m) => markKey(m) !== k),
+        ...(next.color || next.note ? [next] : []),
       ]
     })
   }
@@ -144,7 +246,11 @@ export class MarksService {
    * Applies `change` to the marks as stored, one save at a time. Without
    * IndexedDB (a private window) they are kept for this visit only.
    */
-  private save(change: (marks: Mark[]) => Mark[]): Promise<void> {
+  private saveVoid(change: (marks: Mark[]) => Mark[]): Promise<void> {
+    return this.save(change).then(() => {})
+  }
+
+  private save(change: (marks: Mark[]) => Mark[]): Promise<boolean> {
     const saving = this.saving
       .catch(() => {})
       .then(async () => {
@@ -154,6 +260,7 @@ export class MarksService {
           change,
         )
         this.marks.set(saved ?? change([...this.marks()]))
+        return saved !== null
       })
     this.saving = saving
     return saving

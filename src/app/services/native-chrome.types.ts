@@ -31,6 +31,8 @@ export type NativeChromeAction =
         | "share"
         | "report"
         | "about"
+        /** The menu's «As minhas notas». */
+        | "my-notes"
         | "help"
         | "privacy"
         | "report-closed"
@@ -41,6 +43,7 @@ export type NativeChromeAction =
         /** A tap on the passage left while the bars hide; handled here. */
         | "show-bars"
         /** The selection bar's buttons (ReaderChrome.selection). */
+        | "selection-note"
         | "selection-copy"
         | "selection-share"
         | "selection-done"
@@ -59,6 +62,9 @@ export type NativeChromeAction =
     }
   | { id: "bookmarks-closed" }
   | { id: "footnote-link"; index: number }
+  /** The note sheet's text, as it changes and when it closes; its delete. */
+  | { id: "note-input" | "note-closed"; text: string }
+  | { id: "note-delete" }
   /** A colour from Sublinhar's menu, "none" for «Sem cor». */
   | { id: "selection-mark"; color: string }
   | { id: "footnotes-closed" }
@@ -106,7 +112,7 @@ export interface ReaderChrome {
   /** The filter's text, for the field to follow when the page clears it. */
   query?: string
   /**
-   * Verses chosen in the text ("3 versículos"): the bottom bar swaps its
+   * Verses chosen in the text ("Gn 1,1-3"): the bottom bar swaps its
    * items for Copiar and Partilhar (selection-copy, selection-share) and the
    * top bar shows the title with ✕ (selection-done). The bars stay while it
    * is set. Null or absent: nothing chosen. Sublinhar opens a menu of
@@ -114,7 +120,10 @@ export interface ReaderChrome {
    * sends selection-mark with its id ("none" for «Sem cor»).
    */
   selection?: {
+    /** "Gn 1,1-3": the bar's title. */
     title: string
+    /** "Génesis 1,1-3": what a screen reader says for the title. */
+    label: string
     colors: { id: string; name: string; swatch: string }[]
     color: string | null
   } | null
@@ -245,6 +254,22 @@ export interface ReportSheetState {
   maxLength: number
 }
 
+/**
+ * The reader's own note on a verse or range, in a native sheet: a text
+ * field, «Concluído» and, for a note that exists, «Apagar nota». What is
+ * typed comes as note-input (as it changes) and note-closed (when the sheet
+ * goes, however); «Apagar nota» sends note-delete and closes it.
+ */
+export interface NoteSheetState {
+  /** The passage, e.g. "Mateus 5,3-4". */
+  title: string
+  text: string
+  placeholder: string
+  /** Under the field: where the note is kept. */
+  footnote: string
+  canDelete: boolean
+}
+
 export interface NativeToastOptions {
   /**
    * Makes the whole toast a button, the message its label, with a close
@@ -328,6 +353,7 @@ export interface NativeChromePlugin {
   /** Takes the toast down, if one is showing. */
   hideToast(): Promise<void>
   showReport(state: ReportSheetState): Promise<SheetPresented>
+  showNote(state: NoteSheetState): Promise<SheetPresented>
   /** The answer to report-submit: the sheet closes, or shows `message`. */
   finishReport(result: { sent: boolean; message?: string }): Promise<void>
   /**

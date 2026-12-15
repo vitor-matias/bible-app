@@ -35,6 +35,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -103,6 +107,7 @@ fun SheetHost(chrome: ChromeController, sheet: Sheet) {
         is Sheet.Picker -> PassagePickerDialog(chrome, sheet)
         is Sheet.Bookmarks -> BookmarksSheet(chrome, sheet)
         is Sheet.Footnotes -> FootnotesSheet(chrome, sheet)
+        is Sheet.Note -> NoteSheet(chrome, sheet)
         is Sheet.Report -> ReportDialog(chrome, sheet)
         is Sheet.Onboarding -> OnboardingDialog(chrome, sheet)
     }
@@ -859,6 +864,52 @@ private fun FootnotesSheet(chrome: ChromeController, sheet: Sheet.Footnotes) {
                         Text(noteText(note, size) { link -> closer.close { chrome.footnoteLink(link) } }, style = style)
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * A verse's note: a field focused with the keyboard up, Concluído, and
+ * Apagar nota for a note that exists. What is typed goes to the web app as it
+ * changes; the controller sends it once more as the sheet goes.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
+    val state = sheet.state
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+    val closer = rememberSheetCloser(chrome, sheet, sheetState)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    ChromeSheet(chrome, sheet, sheetState) {
+        Column(Modifier.imePadding().padding(start = 24.dp, end = 12.dp, bottom = 16.dp)) {
+            SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
+            OutlinedTextField(
+                value = sheet.text,
+                onValueChange = {
+                    sheet.text = it
+                    chrome.noteInput(it)
+                },
+                modifier = Modifier.fillMaxWidth().padding(end = 12.dp).focusRequester(focus),
+                placeholder = { Text(state.placeholder) },
+                minLines = 4,
+                supportingText = { Text(state.footnote) },
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(end = 12.dp, top = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state.canDelete) {
+                    TextButton(
+                        onClick = { closer.close { chrome.send("note-delete") } },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text("Apagar nota") }
+                } else {
+                    Spacer(Modifier)
+                }
+                FilledTonalButton(onClick = { closer.close() }) { Text("Concluído") }
             }
         }
     }

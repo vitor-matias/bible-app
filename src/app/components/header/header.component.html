@@ -13,7 +13,7 @@
         [viewMode]="book().id === 'about' || isIndex ? null : viewMode()"
         [alignText]="isIndex" [autoScrollControlsVisible]="isIndex ? null : autoScrollControlsVisible()" [textSize]="textSize()"
         (decreaseFontSize)="decreaseFontSize()" (increaseFontSize)="increaseFontSize()"
-        (toggleViewMode)="toggleViewMode.emit()" (bookmarks)="openBookmarkSelector()"
+        (toggleViewMode)="toggleViewMode.emit()" (bookmarks)="openBookmarkSelector()" (myNotes)="openMyNotes()"
         (toggleAutoScrollControls)="toggleAutoScrollControls.emit()" (share)="sharePassage()"
         (about)="openAbout()" (reportProblem)="openReportProblem()" />
 

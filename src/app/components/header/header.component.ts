@@ -52,6 +52,7 @@ import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
 import { NativeReportService } from "../../services/native-report.service"
+import { NotesService } from "../../services/notes.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import {
   PassagePickerHintService,
@@ -212,6 +213,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   private readonly router = inject(Router)
   private readonly nativeChrome = inject(NativeChromeService)
   private readonly verseSelection = inject(VerseSelectionService)
+  private readonly notes = inject(NotesService)
   private readonly textAlign = inject(TextAlignService)
   private readonly bookService = inject(BookService)
   private readonly nativeBookmarks = inject(NativeBookmarksService)
@@ -347,6 +349,11 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
         this.chapterNumber(),
       )
     }
+  }
+
+  /** «As minhas notas», from the menu here or the app's. */
+  openMyNotes(): void {
+    void this.router.navigate(["/notas"])
   }
 
   openBookmarkSelector() {
@@ -536,6 +543,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       selection: this.verseSelection.count()
         ? {
             title: this.verseSelection.title(),
+            label: this.verseSelection.label(),
             colors: [...MARK_COLORS],
             color: this.verseSelection.color(),
           }
@@ -601,6 +609,12 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
         break
       case "share":
         void this.sharePassage()
+        break
+      case "selection-note":
+        this.notes.openForSelection()
+        break
+      case "my-notes":
+        this.openMyNotes()
         break
       case "selection-copy":
         void this.verseSelection.copy()

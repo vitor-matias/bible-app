@@ -1,0 +1,339 @@
+import { signal } from "@angular/core"
+import { type ComponentFixture, TestBed } from "@angular/core/testing"
+import { provideRouter, Router } from "@angular/router"
+import { BehaviorSubject, Subject } from "rxjs"
+import { BookService } from "../../services/book.service"
+import type { Citation, Mark } from "../../services/marks.service"
+import { MarksService } from "../../services/marks.service"
+import { NativeChromeService } from "../../services/native-chrome.service"
+import type { NativeChromeAction } from "../../services/native-chrome.types"
+import { NOTE_KEPT } from "../../services/notes.service"
+import { SeoService } from "../../services/seo.service"
+import { ThemeService } from "../../services/theme.service"
+import { createSpyObj, lastCall } from "../../testing/spy-obj"
+import { entriesOf, MyNotesComponent } from "./my-notes.component"
+
+const mateus = { id: "mat", shortName: "Mateus", abrv: "Mt" } as Book
+const joao = { id: "jhn", shortName: "João", abrv: "Jo" } as Book
+const urlAbrv = (book: Book) => book.abrv.toLowerCase()
+const cite = (
+  label: string,
+  verseStart: number,
+  verseEnd?: number,
+): Citation => ({
+  label,
+  link: verseEnd ? { verseStart, verseEnd } : { verseStart },
+})
+
+describe("entriesOf", () => {
+  const list = (marks: Mark[]) => entriesOf(marks, [mateus, joao], urlAbrv)
+
+  // A colour saved before the citation was kept still has to be listed.
+  it("lists a colour saved without its citation under its verse", () => {
+    const [entry] = list([
+      { bookId: "mat", chapter: 5, verse: 9, color: "blue", updated: 5 },
+    ])
+
+    expect(entry).toMatchObject({
+      label: "Mateus 5,9",
+      link: ["/", "mt", "5"],
+      query: { verseStart: 9 },
+      updated: 5,
+      color: { id: "blue" },
+    })
+    expect(entry.note).toBeUndefined()
+  })
+
+  // Verses coloured together are one line, not one per verse.
+  it("lists verses coloured together as one entry", () => {
+    const run = cite("Mateus 5,3-5", 3, 5)
+    const entries = list(
+      [3, 4, 5].map((verse) => ({
+        bookId: "mat",
+        chapter: 5,
+        verse,
+        color: "yellow" as const,
+        updated: 10,
+        colorCite: run,
+      })),
+    )
+
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({
+      label: "Mateus 5,3-5",
+      query: { verseStart: 3, verseEnd: 5 },
+    })
+  })
+
+  it("lists two runs of one colour apart, and one verse in two colours twice", () => {
+    const entries = list([
+      {
+        bookId: "mat",
+        chapter: 5,
+        verse: 3,
+        color: "yellow",
+        updated: 1,
+        colorCite: cite("Mateus 5,3", 3),
+      },
+      {
+        bookId: "mat",
+        chapter: 5,
+        verse: 8,
+        color: "yellow",
+        updated: 2,
+        colorCite: cite("Mateus 5,8", 8),
+      },
+      {
+        bookId: "mat",
+        chapter: 6,
+        verse: 1,
+        color: "blue",
+        updated: 3,
+        colorCite: cite("Mateus 6,1", 1),
+      },
+    ])
+
+    expect(entries.map((e) => e.label)).toEqual([
+      "Mateus 6,1",
+      "Mateus 5,8",
+      "Mateus 5,3",
+    ])
+  })
+
+  // A note on a coloured verse is its own line: the note, and the colour.
+  it("lists a note and a colour on one verse as two entries", () => {
+    const entries = list([
+      {
+        bookId: "mat",
+        chapter: 5,
+        verse: 9,
+        color: "blue",
+        updated: 1,
+        note: {
+          text: "Paz",
+          cite: cite("Mateus 5,9-10", 9, 10),
+          to: 10,
+          updated: 2,
+        },
+      },
+    ])
+
+    expect(entries.map((e) => [e.note ?? null, e.color?.id ?? null])).toEqual([
+      ["Paz", null],
+      [null, "blue"],
+    ])
+    expect(entries[0]).toMatchObject({
+      label: "Mateus 5,9-10",
+      query: { verseStart: 9, verseEnd: 10 },
+    })
+  })
+
+  it("lists the newest first, by when the note or colour was made", () => {
+    const entries = list([
+      { bookId: "mat", chapter: 1, verse: 1, color: "blue", updated: 100 },
+      {
+        bookId: "jhn",
+        chapter: 3,
+        verse: 16,
+        note: { text: "Amor", cite: cite("João 3,16", 16), updated: 300 },
+      },
+      { bookId: "mat", chapter: 2, verse: 2, color: "blue", updated: 200 },
+    ])
+
+    expect(entries.map((e) => e.label)).toEqual([
+      "João 3,16",
+      "Mateus 2,2",
+      "Mateus 1,1",
+    ])
+  })
+
+  it("skips marks of a book that isn't there", () => {
+    const entries = list([
+      { bookId: "xyz", chapter: 1, verse: 1, color: "blue", updated: 1 },
+      {
+        bookId: "xyz",
+        chapter: 1,
+        verse: 2,
+        note: { text: "?", cite: cite("X 1,2", 2), updated: 2 },
+      },
+    ])
+
+    expect(entries).toEqual([])
+  })
+
+  it("lists nothing for no marks", () => {
+    expect(list([])).toEqual([])
+  })
+})
+
+describe("MyNotesComponent", () => {
+  let fixture: ComponentFixture<MyNotesComponent>
+  let all: ReturnType<typeof signal<readonly Mark[]>>
+  let actions: Subject<NativeChromeAction>
+  let nativeChrome: {
+    enabled: boolean
+    actions$: Subject<NativeChromeAction>
+    show: ReturnType<typeof vi.fn>
+    hide: ReturnType<typeof vi.fn>
+  }
+  let seo: { updateForMyNotes: ReturnType<typeof vi.fn> }
+  let navigate: ReturnType<typeof vi.spyOn>
+
+  const host = () => fixture.nativeElement as HTMLElement
+  const create = (native: boolean, marks: Mark[] = []) => {
+    all = signal(marks)
+    actions = new Subject()
+    nativeChrome = {
+      enabled: native,
+      actions$: actions,
+      show: vi.fn().mockName("show"),
+      hide: vi.fn().mockName("hide"),
+    }
+    seo = { updateForMyNotes: vi.fn().mockName("updateForMyNotes") }
+    TestBed.configureTestingModule({
+      imports: [MyNotesComponent],
+      providers: [
+        provideRouter([]),
+        { provide: MarksService, useValue: { all } },
+        { provide: NativeChromeService, useValue: nativeChrome },
+        { provide: SeoService, useValue: seo },
+        {
+          provide: BookService,
+          useValue: {
+            books$: new BehaviorSubject([mateus, joao]),
+            getUrlAbrv: urlAbrv,
+          },
+        },
+        {
+          provide: ThemeService,
+          useValue: createSpyObj<ThemeService>("ThemeService", [], {
+            currentMode: "dark",
+          }),
+        },
+      ],
+    })
+    navigate = vi
+      .spyOn(TestBed.inject(Router), "navigate")
+      .mockResolvedValue(true)
+    fixture = TestBed.createComponent(MyNotesComponent)
+    fixture.detectChanges()
+  }
+
+  describe("on the website", () => {
+    it("has its own toolbar, says where notes are kept, and sets the page's title", () => {
+      create(false)
+
+      expect(seo.updateForMyNotes).toHaveBeenCalled()
+      expect(nativeChrome.show).not.toHaveBeenCalled()
+      expect(host().querySelector("mat-toolbar h1")?.textContent).toBe(
+        "As minhas notas",
+      )
+      expect(host().querySelector("[aria-label=Voltar]")).toBeTruthy()
+      expect(host().querySelector(".intro-text")?.textContent).toBe(NOTE_KEPT)
+    })
+
+    it("explains the empty list", () => {
+      create(false)
+
+      expect(host().querySelector(".empty")?.textContent).toContain(
+        "Ainda não há notas",
+      )
+      expect(host().querySelector("li")).toBeNull()
+    })
+
+    it("lists the notes and highlights, each linking to its verses", () => {
+      create(false, [
+        {
+          bookId: "mat",
+          chapter: 5,
+          verse: 9,
+          color: "blue",
+          updated: 1,
+          note: {
+            text: "Paz",
+            cite: cite("Mateus 5,9", 9),
+            updated: 2,
+          },
+        },
+      ])
+
+      const items = [...host().querySelectorAll("li")]
+      expect(items).toHaveLength(2)
+      expect(items[0].textContent).toContain("Nota:")
+      expect(items[0].textContent).toContain("Mateus 5,9")
+      expect(items[0].querySelector(".note")?.textContent).toBe("Paz")
+      expect(items[1].textContent).toContain("Sublinhado a azul:")
+      expect(items[0].querySelector("a")?.getAttribute("href")).toBe(
+        "/mt/5?verseStart=9",
+      )
+      expect(host().querySelector(".empty")).toBeNull()
+    })
+
+    // A note saved while the page is open shows without a reload.
+    it("shows a note saved while it is open", () => {
+      create(false)
+      all.set([
+        {
+          bookId: "jhn",
+          chapter: 3,
+          verse: 16,
+          note: { text: "Amor", cite: cite("João 3,16", 16), updated: 1 },
+        },
+      ])
+      fixture.detectChanges()
+
+      expect(host().querySelector(".note")?.textContent).toBe("Amor")
+    })
+  })
+
+  describe("in the apps", () => {
+    it("shows the native page bars with the title and search, and no toolbar of its own", () => {
+      create(true)
+
+      expect(lastCall(nativeChrome.show)[0]).toEqual({
+        mode: "page",
+        themeMode: "dark",
+        title: "As minhas notas",
+        search: true,
+      })
+      expect(host().querySelector("mat-toolbar")).toBeNull()
+      expect(host().querySelector("h1")?.classList).toContain("visually-hidden")
+    })
+
+    it("goes home on back and to the search on search", () => {
+      create(true)
+      actions.next({ id: "back" })
+      expect(navigate).toHaveBeenLastCalledWith(["/"])
+
+      actions.next({ id: "search" })
+      expect(navigate).toHaveBeenLastCalledWith(["/search"])
+
+      navigate.mockClear()
+      actions.next({ id: "about" })
+      expect(navigate).not.toHaveBeenCalled()
+    })
+
+    // The bars would stay over the next page.
+    it("takes the bars away when the page goes", () => {
+      create(true)
+      fixture.destroy()
+
+      expect(nativeChrome.hide).toHaveBeenCalled()
+    })
+
+    it("stops listening to the bars when the page goes", () => {
+      create(true)
+      fixture.destroy()
+      actions.next({ id: "back" })
+
+      expect(navigate).not.toHaveBeenCalled()
+    })
+
+    it("leaves the bars alone on the website", () => {
+      create(false)
+      fixture.destroy()
+
+      expect(nativeChrome.hide).not.toHaveBeenCalled()
+    })
+  })
+})

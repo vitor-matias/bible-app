@@ -323,6 +323,10 @@ final class ChromeStateTests: XCTestCase {
 
     func testReadsTheSelectionTitleOrNone() {
         XCTAssertEqual(state(["mode": "reader", "selection": ["title": "3 versículos"]]).selectionTitle, "3 versículos")
+        // VoiceOver says the reference in full, not "G n 1 1".
+        let cited = state(["mode": "reader", "selection": ["title": "Gn 1,1", "label": "Génesis 1,1"]])
+        XCTAssertEqual(cited.selectionTitle, "Gn 1,1")
+        XCTAssertEqual(cited.selectionLabel, "Génesis 1,1")
         XCTAssertNil(state(["mode": "reader"]).selectionTitle)
         XCTAssertNil(state(["mode": "reader", "selection": NSNull()]).selectionTitle)
         XCTAssertNil(state(["mode": "reader", "selection": "3"]).selectionTitle)
@@ -351,7 +355,8 @@ final class ChromeStateTests: XCTestCase {
         let items = chrome.toolbar.items ?? []
         let at = { (item: UIBarButtonItem) in items.firstIndex(of: item) ?? -1 }
         XCTAssertTrue(at(chrome.selectionTitleItem) < at(chrome.selectionHighlightItem))
-        XCTAssertEqual(at(chrome.selectionHighlightItem) + 1, at(chrome.selectionCopyItem))
+        XCTAssertEqual(at(chrome.selectionHighlightItem) + 1, at(chrome.selectionNoteItem))
+        XCTAssertEqual(at(chrome.selectionNoteItem) + 1, at(chrome.selectionCopyItem))
         XCTAssertEqual(chrome.selectionHighlightItem.title, "Sublinhar")
         let menu = chrome.selectionHighlightItem.menu?.children.compactMap { $0 as? UIAction }
         XCTAssertEqual(menu?.map(\.title), ["Sem cor", "Amarelo", "Azul", "Laranja", "Roxo"])
@@ -385,7 +390,8 @@ final class ChromeStateTests: XCTestCase {
         chrome.configureReader(chosen)
         let items = chrome.toolbar.items ?? []
         XCTAssertEqual(items.first, chrome.selectionDoneItem)
-        XCTAssertEqual(items.suffix(2), [chrome.selectionCopyItem, chrome.selectionShareItem])
+        XCTAssertEqual(items.suffix(3), [chrome.selectionNoteItem, chrome.selectionCopyItem, chrome.selectionShareItem])
+        XCTAssertEqual(chrome.selectionNoteItem.title, "Nota")
         XCTAssertTrue(items.contains(chrome.selectionTitleItem))
         XCTAssertFalse(items.contains(chrome.passageItem))
         XCTAssertEqual(chrome.selectionTitleLabel.text, "3 versículos")
@@ -813,5 +819,59 @@ final class PassagePickerFilterTests: XCTestCase {
     func testABookIsFoundWhereverItsOwnNameMatches() {
         XCTAssertTrue(finds("ute", book("rt", "Rute", "Rt")))
         XCTAssertTrue(finds("genesis", book("gn", "Génesis", "Gn")))
+    }
+}
+
+final class NoteTests: XCTestCase {
+    private func call(_ options: [String: Any]) -> CAPPluginCall {
+        CAPPluginCall(
+            callbackId: "1", methodName: "showNote",
+            options: JSTypes.coerceDictionaryToJSObject(options) ?? [:], success: { _, _ in }, error: { _ in })!
+    }
+
+    
+    func testReadsTheNoteSheetState() {
+        let note = NoteSheetState(CAPPluginCall(
+            callbackId: "1", methodName: "showNote",
+            options: JSTypes.coerceDictionaryToJSObject([
+                "title": "Mateus 5,3-4", "text": "olá", "placeholder": "Escreva…", "footnote": "Só aqui.", "canDelete": true,
+            ]) ?? [:], success: { _, _ in }, error: { _ in })!)
+        XCTAssertEqual(note.title, "Mateus 5,3-4")
+        XCTAssertEqual(note.text, "olá")
+        XCTAssertEqual(note.placeholder, "Escreva…")
+        XCTAssertEqual(note.footnote, "Só aqui.")
+        XCTAssertTrue(note.canDelete)
+    }
+
+    func testTheMenuOffersAsMinhasNotas() {
+        var sent: [String] = []
+        let menu = ReaderMenu.make(ChromeState(call(["mode": "reader"])), send: { sent.append($0) })
+        let actions = menu.children.compactMap { $0 as? UIMenu }.flatMap(\.children).compactMap { $0 as? UIAction }
+        let notes = actions.first { $0.title == "As minhas notas" }
+        XCTAssertNotNil(notes)
+        if #available(iOS 16.0, *) { notes?.performWithSender(nil, target: nil) }
+        XCTAssertEqual(sent, ["my-notes"])
+    }
+
+    func testTheNoteSheetSendsItsTextAndClosesOnce() {
+        var input: [String] = []
+        var closed: [String] = []
+        var deleted = 0
+        let note = NoteController(
+            state: NoteSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNote",
+                options: ["title": "Mt 5,3", "text": "a", "canDelete": true], success: { _, _ in }, error: { _ in })!),
+            onInput: { input.append($0) }, onDelete: { deleted += 1 }, onClose: { closed.append($0) })
+        note.loadViewIfNeeded()
+        XCTAssertEqual(note.text, "a")
+        XCTAssertEqual(note.numberOfSections(in: note.tableView), 2)
+        let field = note.tableView(note.tableView, cellForRowAt: IndexPath(row: 0, section: 0)).contentView.subviews.compactMap { $0 as? UITextView }.first
+        field?.text = "ab"
+        field.map(note.textViewDidChange)
+        note.finish()
+        note.finish()
+        XCTAssertEqual(input, ["ab"])
+        XCTAssertEqual(closed, ["ab"])
+        XCTAssertEqual(deleted, 0)
     }
 }

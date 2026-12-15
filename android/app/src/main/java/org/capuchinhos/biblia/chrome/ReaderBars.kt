@@ -242,10 +242,12 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
         // Held over while the bar fades out, when the state has none: its
         // Sublinhar would drop and the other buttons jump.
         var lastTitle by remember { mutableStateOf("") }
+        var lastLabel by remember { mutableStateOf("") }
         var lastColors by remember { mutableStateOf(emptyList<MarkColor>()) }
         var lastColor by remember { mutableStateOf<String?>(null) }
         state.selectionTitle?.let {
             lastTitle = it
+            lastLabel = state.selectionLabel ?: it
             lastColors = state.selectionColors
             lastColor = state.selectionColor
         }
@@ -255,7 +257,7 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
             label = "selection",
         ) { selecting ->
         if (selecting) {
-            SelectionBar(chrome, lastTitle, lastColors, lastColor, enabled)
+            SelectionBar(chrome, lastTitle, lastLabel, lastColors, lastColor, enabled)
             return@Crossfade
         }
         Box(
@@ -309,12 +311,19 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
     }
 }
 
+/** The selection bar's plain buttons, after Sublinhar, in order. */
+internal val SELECTION_ACTIONS = listOf(
+    Triple(R.drawable.ic_edit_note, "Nota", "selection-note"),
+    Triple(R.drawable.ic_content_copy, "Copiar", "selection-copy"),
+    Triple(R.drawable.ic_share, "Partilhar", "selection-share"),
+)
+
 /**
  * Material 3's contextual bar for chosen verses: close, the count, then
  * highlight (a menu of colours), copy and share. Icons with labels where they fit.
  */
 @Composable
-private fun SelectionBar(chrome: ChromeController, title: String, colors: List<MarkColor>, current: String?, enabled: Boolean) {
+private fun SelectionBar(chrome: ChromeController, title: String, label: String, colors: List<MarkColor>, current: String?, enabled: Boolean) {
     val view = LocalView.current
     LaunchedEffect(title) { if (title.isNotEmpty()) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
     BottomAppBar(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
@@ -327,9 +336,10 @@ private fun SelectionBar(chrome: ChromeController, title: String, colors: List<M
             modifier = Modifier
                 .weight(1f)
                 // Not a live region: the page announces each verse chosen.
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 8.dp)
+                .semantics { contentDescription = label },
         )
-        // Five controls: labels from a small tablet up; a phone keeps the count readable.
+        // Six controls: labels from a small tablet up; a phone keeps the reference readable.
         val wide = LocalConfiguration.current.screenWidthDp >= 480 && LocalDensity.current.fontScale <= 1.3f
         if (colors.isNotEmpty()) {
             var open by remember { mutableStateOf(false) }
@@ -371,10 +381,7 @@ private fun SelectionBar(chrome: ChromeController, title: String, colors: List<M
                 }
             }
         }
-        for ((icon, label, action) in listOf(
-            Triple(R.drawable.ic_content_copy, "Copiar", "selection-copy"),
-            Triple(R.drawable.ic_share, "Partilhar", "selection-share"),
-        )) {
+        for ((icon, label, action) in SELECTION_ACTIONS) {
             if (wide) {
                 TextButton(onClick = { chrome.send(action) }, enabled = enabled) {
                     Icon(painterResource(icon), contentDescription = null, Modifier.size(18.dp))
@@ -676,6 +683,7 @@ private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Bool
                     checked = state.autoScrollVisible) { choose("auto-scroll") }
             }
             if (state.canShare) MenuItem("Partilhar", R.drawable.ic_share) { choose("share") }
+            MenuItem("As minhas notas", R.drawable.ic_notes) { choose("my-notes") }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             MenuItem("Como usar a app", R.drawable.ic_help) { choose("help") }
             MenuItem("Sobre a Bíblia", R.drawable.ic_info) { choose("about") }

@@ -8,7 +8,7 @@ import {
   signal,
 } from "@angular/core"
 import { shareableUrl } from "../config"
-import { passageLabel } from "../utils/passage-label"
+import { cleanAbbreviation, passageLabel } from "../utils/passage-label"
 import { verseLines, verseText } from "../utils/text-search"
 import { printedNumber, verseRefValue } from "../utils/verse-ref"
 import {
@@ -21,10 +21,12 @@ import { AnalyticsService } from "./analytics.service"
 import { BackButtonService } from "./back-button.service"
 import { BookService } from "./book.service"
 import {
+  type Citation,
   MARK_COLORS,
   type MarkChange,
   type MarkColorId,
   MarksService,
+  type VerseLink,
 } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import { PassagePickerHintService } from "./passage-picker-hint.service"
@@ -74,7 +76,17 @@ export class VerseSelectionService {
   /** The verses chosen, in the chapter's order. */
   readonly verses = this.chosen.asReadonly()
   readonly count = computed(() => this.chosen().length)
-  readonly title = computed(() => selectionTitle(this.count()))
+  /**
+   * The bars' title: the verses as the text's own references cite them
+   * ("Gn 1,1", "Mt 5,3-5.7"), short enough to leave the bar its buttons.
+   * Screen readers get label() instead.
+   */
+  readonly title = computed(() => {
+    const passage = this.passage
+    const verses = this.chosen()
+    if (!passage || !verses.length) return ""
+    return `${cleanAbbreviation(passage.book.abrv)} ${passage.chapter},${selectionVerses(passage.verses, verses)}`
+  })
   /** The colour all the verses chosen share, for the menus' tick. */
   readonly color = computed(() => {
     const colors = new Set(this.chosen().map((v) => this.marks.colorOf(v)))
@@ -125,7 +137,7 @@ export class VerseSelectionService {
         ? " Tab para as ações."
         : ""
     void this.announcer.announce(
-      `${verseName(verse)} ${state}. ${this.count() ? this.title() : "Nenhum versículo selecionado"}.${howTo}`,
+      `${verseName(verse)} ${state}. ${this.count() ? selectionTitle(this.count()) : "Nenhum versículo selecionado"}.${howTo}`,
     )
   }
 
@@ -241,7 +253,11 @@ export class VerseSelectionService {
     const label = this.label()
     this.clear()
     try {
-      const change = await this.marks.setColor(verses, color)
+      const change = await this.marks.setColor(
+        verses,
+        color,
+        this.citation(verses),
+      )
       const name = MARK_COLORS.find((c) => c.id === color)?.name
       const done = name
         ? `${label} sublinhado a ${name.toLocaleLowerCase("pt")}`
@@ -330,6 +346,35 @@ export class VerseSelectionService {
     passage: { book: Book; chapter: number },
     verses: readonly Verse[],
   ): string {
+    const params = this.linkParams(passage, verses)
+    const query = new URLSearchParams({ verseStart: String(params.verseStart) })
+    if (params.verseEnd !== undefined) {
+      query.set("verseEnd", String(params.verseEnd))
+    }
+    const path = `/${this.bookService.getUrlAbrv(passage.book)}/${passage.chapter}`
+    const url = new URL(`${path}?${query}`, window.location.origin)
+    return shareableUrl(url)
+  }
+
+  /** The verses chosen as a list keeps them: their citation and its link. */
+  citation(verses: readonly Verse[] = this.chosen()): Citation | undefined {
+    const passage = this.passage
+    if (!passage || !verses.length) return undefined
+    return {
+      label: passageLabel(
+        passage.book,
+        passage.chapter,
+        selectionVerses(passage.verses, verses),
+      ),
+      link: this.linkParams(passage, verses),
+    }
+  }
+
+  /** verseStart and verseEnd that open the verses. */
+  private linkParams(
+    passage: { book: Book; chapter: number },
+    verses: readonly Verse[],
+  ): VerseLink {
     const ref = (verse: Verse) =>
       verseRefValue(verse, passage.book.id, passage.chapter)
     // From the lowest printed number to the highest, as the citation runs:
@@ -346,14 +391,10 @@ export class VerseSelectionService {
     // ("A17") into the chapter's own verses ("1") it would stop inside the
     // addition. Such a link opens at the first verse read, whose printed
     // number (17) may be higher than the rest's.
-    const mixed = typeof start !== typeof end
-    const query = new URLSearchParams({
-      verseStart: String(mixed ? ref(verses[0]) : start),
-    })
-    if (last !== first && !mixed) query.set("verseEnd", String(end))
-    const path = `/${this.bookService.getUrlAbrv(passage.book)}/${passage.chapter}`
-    const url = new URL(`${path}?${query}`, window.location.origin)
-    return shareableUrl(url)
+    if (typeof start !== typeof end) return { verseStart: ref(verses[0]) }
+    return last !== first
+      ? { verseStart: start, verseEnd: end }
+      : { verseStart: start }
   }
 
   private set(verses: readonly Verse[]): void {

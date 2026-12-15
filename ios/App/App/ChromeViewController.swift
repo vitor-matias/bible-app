@@ -376,6 +376,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         item.accessibilityLabel = "Sublinhar"
         return item
     }()
+    lazy var selectionNoteItem = barButton("square.and.pencil", "Nota", "selection-note")
     lazy var selectionCopyItem = barButton("doc.on.doc", "Copiar", "selection-copy")
     lazy var selectionShareItem = barButton("square.and.arrow.up", "Partilhar", "selection-share")
     /// The last Partilhar tapped ("share" in ⋯ or "selection-share"), which the

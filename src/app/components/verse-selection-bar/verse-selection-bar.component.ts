@@ -14,16 +14,17 @@ import { MatIconModule } from "@angular/material/icon"
 import { MatMenuModule } from "@angular/material/menu"
 import { MARK_COLORS } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
+import { NotesService } from "../../services/notes.service"
 import { ToastService } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 
 /**
  * The website's bar for the verses chosen in the text: how many,
- * Sublinhar (a menu of colours), Copiar, Partilhar and ✕. The apps show the
- * same in their native bars (ReaderChrome.selection). From the keyboard: the
- * Tab right after a verse is chosen comes here, Shift+Tab goes back to it,
- * Escape lets the choice go, and Cmd/Ctrl+C with no text selected copies the
- * verses.
+ * Sublinhar (a menu of colours), Nota, Copiar, Partilhar and ✕. The apps
+ * show the same in their native bars (ReaderChrome.selection). From the
+ * keyboard: the Tab right after a verse is chosen comes here, Shift+Tab goes
+ * back to it, Escape lets the choice go, and Cmd/Ctrl+C with no text selected
+ * copies the verses.
  */
 @Component({
   selector: "verse-selection-bar",
@@ -34,6 +35,7 @@ import { VerseSelectionService } from "../../services/verse-selection.service"
 })
 export class VerseSelectionBarComponent {
   readonly selection = inject(VerseSelectionService)
+  readonly notes = inject(NotesService)
   readonly native = inject(NativeChromeService).enabled
   readonly colors = MARK_COLORS
   private readonly toast = inject(ToastService)
@@ -100,7 +102,8 @@ export class VerseSelectionBarComponent {
   @HostListener("document:copy", ["$event"])
   onCopy(event: ClipboardEvent): void {
     if (this.native || !this.selection.count() || !event.clipboardData) return
-    // Text selected in a field, which Firefox doesn't report as selected.
+    // Text selected in a field (a note being written), which Firefox
+    // doesn't report as selected, is copied as it is.
     const target = event.target
     if (
       target instanceof HTMLElement &&

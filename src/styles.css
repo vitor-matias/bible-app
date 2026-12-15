@@ -585,6 +585,54 @@ body:has(.verse-selection-bar) .auto-scroll-controls {
   border-radius: 2px;
 }
 
+/* The reader's own note (NotesService): a pencil after the verse number,
+   which opens it. Its target reaches right, over the notes icon, and wins
+   there; the number's reaches left. In the text's colour, not the
+   numbers' red: it is the reader's, not the edition's. */
+.personalNote {
+  position: relative;
+  vertical-align: top;
+  font-size: 65%;
+  color: var(--text-color);
+  cursor: pointer;
+}
+
+.personalNote svg {
+  width: 1.3em;
+  height: 1.3em;
+  fill: currentColor;
+  vertical-align: -0.2em;
+}
+
+.personalNote::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  transform: translateY(-50%);
+}
+
+@media (pointer: coarse) {
+  .personalNote::after {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.native-chrome .personalNote::after {
+  width: 44px;
+  height: 44px;
+}
+
+.personalNote:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 /* A toast under an overlay shown after it (a dialog, a menu, the bookmarks),
    whose backdrop takes its taps: faded, so it doesn't look tappable. Overlays
    follow the order they were shown, which ToastService.bringToFront keeps for

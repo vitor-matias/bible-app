@@ -443,7 +443,12 @@ describe("NativeChromeService", () => {
       const service = create("ios")
       service.show({
         ...READER,
-        selection: { title: "2 versículos", colors: [], color: null },
+        selection: {
+          title: "Gn 1,1-2",
+          label: "Génesis 1,1-2",
+          colors: [],
+          color: null,
+        },
       })
       const stop = service.trackScroll(page(), document)
       page().dispatchEvent(new Event("touchstart"))
@@ -474,7 +479,12 @@ describe("NativeChromeService", () => {
       // choice goes: they hid under the finger that had just closed it.
       service.show({
         ...READER,
-        selection: { title: "1 versículo", colors: [], color: null },
+        selection: {
+          title: "Gn 1,1",
+          label: "Génesis 1,1",
+          colors: [],
+          color: null,
+        },
       })
       expect(lastState()).toEqual(expect.objectContaining({ collapsed: false }))
       service.show({ ...READER, selection: null })

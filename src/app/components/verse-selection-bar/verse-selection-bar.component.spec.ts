@@ -1,6 +1,7 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { provideRouter } from "@angular/router"
 import { NativeChromeService } from "../../services/native-chrome.service"
+import { NotesService } from "../../services/notes.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { VerseSelectionBarComponent } from "./verse-selection-bar.component"
 
@@ -38,14 +39,19 @@ describe("VerseSelectionBarComponent", () => {
     fixture.detectChanges()
   }
 
-  it("shows only while verses are chosen, with how many", () => {
+  // The reference, as short as the text's own ("1 versículo" left no room
+  // for Copiar and Partilhar on an iPhone), and in full for screen readers.
+  it("shows only while verses are chosen, with their reference", () => {
     create()
     expect(bar()).toBeNull()
 
     selection.tap(verses[0])
     selection.tap(verses[1])
     fixture.detectChanges()
-    expect(bar()?.textContent).toContain("2 versículos")
+    expect(bar()?.querySelector(".title")?.textContent?.trim()).toBe("Gn 1,1-2")
+    expect(bar()?.querySelector(".visually-hidden")?.textContent?.trim()).toBe(
+      "Génesis 1,1-2",
+    )
 
     button("Cancelar seleção").click()
     fixture.detectChanges()
@@ -137,6 +143,19 @@ describe("VerseSelectionBarComponent", () => {
     ])
     items[2].click()
     expect(mark).toHaveBeenCalledWith("blue")
+  })
+
+  // Nota opens the note for the verses chosen.
+  it("opens a note for the verses chosen under Nota", () => {
+    create()
+    const open = vi
+      .spyOn(TestBed.inject(NotesService), "openForSelection")
+      .mockReturnValue(undefined)
+    selection.tap(verses[0])
+    fixture.detectChanges()
+    button("Nota").click()
+
+    expect(open).toHaveBeenCalledTimes(1)
   })
 
   describe("from the keyboard", () => {

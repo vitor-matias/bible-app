@@ -72,6 +72,8 @@ struct ChromeState: Equatable {
     /// The verses the reader chose, as the title the selection bar shows
     /// ("3 versículos"); nil when none is chosen.
     var selectionTitle: String?
+    /// The title as a screen reader says it: "Génesis 1,1", not "Gn 1,1".
+    var selectionLabel: String?
     /// The highlight colours the selection offers, and the id all chosen verses
     /// share (nil: none, or mixed).
     var selectionColors: [SelectionColor] = []
@@ -139,6 +141,7 @@ struct ChromeState: Equatable {
         canShare = call.getBool("canShare", false)
         let selection = call.getObject("selection")
         selectionTitle = selection?["title"] as? String
+        selectionLabel = selection?["label"] as? String
         selectionColors = (selection?["colors"] as? [Any] ?? []).compactMap { ($0 as? [String: Any]).flatMap(SelectionColor.init) }
         selectionColor = selection?["color"] as? String
         canReport = call.getBool("canReport", false)
@@ -190,6 +193,7 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "hideToast", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showReport", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "finishReport", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "showNote", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "copy", returnType: CAPPluginReturnPromise),
     ]
@@ -271,6 +275,19 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             chrome.presentReport(state) { presented in
+                call.resolve(["presented": presented])
+            }
+        }
+    }
+
+    @objc func showNote(_ call: CAPPluginCall) {
+        let state = NoteSheetState(call)
+        DispatchQueue.main.async {
+            guard let chrome = self.chrome else {
+                call.resolve(["presented": false])
+                return
+            }
+            chrome.presentNote(state) { presented in
                 call.resolve(["presented": presented])
             }
         }
