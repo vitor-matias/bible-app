@@ -15,6 +15,7 @@ import { MarksService } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NotesService } from "../../services/notes.service"
+import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { VerseComponent } from "./verse.component"
@@ -2126,6 +2127,78 @@ describe("VerseComponent", () => {
 
     expect(rects).toBeGreaterThan(3)
     expect(outside).toEqual([])
+  })
+
+  // In study mode the notes are a column on screen: the marker asks it for them.
+  describe("a footnote marker in study mode", () => {
+    const book = { id: "gen", shortName: "Génesis" } as Book
+    const withNote = () =>
+      makeVerse({
+        text: [
+          { type: "text", text: "No princípio" },
+          { type: "footnote", reference: "1, 1", text: "uma nota" },
+        ],
+      })
+    const render = (verse = withNote(), study = true) => {
+      const mode = TestBed.inject(StudyModeService)
+      vi.spyOn(mode, "active").mockReturnValue(study)
+      TestBed.inject(VerseSelectionService).setChapter(book, 1, [verse])
+      setData(fixture, verse)
+      fixture.detectChanges()
+      return mode
+    }
+    const marker = () =>
+      fixture.nativeElement.querySelector(".footnoteIndicator") as HTMLElement
+
+    it("chooses the verse and asks the panel for the footnotes, with no sheet over the columns", () => {
+      const mode = render()
+      const asked = vi.fn()
+      mode.panelRequests$.subscribe(asked)
+
+      marker().click()
+
+      expect(TestBed.inject(VerseSelectionService).verses()).toEqual([
+        component.data(),
+      ])
+      expect(asked).toHaveBeenCalledExactlyOnceWith("footnotes")
+      expect(mockBottomSheet.open).not.toHaveBeenCalled()
+    })
+
+    // A second click on the marker is no second thought about the verse.
+    it("keeps the verse chosen when its marker is clicked again", () => {
+      render()
+
+      marker().click()
+      marker().click()
+
+      expect(TestBed.inject(VerseSelectionService).verses()).toHaveLength(1)
+    })
+
+    // Verse 0 is the chapter's front matter: nothing to choose.
+    it("still opens the sheet for the chapter's front matter", () => {
+      render(
+        makeVerse({
+          number: 0,
+          text: [
+            { type: "text", text: "Introdução" },
+            { type: "footnote", reference: "", text: "uma nota" },
+          ],
+        }),
+      )
+
+      marker().click()
+
+      expect(mockBottomSheet.open).toHaveBeenCalled()
+    })
+
+    it("opens the sheet as it always did when study mode is off", () => {
+      render(withNote(), false)
+
+      marker().click()
+
+      expect(mockBottomSheet.open).toHaveBeenCalled()
+      expect(TestBed.inject(VerseSelectionService).verses()).toEqual([])
+    })
   })
 
   describe("choosing the verse", () => {

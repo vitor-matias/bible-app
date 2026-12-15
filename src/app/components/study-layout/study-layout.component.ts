@@ -3,18 +3,23 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   DestroyRef,
   ElementRef,
+  effect,
   Injector,
   inject,
   input,
   output,
   signal,
+  untracked,
   ViewEncapsulation,
 } from "@angular/core"
 import { PreferencesService } from "../../services/preferences.service"
 import { StudyModeService } from "../../services/study-mode.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
+import { StudyPanelComponent } from "../study-panel/study-panel.component"
 import { StudySidebarComponent } from "../study-sidebar/study-sidebar.component"
 import { StudyColumns } from "./study-columns"
 
@@ -39,7 +44,11 @@ const CONTAINER_CLASSES = {
 @Component({
   selector: "study-layout",
   standalone: true,
-  imports: [AutoScrollControlsComponent, StudySidebarComponent],
+  imports: [
+    AutoScrollControlsComponent,
+    StudyPanelComponent,
+    StudySidebarComponent,
+  ],
   templateUrl: "./study-layout.component.html",
   styleUrl: "./study-layout.component.css",
   // The classes it shares with the header's chrome and the reader's own text
@@ -51,6 +60,7 @@ const CONTAINER_CLASSES = {
 export class StudyLayoutComponent {
   readonly books = input<Book[]>([])
   readonly book = input<Book>()
+  readonly chapter = input<Chapter | null>(null)
   /** The book's chapters, introduction included, for the rail. */
   readonly chapters = input<Chapter[]>([])
   readonly chapterNumber = input(1)
@@ -67,6 +77,33 @@ export class StudyLayoutComponent {
   private readonly studyMode = inject(StudyModeService)
   private readonly cdr = inject(ChangeDetectorRef)
   private readonly injector = inject(Injector)
+  private readonly verseSelection = inject(VerseSelectionService)
+
+  /**
+   * The book the chapter on screen belongs to. `book` runs ahead of `chapter`:
+   * it is set when the route changes, the chapter only when it has arrived, and
+   * the panel quotes and cites against the chapter it shows.
+   */
+  protected readonly chapterBook = computed(() => {
+    const owner = this.chapter()?.bookId
+    return (
+      (owner && this.books().find((book) => book.id === owner)) || this.book()
+    )
+  })
+
+  /**
+   * The verse the panel follows: the first the reader chose in the text (by a
+   * tap or a click, as in the reading layout). A new object each time the pick
+   * changes, so choosing a verse again places the panel afresh.
+   */
+  readonly selection = computed(() => {
+    const verse = this.verseSelection.verses()[0]
+    return verse ? { verse } : null
+  })
+
+  /** The verse at the top of the text, as the reader scrolls: the one being read. */
+  readonly visibleVerse = signal<Verse["number"] | undefined>(undefined)
+  private visibleFrame?: number
 
   readonly railFolded = signal(this.preferences.getStudySidebarCollapsed())
   readonly panelFolded = signal(this.preferences.getStudyPanelCollapsed())
@@ -98,7 +135,15 @@ export class StudyLayoutComponent {
       },
       { injector: this.injector },
     )
+    // The old chapter's top verse is gone with it.
+    effect(() => {
+      this.chapter()
+      untracked(() => this.visibleVerse.set(undefined))
+    })
     inject(DestroyRef).onDestroy(() => {
+      if (this.visibleFrame !== undefined) {
+        cancelAnimationFrame(this.visibleFrame)
+      }
       this.studyMode.layoutDrawn.set(false)
       this.releaseContainer()
     })
@@ -120,6 +165,33 @@ export class StudyLayoutComponent {
       this.host.nativeElement.querySelector<HTMLElement>(".study-pane") ??
       undefined
     )
+  }
+
+  /**
+   * Keeps the panel on the passage on screen. One measurement per frame: the
+   * scroll fires far more often than the answer changes, and the answer costs
+   * a scan of the verses already drawn.
+   */
+  onScroll(): void {
+    if (this.visibleFrame !== undefined) return
+    this.visibleFrame = requestAnimationFrame(() => {
+      this.visibleFrame = undefined
+      this.visibleVerse.set(this.firstVisibleVerse())
+    })
+  }
+
+  /** The first verse whose text has not yet passed above the fold (a little tolerance). */
+  private firstVisibleVerse(): Verse["number"] | undefined {
+    const pane = this.scroller
+    if (!pane) return undefined
+    const top = pane.getBoundingClientRect().top + 8
+    for (const element of pane.querySelectorAll<HTMLElement>("verse")) {
+      if (element.getBoundingClientRect().bottom >= top) {
+        const number = Number(element.id)
+        return Number.isFinite(number) ? number : undefined
+      }
+    }
+    return undefined
   }
 
   toggleRail(): void {

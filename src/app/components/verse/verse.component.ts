@@ -31,6 +31,7 @@ import { MARK_COLORS, MarksService } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NotesService } from "../../services/notes.service"
+import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { liturgicalPsalmNumber, PSALMS_BOOK_ID } from "../../utils/psalms"
 import { verseName } from "../../utils/verse-selection"
@@ -124,6 +125,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
   private readonly selection = inject(VerseSelectionService)
+  private readonly studyMode = inject(StudyModeService)
   private readonly nativeChrome = inject(NativeChromeService)
 
   /** The tap under way began over a text selection, which it lets go. */
@@ -523,6 +525,23 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
     if (!bar) return
     event.preventDefault()
     bar.focus()
+  }
+
+  /**
+   * The marker beside the number. In study mode the notes are a column already
+   * on screen, so it chooses the verse and asks that column for them, rather
+   * than covering the three of them with a sheet. Not for verse 0, the
+   * chapter's front matter: there is no verse to choose, so its notes stay in
+   * the sheet.
+   */
+  onFootnoteMarkerClick(event: Event): void {
+    const verse = this.data()
+    if (!this.studyMode.active() || verse.number <= 0) {
+      this.toggleFootnotes(event)
+      return
+    }
+    if (!this.selected()) this.selection.tap(verse)
+    this.studyMode.showInPanel("footnotes")
   }
 
   toggleFootnotes(event?: Event): void {

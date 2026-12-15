@@ -17,14 +17,12 @@ const verse = (number: number): Verse =>
     text: [{ type: "text", text: `Versículo ${number}` }],
   }) as Verse
 
-const VERSES = [1, 2, 3].map(verse)
-
 /** The reader's side of it: a container, and the text projected into the layout. */
 @Component({
   imports: [StudyLayoutComponent, VerseComponent],
   template: `
     <div class="text-container">
-      <study-layout [books]="books" [book]="books[0]" [chapters]="chapters" [chapterNumber]="2"
+      <study-layout [books]="books" [book]="books[0]" [chapter]="chapter" [chapters]="chapters" [chapterNumber]="2"
         [autoScrollControls]="autoScroll()" (ready)="readies.set(readies() + 1)"
         (selectBook)="picked.set($event.bookId)" (selectChapter)="chapterPicked.set($event.chapterNumber)">
         <div #bookContainer>
@@ -51,9 +49,24 @@ class HostComponent {
     { id: "exo", name: "Êxodo", shortName: "Ex", abrv: "Ex", chapterCount: 40 },
   ] as Book[]
   readonly chapters = [1, 2, 3].map((number) => ({ number })) as Chapter[]
+  readonly chapter = {
+    bookId: "gen",
+    number: 2,
+    verses: [
+      verse(1),
+      {
+        ...verse(2),
+        text: [
+          { type: "text", text: "Versículo 2" },
+          { type: "footnote", reference: "2, 2", text: "uma nota" },
+        ],
+      },
+      verse(3),
+    ],
+  } as Chapter
   readonly picked = signal("")
   readonly chapterPicked = signal(0)
-  readonly verses = VERSES
+  readonly verses = this.chapter.verses as Verse[]
   readonly autoScroll = signal(false)
   readonly readies = signal(0)
 }
@@ -238,6 +251,27 @@ describe("StudyLayoutComponent", () => {
     })
   })
 
+  // The panel follows what is on screen when nothing is chosen.
+  it("works out the verse at the top of the text as it scrolls", async () => {
+    await render()
+    const pane = fixture.nativeElement.querySelector(
+      ".study-pane",
+    ) as HTMLElement
+    for (const verse of fixture.nativeElement.querySelectorAll("verse")) {
+      ;(verse as HTMLElement).style.display = "block"
+      ;(verse as HTMLElement).style.height = "900px"
+    }
+    pane.style.overflowY = "auto"
+    pane.style.height = "300px"
+    pane.style.flex = "none"
+
+    pane.scrollTop = 1000
+    pane.dispatchEvent(new Event("scroll"))
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+
+    expect(layout().visibleVerse()).toBe(2)
+  })
+
   it("shows auto-scroll's controls in the text's column when the reader asked", async () => {
     await render()
     expect(
@@ -257,17 +291,121 @@ describe("StudyLayoutComponent", () => {
   // Choosing a verse is the reader's own, by a tap or click on its text, and it
   // must go on working with the text projected into the three columns.
   describe("choosing a verse in the text", () => {
+    const choose = async (index: number) => {
+      ;(
+        fixture.nativeElement.querySelectorAll("verse")[index] as HTMLElement
+      ).click()
+      fixture.detectChanges()
+      await fixture.whenStable()
+      fixture.detectChanges()
+    }
+    const giveChapter = () =>
+      TestBed.inject(VerseSelectionService).setChapter(
+        { id: "gen" } as Book,
+        2,
+        fixture.componentInstance.verses,
+      )
+    const caption = () =>
+      fixture.nativeElement
+        .querySelector("study-panel .verse-caption")
+        ?.textContent?.trim()
+
+    // Where #122 chose with its own selection, ours is the one the bar uses.
+    it("lets the panel follow the verse chosen in the text", async () => {
+      await render()
+      giveChapter()
+      expect(caption()).toBeUndefined()
+
+      await choose(1)
+
+      expect(caption()).toBe("Versículo 2 · 0 referências")
+    })
+
+    it("lets the panel go when the verse is let go", async () => {
+      await render()
+      giveChapter()
+      await choose(1)
+
+      await choose(1)
+
+      expect(caption()).toBeUndefined()
+    })
+
+    // The marker's click is the verse chosen and the footnotes asked for.
+    it("shows the footnotes when a footnote marker in the text is clicked", async () => {
+      await render()
+      const study = TestBed.inject(StudyModeService)
+      vi.spyOn(study, "active").mockReturnValue(true)
+      TestBed.inject(VerseSelectionService).setChapter(
+        { id: "gen" } as Book,
+        2,
+        fixture.componentInstance.verses,
+      )
+
+      ;(
+        fixture.nativeElement.querySelector(".footnoteIndicator") as HTMLElement
+      ).click()
+      fixture.detectChanges()
+      await fixture.whenStable()
+      fixture.detectChanges()
+
+      expect(
+        fixture.nativeElement
+          .querySelector("study-panel .tab.active")
+          ?.textContent?.trim(),
+      ).toBe("Rodapé")
+      // And the footnote of the verse chosen is the one marked.
+      expect(
+        fixture.nativeElement.querySelector("study-panel .footnote.current"),
+      ).not.toBeNull()
+    })
+
     it("selects it by a click on its text, as in the reading layout", async () => {
       await render()
       const selection = TestBed.inject(VerseSelectionService)
-      selection.setChapter({ id: "gen" } as Book, 1, VERSES)
+      const verses = fixture.componentInstance.verses as Verse[]
+      selection.setChapter({ id: "gen" } as Book, 2, verses)
 
       const second = fixture.nativeElement.querySelectorAll("verse")[1]
       ;(second as HTMLElement).click()
       fixture.detectChanges()
 
-      expect(selection.verses()).toEqual([VERSES[1]])
+      expect(selection.verses()).toEqual([verses[1]])
       expect(second.classList.contains("verse-selected")).toBe(true)
+    })
+  })
+
+  describe("its type, as the reader sizes the text", () => {
+    // The tokens ship with the layout's chunk, so they are there once it is.
+    /** An element sized by a study token, inside a reader at this text size. */
+    const sizeAt = (scale: string | null, token: string): string => {
+      const reader = document.createElement("div")
+      reader.className = "text-container"
+      if (scale) reader.style.setProperty("--reader-text-scale", scale)
+      const probe = document.createElement("span")
+      probe.style.fontSize = `var(${token})`
+      reader.appendChild(probe)
+      document.body.appendChild(reader)
+      const size = getComputedStyle(probe).fontSize
+      reader.remove()
+      return size
+    }
+
+    it("is what it always was at the standard size", async () => {
+      await render()
+      expect(sizeAt(null, "--study-type-ui")).toBe("13px")
+      expect(sizeAt("1", "--study-type-reading")).toBe("15px")
+    })
+
+    it("follows 'Aumentar texto', as the text beside it does", async () => {
+      await render()
+      expect(sizeAt("1.2", "--study-type-ui")).toBe("15.6px")
+      expect(sizeAt("1.2", "--study-type-reading")).toBe("18px")
+    })
+
+    it("grows no further than the columns can use, at the largest text sizes", async () => {
+      await render()
+      expect(sizeAt("2.35", "--study-type-ui")).toBe("19.5px")
     })
   })
 })

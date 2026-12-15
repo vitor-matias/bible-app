@@ -17,7 +17,7 @@
      reader's own refs, so chapter transitions and deep-linked verse scrolling
      work without knowing which layout is on screen. -->
 <div class="study-column">
-  <div class="study-pane" #pane>
+  <div class="study-pane" #pane (scroll)="onScroll()">
     <ng-content />
     @if (autoScrollControls() && pane) {
     <app-auto-scroll-controls [scrollElement]="pane" [lineHeightElement]="pane.querySelector('.bookBlock') ?? pane">
@@ -34,8 +34,8 @@
   (pointercancel)="columns.end($event)" (keydown)="columns.key('panel', $event)"
   (dblclick)="columns.reset('panel')"></div>
 
-<!-- The panel: references, footnotes, search (see its own component). -->
-<div class="study-aside"></div>
+<study-panel class="study-aside" [book]="chapterBook()" [chapter]="chapter()" [selection]="selection()"
+  [visibleVerse]="visibleVerse()" [collapsed]="panelFolded()" (toggleCollapsed)="togglePanel()"></study-panel>
 
 <!-- Spans all three columns: the notice covers the edition, so it runs the
      width of the page. -->

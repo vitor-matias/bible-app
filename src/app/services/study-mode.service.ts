@@ -9,6 +9,7 @@ import {
   PLATFORM_ID,
   signal,
 } from "@angular/core"
+import { Subject } from "rxjs"
 import { NativeChromeService } from "./native-chrome.service"
 import { PreferencesService } from "./preferences.service"
 
@@ -18,6 +19,9 @@ import { PreferencesService } from "./preferences.service"
  * not offer it at all rather than offering it and disappointing.
  */
 export const STUDY_MODE_MIN_WIDTH = 1024
+
+/** The tabs of study mode's panel, which the text can ask for by name. */
+export type StudyPanelTab = "references" | "footnotes"
 
 /**
  * Study mode is the website's own: the apps draw their own bars and have no
@@ -52,6 +56,14 @@ export class StudyModeService {
    * it waits for it. Set by the layout itself.
    */
   readonly layoutDrawn = signal(false)
+
+  private readonly panelRequests = new Subject<StudyPanelTab>()
+  /** What the text asks the panel to show: a click on a footnote marker, say. */
+  readonly panelRequests$ = this.panelRequests.asObservable()
+
+  showInPanel(tab: StudyPanelTab): void {
+    this.panelRequests.next(tab)
+  }
 
   constructor() {
     // Server-rendered HTML has no window to measure, and the apps have no

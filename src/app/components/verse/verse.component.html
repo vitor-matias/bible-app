@@ -8,7 +8,7 @@
        ("13 Pois", not "13Pois"); on screen it takes no room (.copySpace). -->
   <ng-template #copySpace><span class="copySpace">{{ " " }}</span></ng-template>
   <ng-template #noteMark>
-    <span role="button" tabindex="0" (click)="toggleFootnotes($event)" (keydown.enter)="toggleFootnotes($event)" (keydown.space)="$event.preventDefault(); toggleFootnotes($event)" class="footnoteIndicator" [attr.aria-label]="notesLabel"><ng-container *ngTemplateOutlet="noteIcon"></ng-container></span>
+    <span role="button" tabindex="0" (click)="onFootnoteMarkerClick($event)" (keydown.enter)="onFootnoteMarkerClick($event)" (keydown.space)="$event.preventDefault(); onFootnoteMarkerClick($event)" class="footnoteIndicator" [attr.aria-label]="notesLabel"><ng-container *ngTemplateOutlet="noteIcon"></ng-container></span>
   </ng-template>
 
   <!-- A tap on it, as on the verse's text, chooses the verse (onClick); so
