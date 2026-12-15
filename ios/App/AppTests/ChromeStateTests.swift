@@ -348,13 +348,13 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertNil(bare.selectionColor)
     }
 
-    func testSublinharSitsBetweenTheTitleAndCopiarWithItsMenu() {
+    func testSublinharSitsBetweenTheCrossAndNotaWithItsMenu() {
         let chrome = ChromeViewController()
         chrome.loadViewIfNeeded()
         chrome.configureReader(state(["mode": "reader", "selection": ["title": "1 versículo", "colors": Self.colors, "color": "blue"]]))
         let items = chrome.toolbar.items ?? []
         let at = { (item: UIBarButtonItem) in items.firstIndex(of: item) ?? -1 }
-        XCTAssertTrue(at(chrome.selectionTitleItem) < at(chrome.selectionHighlightItem))
+        XCTAssertTrue(at(chrome.selectionDoneItem) < at(chrome.selectionHighlightItem))
         XCTAssertEqual(at(chrome.selectionHighlightItem) + 1, at(chrome.selectionNoteItem))
         XCTAssertEqual(at(chrome.selectionNoteItem) + 1, at(chrome.selectionCopyItem))
         XCTAssertEqual(chrome.selectionHighlightItem.title, "Sublinhar")
@@ -392,7 +392,10 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(items.first, chrome.selectionDoneItem)
         XCTAssertEqual(items.suffix(3), [chrome.selectionNoteItem, chrome.selectionCopyItem, chrome.selectionShareItem])
         XCTAssertEqual(chrome.selectionNoteItem.title, "Nota")
-        XCTAssertTrue(items.contains(chrome.selectionTitleItem))
+        // The reference is in the top bar: below, a long one pushed Copiar and
+        // Partilhar into a ⋯ menu.
+        XCTAssertFalse(items.contains { $0.customView != nil })
+        XCTAssertEqual(chrome.readerItem.titleView, chrome.selectionTitleLabel)
         XCTAssertFalse(items.contains(chrome.passageItem))
         XCTAssertEqual(chrome.selectionTitleLabel.text, "3 versículos")
         XCTAssertEqual(chrome.selectionDoneItem.title, "Cancelar seleção")
@@ -401,6 +404,7 @@ final class ChromeStateTests: XCTestCase {
 
         chrome.configureReader(reader)
         let normal = chrome.toolbar.items ?? []
+        XCTAssertNil(chrome.readerItem.titleView)
         XCTAssertTrue(normal.contains(chrome.passageItem))
         XCTAssertFalse(normal.contains(chrome.selectionDoneItem))
     }

@@ -26,6 +26,13 @@ extension ChromeViewController {
             readerItem.rightBarButtonItems = nil
             navigationItem.title = state.selectionTitle
         }
+        // The verses chosen, named in the middle of the top bar: in the bottom
+        // one a long reference ("Sl 119,103-105") sent Copiar and Partilhar
+        // into a ⋯ menu.
+        selectionTitleLabel.text = state.selectionTitle
+        selectionTitleLabel.accessibilityLabel = state.selectionLabel ?? state.selectionTitle
+        selectionTitleLabel.sizeToFit()
+        readerItem.titleView = usesVerticalBar || state.selectionTitle == nil ? nil : selectionTitleLabel
         if barItem.leftBarButtonItems?.first !== moreItem {
             // As the web header: its menu in the left corner, here ⋯, then the
             // text button, each in a glass circle of its own rather than one
@@ -89,9 +96,7 @@ extension ChromeViewController {
         // column keeps the passage, its title goes to the system bar's.
         let wasSelecting = (toolbar.items ?? []).contains(selectionDoneItem)
             || (toolbarItems ?? []).contains(selectionDoneItem)
-        if let title = state.selectionTitle {
-            selectionTitleLabel.text = title
-            selectionTitleLabel.accessibilityLabel = state.selectionLabel ?? title
+        if state.selectionTitle != nil {
             for item in [selectionDoneItem, selectionHighlightItem, selectionNoteItem, selectionCopyItem, selectionShareItem] { item.isEnabled = enabled }
             selectionHighlightItem.menu = highlightMenu(state)
             if usesVerticalBar {
@@ -100,7 +105,7 @@ extension ChromeViewController {
                 // ✕ and Partilhar sit at the ends: kept out of a wider side
                 // inset the bar reaches into, as the arrows are.
                 floating = (toolbarLeadingInset > 0 ? [leadingInsetSpace] : [])
-                    + [selectionDoneItem, passageSpaces[0], selectionTitleItem, passageSpaces[1],
+                    + [selectionDoneItem, passageSpaces[0],
                        selectionHighlightItem, selectionNoteItem, selectionCopyItem, selectionShareItem]
                     + (toolbarTrailingInset > 0 ? [trailingInsetSpace] : [])
             }
