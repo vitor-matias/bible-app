@@ -348,13 +348,13 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertNil(bare.selectionColor)
     }
 
-    func testSublinharSitsBetweenTheCrossAndNotaWithItsMenu() {
+    func testSublinharComesFirstOfTheActionsWithItsMenu() {
         let chrome = ChromeViewController()
         chrome.loadViewIfNeeded()
         chrome.configureReader(state(["mode": "reader", "selection": ["title": "1 versículo", "colors": Self.colors, "color": "blue"]]))
         let items = chrome.toolbar.items ?? []
         let at = { (item: UIBarButtonItem) in items.firstIndex(of: item) ?? -1 }
-        XCTAssertTrue(at(chrome.selectionDoneItem) < at(chrome.selectionHighlightItem))
+        XCTAssertFalse(items.contains(chrome.selectionDoneItem))
         XCTAssertEqual(at(chrome.selectionHighlightItem) + 1, at(chrome.selectionNoteItem))
         XCTAssertEqual(at(chrome.selectionNoteItem) + 1, at(chrome.selectionCopyItem))
         XCTAssertEqual(chrome.selectionHighlightItem.title, "Sublinhar")
@@ -389,8 +389,11 @@ final class ChromeStateTests: XCTestCase {
 
         chrome.configureReader(chosen)
         let items = chrome.toolbar.items ?? []
-        XCTAssertEqual(items.first, chrome.selectionDoneItem)
-        XCTAssertEqual(items.suffix(3), [chrome.selectionNoteItem, chrome.selectionCopyItem, chrome.selectionShareItem])
+        XCTAssertEqual(items.dropFirst().dropLast(), [chrome.selectionHighlightItem, chrome.selectionNoteItem,
+                                                      chrome.selectionCopyItem, chrome.selectionShareItem])
+        // The top bar has only ✕ and the reference, as in Photos' select mode.
+        XCTAssertEqual(chrome.readerItem.leftBarButtonItems, [chrome.selectionDoneItem])
+        XCTAssertEqual(chrome.readerItem.rightBarButtonItems ?? [], [])
         XCTAssertEqual(chrome.selectionNoteItem.title, "Nota")
         // The reference is in the top bar: below, a long one pushed Copiar and
         // Partilhar into a ⋯ menu.
@@ -405,12 +408,14 @@ final class ChromeStateTests: XCTestCase {
         chrome.configureReader(reader)
         let normal = chrome.toolbar.items ?? []
         XCTAssertNil(chrome.readerItem.titleView)
+        XCTAssertEqual(chrome.readerItem.leftBarButtonItems, [chrome.moreItem, chrome.fontItem])
+        XCTAssertEqual(chrome.readerItem.rightBarButtonItems?.contains(chrome.bookmarksItem), true)
         XCTAssertTrue(normal.contains(chrome.passageItem))
         XCTAssertFalse(normal.contains(chrome.selectionDoneItem))
     }
 
     // The bar reaches into a wider side inset (the open Duo's status bar on
-    // the right): ✕ or Partilhar sat in it, past the safe area.
+    // the right): Sublinhar or Partilhar sat in it, past the safe area.
     func testTheSelectionKeepsItsButtonsOutOfAWiderSideInset() {
         let chrome = ChromeViewController()
         chrome.loadViewIfNeeded()
@@ -421,12 +426,12 @@ final class ChromeStateTests: XCTestCase {
         chrome.configureReader(chosen)
         XCTAssertEqual(chrome.toolbar.items?.first, chrome.leadingInsetSpace)
         XCTAssertEqual(chrome.leadingInsetSpace.width, 30)
-        XCTAssertEqual(chrome.toolbar.items?.last, chrome.selectionShareItem)
+        XCTAssertEqual(chrome.toolbar.items?.last, chrome.passageSpaces[1])
 
         chrome.toolbarLeadingInset = 0
         chrome.toolbarTrailingInset = 84
         chrome.configureReader(chosen)
-        XCTAssertEqual(chrome.toolbar.items?.first, chrome.selectionDoneItem)
+        XCTAssertEqual(chrome.toolbar.items?.first, chrome.passageSpaces[0])
         XCTAssertEqual(chrome.toolbar.items?.last, chrome.trailingInsetSpace)
         XCTAssertEqual(chrome.trailingInsetSpace.width, 84)
     }

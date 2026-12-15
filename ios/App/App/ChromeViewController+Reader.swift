@@ -26,18 +26,20 @@ extension ChromeViewController {
             readerItem.rightBarButtonItems = nil
             navigationItem.title = state.selectionTitle
         }
-        // The verses chosen, named in the middle of the top bar: in the bottom
-        // one a long reference ("Sl 119,103-105") sent Copiar and Partilhar
-        // into a ⋯ menu.
+        // Verses chosen: as Photos' select mode, the top bar has only ✕ and
+        // what is chosen, the bottom one only what to do with it. Below, a
+        // long reference ("Sl 119,103-105") sent Copiar and Partilhar into a
+        // ⋯ menu. The vertical bar keeps its column.
+        let selecting = state.selectionTitle != nil && !usesVerticalBar
         selectionTitleLabel.text = state.selectionTitle
         selectionTitleLabel.accessibilityLabel = state.selectionLabel ?? state.selectionTitle
         selectionTitleLabel.sizeToFit()
-        readerItem.titleView = usesVerticalBar || state.selectionTitle == nil ? nil : selectionTitleLabel
-        if barItem.leftBarButtonItems?.first !== moreItem {
-            // As the web header: its menu in the left corner, here ⋯, then the
-            // text button, each in a glass circle of its own rather than one
-            // shared capsule.
-            let items = [moreItem, fontItem]
+        readerItem.titleView = selecting ? selectionTitleLabel : nil
+        // As the web header: its menu in the left corner, here ⋯, then the
+        // text button, each in a glass circle of its own rather than one
+        // shared capsule.
+        let items = selecting ? [selectionDoneItem] : [moreItem, fontItem]
+        if barItem.leftBarButtonItems ?? [] != items {
             if #available(iOS 26.0, *) {
                 for item in items { item.sharesBackground = false }
             }
@@ -46,7 +48,7 @@ extension ChromeViewController {
         readerSearchItem.isEnabled = enabled
         // Rightmost first: search in the corner, as in the web header, then
         // Marcadores.
-        let rightItems = (state.search ? [readerSearchItem] : []) + [bookmarksItem]
+        let rightItems = selecting ? [] : (state.search ? [readerSearchItem] : []) + [bookmarksItem]
         if barItem.rightBarButtonItems ?? [] != rightItems {
             if #available(iOS 26.0, *) {
                 for item in rightItems { item.sharesBackground = false }
@@ -94,19 +96,18 @@ extension ChromeViewController {
         // is gone from the floating bar (the small one only shows with the bars
         // hidden, which a selection prevents); in the vertical bar, whose
         // column keeps the passage, its title goes to the system bar's.
-        let wasSelecting = (toolbar.items ?? []).contains(selectionDoneItem)
-            || (toolbarItems ?? []).contains(selectionDoneItem)
+        let wasSelecting = (toolbar.items ?? []).contains(selectionCopyItem)
+            || (toolbarItems ?? []).contains(selectionCopyItem)
         if state.selectionTitle != nil {
             for item in [selectionDoneItem, selectionHighlightItem, selectionNoteItem, selectionCopyItem, selectionShareItem] { item.isEnabled = enabled }
             selectionHighlightItem.menu = highlightMenu(state)
             if usesVerticalBar {
                 system = [selectionDoneItem, selectionSpace, selectionHighlightItem, selectionNoteItem, selectionCopyItem, selectionShareItem]
             } else {
-                // ✕ and Partilhar sit at the ends: kept out of a wider side
-                // inset the bar reaches into, as the arrows are.
+                // Centred clear of a wider side inset the bar reaches into.
                 floating = (toolbarLeadingInset > 0 ? [leadingInsetSpace] : [])
-                    + [selectionDoneItem, passageSpaces[0],
-                       selectionHighlightItem, selectionNoteItem, selectionCopyItem, selectionShareItem]
+                    + [passageSpaces[0], selectionHighlightItem, selectionNoteItem,
+                       selectionCopyItem, selectionShareItem, passageSpaces[1]]
                     + (toolbarTrailingInset > 0 ? [trailingInsetSpace] : [])
             }
         }
