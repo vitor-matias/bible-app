@@ -45,6 +45,18 @@ describe("chapter references", () => {
     expect(placed[1].underMajorHeading).toBe(false)
   })
 
+  it("takes references after the verse's words as its own, not the division's extent", () => {
+    const [placed] = placeReferences([
+      verse(5, [
+        heading("ms", "I. O FILHO DE DEUS É SUPERIOR AOS ANJOS"),
+        words("A qual dos anjos disse Ele alguma vez"),
+        references("(Heb 5,5)"),
+      ]),
+    ])
+
+    expect(placed.underMajorHeading).toBe(false)
+  })
+
   it("still opens the verse it heads when nothing comes before it", () => {
     const chapter = [
       verse(1, [heading("s2", "Criação do mundo"), words("No princípio")]),

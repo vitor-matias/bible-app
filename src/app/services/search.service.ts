@@ -19,7 +19,11 @@ import {
   psalmFromLiturgical,
 } from "../utils/psalms"
 import { highlightWords, verseText } from "../utils/text-search"
-import { printedNumber, verseRefValue } from "../utils/verse-ref"
+import {
+  printedNumber,
+  resolveVerseKey,
+  verseRefValue,
+} from "../utils/verse-ref"
 import { BibleApiService } from "./bible-api.service"
 import { BibleReferenceService } from "./bible-reference.service"
 import { BookService } from "./book.service"
@@ -132,7 +136,7 @@ export class SearchService {
     // A standalone introduction has no chapters: nothing to ask for, and its
     // only page is the introduction.
     const isIntro = !!book.introSlug
-    const found: SearchOutcome = {
+    const outcome: SearchOutcome = {
       kind: "destination",
       // An introduction has no chapter 1 to be named after.
       label: isIntro ? book.shortName : passageLabel(book, chapter, verseStart),
@@ -145,10 +149,21 @@ export class SearchService {
       ],
       ...(verseStart === undefined ? {} : { queryParams: { verseStart } }),
     }
-    if (isIntro) return of(found)
+    if (isIntro) return of(outcome)
 
-    return this.api.getVerse(book.id, chapter, verseStart ?? 1).pipe(
-      map(() => found),
+    // A verse is looked for in its chapter by the number it is printed with,
+    // which the link names: Ben Sira 1 stores its 27 as 35, and has no 35.
+    const there: Observable<boolean> =
+      verseStart === undefined
+        ? this.api.getVerse(book.id, chapter, 1).pipe(map(() => true))
+        : this.api.getChapter(book.id, chapter).pipe(
+            map(({ verses = [] }) => {
+              const key = resolveVerseKey(verses, { number: verseStart })
+              return verses.some((verse) => verse.number === key)
+            }),
+          )
+    return there.pipe(
+      map((found): SearchOutcome => (found ? outcome : { kind: "missing" })),
       catchError((error: unknown) =>
         SearchService.isNotThere(error)
           ? of<SearchOutcome>({ kind: "missing" })

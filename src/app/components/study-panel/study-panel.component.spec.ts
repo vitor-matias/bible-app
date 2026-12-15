@@ -1917,7 +1917,9 @@ describe("StudyPanelComponent", () => {
         chapter: 12,
         verseStart: 31,
       })
-      api.getVerse.mockReturnValue(of(verse(31, [])))
+      api.getChapter.mockReturnValue(
+        of({ bookId: "mrk", number: 12, verses: [verse(31, [])] }),
+      )
 
       component.onSearchSubmit("Mc 12,31")
 
@@ -1956,7 +1958,9 @@ describe("StudyPanelComponent", () => {
         chapter: 12,
         verseStart: 31,
       })
-      api.getVerse.mockReturnValue(of(verse(31, [])))
+      api.getChapter.mockReturnValue(
+        of({ bookId: "mrk", number: 12, verses: [verse(31, [])] }),
+      )
 
       component.onSearchSubmit("Mc 12,31")
 
@@ -2355,6 +2359,7 @@ describe("StudyPanelComponent", () => {
       label: "Marcos 12,31",
       bookId: "mrk",
       chapterNumber: 12,
+      verse: 31,
       link: ["/", "mc", "12"],
       queryParams: { verseStart: 31 },
       fromVerse: 37,
@@ -2411,13 +2416,17 @@ describe("StudyPanelComponent", () => {
       const opened: ParallelRequest[] = []
       component.openBeside.subscribe((request) => opened.push(request))
 
-      component.openCitationBeside(citation())
+      // Where the pane scrolls to is the stored number, not the link's.
+      component.openCitationBeside(
+        citation({ verse: 33, queryParams: { verseStart: "A16" } }),
+      )
 
       expect(opened).toEqual([
         expect.objectContaining({
           bookId: "mrk",
           chapterNumber: 12,
-          verseStart: 31,
+          verseStart: 33,
+          queryParams: { verseStart: "A16" },
           label: "Marcos 12,31",
         }),
       ])

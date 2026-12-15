@@ -795,7 +795,7 @@ export class StudyPanelComponent implements OnChanges {
       label: entry.label,
       bookId: entry.bookId,
       chapterNumber: entry.chapterNumber,
-      verseStart: entry.queryParams?.["verseStart"],
+      verseStart: entry.verse,
       link: entry.link,
       queryParams: entry.queryParams,
     })

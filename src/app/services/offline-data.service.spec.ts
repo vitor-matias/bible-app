@@ -1086,6 +1086,19 @@ describe("OfflineDataService", () => {
         await vi.advanceTimersByTimeAsync(0)
       })
 
+      it("leaves a newer run's introductions flag when the old request fails", async () => {
+        await failIntrosOnce()
+        await vi.advanceTimersByTimeAsync(PRELOAD_RETRY_BASE_MS)
+        const old = httpMock.expectOne("v1/intros")
+        await service.removeStoredBible()
+        mockLocalStorage._storage["groupIntrosCacheReady"] = "true"
+
+        old.error(new ProgressEvent("error"))
+        await vi.advanceTimersByTimeAsync(0)
+
+        expect(mockLocalStorage._storage["groupIntrosCacheReady"]).toBe("true")
+      })
+
       it("sets no ready flag when it is removed while the books are being written", async () => {
         let written!: () => void
         databaseService.clearAndPutAll.mockReturnValueOnce(

@@ -21,6 +21,24 @@ const PENTATEUCH = {
   introSlug: "pentateuco",
 } as Book
 
+const chapterOf = (count: number) =>
+  ({
+    verses: Array.from({ length: count }, (_, i) => ({ number: i + 1 })),
+  }) as Chapter
+
+/** Ben Sira 1 as stored: the prologue's lines as 1-8, then 1-30 as 9-38. */
+const SIRACH_ONE = {
+  verses: [
+    ...[1, 5, 10, 15, 20, 25, 30, 35].map((label, i) => [i + 1, label]),
+    ...Array.from({ length: 30 }, (_, i) => [i + 9, i + 1]),
+  ].map(([number, label]) => ({
+    number,
+    numberLabel: `${label}`,
+    bookId: "sir",
+    chapterNumber: 1,
+  })),
+} as Chapter
+
 describe("SearchService", () => {
   let service: SearchService
   let api: SpyObj<BibleApiService>
@@ -35,8 +53,10 @@ describe("SearchService", () => {
     booksLoaded.next([MATTHEW])
     api = createSpyObj<BibleApiService>("BibleApiService", [
       "getVerse",
+      "getChapter",
       "search",
     ])
+    api.getChapter.mockReturnValue(of(chapterOf(40)))
     references = createSpyObj<BibleReferenceService>("BibleReferenceService", [
       "destinationOf",
     ])
@@ -77,11 +97,10 @@ describe("SearchService", () => {
       chapter: 22,
       verseStart: 37,
     })
-    api.getVerse.mockReturnValue(of({} as Verse))
 
     const outcome = await firstValueFrom(service.run(" Mt 22,37 "))
 
-    expect(api.getVerse).toHaveBeenCalledExactlyOnceWith("mat", 22, 37)
+    expect(api.getChapter).toHaveBeenCalledExactlyOnceWith("mat", 22)
     expect(api.search).not.toHaveBeenCalled()
     expect(outcome).toEqual({
       kind: "destination",
@@ -96,6 +115,40 @@ describe("SearchService", () => {
     api.getVerse.mockReturnValue(throwError(() => ({ status: 404 })))
 
     expect(await firstValueFrom(service.run("Mt 40"))).toEqual({
+      kind: "missing",
+    })
+  })
+
+  it.each([
+    { verseStart: 35, kind: "missing" },
+    { verseStart: 41, kind: "missing" },
+    { verseStart: 5, kind: "destination" },
+  ])(
+    "looks for verse $verseStart of Ben Sira 1 by its printed number: $kind",
+    async ({ verseStart, kind }) => {
+      references.destinationOf.mockReturnValue({
+        book: { id: "sir", abrv: "Sir", shortName: "Ben Sira" } as Book,
+        chapter: 1,
+        verseStart,
+      })
+      api.getChapter.mockReturnValue(of(SIRACH_ONE))
+
+      const outcome = await firstValueFrom(service.run(`Sir 1,${verseStart}`))
+
+      expect(outcome).toMatchObject(
+        kind === "missing" ? { kind } : { kind, queryParams: { verseStart } },
+      )
+    },
+  )
+
+  it("answers a verse past the chapter's last as missing", async () => {
+    references.destinationOf.mockReturnValue({
+      book: MATTHEW,
+      chapter: 22,
+      verseStart: 99,
+    })
+
+    expect(await firstValueFrom(service.run("Mt 22,99"))).toEqual({
       kind: "missing",
     })
   })
@@ -264,34 +317,39 @@ describe("SearchService", () => {
       references.destinationOf.mockReturnValue({
         book: PSALMS,
         chapter: 95,
-        verseStart: 1,
+        verseStart: 2,
       })
 
-      const outcome = await firstValueFrom(service.run("Sl 94 (95), 1-2"))
+      const outcome = await firstValueFrom(service.run("Sl 94 (95), 2-3"))
 
       // The edition's number for it is what the reference names.
-      expect(references.destinationOf).toHaveBeenCalledWith("Sl 95,1-2")
+      expect(references.destinationOf).toHaveBeenCalledWith("Sl 95,2-3")
       expect(outcome).toMatchObject({
         kind: "destination",
-        label: "Salmo 95 (94),1",
+        label: "Salmo 95 (94),2",
         link: ["/", "sl", "95"],
+        queryParams: { verseStart: 2 },
       })
     })
 
     // The comma is the leaflet's to leave out; without one in the reference,
-    // the verses read as more digits of the psalm: "Sl 231-6".
-    it.each([["Sl 23 (22) 1-6"], ["Sl 23 (22): 1-6"], ["Sl 23 (22). 1-6"]])(
+    // the verses read as more digits of the psalm: "Sl 232-6".
+    it.each([["Sl 23 (22) 2-6"], ["Sl 23 (22): 2-6"], ["Sl 23 (22). 2-6"]])(
       "takes the verses of a pair with no comma before them: %s",
       async (text) => {
         references.destinationOf.mockReturnValue({
           book: PSALMS,
           chapter: 23,
-          verseStart: 1,
+          verseStart: 2,
         })
 
-        await firstValueFrom(service.run(text))
+        const outcome = await firstValueFrom(service.run(text))
 
-        expect(references.destinationOf).toHaveBeenCalledWith("Sl 23,1-6")
+        expect(references.destinationOf).toHaveBeenCalledWith("Sl 23,2-6")
+        expect(outcome).toMatchObject({
+          kind: "destination",
+          queryParams: { verseStart: 2 },
+        })
       },
     )
 
