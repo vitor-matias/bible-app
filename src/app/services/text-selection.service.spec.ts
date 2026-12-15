@@ -84,7 +84,7 @@ describe("TextSelectionService", () => {
     chosen.tap(verses[0])
     await select(page.querySelector("p") as Element)
     expect(chosen.count()).toBe(1)
-    expect(setTextSelection).not.toHaveBeenCalled()
+    expect(setTextSelection).not.toHaveBeenCalledWith(1)
   })
 
   // «Sublinhar versículo», or «versículos».
@@ -127,5 +127,70 @@ describe("TextSelectionService", () => {
     actions.next({ id: "text-highlight" })
     expect(openForSelection).not.toHaveBeenCalled()
     expect(mark).not.toHaveBeenCalled()
+  })
+
+  // It chose "no verses" in place of the ones chosen meanwhile.
+  it("leaves verses chosen since alone when an action comes late or twice", async () => {
+    await select(words(2))
+    actions.next({ id: "text-note" })
+    expect(openForSelection).toHaveBeenCalledTimes(1)
+    document.getSelection()?.removeAllRanges()
+    chosen.choose([1])
+
+    actions.next({ id: "text-note" })
+    actions.next({ id: "text-highlight" })
+    expect(chosen.verses()).toEqual([verses[0]])
+    expect(openForSelection).toHaveBeenCalledTimes(1)
+    expect(mark).not.toHaveBeenCalled()
+  })
+
+  // A web view reloaded left the app's menu with the last page's count.
+  it("starts the apps' count at none, and tells each change once", async () => {
+    expect(setTextSelection.mock.calls).toEqual([[0]])
+    await select(words(1))
+    await select(words(1))
+    expect(setTextSelection.mock.calls).toEqual([[0], [1]])
+  })
+
+  describe("with the reader gone, or another in its place", () => {
+    const reader = (text: HTMLElement) => {
+      let destroy = () => {}
+      const until = {
+        onDestroy: (callback: () => void) => {
+          destroy = callback
+          return () => {}
+        },
+      } as unknown as DestroyRef
+      TestBed.inject(TextSelectionService).watch(() => text, until)
+      return () => destroy()
+    }
+
+    it("stops following the selection", async () => {
+      const leave = reader(page)
+      await select(words(1))
+      leave()
+      expect(setTextSelection).toHaveBeenLastCalledWith(0)
+
+      setTextSelection.mockClear()
+      chosen.choose([1])
+      await select(words(2))
+      actions.next({ id: "text-note" })
+      expect(setTextSelection).not.toHaveBeenCalled()
+      expect(chosen.count()).toBe(1)
+      expect(openForSelection).not.toHaveBeenCalled()
+    })
+
+    // Two readers for a moment: the one without the words said there were none.
+    it("follows only the newest reader, whose state the old one leaves be", async () => {
+      const leaveOld = reader(document.createElement("div"))
+      reader(page)
+      setTextSelection.mockClear()
+      await select(words(1))
+      leaveOld()
+
+      expect(setTextSelection.mock.calls).toEqual([[1]])
+      actions.next({ id: "text-note" })
+      expect(openForSelection).toHaveBeenCalledTimes(1)
+    })
   })
 })

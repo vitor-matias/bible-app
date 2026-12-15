@@ -17,8 +17,9 @@ final class MainViewController: CAPBridgeViewController {
     /// How many verses the words selected in the web view touch (0: none).
     var textSelectionVerses = 0 {
         didSet {
-            // The system caches the menu it built from buildMenu(with:).
-            if oldValue != textSelectionVerses { UIMenuSystem.context.setNeedsRebuild() }
+            // The system caches the menu it built from buildMenu(with:). Only
+            // none, one and more differ: no rebuild as a handle goes on past two.
+            if min(oldValue, 2) != min(textSelectionVerses, 2) { UIMenuSystem.context.setNeedsRebuild() }
         }
     }
 

@@ -194,7 +194,7 @@ which checkout that server runs from: `lsof -p <pid> | grep cwd`.
   «Sublinhar versículo(s)» and «Nota» before the system's items while `setTextSelection`
   last reported more than 0 verses (`TextSelectionMenu`). It is hooked on the bridge
   controller, not the chrome controller, so native sheets' text views never get it; the
-  count change calls `UIMenuSystem.context.setNeedsRebuild()`. Not confirmed on screen.
+  count change calls `UIMenuSystem.context.setNeedsRebuild()`.
 
 ## iCloud sync of notes and highlights
 

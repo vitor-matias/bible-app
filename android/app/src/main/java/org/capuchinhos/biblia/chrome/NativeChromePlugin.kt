@@ -34,6 +34,7 @@ class NativeChromePlugin : Plugin() {
 
     override fun load() {
         chrome = ChromeController(activity, bridge.webView, ::send, ::sendInsets, ::sendPalette)
+        (bridge.webView as? SelectionWebView)?.onSelectionAction = { send(it, JSObject()) }
     }
 
     override fun handleOnConfigurationChanged(newConfig: Configuration) {
@@ -42,6 +43,7 @@ class NativeChromePlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        (bridge.webView as? SelectionWebView)?.onSelectionAction = null
         chrome.destroy()
         super.handleOnDestroy()
     }
@@ -53,6 +55,19 @@ class NativeChromePlugin : Plugin() {
         activity.runOnUiThread {
             chrome.apply(state)
             call.resolve(chrome.insets.toJSObject())
+        }
+    }
+
+    /**
+     * How many verses the words selected in the Bible text touch; the floating
+     * toolbar offers to highlight them or add a note while it is above 0.
+     */
+    @PluginMethod
+    fun setTextSelection(call: PluginCall) {
+        val verses = call.getInt("verses", 0)!!
+        activity.runOnUiThread {
+            (bridge.webView as? SelectionWebView)?.selectedVerses = verses
+            call.resolve()
         }
     }
 

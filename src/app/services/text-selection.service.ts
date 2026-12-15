@@ -28,22 +28,36 @@ export class TextSelectionService {
    */
   private touched: readonly number[] = []
   private told = 0
+  /** Ends the watch under way. */
+  private stop?: () => void
 
-  /** Follows the selection in `text` until the component that asks goes. */
+  /**
+   * Follows the selection in `text` until the component that asks goes, or
+   * another asks: for a moment, as the page changes, there are two readers,
+   * and each would take the other's words for none.
+   */
   watch(text: () => HTMLElement | undefined, until: DestroyRef): void {
     if (!isPlatformBrowser(this.platformId)) return
+    this.stop?.()
     const onChange = () => this.changed(text())
     this.document.addEventListener("selectionchange", onChange)
     const actions = this.nativeChrome.actions$.subscribe(({ id }) => {
       if (id === "text-highlight") this.highlight()
       else if (id === "text-note") this.note()
     })
-    until.onDestroy(() => {
+    const stop = () => {
+      if (this.stop !== stop) return
+      this.stop = undefined
       this.document.removeEventListener("selectionchange", onChange)
       actions.unsubscribe()
       this.touched = []
       this.tell(0)
-    })
+    }
+    this.stop = stop
+    until.onDestroy(stop)
+    // Also after the web view reloads, when the app still has the last count.
+    this.told = 0
+    this.nativeChrome.setTextSelection(0)
   }
 
   private changed(text: HTMLElement | undefined): void {
@@ -54,6 +68,7 @@ export class TextSelectionService {
         : []
     if (verses.length) {
       this.touched = verses
+      // Said ("Seleção cancelada"): a screen reader's user can't see them go.
       this.verseSelection.cancel()
     }
     this.tell(verses.length)
@@ -79,6 +94,8 @@ export class TextSelectionService {
   /** The words give way to the verses they touch. */
   private chooseTouched(): boolean {
     const verses = this.touched
+    // An action come late or twice: whatever is chosen since stays.
+    if (!verses.length) return false
     this.touched = []
     this.document.getSelection()?.removeAllRanges()
     this.verseSelection.choose(verses)
