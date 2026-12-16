@@ -537,6 +537,54 @@ describe("BookmarkSelectorComponent", () => {
       await settle()
     }
 
+    // Another tab's mark, on the very chapter, took the offer before ours failed.
+    it("keeps the undo when the mark seen is another tab's and ours fails", async () => {
+      await removeBlue()
+      let fail: (error: Error) => void = () => {}
+      bookmarkServiceSpy.addBookmark.mockReturnValueOnce(
+        new Promise((_, reject) => {
+          fail = reject
+        }),
+      )
+      button("Vermelho").click()
+      bookmarksSubject.next([
+        { bookId: "GEN", chapter: 1, color: "red", timestamp: 6 },
+      ])
+      fail(new Error("Quota"))
+      await settle()
+
+      expect(undoButton()).not.toBeNull()
+    })
+
+    // Blue's failed undo forgot red's, which then took no focus.
+    it("keeps each undo's focus its own", async () => {
+      const red = { bookId: "GEN", chapter: 3, color: "red", timestamp: 2 }
+      bookmarksSubject.next([...mockBookmarks, red])
+      await settle()
+      component.removeRibbon("blue")
+      bookmarksSubject.next([red])
+      await settle()
+      let fail: (error: Error) => void = () => {}
+      bookmarkServiceSpy.addBookmark.mockReturnValueOnce(
+        new Promise((_, reject) => {
+          fail = reject
+        }),
+      )
+      component.removeRibbon("red")
+      undoButton()?.click()
+      bookmarksSubject.next([])
+      await settle()
+      undoButton()?.click()
+      fail(new Error("Quota"))
+      await settle()
+      bookmarksSubject.next([red])
+      await settle()
+
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(button("Vermelho")),
+      )
+    })
+
     it("asks for one undo at a time", async () => {
       await removeBlue()
       bookmarkServiceSpy.addBookmark.mockClear()
@@ -660,8 +708,11 @@ describe("BookmarkSelectorComponent", () => {
       bookmarksSubject.next([
         { bookId: "GEN", chapter: 1, color: "red", timestamp: 9 },
       ])
-      fixture.detectChanges()
-      expect(undoButton()).toBeNull()
+      // Once the mark is saved.
+      await vi.waitFor(() => {
+        fixture.detectChanges()
+        expect(undoButton()).toBeNull()
+      })
       expect(
         fixture.nativeElement.querySelector(".hint").textContent,
       ).toContain("está marcado")

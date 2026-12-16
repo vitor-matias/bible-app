@@ -264,6 +264,7 @@ export class BookmarkRibbonsService {
     bookId: string,
     chapter: number,
     onFailure?: () => void,
+    onSuccess?: () => void,
   ): void {
     this.afterSave(
       this.bookmarkService.addBookmark(bookId, chapter, color),
@@ -274,6 +275,7 @@ export class BookmarkRibbonsService {
           chapter,
           color,
         })
+        onSuccess?.()
       },
       onFailure,
     )

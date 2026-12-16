@@ -115,10 +115,8 @@ export class BookmarkSelectorComponent implements OnInit {
   /** A removal asked for and not yet in the list. */
   private removing?: RemoveOffer
   removed?: RemoveOffer
-  /** The undo was pressed here: a ribbon back from another tab takes no focus. */
-  private undoing = false
-  /** Ribbons pressed to mark this chapter that the list doesn't have yet. */
-  private readonly marking = new Set<{ color: string }>()
+  /** The offer whose undo was pressed here and is still being saved. */
+  private undoing?: RemoveOffer
   private pressTimer?: ReturnType<typeof setTimeout>
   private pressOrigin?: { x: number; y: number }
 
@@ -234,11 +232,13 @@ export class BookmarkSelectorComponent implements OnInit {
 
   /** The offer stays until the ribbon is back, to try again if it isn't. */
   undoRemove(): void {
+    const offer = this.removed
     // Once at a time: a second one would go back over a mark made meanwhile.
-    if (!this.removed || this.undoing) return
-    this.undoing = true
-    this.ribbonsService.restore(this.removed.bookmark, () => {
-      this.undoing = false
+    if (!offer || this.undoing === offer) return
+    this.undoing = offer
+    this.ribbonsService.restore(offer.bookmark, () => {
+      // Only its own: another offer's may be on its way.
+      if (this.undoing === offer) this.undoing = undefined
     })
   }
 
@@ -247,24 +247,10 @@ export class BookmarkSelectorComponent implements OnInit {
     const marked = (color: string) =>
       allBookmarks.find((b) => b.color === color)
     // Once: a removal made after it keeps its own undo.
-    // By its passage too: the colour alone may be another tab's doing.
-    let justMarked = false
-    for (const asked of this.marking) {
-      const found = marked(asked.color)
-      if (
-        found?.bookId !== this.data.bookId ||
-        found.chapter !== this.data.chapter
-      ) {
-        continue
-      }
-      this.marking.delete(asked)
-      justMarked = true
-    }
     const removing = this.removing
     if (removing && !marked(removing.bookmark.color)) {
       this.removing = undefined
       this.removed = removing
-      this.undoing = false
       this.notice = ""
       // Where nothing can be marked the freed tile is disabled, and the focus
       // the menu gave it back would be lost.
@@ -275,21 +261,17 @@ export class BookmarkSelectorComponent implements OnInit {
     // mark) or another ribbon takes its chapter: a chapter holds one ribbon,
     // so putting this one back would delete that other one.
     if (!this.removed) return
-    const { bookmark, name, from } = this.removed
+    const offer = this.removed
+    const { bookmark, name, from } = offer
     const { bookId, chapter, color } = bookmark
     const here = (b: Bookmark) => b.bookId === bookId && b.chapter === chapter
     const back = marked(color)
-    if (!back && !allBookmarks.some(here)) {
-      // Gone on to mark another ribbon, and it is saved: the line under the
-      // ribbons says that now.
-      if (justMarked) this.removed = undefined
-      return
-    }
+    if (!back && !allBookmarks.some(here)) return
     this.removed = undefined
     if (!back || !here(back)) return
     this.notice = `O marcador ${name} voltou a ${from}.`
-    if (!this.undoing) return
-    this.undoing = false
+    if (this.undoing !== offer) return
+    this.undoing = undefined
     // The undo row leaves the page: focus goes to the ribbon it put back.
     this.focusAfterRender(`.tile[data-color="${color}"]`)
   }
@@ -361,14 +343,19 @@ export class BookmarkSelectorComponent implements OnInit {
 
     // 2. If empty -> Assign to current, where there is a chapter to mark
     if (!canMark(this.data.bookId)) return
-    const asked = { color: ribbon.value }
-    this.marking.add(asked)
+    // Gone on to mark another ribbon: once that is saved, the line under the
+    // ribbons says it. Told by the save itself, as the list may show the same
+    // mark from another tab.
+    const offer = this.removed
     this.ribbonsService.assign(
       ribbon.value,
       this.data.bookId,
       this.data.chapter,
+      undefined,
       () => {
-        this.marking.delete(asked)
+        if (!offer || this.removed !== offer) return
+        this.removed = undefined
+        this.changeDetector.markForCheck()
       },
     )
   }
