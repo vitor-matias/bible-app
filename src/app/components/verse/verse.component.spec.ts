@@ -1617,6 +1617,17 @@ describe("VerseComponent", () => {
       expect(liturgical().title).toContain("Numeração litúrgica")
     })
 
+    // Two psalms here are one in the liturgy: the edition prints which verses.
+    it("carries it as the text gives it", () => {
+      setData(fixture, {
+        ...opening("psa", 115),
+        alternateNumber: "113,9-26",
+      })
+      fixture.detectChanges()
+
+      expect(liturgical().textContent?.trim()).toBe("na liturgia, (113,9-26)")
+    })
+
     it("carries none where the numberings agree, or outside the Psalms", () => {
       setData(fixture, opening("psa", 150))
       fixture.detectChanges()
@@ -2403,7 +2414,7 @@ describe("VerseComponent", () => {
       number().click()
       fixture.detectChanges()
       expect(host.classList).not.toContain("verse-selected")
-      expect(number().hasAttribute("aria-pressed")).toBe(false)
+      expect(number().getAttribute("aria-pressed")).toBe("false")
     })
 
     const text = () =>
@@ -2820,6 +2831,7 @@ describe("VerseComponent", () => {
       fixture.detectChanges()
 
       expect(host.classList).toContain("verse-selected")
+      expect(mockBottomSheet.open).toHaveBeenCalledOnce()
     })
 
     // The tap that lets a text selection go found it already gone at click.

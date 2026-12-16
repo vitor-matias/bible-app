@@ -249,6 +249,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     effect(() => {
       this.verseSelection.count()
       this.verseSelection.color()
+      this.verseSelection.unmarked()
       untracked(() => this.syncNativeChrome())
     })
     // The toolbar and the one-row chrome each draw their own menu button, so
@@ -630,7 +631,9 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
             title: this.verseSelection.title(),
             label: this.verseSelection.label(),
             colors: [...MARK_COLORS],
-            color: this.verseSelection.color(),
+            color: this.verseSelection.unmarked()
+              ? "none"
+              : this.verseSelection.color(),
           }
         : null,
     })

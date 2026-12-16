@@ -3,7 +3,6 @@ package org.capuchinhos.biblia;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
@@ -50,7 +49,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void load() {
-        // Older WebViews (all of Android 7 to 9's) get the page laid out
+        // Older WebViews (all of Android 8 and 9's) get the page laid out
         // between the system bars, over the window background, which
         // SystemBars repaints from the theme on every style change: white
         // under the status bar's light icons. Brown before the plugins load.
@@ -62,10 +61,6 @@ public class MainActivity extends BridgeActivity {
 
     /** The system WebView's major version, or 0 if unknown. */
     private static int webViewMajorVersion() {
-        // Android 7 can't tell, and its last WebView was 119.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return 0;
-        }
         PackageInfo webView = WebView.getCurrentWebViewPackage();
         if (webView == null || webView.versionName == null) {
             return 0;

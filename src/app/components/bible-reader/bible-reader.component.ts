@@ -1203,6 +1203,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.linkedVerse = undefined
     this.verseSelection.setChapter(this.book, chapter, chapterData.verses)
     if (chapterData.verses?.length) this.verseSelection.offerHint()
+    // An introduction has no verses for the hint to speak of.
+    else this.verseSelection.withdrawHint()
     // Not the About page shown for want of the books: the passage asked for
     // (the address) is what a failed first load must keep.
     this.shown = this.booksUnavailable

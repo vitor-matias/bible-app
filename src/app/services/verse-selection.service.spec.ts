@@ -714,6 +714,20 @@ describe("VerseSelectionService", () => {
       expect(link().search).toBe("?verseStart=A1")
     })
 
+    // The ends by printed number were both the chapter's own verses.
+    it("opens at the addition when it sits between the pick's ends", async () => {
+      const esther = { id: "est", shortName: "Ester", abrv: "Est" } as Book
+      const addition = { ...verse(2), bookId: "est", supplement: true }
+      const one = { ...verse(3), bookId: "est", numberLabel: "1" }
+      const three = { ...verse(4), bookId: "est", numberLabel: "3" }
+      selection.setChapter(esther, 1, [addition, one, three])
+      selection.tap(addition)
+      selection.tap(three)
+      await selection.share()
+
+      expect(link().search).toBe("?verseStart=A2")
+    })
+
     // A17 prints a higher number than the chapter's own 1, which the link
     // opened at, past the addition.
     it("opens at the addition read first, whatever its printed number", async () => {
