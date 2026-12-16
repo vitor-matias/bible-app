@@ -1567,6 +1567,21 @@ describe("VerseComponent", () => {
       expect(liturgical().title).toContain("Numeração litúrgica")
     })
 
+    // One psalm in the liturgy: the printed Bible says which verses of it.
+    it.each([
+      [9, "(9,1-21)"],
+      [10, "(9,22-39)"],
+      [114, "(113,1-8)"],
+      [115, "(113,9-26)"],
+      [116, "(114-115)"],
+      [147, "(146-147)"],
+    ])("carries what the edition prints beside psalm %i", (psalm, printed) => {
+      setData(fixture, opening("psa", psalm))
+      fixture.detectChanges()
+
+      expect(liturgical().textContent?.trim()).toBe(`na liturgia, ${printed}`)
+    })
+
     it("carries none where the numberings agree, or outside the Psalms", () => {
       setData(fixture, opening("psa", 150))
       fixture.detectChanges()

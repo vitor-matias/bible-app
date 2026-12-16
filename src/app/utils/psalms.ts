@@ -24,6 +24,22 @@ export function liturgicalPsalmNumber(psalm: number): string | null {
 }
 
 /**
+ * The liturgical number as the edition prints it beside the psalm's own: with
+ * the verses, where two psalms here are one in the liturgy ("9,22-39" for
+ * Psalm 10). Titles and links keep the number alone.
+ */
+export function printedLiturgicalNumber(psalm: number): string | null {
+  return HALVES[psalm] ?? liturgicalPsalmNumber(psalm)
+}
+
+const HALVES: Record<number, string> = {
+  9: "9,1-21",
+  10: "9,22-39",
+  114: "113,1-8",
+  115: "113,9-26",
+}
+
+/**
  * Where a psalm numbered the liturgical way begins in this edition: the
  * liturgical Psalm 22 is this edition's 23, and the liturgical 115 the second
  * half of its 116 (verse 10). Null for numbers outside 1-150.
