@@ -299,7 +299,8 @@ export interface NativeShareOptions {
   /** Mail's subject. */
   title: string
   text: string
-  url: string
+  /** Left out when the text already ends in it. */
+  url?: string
   /** Heads the link's preview, beside the app's icon. */
   linkTitle: string
 }
