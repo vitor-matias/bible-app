@@ -1723,6 +1723,9 @@ describe("PastoralIndexComponent", () => {
     )
     actions.next({ id: "search" } as NativeChromeAction)
     expect(navigate).toHaveBeenCalledWith(["/search"])
+    // The ⋯ menu's «As minhas notas», which did nothing here.
+    actions.next({ id: "my-notes" } as NativeChromeAction)
+    expect(navigate).toHaveBeenLastCalledWith(["/notas"])
 
     fixture.destroy()
     expect(chrome.hide).toHaveBeenCalled()
