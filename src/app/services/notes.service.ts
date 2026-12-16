@@ -163,13 +163,14 @@ export class NotesService {
       )
     }
     const session = this.nativeChrome.actions$.subscribe((action) => {
-      // Until then, what comes is the sheet before's.
-      if (!presented && previous && !previous.closed) return
+      // Until it is up, what comes is the sheet before's: its «Apagar nota»
+      // deleted this note too. What is typed comes again as the sheet goes.
+      if (!presented) return
       if (action.id === "note-input") {
         clearTimeout(timer)
         typed = action.text
         timer = setTimeout(() => write(action.text), NOTE_SAVE_MS)
-      } else if (action.id === "note-closed" && presented) {
+      } else if (action.id === "note-closed") {
         clearTimeout(timer)
         if (action.text !== saved) write(action.text)
         session.unsubscribe()
