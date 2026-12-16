@@ -1,3 +1,4 @@
+import { DOCUMENT } from "@angular/common"
 import { Injectable, inject } from "@angular/core"
 import { MatBottomSheet } from "@angular/material/bottom-sheet"
 import type { Subscription } from "rxjs"
@@ -33,11 +34,14 @@ export class NotesService {
   private readonly bottomSheet = inject(MatBottomSheet)
   private readonly backButton = inject(BackButtonService)
   private readonly toast = inject(ToastService)
+  private readonly document = inject(DOCUMENT)
   private session?: Subscription
 
   /**
-   * The note for the verses chosen: the one that starts at the first, now
-   * over the verses chosen, or a new one. The choice goes, as for a colour.
+   * The note for the verses chosen: the one that starts at the first, or a
+   * new one. Verses chosen past its end widen it to them; fewer open it as it
+   * is, for a tap on its first verse is how it is read. The choice goes, as
+   * for a colour.
    */
   openForSelection(): void {
     const verses = this.selection.verses()
@@ -46,7 +50,13 @@ export class NotesService {
     const last = verses[verses.length - 1]
     if (!from || !cite) return
     this.selection.clear()
-    this.open(from, cite, last.number !== from.number ? last.number : undefined)
+    const note = this.marks.noteOf(from)
+    if (note && last.number <= (note.to ?? from.number)) {
+      this.open(from, note.cite, note.to)
+      return
+    }
+    const to = last.number !== from.number ? last.number : undefined
+    this.open(from, cite, to, !!note)
   }
 
   /** The note that starts at this verse, from its icon. */
@@ -55,7 +65,13 @@ export class NotesService {
     if (note) this.open(verse, note.cite, note.to)
   }
 
-  private open(from: Verse, cite: Citation, to?: number): void {
+  /** `widened`: the range is new, to be saved though nothing is typed. */
+  private open(
+    from: Verse,
+    cite: Citation,
+    to?: number,
+    widened = false,
+  ): void {
     const { text = "", title } = this.marks.noteOf(from) ?? {}
     const save = (next: string) => this.marks.setNote(from, next, cite, to)
     // Desfazer brings back what the reader last wrote, not what the sheet
@@ -73,16 +89,21 @@ export class NotesService {
         }
       : undefined
     if (this.nativeChrome.enabled) {
-      this.openNative(cite, text, save, remove)
+      this.openNative(cite, text, save, remove, widened)
       return
     }
+    const opener = this.document.activeElement as HTMLElement | null
     const ref = this.bottomSheet.open(NoteSheetComponent, {
-      data: { title: cite.label, text, save, remove },
+      data: { title: cite.label, text, save, remove, unsaved: widened },
       ariaLabel: `A sua nota: ${cite.label}`,
       // Straight into the field, as the apps' sheets open.
       autoFocus: "first-tabbable",
       ariaModal: true,
+      // Given back below, without the scroll Material's own brings: in pages
+      // it took the reader to the start of the chapter.
+      restoreFocus: false,
     })
+    ref.afterDismissed().subscribe(() => opener?.focus({ preventScroll: true }))
     this.backButton.closeOnBack(ref)
   }
 
@@ -114,6 +135,7 @@ export class NotesService {
     text: string,
     save: (text: string) => Promise<boolean>,
     remove?: (typed: string) => void,
+    widened = false,
   ): void {
     this.session?.unsubscribe()
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -122,7 +144,7 @@ export class NotesService {
     let typed = text
     // What the store has: closing a sheet with nothing typed since writes
     // nothing, or an old note only read would become the newest.
-    let saved: string | undefined = text
+    let saved: string | undefined = widened ? undefined : text
     const write = (next: string) => {
       clearTimeout(timer)
       saved = next

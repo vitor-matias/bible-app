@@ -28,6 +28,8 @@ export interface NoteSheetData {
    * only for a note that exists.
    */
   remove?: (typed: string) => void
+  /** Opened over more verses than it is saved with: saved as it closes. */
+  unsaved?: boolean
 }
 
 /** How long typing pauses before the note saves. */
@@ -108,7 +110,7 @@ export class NoteSheetComponent implements OnDestroy {
   private readonly kept = noteKept(inject(NativeChromeService))
   readonly status = signal(this.kept)
   private timer?: ReturnType<typeof setTimeout>
-  private dirty = false
+  private dirty = !!this.data.unsaved
   private removed = false
   private closed = false
 
