@@ -50,11 +50,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.BottomAppBarDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FlexibleBottomAppBar
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -344,9 +345,17 @@ private fun SelectionTitle(title: String, label: String?) {
  * Material 3's bottom app bar for chosen verses, actions only: highlight (a
  * menu of colours), note, copy and share. Labels where they fit.
  */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SelectionBar(chrome: ChromeController, colors: List<MarkColor>, current: String?, enabled: Boolean) {
-    BottomAppBar(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
+    // As tall as the arrows' row it replaces: Material's 80 dp one made the page
+    // shorter, and a paged view laid its lines out again.
+    FlexibleBottomAppBar(
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentPadding = BottomAppBarDefaults.ContentPadding,
+        horizontalArrangement = Arrangement.Start,
+        expandedHeight = BarMetrics.selectionBar.dp,
+    ) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
             val wide = LocalConfiguration.current.screenWidthDp >= 480 && LocalDensity.current.fontScale <= 1.3f
             if (colors.isNotEmpty()) {
