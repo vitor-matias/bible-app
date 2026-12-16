@@ -531,6 +531,55 @@ describe("BookmarkSelectorComponent", () => {
       expect(undoButton()).not.toBeNull()
     })
 
+    const removeBlue = async () => {
+      component.removeRibbon("blue")
+      bookmarksSubject.next([])
+      await settle()
+    }
+
+    it("asks for one undo at a time", async () => {
+      await removeBlue()
+      bookmarkServiceSpy.addBookmark.mockClear()
+      bookmarkServiceSpy.addBookmark.mockReturnValueOnce(new Promise(() => {}))
+      undoButton()?.click()
+      undoButton()?.click()
+
+      expect(bookmarkServiceSpy.addBookmark).toHaveBeenCalledTimes(1)
+    })
+
+    it("keeps the undo when another tab marks the colour just pressed", async () => {
+      await removeBlue()
+      bookmarkServiceSpy.addBookmark.mockReturnValueOnce(new Promise(() => {}))
+      button("Vermelho").click()
+      bookmarksSubject.next([
+        { bookId: "GEN", chapter: 9, color: "red", timestamp: 6 },
+      ])
+      await settle()
+
+      expect(undoButton()).not.toBeNull()
+    })
+
+    // The first one's failure forgot the second, which was saved.
+    it("follows each of two marks asked for together", async () => {
+      await removeBlue()
+      let fail: (error: Error) => void = () => {}
+      bookmarkServiceSpy.addBookmark.mockReturnValueOnce(
+        new Promise((_, reject) => {
+          fail = reject
+        }),
+      )
+      button("Vermelho").click()
+      button("Verde").click()
+      fail(new Error("Quota"))
+      await settle()
+      bookmarksSubject.next([
+        { bookId: "GEN", chapter: 1, color: "green", timestamp: 6 },
+      ])
+      await settle()
+
+      expect(undoButton()).toBeNull()
+    })
+
     it("keeps the undo when the ribbon marked after it could not be saved", async () => {
       component.removeRibbon("blue")
       bookmarksSubject.next([])

@@ -117,8 +117,8 @@ export class BookmarkSelectorComponent implements OnInit {
   removed?: RemoveOffer
   /** The undo was pressed here: a ribbon back from another tab takes no focus. */
   private undoing = false
-  /** The free ribbon pressed to mark this chapter, until the list has it. */
-  private marking?: string
+  /** Ribbons pressed to mark this chapter that the list doesn't have yet. */
+  private readonly marking = new Set<{ color: string }>()
   private pressTimer?: ReturnType<typeof setTimeout>
   private pressOrigin?: { x: number; y: number }
 
@@ -229,7 +229,8 @@ export class BookmarkSelectorComponent implements OnInit {
 
   /** The offer stays until the ribbon is back, to try again if it isn't. */
   undoRemove(): void {
-    if (!this.removed) return
+    // Once at a time: a second one would go back over a mark made meanwhile.
+    if (!this.removed || this.undoing) return
     this.undoing = true
     this.ribbonsService.restore(this.removed.bookmark, () => {
       this.undoing = false
@@ -241,8 +242,19 @@ export class BookmarkSelectorComponent implements OnInit {
     const marked = (color: string) =>
       allBookmarks.find((b) => b.color === color)
     // Once: a removal made after it keeps its own undo.
-    const justMarked = !!this.marking && !!marked(this.marking)
-    if (justMarked) this.marking = undefined
+    // By its passage too: the colour alone may be another tab's doing.
+    let justMarked = false
+    for (const asked of this.marking) {
+      const found = marked(asked.color)
+      if (
+        found?.bookId !== this.data.bookId ||
+        found.chapter !== this.data.chapter
+      ) {
+        continue
+      }
+      this.marking.delete(asked)
+      justMarked = true
+    }
     const removing = this.removing
     if (removing && !marked(removing.bookmark.color)) {
       this.removing = undefined
@@ -344,13 +356,14 @@ export class BookmarkSelectorComponent implements OnInit {
 
     // 2. If empty -> Assign to current, where there is a chapter to mark
     if (!canMark(this.data.bookId)) return
-    this.marking = ribbon.value
+    const asked = { color: ribbon.value }
+    this.marking.add(asked)
     this.ribbonsService.assign(
       ribbon.value,
       this.data.bookId,
       this.data.chapter,
       () => {
-        this.marking = undefined
+        this.marking.delete(asked)
       },
     )
   }
