@@ -27,7 +27,7 @@ import {
   BibleReferenceService,
 } from "../../services/bible-reference.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
-import { PSALMS_BOOK_ID, printedLiturgicalNumber } from "../../utils/psalms"
+import { liturgicalPsalmNumber, PSALMS_BOOK_ID } from "../../utils/psalms"
 import { FootnotesBottomSheetComponent } from "../footnotes-bottom-sheet/footnotes-bottom-sheet.component"
 import { VerseSectionComponent } from "../verse-section/verse-section.component"
 import { getVerseQueryParams, parseReferences } from "./verse.utils"
@@ -136,7 +136,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
           : `Notas de ${this.nativeFootnotes.title(data)}`
       this.liturgicalNumber =
         data.bookId === PSALMS_BOOK_ID
-          ? printedLiturgicalNumber(data.chapterNumber)
+          ? (data.alternateNumber ?? liturgicalPsalmNumber(data.chapterNumber))
           : null
       this.parsedReferences = this.computeParsedReferences()
       this.displayGroups = this.computeDisplayGroups()
