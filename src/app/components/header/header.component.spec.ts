@@ -1473,7 +1473,6 @@ describe("HeaderComponent", () => {
       expect(bottomSheetSpy.open.mock.lastCall?.[1]?.data).toEqual({
         bookId: "mais365",
         chapter: 1,
-        canMark: false,
       })
     })
 

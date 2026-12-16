@@ -432,11 +432,9 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
 
     this.backButton.closeOnBack(
       this.bottomSheet.open(BookmarkSelectorComponent, {
-        // No ribbon in the +365 page: it isn't a passage to come back to.
         data: {
           bookId: book.id,
           chapter: chapterNumber,
-          ...(book.id === MAIS365_BOOK.id && { canMark: false }),
         },
         ariaLabel: "Marcadores",
         ariaModal: true,
