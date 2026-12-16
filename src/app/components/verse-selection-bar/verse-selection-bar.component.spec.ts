@@ -206,6 +206,27 @@ describe("VerseSelectionBarComponent", () => {
       expect(selection.count()).toBe(0)
     })
 
+    // One Escape closed a menu over the page and lost the choice too.
+    it("leaves an Escape that something over the page takes", () => {
+      create()
+      selection.tap(verses[1])
+      fixture.detectChanges()
+      const press = () =>
+        new KeyboardEvent("keydown", { key: "Escape", cancelable: true })
+
+      const taken = press()
+      taken.preventDefault()
+      document.dispatchEvent(taken)
+      expect(selection.count()).toBe(1)
+
+      const backdrop = document.createElement("div")
+      backdrop.className = "cdk-overlay-backdrop-showing"
+      document.body.append(backdrop)
+      document.dispatchEvent(press())
+      backdrop.remove()
+      expect(selection.count()).toBe(1)
+    })
+
     // ✕, a colour or Escape took the focus away with the bar.
     it("gives the focus back to the verse when the bar goes", () => {
       create()

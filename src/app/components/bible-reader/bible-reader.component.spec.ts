@@ -3362,12 +3362,15 @@ describe("BibleReaderComponent", () => {
     })
 
     // Back would otherwise let go a pick no page shows, before leaving.
-    it("lets the verses chosen go when the reader goes", () => {
-      const clear = vi.spyOn(TestBed.inject(VerseSelectionService), "clear")
+    it("lets the verses chosen, and the hint, go when the reader goes", () => {
+      const selection = TestBed.inject(VerseSelectionService)
+      const clear = vi.spyOn(selection, "clear")
+      const withdrawHint = vi.spyOn(selection, "withdrawHint")
 
       component.ngOnDestroy()
 
       expect(clear).toHaveBeenCalled()
+      expect(withdrawHint).toHaveBeenCalled()
     })
 
     it("should call scrollToEnd when navigating backwards in paged mode", async () => {
