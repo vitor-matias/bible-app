@@ -68,6 +68,9 @@ export class TextSelectionService {
         : []
     if (verses.length) {
       this.touched = verses
+      // A double click's second half picks a word: it must not bring back the
+      // verse its first half let go.
+      this.verseSelection.forgetTap()
       // Said ("Seleção cancelada"): a screen reader's user can't see them go.
       this.verseSelection.cancel()
     }

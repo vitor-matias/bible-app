@@ -87,6 +87,16 @@ describe("TextSelectionService", () => {
     expect(setTextSelection).not.toHaveBeenCalledWith(1)
   })
 
+  // Double click on a word of the only verse chosen: both stayed.
+  it("does not bring a verse back once a word of it is selected", async () => {
+    chosen.tap(verses[0])
+    chosen.tap(verses[0])
+    await select(words(1))
+
+    expect(chosen.undoTap(verses[0])).toBe(false)
+    expect(chosen.count()).toBe(0)
+  })
+
   // «Sublinhar versículo», or «versículos».
   it("tells the apps how many verses the words touch", async () => {
     await select(words(1))

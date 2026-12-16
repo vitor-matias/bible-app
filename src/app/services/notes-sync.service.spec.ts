@@ -214,6 +214,18 @@ describe("NotesSyncService", () => {
       expect(syncMarks).toHaveBeenCalledExactlyOnceWith([edited], false)
     })
 
+    // Dated by the later time, a colour changed here was never sent.
+    it("dates a record with a note by the note's own time", async () => {
+      const mine = at(3, "Nota", now - 20)
+      await answered([mine], [{ ...mine, noteCleared: now - 5 }])
+      const coloured = { ...mine, color: "blue" as const, updated: now }
+      all.set([coloured])
+      TestBed.tick()
+      await wait()
+
+      expect(syncMarks).toHaveBeenCalledExactlyOnceWith([coloured], false)
+    })
+
     // Its time read as later than any: no edit of the verse ever went.
     describe("with a time it can't read", () => {
       const odd = {

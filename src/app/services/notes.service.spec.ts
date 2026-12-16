@@ -212,6 +212,21 @@ describe("NotesService", () => {
       expect(sheetData().title).toBe("Mateus 5,3-7")
     })
 
+    // A new note over 3 and 7 was titled and linked «3.7».
+    it("cites a new note over every verse up to the last", () => {
+      chosen = [verse(3), verse(7)]
+      const all = [3, 4, 5, 6, 7].map(verse)
+      selection.between.mockReturnValue(all)
+      selection.citation.mockImplementation((of) =>
+        of === all
+          ? { label: "Mateus 5,3-7", link: { verseStart: 3, verseEnd: 7 } }
+          : { label: "Mateus 5,3.7", link: { verseStart: 3 } },
+      )
+      notes.openForSelection()
+
+      expect(sheetData().title).toBe("Mateus 5,3-7")
+    })
+
     // Material's own way back scrolls: in pages, to the chapter's start.
     it("gives the focus back to what opened it, without scrolling", () => {
       const pencil = document.createElement("button")
@@ -546,6 +561,22 @@ describe("NotesService", () => {
       expect(marks.setNote).toHaveBeenCalledExactlyOnceWith(
         verse(3),
         "Antes",
+        cite,
+        5,
+        undefined,
+      )
+    })
+
+    // Typed, then Home within the pause: the timer never ran.
+    it("saves what is typed at once as the app goes to the background", async () => {
+      await open()
+      actions.next({ id: "note-input", text: "Agora" })
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+      document.dispatchEvent(new Event("visibilitychange"))
+
+      expect(marks.setNote).toHaveBeenCalledExactlyOnceWith(
+        chosen[0],
+        "Agora",
         cite,
         5,
         undefined,
