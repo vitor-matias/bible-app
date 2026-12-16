@@ -142,7 +142,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
           : `Notas de ${this.nativeFootnotes.title(data)}`
       this.liturgicalNumber =
         data.bookId === PSALMS_BOOK_ID
-          ? liturgicalPsalmNumber(data.chapterNumber)
+          ? (data.alternateNumber ?? liturgicalPsalmNumber(data.chapterNumber))
           : null
       this.parsedReferences = computeParsedReferences(
         this.bibleRef,

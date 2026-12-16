@@ -85,6 +85,27 @@ export function parsePsalmPair(
   }
 }
 
+/**
+ * The reference a pair names, in this edition's number: "Sl 95,1-2" for "Sl 94
+ * (95), 1-2". A leaflet may put the verses after the pair with a comma, a
+ * colon or a full stop, or with none ("Sl 23 (22) 1-6"); the reference always
+ * has a comma between the psalm and them, or the verses read as more digits of
+ * the psalm ("Sl 231-6").
+ */
+export function pairedReference(
+  pair: { psalm: number; rest: string },
+  abrv: string,
+): string {
+  // Whatever one separator the leaflet used before the verses: "Sl 94 (95), 1-2",
+  // "Sl 23 (22): 1-6" and "Sl 94 (95). 1-2" all read the same.
+  const verses = pair.rest.replace(/^[,:.]\s*/, "")
+  // Anything but verses after the pair ("Sl 94 (95) amor") is words to search
+  // for, left as typed so that they are not taken for a reference.
+  if (verses && !/^\d/.test(verses))
+    return `${abrv} ${pair.psalm}${pair.rest.replace(/^,\s*/, ",")}`
+  return `${abrv} ${pair.psalm}${verses ? `,${verses}` : ""}`
+}
+
 /** "114-115" or "116B": its numbers, and the letter of a psalm's half. */
 function psalmNumbers(text: string): { numbers: number[]; half?: string } {
   const half = /[A-Za-z]$/.exec(text.trim())?.[0].toUpperCase()
