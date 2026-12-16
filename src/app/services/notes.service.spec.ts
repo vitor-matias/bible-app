@@ -239,6 +239,23 @@ describe("NotesService", () => {
       pencil.remove()
     })
 
+    // The bar goes with the choice, and its Nota with it: the keyboard was
+    // left at the top of the page.
+    it("gives the focus to the verse when the bar that opened it is gone", () => {
+      const page = document.createElement("div")
+      page.innerHTML =
+        '<verse id="3"><span class="verseNumber" tabindex="0">3</span></verse><button>Nota</button>'
+      document.body.append(page)
+      const bar = page.querySelector("button")
+      bar?.focus()
+      notes.openForSelection()
+      bar?.remove()
+      dismissed.next()
+
+      expect(document.activeElement).toBe(page.querySelector(".verseNumber"))
+      page.remove()
+    })
+
     // The icon on the verse.
     it("opens the note on a verse from its icon, with the range it had", async () => {
       existing = { text: "Antes", to: 5, cite, updated: 1 }
