@@ -37,13 +37,37 @@ export class NativeBookmarksService {
   private session?: Subscription
   /** The last one asked for: only it answers taps, until it is refused. */
   private latest?: Subscription
+  /** Moves the latest sheet to the chapter now on screen. */
+  private follow?: (bookId: string, chapter: number) => void
+
+  /**
+   * The page turned under an open sheet: asked for while the next chapter was
+   * still loading, it came up for the one being left, and marked that one.
+   */
+  turnTo(bookId: string, chapter: number): void {
+    this.follow?.(bookId, chapter)
+  }
 
   /** Opens the sheet for the chapter being read. */
   open(bookId: string, chapter: number): void {
     const session = new Subscription()
     this.latest = session
     let ribbons: RibbonState[] = []
-    const mover = this.ribbonsService.moveTo(bookId, chapter)
+    let mover = this.ribbonsService.moveTo(bookId, chapter)
+    const state = () =>
+      bookmarksSheetState(ribbons, bookId, chapter, mover, (id, number) =>
+        sheetPassageLabel(this.books, id, number),
+      )
+    let turned = false
+    const previous = this.follow
+    this.follow = (toBook, toChapter) => {
+      if (session.closed || (toBook === bookId && toChapter === chapter)) return
+      bookId = toBook
+      chapter = toChapter
+      mover = this.ribbonsService.moveTo(bookId, chapter)
+      turned = true
+      if (shown) this.nativeChrome.updateBookmarks(state())
+    }
     let shown = false
     // Until this sheet is up, a bookmarks-closed is the last one's: the
     // shell waits for a sheet on its way out to go before presenting.
@@ -61,26 +85,23 @@ export class NativeBookmarksService {
         ),
       ]).subscribe(([bookmarks]) => {
         ribbons = this.ribbonsService.ribbons(bookmarks)
-        const state = bookmarksSheetState(
-          ribbons,
-          bookId,
-          chapter,
-          mover,
-          (id, number) => sheetPassageLabel(this.books, id, number),
-        )
         if (shown) {
-          this.nativeChrome.updateBookmarks(state)
+          this.nativeChrome.updateBookmarks(state())
         } else {
           shown = true
           // Over another sheet none comes up, and no bookmarks-closed would
           // end this; that sheet stays, and keeps its session.
-          void this.nativeChrome.showBookmarks(state).then((up) => {
+          turned = false
+          void this.nativeChrome.showBookmarks(state()).then((up) => {
             presented = up
             if (up) {
               this.session?.unsubscribe()
               this.session = session
+              // Turned before the sheet was there to hear of it.
+              if (turned) this.nativeChrome.updateBookmarks(state())
             } else {
               session.unsubscribe()
+              this.follow = previous
               if (this.latest === session) this.latest = this.session
             }
           })

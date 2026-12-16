@@ -19,7 +19,10 @@ import {
   ViewChildren,
 } from "@angular/core"
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
-import { MatBottomSheet } from "@angular/material/bottom-sheet"
+import {
+  MatBottomSheet,
+  type MatBottomSheetRef,
+} from "@angular/material/bottom-sheet"
 import { MatButtonModule } from "@angular/material/button"
 import { MatButtonToggleModule } from "@angular/material/button-toggle"
 import { MatDialog } from "@angular/material/dialog"
@@ -220,6 +223,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   private readonly nativeReport = inject(NativeReportService)
   private readonly buildVersion = inject(BuildVersionService)
   private bookmarks: Bookmark[] = []
+  /** The website's «Marcadores», to follow a page turned under it. */
+  private bookmarksSheet?: MatBottomSheetRef<BookmarkSelectorComponent>
   /** The native shells draw this header; the template renders nothing. */
   readonly native = this.nativeChrome.enabled
   private readonly platformId = inject(PLATFORM_ID)
@@ -327,6 +332,14 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   ngOnChanges(changes: SimpleChanges): void {
     if (changes["book"] || changes["chapterNumber"]) {
       this.updateBookmarkState()
+      const book = this.book()
+      if (book) {
+        if (this.native) {
+          this.nativeBookmarks.turnTo(book.id, this.chapterNumber())
+        }
+        // A closed one only redraws itself, unseen.
+        this.bookmarksSheet?.instance?.turnTo(book.id, this.chapterNumber())
+      }
       // The wait is for a chapter that has sat: a new page starts it again.
       if (this.hintTimeout !== undefined) this.scheduleHint()
     }
@@ -368,14 +381,14 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       return
     }
 
-    this.backButton.closeOnBack(
-      this.bottomSheet.open(BookmarkSelectorComponent, {
-        data: { bookId: book.id, chapter: chapterNumber },
-        ariaLabel: "Marcadores",
-        ariaModal: true,
-        restoreFocus: MENU_BUTTON,
-      }),
-    )
+    const sheet = this.bottomSheet.open(BookmarkSelectorComponent, {
+      data: { bookId: book.id, chapter: chapterNumber },
+      ariaLabel: "Marcadores",
+      ariaModal: true,
+      restoreFocus: MENU_BUTTON,
+    })
+    this.bookmarksSheet = sheet
+    this.backButton.closeOnBack(sheet)
   }
 
   openReportProblem() {

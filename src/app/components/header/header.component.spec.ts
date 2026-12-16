@@ -51,6 +51,7 @@ describe("HeaderComponent", () => {
   let bottomSheetSpy: SpyObj<MatBottomSheet>
   let bookmarkSheetDismissed: Subject<void>
   let bookmarkSheetRef: {
+    instance?: { turnTo: Mock }
     dismiss: Mock
     afterDismissed: () => unknown
   }
@@ -383,6 +384,19 @@ describe("HeaderComponent", () => {
       expect(bottomSheetSpy.open.mock.lastCall?.[1]).toEqual(
         expect.objectContaining({ ariaLabel: "Marcadores", ariaModal: true }),
       )
+    })
+
+    it("tells the open bookmark sheet of a page turn", () => {
+      const turnTo = vi.fn()
+      bookmarkSheetRef.instance = { turnTo }
+      fixture.componentRef.setInput("chapterNumber", 1)
+      fixture.detectChanges()
+      component.openBookmarkSelector()
+
+      fixture.componentRef.setInput("chapterNumber", 2)
+      fixture.detectChanges()
+
+      expect(turnTo).toHaveBeenLastCalledWith(expect.any(String), 2)
     })
 
     it("dismisses the bookmark sheet it opened", () => {
@@ -1665,7 +1679,7 @@ describe("HeaderComponent with the iOS native bars", () => {
     analytics.track.mockResolvedValue(undefined)
     analytics.areAnalyticsAvailable.mockReturnValue(true)
     isOffline = new BehaviorSubject(false)
-    nativeBookmarks = createSpyObj("NativeBookmarksService", ["open"])
+    nativeBookmarks = createSpyObj("NativeBookmarksService", ["open", "turnTo"])
     nativeReport = createSpyObj("NativeReportService", ["open"])
     buildVersion = createSpyObj("BuildVersionService", ["getDisplayVersion"])
     buildVersion.getDisplayVersion.mockResolvedValue({
@@ -2010,6 +2024,13 @@ describe("HeaderComponent with the iOS native bars", () => {
     actions.next({ id: "about" })
 
     expect(selected).toEqual([{ bookId: "about" }])
+  })
+
+  it("tells an open bookmarks sheet of a page turn", () => {
+    fixture.componentRef.setInput("chapterNumber", 4)
+    fixture.detectChanges()
+
+    expect(nativeBookmarks.turnTo).toHaveBeenLastCalledWith("gen", 4)
   })
 
   it("opens the native bookmarks sheet, the native problem report and help", () => {
