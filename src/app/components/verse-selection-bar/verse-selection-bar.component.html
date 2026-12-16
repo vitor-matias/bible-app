@@ -8,8 +8,11 @@
     <mat-icon>border_color</mat-icon><span class="label">Sublinhar</span>
   </button>
   <mat-menu #colorMenu="matMenu" yPosition="above" aria-label="Cores do sublinhado">
-    <button type="button" mat-menu-item role="menuitemradio" aria-checked="false" (click)="selection.mark(null)">
+    <button type="button" mat-menu-item role="menuitemradio" [attr.aria-checked]="selection.unmarked()" (click)="selection.mark(null)">
       <span class="swatch none" aria-hidden="true"></span>Sem cor
+      @if (selection.unmarked()) {
+      <span class="tick" aria-hidden="true"><mat-icon>check</mat-icon></span>
+      }
     </button>
     @for (color of colors; track color.id) {
     <button type="button" mat-menu-item role="menuitemradio" [attr.aria-checked]="selection.color() === color.id" (click)="selection.mark(color.id)">

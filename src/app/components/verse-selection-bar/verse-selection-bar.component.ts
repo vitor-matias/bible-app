@@ -87,6 +87,8 @@ export class VerseSelectionBarComponent {
         () => {
           const active = this.document.activeElement
           if (active && active !== this.document.body) return
+          // The next chapter has a verse of the same number.
+          if (!this.selection.inPassage(was)) return
           const number = origin?.isConnected ? origin : this.numberOf(was)
           number?.focus({ preventScroll: true })
         },

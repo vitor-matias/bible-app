@@ -2986,6 +2986,21 @@ describe("BibleReaderComponent", () => {
       expect(offer).toHaveBeenCalled()
     })
 
+    // The hint due for a chapter showed over its introduction.
+    it("withdraws the verse hint on a page with no verses", async () => {
+      vi.useFakeTimers()
+      const selection = TestBed.inject(VerseSelectionService)
+      const withdraw = vi.spyOn(selection, "withdrawHint")
+      apiServiceSpy.getChapter.mockReturnValue(
+        of({ ...mockChapter, verses: [] } as unknown as Chapter),
+      )
+
+      component.getChapter(1)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(withdraw).toHaveBeenCalled()
+    })
+
     // Back would otherwise let go a pick no page shows, before leaving.
     it("lets the verses chosen, and the hint, go when the reader goes", () => {
       const selection = TestBed.inject(VerseSelectionService)
