@@ -274,13 +274,14 @@ class ChromeInsetsTest {
         assertEquals(ChromeInsets(88f, 48f + 16f + 56f, collapsed = true), chromeInsets(arrows, collapsed = true, 24f, 48f))
     }
 
-    // Verses chosen: Material's 80 dp bottom app bar, flush with the
-    // navigation bar, takes the arrows' place; the last line stayed under it.
+    // Verses chosen: their bar, flush with the navigation bar, takes the
+    // arrows' place and no more. 8 dp taller, it laid a paged view out again,
+    // and a verse on the last line went to the next page as it was chosen.
     @Test
     fun clearsTheSelectionBar() {
         val chosen = reader.copy(chapterNavigation = true, selectionTitle = "2 versículos")
-        assertEquals(ChromeInsets(88f, 48f + 80f), chromeInsets(chosen, collapsed = false, 24f, 48f))
-        assertEquals(ChromeInsets(88f, 48f + 80f), chromeInsets(reader.copy(selectionTitle = "1 versículo"), collapsed = false, 24f, 48f))
+        assertEquals(chromeInsets(chosen.copy(selectionTitle = null), collapsed = false, 24f, 48f), chromeInsets(chosen, collapsed = false, 24f, 48f))
+        assertEquals(ChromeInsets(88f, 48f + 72f), chromeInsets(reader.copy(selectionTitle = "1 versículo"), collapsed = false, 24f, 48f))
     }
 
     // The index has no arrows, but its filter's button takes their place.
