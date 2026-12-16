@@ -594,6 +594,15 @@ export class MarksService {
       const left = new Map(change.after.map((m) => [markKey(m), m]))
       const was = new Map(change.before.map((m) => [markKey(m), m]))
       const undone = change.keys.filter((k) => {
+        // Left as it was («Sem cor» over a verse with none): stamped now, it
+        // would take a colour another device gave it since.
+        const had = was.get(k)
+        if (
+          had?.color === left.get(k)?.color &&
+          had?.updated === left.get(k)?.updated
+        ) {
+          return false
+        }
         const current = now.get(k)
         const expected = left.get(k)
         return (
@@ -795,14 +804,27 @@ export class MarksService {
    */
   restore(copy: readonly Mark[]): Promise<number> {
     const at = Date.now()
-    for (const mark of copy) {
-      this.restored.set(markKey(mark), {
-        ...this.restored.get(markKey(mark)),
-        ...(mark.color && { color: at }),
-        ...(mark.note && { note: at }),
-      })
-    }
-    return this.take(copy, restoreMarks)
+    return this.take(copy, (mine, theirs) => {
+      const next = restoreMarks(mine, theirs)
+      // Only what the copy brought: an older one leaves what is here, which a
+      // deletion elsewhere may still take.
+      const here = new Map(mine.map((m) => [markKey(m), m]))
+      for (const mark of next) {
+        const k = markKey(mark)
+        const had = here.get(k)
+        const color =
+          mark.color &&
+          (mark.color !== had?.color || mark.updated !== had?.updated)
+        const note = mark.note && canonical(mark.note) !== canonical(had?.note)
+        if (!color && !note) continue
+        this.restored.set(k, {
+          ...this.restored.get(k),
+          ...(color && { color: at }),
+          ...(note && { note: at }),
+        })
+      }
+      return next
+    })
   }
 
   private take(
