@@ -117,6 +117,17 @@ describe("BookmarkSelectorComponent", () => {
     fixture.detectChanges()
   })
 
+  // Opened while a page turn was still sliding in, it kept the chapter left.
+  it("follows the page when it turns under it", () => {
+    component.turnTo("gen", 7)
+    fixture.detectChanges()
+
+    expect(component.data).toEqual(
+      expect.objectContaining({ bookId: "gen", chapter: 7 }),
+    )
+    expect(component.state?.currentLabel).toContain("7")
+  })
+
   it("should create", () => {
     expect(component).toBeTruthy()
   })
