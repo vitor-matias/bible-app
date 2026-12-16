@@ -360,6 +360,12 @@ private fun SelectionBar(chrome: ChromeController, title: String, colors: List<M
                     DropdownMenuItem(
                         text = { Text("Sem cor") },
                         onClick = { mark("none") },
+                        modifier = if (current == "none") Modifier.semantics { selected = true } else Modifier,
+                        trailingIcon = if (current == "none") {
+                            { Icon(painterResource(R.drawable.ic_check), contentDescription = "Selecionado") }
+                        } else {
+                            null
+                        },
                         leadingIcon = {
                             Box(Modifier.size(20.dp).border(2.dp, MaterialTheme.colorScheme.outline, CircleShape))
                         },

@@ -2043,7 +2043,7 @@ describe("HeaderComponent with the iOS native bars", () => {
     expect(lastSelection()).toEqual({
       title: "3 versículos",
       colors: [...MARK_COLORS],
-      color: null,
+      color: "none",
     })
 
     // A colour from Sublinhar's menu highlights the verses and lets them go.

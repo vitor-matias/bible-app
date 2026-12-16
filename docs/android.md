@@ -122,7 +122,7 @@ ANDROID_HOME=<sdk> ./gradlew installDebug
   `ANDROID_REVEAL_DISTANCE` (64 px) up, a fast upward fling (`FLING_REVEAL_SPEED`) or any
   non-touch upward scroll; iOS uses `COLLAPSE_DISTANCE` (24 px). All are in
   `native-chrome.service.ts`. A tap only shows hidden bars; in paged mode, where the page
-  cannot scroll, a tap toggles them.
+  cannot scroll, a tap outside the verses toggles them (a tap on a verse chooses it).
 - `FloatingToolbarDefaults.VibrantFloatingActionButton` used outside a toolbar fills its
   constraints: give it an explicit `Modifier.size(...)` (the auto-scroll button does).
 - The "Livro seguinte" card at the end of a book follows `CANON_ORDER` in
