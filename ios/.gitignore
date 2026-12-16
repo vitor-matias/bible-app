@@ -5,7 +5,7 @@ App/App/public
 DerivedData
 xcuserdata
 
-# Capacitor pins capacitor-swift-pm exactly in CapApp-SPM/Package.swift
+# The only Swift dependencies are the local packages in node_modules
 App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
 # Cordova plugins for Capacitor
