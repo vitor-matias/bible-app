@@ -36,7 +36,7 @@ describe("VerseSelectionService", () => {
   const linked = (text: string, query: string) =>
     expect.stringMatching(
       new RegExp(
-        `^${text.replace(/[().]/g, "\\$&")}\nhttps?://\\S+/sl/23\\?${query}$`,
+        `^${text.replace(/[().]/g, "\\$&")}\nContinue a ler na Bíblia Sagrada: https?://\\S+/sl/23\\?${query}$`,
       ),
     )
   const book = { id: "psa", shortName: "Salmos", abrv: "Sl" } as Book
@@ -609,7 +609,7 @@ describe("VerseSelectionService", () => {
 
   describe("sharing", () => {
     const link = () =>
-      new URL(native.share.mock.lastCall?.[0].text.split("\n").at(-1))
+      new URL(native.share.mock.lastCall?.[0].text.split(" ").at(-1))
 
     it("sends the text and a link to the range through the shell", async () => {
       selection.tap(verses[1])
