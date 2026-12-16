@@ -152,6 +152,28 @@ describe("MarksService", () => {
     })
   })
 
+  // Undone, it was stamped as if a colour had been taken from it, and beat
+  // the one another device had given it meanwhile.
+  it("does not stamp a verse «Sem cor» left as it was, on undo", async () => {
+    await marks.merge([
+      {
+        bookId: "mat",
+        chapter: 5,
+        verse: 4,
+        note: {
+          text: "Nota",
+          cite: { label: "Mateus 5,4", link: { verseStart: 4 } },
+          updated: 10,
+        },
+      },
+    ])
+    const change = await marks.setColor([verse(4), verse(9)], null)
+    await marks.undo(change)
+
+    expect(marks.colorOf(verse(9))).toBe("blue")
+    expect(stored.find((m) => m.verse === 4)?.updated).toBeUndefined()
+  })
+
   // «Sem cor», then Desfazer: the colour comes back.
   it("takes a highlight away, and puts it back", async () => {
     const change = await marks.setColor([verse(8), verse(9)], null)
@@ -905,6 +927,21 @@ describe("MarksService", () => {
         expect(marks.colorOf(verse(3))).toBeUndefined()
         expect(marks.noteOf(verse(4))).toBeUndefined()
         expect(marks.colorOf(verse(4))).toBe("yellow")
+      })
+
+      // Nothing was taken from the copy, yet its restore shielded what was
+      // here from a deletion made elsewhere.
+      it("lets a deletion take what an older copy left as it was", async () => {
+        await marks.merge([
+          at({ note: note("Daqui", 100), color: "blue", updated: 100 }),
+        ])
+        await marks.restore([
+          at({ note: note("Velha", 50), color: "yellow", updated: 50 }),
+        ])
+        await marks.merge([at({ noteCleared: 200, updated: 200 })])
+
+        expect(marks.noteOf(verse(3))).toBeUndefined()
+        expect(marks.colorOf(verse(3))).toBeUndefined()
       })
 
       it("takes a newer edit, which the copy is not the last word on", async () => {
