@@ -102,6 +102,14 @@ export class NotesBackupService {
       this.toast.show(NOT_A_COPY)
       return
     }
+    // Every one left out (a newer app's, a clock far ahead): not «já tinha».
+    if (
+      !marks.length &&
+      (JSON.parse(text) as { marks: unknown[] }).marks.length
+    ) {
+      this.toast.show("Não foi possível restaurar a cópia")
+      return
+    }
     try {
       const changed = await this.marks.restore(marks)
       this.toast.show(

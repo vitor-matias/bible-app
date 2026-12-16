@@ -230,6 +230,16 @@ describe("NotesBackupService", () => {
       )
     })
 
+    it("says it could not restore a copy whose every mark is left out", async () => {
+      await backup.restore(
+        picked(file({ marks: [{ ...marks[0], color: "red", updated: now }] })),
+      )
+      expect(store.restore).not.toHaveBeenCalled()
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Não foi possível restaurar a cópia",
+      )
+    })
+
     it("says so when the copy had nothing new", async () => {
       store.restore.mockResolvedValue(0)
       await backup.restore(picked(backup.serialize()))
