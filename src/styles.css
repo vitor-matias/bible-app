@@ -536,6 +536,17 @@ body:has(.verse-selection-bar) .auto-scroll-controls {
   bottom: calc(68px + var(--app-inset-bottom));
 }
 
+/* The copyright notice ends a scrolling chapter under the bar: there is room
+   to scroll it clear. A page's is fixed there, where raising it would cover
+   the text and making room would move the text to other pages: it steps aside. */
+body:has(.verse-selection-bar) .copyright-footer:not(.fixed-footer) {
+  margin-bottom: calc(56px + var(--app-inset-bottom));
+}
+
+body:has(.verse-selection-bar) .copyright-footer.fixed-footer {
+  visibility: hidden;
+}
+
 /* A verse number's target, which chooses the verse: it was its 5-13 px
    glyph, and in a verse with notes the notes icon's own target (centred on
    the icon, verse.component.css) covered it whole. It reaches left from the

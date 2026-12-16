@@ -2364,6 +2364,33 @@ describe("VerseComponent", () => {
       bar.remove()
     })
 
+    // A Tab as fast as that found no bar, went to the next verse and used up
+    // the one way to the actions.
+    it("tabs to the selection bar though it isn't drawn yet", () => {
+      render()
+      number().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }))
+      const tab = new KeyboardEvent("keydown", { key: "Tab", cancelable: true })
+      number().dispatchEvent(tab)
+      expect(tab.defaultPrevented).toBe(true)
+
+      const bar = document.createElement("verse-selection-bar")
+      bar.innerHTML = '<div class="bar"><button>✕</button></div>'
+      document.body.append(bar)
+      TestBed.tick()
+      expect(document.activeElement).toBe(bar.querySelector("button"))
+      bar.remove()
+    })
+
+    it("leaves Tab alone in the apps, whose bar is native", () => {
+      ;(TestBed.inject(NativeChromeService) as { enabled: boolean }).enabled =
+        true
+      render()
+      number().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }))
+      const tab = new KeyboardEvent("keydown", { key: "Tab", cancelable: true })
+      number().dispatchEvent(tab)
+      expect(tab.defaultPrevented).toBe(false)
+    })
+
     // A range opened from a link stays marked, and the mark lets taps
     // through its number: a tap there hit the verse before or the notes.
     it("takes a tap on a marked verse's number", () => {
