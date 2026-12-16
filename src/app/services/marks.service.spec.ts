@@ -141,9 +141,9 @@ describe("MarksService", () => {
   })
 
   it("leaves a verse recoloured after the change it undoes", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(100)
     const recoloured = await marks.setColor([verse(9)], "purple")
-    // Date.now() may repeat within a test: a later save is told apart by it.
-    await new Promise((resolve) => setTimeout(resolve, 2))
+    clock.mockReturnValue(200)
     await marks.setColor([verse(9)], "yellow")
 
     await marks.undo(recoloured)
