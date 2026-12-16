@@ -202,6 +202,18 @@ describe("NotesSyncService", () => {
       expect(await answered([at(3, "Minha", now - 10)], [ahead])).toEqual([])
     })
 
+    // Held at its own time, no edit made here ever outranked it.
+    it("sends a change made here over one dated too far ahead", async () => {
+      const ahead = at(3, "Do futuro", now + 2 * 86_400_000)
+      await answered([at(3, "Minha", now - 10)], [ahead])
+      const edited = at(3, "Mudada", now + 5)
+      all.set([edited])
+      TestBed.tick()
+      await wait()
+
+      expect(syncMarks).toHaveBeenCalledExactlyOnceWith([edited], false)
+    })
+
     // Its time read as later than any: no edit of the verse ever went.
     describe("with a time it can't read", () => {
       const odd = {
