@@ -14,6 +14,7 @@ import { KeepAwakeService } from "../../services/keep-awake.service"
 import { MarksService } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
+import { NotesService } from "../../services/notes.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { VerseComponent } from "./verse.component"
@@ -2419,6 +2420,112 @@ describe("VerseComponent", () => {
           .elementFromPoint(iconBox.right - 1, iconBox.top + iconBox.height / 2)
           ?.closest(".footnoteIndicator"),
       ).toBe(icon)
+    })
+
+    describe("the reader's own note", () => {
+      const note = {
+        text: "Paz",
+        cite: { label: "Mateus 5,9", link: { verseStart: 9 } },
+        updated: 1,
+      }
+      const withNote = () =>
+        vi.spyOn(TestBed.inject(MarksService), "noteOf").mockReturnValue(note)
+      const icon = () =>
+        fixture.nativeElement.querySelector(".personalNote") as HTMLElement
+
+      it("shows no icon for a verse with no note", () => {
+        render()
+
+        expect(icon()).toBeNull()
+      })
+
+      it("shows an icon, named for the note's passage, beside the number", () => {
+        withNote()
+        render()
+
+        expect(icon().getAttribute("role")).toBe("button")
+        expect(icon().getAttribute("aria-label")).toBe("A sua nota: Mateus 5,9")
+        expect(icon().tabIndex).toBe(0)
+      })
+
+      // A tap on the icon opened the note and also chose the verse, so the
+      // selection bar came up over the note.
+      it("opens the note on a click, without choosing the verse", () => {
+        const open = vi
+          .spyOn(TestBed.inject(NotesService), "openAt")
+          .mockReturnValue(undefined)
+        withNote()
+        const host = render()
+        tap(icon())
+
+        expect(open).toHaveBeenCalledWith(component.data())
+        expect(host.classList).not.toContain("verse-selected")
+      })
+
+      it.each(["Enter", " "])("opens the note on the %j key", (key) => {
+        const open = vi
+          .spyOn(TestBed.inject(NotesService), "openAt")
+          .mockReturnValue(undefined)
+        withNote()
+        const host = render()
+        const event = new KeyboardEvent("keydown", { key, cancelable: true })
+        icon().dispatchEvent(event)
+
+        expect(open).toHaveBeenCalledTimes(1)
+        expect(host.classList).not.toContain("verse-selected")
+        // Nor does Space scroll the page.
+        expect(event.defaultPrevented).toBe(true)
+      })
+
+      // In poetry the number hangs in the margin: the pencil beside it pushed
+      // "3" off a phone's screen.
+      it("sits under a poetry verse's number, which stays where it was", () => {
+        const psalm = makeVerse({
+          number: 119,
+          text: [
+            { type: "quote", text: "que não praticam o mal", identLevel: 1 },
+            { type: "footnote", text: "nota", reference: "1" },
+          ],
+        })
+        render(psalm)
+        ;(fixture.nativeElement as HTMLElement).style.paddingLeft = "60px"
+        const left = number().getBoundingClientRect().left
+        withNote()
+        render({ ...psalm })
+
+        const pencil = icon().getBoundingClientRect()
+        const digits = number().getBoundingClientRect()
+        expect(digits.left).toBeCloseTo(left, 0)
+        expect(pencil.left).toBeGreaterThanOrEqual(digits.left)
+        expect(pencil.top).toBeGreaterThan(digits.top)
+        const at = (box: DOMRect) =>
+          document.elementFromPoint(box.left + box.width / 2, box.bottom - 2)
+        expect(at(pencil)?.closest(".personalNote")).toBe(icon())
+      })
+
+      // The icon's target reaches over the number, as the notes icon's did:
+      // the number must keep a click on itself, and the icon on its own.
+      it("takes a click on the number before the icon, and on the icon before the number", () => {
+        withNote()
+        render(
+          makeVerse({
+            text: [
+              { type: "text", text: "Eu sou a videira" },
+              { type: "footnote", text: "nota", reference: "1" },
+            ],
+          }),
+        )
+        ;(fixture.nativeElement as HTMLElement).style.paddingLeft = "40px"
+        const centre = (el: HTMLElement) => {
+          const box = el.getBoundingClientRect()
+          return [box.left + box.width / 2, box.top + box.height / 2] as const
+        }
+        const hit = (el: HTMLElement) =>
+          document.elementFromPoint(...centre(el))
+
+        expect(hit(number())?.closest(".verseNumber")).toBe(number())
+        expect(hit(icon())?.closest(".personalNote")).toBe(icon())
+      })
     })
 
     // Right after a verse is chosen with Enter, Tab goes to the bar's

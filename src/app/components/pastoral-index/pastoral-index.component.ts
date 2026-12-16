@@ -534,6 +534,9 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
       case "plan":
         void this.router.navigate(["/mais365"])
         break
+      case "my-notes":
+        void this.router.navigate(["/notas"])
+        break
       case "filter":
         this.filterOpen.set(true)
         break

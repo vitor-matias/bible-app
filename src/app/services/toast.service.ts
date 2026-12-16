@@ -9,8 +9,8 @@ import {
   NavigationStart,
   Router,
 } from "@angular/router"
-import type { Observable, Subscription } from "rxjs"
-import { debounceTime, filter, take } from "rxjs/operators"
+import { type Observable, type Subscription, timer } from "rxjs"
+import { debounceTime, filter, take, takeUntil } from "rxjs/operators"
 import { TwoActionSnackComponent } from "../components/two-action-snackbar/two-action-snackbar.component"
 import { passageLabel } from "../utils/passage-label"
 import {
@@ -111,7 +111,8 @@ export class ToastService {
    * Undo for a change made in one tap: the snackbar's message with its
    * «Desfazer» action, or in the apps the glass toast as a button saying so
    * ("Mt 5,3 sublinhado a azul. Toque para desfazer."). It goes after a
-   * while, or when another toast replaces it.
+   * while, when another toast replaces it, or once the reader leaves the
+   * text it is about («As minhas notas», search).
    */
   showUndo(message: string, undoLabel: string, undo: () => void): void {
     this.returnWatch?.unsubscribe()
@@ -121,13 +122,30 @@ export class ToastService {
         symbol: "arrow.uturn.backward",
         onTap: undo,
       })
+      this.hideOffText(hide)
       setTimeout(hide, UNDO_MS)
       return
     }
-    this.snackBar
-      .open(message, "Desfazer", { duration: UNDO_MS })
-      .onAction()
-      .subscribe(undo)
+    const snack = this.snackBar.open(message, "Desfazer", {
+      duration: UNDO_MS,
+    })
+    this.hideOffText(() => snack.dismiss())
+    snack.onAction().subscribe(undo)
+  }
+
+  /** Hides once, on the first page within UNDO_MS that isn't the text. */
+  private hideOffText(hide: () => void): void {
+    this.router.events
+      .pipe(
+        filter(
+          (event) =>
+            event instanceof NavigationEnd &&
+            !this.isReader(event.urlAfterRedirects),
+        ),
+        take(1),
+        takeUntil(timer(UNDO_MS)),
+      )
+      .subscribe(hide)
   }
 
   /**

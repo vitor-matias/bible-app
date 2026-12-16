@@ -30,6 +30,7 @@ import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
 import { NativeReportService } from "../../services/native-report.service"
 import { NetworkService } from "../../services/network.service"
+import { NotesService } from "../../services/notes.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PICKER_HINT_DELAY_MS } from "../../services/passage-picker-hint.service"
 import { ThemeService } from "../../services/theme.service"
@@ -52,6 +53,7 @@ describe("HeaderComponent", () => {
   let bottomSheetSpy: SpyObj<MatBottomSheet>
   let bookmarkSheetDismissed: Subject<void>
   let bookmarkSheetRef: {
+    instance?: { turnTo: Mock }
     dismiss: Mock
     afterDismissed: () => unknown
   }
@@ -596,6 +598,13 @@ describe("HeaderComponent", () => {
     expect(dialogSpy.open).not.toHaveBeenCalled()
   })
 
+  // The menu's «As minhas notas».
+  it("goes to the reader's notes from the menu", () => {
+    component.openMyNotes()
+
+    expect(routerSpy.navigate).toHaveBeenCalledWith(["/notas"])
+  })
+
   describe("Android back button", () => {
     const menuTrigger = () =>
       fixture.debugElement
@@ -619,6 +628,19 @@ describe("HeaderComponent", () => {
       expect(bottomSheetSpy.open.mock.lastCall?.[1]).toEqual(
         expect.objectContaining({ ariaLabel: "Marcadores", ariaModal: true }),
       )
+    })
+
+    it("tells the open bookmark sheet of a page turn", () => {
+      const turnTo = vi.fn()
+      bookmarkSheetRef.instance = { turnTo }
+      fixture.componentRef.setInput("chapterNumber", 1)
+      fixture.detectChanges()
+      component.openBookmarkSelector()
+
+      fixture.componentRef.setInput("chapterNumber", 2)
+      fixture.detectChanges()
+
+      expect(turnTo).toHaveBeenLastCalledWith(expect.any(String), 2)
     })
 
     it("dismisses the bookmark sheet it opened", () => {
@@ -1934,7 +1956,7 @@ describe("HeaderComponent with the iOS native bars", () => {
     analytics.track.mockResolvedValue(undefined)
     analytics.areAnalyticsAvailable.mockReturnValue(true)
     isOffline = new BehaviorSubject(false)
-    nativeBookmarks = createSpyObj("NativeBookmarksService", ["open"])
+    nativeBookmarks = createSpyObj("NativeBookmarksService", ["open", "turnTo"])
     nativeReport = createSpyObj("NativeReportService", ["open"])
     buildVersion = createSpyObj("BuildVersionService", ["getDisplayVersion"])
     buildVersion.getDisplayVersion.mockResolvedValue({
@@ -2264,6 +2286,23 @@ describe("HeaderComponent with the iOS native bars", () => {
     expect(router.navigate).toHaveBeenCalledWith(["/mais365"])
   })
 
+  // «As minhas notas» in the app's menu.
+  it("opens the reader's notes", () => {
+    actions.next({ id: "my-notes" })
+
+    expect(router.navigate).toHaveBeenCalledWith(["/notas"])
+  })
+
+  // The bar's Nota: the note for the verses chosen, as the website's button.
+  it("opens a note for the verses chosen from the bar's Nota", () => {
+    const open = vi
+      .spyOn(TestBed.inject(NotesService), "openForSelection")
+      .mockReturnValue(undefined)
+    actions.next({ id: "selection-note" })
+
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+
   it("sets the chosen theme and shows it as chosen", () => {
     nativeChrome.show.mockClear()
     actions.next({ id: "theme-dark" })
@@ -2349,6 +2388,13 @@ describe("HeaderComponent with the iOS native bars", () => {
     expect(selected).toEqual([{ bookId: "about" }])
   })
 
+  it("tells an open bookmarks sheet of a page turn", () => {
+    fixture.componentRef.setInput("chapterNumber", 4)
+    fixture.detectChanges()
+
+    expect(nativeBookmarks.turnTo).toHaveBeenLastCalledWith("gen", 4)
+  })
+
   it("opens the native bookmarks sheet, the native problem report and help", () => {
     actions.next({ id: "bookmarks" })
     actions.next({ id: "report" })
@@ -2402,8 +2448,10 @@ describe("HeaderComponent with the iOS native bars", () => {
     selection.tap(verses[2])
     TestBed.tick()
 
+    // The reference, abbreviated so the bar keeps its buttons; said in full.
     expect(lastSelection()).toEqual({
-      title: "3 versículos",
+      title: "Gn 3,1-3",
+      label: "Génesis 3,1-3",
       colors: [...MARK_COLORS],
       color: "none",
     })

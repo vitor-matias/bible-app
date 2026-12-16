@@ -13,7 +13,7 @@
         [viewMode]="isPage ? null : viewMode()"
         [alignText]="isIndex" [autoScrollControlsVisible]="autoScrollState()" [textSize]="textSize()"
         (decreaseFontSize)="decreaseFontSize()" (increaseFontSize)="increaseFontSize()"
-        (toggleViewMode)="toggleViewMode.emit()" (bookmarks)="openBookmarkSelector()"
+        (toggleViewMode)="toggleViewMode.emit()" (bookmarks)="openBookmarkSelector()" (myNotes)="openMyNotes()"
         (toggleAutoScrollControls)="toggleAutoScrollControls.emit()" (share)="sharePassage()"
         [listening]="isPage ? null : listening()" (listen)="listen.emit()"
         (about)="openAbout()" (reportProblem)="openReportProblem()" />

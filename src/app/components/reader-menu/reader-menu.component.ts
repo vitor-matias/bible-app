@@ -97,6 +97,7 @@ export class ReaderMenuComponent {
   readonly increaseFontSize = output<void>()
   readonly toggleViewMode = output<void>()
   readonly bookmarks = output<void>()
+  readonly myNotes = output<void>()
   readonly toggleAutoScrollControls = output<void>()
   /**
    * The chapter's +365 audio, apart from auto-scroll (owner): null where the

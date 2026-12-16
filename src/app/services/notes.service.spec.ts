@@ -1,0 +1,540 @@
+import { TestBed } from "@angular/core/testing"
+import { MatBottomSheet } from "@angular/material/bottom-sheet"
+import { Subject } from "rxjs"
+import {
+  NOTE_SAVE_MS,
+  NoteSheetComponent,
+  type NoteSheetData,
+} from "../components/note-sheet/note-sheet.component"
+import { createSpyObj, lastCall, type SpyObj } from "../testing/spy-obj"
+import { BackButtonService } from "./back-button.service"
+import { type Citation, MarksService, type Note } from "./marks.service"
+import { NativeChromeService } from "./native-chrome.service"
+import type { NativeChromeAction } from "./native-chrome.types"
+import { NOTE_KEPT_APP, NotesService } from "./notes.service"
+import { ToastService } from "./toast.service"
+import { VerseSelectionService } from "./verse-selection.service"
+
+describe("NotesService", () => {
+  const verse = (number: number) =>
+    ({
+      bookId: "mat",
+      chapterNumber: 5,
+      number,
+      verseLabel: String(number),
+      text: [],
+    }) as Verse
+  const cite: Citation = { label: "Mateus 5,3-5", link: { verseStart: 3 } }
+
+  let marks: SpyObj<MarksService>
+  let selection: SpyObj<VerseSelectionService>
+  let toast: SpyObj<ToastService>
+  let bottomSheet: SpyObj<MatBottomSheet>
+  let backButton: SpyObj<BackButtonService>
+  let actions: Subject<NativeChromeAction>
+  let nativeChrome: {
+    enabled: boolean
+    actions$: Subject<NativeChromeAction>
+    showNote: ReturnType<typeof vi.fn>
+  }
+  let chosen: Verse[]
+  /** The note on the verse already saved, if any. */
+  let existing: Note | undefined
+  let notes: NotesService
+  let dismissed: Subject<void>
+
+  const setup = (native: boolean) => {
+    actions = new Subject()
+    nativeChrome = {
+      enabled: native,
+      actions$: actions,
+      showNote: vi.fn().mockResolvedValue(true),
+    }
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: MarksService, useValue: marks },
+        { provide: VerseSelectionService, useValue: selection },
+        { provide: NativeChromeService, useValue: nativeChrome },
+        { provide: MatBottomSheet, useValue: bottomSheet },
+        { provide: BackButtonService, useValue: backButton },
+        { provide: ToastService, useValue: toast },
+      ],
+    })
+    notes = TestBed.inject(NotesService)
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    existing = undefined
+    chosen = [verse(3), verse(4), verse(5)]
+    marks = createSpyObj<MarksService>("MarksService", [
+      "noteOf",
+      "setNote",
+      "putNoteBack",
+    ])
+    marks.noteOf.mockImplementation(() => existing)
+    marks.setNote.mockResolvedValue(true)
+    selection = createSpyObj<VerseSelectionService>("VerseSelectionService", [
+      "verses",
+      "citation",
+      "between",
+      "clear",
+    ])
+    selection.between.mockReturnValue([])
+    selection.verses.mockImplementation(() => chosen)
+    selection.citation.mockReturnValue(cite)
+    toast = createSpyObj<ToastService>("ToastService", ["show", "showUndo"])
+    bottomSheet = createSpyObj<MatBottomSheet>("MatBottomSheet", ["open"])
+    dismissed = new Subject()
+    bottomSheet.open.mockReturnValue({
+      afterDismissed: () => dismissed,
+    } as never)
+    backButton = createSpyObj<BackButtonService>("BackButtonService", [
+      "closeOnBack",
+    ])
+  })
+
+  const sheetData = () =>
+    (lastCall(bottomSheet.open)[1] as { data: NoteSheetData }).data
+
+  describe("on the website", () => {
+    beforeEach(() => setup(false))
+
+    // The Nota button: the note belongs to the first verse chosen, over the
+    // range to the last, and the choice goes as for a colour.
+    it("opens a note on the first verse chosen, over the range, and lets the choice go", async () => {
+      notes.openForSelection()
+
+      expect(selection.clear).toHaveBeenCalled()
+      expect(lastCall(bottomSheet.open)[0]).toBe(NoteSheetComponent)
+      expect(sheetData().title).toBe("Mateus 5,3-5")
+      expect(sheetData().text).toBe("")
+      expect(sheetData().remove).toBeUndefined()
+      expect(backButton.closeOnBack).toHaveBeenCalled()
+      // Straight into the field: the website's sheet opened with no cursor.
+      expect(lastCall(bottomSheet.open)[1]).toEqual(
+        expect.objectContaining({ autoFocus: "first-tabbable" }),
+      )
+
+      await sheetData().save("Bem-aventuranças")
+      expect(marks.setNote).toHaveBeenCalledWith(
+        chosen[0],
+        "Bem-aventuranças",
+        cite,
+        5,
+      )
+    })
+
+    // A single verse is no range: `to` would repeat the verse it starts on.
+    it("leaves the range out for one verse", async () => {
+      chosen = [verse(3)]
+      notes.openForSelection()
+      await sheetData().save("x")
+
+      expect(marks.setNote).toHaveBeenCalledWith(
+        chosen[0],
+        "x",
+        cite,
+        undefined,
+      )
+    })
+
+    it("does nothing with no verse chosen", () => {
+      chosen = []
+      notes.openForSelection()
+
+      expect(bottomSheet.open).not.toHaveBeenCalled()
+      expect(selection.clear).not.toHaveBeenCalled()
+    })
+
+    // The selection's Nota on a verse that has a note shows that note.
+    it("shows the note already on the first verse, and offers to delete it", () => {
+      existing = { text: "Antes", cite, updated: 1 }
+      notes.openForSelection()
+
+      expect(sheetData().text).toBe("Antes")
+      expect(sheetData().remove).toBeDefined()
+    })
+
+    // A tap on its first verse is how a note is read: the note is opened as
+    // it is, not cut down to the verse chosen.
+    it("keeps a note's own range when fewer verses are chosen", async () => {
+      const own = { label: "Mateus 5,3-5", link: { verseStart: 3 } }
+      existing = { text: "Antes", to: 5, cite: own, updated: 1 }
+      chosen = [verse(3)]
+      selection.citation.mockReturnValue({ ...cite, label: "Mateus 5,3" })
+      notes.openForSelection()
+
+      expect(sheetData().title).toBe("Mateus 5,3-5")
+      expect(sheetData().unsaved).toBe(false)
+      await sheetData().save("Depois")
+      expect(marks.setNote).toHaveBeenCalledWith(verse(3), "Depois", own, 5)
+    })
+
+    // The title showed the new range, and nothing saved it.
+    it("widens a note to the verses chosen past its end, typed or not", async () => {
+      existing = { text: "Antes", to: 4, cite, updated: 1 }
+      notes.openForSelection()
+
+      expect(sheetData().unsaved).toBe(true)
+      await sheetData().save("Antes")
+      expect(marks.setNote).toHaveBeenCalledWith(verse(3), "Antes", cite, 5)
+    })
+
+    // «Mateus 5,3.7» for a note over 3 to 7 lost 4 and 5.
+    it("cites a widened note over every verse up to the last", () => {
+      existing = { text: "Antes", to: 4, cite, updated: 1 }
+      chosen = [verse(3), verse(7)]
+      const all = [3, 4, 5, 6, 7].map(verse)
+      selection.between.mockReturnValue(all)
+      selection.citation.mockImplementation((of) =>
+        of === all
+          ? { label: "Mateus 5,3-7", link: { verseStart: 3, verseEnd: 7 } }
+          : { label: "Mateus 5,3.7", link: { verseStart: 3 } },
+      )
+      notes.openForSelection()
+
+      expect(selection.between).toHaveBeenCalledWith(chosen[0], chosen[1])
+      expect(sheetData().title).toBe("Mateus 5,3-7")
+    })
+
+    // A new note over 3 and 7 was titled and linked «3.7».
+    it("cites a new note over every verse up to the last", () => {
+      chosen = [verse(3), verse(7)]
+      const all = [3, 4, 5, 6, 7].map(verse)
+      selection.between.mockReturnValue(all)
+      selection.citation.mockImplementation((of) =>
+        of === all
+          ? { label: "Mateus 5,3-7", link: { verseStart: 3, verseEnd: 7 } }
+          : { label: "Mateus 5,3.7", link: { verseStart: 3 } },
+      )
+      notes.openForSelection()
+
+      expect(sheetData().title).toBe("Mateus 5,3-7")
+    })
+
+    // Material's own way back scrolls: in pages, to the chapter's start.
+    it("gives the focus back to what opened it, without scrolling", () => {
+      const pencil = document.createElement("button")
+      document.body.append(pencil)
+      pencil.focus()
+      const focus = vi.spyOn(pencil, "focus")
+      existing = { text: "Antes", cite, updated: 1 }
+      notes.openAt(verse(3))
+
+      expect(lastCall(bottomSheet.open)[1]).toEqual(
+        expect.objectContaining({ restoreFocus: false }),
+      )
+      dismissed.next()
+      expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true })
+      pencil.remove()
+    })
+
+    // The bar goes with the choice, and its Nota with it: the keyboard was
+    // left at the top of the page.
+    it("gives the focus to the verse when the bar that opened it is gone", () => {
+      const page = document.createElement("div")
+      page.innerHTML =
+        '<verse id="3"><span class="verseNumber" tabindex="0">3</span></verse><button>Nota</button>'
+      document.body.append(page)
+      const bar = page.querySelector("button")
+      bar?.focus()
+      notes.openForSelection()
+      bar?.remove()
+      dismissed.next()
+
+      expect(document.activeElement).toBe(page.querySelector(".verseNumber"))
+      page.remove()
+    })
+
+    // The icon on the verse.
+    it("opens the note on a verse from its icon, with the range it had", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      notes.openAt(verse(3))
+      await sheetData().save("Depois")
+
+      expect(sheetData().title).toBe("Mateus 5,3-5")
+      expect(marks.setNote).toHaveBeenCalledWith(verse(3), "Depois", cite, 5)
+    })
+
+    it("opens nothing from a verse with no note", () => {
+      notes.openAt(verse(3))
+
+      expect(bottomSheet.open).not.toHaveBeenCalled()
+    })
+
+    // «Apagar nota» is the reader's own work: Desfazer brings it back.
+    it("deletes a note with an undo that writes the old text back", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      notes.openAt(verse(3))
+      sheetData().remove?.("Antes")
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(marks.setNote).toHaveBeenLastCalledWith(verse(3), "", cite, 5)
+      const [message, , undo] = lastCall(toast.showUndo)
+      expect(message).toBe("Nota apagada")
+
+      undo()
+      expect(marks.putNoteBack).toHaveBeenLastCalledWith(
+        verse(3),
+        "Antes",
+        cite,
+        5,
+      )
+    })
+
+    // Saved as it was typed, or typed and not yet saved: the undo gave back
+    // the text the sheet had opened with.
+    it("undoes a deletion to what was last typed, not to what the sheet opened with", async () => {
+      existing = { text: "A", to: 5, cite, updated: 1 }
+      notes.openAt(verse(3))
+      existing = { text: "AB", to: 5, cite, updated: 2 }
+      sheetData().remove?.("ABC")
+      await vi.advanceTimersByTimeAsync(0)
+      lastCall(toast.showUndo)[2]()
+      expect(lastCall(marks.putNoteBack).slice(0, 2)).toEqual([verse(3), "ABC"])
+
+      // Emptied and then deleted: what was stored.
+      sheetData().remove?.("")
+      await vi.advanceTimersByTimeAsync(0)
+      lastCall(toast.showUndo)[2]()
+      expect(lastCall(marks.putNoteBack).slice(0, 2)).toEqual([verse(3), "AB"])
+    })
+
+    it("says so when the note could not be deleted, with no undo offered", async () => {
+      existing = { text: "Antes", cite, updated: 1 }
+      marks.setNote.mockRejectedValue(new Error("blocked"))
+      notes.openAt(verse(3))
+      sheetData().remove?.("Antes")
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(toast.show).toHaveBeenCalledWith("Não foi possível apagar a nota")
+      expect(toast.showUndo).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("in the apps", () => {
+    beforeEach(() => setup(true))
+
+    const open = async () => {
+      notes.openForSelection()
+      await vi.advanceTimersByTimeAsync(0)
+    }
+
+    it("shows the native sheet, not the website's", async () => {
+      await open()
+
+      expect(bottomSheet.open).not.toHaveBeenCalled()
+      expect(nativeChrome.showNote).toHaveBeenCalledWith({
+        title: "Mateus 5,3-5",
+        text: "",
+        placeholder: "Escreva aqui a sua nota…",
+        footnote: NOTE_KEPT_APP,
+        canDelete: false,
+      })
+    })
+
+    // Typing sent a save per keystroke.
+    it("saves only the last text, a moment after typing stops", async () => {
+      await open()
+      actions.next({ id: "note-input", text: "A" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS - 1)
+      actions.next({ id: "note-input", text: "AB" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS - 1)
+      expect(marks.setNote).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(1)
+      expect(marks.setNote).toHaveBeenCalledTimes(1)
+      expect(marks.setNote).toHaveBeenCalledWith(chosen[0], "AB", cite, 5)
+    })
+
+    // Closing the sheet within the pause lost what was typed last.
+    it("saves at once when the sheet closes, then ignores what comes after", async () => {
+      await open()
+      actions.next({ id: "note-input", text: "A" })
+      actions.next({ id: "note-closed", text: "Final" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS * 2)
+
+      expect(marks.setNote).toHaveBeenCalledTimes(1)
+      expect(marks.setNote).toHaveBeenCalledWith(chosen[0], "Final", cite, 5)
+
+      actions.next({ id: "note-input", text: "late" })
+      actions.next({ id: "note-closed", text: "later" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS * 2)
+      expect(marks.setNote).toHaveBeenCalledTimes(1)
+    })
+
+    // The sheet didn't come up (another one was over it): nothing it sends
+    // is the reader's.
+    it("saves nothing when the sheet did not come up", async () => {
+      nativeChrome.showNote.mockResolvedValue(false)
+      await open()
+      actions.next({ id: "note-input", text: "A" })
+      actions.next({ id: "note-closed", text: "A" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS * 2)
+
+      expect(marks.setNote).not.toHaveBeenCalled()
+    })
+
+    // A second note opened while the first still listens heard both.
+    // A double tap on the pencil: the second sheet is refused, and took the
+    // first one's listener with it.
+    it("goes on saving the sheet up when a second one is refused", async () => {
+      await open()
+      nativeChrome.showNote.mockResolvedValue(false)
+      chosen = [verse(8)]
+      await open()
+      actions.next({ id: "note-closed", text: "x" })
+
+      expect(marks.setNote).toHaveBeenCalledTimes(1)
+      expect(lastCall(marks.setNote)[0].number).toBe(3)
+    })
+
+    it("saves the sheet closing while the next one waits its turn", async () => {
+      await open()
+      actions.next({ id: "note-input", text: "A" })
+      nativeChrome.showNote.mockReturnValue(new Promise(() => {}))
+      chosen = [verse(8)]
+      await open()
+      actions.next({ id: "note-closed", text: "Final" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS * 2)
+
+      expect(marks.setNote).toHaveBeenCalledTimes(1)
+      expect(lastCall(marks.setNote)[0].number).toBe(3)
+      expect(lastCall(marks.setNote)[1]).toBe("Final")
+    })
+
+    it("deletes only the note up when a second one is still waiting", async () => {
+      existing = { text: "Antes", cite, updated: 1 }
+      notes.openAt(verse(3))
+      await vi.advanceTimersByTimeAsync(0)
+      nativeChrome.showNote.mockReturnValue(new Promise(() => {}))
+      notes.openAt(verse(8))
+      actions.next({ id: "note-delete" })
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(marks.setNote).toHaveBeenCalledTimes(1)
+      expect(lastCall(marks.setNote)[0].number).toBe(3)
+    })
+
+    it("stops listening to the note before when another opens", async () => {
+      await open()
+      chosen = [verse(8)]
+      await open()
+      actions.next({ id: "note-closed", text: "x" })
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(marks.setNote).toHaveBeenCalledTimes(1)
+      expect(marks.setNote).toHaveBeenCalledWith(
+        chosen[0],
+        "x",
+        cite,
+        undefined,
+      )
+    })
+
+    // «Apagar nota»: gone at once, with Desfazer, and the typing in the
+    // pause is dropped, not written back over the deletion.
+    it("deletes the note on note-delete, offers to undo it, and drops pending typing", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      notes.openAt(verse(3))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(nativeChrome.showNote).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "Antes", canDelete: true }),
+      )
+
+      actions.next({ id: "note-input", text: "Antes!" })
+      actions.next({ id: "note-delete" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS * 2)
+
+      expect(marks.setNote).toHaveBeenCalledTimes(1)
+      expect(marks.setNote).toHaveBeenCalledWith(verse(3), "", cite, 5)
+      const [message, , undo] = lastCall(toast.showUndo)
+      expect(message).toBe("Nota apagada")
+
+      undo()
+      expect(marks.putNoteBack).toHaveBeenLastCalledWith(
+        verse(3),
+        "Antes!",
+        cite,
+        5,
+      )
+    })
+
+    // A note opened only to be read became the newest, over the verses
+    // chosen now instead of its own.
+    it("writes nothing when the sheet closes as it opened, or as last saved", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      await open()
+      actions.next({ id: "note-closed", text: "Antes" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+      expect(marks.setNote).not.toHaveBeenCalled()
+
+      await open()
+      actions.next({ id: "note-input", text: "Depois" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+      actions.next({ id: "note-closed", text: "Depois" })
+      expect(marks.setNote).toHaveBeenCalledTimes(1)
+    })
+
+    it("saves a note widened to more verses though nothing was typed", async () => {
+      existing = { text: "Antes", to: 4, cite, updated: 1 }
+      await open()
+      actions.next({ id: "note-closed", text: "Antes" })
+
+      expect(marks.setNote).toHaveBeenCalledExactlyOnceWith(
+        verse(3),
+        "Antes",
+        cite,
+        5,
+      )
+    })
+
+    // Typed, then Home within the pause: the timer never ran.
+    it("saves what is typed at once as the app goes to the background", async () => {
+      await open()
+      actions.next({ id: "note-input", text: "Agora" })
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+      document.dispatchEvent(new Event("visibilitychange"))
+
+      expect(marks.setNote).toHaveBeenCalledExactlyOnceWith(
+        chosen[0],
+        "Agora",
+        cite,
+        5,
+      )
+    })
+
+    it("tries a refused save again as the sheet closes", async () => {
+      marks.setNote.mockRejectedValueOnce(new Error("full"))
+      await open()
+      actions.next({ id: "note-input", text: "A" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+      actions.next({ id: "note-closed", text: "A" })
+
+      expect(marks.setNote).toHaveBeenCalledTimes(2)
+    })
+
+    // A private window has no IndexedDB: once is enough.
+    it("warns once that a note is kept only until the app closes", async () => {
+      marks.setNote.mockResolvedValue(false)
+      await open()
+      actions.next({ id: "note-input", text: "A" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+      actions.next({ id: "note-input", text: "AB" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+
+      expect(toast.show).toHaveBeenCalledTimes(1)
+      expect(toast.show).toHaveBeenCalledWith("A nota fica só até fechar a app")
+    })
+
+    it("says so when a note could not be saved", async () => {
+      marks.setNote.mockRejectedValue(new Error("full"))
+      await open()
+      actions.next({ id: "note-closed", text: "A" })
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(toast.show).toHaveBeenCalledWith("Não foi possível guardar a nota")
+    })
+  })
+})

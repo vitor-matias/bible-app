@@ -3,7 +3,8 @@
   <button type="button" mat-icon-button aria-label="Cancelar seleção" (click)="selection.cancel()" (keydown.shift.tab)="backToVerse($event)">
     <mat-icon>close</mat-icon>
   </button>
-  <span class="title">{{ selection.title() }}</span>
+  <span class="title" aria-hidden="true">{{ selection.title() }}</span>
+  <span class="visually-hidden">{{ selection.label() }}</span>
   <button type="button" mat-button [matMenuTriggerFor]="colorMenu" (menuOpened)="backButton.changed()" (menuClosed)="backButton.changed()" aria-label="Sublinhar">
     <mat-icon>border_color</mat-icon><span class="label">Sublinhar</span>
   </button>
@@ -23,6 +24,9 @@
     </button>
     }
   </mat-menu>
+  <button type="button" mat-button aria-label="Nota" (click)="notes.openForSelection()">
+    <mat-icon>edit_note</mat-icon><span class="label">Nota</span>
+  </button>
   <button type="button" mat-button aria-label="Copiar" (click)="selection.copy()">
     <mat-icon>content_copy</mat-icon><span class="label">Copiar</span>
   </button>

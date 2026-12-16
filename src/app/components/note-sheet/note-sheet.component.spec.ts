@@ -1,0 +1,265 @@
+import { type ComponentFixture, TestBed } from "@angular/core/testing"
+import {
+  MAT_BOTTOM_SHEET_DATA,
+  MatBottomSheetRef,
+} from "@angular/material/bottom-sheet"
+import { Subject } from "rxjs"
+import { MAX_NOTE } from "../../services/marks.service"
+import { NativeChromeService } from "../../services/native-chrome.service"
+import { NOTE_KEPT_APP, NOTE_KEPT_WEB } from "../../services/notes.service"
+import { ToastService } from "../../services/toast.service"
+import {
+  NOTE_SAVE_MS,
+  NoteSheetComponent,
+  type NoteSheetData,
+} from "./note-sheet.component"
+
+describe("NoteSheetComponent", () => {
+  let fixture: ComponentFixture<NoteSheetComponent>
+  let dismissed: Subject<void>
+  let ref: { dismiss: ReturnType<typeof vi.fn>; afterDismissed: () => unknown }
+  let save: ReturnType<typeof vi.fn>
+  let remove: ReturnType<typeof vi.fn>
+  let toast: { show: ReturnType<typeof vi.fn> }
+
+  const host = () => fixture.nativeElement as HTMLElement
+  const field = () => host().querySelector("textarea") as HTMLTextAreaElement
+  const status = () => host().querySelector("[role=status]")?.textContent
+  const button = (name: string) =>
+    [...host().querySelectorAll("button")].find((b) =>
+      b.textContent?.includes(name),
+    )
+  const type = (text: string) => {
+    field().value = text
+    field().dispatchEvent(new Event("input"))
+  }
+  const settle = async () => {
+    await vi.advanceTimersByTimeAsync(0)
+    fixture.detectChanges()
+  }
+
+  const create = (data: Partial<NoteSheetData> = {}) => {
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: MAT_BOTTOM_SHEET_DATA,
+          useValue: { title: "Mateus 5,3", text: "", save, remove, ...data },
+        },
+        { provide: MatBottomSheetRef, useValue: ref },
+        { provide: ToastService, useValue: toast },
+      ],
+    })
+    fixture = TestBed.createComponent(NoteSheetComponent)
+    fixture.detectChanges()
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    dismissed = new Subject<void>()
+    ref = {
+      dismiss: vi.fn().mockName("dismiss"),
+      afterDismissed: () => dismissed.asObservable(),
+    }
+    save = vi.fn().mockName("save").mockResolvedValue(true)
+    remove = vi.fn().mockName("remove")
+    toast = { show: vi.fn().mockName("show") }
+  })
+
+  // Apps keep notes in the phone's backups, not just in the browser.
+  it("says the apps' notes are in the phone's backups", () => {
+    TestBed.overrideProvider(NativeChromeService, {
+      useValue: { enabled: true },
+    })
+    create()
+
+    expect(status()).toBe(NOTE_KEPT_APP)
+  })
+
+  it("stops the field at the longest note kept", () => {
+    create({ text: "" })
+
+    expect(field().maxLength).toBe(MAX_NOTE)
+  })
+
+  it("shows the passage and the note so far", () => {
+    create({ text: "Antes" })
+
+    expect(host().querySelector("h2")?.textContent).toBe("Mateus 5,3")
+    expect(field().value).toBe("Antes")
+    expect(status()).toBe(NOTE_KEPT_WEB)
+  })
+
+  // In the headings' red, "Guardado" read as an error.
+  it("says where the note is kept in a quiet grey, not the headings' red", () => {
+    create({ text: "" })
+    const red = document.createElement("span")
+    red.style.color = "var(--text-secondary)"
+    document.body.append(red)
+    const line = host().querySelector(".status") as HTMLElement
+
+    expect(getComputedStyle(line).color).not.toBe(getComputedStyle(red).color)
+    red.remove()
+  })
+
+  // Typing saved on every key.
+  it("saves once, a moment after typing stops", async () => {
+    create()
+    type("A")
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS - 1)
+    type("AB")
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS - 1)
+    expect(save).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save).toHaveBeenCalledWith("AB")
+  })
+
+  // A swipe or a tap outside closes it within the pause.
+  it("saves what was typed last when the sheet is dismissed", () => {
+    create()
+    type("Já")
+    dismissed.next()
+
+    expect(save).toHaveBeenCalledWith("Já")
+  })
+
+  it("saves as it closes when opened over more verses, typed or not", () => {
+    create({ text: "Antes", unsaved: true })
+    expect(save).not.toHaveBeenCalled()
+    dismissed.next()
+    expect(save).toHaveBeenCalledExactlyOnceWith("Antes")
+  })
+
+  it("saves nothing when it closes as it opened", () => {
+    create({ text: "Antes" })
+    dismissed.next()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  // The tab closing within the pause lost the note.
+  // Typed and closed within the pause: the sheet is gone as the save fails,
+  // and the note looked saved.
+  it("says so in a toast when the save that fails comes after closing", async () => {
+    save.mockResolvedValueOnce(false)
+    create()
+    type("Fica até fechar")
+    dismissed.next()
+    await settle()
+    expect(toast.show).toHaveBeenLastCalledWith(
+      "A nota fica só até fechar a página",
+    )
+
+    save.mockRejectedValueOnce(new Error("quota"))
+    type("Não fica")
+    dismissed.next()
+    await settle()
+    expect(toast.show).toHaveBeenLastCalledWith(
+      "Não foi possível guardar a nota",
+    )
+  })
+
+  it("shows no toast while the sheet is open to say it, nor for a saved note", async () => {
+    save.mockResolvedValueOnce(false)
+    create()
+    type("Aberta")
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+    type("Guardada")
+    dismissed.next()
+    await settle()
+
+    expect(toast.show).not.toHaveBeenCalled()
+  })
+
+  it("saves on pagehide", () => {
+    create()
+    type("Já")
+    window.dispatchEvent(new Event("pagehide"))
+
+    expect(save).toHaveBeenCalledWith("Já")
+  })
+
+  it("saves when it is destroyed, and not twice", async () => {
+    create()
+    type("Já")
+    fixture.destroy()
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS * 2)
+
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  // Opening and closing it with no typing wrote the note again.
+  it("saves nothing when nothing was typed", async () => {
+    create({ text: "Antes" })
+    button("Concluído")?.click()
+    dismissed.next()
+    fixture.destroy()
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS * 2)
+
+    expect(save).not.toHaveBeenCalled()
+    expect(ref.dismiss).toHaveBeenCalled()
+  })
+
+  it("says where a note is kept, and when it is not kept", async () => {
+    create()
+    type("Já")
+    window.dispatchEvent(new Event("pagehide"))
+    await settle()
+    expect(status()).toBe(NOTE_KEPT_WEB)
+
+    save.mockResolvedValue(false)
+    type("Já!")
+    window.dispatchEvent(new Event("pagehide"))
+    await settle()
+    expect(status()).toBe(
+      "Este navegador não guarda notas: fica só até fechar a página.",
+    )
+  })
+
+  // A failed save keeps the text in the field and tries again at the next
+  // flush: the note is not given up.
+  it("keeps the text and says so when a save fails, then tries again", async () => {
+    create()
+    save.mockRejectedValueOnce(new Error("full"))
+    type("Já")
+    window.dispatchEvent(new Event("pagehide"))
+    await settle()
+
+    expect(status()).toBe("Não foi possível guardar a nota. Tente outra vez.")
+    expect(field().value).toBe("Já")
+
+    dismissed.next()
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(save).toHaveBeenLastCalledWith("Já")
+  })
+
+  // «Apagar nota» deletes; the text still in the field must not write the
+  // note back as the sheet goes.
+  it("deletes the note and writes nothing back as it closes", async () => {
+    create({ text: "Antes" })
+    type("Antes!")
+    button("Apagar nota")?.click()
+    dismissed.next()
+    fixture.destroy()
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS * 2)
+
+    // What was typed and not yet saved, for the undo.
+    expect(remove).toHaveBeenCalledExactlyOnceWith("Antes!")
+    expect(ref.dismiss).toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it("offers «Apagar nota» only for a note that exists", () => {
+    create({ remove: undefined })
+
+    expect(button("Apagar nota")).toBeUndefined()
+    expect(button("Concluído")).toBeTruthy()
+  })
+
+  it("closes on Concluído", () => {
+    create()
+    button("Concluído")?.click()
+
+    expect(ref.dismiss).toHaveBeenCalled()
+  })
+})

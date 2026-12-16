@@ -55,6 +55,10 @@
     }
   </button>
   }
+  <button type="button" mat-menu-item (click)="myNotes.emit()">
+    <mat-icon>edit_note</mat-icon>
+    <span>As minhas notas</span>
+  </button>
   @if (autoScrollControlsVisible() !== null && viewMode() !== 'paged') {
   <!-- Shown but off while the audio player is open: it drives the scrolling. -->
   <button type="button" mat-menu-item (click)="listening() !== true && toggleAutoScrollControls.emit()" [disabled]="listening() === true" disabledInteractive>

@@ -241,6 +241,26 @@ extension ChromeViewController {
         }
     }
 
+    // MARK: - Note
+
+    /// See `presentSheet`.
+    func presentNote(_ state: NoteSheetState, done: @escaping (Bool) -> Void) {
+        let note = NoteController(state: state, onInput: { [weak self] text in
+            self?.plugin.send("note-input", ["text": text])
+        }, onDelete: { [weak self] in
+            self?.plugin.send("note-delete")
+        }, onClose: { [weak self] text in
+            self?.plugin.send("note-closed", ["text": text])
+        })
+        let sheet = UINavigationController(rootViewController: note)
+        sheet.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
+        if let controller = sheet.sheetPresentationController {
+            controller.detents = [.medium(), .large()]
+            controller.prefersGrabberVisible = true
+        }
+        presentSheet(sheet, done: done)
+    }
+
     // MARK: - Share
 
     /// The Partilhar the share sheet grows from, by the action it sent: the
@@ -250,11 +270,9 @@ extension ChromeViewController {
     }
 
     /// See `presentSheet`; `done` says whether something was shared.
-    func presentShare(_ share: ShareSheetState, done: @escaping (Bool) -> Void) {
-        let sheet = UIActivityViewController(activityItems: share.activityItems, applicationActivities: nil)
-        // Saving a picture needs NSPhotoLibraryAddUsageDescription, which the
-        // app doesn't declare: without it, «Guardar imagem» crashes.
-        sheet.excludedActivityTypes = [.saveToCameraRoll]
+    func presentShare(_ items: [Any], excluding: [UIActivity.ActivityType] = [], done: @escaping (Bool) -> Void) {
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        sheet.excludedActivityTypes = excluding
         sheet.completionWithItemsHandler = { activity, completed, _, error in
             // A cancelled target (Mail closed unsent) returns to the sheet, where
             // another can still share; a failed one answers at once.

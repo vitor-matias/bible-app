@@ -1762,6 +1762,9 @@ describe("PastoralIndexComponent", () => {
     // The menu's «+365», as the reader's header has it.
     actions.next({ id: "plan" })
     expect(navigate).toHaveBeenCalledWith(["/mais365"])
+    // The ⋯ menu's «As minhas notas», which did nothing here.
+    actions.next({ id: "my-notes" } as NativeChromeAction)
+    expect(navigate).toHaveBeenLastCalledWith(["/notas"])
 
     fixture.destroy()
     expect(chrome.hide).toHaveBeenCalled()

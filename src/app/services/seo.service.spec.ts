@@ -420,6 +420,16 @@ describe("SeoService", () => {
     })
   })
 
+  describe("updateForMyNotes", () => {
+    it("keeps the reader's notes out of the index, at their own address", () => {
+      service.updateForMyNotes()
+
+      expect(title.getTitle()).toBe(`As minhas notas | ${SEO_SITE_NAME}`)
+      expect(getMetaContent('name="robots"')).toBe("noindex, follow")
+      expect(getCanonicalHref()).toBe(`${SEO_BASE_URL}/notas`)
+    })
+  })
+
   describe("updateForSearch", () => {
     it("sets a noindex robots tag and the search canonical URL", () => {
       service.updateForSearch()

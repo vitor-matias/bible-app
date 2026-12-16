@@ -62,6 +62,7 @@ class NativeChromePlugin : Plugin() {
             send(action, JSObject().apply { if (seconds != null) put("seconds", seconds) })
         }
         MediaHook.update = hook
+        (bridge.webView as? SelectionWebView)?.onSelectionAction = { send(it, JSObject()) }
     }
 
     override fun handleOnConfigurationChanged(newConfig: Configuration) {
@@ -84,6 +85,7 @@ class NativeChromePlugin : Plugin() {
 
     override fun handleOnDestroy() {
         handler.removeCallbacks(rehide)
+        (bridge.webView as? SelectionWebView)?.onSelectionAction = null
         chrome.destroy()
         // Its own session always goes; a late destroy after a quick relaunch must not unhook the new
         // instance or take down the notification and service it now owns (review).
@@ -100,6 +102,19 @@ class NativeChromePlugin : Plugin() {
         activity.runOnUiThread {
             chrome.apply(state)
             call.resolve(chrome.insets.toJSObject())
+        }
+    }
+
+    /**
+     * How many verses the words selected in the Bible text touch; the floating
+     * toolbar offers to highlight them or add a note while it is above 0.
+     */
+    @PluginMethod
+    fun setTextSelection(call: PluginCall) {
+        val verses = call.getInt("verses", 0)!!
+        activity.runOnUiThread {
+            (bridge.webView as? SelectionWebView)?.selectedVerses = verses
+            call.resolve()
         }
     }
 
@@ -206,6 +221,12 @@ class NativeChromePlugin : Plugin() {
         activity.runOnUiThread { chrome.present(Sheet.Report(state)) { call.resolve(presented(it)) } }
     }
 
+    @PluginMethod
+    fun showNote(call: PluginCall) {
+        val state = NoteSheetState.from(call)
+        activity.runOnUiThread { chrome.present(Sheet.Note(state)) { call.resolve(presented(it)) } }
+    }
+
     /** The web app's answer to report-submit: sent, or the error to show. */
     @PluginMethod
     fun finishReport(call: PluginCall) {
@@ -303,6 +324,39 @@ class NativeChromePlugin : Plugin() {
             putExtra(Intent.EXTRA_SUBJECT, call.getString("title"))
             putExtra(Intent.EXTRA_TITLE, call.getString("linkTitle"))
         }
+        openChooser(call, send, null, shaped)
+    }
+
+    /**
+     * «Guardar uma cópia»: the text written to a file of the given name, shared
+     * through the system sheet. `completed` false at once when the name is
+     * unsafe or the file can't be written.
+     */
+    @PluginMethod
+    fun shareFile(call: PluginCall) {
+        val file = SharedFiles.write(
+            java.io.File(context.cacheDir, SharedFiles.DIR),
+            call.getString("name", "") ?: "",
+            call.getString("text", "") ?: "",
+        )
+        if (file == null) {
+            call.resolve(JSObject().put("completed", false))
+            return
+        }
+        if (!shareSession.begin()) {
+            call.reject("The share sheet is already open")
+            return
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = call.getString("mime") ?: "application/octet-stream"
+            putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        openChooser(call, send, "Guardar uma cópia")
+    }
+
+    /** Shows the sheet for [send]; the call resolves in [shareClosed]. Needs [shareSession] begun. */
+    private fun openChooser(call: PluginCall, send: Intent, title: String?, shaped: Map<String, android.net.Uri> = emptyMap()) {
         val chosen = PendingIntent.getBroadcast(
             context,
             0,
@@ -311,7 +365,7 @@ class NativeChromePlugin : Plugin() {
         )
         try {
             ContextCompat.registerReceiver(context, shareChosen, IntentFilter(SHARE_CHOSEN), ContextCompat.RECEIVER_NOT_EXPORTED)
-            val chooser = Intent.createChooser(send, null, chosen.intentSender)
+            val chooser = Intent.createChooser(send, title, chosen.intentSender)
             val extras = Bundle()
             SHARE_SHAPES.forEach { (app, shape) ->
                 shaped[shape]?.let { extras.putBundle(app, Bundle().apply { putParcelable(Intent.EXTRA_STREAM, it) }) }

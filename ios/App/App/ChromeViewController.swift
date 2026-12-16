@@ -695,6 +695,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         item.accessibilityLabel = "Sublinhar"
         return item
     }()
+    lazy var selectionNoteItem = barButton("square.and.pencil", "Nota", "selection-note")
     lazy var selectionCopyItem = barButton("doc.on.doc", "Copiar", "selection-copy")
     lazy var selectionShareItem = barButton("square.and.arrow.up", "Partilhar", "selection-share")
     /// The last Partilhar tapped ("share" in ⋯ or "selection-share"), which the
@@ -703,7 +704,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// Read by VoiceOver, not tappable.
     lazy var selectionTitleLabel: UILabel = {
         let label = UILabel()
-        label.font = limitedFont(.systemFont(ofSize: 17, weight: .medium), .body, limit: barTextScaleLimit)
+        // As the system draws a bar's title.
+        label.font = limitedFont(.systemFont(ofSize: 17, weight: .semibold), .headline, limit: barTextScaleLimit)
         label.adjustsFontForContentSizeCategory = true
         label.textColor = .label
         label.lineBreakMode = .byTruncatingTail
@@ -711,7 +713,6 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return label
     }()
-    lazy var selectionTitleItem = UIBarButtonItem(customView: selectionTitleLabel)
     /// The system toolbar's own space: an item shows in one bar at a time.
     let selectionSpace = UIBarButtonItem.flexibleSpace()
     let selectionFeedback = UISelectionFeedbackGenerator()

@@ -60,9 +60,13 @@ describe("NativeChromeService", () => {
     hideToast: Mock
     showReport: Mock
     finishReport: Mock
+    showNote: Mock
+    setTextSelection: Mock
     showOnboarding: Mock
     share: Mock
     copy: Mock
+    syncMarks: Mock
+    shareFile: Mock
     addListener: Mock
   }
   /** Tests that need more of the document add it. */
@@ -99,12 +103,22 @@ describe("NativeChromeService", () => {
         .fn()
         .mockName("finishReport")
         .mockResolvedValue(undefined),
+      showNote: vi.fn().mockName("showNote").mockResolvedValue(undefined),
+      setTextSelection: vi
+        .fn()
+        .mockName("setTextSelection")
+        .mockResolvedValue(undefined),
       showOnboarding: vi
         .fn()
         .mockName("showOnboarding")
         .mockResolvedValue(undefined),
       share: vi.fn().mockName("share").mockResolvedValue(undefined),
       copy: vi.fn().mockName("copy").mockResolvedValue({ confirmed: false }),
+      syncMarks: vi.fn().mockName("syncMarks").mockResolvedValue(undefined),
+      shareFile: vi
+        .fn()
+        .mockName("shareFile")
+        .mockResolvedValue({ completed: true }),
       addListener: vi.fn().mockName("addListener").mockResolvedValue(undefined),
     }
     body = document.createElement("body")
@@ -298,7 +312,12 @@ describe("NativeChromeService", () => {
     service.setPodcast(podcast)
     service.show({
       ...READER,
-      selection: { title: "1 versículo", colors: [], color: null },
+      selection: {
+        title: "1 versículo",
+        label: "1 versículo",
+        colors: [],
+        color: null,
+      },
     })
     expect(lastState()).toEqual(expect.objectContaining({ podcast: null }))
     service.show({ ...READER, selection: null })
@@ -601,7 +620,12 @@ describe("NativeChromeService", () => {
       const service = create("ios")
       service.show({
         ...READER,
-        selection: { title: "2 versículos", colors: [], color: null },
+        selection: {
+          title: "Gn 1,1-2",
+          label: "Génesis 1,1-2",
+          colors: [],
+          color: null,
+        },
       })
       const stop = service.trackScroll(page(), document)
       page().dispatchEvent(new Event("touchstart"))
@@ -632,7 +656,12 @@ describe("NativeChromeService", () => {
       // choice goes: they hid under the finger that had just closed it.
       service.show({
         ...READER,
-        selection: { title: "1 versículo", colors: [], color: null },
+        selection: {
+          title: "Gn 1,1",
+          label: "Génesis 1,1",
+          colors: [],
+          color: null,
+        },
       })
       expect(lastState()).toEqual(expect.objectContaining({ collapsed: false }))
       service.show({ ...READER, selection: null })
@@ -656,6 +685,45 @@ describe("NativeChromeService", () => {
 
     vi.mocked(plugin.copy).mockRejectedValue(new Error("no clipboard"))
     expect(await service.copy("Jo 3,16")).toBe("failed")
+  })
+
+  it("marks the first push to iCloud, and no other", async () => {
+    const service = create("ios")
+    await service.syncMarks([], true)
+    await service.syncMarks([])
+
+    expect(plugin.syncMarks.mock.calls).toEqual([
+      [{ marks: [], first: true }],
+      [{ marks: [] }],
+    ])
+  })
+
+  it("hands no marks over on Android or the website, which have no iCloud", async () => {
+    await create("android").syncMarks([], true)
+    expect(plugin.syncMarks).not.toHaveBeenCalled()
+  })
+
+  it("shares a file through the shell, saying whether it went somewhere", async () => {
+    const service = create("ios")
+    const copy = { name: "notas.json", text: "{}", mime: "application/json" }
+
+    expect(await service.shareFile(copy)).toBe(true)
+    expect(plugin.shareFile).toHaveBeenCalledExactlyOnceWith(copy)
+
+    vi.mocked(plugin.shareFile).mockResolvedValue({ completed: false })
+    expect(await service.shareFile(copy)).toBe(false)
+
+    vi.mocked(plugin.shareFile).mockRejectedValue(new Error("no sheet"))
+    expect(await service.shareFile(copy)).toBe(false)
+  })
+
+  it("shares no file on the website", async () => {
+    const service = create("web")
+
+    expect(await service.shareFile({ name: "a", text: "b", mime: "c" })).toBe(
+      false,
+    )
+    expect(plugin.shareFile).not.toHaveBeenCalled()
   })
 
   it("copies nothing through a shell the website doesn't have", async () => {
@@ -981,6 +1049,46 @@ describe("NativeChromeService", () => {
 
     plugin.showBookmarks.mockRejectedValue(new Error("no chrome"))
     expect(await service.showBookmarks(state)).toBe(false)
+  })
+
+  describe("a verse's note and the words selected", () => {
+    const note = {
+      title: "Mateus 5,3-4",
+      text: "Felizes",
+      placeholder: "",
+      footnote: "",
+      canDelete: true,
+    }
+
+    it("shows the note, and tells a sheet that came up from one that didn't", async () => {
+      const service = create("ios")
+      plugin.showNote.mockResolvedValue({ presented: true })
+      expect(await service.showNote(note)).toBe(true)
+      expect(plugin.showNote).toHaveBeenCalledExactlyOnceWith(note)
+
+      plugin.showNote.mockResolvedValue({ presented: false })
+      expect(await service.showNote(note)).toBe(false)
+
+      plugin.showNote.mockRejectedValue(new Error("no chrome"))
+      expect(await service.showNote(note)).toBe(false)
+    })
+
+    it("tells the app how many verses the words selected touch", () => {
+      create("ios").setTextSelection(2)
+
+      expect(plugin.setTextSelection).toHaveBeenCalledExactlyOnceWith({
+        verses: 2,
+      })
+    })
+
+    it("asks the app for neither on the website", async () => {
+      const service = create("web")
+      service.setTextSelection(2)
+
+      expect(await service.showNote(note)).toBe(false)
+      expect(plugin.showNote).not.toHaveBeenCalled()
+      expect(plugin.setTextSelection).not.toHaveBeenCalled()
+    })
   })
 
   // A sheet that never came up (UIKit refuses one while another is on its

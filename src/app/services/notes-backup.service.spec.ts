@@ -1,0 +1,276 @@
+import { TestBed } from "@angular/core/testing"
+import { BookService } from "./book.service"
+import { MAX_NOTE, type Mark, MarksService } from "./marks.service"
+import { NativeChromeService } from "./native-chrome.service"
+import {
+  BACKUP_KIND,
+  BACKUP_MAX_BYTES,
+  BACKUP_VERSION,
+  NotesBackupService,
+} from "./notes-backup.service"
+import { ToastService } from "./toast.service"
+
+describe("NotesBackupService", () => {
+  const now = Date.now()
+  const marks: Mark[] = [
+    { bookId: "mat", chapter: 5, verse: 3, color: "blue", updated: now - 10 },
+    {
+      bookId: "mat",
+      chapter: 5,
+      verse: 9,
+      note: {
+        text: "Paz\nsegunda linha",
+        to: 10,
+        cite: { label: "Mateus 5,9-10", link: { verseStart: 9, verseEnd: 10 } },
+        updated: now - 5,
+      },
+    },
+    { bookId: "est", chapter: 1, verse: 17, noteCleared: now - 1 },
+  ]
+  let store: {
+    all: () => readonly Mark[]
+    restore: ReturnType<typeof vi.fn>
+  }
+  let native: { enabled: boolean; shareFile: ReturnType<typeof vi.fn> }
+  let toast: { show: ReturnType<typeof vi.fn> }
+  let backup: NotesBackupService
+  let books: { id: string }[]
+  let loadBooks: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    store = { all: () => marks, restore: vi.fn().mockResolvedValue(2) }
+    native = { enabled: false, shareFile: vi.fn().mockResolvedValue(true) }
+    toast = { show: vi.fn() }
+    books = [{ id: "mat" }, { id: "est" }]
+    loadBooks = vi.fn().mockResolvedValue(undefined)
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: MarksService, useValue: store },
+        { provide: NativeChromeService, useValue: native },
+        { provide: ToastService, useValue: toast },
+        {
+          provide: BookService,
+          useValue: { getBooks: () => books, initializeBooks: loadBooks },
+        },
+      ],
+    })
+    backup = TestBed.inject(NotesBackupService)
+  })
+
+  const file = (body: unknown) =>
+    JSON.stringify({
+      kind: BACKUP_KIND,
+      version: BACKUP_VERSION,
+      ...(body as object),
+    })
+
+  it("reads back exactly what it saved", () => {
+    expect(backup.parse(backup.serialize())).toEqual(marks)
+  })
+
+  it("names the copy by the day", () => {
+    expect(backup.fileName(new Date("2026-12-15T10:00:00Z"))).toBe(
+      "biblia-notas-2026-12-15.json",
+    )
+  })
+
+  // A file can come from anywhere: only a copy of ours, field by field.
+  it("refuses a file that is not a copy of the notes", () => {
+    expect(backup.parse("not json")).toBeNull()
+    expect(backup.parse("[]")).toBeNull()
+    expect(
+      backup.parse(JSON.stringify({ kind: "other", version: 1, marks: [] })),
+    ).toBeNull()
+    expect(backup.parse(file({ version: 2, marks: [] }))).toBeNull()
+    expect(backup.parse(file({ marks: {} }))).toBeNull()
+  })
+
+  // Both were reason to leave out the mark, colour and all: a pick of many
+  // verses apart, and a note saved before notes had a longest length.
+  it("cuts a long label and a long note, and keeps the mark", () => {
+    const label = `Salmo 119,${Array.from({ length: 88 }, (_, i) => i * 2 + 1).join(".")}`
+    const cite = { label, link: { verseStart: 1 } }
+    const [read] =
+      backup.parse(
+        file({
+          marks: [
+            {
+              bookId: "mat",
+              chapter: 5,
+              verse: 6,
+              color: "blue",
+              updated: now,
+              colorCite: cite,
+              note: { text: "x".repeat(MAX_NOTE + 1), cite, updated: now },
+            },
+          ],
+        }),
+      ) ?? []
+
+    expect(read.color).toBe("blue")
+    expect(read.note?.text).toHaveLength(MAX_NOTE)
+    expect(read.colorCite?.label).toHaveLength(200)
+    expect(read.colorCite?.label).toMatch(/^Salmo 119,1\.3\..*…$/)
+    expect(backup.parse(file({ marks: [read] }))).toEqual([read])
+  })
+
+  it("leaves out marks that don't check out, and keeps the rest", () => {
+    const good = marks[0]
+    const parsed = backup.parse(
+      file({
+        marks: [
+          good,
+          { ...good, bookId: "xyz" }, // a book this Bible lacks
+          { ...good, verse: -1 },
+          { ...good, chapter: 2.5 },
+          { ...good, color: "red", updated: now }, // not one of the colours
+          { ...good, updated: now + 10 * 86_400_000 }, // from the future
+          {
+            bookId: "mat",
+            chapter: 5,
+            verse: 4,
+            note: {
+              text: "x",
+              cite: { label: "Mt", link: { verseStart: "1&evil=1" } },
+              updated: now,
+            },
+          },
+          "a string",
+          null,
+        ],
+      }),
+    )
+    expect(parsed).toEqual([good])
+  })
+
+  // A colour with no time can't be merged against.
+  it("leaves out a colour that has no time", () => {
+    const { updated: _u, ...bare } = marks[0]
+    expect(backup.parse(file({ marks: [bare] }))).toEqual([])
+  })
+
+  // Nothing passes unchecked: a field we don't know is dropped.
+  it("drops fields that aren't ours", () => {
+    const [parsed] =
+      backup.parse(
+        file({
+          marks: [{ ...marks[0], extra: "<script>", __proto__: { x: 1 } }],
+        }),
+      ) ?? []
+    expect(Object.keys(parsed).sort()).toEqual(
+      ["bookId", "chapter", "color", "updated", "verse"].sort(),
+    )
+  })
+
+  describe("saving", () => {
+    it("hands the file to the share sheet in the apps", async () => {
+      native.enabled = true
+      await backup.save()
+      const [options] = native.shareFile.mock.lastCall ?? []
+      expect(options.name).toMatch(/^biblia-notas-\d{4}-\d\d-\d\d\.json$/)
+      expect(options.mime).toBe("application/json")
+      expect(backup.parse(options.text)).toEqual(marks)
+    })
+
+    it("downloads the file on the website", async () => {
+      const click = vi
+        .spyOn(HTMLAnchorElement.prototype, "click")
+        .mockImplementation(() => {})
+      await backup.save()
+      const link = click.mock.contexts[0] as unknown as HTMLAnchorElement
+      expect(link.download).toMatch(/^biblia-notas-.*\.json$/)
+      expect(link.href).toMatch(/^blob:/)
+      expect(toast.show).toHaveBeenCalledWith(
+        "Cópia guardada nas transferências",
+      )
+    })
+  })
+
+  describe("restoring", () => {
+    const picked = (text: string) =>
+      new File([text], "copia.json", { type: "application/json" })
+
+    // Restaurar merges: a newer note here is never lost to an old copy.
+    it("merges the copy and says how many verses changed", async () => {
+      await backup.restore(picked(backup.serialize()))
+      expect(store.restore).toHaveBeenCalledWith(marks)
+      expect(toast.show).toHaveBeenCalledWith("Cópia restaurada: 2 versículos")
+    })
+
+    // Every mark was of a book not known yet, and dropped: «já tinha tudo».
+    it("waits for the book list when the page opened without it", async () => {
+      const loaded = books
+      books = []
+      loadBooks.mockImplementation(async () => {
+        books = loaded
+      })
+      await backup.restore(picked(backup.serialize()))
+      expect(store.restore).toHaveBeenCalledWith(marks)
+    })
+
+    it("says so when the file picked can't be read", async () => {
+      const gone = picked("")
+      vi.spyOn(gone, "text").mockRejectedValue(
+        new DOMException("gone", "NotReadableError"),
+      )
+      await backup.restore(gone)
+      expect(store.restore).not.toHaveBeenCalled()
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Não foi possível restaurar a cópia",
+      )
+    })
+
+    it("says so when the book list can't be had", async () => {
+      books = []
+      loadBooks.mockRejectedValue(new Error("offline"))
+      await backup.restore(picked(backup.serialize()))
+      expect(store.restore).not.toHaveBeenCalled()
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Não foi possível restaurar a cópia",
+      )
+    })
+
+    it("says it could not restore a copy whose every mark is left out", async () => {
+      await backup.restore(
+        picked(file({ marks: [{ ...marks[0], color: "red", updated: now }] })),
+      )
+      expect(store.restore).not.toHaveBeenCalled()
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Não foi possível restaurar a cópia",
+      )
+    })
+
+    it("says so when the copy had nothing new", async () => {
+      store.restore.mockResolvedValue(0)
+      await backup.restore(picked(backup.serialize()))
+      expect(toast.show).toHaveBeenCalledWith(
+        "Nada a restaurar: já tinha tudo desta cópia",
+      )
+    })
+
+    it("refuses another file, or one far too big, without touching the notes", async () => {
+      await backup.restore(picked('{"hello": 1}'))
+      const big = {
+        size: BACKUP_MAX_BYTES + 1,
+        text: vi.fn(),
+      } as unknown as File
+      await backup.restore(big)
+
+      expect(store.restore).not.toHaveBeenCalled()
+      expect(big.text).not.toHaveBeenCalled()
+      expect(toast.show).toHaveBeenCalledTimes(2)
+      expect(toast.show).toHaveBeenLastCalledWith(
+        "Este ficheiro não é uma cópia das suas notas",
+      )
+    })
+
+    it("says so when the restore fails", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {})
+      store.restore.mockRejectedValue(new Error("disk"))
+      await backup.restore(picked(backup.serialize()))
+      expect(toast.show).toHaveBeenCalledWith(
+        "Não foi possível restaurar a cópia",
+      )
+    })
+  })
+})

@@ -153,6 +153,17 @@ export class SeoService {
     this.setBreadcrumbs(null)
   }
 
+  /** The reader's own notes, on this device: kept out of the index. */
+  updateForMyNotes(): void {
+    this.apply({
+      title: `As minhas notas | ${SEO_SITE_NAME}`,
+      description: `As suas notas e sublinhados na ${SEO_SITE_NAME}.`,
+      canonicalUrl: `${SEO_BASE_URL}/notas`,
+      indexable: false,
+    })
+    this.setBreadcrumbs(null)
+  }
+
   private apply(page: {
     title: string
     description: string

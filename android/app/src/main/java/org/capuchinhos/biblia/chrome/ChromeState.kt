@@ -254,6 +254,8 @@ data class ChromeState(
     val filterOpen: Boolean = false,
     /** The reader has verses chosen: the title ("3 versículos") for the contextual bar; null when none. */
     val selectionTitle: String? = null,
+    /** The title as TalkBack says it: "Génesis 1,1", not "Gn 1,1". */
+    val selectionLabel: String? = null,
     /** The highlight colours the chosen verses can take, in menu order. */
     val selectionColors: List<MarkColor> = emptyList(),
     /** The colour id all chosen verses share; null when they differ or have none. */
@@ -306,6 +308,7 @@ data class ChromeState(
                 filterPlaceholder = call.getString("filterPlaceholder"),
                 filterOpen = call.getBoolean("filterOpen", false)!!,
                 selectionTitle = call.getObject("selection", null)?.optString("title")?.takeIf { it.isNotBlank() },
+                selectionLabel = call.getObject("selection", null)?.optString("label")?.takeIf { it.isNotBlank() },
                 selectionColors = objects(call.getObject("selection", null)?.optJSONArray("colors")).mapNotNull(MarkColor::from),
                 selectionColor = call.getObject("selection", null)?.optNullableString("color"),
                 query = call.getString("query", "")!!,
@@ -810,6 +813,26 @@ data class FootnotesSheetState(
                     },
                 )
             },
+        )
+    }
+}
+
+/** The note sheet's content (NoteSheetState in native-chrome.types.ts). */
+data class NoteSheetState(
+    val title: String,
+    val text: String,
+    val placeholder: String,
+    /** Under the field: where the note is kept. */
+    val footnote: String,
+    val canDelete: Boolean,
+) {
+    companion object {
+        fun from(call: PluginCall) = NoteSheetState(
+            title = call.getString("title", "")!!,
+            text = call.getString("text", "")!!,
+            placeholder = call.getString("placeholder", "")!!,
+            footnote = call.getString("footnote", "")!!,
+            canDelete = call.getBoolean("canDelete", false)!!,
         )
     }
 }

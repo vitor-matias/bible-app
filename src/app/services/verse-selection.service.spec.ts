@@ -121,6 +121,10 @@ describe("VerseSelectionService", () => {
     )
   })
 
+  it("gives every verse from one to another, chosen or not", () => {
+    expect(selection.between(verses[1], verses[3])).toEqual(verses.slice(1))
+  })
+
   // For words highlighted and copied, which give their verses by number.
   it("links the chapter's verses by number, and nothing where none match", () => {
     expect(selection.linkTo([3, 2])).toMatch(
@@ -362,7 +366,8 @@ describe("VerseSelectionService", () => {
   })
 
   describe("highlighting", () => {
-    // The pick goes, so the colour shows.
+    // The pick goes, so the colour shows. It keeps where it is from, for
+    // «As minhas notas».
     it("colours the verses chosen and lets them go", async () => {
       selection.tap(verses[1])
       selection.tap(verses[2])
@@ -371,8 +376,43 @@ describe("VerseSelectionService", () => {
       expect(marks.setColor).toHaveBeenCalledWith(
         [verses[1], verses[2]],
         "orange",
+        { label: "Salmo 23 (22),2-3", link: { verseStart: 2, verseEnd: 3 } },
+        expect.any(Function),
       )
       expect(selection.count()).toBe(0)
+    })
+
+    // Verses apart (2 and 4): the link ran over 3 as well, and opening it from
+    // «As minhas notas» lit up a verse that was not chosen.
+    it("links verses apart to their first run, not over the gap", async () => {
+      selection.tap(verses[1])
+      selection.tap(verses[3])
+      selection.tap(verses[2])
+      await selection.mark("orange")
+
+      expect(marks.setColor).toHaveBeenCalledWith(
+        [verses[1], verses[3]],
+        "orange",
+        { label: "Salmo 23 (22),2.4", link: { verseStart: 2 } },
+        expect.any(Function),
+      )
+    })
+
+    // 3 taken out of a run 2-4: what is left is cited for what it is, in the
+    // chapter of the pick even if another is open by then.
+    it("cites again the verses a cut run leaves", async () => {
+      selection.tap(verses[2])
+      await selection.mark(null)
+      const citeRest = marks.setColor.mock.lastCall?.[3]
+
+      expect(citeRest?.([2, 4])).toEqual({
+        label: "Salmo 23 (22),2.4",
+        link: { verseStart: 2 },
+      })
+      expect(citeRest?.([4])).toEqual({
+        label: "Salmo 23 (22),4",
+        link: { verseStart: 4 },
+      })
     })
 
     // A colour, on verses with none or another: said, with Desfazer, as a

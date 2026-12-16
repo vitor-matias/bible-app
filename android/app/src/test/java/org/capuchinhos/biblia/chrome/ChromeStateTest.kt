@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -74,6 +75,10 @@ class ChromeStateTest {
     fun readsTheChosenVerses() {
         val chosen = ChromeState.from(call("""{"mode":"reader","selection":{"title":"3 versículos"}}"""))
         assertEquals("3 versículos", chosen.selectionTitle)
+        // TalkBack says the reference in full, not "G n 1 1".
+        val cited = ChromeState.from(call("""{"mode":"reader","selection":{"title":"Gn 1,1","label":"Génesis 1,1"}}"""))
+        assertEquals("Gn 1,1", cited.selectionTitle)
+        assertEquals("Génesis 1,1", cited.selectionLabel)
         assertNull(ChromeState.from(call("""{"mode":"reader","selection":null}""")).selectionTitle)
         assertNull(ChromeState.from(call("""{"mode":"reader"}""")).selectionTitle)
     }
@@ -252,6 +257,23 @@ class ChromeStateTest {
             ),
         )
         assertEquals("passage", steps.single().highlight)
+    }
+
+    @Test
+    fun readsTheNoteSheet() {
+        val state = NoteSheetState.from(
+            call("""{"title":"Mateus 5,3-4","text":"x","placeholder":"p","footnote":"f","canDelete":true}"""),
+        )
+        assertEquals(NoteSheetState("Mateus 5,3-4", "x", "p", "f", true), state)
+        assertFalse(NoteSheetState.from(call("""{"title":"t"}""")).canDelete)
+    }
+
+    @Test
+    fun selectionBarOffersNoteBeforeCopyAndShare() {
+        assertEquals(
+            listOf("selection-note", "selection-copy", "selection-share"),
+            SELECTION_ACTIONS.map { it.third },
+        )
     }
 }
 
@@ -869,6 +891,16 @@ class FilterEchoTest {
         assertTrue(takesQuery("paz", sent = "amo", focused = false))
         // The page cleared the filter: cleared even while typing.
         assertTrue(takesQuery("", sent = "amo", focused = true))
+    }
+}
+
+/** A verse's note, opened again. */
+class NoteFieldTest {
+    @Test
+    fun putsTheCursorAfterTheNote() {
+        // At the start, what was typed went before the old text.
+        assertEquals(TextRange(5), noteField("Antes").selection)
+        assertEquals(TextRange.Zero, noteField("").selection)
     }
 }
 

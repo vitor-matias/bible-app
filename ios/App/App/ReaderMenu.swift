@@ -162,6 +162,7 @@ enum ReaderMenu {
         if state.canShare, !onBar.contains(.share) {
             reading.append(action("Partilhar", "square.and.arrow.up", "share", send: send))
         }
+        reading.append(action("As minhas notas", "note.text", "my-notes", send: send))
         var app: [UIMenuElement] = [
             action("Como usar a app", "questionmark.circle", "help", send: send),
             action("Sobre a Bíblia", "info.circle", "about", send: send),

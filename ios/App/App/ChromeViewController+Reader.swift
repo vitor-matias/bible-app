@@ -83,8 +83,21 @@ extension ChromeViewController {
             readerItem.rightBarButtonItems = nil
             navigationItem.title = state.selectionTitle
         }
-        var leftItems = [moreItem] + sides.left.flatMap(barItems)
-        if leftSpace.width > 0 { leftItems.append(leftSpace) }
+        // Verses chosen: as Photos' select mode, the top bar has only ✕ and
+        // what is chosen, the bottom one only what to do with it. Below, a
+        // long reference ("Sl 119,103-105") sent Copiar and Partilhar into a
+        // ⋯ menu. The vertical bar keeps its column.
+        let selecting = state.selectionTitle != nil && !usesVerticalBar
+        selectionTitleLabel.text = state.selectionTitle
+        selectionTitleLabel.accessibilityLabel = state.selectionLabel ?? state.selectionTitle
+        selectionTitleLabel.sizeToFit()
+        if selecting {
+            readerItem.titleView = selectionTitleLabel
+        } else if readerItem.titleView === selectionTitleLabel {
+            readerItem.titleView = nil
+        }
+        var leftItems = selecting ? [selectionDoneItem] : [moreItem] + sides.left.flatMap(barItems)
+        if !selecting && leftSpace.width > 0 { leftItems.append(leftSpace) }
         if barItem.leftBarButtonItems ?? [] != leftItems {
             // As the web header: its menu in the left corner, here ⋯, then the
             // text button, each in a glass circle of its own rather than one
@@ -152,27 +165,24 @@ extension ChromeViewController {
         // is gone from the floating bar (the small one only shows with the bars
         // hidden, which a selection prevents); in the vertical bar, whose
         // column keeps the passage, its title goes to the system bar's.
-        let wasSelecting = (toolbar.items ?? []).contains(selectionDoneItem)
-            || (toolbarItems ?? []).contains(selectionDoneItem)
-        if let title = state.selectionTitle {
-            selectionTitleLabel.text = title
-            selectionTitleLabel.accessibilityLabel = title
-            for item in [selectionDoneItem, selectionHighlightItem, selectionCopyItem, selectionShareItem] { item.isEnabled = enabled }
+        let wasSelecting = (toolbar.items ?? []).contains(selectionCopyItem)
+            || (toolbarItems ?? []).contains(selectionCopyItem)
+        if state.selectionTitle != nil {
+            for item in [selectionDoneItem, selectionHighlightItem, selectionNoteItem, selectionCopyItem, selectionShareItem] { item.isEnabled = enabled }
             selectionHighlightItem.menu = highlightMenu(state)
             if usesVerticalBar {
-                system = [selectionDoneItem, selectionSpace, selectionHighlightItem, selectionCopyItem, selectionShareItem]
+                system = [selectionDoneItem, selectionSpace, selectionHighlightItem, selectionNoteItem, selectionCopyItem, selectionShareItem]
             } else {
-                // ✕ and Partilhar sit at the ends: kept out of a wider side
-                // inset the bar reaches into, as the arrows are.
+                // Centred clear of a wider side inset the bar reaches into.
                 floating = (toolbarLeadingInset > 0 ? [leadingInsetSpace] : [])
-                    + [selectionDoneItem, passageSpaces[0], selectionTitleItem, passageSpaces[1],
-                       selectionHighlightItem, selectionCopyItem, selectionShareItem]
+                    + [passageSpaces[0], selectionHighlightItem, selectionNoteItem,
+                       selectionCopyItem, selectionShareItem, passageSpaces[1]]
                     + (toolbarTrailingInset > 0 ? [trailingInsetSpace] : [])
             }
         }
         let swap = (state.selectionTitle != nil) != wasSelecting && toolbar.window != nil
         // An item shows in one bar at a time: the bar losing it lets go first.
-        if !(sideways && !usesVerticalBar) && readerItem.titleView != nil { readerItem.titleView = nil }
+        if state.selectionTitle == nil && !(sideways && !usesVerticalBar) && readerItem.titleView != nil { readerItem.titleView = nil }
         let setFloating = { if self.toolbar.items ?? [] != floating { self.toolbar.setItems(floating, animated: swap) } }
         let setSystem = { if self.toolbarItems ?? [] != system { self.setToolbarItems(system, animated: swap) } }
         if usesVerticalBar {
@@ -182,7 +192,7 @@ extension ChromeViewController {
             setSystem()
             setFloating()
         }
-        if sideways && !usesVerticalBar && readerItem.titleView !== passageButton { readerItem.titleView = passageButton }
+        if state.selectionTitle == nil && sideways && !usesVerticalBar && readerItem.titleView !== passageButton { readerItem.titleView = passageButton }
     }
 
     /// Where the book's name doesn't fit in `room`, "Dt 3": too wide a toolbar
@@ -241,7 +251,8 @@ extension ChromeViewController {
     func setReaderRightItems() {
         guard state.mode == .reader else { return }
         let barItem = usesVerticalBar ? navigationItem : readerItem
-        let rightItems = readerRightItems(state)
+        // Verses chosen: the top bar keeps only ✕ and what is chosen.
+        let rightItems = state.selectionTitle != nil && !usesVerticalBar ? [] : readerRightItems(state)
         if barItem.rightBarButtonItems ?? [] != rightItems {
             if #available(iOS 26.0, *) {
                 for item in rightItems { item.sharesBackground = false }
