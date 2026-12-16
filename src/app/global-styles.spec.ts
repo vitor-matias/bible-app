@@ -114,6 +114,19 @@ describe("global styles", () => {
         expect(getComputedStyle(arrow).bottom).toBe("172px")
         expect(getComputedStyle(openToast()).marginBottom).toBe("228px")
       })
+
+      // The bar lay over the copyright notice at a chapter's end.
+      it("leaves room for the copyright notice, and hides a page's", () => {
+        const notice = document.createElement("div")
+        notice.className = "copyright-footer"
+        document.body.append(notice)
+        expect(getComputedStyle(notice).marginBottom).toBe("156px")
+        expect(getComputedStyle(notice).visibility).toBe("visible")
+
+        notice.classList.add("fixed-footer")
+        expect(getComputedStyle(notice).visibility).toBe("hidden")
+        notice.remove()
+      })
     })
 
     // The auto-scroll controls, centred at the foot, covered the arrows'
