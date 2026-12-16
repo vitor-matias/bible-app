@@ -2046,7 +2046,7 @@ describe("HeaderComponent with the iOS native bars", () => {
     expect(nativeChrome.share).toHaveBeenCalledWith({
       title: "Bíblia Sagrada",
       text: expect.stringMatching(
-        /^v1 v2 v3\n— Génesis 3,1-3\nhttps?:\/\/\S+verseStart=1&verseEnd=3$/,
+        /^v1 v2 v3\n— Génesis 3,1-3\nContinue a ler na Bíblia Sagrada: https?:\/\/\S+verseStart=1&verseEnd=3$/,
       ),
       linkTitle: "Génesis 3,1-3: v1 v2 v3",
     })
@@ -2054,7 +2054,9 @@ describe("HeaderComponent with the iOS native bars", () => {
     actions.next({ id: "selection-copy" })
     await fixture.whenStable()
     expect(nativeChrome.copy).toHaveBeenCalledWith(
-      expect.stringMatching(/^v1 v2 v3\n— Génesis 3,1-3\nhttps?:/),
+      expect.stringMatching(
+        /^v1 v2 v3\n— Génesis 3,1-3\nContinue a ler na Bíblia Sagrada: https?:/,
+      ),
     )
 
     const cancel = vi.spyOn(selection, "cancel")

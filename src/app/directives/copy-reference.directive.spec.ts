@@ -82,7 +82,7 @@ describe("CopyReferenceDirective", () => {
 
     expect(link).toHaveBeenCalledWith([3])
     expect(text).toMatch(
-      /\n— Mateus 5,3\nhttps:\/\/biblia\.example\/mt\/5\?verseStart=3$/,
+      /\n— Mateus 5,3\nContinue a ler na Bíblia Sagrada: https:\/\/biblia\.example\/mt\/5\?verseStart=3$/,
     )
   })
 
