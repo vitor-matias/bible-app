@@ -7,16 +7,6 @@
     </button>
   </div>
 
-  @if (removed; as gone) {
-  <button type="button" class="move-row remove-undo" (click)="undoRemove()">
-    <mat-icon class="move-icon">undo</mat-icon>
-    <span class="move-text">
-      <span class="move-title">Desfazer</span>
-      <span class="move-detail">O marcador {{ gone.name }} volta a {{ gone.from }}.</span>
-    </span>
-  </button>
-  }
-
   @if (sheet.move; as offer) {
   <button type="button" class="move-row" (click)="moveOrUndo()" [style.--tone-theme]="ribbonColor(offer.color)">
     @if (offer.done) {
@@ -66,10 +56,18 @@
     }
   </div>
 
-  <!-- Said as it changes, as the native sheets do: a ribbon set, moved or taken off. -->
-  <p class="hint" role="status" aria-live="polite">{{ hint }}</p>
+  <!-- Of one height whatever it says, or the ribbons jump under the finger. -->
+  <div class="foot" [class.offers-undo]="removed">
+    <!-- Said as it changes, as the native sheets do: a ribbon set, moved or taken off. -->
+    <p class="hint" role="status" aria-live="polite">{{ hint }}</p>
+    @if (removed; as gone) {
+    <button type="button" mat-button class="remove-undo" (click)="undoRemove()"
+      [attr.aria-label]="'Desfazer: o marcador ' + gone.name + ' volta a ' + gone.from">Desfazer</button>
+    } @else if (hasMarked) {
+    <p class="hint ribbon-hint">{{ removeHint }}</p>
+    }
+  </div>
   @if (hasMarked) {
-  <p class="hint ribbon-hint">{{ removeHint }}</p>
   <span id="ribbon-remove-hint" class="sr-only">Prima a tecla de menu ou Shift+F10 para remover o marcador.</span>
   }
 </div>

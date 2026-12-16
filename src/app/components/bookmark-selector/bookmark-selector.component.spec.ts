@@ -397,9 +397,9 @@ describe("BookmarkSelectorComponent", () => {
       removeItem()?.click()
       bookmarksSubject.next([])
       fixture.detectChanges()
-      expect(undoButton()?.textContent).toContain("Desfazer")
-      expect(undoButton()?.textContent).toContain(
-        "O marcador azul volta a Marcos 2.",
+      expect(undoButton()?.textContent?.trim()).toBe("Desfazer")
+      expect(undoButton()?.getAttribute("aria-label")).toBe(
+        "Desfazer: o marcador azul volta a Marcos 2",
       )
 
       bookmarkServiceSpy.addBookmark.mockClear()
@@ -519,6 +519,25 @@ describe("BookmarkSelectorComponent", () => {
       expect(undoButton()).toBeNull()
     })
 
+    // Past it, the line beside «Desfazer» would speak of the new mark.
+    it("drops the undo on going on to mark another ribbon", async () => {
+      rightClick(button("Azul,"))
+      await settle()
+      removeItem()?.click()
+      bookmarksSubject.next([])
+      fixture.detectChanges()
+
+      button("Vermelho").click()
+      bookmarksSubject.next([
+        { bookId: "GEN", chapter: 1, color: "red", timestamp: 9 },
+      ])
+      fixture.detectChanges()
+      expect(undoButton()).toBeNull()
+      expect(
+        fixture.nativeElement.querySelector(".hint").textContent,
+      ).toContain("está marcado")
+    })
+
     it("drops the undo when the ribbon is marked again some other way", async () => {
       rightClick(button("Azul,"))
       await settle()
@@ -555,12 +574,14 @@ describe("BookmarkSelectorComponent", () => {
     const hint = (): HTMLElement | null =>
       fixture.nativeElement.querySelector(".ribbon-hint")
 
-    /** Renders the sheet with these pointers, as (any-pointer: …) sees them. */
+    /** Renders the sheet with these pointers, the first its main one. */
     function withPointers(...pointers: ("fine" | "coarse")[]): void {
       vi.spyOn(window, "matchMedia").mockImplementation(
         (query) =>
           ({
-            matches: pointers.some((p) => query === `(any-pointer: ${p})`),
+            matches:
+              query === `(pointer: ${pointers[0]})` ||
+              pointers.some((p) => query === `(any-pointer: ${p})`),
           }) as MediaQueryList,
       )
       fixture = TestBed.createComponent(BookmarkSelectorComponent)
@@ -595,13 +616,13 @@ describe("BookmarkSelectorComponent", () => {
       )
     })
 
-    // A tablet with a mouse, or a touch-screen laptop: the primary pointer
-    // alone gave one of them a way that did nothing.
-    it("tells both ways when there are both a mouse and a finger", () => {
+    // Phones that take a pen were told to click with the right button.
+    it("never speaks of a right button where touch comes first", () => {
       withPointers("coarse", "fine")
       expect(hint()?.textContent).toContain(
-        "Mantenha premido ou clique com o botão direito num marcador para o remover.",
+        "Mantenha premido um marcador para o remover.",
       )
+      expect(fixture.nativeElement.textContent).not.toContain("botão direito")
     })
 
     it("is absent when no ribbon marks one", () => {
@@ -609,6 +630,32 @@ describe("BookmarkSelectorComponent", () => {
       fixture.detectChanges()
       expect(hint()).toBeNull()
     })
+  })
+
+  // The first mark added a line, and a removal a row: the ribbons jumped.
+  it("keeps its height as a ribbon is marked, removed and put back", () => {
+    const sheet = fixture.nativeElement.querySelector(
+      ".bookmark-sheet",
+    ) as HTMLElement
+    document.body.append(fixture.nativeElement)
+    fixture.nativeElement.style.cssText = "display: block; width: 374px"
+    const height = (marks: Bookmark[]) => {
+      bookmarksSubject.next(marks)
+      fixture.detectChanges()
+      return sheet.offsetHeight
+    }
+    const here: Bookmark[] = [
+      { bookId: "GEN", chapter: 1, color: "blue", timestamp: 9 },
+    ]
+
+    const free = height([])
+    expect(free).toBeGreaterThan(0)
+    expect(height(here)).toBe(free)
+
+    component.removeRibbon("blue")
+    expect(height([])).toBe(free)
+    expect(sheet.querySelector(".remove-undo")).not.toBeNull()
+    expect(height(here)).toBe(free)
   })
 
   it("closes from its own button", () => {

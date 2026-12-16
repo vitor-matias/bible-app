@@ -61,26 +61,11 @@ function swallowNextClick(): void {
 }
 
 /**
- * How to remove a ribbon with the pointers there are, not only the primary
- * one: a tablet with a mouse, or a laptop with a touch screen, takes both.
+ * Whether the device is used by touch first. Not any-pointer: phones that take
+ * a pen, or report a mouse they don't have, were told to right-click.
  */
-function pointers(view: Window | null) {
-  const has = (query: string) => !!view?.matchMedia?.(query).matches
-  return {
-    mouse: has("(any-pointer: fine)"),
-    touch: has("(any-pointer: coarse)"),
-  }
-}
-
-function removeHint(view: Window | null): string {
-  const { mouse, touch } = pointers(view)
-  if (mouse && touch) {
-    return "Mantenha premido ou clique com o botão direito num marcador para o remover."
-  }
-  return mouse
-    ? "Clique com o botão direito num marcador para o remover."
-    : "Mantenha premido um marcador para o remover."
-}
+const byTouch = (view: Window | null): boolean =>
+  !view?.matchMedia?.("(pointer: fine)").matches
 
 /** The removal offered, once made, as its undo. */
 interface RemoveOffer {
@@ -90,6 +75,9 @@ interface RemoveOffer {
   /** Where it was: "Mateus 5". */
   from: string
 }
+
+const removedNotice = ({ name, from }: RemoveOffer) =>
+  `O marcador ${name} foi removido de ${from}.`
 
 @Component({
   selector: "app-bookmark-selector",
@@ -116,12 +104,11 @@ export class BookmarkSelectorComponent implements OnInit {
 
   /** What the tiles, the move row and the hint show: see bookmarks-sheet.ts. */
   state?: BookmarksSheetState
+  private readonly touch = byTouch(inject(DOCUMENT).defaultView)
   /** A mouse has no long press: it removes by right-click. */
-  readonly removeHint = removeHint(inject(DOCUMENT).defaultView)
-  /** "Clique" where only a mouse is, as the remove hint tells it. */
-  private readonly verb = ((p) => (p.mouse && !p.touch ? "clique" : "toque"))(
-    pointers(inject(DOCUMENT).defaultView),
-  )
+  readonly removeHint = this.touch
+    ? "Mantenha premido um marcador para o remover."
+    : "Clique com o botão direito num marcador para o remover."
   /** What a removal or its undo did, said under the ribbons until the next tap. */
   private notice = ""
 
@@ -158,9 +145,12 @@ export class BookmarkSelectorComponent implements OnInit {
   }
 
   get hint(): string {
-    return (
-      this.notice || (this.state ? bookmarksHint(this.state, this.verb) : "")
-    )
+    if (this.notice) return this.notice
+    // Beside «Desfazer», what it undoes.
+    if (this.removed) return removedNotice(this.removed)
+    return this.state
+      ? bookmarksHint(this.state, this.touch ? "toque" : "clique")
+      : ""
   }
 
   /** As a screen reader should say a tile: its colour, where it is, whether it is here. */
@@ -249,7 +239,7 @@ export class BookmarkSelectorComponent implements OnInit {
       this.removing = undefined
       this.removed = removing
       this.undoing = false
-      this.notice = `O marcador ${removing.name} foi removido de ${removing.from}.`
+      this.notice = ""
       return
     }
     // The offer ends when the removed ribbon is marked again (its undo, a new
@@ -335,6 +325,8 @@ export class BookmarkSelectorComponent implements OnInit {
 
     // 2. If empty -> Assign to current, where there is a chapter to mark
     if (!canMark(this.data.bookId)) return
+    // Going on to mark something else: the line under the ribbons says that.
+    this.removed = undefined
     this.ribbonsService.assign(
       ribbon.value,
       this.data.bookId,
