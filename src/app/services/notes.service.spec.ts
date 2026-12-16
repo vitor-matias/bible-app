@@ -120,6 +120,7 @@ describe("NotesService", () => {
         "Bem-aventuranças",
         cite,
         5,
+        undefined,
       )
     })
 
@@ -133,6 +134,7 @@ describe("NotesService", () => {
         chosen[0],
         "x",
         cite,
+        undefined,
         undefined,
       )
     })
@@ -166,7 +168,13 @@ describe("NotesService", () => {
       expect(sheetData().title).toBe("Mateus 5,3-5")
       expect(sheetData().unsaved).toBe(false)
       await sheetData().save("Depois")
-      expect(marks.setNote).toHaveBeenCalledWith(verse(3), "Depois", own, 5)
+      expect(marks.setNote).toHaveBeenCalledWith(
+        verse(3),
+        "Depois",
+        own,
+        5,
+        undefined,
+      )
     })
 
     // The title showed the new range, and nothing saved it.
@@ -176,7 +184,13 @@ describe("NotesService", () => {
 
       expect(sheetData().unsaved).toBe(true)
       await sheetData().save("Antes")
-      expect(marks.setNote).toHaveBeenCalledWith(verse(3), "Antes", cite, 5)
+      expect(marks.setNote).toHaveBeenCalledWith(
+        verse(3),
+        "Antes",
+        cite,
+        5,
+        undefined,
+      )
     })
 
     // Material's own way back scrolls: in pages, to the chapter's start.
@@ -220,7 +234,30 @@ describe("NotesService", () => {
       await sheetData().save("Depois")
 
       expect(sheetData().title).toBe("Mateus 5,3-5")
-      expect(marks.setNote).toHaveBeenCalledWith(verse(3), "Depois", cite, 5)
+      expect(marks.setNote).toHaveBeenCalledWith(
+        verse(3),
+        "Depois",
+        cite,
+        5,
+        undefined,
+      )
+    })
+
+    // Cleared, a pause, typed again: the title was gone for good.
+    it("keeps the note's title when it is emptied and written again", async () => {
+      existing = { text: "Antes", title: "Título", cite, updated: 1 }
+      notes.openAt(verse(3))
+      await sheetData().save("")
+      existing = undefined
+      await sheetData().save("Depois")
+
+      expect(marks.setNote).toHaveBeenLastCalledWith(
+        verse(3),
+        "Depois",
+        cite,
+        undefined,
+        "Título",
+      )
     })
 
     it("opens nothing from a verse with no note", () => {
@@ -336,7 +373,13 @@ describe("NotesService", () => {
 
       await vi.advanceTimersByTimeAsync(1)
       expect(marks.setNote).toHaveBeenCalledTimes(1)
-      expect(marks.setNote).toHaveBeenCalledWith(chosen[0], "AB", cite, 5)
+      expect(marks.setNote).toHaveBeenCalledWith(
+        chosen[0],
+        "AB",
+        cite,
+        5,
+        undefined,
+      )
     })
 
     // Closing the sheet within the pause lost what was typed last.
@@ -347,7 +390,13 @@ describe("NotesService", () => {
       await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS * 2)
 
       expect(marks.setNote).toHaveBeenCalledTimes(1)
-      expect(marks.setNote).toHaveBeenCalledWith(chosen[0], "Final", cite, 5)
+      expect(marks.setNote).toHaveBeenCalledWith(
+        chosen[0],
+        "Final",
+        cite,
+        5,
+        undefined,
+      )
 
       actions.next({ id: "note-input", text: "late" })
       actions.next({ id: "note-closed", text: "later" })
@@ -380,6 +429,7 @@ describe("NotesService", () => {
         chosen[0],
         "x",
         cite,
+        undefined,
         undefined,
       )
     })
@@ -439,6 +489,7 @@ describe("NotesService", () => {
         "Antes",
         cite,
         5,
+        undefined,
       )
     })
 
