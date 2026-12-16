@@ -89,9 +89,18 @@ export class StudyNotesComponent implements OnDestroy {
     const verses = this.selection.verses()
     const from = verses[0]
     const last = verses[verses.length - 1]
-    const cite = this.selection.citation(verses)
+    let cite = this.selection.citation(verses)
     if (!chapter || !from || !last || !cite) return null
-    const to = last.number !== from.number ? last.number : undefined
+    let to = last.number !== from.number ? last.number : undefined
+    // As NotesService: a pick inside a stored note keeps its range, and a
+    // wider one is cited over every verse, not only those picked.
+    const note = this.marks.noteOf(from)
+    if (note && last.number <= (note.to ?? from.number)) {
+      to = note.to
+      cite = note.cite
+    } else if (to !== undefined) {
+      cite = this.selection.citation(this.selection.between(from, last)) ?? cite
+    }
     return {
       from,
       to,

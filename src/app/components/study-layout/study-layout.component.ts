@@ -19,6 +19,7 @@ import {
 } from "@angular/core"
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { MatDialog } from "@angular/material/dialog"
+import { Router } from "@angular/router"
 import type { Subscription } from "rxjs"
 import { BibleApiService } from "../../services/bible-api.service"
 import { BookService } from "../../services/book.service"
@@ -94,6 +95,7 @@ export class StudyLayoutComponent {
   /** The layout is drawn: the reader puts the text back where it was. */
   readonly ready = output<void>()
 
+  private readonly router = inject(Router)
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef)
   private readonly preferences = inject(PreferencesService)
   private readonly studyMode = inject(StudyModeService)
@@ -407,7 +409,17 @@ export class StudyLayoutComponent {
         this.bookService.getUrlAbrv(book),
         this.bookService.getChapterUrlSegment(chapter.number),
       ],
+      queryParams: this.linkedVerseParams(),
     })
+  }
+
+  /** The verses the address names, so the way back opens on them. */
+  private linkedVerseParams(): Record<string, string> | null {
+    const { verseStart, verseEnd } = this.router.parseUrl(
+      this.router.url,
+    ).queryParams
+    if (!verseStart) return null
+    return verseEnd ? { verseStart, verseEnd } : { verseStart }
   }
 
   /**

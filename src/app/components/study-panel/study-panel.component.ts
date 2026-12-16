@@ -48,6 +48,7 @@ import {
   sectionStartsIn,
 } from "../../utils/chapter-references"
 import { clickIfMouse } from "../../utils/pointer-hint"
+import { storedRange } from "../../utils/verse-ref"
 import { StudyNotesComponent } from "../study-notes/study-notes.component"
 import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
 
@@ -104,8 +105,9 @@ export type ParallelRequest = {
   label: string
   bookId: Book["id"]
   chapterNumber: Chapter["number"]
-  verseStart?: Verse["number"]
-  verseEnd?: Verse["number"]
+  /** As printed ("16", "A17"), not the keys verses are stored under. */
+  verseStart?: string | number
+  verseEnd?: string | number
   /** Cited to the end of the chapter and beyond, as "Lucas 1,5-2,52" is. */
   runsOn?: boolean
   link: (string | number)[]
@@ -782,7 +784,8 @@ export class StudyPanelComponent implements OnChanges {
       label: hit.reference,
       bookId: hit.bookId,
       chapterNumber: hit.chapterNumber,
-      verseStart: hit.number,
+      // Printed, as a reference's: the stored key differs after an addition.
+      verseStart: hit.queryParams?.["verseStart"] ?? hit.number,
       link: hit.link,
       queryParams: hit.queryParams,
     })
@@ -795,7 +798,7 @@ export class StudyPanelComponent implements OnChanges {
       label: entry.label,
       bookId: entry.bookId,
       chapterNumber: entry.chapterNumber,
-      verseStart: entry.verse,
+      verseStart: entry.queryParams?.["verseStart"] ?? entry.verse,
       link: entry.link,
       queryParams: entry.queryParams,
     })
@@ -1415,9 +1418,12 @@ export class StudyPanelComponent implements OnChanges {
   private static fill(entry: ReferenceEntry, chapter: Chapter): void {
     // Verse 0 is the chapter's front matter, not a verse to quote.
     const verses = (chapter.verses ?? []).filter((verse) => verse.number > 0)
-    const start = entry.verseStart
+    const range =
+      entry.verseStart === undefined
+        ? undefined
+        : storedRange(verses, entry.verseStart, entry.verseEnd)
     const wanted =
-      start === undefined
+      entry.verseStart === undefined
         ? // A whole chapter: its opening verses stand for it, the same way
           // the opening of a long range does.
           verses
@@ -1426,9 +1432,9 @@ export class StudyPanelComponent implements OnChanges {
           // cited and then some.
           verses.filter(
             (verse) =>
-              verse.number >= start &&
-              (entry.runsOn === true ||
-                verse.number <= (entry.verseEnd ?? start)),
+              !!range &&
+              verse.number >= range.start &&
+              (entry.runsOn === true || verse.number <= range.end),
           )
     if (!wanted.length) {
       entry.failed = true

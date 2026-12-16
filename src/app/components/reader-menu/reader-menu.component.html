@@ -6,7 +6,7 @@
       <mat-icon>{{ getThemeIcon() }}</mat-icon>
       <span class="menu-control-label">{{ getThemeLabel() }}</span>
     </button>
-    @if (viewMode() !== null && studyMode() !== 'on') {
+    @if (viewMode() !== null && !(studyMode() === 'on' && studyShown())) {
     <!-- Study mode never pages: the switch would change only what is saved. -->
     <button type="button" mat-menu-item class="menu-control labelled" (click)="toggleViewMode.emit()" [matTooltip]="getViewModeTooltip()" matTooltipPosition="above" [attr.aria-label]="getViewModeTooltip()">
       <mat-icon>{{ getViewModeIcon() }}</mat-icon>

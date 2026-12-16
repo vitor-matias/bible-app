@@ -81,7 +81,9 @@ describe("NotesService", () => {
       "between",
       "clear",
       "choose",
+      "inPassage",
     ])
+    selection.inPassage.mockReturnValue(true)
     selection.between.mockReturnValue([])
     selection.verses.mockImplementation(() => chosen)
     selection.citation.mockReturnValue(cite)
@@ -167,6 +169,19 @@ describe("NotesService", () => {
       expect(selection.choose).toHaveBeenCalledWith([3, 4, 5])
       expect(asked).toHaveBeenCalledExactlyOnceWith("notes")
       expect(bottomSheet.open).not.toHaveBeenCalled()
+    })
+
+    // A passage beside the chapter: the tab would edit the chapter's verse of
+    // the same number.
+    it("opens the sheet for a note of a verse outside the chapter read", () => {
+      TestBed.inject(StudyModeService).layoutDrawn.set(true)
+      selection.inPassage.mockReturnValue(false)
+      existing = { text: "Antes", cite, updated: 1 }
+
+      notes.openAt(verse(3))
+
+      expect(selection.choose).not.toHaveBeenCalled()
+      expect(bottomSheet.open).toHaveBeenCalled()
     })
 
     // A single verse is no range: `to` would repeat the verse it starts on.

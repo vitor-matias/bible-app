@@ -8,6 +8,7 @@ import {
   viewChild,
 } from "@angular/core"
 import { RouterLink } from "@angular/router"
+import { storedRange } from "../../utils/verse-ref"
 import type { ParallelRequest } from "../study-panel/study-panel.component"
 import { VerseComponent } from "../verse/verse.component"
 
@@ -55,11 +56,19 @@ export class StudyBesideComponent {
 
   /** True while this verse is one of those the reference actually names. */
   isCited(verse: Verse): boolean {
-    const { verseStart: start, verseEnd, runsOn } = this.passage()
-    if (start === undefined) return false
+    const range = this.range()
+    if (!range) return false
     // A reference that runs out of its chapter cites the rest of it.
-    if (runsOn) return verse.number >= start
-    return verse.number >= start && verse.number <= (verseEnd ?? start)
+    if (this.passage().runsOn) return verse.number >= range.start
+    return verse.number >= range.start && verse.number <= range.end
+  }
+
+  /** The cited verses, by the keys they are stored under. */
+  private range() {
+    const { verseStart, verseEnd, chapter } = this.passage()
+    return verseStart === undefined || !chapter?.verses
+      ? undefined
+      : storedRange(chapter.verses, verseStart, verseEnd)
   }
 
   nextStartsWithQuote(index: number): boolean {
@@ -76,7 +85,7 @@ export class StudyBesideComponent {
    * the layout once the chapter is drawn.
    */
   scrollToCitation(): void {
-    const start = this.passage().verseStart
+    const start = this.range()?.start
     const body = this.body()?.nativeElement
     if (start === undefined || !body) return
     const target = body.querySelector<HTMLElement>(`[id="parallel-${start}"]`)

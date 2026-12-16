@@ -3,6 +3,7 @@ import { TestBed } from "@angular/core/testing"
 import { MatMenuModule, MatMenuTrigger } from "@angular/material/menu"
 import { By } from "@angular/platform-browser"
 import type { TextSize } from "../../directives/unified-gesture.directive"
+import { StudyModeService } from "../../services/study-mode.service"
 import { ToastService } from "../../services/toast.service"
 import { ReaderMenuComponent } from "./reader-menu.component"
 
@@ -74,12 +75,24 @@ describe("ReaderMenuComponent", () => {
 
     // In study mode the text never pages: the switch would only change what is saved.
     it("names the way back, and takes the page-by-page switch away", () => {
+      TestBed.overrideProvider(StudyModeService, {
+        useValue: { shown: signal(true) },
+      })
       openWith("on")
 
       expect(entry()?.textContent).toContain("Voltar ao modo de leitura")
       expect(
         document.querySelector('[aria-label^="Texto contínuo"]'),
       ).toBeNull()
+    })
+
+    // Asked for, and its chunk never came: the page is still the reader's.
+    it("keeps the page-by-page switch while study mode isn't drawn", () => {
+      openWith("on")
+
+      expect(
+        document.querySelector('[aria-label^="Texto contínuo"]'),
+      ).not.toBeNull()
     })
 
     const keysEntry = () =>

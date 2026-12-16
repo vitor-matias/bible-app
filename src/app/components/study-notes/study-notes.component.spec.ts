@@ -138,6 +138,10 @@ describe("StudyNotesComponent", () => {
               link: { verseStart: verses[0].number },
             }
           : undefined,
+      between: (from: Verse, to: Verse) =>
+        chapter().verses?.filter(
+          (v) => v.number >= from.number && v.number <= to.number,
+        ) ?? [],
       choose: (numbers: readonly number[]) =>
         chosen.set(
           chapter().verses?.filter((v) => numbers.includes(v.number)) ?? [],
@@ -186,6 +190,31 @@ describe("StudyNotesComponent", () => {
       expect(field().value).toBe("Bem-aventurados")
       expect(titleField().value).toBe("Pobres")
       expect(titleField().maxLength).toBe(MAX_TITLE)
+    })
+
+    // One verse of a note over three: the edit saved it as that verse's alone.
+    it("keeps a note's range when only its first verse is chosen", async () => {
+      const cite = { label: "Mateus 5,3-5", link: { verseStart: 3 } }
+      await start([note(3, "Antes", { to: 5, cite })])
+      select(3)
+      await settle()
+      await type("Depois")
+      await blur()
+
+      expect(savedNote(3)).toEqual(
+        expect.objectContaining({ text: "Depois", to: 5, cite }),
+      )
+    })
+
+    it("cites every verse up to the last of a scattered pick", async () => {
+      await start([])
+      select(3, 7)
+      await settle()
+      await type("Nota")
+      await blur()
+
+      expect(savedNote(3)?.to).toBe(7)
+      expect(savedNote(3)?.cite.label).toBe("Mateus 5,3-7")
     })
 
     it("names a range by the verses chosen, and keeps it when saved", async () => {
@@ -665,7 +694,8 @@ describe("StudyNotesComponent", () => {
     })
 
     it("chooses all the verses of a note over a range", async () => {
-      await start([note(3, "Trecho", { to: 5 })])
+      const cite = { label: "Mateus 5,3-5", link: { verseStart: 3 } }
+      await start([note(3, "Trecho", { to: 5, cite })])
       ;(el(".note-item") as HTMLElement).click()
       await settle()
 

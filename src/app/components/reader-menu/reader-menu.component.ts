@@ -40,6 +40,8 @@ export type StudyModeItem = "off" | "on"
  * The menu of the reader's header, which the pastoral index shares: the page
  * opens it with `[matMenuTriggerFor]="menu.menu"` and answers what is its own.
  */
+import { StudyModeService } from "../../services/study-mode.service"
+
 @Component({
   selector: "reader-menu",
   exportAs: "readerMenu",
@@ -72,6 +74,8 @@ export class ReaderMenuComponent {
   readonly autoScrollControlsVisible = input<boolean | null>(null)
   /** Study mode's entry, or null where the page has none. */
   readonly studyMode = input<StudyModeItem | null>(null)
+  /** On screen, not merely asked for: its chunk may never come. */
+  protected readonly studyShown = inject(StudyModeService).shown
   /** Whether the list of study mode's keys is on offer. */
   readonly shortcuts = input(false)
   /** The text's size and range, or null until it is known. */

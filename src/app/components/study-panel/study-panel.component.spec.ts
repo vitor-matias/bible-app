@@ -2416,7 +2416,7 @@ describe("StudyPanelComponent", () => {
       const opened: ParallelRequest[] = []
       component.openBeside.subscribe((request) => opened.push(request))
 
-      // Where the pane scrolls to is the stored number, not the link's.
+      // The printed verse, which the pane resolves against the chapter.
       component.openCitationBeside(
         citation({ verse: 33, queryParams: { verseStart: "A16" } }),
       )
@@ -2425,7 +2425,7 @@ describe("StudyPanelComponent", () => {
         expect.objectContaining({
           bookId: "mrk",
           chapterNumber: 12,
-          verseStart: 33,
+          verseStart: "A16",
           queryParams: { verseStart: "A16" },
           label: "Marcos 12,31",
         }),

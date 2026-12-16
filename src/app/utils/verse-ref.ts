@@ -143,6 +143,25 @@ export function resolveVerseKey(
 }
 
 /**
+ * The stored keys of the first and last verse a citation names; undefined for
+ * a verse the chapter doesn't have.
+ */
+export function storedRange(
+  verses: readonly StoredVerse[],
+  start: string | number,
+  end?: string | number,
+): { start: number; end: number } | undefined {
+  const ref = parseVerseRef(String(start))
+  const first = ref && resolveVerseKey(verses, ref)
+  if (!ref || first === undefined) return undefined
+  const endRef = end === undefined ? undefined : parseVerseRef(String(end))
+  return {
+    start: first,
+    end: endRef ? resolveVerseEndKey(verses, endRef, ref.addition) : first,
+  }
+}
+
+/**
  * The same for the end of a range. One the chapter lacks ("Est 1,20-23" in a
  * chapter of 22, or a verse the translation omits) ends the range at the last
  * verse of its kind before it, as stored: the printed number would fall before

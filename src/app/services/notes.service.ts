@@ -78,7 +78,13 @@ export class NotesService {
   openAt(verse: Verse): void {
     const note = this.marks.noteOf(verse)
     if (!note) return
-    if (!this.nativeChrome.enabled && this.studyMode.layoutDrawn()) {
+    // The panel edits the chapter being read: a note of a passage beside it
+    // opens in the sheet.
+    if (
+      !this.nativeChrome.enabled &&
+      this.studyMode.layoutDrawn() &&
+      this.selection.inPassage(verse)
+    ) {
       // The notes tab, with the note's own verses chosen, as the bar's Nota.
       const last = note.to ?? verse.number
       this.selection.choose(

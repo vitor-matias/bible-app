@@ -10,7 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { MatBottomSheet } from "@angular/material/bottom-sheet"
 import { MatDialog } from "@angular/material/dialog"
 import { By } from "@angular/platform-browser"
-import { provideRouter } from "@angular/router"
+import { provideRouter, Router } from "@angular/router"
 import { of, Subject, throwError } from "rxjs"
 import { BibleApiService } from "../../services/bible-api.service"
 import { BibleReferenceService } from "../../services/bible-reference.service"
@@ -747,6 +747,22 @@ describe("StudyLayoutComponent", () => {
       fixture.detectChanges()
 
       expect(trail.entries.map((e) => e.label)).toEqual(["Gn 2", "Gn 3"])
+    })
+
+    it("keeps the verse the address names, for the way back", async () => {
+      await render()
+      vi.spyOn(TestBed.inject(Router), "url", "get").mockReturnValue(
+        "/gn/3?verseStart=12&q=x",
+      )
+      fixture.componentInstance.chapter.set({
+        bookId: "gen",
+        number: 3,
+        verses: [],
+      } as unknown as Chapter)
+      fixture.detectChanges()
+
+      const trail = TestBed.inject(ReadingTrailService)
+      expect(trail.entries.at(-1)?.queryParams).toEqual({ verseStart: "12" })
     })
 
     it("names an introduction as one", async () => {
