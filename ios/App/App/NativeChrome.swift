@@ -538,6 +538,13 @@ final class MarksCloud {
                 guard let parsed = try? JSONSerialization.jsonObject(with: current) as? [[String: Any]] else { continue }
                 stored = parsed
             }
+            // The baseline is what was last read, not what the page has merged:
+            // a push made before it merged would put its older copy back over
+            // another device's newer one. That is read again instead.
+            if Self.isBehind(list, stored) {
+                skipped = true
+                continue
+            }
             let sent = Set(list.compactMap(Self.verseId))
             let merged = list + stored.filter { Self.verseId($0).map { !sent.contains($0) } ?? true }
             guard let data = try? JSONSerialization.data(withJSONObject: merged, options: [.sortedKeys]) else { continue }
@@ -551,6 +558,26 @@ final class MarksCloud {
         store.synchronize()
         if full { send("marks-cloud-full", [:]) }
         if skipped { sendAll() }
+    }
+
+    /// Whether a verse of `page` has an older colour or note than the stored one.
+    private static func isBehind(_ page: [[String: Any]], _ stored: [[String: Any]]) -> Bool {
+        var mine: [String: (colour: Double, note: Double)] = [:]
+        for mark in page {
+            if let id = verseId(mark) { mine[id] = times(mark) }
+        }
+        return stored.contains { record in
+            guard let id = verseId(record), let have = mine[id] else { return false }
+            let theirs = times(record)
+            return theirs.colour > have.colour || theirs.note > have.note
+        }
+    }
+
+    /// When a record's colour and note were last changed (0: never, or unreadable).
+    private static func times(_ mark: [String: Any]) -> (colour: Double, note: Double) {
+        let written = (mark["note"] as? [String: Any])?["updated"] as? NSNumber
+        let note = written ?? mark["noteCleared"] as? NSNumber
+        return ((mark["updated"] as? NSNumber)?.doubleValue ?? 0, note?.doubleValue ?? 0)
     }
 
     private static func verseId(_ mark: [String: Any]) -> String? {

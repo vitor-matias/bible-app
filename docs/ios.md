@@ -207,7 +207,8 @@ stays on the device and no change notification arrives. Write rules:
   can reload within one native run) and the first call of a run only read and send
   `marks-cloud`; they write nothing.
 - Later calls write a key only if it still holds what was last read or written; a key
-  changed elsewhere is skipped and the page gets everything again to merge.
+  changed elsewhere is skipped and the page gets everything again to merge. So is a key holding
+  a newer colour or note than the page's for a verse: the page may not have merged it yet.
 - A change of iCloud account sends the page everything again, so the new account's marks are
   merged before anything is written to its store.
 - The page drops records it can't use (a newer app's field, a note over the cap, a book

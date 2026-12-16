@@ -1023,6 +1023,27 @@ final class MarksCloudTests: XCTestCase {
         XCTAssertEqual(store.writes.sorted(), ["marks.mt"])
     }
 
+    // Read, so the baseline matches, but not merged by the page yet.
+    func testAnOlderCopyNeverGoesOverANewerOne() throws {
+        func record(_ colour: Int, _ note: Int) -> [String: Any] {
+            var record = mark("mt", 1)
+            record["updated"] = colour
+            record["note"] = ["text": "n", "updated": note]
+            return record
+        }
+        let theirs = try JSONSerialization.data(withJSONObject: [record(20, 20)], options: [.sortedKeys])
+        store.values["marks.mt"] = theirs
+        cloud.sync([])
+        for older in [record(10, 20), record(20, 10)] {
+            sent = []
+            cloud.sync([older])
+            XCTAssertEqual(store.values["marks.mt"], theirs)
+            XCTAssertEqual(sent.map(\.0), ["marks-cloud"])
+        }
+        cloud.sync([record(30, 20)])
+        XCTAssertNotEqual(store.values["marks.mt"], theirs)
+    }
+
     func testReadsBackAllMarksSkippingACorruptKey() {
         store.values["marks.lc"] = stored("lc", 9)
         store.values["marks.mt"] = stored("mt", 1)
