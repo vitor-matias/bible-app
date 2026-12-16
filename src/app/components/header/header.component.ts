@@ -325,6 +325,10 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   ngOnChanges(changes: SimpleChanges): void {
     if (changes["book"] || changes["chapterNumber"]) {
       this.updateBookmarkState()
+      const book = this.book()
+      if (this.native && book) {
+        this.nativeBookmarks.turnTo(book.id, this.chapterNumber())
+      }
       // The wait is for a chapter that has sat: a new page starts it again.
       if (this.hintTimeout !== undefined) this.scheduleHint()
     }

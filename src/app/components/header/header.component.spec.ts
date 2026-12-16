@@ -1657,7 +1657,7 @@ describe("HeaderComponent with the iOS native bars", () => {
     analytics.track.mockResolvedValue(undefined)
     analytics.areAnalyticsAvailable.mockReturnValue(true)
     isOffline = new BehaviorSubject(false)
-    nativeBookmarks = createSpyObj("NativeBookmarksService", ["open"])
+    nativeBookmarks = createSpyObj("NativeBookmarksService", ["open", "turnTo"])
     nativeReport = createSpyObj("NativeReportService", ["open"])
     buildVersion = createSpyObj("BuildVersionService", ["getDisplayVersion"])
     buildVersion.getDisplayVersion.mockResolvedValue({
@@ -1985,6 +1985,13 @@ describe("HeaderComponent with the iOS native bars", () => {
     actions.next({ id: "about" })
 
     expect(selected).toEqual([{ bookId: "about" }])
+  })
+
+  it("tells an open bookmarks sheet of a page turn", () => {
+    fixture.componentRef.setInput("chapterNumber", 4)
+    fixture.detectChanges()
+
+    expect(nativeBookmarks.turnTo).toHaveBeenLastCalledWith("gen", 4)
   })
 
   it("opens the native bookmarks sheet, the native problem report and help", () => {
