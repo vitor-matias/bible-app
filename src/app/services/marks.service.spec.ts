@@ -1244,6 +1244,24 @@ describe("MarksService's departure journal", () => {
     expect(journal()).toHaveLength(1)
   })
 
+  // Left out of the draft, a removed title came back on the next visit.
+  it("keeps a cleared title in the draft", async () => {
+    const marks = TestBed.inject(MarksService)
+    void marks.setNote(
+      { bookId: "mat", chapterNumber: 5, number: 3 } as Verse,
+      "Texto",
+      { label: "Mateus 5,3", link: { verseStart: 3 } },
+      undefined,
+      "",
+    )
+    window.dispatchEvent(new Event("pagehide"))
+
+    const kept = Object.keys(localStorage)
+      .filter((k) => k.startsWith(PREFIX))
+      .map((k) => JSON.parse(localStorage.getItem(k) as string))
+    expect(kept[0]?.title).toBe("")
+  })
+
   it("takes a draft away once its write is confirmed", async () => {
     const marks = await page()
     window.dispatchEvent(new Event("pagehide"))

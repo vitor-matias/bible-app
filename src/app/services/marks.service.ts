@@ -668,9 +668,10 @@ export class MarksService {
             verse: from.number,
             ...(to !== undefined && to !== from.number ? { to } : {}),
             cite,
-            ...(title?.trim()
-              ? { title: title.trim().slice(0, MAX_TITLE) }
-              : {}),
+            // "" too: a title removed must stay removed.
+            ...(title === undefined
+              ? {}
+              : { title: title.trim().slice(0, MAX_TITLE) }),
             text: body,
             typed: Date.now(),
           }

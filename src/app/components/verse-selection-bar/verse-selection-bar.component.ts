@@ -112,6 +112,14 @@ export class VerseSelectionBarComponent {
     if (this.native || !this.selection.count() || event.defaultPrevented) {
       return
     }
+    // Escape in a field (the note, the search box) is the field's own.
+    const target = event.target
+    if (
+      target instanceof HTMLElement &&
+      (target.isContentEditable || target.closest("input, textarea"))
+    ) {
+      return
+    }
     // A menu or dialog over the page closes first.
     if (this.document.querySelector(".cdk-overlay-backdrop-showing")) return
     this.selection.cancel()

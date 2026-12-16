@@ -224,6 +224,20 @@ describe("VerseSelectionBarComponent", () => {
       expect(selection.count()).toBe(0)
     })
 
+    // Leaving the note box with Escape dropped the verse with it.
+    it("leaves an Escape typed in a field", () => {
+      create()
+      selection.tap(verses[1])
+      fixture.detectChanges()
+      const field = document.createElement("textarea")
+      page.append(field)
+      field.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      )
+
+      expect(selection.count()).toBe(1)
+    })
+
     // One Escape closed a menu over the page and lost the choice too.
     it("leaves an Escape that something over the page takes", () => {
       create()

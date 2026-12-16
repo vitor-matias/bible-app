@@ -320,6 +320,32 @@ describe("StudyPanelComponent", () => {
       expect(component.referenceGroups[0].entries[0].verses.length).toBe(0)
     })
 
+    // Sir 1 stores its prologue under keys 1-8 and verse 1 under key 9.
+    it("labels a group with the printed numbers, not the stored keys", () => {
+      bibleRef.extract.mockImplementation((text: string) =>
+        text === "Mc 12,28-34" ? [reference("mrk", 12, 28, 34)] : [],
+      )
+      const own = (key: number, label: string, parts: Verse["text"]) => ({
+        ...verse(key, parts),
+        bookId: "sir",
+        chapterNumber: 1,
+        numberLabel: label,
+      })
+      setInputs({
+        book: BOOK,
+        chapter: {
+          bookId: "sir",
+          number: 1,
+          verses: [
+            own(9, "1", [plain("Texto"), references("Mc 12,28-34")]),
+            own(10, "2", [plain("Texto")]),
+          ],
+        },
+      })
+
+      expect(component.referenceGroups[0].label).toBe("1,1-2")
+    })
+
     it("groups references under the passage they open, not the verse before it", () => {
       bibleRef.extract.mockImplementation((text: string) =>
         text === "Mc 12,28-34" ? [reference("mrk", 12, 28, 34)] : [],
@@ -2389,6 +2415,17 @@ describe("StudyPanelComponent", () => {
         chapter: { bookId: "mat", number: 22, verses: [target] },
         selection: { verse: target },
       })
+    })
+
+    it("looks a verse up by its printed number, and an addition's not at all", () => {
+      const incomingFor = vi.mocked(reverse.incomingFor)
+      const own = { ...target, number: 18, numberLabel: "1" }
+      setInputs({ selection: { verse: own } })
+      expect(incomingFor.mock.lastCall?.[2]).toBe(1)
+
+      incomingFor.mockClear()
+      setInputs({ selection: { verse: { ...target, supplement: true } } })
+      expect(incomingFor).not.toHaveBeenCalled()
     })
 
     it("says where each citation is printed, and quotes the citing verse", () => {

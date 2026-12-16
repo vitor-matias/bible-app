@@ -48,7 +48,12 @@ import {
   sectionStartsIn,
 } from "../../utils/chapter-references"
 import { clickIfMouse } from "../../utils/pointer-hint"
-import { storedRange } from "../../utils/verse-ref"
+import {
+  isAddition,
+  printedNumber,
+  storedRange,
+  verseRefValue,
+} from "../../utils/verse-ref"
 import { StudyNotesComponent } from "../study-notes/study-notes.component"
 import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
 
@@ -645,12 +650,17 @@ export class StudyPanelComponent implements OnChanges {
   private loadIncoming(): void {
     const verse = this.selectedVerse
     this.incomingState = this.reverseRefs.state
+    // The index holds printed numbers, and nothing cites an addition's verse
+    // by the chapter's own number.
     this.incoming =
-      verse && this.book && this.reverseRefs.state === "ready"
+      verse &&
+      this.book &&
+      !isAddition(verse) &&
+      this.reverseRefs.state === "ready"
         ? this.reverseRefs.incomingFor(
             this.book.id,
             verse.chapterNumber,
-            verse.number,
+            printedNumber(verse),
           )
         : []
   }
@@ -1157,9 +1167,14 @@ export class StudyPanelComponent implements OnChanges {
         }
         const groupKey = division ? `${startsAt}|${division}` : `${startsAt}`
         const spans = StudyPanelComponent.spansOf(reference)
+        // In printed numbers, as the spans are.
+        const printed = (key: number) => {
+          const at = verses.find((v) => v.number === key)
+          return at ? printedNumber(at) : key
+        }
         const section: Span = [
-          [verse.chapterNumber, startsAt],
-          [verse.chapterNumber, sectionEnd(startsAt)],
+          [verse.chapterNumber, printed(startsAt)],
+          [verse.chapterNumber, printed(sectionEnd(startsAt))],
         ]
         for (const [at, entry] of entries.entries()) {
           // A range that holds the very passage it is printed under (Mt 5,
@@ -1254,9 +1269,16 @@ export class StudyPanelComponent implements OnChanges {
     endsAt: Verse["number"],
   ): string {
     const chapter = this.chapter?.number ?? ""
+    // As the edition prints them, not the keys they are stored under.
+    const printed = (key: number) => {
+      const verse = this.chapter?.verses?.find((v) => v.number === key)
+      return verse
+        ? verseRefValue(verse, verse.bookId, verse.chapterNumber)
+        : key
+    }
     return endsAt > startsAt
-      ? `${chapter},${startsAt}-${endsAt}`
-      : `${chapter},${startsAt}`
+      ? `${chapter},${printed(startsAt)}-${printed(endsAt)}`
+      : `${chapter},${printed(startsAt)}`
   }
 
   /**
