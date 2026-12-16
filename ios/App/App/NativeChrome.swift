@@ -13,6 +13,35 @@ final class MainViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(chromePlugin)
     }
+
+    /// How many verses the words selected in the web view touch (0: none).
+    var textSelectionVerses = 0 {
+        didSet {
+            // The system caches the menu it built from buildMenu(with:). Only
+            // none, one and more differ: no rebuild as a handle goes on past two.
+            if min(oldValue, 2) != min(textSelectionVerses, 2) { UIMenuSystem.context.setNeedsRebuild() }
+        }
+    }
+
+    /// The web view's edit menu gets the verse actions first. Only this controller is
+    /// asked: the native sheets' text views sit under the chrome controller, not here.
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard builder.system == .context, !TextSelectionMenu.items(verses: textSelectionVerses).isEmpty else { return }
+        let actions = TextSelectionMenu.items(verses: textSelectionVerses).map { item in
+            UIAction(title: item.title) { [weak self] _ in self?.chromePlugin.send(item.action) }
+        }
+        builder.insertChild(UIMenu(options: .displayInline, children: actions), atStartOfMenu: .standardEdit)
+    }
+}
+
+/// The verse actions over the words selected in the text, for a selection touching
+/// `verses` verses; none when it touches none.
+enum TextSelectionMenu {
+    static func items(verses: Int) -> [(title: String, action: String)] {
+        guard verses > 0 else { return [] }
+        return [(verses == 1 ? "Sublinhar versículo" : "Sublinhar versículos", "text-highlight"), ("Nota", "text-note")]
+    }
 }
 
 /// What the web app wants the bars to show. Mirrors `NativeChromeState` in
@@ -72,6 +101,8 @@ struct ChromeState: Equatable {
     /// The verses the reader chose, as the title the selection bar shows
     /// ("3 versículos"); nil when none is chosen.
     var selectionTitle: String?
+    /// The title as a screen reader says it: "Génesis 1,1", not "Gn 1,1".
+    var selectionLabel: String?
     /// The highlight colours the selection offers, and the id all chosen verses
     /// share (nil: none, or mixed).
     var selectionColors: [SelectionColor] = []
@@ -139,6 +170,7 @@ struct ChromeState: Equatable {
         canShare = call.getBool("canShare", false)
         let selection = call.getObject("selection")
         selectionTitle = selection?["title"] as? String
+        selectionLabel = selection?["label"] as? String
         selectionColors = (selection?["colors"] as? [Any] ?? []).compactMap { ($0 as? [String: Any]).flatMap(SelectionColor.init) }
         selectionColor = selection?["color"] as? String
         canReport = call.getBool("canReport", false)
@@ -190,8 +222,12 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "hideToast", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showReport", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "finishReport", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "showNote", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "shareFile", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncMarks", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "copy", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setTextSelection", returnType: CAPPluginReturnPromise),
     ]
 
     weak var chrome: ChromeViewController?
@@ -207,6 +243,14 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
             }
             chrome.apply(state)
             call.resolve(chrome.insets.dictionary)
+        }
+    }
+
+    @objc func setTextSelection(_ call: CAPPluginCall) {
+        let verses = max(call.getInt("verses") ?? 0, 0)
+        DispatchQueue.main.async {
+            self.chrome?.bridgeController.textSelectionVerses = verses
+            call.resolve()
         }
     }
 
@@ -276,6 +320,19 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    @objc func showNote(_ call: CAPPluginCall) {
+        let state = NoteSheetState(call)
+        DispatchQueue.main.async {
+            guard let chrome = self.chrome else {
+                call.resolve(["presented": false])
+                return
+            }
+            chrome.presentNote(state) { presented in
+                call.resolve(["presented": presented])
+            }
+        }
+    }
+
     /// The web app's answer to report-submit: sent, or the error to show.
     @objc func finishReport(_ call: CAPPluginCall) {
         let sent = call.getBool("sent", false)
@@ -319,9 +376,52 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["completed": false])
                 return
             }
-            chrome.presentShare(state) { completed in
+            chrome.presentShare(state.activityItems) { completed in
                 call.resolve(["completed": completed])
             }
+        }
+    }
+
+    /// «Guardar uma cópia»: the share sheet over a temporary file; the file goes
+    /// once the sheet closes. `completed: false` at once when it can't come up.
+    @objc func shareFile(_ call: CAPPluginCall) {
+        let name = call.getString("name", "")
+        let text = call.getString("text", "")
+        DispatchQueue.main.async {
+            guard let chrome = self.chrome, let url = try? SharedFile.write(name: name, text: text) else {
+                call.resolve(["completed": false])
+                return
+            }
+            chrome.presentShare([url]) { completed in
+                try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+                call.resolve(["completed": completed])
+            }
+        }
+    }
+
+    /// Verse notes and highlights, mirrored to iCloud key-value storage. Without the
+    /// iCloud entitlement the store keeps to this device and nothing arrives.
+    lazy var marksCloud = MarksCloud(store: CloudStore()) { [weak self] action, extra in
+        self?.send(action, extra)
+    }
+
+    override public func load() {
+        NotificationCenter.default.addObserver(
+            forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+            object: nil, queue: .main
+        ) { [weak self] note in
+            let reason = note.userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int
+            self?.marksCloud.externalChange(reason: reason)
+        }
+    }
+
+    @objc func syncMarks(_ call: CAPPluginCall) {
+        let marks = (call.getArray("marks") as? [[String: Any]]) ?? []
+        let first = call.getBool("first") ?? false
+        // On main, as the store's change notification is: both touch the baseline.
+        DispatchQueue.main.async {
+            self.marksCloud.sync(marks, first: first)
+            call.resolve()
         }
     }
 
@@ -370,4 +470,150 @@ struct ChromeInsets: Equatable {
     var collapsed = false
 
     var dictionary: [String: Any] { ["top": top, "bottom": bottom, "collapsed": collapsed] }
+}
+
+/// The slice of `NSUbiquitousKeyValueStore` the marks need, so a spec can swap it.
+protocol MarksStore: AnyObject {
+    func data(forKey key: String) -> Data?
+    func set(_ data: Data, forKey key: String)
+    func removeObject(forKey key: String)
+    var keys: [String] { get }
+    func synchronize()
+}
+
+final class CloudStore: MarksStore {
+    private let store = NSUbiquitousKeyValueStore.default
+    func data(forKey key: String) -> Data? { store.object(forKey: key) as? Data }
+    func set(_ data: Data, forKey key: String) { store.set(data, forKey: key) }
+    func removeObject(forKey key: String) { store.removeObject(forKey: key) }
+    var keys: [String] { Array(store.dictionaryRepresentation.keys) }
+    func synchronize() { store.synchronize() }
+}
+
+/// One `marks.<bookId>` key per book, each a JSON array. Apple's limits: 1 MB in
+/// all, 1024 keys, 1 MB a value; a book over the value limit is not written.
+final class MarksCloud {
+    static let prefix = "marks."
+    static let maxValueBytes = 1_000_000
+
+    private let store: MarksStore
+    private let send: (String, [String: Any]) -> Void
+    private var listening = false
+    private var baseline: [String: Data] = [:]
+
+    init(store: MarksStore, send: @escaping (String, [String: Any]) -> Void) {
+        self.store = store
+        self.send = send
+    }
+
+    /// A call with `first` (the page just loaded, possibly again within one native run) or
+    /// the first call of a run only reads: the page has not merged the cloud yet, so
+    /// writing its set would delete what other devices stored. Later calls write a key
+    /// only if it still holds what we last read or wrote; a key someone else changed is
+    /// left alone and the page gets everything again to merge. The page drops records it
+    /// can't use, so a book's key is the page's records plus every stored record whose
+    /// (chapter, verse) the page did not send, kept as raw JSON. Keys are never removed,
+    /// and a key that is not an array of dictionaries is never touched.
+    func sync(_ marks: [[String: Any]], first: Bool = false) {
+        guard listening, !first else {
+            listening = true
+            sendAll()
+            return
+        }
+        var books: [String: [[String: Any]]] = [:]
+        for mark in marks {
+            if let book = mark["bookId"] as? String, !book.isEmpty { books[book, default: []].append(mark) }
+        }
+        var full = false
+        var skipped = false
+        for (book, list) in books {
+            let key = Self.prefix + book
+            let current = store.data(forKey: key)
+            if current != baseline[key] {
+                skipped = true
+                continue
+            }
+            var stored: [[String: Any]] = []
+            if let current {
+                guard let parsed = try? JSONSerialization.jsonObject(with: current) as? [[String: Any]] else { continue }
+                stored = parsed
+            }
+            // The baseline is what was last read, not what the page has merged:
+            // a push made before it merged would put its older copy back over
+            // another device's newer one. That is read again instead.
+            if Self.isBehind(list, stored) {
+                skipped = true
+                continue
+            }
+            let sent = Set(list.compactMap(Self.verseId))
+            let merged = list + stored.filter { Self.verseId($0).map { !sent.contains($0) } ?? true }
+            guard let data = try? JSONSerialization.data(withJSONObject: merged, options: [.sortedKeys]) else { continue }
+            if data.count > Self.maxValueBytes {
+                full = true
+            } else if current != data {
+                store.set(data, forKey: key)
+                baseline[key] = data
+            }
+        }
+        store.synchronize()
+        if full { send("marks-cloud-full", [:]) }
+        if skipped { sendAll() }
+    }
+
+    /// Whether a verse of `page` has an older colour or note than the stored one.
+    private static func isBehind(_ page: [[String: Any]], _ stored: [[String: Any]]) -> Bool {
+        var mine: [String: (colour: Double, note: Double)] = [:]
+        for mark in page {
+            if let id = verseId(mark) { mine[id] = times(mark) }
+        }
+        return stored.contains { record in
+            guard let id = verseId(record), let have = mine[id] else { return false }
+            let theirs = times(record)
+            return theirs.colour > have.colour || theirs.note > have.note
+        }
+    }
+
+    /// When a record's colour and note were last changed (0: never, unreadable, or
+    /// dated more than a day ahead, which the page doesn't believe either).
+    private static func times(_ mark: [String: Any]) -> (colour: Double, note: Double) {
+        let written = (mark["note"] as? [String: Any])?["updated"] as? NSNumber
+        let note = written ?? mark["noteCleared"] as? NSNumber
+        let ahead = (Date().timeIntervalSince1970 + 86_400) * 1000
+        let believed = { (time: NSNumber?) -> Double in
+            let value = time?.doubleValue ?? 0
+            return value > ahead ? 0 : value
+        }
+        return (believed(mark["updated"] as? NSNumber), believed(note))
+    }
+
+    private static func verseId(_ mark: [String: Any]) -> String? {
+        guard let chapter = (mark["chapter"] as? NSNumber)?.intValue,
+              let verse = (mark["verse"] as? NSNumber)?.intValue else { return nil }
+        return "\(chapter):\(verse)"
+    }
+
+    func externalChange(reason: Int?) {
+        switch reason {
+        // Another account's store is merged before anything is written to it.
+        case NSUbiquitousKeyValueStoreServerChange, NSUbiquitousKeyValueStoreInitialSyncChange,
+             NSUbiquitousKeyValueStoreAccountChange:
+            if listening { sendAll() }
+        case NSUbiquitousKeyValueStoreQuotaViolationChange:
+            send("marks-cloud-full", [:])
+        default:
+            break
+        }
+    }
+
+    func all() -> [[String: Any]] {
+        baseline = [:]
+        return store.keys.filter { $0.hasPrefix(Self.prefix) }.sorted().flatMap { key -> [[String: Any]] in
+            guard let data = store.data(forKey: key) else { return [] }
+            baseline[key] = data
+            guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+            return list
+        }
+    }
+
+    private func sendAll() { send("marks-cloud", ["marks": all()]) }
 }

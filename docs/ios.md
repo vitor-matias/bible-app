@@ -190,6 +190,45 @@ which checkout that server runs from: `lsof -p <pid> | grep cwd`.
   with CoreText (`CTFontCreateUIFontForLanguage(.system, 13)`, within 1 pt of the
   simulator).
 
+- **Verse actions in the text's edit menu.** `MainViewController.buildMenu(with:)` puts
+  «Sublinhar versículo(s)» and «Nota» before the system's items while `setTextSelection`
+  last reported more than 0 verses (`TextSelectionMenu`). It is hooked on the bridge
+  controller, not the chrome controller, so native sheets' text views never get it; the
+  count change calls `UIMenuSystem.context.setNeedsRebuild()`.
+
+## iCloud sync of notes and highlights
+
+`NativeChrome.syncMarks` mirrors the marks to `NSUbiquitousKeyValueStore` (`MarksCloud`,
+one `marks.<bookId>` key per book, 1 MB a key, 1 MB and 1024 keys in all). It does
+nothing visible until the iCloud key-value entitlement exists; without it the store
+stays on the device and no change notification arrives. Write rules:
+
+- A call with `first: true` (the web side sends it on every page load, and the WebView
+  can reload within one native run) and the first call of a run only read and send
+  `marks-cloud`; they write nothing.
+- Later calls write a key only if it still holds what was last read or written; a key
+  changed elsewhere is skipped and the page gets everything again to merge. So is a key holding
+  a newer colour or note than the page's for a verse: the page may not have merged it yet.
+- A change of iCloud account sends the page everything again, so the new account's marks are
+  merged before anything is written to its store.
+- The page drops records it can't use (a newer app's field, a note over the cap, a book
+  this Bible lacks), so a book's key is the page's records plus every stored record whose
+  `(chapter, verse)` the page did not send, kept as raw JSON. A `marks.*` key is never
+  removed (a book the page sent nothing for keeps its value), and a key that is not an
+  array of dictionaries is never written. The 1 MB limit applies to the merged value.
+
+The entitlement is **not** granted yet (the App ID belongs to another team). Shipped
+builds get their entitlements only in `ios/scripts/sign-ipa.sh`, which adds this one
+by itself once the profile allows it, and says in its log whether it did. To turn it on:
+
+1. In the developer portal, the Apple team's Account Holder opens the App ID
+   `org.capuchinhos.biblia` and ticks iCloud. Key-value storage needs no container.
+2. The Account Holder regenerates the App Store profile, which the change made invalid.
+3. Update the `IOS_PROFILE_BASE64` secret with it. The next signed build syncs.
+
+Debug builds (`.dev`, another team) don't have it: the sync can only be tried on a
+TestFlight build, on two devices with the same Apple account.
+
 ## Safari and WebKit
 
 - **Block boxes inside the inline verse text are misplaced in CSS columns.** Safari

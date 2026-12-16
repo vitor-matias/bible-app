@@ -45,6 +45,11 @@ sealed interface Sheet {
         var error by mutableStateOf<String?>(null)
     }
 
+    /** The reader's note on a verse; [text] is what it says now, sent as it goes. */
+    class Note(val state: NoteSheetState) : Sheet {
+        var text by mutableStateOf(state.text)
+    }
+
     class Onboarding(
         val steps: List<OnboardingStep>,
         val onFinish: (completed: Boolean, lastStep: String) -> Unit,
@@ -152,6 +157,7 @@ class ChromeController(
             is Sheet.Bookmarks -> send("bookmarks-closed")
             is Sheet.Footnotes -> send("footnotes-closed")
             is Sheet.Report -> send("report-closed")
+            is Sheet.Note -> send("note-closed", JSObject().put("text", gone.text))
             else -> {}
         }
     }
@@ -466,6 +472,8 @@ class ChromeController(
     }
 
     fun sendWithColor(action: String, color: String) = send(action, JSObject().put("color", color))
+
+    fun noteInput(text: String) = send("note-input", JSObject().put("text", text))
 
     fun footnoteLink(index: Int) = send("footnote-link", JSObject().put("index", index))
 

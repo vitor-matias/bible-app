@@ -39,6 +39,13 @@ export const routes: Routes = [
         (m) => m.LandingComponent,
       ),
   },
+  {
+    path: "notas",
+    loadComponent: () =>
+      import("./components/my-notes/my-notes.component").then(
+        (m) => m.MyNotesComponent,
+      ),
+  },
   { path: "android", canActivate: [redirectTo(PLAY_STORE_URL)], children: [] },
   { path: "ios", canActivate: [redirectTo(APP_STORE_URL)], children: [] },
   // The web hosts the index in the reader, under its header and beside its

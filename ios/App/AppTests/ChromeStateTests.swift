@@ -323,6 +323,10 @@ final class ChromeStateTests: XCTestCase {
 
     func testReadsTheSelectionTitleOrNone() {
         XCTAssertEqual(state(["mode": "reader", "selection": ["title": "3 versículos"]]).selectionTitle, "3 versículos")
+        // VoiceOver says the reference in full, not "G n 1 1".
+        let cited = state(["mode": "reader", "selection": ["title": "Gn 1,1", "label": "Génesis 1,1"]])
+        XCTAssertEqual(cited.selectionTitle, "Gn 1,1")
+        XCTAssertEqual(cited.selectionLabel, "Génesis 1,1")
         XCTAssertNil(state(["mode": "reader"]).selectionTitle)
         XCTAssertNil(state(["mode": "reader", "selection": NSNull()]).selectionTitle)
         XCTAssertNil(state(["mode": "reader", "selection": "3"]).selectionTitle)
@@ -344,14 +348,15 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertNil(bare.selectionColor)
     }
 
-    func testSublinharSitsBetweenTheTitleAndCopiarWithItsMenu() {
+    func testSublinharComesFirstOfTheActionsWithItsMenu() {
         let chrome = ChromeViewController()
         chrome.loadViewIfNeeded()
         chrome.configureReader(state(["mode": "reader", "selection": ["title": "1 versículo", "colors": Self.colors, "color": "blue"]]))
         let items = chrome.toolbar.items ?? []
         let at = { (item: UIBarButtonItem) in items.firstIndex(of: item) ?? -1 }
-        XCTAssertTrue(at(chrome.selectionTitleItem) < at(chrome.selectionHighlightItem))
-        XCTAssertEqual(at(chrome.selectionHighlightItem) + 1, at(chrome.selectionCopyItem))
+        XCTAssertFalse(items.contains(chrome.selectionDoneItem))
+        XCTAssertEqual(at(chrome.selectionHighlightItem) + 1, at(chrome.selectionNoteItem))
+        XCTAssertEqual(at(chrome.selectionNoteItem) + 1, at(chrome.selectionCopyItem))
         XCTAssertEqual(chrome.selectionHighlightItem.title, "Sublinhar")
         let menu = chrome.selectionHighlightItem.menu?.children.compactMap { $0 as? UIAction }
         XCTAssertEqual(menu?.map(\.title), ["Sem cor", "Amarelo", "Azul", "Laranja", "Roxo"])
@@ -402,9 +407,16 @@ final class ChromeStateTests: XCTestCase {
 
         chrome.configureReader(chosen)
         let items = chrome.toolbar.items ?? []
-        XCTAssertEqual(items.first, chrome.selectionDoneItem)
-        XCTAssertEqual(items.suffix(2), [chrome.selectionCopyItem, chrome.selectionShareItem])
-        XCTAssertTrue(items.contains(chrome.selectionTitleItem))
+        XCTAssertEqual(items.dropFirst().dropLast(), [chrome.selectionHighlightItem, chrome.selectionNoteItem,
+                                                      chrome.selectionCopyItem, chrome.selectionShareItem])
+        // The top bar has only ✕ and the reference, as in Photos' select mode.
+        XCTAssertEqual(chrome.readerItem.leftBarButtonItems, [chrome.selectionDoneItem])
+        XCTAssertEqual(chrome.readerItem.rightBarButtonItems ?? [], [])
+        XCTAssertEqual(chrome.selectionNoteItem.title, "Nota")
+        // The reference is in the top bar: below, a long one pushed Copiar and
+        // Partilhar into a ⋯ menu.
+        XCTAssertFalse(items.contains { $0.customView != nil })
+        XCTAssertEqual(chrome.readerItem.titleView, chrome.selectionTitleLabel)
         XCTAssertFalse(items.contains(chrome.passageItem))
         XCTAssertEqual(chrome.selectionTitleLabel.text, "3 versículos")
         XCTAssertEqual(chrome.selectionDoneItem.title, "Cancelar seleção")
@@ -413,12 +425,15 @@ final class ChromeStateTests: XCTestCase {
 
         chrome.configureReader(reader)
         let normal = chrome.toolbar.items ?? []
+        XCTAssertNil(chrome.readerItem.titleView)
+        XCTAssertEqual(chrome.readerItem.leftBarButtonItems, [chrome.moreItem, chrome.fontItem])
+        XCTAssertEqual(chrome.readerItem.rightBarButtonItems?.contains(chrome.bookmarksItem), true)
         XCTAssertTrue(normal.contains(chrome.passageItem))
         XCTAssertFalse(normal.contains(chrome.selectionDoneItem))
     }
 
     // The bar reaches into a wider side inset (the open Duo's status bar on
-    // the right): ✕ or Partilhar sat in it, past the safe area.
+    // the right): Sublinhar or Partilhar sat in it, past the safe area.
     func testTheSelectionKeepsItsButtonsOutOfAWiderSideInset() {
         let chrome = ChromeViewController()
         chrome.loadViewIfNeeded()
@@ -429,12 +444,12 @@ final class ChromeStateTests: XCTestCase {
         chrome.configureReader(chosen)
         XCTAssertEqual(chrome.toolbar.items?.first, chrome.leadingInsetSpace)
         XCTAssertEqual(chrome.leadingInsetSpace.width, 30)
-        XCTAssertEqual(chrome.toolbar.items?.last, chrome.selectionShareItem)
+        XCTAssertEqual(chrome.toolbar.items?.last, chrome.passageSpaces[1])
 
         chrome.toolbarLeadingInset = 0
         chrome.toolbarTrailingInset = 84
         chrome.configureReader(chosen)
-        XCTAssertEqual(chrome.toolbar.items?.first, chrome.selectionDoneItem)
+        XCTAssertEqual(chrome.toolbar.items?.first, chrome.passageSpaces[0])
         XCTAssertEqual(chrome.toolbar.items?.last, chrome.trailingInsetSpace)
         XCTAssertEqual(chrome.trailingInsetSpace.width, 84)
     }
@@ -795,6 +810,15 @@ final class ChromeStateTests: XCTestCase {
         while waiting() && Date() < deadline { wait(0.05) }
         XCTAssertFalse(waiting())
     }
+
+    // MARK: The text selection's menu items
+
+    func testTextSelectionMenu() {
+        XCTAssertTrue(TextSelectionMenu.items(verses: 0).isEmpty)
+        XCTAssertEqual(TextSelectionMenu.items(verses: 1).map(\.title), ["Sublinhar versículo", "Nota"])
+        XCTAssertEqual(TextSelectionMenu.items(verses: 3).map(\.title), ["Sublinhar versículos", "Nota"])
+        XCTAssertEqual(TextSelectionMenu.items(verses: 3).map(\.action), ["text-highlight", "text-note"])
+    }
 }
 
 /// The book picker's filter.
@@ -831,5 +855,268 @@ final class PassagePickerFilterTests: XCTestCase {
     func testABookIsFoundWhereverItsOwnNameMatches() {
         XCTAssertTrue(finds("ute", book("rt", "Rute", "Rt")))
         XCTAssertTrue(finds("genesis", book("gn", "Génesis", "Gn")))
+    }
+}
+
+final class NoteTests: XCTestCase {
+    private func call(_ options: [String: Any]) -> CAPPluginCall {
+        CAPPluginCall(
+            callbackId: "1", methodName: "showNote",
+            options: JSTypes.coerceDictionaryToJSObject(options) ?? [:], success: { _, _ in }, error: { _ in })!
+    }
+
+    
+    func testReadsTheNoteSheetState() {
+        let note = NoteSheetState(CAPPluginCall(
+            callbackId: "1", methodName: "showNote",
+            options: JSTypes.coerceDictionaryToJSObject([
+                "title": "Mateus 5,3-4", "text": "olá", "placeholder": "Escreva…", "footnote": "Só aqui.", "canDelete": true,
+            ]) ?? [:], success: { _, _ in }, error: { _ in })!)
+        XCTAssertEqual(note.title, "Mateus 5,3-4")
+        XCTAssertEqual(note.text, "olá")
+        XCTAssertEqual(note.placeholder, "Escreva…")
+        XCTAssertEqual(note.footnote, "Só aqui.")
+        XCTAssertTrue(note.canDelete)
+    }
+
+    func testTheMenuOffersAsMinhasNotas() {
+        var sent: [String] = []
+        let menu = ReaderMenu.make(ChromeState(call(["mode": "reader"])), send: { sent.append($0) })
+        let actions = menu.children.compactMap { $0 as? UIMenu }.flatMap(\.children).compactMap { $0 as? UIAction }
+        let notes = actions.first { $0.title == "As minhas notas" }
+        XCTAssertNotNil(notes)
+        if #available(iOS 16.0, *) { notes?.performWithSender(nil, target: nil) }
+        XCTAssertEqual(sent, ["my-notes"])
+    }
+
+    func testTheNoteSheetSendsItsTextAndClosesOnce() {
+        var input: [String] = []
+        var closed: [String] = []
+        var deleted = 0
+        let note = NoteController(
+            state: NoteSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNote",
+                options: ["title": "Mt 5,3", "text": "a", "canDelete": true], success: { _, _ in }, error: { _ in })!),
+            onInput: { input.append($0) }, onDelete: { deleted += 1 }, onClose: { closed.append($0) })
+        note.loadViewIfNeeded()
+        XCTAssertEqual(note.text, "a")
+        XCTAssertEqual(note.numberOfSections(in: note.tableView), 2)
+        let field = note.tableView(note.tableView, cellForRowAt: IndexPath(row: 0, section: 0)).contentView.subviews.compactMap { $0 as? UITextView }.first
+        field?.text = "ab"
+        field.map(note.textViewDidChange)
+        note.finish()
+        note.finish()
+        XCTAssertEqual(input, ["ab"])
+        XCTAssertEqual(closed, ["ab"])
+        XCTAssertEqual(deleted, 0)
+    }
+}
+
+final class SharedFileTests: XCTestCase {
+    func testWritesTheTextUnderTheName() throws {
+        let url = try SharedFile.write(name: "biblia-notas-2026-12-15.json", text: "{\"a\": \"ç\"}")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        XCTAssertEqual(url.lastPathComponent, "biblia-notas-2026-12-15.json")
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "{\"a\": \"ç\"}")
+    }
+
+    func testRefusesBadNames() {
+        for name in ["", "a/b.json", "a\\b.json", "..", "../x.json"] {
+            XCTAssertThrowsError(try SharedFile.write(name: name, text: "x"), name)
+        }
+    }
+}
+
+final class MarksCloudTests: XCTestCase {
+    final class MemoryStore: MarksStore {
+        var values: [String: Data] = [:]
+        var writes: [String] = []
+        func data(forKey key: String) -> Data? { values[key] }
+        func set(_ data: Data, forKey key: String) { values[key] = data; writes.append(key) }
+        func removeObject(forKey key: String) { values[key] = nil }
+        var keys: [String] { Array(values.keys) }
+        func synchronize() {}
+    }
+
+    private var store = MemoryStore()
+    private var sent: [(String, [String: Any])] = []
+    private lazy var cloud = MarksCloud(store: store) { self.sent.append(($0, $1)) }
+
+    private func mark(_ book: String, _ verse: Int) -> [String: Any] {
+        ["bookId": book, "chapter": 1, "verse": verse, "color": "yellow"]
+    }
+
+    private func stored(_ book: String, _ verse: Int) -> Data {
+        try! JSONSerialization.data(withJSONObject: [mark(book, verse)], options: [.sortedKeys])
+    }
+
+    func testFirstSyncOnlyReadsAndSendsTheStoredMarks() {
+        store.values["marks.lc"] = stored("lc", 9)
+        store.values["marks.bad"] = Data("{nope".utf8)
+        cloud.sync([])
+        XCTAssertEqual(Set(store.values.keys), ["marks.lc", "marks.bad"])
+        XCTAssertTrue(store.writes.isEmpty)
+        XCTAssertEqual(sent.map(\.0), ["marks-cloud"])
+        XCTAssertEqual((sent[0].1["marks"] as? [[String: Any]])?.compactMap { $0["bookId"] as? String }, ["lc"])
+    }
+
+    func testLaterSyncShardsByBookAndNeverRemovesAKey() {
+        store.values["other"] = Data("x".utf8)
+        cloud.sync([])
+        cloud.sync([mark("mt", 1), mark("mt", 2), mark("jo", 3)])
+        XCTAssertEqual(Set(store.values.keys), ["marks.mt", "marks.jo", "other"])
+        cloud.sync([mark("jo", 3)])
+        XCTAssertEqual(Set(store.values.keys), ["marks.mt", "marks.jo", "other"])
+        XCTAssertEqual(cloud.all().count, 3)
+    }
+
+    func testStoreRecordThePageDidNotSendSurvivesUntouched() {
+        var theirs = mark("mt", 2)
+        theirs["futureField"] = ["a": 1]
+        store.values["marks.mt"] = try! JSONSerialization.data(withJSONObject: [mark("mt", 1), theirs], options: [.sortedKeys])
+        cloud.sync([])
+        var changed = mark("mt", 1)
+        changed["color"] = "green"
+        cloud.sync([changed])
+        let list = try! JSONSerialization.jsonObject(with: store.values["marks.mt"]!) as! [[String: Any]]
+        XCTAssertEqual(list.count, 2)
+        XCTAssertEqual(list[0]["color"] as? String, "green")
+        XCTAssertEqual(list[1]["verse"] as? Int, 2)
+        XCTAssertEqual((list[1]["futureField"] as? [String: Int]), ["a": 1])
+    }
+
+    func testBookThePageSentNothingForKeepsItsKey() {
+        store.values["marks.lc"] = stored("lc", 9)
+        cloud.sync([])
+        cloud.sync([mark("mt", 1)])
+        XCTAssertEqual(store.values["marks.lc"], stored("lc", 9))
+    }
+
+    func testKeyHoldingNonArrayJSONIsLeftAlone() {
+        let odd = Data("{\"a\":1}".utf8)
+        store.values["marks.mt"] = odd
+        cloud.sync([])
+        store.writes = []
+        cloud.sync([mark("mt", 1)])
+        XCTAssertEqual(store.values["marks.mt"], odd)
+        XCTAssertTrue(store.writes.isEmpty)
+    }
+
+    func testFirstFlagMidRunWritesNothingAndSendsTheStore() {
+        store.values["marks.lc"] = stored("lc", 9)
+        cloud.sync([])
+        sent = []
+        cloud.sync([mark("mt", 1)], first: true)
+        XCTAssertTrue(store.writes.isEmpty)
+        XCTAssertNil(store.values["marks.mt"])
+        XCTAssertEqual(sent.map(\.0), ["marks-cloud"])
+    }
+
+    func testUnchangedKeysAreNotRewritten() {
+        cloud.sync([])
+        cloud.sync([mark("mt", 1), mark("jo", 3)])
+        store.writes = []
+        cloud.sync([mark("mt", 1), mark("jo", 4)])
+        XCTAssertEqual(store.writes, ["marks.jo"])
+    }
+
+    func testKeyChangedAfterTheLastReadIsNeitherWrittenNorRemoved() {
+        store.values["marks.mt"] = stored("mt", 1)
+        store.values["marks.jo"] = stored("jo", 1)
+        cloud.sync([])
+        sent = []
+        let theirs = stored("mt", 2)
+        store.values["marks.mt"] = theirs
+        store.values["marks.lc"] = stored("lc", 1) // created elsewhere, never read
+        cloud.sync([mark("mt", 1), mark("mt", 5)]) // jo is gone locally
+        XCTAssertEqual(store.values["marks.mt"], theirs)
+        XCTAssertNotNil(store.values["marks.lc"])
+        XCTAssertNotNil(store.values["marks.jo"])
+        XCTAssertEqual(sent.map(\.0), ["marks-cloud"])
+        let ids = (sent[0].1["marks"] as? [[String: Any]])?.compactMap { $0["verse"] as? Int }
+        XCTAssertEqual(ids, [1, 1, 2]) // jo (kept), mt 1 and 2
+        // The read refreshed the baseline, so the merged push now goes through.
+        store.writes = []
+        cloud.sync([mark("mt", 1), mark("mt", 2), mark("lc", 1)])
+        XCTAssertEqual(store.writes.sorted(), ["marks.mt"])
+    }
+
+    // Read, so the baseline matches, but not merged by the page yet.
+    func testAnOlderCopyNeverGoesOverANewerOne() throws {
+        func record(_ colour: Int, _ note: Int) -> [String: Any] {
+            var record = mark("mt", 1)
+            record["updated"] = colour
+            record["note"] = ["text": "n", "updated": note]
+            return record
+        }
+        let theirs = try JSONSerialization.data(withJSONObject: [record(20, 20)], options: [.sortedKeys])
+        store.values["marks.mt"] = theirs
+        cloud.sync([])
+        for older in [record(10, 20), record(20, 10)] {
+            sent = []
+            cloud.sync([older])
+            XCTAssertEqual(store.values["marks.mt"], theirs)
+            XCTAssertEqual(sent.map(\.0), ["marks-cloud"])
+        }
+        cloud.sync([record(30, 20)])
+        XCTAssertNotEqual(store.values["marks.mt"], theirs)
+    }
+
+    func testARecordDatedFarAheadDoesNotBlockAChange() throws {
+        var theirs = mark("mt", 1)
+        theirs["updated"] = (Date().timeIntervalSince1970 + 3 * 86_400) * 1000
+        var changed = mark("mt", 1)
+        changed["updated"] = Date().timeIntervalSince1970 * 1000
+        store.values["marks.mt"] = try JSONSerialization.data(withJSONObject: [theirs], options: [.sortedKeys])
+        cloud.sync([])
+        cloud.sync([changed])
+        let list = try JSONSerialization.jsonObject(with: store.values["marks.mt"]!) as! [[String: Any]]
+        XCTAssertEqual(list[0]["updated"] as? Double, changed["updated"] as? Double)
+    }
+
+    func testReadsBackAllMarksSkippingACorruptKey() {
+        store.values["marks.lc"] = stored("lc", 9)
+        store.values["marks.mt"] = stored("mt", 1)
+        store.values["marks.bad"] = Data("{nope".utf8)
+        XCTAssertEqual(cloud.all().compactMap { $0["bookId"] as? String }, ["lc", "mt"])
+    }
+
+    func testOversizedBookIsNotWrittenAndSignalsFull() {
+        var big = mark("mt", 1)
+        big["note"] = ["text": String(repeating: "a", count: MarksCloud.maxValueBytes)]
+        cloud.sync([])
+        sent = []
+        cloud.sync([big, mark("jo", 1)])
+        XCTAssertNil(store.values["marks.mt"])
+        XCTAssertNotNil(store.values["marks.jo"])
+        XCTAssertTrue(sent.map(\.0).contains("marks-cloud-full"))
+    }
+
+    func testExternalChangeWaitsForTheFirstSync() {
+        cloud.externalChange(reason: NSUbiquitousKeyValueStoreServerChange)
+        XCTAssertTrue(sent.isEmpty)
+        cloud.sync([])
+        sent = []
+        cloud.externalChange(reason: NSUbiquitousKeyValueStoreServerChange)
+        cloud.externalChange(reason: NSUbiquitousKeyValueStoreInitialSyncChange)
+        XCTAssertEqual(sent.map(\.0), ["marks-cloud", "marks-cloud"])
+    }
+
+    func testAnotherAccountsMarksAreReadBeforeAnyWrite() {
+        cloud.sync([])
+        cloud.sync([mark("mt", 1)])
+        sent = []
+        store.values = ["marks.jo": stored("jo", 3)]
+        cloud.externalChange(reason: NSUbiquitousKeyValueStoreAccountChange)
+        XCTAssertEqual(sent.map(\.0), ["marks-cloud"])
+        XCTAssertEqual((sent[0].1["marks"] as? [[String: Any]])?.compactMap { $0["bookId"] as? String }, ["jo"])
+        // The baseline is the new store's: the merged push goes through.
+        cloud.sync([mark("mt", 1), mark("jo", 3)])
+        XCTAssertEqual(store.values["marks.mt"], stored("mt", 1))
+    }
+
+    func testQuotaViolationSignalsFull() {
+        cloud.externalChange(reason: NSUbiquitousKeyValueStoreQuotaViolationChange)
+        XCTAssertEqual(sent.map(\.0), ["marks-cloud-full"])
     }
 }

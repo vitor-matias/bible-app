@@ -7,6 +7,7 @@ import type { OnboardingResult } from "../components/onboarding/onboarding.compo
 import type { NativeOnboardingStep } from "../components/onboarding/onboarding-content"
 import { NATIVE_CHROME_PLUGIN } from "../tokens"
 import type { PassagePickerData } from "../utils/passage-picker"
+import type { Mark } from "./marks.service"
 import {
   currentSectionHeading,
   presented,
@@ -19,9 +20,11 @@ import type {
   FootnotesSheetState,
   NativeChromeAction,
   NativeChromeState,
+  NativeFileOptions,
   NativePalette,
   NativeShareOptions,
   NativeToastOptions,
+  NoteSheetState,
   PageChrome,
   ReportSheetState,
 } from "./native-chrome.types"
@@ -138,6 +141,9 @@ export class NativeChromeService {
    * where in the chapter the reader is, and leave chapter cards in the text.
    */
   readonly android = this.enabled && Capacitor.getPlatform() === "android"
+
+  /** The iOS app, the only one that keeps the marks in iCloud. */
+  readonly ios = this.enabled && Capacitor.getPlatform() === "ios"
 
   /**
    * Taps on the native bars. The app is zoneless: a handler re-renders what it
@@ -321,6 +327,18 @@ export class NativeChromeService {
     return presented(this.plugin.showReport(state))
   }
 
+  /** Whether the note sheet came up; it doesn't over another one. */
+  showNote(state: NoteSheetState): Promise<boolean> {
+    if (!this.enabled) return Promise.resolve(false)
+    return presented(this.plugin.showNote(state))
+  }
+
+  /** How many verses the words selected touch, for the system's menu. */
+  setTextSelection(verses: number): void {
+    if (!this.enabled) return
+    this.plugin.setTextSelection({ verses }).catch(() => {})
+  }
+
   finishReport(result: { sent: boolean; message?: string }): void {
     if (!this.enabled) return
     this.plugin.finishReport(result).catch(() => {})
@@ -337,6 +355,21 @@ export class NativeChromeService {
    * to itself, iOS fetches the website's, which has the WEB sash. Whether
    * something was shared.
    */
+  /** iOS: the marks for iCloud (NotesSyncService); a no-op elsewhere. */
+  syncMarks(marks: Mark[], first = false): Promise<void> {
+    if (!this.ios) return Promise.resolve()
+    return this.plugin.syncMarks({ marks, ...(first ? { first } : {}) })
+  }
+
+  /** The share sheet with a file; whether it went somewhere. */
+  shareFile(options: NativeFileOptions): Promise<boolean> {
+    if (!this.enabled) return Promise.resolve(false)
+    return this.plugin.shareFile(options).then(
+      (result) => result?.completed === true,
+      () => false,
+    )
+  }
+
   share(options: NativeShareOptions): Promise<boolean> {
     if (!this.enabled) return Promise.resolve(false)
     return this.plugin.share(options).then(

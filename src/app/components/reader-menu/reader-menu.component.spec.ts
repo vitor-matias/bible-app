@@ -14,7 +14,8 @@ import { ReaderMenuComponent } from "./reader-menu.component"
       [autoScrollControlsVisible]="autoScroll()" [textSize]="textSize()" [alignText]="alignText()"
       (increaseFontSize)="increases.set(increases() + 1)"
       (decreaseFontSize)="decreases.set(decreases() + 1)"
-      (toggleAutoScrollControls)="toggles.set(toggles() + 1)" />
+      (toggleAutoScrollControls)="toggles.set(toggles() + 1)"
+      (myNotes)="myNotes.set(myNotes() + 1)" />
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -28,6 +29,7 @@ class HostComponent {
   readonly increases = signal(0)
   readonly decreases = signal(0)
   readonly toggles = signal(0)
+  readonly myNotes = signal(0)
 }
 
 describe("ReaderMenuComponent", () => {
@@ -85,6 +87,25 @@ describe("ReaderMenuComponent", () => {
     expect(items).not.toContain("Texto contínuo")
     expect(items).not.toContain("deslocamento automático")
     expect(items).toContain("Marcadores")
+  })
+
+  // On the index and in a chapter alike: the notes are not a chapter's.
+  it("offers «As minhas notas», which says so with myNotes", () => {
+    const fixture = TestBed.createComponent(HostComponent)
+    fixture.detectChanges()
+    fixture.debugElement
+      .query(By.directive(MatMenuTrigger))
+      .injector.get(MatMenuTrigger)
+      .openMenu()
+    fixture.detectChanges()
+    const host = fixture.componentInstance
+    const item = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".mat-mdc-menu-item"),
+    ).find((i) => i.textContent?.includes("As minhas notas"))
+
+    expect(item).toBeTruthy()
+    item?.click()
+    expect(host.myNotes()).toBe(1)
   })
 
   it("has them in a chapter", () => {

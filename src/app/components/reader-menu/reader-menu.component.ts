@@ -84,6 +84,7 @@ export class ReaderMenuComponent {
   readonly increaseFontSize = output<void>()
   readonly toggleViewMode = output<void>()
   readonly bookmarks = output<void>()
+  readonly myNotes = output<void>()
   readonly toggleAutoScrollControls = output<void>()
   readonly share = output<void>()
   readonly about = output<void>()

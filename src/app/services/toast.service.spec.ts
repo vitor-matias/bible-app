@@ -423,6 +423,34 @@ describe("ToastService", () => {
         expect(hideToast).not.toHaveBeenCalled()
       })
 
+      // "Gn 1,5 sublinhado a azul. Toque para desfazer." stayed over «As
+      // minhas notas», undoing a change on a page they had left.
+      it("takes an undo down when they leave the text", async () => {
+        await followReference(true)
+        toast.showUndo("…", "Toque para desfazer.", () => {})
+        hideToast.mockClear()
+
+        await router.navigateByUrl("/search?q=luz")
+
+        expect(hideToast).toHaveBeenCalled()
+      })
+
+      it("takes the website's undo down too, but not for another passage", async () => {
+        await followReference(false)
+        const dismiss = vi.fn()
+        snackBar.open.mockReturnValue({
+          onAction: () => new Subject<void>(),
+          dismiss,
+        } as unknown as ReturnType<MatSnackBar["open"]>)
+        toast.showUndo("Nota apagada", "…", () => {})
+
+        await router.navigateByUrl("/ex/3")
+        expect(dismiss).not.toHaveBeenCalled()
+
+        await router.navigateByUrl("/search?q=luz")
+        expect(dismiss).toHaveBeenCalledTimes(1)
+      })
+
       it("takes it down on a passage after a step", async () => {
         await followReference(false)
         await step("/jo/2")

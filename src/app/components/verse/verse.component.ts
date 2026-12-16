@@ -32,6 +32,7 @@ import {
 import { MARK_COLORS, MarksService } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
+import { NotesService } from "../../services/notes.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { liturgicalPsalmNumber, PSALMS_BOOK_ID } from "../../utils/psalms"
 import { verseName } from "../../utils/verse-selection"
@@ -41,7 +42,7 @@ import { getVerseQueryParams, parseReferences } from "./verse.utils"
 
 /** Where a tap is for something else than choosing the verse. */
 const NOT_A_VERSE_TAP =
-  "a, .footnoteIndicator, [data-section-heading], verse-section, .references, .chapterNumber"
+  "a, .footnoteIndicator, .personalNote, [data-section-heading], verse-section, .references, .chapterNumber"
 
 @Component({
   selector: "verse",
@@ -141,6 +142,15 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   /** Its highlight's colour, if it has one. */
   readonly mark = computed(() => this.marks.colorOf(this.data()))
+
+  /** The reader's own note that starts here, if any (its pencil icon). */
+  readonly note = computed(() => this.marks.noteOf(this.data()))
+  private readonly notes = inject(NotesService)
+
+  openNote(event: Event): void {
+    event.preventDefault()
+    this.notes.openAt(this.data())
+  }
 
   /**
    * The number's name: "Versículo 3", an addition's "Versículo A1", and its

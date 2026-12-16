@@ -38,17 +38,14 @@ export function citation(verse: Verse): string {
 }
 
 /**
- * The verses of a pick as the text cites them, runs of the chapter's
- * neighbours joined with a hyphen and the runs with a full stop: "3-5.7".
- * A run goes from its lowest printed number to its highest, which the
- * edition's own order and merged verses don't always put at its ends
- * (Zc 3 reads 9a, 8, 9b, 10: "8-10"); it stops where verses numbered apart
- * meet the chapter's own (Est 1: "A17.1", not "17-1").
+ * The runs of the chapter's neighbours in a pick, in its order: 3, 4 and 7
+ * are [3, 4] and [7]. Verses numbered apart from the chapter's own (Ester's
+ * additions) are never in one run with them.
  */
-export function selectionVerses(
+export function selectionRuns(
   chapter: readonly Verse[],
   selected: readonly Verse[],
-): string {
+): Verse[][] {
   const runs: Verse[][] = []
   let previous = -2
   for (const verse of selected) {
@@ -66,6 +63,21 @@ export function selectionVerses(
     previous = index
   }
   return runs
+}
+
+/**
+ * The verses of a pick as the text cites them, runs of the chapter's
+ * neighbours joined with a hyphen and the runs with a full stop: "3-5.7".
+ * A run goes from its lowest printed number to its highest, which the
+ * edition's own order and merged verses don't always put at its ends
+ * (Zc 3 reads 9a, 8, 9b, 10: "8-10"); it stops where verses numbered apart
+ * meet the chapter's own (Est 1: "A17.1", not "17-1").
+ */
+export function selectionVerses(
+  chapter: readonly Verse[],
+  selected: readonly Verse[],
+): string {
+  return selectionRuns(chapter, selected)
     .map((run) => {
       if (run.length === 1) return citation(run[0])
       const numbers = run.flatMap((v) =>

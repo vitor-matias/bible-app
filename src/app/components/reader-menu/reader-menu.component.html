@@ -32,6 +32,10 @@
     <mat-icon>bookmarks</mat-icon>
     <span>Marcadores</span>
   </button>
+  <button type="button" mat-menu-item (click)="myNotes.emit()">
+    <mat-icon>edit_note</mat-icon>
+    <span>As minhas notas</span>
+  </button>
   @if (autoScrollControlsVisible() !== null) {
   <button type="button" mat-menu-item (click)="viewMode() !== 'paged' && toggleAutoScrollControls.emit()" [disabled]="viewMode() === 'paged'" disabledInteractive>
     <mat-icon>arrow_circle_down</mat-icon>

@@ -40,6 +40,7 @@ import { OfflineDataService } from "../../services/offline-data.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
+import { TextSelectionService } from "../../services/text-selection.service"
 import { CHAPTER_STEP } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
@@ -294,6 +295,22 @@ describe("BibleReaderComponent", () => {
       expect(bookServiceSpy.findUrlBook).toHaveBeenCalledWith("gen", 1)
       expect(apiServiceSpy.getChapter).toHaveBeenCalledWith("gen", 1)
       expect(routerSpy.navigate).toHaveBeenCalled()
+    })
+
+    it("watches the words selected in its text until it goes", () => {
+      const watch = vi.spyOn(TestBed.inject(TextSelectionService), "watch")
+      fixture.detectChanges()
+
+      expect(watch).toHaveBeenCalledTimes(1)
+      const [text, until] = watch.mock.lastCall ?? []
+      const block = fixture.nativeElement.querySelector(".bookBlock")
+      expect(block).not.toBeNull()
+      expect(text?.()).toBe(block)
+
+      const gone = vi.fn()
+      until?.onDestroy(gone)
+      fixture.destroy()
+      expect(gone).toHaveBeenCalledTimes(1)
     })
 
     // A cold app link: the reader mounts at "/" while the link's navigation
