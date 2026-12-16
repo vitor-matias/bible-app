@@ -59,6 +59,10 @@ describe("global styles", () => {
 
     const toast = document.querySelector(".mat-mdc-snack-bar-container")
     expect(getComputedStyle(toast as Element).marginBottom).toBe("160px")
+    // The margin lies over the bar: its taps pass through to the buttons.
+    const pane = toast?.closest(".cdk-overlay-pane") as HTMLElement
+    expect(getComputedStyle(pane).pointerEvents).toBe("none")
+    expect(getComputedStyle(toast as Element).pointerEvents).toBe("auto")
     bar.remove()
   })
 
