@@ -38,6 +38,10 @@ export const VERSE_HINT =
 export const VERSE_HINT_DELAY_MS = 3000
 export const VERSE_HINT_MS = 8000
 
+/** The link's line under copied or shared verses. */
+export const continueReading = (link: string): string =>
+  `Continue a ler na Bíblia Sagrada: ${link}`
+
 /** The first words of a passage, for a share's preview: "Felizes os pobres…". */
 function excerpt(text: string): string {
   const first = text.split("\n")[0]
@@ -249,7 +253,7 @@ export class VerseSelectionService {
     // Text, reference, link, as one piece: apps given the link apart put it
     // first, or left the text out.
     const link = this.passage && this.link(this.passage, verses)
-    return `${quote}\n— ${this.label()}\n${link}`
+    return `${quote}\n— ${this.label()}\n${link && continueReading(link)}`
   }
 
   /** The link to these verses of the chapter shown, by their numbers. */
