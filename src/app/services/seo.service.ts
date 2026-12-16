@@ -15,6 +15,8 @@ export const SEO_DEFAULT_DESCRIPTION =
 /** Route and heading of the crawlable book index. */
 export const SEO_BOOK_INDEX_PATH = "/livros"
 export const SEO_BOOK_INDEX_NAME = "Livros da Bíblia"
+export const SEO_PASTORAL_INDEX_PATH = "/indice"
+export const SEO_PASTORAL_INDEX_NAME = "Índice Bíblico-Pastoral"
 
 /** Google truncates snippets around this length, so excerpts stop here. */
 const MAX_DESCRIPTION_LENGTH = 158
@@ -85,6 +87,42 @@ export class SeoService {
     this.setBreadcrumbs(null)
   }
 
+  /**
+   * Head for the Índice Bíblico-Pastoral, the same whichever theme is open
+   * but for the title, which leads with the theme the address names.
+   */
+  updateForPastoralIndex(theme?: string): void {
+    const url = `${SEO_BASE_URL}${SEO_PASTORAL_INDEX_PATH}`
+    const page = theme
+      ? `${theme} — ${SEO_PASTORAL_INDEX_NAME}`
+      : SEO_PASTORAL_INDEX_NAME
+    this.apply({
+      title: `${page} | ${SEO_SITE_NAME}`,
+      description:
+        "Os principais temas bíblicos e a sua evolução na Revelação, com as " +
+        "citações da Bíblia dos Capuchinhos, da Difusora Bíblica.",
+      canonicalUrl: url,
+      indexable: true,
+    })
+    this.setBreadcrumbs([
+      { name: SEO_SITE_NAME, item: `${SEO_BASE_URL}/` },
+      { name: SEO_PASTORAL_INDEX_NAME, item: url },
+    ])
+  }
+
+  /** Head for /app, the link shared in print: its own preview, not home's. */
+  updateForLanding(): void {
+    this.apply({
+      title: `Aplicação para iPhone, iPad e Android | ${SEO_SITE_NAME}`,
+      description:
+        `Leia a ${SEO_SITE_NAME} no navegador ou instale a aplicação ` +
+        "para iPhone, iPad e Android.",
+      canonicalUrl: `${SEO_BASE_URL}/app`,
+      indexable: true,
+    })
+    this.setBreadcrumbs(null)
+  }
+
   /** Head for the book index at /livros, a level between home and a book. */
   updateForBookIndex(): void {
     this.apply({
@@ -110,6 +148,17 @@ export class SeoService {
       title: `Pesquisar | ${SEO_SITE_NAME}`,
       description: `Pesquise passagens, versículos e palavras na ${SEO_SITE_NAME}.`,
       canonicalUrl: `${SEO_BASE_URL}/search`,
+      indexable: false,
+    })
+    this.setBreadcrumbs(null)
+  }
+
+  /** The reader's own notes, on this device: kept out of the index. */
+  updateForMyNotes(): void {
+    this.apply({
+      title: `As minhas notas | ${SEO_SITE_NAME}`,
+      description: `As suas notas e sublinhados na ${SEO_SITE_NAME}.`,
+      canonicalUrl: `${SEO_BASE_URL}/notas`,
       indexable: false,
     })
     this.setBreadcrumbs(null)

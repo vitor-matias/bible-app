@@ -14,6 +14,40 @@ export const DELIVERY_TIMEOUT_MS = 15_000
  */
 export const BUILD_DATA_WAIT_MS = 3_000
 
+/** How long the tracker waits for the first page before it goes in anyway. */
+export const TRACKER_FALLBACK_MS = 5_000
+
+/** Settles once the script from loadTracker has loaded or failed. */
+let trackerSettled: Promise<unknown> = Promise.resolve()
+
+/**
+ * Sets Umami's hook, then inserts its script once `pageReady` settles. Not a
+ * tag in index.html: the bundle would wait behind a deferred one, for minutes
+ * if the server never replies, and an async one can send its first page view
+ * before the hook. The first page view and app_open, held until then, carry
+ * document.title, which the first page sets only once it has loaded. A page
+ * that never settles still gets the script after TRACKER_FALLBACK_MS.
+ */
+export function loadTracker(pageReady: Promise<unknown>): void {
+  window.umamiBeforeSend = prepareUmamiPayload
+  const tracker = document.createElement("script")
+  tracker.src = "https://umami.dojo.pt/script.js"
+  tracker.dataset["websiteId"] = "5f2a57be-86a2-4608-8fc5-667a9c24689c"
+  tracker.dataset["beforeSend"] = "umamiBeforeSend"
+  trackerSettled = new Promise((settled) => {
+    tracker.onload = tracker.onerror = settled
+  })
+  let inserted = false
+  const insert = () => {
+    if (inserted) return
+    inserted = true
+    clearTimeout(fallback)
+    document.head.append(tracker)
+  }
+  const fallback = setTimeout(insert, TRACKER_FALLBACK_MS)
+  pageReady.then(insert, insert)
+}
+
 @Injectable({
   providedIn: "root",
 })
@@ -24,6 +58,8 @@ export class AnalyticsService {
     eventName: string,
     eventData: Record<string, unknown> = {},
   ): Promise<void> {
+    // Startup events, app_open among them, come before the tracker does.
+    await trackerSettled
     if (!this.areAnalyticsAvailable()) {
       return
     }
@@ -79,7 +115,7 @@ export class AnalyticsService {
       language: navigator.language,
       title: document.title,
       hostname: location.hostname,
-      url: location.href,
+      url: reportUrl(location.href),
       referrer: "",
       name: eventName,
       data: {
@@ -177,17 +213,55 @@ export interface UmamiPayload {
   [field: string]: unknown
 }
 
+/** Of a report's query, what helps find the problem: the verses read. */
+const REPORT_PARAMS = ["verseStart", "verseEnd"]
+
+/** The page a report was sent from, with no query beyond REPORT_PARAMS. */
+export function reportUrl(href: string): string {
+  const url = new URL(href)
+  const kept = new URLSearchParams()
+  for (const param of REPORT_PARAMS) {
+    const value = url.searchParams.get(param)
+    if (value !== null) kept.set(param, value)
+  }
+  const query = kept.toString()
+  // Not url.origin: it is "null" for the iOS shell's capacitor://localhost.
+  return `${url.protocol}//${url.host}${url.pathname}${query ? `?${query}` : ""}`
+}
+
+/** What the reader searched or shared, in /search?q= and share-target URLs. */
+const READER_TEXT_PARAMS = ["q", "text", "title", "url"]
+
+function withoutReaderText(value: unknown): unknown {
+  if (typeof value !== "string" || !value.includes("?")) return value
+  try {
+    const url = new URL(value, "http://relative")
+    for (const param of READER_TEXT_PARAMS) url.searchParams.delete(param)
+    return url.origin === "http://relative"
+      ? `${url.pathname}${url.search}${url.hash}`
+      : url.href
+  } catch {
+    return ""
+  }
+}
+
 /**
- * Umami's `data-before-send` hook (registered in main.ts). The native shells
+ * Umami's `data-before-send` hook (set by loadTracker). Keeps what the
+ * reader searched or shared out of the URLs it reports. The native shells
  * serve the app from https://localhost, so their page views would all be
  * counted under that hostname: label them by platform instead. Custom events
  * also carry `platform` in their data (see AnalyticsService.track).
  */
-export function labelUmamiPlatform(
+export function prepareUmamiPayload(
   _type: string,
   payload: UmamiPayload,
 ): UmamiPayload {
+  const cleaned = {
+    ...payload,
+    url: withoutReaderText(payload["url"]),
+    referrer: withoutReaderText(payload["referrer"]),
+  }
   const platform = Capacitor.getPlatform()
-  if (platform === "web") return payload
-  return { ...payload, hostname: `${platform}-app`, tag: platform }
+  if (platform === "web") return cleaned
+  return { ...cleaned, hostname: `${platform}-app`, tag: platform }
 }

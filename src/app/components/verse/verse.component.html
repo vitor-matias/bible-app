@@ -4,8 +4,20 @@
   <ng-template #noteIcon>
     <svg class="noteIcon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4.5" y="2.5" width="15" height="19" rx="3.5"/><path d="M8.25 8.5h7.5M8.25 12h7.5M8.25 15.5h4.5"/></svg>
   </ng-template>
+  <!-- Copied text gets a space between the number and the first word
+       ("13 Pois", not "13Pois"); on screen it takes no room (.copySpace). -->
+  <ng-template #copySpace><span class="copySpace">{{ " " }}</span></ng-template>
   <ng-template #noteMark>
-    <span role="button" tabindex="0" (click)="toggleFootnotes($event)" (keydown.enter)="toggleFootnotes($event)" (keydown.space)="$event.preventDefault(); toggleFootnotes($event)" class="footnoteIndicator" [attr.aria-label]="'Notas do versículo ' + data().number"><ng-container *ngTemplateOutlet="noteIcon"></ng-container></span>
+    <span role="button" tabindex="0" (click)="toggleFootnotes($event)" (keydown.enter)="toggleFootnotes($event)" (keydown.space)="$event.preventDefault(); toggleFootnotes($event)" class="footnoteIndicator" [attr.aria-label]="notesLabel"><ng-container *ngTemplateOutlet="noteIcon"></ng-container></span>
+  </ng-template>
+
+  <!-- A tap on it, as on the verse's text, chooses the verse (onClick); so
+       do Enter and Space, for it is a button, the one way from a keyboard. -->
+  <ng-template #verseNumber>
+    <span class="verseNumber" role="button" tabindex="0" [attr.aria-label]="numberLabel()" [attr.aria-pressed]="selected()" (keydown.enter)="chooseFromKeyboard($event)" (keydown.space)="chooseFromKeyboard($event)" (keydown.tab)="toActions($event)">{{ data().numberLabel || data().number }}</span>
+      @if (note(); as n) {
+    <span class="personalNote" role="button" tabindex="0" [attr.aria-label]="'A sua nota: ' + n.cite.label" (click)="openNote($event)" (keydown.enter)="openNote($event)" (keydown.space)="openNote($event)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
+    }
   </ng-template>
 
   <!-- Verse Number -->
@@ -15,19 +27,28 @@
            verse number; .verseText keeps it the size of the text. -->
       <span class="verseText verseRun">{{ " " }}</span>
     }
-    <span class="verseNumber">{{ data().number }}</span>
-    @if(hasFootnotes){
-      <ng-container *ngTemplateOutlet="noteMark"></ng-container>
-    }
+    <!-- The number and its notes marker, kept on one line together and on
+         the line of the verse's first word (.verseMarker). -->
+    <span class="verseMarker">
+      <ng-container *ngTemplateOutlet="verseNumber"></ng-container>
+      @if(hasFootnotes){
+        <ng-container *ngTemplateOutlet="noteMark"></ng-container>
+      }
+      <ng-container *ngTemplateOutlet="copySpace"></ng-container>
+    </span>
   }
 
   <ng-template #elementContent let-text let-i="i" let-isFirst="isFirst" let-isLast="isLast" let-isQuote="isQuote">
     <!-- Chapter Number Display -->
     @if (chapterNumberDisplayIndex === i) {
-      <div #chapterNumber class="chapterNumber">
-        {{ data().chapterNumber }}
+      <!-- Ahead of the float, so it sits beside the heading, not the line of text before it. -->
+      @if (text.type === 'section' && (data().chapterNumberStarts || data().supplementLetter)) {
+        <br>
+      }
+      <div #chapterNumber class="chapterNumber" [class.supplementMark]="!!(data().chapterLabel || data().supplementLetter)">
+        {{ data().chapterLabel || data().supplementLetter || data().chapterNumber }}
         @if (liturgicalNumber) {
-          <span class="liturgicalNumber"><span class="visually-hidden">na liturgia, </span>({{ liturgicalNumber }})</span>
+          <span class="liturgicalNumber" title="Numeração litúrgica, a dos missais e das leituras da Missa"><span class="visually-hidden">na liturgia, </span>({{ liturgicalNumber }})</span>
         }
       </div>
     }
@@ -37,15 +58,19 @@
       @if (text.type === 'text' || text.type === 'quote') {
         @if (text.type === 'quote' && isFirstDisplayableElement(i) && data().number > 0) {
           <span class="quoteVerseNumber">
-            <span class="verseNumber">{{ data().number }}</span>
+            <ng-container *ngTemplateOutlet="verseNumber"></ng-container>
             @if(hasFootnotes){
               <ng-container *ngTemplateOutlet="noteMark"></ng-container>
             } @else {
               <span class="footnoteIndicator" style="visibility: hidden"><ng-container *ngTemplateOutlet="noteIcon"></ng-container></span>
             }
+            <ng-container *ngTemplateOutlet="copySpace"></ng-container>
           </span>
         }
-        <span class="verseRun" [attr.tabindex]="notesOnText ? 0 : null" [attr.role]="notesOnText ? 'button' : null" [ngClass]="{'allCaps': text.allCaps}" [class.interactive]="notesOnText" (click)="notesOnText ? toggleFootnotes($event) : null" (keydown.enter)="notesOnText ? toggleFootnotes($event) : null" (keydown.space)="onTextSpace($event)">{{ text.text }}</span>
+        @if (i === unnumberedNotesAt) {
+          <ng-container *ngTemplateOutlet="noteMark"></ng-container>
+        }
+        <span class="verseRun" [ngClass]="{'allCaps': text.allCaps, 'italic': text.italic}">{{ text.text }}</span>
       }
 
       <!-- References -->

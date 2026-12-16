@@ -1,0 +1,608 @@
+import { isPlatformBrowser } from "@angular/common"
+import {
+  computed,
+  DestroyRef,
+  Injectable,
+  inject,
+  PLATFORM_ID,
+  signal,
+} from "@angular/core"
+import { DatabaseService } from "./database.service"
+
+/** Query parameters that open a passage: verseStart, and verseEnd for a range. */
+export interface VerseLink {
+  verseStart: string | number
+  verseEnd?: string | number
+}
+
+/** How a list names and opens what was marked, written when it was. */
+export interface Citation {
+  /** "Mateus 5,3-5", as the text cites it. */
+  label: string
+  link: VerseLink
+}
+
+/** The reader's own note on a verse, or on a range that starts there. */
+export interface Note {
+  text: string
+  /** The range's last verse, as stored; absent for one verse. */
+  to?: number
+  /** The range, for «As minhas notas». */
+  cite: Citation
+  updated: number
+}
+
+/**
+ * What the reader marked on a verse, by the verse as stored (Verse.number,
+ * not as printed: Ester's additions number apart): its highlight, its note,
+ * or both. A record with neither goes.
+ */
+export interface Mark {
+  bookId: string
+  chapter: number
+  verse: number
+  color?: MarkColorId
+  /**
+   * When the colour was given or taken away: the undo's clock, the list's,
+   * and which side wins when two copies merge. Kept after «Sem cor», so an
+   * older copy doesn't bring the colour back.
+   */
+  updated?: number
+  /** The verses coloured together, for «As minhas notas». */
+  colorCite?: Citation
+  note?: Note
+  /** When the note was taken away, so an older copy doesn't restore it. */
+  noteCleared?: number
+}
+
+export type MarkColorId = "yellow" | "blue" | "orange" | "purple"
+
+/**
+ * The highlight colours: four a colour-blind reader tells apart (no red
+ * against green), each with an underline style of its own, which forced
+ * colours and greyscale keep (verse.component.css).
+ */
+export const MARK_COLORS: readonly {
+  id: MarkColorId
+  name: string
+  /** The swatch in the menus, the light theme's tint at full strength. */
+  swatch: string
+}[] = [
+  { id: "yellow", name: "Amarelo", swatch: "#f2c200" },
+  { id: "blue", name: "Azul", swatch: "#3d8bfd" },
+  { id: "orange", name: "Laranja", swatch: "#f08c00" },
+  { id: "purple", name: "Roxo", swatch: "#9c6ade" },
+]
+
+/** The longest note kept: a longer one is cut when written. */
+export const MAX_NOTE = 20_000
+
+const key = (bookId: string, chapter: number, verse: number) =>
+  `${bookId} ${chapter} ${verse}`
+export const markKey = (m: Pick<Mark, "bookId" | "chapter" | "verse">) =>
+  key(m.bookId, m.chapter, m.verse)
+
+/** What a setColor changed: the verses, their marks before and after. */
+export interface MarkChange {
+  keys: string[]
+  before: Mark[]
+  after: Mark[]
+}
+
+/** Tells the other tabs that the marks stored changed. */
+export const MARKS_CHANNEL = "offline-bible-marks"
+
+/** The colour fields of a mark, which setColor and undo change, and only they. */
+type Colour = Pick<Mark, "color" | "updated" | "colorCite">
+
+/** A mark with its colour replaced; taken away, the time it went stays. */
+function withColour(mark: Mark, colour: Colour): Mark | null {
+  const { color: _c, updated: _u, colorCite: _cc, ...rest } = mark
+  const next: Mark = colour.color
+    ? { ...rest, ...colour }
+    : { ...rest, ...(colour.updated ? { updated: colour.updated } : {}) }
+  return kept(next) ? next : null
+}
+
+/** A time after `existing`, so an edit or deletion beats what it replaces. */
+const later = (existing = 0) => Math.max(Date.now(), existing + 1)
+
+/** Whether a record still says something: a colour, a note, or that one went. */
+function kept(mark: Mark): boolean {
+  return !!(mark.color || mark.note || mark.updated || mark.noteCleared)
+}
+
+/** When the note was last written or taken away. */
+export const noteTime = (m: Mark | undefined) =>
+  m?.note?.updated ?? m?.noteCleared ?? 0
+
+/** Whether `mine` has a colour or a note, or that one went, newer than `theirs`. */
+export function hasNewer(
+  mine: readonly Mark[],
+  theirs: readonly Mark[],
+): boolean {
+  const other = new Map(theirs.map((m) => [markKey(m), m]))
+  return mine.some((m) => {
+    const o = other.get(markKey(m))
+    if (!o) return true
+    return (m.updated ?? 0) > (o.updated ?? 0) || noteTime(m) > noteTime(o)
+  })
+}
+
+/** A mark as text whatever the order its fields were written in. */
+export const canonical = (mark: unknown): string =>
+  JSON.stringify(mark, (_key, value) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : value,
+  )
+
+/**
+ * Two sets of marks as one: per verse, the newer colour and the newer note
+ * (each by its own clock), a removal included, so a deletion survives an
+ * older copy and a newer edit beats an older deletion. A tie keeps `mine`.
+ */
+export function mergeMarks(
+  mine: readonly Mark[],
+  theirs: readonly Mark[],
+): Mark[] {
+  const merged = new Map(mine.map((m) => [markKey(m), m]))
+  for (const other of theirs) {
+    const k = markKey(other)
+    const own = merged.get(k)
+    if (!own) {
+      merged.set(k, other)
+      continue
+    }
+    const colour = (other.updated ?? 0) > (own.updated ?? 0) ? other : own
+    const note = noteTime(other) > noteTime(own) ? other : own
+    const next: Mark = {
+      bookId: own.bookId,
+      chapter: own.chapter,
+      verse: own.verse,
+      ...(colour.color ? { color: colour.color } : {}),
+      ...(colour.updated ? { updated: colour.updated } : {}),
+      ...(colour.colorCite ? { colorCite: colour.colorCite } : {}),
+      ...(note.note ? { note: note.note } : {}),
+      ...(!note.note && note.noteCleared
+        ? { noteCleared: note.noteCleared }
+        : {}),
+    }
+    merged.set(k, next)
+  }
+  return [...merged.values()]
+}
+
+/**
+ * A copy the reader restores: what it has comes back, even deleted here
+ * since (unlike a sync, where a deletion holds); a newer colour or note here
+ * stays. Deletions in the copy are passed over: restoring never takes
+ * anything away. What comes back is stamped just past its deletion, so the
+ * next sync doesn't delete it again.
+ */
+export function restoreMarks(
+  mine: readonly Mark[],
+  copy: readonly Mark[],
+): Mark[] {
+  const own = new Map(mine.map((m) => [markKey(m), m]))
+  const back = copy
+    .map((theirs): Mark => {
+      const here = own.get(markKey(theirs))
+      const { bookId, chapter, verse, color, updated = 0, colorCite } = theirs
+      return {
+        bookId,
+        chapter,
+        verse,
+        ...(color && {
+          color,
+          updated: here?.color
+            ? updated
+            : Math.max(updated, (here?.updated ?? -1) + 1),
+          ...(colorCite && { colorCite }),
+        }),
+        ...(theirs.note && {
+          note: {
+            ...theirs.note,
+            updated: here?.note
+              ? theirs.note.updated
+              : Math.max(theirs.note.updated, noteTime(here) + 1),
+          },
+        }),
+      }
+    })
+    .filter((m) => m.color || m.note)
+  return mergeMarks(mine, back)
+}
+
+/**
+ * The marks left of the runs that `chosen` takes verses out of, each cited
+ * again for the verses that stay together.
+ */
+function runsLeft(
+  marks: readonly Mark[],
+  chosen: ReadonlySet<string>,
+  cite: (verses: number[]) => Citation | undefined,
+): Mark[] {
+  const run = (m: Mark) =>
+    m.color && m.colorCite
+      ? `${m.bookId} ${m.chapter} ${m.color} ${m.colorCite.label}`
+      : undefined
+  const cut = new Set(marks.filter((m) => chosen.has(markKey(m))).map(run))
+  cut.delete(undefined)
+  const left = new Map<string, Mark[]>()
+  for (const mark of marks) {
+    const id = run(mark)
+    if (!id || !cut.has(id) || chosen.has(markKey(mark))) continue
+    left.set(id, [...(left.get(id) ?? []), mark])
+  }
+  return [...left.values()].flatMap((verses) => {
+    const colorCite = cite(verses.map((m) => m.verse))
+    return colorCite
+      ? verses.map((m) => ({ ...m, colorCite, updated: later(m.updated) }))
+      : []
+  })
+}
+
+/**
+ * The verses' highlights and notes, kept in IndexedDB on this device only.
+ * Loaded whole: a reader's few hundred marks are a small list.
+ */
+@Injectable({ providedIn: "root" })
+export class MarksService {
+  private readonly db = inject(DatabaseService)
+  private readonly marks = signal<readonly Mark[]>([])
+  private readonly byVerse = computed(
+    () =>
+      new Map(this.marks().map((m) => [key(m.bookId, m.chapter, m.verse), m])),
+  )
+  private saving: Promise<unknown> = Promise.resolve()
+
+  /**
+   * When «Restaurar» brought back each verse's colour and note, for a
+   * deletion that iCloud delivers after it (merge).
+   * shortcut: this visit only; store it if first downloads outlast a visit.
+   */
+  private readonly restored = new Map<
+    string,
+    { color?: number; note?: number }
+  >()
+
+  private channel?: BroadcastChannel
+
+  constructor() {
+    // Not while prerendering: no IndexedDB, no reader's marks, and an open
+    // channel would keep Node running.
+    if (!isPlatformBrowser(inject(PLATFORM_ID))) return
+    this.saving = this.load()
+    if (typeof BroadcastChannel === "undefined") return
+    const channel = new BroadcastChannel(MARKS_CHANNEL)
+    this.channel = channel
+    // Another tab changed the marks: show what is stored now.
+    channel.onmessage = () => {
+      this.saving = this.saving.catch(() => {}).then(() => this.load())
+    }
+    inject(DestroyRef).onDestroy(() => channel.close())
+  }
+
+  private async load(): Promise<void> {
+    try {
+      this.marks.set(await this.db.getAll<Mark>("marks"))
+    } catch (error) {
+      console.error("Failed to load the verses' marks:", error)
+    }
+  }
+
+  /** The verse's highlight colour, if it has one. */
+  colorOf(verse: Pick<Verse, "bookId" | "chapterNumber" | "number">) {
+    return this.byVerse().get(
+      key(verse.bookId, verse.chapterNumber, verse.number),
+    )?.color
+  }
+
+  /** Everything marked, for «As minhas notas». */
+  readonly all = this.marks.asReadonly()
+
+  /** The colour given last, or yellow: for a highlight with no menu of them. */
+  lastColor(): MarkColorId {
+    let last: Mark | undefined
+    for (const mark of this.marks()) {
+      if (mark.color && (mark.updated ?? 0) > (last?.updated ?? -1)) last = mark
+    }
+    return last?.color ?? "yellow"
+  }
+
+  /** The note that starts at this verse, if any. */
+  noteOf(verse: Pick<Verse, "bookId" | "chapterNumber" | "number">) {
+    return this.byVerse().get(
+      key(verse.bookId, verse.chapterNumber, verse.number),
+    )?.note
+  }
+
+  /**
+   * Highlights the verses in `color`, or takes their highlight away (null).
+   * Only the colour: a verse's note stays. One already in that colour, and
+   * cited the same, keeps its time, so an undo still offered for it works; a
+   * new citation is stamped, or a merge would keep the other device's old one. Resolves to what
+   * changed, for an undo.
+   *
+   * `citeRest` cites the verses of a run that is cut (4 out of 3-5) and keep
+   * their colour: they were still listed as the whole run, 4 included.
+   */
+  setColor(
+    verses: readonly Verse[],
+    color: MarkColorId | null,
+    cite?: Citation,
+    citeRest?: (verses: number[]) => Citation | undefined,
+  ): Promise<MarkChange> {
+    const keys = verses.map((v) => key(v.bookId, v.chapterNumber, v.number))
+    const chosen = new Set(keys)
+    // What they had, read in the queued save from the marks as stored: a
+    // save still pending (or the first load) isn't in the signal yet, and
+    // the undo restored the wrong colours or wasn't offered.
+    let before: Mark[] = []
+    let after: Mark[] = []
+    let rest: Mark[] = []
+    return this.save((marks) => {
+      const now = new Map(marks.map((m) => [markKey(m), m]))
+      before = marks.filter((m) => chosen.has(markKey(m)))
+      // The colour they all have already: cited anew, part of a run would be
+      // listed apart from the rest of it.
+      if (color && keys.every((k) => now.get(k)?.color === color)) {
+        after = before
+        return [...marks]
+      }
+      rest = citeRest ? runsLeft(marks, chosen, citeRest) : []
+      // Past the rest of a cut run: the colour chosen now is the last one given.
+      const newest = Math.max(0, ...rest.map((m) => m.updated ?? 0))
+      after = verses
+        .map((v) => {
+          const had = now.get(key(v.bookId, v.chapterNumber, v.number))
+          // Nothing to take away: no deletion-only record.
+          if (!color && !had?.color) return had ?? null
+          const same =
+            color &&
+            had?.color === color &&
+            canonical(had.colorCite) === canonical(cite)
+          const updated = same
+            ? had.updated
+            : later(Math.max(had?.updated ?? 0, newest))
+          return withColour(
+            had ?? {
+              bookId: v.bookId,
+              chapter: v.chapterNumber,
+              verse: v.number,
+            },
+            color ? { color, updated, colorCite: cite } : { updated },
+          )
+        })
+        .filter((m): m is Mark => !!m)
+      const left = new Map(rest.map((m) => [markKey(m), m]))
+      before.push(...marks.filter((m) => left.has(markKey(m))))
+      after.push(...rest)
+      return [
+        ...marks.filter(
+          (m) => !chosen.has(markKey(m)) && !left.has(markKey(m)),
+        ),
+        ...after,
+      ]
+    }).then(() => ({ keys: [...keys, ...rest.map(markKey)], before, after }))
+  }
+
+  /**
+   * Takes a colour change back (Desfazer): each verse gets the colour it had
+   * before, if it is still as the change left it; a verse coloured again
+   * since keeps its new colour. Notes are left as they are.
+   */
+  undo(change: MarkChange): Promise<void> {
+    return this.saveVoid((marks) => {
+      const now = new Map(marks.map((m) => [markKey(m), m]))
+      const left = new Map(change.after.map((m) => [markKey(m), m]))
+      const was = new Map(change.before.map((m) => [markKey(m), m]))
+      const undone = change.keys.filter((k) => {
+        // Left as it was («Sem cor» over a verse with none): stamped now, it
+        // would take a colour another device gave it since.
+        const had = was.get(k)
+        if (
+          had?.color === left.get(k)?.color &&
+          had?.updated === left.get(k)?.updated
+        ) {
+          return false
+        }
+        const current = now.get(k)
+        const expected = left.get(k)
+        return (
+          current?.color === expected?.color &&
+          current?.updated === expected?.updated
+        )
+      })
+      // Stamped now: the undo is the latest word on the colour, which a
+      // merge with a copy taken before it must not overrule.
+      const restored = undone
+        .map((k) => {
+          const before = was.get(k)
+          const current = now.get(k) ?? before
+          if (!current) return null
+          // With no mark left, a note the verse had then was deleted since.
+          const { note: _n, ...bare } = current
+          const base: Mark = now.has(k) ? current : bare
+          const updated = later(base.updated)
+          return withColour(base, {
+            color: before?.color,
+            updated,
+            colorCite: before?.colorCite,
+          })
+        })
+        .filter((m): m is Mark => !!m)
+      const gone = new Set(undone)
+      return [...marks.filter((m) => !gone.has(markKey(m))), ...restored]
+    })
+  }
+
+  /**
+   * Writes the note that starts at `from` (to verse `to`, stored number, for
+   * a range), or takes
+   * it away (empty text). Only the note: the verse's colour stays. Resolves
+   * to whether it is kept on this device (false: for this visit only, as a
+   * private window has no IndexedDB).
+   */
+  setNote(
+    from: Verse,
+    text: string,
+    cite: Citation,
+    to?: number,
+  ): Promise<boolean> {
+    return this.writeNote(from, text, cite, to)
+  }
+
+  /**
+   * Desfazer: a note taken away goes back, unless the verse has a note again.
+   * That one was written since, and an undo must not take it.
+   */
+  putNoteBack(
+    from: Verse,
+    text: string,
+    cite: Citation,
+    to?: number,
+  ): Promise<boolean> {
+    return this.writeNote(from, text, cite, to, true)
+  }
+
+  private writeNote(
+    from: Verse,
+    text: string,
+    cite: Citation,
+    to: number | undefined,
+    onlyIfNone = false,
+  ): Promise<boolean> {
+    const k = key(from.bookId, from.chapterNumber, from.number)
+    const body = text.slice(0, MAX_NOTE)
+    return this.save((marks) => {
+      const current = marks.find((m) => markKey(m) === k) ?? {
+        bookId: from.bookId,
+        chapter: from.chapterNumber,
+        verse: from.number,
+      }
+      if (current.note && onlyIfNone) return marks
+      const updated = later(noteTime(current))
+      const note: Note | undefined = body.trim()
+        ? {
+            text: body,
+            ...(to !== undefined && to !== from.number ? { to } : {}),
+            cite,
+            updated,
+          }
+        : undefined
+      const { note: _n, noteCleared: _c, ...rest } = current
+      const next: Mark = note
+        ? { ...rest, note }
+        : current.note
+          ? { ...rest, noteCleared: updated }
+          : current
+      return [
+        ...marks.filter((m) => markKey(m) !== k),
+        ...(kept(next) ? [next] : []),
+      ]
+    })
+  }
+
+  /**
+   * Another device's marks into these (iCloud): per verse, the
+   * newer colour and the newer note win (mergeMarks). Nothing here is lost
+   * to an older copy. Resolves to how many verses changed.
+   */
+  merge(theirs: readonly Mark[]): Promise<number> {
+    return this.take(theirs, (mine, others) => {
+      const merged = mergeMarks(mine, others)
+      const now = new Map(merged.map((m) => [markKey(m), m]))
+      // Deleted elsewhere before «Restaurar» brought them back here, which is
+      // only heard now: what was restored stays, stamped past the deletion.
+      const back = mine.flatMap((m): Mark[] => {
+        const at = this.restored.get(markKey(m))
+        const next = now.get(markKey(m))
+        if (!at || !next) return []
+        const { color, updated, colorCite, note, ...verse } = m
+        return [
+          {
+            ...verse,
+            ...(color && !next.color && (next.updated ?? 0) < (at.color ?? 0)
+              ? { color, updated, colorCite }
+              : {}),
+            ...(note && !next.note && noteTime(next) < (at.note ?? 0)
+              ? { note }
+              : {}),
+          },
+        ]
+      })
+      return restoreMarks(merged, back)
+    })
+  }
+
+  /**
+   * A copy's marks back into these (Restaurar), deleted ones too
+   * (restoreMarks). Resolves to how many verses changed.
+   */
+  restore(copy: readonly Mark[]): Promise<number> {
+    const at = Date.now()
+    return this.take(copy, (mine, theirs) => {
+      const next = restoreMarks(mine, theirs)
+      // Only what the copy brought: an older one leaves what is here, which a
+      // deletion elsewhere may still take.
+      const here = new Map(mine.map((m) => [markKey(m), m]))
+      for (const mark of next) {
+        const k = markKey(mark)
+        const had = here.get(k)
+        const color =
+          mark.color &&
+          (mark.color !== had?.color || mark.updated !== had?.updated)
+        const note = mark.note && canonical(mark.note) !== canonical(had?.note)
+        if (!color && !note) continue
+        this.restored.set(k, {
+          ...this.restored.get(k),
+          ...(color && { color: at }),
+          ...(note && { note: at }),
+        })
+      }
+      return next
+    })
+  }
+
+  private take(
+    theirs: readonly Mark[],
+    combine: typeof mergeMarks,
+  ): Promise<number> {
+    let changed = 0
+    return this.save((marks) => {
+      const was = new Map(marks.map((m) => [markKey(m), canonical(m)]))
+      const next = combine(marks, theirs)
+      changed = next.filter((m) => was.get(markKey(m)) !== canonical(m)).length
+      return next
+    }).then(() => changed)
+  }
+
+  /**
+   * Applies `change` to the marks as stored, one save at a time. Without
+   * IndexedDB (a private window) they are kept for this visit only.
+   */
+  private saveVoid(change: (marks: Mark[]) => Mark[]): Promise<void> {
+    return this.save(change).then(() => {})
+  }
+
+  private save(change: (marks: Mark[]) => Mark[]): Promise<boolean> {
+    const saving = this.saving
+      .catch(() => {})
+      .then(async () => {
+        const saved = await this.db.update<Mark>(
+          "marks",
+          (m) => [m.bookId, m.chapter, m.verse],
+          change,
+        )
+        this.marks.set(saved ?? change([...this.marks()]))
+        if (saved) this.channel?.postMessage("changed")
+        return saved !== null
+      })
+    this.saving = saving
+    return saving
+  }
+}

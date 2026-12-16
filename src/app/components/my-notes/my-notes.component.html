@@ -1,0 +1,62 @@
+@if (native) {
+<h1 class="visually-hidden">As minhas notas</h1>
+} @else {
+<div class="toolbar-wrapper">
+  <mat-toolbar class="index-toolbar">
+    <div class="content">
+      <a mat-flat-button routerLink="/" aria-label="Voltar" class="button actionButton backButton">
+        <mat-icon>arrow_back</mat-icon>
+      </a>
+      <h1 class="toolbar-title">As minhas notas</h1>
+      <a mat-flat-button routerLink="/search" aria-label="Pesquisar" class="button actionButton searchButton">
+        <mat-icon>search</mat-icon>
+      </a>
+    </div>
+  </mat-toolbar>
+</div>
+}
+
+<main class="book-index-container">
+  <p class="intro-text">{{ kept }}</p>
+  <div class="backup">
+    <button type="button" mat-stroked-button (click)="backup.save()" [disabled]="!entries().length">
+      <mat-icon>download</mat-icon>Guardar uma cópia
+    </button>
+    <button type="button" mat-stroked-button (click)="file.click()">
+      <mat-icon>upload</mat-icon>Restaurar
+    </button>
+    <input #file type="file" accept="application/json,.json" hidden (change)="restore($event)" />
+  </div>
+  @if (entries().length) {
+  <div class="group">
+    <ul>
+      @for (entry of entries(); track entry.key) {
+      <li>
+        <a [routerLink]="entry.link" [queryParams]="entry.query">
+          <span class="entry">
+            <span class="label">
+              @if (entry.color; as color) {
+              <span class="swatch" [style.background-color]="color.swatch" aria-hidden="true"></span>
+              <span class="visually-hidden">Sublinhado a {{ color.name.toLocaleLowerCase('pt') }}:</span>
+              } @else {
+              <mat-icon class="note-icon" aria-hidden="true">edit_note</mat-icon>
+              <span class="visually-hidden">Nota:</span>
+              }
+              {{ entry.label }}
+            </span>
+            @if (entry.note) {
+            <span class="note">{{ entry.note }}</span>
+            }
+          </span>
+        </a>
+      </li>
+      }
+    </ul>
+  </div>
+  } @else {
+  <p class="empty">
+    Ainda não há notas nem sublinhados. Toque num versículo para o sublinhar ou
+    escrever uma nota.
+  </p>
+  }
+</main>

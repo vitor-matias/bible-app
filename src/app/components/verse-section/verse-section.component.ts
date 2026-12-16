@@ -42,10 +42,44 @@ export class VerseSectionComponent implements OnChanges {
   /** Pre-computed parsed references keyed by text index */
   parsedReferences: Map<number, (string | BibleReference)[]> = new Map()
 
+  /** The text runs a heading continues into, keyed by the heading's index. */
+  headingRuns = new Map<
+    number,
+    Extract<Verse["text"][number], { type: "text" }>[]
+  >()
+
+  /** The indexes of those runs, which are not drawn on their own. */
+  runIndexes = new Set<number>()
+
+  /** Whether the group's last heading, which the dash follows, is inside a Greek supplement. */
+  get isSupplement(): boolean {
+    const sections = this.data().text.filter((t) => t.type === "section")
+    const last = sections[sections.length - 1]
+    return last?.type === "section" && last.supplement === true
+  }
+
   ngOnChanges(_changes: SimpleChanges): void {
     if (this.data()) {
       this.parsedReferences = this.computeParsedReferences()
+      this.collectHeadingRuns()
     }
+  }
+
+  private collectHeadingRuns() {
+    this.headingRuns = new Map()
+    this.runIndexes = new Set()
+    let runs: Extract<Verse["text"][number], { type: "text" }>[] | undefined
+    this.data().text.forEach((part, i) => {
+      if (part.type === "section") {
+        runs = []
+        this.headingRuns.set(i, runs)
+      } else if (part.type === "text" && runs) {
+        runs.push(part)
+        this.runIndexes.add(i)
+      } else {
+        runs = undefined
+      }
+    })
   }
 
   private computeParsedReferences(): Map<number, (string | BibleReference)[]> {

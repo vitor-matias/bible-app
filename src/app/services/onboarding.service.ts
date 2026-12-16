@@ -1,6 +1,12 @@
 import { Injectable, inject } from "@angular/core"
-import { MatDialog, type MatDialogRef } from "@angular/material/dialog"
+import {
+  MatDialog,
+  type MatDialogConfig,
+  type MatDialogRef,
+} from "@angular/material/dialog"
+import { NavigationEnd, Router } from "@angular/router"
 import { Capacitor } from "@capacitor/core"
+import { first } from "rxjs"
 import {
   OnboardingComponent,
   type OnboardingResult,
@@ -17,6 +23,9 @@ import { PreferencesService } from "./preferences.service"
 /** Let the reader paint before the wizard slides over it on a first visit. */
 export const FIRST_LAUNCH_DELAY_MS = 800
 
+/** The /app landing page, with or without a trailing slash or query. */
+const isLanding = (url: string) => /^\/app\/?([?#]|$)/.test(url)
+
 @Injectable({
   providedIn: "root",
 })
@@ -30,16 +39,39 @@ export class OnboardingService {
     OnboardingResult
   > | null = null
   private nativeOpen = false
+
+  /** Whether the wizard is up, in the web page or the native sheet. */
+  get isOpen(): boolean {
+    return this.dialogRef !== null || this.nativeOpen
+  }
   private readonly nativeChrome = inject(NativeChromeService)
+  private readonly router = inject(Router)
 
   /**
    * Schedules the wizard on a first visit (never on a share-target launch),
    * and once more in the Android app for those who saw it before its native
-   * bars replaced the web header (☰).
+   * bars replaced the web header (☰). On /app, whose countdown a wizard
+   * would cover, it waits for the visitor to move on into the site.
    */
-  showOnFirstLaunch(search: string = defaultSearch()): boolean {
+  showOnFirstLaunch(
+    search: string = defaultSearch(),
+    path: string = defaultPath(),
+  ): boolean {
     if (this.seen()) return false
     if (this.isShareTargetLaunch(search)) return false
+    if (isLanding(path)) {
+      // /app is where new visitors arrive, so postponed, never dropped. The
+      // store links cancel their navigation and so never end one.
+      this.router.events
+        .pipe(
+          first(
+            (e) =>
+              e instanceof NavigationEnd && !isLanding(e.urlAfterRedirects),
+          ),
+        )
+        .subscribe(() => this.showOnFirstLaunch(search, ""))
+      return false
+    }
 
     setTimeout(() => {
       // Re-check: the menu can open and close the wizard during the delay.
@@ -49,9 +81,13 @@ export class OnboardingService {
     return true
   }
 
-  /** The wizard's dialog; null in the native apps, which show their own. */
+  /**
+   * The wizard's dialog; null in the native apps, which show their own.
+   * restoreFocus: where the focus goes on closing (MatDialogConfig's).
+   */
   open(
     source: OnboardingSource = "menu",
+    restoreFocus: MatDialogConfig["restoreFocus"] = true,
   ): MatDialogRef<OnboardingComponent, OnboardingResult> | null {
     if (this.nativeChrome.enabled) {
       this.openNative(source)
@@ -65,11 +101,15 @@ export class OnboardingService {
       OnboardingResult
     >(OnboardingComponent, {
       panelClass: "onboarding-dialog",
+      // onboarding-backdrop: cut open over the button a step names (placeRing).
+      backdropClass: ["cdk-overlay-dark-backdrop", "onboarding-backdrop"],
       width: "min(92vw, 520px)",
       maxWidth: "92vw",
       maxHeight: "90vh",
       autoFocus: "dialog",
       ariaLabelledBy: "onboarding-title",
+      ariaModal: true,
+      restoreFocus,
     })
     this.dialogRef = ref
 
@@ -133,6 +173,10 @@ export class OnboardingService {
     const params = new URLSearchParams(search)
     return params.has("url") || params.has("text") || params.has("title")
   }
+}
+
+function defaultPath(): string {
+  return typeof window === "undefined" ? "" : window.location.pathname
 }
 
 function defaultSearch(): string {

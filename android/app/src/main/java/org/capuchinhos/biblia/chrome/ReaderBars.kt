@@ -1,11 +1,14 @@
 package org.capuchinhos.biblia.chrome
 
 import android.content.pm.PackageManager
+import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -17,6 +20,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -39,14 +43,19 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomAppBarDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FlexibleBottomAppBar
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -56,6 +65,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
@@ -78,6 +88,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -86,13 +97,22 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.floor
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.capuchinhos.biblia.R
 
 // MARK: - Reader
@@ -153,6 +173,10 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
     val statusInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
     val statusTop = statusInsets.getTop(density)
     val barPx = with(density) { barHeight.toPx() }
+    // Verses chosen: Material's contextual bars. The top one has ✕ and the
+    // verses' reference, the bottom one what to do with them.
+    val selecting = state.selectionTitle != null
+    val topColor = if (selecting) MaterialTheme.colorScheme.secondaryContainer else barColor
     Box(Modifier.fillMaxSize()) {
         // Slid up past the screen's edge while away, so nothing over the
         // status bar can be tapped.
@@ -164,21 +188,39 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 .graphicsLayer { translationY = -away * (barPx + statusTop) }
                 .inert(away == 1f),
         ) {
+            val filter = state.filterPlaceholder?.takeIf { state.filterOpen }
             TopAppBar(
-                title = { PassageTitle(chrome, state, enabled, showSubtitle) },
+                navigationIcon = {
+                    if (selecting) {
+                        BarButton(R.drawable.ic_close, "Cancelar seleção", enabled) { chrome.send("selection-done") }
+                    } else if (filter != null) {
+                        BarButton(R.drawable.ic_arrow_back, "Fechar", enabled) { chrome.send("filter-close") }
+                    }
+                },
+                title = {
+                    if (selecting) {
+                        SelectionTitle(state.selectionTitle.orEmpty(), state.selectionLabel)
+                    } else if (filter != null) {
+                        FilterField(chrome, state, filter, enabled)
+                    } else {
+                        PassageTitle(chrome, state, enabled, showSubtitle)
+                    }
+                },
                 actions = {
-                    if (state.search) {
-                        BarButton(R.drawable.ic_search, "Pesquisar", enabled) { chrome.send("search") }
+                    if (filter == null && !selecting) {
+                        if (state.search) {
+                            BarButton(R.drawable.ic_search, "Pesquisar", enabled) { chrome.send("search") }
+                        }
+                        BookmarksButton(chrome, state, enabled)
+                        BarButton(R.drawable.ic_format_size, "Texto e aparência", enabled) {
+                            chrome.present(Sheet.Appearance)
+                        }
+                        MoreMenu(chrome, state, enabled)
                     }
-                    BookmarksButton(chrome, state, enabled)
-                    BarButton(R.drawable.ic_format_size, "Texto e aparência", enabled) {
-                        chrome.present(Sheet.Appearance)
-                    }
-                    MoreMenu(chrome, state, enabled)
                 },
                 expandedHeight = barHeight,
                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-                colors = barColors(barColor),
+                colors = barColors(topColor),
             )
         }
         // Under the bar; while it is away, under the status bar's band.
@@ -201,15 +243,32 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .windowInsetsTopHeight(statusInsets)
-                .background(animateColorAsState(if (collapsed) page else barColor, label = "status bar").value),
+                .background(animateColorAsState(if (collapsed) page else topColor, label = "status bar").value),
         )
 
         val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
         val bottomPx = bottomInsets.getBottom(density) +
             with(density) { (FloatingToolbarDefaults.ScreenOffset + BarMetrics.chapterButton.dp).toPx() }
+        // The contextual bar for chosen verses replaces the arrows while any are chosen.
+        // Held over while the bar fades out, when the state has none: its
+        // Sublinhar would drop and the other buttons jump.
+        var lastColors by remember { mutableStateOf(emptyList<MarkColor>()) }
+        var lastColor by remember { mutableStateOf<String?>(null) }
+        if (selecting) {
+            lastColors = state.selectionColors
+            lastColor = state.selectionColor
+        }
+        Crossfade(
+            targetState = selecting,
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            label = "selection",
+        ) { shown ->
+        if (shown) {
+            SelectionBar(chrome, lastColors, lastColor, enabled)
+            return@Crossfade
+        }
         Box(
             Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(bottomInsets)
                 .padding(bottom = FloatingToolbarDefaults.ScreenOffset),
@@ -223,7 +282,20 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 ) {
                     ChapterArrows(chrome, state, enabled && away == 0f)
                 }
+            } else if (state.filterPlaceholder != null && !state.filterOpen) {
+                // A list's filter, in the arrow's corner on a page without them.
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .graphicsLayer { translationY = away * bottomPx }
+                        .inert(away == 1f),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    ChapterButton(R.drawable.ic_filter_list, "Filtrar", enabled && away == 0f) { chrome.send("filter") }
+                }
             }
+        }
         }
         // Over the text, anywhere between the bars as they rest. Playing, it
         // stays while they hide for reading; paused, it goes with them, as on
@@ -246,8 +318,112 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
     }
 }
 
+/** The selection bar's plain buttons, after Sublinhar, in order. */
+internal val SELECTION_ACTIONS = listOf(
+    Triple(R.drawable.ic_edit_note, "Nota", "selection-note"),
+    Triple(R.drawable.ic_content_copy, "Copiar", "selection-copy"),
+    Triple(R.drawable.ic_share, "Partilhar", "selection-share"),
+)
+
+/**
+ * The contextual top bar's title: "Sl 119,103-105", which TalkBack says in
+ * full. Not a live region: the page announces each verse chosen.
+ */
+@Composable
+private fun SelectionTitle(title: String, label: String?) {
+    val view = LocalView.current
+    LaunchedEffect(title) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+    Text(
+        title,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.semantics { contentDescription = label ?: title },
+    )
+}
+
+/**
+ * Material 3's bottom app bar for chosen verses, actions only: highlight (a
+ * menu of colours), note, copy and share. Labels where they fit.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SelectionBar(chrome: ChromeController, colors: List<MarkColor>, current: String?, enabled: Boolean) {
+    // As tall as the arrows' row it replaces: Material's 80 dp one made the page
+    // shorter, and a paged view laid its lines out again.
+    FlexibleBottomAppBar(
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentPadding = BottomAppBarDefaults.ContentPadding,
+        horizontalArrangement = Arrangement.Start,
+        expandedHeight = BarMetrics.selectionBar.dp,
+    ) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+            val wide = LocalConfiguration.current.screenWidthDp >= 480 && LocalDensity.current.fontScale <= 1.3f
+            if (colors.isNotEmpty()) {
+                var open by remember { mutableStateOf(false) }
+                Box {
+                    if (wide) {
+                        TextButton(onClick = { open = true }, enabled = enabled) {
+                            Icon(painterResource(R.drawable.ic_ink_highlighter), contentDescription = null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Sublinhar")
+                        }
+                    } else {
+                        BarButton(R.drawable.ic_ink_highlighter, "Sublinhar", enabled) { open = true }
+                    }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        fun mark(id: String) {
+                            open = false
+                            chrome.sendWithColor("selection-mark", id)
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Sem cor") },
+                            onClick = { mark("none") },
+                            modifier = if (current == "none") Modifier.semantics { selected = true } else Modifier,
+                            trailingIcon = if (current == "none") {
+                                { Icon(painterResource(R.drawable.ic_check), contentDescription = "Selecionado") }
+                            } else {
+                                null
+                            },
+                            leadingIcon = {
+                                Box(Modifier.size(20.dp).border(2.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                            },
+                        )
+                        for (color in colors) {
+                            DropdownMenuItem(
+                                text = { Text(color.name) },
+                                onClick = { mark(color.id) },
+                                modifier = if (color.id == current) Modifier.semantics { selected = true } else Modifier,
+                                leadingIcon = { Box(Modifier.size(20.dp).background(Color(color.swatch), CircleShape)) },
+                                trailingIcon = if (color.id == current) {
+                                    { Icon(painterResource(R.drawable.ic_check), contentDescription = "Selecionado") }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            for ((icon, label, action) in SELECTION_ACTIONS) {
+                if (wide) {
+                    TextButton(onClick = { chrome.send(action) }, enabled = enabled) {
+                        Icon(painterResource(icon), contentDescription = null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(label)
+                    }
+                } else {
+                    BarButton(icon, label, enabled) { chrome.send(action) }
+                }
+            }
+        }
+    }
+}
+
 /** Auto-scroll's control keeps this far from the bars and the arrows. */
 private val AUTO_SCROLL_GAP = 12.dp
+
+/** How long between the ▾'s two bobs while the tip is up. */
+private const val PASSAGE_HINT_BOB_EVERY_MS = 8000L
 
 /**
  * "Mateus 5 ▾", the button to the book and chapter picker, with the heading
@@ -255,56 +431,107 @@ private val AUTO_SCROLL_GAP = 12.dp
  * TalkBack reaches there: here it would only be said again at every section.
  * Its name starts with what it shows ("Gn 1, …"), so Voice Access finds it.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PassageTitle(chrome: ChromeController, state: ChromeState, enabled: Boolean, showSubtitle: Boolean) {
+internal fun PassageTitle(chrome: ChromeController, state: ChromeState, enabled: Boolean, showSubtitle: Boolean) {
     BoxWithConstraints {
         // Emphasized (Material 3 Expressive): the passage, and the way to
         // another, stands out from the bar's icons. SemiBold: the style's own
         // Medium drew as Regular with the system's Roboto (API 37 emulator).
         val style = MaterialTheme.typography.titleLargeEmphasized.copy(fontWeight = FontWeight.SemiBold)
-        val fitted = fittedPassage(state, style, maxWidth)
+        val labels = listOf(state.passageLabel) + state.passageShortLabels
+        val fitted = fittedPassage(labels, style, maxWidth)
+        val label = labels[fitted.index]
         val spoken = state.passageAccessibilityLabel
-        val name = if (spoken.contains(fitted.label, ignoreCase = true)) spoken else "${fitted.label}, $spoken"
-        Column(
-            Modifier
-                // The text on Material's title keyline; the ripple around it.
-                .offset(x = (-8).dp)
-                .clip(MaterialTheme.shapes.small)
-                .clickable(enabled = enabled, role = Role.Button) { chrome.send("passage") }
-                .clearAndSetSemantics {
-                    contentDescription = name
-                    role = Role.Button
-                    onClick(label = "Escolher livro e capítulo") { chrome.send("passage"); true }
-                    // Said when it changes (an arrow, a swipe), as iOS announces it.
-                    liveRegion = LiveRegionMode.Polite
+        val name = if (spoken.contains(label, ignoreCase = true)) spoken else "$label, $spoken"
+        // For a reader who has never opened the picker (the web app decides):
+        // a tip under the title that stays until they tap it, and the ▾
+        // bobbing twice now and then. It goes while the title does (a sheet
+        // or a toast over it, the bars hiding as the text is read) and comes back with it.
+        val tooltip = rememberTooltipState(isPersistent = true)
+        val nudge = remember { Animatable(0f) }
+        val titleAway = chrome.sheet != null || chrome.collapsed || chrome.toast != null
+        LaunchedEffect(chrome.passageHint, titleAway) {
+            if (!chrome.passageHint || titleAway) return@LaunchedEffect
+            try {
+                coroutineScope {
+                    while (true) {
+                        // Shown again if it was dismissed (a touch elsewhere).
+                        if (!tooltip.isVisible) launch { tooltip.show() }
+                        repeat(2) {
+                            nudge.animateTo(5f, tween(200, easing = CubicBezierEasing(0.3f, 0f, 0f, 1f)))
+                            nudge.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy))
+                        }
+                        delay(PASSAGE_HINT_BOB_EVERY_MS)
+                    }
                 }
-                // Android's touch target, however short the text.
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    fitted.label,
-                    style = style,
-                    maxLines = 1,
-                    // Cut only as a last resort, and from the front: the
-                    // chapter's number is what matters.
-                    overflow = if (fitted.fits) TextOverflow.Clip else TextOverflow.StartEllipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (fitted.caret) Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = null)
+            } finally {
+                // Cancelled mid-bob, the ▾ would stay where it was.
+                withContext(NonCancellable) { nudge.snapTo(0f) }
+                tooltip.dismiss()
             }
-            if (showSubtitle) {
-                state.subtitle?.let { subtitle ->
-                    AnimatedContent(subtitle, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "section") {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+        }
+        TooltipBox(
+            // Shown only by the effect above: no long press or hover of its own.
+            enableUserInput = false,
+            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+            tooltip = { PlainTooltip { Text("Toque para escolher o livro") } },
+            state = tooltip,
+        ) {
+            Column(
+                Modifier
+                    // The text on Material's title keyline; the ripple around it.
+                    .offset(x = (-8).dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable(enabled = enabled, role = Role.Button) { chrome.endPassageHint(); chrome.send("passage") }
+                    .clearAndSetSemantics {
+                        contentDescription = name
+                        role = Role.Button
+                        onClick(label = "Escolher livro e capítulo") { chrome.endPassageHint(); chrome.send("passage"); true }
+                        // Said when it changes (an arrow, a swipe), as iOS announces it.
+                        liveRegion = LiveRegionMode.Polite
+                    }
+                    // Android's touch target, however short the text.
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        label,
+                        // Scaled in px: in sp, Android's nonlinear text scaling
+                        // enlarges a smaller size by more, and it overflowed.
+                        style = style.copy(fontSize = with(LocalDensity.current) { (style.fontSize.toPx() * fitted.scale).toSp() }),
+                        maxLines = 1,
+                        // Cut only as a last resort: a passage from the front, as
+                        // the chapter's number is what matters; a name ("Índice")
+                        // at its end.
+                        overflow = when {
+                            fitted.fits -> TextOverflow.Clip
+                            label.any { it.isDigit() } -> TextOverflow.StartEllipsis
+                            else -> TextOverflow.Ellipsis
+                        },
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (fitted.caret) {
+                        Icon(
+                            painterResource(R.drawable.ic_arrow_drop_down),
+                            contentDescription = null,
+                            modifier = Modifier.graphicsLayer { translationY = nudge.value.dp.toPx() },
                         )
+                    }
+                }
+                if (showSubtitle) {
+                    state.subtitle?.let { subtitle ->
+                        AnimatedContent(subtitle, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "section") {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
@@ -312,27 +539,52 @@ private fun PassageTitle(chrome: ChromeController, state: ChromeState, enabled: 
     }
 }
 
-/** The passage as the title shows it, and whether the ▾ has room beside it. */
-private data class FittedPassage(val label: String, val caret: Boolean, val fits: Boolean)
+/**
+ * The passage as the title shows it: which of its labels ([index], longest
+ * first), at what share of the style's size, whether the ▾ has room beside
+ * it, and whether it fits uncut.
+ */
+internal data class FittedPassage(val index: Int, val scale: Float, val caret: Boolean, val fits: Boolean)
 
 /**
  * "Deuteronómio 3", or, where that doesn't fit, the longest of its shorter
- * forms that does ("Dt 3"). Without room even then, the ▾ makes way, and only
- * after that is the label cut.
+ * forms that does ("Dt 3"). Without room even then (large system text), the
+ * shortest shrinks, down to [minScale], keeping the ▾ that says it opens the
+ * picker; then the ▾ makes way for the longest label that fits whole, then
+ * for the shortest shrunk, and only after that is the label cut. At the
+ * default text size nothing shrinks ([minScale] 1), so that is the longest
+ * label with the ▾, else the longest without it, else cut.
+ * [widths] at full size and the room [withCaret] and [bare], in px.
  */
+internal fun fitPassage(widths: List<Int>, withCaret: Int, bare: Int, minScale: Float): FittedPassage {
+    val full = widths.indexOfFirst { it <= withCaret }
+    if (full >= 0) return FittedPassage(full, scale = 1f, caret = true, fits = true)
+    val shortest = widths.lastIndex
+    // In hundredths, rounded down, so that it surely fits; null below minScale.
+    fun shrunk(room: Int): Float? {
+        val exact = room.toFloat() / widths[shortest]
+        return if (exact >= minScale) minOf(1f, maxOf(minScale, floor(exact * 100f) / 100f)) else null
+    }
+    shrunk(withCaret)?.let { return FittedPassage(shortest, it, caret = true, fits = true) }
+    val whole = widths.indexOfFirst { it <= bare }
+    if (whole >= 0) return FittedPassage(whole, scale = 1f, caret = false, fits = true)
+    shrunk(bare)?.let { return FittedPassage(shortest, it, caret = false, fits = true) }
+    return FittedPassage(shortest, minScale, caret = false, fits = false)
+}
+
 @Composable
-private fun fittedPassage(state: ChromeState, style: TextStyle, width: Dp): FittedPassage {
+private fun fittedPassage(labels: List<String>, style: TextStyle, width: Dp): FittedPassage {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     // The button's padding, and with the ▾ its 24 dp.
     val bare = with(density) { (width - 16.dp).roundToPx() }
     val withCaret = with(density) { (width - 16.dp - 24.dp).roundToPx() }
-    return remember(state.passageLabel, state.passageShortLabels, bare, style, density) {
-        val labels = listOf(state.passageLabel) + state.passageShortLabels
+    return remember(labels, bare, style, density) {
         val widths = labels.map { measurer.measure(it, style, maxLines = 1).size.width }
-        labels.indices.firstOrNull { widths[it] <= withCaret }?.let { FittedPassage(labels[it], caret = true, fits = true) }
-            ?: labels.indices.firstOrNull { widths[it] <= bare }?.let { FittedPassage(labels[it], caret = false, fits = true) }
-            ?: FittedPassage(labels.last(), caret = false, fits = false)
+        // Never smaller than the title at the system's default text size.
+        val unscaled = with(Density(density.density)) { style.fontSize.toPx() }
+        val minScale = minOf(1f, unscaled / with(density) { style.fontSize.toPx() })
+        fitPassage(widths, withCaret, bare, minScale)
     }
 }
 
@@ -448,9 +700,14 @@ private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Bool
                 open = false
                 chrome.send(action)
             }
-            MenuItem("Deslocamento automático", R.drawable.ic_arrow_circle_down, state.autoScrollAvailable,
-                checked = state.autoScrollVisible) { choose("auto-scroll") }
+            // A page that can't have it at all (the pastoral index) leaves it
+            // out; a chapter in pages shows it disabled.
+            if (state.autoScrollAvailable || state.viewMode != null) {
+                MenuItem("Deslocamento automático", R.drawable.ic_arrow_circle_down, state.autoScrollAvailable,
+                    checked = state.autoScrollVisible) { choose("auto-scroll") }
+            }
             if (state.canShare) MenuItem("Partilhar", R.drawable.ic_share) { choose("share") }
+            MenuItem("As minhas notas", R.drawable.ic_notes) { choose("my-notes") }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             MenuItem("Como usar a app", R.drawable.ic_help) { choose("help") }
             MenuItem("Sobre a Bíblia", R.drawable.ic_info) { choose("about") }
@@ -510,18 +767,25 @@ private fun versionLine(buildVersion: String?): String? {
 
 // MARK: - Page
 
-/** A plain page: Back, its title, and search. */
+/**
+ * A plain page: Back, its title, and search. The bar keeps the page's colour,
+ * so once the rows scroll under it a hairline marks its edge (a chapter has
+ * its progress line).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PageBar(chrome: ChromeController, state: ChromeState, barColor: Color) {
     val enabled = !state.inert
-    TopAppBar(
-        modifier = Modifier.inert(state.inert),
-        navigationIcon = { BarButton(R.drawable.ic_arrow_back, "Voltar", enabled) { chrome.send("back") } },
-        title = { Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        actions = {
-            if (state.search) BarButton(R.drawable.ic_search, "Pesquisar", enabled) { chrome.send("search") }
-        },
-        colors = barColors(barColor),
-    )
+    Box {
+        TopAppBar(
+            modifier = Modifier.inert(state.inert),
+            navigationIcon = { BarButton(R.drawable.ic_arrow_back, "Voltar", enabled) { chrome.send("back") } },
+            title = { Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            actions = {
+                if (state.search) BarButton(R.drawable.ic_search, "Pesquisar", enabled) { chrome.send("search") }
+            },
+            colors = barColors(barColor),
+        )
+        if (state.scrolled) HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = MaterialTheme.colorScheme.outlineVariant)
+    }
 }

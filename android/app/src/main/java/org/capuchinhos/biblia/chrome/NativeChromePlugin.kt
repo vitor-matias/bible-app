@@ -2,6 +2,8 @@ package org.capuchinhos.biblia.chrome
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -10,6 +12,7 @@ import android.content.res.Configuration
 import android.os.Build
 import androidx.activity.result.ActivityResult
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -31,6 +34,7 @@ class NativeChromePlugin : Plugin() {
 
     override fun load() {
         chrome = ChromeController(activity, bridge.webView, ::send, ::sendInsets, ::sendPalette)
+        (bridge.webView as? SelectionWebView)?.onSelectionAction = { send(it, JSObject()) }
     }
 
     override fun handleOnConfigurationChanged(newConfig: Configuration) {
@@ -39,6 +43,7 @@ class NativeChromePlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        (bridge.webView as? SelectionWebView)?.onSelectionAction = null
         chrome.destroy()
         super.handleOnDestroy()
     }
@@ -50,6 +55,19 @@ class NativeChromePlugin : Plugin() {
         activity.runOnUiThread {
             chrome.apply(state)
             call.resolve(chrome.insets.toJSObject())
+        }
+    }
+
+    /**
+     * How many verses the words selected in the Bible text touch; the floating
+     * toolbar offers to highlight them or add a note while it is above 0.
+     */
+    @PluginMethod
+    fun setTextSelection(call: PluginCall) {
+        val verses = call.getInt("verses", 0)!!
+        activity.runOnUiThread {
+            (bridge.webView as? SelectionWebView)?.selectedVerses = verses
+            call.resolve()
         }
     }
 
@@ -68,6 +86,15 @@ class NativeChromePlugin : Plugin() {
         val data = PassagePickerData.from(call)
         activity.runOnUiThread {
             chrome.present(Sheet.Picker(data))
+            call.resolve()
+        }
+    }
+
+    /** A tip on the passage that it opens the books; it goes by itself. */
+    @PluginMethod
+    fun showPassageHint(call: PluginCall) {
+        activity.runOnUiThread {
+            chrome.showPassageHint()
             call.resolve()
         }
     }
@@ -122,6 +149,12 @@ class NativeChromePlugin : Plugin() {
         activity.runOnUiThread { chrome.present(Sheet.Report(state)) { call.resolve(presented(it)) } }
     }
 
+    @PluginMethod
+    fun showNote(call: PluginCall) {
+        val state = NoteSheetState.from(call)
+        activity.runOnUiThread { chrome.present(Sheet.Note(state)) { call.resolve(presented(it)) } }
+    }
+
     /** The web app's answer to report-submit: sent, or the error to show. */
     @PluginMethod
     fun finishReport(call: PluginCall) {
@@ -174,6 +207,18 @@ class NativeChromePlugin : Plugin() {
     }
 
     /**
+     * The page may write the clipboard only from a tap of its own, and a tap
+     * on these bars isn't one: the WebView refused it. From Android 13 the
+     * system shows the copy itself, and the page needn't.
+     */
+    @PluginMethod
+    fun copy(call: PluginCall) {
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("Bíblia Sagrada", call.getString("text", "")))
+        call.resolve(JSObject().put("confirmed", Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU))
+    }
+
+    /**
      * The system share sheet with the passage's text and link, the page's
      * title over its preview. Resolves once the sheet closes, with whether
      * an app was chosen to share with. Rejected while one is already open:
@@ -195,6 +240,39 @@ class NativeChromePlugin : Plugin() {
             putExtra(Intent.EXTRA_SUBJECT, call.getString("title"))
             putExtra(Intent.EXTRA_TITLE, call.getString("linkTitle"))
         }
+        openChooser(call, send, null)
+    }
+
+    /**
+     * «Guardar uma cópia»: the text written to a file of the given name, shared
+     * through the system sheet. `completed` false at once when the name is
+     * unsafe or the file can't be written.
+     */
+    @PluginMethod
+    fun shareFile(call: PluginCall) {
+        val file = SharedFiles.write(
+            java.io.File(context.cacheDir, SharedFiles.DIR),
+            call.getString("name", "") ?: "",
+            call.getString("text", "") ?: "",
+        )
+        if (file == null) {
+            call.resolve(JSObject().put("completed", false))
+            return
+        }
+        if (!shareSession.begin()) {
+            call.reject("The share sheet is already open")
+            return
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = call.getString("mime") ?: "application/octet-stream"
+            putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        openChooser(call, send, "Guardar uma cópia")
+    }
+
+    /** Shows the sheet for [send]; the call resolves in [shareClosed]. Needs [shareSession] begun. */
+    private fun openChooser(call: PluginCall, send: Intent, title: String?) {
         val chosen = PendingIntent.getBroadcast(
             context,
             0,
@@ -203,7 +281,7 @@ class NativeChromePlugin : Plugin() {
         )
         try {
             ContextCompat.registerReceiver(context, shareChosen, IntentFilter(SHARE_CHOSEN), ContextCompat.RECEIVER_NOT_EXPORTED)
-            startActivityForResult(call, Intent.createChooser(send, null, chosen.intentSender), "shareClosed")
+            startActivityForResult(call, Intent.createChooser(send, title, chosen.intentSender), "shareClosed")
         } catch (e: RuntimeException) {
             // No sheet came up, so no result will close this one.
             stopListeningForShare()

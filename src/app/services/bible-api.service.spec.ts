@@ -1,4 +1,8 @@
-import { HttpErrorResponse, HttpHeaders } from "@angular/common/http"
+import {
+  HttpErrorResponse,
+  HttpEventType,
+  HttpHeaders,
+} from "@angular/common/http"
 import {
   HttpClientTestingModule,
   HttpTestingController,
@@ -6,15 +10,16 @@ import {
 } from "@angular/common/http/testing"
 import { ApplicationRef } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
+import { Capacitor } from "@capacitor/core"
 import { firstValueFrom, Observable, of, TimeoutError } from "rxjs"
 import { createSpyObj, type SpyObj } from "../testing/spy-obj"
 import { AnalyticsService } from "./analytics.service"
 import {
   BibleApiService,
-  BOOK_LIST_TIMEOUT_MS,
   createApiResilience,
   createServerBooksCache,
   describeBookListFailure,
+  REQUEST_TIMEOUT_MS,
 } from "./bible-api.service"
 import { NetworkService } from "./network.service"
 import { OfflineDataService } from "./offline-data.service"
@@ -70,6 +75,81 @@ describe("BibleApiService", () => {
     expect(service).toBeTruthy()
   })
 
+  describe("request timeout", () => {
+    const failureOf = async (source: Observable<unknown>, url: string) => {
+      vi.useFakeTimers()
+      let failure: unknown
+      source.subscribe({
+        error: (error) => {
+          failure = error
+        },
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      const stalled = httpMock.expectOne(url)
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1)
+      expect(failure).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(stalled.cancelled).toBe(true)
+      return failure
+    }
+
+    it("fails a chapter that never answers", async () => {
+      offlineDataServiceSpy.getCachedChapterAsync.mockResolvedValue(undefined)
+
+      expect(
+        await failureOf(service.getChapter("gen", 1), "v1/gen/1"),
+      ).toBeInstanceOf(TimeoutError)
+    })
+
+    it("fails a search that never answers", async () => {
+      expect(
+        await failureOf(
+          service.search("amor"),
+          "v1/search?text=amor&page=1&limit=50&semantic=true",
+        ),
+      ).toBeInstanceOf(TimeoutError)
+    })
+
+    // What was searched mustn't stay on disk in the worker's cache.
+    it("sends a search past the service worker", () => {
+      service.search("amor").subscribe()
+      const req = httpMock.expectOne(
+        "v1/search?text=amor&page=1&limit=50&semantic=true",
+      )
+      expect(req.request.headers.get("ngsw-bypass")).toBe("true")
+      req.flush({ verses: [], total: 0 })
+    })
+
+    // A custom header forces a CORS preflight there, and there's no worker.
+    it("sends a search with no custom header from the native apps", () => {
+      vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true)
+      service.search("amor").subscribe()
+      const req = httpMock.expectOne(
+        "v1/search?text=amor&page=1&limit=50&semantic=true",
+      )
+      expect(req.request.headers.has("ngsw-bypass")).toBe(false)
+      req.flush({ verses: [], total: 0 })
+    })
+
+    it("fails a verse that never answers", async () => {
+      offlineDataServiceSpy.getCachedVerseAsync.mockResolvedValue(undefined)
+
+      expect(
+        await failureOf(service.getVerse("gen", 1, 1), "v1/gen/1/1"),
+      ).toBeInstanceOf(TimeoutError)
+    })
+
+    it("fails an introduction that never answers", async () => {
+      offlineDataServiceSpy.getCachedGroupIntroAsync.mockResolvedValue(
+        undefined,
+      )
+
+      expect(
+        await failureOf(service.getIntro("pentateuco"), "v1/intros/pentateuco"),
+      ).toBeInstanceOf(TimeoutError)
+    })
+  })
+
   describe("getChapter", () => {
     const book = "gen"
     const chapterNum = 1
@@ -122,12 +202,30 @@ describe("BibleApiService", () => {
 
     it("lets go of the app when the chapter fails", async () => {
       offlineDataServiceSpy.getCachedChapterAsync.mockResolvedValue(undefined)
+
+      const chapter = firstValueFrom(service.getChapter(book, chapterNum))
+      await Promise.resolve()
+      await Promise.resolve()
+      httpMock
+        .expectOne(`v1/${book}/${chapterNum}`)
+        .error(new ProgressEvent("error"))
+
+      await expect(chapter).rejects.toThrow()
+      await TestBed.inject(ApplicationRef).whenStable()
+    })
+
+    // In a browser tab IndexedDB is empty, but the service worker may have
+    // the chapter: only the request can tell.
+    it("asks the network for an uncached chapter while offline", async () => {
+      offlineDataServiceSpy.getCachedChapterAsync.mockResolvedValue(undefined)
       networkServiceStub.isOffline = true
 
-      await expect(
-        firstValueFrom(service.getChapter(book, chapterNum)),
-      ).rejects.toThrow()
-      await TestBed.inject(ApplicationRef).whenStable()
+      const chapter = firstValueFrom(service.getChapter(book, chapterNum))
+      await Promise.resolve()
+      await Promise.resolve()
+      httpMock.expectOne(`v1/${book}/${chapterNum}`).flush(mockChapter)
+
+      expect(await chapter).toEqual(mockChapter)
     })
 
     it("should fetch from server when cache returns undefined", async () => {
@@ -147,6 +245,20 @@ describe("BibleApiService", () => {
 
       const result = await chapterPromise
       expect(result).toEqual(mockChapter)
+    })
+
+    // An empty 200 parses as null, which the reader showed as a blank page.
+    it("fails on a response that is not a chapter", async () => {
+      offlineDataServiceSpy.getCachedChapterAsync.mockResolvedValue(undefined)
+
+      const chapterPromise = firstValueFrom(
+        service.getChapter(book, chapterNum),
+      )
+      await Promise.resolve()
+      await Promise.resolve()
+      httpMock.expectOne(`v1/${book}/${chapterNum}`).flush(null)
+
+      await expect(chapterPromise).rejects.toThrow()
     })
 
     it("should fetch from server when cached chapter has no verses array", async () => {
@@ -269,14 +381,19 @@ describe("BibleApiService", () => {
       httpMock.expectNone("v1/books")
     })
 
-    it("should throw when offline and no cached books exist", async () => {
+    // A browser tab never preloads IndexedDB; its service worker may still
+    // have the list.
+    it("asks the network for the books while offline with none cached", async () => {
       offlineDataServiceSpy.getCachedBooksAsync.mockResolvedValue([])
       networkServiceStub.isOffline = true
+      const remoteBooks = [{ id: "gen", chapterCount: 50 }] as Book[]
 
-      await expect(
-        firstValueFrom(service.getAvailableBooks()),
-      ).rejects.toThrowError("Offline and no cached books available")
-      httpMock.expectNone("v1/books")
+      const books = firstValueFrom(service.getAvailableBooks())
+      await Promise.resolve()
+      await Promise.resolve()
+      httpMock.expectOne("v1/books").flush(remoteBooks)
+
+      expect(await books).toEqual(remoteBooks)
     })
 
     it("should exclude cached group-intro pseudo-books from the available books", async () => {
@@ -310,7 +427,7 @@ describe("BibleApiService", () => {
       httpMock.expectNone("v1/books")
     })
 
-    it("should throw when offline and only group-intro pseudo-books are cached", async () => {
+    it("asks the network while offline when only group-intro pseudo-books are cached", async () => {
       const introBook = {
         id: "pentateuco",
         name: "Pentateuco",
@@ -323,10 +440,12 @@ describe("BibleApiService", () => {
       offlineDataServiceSpy.getCachedBooksAsync.mockResolvedValue([introBook])
       networkServiceStub.isOffline = true
 
-      await expect(
-        firstValueFrom(service.getAvailableBooks()),
-      ).rejects.toThrowError("Offline and no cached books available")
-      httpMock.expectNone("v1/books")
+      const books = firstValueFrom(service.getAvailableBooks())
+      await Promise.resolve()
+      await Promise.resolve()
+      httpMock.expectOne("v1/books").error(new ProgressEvent("error"))
+
+      await expect(books).rejects.toThrow()
     })
 
     it("should fetch books from the server and cache them in memory", async () => {
@@ -370,6 +489,32 @@ describe("BibleApiService", () => {
         offlineDataServiceSpy.getCachedBooksAsync.mockResolvedValue([])
       })
 
+      // On 2G the list (~180 kB) took longer than the timeout to arrive:
+      // «Não foi possível carregar a Bíblia» on every try.
+      it("waits for a slow list as long as it keeps arriving", async () => {
+        vi.useFakeTimers()
+        let books: Book[] | undefined
+        let failure: unknown
+        service.getAvailableBooks().subscribe({
+          next: (result) => {
+            books = result
+          },
+          error: (error) => {
+            failure = error
+          },
+        })
+        await vi.advanceTimersByTimeAsync(0)
+        const slow = httpMock.expectOne("v1/books")
+        for (let loaded = 1; loaded <= 4; loaded++) {
+          await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1)
+          slow.event({ type: HttpEventType.DownloadProgress, loaded })
+        }
+        slow.flush(remoteBooks)
+
+        expect(failure).toBeUndefined()
+        expect(books).toEqual(remoteBooks)
+      })
+
       // A connection that opened but never answered left the reader empty,
       // with no retry, until iOS gave up on it.
       it("fails a stalled request in time, and a retry asks again", async () => {
@@ -383,7 +528,7 @@ describe("BibleApiService", () => {
         await vi.advanceTimersByTimeAsync(0)
         const stalled = httpMock.expectOne("v1/books")
 
-        await vi.advanceTimersByTimeAsync(BOOK_LIST_TIMEOUT_MS)
+        await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS)
 
         expect(failure).toBeInstanceOf(TimeoutError)
         expect(stalled.cancelled).toBe(true)
@@ -511,14 +656,16 @@ describe("BibleApiService", () => {
       httpMock.expectNone("v1/gen/1/1")
     })
 
-    it("should throw when offline and the verse is not cached", async () => {
+    it("asks the network for an uncached verse while offline", async () => {
       offlineDataServiceSpy.getCachedVerseAsync.mockResolvedValue(undefined)
       networkServiceStub.isOffline = true
 
-      await expect(
-        firstValueFrom(service.getVerse("gen", 1, 1)),
-      ).rejects.toThrowError("Offline - verse not cached")
-      httpMock.expectNone("v1/gen/1/1")
+      const verse = firstValueFrom(service.getVerse("gen", 1, 1))
+      await Promise.resolve()
+      await Promise.resolve()
+      httpMock.expectOne("v1/gen/1/1").error(new ProgressEvent("error"))
+
+      await expect(verse).rejects.toThrow()
     })
   })
 
@@ -609,19 +756,21 @@ describe("BibleApiService", () => {
       await vi.advanceTimersByTimeAsync(0)
       const stalled = httpMock.expectOne("v1/intros")
 
-      await vi.advanceTimersByTimeAsync(BOOK_LIST_TIMEOUT_MS)
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS)
 
       expect(failure).toBeInstanceOf(TimeoutError)
       expect(stalled.cancelled).toBe(true)
     })
 
-    it("throws when offline and the listing is not cached", async () => {
+    it("asks the network for an uncached listing while offline", async () => {
       networkServiceStub.isOffline = true
 
-      await expect(firstValueFrom(service.getIntros())).rejects.toThrowError(
-        "Offline and no cached introductions available",
-      )
-      httpMock.expectNone("v1/intros")
+      const intros = firstValueFrom(service.getIntros())
+      await Promise.resolve()
+      await Promise.resolve()
+      httpMock.expectOne("v1/intros").error(new ProgressEvent("error"))
+
+      await expect(intros).rejects.toThrow()
     })
 
     it("returns the cached body without hitting the network", async () => {
@@ -640,13 +789,17 @@ describe("BibleApiService", () => {
       httpMock.expectNone("v1/intros/pentateuco")
     })
 
-    it("throws when offline and the body is not cached", async () => {
+    it("asks the network for an uncached body while offline", async () => {
       networkServiceStub.isOffline = true
 
-      await expect(
-        firstValueFrom(service.getIntro("pentateuco")),
-      ).rejects.toThrowError("Offline - introduction not cached")
-      httpMock.expectNone("v1/intros/pentateuco")
+      const intro = firstValueFrom(service.getIntro("pentateuco"))
+      await Promise.resolve()
+      await Promise.resolve()
+      httpMock
+        .expectOne("v1/intros/pentateuco")
+        .error(new ProgressEvent("error"))
+
+      await expect(intro).rejects.toThrow()
     })
 
     // As for chapters: the prerender must not serialize the page during the
@@ -672,11 +825,15 @@ describe("BibleApiService", () => {
       offlineDataServiceSpy.getCachedGroupIntroAsync.mockResolvedValue(
         undefined,
       )
-      networkServiceStub.isOffline = true
 
-      await expect(
-        firstValueFrom(service.getIntro("pentateuco")),
-      ).rejects.toThrow()
+      const intro = firstValueFrom(service.getIntro("pentateuco"))
+      await Promise.resolve()
+      await Promise.resolve()
+      httpMock
+        .expectOne("v1/intros/pentateuco")
+        .error(new ProgressEvent("error"))
+
+      await expect(intro).rejects.toThrow()
       await TestBed.inject(ApplicationRef).whenStable()
     })
   })

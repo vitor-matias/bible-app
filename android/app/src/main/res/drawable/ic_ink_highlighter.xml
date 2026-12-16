@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Highlighter pen over a stroke, after Material Symbols Rounded "ink_highlighter" (hand-drawn approximation, not the exact glyph path). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <path
+        android:fillColor="@android:color/black"
+        android:pathData="M606,150q16,-16 40,-16t40,16l124,124q16,16 16,40t-16,40L500,692q-16,16 -40,16t-40,-16L296,568q-16,-16 -16,-40t16,-40ZM368,610l-150,150v90h130l110,-110ZM200,880q-17,0 -28.5,-11.5T160,840q0,-17 11.5,-28.5T200,800h560q17,0 28.5,11.5T800,840q0,17 -11.5,28.5T760,880Z" />
+</vector>

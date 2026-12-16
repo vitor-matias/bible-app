@@ -1,4 +1,4 @@
-import { ElementRef, Renderer2 } from "@angular/core"
+import { Component, ElementRef, Renderer2 } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { PreferencesService } from "../services/preferences.service"
 import { SystemTextSizeService } from "../services/system-text-size.service"
@@ -89,7 +89,7 @@ describe("UnifiedGesturesDirective", () => {
       })
 
       directive.increaseFontSize()
-      expect(last().percent).toBe(125)
+      expect(last().percent).toBe(130)
     })
 
     // Nothing to reset before the reader has chosen a size.
@@ -103,7 +103,7 @@ describe("UnifiedGesturesDirective", () => {
       })
     })
 
-    // 150% was ten taps away in steps of 5.
+    // 150% was ten taps away in steps of 5; ten is also the default now.
     it("steps by the sheet's 10, onto its grid", () => {
       stored = 105
       directive.ngOnInit()
@@ -113,6 +113,18 @@ describe("UnifiedGesturesDirective", () => {
       expect(last().percent).toBe(100)
       directive.decreaseFontSize(10)
       expect(last().percent).toBe(90)
+    })
+
+    // 5 took 33 presses across the range; sizes stored with it stay valid.
+    it("presses by 10 by default, from a size saved with the old step", () => {
+      stored = 115
+      directive.ngOnInit()
+      directive.increaseFontSize()
+      expect(last().percent).toBe(120)
+      directive.decreaseFontSize()
+      expect(last().percent).toBe(110)
+      directive.decreaseFontSize()
+      expect(last().percent).toBe(100)
     })
 
     // A pinch leaves fractions: 119.6 is shown as 120, and stepped to 120.
@@ -186,6 +198,41 @@ describe("UnifiedGesturesDirective", () => {
     }
   })
 
+  // The pastoral index inside the reader, whose text container has its own:
+  // nested, the percent sizes multiplied and a pinch fired both.
+  it("does nothing switched off, as text inside another's", () => {
+    @Component({
+      imports: [UnifiedGesturesDirective],
+      template: `<p unifiedGestures fontSizeContext="reader"></p>
+        <p [unifiedGestures]="false" fontSizeContext="reader"
+          (textSizeChange)="sizes.push($event)"></p>`,
+    })
+    class Host {
+      sizes: TextSize[] = []
+    }
+    preferencesServiceSpy.getFontSize.mockReturnValue(150)
+    const addEventListener = vi.spyOn(
+      HTMLParagraphElement.prototype,
+      "addEventListener",
+    )
+    const fixture = TestBed.createComponent(Host)
+    fixture.detectChanges()
+    const [on, off] = fixture.nativeElement.querySelectorAll("p")
+
+    expect(on.style.fontSize).toBe("150%")
+    expect(off.style.fontSize).toBe("")
+    expect(off.style.touchAction).toBe("")
+    // Angular's own listener for the output aside.
+    const touchedOn = (p: HTMLElement) =>
+      addEventListener.mock.calls.some(
+        ([type], i) =>
+          addEventListener.mock.contexts[i] === p && type.startsWith("touch"),
+      )
+    expect(touchedOn(on)).toBe(true)
+    expect(touchedOn(off)).toBe(false)
+    expect(fixture.componentInstance.sizes).toEqual([])
+  })
+
   describe("ngOnInit initialization", () => {
     it("should set font size to valid storedSize", () => {
       preferencesServiceSpy.getFontSize.mockReturnValue(120)
@@ -251,7 +298,7 @@ describe("UnifiedGesturesDirective", () => {
       expect(rendererSpy.setStyle).toHaveBeenCalledWith(
         element,
         "font-size",
-        "185%",
+        "190%",
       )
     })
 
@@ -260,12 +307,12 @@ describe("UnifiedGesturesDirective", () => {
       directive.ngOnInit()
       expect(rendererSpy.setStyle).not.toHaveBeenCalled()
 
-      // increasing size starts from default -> 105
+      // increasing size starts from default -> 110
       directive.increaseFontSize()
       expect(rendererSpy.setStyle).toHaveBeenCalledWith(
         element,
         "font-size",
-        "105%",
+        "110%",
       )
     })
 
@@ -290,7 +337,7 @@ describe("UnifiedGesturesDirective", () => {
       expect(rendererSpy.setStyle).toHaveBeenCalledWith(
         element,
         "font-size",
-        "105%",
+        "110%",
       )
     })
 
@@ -569,12 +616,109 @@ describe("UnifiedGesturesDirective", () => {
     )
   })
 
+  describe("committing a pinch", () => {
+    const send = (
+      handler: "onTouchStart" | "onTouchMove" | "onTouchEnd" | "onTouchCancel",
+      event: object,
+    ) =>
+      (directive as unknown as Record<string, (e: object) => void>)[handler](
+        event,
+      )
+    const fingers = (distance: number, count = 2) => ({
+      touches: [
+        { identifier: 1, clientX: 0, clientY: 0 },
+        { identifier: 2, clientX: 0, clientY: distance },
+        { identifier: 3, clientX: 50, clientY: 0 },
+      ].slice(0, count),
+      preventDefault: vi.fn(),
+    })
+    const lift = (identifier: number) => ({
+      changedTouches: [{ identifier, clientX: 0, clientY: 0 }],
+    })
+    const lastSize = () =>
+      vi
+        .mocked(rendererSpy.setStyle)
+        .mock.calls.filter(([target]) => target === element)
+        .at(-1)?.[2]
+
+    // Saving it would stop the iOS app following the system's text size.
+    it("saves nothing for a two-finger tap", () => {
+      send("onTouchStart", fingers(100))
+      send("onTouchEnd", lift(1))
+      send("onTouchEnd", lift(2))
+
+      expect(preferencesServiceSpy.setFontSize).not.toHaveBeenCalled()
+    })
+
+    it("saves nothing when the fingers only tremble", () => {
+      preferencesServiceSpy.getFontSize.mockReturnValue(119.6)
+      directive.ngOnInit()
+
+      send("onTouchStart", fingers(100))
+      send("onTouchMove", fingers(100))
+      send("onTouchMove", fingers(100.2))
+      send("onTouchEnd", lift(1))
+
+      expect(preferencesServiceSpy.setFontSize).not.toHaveBeenCalled()
+    })
+
+    it("saves the size when the pinch is cancelled, for the next to start from", () => {
+      send("onTouchStart", fingers(100))
+      send("onTouchMove", fingers(150))
+      send("onTouchCancel", { changedTouches: [] })
+
+      expect(preferencesServiceSpy.setFontSize).toHaveBeenCalledWith(
+        150,
+        "reader",
+      )
+
+      send("onTouchStart", fingers(100))
+      send("onTouchMove", fingers(100))
+      expect(lastSize()).toBe("150%")
+    })
+
+    it("saves the size when a third finger ends the pinch", () => {
+      send("onTouchStart", fingers(100))
+      send("onTouchMove", fingers(150))
+      send("onTouchMove", fingers(150, 3))
+
+      expect(preferencesServiceSpy.setFontSize).toHaveBeenCalledWith(
+        150,
+        "reader",
+      )
+    })
+
+    it("saves once however the fingers leave", () => {
+      send("onTouchStart", fingers(100))
+      send("onTouchMove", fingers(150))
+      send("onTouchEnd", lift(1))
+      send("onTouchMove", fingers(150, 1))
+      send("onTouchEnd", lift(2))
+
+      expect(preferencesServiceSpy.setFontSize).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  // An inline size replaced the heading's own and was relative to a parent
+  // already scaled, so it depended on when the size last changed.
+  it("leaves the size of the headings to their CSS", () => {
+    preferencesServiceSpy.getFontSize.mockReturnValue(120)
+    directive.ngOnInit()
+    directive.increaseFontSize()
+
+    expect(rendererSpy.setStyle).not.toHaveBeenCalledWith(
+      element.querySelector("h1"),
+      "font-size",
+      expect.anything(),
+    )
+  })
+
   it("should adjust font size with the public helpers", () => {
     directive.increaseFontSize()
     directive.decreaseFontSize()
 
     expect(vi.mocked(preferencesServiceSpy.setFontSize).mock.calls[0]).toEqual([
-      105,
+      110,
       "reader",
     ])
     expect(vi.mocked(preferencesServiceSpy.setFontSize).mock.calls[1]).toEqual([
@@ -584,9 +728,9 @@ describe("UnifiedGesturesDirective", () => {
     expect(vi.mocked(rendererSpy.setStyle).mock.calls[0]).toEqual([
       element,
       "font-size",
-      "105%",
+      "110%",
     ])
-    expect(vi.mocked(rendererSpy.setStyle).mock.calls[2]).toEqual([
+    expect(vi.mocked(rendererSpy.setStyle).mock.calls[1]).toEqual([
       element,
       "font-size",
       "100%",

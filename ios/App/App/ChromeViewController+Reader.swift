@@ -7,7 +7,7 @@ extension ChromeViewController {
         // would close the menu while a choice that keeps it open is applied.
         let send: (String) -> Void = { [weak self] id in self?.plugin.send(id) }
         moreItem.menu = ReaderMenu.make(state, send: send)
-        fontItem.menu = ReaderMenu.font(state, send: send)
+        fontItem.menu = ReaderMenu.font(state, compact: traitCollection.verticalSizeClass == .compact, send: send)
         moreItem.isEnabled = enabled
         bookmarksItem.isEnabled = enabled
         // The chapter's ribbon, in its colour; the bars are otherwise monochrome.
@@ -24,13 +24,22 @@ extension ChromeViewController {
         if usesVerticalBar {
             readerItem.leftBarButtonItems = nil
             readerItem.rightBarButtonItems = nil
-            navigationItem.title = nil
+            navigationItem.title = state.selectionTitle
         }
-        if barItem.leftBarButtonItems?.first !== moreItem {
-            // As the web header: its menu in the left corner, here ⋯, then the
-            // text button, each in a glass circle of its own rather than one
-            // shared capsule.
-            let items = [moreItem, fontItem]
+        // Verses chosen: as Photos' select mode, the top bar has only ✕ and
+        // what is chosen, the bottom one only what to do with it. Below, a
+        // long reference ("Sl 119,103-105") sent Copiar and Partilhar into a
+        // ⋯ menu. The vertical bar keeps its column.
+        let selecting = state.selectionTitle != nil && !usesVerticalBar
+        selectionTitleLabel.text = state.selectionTitle
+        selectionTitleLabel.accessibilityLabel = state.selectionLabel ?? state.selectionTitle
+        selectionTitleLabel.sizeToFit()
+        readerItem.titleView = selecting ? selectionTitleLabel : nil
+        // As the web header: its menu in the left corner, here ⋯, then the
+        // text button, each in a glass circle of its own rather than one
+        // shared capsule.
+        let items = selecting ? [selectionDoneItem] : [moreItem, fontItem]
+        if barItem.leftBarButtonItems ?? [] != items {
             if #available(iOS 26.0, *) {
                 for item in items { item.sharesBackground = false }
             }
@@ -39,7 +48,7 @@ extension ChromeViewController {
         readerSearchItem.isEnabled = enabled
         // Rightmost first: search in the corner, as in the web header, then
         // Marcadores.
-        let rightItems = (state.search ? [readerSearchItem] : []) + [bookmarksItem]
+        let rightItems = selecting ? [] : (state.search ? [readerSearchItem] : []) + [bookmarksItem]
         if barItem.rightBarButtonItems ?? [] != rightItems {
             if #available(iOS 26.0, *) {
                 for item in rightItems { item.sharesBackground = false }
@@ -58,10 +67,13 @@ extension ChromeViewController {
         compactPassage.accessibilityLabel = state.passageAccessibilityLabel
         compactPassage.largeContentTitle = state.passageLabel
 
+        filterItem.isEnabled = enabled
         previousItem.isEnabled = enabled && state.canGoPrevious
         nextItem.isEnabled = enabled && state.canGoNext
         fittedToolbarWidth = toolbarWidth
-        let arrows = state.chapterNavigation ? [previousItem, nextItem] : []
+        // A list's filter takes the arrows' place, on a page without them.
+        let arrows = state.chapterNavigation ? [previousItem, nextItem]
+            : state.filterPlaceholder != nil ? [filterItem] : []
         let room = toolbarWidth - 2 * (Glass.barMargin + Glass.padding)
             - (arrows.isEmpty || usesVerticalBar ? 0 : Glass.pair + Glass.gap)
         configurePassage(state, enabled: enabled, room: room)
@@ -71,15 +83,38 @@ extension ChromeViewController {
         if leadingInsetSpace.width != toolbarLeadingInset {
             leadingInsetSpace = .fixedSpace(toolbarLeadingInset)
         }
+        if trailingInsetSpace.width != toolbarTrailingInset {
+            trailingInsetSpace = .fixedSpace(toolbarTrailingInset)
+        }
         // In the vertical bar the arrows join its column. The passage stays in
         // the floating toolbar, which centres it on the screen, under the page;
         // the system toolbar would centre it in its own strip, off the text.
         let leading = usesVerticalBar ? [] : (toolbarLeadingInset > 0 ? [leadingInsetSpace] : []) + arrows
-        let floating = leading + [passageSpaces[0], passageItem, passageSpaces[1]]
-        let system = usesVerticalBar ? arrows : []
+        var floating = leading + [passageSpaces[0], passageItem, passageSpaces[1]]
+        var system = usesVerticalBar ? arrows : []
+        // Verses chosen: the bar swaps its items, as Photos' does. The passage
+        // is gone from the floating bar (the small one only shows with the bars
+        // hidden, which a selection prevents); in the vertical bar, whose
+        // column keeps the passage, its title goes to the system bar's.
+        let wasSelecting = (toolbar.items ?? []).contains(selectionCopyItem)
+            || (toolbarItems ?? []).contains(selectionCopyItem)
+        if state.selectionTitle != nil {
+            for item in [selectionDoneItem, selectionHighlightItem, selectionNoteItem, selectionCopyItem, selectionShareItem] { item.isEnabled = enabled }
+            selectionHighlightItem.menu = highlightMenu(state)
+            if usesVerticalBar {
+                system = [selectionDoneItem, selectionSpace, selectionHighlightItem, selectionNoteItem, selectionCopyItem, selectionShareItem]
+            } else {
+                // Centred clear of a wider side inset the bar reaches into.
+                floating = (toolbarLeadingInset > 0 ? [leadingInsetSpace] : [])
+                    + [passageSpaces[0], selectionHighlightItem, selectionNoteItem,
+                       selectionCopyItem, selectionShareItem, passageSpaces[1]]
+                    + (toolbarTrailingInset > 0 ? [trailingInsetSpace] : [])
+            }
+        }
+        let swap = (state.selectionTitle != nil) != wasSelecting && toolbar.window != nil
         // An item shows in one bar at a time: the bar losing it lets go first.
-        let setFloating = { if self.toolbar.items ?? [] != floating { self.toolbar.setItems(floating, animated: false) } }
-        let setSystem = { if self.toolbarItems ?? [] != system { self.setToolbarItems(system, animated: false) } }
+        let setFloating = { if self.toolbar.items ?? [] != floating { self.toolbar.setItems(floating, animated: swap) } }
+        let setSystem = { if self.toolbarItems ?? [] != system { self.setToolbarItems(system, animated: swap) } }
         if usesVerticalBar {
             setFloating()
             setSystem()
@@ -111,6 +146,7 @@ extension ChromeViewController {
         if #available(iOS 16.0, *) {
             passageItem.menuRepresentation = UIAction(title: state.passageLabel,
                                                       image: UIImage(systemName: "book")) { [weak self] _ in
+                self?.endPassageHint()
                 self?.plugin.send("passage")
             }
         }
@@ -136,6 +172,22 @@ extension ChromeViewController {
 
     /// The bar shows the symbol; the title names it to VoiceOver and in the
     /// ⋯ menu iOS 27 makes of whatever doesn't fit.
+    /// Sem cor, then one entry per colour, the shared one ticked.
+    func highlightMenu(_ state: ChromeState) -> UIMenu {
+        let mark = { (id: String, name: String, image: UIImage?, on: Bool) in
+            UIAction(title: name, image: image, state: on ? .on : .off) { [weak self] _ in
+                self?.plugin.send("selection-mark", ["color": id])
+            }
+        }
+        let none = mark("none", "Sem cor", UIImage(systemName: "circle.slash"), state.selectionColor == "none")
+        let colors = state.selectionColors.map {
+            mark($0.id, $0.name, UIImage(systemName: "circle.fill")?.withTintColor($0.color, renderingMode: .alwaysOriginal),
+                 $0.id == state.selectionColor)
+        }
+        // Open, it covers the bar's count: the menu says it.
+        return UIMenu(title: state.selectionTitle ?? "", children: [none] + colors)
+    }
+
     func barButton(_ symbol: String, _ label: String, _ action: String) -> UIBarButtonItem {
         UIBarButtonItem(title: label, image: UIImage(systemName: symbol), primaryAction: UIAction { [weak self] _ in
             self?.plugin.send(action)

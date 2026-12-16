@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,7 +28,7 @@ class ChromeStateTest {
                 {"mode":"reader","themeMode":"dark","passageLabel":"Deuteronómio 3",
                  "passageShortLabels":["Dt 3"],"passageAccessibilityLabel":"Deuteronómio, capítulo 3",
                  "chapterNavigation":true,"canGoPrevious":true,"canGoNext":false,"search":true,
-                 "viewMode":"paged","autoScrollVisible":true,"autoScrollAvailable":true,
+                 "viewMode":"paged","raggedText":true,"autoScrollVisible":true,"autoScrollAvailable":true,
                  "canShare":true,"canReport":false,"bookmarkColor":"red","bookmarkName":"vermelho",
                  "buildVersion":"20261018-120000Z","inert":false,"collapsed":true,"scrolled":true,
                  "subtitle":"As bem-aventuranças",
@@ -43,6 +44,7 @@ class ChromeStateTest {
         assertTrue(state.canGoPrevious)
         assertFalse(state.canGoNext)
         assertEquals("paged", state.viewMode)
+        assertEquals(true, state.raggedText)
         assertEquals("red", state.bookmarkColor)
         assertTrue(state.collapsed)
         assertTrue(state.scrolled)
@@ -53,13 +55,41 @@ class ChromeStateTest {
         )
     }
 
+    @Test
+    fun readsTheHighlightColours() {
+        val json = """{"mode":"reader","selection":{"title":"2 versículos","color":"blue","colors":[
+            {"id":"yellow","name":"Amarelo","swatch":"#f2c200"},{"id":"blue","name":"Azul","swatch":"#3d8bfd"},{"id":"bad","name":"X","swatch":"red"}]}}"""
+        val state = ChromeState.from(call(json))
+        assertEquals(listOf(MarkColor("yellow", "Amarelo", 0xFFF2C200.toInt()), MarkColor("blue", "Azul", 0xFF3D8BFD.toInt())), state.selectionColors)
+        assertEquals("blue", state.selectionColor)
+        val none = ChromeState.from(call("""{"mode":"reader","selection":{"title":"1 versículo","colors":[],"color":null}}"""))
+        assertEquals(emptyList<MarkColor>(), none.selectionColors)
+        assertNull(none.selectionColor)
+        val old = ChromeState.from(call("""{"mode":"reader","selection":{"title":"1 versículo"}}"""))
+        assertEquals(emptyList<MarkColor>(), old.selectionColors)
+        assertNull(old.selectionColor)
+    }
+
+    @Test
+    fun readsTheChosenVerses() {
+        val chosen = ChromeState.from(call("""{"mode":"reader","selection":{"title":"3 versículos"}}"""))
+        assertEquals("3 versículos", chosen.selectionTitle)
+        // TalkBack says the reference in full, not "G n 1 1".
+        val cited = ChromeState.from(call("""{"mode":"reader","selection":{"title":"Gn 1,1","label":"Génesis 1,1"}}"""))
+        assertEquals("Gn 1,1", cited.selectionTitle)
+        assertEquals("Génesis 1,1", cited.selectionLabel)
+        assertNull(ChromeState.from(call("""{"mode":"reader","selection":null}""")).selectionTitle)
+        assertNull(ChromeState.from(call("""{"mode":"reader"}""")).selectionTitle)
+    }
+
     // The web app sends null for what a page doesn't show.
     @Test
     fun readsNullAsAbsent() {
         val state = ChromeState.from(
-            call("""{"mode":"reader","viewMode":null,"bookmarkColor":null,"autoScroll":null,"passageLabel":"Mt 5"}"""),
+            call("""{"mode":"reader","viewMode":null,"raggedText":null,"bookmarkColor":null,"autoScroll":null,"passageLabel":"Mt 5"}"""),
         )
         assertNull(state.viewMode)
+        assertNull(state.raggedText)
         assertNull(state.bookmarkColor)
         assertNull(state.autoScroll)
         assertNull(state.subtitle)
@@ -146,6 +176,9 @@ class ChromeStateTest {
             ),
         )
         assertEquals(1.25f, notes.fontScale)
+        // Says nothing of alignment: by the size, as before.
+        assertNull(notes.raggedText)
+        assertFalse(notes.ragged)
         assertEquals(
             listOf(
                 FootnotesSheetState.Part("Ver ", null),
@@ -154,6 +187,21 @@ class ChromeStateTest {
             ),
             notes.notes.single().parts,
         )
+    }
+
+    // The notes stayed justified, with rivers on a phone, beside the reader's
+    // ragged-right verses.
+    @Test
+    fun setsTheNotesAsTheReadersText() {
+        fun notes(json: String) = FootnotesSheetState.from(call(json))
+        assertTrue(notes("""{"title":"Jo 3,16","fontScale":1,"raggedText":true,"notes":[]}""").ragged)
+        assertFalse(notes("""{"title":"Jo 3,16","fontScale":2.2,"raggedText":false,"notes":[]}""").ragged)
+        assertTrue(notes("""{"title":"Jo 3,16","fontScale":2.2,"notes":[]}""").ragged)
+        // Hyphenated unless the reader chose ragged-right; a web app that
+        // doesn't say leaves it hyphenated, as before.
+        assertEquals(true, notes("""{"title":"Jo 3,16","fontScale":1,"raggedText":true,"hyphenate":true,"notes":[]}""").hyphenate)
+        assertEquals(false, notes("""{"title":"Jo 3,16","fontScale":1,"raggedText":true,"hyphenate":false,"notes":[]}""").hyphenate)
+        assertNull(notes("""{"title":"Jo 3,16","fontScale":2.2,"notes":[]}""").hyphenate)
     }
 
     @Test
@@ -193,6 +241,38 @@ class ChromeStateTest {
         )
         assertEquals("search", steps.single().icon)
         assertEquals(OnboardingStep.Feature("bookmarks", "Marcadores"), steps.single().features.single())
+        assertEquals(null, steps.single().highlight)
+    }
+
+    // The page shows that bar button ringed, in place of its icon.
+    @Test
+    fun readsTheButtonAnOnboardingPageNames() {
+        val steps = OnboardingStep.from(
+            call(
+                """
+                {"steps":[{"id":"books","title":"Escolher um livro","intro":"…","symbol":"book","icon":"menu_book",
+                  "logo":false,"highlight":"passage","features":[]}]}
+                """,
+            ),
+        )
+        assertEquals("passage", steps.single().highlight)
+    }
+
+    @Test
+    fun readsTheNoteSheet() {
+        val state = NoteSheetState.from(
+            call("""{"title":"Mateus 5,3-4","text":"x","placeholder":"p","footnote":"f","canDelete":true}"""),
+        )
+        assertEquals(NoteSheetState("Mateus 5,3-4", "x", "p", "f", true), state)
+        assertFalse(NoteSheetState.from(call("""{"title":"t"}""")).canDelete)
+    }
+
+    @Test
+    fun selectionBarOffersNoteBeforeCopyAndShare() {
+        assertEquals(
+            listOf("selection-note", "selection-copy", "selection-share"),
+            SELECTION_ACTIONS.map { it.third },
+        )
     }
 }
 
@@ -214,6 +294,23 @@ class ChromeInsetsTest {
         assertEquals(ChromeInsets(88f, 48f + 16f + 56f), chromeInsets(arrows, collapsed = false, 24f, 48f))
         // Hidden for reading, they keep their row: the page doesn't change length.
         assertEquals(ChromeInsets(88f, 48f + 16f + 56f, collapsed = true), chromeInsets(arrows, collapsed = true, 24f, 48f))
+    }
+
+    // Verses chosen: their bar, flush with the navigation bar, takes the
+    // arrows' place and no more. 8 dp taller, it laid a paged view out again,
+    // and a verse on the last line went to the next page as it was chosen.
+    @Test
+    fun clearsTheSelectionBar() {
+        val chosen = reader.copy(chapterNavigation = true, selectionTitle = "2 versículos")
+        assertEquals(chromeInsets(chosen.copy(selectionTitle = null), collapsed = false, 24f, 48f), chromeInsets(chosen, collapsed = false, 24f, 48f))
+        assertEquals(ChromeInsets(88f, 48f + 72f), chromeInsets(reader.copy(selectionTitle = "1 versículo"), collapsed = false, 24f, 48f))
+    }
+
+    // The index has no arrows, but its filter's button takes their place.
+    @Test
+    fun keepsTheArrowsRowForAFiltersButton() {
+        val index = reader.copy(filterPlaceholder = "Filtrar temas")
+        assertEquals(ChromeInsets(88f, 48f + 16f + 56f), chromeInsets(index, collapsed = false, 24f, 48f))
     }
 
     // "Sobre a Bíblia" has no chapters to turn: nothing at the bottom.
@@ -358,6 +455,60 @@ class RecentSearchesTest {
     }
 }
 
+/** The filter's field and the page's echo of what is typed in it. */
+class FilterEchoTest {
+    @Test
+    fun keepsWhatIsTypedFromItsEcho() {
+        // Typing "amo": the page echoes "am" late, while the field has focus.
+        assertFalse(takesQuery("am", sent = "amo", focused = true))
+        assertFalse(takesQuery("amo", sent = "amo", focused = false))
+        assertTrue(takesQuery("paz", sent = "amo", focused = false))
+        // The page cleared the filter: cleared even while typing.
+        assertTrue(takesQuery("", sent = "amo", focused = true))
+    }
+}
+
+/** A verse's note, opened again. */
+class NoteFieldTest {
+    @Test
+    fun putsTheCursorAfterTheNote() {
+        // At the start, what was typed went before the old text.
+        assertEquals(TextRange(5), noteField("Antes").selection)
+        assertEquals(TextRange.Zero, noteField("").selection)
+    }
+}
+
+/** The search field and the page's query: its echo, or text shared in. */
+class SearchEchoTest {
+    @Test
+    fun keepsWhatIsBeingTypedFromItsEcho() {
+        assertFalse(searchTakesQuery("am", sent = "amo", focused = true, sinceTypedMs = 1600))
+        // Nor when the page goes back to no query at all.
+        assertFalse(searchTakesQuery("", sent = "amo", focused = true, sinceTypedMs = 1600))
+    }
+
+    @Test
+    fun showsAQuerySharedIntoTheOpenScreen() {
+        // The field keeps its focus after a search, so focus alone can't tell.
+        assertTrue(searchTakesQuery("amor", sent = "", focused = true, sinceTypedMs = 60_000))
+        assertTrue(searchTakesQuery("amor", sent = "paz", focused = true, sinceTypedMs = 3000))
+        assertTrue(searchTakesQuery("amor", sent = "paz", focused = false, sinceTypedMs = 0))
+    }
+
+    @Test
+    fun opensWithTheKeyboardOnlyToTypeIn() {
+        assertTrue(searchOpensKeyboard(""))
+        // Back from a result: the keyboard covered the results it came back to.
+        assertFalse(searchOpensKeyboard("amor"))
+    }
+
+    @Test
+    fun leavesTheFieldAloneWhenItAlreadyHoldsTheQuery() {
+        assertFalse(searchTakesQuery("amor", sent = "amor", focused = true, sinceTypedMs = 60_000))
+        assertFalse(searchTakesQuery("amor", sent = "amor", focused = false, sinceTypedMs = 60_000))
+    }
+}
+
 /** The picker's book list, and its filter. */
 class PickerRowsTest {
     private val data = PassagePickerData(
@@ -420,9 +571,55 @@ class PickerRowsTest {
         )
     }
 
+    // The index follows Apocalipse untitled: under its own heading, not Apocalipse's.
+    @Test
+    fun givesAnUntitledEntryAfterTheBooksItsOwnHeading() {
+        val withIndex = data.copy(
+            sections = data.sections.map { section ->
+                if (section.title != "Novo Testamento") section
+                else section.copy(
+                    groups = listOf(PassagePickerData.Group(null, listOf(book("intro-nt", "Introdução", "")))) +
+                        section.groups +
+                        PassagePickerData.Group(null, listOf(book("indice", "Índice Bíblico-Pastoral", "IBP"))),
+                )
+            },
+        )
+        assertEquals(
+            listOf(
+                "testament:Novo Testamento", "book:intro-nt", "group:Evangelhos", "book:mt",
+                "group:Índice Bíblico-Pastoral", "book:indice",
+            ),
+            pickerRows(withIndex, "").keys().dropWhile { it != "testament:Novo Testamento" },
+        )
+    }
+
     @Test
     fun findsNothingForNoMatch() {
         assertEquals(emptyList<PickerRow>(), pickerRows(data, "Apocalipse"))
+    }
+
+    // "Est" is in "Testamento": every book of both testaments answered to it, and
+    // Ester was lost among them. The testament's name is not searched at all.
+    @Test
+    fun doesNotSearchTheTestamentsName() {
+        val history = PassagePickerData(
+            sections = listOf(
+                PassagePickerData.Section(
+                    "Antigo Testamento",
+                    listOf(PassagePickerData.Group("Livros Históricos", listOf(book("rt", "Rute", "Rt"), book("est", "Ester", "Est")))),
+                ),
+            ),
+            currentBookId = "rt",
+            currentChapter = 1,
+        )
+        assertEquals(listOf("testament:Antigo Testamento", "group:Livros Históricos", "book:est"), pickerRows(history, "est").keys())
+        for (query in listOf("test", "tament", "antigo")) assertEquals(emptyList<PickerRow>(), pickerRows(history, query))
+        // A group's name still finds its books, by the beginning of a word.
+        assertEquals(
+            listOf("testament:Antigo Testamento", "group:Livros Históricos", "book:rt", "book:est"),
+            pickerRows(history, "hist").keys(),
+        )
+        assertEquals(emptyList<PickerRow>(), pickerRows(history, "stóricos"))
     }
 }
 

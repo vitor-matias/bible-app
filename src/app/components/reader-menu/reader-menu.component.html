@@ -1,0 +1,109 @@
+<mat-menu>
+  <!-- Menu items, so the arrow keys reach them; a click here stops short
+       of the menu panel, so the menu stays open as the text changes. -->
+  <div class="menu-controls" (click)="$event.stopPropagation()">
+    <button type="button" mat-menu-item class="menu-control labelled" (click)="onToggleTheme()" [matTooltip]="getThemeTooltip()" matTooltipPosition="above" [attr.aria-label]="getThemeTooltip()">
+      <mat-icon>{{ getThemeIcon() }}</mat-icon>
+      <span class="menu-control-label">{{ getThemeLabel() }}</span>
+    </button>
+    @if (viewMode() !== null) {
+    <button type="button" mat-menu-item class="menu-control labelled" (click)="toggleViewMode.emit()" [matTooltip]="getViewModeTooltip()" matTooltipPosition="above" [attr.aria-label]="getViewModeTooltip()">
+      <mat-icon>{{ getViewModeIcon() }}</mat-icon>
+      <span class="menu-control-label">{{ getViewModeLabel() }}</span>
+    </button>
+    }
+    @if (viewMode() !== null || alignText()) {
+    <button type="button" mat-menu-item class="menu-control labelled" (click)="onToggleTextAlign()" [matTooltip]="getTextAlignTooltip()" matTooltipPosition="above" [attr.aria-label]="getTextAlignTooltip()">
+      <mat-icon>{{ getTextAlignIcon() }}</mat-icon>
+      <span class="menu-control-label">{{ getTextAlignLabel() }}</span>
+    </button>
+    }
+    <!-- At a limit the size's button does nothing: disabled, though still a
+         stop for the arrow keys, as focus is on it when it reaches the limit. -->
+    <button type="button" mat-menu-item class="menu-control" (click)="!atMinSize() && decreaseFontSize.emit()" [disabled]="atMinSize()" disabledInteractive matTooltip="Diminuir texto" matTooltipPosition="above" aria-label="Diminuir texto">
+      <mat-icon>text_decrease</mat-icon>
+    </button>
+    <button type="button" mat-menu-item class="menu-control" (click)="!atMaxSize() && increaseFontSize.emit()" [disabled]="atMaxSize()" disabledInteractive matTooltip="Aumentar texto" matTooltipPosition="above" aria-label="Aumentar texto">
+      <mat-icon>text_increase</mat-icon>
+    </button>
+  </div>
+  <mat-divider></mat-divider>
+  <button type="button" mat-menu-item (click)="bookmarks.emit()">
+    <mat-icon>bookmarks</mat-icon>
+    <span>Marcadores</span>
+  </button>
+  <button type="button" mat-menu-item (click)="myNotes.emit()">
+    <mat-icon>edit_note</mat-icon>
+    <span>As minhas notas</span>
+  </button>
+  @if (autoScrollControlsVisible() !== null) {
+  <button type="button" mat-menu-item (click)="viewMode() !== 'paged' && toggleAutoScrollControls.emit()" [disabled]="viewMode() === 'paged'" disabledInteractive>
+    <mat-icon>arrow_circle_down</mat-icon>
+    <span>
+      {{ autoScrollControlsVisible()
+      ? 'Esconder deslocamento automático'
+      : 'Mostrar deslocamento automático' }}
+      @if (viewMode() === 'paged') {
+      <small class="menu-item-note">Indisponível na vista de páginas</small>
+      }
+    </span>
+  </button>
+  }
+  @if (canShare()) {
+  <button type="button" mat-menu-item (click)="share.emit()">
+    <mat-icon>share</mat-icon>
+    <span>Partilhar</span>
+  </button>
+  } @else if (canCopyLink) {
+  <button type="button" mat-menu-item (click)="copyLink()">
+    <mat-icon>link</mat-icon>
+    <span>Copiar ligação</span>
+  </button>
+  }
+  <!-- Where the store has the app, the website's install stays in the tutorial. -->
+  @if (canInstall() && !appStore) {
+  <button type="button" mat-menu-item (click)="install()">
+    <mat-icon>download</mat-icon>
+    <span>Instalar a app</span>
+  </button>
+  }
+  <button type="button" mat-menu-item (click)="openHelp()">
+    <mat-icon>help</mat-icon>
+    <span>Como usar a app</span>
+  </button>
+  @if (appStore; as store) {
+  <a mat-menu-item class="app-store-link" [href]="store.url" target="_blank" rel="noopener"
+    (click)="openAppStore(store)">
+    <mat-icon>install_mobile</mat-icon>
+    <span>{{ appStoreLabel }}</span>
+  </a>
+  }
+  <button type="button" mat-menu-item (click)="about.emit()">
+    <mat-icon>info</mat-icon>
+    <span>Sobre a Bíblia</span>
+  </button>
+  @if (analyticsService.areAnalyticsAvailable()) {
+  <button type="button" mat-menu-item (click)="reportProblem.emit()">
+    <mat-icon>report_problem</mat-icon>
+    <span>Reportar erro</span>
+  </button>
+  }
+  <a mat-menu-item [href]="privacyPolicyUrl" target="_blank" rel="noopener noreferrer">
+    <mat-icon>privacy_tip</mat-icon>
+    <span class="privacy-label">
+      Política de Privacidade
+      <mat-icon class="open-in-new-icon">open_in_new</mat-icon>
+    </span>
+  </a>
+  @if (version(); as version) {
+  <!-- One line, as in the iOS menu: the release, then the bundle's id.
+       The web has no releases; there the id is its version, for support. -->
+  <div class="menu-version">
+    @if (version.release) {
+    {{ version.release }} · {{ version.build }}
+    } @else {
+    Versão {{ version.build }}
+    }
+  </div>
+  }
+</mat-menu>

@@ -43,7 +43,9 @@ enum ReaderMenu {
 
     /// Text size, theme, and pages or scrolling. Kept open throughout: the
     /// page changes behind it as people tap.
-    static func font(_ state: ChromeState, send: @escaping (String) -> Void) -> UIMenu {
+    /// `compact`: a landscape iPhone, where the title's line is what the last
+    /// row would scroll for.
+    static func font(_ state: ChromeState, compact: Bool = false, send: @escaping (String) -> Void) -> UIMenu {
         let size = row([
             action("Diminuir texto", "textformat.size.smaller", "font-decrease", keepsOpen: true, send: send),
             action("Aumentar texto", "textformat.size.larger", "font-increase", keepsOpen: true, send: send),
@@ -75,7 +77,22 @@ enum ReaderMenu {
                 return choice
             }))
         }
-        return UIMenu(title: "Texto e aparência", children: sections)
+        // Justified or ragged-right, the current one marked; the web app toggles.
+        if let raggedText = state.raggedText {
+            let alignments = [(false, "Justificado", "text.justify"),
+                              (true, "À esquerda", "text.alignleft")]
+            sections.append(row(alignments.map { ragged, title, symbol in
+                let choice = UIAction(title: title, image: UIImage(systemName: symbol)) { _ in
+                    if ragged != raggedText { send("text-align") }
+                }
+                if #available(iOS 16.0, *) {
+                    choice.attributes.insert(.keepsMenuPresented)
+                }
+                choice.state = ragged == raggedText ? .on : .off
+                return choice
+            }))
+        }
+        return UIMenu(title: compact ? "" : "Texto e aparência", children: sections)
     }
 
     /// Builds the reader's more menu, with reading actions followed by app
@@ -87,10 +104,13 @@ enum ReaderMenu {
         if !state.autoScrollAvailable {
             autoScroll.attributes.insert(.disabled)
         }
-        var reading: [UIMenuElement] = [autoScroll]
+        // A page that can't have it at all (the pastoral index) leaves it out;
+        // a chapter in pages shows it disabled.
+        var reading: [UIMenuElement] = state.autoScrollAvailable || state.viewMode != nil ? [autoScroll] : []
         if state.canShare {
             reading.append(action("Partilhar", "square.and.arrow.up", "share", send: send))
         }
+        reading.append(action("As minhas notas", "note.text", "my-notes", send: send))
         var app: [UIMenuElement] = [
             action("Como usar a app", "questionmark.circle", "help", send: send),
             action("Sobre a Bíblia", "info.circle", "about", send: send),

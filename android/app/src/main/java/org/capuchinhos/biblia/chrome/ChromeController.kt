@@ -1,6 +1,7 @@
 package org.capuchinhos.biblia.chrome
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
@@ -10,6 +11,7 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.graphics.drawable.LayerDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
@@ -41,6 +43,11 @@ sealed interface Sheet {
 
         /** Why the last send failed, until dismissed. */
         var error by mutableStateOf<String?>(null)
+    }
+
+    /** The reader's note on a verse; [text] is what it says now, sent as it goes. */
+    class Note(val state: NoteSheetState) : Sheet {
+        var text by mutableStateOf(state.text)
     }
 
     class Onboarding(
@@ -150,6 +157,7 @@ class ChromeController(
             is Sheet.Bookmarks -> send("bookmarks-closed")
             is Sheet.Footnotes -> send("footnotes-closed")
             is Sheet.Report -> send("report-closed")
+            is Sheet.Note -> send("note-closed", JSObject().put("text", gone.text))
             else -> {}
         }
     }
@@ -242,9 +250,23 @@ class ChromeController(
         // TalkBack reads the bars, then the page, rather than a whole chapter
         // before reaching them.
         webView.accessibilityTraversalAfter = overlay.id
+        watchPageTouches(webView)
         accessibility.addAccessibilityStateChangeListener(accessibilityChanged)
         accessibility.addTouchExplorationStateChangeListener(touchExplorationChanged)
         updateBarsStayUp()
+    }
+
+    /** Touches on the page so far, which close a filter's keyboard. */
+    var pageTouches by mutableIntStateOf(0)
+        private set
+
+    /** Only watches: the touch goes on to the page. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun watchPageTouches(webView: WebView) {
+        webView.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) pageTouches++
+            false
+        }
     }
 
     /** The activity is going: stop listening, so it isn't kept alive. */
@@ -295,6 +317,19 @@ class ChromeController(
     val collapsed: Boolean
         get() = state.mode == ChromeMode.Reader && state.collapsed && (state.inert || !barsStayUp)
 
+    /** The tip on the passage that it opens the books is up (PassageTitle plays it). */
+    var passageHint by mutableStateOf(false)
+        private set
+
+    /** For a reader who has never opened the picker: it stays until they tap the title. */
+    fun showPassageHint() {
+        if (state.mode == ChromeMode.Reader) passageHint = true
+    }
+
+    fun endPassageHint() {
+        passageHint = false
+    }
+
     /** The web app's reading position; null hides the line. */
     fun showProgress(value: Float?) {
         progress = if (state.mode == ChromeMode.Reader) value?.coerceIn(0f, 1f) else null
@@ -306,14 +341,16 @@ class ChromeController(
     val insets: ChromeInsets
         get() = chromeInsets(state, collapsed, systemTop, systemBottom, readerBar)
 
-    /** The scheme's surfaceContainerHigh as last sent to the web app. */
-    private var sentCardSurface: Int? = null
+    /** The scheme's colours as last sent to the web app. */
+    private var sentPalette: Map<String, Int>? = null
 
-    /** The bars' colours changed (theme, wallpaper): the web's cards follow. */
-    fun onPalette(surfaceContainerHigh: Int) {
-        if (surfaceContainerHigh == sentCardSurface) return
-        sentCardSurface = surfaceContainerHigh
-        sendPalette(JSObject().put("surfaceContainerHigh", cssHex(surfaceContainerHigh)))
+    /** The bars' colours changed (theme, wallpaper): the web's surfaces follow. */
+    fun onPalette(palette: Map<String, Int>) {
+        if (palette == sentPalette) return
+        sentPalette = palette
+        val colors = JSObject()
+        palette.forEach { (role, color) -> colors.put(role, cssHex(color)) }
+        sendPalette(colors)
     }
 
     /** The reader's top bar was laid out at this height (dp). */
@@ -435,6 +472,8 @@ class ChromeController(
     }
 
     fun sendWithColor(action: String, color: String) = send(action, JSObject().put("color", color))
+
+    fun noteInput(text: String) = send("note-input", JSObject().put("text", text))
 
     fun footnoteLink(index: Int) = send("footnote-link", JSObject().put("index", index))
 

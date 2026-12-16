@@ -36,7 +36,7 @@ file holds what is easy to get wrong.
   transaction**, so an interrupted write rolls back. Nothing is cached unless HttpClient
   parsed a whole response, so a truncated body ends on the retry screen and the next launch
   fetches again. The `serverBooksCache` in `bible-api.service.ts` is for prerendering only.
-- `/v1/books` and `/v1/intros` time out in the browser after `BOOK_LIST_TIMEOUT_MS`
+- Every `BibleApiService` request times out in the browser after `REQUEST_TIMEOUT_MS`
   (15 s); on the server the prerender's own timeout and retry apply. A books body that is
   not an array throws `UnexpectedBookListError`.
 - A failed books request sends the Umami event `books_load_failed`. Its data comes from
@@ -101,16 +101,30 @@ contract is the `NativeChromePlugin` interface in that service file.
   the contract is extended in all three places; a new state field also needs a payload in
   `native-contract/`.
 - **`native-contract/`** holds JSON payloads (`reader.json`, `reader-minimal.json`,
-  `search.json`, `page.json`, `none.json`) that the web service must produce
+  `reader-filter.json`, `search.json`, `page.json`, `none.json`) that the web service must produce
   (`native-contract.spec.ts`) and the Android (`ChromeContractTest.kt`) and iOS
   (`ChromeStateTests.swift`) shells must parse, so the three copies cannot drift. The iOS
   bars ignore `scrolled`, `subtitle`, `textSize` and `pageColor`, which only Android uses.
   CI runs the iOS job when `native-contract/**` changes.
+- **The pastoral index is a book to the bars.** It sends `mode: "reader"` with no chapter
+  navigation, `viewMode: null` and `autoScrollAvailable: false` (which leaves auto-scroll out
+  of the menu), so the passage button, Marcadores, search and the menus are the reader's. Its
+  list stays in the web view under `pastoral-index.native.css` (`:host(.ios)`, `:host(.android)`).
+  `filterPlaceholder`, `filterOpen` and `query` give it a filter button in the arrows' place and
+  the platform's search field, and it passes `document` to `trackScroll`, as the page scrolls
+  the document. Scrolling it does itself after a tap goes through `holdBars`.
 - **Overlays.** The native bars sit above the whole web view, so a web dialog or bottom
   sheet would open beneath them. While one is open (a CDK dark backdrop shows) the
   reader's bars slide away and any remaining bars turn `inert`; the apps show bookmarks,
-  notes, the report form, onboarding and the picker as native sheets instead. The bars
+  notes, the report form, onboarding and the picker as native sheets instead. A toast is
+  under any native sheet, so the notes sheet offers a toast that is a button ("Voltar para …")
+  itself: on iOS floating above the sheet, or at its foot once it fills the screen; on Android
+  under its title. The bars
   float without changing the web view's safe area, so hiding them never changes layout.
+  On the web, CDK overlays are top-layer popovers stacked in the order shown: the notes
+  sheet raises "Voltar para …" over itself (`ToastService.bringToFront`, which also moves
+  it last in the DOM); under any other overlay's backdrop, which takes its taps, the
+  toast's content fades (`styles.css`).
 - **Body classes.** `NativeShellService` adds `platform-ios` / `platform-android` and
   `NativeChromeService.init` adds `native-chrome`. Keep platform-only CSS under those
   (`.platform-ios.native-chrome ...`); iOS-only effects such as backdrop-blur edge fades
@@ -121,6 +135,42 @@ contract is the `NativeChromePlugin` interface in that service file.
 - Platform guides: [ios.md](ios.md) and [android.md](android.md). iOS follows Apple's
   HIG (bars are monochrome; no glass in the content layer); Android follows Material 3.
 
+## Back closes panels first
+
+`BackButtonService` holds the open panels (book drawer, menus, bottom sheets via
+`closeOnBack`; dialogs through `MatDialog.openDialogs`). Android's back button closes the
+topmost one before it navigates (`AppComponent.handleBackButton`). On the website
+(`closeOnBrowserBack`, never in the apps) the browser's Back does the same:
+
+- While any panel is open, the history has one extra entry on top, at the same address,
+  with `appPanel: true` in its state. Back leaves it; the `popstate` closes the topmost
+  panel. `DepthLocationStrategy.onPopState` keeps that pop (between a panel entry and its page,
+  the same address and one level beneath) from `Location`, so neither the router nor Material's
+  `closeOnNavigation` sees it. The router would otherwise navigate where a page wrote the
+  address itself (`Location.go`/`replaceState`: the index's themes, the reader's `notes`)
+  and its own URL is behind, rebuilding the index or re-scrolling the reader.
+- When the last panel closes any other way (✕, Esc, backdrop), the service goes back
+  over that entry, so no stray entry is left. It waits for a navigation in progress:
+  `DepthLocationStrategy` makes a page opened from a panel *replace* the panel's entry,
+  a `replaceState` at the same address keeps the flag, and one to another address
+  (a failed chapter reverted) first goes back over the panel entry, closing the panel,
+  then replaces the page's own entry (without the panel flag). A reload with the entry
+  on top leaves it at start.
+- A chapter that fails to load reverts to the one shown. On the web the reader marks
+  that navigation with `REVERT_STATE`: when the failed page was pushed from the shown
+  chapter's address, the strategy goes back to that entry (over a panel's too) as an app
+  step, so the history ends as before the attempt. The apps replace on chapter steps
+  and revert with a plain replace.
+- The app's own steps back go through `stepBack()`; `isAppPop(event)` marks their pop, which
+  then reaches neither the router nor `closeTopmost` (only the reader's Back closes a
+  panel). Panels closed for a page's new address are those open then; one opened right
+  after (the linked notes) keeps its own new entry.
+- A panel tells the service when it opens or closes (`changed()`, synced after the
+  current task so the drawer switching from books to chapters doesn't count) and passes
+  `isOpen` to `register`. A new panel needs both, or Back navigates past it.
+- Material's dialogs and sheets also close themselves on any `popstate`
+  (`closeOnNavigation`), so a Back with several open closes those together.
+
 ## Production versus the preview deployment
 
 `vercel.json` configures the preview (test) deployment only. It rewrites unknown paths to
@@ -128,4 +178,6 @@ contract is the `NativeChromePlugin` interface in that service file.
 behaviour (redirects, 404s, caching, headers, HTTP/2, how the prerendered pages are
 delivered) from it: production serves the same `dist/bible-app/browser` from its own web
 server. `injectSpeedInsights()` in `app.component.ts` only runs on Vercel hosts
-(`isVercelHost`), so Speed Insights data exists for the preview only.
+(`isVercelHost`), so Speed Insights data exists for the preview only. Security headers
+(CSP and the rest) are in `vercel.json` for the preview and in
+[security-headers.md](security-headers.md) for production's nginx.

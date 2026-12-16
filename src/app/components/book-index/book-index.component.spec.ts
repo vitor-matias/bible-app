@@ -99,12 +99,23 @@ describe("BookIndexComponent", () => {
     )
     expect(groups).toContain("Pentateuco")
     expect(groups).toContain("Apocalipse")
+    // It heads no group: no empty heading after Apocalipse.
+    expect(groups.at(-1)).toBe("Apocalipse")
+    expect(hrefs().at(-1)).toBe("/indice")
+    expect(hrefs().at(-2)).toBe("/ap/1")
   })
 
   it("gives the page a single h1 naming it", () => {
     const headings = element.querySelectorAll("h1")
     expect(headings.length).toBe(1)
     expect(headings[0].textContent?.trim()).toBe("Livros da Bíblia")
+  })
+
+  // The list was in no landmark: one main, holding the books.
+  it("holds the books in the page's one main landmark", () => {
+    const main = element.querySelectorAll("main")
+    expect(main.length).toBe(1)
+    expect(main[0].querySelector("a[href]")).not.toBeNull()
   })
 
   // Standalone introductions are prerendered pages too, so the hub links them.
@@ -158,7 +169,9 @@ describe("BookIndexComponent", () => {
     await setup([])
 
     expect(hrefs().filter((href) => /\/\d+$/.test(href))).toEqual([])
-    expect(element.querySelectorAll("li").length).toBe(0)
+    // Only the pastoral index, which ships with the app.
+    expect(element.querySelectorAll("li").length).toBe(1)
+    expect(hrefs()).toContain("/indice")
     // The chrome is still there, so the reader is not stranded.
     expect(hrefs()).toContain("/")
   })

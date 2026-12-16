@@ -42,7 +42,7 @@ describe("FootnotesBottomSheetComponent", () => {
     bookServiceSpy = createSpyObj("BookService", ["findBook", "getUrlAbrv"])
     analyticsServiceSpy = createSpyObj("AnalyticsService", ["track"])
     analyticsServiceSpy.track.mockResolvedValue(undefined)
-    toastSpy = createSpyObj("ToastService", ["showReturn"])
+    toastSpy = createSpyObj("ToastService", ["showReturn", "bringToFront"])
 
     await TestBed.configureTestingModule({
       imports: [FootnotesBottomSheetComponent],
@@ -61,11 +61,108 @@ describe("FootnotesBottomSheetComponent", () => {
     component = fixture.componentInstance
   })
 
+  it("adds no space around a reference, between it and the punctuation", () => {
+    bibleRefSpy.extract.mockImplementation((text: string) =>
+      text.startsWith("See")
+        ? [{ match: "Gen 1:1", index: 4, book: "Gen", chapter: 1 }]
+        : [],
+    )
+    bookServiceSpy.findBook.mockReturnValue({ id: "gen" } as Book)
+    bookServiceSpy.getUrlAbrv.mockReturnValue("gn")
+    fixture.componentRef.changeDetectorRef.markForCheck()
+    fixture.detectChanges()
+
+    const item = fixture.nativeElement.querySelector(".footnote-item")
+    expect(item.querySelector("a").textContent).toBe("Gen 1:1")
+    expect(item.textContent.replace(/\s+/g, " ").trim()).toBe("1a See Gen 1:1.")
+  })
+
+  // As in the reader: a justified line stretched the space inside a
+  // citation, «Mc        4,10-12», in the web notes sheet too.
+  it("keeps a citation's own space unstretched in justified notes", () => {
+    const text = mockData.footnotes[0].text
+    mockData.footnotes[0].text =
+      "See Gen 1:1 and the long passage of the creation of the world that follows it, day after day."
+    try {
+      bibleRefSpy.extract.mockImplementation((note: string) =>
+        note.startsWith("See")
+          ? [{ match: "Gen 1:1", index: 4, book: "Gen", chapter: 1 }]
+          : [],
+      )
+      bookServiceSpy.findBook.mockReturnValue({ id: "gen" } as Book)
+      bookServiceSpy.getUrlAbrv.mockReturnValue("gn")
+      fixture.detectChanges()
+
+      const container = fixture.nativeElement.querySelector(
+        ".footnotes-container",
+      ) as HTMLElement
+      const link = container.querySelector("a") as HTMLElement
+      expect(link.querySelector(".ref-space")?.textContent).toBe(" ")
+      container.style.cssText = "white-space: nowrap; width: max-content"
+      const natural = link.getBoundingClientRect().width
+      for (let width = 160; width <= 400; width += 6) {
+        container.style.cssText = `width: ${width}px; text-align: justify`
+        expect(link.getBoundingClientRect().width, `at ${width}px`).toBeCloseTo(
+          natural,
+          0,
+        )
+      }
+    } finally {
+      mockData.footnotes[0].text = text
+    }
+  })
+
+  it("puts a toast's way back above itself on opening", async () => {
+    bibleRefSpy.extract.mockReturnValue([])
+    await fixture.whenStable()
+    expect(toastSpy.bringToFront).toHaveBeenCalled()
+  })
+
   it("should create", () => {
     // We mock extract to return empty array for init
     bibleRefSpy.extract.mockReturnValue([])
     fixture.detectChanges()
     expect(component).toBeTruthy()
+  })
+
+  // A reader who chose ragged-right text still got justified notes.
+  it("sets the notes ragged-right when the reader chose it", () => {
+    bibleRefSpy.extract.mockReturnValue([])
+    fixture.detectChanges()
+    const container = (fixture.nativeElement as HTMLElement).querySelector(
+      ".footnotes-container",
+    ) as HTMLElement
+    expect(getComputedStyle(container).textAlign).toBe("justify")
+
+    document.documentElement.classList.add("ragged-text")
+    try {
+      expect(getComputedStyle(container).textAlign).toBe("start")
+    } finally {
+      document.documentElement.classList.remove("ragged-text")
+    }
+  })
+
+  // On a 393 px phone justified notes opened rivers while the reader was ragged.
+  it("sets the notes ragged-right on a phone until justified is chosen", () => {
+    // The runner's frame width is the viewport the media queries see.
+    const frame = window.frameElement as HTMLElement | null
+    expect(frame, "the specs run in a frame").toBeTruthy()
+    const width = frame?.style.width ?? ""
+    bibleRefSpy.extract.mockReturnValue([])
+    fixture.detectChanges()
+    const container = (fixture.nativeElement as HTMLElement).querySelector(
+      ".footnotes-container",
+    ) as HTMLElement
+    try {
+      if (frame) frame.style.width = "390px"
+      expect(getComputedStyle(container).textAlign).toBe("start")
+
+      document.documentElement.classList.add("justified-text")
+      expect(getComputedStyle(container).textAlign).toBe("justify")
+    } finally {
+      document.documentElement.classList.remove("justified-text")
+      if (frame) frame.style.width = width
+    }
   })
 
   it("should bind the footnotes font-size context to the gestures directive", () => {
@@ -238,5 +335,12 @@ describe("FootnotesBottomSheetComponent", () => {
       expect(toastSpy.showReturn).toHaveBeenCalledTimes(1)
       expect(toastSpy.showReturn).toHaveBeenCalledWith(mockData.verse)
     })
+  })
+
+  it("closes the gaps around brackets and before punctuation", () => {
+    bibleRefSpy.extract.mockReturnValue([])
+    expect(component.parseReferences("Cf. ( 7,50-52 ; 19,39 ).").parts).toEqual(
+      ["Cf. (7,50-52; 19,39)."],
+    )
   })
 })

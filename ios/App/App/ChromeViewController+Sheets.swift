@@ -21,6 +21,7 @@ extension ChromeViewController {
     /// sheet asked for later takes a waiting one's place: the web app follows
     /// only the latest.
     private func presentSheet(_ sheet: UIViewController, done: @escaping (Bool) -> Void) {
+        dismissPassageHint()
         guard let current = presentedViewController else {
             present(sheet, animated: true)
             done(true)
@@ -97,8 +98,11 @@ extension ChromeViewController {
 
     /// See `presentSheet`.
     func presentFootnotes(_ state: FootnotesSheetState, done: @escaping (Bool) -> Void) {
-        let footnotes = FootnotesController(state: state, onLink: { [weak self] index in
+        // The sheet would cover a way back ("Voltar para …"): it offers it.
+        let footnotes = FootnotesController(state: state, wayBack: toast.activeButton, onLink: { [weak self] index in
             self?.plugin.send("footnote-link", ["index": index])
+        }, onWayBack: { [weak self] in
+            self?.toast.tapped()
         }, onClose: { [weak self] in
             self?.plugin.send("footnotes-closed")
         })
@@ -131,25 +135,53 @@ extension ChromeViewController {
         }
     }
 
+    // MARK: - Note
+
+    /// See `presentSheet`.
+    func presentNote(_ state: NoteSheetState, done: @escaping (Bool) -> Void) {
+        let note = NoteController(state: state, onInput: { [weak self] text in
+            self?.plugin.send("note-input", ["text": text])
+        }, onDelete: { [weak self] in
+            self?.plugin.send("note-delete")
+        }, onClose: { [weak self] text in
+            self?.plugin.send("note-closed", ["text": text])
+        })
+        let sheet = UINavigationController(rootViewController: note)
+        sheet.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
+        if let controller = sheet.sheetPresentationController {
+            controller.detents = [.medium(), .large()]
+            controller.prefersGrabberVisible = true
+        }
+        presentSheet(sheet, done: done)
+    }
+
     // MARK: - Share
 
+    /// The Partilhar the share sheet grows from, by the action it sent: the
+    /// selection's, or ⋯, whose menu keeps the chapter's while verses are chosen.
+    func shareSource(for action: String?) -> UIBarButtonItem {
+        action == "selection-share" ? selectionShareItem : moreItem
+    }
+
     /// See `presentSheet`; `done` says whether something was shared.
-    func presentShare(_ share: ShareSheetState, done: @escaping (Bool) -> Void) {
-        let sheet = UIActivityViewController(activityItems: share.activityItems, applicationActivities: nil)
+    func presentShare(_ items: [Any], done: @escaping (Bool) -> Void) {
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         sheet.completionWithItemsHandler = { activity, completed, _, error in
             // A cancelled target (Mail closed unsent) returns to the sheet, where
             // another can still share; a failed one answers at once.
             if !completed && activity != nil && error == nil { return }
             done(completed)
         }
-        // From ⋯, whose menu has Partilhar: a popover on iPad, and on iOS 26
-        // the iPhone's sheet grows out of it too.
+        // From the Partilhar tapped: the selection's, or ⋯, whose menu has the
+        // chapter's. A popover on iPad; on iOS 26 the iPhone's sheet grows out
+        // of it too.
         if let popover = sheet.popoverPresentationController {
             if state.mode == .reader {
+                let source = shareSource(for: shareTapped)
                 if #available(iOS 16.0, *) {
-                    popover.sourceItem = moreItem
+                    popover.sourceItem = source
                 } else {
-                    popover.barButtonItem = moreItem
+                    popover.barButtonItem = source
                 }
             } else {
                 popover.sourceView = view
@@ -171,10 +203,35 @@ extension ChromeViewController {
         presented: @escaping (Bool) -> Void,
         onFinish: @escaping (Bool, String) -> Void
     ) {
-        let onboarding = OnboardingController(steps: steps, onFinish: onFinish)
+        let onboarding = OnboardingController(
+            steps: steps, barButton: { [weak self] in self?.barReplica($0) }, onFinish: onFinish)
         let sheet = UINavigationController(rootViewController: onboarding)
         sheet.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
         sheet.presentationController?.delegate = onboarding
         presentSheet(sheet, done: presented)
+    }
+
+    /// The bar button an onboarding page names, in a toolbar of its own, so
+    /// that the system draws it as it draws the real one (Liquid Glass on
+    /// iOS 26): the passage's title in the passage button's configuration,
+    /// the real items' symbols.
+    func barReplica(_ key: String) -> UIView? {
+        let item: UIBarButtonItem
+        switch key {
+        case "passage":
+            var config = passageButton.configuration ?? .plain()
+            // What the bars show, whether or not they are showing it now.
+            config.title = state.passageLabel.isEmpty ? "Génesis 1" : state.passageLabel
+            item = UIBarButtonItem(customView: UIButton(configuration: config))
+        case "search":
+            item = UIBarButtonItem(image: readerSearchItem.image)
+        case "text":
+            item = UIBarButtonItem(image: fontItem.image)
+        default:
+            return nil
+        }
+        let bar = UIToolbar()
+        bar.items = [.flexibleSpace(), item, .flexibleSpace()]
+        return bar
     }
 }

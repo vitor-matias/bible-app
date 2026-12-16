@@ -4,6 +4,7 @@ import {
   ChangeDetectorRef,
   Component,
   DestroyRef,
+  effect,
   HostListener,
   inject,
   input,
@@ -14,22 +15,29 @@ import {
   PLATFORM_ID,
   type QueryList,
   type SimpleChanges,
+  untracked,
   ViewChildren,
 } from "@angular/core"
-import { takeUntilDestroyed, toSignal } from "@angular/core/rxjs-interop"
-import { MatBottomSheet } from "@angular/material/bottom-sheet"
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
+import {
+  MatBottomSheet,
+  type MatBottomSheetRef,
+} from "@angular/material/bottom-sheet"
 import { MatButtonModule } from "@angular/material/button"
 import { MatButtonToggleModule } from "@angular/material/button-toggle"
 import { MatDialog } from "@angular/material/dialog"
-import { MatDividerModule } from "@angular/material/divider"
 import { MatIconModule } from "@angular/material/icon"
 import { MatMenuModule, MatMenuTrigger } from "@angular/material/menu"
 import { MatSidenavModule } from "@angular/material/sidenav"
 import { MatToolbarModule } from "@angular/material/toolbar"
 import { MatTooltipModule } from "@angular/material/tooltip"
 import { Router, RouterModule } from "@angular/router"
-import { shareableUrl } from "../../config"
+import { PRIVACY_POLICY_URL, shareableUrl } from "../../config"
 import type { TextSize } from "../../directives/unified-gesture.directive"
+import {
+  indexBookmarkLabel,
+  isIndexBookmark,
+} from "../../pastoral-index-bookmarks"
 import { AnalyticsService } from "../../services/analytics.service"
 import { BackButtonService } from "../../services/back-button.service"
 import { BookService } from "../../services/book.service"
@@ -42,30 +50,39 @@ import {
   BuildVersionService,
   type DisplayVersion,
 } from "../../services/build-version.service"
+import { MARK_COLORS } from "../../services/marks.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
 import { NativeReportService } from "../../services/native-report.service"
+import { NotesService } from "../../services/notes.service"
 import { OnboardingService } from "../../services/onboarding.service"
-import { PwaInstallService } from "../../services/pwa-install.service"
+import {
+  PassagePickerHintService,
+  PICKER_HINT_DELAY_MS,
+} from "../../services/passage-picker-hint.service"
+import { TextAlignService } from "../../services/text-align.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import {
   passageLabel,
   passageShortLabels,
   passageSpokenLabel,
+  sharedPassage,
 } from "../../utils/passage-label"
 import { buildPassagePicker } from "../../utils/passage-picker"
 import { PSALMS_BOOK_ID } from "../../utils/psalms"
-
 import { BookmarkSelectorComponent } from "../bookmark-selector/bookmark-selector.component"
+import {
+  MENU_BUTTON,
+  ReaderMenuComponent,
+} from "../reader-menu/reader-menu.component"
 import { ReportProblemComponent } from "../report-problem/report-problem.component"
 
 /** How long each label stays on screen before the next swap. */
 const LABEL_HOLD_MS = 3500
 /** Fade-out half of a swap; must match the transition in the component CSS. */
 const LABEL_FADE_MS = 300
-
-const PRIVACY_POLICY_URL = "https://www.capuchinhos.org/politica-de-privacidade"
 
 @Component({
   standalone: true,
@@ -77,9 +94,9 @@ const PRIVACY_POLICY_URL = "https://www.capuchinhos.org/politica-de-privacidade"
     MatIconModule,
     MatButtonToggleModule,
     MatMenuModule,
+    ReaderMenuComponent,
     RouterModule,
     MatTooltipModule,
-    MatDividerModule,
     CommonModule,
   ],
   templateUrl: "./header.component.html",
@@ -94,11 +111,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   private readonly cdr = inject(ChangeDetectorRef)
   readonly analyticsService = inject(AnalyticsService)
   private readonly onboardingService = inject(OnboardingService)
-  private readonly pwaInstallService = inject(PwaInstallService)
-  /** Browsers that can't prompt (iOS, Firefox) get the tutorial's steps instead. */
-  readonly canInstall = toSignal(this.pwaInstallService.canPromptInstall$, {
-    requireSync: true,
-  })
+  private readonly pickerHint = inject(PassagePickerHintService)
 
   readonly book = input.required<Book>()
   readonly chapterNumber = input.required<number>()
@@ -109,16 +122,28 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   /** For the native toolbar's arrows; the web page has its own. */
   readonly canGoPrevious = input(false)
   readonly canGoNext = input(false)
+  /** What sharing the index says, naming the theme open; its own page knows it. */
+  readonly indexShareText = input<string | null>(null)
+
+  /** The web button is playing its hint that it can be tapped. */
+  hinting = false
+
+  private hintTimeout: number | undefined
 
   bookLabelMode: "title" | "prompt" = "title"
   /** True for the fade-out half of a label swap. */
   labelFading = false
 
+  /** The Índice Bíblico-Pastoral, or a theme of it: no chapters, no view mode. */
+  get isIndex(): boolean {
+    return isIndexBookmark(this.book().id)
+  }
+
   /** Accessible name for the h1, whose visible label cycles on the home page. */
   get headingLabel(): string {
     const book = this.book()
     if (!book) return ""
-    if (book.id === "about") return book.name
+    if (book.id === "about" || this.isIndex) return book.name
     // A standalone introduction is already named after itself.
     if (book.introSlug) return book.name
     const chapterNumber = this.chapterNumber()
@@ -141,7 +166,22 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     return this.mobile ? "Intro" : "Introdução"
   }
 
-  readonly privacyPolicyUrl = PRIVACY_POLICY_URL
+  /**
+   * "Capítulo 3, marcador azul, escolher capítulo": the number alone said
+   * nothing. It holds the visible label, as an accessible name must.
+   */
+  get chapterButtonName(): string {
+    return [
+      this.chapterNumber() === 0
+        ? this.chapterLabel
+        : `Capítulo ${this.chapterLabel}`,
+      ...(this.bookmarkName
+        ? [`marcador ${this.bookmarkName.toLocaleLowerCase("pt")}`]
+        : []),
+      "escolher capítulo",
+    ].join(", ")
+  }
+
   /** Small print under the menu's last item; null until it is known. */
   version: DisplayVersion | null = null
   private destroyed = false
@@ -175,23 +215,41 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   private readonly destroyRef = inject(DestroyRef)
   private readonly router = inject(Router)
   private readonly nativeChrome = inject(NativeChromeService)
+  private readonly verseSelection = inject(VerseSelectionService)
+  private readonly notes = inject(NotesService)
+  private readonly textAlign = inject(TextAlignService)
   private readonly bookService = inject(BookService)
   private readonly nativeBookmarks = inject(NativeBookmarksService)
   private readonly nativeReport = inject(NativeReportService)
   private readonly buildVersion = inject(BuildVersionService)
   private bookmarks: Bookmark[] = []
+  /** The website's «Marcadores», to follow a page turned under it. */
+  private bookmarksSheet?: MatBottomSheetRef<BookmarkSelectorComponent>
   /** The native shells draw this header; the template renders nothing. */
   readonly native = this.nativeChrome.enabled
   private readonly platformId = inject(PLATFORM_ID)
   private readonly document = inject(DOCUMENT)
   @ViewChildren(MatMenuTrigger)
   private menuTriggers?: QueryList<MatMenuTrigger>
-  private readonly backButton = inject(BackButtonService)
-  private readonly unregisterBackCloser = this.backButton.register(() => {
-    const open = this.menuTriggers?.find((trigger) => trigger.menuOpen)
-    open?.closeMenu()
-    return !!open
-  })
+  protected readonly backButton = inject(BackButtonService)
+  private readonly unregisterBackCloser = this.backButton.register(
+    () => {
+      const open = this.menuTriggers?.find((trigger) => trigger.menuOpen)
+      open?.closeMenu()
+      return !!open
+    },
+    () => !!this.menuTriggers?.some((trigger) => trigger.menuOpen),
+  )
+
+  constructor() {
+    // The bars follow the verses chosen in the text (ReaderChrome.selection).
+    effect(() => {
+      this.verseSelection.count()
+      this.verseSelection.color()
+      this.verseSelection.unmarked()
+      untracked(() => this.syncNativeChrome())
+    })
+  }
 
   /**
    * Initializes responsive and sharing state, follows bookmark changes, and
@@ -229,13 +287,41 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
         .subscribe((action) => this.onNativeAction(action))
       this.syncNativeChrome()
     }
+    this.scheduleHint()
   }
 
-  /** Window width, not screen width: a narrow desktop window counts too. */
+  /**
+   * Once the chapter has sat a moment, a reader who has never opened the
+   * picker gets a cue that the passage is a button: this page's own halo, or
+   * the native bar's tip. The About page too, whose button's cycling label
+   * is a second cue.
+   */
+  private scheduleHint(): void {
+    if (!isPlatformBrowser(this.platformId)) return
+    clearTimeout(this.hintTimeout)
+    this.hintTimeout = window.setTimeout(() => {
+      this.hintTimeout = undefined
+      if (this.destroyed) return
+      const claim = this.pickerHint.claim()
+      // The wizard is up: the hint waits for it to close, then plays.
+      if (claim === "wait") this.scheduleHint()
+      if (claim !== "play") return
+      if (this.native) {
+        this.nativeChrome.showPassageHint()
+      } else {
+        this.hinting = true
+        this.cdr.markForCheck()
+      }
+    }, PICKER_HINT_DELAY_MS)
+  }
+
+  /** Window width, not screen width: a narrow desktop window counts too. The
+   *  stylesheets' own query, so a fractional width can't leave the native menus
+   *  on the other side of the reader's phone default (TextAlignService). */
   @HostListener("window:resize")
   updateMobile(): void {
     if (typeof window === "undefined") return
-    const isMobile = window.innerWidth <= 480
+    const isMobile = window.matchMedia("(max-width: 480px)").matches
     if (isMobile !== this.mobile) {
       this.mobile = isMobile
       this.cdr.markForCheck()
@@ -246,6 +332,16 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   ngOnChanges(changes: SimpleChanges): void {
     if (changes["book"] || changes["chapterNumber"]) {
       this.updateBookmarkState()
+      const book = this.book()
+      if (book) {
+        if (this.native) {
+          this.nativeBookmarks.turnTo(book.id, this.chapterNumber())
+        }
+        // A closed one only redraws itself, unseen.
+        this.bookmarksSheet?.instance?.turnTo(book.id, this.chapterNumber())
+      }
+      // The wait is for a chapter that has sat: a new page starts it again.
+      if (this.hintTimeout !== undefined) this.scheduleHint()
     }
     if (changes["book"]) {
       // The native bar has no room for the prompt; its button is plainly one.
@@ -269,6 +365,11 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
+  /** «As minhas notas», from the menu here or the app's. */
+  openMyNotes(): void {
+    void this.router.navigate(["/notas"])
+  }
+
   openBookmarkSelector() {
     const book = this.book()
     const chapterNumber = this.chapterNumber()
@@ -280,29 +381,26 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       return
     }
 
-    this.backButton.closeOnBack(
-      this.bottomSheet.open(BookmarkSelectorComponent, {
-        data: { bookId: book.id, chapter: chapterNumber },
-      }),
-    )
-  }
-
-  onToggleBookmarkFromMenu(trigger: MatMenuTrigger) {
-    trigger.closeMenu()
-    this.openBookmarkSelector()
-  }
-
-  onReportProblem(trigger: MatMenuTrigger) {
-    trigger.closeMenu()
-    this.openReportProblem()
+    const sheet = this.bottomSheet.open(BookmarkSelectorComponent, {
+      data: { bookId: book.id, chapter: chapterNumber },
+      ariaLabel: "Marcadores",
+      ariaModal: true,
+      restoreFocus: MENU_BUTTON,
+    })
+    this.bookmarksSheet = sheet
+    this.backButton.closeOnBack(sheet)
   }
 
   openReportProblem() {
-    const book = this.book()
+    const open = this.book()
     const chapterNumber = this.chapterNumber()
-    if (!book || chapterNumber == null) {
+    if (!open || chapterNumber == null) {
       return
     }
+    // A theme is reported by its title ("Amor"), as the report's subject reads
+    // the book's name; the pill keeps the index's.
+    const label = this.isIndex ? indexBookmarkLabel(open.id) : undefined
+    const book = label ? { ...open, name: label, shortName: label } : open
     if (this.native) {
       this.nativeReport.open(book, chapterNumber)
       return
@@ -310,34 +408,16 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
 
     this.dialog.open(ReportProblemComponent, {
       data: { book, chapter: chapterNumber },
+      ariaModal: true,
+      restoreFocus: MENU_BUTTON,
       width: "90%",
       maxWidth: "500px",
     })
   }
 
-  onOpenAbout(trigger: MatMenuTrigger) {
-    trigger.closeMenu()
-    this.openAbout()
-  }
-
   /** The About page, which the book pickers no longer list. */
-  private openAbout(): void {
+  openAbout(): void {
     this.selectPassage.emit({ bookId: "about" })
-  }
-
-  onOpenHelp(trigger: MatMenuTrigger) {
-    trigger.closeMenu()
-    this.onboardingService.open("menu")
-  }
-
-  async onInstall(trigger: MatMenuTrigger): Promise<void> {
-    trigger.closeMenu()
-    const outcome = await this.pwaInstallService.promptInstall()
-    // AnalyticsService.track overwrites `platform`, hence the distinct key.
-    void this.analyticsService.track("pwa_install_prompt", {
-      outcome,
-      installPlatform: this.pwaInstallService.detectPlatform(),
-    })
   }
 
   /**
@@ -348,10 +428,14 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     this.destroyed = true
     this.unregisterBackCloser()
     this.stopLabelCycle()
+    clearTimeout(this.hintTimeout)
     if (this.native) this.nativeChrome.hide()
   }
 
   showBookSelector() {
+    this.pickerHint.markUsed()
+    this.hinting = false
+    this.cdr.markForCheck()
     this.openBookSelector.emit({ open: true })
   }
 
@@ -359,53 +443,10 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     this.openChapterSelector.emit({ open: true })
   }
 
-  onToggleAutoScrollControls(trigger: MatMenuTrigger, event?: Event): void {
-    event?.stopPropagation()
-    this.toggleAutoScrollControls.emit()
-    trigger.closeMenu()
-  }
-
-  onToggleViewMode(event?: Event): void {
-    event?.stopPropagation()
-    this.toggleViewMode.emit()
-  }
-
-  getThemeIcon(): string {
-    const mode = this.themeService.currentMode
-    if (mode === "system") return "brightness_auto"
-    return mode === "light" ? "light_mode" : "dark_mode"
-  }
-
-  getThemeTooltip(): string {
-    const mode = this.themeService.currentMode
-    // Says which theme is on: the button cycles through them.
-    if (mode === "system") return "Tema: Automático"
-    return mode === "light" ? "Tema: Claro" : "Tema: Escuro"
-  }
-
-  /**
-   * One button cycles through the three themes. The menu stays open, so the
-   * page changes theme behind it and the icon shows the new one.
-   */
-  onToggleTheme(): void {
-    this.themeService.toggleTheme()
-    this.cdr.detectChanges()
-  }
-
   /** The ribbon on the chapter being read, by its spoken name ("Vermelho"). */
   get bookmarkName(): string | undefined {
     const color = this.currentBookmark?.color
     return color ? spokenRibbonName(color) : undefined
-  }
-
-  getViewModeIcon(): string {
-    return this.viewMode() === "scrolling" ? "swipe_vertical" : "auto_stories"
-  }
-
-  getViewModeTooltip(): string {
-    return this.viewMode() === "scrolling"
-      ? "Texto contínuo (clique para mudar para página a página)"
-      : "Página a página (clique para mudar para texto contínuo)"
   }
 
   /** A size up or down; a `step` (percent) where the native sheet asks for one. */
@@ -418,24 +459,20 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     this.increaseFontSizeEvent.emit(undefined)
   }
 
-  onIncreaseFontSize(event?: Event): void {
-    event?.stopPropagation()
-    this.increaseFontSize()
-  }
-
   decreaseFontSize(): void {
     this.decreaseFontSizeEvent.emit(undefined)
   }
 
-  onDecreaseFontSize(event?: Event): void {
-    event?.stopPropagation()
-    this.decreaseFontSize()
-  }
-
-  async onShare(trigger: MatMenuTrigger, event?: Event): Promise<void> {
-    event?.stopPropagation()
-    trigger.closeMenu()
-    await this.sharePassage()
+  /**
+   * What a share or a copied link sends before the link: the passage it
+   * opens, "Mateus 5,3-12" (the owner's choice, v1.1.2 playtest).
+   */
+  shareText(): string {
+    const book = this.book()
+    if (!book || book.id === "about") return "Leia a Bíblia nesta app."
+    if (this.isIndex) return this.indexShareText() ?? book.name
+    const search = typeof window === "undefined" ? "" : window.location.search
+    return sharedPassage(book, this.chapterNumber(), search)
   }
 
   async sharePassage(): Promise<void> {
@@ -444,14 +481,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     }
 
     const book = this.book()
-    const isAbout = book?.id === "about"
     const title = "Bíblia Sagrada"
-    const chapterNumber = this.chapterNumber()
-    const text = isAbout
-      ? "Leia a Bíblia nesta app."
-      : chapterNumber === 0
-        ? `Ler a introdução de ${book?.name}.`
-        : `Ler ${book?.name} ${chapterNumber}.`
+    const text = this.shareText()
     const url =
       typeof window === "undefined" ? "" : shareableUrl(window.location)
 
@@ -516,18 +547,30 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       search: true,
       themeMode: this.themeService.currentMode,
       viewMode: isAbout ? null : this.viewMode(),
+      raggedText: isAbout ? null : this.textAlign.ragged,
       autoScrollVisible: this.autoScrollControlsVisible(),
       autoScrollAvailable: this.viewMode() !== "paged",
       canShare: this.canShare,
       canReport: this.analyticsService.areAnalyticsAvailable(),
       buildVersion: this.version?.build ?? null,
       textSize: isAbout ? null : this.textSize(),
+      selection: this.verseSelection.count()
+        ? {
+            title: this.verseSelection.title(),
+            label: this.verseSelection.label(),
+            colors: [...MARK_COLORS],
+            color: this.verseSelection.unmarked()
+              ? "none"
+              : this.verseSelection.color(),
+          }
+        : null,
     })
   }
 
   private onNativeAction(action: NativeChromeAction): void {
     switch (action.id) {
       case "passage":
+        this.pickerHint.markUsed()
         this.nativeChrome.showPicker(
           buildPassagePicker(this.bookService.getBooks(), this.bookmarks, {
             bookId: this.book().id,
@@ -561,6 +604,10 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       case "view-mode":
         this.toggleViewMode.emit()
         break
+      case "text-align":
+        this.textAlign.toggle()
+        this.syncNativeChrome()
+        break
       case "font-decrease":
         this.decreaseFontSizeEvent.emit(action.step)
         break
@@ -578,6 +625,26 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
         break
       case "share":
         void this.sharePassage()
+        break
+      case "selection-note":
+        this.notes.openForSelection()
+        break
+      case "my-notes":
+        this.openMyNotes()
+        break
+      case "selection-copy":
+        void this.verseSelection.copy()
+        break
+      case "selection-share":
+        void this.verseSelection.share()
+        break
+      case "selection-done":
+        this.verseSelection.cancel()
+        break
+      case "selection-mark":
+        void this.verseSelection.mark(
+          MARK_COLORS.find((c) => c.id === action.color)?.id ?? null,
+        )
         break
       case "report":
         this.openReportProblem()

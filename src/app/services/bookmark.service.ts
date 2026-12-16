@@ -1,7 +1,11 @@
-import { Injectable, inject } from "@angular/core"
+import { DestroyRef, Injectable, inject } from "@angular/core"
 import { BehaviorSubject, type Observable } from "rxjs"
 import { map } from "rxjs/operators"
+import { isBrowser } from "../utils/platform"
 import { DatabaseService } from "./database.service"
+
+/** Where tabs say they changed the stored ribbons. */
+export const BOOKMARKS_CHANNEL = "offline-bible-bookmarks"
 
 @Injectable({
   providedIn: "root",
@@ -11,11 +15,26 @@ export class BookmarkService {
 
   private bookmarksSubject = new BehaviorSubject<Bookmark[]>([])
   bookmarks$ = this.bookmarksSubject.asObservable()
-  private updatePromise: Promise<void> = Promise.resolve()
+  private updatePromise: Promise<unknown>
   initialized: Promise<void>
+  /** Not while prerendering: an open channel would keep Node running. */
+  private readonly channel =
+    isBrowser() && typeof BroadcastChannel !== "undefined"
+      ? new BroadcastChannel(BOOKMARKS_CHANNEL)
+      : null
 
   constructor() {
     this.initialized = this.init()
+    this.updatePromise = this.initialized
+    const channel = this.channel
+    if (!channel) return
+    // Another tab changed the ribbons: show what is stored now.
+    channel.onmessage = () => {
+      this.updatePromise = this.updatePromise
+        .catch(() => {})
+        .then(() => this.loadBookmarks())
+    }
+    inject(DestroyRef).onDestroy(() => channel.close())
   }
 
   private async init() {
@@ -32,10 +51,6 @@ export class BookmarkService {
     }
   }
 
-  getBookmarks(): Bookmark[] {
-    return [...this.bookmarksSubject.value]
-  }
-
   getBookmarksForBook(bookId: string): Observable<Bookmark[]> {
     return this.bookmarks$.pipe(
       map((bookmarks) => bookmarks.filter((b) => b.bookId === bookId)),
@@ -49,68 +64,71 @@ export class BookmarkService {
     return found ? { ...found } : undefined
   }
 
-  async addBookmark(
+  addBookmark(
     bookId: string,
     chapter: number,
     color: string,
-  ): Promise<void> {
-    this.updatePromise = this.updatePromise
-      .catch(() => {})
-      .then(async () => {
-        const currentBookmarks = this.bookmarksSubject.value
-        // Filter out any existing bookmark with the same color
-        const bookmarksWithoutConflict = currentBookmarks.filter(
-          (b) => b.color !== color,
-        )
-
-        // Check if we are updating an existing bookmark (same location)
-        const existingIndex = bookmarksWithoutConflict.findIndex(
-          (b) => b.bookId === bookId && b.chapter === chapter,
-        )
-
-        const newBookmark: Bookmark = {
-          bookId,
-          chapter,
-          color,
-          timestamp: Date.now(),
-        }
-
-        let updatedBookmarks: Bookmark[]
-
-        if (existingIndex > -1) {
-          // Update existing bookmark (e.g. changing color, though color is unique now, so this path is technically assigning a new unique color to an existing location)
-          updatedBookmarks = [...bookmarksWithoutConflict]
-          updatedBookmarks[existingIndex] = newBookmark
-        } else {
-          // Add new bookmark
-          updatedBookmarks = [...bookmarksWithoutConflict, newBookmark]
-        }
-
-        await this.saveBookmarks(updatedBookmarks)
-      })
-    return this.updatePromise
+  ): Promise<boolean> {
+    return this.save((currentBookmarks) => {
+      // A colour marks one chapter, and a chapter carries one colour.
+      const bookmarksWithoutConflict = currentBookmarks.filter(
+        (b) => b.color !== color,
+      )
+      const existingIndex = bookmarksWithoutConflict.findIndex(
+        (b) => b.bookId === bookId && b.chapter === chapter,
+      )
+      const newBookmark: Bookmark = {
+        bookId,
+        chapter,
+        color,
+        timestamp: Date.now(),
+      }
+      if (existingIndex === -1) {
+        return [...bookmarksWithoutConflict, newBookmark]
+      }
+      const updatedBookmarks = [...bookmarksWithoutConflict]
+      updatedBookmarks[existingIndex] = newBookmark
+      return updatedBookmarks
+    })
   }
 
-  async removeBookmark(bookId: string, chapter: number): Promise<void> {
-    this.updatePromise = this.updatePromise
-      .catch(() => {})
-      .then(async () => {
-        const currentBookmarks = this.bookmarksSubject.value
-        const updatedBookmarks = currentBookmarks.filter(
-          (b) => !(b.bookId === bookId && b.chapter === chapter),
-        )
-        await this.saveBookmarks(updatedBookmarks)
-      })
-    return this.updatePromise
+  removeBookmark(bookId: string, chapter: number): Promise<boolean> {
+    return this.save((currentBookmarks) =>
+      currentBookmarks.filter(
+        (b) => !(b.bookId === bookId && b.chapter === chapter),
+      ),
+    )
   }
 
-  private async saveBookmarks(bookmarks: Bookmark[]) {
-    try {
-      await this.databaseService.clearAndPutAll("bookmarks", bookmarks)
-      this.bookmarksSubject.next(bookmarks)
-    } catch (error) {
-      console.error("Failed to save bookmarks to database:", error)
-      throw error
-    }
+  /**
+   * Applies `change` to the ribbons as stored, not as this tab last saw them:
+   * another tab, or a load that failed, would otherwise leave a stale list
+   * deciding which records go. Resolves to false when the change is kept in
+   * memory only, for this visit: the browser has no IndexedDB (private modes).
+   */
+  private save(
+    change: (bookmarks: Bookmark[]) => Bookmark[],
+  ): Promise<boolean> {
+    const saving = this.updatePromise
+      .catch(() => {})
+      .then(async () => {
+        try {
+          const saved = await this.databaseService.update<Bookmark>(
+            "bookmarks",
+            (b) => [b.bookId, b.chapter],
+            change,
+          )
+          this.bookmarksSubject.next(
+            saved ?? change(this.bookmarksSubject.value),
+          )
+          if (saved) this.channel?.postMessage("changed")
+          return saved !== null
+        } catch (error) {
+          console.error("Failed to save bookmarks to database:", error)
+          throw error
+        }
+      })
+    this.updatePromise = saving
+    return saving
   }
 }

@@ -22,9 +22,14 @@ import {
   type Subscription,
 } from "rxjs"
 import { UnifiedGesturesDirective } from "../../directives/unified-gesture.directive"
+import themeTitles from "../../pastoral-index-titles.json"
 import { AnalyticsService } from "../../services/analytics.service"
 import { BibleApiService } from "../../services/bible-api.service"
-import { BibleReferenceService } from "../../services/bible-reference.service"
+import {
+  type BibleReference,
+  BibleReferenceService,
+  type VerseReference,
+} from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NetworkService } from "../../services/network.service"
@@ -34,19 +39,32 @@ import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
 import { passageLabel } from "../../utils/passage-label"
+import { leftToTheBrowser } from "../../utils/platform"
 import {
   isAmbiguousPsalmNumber,
   PSALMS_BOOK_ID,
+  pairedReference,
   parsePsalmPair,
   psalmFromLiturgical,
 } from "../../utils/psalms"
-import { highlightWords, verseLines, verseText } from "../../utils/text-search"
+import {
+  foldText,
+  highlightWords,
+  verseLines,
+  verseText,
+} from "../../utils/text-search"
+import {
+  printedNumber,
+  resolveVerseKey,
+  verseRefValue,
+} from "../../utils/verse-ref"
 import { SearchBarComponent } from "../search-bar/search-bar.component"
+import { getVerseQueryParams } from "../verse/verse.utils"
 
 /**
  * Searching as people type waits for them to pause this long: each search is
  * one by meaning on the server. "A procurar…" shows meanwhile, and a typed
- * reference is offered at once (passageSuggestion), which costs nothing.
+ * reference is offered at once (passageSuggestions), which costs nothing.
  */
 export const TYPING_PAUSE_MS = 1500
 
@@ -68,17 +86,56 @@ const SEARCH_FAILED =
 const SEARCH_RATE_LIMITED =
   "Foram feitas muitas pesquisas seguidas. Aguarde um minuto e tente novamente."
 
+/** The server refused the search (HTTP 400): longer than its 200 characters. */
+const SEARCH_TOO_LONG =
+  "A pesquisa é demasiado longa. Use no máximo 200 caracteres."
+
 /** A chapter the book doesn't have, or a verse the chapter doesn't. */
 const NO_SUCH_PASSAGE = "Este capítulo ou versículo não existe."
 
 /** Verses of a search over the stored Bible shown at a time. */
 const STORED_PAGE_SIZE = 50
 
+/** Passages offered at a time, as "Jo 3,16, 1Cor13,4" names two. */
+const MAX_PASSAGES = 3
+
+/** Index themes offered at a time: each takes the room of a result or two. */
+const MAX_THEMES = 3
+
+/** The pastoral index's themes as they are folded, to compare with a query. */
+const THEMES = Object.entries(themeTitles).map(([slug, title]) => ({
+  slug,
+  title,
+  folded: foldText(title),
+}))
+
+/**
+ * The themes with a word of the title beginning with what is typed, as "paz"
+ * for "Paz" or "fraterna" for "Correção fraterna": first those it starts.
+ */
+function themesNamed(query: string): { slug: string; title: string }[] {
+  const folded = foldText(query.trim())
+  if (folded.length < 2) return []
+  const matches = THEMES.filter(
+    (theme) =>
+      theme.folded.startsWith(folded) ||
+      [" ", "/", "(", "-"].some((gap) => theme.folded.includes(gap + folded)),
+  )
+  return [
+    ...matches.filter((theme) => theme.folded.startsWith(folded)),
+    ...matches.filter((theme) => !theme.folded.startsWith(folded)),
+  ].slice(0, MAX_THEMES)
+}
+
 /** What a query opens in the reader (SearchComponent.resolvePassage). */
 interface PassageTarget {
   book: Book
   chapter: number
   verseStart?: number
+  /** The last verse of a range or list ("Lc 15,1-3.11-32"). */
+  verseEnd?: number
+  /** One verse or range as cited, with its parts: "5-9a" ("Is 50,5-9a"). */
+  citedVerses?: string
   /** Cited with both numbers ("Sl 94 (95)"), so not to be asked which. */
   pairedPsalm: boolean
   /** Named by the book alone ("Lucas"), not a chapter. */
@@ -90,6 +147,8 @@ export interface PsalmOption {
   psalm: number
   /** Where to open it; none for the psalm's beginning. */
   verseStart?: number
+  /** The end of a range asked for ("Sl 94,6-7"). */
+  verseEnd?: number
   label: string
   /** Which numbering names it so: "nesta Bíblia" or "como na Missa". */
   note: string
@@ -138,10 +197,12 @@ export class SearchComponent {
   /** Typed words wait for the pause before their search: "A procurar…". */
   pendingSearch = false
   /**
-   * What is typed names a passage: offered at once, first, as "Abrir João
-   * 3,16"; Return or a tap opens it.
+   * What is typed names passages: offered at once, first, as "Abrir João
+   * 3,16"; Return opens the first, a tap the one tapped.
    */
-  passageSuggestion: { label: string; query: string } | null = null
+  passageSuggestions: { label: string; query: string }[] = []
+  /** The pastoral index's themes that what is typed names, offered with it. */
+  themes: { slug: string; title: string }[] = []
   /**
    * A psalm number that names two psalms, this edition's and the liturgy's:
    * the choice between them, instead of guessing which was meant.
@@ -268,7 +329,6 @@ export class SearchComponent {
             void this.onSearchSubmit(action.text)
           if (action.id === "back") this.location.back()
         })
-      this.syncNativeChrome()
     }
 
     // Share-target launches arrive as /search?q=, and so does Back from a
@@ -285,9 +345,26 @@ export class SearchComponent {
         const back = this.cameBack
         this.cameBack = false
         if (back && this.restore(sharedQuery)) return
-        void this.onSearchSubmit(sharedQuery)
+        // In the native field from the start: Android raises the keyboard
+        // over an empty one, and this search may wait for the book list.
+        this.syncNativeChrome(sharedQuery)
+        // On a cold start a reference finds no book until the list has loaded.
+        const generation = this.searchGeneration
+        void this.bookService
+          .initializeBooks()
+          .catch(() => {})
+          .then(() => {
+            if (
+              generation === this.searchGeneration &&
+              sharedQuery === this.lastSharedQuery
+            ) {
+              void this.onSearchSubmit(sharedQuery)
+            }
+          })
       },
     )
+    // A query in the URL has shown the native field already.
+    if (!this.lastSharedQuery) this.syncNativeChrome()
   }
 
   ngOnDestroy(): void {
@@ -342,6 +419,7 @@ export class SearchComponent {
     if (kept?.term !== term) return false
     this.searchTerm = kept.term
     this.fieldValue = kept.term
+    this.themes = themesNamed(kept.term)
     this.hasSearched = true
     this.searchResults = kept.results
     this.totalResults = kept.total
@@ -374,7 +452,8 @@ export class SearchComponent {
   /** Searches once typing pauses (TYPING_PAUSE_MS); Return still searches at once. */
   onTyping(text: string): void {
     const query = text.trim()
-    this.passageSuggestion = query ? this.suggestPassage(query) : null
+    this.passageSuggestions = query ? this.suggestPassages(query) : []
+    this.themes = themesNamed(query)
     this.pendingSearch = this.searchesOnPause(query)
     this.cdr.detectChanges()
     this.typed.next({ text, generation: this.searchGeneration })
@@ -391,11 +470,46 @@ export class SearchComponent {
     return !target || !!target.bookOnly
   }
 
-  /** Opens the passage offered for what is typed. */
-  openSuggestion(): void {
-    if (this.passageSuggestion) {
-      void this.onSearchSubmit(this.passageSuggestion.query)
+  /** Opens a passage offered for what is typed. */
+  openSuggestion(suggestion: { query: string }): void {
+    void this.onSearchSubmit(suggestion.query)
+  }
+
+  /** Opens a theme in the index, as openPassage does a passage. */
+  openTheme(event: MouseEvent, slug: string): void {
+    if (leftToTheBrowser(event)) return
+    event.preventDefault()
+    void this.router.navigate(["/indice", slug])
+  }
+
+  /**
+   * One offer per passage named, in order, each once: the first opens the
+   * whole query, as Return does; the others their own words up to the next
+   * reference ("1Cor13,4", "Sl 94 (95)"), with the book they borrow
+   * ("1Cor 13,4; 4,1" offers "1Cor 4,1").
+   */
+  private suggestPassages(query: string): { label: string; query: string }[] {
+    const { text, target, references } = this.resolvePassage(query)
+    const first = target && this.suggestPassage(target, query)
+    // Return opens the first: no other offer when it can't be opened.
+    if (!first) return []
+    const offers = [first]
+    for (const [i, ref] of references.entries()) {
+      if (i === 0) continue
+      if (offers.length === MAX_PASSAGES) break
+      const words = text
+        .slice(ref.index, references[i + 1]?.index)
+        .replace(/[\s;,.]+$/, "")
+      const own = ref.match.startsWith(ref.book)
+        ? words
+        : `${ref.book} ${words}`
+      const next = this.resolvePassage(own).target
+      const offer = next && this.suggestPassage(next, own)
+      if (offer && !offers.some(({ label }) => label === offer.label)) {
+        offers.push(offer)
+      }
     }
+    return offers
   }
 
   /**
@@ -403,11 +517,10 @@ export class SearchComponent {
    * the liturgy numbers otherwise, the choice between the two.
    */
   private suggestPassage(
+    target: PassageTarget,
     query: string,
   ): { label: string; query: string } | null {
-    const { target } = this.resolvePassage(query)
-    if (!target) return null
-    const { book, chapter, verseStart } = target
+    const { book, chapter, verseStart, verseEnd } = target
     if (book.introSlug || target.bookOnly) {
       return { label: `Abrir ${book.name}`, query }
     }
@@ -420,7 +533,13 @@ export class SearchComponent {
     ) {
       return { label: `Escolher o Salmo ${chapter}`, query }
     }
-    return { label: `Abrir ${passageLabel(book, chapter, verseStart)}`, query }
+    // The reader opens whole verses; the label keeps "9a" as typed.
+    const verses =
+      target.citedVerses ??
+      (verseEnd && verseEnd !== verseStart
+        ? `${verseStart}-${verseEnd}`
+        : verseStart)
+    return { label: `Abrir ${passageLabel(book, chapter, verses)}`, query }
   }
 
   /**
@@ -434,6 +553,7 @@ export class SearchComponent {
   private resolvePassage(query: string): {
     text: string
     target: PassageTarget | null
+    references: BibleReference[]
   } {
     // "Sl 94 (95), 1-2": with both numbers, a leaflet names one psalm.
     const pair = parsePsalmPair(query)
@@ -441,7 +561,7 @@ export class SearchComponent {
     const pairedPsalm = !!pair && pairBook?.id === PSALMS_BOOK_ID
     const text =
       pair && pairedPsalm && pairBook
-        ? `${pairBook.abrv} ${pair.psalm}${pair.rest.replace(/^,\s*/, ",")}`
+        ? pairedReference(pair, pairBook.abrv)
         : query
     const references = this.referenceService.extract(text)
 
@@ -449,23 +569,7 @@ export class SearchComponent {
     if (references.length > 0) {
       // A well-formed Bible reference jumps straight into the reader instead
       // of going through the broader full-text search results flow.
-      const ref = references[0]
-      // A book of the Bible: "1 Co 13" is not the About page, which findBook
-      // falls back to, nor "Joao 3" the introduction to John's letters.
-      const book = ref.book ? this.bookService.findTypedBook(ref.book) : null
-      if (book) {
-        const first = ref.verses?.[0]
-        target = {
-          book,
-          chapter: ref.chapter || 1,
-          verseStart: first
-            ? first.type === "single"
-              ? first.verse
-              : first.start
-            : undefined,
-          pairedPsalm,
-        }
-      }
+      target = this.passageTarget(references[0], pairedPsalm)
     } else {
       // The query is a book's name or abbreviation, or an introduction's
       // ("Pentateuco"), though a book comes first: "Joao" is João.
@@ -486,16 +590,34 @@ export class SearchComponent {
     ) {
       target.verseStart = pair.verse
     }
-    return { text, target }
+    return { text, target, references }
+  }
+
+  /** Where a reference opens in the reader; null for a book it doesn't know. */
+  private passageTarget(
+    ref: BibleReference,
+    pairedPsalm: boolean,
+  ): PassageTarget | null {
+    // A book of the Bible: "1 Co 13" is not the About page, which findBook
+    // falls back to, nor "Joao 3" the introduction to John's letters.
+    const book = ref.book ? this.bookService.findTypedBook(ref.book) : null
+    if (!book) return null
+    return {
+      book,
+      chapter: ref.chapter || 1,
+      ...getVerseQueryParams(ref.verses, ref.crossChapter),
+      citedVerses: citedVerses(ref.verses),
+      pairedPsalm,
+    }
   }
 
   /** Shows the native search field, holding the current query. */
-  private syncNativeChrome(): void {
+  private syncNativeChrome(query = this.searchTerm): void {
     if (!this.native) return
     this.nativeChrome.show({
       mode: "search",
       themeMode: this.themeService.currentMode,
-      query: this.searchTerm,
+      query,
     })
   }
 
@@ -572,13 +694,16 @@ export class SearchComponent {
     query: string,
     { typed = false }: { typed?: boolean } = {},
   ): Promise<void> {
+    // Nothing typed: nothing to look for, and no "no results for « »".
+    if (!query.trim()) return
     const generation = ++this.searchGeneration
     const isStale = () => generation !== this.searchGeneration
     this.psalmChoice = null
     this.pendingSearch = false
     // Taken up (tapped, or Return): no second copy of it above what follows.
     // A pause leaves the offer to open a book whose name it searches.
-    if (!typed) this.passageSuggestion = null
+    if (!typed) this.passageSuggestions = []
+    this.themes = themesNamed(query)
     const { text, target: named } = this.resolvePassage(query)
     const target = typed && named?.bookOnly ? null : named
 
@@ -592,6 +717,7 @@ export class SearchComponent {
         target.book,
         target.chapter,
         target.verseStart,
+        target.verseEnd,
       )
       return
     }
@@ -609,19 +735,40 @@ export class SearchComponent {
         book: targetBook,
         chapter: targetChapter,
         verseStart: targetVerseStart,
+        verseEnd: targetVerseEnd,
       } = target
       // A standalone introduction has no chapters: nothing to probe, and its
       // only page is /intro.
       const isIntro = !!targetBook.introSlug
       try {
         if (!isIntro) {
-          await firstValueFrom(
+          const probe = await firstValueFrom(
             this.apiService.getVerse(
               targetBook.id,
               targetChapter,
               targetVerseStart || 1,
             ),
           )
+          // The probe finds a verse by the number it is stored under. Where a
+          // chapter numbers some verses apart (Ester, Ben Sira) that verse
+          // prints another, and the reader opens the printed one: ask the
+          // chapter whether it has it, or "Sir 1,35" would open nothing.
+          if (
+            targetVerseStart &&
+            probe?.numberLabel !== undefined &&
+            printedNumber(probe) !== targetVerseStart
+          ) {
+            const chapter = await firstValueFrom(
+              this.apiService.getChapter(targetBook.id, targetChapter),
+            )
+            if (
+              resolveVerseKey(chapter.verses ?? [], {
+                number: targetVerseStart,
+              }) === undefined
+            ) {
+              throw Object.assign(new Error("No such verse"), { status: 404 })
+            }
+          }
         }
         if (isStale()) return
         const navigated = await this.router.navigate(
@@ -631,7 +778,12 @@ export class SearchComponent {
             isIntro ? BookService.INTRO_URL_SEGMENT : targetChapter,
           ],
           targetVerseStart !== undefined
-            ? { queryParams: { verseStart: targetVerseStart } }
+            ? {
+                queryParams: {
+                  verseStart: targetVerseStart,
+                  ...(targetVerseEnd ? { verseEnd: targetVerseEnd } : {}),
+                },
+              }
             : {},
         )
         if (navigated || isStale()) return
@@ -695,7 +847,7 @@ export class SearchComponent {
         this.searchResults = results.verses.map((v) => this.toDisplayVerse(v))
         this.totalResults = results.total
         this.currentPage = 1
-        void this.analyticsService.track("search", { text })
+        void this.analyticsService.track("search")
       }
       this.showResults(text, typed)
     } catch (error) {
@@ -710,8 +862,13 @@ export class SearchComponent {
       // Not "no results": the page says the search itself failed, and why.
       console.error("Error loading search results:", error)
       this.searchFailed = true
+      const status = httpStatus(error)
       this.searchFailedMessage =
-        httpStatus(error) === 429 ? SEARCH_RATE_LIMITED : SEARCH_FAILED
+        status === 429
+          ? SEARCH_RATE_LIMITED
+          : status === 400
+            ? SEARCH_TOO_LONG
+            : SEARCH_FAILED
       this.searchResults = []
       this.totalResults = 0
       this.statusMessage = this.searchFailedMessage
@@ -791,7 +948,7 @@ export class SearchComponent {
   }
 
   /**
-   * "23 resultados", "Os 100 mais relevantes" when the search capped it, or
+   * "23 resultados", "Os 100 versículos que melhor correspondem" when the search capped it, or
    * for the stored Bible "12 versículos com estas palavras".
    */
   get resultsHeading(): string {
@@ -802,7 +959,7 @@ export class SearchComponent {
         : `${this.totalResults} versículos com estas palavras`
     }
     if (this.totalResults >= SEARCH_RESULT_CAP) {
-      return `Os ${SEARCH_RESULT_CAP} mais relevantes`
+      return `Os ${SEARCH_RESULT_CAP} versículos que melhor correspondem`
     }
     return this.totalResults === 1
       ? "1 resultado"
@@ -822,9 +979,11 @@ export class SearchComponent {
     const book = this.booksLoaded()
       ? this.findBookById(result.bookId)
       : undefined
+    // As printed, the number the link opens, not the one stored (Ester).
+    const printed = printedNumber(result)
     return book
-      ? passageLabel(book, result.chapterNumber, result.number)
-      : `${result.chapterNumber},${result.number}`
+      ? passageLabel(book, result.chapterNumber, printed)
+      : `${result.chapterNumber},${printed}`
   }
 
   /**
@@ -837,12 +996,16 @@ export class SearchComponent {
     psalms: Book,
     psalm: number,
     verseStart: number | undefined,
+    verseEnd: number | undefined,
   ): void {
     const liturgical = psalmFromLiturgical(psalm)
     if (!liturgical) return
     const option = (number: number, note: string, verse?: number) => ({
       psalm: number,
-      ...(verse !== undefined && verse > 1 ? { verseStart: verse } : {}),
+      ...(verse !== undefined && (verse > 1 || verseEnd)
+        ? { verseStart: verse }
+        : {}),
+      ...(verseEnd ? { verseEnd } : {}),
       label: passageLabel(psalms, number),
       note,
       title:
@@ -911,10 +1074,22 @@ export class SearchComponent {
     return this.bookService.findBook(bookId)
   }
 
+  /** A result's verse as a link names it: by its printed number, which an
+   *  addition's letter goes with (Ester), not the number it is stored under. */
+  verseRef(verse: Verse): string | number {
+    return verseRefValue(verse, verse.bookId, verse.chapterNumber)
+  }
+
   /** A result's or a psalm's address: a real link, which a keyboard, a
    *  screen reader and "open in a new tab" can follow. */
-  passageHref(bookId: string, chapter: number, verseStart?: number): string {
-    const query = verseStart ? `?verseStart=${verseStart}` : ""
+  passageHref(
+    bookId: string,
+    chapter: number,
+    verseStart?: string | number,
+    verseEnd?: number,
+  ): string {
+    const end = verseStart && verseEnd ? `&verseEnd=${verseEnd}` : ""
+    const query = verseStart ? `?verseStart=${verseStart}${end}` : ""
     return `/${this.passagePath(bookId, chapter).join("/")}${query}`
   }
 
@@ -942,18 +1117,33 @@ export class SearchComponent {
     event: MouseEvent,
     bookId: string,
     chapter: number,
-    verseStart?: number,
+    verseStart?: string | number,
+    verseEnd?: number,
   ): void {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    if (leftToTheBrowser(event)) return
     event.preventDefault()
     void this.router.navigate(
       ["/", ...this.passagePath(bookId, chapter)],
-      verseStart ? { queryParams: { verseStart } } : {},
+      verseStart
+        ? { queryParams: { verseStart, ...(verseEnd ? { verseEnd } : {}) } }
+        : {},
     )
   }
 }
 
 /** A chapter past the book's last ("Jo 99"); an introduction has none. */
+/** A lone verse or range with its parts ("16b", "5-9a", "16bc"); else none. */
+function citedVerses(verses?: VerseReference[]): string | undefined {
+  if (verses?.length !== 1) return undefined
+  const [verse] = verses
+  if (verse.type === "single") return `${verse.verse}${verse.part ?? ""}`
+  const start = `${verse.start}${verse.startPart ?? ""}`
+  const endPart = verse.endPart ?? ""
+  return verse.start === verse.end
+    ? `${start}${endPart}`
+    : `${start}-${verse.end}${endPart}`
+}
+
 function beyondBook({ book, chapter, bookOnly }: PassageTarget): boolean {
   return !book.introSlug && !bookOnly && chapter > book.chapterCount
 }

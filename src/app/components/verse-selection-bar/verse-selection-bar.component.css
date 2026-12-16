@@ -1,0 +1,77 @@
+.bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px calc(6px + var(--app-inset-bottom));
+  background: var(--card-background);
+  color: var(--text-color);
+  border-top: 1px solid var(--border-color);
+  box-shadow: 0 -2px 8px rgb(0 0 0 / 0.12);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.mat-mdc-button,
+.mat-mdc-icon-button {
+  color: var(--text-color);
+}
+
+/* Apple's 44 pt minimum, for a finger. */
+.mat-mdc-button,
+.mat-mdc-icon-button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Plain to see from the keyboard, in either theme. */
+button:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+}
+
+/* A phone's width holds the four buttons only as icons: their names stay their
+   accessible names. */
+@media (max-width: 480px) {
+  .label {
+    display: none;
+  }
+}
+
+.swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-inline-end: 12px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.swatch.none {
+  border: 2px solid var(--text-color);
+  box-sizing: border-box;
+}
+
+/* The colour the verses share, as the apps' menus show it. */
+.tick {
+  margin-inline-start: 12px;
+  vertical-align: middle;
+}
+
+.tick mat-icon {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  font-size: 20px;
+  vertical-align: middle;
+}

@@ -13,6 +13,20 @@
   font-size: 120%;
 }
 
+/* The runs inside a heading keep its colour, not the global span's. */
+[data-section-heading] > span {
+  color: inherit;
+}
+
+/* The divine name in a heading, in small capitals as in the verses. */
+.allCaps {
+  font-variant: small-caps;
+}
+
+.italic {
+  font-style: italic;
+}
+
 /* A heading centred on lines of its own, amid the verse's inline text. Not a
    block box: Safari misplaces a block inside inline text set in columns (the
    page-by-page view) and draws it over the lines before it (Is 14,23-24). An
@@ -24,6 +38,17 @@
   text-align: center;
 }
 
+/* A heading that runs into the text keeps its words together. Justified, a
+   line it ends alone, its reference wrapped to the next, spread them across
+   the column; an inline-block's own spaces are not stretched, and its own
+   lines, if it wraps, are set ragged. Not beside the chapter number: an
+   inline-block is as wide as the column allows, not what the number leaves,
+   and a long heading would drop below it. */
+.section:not(.center):not(.besideChapterNumber) > [data-section-heading] {
+  display: inline-block;
+  text-align: start;
+}
+
 /* A line-wide box would drop below the drop-cap chapter number; a table sits
    beside it, centred in the rest of the line. Nothing comes before it there
    for Safari to draw it over. */
@@ -31,6 +56,18 @@
   display: table;
   width: auto;
   margin: 0 auto;
+  /* Where the number leaves it under 8 ems, its words went on lines of their
+     own beside it («O BOM / PASTOR» at 170% on 393 px): a table that can't
+     fit beside a float goes below it, centred on the whole line. */
+  min-width: min(100%, 8em);
+}
+
+/* At the largest sizes the number leaves it a word's width or less, and its
+   words broke ("PASTO/R"): it goes below the number, a line wide. */
+:host-context(.large-text) .center.besideChapterNumber {
+  display: inline-block;
+  width: 100%;
+  margin-bottom: 0.5rem;
 }
 
 * {
@@ -44,6 +81,17 @@
   white-space: nowrap;
 }
 
+/* The space inside a reference, in a box of its own: a justified line
+   stretched it ("(Mc        4,10-12;"), and a box's own space isn't. Not
+   the whole link: a break is allowed beside a box, and its ")" or ";"
+   could start the next line. */
+.ref-space {
+  display: inline-block;
+  white-space: pre;
+  /* Underlined with the link: decorations don't reach into a box. */
+  text-decoration: inherit;
+}
+
 .references {
   font-size: 80%;
   color: var(--text-color);
@@ -53,4 +101,14 @@
 
 a {
   color: var(--text-color);
+}
+/* A heading inside a Greek supplement is black, bold and italic in print. */
+.section.supplementHeading {
+  color: var(--text-color);
+  font-style: italic;
+}
+
+/* In a supplement's verse, the heading that ends it (and its dash) is the main text's. */
+.headingMark:not(.supplementHeading) {
+  font-style: normal;
 }

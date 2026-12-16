@@ -1,4 +1,9 @@
-import { ChangeDetectionStrategy, Component, inject } from "@angular/core"
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+} from "@angular/core"
 
 import {
   MAT_BOTTOM_SHEET_DATA,
@@ -42,10 +47,11 @@ import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
             (click)="followReference()"
             [routerLink]="['/', getAbrv(part.book), part.chapter]"
             [queryParams]="getVerseQueryParams(part.verses, part.crossChapter)"
-            >{{ part.match }}</a
+            >@for (word of part.match.split(" "); track $index) {@if (!$first) {<span class="ref-space">{{ " " }}</span>}{{ word }}}</a
           >
           } @else {
-          {{ part }}
+          <!-- No whitespace around the text: the template's own would add a gap before the next link or bracket. -->
+          <ng-container>{{ part }}</ng-container>
           } }
         </div>
         }
@@ -56,7 +62,27 @@ import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
   styles: [
     `
       .footnotes-container {
-        font-family: 'PT Serif', serif;
+        font-family: var(--font-reading);
+        text-align: justify;
+      }
+      /* As the reader's citations (verse-section.component.css): whole, and
+         the space inside in a box, which a justified line doesn't stretch. */
+      .footnotes-container a {
+        white-space: nowrap;
+      }
+      .ref-space {
+        display: inline-block;
+        white-space: pre;
+        text-decoration: inherit;
+      }
+      /* Ragged on a phone, as the reader is, unless the reader chose
+         justified (TextAlignService; ragged is in styles.css). */
+      @media (max-width: 480px) {
+        .footnotes-container {
+          text-align: start;
+        }
+      }
+      :host-context(html.justified-text) .footnotes-container {
         text-align: justify;
       }
       .header {
@@ -95,6 +121,9 @@ export class FootnotesBottomSheetComponent {
   private toast = inject(ToastService)
 
   constructor() {
+    // Opened over a way back, which is still to be within reach.
+    afterNextRender(() => this.toast.bringToFront())
+
     const data = this.data
 
     void this.analyticsService.track("footnotes_opened", {
@@ -106,11 +135,17 @@ export class FootnotesBottomSheetComponent {
 
   parseReferences(text: string): { parts: (string | BibleReference)[] } {
     return {
+      // The source has "( 7,50-52 ; 19,39 )": close the gaps around brackets
+      // and before punctuation, as a typeset note has it.
       parts: parseReferences(
         this.bibleRef,
         text,
         this.data.verse.bookId,
         this.data.verse.chapterNumber,
+      ).map((part) =>
+        typeof part === "string"
+          ? part.replace(/\(\s+/g, "(").replace(/\s+([;,.)])/g, "$1")
+          : part,
       ),
     }
   }

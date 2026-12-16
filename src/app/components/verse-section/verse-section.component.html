@@ -9,9 +9,12 @@
   @if (changeLine() && isFirst) {
   <br>
   }
-  @if (text.type === 'text' || text.type === 'section') {
-  <!-- A heading names the section in the Android bar (NativeChromeService). -->
-  <span class="section" [attr.data-section-heading]="text.type === 'section' ? '' : null">{{text.text}}</span>
+  @if (text.type === 'section') {
+  <!-- A heading names the section in the Android bar (NativeChromeService), so
+       the runs after it, the divine name among them, go inside it. -->
+  <span class="section headingMark" [class.supplementHeading]="text.supplement" data-section-heading>{{text.text}}@for (run of headingRuns.get(i); track $index) {<span [class.allCaps]="run.allCaps" [class.italic]="run.italic">{{run.text}}</span>}</span>
+  } @else if (text.type === 'text' && !runIndexes.has(i)) {
+  <span class="section" [class.allCaps]="text.allCaps" [class.italic]="text.italic">{{text.text}}</span>
   }
   @if(text.type === "references"){
   @if (data().text[data().text.length - 1].type === 'quote' || nextIsQuote()) {
@@ -22,16 +25,16 @@
     @for(part of parsedReferences.get(i); track $index){
     @if (typeof part === 'object') {
     <a (click)="showReturnSnackbar()" [routerLink]="['/', (part.book | lowercase ), part.chapter]"
-      [queryParams]="getVerseQueryParams(part.verses, part.crossChapter)">{{part.match}}</a>
+      [queryParams]="getVerseQueryParams(part.verses, part.crossChapter)">@for (word of part.match.split(" "); track $index) {@if (!$first) {<span class="ref-space">{{ " " }}</span>}{{ word }}}</a>
     } @else {<span>{{ part }}</span>}
     }
   </span>
   }
   @if (data().verseLabel === 'front' && isLast && data().text[data().text.length -1].type !== 'quote' && !nextIsQuote()) {
-  <span class="section">&nbsp;— </span>
+  <span class="section headingMark" [class.supplementHeading]="isSupplement">&nbsp;— </span>
   }
   @if (data().verseLabel !== 'front' && isLast && text.type !== 'quote' && !nextIsQuote()) {
-  <span class="section">&nbsp;— </span>
+  <span class="section headingMark" [class.supplementHeading]="isSupplement">&nbsp;— </span>
   }
   }
 </span>

@@ -15,6 +15,11 @@ final class ToastView: UIView {
     private let background: UIVisualEffectView
     private var hideWork: DispatchWorkItem?
     private var onTap: (() -> Void)?
+    private var symbol: String?
+    /// The button showing, for a sheet about to cover it to offer in its place.
+    var activeButton: (message: String, symbol: String?)? {
+        onTap == nil ? nil : (label.text ?? "", symbol)
+    }
     /// Called once the toast is going away (timed, closed, or tapped).
     var onHide: (() -> Void)?
     /// Trailing, top and bottom: the buttons' padding stands in for these.
@@ -47,7 +52,9 @@ final class ToastView: UIView {
         main.contentInsets = padding
         main.imagePadding = 8
         main.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .medium)
-        main.titleLineBreakMode = .byTruncatingTail
+        // Wraps, as the plain toast's label does: truncated at the largest
+        // text sizes, "Voltar para o Índi…" couldn't be read anywhere.
+        main.titleLineBreakMode = .byWordWrapping
         main.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
             attributes.font = limitedFont(.systemFont(ofSize: 15, weight: .semibold), .subheadline)
@@ -104,6 +111,7 @@ final class ToastView: UIView {
         hideWork?.cancel()
         hideWork = nil
         self.onTap = onTap
+        self.symbol = symbol
         let button = onTap != nil
         label.text = message
         label.isHidden = button
@@ -149,7 +157,7 @@ final class ToastView: UIView {
     }
 
     /// A plain toast goes away; a button runs its action and goes away.
-    @objc private func tapped() {
+    @objc func tapped() {
         let action = onTap
         dismissNow()
         action?()

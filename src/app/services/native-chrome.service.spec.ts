@@ -30,6 +30,7 @@ const READER: ReaderChrome = {
   canGoNext: true,
   search: true,
   viewMode: "scrolling",
+  raggedText: false,
   autoScrollVisible: false,
   autoScrollAvailable: true,
   canShare: true,
@@ -47,14 +48,20 @@ describe("NativeChromeService", () => {
     setState: Mock
     setProgress: Mock
     showPicker: Mock
+    showPassageHint: Mock
     showBookmarks: Mock
     updateBookmarks: Mock
     showToast: Mock
     hideToast: Mock
     showReport: Mock
     finishReport: Mock
+    showNote: Mock
+    setTextSelection: Mock
     showOnboarding: Mock
     share: Mock
+    copy: Mock
+    syncMarks: Mock
+    shareFile: Mock
     addListener: Mock
   }
   /** Tests that need more of the document add it. */
@@ -71,6 +78,10 @@ describe("NativeChromeService", () => {
         .mockResolvedValue({ top: 116, bottom: 82 }),
       setProgress: vi.fn().mockName("setProgress").mockResolvedValue(undefined),
       showPicker: vi.fn().mockName("showPicker").mockResolvedValue(undefined),
+      showPassageHint: vi
+        .fn()
+        .mockName("showPassageHint")
+        .mockResolvedValue(undefined),
       showBookmarks: vi
         .fn()
         .mockName("showBookmarks")
@@ -86,11 +97,22 @@ describe("NativeChromeService", () => {
         .fn()
         .mockName("finishReport")
         .mockResolvedValue(undefined),
+      showNote: vi.fn().mockName("showNote").mockResolvedValue(undefined),
+      setTextSelection: vi
+        .fn()
+        .mockName("setTextSelection")
+        .mockResolvedValue(undefined),
       showOnboarding: vi
         .fn()
         .mockName("showOnboarding")
         .mockResolvedValue(undefined),
       share: vi.fn().mockName("share").mockResolvedValue(undefined),
+      copy: vi.fn().mockName("copy").mockResolvedValue({ confirmed: false }),
+      syncMarks: vi.fn().mockName("syncMarks").mockResolvedValue(undefined),
+      shareFile: vi
+        .fn()
+        .mockName("shareFile")
+        .mockResolvedValue({ completed: true }),
       addListener: vi.fn().mockName("addListener").mockResolvedValue(undefined),
     }
     body = document.createElement("body")
@@ -168,6 +190,7 @@ describe("NativeChromeService", () => {
       service.show(READER)
       service.hide()
       service.showPicker({} as PassagePickerData)
+      service.showPassageHint()
       const stop = service.trackScroll(document.createElement("div"))
       stop()
       await vi.advanceTimersByTimeAsync(0)
@@ -177,6 +200,7 @@ describe("NativeChromeService", () => {
       expect(plugin.addListener).not.toHaveBeenCalled()
       expect(plugin.setState).not.toHaveBeenCalled()
       expect(plugin.showPicker).not.toHaveBeenCalled()
+      expect(plugin.showPassageHint).not.toHaveBeenCalled()
     })
   }
 
@@ -313,6 +337,237 @@ describe("NativeChromeService", () => {
     ).toBe("#DCE3F0")
   })
 
+  it("passes the rest of the bars' colours to the index's list", () => {
+    create("android")
+    listener("palette")({
+      surfaceContainerLow: "#F0F0F0",
+      primary: "#112233",
+      onPrimary: "#FFFFFF",
+      onSurfaceVariant: "#445566",
+    })
+    expect(body.style.getPropertyValue("--android-surface-container-low")).toBe(
+      "#F0F0F0",
+    )
+    expect(body.style.getPropertyValue("--android-primary")).toBe("#112233")
+    expect(body.style.getPropertyValue("--android-on-primary")).toBe("#FFFFFF")
+    expect(body.style.getPropertyValue("--android-on-surface-variant")).toBe(
+      "#445566",
+    )
+  })
+
+  describe("a page that scrolls the document", () => {
+    const page = () => document.documentElement
+
+    it("follows the document's scrolling, whose events go to document", () => {
+      const service = create("ios")
+      service.show({ ...READER })
+      const stop = service.trackScroll(page(), document)
+      page().dispatchEvent(new Event("touchstart"))
+      Object.defineProperty(page(), "scrollTop", {
+        value: 200,
+        configurable: true,
+      })
+      Object.defineProperty(page(), "scrollHeight", {
+        value: 5000,
+        configurable: true,
+      })
+      document.dispatchEvent(new Event("scroll"))
+      expect(lastState()).toEqual(expect.objectContaining({ collapsed: true }))
+      stop()
+      Reflect.deleteProperty(page(), "scrollTop")
+      Reflect.deleteProperty(page(), "scrollHeight")
+    })
+
+    it("leaves the bars alone for the app's own scrolling after a tap", () => {
+      const service = create("ios")
+      service.show(READER)
+      const stop = service.trackScroll(page(), document)
+      page().dispatchEvent(new Event("touchstart"))
+      service.holdBars(1000)
+      Object.defineProperty(page(), "scrollTop", {
+        value: 200,
+        configurable: true,
+      })
+      Object.defineProperty(page(), "scrollHeight", {
+        value: 5000,
+        configurable: true,
+      })
+      document.dispatchEvent(new Event("scroll"))
+      expect(lastState()).toEqual(expect.objectContaining({ collapsed: false }))
+      stop()
+      Reflect.deleteProperty(page(), "scrollTop")
+      Reflect.deleteProperty(page(), "scrollHeight")
+    })
+
+    it("keeps the bars up while the filter is open", () => {
+      const service = create("ios")
+      service.show({ ...READER, filterOpen: true })
+      const stop = service.trackScroll(page(), document)
+      page().dispatchEvent(new Event("touchstart"))
+      Object.defineProperty(page(), "scrollTop", {
+        value: 200,
+        configurable: true,
+      })
+      Object.defineProperty(page(), "scrollHeight", {
+        value: 5000,
+        configurable: true,
+      })
+      document.dispatchEvent(new Event("scroll"))
+      expect(lastState()).toEqual(expect.objectContaining({ collapsed: false }))
+      stop()
+      Reflect.deleteProperty(page(), "scrollTop")
+      Reflect.deleteProperty(page(), "scrollHeight")
+    })
+
+    // Their buttons are the selection's: a scroll to read on must not
+    // take them away, nor make the next tap on a verse one for the bars.
+    // Android's bars stay away while auto-scroll reads on, and a tap doesn't
+    // bring them back: left to them, it did nothing at all.
+    it("lets a tap choose a verse while Android's auto-scroll reads on", () => {
+      const service = create("android")
+      service.show(READER)
+      const stop = service.trackScroll(page(), document)
+      page().dispatchEvent(new Event("touchstart"))
+      Object.defineProperty(page(), "scrollTop", {
+        value: 400,
+        configurable: true,
+      })
+      Object.defineProperty(page(), "scrollHeight", {
+        value: 5000,
+        configurable: true,
+      })
+      document.dispatchEvent(new Event("scroll"))
+      expect(service.barsHidden).toBe(true)
+
+      service.setAutoScroll({
+        playing: true,
+        speedLabel: "1",
+        speedAccessibilityLabel: "1 linha por segundo",
+        canSlower: true,
+        canFaster: true,
+        canPlay: true,
+      })
+      expect(service.barsHidden).toBe(false)
+      stop()
+      Reflect.deleteProperty(page(), "scrollTop")
+      Reflect.deleteProperty(page(), "scrollHeight")
+    })
+
+    it("keeps the bars up while verses are chosen", () => {
+      const service = create("ios")
+      service.show({
+        ...READER,
+        selection: {
+          title: "Gn 1,1-2",
+          label: "Génesis 1,1-2",
+          colors: [],
+          color: null,
+        },
+      })
+      const stop = service.trackScroll(page(), document)
+      page().dispatchEvent(new Event("touchstart"))
+      Object.defineProperty(page(), "scrollTop", {
+        value: 200,
+        configurable: true,
+      })
+      Object.defineProperty(page(), "scrollHeight", {
+        value: 5000,
+        configurable: true,
+      })
+      document.dispatchEvent(new Event("scroll"))
+      expect(lastState()).toEqual(expect.objectContaining({ collapsed: false }))
+      expect(service.barsHidden).toBe(false)
+
+      // Without them, the same scroll hides the bars, and a tap is theirs.
+      service.show({ ...READER, selection: null })
+      page().dispatchEvent(new Event("touchstart"))
+      Object.defineProperty(page(), "scrollTop", {
+        value: 600,
+        configurable: true,
+      })
+      document.dispatchEvent(new Event("scroll"))
+      expect(lastState()).toEqual(expect.objectContaining({ collapsed: true }))
+      expect(service.barsHidden).toBe(true)
+
+      // Chosen while hidden (the number), they come back, and stay as the
+      // choice goes: they hid under the finger that had just closed it.
+      service.show({
+        ...READER,
+        selection: {
+          title: "Gn 1,1",
+          label: "Génesis 1,1",
+          colors: [],
+          color: null,
+        },
+      })
+      expect(lastState()).toEqual(expect.objectContaining({ collapsed: false }))
+      service.show({ ...READER, selection: null })
+      expect(lastState()).toEqual(expect.objectContaining({ collapsed: false }))
+      stop()
+      Reflect.deleteProperty(page(), "scrollTop")
+      Reflect.deleteProperty(page(), "scrollHeight")
+    })
+  })
+
+  // A tap on a bar's Copiar isn't the page's: Android's WebView refused
+  // navigator.clipboard, and the shell copies instead.
+  it("copies through the shell, saying whether the system shows it", async () => {
+    const service = create("android")
+
+    expect(await service.copy("Jo 3,16")).toBe("copied")
+    expect(plugin.copy).toHaveBeenCalledWith({ text: "Jo 3,16" })
+
+    vi.mocked(plugin.copy).mockResolvedValue({ confirmed: true })
+    expect(await service.copy("Jo 3,16")).toBe("confirmed")
+
+    vi.mocked(plugin.copy).mockRejectedValue(new Error("no clipboard"))
+    expect(await service.copy("Jo 3,16")).toBe("failed")
+  })
+
+  it("marks the first push to iCloud, and no other", async () => {
+    const service = create("ios")
+    await service.syncMarks([], true)
+    await service.syncMarks([])
+
+    expect(plugin.syncMarks.mock.calls).toEqual([
+      [{ marks: [], first: true }],
+      [{ marks: [] }],
+    ])
+  })
+
+  it("hands no marks over on Android or the website, which have no iCloud", async () => {
+    await create("android").syncMarks([], true)
+    expect(plugin.syncMarks).not.toHaveBeenCalled()
+  })
+
+  it("shares a file through the shell, saying whether it went somewhere", async () => {
+    const service = create("ios")
+    const copy = { name: "notas.json", text: "{}", mime: "application/json" }
+
+    expect(await service.shareFile(copy)).toBe(true)
+    expect(plugin.shareFile).toHaveBeenCalledExactlyOnceWith(copy)
+
+    vi.mocked(plugin.shareFile).mockResolvedValue({ completed: false })
+    expect(await service.shareFile(copy)).toBe(false)
+
+    vi.mocked(plugin.shareFile).mockRejectedValue(new Error("no sheet"))
+    expect(await service.shareFile(copy)).toBe(false)
+  })
+
+  it("shares no file on the website", async () => {
+    const service = create("web")
+
+    expect(await service.shareFile({ name: "a", text: "b", mime: "c" })).toBe(
+      false,
+    )
+    expect(plugin.shareFile).not.toHaveBeenCalled()
+  })
+
+  it("copies nothing through a shell the website doesn't have", async () => {
+    expect(await create("web").copy("Jo 3,16")).toBe("failed")
+    expect(plugin.copy).not.toHaveBeenCalled()
+  })
+
   it("relays taps, with their details", () => {
     const service = create("ios")
     const actions: NativeChromeAction[] = []
@@ -335,6 +590,11 @@ describe("NativeChromeService", () => {
     }
     create("ios").showPicker(data)
     expect(plugin.showPicker).toHaveBeenCalledWith(data)
+  })
+
+  it("asks the app for its tip on the passage", () => {
+    create("ios").showPassageHint()
+    expect(plugin.showPassageHint).toHaveBeenCalledTimes(1)
   })
 
   it("removes the bars once the page is gone", async () => {
@@ -611,6 +871,46 @@ describe("NativeChromeService", () => {
     expect(await service.showBookmarks(state)).toBe(false)
   })
 
+  describe("a verse's note and the words selected", () => {
+    const note = {
+      title: "Mateus 5,3-4",
+      text: "Felizes",
+      placeholder: "",
+      footnote: "",
+      canDelete: true,
+    }
+
+    it("shows the note, and tells a sheet that came up from one that didn't", async () => {
+      const service = create("ios")
+      plugin.showNote.mockResolvedValue({ presented: true })
+      expect(await service.showNote(note)).toBe(true)
+      expect(plugin.showNote).toHaveBeenCalledExactlyOnceWith(note)
+
+      plugin.showNote.mockResolvedValue({ presented: false })
+      expect(await service.showNote(note)).toBe(false)
+
+      plugin.showNote.mockRejectedValue(new Error("no chrome"))
+      expect(await service.showNote(note)).toBe(false)
+    })
+
+    it("tells the app how many verses the words selected touch", () => {
+      create("ios").setTextSelection(2)
+
+      expect(plugin.setTextSelection).toHaveBeenCalledExactlyOnceWith({
+        verses: 2,
+      })
+    })
+
+    it("asks the app for neither on the website", async () => {
+      const service = create("web")
+      service.setTextSelection(2)
+
+      expect(await service.showNote(note)).toBe(false)
+      expect(plugin.showNote).not.toHaveBeenCalled()
+      expect(plugin.setTextSelection).not.toHaveBeenCalled()
+    })
+  })
+
   // A sheet that never came up (UIKit refuses one while another is on its
   // way) is not the onboarding seen: only a dismissal answers with a result.
   it("tells a dismissed onboarding from one that never came up", async () => {
@@ -755,6 +1055,20 @@ describe("NativeChromeService", () => {
 
       listener("insets")({ top: 116, bottom: 82, collapsed: true })
       expect(body.classList).toContain("native-chrome-collapsed")
+    })
+
+    // A tap on the text there chose no verse: the page took the bars for
+    // hidden, and left the tap to them.
+    it("takes the bars as shown while the shell keeps them, for a tap on a verse", () => {
+      listener("insets")({ top: 116, bottom: 82, collapsed: false })
+      service.trackScroll(scroller)
+      scrollTo(200)
+
+      expect(collapsed()).toBe(true)
+      expect(service.barsHidden).toBe(false)
+
+      listener("insets")({ top: 116, bottom: 82, collapsed: true })
+      expect(service.barsHidden).toBe(true)
     })
 
     it("takes whether they hid from the shell's answer to a push too", async () => {
@@ -1066,7 +1380,7 @@ describe("NativeChromeService", () => {
         <h3 data-section-heading style="height: 20px; margin: 0">O Verbo fez-se homem</h3>
         <div style="height: 500px"></div>
         <p style="height: 20px; margin: 0">
-          <span data-section-heading>O testemunho de João</span> (Mt 3,1-12)
+          <span data-section-heading>O testemunho de <span class="allCaps">João</span></span> (Mt 3,1-12)
         </p>
         <div style="height: 2000px"></div>`
       scroller.appendChild(content)
@@ -1135,7 +1449,7 @@ describe("NativeChromeService", () => {
       expect(lastState().subtitle).toBe("O Verbo fez-se homem")
 
       await scrollTo(700)
-      expect(lastState().subtitle).toBe("O testemunho de João")
+      expect(lastState().subtitle).toBe("O testemunho de JOÃO")
 
       await scrollTo(0)
       expect(lastState().subtitle).toBeNull()
@@ -1230,10 +1544,37 @@ describe("NativeChromeService", () => {
         returnToPage: true,
       })
       now += 2000
+      root.dispatchEvent(new Event("touchstart"))
       scrollTo(100)
       scrollTo(100 + window.innerHeight - 1)
       expect(plugin.hideToast).not.toHaveBeenCalled()
       scrollTo(100 + window.innerHeight)
+      expect(plugin.hideToast).toHaveBeenCalledTimes(1)
+    })
+
+    // On a slow connection the chapter arrives long after the toast showed.
+    it("leaves it up when the reader lands late, with no finger on the page", () => {
+      service.toast("Voltar para o Índice", {
+        onTap: () => {},
+        returnToPage: true,
+      })
+      now += 6000
+      scrollTo(0)
+      scrollTo(window.innerHeight * 3)
+      expect(plugin.hideToast).not.toHaveBeenCalled()
+    })
+
+    it("counts the reading from where a late landing left the page", () => {
+      service.toast("Voltar para o Índice", {
+        onTap: () => {},
+        returnToPage: true,
+      })
+      now += 6000
+      scrollTo(window.innerHeight * 3)
+      root.dispatchEvent(new Event("touchstart"))
+      scrollTo(window.innerHeight * 3 + 10)
+      expect(plugin.hideToast).not.toHaveBeenCalled()
+      scrollTo(window.innerHeight * 4)
       expect(plugin.hideToast).toHaveBeenCalledTimes(1)
     })
 

@@ -1,0 +1,219 @@
+import { DOCUMENT } from "@angular/common"
+import { Injectable, inject } from "@angular/core"
+import { MatBottomSheet } from "@angular/material/bottom-sheet"
+import type { Subscription } from "rxjs"
+import {
+  NOTE_SAVE_MS,
+  NoteSheetComponent,
+} from "../components/note-sheet/note-sheet.component"
+import { BackButtonService } from "./back-button.service"
+import { type Citation, MarksService } from "./marks.service"
+import { NativeChromeService } from "./native-chrome.service"
+import { ToastService } from "./toast.service"
+import { VerseSelectionService } from "./verse-selection.service"
+
+/** Under the field, in both editors, and on «As minhas notas». */
+export const NOTE_KEPT_WEB =
+  "Guardado neste navegador. Guarde uma cópia para não perder as notas."
+export const NOTE_KEPT_APP =
+  "Guardado neste dispositivo e nas cópias de segurança do telemóvel."
+export const noteKept = (native: { enabled: boolean }) =>
+  native.enabled ? NOTE_KEPT_APP : NOTE_KEPT_WEB
+
+/**
+ * The reader's own notes: opened for the verses chosen (the selection's
+ * Nota) or from a note's icon, in the website's sheet (NoteSheetComponent)
+ * or the apps' native one. A note starts at a verse and may run over a
+ * range; it saves as it is typed.
+ */
+@Injectable({ providedIn: "root" })
+export class NotesService {
+  private readonly marks = inject(MarksService)
+  private readonly selection = inject(VerseSelectionService)
+  private readonly nativeChrome = inject(NativeChromeService)
+  private readonly bottomSheet = inject(MatBottomSheet)
+  private readonly backButton = inject(BackButtonService)
+  private readonly toast = inject(ToastService)
+  private readonly document = inject(DOCUMENT)
+  private session?: Subscription
+
+  /**
+   * The note for the verses chosen: the one that starts at the first, or a
+   * new one. Verses chosen past its end widen it to them; fewer open it as it
+   * is, for a tap on its first verse is how it is read. The choice goes, as
+   * for a colour.
+   */
+  openForSelection(): void {
+    const verses = this.selection.verses()
+    const cite = this.selection.citation(verses)
+    const from = verses[0]
+    const last = verses[verses.length - 1]
+    if (!from || !cite) return
+    this.selection.clear()
+    const note = this.marks.noteOf(from)
+    if (note && last.number <= (note.to ?? from.number)) {
+      this.open(from, note.cite, note.to)
+      return
+    }
+    const to = last.number !== from.number ? last.number : undefined
+    // A widened note covers every verse up to the last: cited by the pick
+    // alone («3.7»), its old verses were left out of its label and link.
+    const widened =
+      to === undefined
+        ? undefined
+        : this.selection.citation(this.selection.between(from, last))
+    this.open(from, widened ?? cite, to, !!note)
+  }
+
+  /** The note that starts at this verse, from its icon. */
+  openAt(verse: Verse): void {
+    const note = this.marks.noteOf(verse)
+    if (note) this.open(verse, note.cite, note.to)
+  }
+
+  /** `widened`: the range is new, to be saved though nothing is typed. */
+  private open(
+    from: Verse,
+    cite: Citation,
+    to?: number,
+    widened = false,
+  ): void {
+    const text = this.marks.noteOf(from)?.text ?? ""
+    const save = (next: string) => this.marks.setNote(from, next, cite, to)
+    // Desfazer brings back what the reader last wrote, not what the sheet
+    // opened with: its saves since, and what was typed and not yet saved.
+    const remove = text
+      ? (typed: string) => {
+          const stored = this.marks.noteOf(from)
+          this.remove(
+            from,
+            typed.trim() ? typed : (stored?.text ?? text),
+            stored?.cite ?? cite,
+            stored ? stored.to : to,
+          )
+        }
+      : undefined
+    if (this.nativeChrome.enabled) {
+      this.openNative(cite, text, save, remove, widened)
+      return
+    }
+    const opener = this.document.activeElement as HTMLElement | null
+    const ref = this.bottomSheet.open(NoteSheetComponent, {
+      data: { title: cite.label, text, save, remove, unsaved: widened },
+      ariaLabel: `A sua nota: ${cite.label}`,
+      // Straight into the field, as the apps' sheets open.
+      autoFocus: "first-tabbable",
+      ariaModal: true,
+      // Given back below, without the scroll Material's own brings: in pages
+      // it took the reader to the start of the chapter.
+      restoreFocus: false,
+    })
+    ref.afterDismissed().subscribe(() => {
+      // The selection bar's Nota went with the choice: back to the verse.
+      const back = opener?.isConnected
+        ? opener
+        : this.document.querySelector<HTMLElement>(
+            `verse[id="${from.number}"] .verseNumber`,
+          )
+      back?.focus({ preventScroll: true })
+    })
+    this.backButton.closeOnBack(ref)
+  }
+
+  /** «Apagar nota», with Desfazer: the note is the reader's own work. */
+  private remove(from: Verse, text: string, cite: Citation, to?: number) {
+    this.marks.setNote(from, "", cite, to).then(
+      () =>
+        this.toast.showUndo(
+          "Nota apagada",
+          "Nota apagada. Toque para desfazer.",
+          () => void this.marks.putNoteBack(from, text, cite, to),
+        ),
+      () => this.toast.show("Não foi possível apagar a nota"),
+    )
+  }
+
+  /**
+   * The apps' sheet: what is typed saves a moment after typing stops, and
+   * once more as the sheet goes, however it goes (Concluído, a swipe).
+   */
+  private openNative(
+    cite: Citation,
+    text: string,
+    save: (text: string) => Promise<boolean>,
+    remove?: (typed: string) => void,
+    widened = false,
+  ): void {
+    // The sheet before keeps its listener until this one is up: refused (a
+    // second tap on the pencil), this one must not leave it with none.
+    const previous = this.session
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let presented = false
+    let warned = false
+    let typed = text
+    // What the store has: closing a sheet with nothing typed since writes
+    // nothing, or an old note only read would become the newest.
+    let saved: string | undefined = widened ? undefined : text
+    const write = (next: string) => {
+      clearTimeout(timer)
+      saved = next
+      save(next).then(
+        (kept) => {
+          if (kept || warned) return
+          warned = true
+          this.toast.show("A nota fica só até fechar a app")
+        },
+        () => {
+          saved = undefined
+          this.toast.show("Não foi possível guardar a nota")
+        },
+      )
+    }
+    const session = this.nativeChrome.actions$.subscribe((action) => {
+      // Until it is up, what comes is the sheet before's: its «Apagar nota»
+      // deleted this note too. What is typed comes again as the sheet goes.
+      if (!presented) return
+      if (action.id === "note-input") {
+        clearTimeout(timer)
+        typed = action.text
+        timer = setTimeout(() => write(action.text), NOTE_SAVE_MS)
+      } else if (action.id === "note-closed") {
+        clearTimeout(timer)
+        if (action.text !== saved) write(action.text)
+        session.unsubscribe()
+      } else if (action.id === "note-delete") {
+        clearTimeout(timer)
+        session.unsubscribe()
+        remove?.(typed)
+      }
+    })
+    this.session = session
+    // Sent to the background, the app may be closed before the pause ends,
+    // and the sheet never says it closed.
+    const flush = () => {
+      if (this.document.visibilityState !== "hidden") return
+      if (presented && typed !== saved) write(typed)
+    }
+    this.document.addEventListener("visibilitychange", flush)
+    session.add(() =>
+      this.document.removeEventListener("visibilitychange", flush),
+    )
+    void this.nativeChrome
+      .showNote({
+        title: cite.label,
+        text,
+        placeholder: "Escreva aqui a sua nota…",
+        footnote: noteKept(this.nativeChrome),
+        canDelete: !!remove,
+      })
+      .then((up) => {
+        presented = up
+        if (up) {
+          previous?.unsubscribe()
+          return
+        }
+        session.unsubscribe()
+        if (this.session === session) this.session = previous
+      })
+  }
+}

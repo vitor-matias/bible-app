@@ -1,10 +1,13 @@
-import { CommonModule } from "@angular/common"
+import { CommonModule, DOCUMENT } from "@angular/common"
 import {
   AfterViewInit,
+  afterNextRender,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   ElementRef,
+  Injector,
   inject,
   input,
   OnChanges,
@@ -26,11 +29,20 @@ import {
   type BibleReference,
   BibleReferenceService,
 } from "../../services/bible-reference.service"
+import { MARK_COLORS, MarksService } from "../../services/marks.service"
+import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
+import { NotesService } from "../../services/notes.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import { liturgicalPsalmNumber, PSALMS_BOOK_ID } from "../../utils/psalms"
+import { verseName } from "../../utils/verse-selection"
 import { FootnotesBottomSheetComponent } from "../footnotes-bottom-sheet/footnotes-bottom-sheet.component"
 import { VerseSectionComponent } from "../verse-section/verse-section.component"
 import { getVerseQueryParams, parseReferences } from "./verse.utils"
+
+/** Where a tap is for something else than choosing the verse. */
+const NOT_A_VERSE_TAP =
+  "a, .footnoteIndicator, .personalNote, [data-section-heading], verse-section, .references, .chapterNumber"
 
 @Component({
   selector: "verse",
@@ -44,6 +56,13 @@ import { getVerseQueryParams, parseReferences } from "./verse.utils"
   styleUrls: ["./verse.component.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
+  host: {
+    "[class.supplement]": "data().supplement",
+    "[class.verse-selected]": "selected()",
+    "[attr.data-mark]": "mark() ?? null",
+    "(pointerdown)": "onPointerDown()",
+    "(click)": "onClick($event)",
+  },
 })
 export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   private bibleRef = inject(BibleReferenceService)
@@ -57,10 +76,15 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   hasFootnotes = false
 
   /**
-   * Whether tapping the verse's text opens its notes. Not in the native apps: a tap
-   * on the text shows or hides its bars there, and the notes marker opens them.
+   * Where an unnumbered verse with notes (Ester 1's Greek addition) shows
+   * the notes marker, which has no verse number to sit beside: its first
+   * run of text. -1 for every other verse. The marker is the one way to the
+   * notes from the keyboard, a screen reader and the native apps.
    */
-  notesOnText = false
+  unnumberedNotesAt = -1
+
+  /** The marker's name: "Notas do versículo 3", or "Notas de Ester 1". */
+  notesLabel = ""
 
   /** A psalm's liturgical number, which the edition prints in parentheses. */
   liturgicalNumber: string | null = null
@@ -98,16 +122,73 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   private readonly nativeFootnotes = inject(NativeFootnotesService)
 
   private readonly autoScroll = inject(AutoScrollService)
+  private readonly document = inject(DOCUMENT)
+  private readonly injector = inject(Injector)
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
+  private readonly selection = inject(VerseSelectionService)
+  private readonly nativeChrome = inject(NativeChromeService)
+
+  /** The tap under way began over a text selection, which it lets go. */
+  private dismissingSelection = false
+
+  onPointerDown(): void {
+    this.dismissingSelection = !(
+      this.document.getSelection()?.isCollapsed ?? true
+    )
+  }
+
+  private readonly marks = inject(MarksService)
+
+  /** Its highlight's colour, if it has one. */
+  readonly mark = computed(() => this.marks.colorOf(this.data()))
+
+  /** The reader's own note that starts here, if any (its pencil icon). */
+  readonly note = computed(() => this.marks.noteOf(this.data()))
+  private readonly notes = inject(NotesService)
+
+  openNote(event: Event): void {
+    event.preventDefault()
+    this.notes.openAt(this.data())
+  }
+
+  /**
+   * The number's name: "Versículo 3", an addition's "Versículo A1", and its
+   * highlight, "sublinhado a azul".
+   */
+  readonly numberLabel = computed(() => {
+    const color = MARK_COLORS.find((c) => c.id === this.mark())
+    const number = verseName(this.data())
+    return color
+      ? `${number}, sublinhado a ${color.name.toLocaleLowerCase("pt")}`
+      : number
+  })
+
+  /** Chosen for the selection bar. */
+  readonly selected = computed(() => this.selection.isSelected(this.data()))
 
   ngOnChanges(_changes: SimpleChanges): void {
     const data = this.data()
     if (data) {
       this.chapterNumberDisplayIndex = this.computeChapterNumberIndex()
       this.hasFootnotes = data.text.some((t) => t.type === "footnote")
-      this.notesOnText = this.hasFootnotes && !this.nativeFootnotes.enabled
+      this.unnumberedNotesAt =
+        this.hasFootnotes && data.number === 0
+          ? data.text.findIndex(
+              (t, i) =>
+                (t.type === "text" || t.type === "quote") &&
+                t.text.trim() !== "" &&
+                // As the template: a quote shows even inside a heading's runs.
+                (!this.isInSection(data.text, i) || t.type === "quote"),
+            )
+          : -1
+      this.notesLabel =
+        data.number > 0
+          ? `Notas do versículo ${data.numberLabel || data.number}`
+          : `Notas de ${this.nativeFootnotes.title(data)}`
       this.liturgicalNumber =
         data.bookId === PSALMS_BOOK_ID
-          ? liturgicalPsalmNumber(data.chapterNumber)
+          ? (data.alternateNumber ?? liturgicalPsalmNumber(data.chapterNumber))
           : null
       this.parsedReferences = this.computeParsedReferences()
       this.displayGroups = this.computeDisplayGroups()
@@ -281,6 +362,26 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   private computeChapterNumberIndex(): number {
     const data = this.data()
+    if (data.chapterNumberStarts || data.supplementLetter) {
+      // The heading that leads the last group: a later one in the same group
+      // renders inside the first's section, with nothing of its own.
+      const heading = data.text.reduce(
+        (last, text, i) =>
+          text.type === "section" &&
+          text.tag === "s2" &&
+          !this.isInSection(data.text, i)
+            ? i
+            : last,
+        -1,
+      )
+      if (heading !== -1 || !data.supplementLetter) return heading
+      // A supplement with no heading of its own: beside its first line.
+      return data.text.findIndex(
+        (text) =>
+          (text.type === "text" || text.type === "quote") &&
+          text.text.trim() !== "",
+      )
+    }
     if (data.number !== 0) return -1
 
     const hasS2 = data.text.some(
@@ -363,11 +464,74 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
     return text.type === "quote" ? text.identLevel : 0
   }
 
-  /** Space on the verse's text opens its notes, where the text does. */
-  onTextSpace(event: Event): void {
-    if (!this.notesOnText) return
+  /**
+   * A tap on the verse's text or number chooses it (VerseSelectionService),
+   * where the notes marker opens its notes. Not a tap on a link, a heading
+   * or the parallel references; nor the one that ends a drag selecting text,
+   * the reader is copying, or that only lets such a selection go; nor one on
+   * the text while the apps' bars are away, which brings them back first.
+   */
+  onClick(event: MouseEvent): void {
+    const target = event.target as Element | null
+    const dismissing = this.dismissingSelection
+    this.dismissingSelection = false
+    // A first click starts afresh: a double click takes back only the tap
+    // its own first click made, none older (that click may have chosen
+    // nothing, over a text selection or hidden bars).
+    if (event.detail <= 1) this.selection.forgetTap()
+    if (!target || this.data().number <= 0 || event.defaultPrevented) return
+    if (target.closest(NOT_A_VERSE_TAP)) return
+    // A double or triple click on this verse selects a word or a line to
+    // copy: its first click's tap is taken back. One on another verse (a
+    // quick second tap for a range) is a tap of its own.
+    if (event.detail > 1 && this.selection.undoTap(this.data())) return
+    const selection = this.document.getSelection()
+    if (
+      dismissing ||
+      (selection &&
+        !selection.isCollapsed &&
+        selection.containsNode(this.host.nativeElement, true))
+    ) {
+      return
+    }
+    // The number is a button, which the bars leave alone: it always chooses.
+    if (this.nativeChrome.barsHidden && !target.closest(".verseNumber")) return
+    // The bars' own tap handler leaves a handled one alone.
     event.preventDefault()
-    this.toggleFootnotes(event)
+    this.selection.tap(this.data())
+  }
+
+  /** Enter or Space on the number: no bars to bring back first. */
+  chooseFromKeyboard(event: Event): void {
+    // Space would scroll the page too.
+    event.preventDefault()
+    this.selection.tap(this.data(), true)
+  }
+
+  /**
+   * The Tab right after this verse was chosen from the keyboard goes to the
+   * website's selection bar: last in the page, it was some 80 Tabs away.
+   * Shift+Tab there comes back, and Tab then goes on to the next verse.
+   */
+  toActions(event: Event): void {
+    if (
+      (event as KeyboardEvent).shiftKey ||
+      !this.selection.takeTabToActions(this.data())
+    ) {
+      return
+    }
+    // The apps' bars are native: nothing in the page to go to.
+    if (this.nativeChrome.enabled) return
+    event.preventDefault()
+    const focusBar = () => {
+      const bar = this.document.querySelector<HTMLElement>(
+        "verse-selection-bar .bar button",
+      )
+      bar?.focus()
+      return !!bar
+    }
+    // Right on the heels of Enter, the bar isn't drawn yet.
+    if (!focusBar()) afterNextRender(focusBar, { injector: this.injector })
   }
 
   toggleFootnotes(event?: Event): void {
@@ -384,10 +548,19 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
     // ourselves. We disable Material's automatic restoreFocus because its
     // .focus() scrolls the marker into view, which in paged (column) mode
     // yanks the reader back to the start of the chapter. Refocusing with
-    // preventScroll keeps a11y intact without moving the page.
-    const trigger = event?.currentTarget as HTMLElement | null
+    // preventScroll keeps a11y intact without moving the page. Opened from
+    // the text, which takes no focus, it goes to the verse's marker.
+    const opener = event?.currentTarget as HTMLElement | null
+    const trigger =
+      opener && opener.tabIndex >= 0
+        ? opener
+        : this.host.nativeElement.querySelector<HTMLElement>(
+            ".footnoteIndicator[tabindex='0']",
+          )
     const ref = this.bottomSheet.open(FootnotesBottomSheetComponent, {
       data: { footnotes, verse: this.data() },
+      ariaLabel: `Notas de ${this.nativeFootnotes.title(this.data())}`,
+      ariaModal: true,
       restoreFocus: false,
     })
     this.backButton.closeOnBack(ref)
@@ -410,8 +583,16 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
     const groups: DisplayGroup[] = []
     let currentGroup: DisplayGroup | null = null
 
-    this.data().text.forEach((text, originalIndex) => {
-      if (VerseComponent.isBlank(text)) return
+    const parts = this.data().text
+    parts.forEach((text, originalIndex) => {
+      // An empty quote still starts the line of the text that follows it
+      // (Ex 15,3: "um guerreiro:" / "Senhor é o seu nome.").
+      const next = parts[originalIndex + 1]
+      const startsLine =
+        text.type === "quote" &&
+        next?.type === "text" &&
+        !VerseComponent.isBlank(next)
+      if (VerseComponent.isBlank(text) && !startsLine) return
 
       // Elements that should be considered continuation if they follow a quote
       const isContinuationType =

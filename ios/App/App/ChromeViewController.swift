@@ -43,6 +43,10 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// bars stay hidden and the floating ones above are used.
     var usesVerticalBar = false
     var collapsed = false
+    /// The tip over the passage, while it shows (PassageHint.swift).
+    var passageHintView: PassageHintView?
+    /// The web app asked for it and the reader hasn't yet used the passage.
+    var passageHintPending = false
     /// Bars meant to be on screen; a fade-out may still be running for others.
     var shownBars = Set<ObjectIdentifier>()
     var reportedInsets = ChromeInsets()
@@ -53,6 +57,10 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// items keep for it.
     var toolbarLeadingInset: CGFloat = 0
     var leadingInsetSpace = UIBarButtonItem.fixedSpace(0)
+    /// The same on the right (the open iPhone Duo's status bar), which only
+    /// the selection's items, ending in buttons, keep clear.
+    var toolbarTrailingInset: CGFloat = 0
+    var trailingInsetSpace = UIBarButtonItem.fixedSpace(0)
     var plugin: NativeChromePlugin { bridgeController.chromePlugin }
 
     override func viewDidLoad() {
@@ -94,6 +102,11 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         drag.cancelsTouchesInView = false
         drag.delegate = self
         bridgeController.view.addGestureRecognizer(drag)
+        // So does a tap on a filtered list: the row opens above the keyboard.
+        let tap = UITapGestureRecognizer(target: self, action: #selector(pageTapped))
+        tap.cancelsTouchesInView = false
+        tap.delegate = self
+        bridgeController.view.addGestureRecognizer(tap)
 
         // The page scrolls in an element of its own, which the web view's
         // scroll-to-top can't reach: the web app scrolls it (scroll-top).
@@ -115,7 +128,15 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             bottomBars.topAnchor.constraint(equalTo: safeArea.topAnchor),
             bottomBars.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor),
             toastBottom,
-            toast.centerXAnchor.constraint(equalTo: bottomBars.centerXAnchor),
+            // Over the passage, which centres on the screen: in the safe area
+            // alone it sat left of it on the open iPhone Duo (layoutBars).
+            // Below required: a toast too long to centre there keeps its
+            // width within the safe area and moves toward the wider side.
+            {
+                let centre = toast.centerXAnchor.constraint(equalTo: toolbar.centerXAnchor)
+                centre.priority = .init(999)
+                return centre
+            }(),
             toast.leadingAnchor.constraint(greaterThanOrEqualTo: bottomBars.leadingAnchor, constant: 24),
             toast.trailingAnchor.constraint(lessThanOrEqualTo: bottomBars.trailingAnchor, constant: -24),
             topBarTop,
@@ -173,6 +194,16 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         toolbarLeft.constant = fold == 0 ? even - insets.left : 0
         toolbarRight.constant = fold == 0 ? insets.right - even : 0
         toolbarLeadingInset = -toolbarLeft.constant
+        toolbarTrailingInset = toolbarRight.constant
+    }
+
+    /// The vertical bar's title can grow the system bar after a mode change,
+    /// once the reader's scroller has gone (it kept the bar minimized), with
+    /// no layout pass here to follow: the page would keep the smaller top
+    /// inset, under the title.
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        reportInsets()
     }
 
     override func viewDidLayoutSubviews() {
@@ -182,7 +213,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         // Turned, or an iPad window resized: the book's name may fit now, or not.
         // Turned the other way, the wider inset may have changed sides.
         if state.mode == .reader
-            && (toolbarWidth != fittedToolbarWidth || toolbarLeadingInset != leadingInsetSpace.width) {
+            && (toolbarWidth != fittedToolbarWidth || toolbarLeadingInset != leadingInsetSpace.width
+                || toolbarTrailingInset != trailingInsetSpace.width) {
             UIView.performWithoutAnimation { configureReader(state) }
         }
         // Hidden, the small passage waits where the toolbar's is, ready to
@@ -198,6 +230,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         let previous = state
         state = next
         let animated = previous.mode != .none || next.mode != .none
+        if next.mode != .reader || next.collapsed || next.inert || next.filterOpen || next.selectionTitle != nil || usesVerticalBar || next.passageLabel != previous.passageLabel {
+            dismissPassageHint()
+        }
 
         // The in-app theme can differ from the device's. Applied to the whole
         // window, so sheets, menus and the keyboard match it, not just the bars.
@@ -221,7 +256,19 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             configureReader(next)
             setTopBarItems([readerItem], animated: previous.mode == .search)
             announceChanges(from: previous, to: next)
+            if previous.selectionTitle != nil, next.selectionTitle != nil, previous.selectionTitle != next.selectionTitle {
+                selectionFeedback.selectionChanged()
+            }
+            if let placeholder = next.filterPlaceholder, next.filterOpen {
+                searchField.placeholder = placeholder
+                searchField.onClose = { [weak self] in self?.plugin.send("filter-close") }
+                if let text = ChromeState.filterText(from: previous, to: next, editing: searchField.isEditing) {
+                    searchField.text = text
+                }
+            }
         case .search:
+            searchField.placeholder = "Procurar na Bíblia"
+            searchField.onClose = nil
             setTopBarItems([searchBackItem, searchItem], animated: previous.mode == .reader)
             if usesVerticalBar {
                 setSystemBarItems(title: searchItem.title, left: [systemBackItem], right: [])
@@ -246,7 +293,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         case .none:
             break
         }
-        if previous.mode == .search && next.mode != .search {
+        if previous.showsSearchField && !next.showsSearchField {
             searchField.endEditing(true)
         }
 
@@ -259,14 +306,15 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         collapsed = collapse
         let systemBars = usesVerticalBar && next.mode != .none
         setShown(topBar, next.mode != .none && !systemBars, animated: animated)
-        setShown(toolbar, next.mode == .reader, animated: animated)
-        setShown(compactPassage, next.mode == .reader, animated: animated)
+        setShown(toolbar, next.mode == .reader && !next.filterOpen, animated: animated)
+        setShown(compactPassage, next.mode == .reader && !next.filterOpen, animated: animated)
         navigationController?.setNavigationBarHidden(!systemBars, animated: animated)
-        navigationController?.setToolbarHidden(!(systemBars && next.mode == .reader && next.chapterNavigation),
-                                               animated: animated)
-        setShown(searchField, next.mode == .search, animated: animated)
+        let systemToolbar = next.mode == .reader && !next.filterOpen
+            && (next.chapterNavigation || next.filterPlaceholder != nil || next.selectionTitle != nil)
+        navigationController?.setToolbarHidden(!(systemBars && systemToolbar), animated: animated)
+        setShown(searchField, next.showsSearchField, animated: animated)
         // Once shown: hidden, the field may not take the keyboard.
-        if next.mode == .search && previous.mode != .search {
+        if ChromeState.focusesSearchField(from: previous, to: next) {
             searchField.focus()
         }
         setShown(autoScrollControl, next.mode == .reader && next.autoScroll != nil, animated: animated)
@@ -284,6 +332,10 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
 
         setNeedsStatusBarAppearanceUpdate()
         view.layoutIfNeeded()
+        // Still wanted, and its passage is back on screen.
+        if passageHintPending, passageHintView == nil {
+            DispatchQueue.main.async { [weak self] in self?.presentPassageHint() }
+        }
     }
 
     lazy var moreItem: UIBarButtonItem = {
@@ -305,12 +357,46 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// Pesquisar, in the top bar's right corner, as in the web header.
     lazy var readerSearchItem = barButton("magnifyingglass", "Pesquisar", "search")
 
+    /// Filters a list, in the chapter arrows' place on a page without them.
+    lazy var filterItem = barButton("line.3.horizontal.decrease", "Filtrar", "filter")
+
     /// Pesquisar, on a plain page.
     private lazy var pageSearchItem = barButton("magnifyingglass", "Pesquisar", "search")
 
     // The toolbars' items too are made once and updated in place. Made anew
     // with each update, the one VoiceOver was on (an arrow, +) was gone after
     // a tap, and VoiceOver lost its place.
+
+    /// The bar while verses are chosen, as Photos': close, the count, Copiar,
+    /// Partilhar. Made once, like the rest.
+    lazy var selectionDoneItem = barButton("xmark", "Cancelar seleção", "selection-done")
+    /// Its menu opens on tap and is rebuilt with each state.
+    lazy var selectionHighlightItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(title: "Sublinhar", image: UIImage(systemName: "highlighter"), menu: nil)
+        item.accessibilityLabel = "Sublinhar"
+        return item
+    }()
+    lazy var selectionNoteItem = barButton("square.and.pencil", "Nota", "selection-note")
+    lazy var selectionCopyItem = barButton("doc.on.doc", "Copiar", "selection-copy")
+    lazy var selectionShareItem = barButton("square.and.arrow.up", "Partilhar", "selection-share")
+    /// The last Partilhar tapped ("share" in ⋯ or "selection-share"), which the
+    /// share sheet grows from.
+    var shareTapped: String?
+    /// Read by VoiceOver, not tappable.
+    lazy var selectionTitleLabel: UILabel = {
+        let label = UILabel()
+        // As the system draws a bar's title.
+        label.font = limitedFont(.systemFont(ofSize: 17, weight: .semibold), .headline, limit: barTextScaleLimit)
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = .label
+        label.lineBreakMode = .byTruncatingTail
+        label.accessibilityTraits = .staticText
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return label
+    }()
+    /// The system toolbar's own space: an item shows in one bar at a time.
+    let selectionSpace = UIBarButtonItem.flexibleSpace()
+    let selectionFeedback = UISelectionFeedbackGenerator()
 
     lazy var previousItem = barButton("chevron.backward", "Capítulo anterior", "previous")
     lazy var nextItem = barButton("chevron.forward", "Capítulo seguinte", "next")
@@ -331,6 +417,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             return attributes
         }
         let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+            self?.endPassageHint()
             self?.plugin.send("passage")
         })
         button.accessibilityHint = "Escolher livro e capítulo"
@@ -407,7 +494,12 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     }
 
     @objc private func pageDragged(_ drag: UIPanGestureRecognizer) {
-        guard drag.state == .began, state.mode == .search, searchField.isEditing else { return }
+        guard drag.state == .began, state.showsSearchField, searchField.isEditing else { return }
+        searchField.endEditing(true)
+    }
+
+    @objc private func pageTapped() {
+        guard state.filterOpen, searchField.isEditing else { return }
         searchField.endEditing(true)
     }
 

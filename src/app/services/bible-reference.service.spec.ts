@@ -1,4 +1,5 @@
 import { TestBed } from "@angular/core/testing"
+import { foldText } from "../utils/text-search"
 import {
   BibleReferenceService,
   type VerseReference,
@@ -24,13 +25,151 @@ describe("BibleReferenceService", () => {
           id: "sng",
         },
         { abrv: "Ap", shortName: "Apoc", name: "Apocalipse", id: "rev" },
+        { abrv: "Jb", shortName: "Job", name: "Job", id: "job" },
+        {
+          abrv: "Jd",
+          shortName: "Judas",
+          name: "Judas",
+          id: "jud",
+          chapterCount: 1,
+        },
+        {
+          abrv: "Flm",
+          shortName: "Filémon",
+          name: "Filémon",
+          id: "phm",
+          chapterCount: 1,
+        },
       ],
+      findTypedBook(this: { getBooks: () => Book[] }, name: string) {
+        const wanted = name.toLocaleLowerCase()
+        return this.getBooks().find((book) =>
+          [book.id, book.abrv, book.shortName, book.name].some(
+            (known) => known.toLocaleLowerCase() === wanted,
+          ),
+        )
+      },
+      findBook(
+        this: { findTypedBook: (name: string) => Book | undefined },
+        name: string,
+      ) {
+        return this.findTypedBook(name) ?? ({ id: "about" } as Book)
+      },
     }
 
     TestBed.configureTestingModule({
       providers: [{ provide: BookService, useValue: mockBookService }],
     })
     service = TestBed.inject(BibleReferenceService)
+  })
+
+  describe("whole-chapter ranges", () => {
+    const RUNS = { chapterRuns: true }
+
+    // The reader's links and the search page read "Jb 38-39" as they always
+    // did: the chapter, and the dash and number as plain text after it.
+    it("leaves a run of chapters as it was unless asked", () => {
+      const [ref] = service.extract("Jb 38-39", "gen", 1)
+
+      expect(ref.match).toBe("Jb 38")
+      expect(ref.endChapter).toBeUndefined()
+    })
+
+    it("reads a run of chapters with no verse named", () => {
+      const [ref] = service.extract("Jb 38 -39", "gen", 1, RUNS)
+
+      expect(ref.chapter).toBe(38)
+      expect(ref.endChapter).toBe(39)
+      expect(ref.verses).toBeUndefined()
+      expect(ref.match).toBe("Jb 38 -39")
+    })
+
+    it("reads one without the spaces around the dash", () => {
+      const [ref] = service.extract("Jb 38-39", "gen", 1, RUNS)
+
+      expect(ref.chapter).toBe(38)
+      expect(ref.endChapter).toBe(39)
+    })
+
+    it("does not take the number of the next book for a last chapter", () => {
+      const refs = service.extract("Gn 50 \u2013 1 Jo 2", "gen", 1, RUNS)
+
+      expect(refs.map((ref) => ref.match)).toEqual(["Gn 50", "1 Jo 2"])
+      expect(refs[0].endChapter).toBeUndefined()
+    })
+
+    // The spaceless form is read on purpose ("1Cor13,4"), so the next book's
+    // number must be kept from the range there too, or its book loses it.
+    it("does not take the number of a next book written without a space", () => {
+      for (const text of ["Gn 50 \u2013 1Jo2,4", "Gn 50 \u2013 1 Jo2,4"]) {
+        const refs = service.extract(text, "gen", 1, RUNS)
+
+        expect(refs.map((ref) => ref.match)).toEqual([
+          "Gn 50",
+          text.slice(text.indexOf("1")),
+        ])
+        expect(refs[0].endChapter).toBeUndefined()
+      }
+    })
+
+    // A book of one chapter has verses where others have chapters.
+    it("keeps the verses of a book of one chapter, runs or not", () => {
+      const [ref] = service.extract("Jd 6-7", "gen", 1, RUNS)
+
+      expect(ref.endChapter).toBeUndefined()
+      expect(ref.chapter).toBe(1)
+      expect(ref.verses).toEqual([{ type: "range", start: 6, end: 7 }])
+    })
+
+    // The second number is a chapter only when no verse follows it.
+    it("does not read the start of a verse range as a chapter", () => {
+      for (const text of ["Gn 1-2:3", "Gn 1-2,3"]) {
+        const [ref] = service.extract(text, "gen", 1, RUNS)
+
+        expect(ref.endChapter, text).toBeUndefined()
+        expect(ref.match, text).toBe("Gn 1")
+      }
+    })
+
+    it("leaves a verse range alone", () => {
+      const [ref] = service.extract("Gn 46,1-27", "gen", 1, RUNS)
+
+      expect(ref.endChapter).toBeUndefined()
+      expect(ref.verses).toEqual([{ type: "range", start: 1, end: 27 }])
+    })
+
+    it("leaves a cross-chapter verse range alone", () => {
+      const [ref] = service.extract("Jb 38,1-39,30", "gen", 1, RUNS)
+
+      expect(ref.endChapter).toBeUndefined()
+      expect(ref.crossChapter).toEqual({
+        type: "crossChapterRange",
+        startChapter: 38,
+        startVerse: 1,
+        startPart: undefined,
+        endChapter: 39,
+        endVerse: 30,
+        endPart: undefined,
+      })
+    })
+
+    it("reads a chapter range beside its neighbours in a references block", () => {
+      // Genesis 1's own references block, in the shape the edition prints it.
+      const refs = service.extract(
+        "2,4b-25 ; Jb 38 -39; Jo 1,1-3",
+        "gen",
+        1,
+        RUNS,
+      )
+
+      const job = refs.find((ref) => /Jb/.test(ref.match))
+      expect(job?.chapter).toBe(38)
+      expect(job?.endChapter).toBe(39)
+      // The neighbours parse as they did before.
+      expect(refs.some((ref) => ref.chapter === 2)).toBe(true)
+      const john = refs.find((ref) => /Jo /.test(ref.match))
+      expect(john?.verses).toEqual([{ type: "range", start: 1, end: 3 }])
+    })
   })
 
   it("should be created", () => {
@@ -290,7 +429,306 @@ describe("BibleReferenceService", () => {
     ])
   })
 
+  describe("where a search should land", () => {
+    it("reads a reference as somewhere to go", () => {
+      const destination = service.destinationOf("Mt 22,37")
+
+      expect(destination?.book.id).toBe("mat")
+      expect(destination?.chapter).toBe(22)
+      expect(destination?.verseStart).toBe(37)
+    })
+
+    it("opens a range at its first verse, and a chapter at its head", () => {
+      expect(service.destinationOf("Mt 22,37-40")?.verseStart).toBe(37)
+      expect(service.destinationOf("Mt 22")?.verseStart).toBeUndefined()
+    })
+
+    it("reads a book's name as the book", () => {
+      const destination = service.destinationOf(" Mateus ")
+
+      expect(destination?.book.id).toBe("mat")
+      expect(destination?.chapter).toBe(1)
+    })
+
+    it("leaves words to the text search", () => {
+      expect(service.destinationOf("amarás o teu próximo")).toBeNull()
+    })
+
+    it("searches words that only mention a reference", () => {
+      // The reference is in the query, not the query: these are words to
+      // look for, and opening Matthew 22 would throw them away.
+      expect(service.destinationOf("amor em Mt 22,37")).toBeNull()
+      expect(service.destinationOf("Mt 22,37 e o amor")).toBeNull()
+      // Spaces around a reference that is the whole query are still that.
+      expect(service.destinationOf("  Mt 22,37  ")?.chapter).toBe(22)
+    })
+
+    // «Mt 22,37.» was searched for as words.
+    it("ignores the punctuation that ends a sentence", () => {
+      for (const typed of ["Mt 22,37.", "Mt 22,37;", "Mt 22,37?!"]) {
+        expect(service.destinationOf(typed)).toMatchObject({
+          chapter: 22,
+          verseStart: 37,
+        })
+      }
+      expect(service.destinationOf("Mateus.")?.book.id).toBe("mat")
+      expect(service.destinationOf("Mt 22,37. amor")).toBeNull()
+    })
+
+    // It opened chapter 1; the search says there is no such passage.
+    it("keeps a chapter 0 as typed, which no book has", () => {
+      expect(service.destinationOf("Mt 0")?.chapter).toBe(0)
+      expect(service.destinationOf("Mt 0,1")?.chapter).toBe(0)
+    })
+  })
+
+  it("reads the dots after a bookless chapter as its verses", () => {
+    // Chapter 15, verses 2, 4 and 6: never "4.6", chapter 4 verse 6.
+    const refs = service.extract("Mt 5,3; 15,2.4.6; 16,1")
+
+    expect(refs.map((r) => [r.match, r.chapter])).toEqual([
+      ["Mt 5,3", 5],
+      ["15,2.4.6", 15],
+      ["16,1", 16],
+    ])
+    expect(refs[1].verses).toEqual([
+      { type: "single", verse: 2 },
+      { type: "single", verse: 4 },
+      { type: "single", verse: 6 },
+    ])
+  })
+
+  it("carries a verse list on past the mark of a note", () => {
+    const refs = service.extract("Mt 7,9 (n).14.23; 8,2 (n).5")
+
+    expect(refs.map((r) => [r.match, r.chapter])).toEqual([
+      ["Mt 7,9 (n).14.23", 7],
+      ["8,2 (n).5", 8],
+    ])
+  })
+
+  it("doesn't take the next book's number after the mark of a note", () => {
+    const refs = service.extract("Mt 7,9 (n). 1Jo 3,4")
+
+    expect(refs.map((r) => r.match)).toEqual(["Mt 7,9", "1Jo 3,4"])
+  })
+
+  it("reads a one-chapter book's lone number as a verse", () => {
+    const [ref] = service.extract("Jd 9")
+
+    expect(ref.chapter).toBe(1)
+    expect(ref.verses).toEqual([{ type: "single", verse: 9 }])
+  })
+
+  it("reads a one-chapter book's range as verses, all of it linked", () => {
+    const [jude, philemon] = service.extract("Jd 6-7; Flm 4-6.")
+
+    expect([jude.match, jude.chapter]).toEqual(["Jd 6-7", 1])
+    expect(jude.verses).toEqual([{ type: "range", start: 6, end: 7 }])
+    expect([philemon.match, philemon.chapter]).toEqual(["Flm 4-6", 1])
+    expect(philemon.verses).toEqual([{ type: "range", start: 4, end: 6 }])
+  })
+
+  it("reads it so too with the book's name typed without its accent", () => {
+    const [ref] = service.extract("Filemon 5")
+
+    expect(ref.chapter).toBe(1)
+    expect(ref.verses).toEqual([{ type: "single", verse: 5 }])
+  })
+
+  // Written with a space, as people type it; the list gives the chapter its verse.
+  it("takes a verse after a comma and a space", () => {
+    const [ref] = service.extract("Jo 3, 16")
+
+    expect(ref.chapter).toBe(3)
+    expect(ref.verses).toEqual([{ type: "single", verse: 16 }])
+  })
+
+  // The note on Lc 15,11: "(v.24.32)" linked to Mt 24,32, the book cited before.
+  it('reads "v.24.32" as verses of the current chapter, not the last book cited', () => {
+    const note =
+      "A parábola dos dois filhos é própria de Lc; a de Mt 21,28-32 oferece só algumas analogias. Consta de duas partes, ligadas entre si pela mesma figura central do pai, caraterizada pela sua misericórdia e pelo mesmo convite final a partilhar a sua alegria (v.24.32). A segunda parte, na qual Jesus responde aos problemas dos v.1-2, revela o ensinamento principal da parábola."
+    const refs = service.extract(note, "luk", 15)
+
+    expect(
+      refs.map(({ match, book, chapter, verses }) => ({
+        match,
+        book,
+        chapter,
+        verses,
+      })),
+    ).toEqual([
+      {
+        match: "Mt 21,28-32",
+        book: "Mt",
+        chapter: 21,
+        verses: [{ type: "range", start: 28, end: 32 }],
+      },
+      {
+        match: "v.24.32",
+        book: "luk",
+        chapter: 15,
+        verses: [
+          { type: "single", verse: 24 },
+          { type: "single", verse: 32 },
+        ],
+      },
+      {
+        match: "v.1-2",
+        book: "luk",
+        chapter: 15,
+        verses: [{ type: "range", start: 1, end: 2 }],
+      },
+    ])
+  })
+
+  // "v.5" took ", 6" and ",1" too, over the "6,1" linked on its own.
+  it('ends a "v." list where another chapter is cited: "(v.5, 6,1)"', () => {
+    const refs = service.extract("(v.5, 6,1)", "luk", 15)
+
+    expect(
+      refs.map(({ match, chapter, verses }) => ({ match, chapter, verses })),
+    ).toEqual([
+      { match: "v.5", chapter: 15, verses: [{ type: "single", verse: 5 }] },
+      { match: "6,1", chapter: 6, verses: [{ type: "single", verse: 1 }] },
+    ])
+  })
+
+  // "2.4-5" was taken for chapter 2, and "v.1-2" then lost for overlapping it.
+  it('keeps a "v." list of ranges whole: "v.1-2.4-5"', () => {
+    const refs = service.extract("v.1-2.4-5", "luk", 15)
+
+    expect(refs).toEqual([
+      {
+        match: "v.1-2.4-5",
+        index: 0,
+        book: "luk",
+        chapter: 15,
+        verses: [
+          { type: "range", start: 1, end: 2 },
+          { type: "range", start: 4, end: 5 },
+        ],
+      },
+    ])
+  })
+
+  it('links no "v.24.32" without a current chapter', () => {
+    const refs = service.extract("Mt 21,28-32 (v.24.32)")
+    expect(refs.map((r) => r.match)).toEqual(["Mt 21,28-32"])
+  })
+
+  // Typed in search, «Is50,5-9a» and «Mc8,27-35» found only words.
+  it('takes a reference without the space after its book "Mt5,3-12"', () => {
+    const [mt] = service.extract("Mt5,3-12")
+    expect(mt.book).toBe("Mt")
+    expect(mt.chapter).toBe(5)
+    expect(mt.verses).toEqual([{ type: "range", start: 3, end: 12 }])
+
+    const [first] = service.extract("1Jo4,7b")
+    expect(first.book).toBe("1Jo")
+    expect(first.chapter).toBe(4)
+    expect(first.verses).toEqual([{ type: "single", verse: 7, part: "b" }])
+
+    const [spaced] = service.extract("1 Jo4,7")
+    expect(spaced.book).toBe("1 Jo")
+    expect(spaced.chapter).toBe(4)
+  })
+
+  // The verse list ran on into it: «Jo 3,16, 1» and an overlapping «1Jo4,7».
+  it('stops a verse list before an unspaced reference "Jo 3,16, 1Jo4,7"', () => {
+    for (const text of ["Jo 3,16, 1Jo4,7", "Jo 3,16. 1Jo4,7"]) {
+      expect(service.extract(text).map((r) => r.match)).toEqual([
+        "Jo 3,16",
+        "1Jo4,7",
+      ])
+    }
+  })
+
+  it('leaves a word run into a number alone "Mt5", "Gn2"', () => {
+    expect(service.extract("Mt5")).toEqual([])
+    expect(service.extract("Gn2 e Ex3")).toEqual([])
+    expect(service.extract("Mateus5")).toEqual([])
+  })
+
   // References as liturgical leaflets and the edition's own notes write them.
+  // "Cartas de João" is an introduction with the id "joao", which is also what
+  // "João" is typed as: the typed name is the Gospel, as on the search page.
+  describe("a name that an introduction shares with a book", () => {
+    beforeEach(() => {
+      TestBed.resetTestingModule()
+      const books = [
+        {
+          abrv: "Jo",
+          shortName: "João",
+          name: "João",
+          id: "jhn",
+          chapterCount: 21,
+        },
+        {
+          abrv: "Cartas de João",
+          shortName: "Cartas de João",
+          name: "Cartas de João",
+          id: "joao",
+          introSlug: "joao",
+        },
+        {
+          abrv: "Pentateuco",
+          shortName: "Pentateuco",
+          name: "Pentateuco",
+          id: "pentateuco",
+          introSlug: "pentateuco",
+        },
+      ] as Book[]
+      const same = (a: string, b: string) =>
+        foldText(a).trim() === foldText(b).trim()
+      const named = (book: Book, name: string) =>
+        [book.id, book.abrv, book.shortName, book.name].some((known) =>
+          same(known, name),
+        )
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: BookService,
+            useValue: {
+              books$: { subscribe: (fn: () => void) => fn() },
+              getBooks: () => books,
+              // As the real ones: ids first, and only findTypedBook leaves
+              // the introductions out.
+              findBook: (name: string) =>
+                books.find((book) => same(book.id, name)) ??
+                books.find((book) => named(book, name)) ??
+                ({ id: "about" } as Book),
+              findTypedBook: (name: string) =>
+                books.find((book) => !book.introSlug && named(book, name)),
+            },
+          },
+        ],
+      })
+      service = TestBed.inject(BibleReferenceService)
+    })
+
+    it("opens the book a reference names, not the introduction", () => {
+      const destination = service.destinationOf("joao 3,16")
+
+      expect(destination?.book.id).toBe("jhn")
+      expect(destination?.chapter).toBe(3)
+      expect(destination?.verseStart).toBe(16)
+    })
+
+    it("opens the book a bare name names, too", () => {
+      const destination = service.destinationOf("joao")
+
+      expect(destination?.book.id).toBe("jhn")
+      expect(destination?.chapter).toBe(1)
+    })
+
+    it("still opens an introduction that only an introduction is called", () => {
+      expect(service.destinationOf("Pentateuco")?.book.introSlug).toBe(
+        "pentateuco",
+      )
+    })
+  })
+
   describe("verse lists and verse parts", () => {
     beforeEach(() => {
       TestBed.resetTestingModule()
@@ -429,6 +867,30 @@ describe("BibleReferenceService", () => {
         { type: "single", verse: 3 },
         { type: "single", verse: 4 },
         { type: "single", verse: 5 },
+      ])
+    })
+
+    // The note on Mt 5,1 linked its list markers «2)» and «3)» to Lc 2 and Lc 3.
+    it('takes no list marker for a chapter: "(v.13-48); 2) as boas obras"', () => {
+      const note =
+        "O Sermão da Montanha, apresentado por Mt como discurso inaugural da nova Lei do Reino, reúne diversas sentenças de Jesus nas quais se trata da nova justiça cristã (Lc 6,20-49). Ao texto das bem-aventuranças (v.3-12), que serve de exórdio, seguem-se três partes: 1) a justiça perfeita (v.13-48); 2) as boas obras (6,1-18); 3) três admoestações (7,1-27). Trata-se de um apelo de Jesus, em confronto com a Antiga Aliança, a quem deseja segui-lo."
+      const out = service.extract(note, "mat", 5)
+      expect(out.map((ref) => ref.match)).toEqual([
+        "Lc 6,20-49",
+        "v.3-12",
+        "v.13-48",
+        "6,1-18",
+        "7,1-27",
+      ])
+    })
+
+    it('still reads a chapter that closes a parenthesis: "(Sl 103; 104)"', () => {
+      const out = service.extract("(cf. Sl 103; 104) e Lc 6,20-23); 5,3")
+      expect(out.map((ref) => [ref.match, ref.chapter])).toEqual([
+        ["Sl 103", 103],
+        ["104", 104],
+        ["Lc 6,20-23", 6],
+        ["5,3", 5],
       ])
     })
 

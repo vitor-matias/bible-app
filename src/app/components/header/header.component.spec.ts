@@ -9,7 +9,12 @@ import { ActivatedRoute, Router } from "@angular/router"
 import { Capacitor } from "@capacitor/core"
 import { BehaviorSubject, of, Subject } from "rxjs"
 import type { Mock } from "vitest"
+import { PRIVACY_POLICY_URL } from "../../config"
 import { AnalyticsService } from "../../services/analytics.service"
+import {
+  AppPromoService,
+  type StoreLink,
+} from "../../services/app-promo.service"
 import { BackButtonService } from "../../services/back-button.service"
 import { BookService } from "../../services/book.service"
 import { BookmarkService } from "../../services/bookmark.service"
@@ -17,14 +22,22 @@ import {
   BuildVersionService,
   type DisplayVersion,
 } from "../../services/build-version.service"
+import { MARK_COLORS } from "../../services/marks.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
 import { NativeReportService } from "../../services/native-report.service"
 import { NetworkService } from "../../services/network.service"
+import { NotesService } from "../../services/notes.service"
 import { OnboardingService } from "../../services/onboarding.service"
+import { PICKER_HINT_DELAY_MS } from "../../services/passage-picker-hint.service"
 import { ThemeService } from "../../services/theme.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
+import {
+  MENU_BUTTON,
+  ReaderMenuComponent,
+} from "../reader-menu/reader-menu.component"
 import { ReportProblemComponent } from "../report-problem/report-problem.component"
 import { HeaderComponent } from "./header.component"
 
@@ -38,6 +51,7 @@ describe("HeaderComponent", () => {
   let bottomSheetSpy: SpyObj<MatBottomSheet>
   let bookmarkSheetDismissed: Subject<void>
   let bookmarkSheetRef: {
+    instance?: { turnTo: Mock }
     dismiss: Mock
     afterDismissed: () => unknown
   }
@@ -45,6 +59,7 @@ describe("HeaderComponent", () => {
   let analyticsServiceSpy: SpyObj<AnalyticsService>
   let onboardingServiceSpy: SpyObj<OnboardingService>
   let buildVersionSpy: SpyObj<BuildVersionService>
+  let appPromoSpy: SpyObj<AppPromoService>
   let isOfflineSubject: BehaviorSubject<boolean>
   let originalShare: typeof navigator.share
 
@@ -74,7 +89,11 @@ describe("HeaderComponent", () => {
     bottomSheetSpy.open.mockReturnValue(
       bookmarkSheetRef as unknown as ReturnType<MatBottomSheet["open"]>,
     )
-    dialogSpy = createSpyObj("MatDialog", ["open"])
+    // The back button reads the open dialogs, before any panel of its own.
+    dialogSpy = createSpyObj<MatDialog>("MatDialog", ["open"], {
+      openDialogs: [],
+      afterOpened: new Subject(),
+    })
     analyticsServiceSpy = createSpyObj("AnalyticsService", [
       "track",
       "areAnalyticsAvailable",
@@ -87,6 +106,14 @@ describe("HeaderComponent", () => {
       release: "1.2.3",
       build: "20261016-120000Z",
     })
+    appPromoSpy = createSpyObj("AppPromoService", [
+      "deviceStore",
+      "menuLabel",
+      "markSeen",
+      "trackStoreOpen",
+    ])
+    appPromoSpy.deviceStore.mockReturnValue(null)
+    appPromoSpy.menuLabel.mockReturnValue("Instalar a aplicação")
     originalShare = navigator.share
 
     await TestBed.configureTestingModule({
@@ -103,6 +130,7 @@ describe("HeaderComponent", () => {
         { provide: AnalyticsService, useValue: analyticsServiceSpy },
         { provide: OnboardingService, useValue: onboardingServiceSpy },
         { provide: BuildVersionService, useValue: buildVersionSpy },
+        { provide: AppPromoService, useValue: appPromoSpy },
       ],
     }).compileComponents()
 
@@ -219,7 +247,54 @@ describe("HeaderComponent", () => {
     expect(none.search - inset.search).toBeCloseTo(40, 0)
   })
 
+  // Moving the menu into reader-menu (#274) deleted these rules: tabbing to
+  // Menu, the book chip or Pesquisar showed no ring.
+  it("rings the focused toolbar control, in both themes, on 44 px targets", () => {
+    const host = fixture.nativeElement as HTMLElement
+    const controls = [
+      host.querySelector<HTMLElement>(".menuButton"),
+      host.querySelector<HTMLElement>(
+        ".bookSelectorButton .mat-button-toggle-button",
+      ),
+      host.querySelector<HTMLElement>(".searchButton"),
+    ]
+    const html = document.documentElement
+    const wasDark = html.classList.contains("dark-theme")
+    try {
+      for (const dark of [false, true]) {
+        html.classList.toggle("dark-theme", dark)
+        for (const control of controls) {
+          control?.focus()
+          expect(control?.matches(":focus-visible")).toBe(true)
+          const style = getComputedStyle(control as HTMLElement)
+          expect(style.outlineStyle).toBe("solid")
+          expect(style.outlineWidth).toBe("2px")
+          expect(style.outlineColor).toBe("rgb(84, 61, 39)")
+        }
+      }
+    } finally {
+      html.classList.toggle("dark-theme", wasDark)
+    }
+
+    for (const toggle of host.querySelectorAll(
+      ".bookSelectorButton .mat-button-toggle-button",
+    )) {
+      const { width, height } = toggle.getBoundingClientRect()
+      expect(width).toBeGreaterThanOrEqual(44)
+      expect(height).toBeGreaterThanOrEqual(44)
+    }
+  })
+
   // References open from the stored Bible offline, and words are searched in it.
+  it("hides the search icon from screen readers; the button names it", () => {
+    const button = fixture.nativeElement.querySelector(".searchButton")
+
+    expect(button.getAttribute("aria-label")).toBe("Pesquisar")
+    expect(button.querySelector("mat-icon").getAttribute("aria-hidden")).toBe(
+      "true",
+    )
+  })
+
   it("keeps the search button while offline", () => {
     isOfflineSubject.next(true)
     fixture.detectChanges()
@@ -227,17 +302,28 @@ describe("HeaderComponent", () => {
     expect(fixture.nativeElement.querySelector(".searchButton")).toBeTruthy()
   })
 
+  // The onboarding rings these while its steps name them (OnboardingStep.highlight).
+  it("marks the buttons the onboarding points to", () => {
+    const host: HTMLElement = fixture.nativeElement
+    expect(host.querySelector('[data-tour="text"]')?.ariaLabel).toBe("Menu")
+    expect(host.querySelector('[data-tour="search"]')?.ariaLabel).toBe(
+      "Pesquisar",
+    )
+    expect(
+      host.querySelector('[data-tour="passage"]')?.querySelectorAll("button")
+        .length,
+    ).toBeGreaterThan(0)
+  })
+
   it("should open the report problem dialog from the menu", () => {
-    const trigger = createSpyObj<MatMenuTrigger>("MatMenuTrigger", [
-      "closeMenu",
-    ])
     fixture.componentRef.setInput("chapterNumber", 3)
 
-    component.onReportProblem(trigger)
+    component.openReportProblem()
 
-    expect(trigger.closeMenu).toHaveBeenCalled()
     expect(dialogSpy.open).toHaveBeenCalledWith(ReportProblemComponent, {
       data: { book: component.book(), chapter: 3 },
+      ariaModal: true,
+      restoreFocus: MENU_BUTTON,
       width: "90%",
       maxWidth: "500px",
     })
@@ -245,33 +331,34 @@ describe("HeaderComponent", () => {
 
   // Chapter 0 is the introduction; a falsy check used to swallow it.
   it("should open the report problem dialog for an introduction", () => {
-    const trigger = createSpyObj<MatMenuTrigger>("MatMenuTrigger", [
-      "closeMenu",
-    ])
     fixture.componentRef.setInput("chapterNumber", 0)
 
-    component.onReportProblem(trigger)
+    component.openReportProblem()
 
     expect(dialogSpy.open).toHaveBeenCalledWith(ReportProblemComponent, {
       data: { book: component.book(), chapter: 0 },
+      ariaModal: true,
+      restoreFocus: MENU_BUTTON,
       width: "90%",
       maxWidth: "500px",
     })
   })
 
   it("should not open the report problem dialog when chapter context is missing", () => {
-    const trigger = createSpyObj<MatMenuTrigger>("MatMenuTrigger", [
-      "closeMenu",
-    ])
-
     fixture.componentRef.setInput(
       "chapterNumber",
       undefined as unknown as number,
     )
-    component.onReportProblem(trigger)
+    component.openReportProblem()
 
-    expect(trigger.closeMenu).toHaveBeenCalled()
     expect(dialogSpy.open).not.toHaveBeenCalled()
+  })
+
+  // The menu's «As minhas notas».
+  it("goes to the reader's notes from the menu", () => {
+    component.openMyNotes()
+
+    expect(routerSpy.navigate).toHaveBeenCalledWith(["/notas"])
   })
 
   describe("Android back button", () => {
@@ -289,12 +376,37 @@ describe("HeaderComponent", () => {
       expect(trigger.menuOpen).toBe(false)
     })
 
+    // The sheet was an unnamed dialog, and not marked modal.
+    it("names the bookmark sheet, as a modal dialog", () => {
+      fixture.componentRef.setInput("chapterNumber", 1)
+      component.openBookmarkSelector()
+
+      expect(bottomSheetSpy.open.mock.lastCall?.[1]).toEqual(
+        expect.objectContaining({ ariaLabel: "Marcadores", ariaModal: true }),
+      )
+    })
+
+    it("tells the open bookmark sheet of a page turn", () => {
+      const turnTo = vi.fn()
+      bookmarkSheetRef.instance = { turnTo }
+      fixture.componentRef.setInput("chapterNumber", 1)
+      fixture.detectChanges()
+      component.openBookmarkSelector()
+
+      fixture.componentRef.setInput("chapterNumber", 2)
+      fixture.detectChanges()
+
+      expect(turnTo).toHaveBeenLastCalledWith(expect.any(String), 2)
+    })
+
     it("dismisses the bookmark sheet it opened", () => {
+      // The service wraps the ref's dismiss to hear every way it closes.
+      const { dismiss } = bookmarkSheetRef
       fixture.componentRef.setInput("chapterNumber", 1)
       component.openBookmarkSelector()
 
       expect(TestBed.inject(BackButtonService).closeTopmost()).toBe(true)
-      expect(bookmarkSheetRef.dismiss).toHaveBeenCalled()
+      expect(dismiss).toHaveBeenCalled()
 
       bookmarkSheetDismissed.next()
       expect(TestBed.inject(BackButtonService).closeTopmost()).toBe(false)
@@ -310,6 +422,169 @@ describe("HeaderComponent", () => {
       fixture.destroy()
 
       expect(TestBed.inject(BackButtonService).closeTopmost()).toBe(false)
+    })
+
+    // The website's Back left the page and closed the menu on the way.
+    it("closes the open menu on the browser's Back, on the website", async () => {
+      vi.useFakeTimers()
+      Object.assign(routerSpy, {
+        events: new Subject(),
+        currentNavigation: () => null,
+      })
+      TestBed.inject(BackButtonService).closeOnBrowserBack()
+      const trigger = menuTrigger()
+      const popped = () =>
+        new Promise((resolve) =>
+          window.addEventListener("popstate", resolve, { once: true }),
+        )
+
+      trigger.openMenu()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(window.history.state?.appPanel).toBe(true)
+
+      const back = popped()
+      window.history.back()
+      await back
+      expect(trigger.menuOpen).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(window.history.state?.appPanel).not.toBe(true)
+    })
+  })
+
+  describe("the app's store in the menu", () => {
+    const play: StoreLink = {
+      store: "play",
+      url: "https://play.google.com/store/apps/details?id=org.capuchinhos.biblia",
+      badge: "imgs/badges/google-play-pt.png",
+      label: "Obter no Google Play",
+      newApp: "Nova aplicação no Google Play",
+    }
+
+    const openMenu = () => {
+      fixture.debugElement
+        .query(By.directive(MatMenuTrigger))
+        .injector.get(MatMenuTrigger)
+        .openMenu()
+      fixture.detectChanges()
+    }
+
+    const recreate = () => {
+      fixture = TestBed.createComponent(HeaderComponent)
+      component = fixture.componentInstance
+      fixture.componentRef.setInput("book", {
+        id: "gen",
+        name: "Genesis",
+        shortName: "",
+        abrv: "",
+        chapterCount: 50,
+      })
+      fixture.componentRef.setInput("chapterNumber", 1)
+      fixture.detectChanges()
+    }
+
+    const offerInstall = () => {
+      window.dispatchEvent(
+        Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+          prompt: vi.fn(),
+          userChoice: Promise.resolve({
+            outcome: "dismissed",
+            platform: "web",
+          }),
+        }),
+      )
+      fixture.detectChanges()
+    }
+
+    it("is left out where the device has no store app", () => {
+      openMenu()
+
+      expect(appPromoSpy.deviceStore).toHaveBeenCalledWith("menu")
+      expect(document.querySelector(".app-store-link")).toBeNull()
+      expect(appPromoSpy.markSeen).not.toHaveBeenCalled()
+    })
+
+    it("takes its words from the promo, which says what's new inside the installed website", () => {
+      appPromoSpy.deviceStore.mockReturnValue(play)
+      appPromoSpy.menuLabel.mockReturnValue("Nova aplicação no Google Play")
+      recreate()
+      openMenu()
+
+      expect(appPromoSpy.menuLabel).toHaveBeenCalledWith(play)
+      expect(document.querySelector(".app-store-link")?.textContent).toContain(
+        "Nova aplicação no Google Play",
+      )
+    })
+
+    it("says what's new as soon as the website is installed, without a reload", () => {
+      appPromoSpy.deviceStore.mockReturnValue(play)
+      recreate()
+      offerInstall()
+      openMenu()
+      const label = () => document.querySelector(".app-store-link")?.textContent
+      expect(label()).toContain("Instalar a aplicação")
+
+      appPromoSpy.menuLabel.mockReturnValue("Nova aplicação no Google Play")
+      window.dispatchEvent(new Event("appinstalled"))
+      fixture.detectChanges()
+
+      expect(label()).toContain("Nova aplicação no Google Play")
+    })
+
+    it("stands in for the browser's install entry, which would read almost the same", () => {
+      appPromoSpy.deviceStore.mockReturnValue(play)
+      recreate()
+      offerInstall()
+      openMenu()
+
+      expect(
+        fixture.debugElement
+          .query(By.directive(ReaderMenuComponent))
+          .componentInstance.canInstall(),
+      ).toBe(true)
+      expect(document.querySelector(".app-store-link")).not.toBeNull()
+      const items = Array.from(
+        document.querySelectorAll(".mat-mdc-menu-panel .mat-mdc-menu-item"),
+      ).map((item) => item.textContent)
+      expect(items.some((text) => text?.includes("Instalar a app"))).toBe(false)
+    })
+
+    it("counts as the prompt once the open menu shows it", () => {
+      appPromoSpy.deviceStore.mockReturnValue(play)
+      recreate()
+      expect(appPromoSpy.markSeen).not.toHaveBeenCalled()
+
+      openMenu()
+
+      expect(appPromoSpy.markSeen).toHaveBeenCalled()
+    })
+
+    it("links straight to the store, just below the help", () => {
+      appPromoSpy.deviceStore.mockReturnValue(play)
+      recreate()
+      openMenu()
+
+      const link = document.querySelector<HTMLAnchorElement>(".app-store-link")
+      expect(link?.textContent).toContain("Instalar a aplicação")
+      expect(link?.getAttribute("href")).toBe(play.url)
+      expect(link?.target).toBe("_blank")
+      expect(link?.previousElementSibling?.textContent).toContain(
+        "Como usar a app",
+      )
+    })
+
+    it("counts a tap", () => {
+      appPromoSpy.deviceStore.mockReturnValue(play)
+      recreate()
+      openMenu()
+
+      const link = document.querySelector<HTMLAnchorElement>(
+        ".app-store-link",
+      ) as HTMLAnchorElement
+      // Keep the test page where it is.
+      link.addEventListener("click", (event) => event.preventDefault())
+      link.click()
+
+      expect(appPromoSpy.trackStoreOpen).toHaveBeenCalledWith(play, "menu")
     })
   })
 
@@ -410,7 +685,7 @@ describe("HeaderComponent", () => {
       const version = document.querySelector(".menu-version")
       expect(text()).toBe("1.2.3 · 20261016-120000Z")
       expect(version?.previousElementSibling?.getAttribute("href")).toBe(
-        component.privacyPolicyUrl,
+        PRIVACY_POLICY_URL,
       )
       expect(version?.nextElementSibling).toBeNull()
     })
@@ -457,7 +732,7 @@ describe("HeaderComponent", () => {
       fixture.detectChanges()
       await openMenu()
 
-      expect(text()).toBe("Bundle 20261016-120000Z")
+      expect(text()).toBe("Versão 20261016-120000Z")
     })
 
     it("is left out until the version is known", async () => {
@@ -473,6 +748,117 @@ describe("HeaderComponent", () => {
       fixture.detectChanges()
 
       expect(document.querySelector(".menu-version")).toBeNull()
+    })
+  })
+
+  // The index has no pages to turn nor text to scroll by itself.
+  describe("the menu on the Índice Bíblico-Pastoral", () => {
+    const openMenuOn = async (id: string) => {
+      fixture = TestBed.createComponent(HeaderComponent)
+      fixture.componentRef.setInput("book", {
+        id,
+        name: id,
+        shortName: id,
+        abrv: id,
+        chapterCount: 50,
+      })
+      fixture.componentRef.setInput("chapterNumber", 1)
+      fixture.componentRef.setInput("viewMode", "scrolling")
+      fixture.detectChanges()
+      await fixture.whenStable()
+      fixture.debugElement
+        .query(By.directive(MatMenuTrigger))
+        .injector.get(MatMenuTrigger)
+        .openMenu()
+      fixture.detectChanges()
+    }
+
+    const viewModeToggle = () =>
+      document.querySelector('[aria-label^="Texto contínuo"]')
+    const autoScrollItem = () =>
+      Array.from(
+        document.querySelectorAll(".mat-mdc-menu-panel .mat-mdc-menu-item"),
+      ).find((item) => item.textContent?.includes("deslocamento automático"))
+
+    it("offers neither the view mode nor auto-scroll on a theme", async () => {
+      await openMenuOn("indice/amor")
+
+      expect(viewModeToggle()).toBeNull()
+      expect(autoScrollItem()).toBeUndefined()
+    })
+
+    // The theme's text is justified or ragged like a chapter's: the choice stays.
+    it("still offers the justified/ragged choice on a theme", async () => {
+      await openMenuOn("indice/amor")
+
+      expect(
+        document.querySelector('[aria-label^="Justificado"]') ??
+          document.querySelector('[aria-label^="Alinhado"]'),
+      ).not.toBeNull()
+    })
+
+    it("offers both on a book", async () => {
+      await openMenuOn("gen")
+
+      expect(viewModeToggle()).not.toBeNull()
+      expect(autoScrollItem()).toBeDefined()
+    })
+
+    it("reports a problem on the theme open", async () => {
+      await openMenuOn("indice/amor")
+      component = fixture.componentInstance
+
+      component.openReportProblem()
+
+      expect(dialogSpy.open.mock.lastCall?.[1]?.data).toEqual({
+        book: expect.objectContaining({
+          id: "indice/amor",
+          shortName: "Amor",
+        }),
+        chapter: 1,
+      })
+    })
+
+    it("reports the index itself by its own name", async () => {
+      await openMenuOn("indice")
+      component = fixture.componentInstance
+
+      component.openReportProblem()
+
+      expect(dialogSpy.open.mock.lastCall?.[1]?.data).toEqual({
+        book: expect.objectContaining({ shortName: "Índice" }),
+        chapter: 1,
+      })
+    })
+
+    it("hangs and finds its ribbon on the theme open", async () => {
+      bookmarkServiceSpy.getBookmark.mockClear()
+      await openMenuOn("indice/amor")
+      component = fixture.componentInstance
+
+      expect(bookmarkServiceSpy.getBookmark).toHaveBeenCalledWith(
+        "indice/amor",
+        1,
+      )
+      component.openBookmarkSelector()
+
+      expect(bottomSheetSpy.open.mock.lastCall?.[1]?.data).toEqual({
+        bookId: "indice/amor",
+        chapter: 1,
+      })
+    })
+
+    it("shares the words the reader gives it, else the index's name", async () => {
+      await openMenuOn("indice/amor")
+      component = fixture.componentInstance
+      expect(component.shareText()).toBe("indice/amor")
+
+      fixture.componentRef.setInput(
+        "indexShareText",
+        "Ler Amor no Índice Bíblico-Pastoral.",
+      )
+
+      expect(component.shareText()).toBe("Ler Amor no Índice Bíblico-Pastoral.")
     })
   })
 
@@ -528,6 +914,50 @@ describe("HeaderComponent", () => {
       )
     })
 
+    describe("text alignment", () => {
+      afterEach(() => {
+        localStorage.removeItem("raggedText")
+        document.documentElement.classList.remove("ragged-text")
+      })
+
+      // At 480.4px innerWidth reads 480 while the stylesheets' query no longer
+      // matches, so the phone's ragged default flipped without a native resync.
+      it("tells phone from wider by the stylesheets' query, not innerWidth", () => {
+        vi.spyOn(window, "matchMedia").mockImplementation(
+          (query) =>
+            ({ matches: query === "(max-width: 480px)" }) as MediaQueryList,
+        )
+        component.mobile = false
+
+        component.updateMobile()
+
+        expect(component.mobile).toBe(true)
+      })
+
+      it("switches the text between justified and ragged-right", () => {
+        themeButton()
+        const button = document.querySelectorAll<HTMLButtonElement>(
+          ".menu-controls .menu-control",
+        )[2]
+        expect(button.getAttribute("aria-label")).toBe(
+          "Justificado (clique para alinhar à esquerda)",
+        )
+
+        button.click()
+
+        expect(trigger().menuOpen).toBe(true)
+        expect(document.documentElement.classList.contains("ragged-text")).toBe(
+          true,
+        )
+        expect(button.querySelector("mat-icon")?.textContent?.trim()).toBe(
+          "format_align_left",
+        )
+        expect(button.getAttribute("aria-label")).toBe(
+          "Alinhado à esquerda (clique para justificar)",
+        )
+      })
+    })
+
     // Plain buttons in a menu are skipped by its arrow keys.
     it("can be reached with the menu's arrow keys", () => {
       themeButton()
@@ -565,34 +995,85 @@ describe("HeaderComponent", () => {
     // The light surfaces' tone: the header's button is antique white in
     // both themes.
     expect(ribbon.style.color).toBe("var(--ribbon-light-red)")
-    expect(ribbon.parentElement?.textContent).toContain(", marcador vermelho")
+    expect(chapterButtonName()).toBe(
+      "Capítulo 3, marcador vermelho, escolher capítulo",
+    )
+  })
+
+  const chapterButtonName = () =>
+    (
+      fixture.nativeElement.querySelectorAll(
+        ".bookSelectorButtonContent button",
+      )[1] as HTMLElement
+    ).getAttribute("aria-label")
+
+  // The chapter's button was named "3" alone.
+  describe("the chapter button's name", () => {
+    const name = chapterButtonName
+
+    it("says what the number is and what the button does", () => {
+      fixture.componentRef.setInput("chapterNumber", 3)
+      fixture.detectChanges()
+
+      expect(name()).toBe("Capítulo 3, escolher capítulo")
+    })
+
+    it("leaves an introduction its own name", () => {
+      fixture.componentRef.setInput("chapterNumber", 0)
+      fixture.detectChanges()
+
+      expect(name()).toMatch(/^Intro(dução)?, escolher capítulo$/)
+    })
   })
 
   it("opens the About page from the menu", () => {
-    const trigger = createSpyObj<MatMenuTrigger>("MatMenuTrigger", [
-      "closeMenu",
-    ])
     const selected: {
       bookId: string
       chapter?: number
     }[] = []
     component.selectPassage.subscribe((passage) => selected.push(passage))
 
-    component.onOpenAbout(trigger)
+    component.openAbout()
 
-    expect(trigger.closeMenu).toHaveBeenCalled()
     expect(selected).toEqual([{ bookId: "about" }])
   })
 
-  it("should open the onboarding wizard from the menu", () => {
-    const trigger = createSpyObj<MatMenuTrigger>("MatMenuTrigger", [
-      "closeMenu",
-    ])
+  it("should open the onboarding wizard from the menu, and close it", () => {
+    const trigger = fixture.debugElement
+      .query(By.directive(MatMenuTrigger))
+      .injector.get(MatMenuTrigger)
+    trigger.openMenu()
+    fixture.detectChanges()
 
-    component.onOpenHelp(trigger)
+    Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".mat-mdc-menu-panel .mat-mdc-menu-item",
+      ),
+    )
+      .find((item) => item.textContent?.includes("Como usar a app"))
+      ?.click()
 
-    expect(trigger.closeMenu).toHaveBeenCalled()
-    expect(onboardingServiceSpy.open).toHaveBeenCalledWith("menu")
+    // The entry is gone once the wizard closes: the focus goes to the button.
+    expect(onboardingServiceSpy.open).toHaveBeenCalledWith("menu", MENU_BUTTON)
+    expect(trigger.menuOpen).toBe(false)
+  })
+
+  // The focus fell to the page when what the menu opened closed: Material
+  // returned it to the menu entry, gone by then.
+  it("gives the focus back to the menu button after the bookmarks and reports", () => {
+    fixture.componentRef.setInput("chapterNumber", 1)
+    component.openBookmarkSelector()
+    component.openReportProblem()
+
+    expect(bottomSheetSpy.open.mock.lastCall?.[1]?.restoreFocus).toBe(
+      MENU_BUTTON,
+    )
+    expect(dialogSpy.open.mock.lastCall?.[1]?.restoreFocus).toBe(MENU_BUTTON)
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(MENU_BUTTON),
+    ).toBe(
+      fixture.debugElement.query(By.directive(MatMenuTrigger)).nativeElement,
+    )
   })
 
   it("should share the page URL as is on the web", async () => {
@@ -613,6 +1094,41 @@ describe("HeaderComponent", () => {
     expect(shareSpy).toHaveBeenCalledWith(
       expect.objectContaining({ url: window.location.href }),
     )
+  })
+
+  // It said «Ler Evangelho de São Mateus 5.» with a range open.
+  it("names the passage the shared link opens", async () => {
+    vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(false)
+    if (!navigator.share) {
+      Object.defineProperty(navigator, "share", {
+        value: () => Promise.resolve(),
+        configurable: true,
+        writable: true,
+      })
+    }
+    const shareSpy = vi.spyOn(navigator, "share").mockResolvedValue(undefined)
+    const address = window.location.href
+    history.replaceState(history.state, "", "?verseStart=3&verseEnd=12")
+    try {
+      fixture.componentRef.setInput("book", {
+        id: "mat",
+        name: "Evangelho de São Mateus",
+        shortName: "Mateus",
+        abrv: "Mt",
+        chapterCount: 28,
+      })
+      fixture.componentRef.setInput("chapterNumber", 5)
+      component.ngOnInit()
+      await component.sharePassage()
+
+      expect(shareSpy).toHaveBeenCalledWith({
+        title: "Bíblia Sagrada",
+        text: "Mateus 5,3-12",
+        url: window.location.href,
+      })
+    } finally {
+      history.replaceState(history.state, "", address)
+    }
   })
 
   it("should share using navigator.share on web platforms", async () => {
@@ -686,6 +1202,28 @@ describe("HeaderComponent", () => {
       abrv: "Sobre",
       chapterCount: 1,
     }
+
+    // The Índice Bíblico-Pastoral, or a theme of it, is a page: no chapters.
+    it("names the index plainly, with no chapter button", () => {
+      fixture.componentRef.setInput("book", {
+        id: "indice/amor",
+        abrv: "Índice",
+        name: "Índice Bíblico-Pastoral",
+        shortName: "Índice Bíblico-Pastoral",
+        chapterCount: 0,
+      })
+      fixture.componentRef.setInput("chapterNumber", 1)
+      fixture.detectChanges()
+
+      const heading = (fixture.nativeElement as HTMLElement).querySelector(
+        "h1",
+      ) as HTMLElement
+      expect(heading.getAttribute("aria-label")).toBe("Índice Bíblico-Pastoral")
+      expect(heading.querySelectorAll("mat-button-toggle").length).toBe(1)
+      expect(component.shareText()).toBe("Índice Bíblico-Pastoral")
+      fixture.componentRef.setInput("indexShareText", "Ler Amor no Índice.")
+      expect(component.shareText()).toBe("Ler Amor no Índice.")
+    })
 
     // The audit's complaint: with two stacked labels crossfading, both stayed
     // in the DOM, so the page h1 read "<title> Escolher Livro" — words no page
@@ -770,7 +1308,9 @@ describe("HeaderComponent", () => {
       const element = fixture.nativeElement as HTMLElement
       // MatButtonToggle forwards aria-label onto its internal button.
       expect(
-        element.querySelector("mat-button-toggle button[aria-label]"),
+        element
+          .querySelector("mat-button-toggle")
+          ?.querySelector("button[aria-label]"),
       ).toBeNull()
       expect(element.querySelector("mat-button-toggle")?.textContent).toContain(
         "Genesis",
@@ -860,6 +1400,179 @@ describe("HeaderComponent", () => {
     })
   })
 
+  describe("the hint that the passage is a button", () => {
+    const group = () =>
+      (fixture.nativeElement as HTMLElement).querySelector(
+        ".bookSelectorButton",
+      ) as HTMLElement
+
+    /** A header opened on a chapter, its hint timer on fake time. */
+    function open(book = "gen"): void {
+      vi.useFakeTimers()
+      fixture = TestBed.createComponent(HeaderComponent)
+      component = fixture.componentInstance
+      fixture.componentRef.setInput("book", {
+        id: book,
+        name: "Livro do Génesis",
+        shortName: "Génesis",
+        abrv: "Gn",
+        chapterCount: 50,
+      })
+      fixture.componentRef.setInput("chapterNumber", 1)
+      fixture.detectChanges()
+    }
+
+    beforeEach(() => localStorage.clear())
+    afterEach(() => {
+      vi.useRealTimers()
+      localStorage.clear()
+    })
+
+    it("plays once the chapter has sat a moment, for a reader who never opened the picker", async () => {
+      localStorage.setItem("passagePickerUsed", "false")
+      open()
+      await vi.advanceTimersByTimeAsync(PICKER_HINT_DELAY_MS - 1)
+      fixture.detectChanges()
+      expect(group().classList).not.toContain("hint")
+
+      await vi.advanceTimersByTimeAsync(1)
+      fixture.detectChanges()
+      expect(group().classList).toContain("hint")
+    })
+
+    it("keeps playing, the halo coming round again, until the picker is used", async () => {
+      localStorage.setItem("passagePickerUsed", "false")
+      open()
+      await vi.advanceTimersByTimeAsync(PICKER_HINT_DELAY_MS)
+      fixture.detectChanges()
+
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+      fixture.detectChanges()
+      expect(group().classList).toContain("hint")
+    })
+
+    it("counts the wait from the page the reader is on", async () => {
+      localStorage.setItem("passagePickerUsed", "false")
+      open()
+      await vi.advanceTimersByTimeAsync(PICKER_HINT_DELAY_MS - 1000)
+      fixture.componentRef.setInput("chapterNumber", 2)
+      fixture.detectChanges()
+
+      await vi.advanceTimersByTimeAsync(PICKER_HINT_DELAY_MS - 1)
+      fixture.detectChanges()
+      expect(group().classList).not.toContain("hint")
+      await vi.advanceTimersByTimeAsync(1)
+      fixture.detectChanges()
+      expect(group().classList).toContain("hint")
+    })
+
+    it("keeps playing as the header is reused for the About page and back", async () => {
+      localStorage.setItem("passagePickerUsed", "false")
+      open()
+      await vi.advanceTimersByTimeAsync(PICKER_HINT_DELAY_MS)
+      fixture.detectChanges()
+      expect(group().classList).toContain("hint")
+
+      const gen = fixture.componentRef.instance.book()
+      fixture.componentRef.setInput("book", {
+        id: "about",
+        name: "Sobre a Bíblia dos Capuchinhos",
+        shortName: "Sobre a Bíblia",
+        abrv: "Sobre",
+        chapterCount: 1,
+      })
+      fixture.detectChanges()
+      expect(group().classList).toContain("hint")
+
+      fixture.componentRef.setInput("book", gen)
+      fixture.detectChanges()
+      expect(group().classList).toContain("hint")
+    })
+
+    it("never plays for a reader who has opened the picker", async () => {
+      localStorage.setItem("passagePickerUsed", "true")
+      open()
+      await vi.advanceTimersByTimeAsync(PICKER_HINT_DELAY_MS)
+      fixture.detectChanges()
+      expect(group().classList).not.toContain("hint")
+    })
+
+    it("stops as the reader opens the picker, and is not played again", async () => {
+      localStorage.setItem("passagePickerUsed", "false")
+      open()
+      await vi.advanceTimersByTimeAsync(PICKER_HINT_DELAY_MS)
+      fixture.detectChanges()
+
+      component.showBookSelector()
+      fixture.detectChanges()
+      expect(group().classList).not.toContain("hint")
+      expect(localStorage.getItem("passagePickerUsed")).toBe("true")
+    })
+
+    it("waits for the wizard to close, then plays", async () => {
+      localStorage.setItem("passagePickerUsed", "false")
+      Object.defineProperty(onboardingServiceSpy, "isOpen", {
+        value: true,
+        writable: true,
+        configurable: true,
+      })
+      open()
+      await vi.advanceTimersByTimeAsync(PICKER_HINT_DELAY_MS)
+      fixture.detectChanges()
+      expect(group().classList).not.toContain("hint")
+
+      ;(onboardingServiceSpy as unknown as { isOpen: boolean }).isOpen = false
+      await vi.advanceTimersByTimeAsync(PICKER_HINT_DELAY_MS)
+      fixture.detectChanges()
+      expect(group().classList).toContain("hint")
+    })
+
+    // window does not exist while prerendering: its timer isn't scheduled
+    // there, and destroying the header (the render's end) touches no window.
+    it("is not scheduled while server-rendering", async () => {
+      TestBed.resetTestingModule()
+      await TestBed.configureTestingModule({
+        imports: [HeaderComponent, CommonModule],
+        providers: [
+          { provide: Router, useValue: routerSpy },
+          { provide: ActivatedRoute, useValue: {} },
+          { provide: NetworkService, useValue: networkServiceSpy },
+          { provide: ThemeService, useValue: themeServiceSpy },
+          { provide: BookmarkService, useValue: bookmarkServiceSpy },
+          { provide: MatBottomSheet, useValue: bottomSheetSpy },
+          { provide: MatDialog, useValue: dialogSpy },
+          { provide: AnalyticsService, useValue: analyticsServiceSpy },
+          { provide: PLATFORM_ID, useValue: "server" },
+        ],
+      }).compileComponents()
+      const setTimeoutSpy = vi.spyOn(window, "setTimeout")
+      const serverFixture = TestBed.createComponent(HeaderComponent)
+      serverFixture.componentRef.setInput("book", {
+        id: "gen",
+        name: "Livro do Génesis",
+        shortName: "Génesis",
+        abrv: "Gn",
+        chapterCount: 50,
+      })
+      serverFixture.componentRef.setInput("chapterNumber", 1)
+      serverFixture.componentInstance.ngOnInit()
+
+      expect(setTimeoutSpy).not.toHaveBeenCalledWith(
+        expect.anything(),
+        PICKER_HINT_DELAY_MS,
+      )
+      expect(() => serverFixture.componentInstance.ngOnDestroy()).not.toThrow()
+    })
+
+    it("plays on the About page too, along with its cycling label", async () => {
+      localStorage.setItem("passagePickerUsed", "false")
+      open("about")
+      await vi.advanceTimersByTimeAsync(PICKER_HINT_DELAY_MS)
+      fixture.detectChanges()
+      expect(group().classList).toContain("hint")
+    })
+  })
+
   describe("headingLabel", () => {
     it("names an introduction instead of announcing chapter 0", () => {
       // The visible label reads "Introdução"; the h1's accessible name must
@@ -901,7 +1614,9 @@ describe("HeaderComponent with the iOS native bars", () => {
     show: Mock
     hide: Mock
     showPicker: Mock
+    showPassageHint: Mock
     share: Mock
+    copy: Mock
   }
   let router: SpyObj<Router>
   let theme: SpyObj<ThemeService>
@@ -930,7 +1645,9 @@ describe("HeaderComponent with the iOS native bars", () => {
       show: vi.fn().mockName("show"),
       hide: vi.fn().mockName("hide"),
       showPicker: vi.fn().mockName("showPicker"),
+      showPassageHint: vi.fn().mockName("showPassageHint"),
       share: vi.fn().mockName("share").mockResolvedValue(true),
+      copy: vi.fn().mockName("copy").mockResolvedValue("confirmed"),
     }
     router = createSpyObj("Router", ["navigate"])
     router.navigate.mockResolvedValue(true)
@@ -962,7 +1679,7 @@ describe("HeaderComponent with the iOS native bars", () => {
     analytics.track.mockResolvedValue(undefined)
     analytics.areAnalyticsAvailable.mockReturnValue(true)
     isOffline = new BehaviorSubject(false)
-    nativeBookmarks = createSpyObj("NativeBookmarksService", ["open"])
+    nativeBookmarks = createSpyObj("NativeBookmarksService", ["open", "turnTo"])
     nativeReport = createSpyObj("NativeReportService", ["open"])
     buildVersion = createSpyObj("BuildVersionService", ["getDisplayVersion"])
     buildVersion.getDisplayVersion.mockResolvedValue({
@@ -978,7 +1695,10 @@ describe("HeaderComponent with the iOS native bars", () => {
         { provide: NativeChromeService, useValue: nativeChrome },
         { provide: NativeBookmarksService, useValue: nativeBookmarks },
         { provide: NativeReportService, useValue: nativeReport },
-        { provide: BookService, useValue: { getBooks: () => [genesis] } },
+        {
+          provide: BookService,
+          useValue: { getBooks: () => [genesis], getUrlAbrv: () => "gn" },
+        },
         { provide: Router, useValue: router },
         { provide: ThemeService, useValue: theme },
         { provide: BookmarkService, useValue: bookmarks },
@@ -1046,6 +1766,7 @@ describe("HeaderComponent with the iOS native bars", () => {
       search: true,
       themeMode: "system",
       viewMode: "scrolling",
+      raggedText: false,
       autoScrollVisible: false,
       autoScrollAvailable: true,
       canShare: true,
@@ -1054,6 +1775,7 @@ describe("HeaderComponent with the iOS native bars", () => {
       bookmarkName: null,
       buildVersion: "20261016-120000Z",
       textSize: null,
+      selection: null,
     })
   })
 
@@ -1092,6 +1814,7 @@ describe("HeaderComponent with the iOS native bars", () => {
         passageShortLabels: [],
         chapterNavigation: false,
         viewMode: null,
+        raggedText: null,
       }),
     )
     // The web header's prompt swap has no place on a native button.
@@ -1201,6 +1924,23 @@ describe("HeaderComponent with the iOS native bars", () => {
     expect(router.navigate).toHaveBeenCalledWith(["/search"])
   })
 
+  // «As minhas notas» in the app's menu.
+  it("opens the reader's notes", () => {
+    actions.next({ id: "my-notes" })
+
+    expect(router.navigate).toHaveBeenCalledWith(["/notas"])
+  })
+
+  // The bar's Nota: the note for the verses chosen, as the website's button.
+  it("opens a note for the verses chosen from the bar's Nota", () => {
+    const open = vi
+      .spyOn(TestBed.inject(NotesService), "openForSelection")
+      .mockReturnValue(undefined)
+    actions.next({ id: "selection-note" })
+
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+
   it("sets the chosen theme and shows it as chosen", () => {
     nativeChrome.show.mockClear()
     actions.next({ id: "theme-dark" })
@@ -1222,6 +1962,28 @@ describe("HeaderComponent with the iOS native bars", () => {
     actions.next({ id: "auto-scroll" })
 
     expect(emitted).toEqual(["view", "smaller", "larger", "scroll"])
+  })
+
+  // The native menus' Justificado / Alinhado à esquerda: the same choice as
+  // the web menu's button, and the bars mark the new one.
+  it("sets the text ragged-right, or justified again, from the native menus", () => {
+    const classes = document.documentElement.classList
+    try {
+      actions.next({ id: "text-align" })
+
+      expect(classes.contains("ragged-text")).toBe(true)
+      expect(lastState()).toEqual(expect.objectContaining({ raggedText: true }))
+
+      actions.next({ id: "text-align" })
+
+      expect(classes.contains("ragged-text")).toBe(false)
+      expect(lastState()).toEqual(
+        expect.objectContaining({ raggedText: false }),
+      )
+    } finally {
+      localStorage.removeItem("raggedText")
+      classes.remove("ragged-text")
+    }
   })
 
   // The Android sheet steps by 10, and resets to the size the text opens at.
@@ -1264,6 +2026,13 @@ describe("HeaderComponent with the iOS native bars", () => {
     expect(selected).toEqual([{ bookId: "about" }])
   })
 
+  it("tells an open bookmarks sheet of a page turn", () => {
+    fixture.componentRef.setInput("chapterNumber", 4)
+    fixture.detectChanges()
+
+    expect(nativeBookmarks.turnTo).toHaveBeenLastCalledWith("gen", 4)
+  })
+
   it("opens the native bookmarks sheet, the native problem report and help", () => {
     actions.next({ id: "bookmarks" })
     actions.next({ id: "report" })
@@ -1288,7 +2057,7 @@ describe("HeaderComponent with the iOS native bars", () => {
     const { pathname, search, hash } = window.location
     expect(nativeChrome.share).toHaveBeenCalledWith({
       title: "Bíblia Sagrada",
-      text: "Ler Livro do Génesis 3.",
+      text: "Génesis 3",
       url: `https://biblia.capuchinhos.org${pathname}${search}${hash}`,
       linkTitle: "Livro do Génesis 3 | Bíblia Sagrada",
     })
@@ -1296,6 +2065,66 @@ describe("HeaderComponent with the iOS native bars", () => {
       book: "gen",
       chapter: 3,
     })
+  })
+
+  // The bottom bar swaps to the selection's buttons, which act on it.
+  it("shows the verses chosen in the bars and acts on their buttons", async () => {
+    const selection = TestBed.inject(VerseSelectionService)
+    const verses = [1, 2, 3].map(
+      (number) =>
+        ({
+          bookId: "gen",
+          chapterNumber: 3,
+          number,
+          verseLabel: String(number),
+          text: [{ type: "text", text: `v${number}` }],
+        }) as Verse,
+    )
+    const lastSelection = () => nativeChrome.show.mock.lastCall?.[0].selection
+    selection.setChapter(genesis, 3, verses)
+    selection.tap(verses[0])
+    selection.tap(verses[2])
+    TestBed.tick()
+
+    // The reference, abbreviated so the bar keeps its buttons; said in full.
+    expect(lastSelection()).toEqual({
+      title: "Gn 3,1-3",
+      label: "Génesis 3,1-3",
+      colors: [...MARK_COLORS],
+      color: "none",
+    })
+
+    // A colour from Sublinhar's menu highlights the verses and lets them go.
+    const mark = vi.spyOn(selection, "mark").mockResolvedValue(undefined)
+    actions.next({ id: "selection-mark", color: "blue" })
+    expect(mark).toHaveBeenCalledWith("blue")
+    actions.next({ id: "selection-mark", color: "none" })
+    expect(mark).toHaveBeenLastCalledWith(null)
+
+    actions.next({ id: "selection-share" })
+    await fixture.whenStable()
+    expect(nativeChrome.share).toHaveBeenCalledWith({
+      title: "Bíblia Sagrada",
+      text: expect.stringMatching(
+        /^v1 v2 v3\n— Génesis 3,1-3\nContinue a ler na Bíblia Sagrada: https?:\/\/\S+verseStart=1&verseEnd=3$/,
+      ),
+      linkTitle: "Génesis 3,1-3: v1 v2 v3",
+    })
+
+    actions.next({ id: "selection-copy" })
+    await fixture.whenStable()
+    expect(nativeChrome.copy).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^v1 v2 v3\n— Génesis 3,1-3\nContinue a ler na Bíblia Sagrada: https?:/,
+      ),
+    )
+
+    const cancel = vi.spyOn(selection, "cancel")
+    actions.next({ id: "selection-done" })
+    TestBed.tick()
+    expect(cancel).toHaveBeenCalled()
+    expect(selection.count()).toBe(0)
+    expect(lastSelection()).toBeNull()
   })
 
   it("counts no share when the sheet is closed without one", async () => {
@@ -1321,5 +2150,51 @@ describe("HeaderComponent with the iOS native bars", () => {
   it("removes the bars when the reader goes away", () => {
     fixture.destroy()
     expect(nativeChrome.hide).toHaveBeenCalled()
+  })
+
+  describe("the bar's hint that the passage is a button", () => {
+    beforeEach(() => {
+      localStorage.clear()
+      localStorage.setItem("passagePickerUsed", "false")
+      vi.useFakeTimers()
+      fixture = TestBed.createComponent(HeaderComponent)
+      fixture.componentRef.setInput("book", genesis)
+      fixture.componentRef.setInput("chapterNumber", 3)
+      fixture.detectChanges()
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+      localStorage.clear()
+    })
+
+    it("asks the app for its tip once the chapter has sat a moment", async () => {
+      await vi.advanceTimersByTimeAsync(PICKER_HINT_DELAY_MS - 1)
+      expect(nativeChrome.showPassageHint).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(nativeChrome.showPassageHint).toHaveBeenCalledTimes(1)
+    })
+
+    it("plays on the About page too: the bar's passage doesn't cycle its label", async () => {
+      fixture.destroy()
+      fixture = TestBed.createComponent(HeaderComponent)
+      fixture.componentRef.setInput("book", {
+        id: "about",
+        name: "Sobre a Bíblia dos Capuchinhos",
+        shortName: "Sobre a Bíblia",
+        abrv: "Sobre",
+        chapterCount: 1,
+      } as Book)
+      fixture.componentRef.setInput("chapterNumber", 1)
+      fixture.detectChanges()
+      await vi.advanceTimersByTimeAsync(PICKER_HINT_DELAY_MS)
+      expect(nativeChrome.showPassageHint).toHaveBeenCalledTimes(1)
+    })
+
+    it("does not once the picker has been opened, from the bar", async () => {
+      actions.next({ id: "passage" })
+      await vi.advanceTimersByTimeAsync(PICKER_HINT_DELAY_MS)
+      expect(nativeChrome.showPassageHint).not.toHaveBeenCalled()
+      expect(localStorage.getItem("passagePickerUsed")).toBe("true")
+    })
   })
 })

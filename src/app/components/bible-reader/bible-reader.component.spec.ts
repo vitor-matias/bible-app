@@ -1,33 +1,62 @@
+import { Location, NgComponentOutlet } from "@angular/common"
 import {
   ChangeDetectorRef,
+  Component,
   ElementRef,
   NO_ERRORS_SCHEMA,
   PendingTasks,
   PLATFORM_ID,
+  signal,
 } from "@angular/core"
 import { ComponentFixture, TestBed } from "@angular/core/testing"
-import type { MatDrawer } from "@angular/material/sidenav"
+import { MatBottomSheet } from "@angular/material/bottom-sheet"
+import { type MatDrawer, MatSidenavModule } from "@angular/material/sidenav"
 import { MatSnackBar } from "@angular/material/snack-bar"
 import { By } from "@angular/platform-browser"
 import { BrowserAnimationsModule } from "@angular/platform-browser/animations"
-import { ActivatedRoute, Router, RouterLink } from "@angular/router"
+import {
+  ActivatedRoute,
+  type Navigation,
+  Router,
+  RouterLink,
+} from "@angular/router"
 import { Capacitor } from "@capacitor/core"
 import { BehaviorSubject, of, Subject, throwError } from "rxjs"
 import type { Mock } from "vitest"
 import { PagedNavigationDirective } from "../../directives/paged-navigation/paged-navigation.directive"
+import { indexBookmarkLabel } from "../../pastoral-index-bookmarks"
 import { AnalyticsService } from "../../services/analytics.service"
 import { AutoScrollService } from "../../services/auto-scroll.service"
 import { BackButtonService } from "../../services/back-button.service"
 import { BibleApiService } from "../../services/bible-api.service"
 import { BibleReaderAnimationService } from "../../services/bible-reader-animation.service"
 import { BookService } from "../../services/book.service"
+import { REVERT_STATE } from "../../services/depth-location-strategy"
 import { HapticsService } from "../../services/haptics.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
+import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NetworkService } from "../../services/network.service"
+import { OfflineDataService } from "../../services/offline-data.service"
+import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
+import { TextSelectionService } from "../../services/text-selection.service"
+import { CHAPTER_STEP } from "../../services/toast.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
-import { BibleReaderComponent } from "./bible-reader.component"
+import {
+  BibleReaderComponent,
+  RETRY_FEEDBACK_MS,
+} from "./bible-reader.component"
+
+/** The index's page, which its route resolves: a stand-in for its real one. */
+@Component({ selector: "index-page-stub", template: "Temas" })
+class IndexPageStub {}
+
+/** A step to the next or previous chapter: reading on keeps the way back. */
+const STEP = { info: CHAPTER_STEP }
+/** A failed chapter going back to the one shown (DepthLocationStrategy). */
+const REVERT = { replaceUrl: true, state: REVERT_STATE }
 
 describe("BibleReaderComponent", () => {
   let component: BibleReaderComponent
@@ -38,6 +67,8 @@ describe("BibleReaderComponent", () => {
   let bookServiceSpy: SpyObj<BookService>
   let preferencesServiceSpy: SpyObj<PreferencesService>
   let routerSpy: SpyObj<Router>
+  /** Router.currentNavigation: set while a navigation is in flight. */
+  let navigationInFlight: ReturnType<typeof signal<Navigation | null>>
   let hapticsSpy: SpyObj<HapticsService>
   let routeMock: unknown
   let animationServiceSpy: SpyObj<BibleReaderAnimationService>
@@ -60,18 +91,24 @@ describe("BibleReaderComponent", () => {
     apiServiceSpy = createSpyObj("BibleApiService", ["getChapter"])
     bookServiceSpy = createSpyObj("BookService", [
       "findBook",
+      "findUrlBook",
       "findBookById",
+      "getBooks",
       "getUrlAbrv",
       "getChapterUrlSegment",
       "parseChapterUrlSegment",
       "loadGroupIntroBody",
       "retryBooks",
+      "getAboutBook",
     ])
+    // The real BibleReferenceService reads it, for NativeFootnotesService.
+    bookServiceSpy.getBooks.mockReturnValue(mockBooks as unknown as Book[])
     bookServiceSpy.books$ = new BehaviorSubject(
       mockBooks,
     ) as unknown as BehaviorSubject<Book[]>
     bookServiceSpy.booksUnavailable$ = of(false)
     bookServiceSpy.retryBooks.mockResolvedValue(undefined)
+    bookServiceSpy.getAboutBook.mockReturnValue(mockBooks[1] as unknown as Book)
     preferencesServiceSpy = createSpyObj("PreferencesService", [
       "getAutoScrollSpeed",
       "getViewMode",
@@ -82,10 +119,23 @@ describe("BibleReaderComponent", () => {
       "setLastBookId",
       "getLastChapterNumber",
       "setLastChapterNumber",
+      // TextAlignService reads it, for the notes' alignment (NativeFootnotesService).
+      "getRaggedText",
+      // VerseSelectionService's once-only hint: seen, so it stays out of the way.
+      "getVerseHintSeen",
+      "setVerseHintSeen",
     ])
+    preferencesServiceSpy.getVerseHintSeen.mockReturnValue(true)
 
     routerSpy = createSpyObj("Router", ["navigate"])
     routerSpy.navigate.mockResolvedValue(true)
+    navigationInFlight = signal<Navigation | null>(null)
+    ;(
+      routerSpy as unknown as {
+        currentNavigation: unknown
+        routerState: unknown
+      }
+    ).currentNavigation = navigationInFlight.asReadonly()
     ;(
       routerSpy as unknown as {
         routerState: unknown
@@ -109,6 +159,7 @@ describe("BibleReaderComponent", () => {
         ]),
       ),
       queryParamMap: new BehaviorSubject(new Map()),
+      snapshot: { data: {} },
     }
 
     animationServiceSpy = createSpyObj("BibleReaderAnimationService", [
@@ -138,6 +189,10 @@ describe("BibleReaderComponent", () => {
     preferencesServiceSpy.getViewMode.mockReturnValue("scrolling")
     preferencesServiceSpy.getAutoScrollControlsVisible.mockReturnValue(false)
     bookServiceSpy.findBook.mockReturnValue(mockBooks[0] as unknown as Book)
+    // The specs set findBook; links resolve through it here.
+    bookServiceSpy.findUrlBook.mockImplementation((segment: string) =>
+      bookServiceSpy.findBook(segment),
+    )
     bookServiceSpy.getUrlAbrv.mockReturnValue("1-genesis")
     bookServiceSpy.getChapterUrlSegment.mockImplementation((chapter: number) =>
       chapter === 0 ? "intro" : chapter.toString(),
@@ -199,6 +254,29 @@ describe("BibleReaderComponent", () => {
     expect(component).toBeTruthy()
   })
 
+  it("names the book drawer's dismiss button", () => {
+    fixture.detectChanges()
+
+    expect(
+      fixture.nativeElement
+        .querySelector("button.dismiss-button")
+        ?.getAttribute("aria-label"),
+    ).toBe("Fechar")
+  })
+
+  // The icon had a card-coloured square of its own inside the button's grey
+  // focus circle.
+  it("paints no background behind the dismiss button's icon", () => {
+    fixture.detectChanges()
+    const icon = fixture.nativeElement.querySelector(
+      "button.dismiss-button mat-icon",
+    ) as HTMLElement
+    // MatIcon's own class: its module is left out of this test bed.
+    icon.classList.add("mat-icon")
+
+    expect(getComputedStyle(icon).backgroundColor).toBe("rgba(0, 0, 0, 0)")
+  })
+
   describe("ngOnInit", () => {
     it("should initialize default state from services", () => {
       fixture.detectChanges() // triggers ngOnInit
@@ -213,8 +291,69 @@ describe("BibleReaderComponent", () => {
     it("should set book and navigate to stored params when URL has no clear intent initially", () => {
       fixture.detectChanges()
       expect(bookServiceSpy.findBook).toHaveBeenCalledWith("gen")
+      // As the guard does: "/joao/3" is João, "/joao/intro" his letters'.
+      expect(bookServiceSpy.findUrlBook).toHaveBeenCalledWith("gen", 1)
       expect(apiServiceSpy.getChapter).toHaveBeenCalledWith("gen", 1)
       expect(routerSpy.navigate).toHaveBeenCalled()
+    })
+
+    it("watches the words selected in its text until it goes", () => {
+      const watch = vi.spyOn(TestBed.inject(TextSelectionService), "watch")
+      fixture.detectChanges()
+
+      expect(watch).toHaveBeenCalledTimes(1)
+      const [text, until] = watch.mock.lastCall ?? []
+      const block = fixture.nativeElement.querySelector(".bookBlock")
+      expect(block).not.toBeNull()
+      expect(text?.()).toBe(block)
+
+      const gone = vi.fn()
+      until?.onDestroy(gone)
+      fixture.destroy()
+      expect(gone).toHaveBeenCalledTimes(1)
+    })
+
+    // A cold app link: the reader mounts at "/" while the link's navigation
+    // waits in chapterExists for the book list, so it arrives in flight.
+    it("should wait for a navigation in flight, then read the route it settled on", async () => {
+      // At "/" with Genesis 2 saved.
+      const snapshot = (
+        routerSpy as unknown as {
+          routerState: {
+            snapshot: { root: { firstChild: { params: object } } }
+          }
+        }
+      ).routerState.snapshot.root.firstChild
+      snapshot.params = {}
+      const paramMap = (
+        routeMock as { paramMap: BehaviorSubject<Map<string, string>> }
+      ).paramMap
+      paramMap.next(new Map())
+      preferencesServiceSpy.getLastBookId.mockReturnValue("gen")
+      preferencesServiceSpy.getLastChapterNumber.mockReturnValue(2)
+      navigationInFlight.set({} as Navigation)
+      fixture.detectChanges()
+
+      expect(routerSpy.navigate).not.toHaveBeenCalled()
+      expect(apiServiceSpy.getChapter).not.toHaveBeenCalled()
+      expect(preferencesServiceSpy.setLastBookId).not.toHaveBeenCalled()
+
+      // Settled on this same reader (reused) at Genesis 3, not the saved 2.
+      snapshot.params = { book: "gen", chapter: "3" }
+      paramMap.next(
+        new Map([
+          ["book", "gen"],
+          ["chapter", "3"],
+        ]),
+      )
+      navigationInFlight.set(null)
+      await fixture.whenStable()
+
+      expect(apiServiceSpy.getChapter).toHaveBeenCalledWith("gen", 3)
+      expect(routerSpy.navigate).toHaveBeenCalledWith(
+        ["1-genesis", "3"],
+        expect.objectContaining({ replaceUrl: true }),
+      )
     })
 
     // A router.navigate during prerendering (e.g. "/" → "/sobre/1") makes
@@ -258,6 +397,312 @@ describe("BibleReaderComponent", () => {
       expect(container.style.opacity).not.toBe("0")
     })
 
+    describe("a link to a verse's notes", () => {
+      const verse = (number: number, notes: string[] = []) =>
+        ({
+          bookId: "gen",
+          chapterNumber: 1,
+          number,
+          verseLabel: `${number}`,
+          text: [
+            { type: "text", text: "Texto" },
+            ...notes.map((text) => ({
+              type: "footnote",
+              text,
+              reference: `${number}.`,
+            })),
+          ],
+        }) as Verse
+      const chapter = {
+        bookId: "gen",
+        number: 1,
+        verses: [
+          verse(1),
+          verse(2, ["Nota do 2"]),
+          verse(3),
+          verse(4, ["Nota"]),
+        ],
+      } as Chapter
+
+      function follow(notes: string) {
+        fixture.detectChanges()
+        component.chapter = chapter
+        const sheet = vi
+          .spyOn(TestBed.inject(MatBottomSheet), "open")
+          .mockReturnValue({
+            afterDismissed: () => of(undefined),
+            dismiss: () => {},
+          } as never)
+        const replaceState = vi.spyOn(TestBed.inject(Location), "replaceState")
+        vi.spyOn(TestBed.inject(Location), "path").mockReturnValue(
+          `/gn/1?verseStart=2&notes=${notes}`,
+        )
+        ;(
+          routeMock as unknown as {
+            queryParamMap: BehaviorSubject<Map<string, string>>
+          }
+        ).queryParamMap.next(new Map([["notes", notes]]))
+        return { sheet, replaceState }
+      }
+
+      /** What a chapter's arrival does, once it has rendered. */
+      const openPending = () =>
+        (component as unknown as { openLinkedNotes(): void }).openLinkedNotes()
+
+      it("opens that verse's notes", () => {
+        const { sheet } = follow("2")
+
+        expect(sheet).toHaveBeenCalledTimes(1)
+        const data = sheet.mock.lastCall?.[1]?.data as {
+          verse: Verse
+          footnotes: { text: string }[]
+        }
+        expect(data.verse.number).toBe(2)
+        expect(data.footnotes.map((note) => note.text)).toEqual(["Nota do 2"])
+      })
+
+      // The sheet was an unnamed dialog, and not marked modal.
+      it("names the notes sheet after the verse, as a modal dialog", () => {
+        const { sheet } = follow("2")
+
+        expect(sheet.mock.lastCall?.[1]).toEqual(
+          expect.objectContaining({
+            ariaLabel: expect.stringMatching(/^Notas de .* 1,2$/),
+            ariaModal: true,
+          }),
+        )
+      })
+
+      it("takes the first verse with notes in a range", () => {
+        const { sheet } = follow("3-4")
+
+        const data = sheet.mock.lastCall?.[1]?.data as { verse: Verse }
+        expect(data.verse.number).toBe(4)
+      })
+
+      it("opens nothing for a verse without notes", () => {
+        const { sheet } = follow("1")
+
+        expect(sheet).not.toHaveBeenCalled()
+      })
+
+      it("ignores a parameter that makes no sense", () => {
+        const { sheet } = follow("x")
+
+        expect(sheet).not.toHaveBeenCalled()
+      })
+
+      it("takes it off the address, keeping the rest, so it opens once", () => {
+        const { sheet, replaceState } = follow("2")
+
+        expect(replaceState.mock.lastCall?.[0]).toBe("/gn/1?verseStart=2")
+        ;(
+          routeMock as unknown as {
+            queryParamMap: BehaviorSubject<Map<string, string>>
+          }
+        ).queryParamMap.next(new Map())
+        expect(sheet).toHaveBeenCalledTimes(1)
+      })
+
+      it("closes them when the reader is left, as by the toast's way back", () => {
+        const dismiss = vi.fn()
+        vi.spyOn(TestBed.inject(MatBottomSheet), "open").mockReturnValue({
+          afterDismissed: () => of(undefined),
+          dismiss,
+        } as never)
+        fixture.detectChanges()
+        component.chapter = chapter
+        ;(
+          routeMock as unknown as {
+            queryParamMap: BehaviorSubject<Map<string, string>>
+          }
+        ).queryParamMap.next(new Map([["notes", "2"]]))
+        expect(dismiss).not.toHaveBeenCalled()
+
+        fixture.destroy()
+
+        expect(dismiss).toHaveBeenCalled()
+      })
+
+      it("opens them natively in the native apps", () => {
+        const native = TestBed.inject(NativeFootnotesService)
+        vi.spyOn(native, "enabled", "get").mockReturnValue(true)
+        const open = vi.spyOn(native, "open").mockImplementation(() => {})
+
+        const { sheet } = follow("2")
+
+        expect(sheet).not.toHaveBeenCalled()
+        expect(open).toHaveBeenCalledTimes(1)
+        const [footnotes, opened] = open.mock.lastCall ?? []
+        expect(opened?.number).toBe(2)
+        expect(footnotes?.map((note) => note.text)).toEqual(["Nota do 2"])
+      })
+
+      it("forgets them when their chapter fails to load", () => {
+        vi.spyOn(console, "error").mockImplementation(() => {})
+        const sheet = vi
+          .spyOn(TestBed.inject(MatBottomSheet), "open")
+          .mockReturnValue({
+            afterDismissed: () => of(undefined),
+            dismiss: () => {},
+          } as never)
+        const queryParamMap = (
+          routeMock as unknown as {
+            queryParamMap: BehaviorSubject<Map<string, string>>
+          }
+        ).queryParamMap
+        fixture.detectChanges()
+        component.chapter = { bookId: "gen", number: 9 } as Chapter
+        queryParamMap.next(new Map([["notes", "2"]]))
+
+        ;(
+          component as unknown as {
+            handleChapterLoadFailure(error: unknown): void
+          }
+        ).handleChapterLoadFailure(new Error("offline"))
+        component.chapter = chapter
+        openPending()
+
+        expect(sheet).not.toHaveBeenCalled()
+      })
+
+      it("forgets them when the reader moves on without them", () => {
+        const sheet = vi
+          .spyOn(TestBed.inject(MatBottomSheet), "open")
+          .mockReturnValue({
+            afterDismissed: () => of(undefined),
+            dismiss: () => {},
+          } as never)
+        const queryParamMap = (
+          routeMock as unknown as {
+            queryParamMap: BehaviorSubject<Map<string, string>>
+          }
+        ).queryParamMap
+        fixture.detectChanges()
+        component.chapter = { bookId: "gen", number: 9 } as Chapter
+        queryParamMap.next(new Map([["notes", "2"]]))
+        queryParamMap.next(new Map())
+
+        component.chapter = chapter
+        openPending()
+
+        expect(sheet).not.toHaveBeenCalled()
+      })
+
+      it("waits for the chapter to arrive", () => {
+        const sheet = vi
+          .spyOn(TestBed.inject(MatBottomSheet), "open")
+          .mockReturnValue({
+            afterDismissed: () => of(undefined),
+            dismiss: () => {},
+          } as never)
+        fixture.detectChanges()
+        component.chapter = { bookId: "gen", number: 9 } as Chapter
+        ;(
+          routeMock as unknown as {
+            queryParamMap: BehaviorSubject<Map<string, string>>
+          }
+        ).queryParamMap.next(new Map([["notes", "2"]]))
+
+        expect(sheet).not.toHaveBeenCalled()
+      })
+    })
+
+    describe("a link's verse in a chapter with a supplement (Ester)", () => {
+      // Addition A is stored as 1-2, the chapter's own verses after it as 3-4.
+      const verse = (number: number, numberLabel: string, supplement = false) =>
+        ({
+          bookId: "gen",
+          chapterNumber: 1,
+          number,
+          numberLabel,
+          ...(supplement ? { supplement: true } : {}),
+          text: [],
+        }) as unknown as Verse
+      const queryTo = (query: [string, string][]) =>
+        (
+          routeMock as unknown as {
+            queryParamMap: BehaviorSubject<Map<string, string>>
+          }
+        ).queryParamMap.next(new Map(query))
+
+      beforeEach(async () => {
+        apiServiceSpy.getChapter.mockReturnValue(
+          of({
+            ...mockChapter,
+            verses: [
+              verse(1, "1", true),
+              verse(2, "2", true),
+              verse(3, "1"),
+              verse(4, "2"),
+            ],
+          } as unknown as Chapter),
+        )
+        fixture.detectChanges()
+        await fixture.whenStable()
+        animationServiceSpy.scrollToVerseElement.mockClear()
+      })
+
+      it("opens the chapter's own verse for its printed number", () => {
+        queryTo([["verseStart", "1"]])
+        expect(
+          animationServiceSpy.scrollToVerseElement.mock.lastCall?.[2],
+        ).toBe(3)
+      })
+
+      it("opens the addition's verse for its letter and number", () => {
+        queryTo([["verseStart", "A2"]])
+        expect(
+          animationServiceSpy.scrollToVerseElement.mock.lastCall?.[2],
+        ).toBe(2)
+      })
+
+      it("runs a range whose end is past the chapter's last verse to it", () => {
+        // Printed 1-2 of the chapter, stored 3-4: an end of 9 is no verse.
+        queryTo([
+          ["verseStart", "2"],
+          ["verseEnd", "9"],
+        ])
+        const call = animationServiceSpy.scrollToVerseElement.mock.lastCall
+        expect([call?.[2], call?.[3]]).toEqual([4, 4])
+      })
+
+      // The pass must still run: it ends the fade-in of a chapter opened from
+      // a link, which would stay invisible otherwise.
+      it("marks no verse for one the chapter lacks, but still runs the pass", () => {
+        queryTo([
+          ["verseStart", "9"],
+          ["verseEnd", "12"],
+        ])
+        const call = animationServiceSpy.scrollToVerseElement.mock.lastCall
+        expect([call?.[2], call?.[3]]).toEqual([-1, undefined])
+      })
+
+      it("does not fall over a parameter given twice", () => {
+        queryTo([["verseStart", ["1", "2"] as unknown as string]])
+        expect(
+          animationServiceSpy.scrollToVerseElement.mock.lastCall?.[2],
+        ).toBe(3)
+      })
+
+      it("takes the end of a range in the start's kind", () => {
+        queryTo([
+          ["verseStart", "A1"],
+          ["verseEnd", "2"],
+        ])
+        const call = animationServiceSpy.scrollToVerseElement.mock.lastCall
+        expect([call?.[2], call?.[3]]).toEqual([1, 2])
+
+        queryTo([
+          ["verseStart", "1"],
+          ["verseEnd", "2"],
+        ])
+        const chapterCall =
+          animationServiceSpy.scrollToVerseElement.mock.lastCall
+        expect([chapterCall?.[2], chapterCall?.[3]]).toEqual([3, 4])
+      })
+    })
+
     it("should not call getChapter if book and chapter didn't change on route update", () => {
       fixture.detectChanges() // Sets up initial sub
       apiServiceSpy.getChapter.mockClear()
@@ -269,6 +714,57 @@ describe("BibleReaderComponent", () => {
 
       expect(apiServiceSpy.getChapter).not.toHaveBeenCalled()
       expect(animationServiceSpy.scrollToVerseElement).toHaveBeenCalled()
+    })
+  })
+
+  // A first launch downloads the Bible, a blank screen until then.
+  describe("while the first book list loads", () => {
+    const notice = (): HTMLElement | null =>
+      fixture.nativeElement.querySelector(".books-loading")
+
+    beforeEach(() => {
+      bookServiceSpy.books$ = new Subject<Book[]>()
+    })
+
+    it("says the Bible is loading", () => {
+      fixture.detectChanges()
+
+      expect(notice()?.getAttribute("role")).toBe("status")
+      expect(notice()?.textContent).toContain("A carregar a Bíblia…")
+    })
+
+    it("says it is downloading only on the first launch", () => {
+      vi.spyOn(
+        TestBed.inject(OfflineDataService),
+        "isBibleDownloaded",
+      ).mockReturnValue(false)
+      fixture.detectChanges()
+
+      expect(notice()?.textContent).toContain("cerca de 5 MB")
+    })
+
+    // A cold start read the kept copy for seconds under the download wording.
+    it("just says loading once the Bible was downloaded", () => {
+      vi.spyOn(
+        TestBed.inject(OfflineDataService),
+        "isBibleDownloaded",
+      ).mockReturnValue(true)
+      fixture.detectChanges()
+
+      expect(notice()?.textContent).toContain("A carregar a Bíblia…")
+      expect(notice()?.textContent).not.toContain("5 MB")
+      expect(notice()?.querySelector("mat-icon")).toBeNull()
+    })
+
+    it("leaves a prerendered page's text alone", () => {
+      vi.spyOn(TestBed.inject(PendingTasks), "add").mockReturnValue(() => {})
+      fixture.nativeElement.insertAdjacentHTML(
+        "beforeend",
+        '<div class="chapterBlock"><verse>No princípio</verse></div>',
+      )
+      fixture.detectChanges()
+
+      expect(notice()).toBeNull()
     })
   })
 
@@ -287,17 +783,189 @@ describe("BibleReaderComponent", () => {
       fixture.nativeElement.querySelector(".books-unavailable")
 
     it("shows an empty state with a retry instead of a blank page", () => {
-      expect(component.book).toBeFalsy()
       expect(emptyState()?.getAttribute("role")).toBe("alert")
       expect(emptyState()?.textContent).toContain("Tentar novamente")
     })
 
-    it("retries loading the books from the empty state", async () => {
-      emptyState()?.querySelector("button")?.click()
+    // A first launch offline was a bare error page: no header, no menu.
+    it("keeps the header and its menu, over the About page", () => {
+      expect(component.book.id).toBe("about")
+      expect(fixture.nativeElement.querySelector("header")).not.toBeNull()
+      expect(fixture.nativeElement.querySelector("about")).not.toBeNull()
+    })
+
+    it("keeps the passage saved to open once the books load", () => {
+      expect(preferencesServiceSpy.setLastBookId).not.toHaveBeenCalled()
+      expect(preferencesServiceSpy.setLastChapterNumber).not.toHaveBeenCalled()
+    })
+
+    // Opened cold on /gn/5: once the books came, Génesis 5 failing took the
+    // reader back to the About page shown meanwhile, under /sobre/1.
+    it("keeps the passage asked for when it fails once the books come", async () => {
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      ;(
+        routerSpy as unknown as {
+          routerState: {
+            snapshot: { root: { firstChild: { params: object } } }
+          }
+        }
+      ).routerState.snapshot.root.firstChild.params = {
+        book: "gen",
+        chapter: "5",
+      }
+      ;(
+        routeMock as { paramMap: BehaviorSubject<Map<string, string>> }
+      ).paramMap.next(
+        new Map([
+          ["book", "gen"],
+          ["chapter", "5"],
+        ]),
+      )
+      apiServiceSpy.getChapter.mockReturnValue(
+        throwError(() => new Error("offline")),
+      )
+      routerSpy.navigate.mockClear()
+
+      unavailable$.next(false)
+      ;(bookServiceSpy.books$ as unknown as Subject<Book[]>).next(
+        mockBooks as unknown as Book[],
+      )
+      fixture.detectChanges()
       await fixture.whenStable()
+
+      expect(component.book.id).toBe("gen")
+      expect(component.chapterNumber).toBe(5)
+      expect(
+        fixture.nativeElement.querySelector(".chapter-unavailable")
+          ?.textContent,
+      ).toContain("Não foi possível carregar o capítulo")
+      expect(routerSpy.navigate).not.toHaveBeenCalledWith(
+        expect.arrayContaining(["/"]),
+        { replaceUrl: true },
+      )
+      expect(snackBarSpy.open).not.toHaveBeenCalled()
+    })
+
+    // Offline first launch, then a retry that works: the About page opened
+    // then is a page like any other, saved and gone back to on a failure.
+    it("treats the About page opened once the books come as any page", async () => {
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      ;(
+        routerSpy as unknown as {
+          routerState: {
+            snapshot: { root: { firstChild: { params: object } } }
+          }
+        }
+      ).routerState.snapshot.root.firstChild.params = {}
+      bookServiceSpy.findBook.mockImplementation(
+        (id: string) =>
+          (id === "about" ? mockBooks[1] : mockBooks[0]) as unknown as Book,
+      )
+      const paramMap = (
+        routeMock as { paramMap: BehaviorSubject<Map<string, string>> }
+      ).paramMap
+      paramMap.next(
+        new Map([
+          ["book", "about"],
+          ["chapter", "1"],
+        ]),
+      )
+
+      // As BookService does: the flag drops before the list goes out.
+      unavailable$.next(false)
+      ;(bookServiceSpy.books$ as unknown as Subject<Book[]>).next(
+        mockBooks as unknown as Book[],
+      )
+      fixture.detectChanges()
+      await fixture.whenStable()
+      expect(preferencesServiceSpy.setLastBookId).toHaveBeenCalledWith("about")
+
+      // The spec's reader has no real drawer (see the other route changes).
+      component.bookDrawer = createSpyObj("MatDrawer", ["close"]) as never
+      apiServiceSpy.getChapter.mockReturnValue(
+        throwError(() => new Error("offline")),
+      )
+      paramMap.next(
+        new Map([
+          ["book", "gen"],
+          ["chapter", "1"],
+        ]),
+      )
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      expect(component.book.id).toBe("about")
+      expect(
+        fixture.nativeElement.querySelector(".chapter-unavailable"),
+      ).toBeNull()
+      expect(snackBarSpy.open).toHaveBeenCalled()
+    })
+
+    // The About page's text and its arrows (to /sobre/2) stayed under
+    // Génesis 5 while that chapter loaded.
+    it("leaves nothing of the About page under the passage still loading", async () => {
+      ;(
+        routerSpy as unknown as {
+          routerState: {
+            snapshot: { root: { firstChild: { params: object } } }
+          }
+        }
+      ).routerState.snapshot.root.firstChild.params = {
+        book: "gen",
+        chapter: "5",
+      }
+      ;(
+        routeMock as { paramMap: BehaviorSubject<Map<string, string>> }
+      ).paramMap.next(
+        new Map([
+          ["book", "gen"],
+          ["chapter", "5"],
+        ]),
+      )
+      expect(component.chapter).toBeDefined()
+      apiServiceSpy.getChapter.mockReturnValue(new Subject<Chapter>())
+
+      unavailable$.next(false)
+      ;(bookServiceSpy.books$ as unknown as Subject<Book[]>).next(
+        mockBooks as unknown as Book[],
+      )
+      fixture.detectChanges()
+
+      expect(component.book.id).toBe("gen")
+      expect(component.chapter).toBeUndefined()
+      expect(component.canGoNext).toBe(false)
+      expect(fixture.nativeElement.querySelector("about")).toBeNull()
+    })
+
+    it("has no book list to open yet", () => {
+      expect(() => component.openBookDrawer({ open: true })).not.toThrow()
+      expect(() => component.openChapterDrawer({ open: true })).not.toThrow()
+    })
+
+    it("retries loading the books from the empty state", async () => {
+      vi.useFakeTimers()
+      emptyState()?.querySelector("button")?.click()
+      await vi.advanceTimersByTimeAsync(RETRY_FEEDBACK_MS)
 
       expect(bookServiceSpy.retryBooks).toHaveBeenCalled()
       expect(component.retryingBooks).toBe(false)
+    })
+
+    // Offline, the retry failed at once: the button never seemed to work.
+    it("shows the retry under way for a moment, though it fails at once", async () => {
+      vi.useFakeTimers()
+      const button = () =>
+        emptyState()?.querySelector("button") as HTMLButtonElement
+      button().click()
+      await vi.advanceTimersByTimeAsync(0)
+      fixture.detectChanges()
+
+      expect(button().textContent).toContain("A tentar…")
+      expect(button().disabled).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(RETRY_FEEDBACK_MS)
+      fixture.detectChanges()
+      expect(button().textContent).toContain("Tentar novamente")
     })
 
     it("hides the empty state once the books are available again", () => {
@@ -305,6 +973,234 @@ describe("BibleReaderComponent", () => {
       fixture.detectChanges()
 
       expect(emptyState()).toBeNull()
+    })
+  })
+
+  // Opened cold (João 4 from a link), there is no chapter to stay on: the
+  // toast faded over a blank page under «João 4», with no way to retry.
+  describe("when the first chapter opened fails to load", () => {
+    const failure = () =>
+      fixture.nativeElement.querySelector(
+        ".chapter-unavailable",
+      ) as HTMLElement | null
+
+    beforeEach(() => {
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      ;(
+        routerSpy as unknown as {
+          routerState: {
+            snapshot: { root: { firstChild: { queryParams: object } } }
+          }
+        }
+      ).routerState.snapshot.root.firstChild.queryParams = { verseStart: "3" }
+      apiServiceSpy.getChapter.mockReturnValue(
+        throwError(() => new Error("Internal Server Error")),
+      )
+    })
+
+    it("says so in the page, not in a passing toast", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      expect(failure()?.getAttribute("role")).toBe("alert")
+      expect(failure()?.textContent).toContain(
+        "Não foi possível carregar o capítulo",
+      )
+      expect(snackBarSpy.open).not.toHaveBeenCalled()
+    })
+
+    // Offline, from the app shell, the tab kept «Bíblia Sagrada Online — …».
+    it("names the chapter asked for in the tab", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      expect(seoServiceSpy.updateForChapter).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "gen" }),
+        1,
+      )
+    })
+
+    it("loads the chapter again, at the verse asked for, on «Tentar novamente»", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      apiServiceSpy.getChapter.mockReturnValue(
+        of(mockChapter as unknown as Chapter),
+      )
+      animationServiceSpy.scrollToVerseElement.mockClear()
+
+      const retry = failure()?.querySelector("button") as HTMLButtonElement
+      expect(retry.textContent).toContain("Tentar novamente")
+      retry.click()
+      await fixture.whenStable()
+
+      expect(apiServiceSpy.getChapter).toHaveBeenCalledTimes(2)
+      expect(apiServiceSpy.getChapter).toHaveBeenLastCalledWith("gen", 1)
+      expect(animationServiceSpy.scrollToVerseElement.mock.lastCall?.[2]).toBe(
+        3,
+      )
+      expect(failure()).toBeNull()
+    })
+
+    it("keeps the page up while a retry fails too", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      vi.useFakeTimers()
+
+      const retry = () =>
+        failure()?.querySelector("button") as HTMLButtonElement
+      retry().click()
+      await vi.advanceTimersByTimeAsync(0)
+      fixture.detectChanges()
+
+      expect(apiServiceSpy.getChapter).toHaveBeenCalledTimes(2)
+      // Failing at once, it still shows it was tried.
+      expect(retry().textContent).toContain("A tentar…")
+      expect(retry().disabled).toBe(true)
+      await vi.advanceTimersByTimeAsync(RETRY_FEEDBACK_MS)
+      fixture.detectChanges()
+      expect(retry().disabled).toBe(false)
+      expect(snackBarSpy.open).not.toHaveBeenCalled()
+    })
+
+    // A shared link to a verse's notes (/jo/4?verseStart=3&notes=3): the
+    // failure took verseStart and notes off the address and dropped the
+    // notes, so the retry opened the verse but not its notes.
+    it("keeps a linked verse's notes in the address and opens them on a retry", async () => {
+      ;(
+        routerSpy as unknown as {
+          routerState: {
+            snapshot: { root: { firstChild: { queryParams: object } } }
+          }
+        }
+      ).routerState.snapshot.root.firstChild.queryParams = {
+        verseStart: "3",
+        notes: "3",
+      }
+      const queryParamMap = (
+        routeMock as { queryParamMap: BehaviorSubject<Map<string, string>> }
+      ).queryParamMap
+      queryParamMap.next(
+        new Map([
+          ["verseStart", "3"],
+          ["notes", "3"],
+        ]),
+      )
+      // As the router would: a navigation without query params drops them.
+      routerSpy.navigate.mockImplementation((_commands, extras) => {
+        if (!extras?.queryParams) queryParamMap.next(new Map())
+        return Promise.resolve(true)
+      })
+      const sheet = vi
+        .spyOn(TestBed.inject(MatBottomSheet), "open")
+        .mockReturnValue({
+          afterDismissed: () => of(undefined),
+          dismiss: () => {},
+        } as never)
+      vi.spyOn(TestBed.inject(Location), "path").mockReturnValue(
+        "/gn/1?verseStart=3&notes=3",
+      )
+      vi.spyOn(TestBed.inject(Location), "replaceState").mockReturnValue(
+        undefined,
+      )
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      expect(routerSpy.navigate).not.toHaveBeenCalledWith(
+        ["/", "1-genesis", "1"],
+        { replaceUrl: true },
+      )
+
+      apiServiceSpy.getChapter.mockReturnValue(
+        of({
+          bookId: "gen",
+          number: 1,
+          verses: [1, 2, 3].map((number) => ({
+            bookId: "gen",
+            chapterNumber: 1,
+            number,
+            verseLabel: `${number}`,
+            text: [
+              { type: "text", text: "Texto" },
+              { type: "footnote", text: `Nota do ${number}`, reference: "a" },
+            ],
+          })),
+        } as unknown as Chapter),
+      )
+      ;(
+        (failure() as HTMLElement).querySelector("button") as HTMLButtonElement
+      ).click()
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      const data = sheet.mock.lastCall?.[1]?.data as { verse: Verse }
+      expect(data?.verse.number).toBe(3)
+    })
+
+    // Génesis 5 picked after Génesis 1 failed: the button still showing
+    // retried Génesis 1, cancelling Génesis 5, and showed it under /gn/5.
+    it("doesn't let the retry cancel a newer chapter on its way", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      component.bookDrawer = createSpyObj("MatDrawer", ["close"]) as never
+      const gn5 = new Subject<Chapter>()
+      apiServiceSpy.getChapter.mockReturnValue(gn5)
+      ;(
+        routeMock as { paramMap: BehaviorSubject<Map<string, string>> }
+      ).paramMap.next(
+        new Map([
+          ["book", "gen"],
+          ["chapter", "5"],
+        ]),
+      )
+      await fixture.whenStable()
+      apiServiceSpy.getChapter.mockClear()
+
+      const button = (failure() as HTMLElement).querySelector(
+        "button",
+      ) as HTMLButtonElement
+      expect(button.disabled).toBe(true)
+      component.retryChapter()
+
+      expect(apiServiceSpy.getChapter).not.toHaveBeenCalled()
+      expect(gn5.observed).toBe(true)
+      gn5.next({ ...mockChapter, number: 5 } as unknown as Chapter)
+      expect(component.chapterNumber).toBe(5)
+    })
+
+    // Génesis 5 picked after Génesis 1 failed, and failing too: the URL went
+    // back to /gn/1 while «Tentar novamente» loaded and saved Génesis 5.
+    it("keeps the URL and header on the chapter a retry loads", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      component.bookDrawer = createSpyObj("MatDrawer", ["close"]) as never
+      ;(
+        routeMock as { paramMap: BehaviorSubject<Map<string, string>> }
+      ).paramMap.next(
+        new Map([
+          ["book", "gen"],
+          ["chapter", "5"],
+        ]),
+      )
+      await fixture.whenStable()
+
+      expect(component.chapterNumber).toBe(5)
+      // The address (/gn/5) already names it: nothing takes it back to /gn/1.
+      expect(routerSpy.navigate).not.toHaveBeenCalledWith(
+        ["/", "1-genesis", "1"],
+        { replaceUrl: true },
+      )
+
+      apiServiceSpy.getChapter.mockReturnValue(
+        of({ ...mockChapter, number: 5 } as unknown as Chapter),
+      )
+      ;(
+        (failure() as HTMLElement).querySelector("button") as HTMLButtonElement
+      ).click()
+      await fixture.whenStable()
+
+      expect(apiServiceSpy.getChapter).toHaveBeenLastCalledWith("gen", 5)
+      expect(component.chapterNumber).toBe(5)
+      expect(preferencesServiceSpy.setLastChapterNumber).toHaveBeenCalledWith(5)
     })
   })
 
@@ -326,7 +1222,10 @@ describe("BibleReaderComponent", () => {
       component.goToNextChapter()
       expect(autoScrollServiceSpy.stop).toHaveBeenCalled()
       expect(component.isNavigatingForwards).toBe(true)
-      expect(routerSpy.navigate).toHaveBeenCalledWith(["/", "1-genesis", "2"])
+      expect(routerSpy.navigate).toHaveBeenCalledWith(
+        ["/", "1-genesis", "2"],
+        STEP,
+      )
     })
 
     it("goToPreviousChapter should navigate backwards and stop scroll", () => {
@@ -334,7 +1233,10 @@ describe("BibleReaderComponent", () => {
       component.goToPreviousChapter()
       expect(autoScrollServiceSpy.stop).toHaveBeenCalled()
       expect(component.isNavigatingBackwards).toBe(true)
-      expect(routerSpy.navigate).toHaveBeenCalledWith(["/", "1-genesis", "1"])
+      expect(routerSpy.navigate).toHaveBeenCalledWith(
+        ["/", "1-genesis", "1"],
+        STEP,
+      )
     })
 
     it("replaces the history entry for chapter steps in the native apps", () => {
@@ -345,8 +1247,8 @@ describe("BibleReaderComponent", () => {
       component.goToPreviousChapter()
 
       expect(vi.mocked(routerSpy.navigate).mock.calls).toEqual([
-        [["/", "1-genesis", "3"], { replaceUrl: true }],
-        [["/", "1-genesis", "1"], { replaceUrl: true }],
+        [["/", "1-genesis", "3"], { ...STEP, replaceUrl: true }],
+        [["/", "1-genesis", "1"], { ...STEP, replaceUrl: true }],
       ])
     })
 
@@ -371,6 +1273,8 @@ describe("BibleReaderComponent", () => {
         expect(links.length).toBeGreaterThan(0)
         for (const link of links) {
           expect(link.injector.get(RouterLink).replaceUrl).toBe(native)
+          // Reading on, which keeps "Voltar para …" (ToastService).
+          expect(link.injector.get(RouterLink).info).toBe(CHAPTER_STEP)
         }
       })
     }
@@ -393,6 +1297,19 @@ describe("BibleReaderComponent", () => {
       expect(TestBed.inject(BackButtonService).closeTopmost()).toBe(false)
     })
 
+    // The browser's Back on the website closes the drawer through the history
+    // entry it keeps while a panel opens and closes.
+    it("tells the back button when the drawer opens and closes", () => {
+      const changed = vi.spyOn(TestBed.inject(BackButtonService), "changed")
+      const drawer: HTMLElement =
+        fixture.nativeElement.querySelector("mat-drawer")
+
+      drawer.dispatchEvent(new Event("openedStart"))
+      expect(changed).toHaveBeenCalledTimes(1)
+      drawer.dispatchEvent(new Event("closedStart"))
+      expect(changed).toHaveBeenCalledTimes(2)
+    })
+
     it("gives light haptic feedback when turning to another chapter", () => {
       component.chapterNumber = 2
       component.goToNextChapter()
@@ -401,15 +1318,41 @@ describe("BibleReaderComponent", () => {
       expect(hapticsSpy.light).toHaveBeenCalledTimes(2)
     })
 
-    // A second swipe during the slide asked for the chapter already on its
-    // way: nothing happened, but it buzzed.
-    it("takes no second step, and gives no buzz, while a chapter is on its way", () => {
+    // Taps during the slide were dropped: five of six in a burst.
+    it("goes on from the chapter on its way for each step during the slide", () => {
       component.goToNextChapter()
       component.goToNextChapter()
       component.goToPreviousChapter()
 
-      expect(routerSpy.navigate).toHaveBeenCalledTimes(1)
-      expect(hapticsSpy.light).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(routerSpy.navigate).mock.calls).toEqual([
+        [["/", "1-genesis", "2"], STEP],
+        [["/", "1-genesis", "3"], STEP],
+        [["/", "1-genesis", "2"], STEP],
+      ])
+      expect(hapticsSpy.light).toHaveBeenCalledTimes(3)
+      expect(component.nextChapterLink).toEqual(["/", "1-genesis", "3"])
+    })
+
+    it("points the arrows past the chapter on its way", () => {
+      component.prepareChapterNavigation(true)
+
+      expect(component.nextChapterLink).toEqual(["/", "1-genesis", "3"])
+      expect(component.previousChapterLink).toEqual(["/", "1-genesis", "1"])
+    })
+
+    it("keeps the slide for the step that superseded a navigation", async () => {
+      let firstEnds: (ok: boolean) => void = () => {}
+      routerSpy.navigate.mockReturnValueOnce(
+        new Promise<boolean>((resolve) => {
+          firstEnds = resolve
+        }),
+      )
+      component.goToNextChapter()
+      component.goToNextChapter()
+      firstEnds(false)
+      await Promise.resolve()
+
+      expect(component.isNavigatingForwards).toBe(true)
     })
 
     it("steps again when the navigation came to nothing", async () => {
@@ -444,6 +1387,26 @@ describe("BibleReaderComponent", () => {
       component.onSwipeMove(-40)
 
       expect(component.pagedNav?.dragBy).not.toHaveBeenCalled()
+    })
+
+    it("leaves the chapter alone when the swipe is on the open drawer", () => {
+      component.viewMode = "paged"
+      component.bookDrawer = createSpyObj<MatDrawer>("MatDrawer", ["close"], {
+        opened: true,
+      })
+      component.pagedNav = createSpyObj("PagedNavigationDirective", [
+        "dragBy",
+        "nextPage",
+        "prevPage",
+      ]) as unknown as PagedNavigationDirective
+
+      component.onSwipeMove(-40)
+      component.onSwipeLeft()
+      component.onSwipeRight()
+
+      expect(component.pagedNav?.dragBy).not.toHaveBeenCalled()
+      expect(component.pagedNav?.nextPage).not.toHaveBeenCalled()
+      expect(component.pagedNav?.prevPage).not.toHaveBeenCalled()
     })
 
     it("gives no haptic feedback at either end of the book", () => {
@@ -718,6 +1681,21 @@ describe("BibleReaderComponent", () => {
       expect(component.textSize).toEqual(size)
     })
 
+    it("lays the pages out anew when the text's size changes", () => {
+      component.pagedNav = createSpyObj("PagedNavigationDirective", [
+        "relayout",
+      ]) as unknown as PagedNavigationDirective
+
+      component.onTextSizeChange({
+        percent: 120,
+        min: 70,
+        max: 235,
+        canReset: true,
+      })
+
+      expect(component.pagedNav?.relayout).toHaveBeenCalledTimes(1)
+    })
+
     // "Livro seguinte" is a link: auto-scroll stops when it is followed here,
     // not when it is opened in a new tab.
     it("stops auto-scroll for a plain click on the next book's card only", () => {
@@ -765,7 +1743,10 @@ describe("BibleReaderComponent", () => {
     it("onSwipeLeft should go to next chapter if scrolling mode", () => {
       component.viewMode = "scrolling"
       component.onSwipeLeft()
-      expect(routerSpy.navigate).toHaveBeenCalledWith(["/", "1-genesis", "2"])
+      expect(routerSpy.navigate).toHaveBeenCalledWith(
+        ["/", "1-genesis", "2"],
+        STEP,
+      )
     })
 
     it("onSwipeLeft should go to next page if paged mode", () => {
@@ -781,7 +1762,10 @@ describe("BibleReaderComponent", () => {
       component.chapterNumber = 2
       component.viewMode = "scrolling"
       component.onSwipeRight()
-      expect(routerSpy.navigate).toHaveBeenCalledWith(["/", "1-genesis", "1"])
+      expect(routerSpy.navigate).toHaveBeenCalledWith(
+        ["/", "1-genesis", "1"],
+        STEP,
+      )
     })
 
     it("onSwipeRight should go to prev page if paged mode", () => {
@@ -796,14 +1780,20 @@ describe("BibleReaderComponent", () => {
     it("onArrowPress should handle arrow directions", () => {
       component.chapterNumber = 2
       component.onArrowPress(new KeyboardEvent("keydown", { key: "ArrowLeft" }))
-      expect(routerSpy.navigate).toHaveBeenCalledWith(["/", "1-genesis", "1"])
+      expect(routerSpy.navigate).toHaveBeenCalledWith(
+        ["/", "1-genesis", "1"],
+        STEP,
+      )
 
       land()
       routerSpy.navigate.mockClear()
       component.onArrowPress(
         new KeyboardEvent("keydown", { key: "ArrowRight" }),
       )
-      expect(routerSpy.navigate).toHaveBeenCalledWith(["/", "1-genesis", "3"])
+      expect(routerSpy.navigate).toHaveBeenCalledWith(
+        ["/", "1-genesis", "3"],
+        STEP,
+      )
     })
 
     // The shortcut fired from anywhere: ← in the book filter changed the
@@ -836,7 +1826,38 @@ describe("BibleReaderComponent", () => {
 
       it("turn the chapter from the page", () => {
         press({}, attach(document.createElement("div")))
-        expect(routerSpy.navigate).toHaveBeenCalledWith(["/", "1-genesis", "3"])
+        expect(routerSpy.navigate).toHaveBeenCalledWith(
+          ["/", "1-genesis", "3"],
+          STEP,
+        )
+      })
+
+      // Held, → raced through the book at the key's repeat rate: a second
+      // of it reached Génesis 30.
+      it("turn one chapter while held, not one per repeat", () => {
+        press({})
+        for (let i = 0; i < 10; i++) press({ repeat: true })
+
+        expect(routerSpy.navigate).toHaveBeenCalledTimes(1)
+        expect(hapticsSpy.light).toHaveBeenCalledTimes(1)
+      })
+
+      it("keep turning pages while held, but stop at the chapter's end", () => {
+        component.viewMode = "paged"
+        const pages = createSpyObj("PagedNavigationDirective", [
+          "nextPage",
+          "prevPage",
+        ])
+        // The last page: a turn on goes to the next chapter.
+        pages.nextPage.mockImplementation(() => component.goToNextChapter())
+        component.pagedNav = pages as unknown as PagedNavigationDirective
+
+        for (let i = 0; i < 3; i++) press({ repeat: true })
+        expect(pages.nextPage).toHaveBeenCalledTimes(3)
+        expect(routerSpy.navigate).not.toHaveBeenCalled()
+
+        press({})
+        expect(routerSpy.navigate).toHaveBeenCalledTimes(1)
       })
 
       it("leave a text field's caret alone", () => {
@@ -879,7 +1900,10 @@ describe("BibleReaderComponent", () => {
 
         press({}, attach(document.createElement("div")))
 
-        expect(routerSpy.navigate).toHaveBeenCalledWith(["/", "1-genesis", "3"])
+        expect(routerSpy.navigate).toHaveBeenCalledWith(
+          ["/", "1-genesis", "3"],
+          STEP,
+        )
       })
 
       it("don't turn the chapter while the book drawer is open", () => {
@@ -942,11 +1966,153 @@ describe("BibleReaderComponent", () => {
       it("keep a phone's side margin inside each page", () => {
         const { view, chapter } = pagedAt(390)
 
-        expect(chapter.paddingLeft).toBe("15px")
-        expect(chapter.paddingRight).toBe("15px")
+        expect(chapter.paddingLeft).toBe("20px")
+        expect(chapter.paddingRight).toBe("20px")
         // Nothing outside the columns, so a page advances by its width.
         expect(view.paddingLeft).toBe("0px")
         expect(view.columnGap).toBe("0px")
+      })
+
+      // A phone opens ragged-right; the menus' Justificado has to win over it.
+      it("set a phone's text ragged-right until justified is chosen", () => {
+        expect(frame, "the specs run in a frame").toBeTruthy()
+        if (frame) frame.style.width = "390px"
+        const block = render("scrolling").querySelector(
+          ".bookBlock",
+        ) as HTMLElement
+        expect(getComputedStyle(block).textAlign).toBe("start")
+
+        document.documentElement.classList.add("justified-text")
+        try {
+          expect(getComputedStyle(block).textAlign).toBe("justify")
+        } finally {
+          document.documentElement.classList.remove("justified-text")
+        }
+      })
+
+      it("give scrolling text the same side margin as a page", () => {
+        expect(frame, "the specs run in a frame").toBeTruthy()
+        if (frame) frame.style.width = "390px"
+        const block = render("scrolling").querySelector(
+          ".bookBlock",
+        ) as HTMLElement
+        expect(getComputedStyle(block).marginLeft).toBe("20px")
+        expect(getComputedStyle(block).marginRight).toBe("20px")
+      })
+
+      // The ‹ › arrows sat over each page's last line of text.
+      it("keep a phone's last line clear of the arrows", () => {
+        // A Mac with a mouse draws classic scrollbars, and the test bed's
+        // unstyled icon names overflow the frame: the fixed arrows then sit
+        // above the horizontal one, inside innerHeight. Always draw them.
+        const scrollbars = document.createElement("style")
+        scrollbars.textContent =
+          "::-webkit-scrollbar { width: 15px; height: 15px }"
+        document.head.append(scrollbars)
+        try {
+          pagedAt(390)
+          const host = fixture.nativeElement as HTMLElement
+          const box = (selector: string) =>
+            (
+              host.querySelector(selector) as HTMLElement
+            ).getBoundingClientRect()
+          // The pages end at the screen's foot (the spec renders no header,
+          // so they start higher): what they keep clear below the text.
+          const kept =
+            box(".paged-view-container").bottom - box(".paged-view").bottom
+          // The arrows' `bottom` counts from here, not from innerHeight.
+          const foot = document.documentElement.clientHeight
+          for (const arrow of ["button.next-chapter", "button.prev-chapter"]) {
+            expect(foot - box(arrow).top, arrow).toBeLessThanOrEqual(kept)
+          }
+        } finally {
+          scrollbars.remove()
+        }
+      })
+
+      it("keep only the footer's room in the apps, which draw no arrows", () => {
+        document.body.classList.add("native-chrome")
+        try {
+          pagedAt(390)
+          const host = fixture.nativeElement as HTMLElement
+          const box = (selector: string) =>
+            (
+              host.querySelector(selector) as HTMLElement
+            ).getBoundingClientRect()
+          expect(
+            box(".paged-view-container").bottom - box(".paged-view").bottom,
+          ).toBeCloseTo(78, 0)
+        } finally {
+          document.body.classList.remove("native-chrome")
+        }
+      })
+
+      // The copyright shares the arrows' row there (styles.css): the iOS
+      // rule above took 78px off every Android page.
+      it("give Android's text the whole page", () => {
+        document.body.classList.add("native-chrome", "platform-android")
+        try {
+          // A <bible-reader> host, for the Android rules in styles.css.
+          fixture = TestBed.createComponent(BibleReaderComponent, {
+            inferTagName: true,
+          })
+          component = fixture.componentInstance
+          pagedAt(390)
+          const host = fixture.nativeElement as HTMLElement
+          const pages = host.querySelector(
+            ".paged-view-container",
+          ) as HTMLElement
+          // The drawer's flex column isn't rendered here: size it as it would.
+          pages.style.height = "500px"
+          expect(
+            (host.querySelector(".paged-view") as HTMLElement).offsetHeight,
+          ).toBe(500)
+        } finally {
+          document.body.classList.remove("native-chrome", "platform-android")
+        }
+      })
+
+      // Scrolling, it ended the text above a blank band the arrows' row needs.
+      // With the drawer's real classes (the rules in styles.css want them), a
+      // wide window and unequal side insets, as a phone in landscape: the
+      // centring shift would move it off the gap between the arrows.
+      it("put Android's copyright between the arrows when scrolling too", async () => {
+        document.body.classList.add("native-chrome", "platform-android")
+        const root = document.documentElement.style
+        root.setProperty("--app-inset-left", "48px")
+        root.setProperty("--app-inset-right", "0px")
+        try {
+          expect(frame, "the specs run in a frame").toBeTruthy()
+          if (frame) frame.style.width = "800px"
+          TestBed.resetTestingModule()
+          await setUpTestBed({ imports: [MatSidenavModule] })
+          fixture = TestBed.createComponent(BibleReaderComponent, {
+            inferTagName: true,
+          })
+          component = fixture.componentInstance
+          fixture.detectChanges()
+          component.viewMode = "scrolling"
+          component.chapter = { bookId: "gen", number: 2 } as Chapter
+          component.chapterNumber = 2
+          ;(
+            component as unknown as { cdr: ChangeDetectorRef }
+          ).cdr.markForCheck()
+          fixture.detectChanges()
+          const footer = (fixture.nativeElement as HTMLElement).querySelector(
+            ".mat-drawer-content > .copyright-footer",
+          ) as HTMLElement
+          expect(footer, "a child of the drawer's content").toBeTruthy()
+          const style = getComputedStyle(footer)
+          expect(footer.classList).not.toContain("fixed-footer")
+          expect(style.marginLeft).toBe("136px")
+          expect(style.marginBottom).toBe("-56px")
+          expect(style.minHeight).toBe("56px")
+          expect(style.position).toBe("static")
+        } finally {
+          document.body.classList.remove("native-chrome", "platform-android")
+          root.removeProperty("--app-inset-left")
+          root.removeProperty("--app-inset-right")
+        }
       })
 
       it("keep a tablet's margins inside each of its two columns", () => {
@@ -968,6 +2134,37 @@ describe("BibleReaderComponent", () => {
 
       container.classList.add("large-text")
       expect(getComputedStyle(block).textAlign).toBe("start")
+    })
+
+    // The menu said Justificado while the largest sizes stayed ragged-right.
+    it("keeps an explicit justified choice at the largest sizes", () => {
+      const host = render("scrolling")
+      const container = host.querySelector(".text-container") as HTMLElement
+      const block = host.querySelector(".bookBlock") as HTMLElement
+      container.classList.add("large-text")
+
+      document.documentElement.classList.add("justified-text")
+      try {
+        expect(getComputedStyle(block).textAlign).toBe("justify")
+      } finally {
+        document.documentElement.classList.remove("justified-text")
+      }
+    })
+
+    // The reader's choice in the menu (TextAlignService), over the default.
+    it("sets the text ragged-right and unhyphenated when chosen", () => {
+      const block = render("scrolling").querySelector(
+        ".bookBlock",
+      ) as HTMLElement
+      expect(getComputedStyle(block).hyphens).toBe("auto")
+
+      document.documentElement.classList.add("ragged-text")
+      try {
+        expect(getComputedStyle(block).textAlign).toBe("start")
+        expect(getComputedStyle(block).hyphens).toBe("manual")
+      } finally {
+        document.documentElement.classList.remove("ragged-text")
+      }
     })
 
     function heightWithInset(element: HTMLElement, inset: string): number {
@@ -1022,6 +2219,35 @@ describe("BibleReaderComponent", () => {
     })
   })
 
+  // The drawer was an unnamed region: a screen reader heard neither what it
+  // lists nor that it holds the focus.
+  it("names the drawer after what it lists, as a modal dialog", () => {
+    fixture.detectChanges()
+    const drawer = () =>
+      (fixture.nativeElement as HTMLElement).querySelector(
+        "mat-drawer",
+      ) as HTMLElement
+
+    expect(drawer().getAttribute("role")).toBe("dialog")
+    expect(drawer().getAttribute("aria-modal")).toBe("true")
+    expect(drawer().getAttribute("aria-label")).toBe("Livros")
+
+    component.showBooks = false
+    ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+    fixture.detectChanges()
+    expect(drawer().getAttribute("aria-label")).toBe("Capítulos")
+  })
+
+  // The text, the About page and the introductions were in no landmark.
+  it("holds the text in the page's one main landmark", () => {
+    fixture.detectChanges()
+    const host = fixture.nativeElement as HTMLElement
+    const main = host.querySelectorAll('main, [role="main"]')
+
+    expect(main.length).toBe(1)
+    expect(main[0].querySelector(".bookBlock")).not.toBeNull()
+  })
+
   describe("Drawer Actions", () => {
     beforeEach(() => {
       fixture.detectChanges()
@@ -1072,6 +2298,12 @@ describe("BibleReaderComponent", () => {
       autoScrollServiceSpy.stop.mockClear()
       component.goToPassage({ bookId: "gen", chapter: 3 })
       expect(autoScrollServiceSpy.stop).toHaveBeenCalled()
+    })
+
+    it("opens the pastoral index from the book list, in its own page", () => {
+      component.goToPassage({ bookId: "indice" })
+
+      expect(routerSpy.navigate).toHaveBeenCalledWith(["/indice"])
     })
 
     it("onBookSubmit opens chapter 1 even when the book has an introduction", () => {
@@ -1141,6 +2373,15 @@ describe("BibleReaderComponent", () => {
       expect(component.showAutoScrollControls).toBe(false)
     })
 
+    it("brings the auto-scroll controls back after the pages", () => {
+      component.toggleAutoScrollControlsVisibility()
+
+      component.onToggleViewMode()
+      expect(component.showAutoScrollControls).toBe(false)
+      component.onToggleViewMode()
+      expect(component.showAutoScrollControls).toBe(true)
+    })
+
     it("onToggleViewMode should switch back to scrolling mode", async () => {
       vi.useFakeTimers()
       component.viewMode = "paged"
@@ -1149,6 +2390,197 @@ describe("BibleReaderComponent", () => {
       expect(preferencesServiceSpy.setViewMode).toHaveBeenCalledWith(
         "scrolling",
       )
+    })
+  })
+
+  // Switching views from the menu went to the chapter's top (/lc/15 at 20).
+  describe("switching views keeps the verse being read", () => {
+    let host: HTMLElement
+
+    beforeEach(async () => {
+      TestBed.resetTestingModule()
+      await setUpTestBed({
+        imports: [MatSidenavModule, PagedNavigationDirective],
+      })
+      // A <bible-reader> host, for the native-chrome rules in styles.css.
+      fixture = TestBed.createComponent(BibleReaderComponent, {
+        inferTagName: true,
+      })
+      component = fixture.componentInstance
+      const verses = Array.from({ length: 40 }, (_, i) => ({
+        bookId: "gen",
+        chapterNumber: 1,
+        number: i + 1,
+        text: [],
+      }))
+      apiServiceSpy.getChapter.mockReturnValue(
+        of({ ...mockChapter, verses } as unknown as Chapter),
+      )
+      fixture.detectChanges()
+      await fixture.whenStable()
+      host = fixture.nativeElement as HTMLElement
+      // VerseComponent isn't imported: give each verse a few lines of its own.
+      for (const verse of Array.from(host.querySelectorAll("verse"))) {
+        verse.textContent = `${verse.id} ${"Palavra ".repeat(60)}`
+      }
+    })
+
+    /** Whether a line of the verse is inside the scroller's box. */
+    function inView(verse: Element, scroller: HTMLElement): boolean {
+      const view = scroller.getBoundingClientRect()
+      return Array.from(verse.getClientRects()).some(
+        (line) =>
+          line.bottom > view.top &&
+          line.top < view.bottom &&
+          line.right > view.left &&
+          line.left < view.right,
+      )
+    }
+
+    const showing = (scroller: HTMLElement) =>
+      Array.from(host.querySelectorAll("verse")).find((verse) =>
+        inView(verse, scroller),
+      ) as HTMLElement
+
+    const drawer = () => host.querySelector("mat-drawer-content") as HTMLElement
+    const pages = () =>
+      host.querySelector(".paged-view-container") as HTMLElement
+
+    async function toggle(): Promise<void> {
+      component.onToggleViewMode()
+      fixture.detectChanges()
+      await fixture.whenStable()
+    }
+
+    it("from the scroll to the page it is on, and back", async () => {
+      ;(host.querySelector('verse[id="20"]') as HTMLElement).scrollIntoView({
+        block: "start",
+      })
+      const reading = showing(drawer())
+      expect(Number(reading.id)).toBeGreaterThan(15)
+
+      await toggle()
+      expect(pages().scrollLeft).toBeGreaterThan(0)
+      expect(inView(reading, pages())).toBe(true)
+
+      const first = showing(pages())
+      await toggle()
+      expect(drawer().scrollTop).toBeGreaterThan(0)
+      expect(inView(first, drawer())).toBe(true)
+    })
+
+    const verse = (id: number) =>
+      host.querySelector(`verse[id="${id}"]`) as HTMLElement
+
+    /** Scrolls the verse's first line to `offset` px below the view's top. */
+    function scrollVerseTo(id: number, offset: number): void {
+      drawer().scrollTop +=
+        verse(id).getClientRects()[0].top -
+        drawer().getBoundingClientRect().top -
+        offset
+    }
+
+    // The tail of verse 19 shares verse 20's first line: it went to 19's
+    // page, a page early, and walked back further at every switch.
+    it("goes to the verse starting in view, not the one ending there", async () => {
+      scrollVerseTo(20, 2)
+      const scrollToPage = vi.spyOn(
+        component.pagedNav as PagedNavigationDirective,
+        "scrollToPage",
+      )
+
+      await toggle()
+
+      expect(scrollToPage).toHaveBeenCalledWith(verse(20), "instant")
+    })
+
+    it("goes to the verse a link opened on while it shows", async () => {
+      ;(
+        routeMock as { queryParamMap: BehaviorSubject<unknown> }
+      ).queryParamMap.next(new Map([["verseStart", "22"]]))
+      scrollVerseTo(21, 2)
+      expect(inView(verse(22), drawer())).toBe(true)
+      const scrollToPage = vi.spyOn(
+        component.pagedNav as PagedNavigationDirective,
+        "scrollToPage",
+      )
+
+      await toggle()
+
+      expect(scrollToPage).toHaveBeenCalledWith(verse(22), "instant")
+    })
+
+    it("brings back to the top the first verse starting on the page", async () => {
+      await toggle()
+      const page = pages()
+      const box = page.getBoundingClientRect()
+      const onPage = (rect: DOMRect) =>
+        rect.left >= box.left - 1 && rect.left < box.right
+      // A page that opens with the end of a verse begun on the page before.
+      let starting: HTMLElement | undefined
+      for (let left = 0; !starting && left < page.scrollWidth; left += 50) {
+        page.scrollLeft = left
+        if (onPage(showing(page).getClientRects()[0])) continue
+        starting = Array.from(host.querySelectorAll<HTMLElement>("verse")).find(
+          (candidate) => onPage(candidate.getClientRects()[0]),
+        )
+      }
+      expect(starting).toBeDefined()
+
+      await toggle()
+
+      const top = drawer().getBoundingClientRect().top
+      expect(starting?.getClientRects()[0].top).toBeCloseTo(top, -1)
+    })
+
+    // The apps' bars float over the text: a verse under the top bar is not
+    // being read, and one scrolled to the top went under it.
+    describe("under the native bars", () => {
+      const BAR = 300
+
+      beforeEach(() => {
+        document.body.classList.add("native-chrome")
+        document.documentElement.style.setProperty(
+          "--native-chrome-top",
+          `${BAR}px`,
+        )
+      })
+
+      afterEach(() => {
+        document.body.classList.remove("native-chrome")
+        document.documentElement.style.removeProperty("--native-chrome-top")
+      })
+
+      it("reads the verse below the top bar, not under it", async () => {
+        const scroller = drawer()
+        const verse20 = host.querySelector('verse[id="20"]') as HTMLElement
+        scroller.scrollTop +=
+          verse20.getClientRects()[0].top -
+          (scroller.getBoundingClientRect().top + BAR)
+        const scrollToPage = vi.spyOn(
+          component.pagedNav as PagedNavigationDirective,
+          "scrollToPage",
+        )
+
+        await toggle()
+
+        expect(scrollToPage).toHaveBeenCalledWith(verse20, "instant")
+      })
+
+      it("brings the verse back below the top bar", async () => {
+        await toggle()
+        ;(component.pagedNav as PagedNavigationDirective).scrollToPage(
+          verse(20),
+          "instant",
+        )
+
+        await toggle()
+
+        const top = drawer().getBoundingClientRect().top + BAR
+        expect(verse(20).getClientRects()[0].top).toBeGreaterThanOrEqual(
+          top - 1,
+        )
+      })
     })
   })
 
@@ -1262,6 +2694,45 @@ describe("BibleReaderComponent", () => {
       })
     })
 
+    // Left through Search before it landed, the introduction gave the
+    // selection its passage, over the next reader's chapter.
+    it("keeps a gone reader's late introduction from the verse selection", async () => {
+      const samuel = {
+        id: "1sa",
+        name: "1 Samuel",
+        shortName: "1 Samuel",
+        abrv: "1 Sm",
+        chapterCount: 31,
+        sharedIntroSlug: "samuel",
+        introduction: [],
+      } as unknown as Book
+      component.book = samuel
+      let resolveIntro: (book: Book) => void = () => {}
+      bookServiceSpy.loadGroupIntroBody.mockReturnValue(
+        new Promise<Book>((resolve) => {
+          resolveIntro = resolve
+        }),
+      )
+      const setChapter = vi.spyOn(
+        TestBed.inject(VerseSelectionService),
+        "setChapter",
+      )
+
+      component.getChapter(0)
+      component.ngOnDestroy()
+      resolveIntro({
+        ...samuel,
+        introduction: [{ type: "introParagraph", text: "Texto" }],
+      } as unknown as Book)
+      await fixture.whenStable()
+
+      expect(setChapter).not.toHaveBeenCalledWith(
+        expect.objectContaining({ id: "1sa" }),
+        0,
+        undefined,
+      )
+    })
+
     it("stays on the shown chapter when an introduction body fails to load", async () => {
       // Tapping "previous" on chapter 1 of a shared-introduction book while
       // offline: the slide direction used to stay set, so the next chapter
@@ -1289,7 +2760,7 @@ describe("BibleReaderComponent", () => {
       expect(snackBarSpy.open).toHaveBeenCalled()
       expect(routerSpy.navigate).toHaveBeenCalledWith(
         ["/", expect.anything(), "1"],
-        { replaceUrl: true },
+        REVERT,
       )
     })
 
@@ -1494,13 +2965,79 @@ describe("BibleReaderComponent", () => {
       )
     })
 
+    // The verses chosen belong to the chapter shown: a new one lets them go.
+    it("hands the verse selection each chapter applied", async () => {
+      vi.useFakeTimers()
+      const setChapter = vi.spyOn(
+        TestBed.inject(VerseSelectionService),
+        "setChapter",
+      )
+      apiServiceSpy.getChapter.mockReturnValue(
+        of(mockChapter as unknown as Chapter),
+      )
+
+      component.getChapter(1)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(setChapter).toHaveBeenCalledWith(
+        component.book,
+        1,
+        mockChapter.verses,
+      )
+    })
+
+    // A first-time reader is told, once, that a verse is chosen by a tap.
+    it("offers the verse hint on a chapter with verses", async () => {
+      vi.useFakeTimers()
+      const offer = vi.spyOn(TestBed.inject(VerseSelectionService), "offerHint")
+      apiServiceSpy.getChapter.mockReturnValue(
+        of({
+          ...mockChapter,
+          verses: [{ bookId: "gen", chapterNumber: 1, number: 1, text: [] }],
+        } as unknown as Chapter),
+      )
+
+      component.getChapter(1)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(offer).toHaveBeenCalled()
+    })
+
+    // The hint due for a chapter showed over its introduction.
+    it("withdraws the verse hint on a page with no verses", async () => {
+      vi.useFakeTimers()
+      const selection = TestBed.inject(VerseSelectionService)
+      const withdraw = vi.spyOn(selection, "withdrawHint")
+      apiServiceSpy.getChapter.mockReturnValue(
+        of({ ...mockChapter, verses: [] } as unknown as Chapter),
+      )
+
+      component.getChapter(1)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(withdraw).toHaveBeenCalled()
+    })
+
+    // Back would otherwise let go a pick no page shows, before leaving.
+    it("lets the verses chosen, and the hint, go when the reader goes", () => {
+      const selection = TestBed.inject(VerseSelectionService)
+      const clear = vi.spyOn(selection, "clear")
+      const withdrawHint = vi.spyOn(selection, "withdrawHint")
+
+      component.ngOnDestroy()
+
+      expect(clear).toHaveBeenCalled()
+      expect(withdrawHint).toHaveBeenCalled()
+    })
+
     it("should call scrollToEnd when navigating backwards in paged mode", async () => {
       vi.useFakeTimers()
       component.viewMode = "paged"
       component.isNavigatingBackwards = true
       component.pagedNav = createSpyObj("PagedNavigationDirective", [
         "scrollToEnd",
-        "ensureAlignedScrollWidth",
+        "openAtStart",
+        "releaseDrag",
       ]) as unknown as PagedNavigationDirective
 
       apiServiceSpy.getChapter.mockReturnValue(
@@ -1521,18 +3058,17 @@ describe("BibleReaderComponent", () => {
       expect(capturedCallback).toBeDefined()
       if (capturedCallback) capturedCallback()
       expect(component.pagedNav?.scrollToEnd).toHaveBeenCalled()
-      expect(
-        component.pagedNav?.ensureAlignedScrollWidth,
-      ).not.toHaveBeenCalled()
+      expect(component.pagedNav?.openAtStart).not.toHaveBeenCalled()
     })
 
-    it("should call ensureAlignedScrollWidth when navigating forwards in paged mode", async () => {
+    it("should open at the start when navigating forwards in paged mode", async () => {
       vi.useFakeTimers()
       component.viewMode = "paged"
       component.isNavigatingForwards = true
       component.pagedNav = createSpyObj("PagedNavigationDirective", [
         "scrollToEnd",
-        "ensureAlignedScrollWidth",
+        "openAtStart",
+        "releaseDrag",
       ]) as unknown as PagedNavigationDirective
 
       apiServiceSpy.getChapter.mockReturnValue(
@@ -1552,8 +3088,331 @@ describe("BibleReaderComponent", () => {
       expect(animationServiceSpy.scrollToTop).toHaveBeenCalled()
       expect(capturedCallback).toBeDefined()
       if (capturedCallback) capturedCallback()
-      expect(component.pagedNav?.ensureAlignedScrollWidth).toHaveBeenCalled()
+      expect(component.pagedNav?.openAtStart).toHaveBeenCalled()
       expect(component.pagedNav?.scrollToEnd).not.toHaveBeenCalled()
+    })
+
+    // Touch events keep going to the verse the finger came down on; once it
+    // is gone neither a turn nor a cancel arrives to end the drag.
+    it("ends a drag still under way when the chapter is replaced", () => {
+      const pagedNav = createSpyObj("PagedNavigationDirective", ["releaseDrag"])
+      component.pagedNav = pagedNav as unknown as PagedNavigationDirective
+
+      component.getChapter(2)
+
+      expect(pagedNav.releaseDrag).toHaveBeenCalled()
+    })
+
+    describe("when the route moves during a load", () => {
+      const chapter = (number: number) =>
+        ({ bookId: "gen", number, verses: [] }) as unknown as Chapter
+      const goTo = (number: number, query?: [string, string]) => {
+        const route = routeMock as {
+          paramMap: BehaviorSubject<Map<string, string>>
+          queryParamMap: BehaviorSubject<Map<string, string>>
+        }
+        if (query) route.queryParamMap.next(new Map([query]))
+        route.paramMap.next(
+          new Map([
+            ["book", "gen"],
+            ["chapter", String(number)],
+          ]),
+        )
+      }
+      let load: Subject<Chapter>
+      let endSlide: () => void
+
+      beforeEach(() => {
+        component.bookDrawer = createSpyObj("MatDrawer", ["close"]) as never
+        component.bookContainer = {
+          nativeElement: document.createElement("div"),
+        } as unknown as ElementRef
+        load = new Subject()
+        apiServiceSpy.getChapter.mockClear()
+        apiServiceSpy.getChapter.mockReturnValue(load)
+        animationServiceSpy.triggerSlideOutAnimation.mockReturnValue(
+          new Promise<void>((resolve) => {
+            endSlide = resolve
+          }),
+        )
+        preferencesServiceSpy.setLastChapterNumber.mockClear()
+      })
+
+      // Next, then Back before the slide-out ended: the URL said chapter 1,
+      // read as "already here", and chapter 2 opened under it anyway.
+      it("goes back to the chapter on screen, dropping the one on its way", async () => {
+        component.isNavigatingForwards = true
+        goTo(2)
+        load.next(chapter(2))
+
+        const back = new Subject<Chapter>()
+        apiServiceSpy.getChapter.mockReturnValue(back)
+        goTo(1)
+        expect(apiServiceSpy.getChapter).toHaveBeenLastCalledWith("gen", 1)
+        endSlide()
+        await Promise.resolve()
+
+        expect(component.chapterNumber).toBe(1)
+        expect(
+          preferencesServiceSpy.setLastChapterNumber,
+        ).not.toHaveBeenCalled()
+
+        back.next(chapter(1))
+        expect(component.chapter?.number).toBe(1)
+        expect(preferencesServiceSpy.setLastChapterNumber).toHaveBeenCalledWith(
+          1,
+        )
+      })
+
+      it("says nothing of a load that failed after it was dropped", async () => {
+        vi.spyOn(console, "error").mockReturnValue(undefined)
+        component.isNavigatingForwards = true
+        goTo(2)
+        load.error(new Error("Offline"))
+        apiServiceSpy.getChapter.mockReturnValue(new Subject())
+        routerSpy.navigate.mockClear()
+        goTo(1)
+        endSlide()
+        await Promise.resolve()
+
+        expect(snackBarSpy.open).not.toHaveBeenCalled()
+        expect(routerSpy.navigate).not.toHaveBeenCalled()
+      })
+
+      // A burst of taps: each step's chapter joins the slide-out under way,
+      // and only the last one opens, sliding in.
+      it("opens the last of the steps taken during the slide", async () => {
+        component.goToNextChapter()
+        goTo(2)
+        load.next(chapter(2))
+        component.goToNextChapter()
+        const third = new Subject<Chapter>()
+        apiServiceSpy.getChapter.mockReturnValue(third)
+        goTo(3)
+        third.next(chapter(3))
+
+        expect(component.isNavigatingForwards).toBe(true)
+        expect(component.chapterNumber).toBe(1)
+        endSlide()
+        await new Promise((resolve) => setTimeout(resolve))
+
+        expect(
+          animationServiceSpy.triggerSlideOutAnimation,
+        ).toHaveBeenCalledTimes(1)
+        expect(component.chapterNumber).toBe(3)
+        expect(preferencesServiceSpy.setLastChapterNumber.mock.calls).toEqual([
+          [3],
+        ])
+      })
+
+      // The slide-out ended before the later step's chapter came: its class
+      // went, chapter 1 showed again, and slid out a second time.
+      it("keeps the chapter slid out hidden until the last step's arrives", async () => {
+        const container = component.bookContainer.nativeElement as HTMLElement
+        component.goToNextChapter()
+        goTo(2)
+        load.next(chapter(2))
+        component.goToNextChapter()
+        const third = new Subject<Chapter>()
+        apiServiceSpy.getChapter.mockReturnValue(third)
+        goTo(3)
+
+        endSlide()
+        await new Promise((resolve) => setTimeout(resolve))
+        expect(container.style.opacity).toBe("0")
+        expect(component.chapterNumber).toBe(1)
+
+        third.next(chapter(3))
+        await new Promise((resolve) => setTimeout(resolve))
+
+        expect(
+          animationServiceSpy.triggerSlideOutAnimation,
+        ).toHaveBeenCalledTimes(1)
+        expect(component.chapterNumber).toBe(3)
+      })
+
+      // A step that failed left the arrows built past the chapter that never
+      // came: › skipped a chapter, ‹ pointed at the one on screen.
+      for (const forwards of [true, false]) {
+        it(`points the arrows around the chapter on screen after a failed step ${forwards ? "on" : "back"}`, async () => {
+          vi.spyOn(console, "error").mockReturnValue(undefined)
+          apiServiceSpy.getChapter.mockReturnValue(of(chapter(5)))
+          component.getChapter(5)
+          expect(component.chapterNumber).toBe(5)
+          // Rendering chapter 5 set the drawer query to the bare element.
+          component.bookDrawer = createSpyObj("MatDrawer", ["close"]) as never
+          apiServiceSpy.getChapter.mockReturnValue(load)
+
+          component.prepareChapterNavigation(forwards)
+          goTo(forwards ? 6 : 4)
+          load.error(new Error("Offline"))
+          endSlide()
+          await new Promise((resolve) => setTimeout(resolve))
+
+          expect(component.chapterNumber).toBe(5)
+          expect(component.previousChapterLink).toEqual(["/", "1-genesis", "4"])
+          expect(component.nextChapterLink).toEqual(["/", "1-genesis", "6"])
+          // Slid out for the chapter that never came, it slides back in.
+          expect(
+            animationServiceSpy.triggerSlideAnimation,
+          ).toHaveBeenLastCalledWith(
+            undefined,
+            component.bookContainer.nativeElement,
+            false,
+          )
+        })
+      }
+
+      it("points the arrows around the chapter on screen after a step that went nowhere", async () => {
+        routerSpy.navigate.mockResolvedValue(false)
+
+        component.goToNextChapter()
+        await Promise.resolve()
+
+        expect(component.nextChapterLink).toEqual(["/", "1-genesis", "2"])
+      })
+
+      // › on 5, then Back (or a ribbon, a link) to 4 before that step's
+      // navigation came: 4 opened with its arrows around 6, › leading to 7.
+      it("points the arrows around a chapter reached by another way during a step", () => {
+        apiServiceSpy.getChapter.mockReturnValue(of(chapter(5)))
+        component.getChapter(5)
+        // Rendering chapter 5 set the drawer query to the bare element.
+        component.bookDrawer = createSpyObj("MatDrawer", ["close"]) as never
+
+        component.prepareChapterNavigation(true)
+        apiServiceSpy.getChapter.mockReturnValue(of(chapter(4)))
+        goTo(4)
+
+        expect(component.chapterNumber).toBe(4)
+        expect(component.isNavigatingForwards).toBe(false)
+        expect(component.previousChapterLink).toEqual(["/", "1-genesis", "3"])
+        expect(component.nextChapterLink).toEqual(["/", "1-genesis", "5"])
+      })
+
+      // ‹ from /gn/3?verseStart=5: the router sends the new query first,
+      // paired with chapter 3, and that dropped the step. Chapter 2 came
+      // with no slide, at its start.
+      it("keeps a step through the query that comes before its chapter", async () => {
+        const third = new Subject<Chapter>()
+        apiServiceSpy.getChapter.mockReturnValue(third)
+        goTo(3, ["verseStart", "5"])
+        third.next(chapter(3))
+        // Rendering chapter 3 set the drawer query to the bare element.
+        component.bookDrawer = createSpyObj("MatDrawer", ["close"]) as never
+        apiServiceSpy.getChapter.mockReturnValue(load)
+        expect(component.chapterNumber).toBe(3)
+
+        component.goToPreviousChapter()
+        ;(
+          routeMock as { queryParamMap: BehaviorSubject<Map<string, string>> }
+        ).queryParamMap.next(new Map())
+        expect(component.isNavigatingBackwards).toBe(true)
+        goTo(2)
+        load.next(chapter(2))
+        endSlide()
+        await new Promise((resolve) => setTimeout(resolve))
+
+        expect(animationServiceSpy.triggerSlideOutAnimation).toHaveBeenCalled()
+        expect(component.chapterNumber).toBe(2)
+        expect(animationServiceSpy.scrollToTop.mock.lastCall?.[3]).toBe(true)
+      })
+
+      // 2, 3, then 2 again in one slide: the first 2's failure, waiting on
+      // the slide, read as the last request's and threw it away.
+      it("lets only the last request for a chapter land, not an earlier one's failure", async () => {
+        vi.spyOn(console, "error").mockReturnValue(undefined)
+        const first = new Subject<Chapter>()
+        const third = new Subject<Chapter>()
+        const again = new Subject<Chapter>()
+        apiServiceSpy.getChapter
+          .mockReturnValueOnce(first)
+          .mockReturnValueOnce(third)
+          .mockReturnValueOnce(again)
+
+        component.goToNextChapter()
+        goTo(2)
+        first.error(new Error("Offline"))
+        component.goToNextChapter()
+        goTo(3)
+        component.goToPreviousChapter()
+        goTo(2)
+        again.next(chapter(2))
+        endSlide()
+        await new Promise((resolve) => setTimeout(resolve))
+
+        expect(component.chapterNumber).toBe(2)
+        expect(snackBarSpy.open).not.toHaveBeenCalled()
+      })
+
+      // Stepping back opens a chapter at its end; not the one gone back to.
+      it("opens the chapter gone back to at its start", () => {
+        component.isNavigatingBackwards = true
+        goTo(2)
+        apiServiceSpy.getChapter.mockReturnValue(of(chapter(1)))
+        goTo(1)
+
+        expect(component.isNavigatingBackwards).toBe(false)
+        expect(animationServiceSpy.scrollToTop.mock.lastCall?.[3]).toBe(false)
+      })
+
+      // Gn 3, ‹ to Gn 2, then Êxodo 2 picked before it came: the same chapter
+      // number read as the step's, and Êxodo 2 opened at its end.
+      it("opens another book's chapter of the same number at its start", () => {
+        const exodus = {
+          id: "exo",
+          name: "Êxodo",
+          urlAbrv: "ex",
+          chapterCount: 40,
+        } as unknown as Book
+        bookServiceSpy.findBook.mockImplementation((id: string) =>
+          id === "exo" ? exodus : (mockBooks[0] as unknown as Book),
+        )
+        apiServiceSpy.getChapter.mockReturnValue(of(chapter(3)))
+        component.getChapter(3)
+        // Rendering chapter 3 set the drawer query to the bare element.
+        component.bookDrawer = createSpyObj("MatDrawer", ["close"]) as never
+        apiServiceSpy.getChapter.mockReturnValue(load)
+
+        component.goToPreviousChapter()
+        goTo(2)
+        apiServiceSpy.getChapter.mockReturnValue(
+          of({ bookId: "exo", number: 2, verses: [] } as unknown as Chapter),
+        )
+        ;(
+          routeMock as { paramMap: BehaviorSubject<Map<string, string>> }
+        ).paramMap.next(
+          new Map([
+            ["book", "exo"],
+            ["chapter", "2"],
+          ]),
+        )
+
+        expect(component.book.id).toBe("exo")
+        expect(component.isNavigatingBackwards).toBe(false)
+        expect(animationServiceSpy.scrollToTop.mock.lastCall?.[3]).toBe(false)
+      })
+
+      it("does not load again when the failed chapter's URL is put back", () => {
+        vi.spyOn(console, "error").mockReturnValue(undefined)
+        goTo(2)
+        load.error(new Error("Offline"))
+        apiServiceSpy.getChapter.mockClear()
+
+        goTo(1)
+
+        expect(apiServiceSpy.getChapter).not.toHaveBeenCalled()
+      })
+
+      // Not "already here": the verse is in the chapter still to come.
+      it("loads anew for a verse asked of the chapter on its way", () => {
+        goTo(2)
+        apiServiceSpy.getChapter.mockClear()
+
+        goTo(2, ["verseStart", "7"])
+
+        expect(apiServiceSpy.getChapter).toHaveBeenCalledWith("gen", 2)
+      })
     })
 
     it("should trigger slide out animation if navigating", async () => {
@@ -1575,7 +3434,7 @@ describe("BibleReaderComponent", () => {
       apiServiceSpy.getChapter.mockReturnValue(
         of(mockChapter as unknown as Chapter),
       )
-      component.getChapter(1, 5, 10, true)
+      component.getChapter(1, { number: 5 }, { number: 10 }, true)
       await vi.advanceTimersByTimeAsync(0)
       expect(animationServiceSpy.scrollToVerseElement).toHaveBeenCalled()
     })
@@ -1605,9 +3464,48 @@ describe("BibleReaderComponent", () => {
         throwError(() => new Error("Not found")),
       )
       component.book = mockBooks[0] as unknown as Book
-      component.chapterNumber = 3
       const el = document.createElement("div")
       component.bookContainer = { nativeElement: el } as unknown as ElementRef
+      apiServiceSpy.getChapter.mockReturnValueOnce(
+        of({ bookId: "gen", number: 3, verses: [] } as unknown as Chapter),
+      )
+      component.getChapter(3)
+      el.style.opacity = ""
+      routerSpy.navigate.mockClear()
+
+      component.getChapter(4)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(routerSpy.navigate).toHaveBeenCalledWith(
+        ["/", "1-genesis", "3"],
+        REVERT,
+      )
+      expect(el.style.opacity).not.toBe("0")
+      expect(snackBarSpy.open).toHaveBeenCalledWith(
+        "Não foi possível carregar o capítulo. Tente novamente.",
+        "OK",
+        { duration: 4000 },
+      )
+    })
+
+    // The apps replace on chapter steps: the failed chapter's entry is the
+    // shown one's, so it is replaced as before.
+    it("reverts a failed chapter with a plain replace in the native apps", async () => {
+      vi.useFakeTimers()
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true)
+      component.book = mockBooks[0] as unknown as Book
+      component.bookContainer = {
+        nativeElement: document.createElement("div"),
+      } as unknown as ElementRef
+      apiServiceSpy.getChapter.mockReturnValueOnce(
+        of({ bookId: "gen", number: 3, verses: [] } as unknown as Chapter),
+      )
+      component.getChapter(3)
+      routerSpy.navigate.mockClear()
+      apiServiceSpy.getChapter.mockReturnValue(
+        throwError(() => new Error("Not found")),
+      )
 
       component.getChapter(4)
       await vi.advanceTimersByTimeAsync(0)
@@ -1615,11 +3513,79 @@ describe("BibleReaderComponent", () => {
       expect(routerSpy.navigate).toHaveBeenCalledWith(["/", "1-genesis", "3"], {
         replaceUrl: true,
       })
-      expect(el.style.opacity).not.toBe("0")
-      expect(snackBarSpy.open).toHaveBeenCalledWith(
-        "Não foi possível carregar o capítulo. Tente novamente.",
-        "OK",
-        { duration: 4000 },
+    })
+
+    // Génesis 5's text stayed on screen labelled João 5; from Génesis 50 the
+    // URL became a chapter João lacks, and the reader landed on not-found.
+    it("stays on the book shown when another book's chapter fails to load", () => {
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      bookServiceSpy.getUrlAbrv.mockImplementation((book: Book) => book.id)
+      fixture.detectChanges()
+      component.bookDrawer = createSpyObj("MatDrawer", ["close"]) as never
+
+      bookServiceSpy.findBook.mockReturnValue({
+        id: "jhn",
+        chapterCount: 21,
+        introduction: [{}],
+      } as unknown as Book)
+      apiServiceSpy.getChapter.mockReturnValue(
+        throwError(() => new Error("Offline")),
+      )
+      ;(
+        routeMock as {
+          paramMap: BehaviorSubject<Map<string, string>>
+        }
+      ).paramMap.next(
+        new Map([
+          ["book", "jhn"],
+          ["chapter", "3"],
+        ]),
+      )
+
+      expect(component.book.id).toBe("gen")
+      expect(routerSpy.navigate).toHaveBeenCalledWith(["/", "gen", "1"], REVERT)
+      expect(component.chaptersWithIntro.some((c) => c.number === 0)).toBe(
+        false,
+      )
+      // The shown book's, not John's.
+      expect(component.nextChapterLink).toEqual(["/", "gen", "2"])
+    })
+
+    // /ex/intro on a book without one sets chapter 1 before loading it: on a
+    // failure the URL read /gn/1 over Génesis 5, and nothing reloaded.
+    it("stays on the chapter shown when a redirected /intro fails to load", () => {
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      bookServiceSpy.getUrlAbrv.mockImplementation((book: Book) => book.id)
+      fixture.detectChanges()
+      apiServiceSpy.getChapter.mockReturnValue(
+        of({ bookId: "gen", number: 5, verses: [] } as unknown as Chapter),
+      )
+      component.getChapter(5)
+      expect(component.chapterNumber).toBe(5)
+      // After the chapter's own change detection, which sets the drawer anew.
+      component.bookDrawer = createSpyObj("MatDrawer", ["close"]) as never
+
+      bookServiceSpy.findBook.mockReturnValue({
+        id: "exo",
+        chapterCount: 40,
+      } as unknown as Book)
+      apiServiceSpy.getChapter.mockReturnValue(
+        throwError(() => new Error("Offline")),
+      )
+      ;(
+        routeMock as { paramMap: BehaviorSubject<Map<string, string>> }
+      ).paramMap.next(
+        new Map([
+          ["book", "exo"],
+          ["chapter", "intro"],
+        ]),
+      )
+
+      expect(component.book.id).toBe("gen")
+      expect(component.chapterNumber).toBe(5)
+      expect(routerSpy.navigate).toHaveBeenLastCalledWith(
+        ["/", "gen", "5"],
+        REVERT,
       )
     })
 
@@ -1635,15 +3601,20 @@ describe("BibleReaderComponent", () => {
         throwError(() => new Error("Network error")),
       )
       component.book = mockBooks[0] as unknown as Book
-      component.chapterNumber = 1
       const el = document.createElement("div")
       component.bookContainer = { nativeElement: el } as unknown as ElementRef
+      apiServiceSpy.getChapter.mockReturnValueOnce(
+        of(mockChapter as unknown as Chapter),
+      )
+      component.getChapter(1)
+      el.style.opacity = ""
 
       component.getChapter(2)
       await vi.advanceTimersByTimeAsync(0)
-      expect(routerSpy.navigate).toHaveBeenCalledWith(["/", "1-genesis", "1"], {
-        replaceUrl: true,
-      })
+      expect(routerSpy.navigate).toHaveBeenCalledWith(
+        ["/", "1-genesis", "1"],
+        REVERT,
+      )
       expect(el.style.opacity).not.toBe("0")
       expect(snackBarSpy.open).toHaveBeenCalledWith(
         "Sem ligação. Este capítulo ainda não está disponível offline.",
@@ -1657,7 +3628,7 @@ describe("BibleReaderComponent", () => {
       bookServiceSpy.findBook.mockReturnValue(mockBooks[1] as unknown as Book)
       component.book = mockBooks[1] as unknown as Book
 
-      component.getChapter(1, 10)
+      component.getChapter(1, { number: 10 })
       await vi.advanceTimersByTimeAsync(0)
       expect(animationServiceSpy.scrollToVerseElement).toHaveBeenCalled()
     })
@@ -1718,7 +3689,10 @@ describe("BibleReaderComponent", () => {
     it("steps like the swipes do", () => {
       at(2)
       component.stepForward()
-      expect(routerSpy.navigate).toHaveBeenCalledWith(["/", "1-genesis", "3"])
+      expect(routerSpy.navigate).toHaveBeenCalledWith(
+        ["/", "1-genesis", "3"],
+        STEP,
+      )
     })
 
     it("opens the passage picked", () => {
@@ -1800,6 +3774,38 @@ describe("BibleReaderComponent", () => {
       ])
     })
 
+    // Text under opacity made Android's WebView draw Ester 1 with other verses
+    // over its first lines.
+    it("quiets its first line by its colour, not by opacity", async () => {
+      const [intro] = cards(await readerAt(1, { introduction: true }))
+      const line = intro.query(By.css(".chapter-card-kicker")).nativeElement
+      expect(getComputedStyle(line).opacity).toBe("1")
+      expect(getComputedStyle(line).color).not.toBe(
+        getComputedStyle(intro.nativeElement).color,
+      )
+    })
+
+    // A step on from chapter 1 moved the shared ‹ link to chapter 1: the card,
+    // still there while chapter 2 came, led back to chapter 1.
+    it("still leads to the introduction while a step on is under way", async () => {
+      const cardFixture = await readerAt(1, { introduction: true })
+      const reader = cardFixture.componentInstance
+      routerSpy.navigate.mockReturnValue(new Promise(() => {}))
+      reader.goToNextChapter()
+      cardFixture.detectChanges()
+
+      // What the card links to, while ‹ points past chapter 2's way.
+      expect(reader.introLink).toEqual(["/", "1-genesis", "intro"])
+      const [intro] = cards(cardFixture)
+      intro.nativeElement.dispatchEvent(
+        new MouseEvent("click", { button: 0, cancelable: true }),
+      )
+
+      // The step it takes heads for the introduction: › goes on to chapter 1.
+      expect(reader.isNavigatingBackwards).toBe(true)
+      expect(reader.nextChapterLink).toEqual(["/", "1-genesis", "1"])
+    })
+
     it("has nothing above chapter 1 of a book without an introduction", async () => {
       expect(cards(await readerAt(1)).length).toBe(0)
     })
@@ -1860,6 +3866,133 @@ describe("BibleReaderComponent", () => {
       component.drawerContent = new ElementRef(scroller)
       fixture.destroy()
       expect(stop).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  // On the web the reader hosts the index, as it does the About page.
+  describe("hosting the Índice Bíblico-Pastoral", () => {
+    let host: HTMLElement
+
+    beforeEach(async () => {
+      TestBed.resetTestingModule()
+      ;(routeMock as { snapshot: { data: object } }).snapshot.data = {
+        indexPage: IndexPageStub,
+      }
+      await setUpTestBed({ imports: [NgComponentOutlet, MatSidenavModule] })
+      // A <bible-reader> host, for the rules in styles.css.
+      fixture = TestBed.createComponent(BibleReaderComponent, {
+        inferTagName: true,
+      })
+      component = fixture.componentInstance
+      host = fixture.nativeElement
+      fixture.detectChanges()
+      await fixture.whenStable()
+    })
+
+    /** What the reader binds on the header (unknown here: its DOM properties). */
+    const header = () =>
+      host.querySelector("header") as unknown as {
+        book: Book
+        indexShareText: string | null
+      }
+
+    it("shows its page, with no chapter to load and no redirect", () => {
+      expect(component.book.id).toBe("indice")
+      expect(component.chapterNumber).toBe(1)
+      expect(host.querySelector("index-page-stub")?.textContent).toBe("Temas")
+      expect(apiServiceSpy.getChapter).not.toHaveBeenCalled()
+      expect(bookServiceSpy.findUrlBook).not.toHaveBeenCalled()
+      expect(routerSpy.navigate).not.toHaveBeenCalled()
+    })
+
+    it("is no passage to reopen, and leaves its title to its page", () => {
+      expect(preferencesServiceSpy.setLastBookId).not.toHaveBeenCalled()
+      expect(preferencesServiceSpy.setLastChapterNumber).not.toHaveBeenCalled()
+      expect(seoServiceSpy.updateForChapter).not.toHaveBeenCalled()
+    })
+
+    it("has no chapters to step through, nor the reading tools", () => {
+      component.viewMode = "paged"
+      component.showAutoScrollControls = true
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+
+      expect(component.effectiveViewMode).toBe("scrolling")
+      expect(component.canGoPrevious).toBe(false)
+      expect(component.canGoNext).toBe(false)
+      for (const selector of [
+        ".floating-nav-button",
+        ".chapter-card",
+        ".copyright-footer",
+        "app-auto-scroll-controls",
+      ]) {
+        expect(host.querySelector(selector)).toBeNull()
+      }
+    })
+
+    // Its sticky bars and letter bar scroll with the window.
+    it("takes its own width, in the window's scroll, the book list over it", () => {
+      expect(host.querySelector(".bookBlock")).toBeNull()
+      expect(host.querySelector(".index-block index-page-stub")).not.toBeNull()
+      const content = host.querySelector("mat-drawer-content") as HTMLElement
+      expect(getComputedStyle(content).overflowY).toBe("visible")
+      const drawer = host.querySelector("mat-drawer") as HTMLElement
+      expect(getComputedStyle(drawer).position).toBe("fixed")
+    })
+
+    it("is not slid in, as that would carry its fixed letter bar with it", () => {
+      expect(animationServiceSpy.scrollToTop).not.toHaveBeenCalled()
+      expect(
+        (host.querySelector("#bookContainer") as HTMLElement | null)?.style
+          .opacity ?? "",
+      ).toBe("")
+    })
+
+    it("opens at its top when picked from the book list, partway down", () => {
+      const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+
+      component.goToPassage({ bookId: "indice" })
+
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "instant" })
+    })
+
+    it("holds the window still while the book list is over it", async () => {
+      const root = document.documentElement
+      expect(getComputedStyle(root).overflow).not.toBe("hidden")
+
+      await component.bookDrawer.open()
+      expect(getComputedStyle(root).overflow).toBe("hidden")
+
+      await component.bookDrawer.close()
+      expect(getComputedStyle(root).overflow).not.toBe("hidden")
+    })
+
+    it("names the theme open in the header, for its ribbon and its share", async () => {
+      expect(header().book.id).toBe("indice")
+      expect(header().indexShareText).toBe("Ler o Índice Bíblico-Pastoral.")
+
+      TestBed.inject(PastoralIndexState).slug.set("amor")
+      await fixture.whenStable()
+
+      expect(header().book.id).toBe("indice/amor")
+      expect(indexBookmarkLabel("indice/amor")).toBe("Amor")
+      expect(header().indexShareText).toBe(
+        "Ler Amor no Índice Bíblico-Pastoral.",
+      )
+    })
+
+    it("opens the reader's book list on the index's entry", async () => {
+      TestBed.inject(PastoralIndexState).slug.set("amor")
+      await fixture.whenStable()
+
+      component.openBookDrawer({ open: true })
+      await fixture.whenStable()
+
+      expect(component.bookDrawer.opened).toBe(true)
+      const list = host.querySelector("book-selector") as unknown as {
+        selectedBookId: string
+      }
+      expect(list.selectedBookId).toBe("indice")
     })
   })
 })

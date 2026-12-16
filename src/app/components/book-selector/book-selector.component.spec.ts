@@ -42,6 +42,50 @@ describe("BookSelectorComponent", () => {
     ).toEqual(["Antigo Testamento", "Novo Testamento"])
   })
 
+  it("labels each testament's toggle in Portuguese, by state", () => {
+    const element = fixture.nativeElement as HTMLElement
+    const toggles = () =>
+      Array.from(
+        element.querySelectorAll<HTMLButtonElement>(
+          ".book-group button[aria-label]",
+        ),
+      )
+    const before = toggles().map((button) => button.ariaLabel)
+
+    expect(before.length).toBeGreaterThan(0)
+    for (const label of before) {
+      expect(label).toMatch(/^Recolher /)
+    }
+
+    toggles()[0].click()
+    fixture.detectChanges()
+
+    expect(toggles()[0].ariaLabel).toMatch(/^Expandir /)
+    expect(toggles()[0].ariaLabel?.slice(9)).toBe(before[0]?.slice(9))
+  })
+
+  it("lists the pastoral index after Apocalipse, and submits it", () => {
+    const element = fixture.nativeElement as HTMLElement
+    const entries = Array.from(
+      element.querySelectorAll<HTMLButtonElement>("button[data-book-id]"),
+    )
+    const last = entries.at(-1) as HTMLButtonElement
+    const submitted: string[] = []
+    component.submitData.subscribe(({ bookId }) => submitted.push(bookId))
+
+    expect(last.textContent?.trim()).toBe("Índice Bíblico-Pastoral")
+    expect(entries.at(-2)?.dataset["bookId"]).toBe("rev")
+    last.click()
+    expect(submitted).toEqual(["indice"])
+  })
+
+  it("finds the pastoral index by its name", () => {
+    component.filterBooks("indice")
+    expect(component.ntTreeControl.dataNodes.map((node) => node.name)).toEqual([
+      "indice",
+    ])
+  })
+
   // The About page is in the header's menu, not among the books.
   it("does not list the About page", () => {
     expect(component.newTestament.map((group) => group.name)).not.toContain(
@@ -80,6 +124,69 @@ describe("BookSelectorComponent", () => {
         return group.querySelector(`#${id}`)?.textContent?.trim()
       }),
     ).toEqual(["Antigo Testamento", "Novo Testamento"])
+  })
+
+  // Each book was two tab stops, its tree node and then its button, and the
+  // focused button showed no ring on the drawer.
+  describe("from the keyboard", () => {
+    const element = () => fixture.nativeElement as HTMLElement
+    const indexNode = () =>
+      element().querySelector('[data-book-id="indice"]')
+        ?.parentElement as HTMLElement
+
+    it("is one tab stop per testament, its tree", () => {
+      const tabbable = Array.from(
+        element().querySelectorAll<HTMLElement>("mat-tree *"),
+      ).filter((el) => el.tabIndex >= 0)
+
+      expect(tabbable.map((el) => el.getAttribute("role"))).toEqual([
+        "treeitem",
+        "treeitem",
+      ])
+    })
+
+    it("opens the focused book with Enter", () => {
+      const submitted: string[] = []
+      component.submitData.subscribe(({ bookId }) => submitted.push(bookId))
+      const node = indexNode()
+
+      node.focus()
+      node.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      )
+
+      expect(submitted).toEqual(["indice"])
+    })
+
+    // Alt+← is the browser's Back, which closes the drawer.
+    it("leaves the arrows with Alt, Ctrl or ⌘ to the browser", () => {
+      const node = indexNode()
+      node.focus()
+
+      for (const modifier of ["altKey", "ctrlKey", "metaKey"]) {
+        for (const key of ["ArrowLeft", "ArrowUp", "Home"]) {
+          const event = new KeyboardEvent("keydown", {
+            key,
+            [modifier]: true,
+            bubbles: true,
+            cancelable: true,
+          })
+          node.dispatchEvent(event)
+
+          expect(event.defaultPrevented, `${modifier} ${key}`).toBe(false)
+          expect(document.activeElement).toBe(node)
+        }
+      }
+    })
+
+    it("rings the focused book", () => {
+      const node = indexNode()
+      node.focus()
+
+      expect(node.matches(":focus-visible")).toBe(true)
+      expect(getComputedStyle(node).outlineStyle).toBe("solid")
+      expect(getComputedStyle(node).outlineWidth).toBe("2px")
+    })
   })
 
   // ngAfterViewInit also runs while prerendering, where the server DOM has no
@@ -183,6 +290,29 @@ describe("BookSelectorComponent", () => {
     expect(groups.some((group) => group.name === "geral")).toBe(false)
     const pentateuco = groups.find((group) => group.name === "Pentateuco")
     expect(pentateuco?.books).not.toContain("pentateuco")
+  })
+
+  // A filter that matched nothing left the testament headings alone.
+  it("says so when no book matches the filter", () => {
+    const element = fixture.nativeElement as HTMLElement
+    const input = element.querySelector(
+      ".book-filter-input",
+    ) as HTMLInputElement
+    const empty = () => element.querySelector(".no-books")?.textContent?.trim()
+
+    input.value = "xyz"
+    input.dispatchEvent(new Event("input"))
+    fixture.detectChanges()
+
+    expect(empty()).toBe("Nenhum livro encontrado.")
+    expect(element.querySelector(".testament-label")).toBeNull()
+
+    input.value = ""
+    input.dispatchEvent(new Event("input"))
+    fixture.detectChanges()
+
+    expect(empty()).toBeUndefined()
+    expect(element.querySelectorAll(".testament-label").length).toBe(2)
   })
 
   // The other half of the deferral: skipping the scroll on the server must not
@@ -331,6 +461,45 @@ describe("BookSelectorComponent", () => {
     const large = Number.parseFloat(getComputedStyle(button).fontSize)
 
     expect(large).toBeCloseTo(small * 2, 1)
+  })
+
+  // At the largest text size the two testaments were wider than a phone, and
+  // filtering for «Joao» left the first column empty and João off the screen.
+  it("fits the list to a phone at the largest text size, filtered or not", () => {
+    fixture.componentRef.setInput("books", [
+      {
+        id: "deu",
+        name: "Livro do Deuteronómio",
+        shortName: "Deuteronómio",
+        abrv: "Dt",
+        chapterCount: 34,
+      },
+      {
+        id: "jhn",
+        name: "Evangelho segundo São João",
+        shortName: "João",
+        abrv: "Jo",
+        chapterCount: 21,
+      },
+    ])
+    fixture.detectChanges()
+    const host = fixture.nativeElement as HTMLElement
+    host.style.width = "393px"
+    host.style.fontSize = "235%"
+    const list = host.querySelector(".bible-books-container") as HTMLElement
+
+    expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth)
+
+    component.filterBooks("Joao")
+    fixture.detectChanges()
+    const columns = host.querySelectorAll<HTMLElement>(".column")
+    const joao = host.querySelector('[data-book-id="jhn"]') as HTMLElement
+
+    expect(columns[0].hidden).toBe(true)
+    expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth)
+    expect(joao.getBoundingClientRect().right).toBeLessThanOrEqual(
+      list.getBoundingClientRect().right,
+    )
   })
 
   // The drawer sits inside the reader, which already ends above the

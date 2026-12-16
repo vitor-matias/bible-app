@@ -1,12 +1,10 @@
 package org.capuchinhos.biblia.chrome
 
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -20,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsEndWidth
@@ -40,6 +37,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarVisuals
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
@@ -71,7 +69,9 @@ fun ChromeOverlay(chrome: ChromeController) {
     val state = chrome.state
     BibleTheme(chrome.themeMode) {
         val page = chrome.pageColor?.let(::Color) ?: pageBackground(isDarkTheme(chrome.themeMode))
-        val barColor = topBarColor(state.scrolled, page)
+        // The page's colour always: the bar doesn't change colour as text scrolls
+        // under it, the progress line under it marks its edge.
+        val barColor = page
         // What shows behind the system bars where the page can't reach them
         // (WebView before 140): the band over the status bar, and the page.
         val statusColor = when (state.mode) {
@@ -86,10 +86,17 @@ fun ChromeOverlay(chrome: ChromeController) {
             chrome.setSystemBarsBackground(statusArgb, if (statusArgb != null) pageArgb else null)
         }
         ReportSystemInsets(chrome)
-        // The web's chapter cards sit among the bars: they take the same
-        // surface, wallpaper's or brown.
-        val cardSurface = MaterialTheme.colorScheme.surfaceContainerHigh.toArgb()
-        SideEffect { chrome.onPalette(cardSurface) }
+        // The web's chapter cards and the index's list sit among the bars: they
+        // take the same colours, wallpaper's or brown.
+        val colors = MaterialTheme.colorScheme
+        val palette = mapOf(
+            "surfaceContainerHigh" to colors.surfaceContainerHigh.toArgb(),
+            "surfaceContainerLow" to colors.surfaceContainerLow.toArgb(),
+            "primary" to colors.primary.toArgb(),
+            "onPrimary" to colors.onPrimary.toArgb(),
+            "onSurfaceVariant" to colors.onSurfaceVariant.toArgb(),
+        )
+        SideEffect { chrome.onPalette(palette) }
         Box(Modifier.fillMaxSize()) {
             when (state.mode) {
                 ChromeMode.Reader -> ReaderBars(chrome, state, barColor, page)
@@ -105,17 +112,6 @@ fun ChromeOverlay(chrome: ChromeController) {
         // hidden state (SheetQueue).
         chrome.sheet?.let { key(chrome.sheetPresentation) { SheetHost(chrome, it) } }
     }
-}
-
-/**
- * The top bar is the page's colour at rest, so the text is the only object
- * on screen; once text scrolls under it, it takes Material's container colour
- * to stand apart from it.
- */
-@Composable
-private fun topBarColor(scrolled: Boolean, page: Color): Color {
-    val target = if (scrolled) MaterialTheme.colorScheme.surfaceContainer else page
-    return animateColorAsState(target, label = "top bar").value
 }
 
 /** The bar's colours; under a web panel it leaves TalkBack's reading too. */
@@ -224,10 +220,10 @@ private class ToastVisuals(val toast: Toast) : SnackbarVisuals {
 }
 
 /**
- * Material's snackbar above the bottom bars. A button toast is the way back
- * after following a reference: the message is the button, with ✕ beside it,
- * as the web app's snackbar has; it stays until either is tapped or another
- * toast replaces it.
+ * A snackbar above the bottom bars. A button toast is the way back after
+ * following a reference: the message is the button, with ✕ beside it, as the
+ * web app's snackbar has; it stays until either is tapped or another toast
+ * replaces it.
  */
 @Composable
 private fun ToastHost(chrome: ChromeController, modifier: Modifier) {
@@ -245,36 +241,46 @@ private fun ToastHost(chrome: ChromeController, modifier: Modifier) {
             .padding(start = 16.dp, end = 16.dp, bottom = (chrome.insets.bottom + 12).dp),
     ) { data ->
         val visuals = data.visuals as? ToastVisuals
+        // Dark in either theme: Material's inverse colours are light over a
+        // dark page, where the snackbar glared over the text.
+        val dark = isDarkTheme(chrome.themeMode)
+        val colors = MaterialTheme.colorScheme
+        val container = if (dark) colors.surfaceContainerHighest else colors.inverseSurface
+        val content = if (dark) colors.onSurface else colors.inverseOnSurface
         if (visuals?.toast?.button == true) {
-            // "Voltar para Mateus 5,3", worded as on the web and iOS. Only the
-            // words are the button, ✕ set apart from them: a slip on the way
-            // to closing it mustn't lose the reader's place.
-            Snackbar(
+            // "Voltar para Mateus 5,3", worded as on the web and iOS, no wider
+            // than its words, so it leaves the text and auto-scroll's button
+            // clear. Only the words are the button, ✕ set apart from them: a
+            // slip on the way to closing it mustn't lose the reader's place.
+            Surface(
                 modifier = Modifier.widthIn(max = WIDE_CONTENT),
-                dismissAction = {
-                    Row {
-                        Spacer(Modifier.width(8.dp))
-                        BarButton(R.drawable.ic_close, "Fechar") { data.dismiss() }
-                    }
-                },
+                shape = MaterialTheme.shapes.extraLarge,
+                color = container,
+                contentColor = content,
+                shadowElevation = 6.dp,
             ) {
-                TextButton(
-                    onClick = { data.performAction() },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inversePrimary),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Icon(painterResource(R.drawable.ic_undo), contentDescription = null)
-                    Text(
-                        visuals.message,
-                        Modifier.padding(start = 12.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 2,
-                    )
+                Row(Modifier.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = { data.performAction() },
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = if (dark) colors.primary else colors.inversePrimary,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.heightIn(min = 48.dp).weight(1f, fill = false),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_undo), contentDescription = null)
+                        Text(
+                            visuals.message,
+                            Modifier.padding(start = 12.dp),
+                            // All of it: a long reference cut off "Toque para desfazer."
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                    BarButton(R.drawable.ic_close, "Fechar") { data.dismiss() }
                 }
             }
         } else {
-            Snackbar(data, Modifier.widthIn(max = WIDE_CONTENT))
+            Snackbar(data, Modifier.widthIn(max = WIDE_CONTENT), containerColor = container, contentColor = content)
         }
     }
 }

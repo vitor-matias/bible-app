@@ -1,9 +1,33 @@
+import {
+  provideClientHydration,
+  withNoHttpTransferCache,
+  withNoIncrementalHydration,
+} from "@angular/platform-browser"
 import { Capacitor } from "@capacitor/core"
 import { isBrowser } from "./utils/platform"
 
 export const appConfig = {
   domain: "biblia.capuchinhos.org",
   fallbackDomain: "bible-app-ten-psi.vercel.app",
+}
+
+export interface StoreApps {
+  /** The App Store's numeric app id, as in apps.apple.com/app/id<id>. */
+  appStoreId: string
+  /** The Google Play package name. */
+  playPackage: string
+}
+
+/**
+ * The native apps' store listings, for the website to point visitors at. A
+ * listing must be public by the time the website ships with it; while one is
+ * empty the website keeps to its own install steps on that platform and
+ * promotes no store.
+ */
+export const storeApps: StoreApps = {
+  // App Store Connect's "Apple ID" for the app.
+  appStoreId: "6823135142",
+  playPackage: "org.capuchinhos.biblia",
 }
 
 /** A Vercel deployment (the test site and its previews), not the website. */
@@ -33,4 +57,21 @@ export function shareableUrl(
   if (!Capacitor.isNativePlatform()) return location.href
   const { pathname, search, hash } = location
   return `https://${appConfig.domain}${pathname}${search}${hash}`
+}
+
+export const PRIVACY_POLICY_URL =
+  "https://www.capuchinhos.org/politica-de-privacidade"
+
+/**
+ * Hydration of the prerendered pages, the same in the browser and the
+ * prerender. Incremental hydration is on by default and brings event replay,
+ * whose listener stash is never removed once the page has hydrated: every
+ * element given a listener later stayed in a Set, so each chapter paged
+ * through stayed in memory. No template has a @defer block to hydrate.
+ */
+export function provideHydration() {
+  return provideClientHydration(
+    withNoHttpTransferCache(),
+    withNoIncrementalHydration(),
+  )
 }

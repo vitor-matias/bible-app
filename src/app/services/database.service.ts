@@ -5,7 +5,7 @@ import { Injectable } from "@angular/core"
 })
 export class DatabaseService {
   private readonly DB_NAME = "offline-bible"
-  private readonly DB_VERSION = 2 // Incremented to add bookmarks store
+  private readonly DB_VERSION = 3 // 3 added the verses' marks
   private db: IDBDatabase | null = null
   private dbPromise: Promise<IDBDatabase | null> | null = null
 
@@ -33,6 +33,12 @@ export class DatabaseService {
           // The current Bookmark interface doesn't have a unique ID, but bookId+chapter is unique per bookmark in this app's context.
           db.createObjectStore("bookmarks", { keyPath: ["bookId", "chapter"] })
         }
+        // A verse's highlight (and, later, its note), by the verse as stored.
+        if (!db.objectStoreNames.contains("marks")) {
+          db.createObjectStore("marks", {
+            keyPath: ["bookId", "chapter", "verse"],
+          })
+        }
       }
 
       request.onblocked = () => {
@@ -44,6 +50,9 @@ export class DatabaseService {
         this.db = request.result
         this.db.onversionchange = () => {
           this.db?.close()
+          this.db = null
+        }
+        this.db.onclose = () => {
           this.db = null
         }
         resolve(this.db)
@@ -63,13 +72,7 @@ export class DatabaseService {
   }
 
   async getAll<T>(storeName: string): Promise<T[]> {
-    let db: IDBDatabase | null
-    try {
-      db = await this.getDB()
-    } catch (e) {
-      console.error(e)
-      return []
-    }
+    const db = await this.getDB()
     if (!db) return []
 
     return new Promise((resolve, reject) => {
@@ -128,6 +131,55 @@ export class DatabaseService {
           putRequest.onerror = () => {
             transaction.abort()
             reject(putRequest.error)
+          }
+        }
+      } catch (error) {
+        reject(error)
+      }
+    })
+  }
+
+  /** In one transaction, deletes and then puts: a put may reuse a deleted key. */
+  /**
+   * Reads the store and writes what `change` makes of its records, in one
+   * transaction, so what another tab wrote meanwhile is kept. `change` returns
+   * the new records, reusing the objects it keeps; only the others are
+   * deleted or put. Resolves to the new records, or null without IndexedDB.
+   */
+  async update<T>(
+    storeName: string,
+    keyOf: (item: T) => IDBValidKey,
+    change: (items: T[]) => T[],
+  ): Promise<T[] | null> {
+    const db = await this.getDB()
+    if (!db) return null
+
+    return new Promise((resolve, reject) => {
+      try {
+        const transaction = db.transaction(storeName, "readwrite")
+        const store = transaction.objectStore(storeName)
+        let updated: T[] = []
+
+        transaction.oncomplete = () => resolve(updated)
+        transaction.onerror = () => reject(transaction.error)
+        // A full disk ("QuotaExceededError") arrives only as an abort.
+        transaction.onabort = () => reject(transaction.error)
+
+        const read = store.getAll()
+        read.onsuccess = () => {
+          try {
+            const items = read.result as T[]
+            updated = change(items)
+            // Deletes first: a put may reuse a deleted key.
+            for (const item of items) {
+              if (!updated.includes(item)) store.delete(keyOf(item))
+            }
+            for (const item of updated) {
+              if (!items.includes(item)) store.put(item)
+            }
+          } catch (error) {
+            transaction.abort()
+            reject(error)
           }
         }
       } catch (error) {

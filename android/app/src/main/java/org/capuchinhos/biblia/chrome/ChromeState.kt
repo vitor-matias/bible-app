@@ -80,7 +80,7 @@ data class ChromeState(
     val inert: Boolean = false,
     /** Hidden while reading, to leave the page to the text. */
     val collapsed: Boolean = false,
-    /** The page's text has scrolled under the top bar, which then stands apart from it. */
+    /** The page's text has scrolled under the top bar: a page's bar then draws a hairline at its edge. */
     val scrolled: Boolean = false,
     /** "system", "light" or "dark": the in-app theme, which can differ from the device's. */
     val themeMode: String = "system",
@@ -97,6 +97,8 @@ data class ChromeState(
     val search: Boolean = false,
     /** "paged" or "scrolling"; null hides the choice. */
     val viewMode: String? = null,
+    /** Whether the text is ragged-right rather than justified; null hides the choice. */
+    val raggedText: Boolean? = null,
     val autoScrollVisible: Boolean = false,
     val autoScrollAvailable: Boolean = false,
     val canShare: Boolean = false,
@@ -112,7 +114,19 @@ data class ChromeState(
     /** The page's background (`#ffffff`), as an ARGB colour; null when the web app doesn't say. */
     val pageColor: Int? = null,
     val autoScroll: AutoScrollState? = null,
-    // Search
+    /** A list's filter (the pastoral index): a button in the chapter arrows' place; null on a page with none. */
+    val filterPlaceholder: String? = null,
+    /** The filter's field has the top bar. */
+    val filterOpen: Boolean = false,
+    /** The reader has verses chosen: the title ("3 versículos") for the contextual bar; null when none. */
+    val selectionTitle: String? = null,
+    /** The title as TalkBack says it: "Génesis 1,1", not "Gn 1,1". */
+    val selectionLabel: String? = null,
+    /** The highlight colours the chosen verses can take, in menu order. */
+    val selectionColors: List<MarkColor> = emptyList(),
+    /** The colour id all chosen verses share; null when they differ or have none. */
+    val selectionColor: String? = null,
+    // Search, or a list's filter
     val query: String = "",
     // Page
     val title: String = "",
@@ -140,6 +154,7 @@ data class ChromeState(
                 canGoNext = call.getBoolean("canGoNext", false)!!,
                 search = call.getBoolean("search", false)!!,
                 viewMode = call.getString("viewMode"),
+                raggedText = call.getBoolean("raggedText", null),
                 autoScrollVisible = call.getBoolean("autoScrollVisible", false)!!,
                 autoScrollAvailable = call.getBoolean("autoScrollAvailable", false)!!,
                 canShare = call.getBoolean("canShare", false)!!,
@@ -150,9 +165,26 @@ data class ChromeState(
                 textSize = call.getObject("textSize", null)?.let(TextSize::from),
                 pageColor = call.getString("pageColor")?.let(::cssHexColor),
                 autoScroll = call.getObject("autoScroll", null)?.let(AutoScrollState::from),
+                filterPlaceholder = call.getString("filterPlaceholder"),
+                filterOpen = call.getBoolean("filterOpen", false)!!,
+                selectionTitle = call.getObject("selection", null)?.optString("title")?.takeIf { it.isNotBlank() },
+                selectionLabel = call.getObject("selection", null)?.optString("label")?.takeIf { it.isNotBlank() },
+                selectionColors = objects(call.getObject("selection", null)?.optJSONArray("colors")).mapNotNull(MarkColor::from),
+                selectionColor = call.getObject("selection", null)?.optNullableString("color"),
                 query = call.getString("query", "")!!,
                 title = call.getString("title", "")!!,
             )
+        }
+    }
+}
+
+/** A highlight colour: [id] is what comes back in `selection-mark`, [swatch] its ARGB colour. */
+data class MarkColor(val id: String, val name: String, val swatch: Int) {
+    companion object {
+        fun from(json: JSONObject): MarkColor? {
+            val id = json.optString("id").takeIf { it.isNotBlank() } ?: return null
+            val swatch = cssHexColor(json.optString("swatch")) ?: return null
+            return MarkColor(id, json.optString("name").ifBlank { id }, swatch)
         }
     }
 }
@@ -191,10 +223,13 @@ fun chromeInsets(
     if (state.mode != ChromeMode.Reader) return ChromeInsets(top = systemTop + BarMetrics.topBar, bottom = systemBottom)
     // The end of the text stays clear of the arrows' row even while they
     // hide, so the page doesn't grow and shrink with them. Auto-scroll's
-    // control floats over the text, as on iOS: it keeps no row.
+    // control floats over the text, as on iOS: it keeps no row. Verses
+    // chosen put a bar of the same height in their place.
     return ChromeInsets(
         top = systemTop + readerBar,
-        bottom = systemBottom + if (state.chapterNavigation) BarMetrics.toolbarOffset + BarMetrics.chapterButton else 0f,
+        bottom = systemBottom +
+            if (state.selectionTitle != null) BarMetrics.selectionBar
+            else if (state.chapterNavigation || state.filterPlaceholder != null) BarMetrics.toolbarOffset + BarMetrics.chapterButton else 0f,
         collapsed = collapsed,
     )
 }
@@ -250,6 +285,9 @@ object BarMetrics {
 
     /** The chapter arrows' buttons, at the bottom corners: Material's standard FAB. */
     const val chapterButton = 56f
+
+    /** The bar for verses chosen, as tall as the arrows' row: choosing one moves no line. */
+    const val selectionBar = toolbarOffset + chapterButton
 }
 
 /** The books and chapters the picker offers (utils/passage-picker.ts). */
@@ -388,7 +426,17 @@ data class FootnotesSheetState(
     /** The reader's text size, 1 = 100%. */
     val fontScale: Float,
     val notes: List<Note>,
+    /** Set as the reader's text is: ragged-right or justified. Null from a web
+     *  app that doesn't say; then by the size, as before. */
+    val raggedText: Boolean? = null,
+    /** Hyphenated as the reader's text: unless the reader chose ragged-right.
+     *  Null from a web app that doesn't say: hyphenated, as before. */
+    val hyphenate: Boolean? = null,
 ) {
+    /** Ragged-right: as the reader's text, else past 180%, where a justified
+     *  line of a handful of words spreads them. */
+    val ragged: Boolean get() = raggedText ?: (fontScale > 1.8f)
+
     /** A run of text; one with [link] is a reference, opened by that index. */
     data class Part(val text: String, val link: Int?)
 
@@ -398,6 +446,8 @@ data class FootnotesSheetState(
         fun from(call: PluginCall) = FootnotesSheetState(
             title = call.getString("title", "")!!,
             fontScale = call.data.optDouble("fontScale", 1.0).toFloat(),
+            raggedText = if (call.data.has("raggedText")) call.data.optBoolean("raggedText") else null,
+            hyphenate = if (call.data.has("hyphenate")) call.data.optBoolean("hyphenate") else null,
             notes = objects(call.getArray("notes")).map { note ->
                 Note(
                     reference = note.optString("reference"),
@@ -409,6 +459,26 @@ data class FootnotesSheetState(
                     },
                 )
             },
+        )
+    }
+}
+
+/** The note sheet's content (NoteSheetState in native-chrome.types.ts). */
+data class NoteSheetState(
+    val title: String,
+    val text: String,
+    val placeholder: String,
+    /** Under the field: where the note is kept. */
+    val footnote: String,
+    val canDelete: Boolean,
+) {
+    companion object {
+        fun from(call: PluginCall) = NoteSheetState(
+            title = call.getString("title", "")!!,
+            text = call.getString("text", "")!!,
+            placeholder = call.getString("placeholder", "")!!,
+            footnote = call.getString("footnote", "")!!,
+            canDelete = call.getBoolean("canDelete", false)!!,
         )
     }
 }
@@ -444,6 +514,8 @@ data class OnboardingStep(
     val icon: String,
     val logo: Boolean,
     val features: List<Feature>,
+    /** The bar button the page names ("passage", "search", "text"), shown ringed. */
+    val highlight: String? = null,
 ) {
     data class Feature(val icon: String, val text: String)
 
@@ -458,6 +530,7 @@ data class OnboardingStep(
                 features = objects(step.optJSONArray("features")).map {
                     Feature(icon = it.optString("icon"), text = it.optString("text"))
                 },
+                highlight = step.optString("highlight").ifEmpty { null },
             )
         }
     }

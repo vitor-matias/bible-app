@@ -122,8 +122,15 @@ ANDROID_HOME=<sdk> ./gradlew installDebug
   `ANDROID_REVEAL_DISTANCE` (64 px) up, a fast upward fling (`FLING_REVEAL_SPEED`) or any
   non-touch upward scroll; iOS uses `COLLAPSE_DISTANCE` (24 px). All are in
   `native-chrome.service.ts`. A tap only shows hidden bars; in paged mode, where the page
-  cannot scroll, a tap toggles them.
+  cannot scroll, a tap outside the verses toggles them (a tap on a verse chooses it).
 - `FloatingToolbarDefaults.VibrantFloatingActionButton` used outside a toolbar fills its
   constraints: give it an explicit `Modifier.size(...)` (the auto-scroll button does).
 - The "Livro seguinte" card at the end of a book follows `CANON_ORDER` in
   `src/app/bible-canon.ts`, not the API's order, which lists the deuterocanonical books last.
+- **Selection toolbar items.** `SelectionWebView` (the web view in our own
+  `capacitor_bridge_layout_main.xml`) wraps the floating `ActionMode.Callback2` and adds
+  «Sublinhar versículo(s)» and «Nota» in `onPrepareActionMode`, which Chromium re-runs after a
+  `menu.clear()` on every selection change; `Activity.onActionModeStarted` items would be lost.
+  The page's `setTextSelection({verses})` drives them (0 = none). They ask for
+  `SHOW_AS_ACTION_ALWAYS`: by order alone the floating toolbar put them last, behind its ⋮. Google's
+  «Translate» still comes first where the text isn't in the phone's language.

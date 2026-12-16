@@ -1,0 +1,175 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  HostListener,
+  inject,
+  type OnDestroy,
+  signal,
+} from "@angular/core"
+import {
+  MAT_BOTTOM_SHEET_DATA,
+  MatBottomSheetRef,
+} from "@angular/material/bottom-sheet"
+import { MatButtonModule } from "@angular/material/button"
+import { MAX_NOTE } from "../../services/marks.service"
+import { NativeChromeService } from "../../services/native-chrome.service"
+import { noteKept } from "../../services/notes.service"
+import { ToastService } from "../../services/toast.service"
+
+/** What the note sheet edits, and how it saves. */
+export interface NoteSheetData {
+  /** The passage, e.g. "Mateus 5,3-4". */
+  title: string
+  text: string
+  /** Saves the text; resolves to whether it is kept on this device. */
+  save: (text: string) => Promise<boolean>
+  /**
+   * Deletes the note (Apagar nota), given the text as typed for its undo:
+   * only for a note that exists.
+   */
+  remove?: (typed: string) => void
+  /** Opened over more verses than it is saved with: saved as it closes. */
+  unsaved?: boolean
+}
+
+/** How long typing pauses before the note saves. */
+export const NOTE_SAVE_MS = 600
+
+/**
+ * The website's editor for the reader's own note on a verse or range: it
+ * saves as it is typed and once more as it closes, however it closes, and
+ * says where the note is kept. A failed save leaves the text in the field.
+ */
+@Component({
+  selector: "note-sheet",
+  imports: [MatButtonModule],
+  template: `
+    <h2 class="title" id="note-title">{{ data.title }}</h2>
+    <textarea
+      class="field"
+      aria-labelledby="note-title"
+      placeholder="Escreva aqui a sua nota…"
+      rows="6"
+      [attr.maxlength]="maxNote"
+      [value]="text()"
+      (input)="onInput($any($event.target).value)"
+    ></textarea>
+    <p class="status" role="status">{{ status() }}</p>
+    <div class="actions">
+      @if (data.remove) {
+      <button type="button" mat-button (click)="remove()">Apagar nota</button>
+      }
+      <button type="button" mat-flat-button (click)="close()">Concluído</button>
+    </div>
+  `,
+  styles: [
+    `
+      .title {
+        margin: 0 0 12px;
+        font-size: 1.1rem;
+      }
+      .field {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 8em;
+        padding: 10px;
+        font: inherit;
+        font-family: var(--font-reading);
+        color: var(--text-color);
+        background: var(--background-color);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        resize: vertical;
+      }
+      .field:focus-visible {
+        outline: 2px solid var(--text-color);
+        outline-offset: 1px;
+      }
+      .status {
+        min-height: 1.4em;
+        margin: 6px 0;
+        font-size: 0.85rem;
+        /* Not --text-secondary, the headings' red: it read as an error. */
+        color: color-mix(in srgb, var(--text-color) 70%, transparent);
+      }
+      .actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+    `,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class NoteSheetComponent implements OnDestroy {
+  readonly data = inject<NoteSheetData>(MAT_BOTTOM_SHEET_DATA)
+  private readonly ref = inject(MatBottomSheetRef<NoteSheetComponent>)
+  readonly maxNote = MAX_NOTE
+  private readonly toast = inject(ToastService)
+  readonly text = signal(this.data.text)
+  private readonly kept = noteKept(inject(NativeChromeService))
+  readonly status = signal(this.kept)
+  private timer?: ReturnType<typeof setTimeout>
+  private dirty = !!this.data.unsaved
+  private removed = false
+  private closed = false
+
+  constructor() {
+    // However it closes (Concluído, a tap outside, Back): what was typed
+    // last is saved.
+    this.ref.afterDismissed().subscribe(() => {
+      this.closed = true
+      this.flush()
+    })
+  }
+
+  /** The status went with the sheet: what it would say goes in a toast. */
+  private sayIfClosed(message: string): void {
+    if (this.closed) this.toast.show(message)
+  }
+
+  onInput(text: string): void {
+    this.text.set(text)
+    this.dirty = true
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.flush(), NOTE_SAVE_MS)
+  }
+
+  /** The page going away (a closed tab, the app sent away): save now. */
+  @HostListener("window:pagehide")
+  flush(): void {
+    clearTimeout(this.timer)
+    if (!this.dirty || this.removed) return
+    this.dirty = false
+    this.data.save(this.text()).then(
+      (kept) => {
+        if (!kept) this.sayIfClosed("A nota fica só até fechar a página")
+        this.status.set(
+          kept
+            ? this.kept
+            : "Este navegador não guarda notas: fica só até fechar a página.",
+        )
+      },
+      () => {
+        this.sayIfClosed("Não foi possível guardar a nota")
+        this.dirty = true
+        this.status.set("Não foi possível guardar a nota. Tente outra vez.")
+      },
+    )
+  }
+
+  close(): void {
+    this.ref.dismiss()
+  }
+
+  remove(): void {
+    this.removed = true
+    clearTimeout(this.timer)
+    this.data.remove?.(this.text())
+    this.ref.dismiss()
+  }
+
+  ngOnDestroy(): void {
+    this.flush()
+  }
+}

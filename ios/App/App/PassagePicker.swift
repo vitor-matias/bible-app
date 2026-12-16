@@ -54,6 +54,40 @@ struct PassagePickerData {
         }
     }
 
+    /// A group's heading in the list. The testament's own introduction sits under
+    /// the testament's name; an untitled entry after it (the pastoral index, after
+    /// Apocalipse) goes by its own, or it would be taken for that section and lost.
+    static func sectionTitle(of group: Group, in testament: Section, showing books: [Book], taken: [String]) -> String {
+        if let title = group.title { return title }
+        if taken.contains(testament.title), let book = books.first { return book.name }
+        return testament.title
+    }
+
+    /// Whether a book answers to the filter: by its own label, name or abbreviation
+    /// wherever they match, and by its group's name only at the beginning of a word
+    /// ("Pentateuco" finds the group's introduction, as on Android). The testament's
+    /// name is not searched: "Est" is in "Testamento", and every book under it
+    /// answered to that.
+    static func filter(_ query: String, matches book: Book, in group: Group) -> Bool {
+        guard !query.isEmpty else { return true }
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        if [book.label, book.name, book.abbreviation].contains(where: { $0.range(of: query, options: options) != nil }) {
+            return true
+        }
+        guard let heading = group.title else { return false }
+        var searched = heading.startIndex..<heading.endIndex
+        while let found = heading.range(of: query, options: options, range: searched) {
+            if found.lowerBound == heading.startIndex
+                || !heading[heading.index(before: found.lowerBound)].isLetter
+                    && !heading[heading.index(before: found.lowerBound)].isNumber
+            {
+                return true
+            }
+            searched = heading.index(after: found.lowerBound)..<heading.endIndex
+        }
+        return false
+    }
+
     var currentBook: Book? {
         sections.lazy.flatMap(\.groups).flatMap(\.books).first { $0.id == currentBookId }
     }
@@ -80,7 +114,7 @@ struct PassagePickerData {
 
 /// A sheet with the books, then the chosen book's chapters. It opens on the
 /// current book's chapters, with Back leading to the books.
-final class PassagePickerController: UINavigationController {
+final class PassagePickerController: UINavigationController, UIGestureRecognizerDelegate {
     init(data: PassagePickerData, onSelect: @escaping (String, Int?) -> Void) {
         let books = BookListViewController(data: data)
         super.init(rootViewController: books)
@@ -105,6 +139,51 @@ final class PassagePickerController: UINavigationController {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        // The chapters' own Back (booksBackButton) would turn the swipe back
+        // off: it stays, from the edge and, since iOS 26, from the content.
+        interactivePopGestureRecognizer?.delegate = self
+        if #available(iOS 26.0, *) {
+            interactiveContentPopGestureRecognizer?.delegate = self
+        }
+    }
+
+    /// Back to the books, on a drag that goes right more than up or down: a
+    /// long book's chapters still scroll.
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        // Not during a push or pop: the system's own delegate refuses then too,
+        // and a pop begun over a running push can leave the stack broken.
+        guard viewControllers.count > 1, transitionCoordinator == nil else { return false }
+        guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
+        let velocity = pan.velocity(in: pan.view)
+        return velocity.x > abs(velocity.y)
+    }
+}
+
+/// «‹ Livros», back to the books. The system's Back draws its title a second
+/// time once a push has settled (iOS 27): «Livros» blinked out and faded back
+/// in after it was already shown. This one is drawn once.
+private func booksBackButton(for controller: UIViewController) -> UIBarButtonItem {
+    // As the system's Back draws it, which, like the bar's other items,
+    // doesn't grow with the text size.
+    var configuration = UIButton.Configuration.plain()
+    configuration.title = "Livros"
+    configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+        var attributes = attributes
+        attributes.font = .systemFont(ofSize: 17, weight: .medium)
+        return attributes
+    }
+    configuration.image = UIImage(systemName: "chevron.left",
+                                  withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold))
+    configuration.imagePadding = 6
+    configuration.baseForegroundColor = .label
+    let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak controller] _ in
+        controller?.navigationController?.popViewController(animated: true)
+    })
+    button.accessibilityTraits.insert(.button)
+    return UIBarButtonItem(customView: button)
 }
 
 /// The books as tiles, a section per canon group. Shown by name, or by
@@ -132,7 +211,9 @@ private final class BookListViewController: UICollectionViewController, UISearch
 
     private static func layout(for mode: Mode) -> UICollectionViewLayout {
         switch mode {
-        case .names: return tileLayout(minWidth: 104, height: 56)
+        // Wide: tiles roomy enough for "2 Tessalonicenses" at full size, else
+        // each long name shrinks on its own to the 104 pt tile's width.
+        case .names: return tileLayout(minWidth: 104, regularMinWidth: 150, height: 56)
         case .abbreviations: return tileLayout(minWidth: 52, height: 48)
         }
     }
@@ -228,20 +309,17 @@ private final class BookListViewController: UICollectionViewController, UISearch
 
     private func show(filter: String) {
         let query = filter.trimmingCharacters(in: .whitespaces)
-        // A group's own introduction is found by the group's name ("Pentateuco"), as on Android.
-        func matches(_ book: Book, in group: PassagePickerData.Group, of testament: PassagePickerData.Section) -> Bool {
-            query.isEmpty || [book.label, book.name, book.abbreviation, group.title, testament.title].contains {
-                $0?.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-            }
+        func matches(_ book: Book, in group: PassagePickerData.Group) -> Bool {
+            PassagePickerData.filter(query, matches: book, in: group)
         }
 
         var snapshot = NSDiffableDataSourceSnapshot<String, Book>()
         for testament in data.sections {
             for group in testament.groups {
-                let books = group.books.filter { matches($0, in: group, of: testament) }
+                let books = group.books.filter { matches($0, in: group) }
                 guard !books.isEmpty else { continue }
-                // The testament's own introduction sits under the testament's name.
-                let title = group.title ?? testament.title
+                let title = PassagePickerData.sectionTitle(of: group, in: testament, showing: books,
+                                                           taken: snapshot.sectionIdentifiers)
                 guard !snapshot.sectionIdentifiers.contains(title) else { continue }
                 snapshot.appendSections([title])
                 snapshot.appendItems(books, toSection: title)
@@ -290,7 +368,10 @@ private final class ChapterListViewController: UICollectionViewController {
                 : tileSection(environment, minWidth: 52, height: 48)
         }
         super.init(collectionViewLayout: layout)
-        title = book.name
+        // The bar's own title, centred by the system: the book as its tile names it
+        // («Génesis», «1 Coríntios»), not «Livro do Génesis» under a button that
+        // already says «Livros».
+        title = book.label
     }
 
     @available(*, unavailable)
@@ -301,6 +382,8 @@ private final class ChapterListViewController: UICollectionViewController {
         collectionView.backgroundColor = sheetBackground
         frostedBar(for: self)
         navigationItem.rightBarButtonItem = closeButton(for: self)
+        navigationItem.hidesBackButton = true
+        navigationItem.leftBarButtonItem = booksBackButton(for: self)
 
         let tile = UICollectionView.CellRegistration<TileCell, Chapter> { [current] cell, _, chapter in
             let isIntro = chapter.label.isEmpty
@@ -498,9 +581,10 @@ private func tileSection(_ environment: NSCollectionLayoutEnvironment, minWidth:
 }
 
 /// The book grid, with a header above each canon group.
-private func tileLayout(minWidth: CGFloat, height: CGFloat) -> UICollectionViewLayout {
+private func tileLayout(minWidth: CGFloat, regularMinWidth: CGFloat? = nil, height: CGFloat) -> UICollectionViewLayout {
     UICollectionViewCompositionalLayout { _, environment in
-        let section = tileSection(environment, minWidth: minWidth, height: height)
+        let wide = environment.traitCollection.horizontalSizeClass == .regular
+        let section = tileSection(environment, minWidth: wide ? regularMinWidth ?? minWidth : minWidth, height: height)
         let header = NSCollectionLayoutBoundarySupplementaryItem(
             layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .estimated(36)),
             elementKind: UICollectionView.elementKindSectionHeader, alignment: .top)

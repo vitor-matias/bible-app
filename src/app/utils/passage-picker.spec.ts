@@ -18,7 +18,8 @@ describe("buildPassagePicker", () => {
     book("gen", {
       introduction: [{ type: "introParagraph", text: "…" } as IntroElement],
       chapters: [
-        { bookId: "gen", number: 1, title: "Criação do mundo" },
+        // The edition numbers its outline: "2. Jesus Revela…" over João 5.
+        { bookId: "gen", number: 1, title: "1. Criação do mundo" },
         { bookId: "gen", number: 2, title: "O homem" },
       ],
     }),
@@ -74,10 +75,32 @@ describe("buildPassagePicker", () => {
     expect(newTestament.groups.map((group) => group.title)).toEqual([
       "Evangelhos e Atos",
       "Cartas de São Paulo",
+      // The pastoral index, after the books, under no group.
+      undefined,
     ])
   })
 
-  it("lists chapters with their titles, the introduction first", () => {
+  it("offers the pastoral index after Apocalipse, as a page that opens directly", () => {
+    const data = buildPassagePicker([book("rev")], [], {
+      bookId: "rev",
+      chapter: 1,
+    })
+    const groups = data.sections[1].groups
+
+    expect(groups.at(-2)?.books[0].id).toBe("rev")
+    expect(groups.at(-1)?.title).toBeUndefined()
+    expect(groups.at(-1)?.books).toEqual([
+      {
+        id: "indice",
+        label: "Índice Bíblico-Pastoral",
+        name: "Índice Bíblico-Pastoral",
+        abbreviation: "Índice",
+        chapters: [],
+      },
+    ])
+  })
+
+  it("lists chapters with their titles, without outline numbers, the introduction first", () => {
     expect(findBook("gen")?.chapters).toEqual([
       { number: 0, label: "", title: "Introdução", bookmark: undefined },
       {

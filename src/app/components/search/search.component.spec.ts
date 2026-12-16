@@ -6,6 +6,7 @@ import {
   ActivatedRoute,
   convertToParamMap,
   type ParamMap,
+  type Params,
   Router,
 } from "@angular/router"
 import {
@@ -20,7 +21,11 @@ import {
 import type { Mock } from "vitest"
 import { AnalyticsService } from "../../services/analytics.service"
 import { BibleApiService } from "../../services/bible-api.service"
-import { BibleReferenceService } from "../../services/bible-reference.service"
+import {
+  type BibleReference,
+  BibleReferenceService,
+  type VerseReference,
+} from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
@@ -129,7 +134,11 @@ describe("SearchComponent", () => {
   }
 
   beforeEach(async () => {
-    apiService = createSpyObj("BibleApiService", ["getVerse", "search"])
+    apiService = createSpyObj("BibleApiService", [
+      "getVerse",
+      "getChapter",
+      "search",
+    ])
     referenceService = createSpyObj("BibleReferenceService", ["extract"])
     bookService = createSpyObj("BookService", [
       "findBook",
@@ -137,7 +146,9 @@ describe("SearchComponent", () => {
       "findTypedBook",
       "getUrlAbrv",
       "getChapterUrlSegment",
+      "initializeBooks",
     ])
+    bookService.initializeBooks.mockResolvedValue(undefined)
     // The links' addresses, as the reader writes them.
     bookService.getUrlAbrv.mockImplementation(BookService.prototype.getUrlAbrv)
     bookService.getChapterUrlSegment.mockImplementation(
@@ -308,6 +319,21 @@ describe("SearchComponent", () => {
       expect(apiService.search).toHaveBeenCalledWith("Xy 3", 1)
     })
 
+    it("sizes its text with the reader's text size", () => {
+      fixture.detectChanges()
+      // The directive is overridden out of this suite, so read the binding.
+      const main = fixture.nativeElement.querySelector("main")
+      expect(main.getAttribute("fontSizeContext")).toBe("reader")
+    })
+
+    it("counts a search without telling analytics what was searched", async () => {
+      vi.useFakeTimers()
+      component.onTyping("pastor")
+      await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS)
+
+      expect(analyticsService.track).toHaveBeenCalledWith("search")
+    })
+
     // The search by meaning waits for the pause; what costs nothing doesn't.
     describe("while the search waits for the pause", () => {
       const john = {
@@ -342,10 +368,40 @@ describe("SearchComponent", () => {
         expect(apiService.search).not.toHaveBeenCalled()
       })
 
+      // "Abrir João 3,16" sat over "Procure versículos, livros ou…".
+      it("hides the opening hint under an offer", () => {
+        fixture.detectChanges()
+        expect(host().querySelector(".empty-state")).toBeTruthy()
+        referenceService.extract.mockReturnValue([
+          { book: "Jo", chapter: 3, verses: [{ type: "single", verse: 16 }] },
+        ] as unknown as ReturnType<BibleReferenceService["extract"]>)
+        bookService.findBook.mockReturnValue(john)
+
+        component.onTyping("Jo 3,16")
+        expect(host().querySelector(".passage-suggestion")).toBeTruthy()
+        expect(host().querySelector(".empty-state")).toBeNull()
+
+        component.onTyping("")
+        expect(host().querySelector(".empty-state")).toBeTruthy()
+      })
+
+      // Return on an empty field said "Nenhum versículo com « »".
+      it("does not search for nothing", async () => {
+        await component.onSearchSubmit("")
+        await component.onSearchSubmit("   ")
+        fixture.detectChanges()
+
+        expect(apiService.search).not.toHaveBeenCalled()
+        expect(component.hasSearched).toBe(false)
+        expect(host().querySelector(".empty-state")?.textContent).toContain(
+          "Procure versículos",
+        )
+      })
+
       it("offers a book by its name", () => {
         bookService.findBook.mockReturnValue(john)
         component.onTyping("João")
-        expect(component.passageSuggestion?.label).toBe(
+        expect(component.passageSuggestions[0]?.label).toBe(
           "Abrir Evangelho segundo São João",
         )
       })
@@ -371,7 +427,7 @@ describe("SearchComponent", () => {
           expect(apiService.search).toHaveBeenCalledTimes(1)
           expect(apiService.search).toHaveBeenCalledWith("sabedoria", 1)
           expect(router.navigate).not.toHaveBeenCalled()
-          expect(component.passageSuggestion?.label).toBe(
+          expect(component.passageSuggestions[0]?.label).toBe(
             "Abrir Livro da Sabedoria",
           )
         })
@@ -415,7 +471,9 @@ describe("SearchComponent", () => {
           abrv: "Sl",
         } as Book)
         component.onTyping("Sl 94")
-        expect(component.passageSuggestion?.label).toBe("Escolher o Salmo 94")
+        expect(component.passageSuggestions[0]?.label).toBe(
+          "Escolher o Salmo 94",
+        )
       })
 
       // Before, "Escolher o Salmo 94" stayed above the two psalms it offered.
@@ -439,7 +497,7 @@ describe("SearchComponent", () => {
         fixture.detectChanges()
 
         expect(component.psalmChoice?.length).toBe(2)
-        expect(component.passageSuggestion).toBeNull()
+        expect(component.passageSuggestions).toEqual([])
         expect(host().querySelector(".passage-suggestion")).toBeNull()
       })
 
@@ -447,7 +505,7 @@ describe("SearchComponent", () => {
       it("says it is searching until the search runs", async () => {
         vi.useFakeTimers()
         component.onTyping("pastor")
-        expect(component.passageSuggestion).toBeNull()
+        expect(component.passageSuggestions).toEqual([])
         expect(host().textContent).toContain("A procurar…")
 
         await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS)
@@ -460,7 +518,7 @@ describe("SearchComponent", () => {
         component.onTyping("pastor")
         component.onTyping("")
         expect(component.pendingSearch).toBe(false)
-        expect(component.passageSuggestion).toBeNull()
+        expect(component.passageSuggestions).toEqual([])
         expect(host().textContent).toContain("Por exemplo: Jo 3,16")
       })
     })
@@ -501,6 +559,23 @@ describe("SearchComponent", () => {
         expect(document.activeElement).toBe(field)
       })
 
+      // Before, the rows ran the width of a tablet, about 100 characters a line.
+      it("keeps the rows to a centred column on a wide screen", async () => {
+        vi.useFakeTimers()
+        const host = fixture.nativeElement as HTMLElement
+        host.style.display = "block"
+        host.style.width = "1200px"
+        component.onTyping("pastor")
+        await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS)
+        fixture.detectChanges()
+
+        const list = host.querySelector(".results-list") as HTMLElement
+        const rect = list.getBoundingClientRect()
+        const hostLeft = host.getBoundingClientRect().left
+        expect(rect.width).toBeCloseTo(640, 0)
+        expect(rect.left - hostLeft).toBeCloseTo((1200 - 640) / 2, 0)
+      })
+
       // Before, "amor " came back as "amor", and typing on gave "amorde".
       it("leaves what is being typed as it is", async () => {
         vi.useFakeTimers()
@@ -522,53 +597,148 @@ describe("SearchComponent", () => {
     })
   })
 
-  it("should run a shared query from the q query param on init", () => {
+  /** Past the wait for the book list, which a shared query goes through. */
+  const booksSettled = () => new Promise((resolve) => setTimeout(resolve))
+
+  it("should run a shared query from the q query param on init", async () => {
     queryParamMapSubject.next(convertToParamMap({ q: "shared text" }))
     const submitSpy = vi
       .spyOn(component, "onSearchSubmit")
       .mockReturnValue(undefined as never)
 
     component.ngOnInit()
+    await booksSettled()
 
     expect(submitSpy).toHaveBeenCalledWith("shared text")
   })
 
-  it("should run a second shared query without re-creating the component", () => {
+  it("should run a second shared query without re-creating the component", async () => {
     const submitSpy = vi
       .spyOn(component, "onSearchSubmit")
       .mockReturnValue(undefined as never)
     component.ngOnInit()
 
     queryParamMapSubject.next(convertToParamMap({ q: "first" }))
+    await booksSettled()
     queryParamMapSubject.next(convertToParamMap({ q: "second" }))
+    await booksSettled()
 
     expect(submitSpy).toHaveBeenCalledWith("first")
     expect(submitSpy).toHaveBeenCalledWith("second")
   })
 
-  it("should not re-run the same shared query on an unrelated emission", () => {
+  it("should not re-run the same shared query on an unrelated emission", async () => {
     const submitSpy = vi
       .spyOn(component, "onSearchSubmit")
       .mockReturnValue(undefined as never)
     component.ngOnInit()
 
     queryParamMapSubject.next(convertToParamMap({ q: "same" }))
+    await booksSettled()
     queryParamMapSubject.next(convertToParamMap({ q: "same" }))
+    await booksSettled()
 
     expect(submitSpy).toHaveBeenCalledTimes(1)
   })
 
-  it("should re-run a shared query that went away and came back", () => {
+  it("should re-run a shared query that went away and came back", async () => {
     const submitSpy = vi
       .spyOn(component, "onSearchSubmit")
       .mockReturnValue(undefined as never)
     component.ngOnInit()
 
     queryParamMapSubject.next(convertToParamMap({ q: "same" }))
+    await booksSettled()
     queryParamMapSubject.next(convertToParamMap({}))
+    await booksSettled()
     queryParamMapSubject.next(convertToParamMap({ q: "same" }))
+    await booksSettled()
 
     expect(submitSpy).toHaveBeenCalledTimes(2)
+  })
+
+  // A cold start from a share: run at once, "João 3,16" found no book and
+  // became a word search.
+  describe("a shared query while the book list loads", () => {
+    let finishLoading: () => void
+    let failLoading: (error: Error) => void
+
+    beforeEach(() => {
+      bookService.initializeBooks.mockReturnValue(
+        new Promise<void>((resolve, reject) => {
+          finishLoading = resolve
+          failLoading = reject
+        }),
+      )
+      referenceService.extract.mockReturnValue([])
+      apiService.getVerse.mockReturnValue(of({} as Verse))
+      apiService.search.mockReturnValue(
+        of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
+      )
+      queryParamMapSubject.next(convertToParamMap({ q: "João 3,16" }))
+    })
+
+    it("waits for the books, then opens the passage", async () => {
+      fixture.detectChanges()
+      await booksSettled()
+      expect(apiService.search).not.toHaveBeenCalled()
+      expect(router.navigate).not.toHaveBeenCalled()
+
+      referenceService.extract.mockReturnValue([
+        { book: "João", chapter: 3, verses: [{ type: "single", verse: 16 }] },
+      ] as never)
+      bookService.findBook.mockReturnValue({
+        id: "jhn",
+        abrv: "Jo",
+        chapterCount: 21,
+      } as Book)
+      finishLoading()
+      await booksSettled()
+
+      expect(apiService.getVerse).toHaveBeenCalledWith("jhn", 3, 16)
+      expect(apiService.search).not.toHaveBeenCalled()
+    })
+
+    it("still searches when the books fail to load", async () => {
+      fixture.detectChanges()
+
+      failLoading(new Error("offline"))
+      await booksSettled()
+
+      expect(apiService.search).toHaveBeenCalledWith("João 3,16", 1)
+    })
+
+    it("runs nothing once the page is gone", async () => {
+      fixture.detectChanges()
+
+      fixture.destroy()
+      finishLoading()
+      await booksSettled()
+
+      expect(apiService.search).not.toHaveBeenCalled()
+    })
+
+    it("yields to a search submitted during the wait", async () => {
+      fixture.detectChanges()
+
+      await component.onSearchSubmit("luz")
+      finishLoading()
+      await booksSettled()
+
+      expect(apiService.search).toHaveBeenCalledTimes(1)
+      expect(apiService.search).toHaveBeenCalledWith("luz", 1)
+    })
+
+    it("runs only the latest of two shared queries", async () => {
+      fixture.detectChanges()
+
+      queryParamMapSubject.next(convertToParamMap({ q: "luz" }))
+      finishLoading()
+      await booksSettled()
+
+      expect(apiService.search).toHaveBeenCalledTimes(1)
+      expect(apiService.search).toHaveBeenCalledWith("luz", 1)
+    })
   })
 
   it("should open a standalone introduction at /intro without probing a verse", async () => {
@@ -604,6 +774,32 @@ describe("SearchComponent", () => {
   it("should mark the search page as noindex via SeoService on init", () => {
     fixture.detectChanges()
     expect(seoService.updateForSearch).toHaveBeenCalled()
+  })
+
+  // Analytics sends the page's title with every event: what the reader
+  // searches must never be in it.
+  it("keeps the query out of the page's title", async () => {
+    referenceService.extract.mockReturnValue([])
+    apiService.search.mockReturnValue(
+      of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
+    )
+    fixture.detectChanges()
+
+    await component.onSearchSubmit("palavrasecreta")
+
+    for (const args of seoService.updateForSearch.mock.calls) {
+      expect(args).toEqual([])
+    }
+    expect(document.title).not.toContain("palavrasecreta")
+  })
+
+  // The results were in no landmark: one main, the page's.
+  it("holds the results in the page's one main landmark", () => {
+    fixture.detectChanges()
+    const main = (fixture.nativeElement as HTMLElement).querySelectorAll("main")
+
+    expect(main.length).toBe(1)
+    expect(main[0].classList).toContain("search-container")
   })
 
   it("should navigate to a direct reference using verseStart", async () => {
@@ -857,6 +1053,147 @@ describe("SearchComponent", () => {
     expect(router.navigate).not.toHaveBeenCalled()
   })
 
+  // Sir 1 stores 38 verses (the prologue's eight, then the chapter's 1-30 as
+  // keys 9-38): the probe finds key 35, which prints 27, though the chapter has
+  // no verse 35, and the reader would open nothing.
+  it("says so for a typed verse the chapter prints no number for", async () => {
+    referenceService.extract.mockReturnValue([
+      {
+        match: "Sir 1,35",
+        index: 0,
+        book: "sir",
+        chapter: 1,
+        verses: [{ type: "single", verse: 35 }],
+      },
+    ])
+    bookService.findBook.mockReturnValue({
+      id: "sir",
+      abrv: "Sir",
+      shortName: "Ben Sira",
+      name: "Livro de Ben Sira",
+      chapterCount: 51,
+    })
+    apiService.getVerse.mockReturnValue(
+      of({
+        number: 35,
+        numberLabel: "27",
+        bookId: "sir",
+        chapterNumber: 1,
+      } as Verse),
+    )
+    apiService.getChapter.mockReturnValue(
+      of({
+        bookId: "sir",
+        number: 1,
+        verses: [
+          { number: 1, numberLabel: "1", bookId: "sir", chapterNumber: 1 },
+          ...Array.from({ length: 30 }, (_, i) => ({
+            number: i + 9,
+            numberLabel: `${i + 1}`,
+            bookId: "sir",
+            chapterNumber: 1,
+          })),
+        ],
+      } as unknown as Chapter),
+    )
+
+    vi.spyOn(console, "error").mockReturnValue(undefined)
+    await component.onSearchSubmit("Sir 1,35")
+
+    expect(snackBar.open).toHaveBeenCalledWith(
+      "Este capítulo ou versículo não existe.",
+      "Fechar",
+      { duration: 3000 },
+    )
+    expect(router.navigate).not.toHaveBeenCalled()
+  })
+
+  describe("a theme of the pastoral index", () => {
+    const offered = () =>
+      Array.from(
+        (
+          fixture.nativeElement as HTMLElement
+        ).querySelectorAll<HTMLAnchorElement>("a.passage-suggestion"),
+      )
+
+    beforeEach(() => {
+      referenceService.extract.mockReturnValue([])
+      apiService.search.mockReturnValue(
+        of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
+      )
+      component.ngOnInit()
+    })
+
+    it("is offered at once, whatever the accents", () => {
+      component.onTyping("abba")
+
+      expect(offered().map((link) => link.getAttribute("href"))).toEqual([
+        "/indice/abba",
+      ])
+      expect(offered()[0].textContent).toContain("Abbá")
+      expect(apiService.search).not.toHaveBeenCalled()
+    })
+
+    it("offers a few, those beginning with what is typed", () => {
+      component.onTyping("ab")
+      expect(offered().length).toBe(3)
+      expect(offered()[0].getAttribute("href")).toBe("/indice/abba")
+
+      // Only in the middle of "Aarão": most titles have some such piece.
+      component.onTyping("arao")
+      expect(offered().map((link) => link.getAttribute("href"))).toEqual([])
+    })
+
+    it("is offered for a word later in its title", () => {
+      component.onTyping("fraterna")
+      expect(offered().map((link) => link.getAttribute("href"))).toEqual([
+        "/indice/correcao-fraterna",
+      ])
+    })
+
+    it("finds a word after a slash, as in Olhar/olhos", () => {
+      component.onTyping("olhos")
+      expect(offered().map((link) => link.getAttribute("href"))).toContain(
+        "/indice/olhar-olhos",
+      )
+    })
+
+    it("offers the titles it starts before those it's only a word in", () => {
+      component.onTyping("cristo")
+      expect(offered()[0].getAttribute("href")).toBe("/indice/cristo-cristao")
+    })
+
+    it("is gone once the field no longer names it", () => {
+      component.onTyping("abba")
+      component.onTyping("")
+      expect(offered()).toEqual([])
+    })
+
+    it("stays above the results of searching its words", async () => {
+      await component.onSearchSubmit("abba")
+      fixture.detectChanges()
+
+      expect(offered().length).toBe(1)
+      expect(apiService.search).toHaveBeenCalledWith("abba", 1)
+    })
+
+    it("opens in the index", () => {
+      component.onTyping("abba")
+      const click = new MouseEvent("click", { cancelable: true })
+      offered()[0].dispatchEvent(click)
+
+      expect(click.defaultPrevented).toBe(true)
+      expect(router.navigate).toHaveBeenCalledWith(["/indice", "abba"])
+    })
+
+    it("leaves a modified click to the browser", () => {
+      const click = new MouseEvent("click", { ctrlKey: true })
+      component.openTheme(click, "abba")
+
+      expect(router.navigate).not.toHaveBeenCalled()
+    })
+  })
+
   describe("a typed reference", () => {
     const about: Book = {
       id: "about",
@@ -879,6 +1216,11 @@ describe("SearchComponent", () => {
       chapter,
       ...(verse ? { verses: [{ type: "single" as const, verse }] } : {}),
     })
+    /** What the extractor finds in each text asked about. */
+    const extracts = (found: Record<string, BibleReference[]>) =>
+      referenceService.extract.mockImplementation(
+        (text: string) => found[text] ?? [],
+      )
 
     beforeEach(() => {
       apiService.search.mockReturnValue(
@@ -896,7 +1238,7 @@ describe("SearchComponent", () => {
       bookService.findBook.mockReturnValue(about)
 
       component.onTyping("1 Xy 13,4")
-      expect(component.passageSuggestion).toBeNull()
+      expect(component.passageSuggestions).toEqual([])
 
       void component.onSearchSubmit("1 Xy 13,4")
       await vi.advanceTimersByTimeAsync(0)
@@ -920,11 +1262,214 @@ describe("SearchComponent", () => {
       apiService.getVerse.mockReturnValue(of({} as Verse))
 
       component.onTyping("1 Co 13,4")
-      expect(component.passageSuggestion?.label).toBe("Abrir 1 Coríntios 13,4")
+      expect(component.passageSuggestions[0]?.label).toBe(
+        "Abrir 1 Coríntios 13,4",
+      )
       await component.onSearchSubmit("1 Co 13,4")
 
       expect(router.navigate).toHaveBeenCalledWith(["/", "1co", 13], {
         queryParams: { verseStart: 4 },
+      })
+    })
+
+    // «Jo 3,16, 1Cor13,4» offered «Abrir João 3,16» alone.
+    it("offers each passage named, in order, up to three", async () => {
+      const corinthians: Book = {
+        id: "1co",
+        abrv: "1Cor",
+        shortName: "1 Coríntios",
+        name: "Primeira Carta aos Coríntios",
+        chapterCount: 16,
+      }
+      const cor = { ...reference("1Cor", 13, 4), match: "1Cor13,4" }
+      extracts({
+        "Jo 3,16, 1Cor13,4; 4,1; Jo 2,1": [
+          reference("Jo", 3, 16),
+          { ...cor, index: 9 },
+          // "; 4,1" borrows the book before it.
+          { ...reference("1Cor", 4, 1), match: "4,1", index: 19 },
+          { ...reference("Jo", 2, 1), index: 24 },
+        ],
+        "1Cor13,4": [cor],
+        "1Cor 4,1": [{ ...reference("1Cor", 4, 1), match: "1Cor 4,1" }],
+      })
+      bookService.findBook.mockImplementation((text: string) =>
+        text === "1Cor" ? corinthians : john,
+      )
+      apiService.getVerse.mockReturnValue(of({} as Verse))
+
+      component.onTyping("Jo 3,16, 1Cor13,4; 4,1; Jo 2,1")
+      fixture.detectChanges()
+      const offers = Array.from(
+        (
+          fixture.nativeElement as HTMLElement
+        ).querySelectorAll<HTMLButtonElement>("button.passage-suggestion"),
+      )
+      expect(offers.map((offer) => offer.textContent?.trim())).toEqual([
+        expect.stringContaining("Abrir João 3,16"),
+        expect.stringContaining("Abrir 1 Coríntios 13,4"),
+        expect.stringContaining("Abrir 1 Coríntios 4,1"),
+      ])
+      expect(component.passageSuggestions[2].query).toBe("1Cor 4,1")
+
+      offers[1].click()
+      await vi.waitFor(() =>
+        expect(router.navigate).toHaveBeenCalledWith(["/", "1co", 13], {
+          queryParams: { verseStart: 4 },
+        }),
+      )
+    })
+
+    describe("among several", () => {
+      const matthew: Book = {
+        id: "mat",
+        abrv: "Mt",
+        shortName: "Mateus",
+        name: "Evangelho segundo São Mateus",
+        chapterCount: 28,
+      }
+      beforeEach(() => {
+        bookService.findBook.mockImplementation((text: string) =>
+          text === "Mt" ? matthew : john,
+        )
+        apiService.getVerse.mockReturnValue(of({} as Verse))
+      })
+      const labels = () => component.passageSuggestions.map((s) => s.label)
+
+      // «Mt 5,1; 6,1-7,3» offered chapter 6 without its verse.
+      it("opens a later range across chapters at its first verse", async () => {
+        const across = {
+          type: "crossChapterRange" as const,
+          startChapter: 6,
+          startVerse: 1,
+          endChapter: 7,
+          endVerse: 3,
+        }
+        extracts({
+          "Mt 5,1; 6,1-7,3": [
+            reference("Mt", 5, 1),
+            {
+              match: "6,1-7,3",
+              index: 8,
+              book: "Mt",
+              chapter: 6,
+              crossChapter: across,
+            },
+          ],
+          "Mt 6,1-7,3": [
+            {
+              match: "Mt 6,1-7,3",
+              index: 0,
+              book: "Mt",
+              chapter: 6,
+              crossChapter: across,
+            },
+          ],
+        })
+        component.onTyping("Mt 5,1; 6,1-7,3")
+        expect(component.passageSuggestions[1]?.query).toBe("Mt 6,1-7,3")
+
+        component.openSuggestion(component.passageSuggestions[1])
+        await vi.waitFor(() =>
+          expect(router.navigate).toHaveBeenCalledWith(["/", "mat", 6], {
+            queryParams: { verseStart: 1 },
+          }),
+        )
+      })
+
+      // «Jo 99; Mt 5,3» offered Mateus 5,3, but Return said Jo 99 doesn't exist.
+      it("offers none when the first, which Return opens, can't be", () => {
+        extracts({
+          "Jo 99; Mt 5,3": [
+            reference("Jo", 99),
+            { ...reference("Mt", 5, 3), index: 7 },
+          ],
+          "Mt 5,3": [reference("Mt", 5, 3)],
+        })
+        component.onTyping("Jo 99; Mt 5,3")
+        expect(component.passageSuggestions).toEqual([])
+      })
+
+      // «Jo 3,16; Jo 3,16» offered it twice.
+      it("offers a passage once, and the next one in its place", () => {
+        extracts({
+          "Jo 3,16; 3,16; Mt 5,3; Mt 5,4": [
+            reference("Jo", 3, 16),
+            { ...reference("Jo", 3, 16), match: "3,16", index: 9 },
+            { ...reference("Mt", 5, 3), index: 15 },
+            { ...reference("Mt", 5, 4), index: 23 },
+          ],
+          "Jo 3,16": [reference("Jo", 3, 16)],
+          "Mt 5,3": [reference("Mt", 5, 3)],
+          "Mt 5,4": [reference("Mt", 5, 4)],
+        })
+        component.onTyping("Jo 3,16; 3,16; Mt 5,3; Mt 5,4")
+        expect(labels()).toEqual([
+          "Abrir João 3,16",
+          "Abrir Mateus 5,3",
+          "Abrir Mateus 5,4",
+        ])
+      })
+    })
+
+    // The missal's "Lc 15, 1-3. 11-32" opened at verse 1 and marked it alone.
+    describe("with a range of verses", () => {
+      const luke: Book = {
+        id: "luk",
+        abrv: "Lc",
+        shortName: "Lucas",
+        name: "Evangelho segundo São Lucas",
+        chapterCount: 24,
+      }
+      const opens = async (
+        query: string,
+        verses: VerseReference[],
+        label: string,
+        queryParams: Params,
+      ) => {
+        referenceService.extract.mockReturnValue([
+          { match: query, index: 0, book: "Lc", chapter: 15, verses },
+        ])
+        bookService.findBook.mockReturnValue(luke)
+        apiService.getVerse.mockReturnValue(of({} as Verse))
+
+        component.onTyping(query)
+        expect(component.passageSuggestions[0]?.label).toBe(label)
+        await component.onSearchSubmit(query)
+        expect(router.navigate).toHaveBeenCalledWith(["/", "luk", 15], {
+          queryParams,
+        })
+      }
+
+      it("opens all of it", async () => {
+        await opens(
+          "Lc 15, 11-32",
+          [{ type: "range", start: 11, end: 32 }],
+          "Abrir Lucas 15,11-32",
+          { verseStart: 11, verseEnd: 32 },
+        )
+      })
+
+      // «Is 50,5-9a» offered «Abrir Isaías 50,5-9».
+      it("names half verses as cited, and opens the whole ones", async () => {
+        await opens(
+          "Lc 15,5b-9a",
+          [{ type: "range", start: 5, startPart: "b", end: 9, endPart: "a" }],
+          "Abrir Lucas 15,5b-9a",
+          { verseStart: 5, verseEnd: 9 },
+        )
+      })
+
+      it("opens a list of ranges from the first verse to the last", async () => {
+        await opens(
+          "Lc 15, 1-3. 11-32",
+          [
+            { type: "range", start: 1, end: 3 },
+            { type: "range", start: 11, end: 32 },
+          ],
+          "Abrir Lucas 15,1-32",
+          { verseStart: 1, verseEnd: 32 },
+        )
       })
     })
 
@@ -933,7 +1478,7 @@ describe("SearchComponent", () => {
       bookService.findBook.mockReturnValue(john)
 
       component.onTyping("Jo 99")
-      expect(component.passageSuggestion).toBeNull()
+      expect(component.passageSuggestions).toEqual([])
       expect(component.pendingSearch).toBe(false)
 
       await component.onSearchSubmit("Jo 99")
@@ -1027,6 +1572,7 @@ describe("SearchComponent", () => {
       queryParamMapSubject.next(convertToParamMap({ q: "bom pastor" }))
       const shared = TestBed.createComponent(SearchComponent)
       shared.detectChanges()
+      await booksSettled()
       await shared.whenStable()
 
       expect(apiService.search).toHaveBeenCalledTimes(2)
@@ -1078,6 +1624,7 @@ describe("SearchComponent", () => {
       queryParamMapSubject.next(convertToParamMap({ q: "luz" }))
       const other = TestBed.createComponent(SearchComponent)
       other.detectChanges()
+      await booksSettled()
       await other.whenStable()
 
       expect(apiService.search).toHaveBeenCalledWith("luz", 1)
@@ -1305,7 +1852,7 @@ describe("SearchComponent", () => {
   })
 
   // The search returns the 100 verses nearest in meaning: a cap, not a count.
-  it("says when the results are the most relevant, not all", async () => {
+  it("says when the results are the best matches, not all", async () => {
     referenceService.extract.mockReturnValue([])
     apiService.search.mockReturnValue(
       of({
@@ -1316,7 +1863,9 @@ describe("SearchComponent", () => {
       } as VersePage),
     )
     await component.onSearchSubmit("luz")
-    expect(component.resultsHeading).toBe("Os 100 mais relevantes")
+    expect(component.resultsHeading).toBe(
+      "Os 100 versículos que melhor correspondem",
+    )
 
     apiService.search.mockReturnValue(
       of({ verses: [], total: 23, currentPage: 1, totalPages: 1 } as VersePage),
@@ -1467,6 +2016,106 @@ describe("SearchComponent", () => {
     })
   })
 
+  describe("the placeholder rows while searching", () => {
+    const skeleton = () =>
+      fixture.nativeElement.querySelector(".skeleton") as HTMLElement | null
+    const status = () =>
+      (
+        fixture.nativeElement.querySelector("[role=status]") as HTMLElement
+      ).textContent?.trim()
+
+    it("show where the results will be, not an hourglass", async () => {
+      const pending$ = new Subject<VersePage>()
+      referenceService.extract.mockReturnValue([])
+      apiService.search.mockReturnValue(pending$.asObservable())
+      void component.onSearchSubmit("luz")
+      await Promise.resolve()
+      fixture.detectChanges()
+
+      const rows = skeleton()?.querySelectorAll(".result-item .result-card")
+      expect(rows?.length).toBe(5)
+      expect(skeleton()?.getAttribute("aria-hidden")).toBe("true")
+      expect(fixture.nativeElement.textContent).not.toContain("hourglass_empty")
+      expect(fixture.nativeElement.querySelector(".empty-state")).toBeNull()
+      // Told once, by the status line, not by the rows.
+      expect(status()).toBe("A procurar…")
+      expect(
+        fixture.nativeElement.textContent.match(/A procurar…/g),
+      ).toHaveLength(1)
+    })
+
+    it("are announced during the typing pause too", () => {
+      vi.useFakeTimers()
+      referenceService.extract.mockReturnValue([])
+      component.onTyping("pastor")
+      fixture.detectChanges()
+
+      expect(skeleton()).not.toBeNull()
+      expect(status()).toBe("A procurar…")
+    })
+
+    it("give way to the results", async () => {
+      const pending$ = new Subject<VersePage>()
+      referenceService.extract.mockReturnValue([])
+      apiService.search.mockReturnValue(pending$.asObservable())
+      void component.onSearchSubmit("luz")
+      await Promise.resolve()
+      fixture.detectChanges()
+      expect(skeleton()).not.toBeNull()
+
+      pending$.next({
+        verses: [
+          {
+            bookId: "gen",
+            chapterNumber: 1,
+            number: 3,
+            verseLabel: "3",
+            text: [{ type: "text", text: "Faça-se a luz" }],
+          },
+        ],
+        total: 1,
+        currentPage: 1,
+        totalPages: 1,
+      } as VersePage)
+      pending$.complete()
+      await vi.waitFor(() => expect(component.isLoading).toBe(false))
+      fixture.detectChanges()
+
+      expect(skeleton()).toBeNull()
+      expect(
+        fixture.nativeElement.querySelectorAll(".result-card").length,
+      ).toBe(1)
+      expect(status()).toBe("1 resultado")
+    })
+
+    it("are not shown on the empty page, after a failure or with no results", async () => {
+      fixture.detectChanges()
+      expect(skeleton()).toBeNull()
+
+      referenceService.extract.mockReturnValue([])
+      apiService.search.mockReturnValue(
+        of({
+          verses: [],
+          total: 0,
+          currentPage: 1,
+          totalPages: 0,
+        } as VersePage),
+      )
+      await component.onSearchSubmit("missing")
+      fixture.detectChanges()
+      expect(skeleton()).toBeNull()
+      expect(fixture.nativeElement.textContent).toContain("Nenhum resultado")
+
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      apiService.search.mockReturnValue(throwError(() => ({ status: 0 })))
+      offlineSearch.search.mockResolvedValue(null)
+      await component.onSearchSubmit("luz")
+      fixture.detectChanges()
+      expect(skeleton()).toBeNull()
+      expect(component.searchFailed).toBe(true)
+    })
+  })
+
   // Before, this looked like "no results", with the status stuck on "A procurar…".
   it("says the search failed when the server fails and nothing is stored", async () => {
     referenceService.extract.mockReturnValue([])
@@ -1481,6 +2130,22 @@ describe("SearchComponent", () => {
     expect(text).toContain("Não foi possível pesquisar")
     expect(text).not.toContain("Nenhum resultado")
     expect(component.statusMessage).toContain("Não foi possível pesquisar")
+  })
+
+  // The API refuses more than 200 characters (as a shared /search?q= may
+  // bring): "Verifique a ligação" blamed a connection that was fine.
+  it("says when the search is too long, not that the connection failed", async () => {
+    referenceService.extract.mockReturnValue([])
+    apiService.search.mockReturnValue(throwError(() => ({ status: 400 })))
+    offlineSearch.search.mockResolvedValue(null)
+    vi.spyOn(console, "error").mockReturnValue(undefined)
+    await component.onSearchSubmit("luz ".repeat(70))
+    fixture.detectChanges()
+
+    const text = fixture.nativeElement.textContent as string
+    expect(text).toContain("A pesquisa é demasiado longa.")
+    expect(text).not.toContain("Verifique a ligação")
+    expect(component.statusMessage).toContain("demasiado longa")
   })
 
   // The API limits how often one address may search; "Verifique a ligação"
@@ -1659,6 +2324,34 @@ describe("SearchComponent", () => {
       })
     })
 
+    it("links an Ester result by its printed verse, an addition's with its letter", () => {
+      const verse = (
+        number: number,
+        numberLabel: string,
+        supplement?: boolean,
+      ) =>
+        ({
+          bookId: "est",
+          chapterNumber: 1,
+          number,
+          numberLabel,
+          ...(supplement ? { supplement } : {}),
+        }) as Verse
+      // The chapter's first verse is stored after seventeen of addition A's.
+      expect(component.verseRef(verse(18, "1"))).toBe(1)
+      expect(component.verseRef(verse(3, "3", true))).toBe("A3")
+      // The label says what the link opens: "1,1", not "1,18".
+      expect(component.resultReference(verse(18, "1"))).toMatch(/1,1$/)
+      expect(component.resultReference(verse(3, "3", true))).toMatch(/1,3$/)
+      expect(
+        component.passageHref(
+          "est",
+          1,
+          component.verseRef(verse(3, "3", true)),
+        ),
+      ).toContain("?verseStart=A3")
+    })
+
     it("leaves a click with a modifier to the browser, for a new tab", () => {
       const link = (fixture.nativeElement as HTMLElement).querySelector(
         "a.result-card",
@@ -1823,6 +2516,21 @@ describe("SearchComponent", () => {
       expect(component.psalmChoice?.map((option) => option.verseStart)).toEqual(
         [6, 6],
       )
+      // Verse 7 too, as without the choice: it was dropped on both.
+      fixture.detectChanges()
+      const links = Array.from(
+        (
+          fixture.nativeElement as HTMLElement
+        ).querySelectorAll<HTMLAnchorElement>("a.result-card"),
+      )
+      expect(links.map((link) => link.getAttribute("href"))).toEqual([
+        "/sl/94?verseStart=6&verseEnd=7",
+        "/sl/95?verseStart=6&verseEnd=7",
+      ])
+      links[1].click()
+      expect(router.navigate).toHaveBeenCalledWith(["/", "sl", "95"], {
+        queryParams: { verseStart: 6, verseEnd: 7 },
+      })
     })
 
     it("opens directly when the leaflet gives both numbers", async () => {
@@ -1834,6 +2542,39 @@ describe("SearchComponent", () => {
       expect(referenceService.extract).toHaveBeenCalledWith("Sl 95,1-2")
       expect(component.psalmChoice).toBeNull()
       expect(router.navigate).toHaveBeenCalledWith(["/", "psa", 95], {})
+    })
+
+    // "Sl 23 (22) 1-6" was read as psalm 231.
+    it("opens directly when the leaflet leaves out the comma before the verses", async () => {
+      referenceService.extract.mockReturnValue([
+        { match: "Sl 23,1-6", index: 0, book: "Sl", chapter: 23 },
+      ])
+      await component.onSearchSubmit("Sl 23 (22) 1-6")
+
+      expect(referenceService.extract).toHaveBeenCalledWith("Sl 23,1-6")
+    })
+
+    // «Jo 3,16; Sl 94 (95)» offered «Escolher o Salmo 94» second.
+    it("keeps the pair in a later reference", async () => {
+      const found: Record<string, BibleReference[]> = {
+        "Sl 150; Sl 94 (95)": [
+          { match: "Sl 150", index: 0, book: "Sl", chapter: 150 },
+          { match: "Sl 94", index: 8, book: "Sl", chapter: 94 },
+        ],
+        "Sl 95": [{ match: "Sl 95", index: 0, book: "Sl", chapter: 95 }],
+      }
+      referenceService.extract.mockImplementation(
+        (text: string) => found[text] ?? [],
+      )
+      component.onTyping("Sl 150; Sl 94 (95)")
+      expect(component.passageSuggestions[1]?.label).not.toContain("Escolher")
+      expect(component.passageSuggestions[1]?.query).toBe("Sl 94 (95)")
+
+      component.openSuggestion(component.passageSuggestions[1])
+      await vi.waitFor(() =>
+        expect(router.navigate).toHaveBeenCalledWith(["/", "psa", 95], {}),
+      )
+      expect(component.psalmChoice).toBeNull()
     })
 
     // The liturgy's Psalm 115 is the second half of this edition's 116.
@@ -1950,6 +2691,8 @@ describe("SearchComponent in the iOS app", () => {
   }
   let location: SpyObj<Location>
   let apiService: SpyObj<BibleApiService>
+  let bookService: SpyObj<BookService>
+  let route: { queryParamMap: Observable<ParamMap> }
 
   beforeEach(async () => {
     actions = new Subject()
@@ -1961,22 +2704,28 @@ describe("SearchComponent in the iOS app", () => {
       toast: vi.fn().mockName("toast"),
     }
     location = createSpyObj("Location", ["back", "replaceState"])
-    apiService = createSpyObj("BibleApiService", ["getVerse", "search"])
+    apiService = createSpyObj("BibleApiService", [
+      "getVerse",
+      "getChapter",
+      "search",
+    ])
     apiService.search.mockReturnValue(
       of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
     )
     const referenceService = createSpyObj("BibleReferenceService", ["extract"])
     referenceService.extract.mockReturnValue([])
-    const bookService = Object.assign(
+    bookService = Object.assign(
       createSpyObj<BookService>("BookService", [
         "findBook",
         "findBookById",
         "findTypedBook",
         "getUrlAbrv",
         "getChapterUrlSegment",
+        "initializeBooks",
       ]),
       { books$: of([{ id: "mat" }]) },
     )
+    route = { queryParamMap: of(convertToParamMap({})) }
     bookService.findBookById.mockReturnValue({
       abrv: "Mt",
       shortName: "Mateus",
@@ -2011,10 +2760,7 @@ describe("SearchComponent in the iOS app", () => {
           },
         },
         { provide: AnalyticsService, useValue: analytics },
-        {
-          provide: ActivatedRoute,
-          useValue: { queryParamMap: of(convertToParamMap({})) },
-        },
+        { provide: ActivatedRoute, useValue: route },
         {
           provide: SeoService,
           useValue: {
@@ -2042,6 +2788,20 @@ describe("SearchComponent in the iOS app", () => {
       themeMode: "dark",
       query: "",
     })
+  })
+
+  // Android raises the keyboard only over an empty field (Search.kt). On a
+  // cold share the search waits for the book list, so the field opened empty.
+  it("opens a shared query in the native field before searching it", () => {
+    fixture.destroy()
+    nativeChrome.show.mockClear()
+    route.queryParamMap = of(convertToParamMap({ q: "amai-vos" }))
+    bookService.initializeBooks.mockReturnValue(new Promise(() => {}))
+    TestBed.createComponent(SearchComponent).detectChanges()
+
+    expect(nativeChrome.show.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ mode: "search", query: "amai-vos" }),
+    )
   })
 
   it("searches what is typed in the native field, and keeps it there", async () => {
