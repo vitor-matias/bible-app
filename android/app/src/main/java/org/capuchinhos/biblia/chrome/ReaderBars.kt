@@ -48,11 +48,12 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.BottomAppBarDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FlexibleBottomAppBar
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -301,11 +302,19 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
  * Material 3's contextual bar for chosen verses: close, the count, then copy
  * and share. Icons with labels where they fit.
  */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SelectionBar(chrome: ChromeController, title: String, enabled: Boolean) {
     val view = LocalView.current
     LaunchedEffect(title) { if (title.isNotEmpty()) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
-    BottomAppBar(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
+    // As tall as the arrows' row it replaces: Material's 80 dp one made the page
+    // shorter, and a paged view laid its lines out again.
+    FlexibleBottomAppBar(
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentPadding = BottomAppBarDefaults.ContentPadding,
+        horizontalArrangement = Arrangement.Start,
+        expandedHeight = BarMetrics.selectionBar.dp,
+    ) {
         BarButton(R.drawable.ic_close, "Cancelar seleção", enabled) { chrome.send("selection-done") }
         Text(
             title,
