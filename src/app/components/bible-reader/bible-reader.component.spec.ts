@@ -4114,6 +4114,17 @@ describe("BibleReaderComponent", () => {
       ])
     })
 
+    // Text under opacity made Android's WebView draw Ester 1 with other verses
+    // over its first lines.
+    it("quiets its first line by its colour, not by opacity", async () => {
+      const [intro] = cards(await readerAt(1, { introduction: true }))
+      const line = intro.query(By.css(".chapter-card-kicker")).nativeElement
+      expect(getComputedStyle(line).opacity).toBe("1")
+      expect(getComputedStyle(line).color).not.toBe(
+        getComputedStyle(intro.nativeElement).color,
+      )
+    })
+
     // A step on from chapter 1 moved the shared ‹ link to chapter 1: the card,
     // still there while chapter 2 came, led back to chapter 1.
     it("still leads to the introduction while a step on is under way", async () => {
