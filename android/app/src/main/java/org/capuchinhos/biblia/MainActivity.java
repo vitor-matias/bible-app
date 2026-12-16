@@ -5,7 +5,6 @@ import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.WebView;
-import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
 import org.capuchinhos.biblia.chrome.NativeChromePlugin;
 
@@ -34,8 +33,6 @@ public class MainActivity extends BridgeActivity {
         // The bars and sheets, drawn natively over the web view.
         registerPlugin(NativeChromePlugin.class);
         super.onCreate(savedInstanceState);
-        // Android 15 does this itself; SystemBars expects it on 8 to 14 too.
-        EdgeToEdge.enable(this);
         restoring = false;
     }
 
