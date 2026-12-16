@@ -375,6 +375,24 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(chrome.shareSource(for: nil), chrome.moreItem)
     }
 
+    // The swap is animated: the passage button was still on screen as the tip
+    // was asked for again, and it came back over the selection's bar.
+    func testNoPassageHintWhileVersesAreChosen() {
+        let chrome = ChromeViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = chrome
+        window.makeKeyAndVisible()
+        chrome.apply(state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true]))
+        chrome.view.layoutIfNeeded()
+        chrome.showPassageHint()
+        XCTAssertNotNil(chrome.passageHintView)
+
+        chrome.apply(state(["mode": "reader", "passageLabel": "Mt 5", "selection": ["title": "1 versículo"]]))
+        chrome.presentPassageHint()
+
+        XCTAssertNil(chrome.passageHintView)
+    }
+
     func testTheToolbarSwapsItsItemsWhileVersesAreChosen() {
         let chrome = ChromeViewController()
         chrome.loadViewIfNeeded()
