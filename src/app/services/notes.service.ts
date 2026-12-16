@@ -97,7 +97,15 @@ export class NotesService {
       // it took the reader to the start of the chapter.
       restoreFocus: false,
     })
-    ref.afterDismissed().subscribe(() => opener?.focus({ preventScroll: true }))
+    ref.afterDismissed().subscribe(() => {
+      // The selection bar's Nota went with the choice: back to the verse.
+      const back = opener?.isConnected
+        ? opener
+        : this.document.querySelector<HTMLElement>(
+            `verse[id="${from.number}"] .verseNumber`,
+          )
+      back?.focus({ preventScroll: true })
+    })
     this.backButton.closeOnBack(ref)
   }
 
