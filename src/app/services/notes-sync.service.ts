@@ -52,10 +52,8 @@ function heldBack(
     const times = unread(key)
     held.set(key, {
       colour: rawTime(updated, times.colour),
-      note: Math.max(
-        rawTime(written, times.note),
-        rawTime(noteCleared, times.note),
-      ),
+      // As a note is dated everywhere: its own time, or when it went.
+      note: rawTime(written ?? noteCleared, times.note),
     })
   }
   return held

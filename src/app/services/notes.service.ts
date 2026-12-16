@@ -59,7 +59,9 @@ export class NotesService {
     // A widened note covers every verse up to the last: cited by the pick
     // alone («3.7»), its old verses were left out of its label and link.
     const widened =
-      note && this.selection.citation(this.selection.between(from, last))
+      to === undefined
+        ? undefined
+        : this.selection.citation(this.selection.between(from, last))
     this.open(from, widened ?? cite, to, !!note)
   }
 
@@ -186,6 +188,16 @@ export class NotesService {
       }
     })
     this.session = session
+    // Sent to the background, the app may be closed before the pause ends,
+    // and the sheet never says it closed.
+    const flush = () => {
+      if (this.document.visibilityState !== "hidden") return
+      if (presented && typed !== saved) write(typed)
+    }
+    this.document.addEventListener("visibilitychange", flush)
+    session.add(() =>
+      this.document.removeEventListener("visibilitychange", flush),
+    )
     void this.nativeChrome
       .showNote({
         title: cite.label,
