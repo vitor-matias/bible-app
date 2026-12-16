@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -463,6 +464,16 @@ class FilterEchoTest {
         assertTrue(takesQuery("paz", sent = "amo", focused = false))
         // The page cleared the filter: cleared even while typing.
         assertTrue(takesQuery("", sent = "amo", focused = true))
+    }
+}
+
+/** A verse's note, opened again. */
+class NoteFieldTest {
+    @Test
+    fun putsTheCursorAfterTheNote() {
+        // At the start, what was typed went before the old text.
+        assertEquals(TextRange(5), noteField("Antes").selection)
+        assertEquals(TextRange.Zero, noteField("").selection)
     }
 }
 

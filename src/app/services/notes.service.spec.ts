@@ -42,6 +42,7 @@ describe("NotesService", () => {
   /** The note on the verse already saved, if any. */
   let existing: Note | undefined
   let notes: NotesService
+  let dismissed: Subject<void>
 
   const setup = (native: boolean) => {
     actions = new Subject()
@@ -84,7 +85,10 @@ describe("NotesService", () => {
     selection.citation.mockReturnValue(cite)
     toast = createSpyObj<ToastService>("ToastService", ["show", "showUndo"])
     bottomSheet = createSpyObj<MatBottomSheet>("MatBottomSheet", ["open"])
-    bottomSheet.open.mockReturnValue({} as never)
+    dismissed = new Subject()
+    bottomSheet.open.mockReturnValue({
+      afterDismissed: () => dismissed,
+    } as never)
     backButton = createSpyObj<BackButtonService>("BackButtonService", [
       "closeOnBack",
     ])
@@ -191,6 +195,48 @@ describe("NotesService", () => {
 
       expect(sheetData().text).toBe("Antes")
       expect(sheetData().remove).toBeDefined()
+    })
+
+    // A tap on its first verse is how a note is read: the note is opened as
+    // it is, not cut down to the verse chosen.
+    it("keeps a note's own range when fewer verses are chosen", async () => {
+      const own = { label: "Mateus 5,3-5", link: { verseStart: 3 } }
+      existing = { text: "Antes", to: 5, cite: own, updated: 1 }
+      chosen = [verse(3)]
+      selection.citation.mockReturnValue({ ...cite, label: "Mateus 5,3" })
+      notes.openForSelection()
+
+      expect(sheetData().title).toBe("Mateus 5,3-5")
+      expect(sheetData().unsaved).toBe(false)
+      await sheetData().save("Depois")
+      expect(marks.setNote).toHaveBeenCalledWith(verse(3), "Depois", own, 5)
+    })
+
+    // The title showed the new range, and nothing saved it.
+    it("widens a note to the verses chosen past its end, typed or not", async () => {
+      existing = { text: "Antes", to: 4, cite, updated: 1 }
+      notes.openForSelection()
+
+      expect(sheetData().unsaved).toBe(true)
+      await sheetData().save("Antes")
+      expect(marks.setNote).toHaveBeenCalledWith(verse(3), "Antes", cite, 5)
+    })
+
+    // Material's own way back scrolls: in pages, to the chapter's start.
+    it("gives the focus back to what opened it, without scrolling", () => {
+      const pencil = document.createElement("button")
+      document.body.append(pencil)
+      pencil.focus()
+      const focus = vi.spyOn(pencil, "focus")
+      existing = { text: "Antes", cite, updated: 1 }
+      notes.openAt(verse(3))
+
+      expect(lastCall(bottomSheet.open)[1]).toEqual(
+        expect.objectContaining({ restoreFocus: false }),
+      )
+      dismissed.next()
+      expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true })
+      pencil.remove()
     })
 
     // The icon on the verse.
@@ -419,6 +465,19 @@ describe("NotesService", () => {
       await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
       actions.next({ id: "note-closed", text: "Depois" })
       expect(marks.setNote).toHaveBeenCalledTimes(1)
+    })
+
+    it("saves a note widened to more verses though nothing was typed", async () => {
+      existing = { text: "Antes", to: 4, cite, updated: 1 }
+      await open()
+      actions.next({ id: "note-closed", text: "Antes" })
+
+      expect(marks.setNote).toHaveBeenCalledExactlyOnceWith(
+        verse(3),
+        "Antes",
+        cite,
+        5,
+      )
     })
 
     it("tries a refused save again as the sheet closes", async () => {
