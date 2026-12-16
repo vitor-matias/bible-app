@@ -19,7 +19,11 @@ import {
   ribbonColor,
 } from "../../services/bookmark-ribbons.service"
 import { HapticsService } from "../../services/haptics.service"
-import { moreContrast } from "../../testing/forced-colors"
+import {
+  forceColors,
+  moreContrast,
+  systemColor,
+} from "../../testing/forced-colors"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { BookmarkSelectorComponent } from "./bookmark-selector.component"
 
@@ -721,6 +725,28 @@ describe("BookmarkSelectorComponent", () => {
         }
       })
     }
+
+    // Its mark there was an outline, drawn over the focus ring's.
+    it("shows both its mark and the keyboard's focus in forced colours", async () => {
+      const tile = fixture.nativeElement.querySelector(
+        ".tile.current",
+      ) as HTMLElement
+      document.body.append(fixture.nativeElement)
+      await forceColors(true)
+      try {
+        const style = getComputedStyle(tile)
+        expect(style.borderTopWidth).toBe("3px")
+        expect(style.borderTopColor).toBe(systemColor("Highlight"))
+        expect(style.outlineStyle).toBe("none")
+
+        tile.focus({ focusVisible: true } as FocusOptions)
+        expect(style.outlineStyle).toBe("solid")
+        expect(style.outlineOffset).toBe("2px")
+        expect(style.borderTopWidth).toBe("3px")
+      } finally {
+        await forceColors(false)
+      }
+    })
 
     it("says so under the ribbons", () => {
       expect(

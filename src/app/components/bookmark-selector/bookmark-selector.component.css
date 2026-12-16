@@ -221,10 +221,10 @@ h3 {
     fill: CanvasText;
   }
 
-  /* Without its fill, the chapter being read is told by its outline. */
+  /* Without its fill, the chapter being read is told by its edge. Not by an
+     outline, which is the focus ring's. */
   .tile.current {
-    outline: 3px solid Highlight;
-    outline-offset: -3px;
+    border: 3px solid Highlight;
   }
 
   .tile:disabled {
