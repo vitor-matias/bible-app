@@ -1,4 +1,9 @@
 import { LiveAnnouncer } from "@angular/cdk/a11y"
+import {
+  createEnvironmentInjector,
+  EnvironmentInjector,
+  PLATFORM_ID,
+} from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { provideRouter } from "@angular/router"
 import { AnalyticsService } from "./analytics.service"
@@ -176,6 +181,20 @@ describe("VerseSelectionService", () => {
       await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
 
       expect(toast.show).not.toHaveBeenCalled()
+    })
+
+    // A page being prerendered has no reader to show it to.
+    it("is not offered while prerendering", async () => {
+      const onServer = createEnvironmentInjector(
+        [VerseSelectionService, { provide: PLATFORM_ID, useValue: "server" }],
+        TestBed.inject(EnvironmentInjector),
+      )
+      onServer.get(VerseSelectionService).offerHint()
+
+      expect(vi.getTimerCount()).toBe(0)
+      await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
+      expect(toast.show).not.toHaveBeenCalled()
+      onServer.destroy()
     })
 
     it("stays quiet for a reader who has chosen a verse meanwhile", async () => {
