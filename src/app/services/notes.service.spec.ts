@@ -77,8 +77,10 @@ describe("NotesService", () => {
     selection = createSpyObj<VerseSelectionService>("VerseSelectionService", [
       "verses",
       "citation",
+      "between",
       "clear",
     ])
+    selection.between.mockReturnValue([])
     selection.verses.mockImplementation(() => chosen)
     selection.citation.mockReturnValue(cite)
     toast = createSpyObj<ToastService>("ToastService", ["show", "showUndo"])
@@ -191,6 +193,23 @@ describe("NotesService", () => {
         5,
         undefined,
       )
+    })
+
+    // «Mateus 5,3.7» for a note over 3 to 7 lost 4 and 5.
+    it("cites a widened note over every verse up to the last", () => {
+      existing = { text: "Antes", to: 4, cite, updated: 1 }
+      chosen = [verse(3), verse(7)]
+      const all = [3, 4, 5, 6, 7].map(verse)
+      selection.between.mockReturnValue(all)
+      selection.citation.mockImplementation((of) =>
+        of === all
+          ? { label: "Mateus 5,3-7", link: { verseStart: 3, verseEnd: 7 } }
+          : { label: "Mateus 5,3.7", link: { verseStart: 3 } },
+      )
+      notes.openForSelection()
+
+      expect(selection.between).toHaveBeenCalledWith(chosen[0], chosen[1])
+      expect(sheetData().title).toBe("Mateus 5,3-7")
     })
 
     // Material's own way back scrolls: in pages, to the chapter's start.
@@ -417,6 +436,33 @@ describe("NotesService", () => {
     })
 
     // A second note opened while the first still listens heard both.
+    // A double tap on the pencil: the second sheet is refused, and took the
+    // first one's listener with it.
+    it("goes on saving the sheet up when a second one is refused", async () => {
+      await open()
+      nativeChrome.showNote.mockResolvedValue(false)
+      chosen = [verse(8)]
+      await open()
+      actions.next({ id: "note-closed", text: "x" })
+
+      expect(marks.setNote).toHaveBeenCalledTimes(1)
+      expect(lastCall(marks.setNote)[0].number).toBe(3)
+    })
+
+    it("saves the sheet closing while the next one waits its turn", async () => {
+      await open()
+      actions.next({ id: "note-input", text: "A" })
+      nativeChrome.showNote.mockReturnValue(new Promise(() => {}))
+      chosen = [verse(8)]
+      await open()
+      actions.next({ id: "note-closed", text: "Final" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS * 2)
+
+      expect(marks.setNote).toHaveBeenCalledTimes(1)
+      expect(lastCall(marks.setNote)[0].number).toBe(3)
+      expect(lastCall(marks.setNote)[1]).toBe("Final")
+    })
+
     it("stops listening to the note before when another opens", async () => {
       await open()
       chosen = [verse(8)]
