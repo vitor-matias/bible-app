@@ -517,6 +517,11 @@ describe("NativeChromeService", () => {
     expect(await service.copy("Jo 3,16")).toBe("failed")
   })
 
+  it("copies nothing through a shell the website doesn't have", async () => {
+    expect(await create("web").copy("Jo 3,16")).toBe("failed")
+    expect(plugin.copy).not.toHaveBeenCalled()
+  })
+
   it("relays taps, with their details", () => {
     const service = create("ios")
     const actions: NativeChromeAction[] = []
