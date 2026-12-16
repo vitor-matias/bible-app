@@ -135,6 +135,24 @@ describe("VerseSelectionService", () => {
     expect(selection.between(verses[1], verses[3])).toEqual(verses.slice(1))
   })
 
+  // For words highlighted and copied, which give their verses by number.
+  it("links the chapter's verses by number, and nothing where none match", () => {
+    expect(selection.linkTo([3, 2])).toMatch(
+      /\/sl\/23\?verseStart=2&verseEnd=3$/,
+    )
+    expect(selection.linkTo([4])).toMatch(/\/sl\/23\?verseStart=4$/)
+    expect(selection.linkTo([9])).toBeUndefined()
+  })
+
+  it("links nothing before a chapter is shown", () => {
+    const fresh = createEnvironmentInjector(
+      [VerseSelectionService],
+      TestBed.inject(EnvironmentInjector),
+    )
+    expect(fresh.get(VerseSelectionService).linkTo([1])).toBeUndefined()
+    fresh.destroy()
+  })
+
   describe("the once-only hint", () => {
     beforeEach(() => vi.useFakeTimers())
 
