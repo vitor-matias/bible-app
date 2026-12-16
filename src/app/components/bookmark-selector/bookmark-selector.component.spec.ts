@@ -787,6 +787,21 @@ describe("BookmarkSelectorComponent", () => {
     expect(height(here)).toBe(free)
   })
 
+  it("shows an introduction's ribbon short, and says it in full", () => {
+    bookmarksSubject.next([
+      { bookId: "MRK", chapter: 0, color: "blue", timestamp: 1 },
+    ])
+    fixture.detectChanges()
+    const tile = fixture.nativeElement.querySelector(
+      ".tile.used",
+    ) as HTMLElement
+
+    expect(tile.querySelector(".tile-label")?.textContent?.trim()).toBe(
+      "Mc Intro",
+    )
+    expect(tile.getAttribute("aria-label")).toContain("Introdução")
+  })
+
   it("closes from its own button", () => {
     const close = fixture.nativeElement.querySelector(
       ".close-button",

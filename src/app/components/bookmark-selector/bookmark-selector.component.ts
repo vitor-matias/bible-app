@@ -155,6 +155,11 @@ export class BookmarkSelectorComponent implements OnInit {
       : ""
   }
 
+  /** What a tile has room for: «Introdução» was cut on a narrow phone. */
+  tileText(tile: BookmarksSheetState["ribbons"][number]): string {
+    return tile.label?.replace(/Introdução$/, "Intro") ?? tile.name
+  }
+
   /** As a screen reader should say a tile: its colour, where it is, whether it is here. */
   spoken(tile: BookmarksSheetState["ribbons"][number]): string {
     return `${tile.name}, ${tile.label ?? "livre"}${tile.current ? ", este capítulo" : ""}`
