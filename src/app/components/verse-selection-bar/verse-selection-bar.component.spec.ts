@@ -65,7 +65,9 @@ describe("VerseSelectionBarComponent", () => {
     await fixture.whenStable()
 
     expect(write).toHaveBeenCalledWith(
-      expect.stringMatching(/^v2\n— Génesis 1,2\nhttps?:\/\/\S+verseStart=2$/),
+      expect.stringMatching(
+        /^v2\n— Génesis 1,2\nContinue a ler na Bíblia Sagrada: https?:\/\/\S+verseStart=2$/,
+      ),
     )
   })
 
@@ -318,7 +320,7 @@ describe("VerseSelectionBarComponent", () => {
       document.dispatchEvent(copy)
 
       expect(data.getData("text/plain")).toMatch(
-        /^v1\n— Génesis 1,1\nhttps?:\/\/\S+verseStart=1$/,
+        /^v1\n— Génesis 1,1\nContinue a ler na Bíblia Sagrada: https?:\/\/\S+verseStart=1$/,
       )
       expect(copy.defaultPrevented).toBe(true)
     })

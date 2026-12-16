@@ -1,6 +1,9 @@
 import { DOCUMENT } from "@angular/common"
 import { Directive, HostListener, inject, input } from "@angular/core"
-import { VerseSelectionService } from "../services/verse-selection.service"
+import {
+  continueReading,
+  VerseSelectionService,
+} from "../services/verse-selection.service"
 import { passageLabel } from "../utils/passage-label"
 
 /** What a verse's element shows besides the verse's own text. */
@@ -50,7 +53,9 @@ export class CopyReferenceDirective {
     const link = this.selection.linkTo(verses)
     event.clipboardData.setData(
       "text/plain",
-      [text, `— ${reference}`, link].filter(Boolean).join("\n"),
+      [text, `— ${reference}`, link && continueReading(link)]
+        .filter(Boolean)
+        .join("\n"),
     )
     event.preventDefault()
   }
