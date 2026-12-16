@@ -249,6 +249,9 @@ export class BookmarkSelectorComponent implements OnInit {
       this.removed = removing
       this.undoing = false
       this.notice = ""
+      // Where nothing can be marked the freed tile is disabled, and the focus
+      // the menu gave it back would be lost.
+      if (!canMark(this.data.bookId)) this.focusAfterRender(".remove-undo")
       return
     }
     // The offer ends when the removed ribbon is marked again (its undo, a new
@@ -271,11 +274,13 @@ export class BookmarkSelectorComponent implements OnInit {
     if (!this.undoing) return
     this.undoing = false
     // The undo row leaves the page: focus goes to the ribbon it put back.
+    this.focusAfterRender(`.tile[data-color="${color}"]`)
+  }
+
+  private focusAfterRender(selector: string): void {
     afterNextRender(
       () =>
-        this.host.nativeElement
-          .querySelector<HTMLElement>(`.tile[data-color="${color}"]`)
-          ?.focus(),
+        this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(),
       { injector: this.injector },
     )
   }

@@ -560,6 +560,8 @@ describe("BookmarkSelectorComponent", () => {
       bookmarksSubject.next([])
       await settle()
       expect(button("Azul,").hasAttribute("disabled")).toBe(true)
+      // The freed tile can't hold it: it fell to the body.
+      await vi.waitFor(() => expect(document.activeElement).toBe(undoButton()))
 
       undoButton()?.focus()
       undoButton()?.click()
