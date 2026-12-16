@@ -240,6 +240,9 @@ export class BookmarkSelectorComponent implements OnInit {
   private followRemoval(allBookmarks: Bookmark[]): void {
     const marked = (color: string) =>
       allBookmarks.find((b) => b.color === color)
+    // Once: a removal made after it keeps its own undo.
+    const justMarked = !!this.marking && !!marked(this.marking)
+    if (justMarked) this.marking = undefined
     const removing = this.removing
     if (removing && !marked(removing.bookmark.color)) {
       this.removing = undefined
@@ -259,7 +262,7 @@ export class BookmarkSelectorComponent implements OnInit {
     if (!back && !allBookmarks.some(here)) {
       // Gone on to mark another ribbon, and it is saved: the line under the
       // ribbons says that now.
-      if (this.marking && marked(this.marking)) this.removed = undefined
+      if (justMarked) this.removed = undefined
       return
     }
     this.removed = undefined

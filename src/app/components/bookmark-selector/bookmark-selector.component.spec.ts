@@ -511,6 +511,26 @@ describe("BookmarkSelectorComponent", () => {
       expect(document.activeElement).toBe(red)
     })
 
+    // The mark made before the removal was taken for one made after it.
+    it("keeps the undo of a removal made after a mark, whatever else changes", async () => {
+      const red = { bookId: "GEN", chapter: 1, color: "red", timestamp: 5 }
+      button("Vermelho").click()
+      bookmarksSubject.next([...mockBookmarks, red])
+      await settle()
+      component.removeRibbon("blue")
+      bookmarksSubject.next([red])
+      await settle()
+      expect(undoButton()).not.toBeNull()
+
+      // Another tab marks something.
+      bookmarksSubject.next([
+        red,
+        { bookId: "GEN", chapter: 3, color: "green", timestamp: 6 },
+      ])
+      await settle()
+      expect(undoButton()).not.toBeNull()
+    })
+
     it("keeps the undo when the ribbon marked after it could not be saved", async () => {
       component.removeRibbon("blue")
       bookmarksSubject.next([])
