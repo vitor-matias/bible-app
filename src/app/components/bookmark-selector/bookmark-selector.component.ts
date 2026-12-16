@@ -117,6 +117,8 @@ export class BookmarkSelectorComponent implements OnInit {
   removed?: RemoveOffer
   /** The undo was pressed here: a ribbon back from another tab takes no focus. */
   private undoing = false
+  /** The free ribbon pressed to mark this chapter, until the list has it. */
+  private marking?: string
   private pressTimer?: ReturnType<typeof setTimeout>
   private pressOrigin?: { x: number; y: number }
 
@@ -211,15 +213,17 @@ export class BookmarkSelectorComponent implements OnInit {
     const ribbon = this.ribbons.find((r) => r.value === color)
     const bookmark = ribbon?.bookmark && { ...ribbon.bookmark }
     if (!ribbon || !bookmark) return
-    this.removing = {
+    const removing: RemoveOffer = {
       bookmark,
       name: ribbon.spoken.toLowerCase(),
       from: this.passageLabel(bookmark.bookId, bookmark.chapter),
     }
+    this.removing = removing
     // Said, and its undo offered, once the list has it (updateRibbons): one
     // that could not be saved has nothing to say or to take back.
     this.ribbonsService.remove(ribbon, () => {
-      this.removing = undefined
+      // Not a later removal's, which may still be saved.
+      if (this.removing === removing) this.removing = undefined
     })
   }
 
@@ -227,7 +231,9 @@ export class BookmarkSelectorComponent implements OnInit {
   undoRemove(): void {
     if (!this.removed) return
     this.undoing = true
-    this.ribbonsService.restore(this.removed.bookmark)
+    this.ribbonsService.restore(this.removed.bookmark, () => {
+      this.undoing = false
+    })
   }
 
   /** What the list says of a removal under way, and of the undo offered. */
@@ -250,7 +256,12 @@ export class BookmarkSelectorComponent implements OnInit {
     const { bookId, chapter, color } = bookmark
     const here = (b: Bookmark) => b.bookId === bookId && b.chapter === chapter
     const back = marked(color)
-    if (!back && !allBookmarks.some(here)) return
+    if (!back && !allBookmarks.some(here)) {
+      // Gone on to mark another ribbon, and it is saved: the line under the
+      // ribbons says that now.
+      if (this.marking && marked(this.marking)) this.removed = undefined
+      return
+    }
     this.removed = undefined
     if (!back || !here(back)) return
     this.notice = `O marcador ${name} voltou a ${from}.`
@@ -325,12 +336,14 @@ export class BookmarkSelectorComponent implements OnInit {
 
     // 2. If empty -> Assign to current, where there is a chapter to mark
     if (!canMark(this.data.bookId)) return
-    // Going on to mark something else: the line under the ribbons says that.
-    this.removed = undefined
+    this.marking = ribbon.value
     this.ribbonsService.assign(
       ribbon.value,
       this.data.bookId,
       this.data.chapter,
+      () => {
+        this.marking = undefined
+      },
     )
   }
 }

@@ -468,6 +468,60 @@ describe("BookmarkSelectorComponent", () => {
       expect(document.activeElement).toBe(undoButton())
     })
 
+    const twoMarks: Bookmark[] = [
+      { bookId: "MRK", chapter: 2, color: "blue", timestamp: 1 },
+      { bookId: "GEN", chapter: 3, color: "red", timestamp: 2 },
+    ]
+
+    it("still says a removal when one before it fails after it was asked", async () => {
+      bookmarksSubject.next(twoMarks)
+      fixture.detectChanges()
+      let fail: (error: Error) => void = () => {}
+      bookmarkServiceSpy.removeBookmark.mockReturnValueOnce(
+        new Promise((_, reject) => {
+          fail = reject
+        }),
+      )
+      component.removeRibbon("blue")
+      component.removeRibbon("red")
+      fail(new Error("Quota"))
+      await settle()
+      bookmarksSubject.next(twoMarks.slice(0, 1))
+      await settle()
+
+      expect(
+        fixture.nativeElement.querySelector(".hint").textContent,
+      ).toContain("O marcador vermelho foi removido")
+      expect(undoButton()).not.toBeNull()
+    })
+
+    // The undo that failed was taken for another tab's, which took the focus.
+    it("takes no focus for another tab's ribbon after an undo that failed", async () => {
+      component.removeRibbon("blue")
+      bookmarksSubject.next([])
+      await settle()
+      bookmarkServiceSpy.addBookmark.mockRejectedValueOnce(new Error("Quota"))
+      undoButton()?.click()
+      await settle()
+      const red = button("Vermelho")
+      red.focus()
+      bookmarksSubject.next(mockBookmarks)
+      await settle()
+
+      expect(document.activeElement).toBe(red)
+    })
+
+    it("keeps the undo when the ribbon marked after it could not be saved", async () => {
+      component.removeRibbon("blue")
+      bookmarksSubject.next([])
+      await settle()
+      bookmarkServiceSpy.addBookmark.mockRejectedValueOnce(new Error("Quota"))
+      button("Vermelho").click()
+      await settle()
+
+      expect(undoButton()).not.toBeNull()
+    })
+
     // «Sobre a Bíblia» disables free tiles: focused before the list had the
     // ribbon back, the tile refused it and the focus fell to the body.
     it("puts focus on the ribbon back where free ribbons are disabled", async () => {

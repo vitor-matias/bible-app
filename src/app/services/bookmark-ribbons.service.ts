@@ -259,7 +259,12 @@ export class BookmarkRibbonsService {
   }
 
   /** Marks the chapter with the colour. */
-  assign(color: string, bookId: string, chapter: number): void {
+  assign(
+    color: string,
+    bookId: string,
+    chapter: number,
+    onFailure?: () => void,
+  ): void {
     this.afterSave(
       this.bookmarkService.addBookmark(bookId, chapter, color),
       () => {
@@ -270,6 +275,7 @@ export class BookmarkRibbonsService {
           color,
         })
       },
+      onFailure,
     )
   }
 
@@ -303,14 +309,16 @@ export class BookmarkRibbonsService {
     return { ...from }
   }
 
-  /** Undoes a move: the ribbon goes back to where it was. */
-  restore(previous: Bookmark): void {
+  /** Undoes a move or a removal: the ribbon goes back to where it was. */
+  restore(previous: Bookmark, onFailure?: () => void): void {
     this.afterSave(
       this.bookmarkService.addBookmark(
         previous.bookId,
         previous.chapter,
         previous.color,
       ),
+      undefined,
+      onFailure,
     )
   }
 
