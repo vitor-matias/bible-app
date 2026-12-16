@@ -573,11 +573,17 @@ final class MarksCloud {
         }
     }
 
-    /// When a record's colour and note were last changed (0: never, or unreadable).
+    /// When a record's colour and note were last changed (0: never, unreadable, or
+    /// dated more than a day ahead, which the page doesn't believe either).
     private static func times(_ mark: [String: Any]) -> (colour: Double, note: Double) {
         let written = (mark["note"] as? [String: Any])?["updated"] as? NSNumber
         let note = written ?? mark["noteCleared"] as? NSNumber
-        return ((mark["updated"] as? NSNumber)?.doubleValue ?? 0, note?.doubleValue ?? 0)
+        let ahead = (Date().timeIntervalSince1970 + 86_400) * 1000
+        let believed = { (time: NSNumber?) -> Double in
+            let value = time?.doubleValue ?? 0
+            return value > ahead ? 0 : value
+        }
+        return (believed(mark["updated"] as? NSNumber), believed(note))
     }
 
     private static func verseId(_ mark: [String: Any]) -> String? {
