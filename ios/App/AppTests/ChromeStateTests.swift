@@ -319,6 +319,126 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertNotNil(item.image)
     }
 
+    // MARK: Verse selection
+
+    func testReadsTheSelectionTitleOrNone() {
+        XCTAssertEqual(state(["mode": "reader", "selection": ["title": "3 versículos"]]).selectionTitle, "3 versículos")
+        XCTAssertNil(state(["mode": "reader"]).selectionTitle)
+        XCTAssertNil(state(["mode": "reader", "selection": NSNull()]).selectionTitle)
+        XCTAssertNil(state(["mode": "reader", "selection": "3"]).selectionTitle)
+    }
+
+    private static let colors: [[String: String]] = [
+        ["id": "yellow", "name": "Amarelo", "swatch": "#f2c200"], ["id": "blue", "name": "Azul", "swatch": "#3d8bfd"],
+        ["id": "orange", "name": "Laranja", "swatch": "#f08c00"], ["id": "purple", "name": "Roxo", "swatch": "#9c6ade"],
+    ]
+
+    func testReadsTheSelectionColours() {
+        let chosen = state(["mode": "reader", "selection": ["title": "1 versículo", "colors": Self.colors, "color": "blue"]])
+        XCTAssertEqual(chosen.selectionColors.map(\.id), ["yellow", "blue", "orange", "purple"])
+        XCTAssertEqual(chosen.selectionColors[0].name, "Amarelo")
+        XCTAssertEqual(chosen.selectionColors[0].swatch, "#f2c200")
+        XCTAssertEqual(chosen.selectionColor, "blue")
+        let bare = state(["mode": "reader", "selection": ["title": "1 versículo", "colors": "x", "color": NSNull()]])
+        XCTAssertEqual(bare.selectionColors, [])
+        XCTAssertNil(bare.selectionColor)
+    }
+
+    func testSublinharSitsBetweenTheTitleAndCopiarWithItsMenu() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        chrome.configureReader(state(["mode": "reader", "selection": ["title": "1 versículo", "colors": Self.colors, "color": "blue"]]))
+        let items = chrome.toolbar.items ?? []
+        let at = { (item: UIBarButtonItem) in items.firstIndex(of: item) ?? -1 }
+        XCTAssertTrue(at(chrome.selectionTitleItem) < at(chrome.selectionHighlightItem))
+        XCTAssertEqual(at(chrome.selectionHighlightItem) + 1, at(chrome.selectionCopyItem))
+        XCTAssertEqual(chrome.selectionHighlightItem.title, "Sublinhar")
+        let menu = chrome.selectionHighlightItem.menu?.children.compactMap { $0 as? UIAction }
+        XCTAssertEqual(menu?.map(\.title), ["Sem cor", "Amarelo", "Azul", "Laranja", "Roxo"])
+        XCTAssertEqual(chrome.selectionHighlightItem.menu?.title, "1 versículo")
+        XCTAssertEqual(menu?.map(\.state), [.off, .off, .on, .off, .off])
+    }
+
+    // On iPad the popover pointed at ⋯ in the top bar, not at the selection's
+    // Partilhar that was tapped.
+    func testTheShareSheetGrowsFromThePartilharTapped() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        let plugin = NativeChromePlugin()
+        plugin.chrome = chrome
+
+        plugin.send("selection-share")
+        XCTAssertEqual(chrome.shareSource(for: chrome.shareTapped), chrome.selectionShareItem)
+        // ⋯ keeps the chapter's Partilhar while verses are chosen.
+        plugin.send("share")
+        XCTAssertEqual(chrome.shareSource(for: chrome.shareTapped), chrome.moreItem)
+        XCTAssertEqual(chrome.shareSource(for: nil), chrome.moreItem)
+    }
+
+    // The swap is animated: the passage button was still on screen as the tip
+    // was asked for again, and it came back over the selection's bar.
+    func testNoPassageHintWhileVersesAreChosen() {
+        let chrome = ChromeViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = chrome
+        window.makeKeyAndVisible()
+        chrome.apply(state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true]))
+        chrome.view.layoutIfNeeded()
+        chrome.showPassageHint()
+        XCTAssertNotNil(chrome.passageHintView)
+
+        chrome.apply(state(["mode": "reader", "passageLabel": "Mt 5", "selection": ["title": "1 versículo"]]))
+        chrome.presentPassageHint()
+
+        XCTAssertNil(chrome.passageHintView)
+    }
+
+    func testTheToolbarSwapsItsItemsWhileVersesAreChosen() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        let reader = state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true])
+        let chosen = state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true,
+                            "selection": ["title": "3 versículos"]])
+
+        chrome.configureReader(chosen)
+        let items = chrome.toolbar.items ?? []
+        XCTAssertEqual(items.first, chrome.selectionDoneItem)
+        XCTAssertEqual(items.suffix(2), [chrome.selectionCopyItem, chrome.selectionShareItem])
+        XCTAssertTrue(items.contains(chrome.selectionTitleItem))
+        XCTAssertFalse(items.contains(chrome.passageItem))
+        XCTAssertEqual(chrome.selectionTitleLabel.text, "3 versículos")
+        XCTAssertEqual(chrome.selectionDoneItem.title, "Cancelar seleção")
+        XCTAssertEqual(chrome.selectionCopyItem.title, "Copiar")
+        XCTAssertEqual(chrome.selectionShareItem.title, "Partilhar")
+
+        chrome.configureReader(reader)
+        let normal = chrome.toolbar.items ?? []
+        XCTAssertTrue(normal.contains(chrome.passageItem))
+        XCTAssertFalse(normal.contains(chrome.selectionDoneItem))
+    }
+
+    // The bar reaches into a wider side inset (the open Duo's status bar on
+    // the right): ✕ or Partilhar sat in it, past the safe area.
+    func testTheSelectionKeepsItsButtonsOutOfAWiderSideInset() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        let chosen = state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true,
+                            "selection": ["title": "1 versículo"]])
+
+        chrome.toolbarLeadingInset = 30
+        chrome.configureReader(chosen)
+        XCTAssertEqual(chrome.toolbar.items?.first, chrome.leadingInsetSpace)
+        XCTAssertEqual(chrome.leadingInsetSpace.width, 30)
+        XCTAssertEqual(chrome.toolbar.items?.last, chrome.selectionShareItem)
+
+        chrome.toolbarLeadingInset = 0
+        chrome.toolbarTrailingInset = 84
+        chrome.configureReader(chosen)
+        XCTAssertEqual(chrome.toolbar.items?.first, chrome.selectionDoneItem)
+        XCTAssertEqual(chrome.toolbar.items?.last, chrome.trailingInsetSpace)
+        XCTAssertEqual(chrome.trailingInsetSpace.width, 84)
+    }
+
     // MARK: Onboarding
 
     // A page naming a bar button shows that button, ringed, instead of its symbol.
@@ -470,11 +590,19 @@ final class ChromeStateTests: XCTestCase {
         window.rootViewController = picker
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
+        // On screen before the push, or it doesn't animate: a slow CI runner
+        // pushed before then, with no transition to wait for.
+        let shown = Date().addingTimeInterval(5)
+        while picker.view.window == nil || picker.topViewController?.view.window == nil,
+              Date() < shown {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         let swipe = RightwardPan()
 
+        // Asked at once: a fixed wait could outlast a fast push, or a slow
+        // runner's start.
         picker.pushViewController(UIViewController(), animated: true)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(picker.viewControllers.count, 2)
         XCTAssertNotNil(picker.transitionCoordinator)
         XCTAssertFalse(picker.gestureRecognizerShouldBegin(swipe))

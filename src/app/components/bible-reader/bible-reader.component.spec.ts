@@ -41,6 +41,7 @@ import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
 import { CHAPTER_STEP } from "../../services/toast.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import {
   BibleReaderComponent,
@@ -119,7 +120,11 @@ describe("BibleReaderComponent", () => {
       "setLastChapterNumber",
       // TextAlignService reads it, for the notes' alignment (NativeFootnotesService).
       "getRaggedText",
+      // VerseSelectionService's once-only hint: seen, so it stays out of the way.
+      "getVerseHintSeen",
+      "setVerseHintSeen",
     ])
+    preferencesServiceSpy.getVerseHintSeen.mockReturnValue(true)
 
     routerSpy = createSpyObj("Router", ["navigate"])
     routerSpy.navigate.mockResolvedValue(true)
@@ -2672,6 +2677,45 @@ describe("BibleReaderComponent", () => {
       })
     })
 
+    // Left through Search before it landed, the introduction gave the
+    // selection its passage, over the next reader's chapter.
+    it("keeps a gone reader's late introduction from the verse selection", async () => {
+      const samuel = {
+        id: "1sa",
+        name: "1 Samuel",
+        shortName: "1 Samuel",
+        abrv: "1 Sm",
+        chapterCount: 31,
+        sharedIntroSlug: "samuel",
+        introduction: [],
+      } as unknown as Book
+      component.book = samuel
+      let resolveIntro: (book: Book) => void = () => {}
+      bookServiceSpy.loadGroupIntroBody.mockReturnValue(
+        new Promise<Book>((resolve) => {
+          resolveIntro = resolve
+        }),
+      )
+      const setChapter = vi.spyOn(
+        TestBed.inject(VerseSelectionService),
+        "setChapter",
+      )
+
+      component.getChapter(0)
+      component.ngOnDestroy()
+      resolveIntro({
+        ...samuel,
+        introduction: [{ type: "introParagraph", text: "Texto" }],
+      } as unknown as Book)
+      await fixture.whenStable()
+
+      expect(setChapter).not.toHaveBeenCalledWith(
+        expect.objectContaining({ id: "1sa" }),
+        0,
+        undefined,
+      )
+    })
+
     it("stays on the shown chapter when an introduction body fails to load", async () => {
       // Tapping "previous" on chapter 1 of a shared-introduction book while
       // offline: the slide direction used to stay set, so the next chapter
@@ -2902,6 +2946,71 @@ describe("BibleReaderComponent", () => {
         1,
         mockChapter as unknown as Chapter,
       )
+    })
+
+    // The verses chosen belong to the chapter shown: a new one lets them go.
+    it("hands the verse selection each chapter applied", async () => {
+      vi.useFakeTimers()
+      const setChapter = vi.spyOn(
+        TestBed.inject(VerseSelectionService),
+        "setChapter",
+      )
+      apiServiceSpy.getChapter.mockReturnValue(
+        of(mockChapter as unknown as Chapter),
+      )
+
+      component.getChapter(1)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(setChapter).toHaveBeenCalledWith(
+        component.book,
+        1,
+        mockChapter.verses,
+      )
+    })
+
+    // A first-time reader is told, once, that a verse is chosen by a tap.
+    it("offers the verse hint on a chapter with verses", async () => {
+      vi.useFakeTimers()
+      const offer = vi.spyOn(TestBed.inject(VerseSelectionService), "offerHint")
+      apiServiceSpy.getChapter.mockReturnValue(
+        of({
+          ...mockChapter,
+          verses: [{ bookId: "gen", chapterNumber: 1, number: 1, text: [] }],
+        } as unknown as Chapter),
+      )
+
+      component.getChapter(1)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(offer).toHaveBeenCalled()
+    })
+
+    // The hint due for a chapter showed over its introduction.
+    it("withdraws the verse hint on a page with no verses", async () => {
+      vi.useFakeTimers()
+      const selection = TestBed.inject(VerseSelectionService)
+      const withdraw = vi.spyOn(selection, "withdrawHint")
+      apiServiceSpy.getChapter.mockReturnValue(
+        of({ ...mockChapter, verses: [] } as unknown as Chapter),
+      )
+
+      component.getChapter(1)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(withdraw).toHaveBeenCalled()
+    })
+
+    // Back would otherwise let go a pick no page shows, before leaving.
+    it("lets the verses chosen, and the hint, go when the reader goes", () => {
+      const selection = TestBed.inject(VerseSelectionService)
+      const clear = vi.spyOn(selection, "clear")
+      const withdrawHint = vi.spyOn(selection, "withdrawHint")
+
+      component.ngOnDestroy()
+
+      expect(clear).toHaveBeenCalled()
+      expect(withdrawHint).toHaveBeenCalled()
     })
 
     it("should call scrollToEnd when navigating backwards in paged mode", async () => {
@@ -3646,6 +3755,17 @@ describe("BibleReaderComponent", () => {
         "1-genesis",
         "intro",
       ])
+    })
+
+    // Text under opacity made Android's WebView draw Ester 1 with other verses
+    // over its first lines.
+    it("quiets its first line by its colour, not by opacity", async () => {
+      const [intro] = cards(await readerAt(1, { introduction: true }))
+      const line = intro.query(By.css(".chapter-card-kicker")).nativeElement
+      expect(getComputedStyle(line).opacity).toBe("1")
+      expect(getComputedStyle(line).color).not.toBe(
+        getComputedStyle(intro.nativeElement).color,
+      )
     })
 
     // A step on from chapter 1 moved the shared ‹ link to chapter 1: the card,

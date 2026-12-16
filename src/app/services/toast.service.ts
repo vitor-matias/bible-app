@@ -39,6 +39,9 @@ export interface ToastOptions {
  * the iOS app, a native Material snackbar in the Android app
  * (NativeChromeService).
  */
+/** How long an undo is offered: the longest Material allows, for a slow hand. */
+export const UNDO_MS = 10_000
+
 @Injectable({
   providedIn: "root",
 })
@@ -62,6 +65,28 @@ export class ToastService {
     this.snackBar.open(message, options.action ?? "Fechar", {
       duration: options.duration ?? 3000,
     })
+  }
+
+  /**
+   * Undo for a change made in one tap: the snackbar's message with its
+   * «Desfazer» action, or in the apps the glass toast as a button saying so
+   * ("Mt 5,3 sublinhado a azul. Toque para desfazer."). It goes after a
+   * while, or when another toast replaces it.
+   */
+  showUndo(message: string, undoLabel: string, undo: () => void): void {
+    this.returnWatch?.unsubscribe()
+    if (this.nativeChrome.enabled) {
+      const hide = this.nativeChrome.toast(undoLabel, {
+        symbol: "arrow.uturn.backward",
+        onTap: undo,
+      })
+      setTimeout(hide, UNDO_MS)
+      return
+    }
+    this.snackBar
+      .open(message, "Desfazer", { duration: UNDO_MS })
+      .onAction()
+      .subscribe(undo)
   }
 
   /**

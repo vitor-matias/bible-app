@@ -165,8 +165,19 @@ body {
   --ribbon-grey: var(--ribbon-light-grey);
   /* Text on a ribbon: light on the dark tones, dark on the light ones. */
   --ribbon-text: antiquewhite;
-  /* Painted over body text, so translucent, unlike --highlight-color. */
-  --verse-highlight-color: rgba(238, 176, 46, 0.42);
+  /* The verses a link or a search opens, over body text, so translucent. A
+     neutral grey: gold read as a yellow or orange highlight of the reader's. */
+  --verse-highlight-color: rgb(60 55 50 / 0.15);
+  /* The verses' highlights (MarksService): translucent tints over the text,
+     each with an underline of its own colour and style (verse.component.css). */
+  --mark-yellow: rgb(242 194 0 / 0.3);
+  --mark-blue: rgb(61 139 253 / 0.2);
+  --mark-orange: rgb(240 140 0 / 0.24);
+  --mark-purple: rgb(156 106 222 / 0.22);
+  --mark-yellow-line: #b08c00;
+  --mark-blue-line: #2f6fd0;
+  --mark-orange-line: #c06a00;
+  --mark-purple-line: #7a4cc0;
   --cap-brown: #543d27;
   --mat-menu-item-label-text-size: 15px;
   --mat-menu-container-color: var(--card-background);
@@ -232,7 +243,16 @@ body {
   --card-background: #1e1e1e;
   --border-color: #333333;
   --highlight-color: darkgrey;
-  --verse-highlight-color: rgba(238, 176, 46, 0.3);
+  --verse-highlight-color: rgb(255 255 255 / 0.18);
+  /* Fainter on the dark page, where the text is light. */
+  --mark-yellow: rgb(242 194 0 / 0.3);
+  --mark-blue: rgb(96 160 255 / 0.22);
+  --mark-orange: rgb(240 140 0 / 0.28);
+  --mark-purple: rgb(170 120 240 / 0.24);
+  --mark-yellow-line: #e0b400;
+  --mark-blue-line: #7fb0ff;
+  --mark-orange-line: #f0a040;
+  --mark-purple-line: #b994f0;
   --mat-menu-container-color: var(--card-background);
   --mat-menu-item-label-text-color: var(--text-color);
   --mat-menu-item-icon-color: var(--text-color);
@@ -449,6 +469,21 @@ bible-reader .books-loading {
   margin-bottom: calc(8px + var(--app-inset-bottom));
 }
 
+/* «Copiado» clears the selection bar at any width; a phone lifts it further,
+   above the arrows (below). Its pane spans the margin too: only the toast
+   takes taps, so the bar's buttons under the margin keep theirs. */
+body:not(.native-chrome):has(.verse-selection-bar)
+  .cdk-overlay-pane:has(> .mat-mdc-snack-bar-container) {
+  pointer-events: none;
+}
+
+body:not(.native-chrome):has(.verse-selection-bar)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(60px + var(--app-inset-bottom));
+  pointer-events: auto;
+}
+
 /* On a phone the reader's ‹ › arrows sit 52px up, 48px tall
    (bible-reader.component.css): a toast such as "Voltar para …" goes above
    them, or it covers them. Only the toast takes taps: its pane spans the
@@ -480,6 +515,111 @@ bible-reader .books-loading {
     .mat-mdc-snack-bar-container {
     margin-bottom: calc(128px + var(--app-inset-bottom));
   }
+
+  /* The selection bar, 56px with its 44px buttons, takes the foot of the
+     screen: the arrows sat on the last line above it, and «Copiado» over
+     them. Both go above it. */
+  body:has(.verse-selection-bar)
+    .floating-nav-button:is(.prev-chapter, .next-chapter) {
+    bottom: calc(72px + var(--app-inset-bottom));
+  }
+
+  body:not(.native-chrome):has(.verse-selection-bar)
+    .cdk-overlay-pane
+    .mat-mdc-snack-bar-container {
+    margin-bottom: calc(128px + var(--app-inset-bottom));
+  }
+
+  /* Verses chosen too: the controls go above the selection bar, 68px up
+     (below), and the arrows and a toast above them in turn. */
+  body:has(.verse-selection-bar):has(.auto-scroll-controls)
+    .floating-nav-button:is(.prev-chapter, .next-chapter) {
+    bottom: calc(124px + var(--app-inset-bottom));
+  }
+
+  body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
+    .cdk-overlay-pane
+    .mat-mdc-snack-bar-container {
+    margin-bottom: calc(180px + var(--app-inset-bottom));
+  }
+}
+
+/* The website's bar for verses chosen takes the foot of the screen, 52px
+   tall (verse-selection-bar.component.css): auto-scroll's controls, drawn
+   over it, took the taps meant for Copiar and Partilhar. They go above it. */
+body:has(.verse-selection-bar) .auto-scroll-controls {
+  bottom: calc(68px + var(--app-inset-bottom));
+}
+
+/* The copyright notice ends a scrolling chapter under the bar: there is room
+   to scroll it clear. A page's is fixed there, where raising it would cover
+   the text and making room would move the text to other pages: it steps aside. */
+body:has(.verse-selection-bar) .copyright-footer:not(.fixed-footer) {
+  margin-bottom: calc(56px + var(--app-inset-bottom));
+}
+
+body:has(.verse-selection-bar) .copyright-footer.fixed-footer {
+  visibility: hidden;
+}
+
+/* A verse number's target, which chooses the verse: it was its 5-13 px
+   glyph, and in a verse with notes the notes icon's own target (centred on
+   the icon, verse.component.css) covered it whole. It reaches left from the
+   number's right edge, over the end of the verse before, and wins where the
+   two meet; the icon keeps what lies right of the number. Here rather than in
+   verse.component.css, whose 6 kB budget it would break (the role marks the
+   verse's own numbers, unscoped here). */
+.verseNumber[role="button"] {
+  position: relative;
+}
+
+.verseNumber[role="button"]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  transform: translateY(-50%);
+}
+
+@media (pointer: coarse) {
+  .verseNumber[role="button"]::after {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.native-chrome .verseNumber[role="button"]::after {
+  width: 44px;
+  height: 44px;
+}
+
+/* Forced colours drop the tint: a highlighted verse a link opens has only its
+   underline to show for it. Here for verse.component.css's 6 kB budget. */
+@media (forced-colors: active) {
+  .verse-highlight[data-mark]:not(.verse-selected) .verseRun:not(.verseText) {
+    text-decoration: underline 0.08em;
+    text-decoration-style: var(--mark-style, solid);
+    text-underline-offset: 0.25em;
+  }
+}
+
+/* A marked verse's number lets taps through (verse.component.css): its
+   target takes them still, centred on the glyph above the long bottom
+   padding ((1.45em - 0.05em) / 2 above the box's middle). */
+.verse-highlight .verseNumber[role="button"]::after {
+  top: calc(50% - 0.7em);
+  pointer-events: auto;
+}
+
+/* The number from the keyboard: a 2px ring, not the default hairline around
+   a 5 px glyph. */
+.verseNumber[role="button"]:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 /* A toast under an overlay shown after it (a dialog, a menu, the bookmarks),

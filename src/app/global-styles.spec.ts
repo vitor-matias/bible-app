@@ -49,6 +49,23 @@ describe("global styles", () => {
     expect(getComputedStyle(snackBar).marginBottom).toBe("108px")
   })
 
+  // Wider than a phone, «Copiado» covered the selection bar's buttons.
+  it("lifts a toast above the selection bar at any width", () => {
+    const bar = document.createElement("div")
+    bar.className = "verse-selection-bar"
+    document.body.append(bar)
+    TestBed.createComponent(HostComponent)
+    TestBed.inject(MatSnackBar).open("Copiado")
+
+    const toast = document.querySelector(".mat-mdc-snack-bar-container")
+    expect(getComputedStyle(toast as Element).marginBottom).toBe("160px")
+    // The margin lies over the bar: its taps pass through to the buttons.
+    const pane = toast?.closest(".cdk-overlay-pane") as HTMLElement
+    expect(getComputedStyle(pane).pointerEvents).toBe("none")
+    expect(getComputedStyle(toast as Element).pointerEvents).toBe("auto")
+    bar.remove()
+  })
+
   // On a phone the way back ("Voltar para Mateus 5,1") covered the reader's
   // ‹ › chapter arrows at the foot of the screen.
   describe("over the reader's chapter arrows on a phone", () => {
@@ -96,6 +113,39 @@ describe("global styles", () => {
       expect(getComputedStyle(openToast()).marginBottom).toBe("108px")
     })
 
+    // With verses chosen the selection bar takes the foot: the arrows sat
+    // on the last line above it, and «Copiado» over them.
+    describe("with the selection bar showing", () => {
+      let bar: HTMLElement
+
+      beforeEach(() => {
+        arrow.classList.add("next-chapter")
+        bar = document.createElement("div")
+        bar.className = "verse-selection-bar"
+        document.body.append(bar)
+      })
+
+      afterEach(() => bar.remove())
+
+      it("lifts the arrows and a toast above it", () => {
+        expect(getComputedStyle(arrow).bottom).toBe("172px")
+        expect(getComputedStyle(openToast()).marginBottom).toBe("228px")
+      })
+
+      // The bar lay over the copyright notice at a chapter's end.
+      it("leaves room for the copyright notice, and hides a page's", () => {
+        const notice = document.createElement("div")
+        notice.className = "copyright-footer"
+        document.body.append(notice)
+        expect(getComputedStyle(notice).marginBottom).toBe("156px")
+        expect(getComputedStyle(notice).visibility).toBe("visible")
+
+        notice.classList.add("fixed-footer")
+        expect(getComputedStyle(notice).visibility).toBe("hidden")
+        notice.remove()
+      })
+    })
+
     // The auto-scroll controls, centred at the foot, covered the arrows'
     // corners at 320 px and ran beside them at 393.
     describe("with the auto-scroll controls showing", () => {
@@ -117,6 +167,31 @@ describe("global styles", () => {
 
       it("lifts a toast above the lifted arrows", () => {
         expect(getComputedStyle(openToast()).marginBottom).toBe("228px")
+      })
+
+      // With verses chosen the controls go above the selection bar, into
+      // the arrows' band: at 320 px they covered the arrows' corners again.
+      describe("and the selection bar", () => {
+        let bar: HTMLElement
+
+        beforeEach(() => {
+          bar = document.createElement("div")
+          bar.className = "verse-selection-bar"
+          document.body.append(bar)
+          controls.style.position = "fixed"
+        })
+
+        afterEach(() => bar.remove())
+
+        it("lifts the controls above the bar, and the arrows above them", () => {
+          // The bar 52px tall; the controls 68px up and 48px tall, 8px apart.
+          expect(getComputedStyle(controls).bottom).toBe("168px")
+          expect(getComputedStyle(arrow).bottom).toBe("224px")
+        })
+
+        it("lifts a toast above the arrows", () => {
+          expect(getComputedStyle(openToast()).marginBottom).toBe("280px")
+        })
       })
     })
   })

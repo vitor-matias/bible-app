@@ -21,7 +21,7 @@ import { createSpyObj, lastCall, type SpyObj } from "../testing/spy-obj"
 import { BookService } from "./book.service"
 import { DepthLocationStrategy } from "./depth-location-strategy"
 import { NativeChromeService } from "./native-chrome.service"
-import { CHAPTER_STEP, ToastService } from "./toast.service"
+import { CHAPTER_STEP, ToastService, UNDO_MS } from "./toast.service"
 
 @Component({ template: "" })
 class PassagePage {}
@@ -155,6 +155,41 @@ describe("ToastService", () => {
         "Voltar para o Índice",
         expect.objectContaining({ returnToPage: true }),
       )
+    })
+  })
+
+  // «Sem cor» takes a highlight away in one tap: Desfazer brings it back.
+  describe("an undo", () => {
+    it("is the snackbar's action on the web, for a while", () => {
+      const service = create(false)
+      const action = new Subject<void>()
+      snackBar.open.mockReturnValue({
+        onAction: () => action,
+      } as unknown as ReturnType<MatSnackBar["open"]>)
+      const undo = vi.fn()
+      service.showUndo("Sublinhado tirado de Gn 1,3", "Desfazer: …", undo)
+
+      expect(snackBar.open).toHaveBeenCalledWith(
+        "Sublinhado tirado de Gn 1,3",
+        "Desfazer",
+        { duration: UNDO_MS },
+      )
+      action.next()
+      expect(undo).toHaveBeenCalled()
+    })
+
+    it("is the glass toast as a button in the apps, taken down in a while", async () => {
+      vi.useFakeTimers()
+      const service = create(true)
+      const undo = vi.fn()
+      service.showUndo("…", "Desfazer: o sublinhado volta a Gn 1,3", undo)
+
+      expect(nativeChrome.toast).toHaveBeenCalledWith(
+        "Desfazer: o sublinhado volta a Gn 1,3",
+        { symbol: "arrow.uturn.backward", onTap: undo },
+      )
+      await vi.advanceTimersByTimeAsync(UNDO_MS)
+      expect(hideToast).toHaveBeenCalled()
     })
   })
 
@@ -375,6 +410,18 @@ describe("ToastService", () => {
           else expect(snackRef.dismiss).toHaveBeenCalledTimes(1)
         })
       }
+
+      // The undo replaces the way back, whose watch must not take the undo
+      // down on the next passage.
+      it("leaves an undo shown after it to its own time", async () => {
+        await followReference(true)
+        toast.showUndo("…", "Desfazer: o sublinhado volta a Jo 5,2", () => {})
+        hideToast.mockClear()
+
+        await router.navigateByUrl("/jo/5?verseStart=2")
+
+        expect(hideToast).not.toHaveBeenCalled()
+      })
 
       it("takes it down on a passage after a step", async () => {
         await followReference(false)

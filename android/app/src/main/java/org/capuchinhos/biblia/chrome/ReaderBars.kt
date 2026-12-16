@@ -1,9 +1,11 @@
 package org.capuchinhos.biblia.chrome
 
 import android.content.pm.PackageManager
+import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -18,6 +20,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -40,14 +43,19 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomAppBarDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FlexibleBottomAppBar
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -57,6 +65,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
@@ -79,6 +88,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -87,6 +97,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -227,9 +239,28 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
         val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
         val bottomPx = bottomInsets.getBottom(density) +
             with(density) { (FloatingToolbarDefaults.ScreenOffset + BarMetrics.chapterButton.dp).toPx() }
+        // The contextual bar for chosen verses replaces the arrows while any are chosen.
+        // Held over while the bar fades out, when the state has none: its
+        // Sublinhar would drop and the other buttons jump.
+        var lastTitle by remember { mutableStateOf("") }
+        var lastColors by remember { mutableStateOf(emptyList<MarkColor>()) }
+        var lastColor by remember { mutableStateOf<String?>(null) }
+        state.selectionTitle?.let {
+            lastTitle = it
+            lastColors = state.selectionColors
+            lastColor = state.selectionColor
+        }
+        Crossfade(
+            targetState = state.selectionTitle != null,
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            label = "selection",
+        ) { selecting ->
+        if (selecting) {
+            SelectionBar(chrome, lastTitle, lastColors, lastColor, enabled)
+            return@Crossfade
+        }
         Box(
             Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(bottomInsets)
                 .padding(bottom = FloatingToolbarDefaults.ScreenOffset),
@@ -257,6 +288,7 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                 }
             }
         }
+        }
         // Over the text, anywhere between the bars as they rest. Playing, it
         // stays while they hide for reading; paused, it goes with them, as on
         // iOS. Not over a panel, which the bars make way for too.
@@ -274,6 +306,99 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
             exit = fadeOut(),
         ) {
             state.autoScroll?.let { AutoScrollControl(chrome, it, enabled) }
+        }
+    }
+}
+
+/**
+ * Material 3's contextual bar for chosen verses: close, the count, then
+ * highlight (a menu of colours), copy and share. Icons with labels where they fit.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SelectionBar(chrome: ChromeController, title: String, colors: List<MarkColor>, current: String?, enabled: Boolean) {
+    val view = LocalView.current
+    LaunchedEffect(title) { if (title.isNotEmpty()) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+    // As tall as the arrows' row it replaces: Material's 80 dp one made the page
+    // shorter, and a paged view laid its lines out again.
+    FlexibleBottomAppBar(
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentPadding = BottomAppBarDefaults.ContentPadding,
+        horizontalArrangement = Arrangement.Start,
+        expandedHeight = BarMetrics.selectionBar.dp,
+    ) {
+        BarButton(R.drawable.ic_close, "Cancelar seleção", enabled) { chrome.send("selection-done") }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                // Not a live region: the page announces each verse chosen.
+                .padding(horizontal = 8.dp),
+        )
+        // Five controls: labels from a small tablet up; a phone keeps the count readable.
+        val wide = LocalConfiguration.current.screenWidthDp >= 480 && LocalDensity.current.fontScale <= 1.3f
+        if (colors.isNotEmpty()) {
+            var open by remember { mutableStateOf(false) }
+            Box {
+                if (wide) {
+                    TextButton(onClick = { open = true }, enabled = enabled) {
+                        Icon(painterResource(R.drawable.ic_ink_highlighter), contentDescription = null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Sublinhar")
+                    }
+                } else {
+                    BarButton(R.drawable.ic_ink_highlighter, "Sublinhar", enabled) { open = true }
+                }
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    fun mark(id: String) {
+                        open = false
+                        chrome.sendWithColor("selection-mark", id)
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Sem cor") },
+                        onClick = { mark("none") },
+                        modifier = if (current == "none") Modifier.semantics { selected = true } else Modifier,
+                        trailingIcon = if (current == "none") {
+                            { Icon(painterResource(R.drawable.ic_check), contentDescription = "Selecionado") }
+                        } else {
+                            null
+                        },
+                        leadingIcon = {
+                            Box(Modifier.size(20.dp).border(2.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                        },
+                    )
+                    for (color in colors) {
+                        DropdownMenuItem(
+                            text = { Text(color.name) },
+                            onClick = { mark(color.id) },
+                            modifier = if (color.id == current) Modifier.semantics { selected = true } else Modifier,
+                            leadingIcon = { Box(Modifier.size(20.dp).background(Color(color.swatch), CircleShape)) },
+                            trailingIcon = if (color.id == current) {
+                                { Icon(painterResource(R.drawable.ic_check), contentDescription = "Selecionado") }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        for ((icon, label, action) in listOf(
+            Triple(R.drawable.ic_content_copy, "Copiar", "selection-copy"),
+            Triple(R.drawable.ic_share, "Partilhar", "selection-share"),
+        )) {
+            if (wide) {
+                TextButton(onClick = { chrome.send(action) }, enabled = enabled) {
+                    Icon(painterResource(icon), contentDescription = null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(label)
+                }
+            } else {
+                BarButton(icon, label, enabled) { chrome.send(action) }
+            }
         }
     }
 }

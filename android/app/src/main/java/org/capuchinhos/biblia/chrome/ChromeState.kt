@@ -118,6 +118,12 @@ data class ChromeState(
     val filterPlaceholder: String? = null,
     /** The filter's field has the top bar. */
     val filterOpen: Boolean = false,
+    /** The reader has verses chosen: the title ("3 versículos") for the contextual bar; null when none. */
+    val selectionTitle: String? = null,
+    /** The highlight colours the chosen verses can take, in menu order. */
+    val selectionColors: List<MarkColor> = emptyList(),
+    /** The colour id all chosen verses share; null when they differ or have none. */
+    val selectionColor: String? = null,
     // Search, or a list's filter
     val query: String = "",
     // Page
@@ -159,9 +165,23 @@ data class ChromeState(
                 autoScroll = call.getObject("autoScroll", null)?.let(AutoScrollState::from),
                 filterPlaceholder = call.getString("filterPlaceholder"),
                 filterOpen = call.getBoolean("filterOpen", false)!!,
+                selectionTitle = call.getObject("selection", null)?.optString("title")?.takeIf { it.isNotBlank() },
+                selectionColors = objects(call.getObject("selection", null)?.optJSONArray("colors")).mapNotNull(MarkColor::from),
+                selectionColor = call.getObject("selection", null)?.optNullableString("color"),
                 query = call.getString("query", "")!!,
                 title = call.getString("title", "")!!,
             )
+        }
+    }
+}
+
+/** A highlight colour: [id] is what comes back in `selection-mark`, [swatch] its ARGB colour. */
+data class MarkColor(val id: String, val name: String, val swatch: Int) {
+    companion object {
+        fun from(json: JSONObject): MarkColor? {
+            val id = json.optString("id").takeIf { it.isNotBlank() } ?: return null
+            val swatch = cssHexColor(json.optString("swatch")) ?: return null
+            return MarkColor(id, json.optString("name").ifBlank { id }, swatch)
         }
     }
 }
@@ -200,11 +220,13 @@ fun chromeInsets(
     if (state.mode != ChromeMode.Reader) return ChromeInsets(top = systemTop + BarMetrics.topBar, bottom = systemBottom)
     // The end of the text stays clear of the arrows' row even while they
     // hide, so the page doesn't grow and shrink with them. Auto-scroll's
-    // control floats over the text, as on iOS: it keeps no row.
+    // control floats over the text, as on iOS: it keeps no row. Verses
+    // chosen put a bar of the same height in their place.
     return ChromeInsets(
         top = systemTop + readerBar,
         bottom = systemBottom +
-            if (state.chapterNavigation || state.filterPlaceholder != null) BarMetrics.toolbarOffset + BarMetrics.chapterButton else 0f,
+            if (state.selectionTitle != null) BarMetrics.selectionBar
+            else if (state.chapterNavigation || state.filterPlaceholder != null) BarMetrics.toolbarOffset + BarMetrics.chapterButton else 0f,
         collapsed = collapsed,
     )
 }
@@ -260,6 +282,9 @@ object BarMetrics {
 
     /** The chapter arrows' buttons, at the bottom corners: Material's standard FAB. */
     const val chapterButton = 56f
+
+    /** The bar for verses chosen, as tall as the arrows' row: choosing one moves no line. */
+    const val selectionBar = toolbarOffset + chapterButton
 }
 
 /** The books and chapters the picker offers (utils/passage-picker.ts). */
