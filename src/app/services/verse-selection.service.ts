@@ -375,6 +375,12 @@ export class VerseSelectionService {
     return shareableUrl(url)
   }
 
+  /** Every verse of the chapter from one to another, chosen or not. */
+  between(first: Verse, last: Verse): Verse[] {
+    const verses = this.passage?.verses ?? []
+    return verses.slice(verses.indexOf(first), verses.indexOf(last) + 1)
+  }
+
   /** The verses chosen as a list keeps them: their citation and its link. */
   citation(
     verses: readonly Verse[] = this.chosen(),

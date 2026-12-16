@@ -121,6 +121,10 @@ describe("VerseSelectionService", () => {
     )
   })
 
+  it("gives every verse from one to another, chosen or not", () => {
+    expect(selection.between(verses[1], verses[3])).toEqual(verses.slice(1))
+  })
+
   describe("the once-only hint", () => {
     beforeEach(() => vi.useFakeTimers())
 

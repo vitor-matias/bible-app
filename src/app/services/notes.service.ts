@@ -65,7 +65,11 @@ export class NotesService {
       return
     }
     const to = last.number !== from.number ? last.number : undefined
-    this.open(from, cite, to, !!note)
+    // A widened note covers every verse up to the last: cited by the pick
+    // alone («3.7»), its old verses were left out of its label and link.
+    const widened =
+      note && this.selection.citation(this.selection.between(from, last))
+    this.open(from, widened ?? cite, to, !!note)
   }
 
   /** The note that starts at this verse, from its icon. */
@@ -173,7 +177,9 @@ export class NotesService {
     remove?: (typed: string) => void,
     widened = false,
   ): void {
-    this.session?.unsubscribe()
+    // The sheet before keeps its listener until this one is up: refused (a
+    // second tap on the pencil), this one must not leave it with none.
+    const previous = this.session
     let timer: ReturnType<typeof setTimeout> | undefined
     let presented = false
     let warned = false
@@ -197,6 +203,8 @@ export class NotesService {
       )
     }
     const session = this.nativeChrome.actions$.subscribe((action) => {
+      // Until then, what comes is the sheet before's.
+      if (!presented && previous && !previous.closed) return
       if (action.id === "note-input") {
         clearTimeout(timer)
         typed = action.text
@@ -222,7 +230,12 @@ export class NotesService {
       })
       .then((up) => {
         presented = up
-        if (!up) session.unsubscribe()
+        if (up) {
+          previous?.unsubscribe()
+          return
+        }
+        session.unsubscribe()
+        if (this.session === session) this.session = previous
       })
   }
 }
