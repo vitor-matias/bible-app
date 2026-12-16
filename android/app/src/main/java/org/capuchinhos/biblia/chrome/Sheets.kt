@@ -37,6 +37,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.LocalContentColor
@@ -911,10 +912,16 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
         )
     }
     val delete: @Composable () -> Unit = {
-        TextButton(
+        OutlinedButton(
             onClick = { closer.close { chrome.send("note-delete") } },
-            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        ) { Text("Apagar nota") }
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+        ) {
+            Icon(painterResource(R.drawable.ic_delete), contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+            Text("Apagar nota")
+        }
     }
     val done: @Composable () -> Unit = {
         FilledTonalButton(onClick = { closer.close() }) { Text("Concluído") }
