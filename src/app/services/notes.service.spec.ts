@@ -389,6 +389,19 @@ describe("NotesService", () => {
       expect(lastCall(marks.setNote)[1]).toBe("Final")
     })
 
+    it("deletes only the note up when a second one is still waiting", async () => {
+      existing = { text: "Antes", cite, updated: 1 }
+      notes.openAt(verse(3))
+      await vi.advanceTimersByTimeAsync(0)
+      nativeChrome.showNote.mockReturnValue(new Promise(() => {}))
+      notes.openAt(verse(8))
+      actions.next({ id: "note-delete" })
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(marks.setNote).toHaveBeenCalledTimes(1)
+      expect(lastCall(marks.setNote)[0].number).toBe(3)
+    })
+
     it("stops listening to the note before when another opens", async () => {
       await open()
       chosen = [verse(8)]
