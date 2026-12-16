@@ -24,7 +24,11 @@ export function verseLink(
   // ("A17") into the chapter's own verses ("1") it would stop inside the
   // addition. Such a link opens at the first verse read, whose printed
   // number (17) may be higher than the rest's.
-  if (typeof start !== typeof end) return { verseStart: ref(verses[0]) }
+  // Every verse chosen: the ends by printed number may both be the chapter's
+  // own with an addition's verse between them.
+  if (new Set(verses.map((verse) => typeof ref(verse))).size > 1) {
+    return { verseStart: ref(verses[0]) }
+  }
   return last !== first
     ? { verseStart: start, verseEnd: end }
     : { verseStart: start }

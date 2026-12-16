@@ -49,6 +49,23 @@ describe("global styles", () => {
     expect(getComputedStyle(snackBar).marginBottom).toBe("108px")
   })
 
+  // Wider than a phone, «Copiado» covered the selection bar's buttons.
+  it("lifts a toast above the selection bar at any width", () => {
+    const bar = document.createElement("div")
+    bar.className = "verse-selection-bar"
+    document.body.append(bar)
+    TestBed.createComponent(HostComponent)
+    TestBed.inject(MatSnackBar).open("Copiado")
+
+    const toast = document.querySelector(".mat-mdc-snack-bar-container")
+    expect(getComputedStyle(toast as Element).marginBottom).toBe("160px")
+    // The margin lies over the bar: its taps pass through to the buttons.
+    const pane = toast?.closest(".cdk-overlay-pane") as HTMLElement
+    expect(getComputedStyle(pane).pointerEvents).toBe("none")
+    expect(getComputedStyle(toast as Element).pointerEvents).toBe("auto")
+    bar.remove()
+  })
+
   // On a phone the way back ("Voltar para Mateus 5,1") covered the reader's
   // ‹ › chapter arrows at the foot of the screen.
   describe("over the reader's chapter arrows on a phone", () => {

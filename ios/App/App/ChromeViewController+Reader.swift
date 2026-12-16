@@ -179,7 +179,7 @@ extension ChromeViewController {
                 self?.plugin.send("selection-mark", ["color": id])
             }
         }
-        let none = mark("none", "Sem cor", UIImage(systemName: "circle.slash"), false)
+        let none = mark("none", "Sem cor", UIImage(systemName: "circle.slash"), state.selectionColor == "none")
         let colors = state.selectionColors.map {
             mark($0.id, $0.name, UIImage(systemName: "circle.fill")?.withTintColor($0.color, renderingMode: .alwaysOriginal),
                  $0.id == state.selectionColor)

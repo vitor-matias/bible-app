@@ -123,6 +123,7 @@ describe("VerseSelectionBarComponent", () => {
     create()
     const mark = vi.spyOn(selection, "mark").mockResolvedValue(undefined)
     vi.spyOn(selection, "color").mockReturnValue("orange")
+    vi.spyOn(selection, "unmarked").mockReturnValue(false)
     selection.tap(verses[0])
     fixture.detectChanges()
     button("Sublinhar").click()
@@ -165,6 +166,19 @@ describe("VerseSelectionBarComponent", () => {
     button("Nota").click()
 
     expect(open).toHaveBeenCalledTimes(1)
+  })
+
+  it("ticks «Sem cor» when no verse chosen is highlighted", async () => {
+    create()
+    selection.tap(verses[0])
+    fixture.detectChanges()
+    button("Sublinhar").click()
+    fixture.detectChanges()
+    await fixture.whenStable()
+
+    const none = document.querySelector("[role='menuitemradio']")
+    expect(none?.getAttribute("aria-checked")).toBe("true")
+    expect(none?.querySelector(".tick")).toBeTruthy()
   })
 
   // Back with the colours open let the verses go, menu and all.
@@ -229,6 +243,19 @@ describe("VerseSelectionBarComponent", () => {
       document.dispatchEvent(press())
       backdrop.remove()
       expect(selection.count()).toBe(1)
+    })
+
+    // The next chapter's verse 2 took the focus.
+    it("gives no focus to the same number in another chapter", async () => {
+      create()
+      selection.tap(verses[1])
+      fixture.detectChanges()
+      button("Cancelar seleção").focus()
+      selection.setChapter(book, 2, [{ ...verses[1], chapterNumber: 2 }])
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      expect(document.activeElement).not.toBe(number())
     })
 
     // ✕, a colour or Escape took the focus away with the bar.
