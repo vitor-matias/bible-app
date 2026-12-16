@@ -248,7 +248,17 @@ export class VerseSelectionService {
           .filter(Boolean)
           .join("\n")
       : verses.map(verseText).filter(Boolean).join(" ")
-    return `${quote}\n— ${this.label()}`
+    // Text, reference, link, as one piece: apps given the link apart put it
+    // first, or left the text out.
+    const link = this.passage && this.link(this.passage, verses)
+    return `${quote}\n— ${this.label()}\n${link}`
+  }
+
+  /** The link to these verses of the chapter shown, by their numbers. */
+  linkTo(numbers: readonly number[]): string | undefined {
+    const passage = this.passage
+    const verses = passage?.verses.filter((v) => numbers.includes(v.number))
+    return passage && verses?.length ? this.link(passage, verses) : undefined
   }
 
   /**
@@ -333,19 +343,17 @@ export class VerseSelectionService {
     if (!passage || !verses.length) return
     const title = "Bíblia Sagrada"
     const text = this.text()
-    const url = this.link(passage, verses)
     try {
       if (this.nativeChrome.enabled) {
         const shared = await this.nativeChrome.share({
           title,
           text,
-          url,
           // The preview's title, so the share sheet shows what goes out.
           linkTitle: `${this.label()}: ${excerpt(text)}`,
         })
         if (!shared) return
       } else {
-        await navigator.share({ title, text, url })
+        await navigator.share({ title, text })
       }
       void this.analytics.track("share", {
         book: passage.book.id,
