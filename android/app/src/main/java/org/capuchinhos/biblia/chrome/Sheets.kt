@@ -77,11 +77,13 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.Hyphens
@@ -882,14 +884,19 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
     val closer = rememberSheetCloser(chrome, sheet, sheetState)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    var field by remember { mutableStateOf(noteField(sheet.text)) }
     ChromeSheet(chrome, sheet, sheetState) {
         Column(Modifier.imePadding().padding(start = 24.dp, end = 12.dp, bottom = 16.dp)) {
             SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
             OutlinedTextField(
-                value = sheet.text,
+                value = field,
                 onValueChange = {
-                    sheet.text = it
-                    chrome.noteInput(it)
+                    field = it
+                    // The cursor moving is a change here too.
+                    if (it.text != sheet.text) {
+                        sheet.text = it.text
+                        chrome.noteInput(it.text)
+                    }
                 },
                 modifier = Modifier.fillMaxWidth().padding(end = 12.dp).focusRequester(focus),
                 placeholder = { Text(state.placeholder) },
@@ -914,6 +921,9 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
         }
     }
 }
+
+/** A note with the cursor after it, to write on, as iOS opens it. */
+internal fun noteField(text: String) = TextFieldValue(text, TextRange(text.length))
 
 /** The toast a sheet offers in its place: one that's a button. */
 internal fun sheetWayBack(toast: Toast?): Toast? = toast?.takeIf { it.button }

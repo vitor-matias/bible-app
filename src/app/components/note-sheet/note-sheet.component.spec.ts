@@ -105,6 +105,19 @@ describe("NoteSheetComponent", () => {
     expect(save).toHaveBeenCalledWith("Já")
   })
 
+  it("saves as it closes when opened over more verses, typed or not", () => {
+    create({ text: "Antes", unsaved: true })
+    expect(save).not.toHaveBeenCalled()
+    dismissed.next()
+    expect(save).toHaveBeenCalledExactlyOnceWith("Antes")
+  })
+
+  it("saves nothing when it closes as it opened", () => {
+    create({ text: "Antes" })
+    dismissed.next()
+    expect(save).not.toHaveBeenCalled()
+  })
+
   // The tab closing within the pause lost the note.
   // Typed and closed within the pause: the sheet is gone as the save fails,
   // and the note looked saved.
