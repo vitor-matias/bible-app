@@ -91,7 +91,7 @@ export class MyNotesComponent implements OnInit, OnDestroy {
   /** What the reader typed, and the choices of «Mostrar» and «Livro» ("" is all). */
   readonly query = signal("")
   /** What of it is looked for: "?" alone has no word, and filters nothing. */
-  private readonly words = computed(() => searchWords(this.query()))
+  private readonly words = computed(() => searchWords(this.query(), true))
   private readonly kind = signal<string | null>(null)
   private readonly bookChoice = signal("")
   private readonly search = viewChild<ElementRef<HTMLInputElement>>("search")

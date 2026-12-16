@@ -362,7 +362,7 @@ export class MarksService {
    * and accents ignored, as the Bible's search), newest first.
    */
   searchNotes(query: string): Mark[] {
-    const words = searchWords(query)
+    const words = searchWords(query, true)
     if (!words.length) return []
     return this.marks()
       .filter((m) => {

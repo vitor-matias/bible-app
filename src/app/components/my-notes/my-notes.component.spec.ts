@@ -482,6 +482,14 @@ describe("MyNotesComponent", () => {
       ])
     })
 
+    // «Mateus 5» kept Mateus 6 too, under a heading that said otherwise.
+    it("tells chapters apart by a one-digit number", () => {
+      create(false, many())
+      type("Pesquisar", "Mateus 2")
+
+      expect(labels()).toEqual(["Sublinhado a azul Mateus 2,2"])
+    })
+
     it("searches the notes' text and title, with accents and case ignored", () => {
       create(false, many())
       type("Pesquisar", "PACIFICADORES")
