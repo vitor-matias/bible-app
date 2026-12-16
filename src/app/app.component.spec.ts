@@ -130,6 +130,18 @@ describe("AppComponent", () => {
 
     beforeEach(() => {
       for (const script of Array.from(speedInsightsScripts())) script.remove()
+
+      // Never let the real script run: all spec files share this page, so it
+      // stays, and its web-vitals calls requestIdleCallback with a timeout. A
+      // fake clock files that under setTimeout, and the next visibilitychange
+      // cancels it: an unhandled error in whichever spec is running by then.
+      const append = document.head.appendChild.bind(document.head)
+      vi.spyOn(document.head, "appendChild").mockImplementation(
+        <T extends Node>(node: T): T => {
+          if (node instanceof HTMLScriptElement) node.type = "text/plain"
+          return append(node)
+        },
+      )
     })
 
     const servedFrom = (hostname: string) => {
@@ -155,6 +167,7 @@ describe("AppComponent", () => {
       servedFrom("bible-app-ten-psi.vercel.app")
       TestBed.createComponent(AppComponent)
       expect(speedInsightsScripts().length).toBe(1)
+      expect(speedInsightsScripts()[0].getAttribute("type")).toBe("text/plain")
     })
   })
 

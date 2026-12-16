@@ -1616,6 +1616,17 @@ describe("VerseComponent", () => {
       expect(liturgical().title).toContain("Numeração litúrgica")
     })
 
+    // Two psalms here are one in the liturgy: the edition prints which verses.
+    it("carries it as the text gives it", () => {
+      setData(fixture, {
+        ...opening("psa", 115),
+        alternateNumber: "113,9-26",
+      })
+      fixture.detectChanges()
+
+      expect(liturgical().textContent?.trim()).toBe("na liturgia, (113,9-26)")
+    })
+
     it("carries none where the numberings agree, or outside the Psalms", () => {
       setData(fixture, opening("psa", 150))
       fixture.detectChanges()

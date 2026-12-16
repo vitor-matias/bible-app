@@ -95,6 +95,8 @@ type Verse = {
   numberLabel?: string
   /** On verse 0 of a chapter opening with a supplement ("A"): printed in place of the chapter number. */
   chapterLabel?: string
+  /** On verse 0 of a psalm: its liturgical number as printed ("113,9-26"). Text stored by an older version lacks it. */
+  alternateNumber?: string
   /** On the last verse of that supplement: the chapter number is printed at its closing heading. */
   chapterNumberStarts?: boolean
   /** On the verse a mid-chapter supplement ("C") opens at: its letter is printed at the closing heading, or the first line without one. */
