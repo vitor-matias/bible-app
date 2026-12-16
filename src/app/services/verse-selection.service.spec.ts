@@ -32,6 +32,13 @@ function pointersAre(...found: ("fine" | "coarse")[]): void {
 }
 
 describe("VerseSelectionService", () => {
+  /** `text`, then a line with the link to Salmo 23's `query`. */
+  const linked = (text: string, query: string) =>
+    expect.stringMatching(
+      new RegExp(
+        `^${text.replace(/[().]/g, "\\$&")}\nhttps?://\\S+/sl/23\\?${query}$`,
+      ),
+    )
   const book = { id: "psa", shortName: "Salmos", abrv: "Sl" } as Book
   const verse = (number: number) =>
     ({
@@ -116,8 +123,11 @@ describe("VerseSelectionService", () => {
     selection.tap(psalm[0])
     selection.tap(psalm[1])
 
-    expect(selection.text()).toBe(
-      "linha 1a\nlinha 1b\nlinha 2a\nlinha 2b\n— Salmo 23 (22),1-2",
+    expect(selection.text()).toEqual(
+      linked(
+        "linha 1a\nlinha 1b\nlinha 2a\nlinha 2b\n— Salmo 23 (22),1-2",
+        "verseStart=1&verseEnd=2",
+      ),
     )
   })
 
@@ -264,7 +274,9 @@ describe("VerseSelectionService", () => {
     selection.tap(verses[1])
     selection.tap(verses[3])
 
-    expect(selection.text()).toBe("v1 v2 v4\n— Salmo 23 (22),1-2.4")
+    expect(selection.text()).toEqual(
+      linked("v1 v2 v4\n— Salmo 23 (22),1-2.4", "verseStart=1&verseEnd=4"),
+    )
   })
 
   // In the apps the bar's Copiar is a native tap, which the page may not
@@ -273,7 +285,9 @@ describe("VerseSelectionService", () => {
     selection.tap(verses[2])
     await selection.copy()
 
-    expect(native.copy).toHaveBeenCalledWith("v3\n— Salmo 23 (22),3")
+    expect(native.copy).toHaveBeenCalledWith(
+      linked("v3\n— Salmo 23 (22),3", "verseStart=3"),
+    )
     expect(toast.show).toHaveBeenCalledWith("Copiado")
   })
 
@@ -296,7 +310,9 @@ describe("VerseSelectionService", () => {
       vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } })
       await selection.copy()
 
-      expect(writeText).toHaveBeenCalledWith("v3\n— Salmo 23 (22),3")
+      expect(writeText).toHaveBeenCalledWith(
+        linked("v3\n— Salmo 23 (22),3", "verseStart=3"),
+      )
       expect(toast.show).toHaveBeenCalledWith("Copiado")
     })
 
@@ -574,7 +590,8 @@ describe("VerseSelectionService", () => {
   })
 
   describe("sharing", () => {
-    const link = () => new URL(native.share.mock.lastCall?.[0].url)
+    const link = () =>
+      new URL(native.share.mock.lastCall?.[0].text.split("\n").at(-1))
 
     it("sends the text and a link to the range through the shell", async () => {
       selection.tap(verses[1])
@@ -584,7 +601,10 @@ describe("VerseSelectionService", () => {
       expect(native.share).toHaveBeenCalledWith(
         expect.objectContaining({
           title: "Bíblia Sagrada",
-          text: "v2 v3 v4\n— Salmo 23 (22),2-4",
+          text: linked(
+            "v2 v3 v4\n— Salmo 23 (22),2-4",
+            "verseStart=2&verseEnd=4",
+          ),
           linkTitle: "Salmo 23 (22),2-4: v2 v3 v4",
         }),
       )
@@ -614,7 +634,9 @@ describe("VerseSelectionService", () => {
 
       expect(native.share).not.toHaveBeenCalled()
       expect(share).toHaveBeenCalledWith(
-        expect.objectContaining({ text: "v1\n— Salmo 23 (22),1" }),
+        expect.objectContaining({
+          text: linked("v1\n— Salmo 23 (22),1", "verseStart=1"),
+        }),
       )
     })
 
