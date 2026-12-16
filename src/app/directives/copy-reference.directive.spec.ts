@@ -4,6 +4,7 @@ import { MatBottomSheetModule } from "@angular/material/bottom-sheet"
 import { provideRouter } from "@angular/router"
 import { VerseComponent } from "../components/verse/verse.component"
 import { BibleReferenceService } from "../services/bible-reference.service"
+import { VerseSelectionService } from "../services/verse-selection.service"
 import { CopyReferenceDirective } from "./copy-reference.directive"
 
 @Component({
@@ -29,7 +30,15 @@ class HostComponent {
 describe("CopyReferenceDirective", () => {
   let host: HTMLElement
 
+  const link = vi.fn<(numbers: number[]) => string | undefined>()
+
   beforeEach(() => {
+    link.mockReturnValue(undefined)
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: VerseSelectionService, useValue: { linkTo: link } },
+      ],
+    })
     const fixture = TestBed.createComponent(HostComponent)
     fixture.detectChanges()
     host = fixture.nativeElement
@@ -66,6 +75,16 @@ describe("CopyReferenceDirective", () => {
       prevented: event.defaultPrevented,
     }
   }
+
+  it("puts the link after the reference", () => {
+    link.mockReturnValue("https://biblia.example/mt/5?verseStart=3")
+    const { text } = copy([textOf("3"), 1], [textOf("3"), 8])
+
+    expect(link).toHaveBeenCalledWith([3])
+    expect(text).toMatch(
+      /\n— Mateus 5,3\nhttps:\/\/biblia\.example\/mt\/5\?verseStart=3$/,
+    )
+  })
 
   it("adds the reference of the verses selected", () => {
     const { text, prevented } = copy([textOf("3"), 1], [textOf("4"), 23])

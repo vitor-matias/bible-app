@@ -1,5 +1,6 @@
 import { DOCUMENT } from "@angular/common"
 import { Directive, HostListener, inject, input } from "@angular/core"
+import { VerseSelectionService } from "../services/verse-selection.service"
 import { passageLabel } from "../utils/passage-label"
 
 /** What a verse's element shows besides the verse's own text. */
@@ -19,6 +20,7 @@ export class CopyReferenceDirective {
   /** The book and chapter shown. */
   readonly appCopyReference = input.required<{ book: Book; chapter: number }>()
   private readonly document = inject(DOCUMENT)
+  private readonly selection = inject(VerseSelectionService)
 
   @HostListener("copy", ["$event"])
   onCopy(event: ClipboardEvent): void {
@@ -44,8 +46,12 @@ export class CopyReferenceDirective {
       passage.chapter,
       first === last ? first : `${first}-${last}`,
     )
-    // As Copiar writes it: the citation on a line of its own.
-    event.clipboardData.setData("text/plain", `${text}\n— ${reference}`)
+    // As Copiar writes it: the citation, then the link, each on its own line.
+    const link = this.selection.linkTo(verses)
+    event.clipboardData.setData(
+      "text/plain",
+      [text, `— ${reference}`, link].filter(Boolean).join("\n"),
+    )
     event.preventDefault()
   }
 
