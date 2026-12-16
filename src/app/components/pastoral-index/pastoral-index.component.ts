@@ -17,10 +17,8 @@ import {
   viewChild,
 } from "@angular/core"
 import { takeUntilDestroyed, toSignal } from "@angular/core/rxjs-interop"
-import { MatBottomSheet } from "@angular/material/bottom-sheet"
 import { MatButtonModule } from "@angular/material/button"
 import { MatRippleModule } from "@angular/material/core"
-import { MatDialog } from "@angular/material/dialog"
 import {
   MatExpansionModule,
   type MatExpansionPanel,
@@ -28,10 +26,9 @@ import {
 import { MatFormFieldModule } from "@angular/material/form-field"
 import { MatIconModule } from "@angular/material/icon"
 import { MatInputModule } from "@angular/material/input"
-import { MatMenuModule } from "@angular/material/menu"
-import { MatToolbarModule } from "@angular/material/toolbar"
 import {
   ActivatedRoute,
+  NavigationEnd,
   NavigationSkipped,
   type Params,
   Router,
@@ -50,7 +47,6 @@ import {
   indexBookmarkId,
 } from "../../pastoral-index-bookmarks"
 import { AnalyticsService } from "../../services/analytics.service"
-import { BackButtonService } from "../../services/back-button.service"
 import {
   type BibleReference,
   BibleReferenceService,
@@ -71,15 +67,14 @@ import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
 import { NativeReportService } from "../../services/native-report.service"
 import { OnboardingService } from "../../services/onboarding.service"
+import { PassagePickerHintService } from "../../services/passage-picker-hint.service"
+import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { SeoService } from "../../services/seo.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
 import { buildPassagePicker } from "../../utils/passage-picker"
 import { leftToTheBrowser } from "../../utils/platform"
 import { foldText } from "../../utils/text-search"
-import { BookmarkSelectorComponent } from "../bookmark-selector/bookmark-selector.component"
-import { ReaderMenuComponent } from "../reader-menu/reader-menu.component"
-import { ReportProblemComponent } from "../report-problem/report-problem.component"
 import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
 import { AlphabeticalScrollBarComponent } from "./alphabetical-scroll-bar.component"
 import { FastScrollerComponent } from "./fast-scroller.component"
@@ -162,15 +157,12 @@ function notedVerses(ref: BibleReference, after?: string): string | null {
   selector: "pastoral-index",
   imports: [
     RouterLink,
-    MatToolbarModule,
     MatButtonModule,
     MatRippleModule,
     MatIconModule,
     MatExpansionModule,
     MatFormFieldModule,
     MatInputModule,
-    MatMenuModule,
-    ReaderMenuComponent,
     UnifiedGesturesDirective,
     AlphabeticalScrollBarComponent,
     FastScrollerComponent,
@@ -194,6 +186,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   private bookService = inject(BookService)
   private seoService = inject(SeoService)
   private nativeChrome = inject(NativeChromeService)
+  private pickerHint = inject(PassagePickerHintService)
   private themeService = inject(ThemeService)
   private toast = inject(ToastService)
   private onboarding = inject(OnboardingService)
@@ -201,12 +194,15 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   private nativeBookmarks = inject(NativeBookmarksService)
   private nativeReport = inject(NativeReportService)
   private haptics = inject(HapticsService)
-  private bottomSheet = inject(MatBottomSheet)
-  private backButton = inject(BackButtonService)
-  private dialog = inject(MatDialog)
+  private indexState = inject(PastoralIndexState)
   private buildVersion = inject(BuildVersionService)
   readonly analytics = inject(AnalyticsService)
   private route = inject(ActivatedRoute)
+  /**
+   * On the web the reader hosts the page, as it does About: its header (with
+   * the page's h1), drawer and text size are the page's. The apps route here.
+   */
+  readonly hosted = this.route.snapshot.data["index"] === true
   private router = inject(Router)
   private location = inject(Location)
   private destroyRef = inject(DestroyRef)
@@ -250,8 +246,6 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   /** In the apps, whether the shell's filter field is showing. */
   private filterOpen = signal(false)
   readonly ribbonColor = ribbonColor
-  readonly canShare =
-    typeof navigator !== "undefined" && typeof navigator.share === "function"
   /** Small print under the menu's last item; null until it is known. */
   readonly version = signal<DisplayVersion | null>(null)
 
@@ -279,17 +273,14 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     return (spokenRibbonName(color) ?? color).toLocaleLowerCase("pt")
   }
 
-  /** The reader's ribbons, on the theme open, or the index when none is. */
+  /**
+   * The apps' bars: the reader's ribbons, on the theme open, or the index when
+   * none is. On the web the reader's header has these, and sharing and reports.
+   */
   openBookmarks(): void {
-    const bookId = indexBookmarkId(this.slug())
-    if (this.native) {
-      this.nativeBookmarks.open(bookId, INDEX_BOOKMARK_CHAPTER)
-      return
-    }
-    this.backButton.closeOnBack(
-      this.bottomSheet.open(BookmarkSelectorComponent, {
-        data: { bookId, chapter: INDEX_BOOKMARK_CHAPTER },
-      }),
+    this.nativeBookmarks.open(
+      indexBookmarkId(this.slug()),
+      INDEX_BOOKMARK_CHAPTER,
     )
   }
 
@@ -301,25 +292,24 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     this.textSize()?.increaseFontSize(step)
   }
 
+  resetFontSize(): void {
+    this.textSize()?.resetFontSize()
+  }
+
   async share(): Promise<void> {
     const entry = this.entry()
     const title = "Bíblia Sagrada"
     const text = entry
       ? `Ler ${entry.title} no Índice Bíblico-Pastoral.`
       : "Ler o Índice Bíblico-Pastoral."
-    const url = shareableUrl(window.location)
     try {
-      if (this.native) {
-        const shared = await this.nativeChrome.share({
-          title,
-          text,
-          url,
-          linkTitle: document.title || title,
-        })
-        if (!shared) return
-      } else {
-        await navigator.share({ title, text, url })
-      }
+      const shared = await this.nativeChrome.share({
+        title,
+        text,
+        url: shareableUrl(window.location),
+        linkTitle: document.title || title,
+      })
+      if (!shared) return
       void this.analytics.track("share", {
         book: indexBookmarkId(entry?.slug),
       })
@@ -337,15 +327,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
       name: title,
       shortName: title,
     }
-    if (this.native) {
-      this.nativeReport.open(book, INDEX_BOOKMARK_CHAPTER)
-      return
-    }
-    this.dialog.open(ReportProblemComponent, {
-      data: { book, chapter: INDEX_BOOKMARK_CHAPTER },
-      width: "90%",
-      maxWidth: "500px",
-    })
+    this.nativeReport.open(book, INDEX_BOOKMARK_CHAPTER)
   }
 
   openAbout(): void {
@@ -362,11 +344,11 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
 
   /** The themes that match the filter, under their first letters. */
   readonly groups = computed(() => {
-    const query = foldText(this.query().trim())
+    const query = foldText(this.query().trim()).replaceAll("-", " ")
     const groups = new Map<string, PastoralEntry[]>()
     for (const entry of ENTRIES) {
       const title = foldText(entry.title)
-      if (!title.includes(query)) continue
+      if (!title.replaceAll("-", " ").includes(query)) continue
       const letter = title[0].toLocaleUpperCase("pt")
       groups.set(letter, [...(groups.get(letter) ?? []), entry])
     }
@@ -393,7 +375,10 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   }
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.stopGlide?.(false))
+    this.destroyRef.onDestroy(() => {
+      this.stopGlide?.(false)
+      this.indexState.slug.set(null)
+    })
     if (this.native) {
       // The bars are a book's, the index being one in the book lists: what
       // they show follows the theme open, its ribbon and the filter.
@@ -452,6 +437,9 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
       })
     }
 
+    // The page's title names the theme its address does.
+    effect(() => this.seoService.updateForPastoralIndex(this.entry()?.title))
+
     // Rotating a phone crosses the breakpoint, and every theme opens or folds
     // above the one being read. Back to it once they have.
     let first = true
@@ -472,7 +460,6 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.seoService.updateForPastoralIndex()
     this.route.paramMap
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((params) => {
@@ -480,17 +467,24 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
         this.show(params.get("slug"))
       })
 
-    // A ribbon on a theme this page already opened at: the router, which the
-    // page's own address changes don't reach, sees nothing to do.
+    // The page's own address changes don't reach the router: back to where it
+    // thinks this page is, it skips, or ends with equal params and no paramMap.
     this.router.events
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => {
-        if (!(event instanceof NavigationSkipped)) return
-        const slug = /^\/indice\/([^/?#]+)/.exec(event.url)?.[1]
-        if (slug) {
-          this.scrollSmoothly = false
-          this.expand(slug)
+        if (
+          !(event instanceof NavigationSkipped) &&
+          !(event instanceof NavigationEnd)
+        ) {
+          return
         }
+        const match = /^\/indice(?:\/([^/?#]+))?(?:[?#]|$)/.exec(event.url)
+        if (!match) return
+        const slug = match[1] ?? null
+        if (event instanceof NavigationEnd && slug === this.slug()) return
+        this.scrollSmoothly = false
+        if (slug) this.expand(slug)
+        else this.closeTheme()
       })
 
     void this.buildVersion
@@ -511,6 +505,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   private onNativeAction(action: NativeChromeAction): void {
     switch (action.id) {
       case "passage":
+        this.pickerHint.markUsed()
         this.nativeChrome.showPicker(
           buildPassagePicker(this.bookService.getBooks(), this.bookmarks(), {
             bookId: PASTORAL_INDEX_BOOK.id,
@@ -550,7 +545,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
         this.increaseFontSize(action.step)
         break
       case "font-reset":
-        this.textSize()?.resetFontSize()
+        this.resetFontSize()
         break
       case "share":
         void this.share()
@@ -595,7 +590,9 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   followCitation(event: MouseEvent, slug: string): void {
     // A new tab or window: the page stays here, with nothing to go back to.
     if (leftToTheBrowser(event)) return
-    this.toast.showReturnToIndex(slug)
+    // Back to the address the reader was on: on a wide screen every theme is
+    // open, and the citation may sit in another than the one there.
+    this.toast.showReturnToIndex(this.slug() ?? slug)
   }
 
   /** The phone's scroll bar measures itself, so never in a prerender. */
@@ -625,12 +622,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
       return
     }
     this.query.set(query)
-    if (!this.wide() && this.slug()) {
-      this.stopGlide?.(false)
-      this.pendingOpen = null
-      this.heldTop = null
-      this.expand(null)
-    }
+    if (!this.wide() && this.slug()) this.closeTheme()
     afterNextRender(
       () => {
         // The results take the screen's place, from their top, as a native
@@ -747,8 +739,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   closed(slug: string): void {
     if (!this.wide() && this.slug() === slug) this.expand(null)
     if (!this.native) return
-    // Its title stays in sight as the reader goes down its text (the apps'
-    // CSS), so closing from there puts the row back in view, under the finger.
+    // Closing from down its text puts the row back in view, under the finger.
     afterNextRender(
       () => {
         const theme = document.getElementById(`tema-${slug}`)
@@ -806,10 +797,20 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     this.show(slug)
   }
 
+  /** Calls off a theme still gliding into view, which would open on arrival. */
+  private closeTheme(): void {
+    this.stopGlide?.(false)
+    this.pendingOpen = null
+    this.heldTop = null
+    this.expand(null)
+  }
+
   private show(slug: string | null): void {
     this.slug.set(slug)
     this.expandedSlug.set(this.pendingOpen === slug && slug ? null : slug)
     const entry = this.entry()
+    // For the reader's header: the ribbon, share text and report of the theme.
+    this.indexState.slug.set(entry?.slug ?? null)
     if (slug && !entry) {
       void this.router.navigate(["/indice"], { replaceUrl: true })
       return
@@ -903,7 +904,18 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
       if (on?.closest(".letter-bar, .letters")) return
       // The page is the reader's now: no settling back once the panels end.
       this.scrollTarget = null
-      stop(!on?.closest("mat-expansion-panel-header"))
+      const onHeader = !!on?.closest("mat-expansion-panel-header")
+      stop(!onHeader)
+      // Tabbed away from a theme not yet open: it never will, so the address
+      // and the reader's header must not claim it.
+      if (
+        onHeader &&
+        this.pendingOpen &&
+        event instanceof KeyboardEvent &&
+        event.key === "Tab"
+      ) {
+        this.closeTheme()
+      }
     }
     let start: number | null = null
     const step = (now: number) => {

@@ -34,6 +34,23 @@ export function scrollProgress(element: Element): number | null {
 }
 
 /**
+ * A heading's words as the bar writes them: it has no small capitals, so the
+ * divine name is written in capitals.
+ */
+function headingText(heading: Element): string {
+  return Array.from(heading.childNodes, (node) => {
+    // Angular's anchors: a development build writes "container" in them.
+    if (node.nodeType === Node.COMMENT_NODE) return ""
+    return node instanceof Element && node.classList.contains("allCaps")
+      ? node.textContent?.toLocaleUpperCase("pt")
+      : node.textContent
+  })
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+/**
  * The heading of the section being read in `element`: the last one that has
  * gone up past `line` (the top bar's lower edge), or, in pages, onto a page
  * before the one in view. Null before the first.
@@ -49,7 +66,7 @@ export function currentSectionHeading(
     // Not laid out: a heading hidden with its page.
     if (rect.width === 0 && rect.height === 0) continue
     if (rect.bottom <= line || rect.right <= viewLeft) {
-      current = heading.textContent?.replace(/\s+/g, " ").trim() || current
+      current = headingText(heading) || current
     } else {
       // In reading order: the rest come later.
       break

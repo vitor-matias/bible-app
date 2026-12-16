@@ -1,10 +1,16 @@
 import { isPlatformBrowser } from "@angular/common"
 import { Injectable, inject, PLATFORM_ID } from "@angular/core"
+import { MatDialog } from "@angular/material/dialog"
+import { NavigationStart, Router } from "@angular/router"
+import { filter, take } from "rxjs/operators"
 
 /** Toggled on the <verse> host; the stroke is styled in verse.component.css. */
 export const HIGHLIGHT_CLASS = "verse-highlight"
 
-/** How long a deep-linked verse stays marked before the stroke fades out. */
+/**
+ * How long a deep-linked verse stays marked before the stroke fades out. A
+ * range stays marked: see keepMarked.
+ */
 export const HIGHLIGHT_DURATION_MS = 2500
 
 /**
@@ -12,6 +18,9 @@ export const HIGHLIGHT_DURATION_MS = 2500
  * (VerseComponent's indent pass, a font swap).
  */
 export const LAYOUT_SETTLE_MS = 600
+
+/** A verse range from a link goes no further; the longest chapter has 176. */
+const MAX_VERSE_RANGE = 200
 
 /**
  * Default for scrolling mode: centre the verse's start, its number, in the
@@ -31,16 +40,23 @@ const scrollVerseIntoView = (element: HTMLElement): void => {
   })
 }
 
+/** The chapter then changes in place, without sliding. */
+const reducedMotion = (): boolean =>
+  !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+
 @Injectable({
   providedIn: "root",
 })
 export class BibleReaderAnimationService {
   private readonly platformId = inject(PLATFORM_ID)
+  private readonly dialog = inject(MatDialog)
+  private readonly router = inject(Router)
 
-  private highlightTimeouts = new Map<
-    HTMLElement,
-    ReturnType<typeof setTimeout>
-  >()
+  /** Cancels each marked verse's pending fade. */
+  private highlightFades = new Map<HTMLElement, () => void>()
+
+  /** Unmarks the linked range showing, if any. */
+  private unmarkRange?: () => void
 
   /** Cancels the pending realign pass; undefined when none is pending. */
   private cancelRealign?: () => void
@@ -138,6 +154,7 @@ export class BibleReaderAnimationService {
     )
     void container.offsetWidth
 
+    if (reducedMotion()) return
     container.classList.add(animationClass)
 
     setTimeout(() => {
@@ -149,7 +166,7 @@ export class BibleReaderAnimationService {
     container: HTMLElement,
     isBackward: boolean,
   ): Promise<void> {
-    if (!this.isBrowser) return Promise.resolve()
+    if (!this.isBrowser || reducedMotion()) return Promise.resolve()
     return new Promise((resolve) => {
       const animationClass = isBackward ? "slide-out-right" : "slide-out-left"
 
@@ -195,12 +212,27 @@ export class BibleReaderAnimationService {
     this.pendingVerseScroll = setTimeout(() => {
       this.pendingVerseScroll = undefined
       let scrolled = false
+      let startsInAddition: boolean | undefined
       if (!bookBlock) return
+      this.unmarkRange?.()
 
-      for (let i = verseStart; i <= (verseEnd || verseStart); i++) {
+      const extraVerses = Math.min(
+        (verseEnd || verseStart) - verseStart,
+        MAX_VERSE_RANGE,
+      )
+      const range: HTMLElement[] = []
+      // Counted from the start: from 2^53 or Infinity, i++ would not advance.
+      for (let offset = 0; offset <= extraVerses; offset++) {
         // Scope search to the book block
-        const element = bookBlock.querySelector(`[id="${i}"]`) as HTMLElement
+        const element = bookBlock.querySelector(
+          `[id="${verseStart + offset}"]`,
+        ) as HTMLElement
+        // A range runs through the verses of its start's kind: an addition's
+        // (Ester) lie between a chapter's, numbered apart, and are not in it.
         if (element) {
+          const addition = element.classList.contains("supplement")
+          startsInAddition ??= addition
+          if (addition !== startsInAddition) continue
           if (!scrolled) {
             bringIntoView(element)
             this.realignWhenLayoutSettles(element, bringIntoView)
@@ -208,19 +240,16 @@ export class BibleReaderAnimationService {
           }
           if (highlight) {
             element.classList.add(HIGHLIGHT_CLASS)
-
-            if (this.highlightTimeouts.has(element)) {
-              clearTimeout(this.highlightTimeouts.get(element))
-            }
-
-            const timeoutId = setTimeout(() => {
-              element.classList.remove(HIGHLIGHT_CLASS)
-              this.highlightTimeouts.delete(element)
-            }, HIGHLIGHT_DURATION_MS)
-            this.highlightTimeouts.set(element, timeoutId)
+            this.highlightFades.get(element)?.()
+            // Joining a range, it has no fade: its entry would keep the
+            // element after the chapter goes.
+            this.highlightFades.delete(element)
+            if (extraVerses > 0) range.push(element)
+            else this.fadeHighlight(element)
           }
         }
       }
+      if (range.length > 0) this.keepMarked(range)
 
       if (bookContainer) {
         // drawerContent is not available here; triggerSlideAnimation only uses it
@@ -228,6 +257,56 @@ export class BibleReaderAnimationService {
         this.triggerSlideAnimation(undefined, bookContainer, startAtBottom)
       }
     }, 100)
+  }
+
+  /**
+   * A linked or searched range is the reading: faded, a reader who looked a
+   * moment later couldn't tell which verses it was. It stays marked until a
+   * tap elsewhere (not on it, nor in a dialog, menu or sheet over it) or the
+   * next navigation.
+   */
+  private keepMarked(verses: HTMLElement[]): void {
+    const unmark = () => {
+      for (const verse of verses) verse.classList.remove(HIGHLIGHT_CLASS)
+      document.removeEventListener("click", onClick, true)
+      navigation.unsubscribe()
+      if (this.unmarkRange === unmark) this.unmarkRange = undefined
+    }
+    const onClick = ({ target }: MouseEvent) => {
+      if (
+        target instanceof Element &&
+        (target.closest(".cdk-overlay-container") ||
+          verses.some((verse) => verse.contains(target)))
+      ) {
+        return
+      }
+      unmark()
+    }
+    const navigation = this.router.events
+      .pipe(filter((event) => event instanceof NavigationStart))
+      .subscribe(unmark)
+    document.addEventListener("click", onClick, true)
+    this.unmarkRange = unmark
+  }
+
+  /**
+   * Unmarks the verse after HIGHLIGHT_DURATION_MS. Under a dialog then (a first
+   * visit's onboarding opens over a shared link), nobody saw it: it stays
+   * marked until the dialogs close, and for the full time from then.
+   */
+  private fadeHighlight(element: HTMLElement): void {
+    const timeout = setTimeout(() => {
+      if (this.dialog.openDialogs.length > 0) {
+        const closed = this.dialog.afterAllClosed
+          .pipe(take(1))
+          .subscribe(() => this.fadeHighlight(element))
+        this.highlightFades.set(element, () => closed.unsubscribe())
+        return
+      }
+      element.classList.remove(HIGHLIGHT_CLASS)
+      this.highlightFades.delete(element)
+    }, HIGHLIGHT_DURATION_MS)
+    this.highlightFades.set(element, () => clearTimeout(timeout))
   }
 
   /**

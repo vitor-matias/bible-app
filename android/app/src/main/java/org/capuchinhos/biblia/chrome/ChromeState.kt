@@ -80,7 +80,7 @@ data class ChromeState(
     val inert: Boolean = false,
     /** Hidden while reading, to leave the page to the text. */
     val collapsed: Boolean = false,
-    /** The page's text has scrolled under the top bar, which then stands apart from it. */
+    /** The page's text has scrolled under the top bar: a page's bar then draws a hairline at its edge. */
     val scrolled: Boolean = false,
     /** "system", "light" or "dark": the in-app theme, which can differ from the device's. */
     val themeMode: String = "system",
@@ -398,7 +398,17 @@ data class FootnotesSheetState(
     /** The reader's text size, 1 = 100%. */
     val fontScale: Float,
     val notes: List<Note>,
+    /** Set as the reader's text is: ragged-right or justified. Null from a web
+     *  app that doesn't say; then by the size, as before. */
+    val raggedText: Boolean? = null,
+    /** Hyphenated as the reader's text: unless the reader chose ragged-right.
+     *  Null from a web app that doesn't say: hyphenated, as before. */
+    val hyphenate: Boolean? = null,
 ) {
+    /** Ragged-right: as the reader's text, else past 180%, where a justified
+     *  line of a handful of words spreads them. */
+    val ragged: Boolean get() = raggedText ?: (fontScale > 1.8f)
+
     /** A run of text; one with [link] is a reference, opened by that index. */
     data class Part(val text: String, val link: Int?)
 
@@ -408,6 +418,8 @@ data class FootnotesSheetState(
         fun from(call: PluginCall) = FootnotesSheetState(
             title = call.getString("title", "")!!,
             fontScale = call.data.optDouble("fontScale", 1.0).toFloat(),
+            raggedText = if (call.data.has("raggedText")) call.data.optBoolean("raggedText") else null,
+            hyphenate = if (call.data.has("hyphenate")) call.data.optBoolean("hyphenate") else null,
             notes = objects(call.getArray("notes")).map { note ->
                 Note(
                     reference = note.optString("reference"),

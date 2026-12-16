@@ -1,6 +1,9 @@
 .results-section {
   margin-top: 0px;
   padding: 20px;
+  /* A centred column on a tablet or desktop (rows ran 100 characters wide);
+     the scroll bar stays at the window's edge. */
+  padding-inline: max(20px, calc((100% - 40rem) / 2));
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: none; /* Prevents rubber banding in this container */
@@ -41,9 +44,14 @@
   margin-bottom: 5px;
 }
 
+/* The verse itself, set as in the reader. In em, so it follows the page's
+   text size (the reader's, set on .search-container by unifiedGestures). */
 .verse-text {
   margin: 0;
   color: var(--text-color);
+  font-family: var(--font-reading);
+  font-size: 1.1875em;
+  line-height: 1.45;
 }
 
 .sentinel {
@@ -178,8 +186,7 @@
 }
 
 :host-context(.native-chrome) .results-section {
-  padding-left: 16px;
-  padding-right: 16px;
+  padding-inline: max(16px, calc((100% - 40rem) / 2));
 }
 
 :host-context(.native-chrome) :is(.results-count, .results-hint) {
@@ -224,7 +231,6 @@
 
 :host-context(.native-chrome) .verse-ref {
   font-family: var(--app-ios-font, system-ui);
-  font-size: 15px;
   font-weight: 600;
   margin-bottom: 3px;
 }
@@ -232,7 +238,6 @@
 /* The verse itself, set as in the reader. */
 :host-context(.native-chrome) .verse-text {
   font-family: var(--font-reading);
-  font-size: 17px;
   line-height: 1.4;
 }
 
@@ -252,8 +257,8 @@
   align-items: center;
   gap: 12px;
   box-sizing: border-box;
-  width: calc(100% - 40px);
-  margin: 20px 20px 0;
+  width: min(calc(100% - 40px), 40rem);
+  margin: 20px auto 0;
   padding: 14px 16px;
   border: 1px solid var(--border-color);
   border-radius: 8px;
@@ -290,4 +295,55 @@
 
 :host-context(.native-chrome) .has-suggestion .empty-state {
   margin-top: 0;
+}
+
+/* The search is under way: rows where the results will be. Hidden for the
+   first 150 ms, so a fast answer shows no flash. */
+.skeleton {
+  overflow: hidden;
+  animation: skeleton-in 0.2s 150ms both;
+}
+
+.skeleton .result-item {
+  cursor: default;
+}
+
+.skeleton-bar {
+  display: block;
+  height: 0.9em;
+  border-radius: 4px;
+  background-color: color-mix(in srgb, var(--text-color) 12%, transparent);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.skeleton-ref {
+  width: 35%;
+  margin-bottom: 10px;
+}
+
+.skeleton-line + .skeleton-line {
+  margin-top: 6px;
+}
+
+.skeleton-short {
+  width: 60%;
+}
+
+@keyframes skeleton-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .skeleton-bar {
+    animation: none;
+  }
 }

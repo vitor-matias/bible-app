@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   inject,
   input,
   output,
@@ -12,7 +13,8 @@ import { MatDividerModule } from "@angular/material/divider"
 import { MatIconModule } from "@angular/material/icon"
 import { MatMenu, MatMenuModule } from "@angular/material/menu"
 import { MatTooltipModule } from "@angular/material/tooltip"
-import { PRIVACY_POLICY_URL } from "../../config"
+import { PRIVACY_POLICY_URL, shareableUrl } from "../../config"
+import type { TextSize } from "../../directives/unified-gesture.directive"
 import { AnalyticsService } from "../../services/analytics.service"
 import {
   AppPromoService,
@@ -23,6 +25,13 @@ import { OnboardingService } from "../../services/onboarding.service"
 import { PwaInstallService } from "../../services/pwa-install.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { ThemeService } from "../../services/theme.service"
+import { ToastService } from "../../services/toast.service"
+
+/**
+ * The pages' menu button. What an entry opens gives the focus back to it on
+ * closing: the entry itself is gone by then, and the focus fell to the page.
+ */
+export const MENU_BUTTON = ".menuButton"
 
 /**
  * The menu of the reader's header, which the pastoral index shares: the page
@@ -43,18 +52,33 @@ export class ReaderMenuComponent {
   private readonly cdr = inject(ChangeDetectorRef)
   private readonly textAlign = inject(TextAlignService)
   private readonly appPromo = inject(AppPromoService)
+  private readonly toast = inject(ToastService)
   readonly analyticsService = inject(AnalyticsService)
 
   /** Static: the page's trigger reads it before this view's first check. */
   @ViewChild(MatMenu, { static: true }) menu!: MatMenu
 
   readonly canShare = input(false)
+  /** The passage a copied link names before it, as a share does; none, the link alone. */
+  readonly shareText = input("")
   /** Small print under the last item; null until it is known. */
   readonly version = input<DisplayVersion | null>(null)
   /** A chapter's way of reading, or null where there is none to switch. */
   readonly viewMode = input<"scrolling" | "paged" | null>(null)
   /** Whether auto-scroll's controls show, or null on a page without them. */
   readonly autoScrollControlsVisible = input<boolean | null>(null)
+  /** The text's size and range, or null until it is known. */
+  readonly textSize = input<TextSize | null>(null)
+  /** The justified/ragged button, for a page with no view mode that sets its text so too. */
+  readonly alignText = input(false)
+  readonly atMinSize = computed(() => {
+    const size = this.textSize()
+    return !!size && size.percent <= size.min
+  })
+  readonly atMaxSize = computed(() => {
+    const size = this.textSize()
+    return !!size && size.percent >= size.max
+  })
 
   readonly decreaseFontSize = output<void>()
   readonly increaseFontSize = output<void>()
@@ -66,6 +90,10 @@ export class ReaderMenuComponent {
   readonly reportProblem = output<void>()
 
   readonly privacyPolicyUrl = PRIVACY_POLICY_URL
+  /** Where the page can't share (desktop browsers), the link can be copied. */
+  readonly canCopyLink =
+    typeof navigator !== "undefined" &&
+    typeof navigator.clipboard?.writeText === "function"
   /** Browsers that can't prompt (iOS, Firefox) get the tutorial's steps instead. */
   readonly canInstall = toSignal(this.pwaInstallService.canPromptInstall$, {
     requireSync: true,
@@ -92,6 +120,12 @@ export class ReaderMenuComponent {
     return this.textAlign.ragged ? "format_align_left" : "format_align_justify"
   }
 
+  /** The visible words under the icon, as the iPhone and Android menus say them:
+   *  a touch screen has no tooltip. Each is the start of its aria-label. */
+  getTextAlignLabel(): string {
+    return this.textAlign.ragged ? "À esquerda" : "Justificado"
+  }
+
   getTextAlignTooltip(): string {
     return this.textAlign.ragged
       ? "Alinhado à esquerda (clique para justificar)"
@@ -108,6 +142,12 @@ export class ReaderMenuComponent {
     const mode = this.themeService.currentMode
     if (mode === "system") return "brightness_auto"
     return mode === "light" ? "light_mode" : "dark_mode"
+  }
+
+  getThemeLabel(): string {
+    const mode = this.themeService.currentMode
+    if (mode === "system") return "Automático"
+    return mode === "light" ? "Claro" : "Escuro"
   }
 
   getThemeTooltip(): string {
@@ -130,14 +170,32 @@ export class ReaderMenuComponent {
     return this.viewMode() === "scrolling" ? "swipe_vertical" : "auto_stories"
   }
 
+  getViewModeLabel(): string {
+    return this.viewMode() === "scrolling"
+      ? "Texto contínuo"
+      : "Página a página"
+  }
+
   getViewModeTooltip(): string {
     return this.viewMode() === "scrolling"
       ? "Texto contínuo (clique para mudar para página a página)"
       : "Página a página (clique para mudar para texto contínuo)"
   }
 
+  async copyLink(): Promise<void> {
+    try {
+      const url = shareableUrl(window.location)
+      const text = this.shareText()
+      // On a line of its own, as Android's share sheet sends it.
+      await navigator.clipboard.writeText(text ? `${text}\n${url}` : url)
+      this.toast.show("Ligação copiada")
+    } catch {
+      // The browser refused; nothing was copied, so nothing to confirm.
+    }
+  }
+
   openHelp(): void {
-    this.onboardingService.open("menu")
+    this.onboardingService.open("menu", MENU_BUTTON)
   }
 
   async install(): Promise<void> {

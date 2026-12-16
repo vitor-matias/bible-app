@@ -87,6 +87,252 @@ describe("VerseComponent", () => {
     expect(component).toBeTruthy()
   })
 
+  // Ester's Greek additions are stored as verses after the one they trail, so
+  // a verse's position is not what the page prints.
+  describe("supplements", () => {
+    const host = () => fixture.nativeElement as HTMLElement
+    const printed = () => host().querySelector(".verseNumber")?.textContent
+
+    it("prints a verse's label, not its position", () => {
+      setData(fixture, makeVerse({ number: 18, numberLabel: "1" }))
+      fixture.detectChanges()
+      expect(printed()).toBe("1")
+    })
+
+    it("prints the position when there is no label", () => {
+      setData(fixture, makeVerse({ number: 5 }))
+      fixture.detectChanges()
+      expect(printed()).toBe("5")
+    })
+
+    it("prints the supplement's letter where the chapter number goes", () => {
+      setData(
+        fixture,
+        makeVerse({
+          number: 0,
+          verseLabel: "front",
+          chapterNumber: 1,
+          chapterLabel: "A",
+          text: [
+            { type: "section", tag: "s2", text: "Um sonho" },
+          ] as TextType[],
+        }),
+      )
+      fixture.detectChanges()
+      const mark = host().querySelector(".chapterNumber")
+      expect(mark?.textContent?.trim()).toBe("A")
+      expect(mark?.classList).toContain("supplementMark")
+      expect(getComputedStyle(mark as Element).fontStyle).toBe("italic")
+    })
+
+    it("prints a mid-chapter supplement's letter at its heading, or its first line", () => {
+      const letter = () =>
+        host().querySelector(".chapterNumber")?.textContent?.trim()
+      setData(
+        fixture,
+        makeVerse({
+          number: 17,
+          supplementLetter: "C",
+          text: [
+            { type: "text", text: "Fim." },
+            { type: "section", tag: "s2", text: "Oração" },
+          ] as TextType[],
+        }),
+      )
+      fixture.detectChanges()
+      expect(component.chapterNumberDisplayIndex).toBe(1)
+      expect(letter()).toBe("C")
+
+      setData(
+        fixture,
+        makeVerse({
+          number: 1,
+          supplementLetter: "D",
+          text: [{ type: "text", text: "Ao terceiro dia" }] as TextType[],
+        }),
+      )
+      fixture.detectChanges()
+      expect(component.chapterNumberDisplayIndex).toBe(0)
+      expect(letter()).toBe("D")
+    })
+
+    it("labels the notes of a supplement's verse with its printed number", () => {
+      setData(
+        fixture,
+        makeVerse({
+          number: 18,
+          numberLabel: "1",
+          text: [
+            { type: "text", text: "Texto" },
+            { type: "footnote", text: "nota", reference: "1" },
+          ] as TextType[],
+        }),
+      )
+      expect(component.notesLabel).toBe("Notas do versículo 1")
+    })
+
+    it("prints the label on a verse opening with a quote too", () => {
+      setData(
+        fixture,
+        makeVerse({
+          number: 18,
+          numberLabel: "1",
+          text: [
+            { type: "quote", text: "Poesia", identLevel: 1 },
+          ] as TextType[],
+        }),
+      )
+      fixture.detectChanges()
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector(
+          ".quoteVerseNumber .verseNumber",
+        )?.textContent,
+      ).toBe("1")
+    })
+
+    it("breaks the line ahead of the chapter number at the closing heading", () => {
+      setData(
+        fixture,
+        makeVerse({
+          number: 17,
+          chapterNumberStarts: true,
+          text: [
+            { type: "text", text: "Fim do sonho." },
+            { type: "section", tag: "s2", text: "Banquete" },
+          ] as TextType[],
+        }),
+      )
+      fixture.detectChanges()
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector(".chapterNumber")
+          ?.previousElementSibling?.tagName,
+      ).toBe("BR")
+    })
+
+    it("prints a supplement's letter beside the first text that shows", () => {
+      setData(
+        fixture,
+        makeVerse({
+          number: 1,
+          supplementLetter: "D",
+          text: [
+            { type: "text", text: " " },
+            { type: "text", text: "Ao terceiro dia" },
+          ] as TextType[],
+        }),
+      )
+      fixture.detectChanges()
+      expect(component.chapterNumberDisplayIndex).toBe(1)
+      expect(
+        (fixture.nativeElement as HTMLElement)
+          .querySelector(".chapterNumber")
+          ?.textContent?.trim(),
+      ).toBe("D")
+    })
+
+    it("keeps the closing heading, its dash and the chapter number upright", () => {
+      setData(
+        fixture,
+        makeVerse({
+          number: 17,
+          supplement: true,
+          chapterNumberStarts: true,
+          text: [
+            { type: "text", text: "Fim do sonho." },
+            { type: "section", tag: "s2", text: "Banquete" },
+          ] as TextType[],
+        }),
+      )
+      fixture.detectChanges()
+      const host = fixture.nativeElement as HTMLElement
+      const style = (selector: string) =>
+        getComputedStyle(host.querySelector(selector) as Element).fontStyle
+      expect(style(".chapterNumber")).toBe("normal")
+      expect(style("[data-section-heading]")).toBe("normal")
+      expect(style(".headingMark:not([data-section-heading])")).toBe("normal")
+    })
+
+    it("puts the number at the first of two consecutive closing headings", () => {
+      setData(
+        fixture,
+        makeVerse({
+          number: 17,
+          chapterNumberStarts: true,
+          text: [
+            { type: "text", text: "Fim do sonho." },
+            { type: "section", tag: "s2", text: "Oração", supplement: true },
+            { type: "section", tag: "s2", text: "Banquete" },
+          ] as TextType[],
+        }),
+      )
+      expect(component.chapterNumberDisplayIndex).toBe(1)
+      setData(
+        fixture,
+        makeVerse({
+          number: 17,
+          supplementLetter: "C",
+          text: [
+            { type: "text", text: "Fim." },
+            { type: "section", tag: "s2", text: "Oração" },
+            { type: "section", tag: "s2", text: "Outra" },
+          ] as TextType[],
+        }),
+      )
+      expect(component.chapterNumberDisplayIndex).toBe(1)
+    })
+
+    it("puts no line break before a letter that opens the verse's text", () => {
+      setData(
+        fixture,
+        makeVerse({
+          number: 1,
+          supplementLetter: "D",
+          text: [
+            { type: "text", text: " " },
+            { type: "text", text: "Ao terceiro dia" },
+          ] as TextType[],
+        }),
+      )
+      fixture.detectChanges()
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector(".chapterNumber")
+          ?.previousElementSibling?.tagName,
+      ).not.toBe("BR")
+    })
+
+    it("marks a supplement's verse, set in italics", () => {
+      setData(fixture, makeVerse({ number: 1, supplement: true }))
+      fixture.detectChanges()
+      const host = fixture.nativeElement as HTMLElement
+      expect(host.classList).toContain("supplement")
+      expect(getComputedStyle(host).fontStyle).toBe("italic")
+
+      setData(fixture, makeVerse({ number: 2 }))
+      fixture.detectChanges()
+      expect(host.classList).not.toContain("supplement")
+    })
+
+    it("prints the chapter number at the heading ending the supplement", () => {
+      setData(
+        fixture,
+        makeVerse({
+          number: 17,
+          chapterNumber: 1,
+          chapterNumberStarts: true,
+          text: [
+            { type: "text", text: "Fim do sonho." },
+            { type: "section", tag: "s2", text: "Banquete" },
+          ] as TextType[],
+        }),
+      )
+      fixture.detectChanges()
+      expect(component.chapterNumberDisplayIndex).toBe(1)
+      expect(host().querySelector(".chapterNumber")?.textContent?.trim()).toBe(
+        "1",
+      )
+    })
+  })
+
   describe("ngOnChanges — chapterNumberDisplayIndex", () => {
     it("should be -1 for regular verses (number > 0)", () => {
       setData(fixture, makeVerse({ number: 5 }))
@@ -564,22 +810,10 @@ describe("VerseComponent", () => {
     })
   })
 
-  describe("a11y — text body tabindex and role", () => {
-    it("should not render tabindex or role on text span when verse has no footnotes", () => {
-      setData(
-        fixture,
-        makeVerse({
-          text: [{ type: "text", text: "plain" }],
-        }),
-      )
-      fixture.detectChanges()
-      const interactive = fixture.nativeElement.querySelectorAll(
-        ".interactive[tabindex='0'][role='button']",
-      )
-      expect(interactive.length).toBe(0)
-    })
-
-    it("should render tabindex and role on text span when verse has footnotes", () => {
+  // Each verse with notes was two tab stops, the marker and the text, both
+  // opening the same notes: about 200 per chapter.
+  describe("a11y — one tab stop per verse with notes", () => {
+    it("is the notes marker; the text is not focusable nor a button", () => {
       setData(
         fixture,
         makeVerse({
@@ -590,15 +824,74 @@ describe("VerseComponent", () => {
         }),
       )
       fixture.detectChanges()
-      const interactive = fixture.nativeElement.querySelectorAll(
-        ".interactive[tabindex='0'][role='button']",
+      const host = fixture.nativeElement as HTMLElement
+      const stops = host.querySelectorAll("[tabindex='0']")
+
+      expect(stops.length).toBe(1)
+      expect(stops[0].getAttribute("aria-label")).toBe("Notas do versículo 1")
+      expect(host.querySelectorAll("[role='button']").length).toBe(1)
+      expect(host.querySelector(".interactive")?.hasAttribute("tabindex")).toBe(
+        false,
       )
-      expect(interactive.length).toBeGreaterThan(0)
     })
 
-    // Tabbing onto a verse showed nothing: the text had outline: none, so a
-    // keyboard user couldn't tell which verse had the focus.
-    it("shows where the keyboard's focus is on the text", () => {
+    // Ester 1 opens with an unnumbered verse (the Greek addition) carrying
+    // five notes: with no number to sit beside, it had no marker, and the
+    // text was no longer a stop either.
+    it("gives an unnumbered verse with notes a marker of its own", () => {
+      setData(
+        fixture,
+        makeVerse({
+          bookId: "est",
+          number: 0,
+          verseLabel: "front",
+          text: [
+            { type: "section", tag: "s2", text: "Um sonho de Mardoqueu" },
+            { type: "paragraph", text: "\n" },
+            { type: "footnote", text: "note", reference: "A 1-11." },
+            { type: "text", text: "No segundo ano do reinado de Assuero" },
+          ] as TextType[],
+        }),
+      )
+      fixture.detectChanges()
+      const host = fixture.nativeElement as HTMLElement
+      const stops = host.querySelectorAll<HTMLElement>("[tabindex='0']")
+
+      expect(stops.length).toBe(1)
+      expect(stops[0].classList).toContain("footnoteIndicator")
+      expect(stops[0].getAttribute("aria-label")).toMatch(/^Notas de .* 1$/)
+
+      stops[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }))
+      expect(mockBottomSheet.open).toHaveBeenCalled()
+    })
+
+    // A line of poetry under a heading is shown, though the heading's runs
+    // are not: it had no marker.
+    it("gives the marker to a quote under a heading too", () => {
+      setData(
+        fixture,
+        makeVerse({
+          number: 0,
+          verseLabel: "front",
+          text: [
+            { type: "section", tag: "s2", text: "Título" },
+            { type: "quote", text: "Linha de poesia", identLevel: 1 },
+            { type: "footnote", text: "note", reference: "a" },
+          ] as TextType[],
+        }),
+      )
+      fixture.detectChanges()
+
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelectorAll(
+          ".footnoteIndicator[tabindex='0']",
+        ).length,
+      ).toBe(1)
+    })
+
+    // The text takes no focus: after notes opened from it closed, the focus
+    // fell to the page's body.
+    it("returns the focus to the marker after notes opened from the text", () => {
       setData(
         fixture,
         makeVerse({
@@ -609,16 +902,14 @@ describe("VerseComponent", () => {
         }),
       )
       fixture.detectChanges()
-      const text = fixture.nativeElement.querySelector(
-        ".interactive[role='button']",
-      ) as HTMLElement
+      const host = fixture.nativeElement as HTMLElement
 
-      text.focus()
+      ;(host.querySelector(".interactive") as HTMLElement).click()
+      dismissed.next()
 
-      expect(text.matches(":focus-visible")).toBe(true)
-      const style = getComputedStyle(text)
-      expect(style.outlineStyle).toBe("solid")
-      expect(style.outlineColor).toBe(style.color)
+      expect(document.activeElement).toBe(
+        host.querySelector(".footnoteIndicator"),
+      )
     })
   })
 
@@ -686,10 +977,13 @@ describe("VerseComponent", () => {
       )
       highlightHost()
 
-      const number = fixture.nativeElement.querySelector(
-        ".verseNumber",
+      const pair = fixture.nativeElement.querySelector(
+        ".verseMarker",
       ) as HTMLElement
-      expect(getComputedStyle(number).backgroundColor).not.toBe(TRANSPARENT)
+      const number = pair.querySelector(".verseNumber") as HTMLElement
+      expect(getComputedStyle(pair).backgroundColor).not.toBe(TRANSPARENT)
+      // Once: the colour is translucent.
+      expect(getComputedStyle(number).backgroundColor).toBe(TRANSPARENT)
     })
 
     it("should wrap the space in front of a verse number in a run so the stroke does not break", () => {
@@ -733,6 +1027,81 @@ describe("VerseComponent", () => {
       expect(getComputedStyle(digits).backgroundColor).toBe(TRANSPARENT)
     })
 
+    // The line's hanging indent pulled the number out of its wrapper, a
+    // sliver wide: the stroke stopped short of the number, a gap before the line.
+    it("should paint a poetry verse number's stroke from the number up to its line", () => {
+      setData(
+        fixture,
+        makeVerse({
+          number: 3,
+          text: [{ type: "quote", text: "a line of poetry", identLevel: 1 }],
+        }),
+      )
+      const host = highlightHost()
+
+      const wrapper = (
+        host.querySelector(".quoteVerseNumber") as HTMLElement
+      ).getBoundingClientRect()
+      const digits = (
+        host.querySelector(".quoteVerseNumber .verseNumber") as HTMLElement
+      ).getBoundingClientRect()
+      const line = (
+        host.querySelector(".quoteLineWrapper") as HTMLElement
+      ).getBoundingClientRect()
+      expect(wrapper.left).toBeLessThanOrEqual(digits.left + 0.5)
+      expect(Math.abs(wrapper.right - line.left)).toBeLessThan(0.5)
+    })
+
+    // Sl 23,2: the line's band stood a pixel above and below the number's,
+    // with a rounded notch between them, and a wrapped line's band overlapped
+    // the next one's, darker where the translucent colour was laid twice.
+    it("should paint a poetry line's band level with its number's and its lines edge to edge", async () => {
+      const host = fixture.nativeElement as HTMLElement
+      const reader = document.createElement("div")
+      reader.className = "bookBlock"
+      reader.style.width = "200px"
+      host.before(reader)
+      reader.append(host)
+      setData(
+        fixture,
+        makeVerse({
+          number: 2,
+          // As the API serves it: an empty element left first.
+          text: [
+            { type: "quote", text: "\u200b", identLevel: 1 },
+            { type: "text", text: "Em verdes prados me faz descansar" },
+            {
+              type: "quote",
+              text: "e conduz-me às águas refrescantes.",
+              identLevel: 2,
+            },
+          ],
+        }),
+      )
+      await document.fonts.load('20px "Literata Variable"')
+      highlightHost()
+
+      const number = (
+        host.querySelector(".quoteVerseNumber") as HTMLElement
+      ).getBoundingClientRect()
+      const run = Array.from(
+        host.querySelectorAll(".quoteLineWrapper .verseRun"),
+      ).find((r) => r.textContent?.startsWith("Em verdes")) as HTMLElement
+      const lines = Array.from(run.getClientRects())
+      const radius = getComputedStyle(run).borderTopLeftRadius
+      reader.replaceWith(host)
+
+      expect(lines.length).toBeGreaterThan(1)
+      // Within half a pixel (it was a whole one): the test page sets the text
+      // half a pixel shorter than the app does.
+      expect(Math.abs(lines[0].top - number.top)).toBeLessThan(0.6)
+      expect(Math.abs(lines[0].bottom - number.bottom)).toBeLessThan(0.6)
+      expect(radius).toBe("0px")
+      for (let i = 1; i < lines.length; i++) {
+        expect(Math.abs(lines[i].top - lines[i - 1].bottom)).toBeLessThan(0.6)
+      }
+    })
+
     function withFootnote(): HTMLElement {
       setData(
         fixture,
@@ -756,7 +1125,27 @@ describe("VerseComponent", () => {
       // background-color transition, and the value would be its start colour.
       highlightHost()
 
-      expect(getComputedStyle(marker).backgroundColor).not.toBe(TRANSPARENT)
+      const pair = marker.closest(".verseMarker") as HTMLElement
+      expect(getComputedStyle(pair).backgroundColor).not.toBe(TRANSPARENT)
+    })
+
+    // The number was padded down to the text's band but the notes marker, a
+    // button, could not be: Lc 15,11 showed a white notch under its icon.
+    it("should paint the number and its notes marker as tall as the text beside them", async () => {
+      withFootnote()
+      await document.fonts.ready
+      highlightHost()
+
+      const host = fixture.nativeElement as HTMLElement
+      const pair = (
+        host.querySelector(".verseMarker") as HTMLElement
+      ).getClientRects()[0]
+      const text = Array.from(host.querySelectorAll(".verseRun"))
+        .find((run) => run.textContent === "plain")
+        ?.getClientRects()[0] as DOMRect
+      expect(Math.abs(pair.top - text.top)).toBeLessThan(1)
+      expect(Math.abs(pair.bottom - text.bottom)).toBeLessThan(1)
+      expect(Math.abs(pair.right - text.left)).toBeLessThan(1)
     })
 
     // Padding does not move an inline box but does enlarge the border box the
@@ -939,7 +1328,97 @@ describe("VerseComponent", () => {
       text().click()
 
       expect(mockBottomSheet.open).toHaveBeenCalled()
-      expect(text().getAttribute("role")).toBe("button")
+    })
+
+    // Mouse-up after drag-selecting the text clicked it, opening the notes.
+    it("leaves text being selected alone, and opens on the next plain click", () => {
+      render()
+      const selection = document.getSelection() as Selection
+      selection.selectAllChildren(text())
+      text().click()
+
+      expect(mockBottomSheet.open).not.toHaveBeenCalled()
+
+      selection.removeAllRanges()
+      text().click()
+      expect(mockBottomSheet.open).toHaveBeenCalledTimes(1)
+    })
+
+    // The marker was a 13x16 px target for a mouse.
+    it("gives the marker WCAG's 24 px target, outside the text's flow", () => {
+      render()
+      const target = getComputedStyle(asterisk(), "::after")
+
+      expect(matchMedia("(pointer: coarse)").matches).toBe(false)
+      expect(target.width).toBe("24px")
+      expect(target.height).toBe("24px")
+      expect(target.position).toBe("absolute")
+      const box = asterisk().getBoundingClientRect()
+      const centre = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2 + 10,
+      )
+      expect(centre).toBe(asterisk())
+    })
+
+    // "Sl 23" was a 24 px tall target on a phone, among the words.
+    describe("a cross-reference's touch target", () => {
+      const render = (
+        text: string,
+        refs: { match: string; index: number }[],
+      ) => {
+        document.body.classList.add("native-chrome")
+        mockBibleRef.extract.mockReturnValue(
+          refs.map((ref) => ({ ...ref, book: "psa", chapter: 8 })),
+        )
+        setData(fixture, makeVerse({ text: [{ type: "references", text }] }))
+        fixture.detectChanges()
+        return Array.from(
+          fixture.nativeElement.querySelectorAll("a.references"),
+        ) as HTMLElement[]
+      }
+      afterEach(() => document.body.classList.remove("native-chrome"))
+
+      it("reaches past the link, outside the text's flow", () => {
+        const [link] = render("Sl 23", [{ match: "Sl 23", index: 0 }])
+        const box = link.getBoundingClientRect()
+        const target = getComputedStyle(link, "::after")
+
+        expect(target.position).toBe("absolute")
+        expect(Number.parseFloat(target.height)).toBeCloseTo(box.height + 14, 0)
+        expect(Number.parseFloat(target.width)).toBeCloseTo(
+          box.width + 0.4 * Number.parseFloat(getComputedStyle(link).fontSize),
+          0,
+        )
+        const below = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.bottom + 5,
+        )
+        expect(below).toBe(link)
+      })
+
+      // "Sl 8; 9": a later link paints over an earlier one, so the bare "9"
+      // must not reach the 8's words.
+      it.each(["20px", "10.6px"])(
+        "does not cover the words of a neighbouring link at %s text",
+        (fontSize) => {
+          fixture.nativeElement.style.fontSize = fontSize
+          const [first, second] = render("Sl 8; 9", [
+            { match: "Sl 8", index: 0 },
+            { match: "9", index: 6 },
+          ])
+          const gap =
+            second.getBoundingClientRect().left -
+            first.getBoundingClientRect().right
+          const target = getComputedStyle(second, "::after")
+          const overhang =
+            (Number.parseFloat(target.width) -
+              second.getBoundingClientRect().width) /
+            2
+
+          expect(overhang).toBeLessThanOrEqual(gap)
+        },
+      )
     })
 
     // It scrolled on under the sheet, carrying the verse away.
@@ -1085,6 +1564,18 @@ describe("VerseComponent", () => {
       fixture.detectChanges()
 
       expect(liturgical().textContent?.trim()).toBe("na liturgia, (22)")
+      expect(liturgical().title).toContain("Numeração litúrgica")
+    })
+
+    // Two psalms here are one in the liturgy: the edition prints which verses.
+    it("carries it as the text gives it", () => {
+      setData(fixture, {
+        ...opening("psa", 115),
+        alternateNumber: "113,9-26",
+      })
+      fixture.detectChanges()
+
+      expect(liturgical().textContent?.trim()).toBe("na liturgia, (113,9-26)")
     })
 
     it("carries none where the numberings agree, or outside the Psalms", () => {
@@ -1151,6 +1642,27 @@ describe("VerseComponent", () => {
       expect(dismissSheet).toHaveBeenCalled()
     })
 
+    // The sheet was an unnamed dialog, and not marked modal.
+    it("names the notes sheet after the verse, as a modal dialog", () => {
+      setData(
+        fixture,
+        makeVerse({
+          number: 3,
+          text: [{ type: "footnote", text: "note", reference: "a" }],
+        }),
+      )
+
+      component.toggleFootnotes()
+
+      expect(mockBottomSheet.open).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          ariaLabel: expect.stringMatching(/^Notas de .* 1,3$/),
+          ariaModal: true,
+        }),
+      )
+    })
+
     it("should not open bottom sheet when no footnotes", () => {
       setData(
         fixture,
@@ -1175,6 +1687,7 @@ describe("VerseComponent", () => {
       )
 
       const trigger = document.createElement("span")
+      trigger.tabIndex = 0
       const focusSpy = vi.spyOn(trigger, "focus").mockReturnValue(undefined)
 
       component.toggleFootnotes({ currentTarget: trigger } as unknown as Event)
@@ -1189,6 +1702,80 @@ describe("VerseComponent", () => {
       expect(focusSpy).not.toHaveBeenCalled()
       dismissed.next()
       expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true })
+    })
+  })
+
+  // Copied verses read "do Céu? 13Pois ninguém": the number glued to the word.
+  describe("copied text", () => {
+    const copied = (verse: Verse) => {
+      setData(fixture, verse)
+      fixture.detectChanges()
+      const host = fixture.nativeElement as HTMLElement
+      host.style.display = "block"
+      const selection = getSelection() as Selection
+      selection.selectAllChildren(host)
+      const text = selection.toString()
+      selection.removeAllRanges()
+      return text
+    }
+    const space = () =>
+      fixture.nativeElement.querySelector(".copySpace") as HTMLElement
+
+    it("parts a verse's number from its first word", () => {
+      const text = copied(
+        makeVerse({
+          number: 13,
+          text: [{ type: "text", text: "Pois ninguém subiu ao Céu" }],
+        }),
+      )
+
+      expect(text).toContain("13 Pois ninguém")
+      // On screen nothing moves.
+      expect(space().getBoundingClientRect().width).toBe(0)
+    })
+
+    it("parts a poetry verse's number from its line", () => {
+      const text = copied(
+        makeVerse({
+          number: 3,
+          text: [{ type: "quote", text: "a line of poetry", identLevel: 1 }],
+        }),
+      )
+
+      expect(text).toContain("3 a line of poetry")
+      expect(space().getBoundingClientRect().width).toBe(0)
+    })
+
+    // A justified line spread its extra room into the space too, and the
+    // number drew away from its word.
+    it("keeps the number against its word in justified text", () => {
+      copied(
+        makeVerse({
+          number: 13,
+          text: [
+            {
+              type: "text",
+              text: "Pois ninguém subiu ao Céu senão Aquele que desceu do Céu",
+            },
+          ],
+        }),
+      )
+      const host = fixture.nativeElement as HTMLElement
+      host.style.textAlign = "justify"
+      host.style.width = "150px"
+      const number = host.querySelector(".verseNumber") as HTMLElement
+      const run = [...host.querySelectorAll(".verseRun")].find((el) =>
+        el.textContent?.startsWith("Pois"),
+      ) as HTMLElement
+      const word = document.createRange()
+      word.setStart(run.firstChild as Text, 0)
+      word.setEnd(run.firstChild as Text, "Pois".length)
+      const gap = () =>
+        word.getBoundingClientRect().left - number.getBoundingClientRect().right
+
+      const withSpace = gap()
+      space().remove()
+      expect(withSpace).toBeCloseTo(gap(), 1)
     })
   })
 
@@ -1314,6 +1901,56 @@ describe("VerseComponent", () => {
       // new line with no blank one in front of it.
       expect(hasBlankLine(fixture.nativeElement)).toBe(false)
     })
+
+    // Ex 15,3: the line "Senhor é o seu nome." arrives as an empty quote
+    // followed by the text, and used to run on from "um guerreiro:".
+    for (const identLevel of [1, 2]) {
+      it(`starts a line for the text after an empty quote (indent ${identLevel})`, () => {
+        setData(
+          fixture,
+          makeVerse({
+            number: 3,
+            text: [
+              {
+                type: "quote",
+                text: "O Senhor é um guerreiro:",
+                identLevel: 1,
+              },
+              { type: "quote", text: "", identLevel },
+              { type: "text", text: "Senhor", allCaps: true },
+              { type: "text", text: " é o seu nome." },
+            ] as TextType[],
+          }),
+        )
+        fixture.detectChanges()
+
+        const lines = Array.from<HTMLElement>(
+          fixture.nativeElement.querySelectorAll(".quoteLineWrapper"),
+        )
+        expect(lines.length).toBe(2)
+        expect(lines[0].textContent).not.toContain("Senhor é o seu nome")
+        expect(lines[1].textContent?.replace(/\s+/g, " ").trim()).toBe(
+          "Senhor é o seu nome.",
+        )
+        expect(lines[1].classList.contains("indent2")).toBe(identLevel === 2)
+        expect(hasBlankLine(fixture.nativeElement)).toBe(false)
+      })
+    }
+
+    it("still drops an empty quote followed by another quote", () => {
+      setData(
+        fixture,
+        makeVerse({
+          number: 3,
+          text: [
+            { type: "quote", text: "a", identLevel: 1 },
+            { type: "quote", text: "", identLevel: 1 },
+            { type: "quote", text: "b", identLevel: 1 },
+          ] as TextType[],
+        }),
+      )
+      expect(component.displayGroups.length).toBe(2)
+    })
   })
 
   // Safari draws a block box inside the verse's inline text over the lines
@@ -1425,6 +2062,44 @@ describe("VerseComponent", () => {
     })
   })
 
+  // Mt 5,27 and Lc 1,46 as the API sends them: single words in prose, or a
+  // whole line of poetry.
+  it("sets in italics the words the API marks, and only those", () => {
+    setData(
+      fixture,
+      makeVerse({
+        text: [
+          { type: "text", text: "Ouvistes o que foi dito: " },
+          { type: "text", text: "Não cometerás adultério", italic: true },
+          { type: "text", text: "." },
+          {
+            type: "quote",
+            text: "A minha alma glorifica o Senhor",
+            identLevel: 1,
+            italic: true,
+          },
+          { type: "quote", text: "e o meu espírito", identLevel: 1 },
+        ] as TextType[],
+      }),
+    )
+    fixture.detectChanges()
+
+    const styles = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        ".verseRun",
+      ) as NodeListOf<HTMLElement>,
+    )
+      .filter((run) => run.textContent?.trim())
+      .map((run) => [run.textContent?.trim(), getComputedStyle(run).fontStyle])
+    expect(styles).toEqual([
+      ["Ouvistes o que foi dito:", "normal"],
+      ["Não cometerás adultério", "italic"],
+      [".", "normal"],
+      ["A minha alma glorifica o Senhor", "italic"],
+      ["e o meu espírito", "normal"],
+    ])
+  })
+
   // In justified prose, a wrapped line of poetry was spread into wide gaps
   // ("Felizes  os  que  sofrem  perseguição  por") and hyphenated.
   it("sets a line of poetry ragged-right and unhyphenated", () => {
@@ -1450,5 +2125,56 @@ describe("VerseComponent", () => {
     expect(line).toBeTruthy()
     expect(getComputedStyle(line).textAlign).toBe("start")
     expect(getComputedStyle(line).hyphens).toBe("manual")
+  })
+
+  // Sl 23 at the largest text size on a phone: the indents grew with the
+  // text and pushed "refrescantes" past the screen's right edge, and a
+  // three-digit verse number hung past its left one.
+  it("keeps poetry and its verse numbers on a phone's screen at the largest text size", () => {
+    const screen = document.createElement("div")
+    screen.style.cssText =
+      "width: 320px; font-size: 235%; --reader-side-margin: 20px"
+    const block = document.createElement("div")
+    block.className = "bookBlock"
+    screen.appendChild(block)
+    document.body.appendChild(screen)
+    block.appendChild(fixture.nativeElement)
+    setData(
+      fixture,
+      makeVerse({
+        number: 119,
+        verseLabel: "119",
+        text: [
+          { type: "quote", text: "Em verdes prados me faz", identLevel: 1 },
+          {
+            type: "quote",
+            text: "e conduz-me às águas refrescantes.",
+            identLevel: 2,
+          },
+        ],
+      }),
+    )
+    fixture.detectChanges()
+
+    const bounds = screen.getBoundingClientRect()
+    const host = fixture.nativeElement as HTMLElement
+    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT)
+    const outside: string[] = []
+    let rects = 0
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      for (const rect of range.getClientRects()) {
+        if (!rect.width) continue
+        rects++
+        if (rect.left < bounds.left - 0.5 || rect.right > bounds.right + 0.5) {
+          outside.push(`${node.textContent?.trim()} ${rect.left}–${rect.right}`)
+        }
+      }
+    }
+    screen.remove()
+
+    expect(rects).toBeGreaterThan(3)
+    expect(outside).toEqual([])
   })
 })

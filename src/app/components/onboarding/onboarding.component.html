@@ -11,7 +11,7 @@
 
 @for (s of steps; track s.id; let i = $index) {
   @if (i === index) {
-  <section class="body">
+  <section class="body" [class.install]="s.id === installStepId">
     <h2 id="onboarding-title" class="title" tabindex="-1">{{ s.title }}</h2>
     <p class="intro">{{ s.intro }}</p>
 
@@ -75,7 +75,7 @@
 </footer>
 
 <ng-template #webInstall>
-  @if (installOutcome === 'accepted') {
+  @if (installOutcome === 'accepted' && platform === detectedPlatform) {
   <p class="install-done">
     <mat-icon aria-hidden="true">check_circle</mat-icon>
     <span>A aplicação foi instalada. Procure o ícone «Bíblia Sagrada» no seu dispositivo.</span>

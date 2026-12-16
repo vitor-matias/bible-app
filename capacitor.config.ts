@@ -31,6 +31,8 @@ const config: CapacitorConfig = {
     SplashScreen: {
       // NativeShellService hides it once the first page has rendered.
       launchAutoHide: false,
+      // Capacitor 9 dropped the fade to 0 by default.
+      launchFadeOutDuration: 200,
       backgroundColor: "#ffffff",
       showSpinner: false,
     },
@@ -44,6 +46,8 @@ const config: CapacitorConfig = {
       // has read the tag, so the page doesn't jump and NativeShellService
       // sees the final safe area when it styles the navigation bar.
       initialViewportFitValueHint: "cover",
+      // Capacitor 9 defaults to "native"; keep what the app was built against.
+      insetsHandling: "css",
     },
   },
 }

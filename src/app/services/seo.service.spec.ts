@@ -353,6 +353,19 @@ describe("SeoService", () => {
     })
   })
 
+  describe("updateForLanding", () => {
+    it("gives /app its own canonical and link-preview address", () => {
+      service.updateForAbout()
+      service.updateForLanding()
+
+      expect(title.getTitle()).toBe(
+        `Aplicação para iPhone, iPad e Android | ${SEO_SITE_NAME}`,
+      )
+      expect(getCanonicalHref()).toBe(`${SEO_BASE_URL}/app`)
+      expect(getMetaContent('property="og:url"')).toBe(`${SEO_BASE_URL}/app`)
+    })
+  })
+
   describe("updateForBookIndex", () => {
     it("sets an indexable head at the /livros canonical URL", () => {
       // Arrive from search so the noindex tag is actually there to be cleared,
@@ -389,6 +402,21 @@ describe("SeoService", () => {
       expect(breadcrumbs?.itemListElement[1].item).toBe(
         `${SEO_BASE_URL}${SEO_BOOK_INDEX_PATH}`,
       )
+    })
+  })
+
+  describe("updateForPastoralIndex", () => {
+    it("titles the index, or a theme of it, under one canonical URL", () => {
+      service.updateForPastoralIndex()
+      expect(title.getTitle()).toBe(
+        `Índice Bíblico-Pastoral | ${SEO_SITE_NAME}`,
+      )
+
+      service.updateForPastoralIndex("Amor")
+      expect(title.getTitle()).toBe(
+        `Amor — Índice Bíblico-Pastoral | ${SEO_SITE_NAME}`,
+      )
+      expect(getCanonicalHref()).toBe(`${SEO_BASE_URL}/indice`)
     })
   })
 

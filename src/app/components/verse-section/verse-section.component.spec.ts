@@ -5,6 +5,7 @@ import {
   type BibleReference,
   BibleReferenceService,
 } from "../../services/bible-reference.service"
+import { currentSectionHeading } from "../../services/native-chrome.helpers"
 import { ToastService } from "../../services/toast.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { VerseSectionComponent } from "./verse-section.component"
@@ -97,6 +98,71 @@ describe("VerseSectionComponent", () => {
     ])
   })
 
+  // The printed edition sets a supplement's headings black, bold and italic,
+  // where the main text's are red.
+  it("styles a supplement's heading apart from the others", () => {
+    fixture.componentRef.setInput("changeLine", false)
+    setData(
+      fixture,
+      makeVerse({
+        text: [
+          { type: "section", tag: "s2", text: "Oração", supplement: true },
+          { type: "section", tag: "s2", text: "Banquete" },
+        ],
+      }),
+    )
+    fixture.detectChanges()
+
+    const headings = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        "[data-section-heading]",
+      ) as NodeListOf<HTMLElement>,
+    )
+    expect(
+      headings.map((h) => h.classList.contains("supplementHeading")),
+    ).toEqual([true, false])
+    expect(getComputedStyle(headings[0]).fontStyle).toBe("italic")
+    expect(getComputedStyle(headings[1]).fontStyle).not.toBe("italic")
+  })
+
+  it("sets a supplement heading's dash like the heading, not red", () => {
+    const dash = (supplement: boolean) => {
+      fixture.componentRef.setInput("changeLine", false)
+      setData(
+        fixture,
+        makeVerse({
+          verseLabel: "front",
+          text: [{ type: "section", tag: "s2", text: "Oração", supplement }],
+        }),
+      )
+      fixture.detectChanges()
+      const spans = fixture.nativeElement.querySelectorAll(
+        ".section",
+      ) as NodeListOf<HTMLElement>
+      return spans[spans.length - 1]
+    }
+    // Two headings in a group: the dash follows the last one only.
+    fixture.componentRef.setInput("changeLine", false)
+    setData(
+      fixture,
+      makeVerse({
+        verseLabel: "front",
+        text: [
+          { type: "section", tag: "s2", text: "Oração", supplement: true },
+          { type: "section", tag: "s2", text: "Banquete" },
+        ],
+      }),
+    )
+    fixture.detectChanges()
+    const spans = fixture.nativeElement.querySelectorAll(
+      ".section",
+    ) as NodeListOf<HTMLElement>
+    expect(spans[spans.length - 1].classList).not.toContain("supplementHeading")
+    expect(dash(true).textContent).toContain("—")
+    expect(dash(true).classList).toContain("supplementHeading")
+    expect(dash(false).classList).not.toContain("supplementHeading")
+  })
+
   describe("ngOnChanges — parsedReferences", () => {
     it("should pre-compute references for reference-type text entries", () => {
       fixture.componentRef.setInput("changeLine", false)
@@ -154,6 +220,67 @@ describe("VerseSectionComponent", () => {
 
       expect(component.parsedReferences.size).toBe(0)
     })
+  })
+
+  it("keeps the divine name inside its heading, in small capitals", () => {
+    // Naum 1,1: the edition splits «Hino à justiça do Senhor», and the
+    // Android bar, which reads the heading, said «Hino à justiça do».
+    fixture.componentRef.setInput("changeLine", false)
+    setData(
+      fixture,
+      makeVerse({
+        text: [
+          { type: "section", tag: "s2", text: "Hino à justiça do " },
+          { type: "text", text: "Senhor", allCaps: true },
+          { type: "text", text: "" },
+        ],
+      }),
+    )
+    fixture.detectChanges()
+
+    const host: HTMLElement = fixture.nativeElement
+    const heading = host.querySelector("[data-section-heading]") as HTMLElement
+    expect(heading.textContent).toBe("Hino à justiça do Senhor")
+    // The bar, past the heading: without the template's comment nodes.
+    expect(currentSectionHeading(host, Number.MAX_SAFE_INTEGER)).toBe(
+      "Hino à justiça do SENHOR",
+    )
+    const name = heading.querySelector(".allCaps") as HTMLElement
+    expect(getComputedStyle(name).fontVariantCaps).toBe("small-caps")
+    expect(getComputedStyle(name).color).toBe(getComputedStyle(heading).color)
+    expect(host.textContent?.match(/Senhor/g)).toHaveLength(1)
+    expect(host.textContent).toContain("—")
+  })
+
+  // Runs after a heading are drawn here, not by the verse: inside the heading
+  // itself, or on their own once its references have ended it.
+  it("sets in italics the runs the API marks, in a heading and after its references", () => {
+    fixture.componentRef.setInput("changeLine", false)
+    setData(
+      fixture,
+      makeVerse({
+        text: [
+          { type: "section", tag: "s2", text: "Cântico " },
+          { type: "text", text: "Abbá", italic: true },
+          { type: "references", text: "(Mc 14,36)" },
+          { type: "text", text: "Não cometerás adultério", italic: true },
+          { type: "text", text: " disse" },
+        ],
+      }),
+    )
+    fixture.detectChanges()
+
+    const styleOf = (text: string): string => {
+      const run = Array.from(
+        fixture.nativeElement.querySelectorAll(
+          "span",
+        ) as NodeListOf<HTMLElement>,
+      ).find((span) => span.textContent === text) as HTMLElement
+      return getComputedStyle(run).fontStyle
+    }
+    expect(styleOf("Abbá")).toBe("italic")
+    expect(styleOf("Não cometerás adultério")).toBe("italic")
+    expect(styleOf(" disse")).toBe("normal")
   })
 
   describe("references in a heading", () => {
@@ -245,6 +372,61 @@ describe("VerseSectionComponent", () => {
       expect(heading.previousElementSibling).toBeNull()
     })
 
+    // At the largest sizes the number left it a word's width or less: «O BOM
+    // PASTOR» broke «PASTO/R», one letter a line at 320 px.
+    it("goes below the chapter number, a line wide, at the largest text sizes", () => {
+      const host = fixture.nativeElement as HTMLElement
+      const container = document.createElement("div")
+      container.className = "text-container large-text"
+      container.style.width = "800px"
+      const number = document.createElement("div")
+      number.style.cssText = "float: left; width: 100px; height: 40px"
+      host.before(container)
+      container.append(number, host)
+
+      const heading = render({ changeLine: false, beside: true })
+      const box = heading.getBoundingClientRect()
+      const numberBottom = number.getBoundingClientRect().bottom
+      container.replaceWith(host)
+
+      expect(box.top).toBeGreaterThanOrEqual(numberBottom)
+      expect(box.width).toBeCloseTo(800, 0)
+    })
+
+    // Below the largest sizes the number could still leave it a few words:
+    // «O BOM / PASTOR» on lines of its own beside it at 170% on a phone.
+    describe("where the number leaves it a few words' width", () => {
+      function besideNumber(numberWidth: number) {
+        const host = fixture.nativeElement as HTMLElement
+        const container = document.createElement("div")
+        container.style.cssText = "width: 400px; font-size: 20px"
+        const number = document.createElement("div")
+        number.style.cssText = `float: left; width: ${numberWidth}px; height: 40px`
+        host.before(container)
+        container.append(number, host)
+
+        const heading = render({ changeLine: false, beside: true })
+        const box = heading.getBoundingClientRect()
+        const numberBox = number.getBoundingClientRect()
+        container.replaceWith(host)
+        return { box, numberBox }
+      }
+
+      it("goes below the number when less than 8 ems are left", () => {
+        const { box, numberBox } = besideNumber(250)
+
+        expect(box.top).toBeGreaterThanOrEqual(numberBox.bottom)
+        expect(box.right).toBeLessThanOrEqual(400 + numberBox.left)
+      })
+
+      it("stays beside it with room for them", () => {
+        const { box, numberBox } = besideNumber(150)
+
+        expect(box.top).toBeLessThan(numberBox.bottom)
+        expect(box.left).toBeGreaterThanOrEqual(numberBox.right)
+      })
+    })
+
     it("leaves a heading that runs into the text inline, with no break before it", () => {
       fixture.componentRef.setInput("changeLine", true)
       setData(
@@ -261,6 +443,199 @@ describe("VerseSectionComponent", () => {
       expect(heading.classList).not.toContain("center")
       expect(getComputedStyle(heading).display).toBe("inline")
       expect(heading.previousElementSibling).toBeNull()
+    })
+
+    // Justified, Mt 5's "As Bem-aventuranças", alone on its line beside the
+    // chapter number, was spread into "As          Bem-aventuranças".
+    it("keeps a run-in heading's words together in justified text", () => {
+      const host = fixture.nativeElement as HTMLElement
+      fixture.componentRef.setInput("changeLine", false)
+      setData(
+        fixture,
+        makeVerse({
+          text: [
+            { type: "section", tag: "s2", text: "As Bem-aventuranças" },
+            { type: "references", text: "(Lc 6,20-26)" },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+
+      const words = host.querySelector("[data-section-heading]") as HTMLElement
+      host.style.cssText = "display: block; white-space: nowrap"
+      const natural = words.getBoundingClientRect().width
+      // Room for the heading, not its reference: the line ends with it.
+      host.style.cssText = `display: block; width: ${natural + 40}px; text-align: justify`
+
+      // No space in it was stretched to fill the line.
+      expect(words.getBoundingClientRect().width).toBeCloseTo(natural, 0)
+    })
+
+    // An inline-block takes the column's width, not what the floated chapter
+    // number leaves: a long heading beside it dropped below the number.
+    it("lets a run-in heading beside the chapter number wrap beside it", () => {
+      const host = fixture.nativeElement as HTMLElement
+      host.style.cssText = "display: block; width: 260px"
+      const number = document.createElement("div")
+      number.style.cssText = "float: left; width: 60px; height: 40px"
+      host.before(number)
+      try {
+        fixture.componentRef.setInput("changeLine", false)
+        fixture.componentRef.setInput("besideChapterNumber", true)
+        setData(
+          fixture,
+          makeVerse({
+            text: [
+              {
+                type: "section",
+                tag: "s2",
+                text: "Parábola do semeador e explicação da parábola",
+              },
+            ],
+          }),
+        )
+        fixture.detectChanges()
+
+        const words = host.querySelector(
+          "[data-section-heading]",
+        ) as HTMLElement
+        expect(words.getClientRects()[0].top).toBeLessThan(
+          number.getBoundingClientRect().bottom,
+        )
+      } finally {
+        number.remove()
+      }
+    })
+
+    // «Diálogo      com      Nicodemos      —»: a justified line the verse text
+    // can't join stretched the heading's spaces (styles.css; Chromium, Firefox).
+    describe("a run-in heading beside the chapter number in justified text", () => {
+      const justifyOf = (beside: boolean, centred: boolean): string => {
+        const host = fixture.nativeElement as HTMLElement
+        // As the reader nests it: .bookBlock > verse-section > .section.
+        const block = document.createElement("div")
+        block.className = "bookBlock"
+        const wrapper = document.createElement("verse-section")
+        host.before(block)
+        block.append(wrapper)
+        wrapper.append(host)
+        try {
+          fixture.componentRef.setInput("changeLine", false)
+          fixture.componentRef.setInput("besideChapterNumber", beside)
+          fixture.componentRef.setInput("nextIsQuote", centred)
+          setData(
+            fixture,
+            makeVerse({
+              text: [
+                { type: "section", tag: "s2", text: "Diálogo com Nicodemos" },
+              ],
+            }),
+          )
+          fixture.detectChanges()
+          return getComputedStyle(host.querySelector(".section") as HTMLElement)
+            .textJustify
+        } finally {
+          block.before(host)
+          block.remove()
+        }
+      }
+
+      it("does not stretch its spaces", () => {
+        expect(justifyOf(true, false)).toBe("none")
+      })
+
+      it("leaves a heading elsewhere, or centred, as it was", () => {
+        expect(justifyOf(false, false)).not.toBe("none")
+        expect(justifyOf(true, true)).not.toBe("none")
+      })
+    })
+
+    // In justified paged text the space inside a citation stretched:
+    // «O porquê das parábolas (Mc        4,10-12;».
+    it("keeps a citation's own space unstretched in justified text", () => {
+      const host = fixture.nativeElement as HTMLElement
+      mockBibleRef.extract.mockReturnValue([
+        {
+          match: "Mc 4,10-12",
+          index: 1,
+          book: "mrk",
+          chapter: 4,
+        } as BibleReference,
+      ])
+      fixture.componentRef.setInput("changeLine", false)
+      setData(
+        fixture,
+        makeVerse({
+          text: [
+            { type: "section", tag: "s2", text: "O porquê das parábolas" },
+            { type: "references", text: "(Mc 4,10-12; Lc 8,9-10)" },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+
+      const link = host.querySelector(".references a") as HTMLElement
+      expect(link).toBeTruthy()
+      host.style.cssText = "display: block; white-space: nowrap"
+      const natural = link.getBoundingClientRect().width
+      // A narrow justified column: the line holding the link is stretched.
+      const heading = host.querySelector(
+        "[data-section-heading]",
+      ) as HTMLElement
+      const headingWidth = heading.getBoundingClientRect().width
+      host.style.cssText = `display: block; width: ${headingWidth + natural + 60}px; text-align: justify`
+
+      expect(link.getBoundingClientRect().width).toBeCloseTo(natural, 0)
+    })
+
+    // Boxing the whole link let «Ez 34» end a line and its «)» begin the
+    // next: a break is allowed beside a box. Only the space inside is boxed.
+    it("keeps the punctuation after a citation on its line", () => {
+      const host = fixture.nativeElement as HTMLElement
+      mockBibleRef.extract.mockReturnValue([
+        {
+          match: "Ez 34",
+          index: 1,
+          book: "ezk",
+          chapter: 34,
+        } as BibleReference,
+      ])
+      fixture.componentRef.setInput("changeLine", false)
+      setData(
+        fixture,
+        makeVerse({
+          text: [
+            {
+              type: "section",
+              tag: "s2",
+              text: "Alegorias da porta e do pastor",
+            },
+            { type: "references", text: "(Ez 34)" },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+
+      const link = host.querySelector(".references a") as HTMLElement
+      const after = link.nextElementSibling as HTMLElement
+      expect(after.textContent).toBe(")")
+      for (let width = 120; width <= 420; width += 2) {
+        host.style.cssText = `display: block; width: ${width}px; text-align: justify`
+        const end = link.getClientRects()
+        const lastLine = end[end.length - 1].top
+        expect(after.getBoundingClientRect().top, `at ${width}px`).toBeCloseTo(
+          lastLine,
+          0,
+        )
+      }
+    })
+
+    it("leaves a centred heading's words as they were", () => {
+      render({ changeLine: true, beside: false })
+      const words = (fixture.nativeElement as HTMLElement).querySelector(
+        "[data-section-heading]",
+      ) as HTMLElement
+      expect(getComputedStyle(words).display).toBe("inline")
     })
   })
 

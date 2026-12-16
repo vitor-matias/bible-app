@@ -43,6 +43,10 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// bars stay hidden and the floating ones above are used.
     var usesVerticalBar = false
     var collapsed = false
+    /// The tip over the passage, while it shows (PassageHint.swift).
+    var passageHintView: PassageHintView?
+    /// The web app asked for it and the reader hasn't yet used the passage.
+    var passageHintPending = false
     /// Bars meant to be on screen; a fade-out may still be running for others.
     var shownBars = Set<ObjectIdentifier>()
     var reportedInsets = ChromeInsets()
@@ -120,7 +124,15 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             bottomBars.topAnchor.constraint(equalTo: safeArea.topAnchor),
             bottomBars.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor),
             toastBottom,
-            toast.centerXAnchor.constraint(equalTo: bottomBars.centerXAnchor),
+            // Over the passage, which centres on the screen: in the safe area
+            // alone it sat left of it on the open iPhone Duo (layoutBars).
+            // Below required: a toast too long to centre there keeps its
+            // width within the safe area and moves toward the wider side.
+            {
+                let centre = toast.centerXAnchor.constraint(equalTo: toolbar.centerXAnchor)
+                centre.priority = .init(999)
+                return centre
+            }(),
             toast.leadingAnchor.constraint(greaterThanOrEqualTo: bottomBars.leadingAnchor, constant: 24),
             toast.trailingAnchor.constraint(lessThanOrEqualTo: bottomBars.trailingAnchor, constant: -24),
             topBarTop,
@@ -180,6 +192,15 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         toolbarLeadingInset = -toolbarLeft.constant
     }
 
+    /// The vertical bar's title can grow the system bar after a mode change,
+    /// once the reader's scroller has gone (it kept the bar minimized), with
+    /// no layout pass here to follow: the page would keep the smaller top
+    /// inset, under the title.
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        reportInsets()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         reportInsets()
@@ -203,6 +224,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         let previous = state
         state = next
         let animated = previous.mode != .none || next.mode != .none
+        if next.mode != .reader || next.collapsed || next.inert || next.filterOpen || usesVerticalBar || next.passageLabel != previous.passageLabel {
+            dismissPassageHint()
+        }
 
         // The in-app theme can differ from the device's. Applied to the whole
         // window, so sheets, menus and the keyboard match it, not just the bars.
@@ -299,6 +323,10 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
 
         setNeedsStatusBarAppearanceUpdate()
         view.layoutIfNeeded()
+        // Still wanted, and its passage is back on screen.
+        if passageHintPending, passageHintView == nil {
+            DispatchQueue.main.async { [weak self] in self?.presentPassageHint() }
+        }
     }
 
     lazy var moreItem: UIBarButtonItem = {
@@ -349,6 +377,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             return attributes
         }
         let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+            self?.endPassageHint()
             self?.plugin.send("passage")
         })
         button.accessibilityHint = "Escolher livro e capítulo"

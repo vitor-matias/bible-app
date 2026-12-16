@@ -1,4 +1,7 @@
+import { Component } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
+import { MatDialog } from "@angular/material/dialog"
+import { Router } from "@angular/router"
 import { lastCall } from "../testing/spy-obj"
 import {
   BibleReaderAnimationService,
@@ -6,6 +9,9 @@ import {
   HIGHLIGHT_DURATION_MS,
   LAYOUT_SETTLE_MS,
 } from "./bible-reader-animation.service"
+
+@Component({ template: "" })
+class BlankDialogComponent {}
 
 describe("BibleReaderAnimationService", () => {
   // Before the beforeEach below, which stubs requestAnimationFrame: installing
@@ -172,6 +178,26 @@ describe("BibleReaderAnimationService", () => {
       expect(containerRow.classList.contains("slide-out-right")).toBe(false)
     })
 
+    it("should not slide when the reader asks for reduced motion", async () => {
+      vi.spyOn(window, "matchMedia").mockReturnValue({
+        matches: true,
+      } as MediaQueryList)
+      const containerRow = document.createElement("div")
+
+      let resolved = false
+      service.triggerSlideOutAnimation(containerRow, false).then(() => {
+        resolved = true
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(resolved).toBe(true)
+      expect(containerRow.classList.contains("slide-out-left")).toBe(false)
+
+      containerRow.style.opacity = "0"
+      service.triggerSlideAnimation(undefined, containerRow, false)
+      expect(containerRow.classList.contains("slide-in-right")).toBe(false)
+      expect(containerRow.style.opacity).toBe("")
+    })
+
     it("should resolve via fallback timeout if animationend does not fire", async () => {
       const containerRow = document.createElement("div")
 
@@ -214,6 +240,56 @@ describe("BibleReaderAnimationService", () => {
 
       await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS)
       expect(verse1.classList.contains(HIGHLIGHT_CLASS)).toBe(false)
+    })
+
+    // Both numbers come from the URL, and one lookup per integer froze the tab.
+    it.each([
+      [1, 999_999_999],
+      [-999_999_999, 1],
+      // Past these, i++ no longer moves i at all.
+      [2 ** 53, undefined],
+      [Number.POSITIVE_INFINITY, undefined],
+    ])(
+      "looks up a bounded number of verses for %d to %s",
+      async (start, end) => {
+        const bookBlock = document.createElement("div")
+        let lookups = 0
+        vi.spyOn(bookBlock, "querySelector").mockImplementation(() => {
+          if (++lookups > 1000) throw new Error("unbounded verse range")
+          return null
+        })
+
+        service.scrollToVerseElement(
+          bookBlock,
+          undefined,
+          start,
+          end,
+          true,
+          false,
+        )
+        await vi.advanceTimersByTimeAsync(100)
+
+        expect(lookups).toBeLessThanOrEqual(201)
+      },
+    )
+
+    it("still reaches the last verse of the longest chapter", async () => {
+      const bookBlock = document.createElement("div")
+      for (const id of ["1", "176"]) {
+        const verse = document.createElement("div")
+        verse.id = id
+        verse.scrollIntoView = vi.fn()
+        bookBlock.appendChild(verse)
+      }
+
+      service.scrollToVerseElement(bookBlock, undefined, 1, 176, true, false)
+      await vi.advanceTimersByTimeAsync(100)
+
+      expect(
+        bookBlock
+          .querySelector('[id="176"]')
+          ?.classList.contains(HIGHLIGHT_CLASS),
+      ).toBe(true)
     })
 
     it("should scroll to the verse number, not the multi-line inline verse", async () => {
@@ -284,6 +360,52 @@ describe("BibleReaderAnimationService", () => {
       expect(verse1.classList.contains(HIGHLIGHT_CLASS)).toBe(false)
     })
 
+    // Its fade cancelled but its entry kept, a verse that joined a range
+    // stayed in the map after its chapter went.
+    it("keeps no fade entry for a verse that joins a range", async () => {
+      const bookBlock = document.createElement("div")
+      const verses = [1, 2].map((n) => {
+        const el = document.createElement("div")
+        el.id = String(n)
+        bookBlock.appendChild(el)
+        vi.spyOn(el, "scrollIntoView").mockReturnValue(undefined)
+        return el
+      })
+      service.scrollToVerseElement(bookBlock, undefined, 2, 2, true, false)
+      await vi.advanceTimersByTimeAsync(100)
+
+      service.scrollToVerseElement(bookBlock, undefined, 1, 2, true, false)
+      await vi.advanceTimersByTimeAsync(100)
+
+      expect(service["highlightFades"].has(verses[1])).toBe(false)
+      document.body.click()
+    })
+
+    it("should keep a verse marked while a dialog covers it, then for the full time", async () => {
+      const bookBlock = document.createElement("div")
+      const verse = document.createElement("div")
+      verse.id = "11"
+      bookBlock.appendChild(verse)
+      vi.spyOn(verse, "scrollIntoView").mockReturnValue(undefined)
+
+      service.scrollToVerseElement(bookBlock, undefined, 11, 11)
+      await vi.advanceTimersByTimeAsync(100)
+      // A first visit's onboarding opens over the shared link.
+      const dialog = TestBed.inject(MatDialog)
+      const ref = dialog.open(BlankDialogComponent)
+      await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS * 3)
+      expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(true)
+
+      ref.close()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(dialog.openDialogs.length).toBe(0)
+      expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS)
+      expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(false)
+      await vi.advanceTimersByTimeAsync(LAYOUT_SETTLE_MS)
+    })
+
     it("should highlight every verse of a range", async () => {
       const bookBlock = document.createElement("div")
       const verses = [1, 2, 3].map((n) => {
@@ -303,11 +425,92 @@ describe("BibleReaderAnimationService", () => {
       // Only the first verse of the range is scrolled into view.
       expect(verses[0].scrollIntoView).toHaveBeenCalled()
       expect(verses[1].scrollIntoView).not.toHaveBeenCalled()
+    })
 
-      await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS)
-      expect(verses.some((el) => el.classList.contains(HIGHLIGHT_CLASS))).toBe(
-        false,
-      )
+    it("leaves out the verses of an addition lying within a chapter's range", async () => {
+      // Ester 3: 12-13, addition B stored as 14-16, then the chapter's 14.
+      const bookBlock = document.createElement("div")
+      const verses = [12, 13, 14, 15, 16, 17].map((n) => {
+        const el = document.createElement("div")
+        el.id = String(n)
+        if (n >= 14 && n <= 16) el.classList.add("supplement")
+        bookBlock.appendChild(el)
+        vi.spyOn(el, "scrollIntoView").mockReturnValue(undefined)
+        return el
+      })
+
+      service.scrollToVerseElement(bookBlock, undefined, 12, 17, true, false)
+      await vi.advanceTimersByTimeAsync(100)
+
+      expect(
+        verses.map((el) => el.classList.contains(HIGHLIGHT_CLASS)),
+      ).toEqual([true, true, false, false, false, true])
+    })
+
+    describe("a range", () => {
+      let bookBlock: HTMLElement
+      let verses: HTMLElement[]
+      const marked = () =>
+        verses.filter((el) => el.classList.contains(HIGHLIGHT_CLASS)).length
+
+      beforeEach(async () => {
+        bookBlock = document.createElement("div")
+        verses = [1, 2, 3].map((n) => {
+          const el = document.createElement("div")
+          el.id = String(n)
+          bookBlock.appendChild(el)
+          vi.spyOn(el, "scrollIntoView").mockReturnValue(undefined)
+          return el
+        })
+        document.body.appendChild(bookBlock)
+        service.scrollToVerseElement(bookBlock, undefined, 1, 3, true, false)
+        await vi.advanceTimersByTimeAsync(100)
+      })
+
+      afterEach(() => {
+        bookBlock.remove()
+        document.body.click()
+      })
+
+      // It faded after 2.5 s: a reader who looked later couldn't see it.
+      it("stays marked until a tap elsewhere", async () => {
+        await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS * 4)
+        expect(marked()).toBe(3)
+
+        verses[1].click()
+        expect(marked()).toBe(3)
+
+        document.body.click()
+        expect(marked()).toBe(0)
+      })
+
+      it("stays marked through a tap in a dialog or menu over it", () => {
+        const overlay = document.createElement("div")
+        overlay.className = "cdk-overlay-container"
+        document.body.appendChild(overlay)
+
+        overlay.click()
+        overlay.remove()
+
+        expect(marked()).toBe(3)
+      })
+
+      it("is unmarked by the next navigation", async () => {
+        const router = TestBed.inject(Router)
+        router.resetConfig([{ path: "**", children: [] }])
+        await router.navigateByUrl("/elsewhere")
+
+        expect(marked()).toBe(0)
+      })
+
+      it("is unmarked by the next verse linked to", async () => {
+        service.scrollToVerseElement(bookBlock, undefined, 3, 3, true, false)
+        await vi.advanceTimersByTimeAsync(100)
+
+        expect(
+          verses.map((el) => el.classList.contains(HIGHLIGHT_CLASS)),
+        ).toEqual([false, false, true])
+      })
     })
 
     it("should do nothing if bookBlock is undefined", async () => {

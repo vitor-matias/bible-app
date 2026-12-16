@@ -1,8 +1,9 @@
 import { Injectable, Injector, inject, NgZone } from "@angular/core"
 import type { PluginListenerHandle } from "@capacitor/core"
 import { type ConnectionStatus, type NetworkPlugin } from "@capacitor/network"
-import { BehaviorSubject, type Observable } from "rxjs"
+import { BehaviorSubject, firstValueFrom, type Observable } from "rxjs"
 import { NETWORK_PLUGIN } from "../tokens"
+import { isStandaloneApp } from "../utils/platform"
 
 @Injectable({
   providedIn: "root",
@@ -22,6 +23,15 @@ export class NetworkService {
 
   get isOffline(): boolean {
     return this.isOfflineSubject.value
+  }
+
+  /** Reads the connection again, for a change the listener may have missed. */
+  async refresh(): Promise<void> {
+    try {
+      this.updateStatus(await this.networkPlugin.getStatus())
+    } catch {
+      // Keep the last known state.
+    }
   }
 
   private async initNetworkListener() {
@@ -53,13 +63,19 @@ export class NetworkService {
 
     // When we transition from offline → online, opportunistically refresh
     // the Bible content cache if it has expired.
-    if (wasOffline && nowOnline) {
+    if (wasOffline && nowOnline && isStandaloneApp()) {
       // Lazy-inject to avoid a circular dependency at construction time.
       void (async () => {
         try {
-          const { OfflineDataService } = await import("./offline-data.service")
+          const [{ OfflineDataService }, { BookService }] = await Promise.all([
+            import("./offline-data.service"),
+            import("./book.service"),
+          ])
+          // After the book list, which BookService loads again now: the
+          // download would share a slow link with it (AppComponent too).
+          await firstValueFrom(this.injector.get(BookService).books$)
           const svc = this.injector.get(OfflineDataService)
-          await svc.preloadAllBooksAndChapters("standalone")
+          await svc.preloadAllBooksAndChapters()
         } catch (error) {
           console.error(
             "Failed to preload offline Bible content after reconnect",

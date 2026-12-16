@@ -452,12 +452,31 @@ describe("PagedNavigationDirective", () => {
     /** An element whose first fragment sits `left` px into the scroller. */
     function elementAt(left: number): HTMLElement {
       const element = document.createElement("span")
-      const rect = { left, right: left, top: 0, bottom: 0 } as DOMRect
+      const rect = { left, right: left + 10, width: 10, top: 0, bottom: 0 }
       vi.spyOn(element, "getClientRects").mockReturnValue([
         rect,
       ] as unknown as DOMRectList)
       return element
     }
+
+    // A verse's first fragment is the space before its number: left empty
+    // at the foot of the page before when the number opens a page.
+    it("goes to the page the verse's text starts on, not its empty space", () => {
+      stubPageGrid()
+      vi.spyOn(container, "scrollLeft", "get").mockReturnValue(0)
+      const verse = elementAt(180)
+      vi.mocked(verse.getClientRects).mockReturnValue([
+        { left: 180, right: 180, width: 0, top: 0, bottom: 0 },
+        { left: 210, right: 220, width: 10, top: 0, bottom: 0 },
+      ] as unknown as DOMRectList)
+
+      hostComponent.directive.scrollToPage(verse)
+
+      expect(container.scrollTo).toHaveBeenCalledWith({
+        left: 200,
+        behavior: "smooth",
+      })
+    })
 
     it("should scroll to the start of the page holding the element, not to the element itself", () => {
       stubPageGrid()
@@ -527,6 +546,25 @@ describe("PagedNavigationDirective", () => {
       ).toHaveBeenCalled()
       // Max scroll is 300 - 100 = 200
       expect(scrollLeftSetter).toHaveBeenCalledWith(200)
+    })
+
+    it("does not carry over from scrolling mode to the pages", async () => {
+      vi.spyOn(container, "scrollWidth", "get").mockReturnValue(300)
+      vi.spyOn(container, "clientWidth", "get").mockReturnValue(100)
+      hostComponent.viewMode.set("scrolling")
+      fixture.detectChanges()
+      hostComponent.directive.scrollToEnd()
+      hostComponent.viewMode.set("paged")
+      fixture.detectChanges()
+
+      const scrollLeftSetter = vi.fn()
+      vi.spyOn(container, "scrollLeft", "set").mockImplementation(
+        scrollLeftSetter,
+      )
+      hostComponent.block.nativeElement.append(document.createElement("span"))
+      await new Promise((resolve) => setTimeout(resolve, 400))
+
+      expect(scrollLeftSetter).not.toHaveBeenCalled()
     })
   })
 
@@ -789,6 +827,75 @@ describe("PagedNavigationDirective across a resize", () => {
     expect(container.scrollLeft).toBe(last)
   })
 
+  // Opened at its end by a swipe back, then left for another chapter: the
+  // verses arriving 150 ms later snapped that one to its last page.
+  it("stays on the first page of a chapter opened after one opened at its end", async () => {
+    host.nav.scrollToEnd()
+    await settle()
+
+    host.nav.openAtStart()
+    container.scrollLeft = 0
+    const block = container.firstElementChild as HTMLElement
+    block.append(document.createElement("span"))
+    await settle()
+
+    expect(container.scrollLeft).toBe(0)
+  })
+
+  describe("when the text changes size", () => {
+    const setTextSize = (css: string) => {
+      const block = container.firstElementChild as HTMLElement
+      block.style.font = css
+    }
+
+    it("keeps the verse the reader was on", async () => {
+      container.scrollLeft = 5 * 200
+      await settle()
+      const first = firstVerseOnScreen()
+      expect(first, "a verse starts on page 5").toBeDefined()
+      if (!first) return
+
+      setTextSize("24px/30px monospace")
+      host.nav.relayout()
+
+      expect(startsOnScreen(first), `verse ${first.id} on screen`).toBe(true)
+    })
+
+    // The spacer a drag pins at the old width held empty pages after the text.
+    it("leaves no empty pages behind a smaller text after a drag", async () => {
+      setTextSize("24px/30px monospace")
+      host.nav.relayout()
+      container.scrollLeft = container.scrollWidth - container.clientWidth
+      await settle()
+      host.nav.dragBy(-40)
+      host.nav.prevPage()
+      await settle()
+
+      setTextSize("16px/20px monospace")
+      host.nav.relayout()
+
+      const rects = fragments(verse(80))
+      const end = rects[rects.length - 1]
+      const box = container.getBoundingClientRect()
+      const lastPage = (container.scrollWidth - container.clientWidth) / 200
+      expect(
+        Math.floor((end.left - box.left + container.scrollLeft + 1) / 200),
+      ).toBe(lastPage)
+    })
+
+    it("is no longer on the last page once the text has grown", async () => {
+      container.scrollLeft = container.scrollWidth - container.clientWidth
+      await settle()
+      const states: { isLastPage: boolean }[] = []
+      host.nav.pageStateChange.subscribe((state) => states.push(state))
+
+      setTextSize("24px/30px monospace")
+      host.nav.relayout()
+
+      expect(states.at(-1)?.isLastPage).toBe(false)
+    })
+  })
+
   it("keeps the verse the reader was on", async () => {
     container.scrollLeft = 5 * 200
     await settle()
@@ -805,6 +912,49 @@ describe("PagedNavigationDirective across a resize", () => {
       `verse ${first.id} on screen at 300x300`,
     ).toBe(true)
     expect(container.scrollLeft % 300).toBe(0)
+  })
+
+  // The apps' bars change size after a rotation, and on hiding: the pages
+  // grew or shrank with no window resize, and the reader lost the place.
+  it("keeps the verse when the pages change size without a window resize", async () => {
+    container.scrollLeft = 5 * 200
+    await settle()
+    const first = firstVerseOnScreen()
+    expect(first, "a verse starts on page 5").toBeDefined()
+    if (!first) return
+
+    for (const height of [60, 140, 100]) {
+      host.height.set(height)
+      fixture.detectChanges()
+      await settle()
+
+      expect(
+        startsOnScreen(first),
+        `verse ${first.id} on screen at 200x${height}`,
+      ).toBe(true)
+      expect(container.scrollLeft % 200).toBe(0)
+    }
+  })
+
+  // Taller pages are fewer: the browser clamps the scroll back, and a layout
+  // read before the next frame sends that scroll ahead of the observer,
+  // which would note the clamped page's verse as the reader's.
+  it("keeps the verse when the clamp's scroll comes before the observer", async () => {
+    // Halfway: past the end of the text at three times the height.
+    const halfway = Math.floor(container.scrollWidth / 400) * 200
+    container.scrollLeft = halfway
+    await settle()
+    const first = firstVerseOnScreen()
+    expect(first, "a verse starts on the page halfway").toBeDefined()
+    if (!first) return
+
+    host.height.set(300)
+    fixture.detectChanges()
+    expect(container.scrollLeft, "clamped").toBeLessThan(halfway)
+    host.nav.onScroll()
+    await settle()
+
+    expect(startsOnScreen(first), `verse ${first.id} on screen`).toBe(true)
   })
 
   // A page that one verse fills was found again by where the verse starts:
@@ -925,6 +1075,24 @@ describe("PagedNavigationDirective across a resize", () => {
     expect(
       startsOnScreen(turnedTo),
       `verse ${turnedTo.id} on screen at 300x300`,
+    ).toBe(true)
+  })
+
+  // A smooth turn on a desktop window takes long enough for a resize to come
+  // before it rests, which kept the verse noted before the turns: Sl 119 on
+  // page 4 went back to page 0 when the window shrank.
+  it("finds the page a turn under way is heading for", async () => {
+    container.scrollLeft = 2 * 200
+    await settle()
+    const heading = startingOn(3)[0]
+    expect(heading, "a verse starts on page 3").toBeDefined()
+
+    host.nav.nextPage()
+    await resizeTo(100, 100)
+
+    expect(
+      startsOnScreen(heading),
+      `verse ${heading.id} on screen at 100x100`,
     ).toBe(true)
   })
 

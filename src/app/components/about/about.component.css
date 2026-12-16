@@ -99,6 +99,13 @@
   transition: color 150ms ease;
 }
 
+/* More contrast asked for (styles.css): the text's own colour. */
+@media (prefers-contrast: more) {
+  .site-link {
+    color: var(--text-color) !important;
+  }
+}
+
 /* Generated so the ligature name never enters the link text crawlers read. */
 .site-link::after {
   content: "open_in_new" / "";
@@ -110,6 +117,10 @@
     "FILL" 0,
     "wght" 400,
     "opsz" 20;
+  /* Whole, though the reader breaks long words anywhere at large sizes. */
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
 .site-link:hover,
@@ -152,6 +163,9 @@
   font-size: 20px;
   line-height: 1;
   font-weight: normal;
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
 .read-online a:hover,

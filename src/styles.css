@@ -410,6 +410,27 @@ html.dark-theme .onboarding-dialog .mat-mdc-button .mdc-button__label {
   color: inherit;
 }
 
+/* The Bible, or a chapter that failed to open cold: in the reader, under
+   its header. */
+bible-reader .books-unavailable.chapter-unavailable {
+  min-height: calc(
+    100dvh - var(--app-header-height) - var(--app-chrome-top) -
+      var(--app-inset-bottom)
+  );
+  padding-top: 24px;
+}
+
+/* The first load's message: after a moment, so a quick load never flashes it. */
+bible-reader .books-loading {
+  animation: books-loading-in 0.3s 1s both;
+}
+
+@keyframes books-loading-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .mat-bottom-sheet-container,
 .mat-mdc-dialog-container .mdc-dialog__surface {
   background-color: var(--card-background) !important; /* Force apply */
@@ -426,6 +447,52 @@ html.dark-theme .onboarding-dialog .mat-mdc-button .mdc-button__label {
    Android navigation bar. Material's default margin is 8px. */
 .cdk-overlay-pane .mat-mdc-snack-bar-container {
   margin-bottom: calc(8px + var(--app-inset-bottom));
+}
+
+/* On a phone the reader's ‹ › arrows sit 52px up, 48px tall
+   (bible-reader.component.css): a toast such as "Voltar para …" goes above
+   them, or it covers them. Only the toast takes taps: its pane spans the
+   margin too, and took the arrows' taps there. */
+@media (max-width: 768px) {
+  body:not(.native-chrome):has(.floating-nav-button)
+    .cdk-overlay-pane:has(> .mat-mdc-snack-bar-container) {
+    pointer-events: none;
+  }
+
+  body:not(.native-chrome):has(.floating-nav-button)
+    .cdk-overlay-pane
+    .mat-mdc-snack-bar-container {
+    margin-bottom: calc(108px + var(--app-inset-bottom));
+    pointer-events: auto;
+  }
+
+  /* The auto-scroll controls take the foot of the screen, centred, 16px up
+     and 48px tall (auto-scroll-controls.component.css): at 320 px they
+     covered the arrows' corners, at 393 px they ran beside them. The arrows,
+     and a toast above them, go 20px higher while they show. */
+  body:has(.auto-scroll-controls)
+    .floating-nav-button:is(.prev-chapter, .next-chapter) {
+    bottom: calc(72px + var(--app-inset-bottom));
+  }
+
+  body:not(.native-chrome):has(.auto-scroll-controls)
+    .cdk-overlay-pane
+    .mat-mdc-snack-bar-container {
+    margin-bottom: calc(128px + var(--app-inset-bottom));
+  }
+}
+
+/* A toast under an overlay shown after it (a dialog, a menu, the bookmarks),
+   whose backdrop takes its taps: faded, so it doesn't look tappable. Overlays
+   follow the order they were shown, which ToastService.bringToFront keeps for
+   the toast it raises over the notes. Its content only: the text beneath
+   showed through a faded toast. */
+.cdk-overlay-popover:has(.mat-mdc-snack-bar-container):has(
+    ~ .cdk-overlay-popover > .cdk-overlay-backdrop-showing
+  )
+  .mdc-snackbar__surface
+  > * {
+  opacity: 0.4;
 }
 
 /* The snackbar's action ("OK", "Fechar"). Its label is a span, which the
@@ -467,9 +534,50 @@ bible-reader .mat-drawer-content {
   overflow-x: hidden !important;
 }
 
+/* The index in the reader scrolls the window, which its sticky bars and
+   letter bar are built on (PastoralIndexComponent): no scroller of the
+   reader's around it, and the book list and its backdrop pinned to the
+   viewport under the header, as on any other page. Here, not in the reader's
+   stylesheet, which is at its size budget. */
+bible-reader .bookSelectorContainer.index-page {
+  height: auto;
+  overflow: visible;
+}
+
+bible-reader .index-page > .mat-drawer-content {
+  height: auto;
+  overflow: visible !important;
+}
+
+bible-reader .index-page > :is(.mat-drawer, .mat-drawer-backdrop) {
+  position: fixed;
+  top: var(--app-header-height);
+  height: calc(100dvh - var(--app-header-height));
+}
+
+/* The window scrolls the index: the drawer open, the page stays put behind it. */
+html:has(bible-reader .index-page > .mat-drawer-opened) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+/* A printed index is its themes alone. */
+@media print {
+  bible-reader .text-container:has(> .index-page) > .reader-header,
+  bible-reader .index-page > :is(.mat-drawer, .mat-drawer-backdrop) {
+    display: none;
+  }
+}
+
 .bookSelector .mat-drawer-inner-container {
   scrollbar-gutter: stable;
   overscroll-behavior: none;
+}
+
+/* The drawer's close button (menu_open). The Material theme is light only:
+   its icon colour, a dark brown, was 1.8:1 on the dark drawer. */
+.dark-theme .bookSelector .dismiss-button {
+  --mat-icon-button-icon-color: var(--text-color);
 }
 
 /* Apply focus color via supported Material theming tokens on the host elements */
@@ -583,6 +691,9 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
 .native-chrome bible-reader .mat-drawer-content {
   padding-top: var(--app-chrome-top);
   padding-bottom: var(--app-chrome-bottom);
+  /* A verse scrolled to (switching views) lands clear of the bars. */
+  scroll-padding-top: var(--app-chrome-top);
+  scroll-padding-bottom: var(--app-chrome-bottom);
 }
 
 /* The text starts one standard layout margin under the top bar, as in system
@@ -617,6 +728,12 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
     left: var(--app-centred-inset);
     right: var(--app-centred-inset);
   }
+
+  /* Android's scrolling copyright has the insets in its own margins, between
+     the arrows: not shifted again. */
+  .platform-android.native-chrome bible-reader .mat-drawer-content > .copyright-footer:not(.fixed-footer) {
+    position: static;
+  }
 }
 
 .native-chrome bible-reader .paged-view-container {
@@ -625,7 +742,7 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
   height: calc(100dvh - var(--app-header-height) - var(--app-chrome-top) - var(--app-reader-gap) - var(--app-inset-bottom));
 }
 
-/* The Android app's pages: the copyright shares the row of the corner
+/* The Android app's chapters, paged or scrolling: the copyright shares the row of the corner
    arrows (ChromeOverlay's ChapterArrows: 56dp, 24dp in from the sides, 16dp
    up), between them, instead of a band of its own above the row, and the
    text takes that band back. The page is a column: the text fills what the
@@ -634,6 +751,22 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
 .platform-android.native-chrome bible-reader .mat-drawer-content:has(> .paged-view-container) {
   display: flex;
   flex-direction: column;
+}
+
+/* A chapter shorter than the screen: the copyright still ends the page, in
+   the arrows' row. */
+.platform-android.native-chrome bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The text scrolls: its blocks keep their size rather than shrink to fit. */
+.platform-android.native-chrome bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) > * {
+  flex-shrink: 0;
+}
+
+.platform-android.native-chrome bible-reader .mat-drawer-content > .copyright-footer:not(.fixed-footer) {
+  margin-top: auto;
 }
 
 .platform-android.native-chrome bible-reader .paged-view-container {
@@ -647,8 +780,9 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
 }
 
 /* The row is the bottom inset's last 56px: the negative margin takes the
-   copyright down into it. */
-.platform-android.native-chrome bible-reader .fixed-footer {
+   copyright down into it. Scrolling, it ends the text, and the padding the
+   arrows' row needs is under it, not left blank. */
+.platform-android.native-chrome bible-reader .copyright-footer {
   position: static;
   flex: none;
   box-sizing: border-box;
@@ -668,17 +802,17 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
   font-size: calc(18px * var(--copyright-scale));
 }
 
-.platform-android.native-chrome bible-reader .fixed-footer .copyright-details {
+.platform-android.native-chrome bible-reader .copyright-footer .copyright-details {
   font-size: calc(13px * var(--copyright-scale));
 }
 
 /* A phone's width (Material's compact windows): smaller, to fit the row. */
 @media (max-width: 599px) {
-  .platform-android.native-chrome bible-reader .fixed-footer {
+  .platform-android.native-chrome bible-reader .copyright-footer {
     font-size: calc(14px * var(--copyright-scale));
   }
 
-  .platform-android.native-chrome bible-reader .fixed-footer .copyright-details {
+  .platform-android.native-chrome bible-reader .copyright-footer .copyright-details {
     font-size: calc(11px * var(--copyright-scale));
   }
 }
@@ -695,6 +829,10 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
   display: block;
   margin: 15px var(--reader-side-margin);
   font-size: 105%;
+  /* At the largest sizes a long word can be wider than a phone's line; it
+     breaks rather than run off the screen. `anywhere`, not `break-word`, so
+     a line of poetry (an inline-block) also narrows to fit. */
+  overflow-wrap: anywhere;
 }
 
 /* Android's narrow measure (about 38 characters) hyphenated six lines in
@@ -756,8 +894,9 @@ html.ragged-text .footnotes-container {
 }
 
 /* Verse numbers are small text: the dark theme's crimson on #121212 is 3.8:1,
-   under the 4.5:1 small text needs. iOS's own dark red is 5.5:1. */
-.dark-theme .native-chrome verse .verseNumber {
+   under the 4.5:1 small text needs. iOS's own dark red is 5.5:1, in the
+   apps and on the website. */
+.dark-theme verse .verseNumber {
   color: #ff453a;
 }
 
@@ -798,12 +937,14 @@ html.ragged-text .footnotes-container {
   mask-image: linear-gradient(transparent, black 40%);
 }
 
-/* Bars hidden while reading: only the status bar and home indicator remain. */
-.platform-ios.native-chrome-collapsed bible-reader::before {
+/* Bars hidden while reading: only the status bar and home indicator remain.
+   The index's too: a theme opened under the status bar isn't left under the
+   blur. */
+.platform-ios.native-chrome-collapsed :is(bible-reader, pastoral-index)::before {
   height: env(safe-area-inset-top);
 }
 
-.platform-ios.native-chrome-collapsed bible-reader::after {
+.platform-ios.native-chrome-collapsed :is(bible-reader, pastoral-index)::after {
   height: env(safe-area-inset-bottom);
 }
 
@@ -827,4 +968,69 @@ html.no-scrollbar::-webkit-scrollbar {
    last lines can scroll clear of it. */
 html:has(mat-snack-bar-container) .footnotes-container {
   padding-bottom: 72px;
+}
+
+/* More contrast asked for: iOS Increase Contrast, macOS Increase contrast,
+   Windows contrast themes short of forced colours. Tiles that are only a tint
+   away from their surface get an edge, and faint captions, hints and
+   placeholders the text's own colour, in either theme. */
+@media (prefers-contrast: more) {
+  :root,
+  .dark-theme,
+  .platform-ios.native-chrome {
+    --mat-form-field-hint-text-color: var(--text-color);
+    --mat-form-field-filled-input-text-placeholder-color: var(--text-color);
+    --mat-form-field-outlined-input-text-placeholder-color: var(--text-color);
+    --mat-select-placeholder-text-color: var(--text-color);
+    --mat-expansion-header-indicator-color: var(--text-color);
+  }
+
+  ::placeholder {
+    color: var(--text-color) !important;
+    opacity: 0.85 !important;
+  }
+
+  :is(chapter-selector .chapterSelectorButton, book-selector .bookSelectorButton, book-index .group li a) {
+    box-shadow: inset 0 0 0 1px var(--text-color);
+  }
+
+  :is(
+      book-index .intro-text,
+      pastoral-index .index-intro,
+      pastoral-index .letter > h2,
+      app-search :is(.empty-state, .empty-state-icon, .loading, .results-count, .results-hint, .psalm-note),
+      app-bookmark-selector .ribbon-hint,
+      .mat-mdc-menu-panel :is(.menu-version, .open-in-new-icon),
+      .onboarding-dialog .note
+    ) {
+    color: var(--text-color) !important;
+    opacity: 1 !important;
+  }
+
+  /* The chapter arrows rest at 60% until hovered. */
+  bible-reader .floating-nav-button {
+    opacity: 1 !important;
+  }
+}
+
+/* Selecting words in a psalm froze the page in Safari and the iOS app. Each
+   line of poetry is an inline-block, and where it wraps, WebKit looks for the
+   line after its second row in the line outside, the one the <br> ends, finds
+   the same box there and starts again, for ever (nextParagraphPosition, as a
+   handle of the selection is dragged). It passes over a hidden <br>, which
+   still breaks the line, on screen and in what is copied. For WebKit alone
+   (nothing else has hanging-punctuation): Chromium's own line moves stop at a
+   hidden one. e2e/poetry-selection.webkit.spec.ts. */
+@supports (hanging-punctuation: first) {
+  verse br {
+    visibility: hidden;
+  }
+}
+
+/* A run-in heading beside the chapter number, dash included, is not stretched:
+   justified, its line (always one the verse text can't join) spread
+   "Diálogo      com      Nicodemos      —" across the column. Chromium and
+   Firefox; Safari has no text-justify. */
+.bookBlock verse-section .section.besideChapterNumber:not(.center) {
+  text-justify: none;
 }

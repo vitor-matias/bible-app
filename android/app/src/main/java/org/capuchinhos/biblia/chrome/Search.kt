@@ -1,5 +1,6 @@
 package org.capuchinhos.biblia.chrome
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -24,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarValue
@@ -34,10 +37,13 @@ import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -52,6 +58,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.capuchinhos.biblia.R
 
 // MARK: - Search
@@ -71,11 +78,12 @@ internal fun SearchView(chrome: ChromeController, state: ChromeState) {
     // What the page last heard. Typing is sent on; the page's own query,
     // echoed into the field, is not sent back to it.
     var sent by remember { mutableStateOf(state.query) }
+    var typedAt by remember { mutableLongStateOf(0L) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     // Not while typing: a search that ran on a pause echoes its query.
     LaunchedEffect(state.query) {
-        if (!focused) {
+        if (searchTakesQuery(state.query, sent, focused, SystemClock.elapsedRealtime() - typedAt)) {
             sent = state.query
             field.setTextAndPlaceCursorAtEnd(state.query)
         }
@@ -84,11 +92,17 @@ internal fun SearchView(chrome: ChromeController, state: ChromeState) {
         snapshotFlow { field.text.toString() }.collect { text ->
             if (text != sent) {
                 sent = text
+                typedAt = SystemClock.elapsedRealtime()
                 chrome.searchInput(text)
             }
         }
     }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // The page sends its query just after it shows: wait a frame for it.
+    val query by rememberUpdatedState(state.query)
+    LaunchedEffect(Unit) {
+        withFrameNanos {}
+        if (searchOpensKeyboard(query)) focus.requestFocus()
+    }
     val search: (String) -> Unit = { query ->
         sent = query
         field.setTextAndPlaceCursorAtEnd(query)
@@ -112,7 +126,15 @@ internal fun SearchView(chrome: ChromeController, state: ChromeState) {
                             .focusRequester(focus)
                             .onFocusChanged { focused = it.isFocused },
                         enabled = !state.inert,
-                        placeholder = { Text("Procurar na Bíblia") },
+                        // One line, smaller at large text sizes: the field's
+                        // height showed only "Procurar na" of the two.
+                        placeholder = {
+                            Text(
+                                "Procurar na Bíblia",
+                                maxLines = 1,
+                                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = LocalTextStyle.current.fontSize),
+                            )
+                        },
                         trailingIcon = if (field.text.isNotEmpty()) {
                             {
                                 BarButton(R.drawable.ic_close, "Limpar", !state.inert) {
@@ -137,6 +159,22 @@ internal fun SearchView(chrome: ChromeController, state: ChromeState) {
         }
     }
 }
+
+/** Longer than the web's TYPING_PAUSE_MS, after which a search echoes its query. */
+private const val SEARCH_TYPING_WINDOW_MS = 3000L
+
+/**
+ * Whether the search field shows the page's [query]: the field keeps its focus
+ * for the screen's life, so only a keystroke within the window means typing.
+ */
+internal fun searchTakesQuery(query: String, sent: String, focused: Boolean, sinceTypedMs: Long): Boolean =
+    query != sent && (!focused || sinceTypedMs >= SEARCH_TYPING_WINDOW_MS)
+
+/**
+ * Whether the search opens with the keyboard: not when it comes back with a
+ * [query] (Back from a result), where the keyboard would cover the results.
+ */
+internal fun searchOpensKeyboard(query: String): Boolean = query.isEmpty()
 
 /**
  * Whether the filter shows the page's [query]: not over what is being typed,

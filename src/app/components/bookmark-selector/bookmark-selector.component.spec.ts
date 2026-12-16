@@ -6,12 +6,16 @@ import {
 } from "@angular/material/bottom-sheet"
 import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
+import { MatMenuModule } from "@angular/material/menu"
 import { Router } from "@angular/router"
-import { BehaviorSubject } from "rxjs"
+import { BehaviorSubject, filter } from "rxjs"
 import { AnalyticsService } from "../../services/analytics.service"
 import { BookService } from "../../services/book.service"
 import { BookmarkService } from "../../services/bookmark.service"
-import { ribbonColor } from "../../services/bookmark-ribbons.service"
+import {
+  BookmarkRibbonsService,
+  ribbonColor,
+} from "../../services/bookmark-ribbons.service"
 import { HapticsService } from "../../services/haptics.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { BookmarkSelectorComponent } from "./bookmark-selector.component"
@@ -26,6 +30,7 @@ describe("BookmarkSelectorComponent", () => {
   let routerSpy: SpyObj<Router>
   let analyticsServiceSpy: SpyObj<AnalyticsService>
   let bookmarksSubject: BehaviorSubject<Bookmark[]>
+  let booksSubject: BehaviorSubject<Book[]>
 
   const mockData = { bookId: "GEN", chapter: 1 }
   const mockBookmarks: Bookmark[] = [
@@ -39,9 +44,16 @@ describe("BookmarkSelectorComponent", () => {
     ])
     const bookSpy = createSpyObj("BookService", [
       "findBookById",
+      "getBooks",
       "getUrlAbrv",
       "getChapterUrlSegment",
     ])
+    booksSubject = new BehaviorSubject<Book[]>([])
+    // As BookService: books$ waits for a non-empty list.
+    bookSpy.getBooks.mockImplementation(() => booksSubject.value)
+    void Object.defineProperty(bookSpy, "books$", {
+      get: () => booksSubject.pipe(filter((list) => list.length > 0)),
+    })
     const sheetSpy = createSpyObj("MatBottomSheetRef", ["dismiss"])
     const rSpy = createSpyObj("Router", ["navigate"])
     analyticsServiceSpy = createSpyObj("AnalyticsService", ["track"])
@@ -52,10 +64,14 @@ describe("BookmarkSelectorComponent", () => {
       get: () => bookmarksSubject.asObservable(),
     })
 
-    bookmarkSpy.addBookmark.mockResolvedValue(undefined)
+    bookmarkSpy.addBookmark.mockResolvedValue(true)
     hapticsSpy = createSpyObj("HapticsService", ["light", "success"])
-    bookmarkSpy.removeBookmark.mockResolvedValue(undefined)
-    bookSpy.findBookById.mockReturnValue({ abrv: "Mc", shortName: "Marcos" })
+    bookmarkSpy.removeBookmark.mockResolvedValue(true)
+    bookSpy.findBookById.mockReturnValue({
+      abrv: "Mc",
+      shortName: "Marcos",
+      chapterCount: 16,
+    })
     bookSpy.getUrlAbrv.mockReturnValue("mrk")
     bookSpy.getChapterUrlSegment.mockImplementation((chapter: number) =>
       chapter === 0 ? "intro" : chapter.toString(),
@@ -67,6 +83,7 @@ describe("BookmarkSelectorComponent", () => {
         CommonModule,
         MatButtonModule,
         MatIconModule,
+        MatMenuModule,
       ],
       providers: [
         { provide: MAT_BOTTOM_SHEET_DATA, useValue: mockData },
@@ -95,6 +112,39 @@ describe("BookmarkSelectorComponent", () => {
 
   it("should create", () => {
     expect(component).toBeTruthy()
+  })
+
+  // A first launch offline, or /indice with the API down: no books at all.
+  it("shows the ribbons at once while the books are missing", () => {
+    expect(component.ribbons.length).toBe(8)
+    expect(
+      component.ribbons.find((r) => r.value === "blue")?.bookmark,
+    ).toBeTruthy()
+  })
+
+  // Opened before the books loaded, the sheet kept their provisional rows.
+  it("redraws the ribbons once the books load", () => {
+    const ribbons = vi.spyOn(TestBed.inject(BookmarkRibbonsService), "ribbons")
+    booksSubject.next([{ id: "mrk" } as Book])
+    expect(ribbons).toHaveBeenCalledOnce()
+  })
+
+  // Unknown until the books load, then proven not to exist.
+  it("frees a ribbon once its book loads without that chapter", () => {
+    _bookServiceSpy.findBookById.mockImplementation(() =>
+      booksSubject.value.length
+        ? ({ abrv: "Mc", shortName: "Marcos", chapterCount: 16 } as Book)
+        : undefined,
+    )
+    bookmarksSubject.next([
+      { bookId: "MRK", chapter: 99, color: "blue", timestamp: 1 },
+    ])
+    const blue = () => component.ribbons.find((r) => r.value === "blue")
+    expect(blue()?.bookmark).toBeTruthy()
+
+    booksSubject.next([{ id: "mrk" } as Book])
+
+    expect(blue()?.bookmark).toBeUndefined()
   })
 
   it("should initialize ribbons based on current bookmarks", () => {
@@ -155,12 +205,6 @@ describe("BookmarkSelectorComponent", () => {
     return computed
   }
 
-  it("should toggle delete mode", () => {
-    expect(component.isDeleteMode).toBe(false)
-    component.toggleDeleteMode()
-    expect(component.isDeleteMode).toBe(true)
-  })
-
   it("should navigate when clicking a ribbon assigned elsewhere", () => {
     const blueRibbon = component.ribbons.find((r) => r.value === "blue")
     expect(blueRibbon).toBeTruthy()
@@ -172,7 +216,7 @@ describe("BookmarkSelectorComponent", () => {
     expect(bottomSheetRefSpy.dismiss).toHaveBeenCalled()
   })
 
-  it("should add bookmark when clicking an empty ribbon", () => {
+  it("should add bookmark when clicking an empty ribbon", async () => {
     const redRibbon = component.ribbons.find((r) => r.value === "red")
     expect(redRibbon).toBeTruthy()
     if (redRibbon) {
@@ -181,6 +225,7 @@ describe("BookmarkSelectorComponent", () => {
 
     expect(bookmarkServiceSpy.addBookmark).toHaveBeenCalledWith("GEN", 1, "red")
     expect(bottomSheetRefSpy.dismiss).not.toHaveBeenCalled()
+    await new Promise((resolve) => setTimeout(resolve))
     expect(hapticsSpy.success).toHaveBeenCalled()
   })
 
@@ -201,15 +246,290 @@ describe("BookmarkSelectorComponent", () => {
     expect(bottomSheetRefSpy.dismiss).toHaveBeenCalled()
   })
 
-  it("should delete bookmark when in delete mode", () => {
-    component.toggleDeleteMode()
-    const blueRibbon = component.ribbons.find((r) => r.value === "blue")
-    expect(blueRibbon).toBeTruthy()
-    if (blueRibbon) {
-      component.handleRibbonClick(blueRibbon)
+  describe("removing a ribbon", () => {
+    const button = (label: string): HTMLButtonElement =>
+      fixture.nativeElement.querySelector(
+        `.color-button[aria-label^="${label}"]`,
+      )
+    const removeItem = (): HTMLElement | null =>
+      document.querySelector(".mat-mdc-menu-panel [mat-menu-item]")
+    const undoButton = (): HTMLButtonElement | null =>
+      fixture.nativeElement.querySelector(".remove-undo")
+    const rightClick = (el: HTMLElement) =>
+      el.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          button: 2,
+          clientX: 20,
+          clientY: 20,
+        }),
+      )
+    const touch = (el: HTMLElement, type: string, x = 20) =>
+      el.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          pointerType: "touch",
+          clientX: x,
+          clientY: 20,
+        }),
+      )
+    const settle = async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
     }
 
-    expect(bookmarkServiceSpy.removeBookmark).toHaveBeenCalledWith("MRK", 2)
+    it("has no delete-mode toggle", () => {
+      expect(fixture.nativeElement.querySelector("[aria-pressed]")).toBeNull()
+      expect(
+        fixture.nativeElement.querySelector(
+          '[aria-label="Alternar modo de eliminação"]',
+        ),
+      ).toBeNull()
+    })
+
+    it("opens the passage on a tap and never removes", () => {
+      button("Azul,").click()
+      expect(routerSpy.navigate).toHaveBeenCalledWith(["mrk", "2"])
+      expect(bookmarkServiceSpy.removeBookmark).not.toHaveBeenCalled()
+    })
+
+    it("opens the menu on right-click, above the sheet, and removes on choosing", async () => {
+      rightClick(button("Azul,"))
+      await settle()
+      const item = removeItem()
+      expect(item?.textContent).toContain("Remover marcador")
+      expect(item?.querySelector("mat-icon")?.textContent).toBe("delete")
+      // The menu is the topmost thing at its own position.
+      const box = (
+        document.querySelector(".mat-mdc-menu-panel") as HTMLElement
+      ).getBoundingClientRect()
+      expect(
+        document
+          .elementFromPoint(box.left + 5, box.top + 5)
+          ?.closest(".mat-mdc-menu-panel"),
+      ).not.toBeNull()
+      expect(bookmarkServiceSpy.removeBookmark).not.toHaveBeenCalled()
+
+      item?.click()
+      expect(bookmarkServiceSpy.removeBookmark).toHaveBeenCalledWith("MRK", 2)
+    })
+
+    it("offers free ribbons no menu", async () => {
+      rightClick(button("Vermelho"))
+      await settle()
+      expect(removeItem()).toBeNull()
+    })
+
+    it("opens the menu on a long press without navigating", async () => {
+      vi.useFakeTimers()
+      const blue = button("Azul,")
+      touch(blue, "pointerdown")
+      await vi.advanceTimersByTimeAsync(499)
+      expect(removeItem()).toBeNull()
+      await vi.advanceTimersByTimeAsync(2)
+      touch(blue, "pointerup")
+      await settle()
+      // Lifting the finger clicks whatever is under it by now: the menu,
+      // which a click closes. Seen in Chrome with real touch input.
+      const panel = document.querySelector(".mat-mdc-menu-content")
+      panel?.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+      )
+      await settle()
+
+      expect(removeItem()).not.toBeNull()
+      expect(routerSpy.navigate).not.toHaveBeenCalled()
+      expect(bottomSheetRefSpy.dismiss).not.toHaveBeenCalled()
+
+      // The next touch is a new gesture: its click removes the ribbon.
+      const item = removeItem() as HTMLElement
+      touch(item, "pointerdown")
+      item.click()
+      await settle()
+      expect(bookmarkServiceSpy.removeBookmark).toHaveBeenCalled()
+    })
+
+    it("arms no long press for a held mouse button or on a free ribbon", async () => {
+      vi.useFakeTimers()
+      const opened = vi.fn()
+      const swallowed = vi.fn()
+
+      // The mouse has a right-click of its own.
+      const blue = button("Azul,")
+      blue.addEventListener("contextmenu", opened)
+      blue.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          pointerType: "mouse",
+        }),
+      )
+      await vi.advanceTimersByTimeAsync(600)
+
+      // A free ribbon has nothing to remove; its press must not eat a click.
+      const red = button("Vermelho")
+      red.addEventListener("contextmenu", opened)
+      touch(red, "pointerdown")
+      await vi.advanceTimersByTimeAsync(600)
+
+      expect(opened).not.toHaveBeenCalled()
+      expect(removeItem()).toBeNull()
+      document.body.addEventListener("click", swallowed, { once: true })
+      document.body.click()
+      expect(swallowed).toHaveBeenCalled()
+    })
+
+    it("drops a press still held when the sheet is destroyed", async () => {
+      vi.useFakeTimers()
+      const blue = button("Azul,")
+      const opened = vi.fn()
+      blue.addEventListener("contextmenu", opened)
+      touch(blue, "pointerdown")
+      fixture.destroy()
+      await vi.advanceTimersByTimeAsync(600)
+
+      expect(opened).not.toHaveBeenCalled()
+      // Nor is the page's next click swallowed.
+      const clicked = vi.fn()
+      document.body.addEventListener("click", clicked, { once: true })
+      document.body.click()
+      expect(clicked).toHaveBeenCalled()
+    })
+
+    it("treats a short or moving touch as a tap, not a long press", async () => {
+      vi.useFakeTimers()
+      const blue = button("Azul,")
+      touch(blue, "pointerdown")
+      await vi.advanceTimersByTimeAsync(200)
+      touch(blue, "pointerup")
+      await vi.advanceTimersByTimeAsync(600)
+      expect(removeItem()).toBeNull()
+
+      touch(blue, "pointerdown")
+      touch(blue, "pointermove", 60)
+      await vi.advanceTimersByTimeAsync(600)
+      expect(removeItem()).toBeNull()
+    })
+
+    it("tells screen readers the action exists, on marked ribbons only", () => {
+      const hintId = button("Azul,").getAttribute("aria-describedby")
+      expect(hintId).toBeTruthy()
+      expect(
+        fixture.nativeElement.querySelector(`#${hintId}`).textContent,
+      ).toContain("Shift+F10")
+      expect(button("Vermelho").hasAttribute("aria-describedby")).toBe(false)
+    })
+
+    it("offers an undo that puts the ribbon back where it was", async () => {
+      rightClick(button("Azul,"))
+      await settle()
+      removeItem()?.click()
+      bookmarksSubject.next([])
+      fixture.detectChanges()
+      expect(undoButton()?.textContent).toContain(
+        "Desfazer: o marcador azul volta a Mc 2",
+      )
+
+      bookmarkServiceSpy.addBookmark.mockClear()
+      undoButton()?.click()
+      expect(bookmarkServiceSpy.addBookmark).toHaveBeenCalledWith(
+        "MRK",
+        2,
+        "blue",
+      )
+      bookmarksSubject.next(mockBookmarks)
+      fixture.detectChanges()
+      expect(undoButton()).toBeNull()
+    })
+
+    it("offers no undo for a removal that failed to save", async () => {
+      bookmarkServiceSpy.removeBookmark.mockRejectedValue(new Error("Quota"))
+      rightClick(button("Azul,"))
+      await settle()
+      removeItem()?.click()
+      await settle()
+      fixture.detectChanges()
+
+      expect(undoButton()).toBeNull()
+    })
+
+    it("drops the undo when the ribbon is marked again some other way", async () => {
+      rightClick(button("Azul,"))
+      await settle()
+      removeItem()?.click()
+      bookmarksSubject.next([])
+      fixture.detectChanges()
+      expect(undoButton()).not.toBeNull()
+
+      bookmarksSubject.next([
+        { bookId: "GEN", chapter: 1, color: "blue", timestamp: 9 },
+      ])
+      fixture.detectChanges()
+      expect(undoButton()).toBeNull()
+    })
+
+    it("drops the undo when another ribbon takes the removed one's chapter", async () => {
+      rightClick(button("Azul,"))
+      await settle()
+      removeItem()?.click()
+      bookmarksSubject.next([])
+      fixture.detectChanges()
+      expect(undoButton()).not.toBeNull()
+
+      // A chapter holds one ribbon: putting blue back would delete red.
+      bookmarksSubject.next([
+        { bookId: "MRK", chapter: 2, color: "red", timestamp: 9 },
+      ])
+      fixture.detectChanges()
+      expect(undoButton()).toBeNull()
+    })
+  })
+
+  describe("the long-press hint", () => {
+    const hint = (): HTMLElement | null =>
+      fixture.nativeElement.querySelector(".ribbon-hint")
+
+    /** Renders the sheet with these pointers, as (any-pointer: …) sees them. */
+    function withPointers(...pointers: ("fine" | "coarse")[]): void {
+      vi.spyOn(window, "matchMedia").mockImplementation(
+        (query) =>
+          ({
+            matches: pointers.some((p) => query === `(any-pointer: ${p})`),
+          }) as MediaQueryList,
+      )
+      fixture = TestBed.createComponent(BookmarkSelectorComponent)
+      fixture.detectChanges()
+    }
+
+    // A mouse has no long press: it removes by right-click.
+    it("tells a mouse to right-click while a ribbon marks a passage", () => {
+      withPointers("fine")
+      expect(hint()?.textContent).toContain(
+        "Clique com o botão direito num marcador para o remover.",
+      )
+    })
+
+    it("tells a finger to hold", () => {
+      withPointers("coarse")
+      expect(hint()?.textContent).toContain(
+        "Mantenha premido um marcador para o remover.",
+      )
+    })
+
+    // A tablet with a mouse, or a touch-screen laptop: the primary pointer
+    // alone gave one of them a way that did nothing.
+    it("tells both ways when there are both a mouse and a finger", () => {
+      withPointers("coarse", "fine")
+      expect(hint()?.textContent).toContain(
+        "Mantenha premido ou clique com o botão direito num marcador para o remover.",
+      )
+    })
+
+    it("is absent when no ribbon marks one", () => {
+      bookmarksSubject.next([])
+      fixture.detectChanges()
+      expect(hint()).toBeNull()
+    })
   })
 
   describe("moving a ribbon read on from", () => {

@@ -48,6 +48,7 @@ describe("NativeChromeService", () => {
     setState: Mock
     setProgress: Mock
     showPicker: Mock
+    showPassageHint: Mock
     showBookmarks: Mock
     updateBookmarks: Mock
     showToast: Mock
@@ -72,6 +73,10 @@ describe("NativeChromeService", () => {
         .mockResolvedValue({ top: 116, bottom: 82 }),
       setProgress: vi.fn().mockName("setProgress").mockResolvedValue(undefined),
       showPicker: vi.fn().mockName("showPicker").mockResolvedValue(undefined),
+      showPassageHint: vi
+        .fn()
+        .mockName("showPassageHint")
+        .mockResolvedValue(undefined),
       showBookmarks: vi
         .fn()
         .mockName("showBookmarks")
@@ -169,6 +174,7 @@ describe("NativeChromeService", () => {
       service.show(READER)
       service.hide()
       service.showPicker({} as PassagePickerData)
+      service.showPassageHint()
       const stop = service.trackScroll(document.createElement("div"))
       stop()
       await vi.advanceTimersByTimeAsync(0)
@@ -178,6 +184,7 @@ describe("NativeChromeService", () => {
       expect(plugin.addListener).not.toHaveBeenCalled()
       expect(plugin.setState).not.toHaveBeenCalled()
       expect(plugin.showPicker).not.toHaveBeenCalled()
+      expect(plugin.showPassageHint).not.toHaveBeenCalled()
     })
   }
 
@@ -419,6 +426,11 @@ describe("NativeChromeService", () => {
     }
     create("ios").showPicker(data)
     expect(plugin.showPicker).toHaveBeenCalledWith(data)
+  })
+
+  it("asks the app for its tip on the passage", () => {
+    create("ios").showPassageHint()
+    expect(plugin.showPassageHint).toHaveBeenCalledTimes(1)
   })
 
   it("removes the bars once the page is gone", async () => {
@@ -1150,7 +1162,7 @@ describe("NativeChromeService", () => {
         <h3 data-section-heading style="height: 20px; margin: 0">O Verbo fez-se homem</h3>
         <div style="height: 500px"></div>
         <p style="height: 20px; margin: 0">
-          <span data-section-heading>O testemunho de João</span> (Mt 3,1-12)
+          <span data-section-heading>O testemunho de <span class="allCaps">João</span></span> (Mt 3,1-12)
         </p>
         <div style="height: 2000px"></div>`
       scroller.appendChild(content)
@@ -1219,7 +1231,7 @@ describe("NativeChromeService", () => {
       expect(lastState().subtitle).toBe("O Verbo fez-se homem")
 
       await scrollTo(700)
-      expect(lastState().subtitle).toBe("O testemunho de João")
+      expect(lastState().subtitle).toBe("O testemunho de JOÃO")
 
       await scrollTo(0)
       expect(lastState().subtitle).toBeNull()

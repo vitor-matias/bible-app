@@ -1,21 +1,20 @@
 import { BreakpointObserver } from "@angular/cdk/layout"
 import { Location } from "@angular/common"
+import { provideLocationMocks } from "@angular/common/testing"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
-import { MatBottomSheet } from "@angular/material/bottom-sheet"
-import { MatDialog } from "@angular/material/dialog"
 import { By } from "@angular/platform-browser"
 import {
   ActivatedRoute,
   convertToParamMap,
+  NavigationEnd,
   NavigationSkipped,
   provideRouter,
   Router,
 } from "@angular/router"
+import { RouterTestingHarness } from "@angular/router/testing"
 import { BehaviorSubject, of, Subject } from "rxjs"
 import { UnifiedGesturesDirective } from "../../directives/unified-gesture.directive"
 import { AnalyticsService } from "../../services/analytics.service"
-import { AppPromoService } from "../../services/app-promo.service"
-import { BackButtonService } from "../../services/back-button.service"
 import { BibleReferenceService } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
 import { BookmarkService } from "../../services/bookmark.service"
@@ -26,14 +25,13 @@ import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
 import { NativeReportService } from "../../services/native-report.service"
 import { OnboardingService } from "../../services/onboarding.service"
+import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
-import { PwaInstallService } from "../../services/pwa-install.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
+import { forceColors, systemColor } from "../../testing/forced-colors"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
-import { BookmarkSelectorComponent } from "../bookmark-selector/bookmark-selector.component"
-import { ReportProblemComponent } from "../report-problem/report-problem.component"
 import { PastoralIndexComponent } from "./pastoral-index.component"
 import entries from "./pastoral-index.data.json"
 
@@ -63,8 +61,6 @@ describe("PastoralIndexComponent", () => {
   let toast: SpyObj<ToastService>
   let onboarding: SpyObj<OnboardingService>
   let bookmarks: BehaviorSubject<Bookmark[]>
-  let bottomSheet: SpyObj<MatBottomSheet>
-  let dialog: SpyObj<MatDialog>
   let nativeBookmarks: SpyObj<NativeBookmarksService>
   let analyticsOn: boolean
   let nativeReport: SpyObj<NativeReportService>
@@ -94,6 +90,7 @@ describe("PastoralIndexComponent", () => {
     desktop = false,
     animated = false,
     android = false,
+    hosted = false,
   ) {
     wide = new BehaviorSubject({ matches: desktop })
     // A tap opens its theme at once; "scrolling to a theme" animates.
@@ -105,8 +102,6 @@ describe("PastoralIndexComponent", () => {
     toast = createSpyObj("ToastService", ["showReturnToIndex"])
     onboarding = createSpyObj("OnboardingService", ["open"])
     bookmarks = new BehaviorSubject<Bookmark[]>([])
-    bottomSheet = createSpyObj("MatBottomSheet", ["open"])
-    dialog = createSpyObj("MatDialog", ["open"])
     nativeBookmarks = createSpyObj("NativeBookmarksService", ["open"])
     analyticsOn = true
     nativeReport = createSpyObj("NativeReportService", ["open"])
@@ -128,19 +123,32 @@ describe("PastoralIndexComponent", () => {
       imports: [PastoralIndexComponent],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: { paramMap: params } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: params,
+            // The reader's route, on the web: { path: "indice", data: { index: true } }.
+            snapshot: { data: hosted ? { index: true } : {} },
+          },
+        },
         { provide: SeoService, useValue: seo },
         { provide: ToastService, useValue: toast },
         { provide: NativeChromeService, useValue: chrome },
         { provide: ThemeService, useValue: themes },
         { provide: OnboardingService, useValue: onboarding },
-        { provide: BookmarkService, useValue: { bookmarks$: bookmarks } },
-        { provide: MatBottomSheet, useValue: bottomSheet },
-        { provide: MatDialog, useValue: dialog },
+        {
+          provide: BookmarkService,
+          useValue: {
+            bookmarks$: bookmarks,
+            getBookmark: (bookId: string, chapter: number) =>
+              bookmarks.value.find(
+                (b) => b.bookId === bookId && b.chapter === chapter,
+              ),
+          },
+        },
         { provide: NativeBookmarksService, useValue: nativeBookmarks },
         { provide: NativeReportService, useValue: nativeReport },
         { provide: HapticsService, useValue: haptics },
-        { provide: BackButtonService, useValue: { closeOnBack: vi.fn() } },
         {
           provide: AnalyticsService,
           useValue: {
@@ -155,15 +163,6 @@ describe("PastoralIndexComponent", () => {
               Promise.resolve({ release: "1.0.0", build: "abc123" }),
           },
         },
-        {
-          provide: PwaInstallService,
-          useValue: { canPromptInstall$: of(true) },
-        },
-        // No store app here: the menu's store link is the header's to test.
-        {
-          provide: AppPromoService,
-          useValue: { deviceStore: () => null, markSeen: vi.fn() },
-        },
         { provide: BreakpointObserver, useValue: { observe: () => wide } },
         {
           provide: BookService,
@@ -174,7 +173,9 @@ describe("PastoralIndexComponent", () => {
             getAboutBook: () => ({ abrv: "Sobre" }) as Book,
             findBook: (abrv: string) =>
               CANON.find(
-                (b) => b.abrv.replace(" ", "") === abrv.replace(/\s/g, ""),
+                (b) =>
+                  b.id === abrv ||
+                  b.abrv.replace(" ", "") === abrv.replace(/\s/g, ""),
               ),
             getUrlAbrv: (book: Book) =>
               book.abrv.replace(" ", "").toLowerCase(),
@@ -201,10 +202,7 @@ describe("PastoralIndexComponent", () => {
     Promise.allSettled(document.getAnimations().map((a) => a.finished))
 
   /** Taps a theme's panel header in the list. */
-  async function tap(
-    fixture: ComponentFixture<PastoralIndexComponent>,
-    slug: string,
-  ) {
+  async function tap(fixture: ComponentFixture<unknown>, slug: string) {
     const el: HTMLElement = fixture.nativeElement
     el.querySelector<HTMLElement>(
       `#tema-${slug} mat-expansion-panel-header`,
@@ -329,6 +327,26 @@ describe("PastoralIndexComponent", () => {
       expect(text).toContain("Ex 12,1-13,10.8 (n).11 (n).15 (n)")
     })
 
+    // Perdão: "Mt 5,23-26; 6,12 (n).14-15; 18,21-25.32-35"; the verses after
+    // the first range were dropped.
+    it("spans all the verses of a list", async () => {
+      expect(await linkOf("perdao", "18,21-25.32-35")).toBe(
+        "/mt/18?verseStart=21&verseEnd=35",
+      )
+    })
+
+    it("spans a list past its mark, the notes the mark's verse's", async () => {
+      expect(await linkOf("perdao", "6,12 (n).14-15")).toBe(
+        "/mt/6?verseStart=12&verseEnd=15&notes=12",
+      )
+    })
+
+    it("spans a list marked twice, the notes the first mark's", async () => {
+      expect(await linkOf("misericordia", "Sb 12,21 (n).24-25")).toBe(
+        "/sb/12?verseStart=21&verseEnd=25&notes=21",
+      )
+    })
+
     it("finds the verse the mark follows in a list", async () => {
       // "1 Jo 3,16-18.16 (n)": the mark is on the second verses named.
       expect(await linkOf("amor", "1 Jo 3,16-18.16")).toContain("notes=16")
@@ -343,11 +361,18 @@ describe("PastoralIndexComponent", () => {
     expect(text).not.toMatch(/\s[;.]/)
   })
 
-  it("keeps the page's name at a theme's own address too", async () => {
+  // Every theme's page had the index's title, the same in each tab.
+  it("titles a theme's own address with the theme", async () => {
     await open("amor")
 
     expect(seo.updateForPastoralIndex).toHaveBeenCalledOnce()
-    expect(seo.updateForPastoralIndex).toHaveBeenCalledWith()
+    expect(seo.updateForPastoralIndex).toHaveBeenCalledWith("Amor")
+  })
+
+  it("keeps the index's title at its own address", async () => {
+    await open()
+
+    expect(seo.updateForPastoralIndex).toHaveBeenCalledWith(undefined)
   })
 
   it("follows the address to another theme in the same view", async () => {
@@ -389,163 +414,90 @@ describe("PastoralIndexComponent", () => {
     expect(font("mat-panel-title")).toContain("Literata")
   })
 
-  describe("the hamburger menu", () => {
-    /** The menu's items, in its overlay, by label. */
-    async function openMenu(fixture: ComponentFixture<PastoralIndexComponent>) {
-      fixture.nativeElement.querySelector('[aria-label="Menu"]').click()
-      await fixture.whenStable()
-      fixture.detectChanges()
-      return (label: string) =>
-        [...document.querySelectorAll<HTMLElement>("[mat-menu-item]")].find(
-          (item) => item.textContent?.includes(label),
-        )
-    }
+  describe("hosted by the reader, on the web", () => {
+    /** A text size the reader chose, at 150%. */
+    const enlarged = () =>
+      vi.spyOn(PreferencesService.prototype, "getFontSize").mockReturnValue(150)
 
-    it("takes the back button's place in the toolbar", async () => {
-      const fixture = await open()
-      const toolbar = fixture.nativeElement.querySelector("mat-toolbar")
+    it("leaves the header, the heading and the main landmark to the reader", async () => {
+      const el: HTMLElement = (
+        await open(undefined, false, false, false, false, false, true)
+      ).nativeElement
 
-      expect(toolbar.querySelector('[aria-label="Voltar"]')).toBeNull()
-      expect(toolbar.querySelector(".content > button")?.textContent).toContain(
-        "menu",
-      )
-      expect(toolbar.querySelector('[aria-label="Pesquisar"]')).not.toBeNull()
+      expect(el.querySelector("header")).toBeNull()
+      expect(el.querySelector("h1")).toBeNull()
+      expect(el.querySelector('[role="main"], main')).toBeNull()
+      expect(el.querySelector("mat-accordion")).not.toBeNull()
     })
 
-    it("is the reader's, less auto-scroll and the view mode", async () => {
-      const fixture = await open()
-      await openMenu(fixture)
-      const labels = [
-        ...document.querySelectorAll(".mat-mdc-menu-panel [mat-menu-item]"),
-      ].map(
-        (item) =>
-          item.getAttribute("aria-label") ??
-          [...item.querySelectorAll("span")]
-            .map((span) => span.textContent?.trim())
-            .filter(Boolean)
-            .at(-1),
+    it("tells the reader's header the theme open, as it changes", async () => {
+      const fixture = await open(
+        "amor",
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
       )
+      const state = TestBed.inject(PastoralIndexState)
+      expect(state.slug()).toBe("amor")
+      expect(seo.updateForPastoralIndex).toHaveBeenLastCalledWith("Amor")
 
-      expect(labels).toEqual([
-        "Tema: Claro",
-        "Diminuir texto",
-        "Aumentar texto",
-        "Marcadores",
-        ...(typeof navigator.share === "function" ? ["Partilhar"] : []),
-        "Instalar a app",
-        "Como usar a app",
-        "Sobre a Bíblia",
-        "Reportar erro",
-        expect.stringContaining("Política de Privacidade"),
-      ])
-      expect(document.querySelector(".menu-version")?.textContent).toContain(
-        "1.0.0 · abc123",
-      )
+      await tap(fixture, "amor")
+      expect(state.slug()).toBeNull()
+      await tap(fixture, "abel")
+      expect(state.slug()).toBe("abel")
+
+      fixture.destroy()
+      expect(state.slug()).toBeNull()
     })
 
-    it("changes the reader's text size here too", async () => {
-      const fixture = await open()
-      const preferences = TestBed.inject(PreferencesService)
-      const before = preferences.getFontSize("reader")
-      const accordion = fixture.nativeElement.querySelector("mat-accordion")
-      const start = Number.parseFloat(accordion.style.fontSize) || 100
-      await openMenu(fixture)
+    it("names no theme for an address without one", async () => {
+      vi.spyOn(Router.prototype, "navigate").mockResolvedValue(true)
+      await open("nao-existe", false, false, false, false, false, true)
 
-      ;(
-        document.querySelector('[aria-label="Aumentar texto"]') as HTMLElement
-      ).click()
+      expect(TestBed.inject(PastoralIndexState).slug()).toBeNull()
+    })
 
-      expect(Number.parseFloat(accordion.style.fontSize)).toBeGreaterThan(start)
-      // The menu stays open, as the text changes behind it.
+    // The reader's text container sizes the text around the page already.
+    it("sizes its text by the reader's alone, not twice", async () => {
+      enlarged()
+      const fixture = await open(
+        undefined,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+      )
+      const accordion: HTMLElement =
+        fixture.nativeElement.querySelector("mat-accordion")
+
+      expect(accordion.style.fontSize).toBe("")
+      expect(fixture.componentInstance.textSizeState()).toBeNull()
+    })
+
+    it("sizes its own text where it is the page", async () => {
+      enlarged()
+      const fixture = await open(undefined, true)
+
       expect(
-        document.querySelector('[aria-label="Diminuir texto"]'),
-      ).not.toBeNull()
-      if (before === null) preferences.clearFontSize("reader")
-      else preferences.setFontSize(before, "reader")
+        fixture.nativeElement.querySelector("mat-accordion").style.fontSize,
+      ).toBe("150%")
+      expect(fixture.componentInstance.textSizeState()?.percent).toBe(150)
     })
+  })
 
-    it("reports a problem on the theme open, by its name", async () => {
-      const fixture = await open("amor")
-      const item = await openMenu(fixture)
+  // The apps draw the bars, over a page that has no header of its own.
+  it("keeps a heading and the main landmark where the apps draw the bars", async () => {
+    const fixture = await open(undefined, true)
+    const el: HTMLElement = fixture.nativeElement
 
-      item("Reportar erro")?.click()
-
-      expect(dialog.open).toHaveBeenCalledWith(
-        ReportProblemComponent,
-        expect.objectContaining({
-          data: {
-            book: expect.objectContaining({
-              id: "indice/amor",
-              shortName: "Amor",
-            }),
-            chapter: 1,
-          },
-        }),
-      )
-    })
-
-    it("offers reporting only where analytics carries the report", async () => {
-      const fixture = await open()
-      analyticsOn = false
-      const item = await openMenu(fixture)
-
-      expect(item("Reportar erro")).toBeUndefined()
-    })
-
-    it("opens the ribbons on the theme open, or else on the index", async () => {
-      const fixture = await open("amor")
-      const item = await openMenu(fixture)
-      item("Marcadores")?.click()
-      expect(bottomSheet.open).toHaveBeenLastCalledWith(
-        BookmarkSelectorComponent,
-        { data: { bookId: "indice/amor", chapter: 1 } },
-      )
-
-      params.next(convertToParamMap({}))
-      fixture.componentInstance.openBookmarks()
-      expect(bottomSheet.open).toHaveBeenLastCalledWith(
-        BookmarkSelectorComponent,
-        { data: { bookId: "indice", chapter: 1 } },
-      )
-    })
-
-    it("cycles the theme and stays open", async () => {
-      const fixture = await open()
-      await openMenu(fixture)
-      const button = () =>
-        document.querySelector<HTMLElement>(
-          '.menu-control[aria-label^="Tema:"]',
-        )
-
-      expect(button()?.getAttribute("aria-label")).toBe("Tema: Claro")
-      button()?.click()
-
-      expect(themes.toggleTheme).toHaveBeenCalled()
-      expect(button()).not.toBeNull()
-    })
-
-    it("opens the help and the About page", async () => {
-      const fixture = await open()
-      const navigate = vi
-        .spyOn(TestBed.inject(Router), "navigate")
-        .mockResolvedValue(true)
-      const item = await openMenu(fixture)
-
-      item("Como usar a app")?.click()
-      expect(onboarding.open).toHaveBeenCalledWith("menu")
-
-      fixture.componentInstance.openAbout()
-      expect(navigate).toHaveBeenCalledWith(["/", "sobre", 1])
-    })
-
-    it("links the privacy policy, in a new tab", async () => {
-      const fixture = await open()
-      const item = await openMenu(fixture)
-
-      const privacy = item("Política de Privacidade")
-      expect(privacy?.getAttribute("target")).toBe("_blank")
-      expect(privacy?.getAttribute("href")).toContain("politica-de-privacidade")
-    })
+    expect(el.querySelector("header")).toBeNull()
+    expect(el.querySelector("h1")?.textContent).toBe("Índice Bíblico-Pastoral")
+    expect(el.querySelector('[role="main"]')).not.toBeNull()
   })
 
   describe("ribbons on a theme", () => {
@@ -570,7 +522,6 @@ describe("PastoralIndexComponent", () => {
       fixture.componentInstance.openBookmarks()
 
       expect(nativeBookmarks.open).toHaveBeenCalledWith("indice/amor", 1)
-      expect(bottomSheet.open).not.toHaveBeenCalled()
     })
 
     it("shows the ribbon on the theme's title, even closed", async () => {
@@ -610,6 +561,83 @@ describe("PastoralIndexComponent", () => {
       expect(fixture.componentInstance.entry()?.slug).toBe("amor")
       expect(replaceState.mock.lastCall?.[0]).toBe("/indice/amor")
     })
+
+    describe("with the real router", () => {
+      /** The page at its two routes, as the app has them. */
+      async function route(url: string, desktop = false) {
+        TestBed.configureTestingModule({
+          providers: [provideLocationMocks()],
+        })
+        ;(await open(undefined, false, false, desktop)).destroy()
+        TestBed.inject(Router).resetConfig([
+          { path: "indice", component: PastoralIndexComponent },
+          { path: "indice/:slug", component: PastoralIndexComponent },
+        ])
+        const harness = await RouterTestingHarness.create(url)
+        return {
+          harness,
+          page: harness.routeDebugElement
+            ?.componentInstance as PastoralIndexComponent,
+          router: TestBed.inject(Router),
+          location: TestBed.inject(Location),
+        }
+      }
+
+      it("opens the ribbon's theme the page arrived at, over another", async () => {
+        const { harness, page, router, location } = await route("/indice/agua")
+        await tap(harness.fixture, "amor")
+        expect(location.path()).toBe("/indice/amor")
+
+        await router.navigateByUrl("/indice/agua")
+        await harness.fixture.whenStable()
+
+        expect(location.path()).toBe("/indice/agua")
+        expect(page.entry()?.slug).toBe("agua")
+        expect(page.expandedSlug()).toBe("agua")
+      })
+
+      it("closes the open theme for the ribbon of the index", async () => {
+        const { harness, page, router, location } = await route("/indice")
+        await tap(harness.fixture, "amor")
+        expect(location.path()).toBe("/indice/amor")
+
+        await router.navigateByUrl("/indice")
+        await harness.fixture.whenStable()
+
+        expect(location.path()).toBe("/indice")
+        expect(page.entry()).toBeUndefined()
+        expect(page.expandedSlug()).toBeNull()
+      })
+
+      it("forgets a followed theme on Back to the index", async () => {
+        const { page, router, location } = await route("/indice", true)
+        const skipped = vi.fn()
+        router.events.subscribe((event) => {
+          if (event instanceof NavigationSkipped) skipped(event.url)
+        })
+        // The app's bootstrap starts this; the harness doesn't.
+        router.setUpLocationChangeListener()
+        page.follow(new MouseEvent("click"), "amor")
+        expect(page.entry()?.slug).toBe("amor")
+
+        location.back()
+
+        await vi.waitFor(() => expect(skipped).toHaveBeenCalledWith("/indice"))
+        expect(page.entry()).toBeUndefined()
+        expect(location.path()).toBe("/indice")
+      })
+
+      it("leaves a change of theme to the route", async () => {
+        const { harness, page, router, location } = await route("/indice/agua")
+        const replaceState = vi.spyOn(location, "replaceState")
+
+        await router.navigateByUrl("/indice/amor")
+        await harness.fixture.whenStable()
+
+        expect(page.entry()?.slug).toBe("amor")
+        expect(replaceState).not.toHaveBeenCalled()
+      })
+    })
   })
 
   it("offers the way back when a citation is tapped, from its own theme", async () => {
@@ -622,6 +650,20 @@ describe("PastoralIndexComponent", () => {
     )?.click()
 
     expect(toast.showReturnToIndex).toHaveBeenCalledWith("abba")
+  })
+
+  // Every theme is open on a wide screen: «Voltar» went to the citation's
+  // theme (/indice/abba), not the address the reader was on.
+  it("offers the way back to the theme in the address, from another's citation", async () => {
+    const fixture = await open("amor", false, false, true)
+    const el: HTMLElement = fixture.nativeElement
+    vi.spyOn(TestBed.inject(Router), "navigateByUrl").mockResolvedValue(true)
+
+    el.querySelector<HTMLElement>(
+      '#tema-abba article a[href^="/mc/14"]',
+    )?.click()
+
+    expect(toast.showReturnToIndex).toHaveBeenCalledWith("amor")
   })
 
   for (const modifier of ["ctrlKey", "metaKey", "shiftKey", "altKey"]) {
@@ -694,6 +736,51 @@ describe("PastoralIndexComponent", () => {
       )
       // No theme starts with these.
       expect(letters(el)).not.toContain("X")
+    })
+
+    // iOS's section index stayed at 11 px letters 14 px apart at the largest
+    // text size, hard to hit for those who need that size.
+    it("grow in the iOS app with the text size, to letters 24 px apart", async () => {
+      const fixture = await open(undefined, true)
+      const bar = fixture.nativeElement.querySelector(
+        "alphabetical-scroll-bar",
+      ) as HTMLElement
+      const size = (percent: number) => {
+        fixture.componentInstance.textSizeState.set({
+          percent,
+          min: 70,
+          max: 235,
+          canReset: true,
+        })
+        fixture.detectChanges()
+        return getComputedStyle(bar).fontSize
+      }
+
+      expect(size(100)).toBe("11px")
+      expect(size(150)).toBe("16.5px")
+      // 1.3em apart: 24.7 px.
+      expect(size(235)).toBe("19px")
+    })
+
+    // On the iPad the letters were ~15 pt apart in a 24 px strip.
+    it("take touches past the iOS bar's letters, where that covers no row", async () => {
+      const fixture = await open(undefined, true)
+      const bar = fixture.nativeElement.querySelector(
+        "alphabetical-scroll-bar",
+      ) as HTMLElement
+      const rect = bar.getBoundingClientRect()
+      const middle = rect.top + rect.height / 2
+
+      // Past the ends, and (the spec's 800 px are wider than the list) to
+      // 44 px wide, into the margin.
+      expect(document.elementFromPoint(rect.right - 4, rect.top - 8)).toBe(bar)
+      expect(document.elementFromPoint(rect.right - 4, rect.bottom + 8)).toBe(
+        bar,
+      )
+      expect(document.elementFromPoint(rect.left - 16, middle)).toBe(bar)
+      expect(document.elementFromPoint(rect.left - 24, middle)).not.toBe(bar)
+      // The letters themselves are where they were.
+      expect(rect.width).toBe(24)
     })
 
     it("go to that letter's themes", async () => {
@@ -780,6 +867,19 @@ describe("PastoralIndexComponent", () => {
         getComputedStyle(current.querySelector(".mdc-button__label") as Element)
           .color,
       ).toBe("rgb(84, 61, 39)")
+      // Windows' contrast themes drop that background: a ring marks it.
+      await forceColors(true)
+      try {
+        expect(getComputedStyle(current).outlineColor).toBe(
+          systemColor("Highlight"),
+        )
+        const other = el.querySelector(".letters button:not(.current)")
+        expect(getComputedStyle(other as Element).outlineColor).not.toBe(
+          systemColor("Highlight"),
+        )
+      } finally {
+        await forceColors(false)
+      }
       window.scrollTo(0, 0)
     })
 
@@ -944,9 +1044,11 @@ describe("PastoralIndexComponent", () => {
     )
     // So that Back from a citation finds it open.
     expect(replaceState.mock.lastCall?.[0]).toBe("/indice/amor")
-    // The page keeps its one name, whichever theme is open.
-    expect(seo.updateForPastoralIndex).toHaveBeenCalledTimes(1)
-    expect(el.querySelector("h1")?.textContent).toBe("Índice Bíblico-Pastoral")
+    // The heading stays the page's; the title follows the address.
+    expect(seo.updateForPastoralIndex).toHaveBeenLastCalledWith("Amor")
+    expect(el.querySelector("h1")?.textContent?.trim()).toBe(
+      "Índice Bíblico-Pastoral",
+    )
   })
 
   it("folds the theme on a second tap", async () => {
@@ -996,6 +1098,19 @@ describe("PastoralIndexComponent", () => {
     fixture.componentInstance.settled("sacerdote")
     expect(scroll.mock.calls.length).toBeLessThanOrEqual(1)
   })
+
+  for (const query of ["bem aventurancas", "Bem-Aventuranças"]) {
+    it(`finds a hyphenated title by "${query}"`, async () => {
+      const fixture = await open()
+      fixture.componentInstance.query.set(query)
+
+      expect(
+        fixture.componentInstance
+          .groups()
+          .flatMap((group) => group.entries.map((entry) => entry.slug)),
+      ).toEqual(["bem-aventurancas"])
+    })
+  }
 
   it("opens a cross-reference's theme here, past the filter", async () => {
     const fixture = await open("aarao")
@@ -1057,6 +1172,33 @@ describe("PastoralIndexComponent", () => {
       expect(el.querySelectorAll("article").length).toBe(entries.length)
       // Print has no chevrons; on a phone they say a row opens.
       expect(el.querySelector(".mat-expansion-indicator")).toBeNull()
+    })
+
+    // Filtered to "amor", the one letter left stretched into a full-width pill.
+    it("keeps a lone letter button its own size", async () => {
+      const fixture = await open(undefined, false, false, true)
+      const el: HTMLElement = fixture.nativeElement
+      const input = el.querySelector("input") as HTMLInputElement
+      input.value = "amor"
+      input.dispatchEvent(new Event("input"))
+      fixture.detectChanges()
+
+      const letters = el.querySelectorAll(".letters button")
+      expect(letters.length).toBe(1)
+      expect(letters[0].getBoundingClientRect().width).toBeLessThanOrEqual(48)
+    })
+
+    // Capping the tracks at 48 px wrapped the row below about 1146 px, under
+    // the sticky tools, whose height allows for one row.
+    it("keeps every letter on one row", async () => {
+      const fixture = await open(undefined, false, false, true)
+      const el: HTMLElement = fixture.nativeElement
+      const tops = new Set(
+        [...el.querySelectorAll(".letters button")].map((button) =>
+          Math.round(button.getBoundingClientRect().top),
+        ),
+      )
+      expect(tops.size).toBe(1)
     })
 
     it("never splits a theme across two columns", async () => {
@@ -1245,6 +1387,20 @@ describe("PastoralIndexComponent", () => {
       expect(glide.mock.lastCall?.[0]).toMatchObject({ behavior: "instant" })
     })
 
+    it("doesn't open a theme on arrival once a ribbon has closed it", async () => {
+      const fixture = await openGliding()
+      glideSpy()
+      await tapGliding(fixture, "abel")
+
+      const router = TestBed.inject(Router)
+      ;(router.events as unknown as Subject<unknown>).next(
+        new NavigationEnd(1, "/indice", "/indice"),
+      )
+      await wait(2000)
+
+      expect(fixture.componentInstance.expandedSlug()).toBeNull()
+    })
+
     it("finishes the glide, at its title", async () => {
       const fixture = await openGliding()
       // The page really moves, so it arrives, with nothing left to glide.
@@ -1286,6 +1442,25 @@ describe("PastoralIndexComponent", () => {
         expect(glide.mock.calls.length).toBe(count)
       })
     }
+
+    // Tab from the header of a theme still gliding in: it will never open.
+    it("lets go of a theme tabbed away from before it opens", async () => {
+      const fixture = await openGliding()
+      glideSpy()
+      const state = TestBed.inject(PastoralIndexState)
+
+      await tapGliding(fixture, "abel")
+      expect(state.slug()).toBe("abel")
+      ;(fixture.nativeElement as HTMLElement)
+        .querySelector("#tema-abel mat-expansion-panel-header")
+        ?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
+        )
+      await wait(20)
+
+      expect(state.slug()).toBeNull()
+      expect(TestBed.inject(Location).path()).toBe("/indice")
+    })
 
     it("stops when the page goes away", async () => {
       const fixture = await openGliding()
@@ -1611,6 +1786,89 @@ describe("PastoralIndexComponent", () => {
     }
   })
 
+  // On a 393 px phone the intro and themes were justified, with rivers, while
+  // the reader beside them was ragged-right.
+  describe("on a phone", () => {
+    const frame = window.frameElement as HTMLElement | null
+    let width = ""
+
+    beforeEach(() => {
+      width = frame?.style.width ?? ""
+    })
+
+    afterEach(() => {
+      if (frame) frame.style.width = width
+      document.documentElement.classList.remove("justified-text")
+    })
+
+    it("sets the intro and themes ragged-right until justified is chosen", async () => {
+      const fixture = await open("amor")
+      const el: HTMLElement = fixture.nativeElement
+      expect(frame, "the specs run in a frame").toBeTruthy()
+      if (frame) frame.style.width = "390px"
+      const align = (selector: string) =>
+        getComputedStyle(el.querySelector(selector) as Element).textAlign
+
+      expect(align(".index-intro")).toBe("start")
+      expect(align("#tema-amor .entry")).toBe("start")
+
+      document.documentElement.classList.add("justified-text")
+      expect(align(".index-intro")).toBe("justify")
+      expect(align("#tema-amor .entry")).toBe("justify")
+    })
+
+    // The web's choice overrode the apps' ragged themes, which neither
+    // platform justifies.
+    it("keeps the apps' themes ragged when justified is chosen", async () => {
+      const fixture = await open("amor", true)
+      const el: HTMLElement = fixture.nativeElement
+      document.documentElement.classList.add("justified-text")
+
+      const entry = el.querySelector("#tema-amor .entry") as Element
+      expect(getComputedStyle(entry).textAlign).toBe("start")
+      expect(getComputedStyle(entry).hyphens).toBe("manual")
+    })
+
+    it("leaves an open theme's title in the list, not stuck over its text", async () => {
+      const fixture = await open("amor", true)
+      const title = (fixture.nativeElement as HTMLElement).querySelector(
+        "#tema-amor mat-expansion-panel-header",
+      ) as Element
+      expect(getComputedStyle(title).position).not.toBe("sticky")
+    })
+
+    // Under the status bar the title would sit in the blur meant for the
+    // bar's height, washed out, once the bars have hidden.
+    describe("the status bar's fade over the list in the iOS app", () => {
+      const body = document.body.classList
+      let host: HTMLElement
+      const fade = (edge: "::before" | "::after") =>
+        getComputedStyle(host, edge).height
+
+      beforeEach(() => {
+        host = document.createElement("pastoral-index")
+        host.style.setProperty("--app-chrome-top", "100px")
+        host.style.setProperty("--app-chrome-bottom", "80px")
+        document.body.append(host)
+        body.add("platform-ios", "native-chrome")
+      })
+
+      afterEach(() => {
+        host.remove()
+        body.remove("platform-ios", "native-chrome", "native-chrome-collapsed")
+      })
+
+      it("is as tall as the bars while they show", () => {
+        expect([fade("::before"), fade("::after")]).toEqual(["100px", "80px"])
+      })
+
+      it("shrinks to the safe area once they hide", () => {
+        body.add("native-chrome-collapsed")
+        expect([fade("::before"), fade("::after")]).toEqual(["0px", "0px"])
+      })
+    })
+  })
+
   describe("in the apps", () => {
     const lastChrome = () => chrome.show.mock.lastCall?.[0]
 
@@ -1667,6 +1925,19 @@ describe("PastoralIndexComponent", () => {
           section.groups.flatMap((group) => group.books.map((book) => book.id)),
       )
       expect(books.at(-1)).toBe("indice")
+    })
+
+    // A reader who only ever opens the books from the index must stop getting
+    // the hint that the passage is a button.
+    it("marks the picker as used when the passage is tapped", async () => {
+      localStorage.setItem("passagePickerUsed", "false")
+      try {
+        await open(undefined, true)
+        actions.next({ id: "passage" })
+        expect(localStorage.getItem("passagePickerUsed")).toBe("true")
+      } finally {
+        localStorage.removeItem("passagePickerUsed")
+      }
     })
 
     it("goes to the book the picker chose", async () => {
@@ -1876,14 +2147,13 @@ describe("PastoralIndexComponent", () => {
       )
     })
 
-    it("reports a problem in the native form, not the dialog", async () => {
+    it("reports a problem in the native form", async () => {
       await open("amor", true)
       actions.next({ id: "report" })
       expect(nativeReport.open).toHaveBeenCalledWith(
         expect.objectContaining({ id: "indice/amor", name: "Amor" }),
         1,
       )
-      expect(dialog.open).not.toHaveBeenCalled()
     })
 
     it("opens help, About and the privacy policy from the menu", async () => {
@@ -2072,6 +2342,19 @@ describe("PastoralIndexComponent", () => {
       expect(maranatha?.paragraphs).toEqual([
         ["Ver ", { text: "Vem, Senhor", slug: "vem-senhor" }, "."],
       ])
+    })
+
+    it("keeps a list apart from the numbered book after it", () => {
+      const joined = entries.flatMap((entry) =>
+        entry.paragraphs
+          .flat()
+          .flatMap((part) =>
+            typeof part === "string"
+              ? (part.match(/\(n\)\.\d+ \p{Lu}/gu) ?? [])
+              : [],
+          ),
+      )
+      expect(joined).toEqual([])
     })
 
     it("links cross-references only to entries that exist", () => {

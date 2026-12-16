@@ -1,4 +1,5 @@
 import {
+  booleanAttribute,
   Directive,
   ElementRef,
   inject,
@@ -17,7 +18,14 @@ const MIN_FONT_SIZE = 70
  * body text). The two above it left a handful of words to a line.
  */
 const MAX_FONT_SIZE = 235
-const FONT_STEP = 5
+/**
+ * One press of A-/A+ (percent points). 5 took 33 presses across the range, and
+ * a reader at 150% zoom found it slow; 10 is the Android sheet's step. Sizes
+ * stored with the old step (105, 115...) stay valid: a press lands on the grid.
+ */
+const FONT_STEP = 10
+/** The grid the iPhone's own size is rounded to: finer than a press. */
+const SYSTEM_SIZE_GRID = 5
 
 /** The text size's range, for a control that shows it (the Android app's sheet). */
 export interface TextSize {
@@ -49,7 +57,7 @@ export function startingFontSize(
   const percent = system()
   return percent === null
     ? null
-    : clamp(Math.round(percent / FONT_STEP) * FONT_STEP)
+    : clamp(Math.round(percent / SYSTEM_SIZE_GRID) * SYSTEM_SIZE_GRID)
 }
 
 @Directive({
@@ -110,17 +118,28 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   private readonly MAX_FONT_SIZE = MAX_FONT_SIZE
   /** Past this, lines are too short to justify: they set ragged-right. */
   private readonly JUSTIFY_MAX_FONT_SIZE = 180
+  /** A pinch changing the size by less than this leaves the percent as shown. */
+  private readonly PINCH_MIN_CHANGE = 0.5
   private readonly boundTouchStart = this.onTouchStart.bind(this)
   private readonly boundTouchMove = this.onTouchMove.bind(this)
   private readonly boundTouchEnd = this.onTouchEnd.bind(this)
   private readonly boundTouchCancel = this.onTouchCancel.bind(this)
   readonly fontSizeContext = input<string>()
+  /**
+   * `[unifiedGestures]="false"`: off, for text inside another element that
+   * already has the directive (it would size it twice). Read once, at init.
+   */
+  readonly enabled = input(true, {
+    alias: "unifiedGestures",
+    transform: booleanAttribute,
+  })
 
   constructor() {
     this.currentFontSize = this.BASE_FONT_SIZE
   }
 
   ngOnInit() {
+    if (!this.enabled()) return
     const element = this.el.nativeElement
     const size = startingFontSize(
       this.preferencesService.getFontSize(this.getFontSizeContext()),
@@ -220,6 +239,7 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
       }
     } else {
       // Gesture changed, reset
+      if (this.isPinchGesture) this.handlePinchEnd()
       this.endDrag()
       this.isSwipeGesture = false
       this.isPinchGesture = false
@@ -250,6 +270,7 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   private onTouchCancel(e: TouchEvent) {
     // Clear all touches on cancel
     this.touches = {}
+    if (this.isPinchGesture) this.handlePinchEnd()
     this.endDrag()
     this.isSwipeGesture = false
     this.isPinchGesture = false
@@ -333,6 +354,10 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   }
 
   private handlePinchEnd() {
+    const start = this.lastScale * this.BASE_FONT_SIZE
+    // Saving a mere two-finger tap would stop the iOS app following the system size.
+    if (Math.abs(this.currentFontSize - start) < this.PINCH_MIN_CHANGE) return
+
     this.lastScale = this.currentFontSize / this.BASE_FONT_SIZE
 
     // Store the new font size
@@ -419,12 +444,6 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
       this.renderer.addClass(this.el.nativeElement, "large-text")
     } else {
       this.renderer.removeClass(this.el.nativeElement, "large-text")
-    }
-
-    // Headings need a parallel bump so their visual hierarchy survives reader zooming.
-    const headings = this.el.nativeElement.querySelectorAll("h1, h2, h3")
-    for (const heading of headings) {
-      this.renderer.setStyle(heading, "font-size", `${fontSize + 5}%`)
     }
   }
 

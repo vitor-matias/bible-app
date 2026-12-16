@@ -5,12 +5,13 @@
     <div class="header-content">
       <!-- data-tour: ringed by the onboarding step that names the button. -->
       <button class="menuButton" mat-icon-button [matMenuTriggerFor]="readerMenu.menu"
-        (menuOpened)="readerMenu.opened()" aria-label="Menu" data-tour="text">
+        (menuOpened)="readerMenu.opened(); backButton.changed()" (menuClosed)="backButton.changed()"
+        aria-label="Menu" data-tour="text">
         <mat-icon>menu</mat-icon>
       </button>
-      <reader-menu #readerMenu="readerMenu" [canShare]="canShare" [version]="version"
-        [viewMode]="book().id === 'about' ? null : viewMode()"
-        [autoScrollControlsVisible]="autoScrollControlsVisible()"
+      <reader-menu #readerMenu="readerMenu" [canShare]="canShare" [shareText]="shareText()" [version]="version"
+        [viewMode]="book().id === 'about' || isIndex ? null : viewMode()"
+        [alignText]="isIndex" [autoScrollControlsVisible]="isIndex ? null : autoScrollControlsVisible()" [textSize]="textSize()"
         (decreaseFontSize)="decreaseFontSize()" (increaseFontSize)="increaseFontSize()"
         (toggleViewMode)="toggleViewMode.emit()" (bookmarks)="openBookmarkSelector()"
         (toggleAutoScrollControls)="toggleAutoScrollControls.emit()" (share)="sharePassage()"
@@ -19,7 +20,7 @@
       <!-- The book/chapter picker is also the page's h1. aria-label pins its
            accessible name to the title while the home page label cycles. -->
       <h1 class="page-heading" [attr.aria-label]="headingLabel">
-      <mat-button-toggle-group multiple class="bookSelectorButton" data-tour="passage">
+      <mat-button-toggle-group multiple class="bookSelectorButton" data-tour="passage" [class.hint]="hinting">
         <!-- No aria-label: the accessible name must contain the visible book
              name. No aria-live: the label swap below is decorative. -->
         <mat-button-toggle #bookToggle mat-flat-button matTooltip="Escolher livro" class="bookSelectorButtonContent"
@@ -38,14 +39,14 @@
         </mat-button-toggle>
 
         <!-- Standalone introductions have no chapters to pick. -->
-        @if(book().id !== 'about' && !book().introSlug){
+        @if(book().id !== 'about' && !book().introSlug && !isIndex){
         <mat-button-toggle #chapterToggle mat-flat-button matTooltip="Escolher capítulo"
-          class="bookSelectorButtonContent" (click)="showChapterSelector(); chapterToggle.checked = false">
+          class="bookSelectorButtonContent" [aria-label]="chapterButtonName"
+          (click)="showChapterSelector(); chapterToggle.checked = false">
           {{ chapterLabel }}
           <!-- The ribbon on this chapter, as it hangs from a printed Bible. -->
           @if (bookmarkName) {
           <mat-icon class="chapter-ribbon" [style.color]="ribbonColor(currentBookmark?.color, 'light')" aria-hidden="true">bookmark</mat-icon>
-          <span class="visually-hidden">, marcador {{ bookmarkName.toLocaleLowerCase('pt') }}</span>
           }
         </mat-button-toggle>
         }
@@ -54,7 +55,7 @@
 
       <button routerLink="/search" class="bookSelectorButton searchButton" mat-flat-button matTooltip="Pesquisar"
         aria-label="Pesquisar" data-tour="search">
-        <mat-icon class="search-icon" aria-label="Search">search</mat-icon>
+        <mat-icon class="search-icon" aria-hidden="true">search</mat-icon>
       </button>
     </div>
   </mat-toolbar>

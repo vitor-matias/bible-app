@@ -87,11 +87,17 @@ export class SeoService {
     this.setBreadcrumbs(null)
   }
 
-  /** Head for the Índice Bíblico-Pastoral, the same whichever theme is open. */
-  updateForPastoralIndex(): void {
+  /**
+   * Head for the Índice Bíblico-Pastoral, the same whichever theme is open
+   * but for the title, which leads with the theme the address names.
+   */
+  updateForPastoralIndex(theme?: string): void {
     const url = `${SEO_BASE_URL}${SEO_PASTORAL_INDEX_PATH}`
+    const page = theme
+      ? `${theme} — ${SEO_PASTORAL_INDEX_NAME}`
+      : SEO_PASTORAL_INDEX_NAME
     this.apply({
-      title: `${SEO_PASTORAL_INDEX_NAME} | ${SEO_SITE_NAME}`,
+      title: `${page} | ${SEO_SITE_NAME}`,
       description:
         "Os principais temas bíblicos e a sua evolução na Revelação, com as " +
         "citações da Bíblia dos Capuchinhos, da Difusora Bíblica.",
@@ -102,6 +108,19 @@ export class SeoService {
       { name: SEO_SITE_NAME, item: `${SEO_BASE_URL}/` },
       { name: SEO_PASTORAL_INDEX_NAME, item: url },
     ])
+  }
+
+  /** Head for /app, the link shared in print: its own preview, not home's. */
+  updateForLanding(): void {
+    this.apply({
+      title: `Aplicação para iPhone, iPad e Android | ${SEO_SITE_NAME}`,
+      description:
+        `Leia a ${SEO_SITE_NAME} no navegador ou instale a aplicação ` +
+        "para iPhone, iPad e Android.",
+      canonicalUrl: `${SEO_BASE_URL}/app`,
+      indexable: true,
+    })
+    this.setBreadcrumbs(null)
   }
 
   /** Head for the book index at /livros, a level between home and a book. */

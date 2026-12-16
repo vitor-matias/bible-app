@@ -7,6 +7,7 @@ import { MatListModule } from "@angular/material/list"
 import { MatDrawer, MatSidenavModule } from "@angular/material/sidenav"
 import { of } from "rxjs"
 import { BookmarkService } from "../../services/bookmark.service"
+import { forceColors, systemColor } from "../../testing/forced-colors"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { ChapterSelectorComponent } from "./chapter-selector.component"
 
@@ -91,6 +92,24 @@ describe("ChapterSelectorComponent", () => {
     expect(rows[1].querySelector(".number-wrapper")).toBeTruthy()
   })
 
+  // «5 - 2. Jesus Revela a Sua Divindade»: the title's outline number read as
+  // a second chapter number.
+  it("shows the chapter number once, the title without its outline number", () => {
+    fixture.componentRef.setInput("chapters", [
+      { bookId: "JHN", number: 5, title: "2. Jesus Revela a Sua Divindade" },
+      { bookId: "JHN", number: 6, title: "3 Reis. Um título" },
+    ])
+    fixture.detectChanges()
+
+    const rows = [
+      ...fixture.nativeElement.querySelectorAll(".chapterSelectorButton"),
+    ].map((row: HTMLElement) => row.textContent?.replace(/\s+/g, " ").trim())
+    expect(rows).toEqual([
+      "5 - Jesus Revela a Sua Divindade",
+      "6 - 3 Reis. Um título",
+    ])
+  })
+
   // The other half of the deferral: skipping the scroll on the server must not
   // mean skipping it in the browser. Without this the spec above would pass for
   // an implementation that never scrolls at all.
@@ -145,6 +164,150 @@ describe("ChapterSelectorComponent", () => {
     fixture.componentRef.setInput("selectedChapter", 1)
     fixture.detectChanges()
     expect(highlighted()).toEqual([true, false])
+  })
+
+  // Every chapter was a Tab stop, some 150 for the Psalms, and the arrows
+  // did nothing.
+  describe("from the keyboard", () => {
+    const buttons = (): HTMLElement[] =>
+      Array.from(
+        fixture.nativeElement.querySelectorAll(".chapterSelectorButton"),
+      )
+    const tabStops = () => buttons().filter((button) => button.tabIndex === 0)
+    const press = (key: string) => {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      })
+      document.activeElement?.dispatchEvent(event)
+      fixture.detectChanges()
+      return event
+    }
+
+    beforeEach(() => {
+      fixture.componentRef.setInput("chapters", [
+        { bookId: "GEN", number: 1, title: "" },
+        { bookId: "GEN", number: 2, title: "" },
+        { bookId: "GEN", number: 3, title: "" },
+        { bookId: "GEN", number: 4, title: "" },
+      ])
+      fixture.componentRef.setInput("selectedChapter", 2)
+      fixture.detectChanges()
+    })
+
+    it("is one Tab stop, the chapter being read", () => {
+      expect(tabStops()).toEqual([buttons()[1]])
+    })
+
+    it("falls back to the first chapter when the one being read is not listed", () => {
+      fixture.componentRef.setInput("selectedChapter", 9)
+      fixture.detectChanges()
+
+      expect(tabStops()).toEqual([buttons()[0]])
+    })
+
+    it("moves between the chapters with the arrows, Home and End", () => {
+      buttons()[1].focus()
+
+      expect(press("ArrowDown").defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(buttons()[2])
+      press("ArrowRight")
+      expect(document.activeElement).toBe(buttons()[3])
+      press("ArrowDown")
+      expect(document.activeElement).toBe(buttons()[3])
+      press("ArrowUp")
+      expect(document.activeElement).toBe(buttons()[2])
+      press("ArrowLeft")
+      expect(document.activeElement).toBe(buttons()[1])
+      press("Home")
+      expect(document.activeElement).toBe(buttons()[0])
+      press("End")
+      expect(document.activeElement).toBe(buttons()[3])
+      // Tab leaves from, and comes back to, the chapter last focused.
+      expect(tabStops()).toEqual([buttons()[3]])
+    })
+
+    // A chapter loading while the focus was on the last one moved the tab
+    // stop to it; End there wrote a second stop on the focused button.
+    it("keeps one tab stop when a chapter loads under the focus", () => {
+      buttons()[3].focus()
+      fixture.componentRef.setInput("selectedChapter", 1)
+      fixture.detectChanges()
+
+      press("End")
+
+      expect(document.activeElement).toBe(buttons()[3])
+      expect(tabStops()).toEqual([buttons()[3]])
+    })
+
+    // A Tab pressed before the next check left from the chapter before.
+    it("moves the Tab stop with the focus at once", () => {
+      buttons()[1].focus()
+      buttons()[1].dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      )
+
+      expect(tabStops()).toEqual([buttons()[2]])
+    })
+
+    // Alt+← is the browser's Back, which closes the drawer.
+    it("leaves the arrows with Alt, Ctrl or ⌘ to the browser", () => {
+      buttons()[1].focus()
+
+      for (const modifier of ["altKey", "ctrlKey", "metaKey"]) {
+        const event = new KeyboardEvent("keydown", {
+          key: "ArrowLeft",
+          [modifier]: true,
+          bubbles: true,
+          cancelable: true,
+        })
+        buttons()[1].dispatchEvent(event)
+
+        expect(event.defaultPrevented, modifier).toBe(false)
+        expect(document.activeElement).toBe(buttons()[1])
+      }
+    })
+
+    it("leaves other keys to the button", () => {
+      buttons()[1].focus()
+
+      expect(press("Enter").defaultPrevented).toBe(false)
+      expect(press("Tab").defaultPrevented).toBe(false)
+      expect(document.activeElement).toBe(buttons()[1])
+    })
+  })
+
+  // Material's focus cue, a 12% state layer, didn't show on the drawer.
+  it("rings the chapter focused from the keyboard", () => {
+    const button = fixture.nativeElement.querySelector(
+      ".chapterSelectorButton",
+    ) as HTMLElement
+    button.focus()
+
+    expect(button.matches(":focus-visible")).toBe(true)
+    expect(getComputedStyle(button).outlineStyle).toBe("solid")
+    expect(getComputedStyle(button).outlineWidth).toBe("2px")
+  })
+
+  // Windows' contrast themes dropped the highlight's background, and with it
+  // any sign of the chapter being read.
+  it("rings the chapter being read in a forced-colours mode", async () => {
+    fixture.componentRef.setInput("selectedChapter", 1)
+    fixture.detectChanges()
+    const [current, other] = Array.from<HTMLElement>(
+      fixture.nativeElement.querySelectorAll(".chapterSelectorButton"),
+    ).map((button) => getComputedStyle(button))
+
+    await forceColors(true)
+    try {
+      expect(current.outlineStyle).toBe("solid")
+      expect(current.outlineColor).toBe(systemColor("Highlight"))
+      // Material outlines every button there, thinly, in the text colour.
+      expect(other.outlineColor).not.toBe(systemColor("Highlight"))
+    } finally {
+      await forceColors(false)
+    }
   })
 
   it("should render bookmark icon for bookmarked chapters", () => {
@@ -202,6 +365,28 @@ describe("ChapterSelectorComponent", () => {
     const large = Number.parseFloat(getComputedStyle(button).fontSize)
 
     expect(large).toBeCloseTo(small * 2, 1)
+  })
+
+  // "1. Primeiro Ciclo da Manifest…": a long title was cut on one line.
+  it("wraps a long title to a second line, and no further", () => {
+    const host = fixture.nativeElement as HTMLElement
+    host.style.display = "block"
+    host.style.width = "320px"
+    const oneLine = (
+      host.querySelector(".chapter-title") as HTMLElement
+    ).getBoundingClientRect().height
+
+    fixture.componentRef.setInput("chapters", [
+      { bookId: "GEN", number: 1, title: "Primeiro Ciclo ".repeat(20) },
+    ])
+    fixture.detectChanges()
+    const title = host.querySelector(".chapter-title") as HTMLElement
+    const row = host.querySelector("mat-list-item") as HTMLElement
+
+    expect(title.getBoundingClientRect().height).toBeCloseTo(oneLine * 2, 0)
+    expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(
+      title.getBoundingClientRect().height,
+    )
   })
 
   // The drawer sits inside the reader, which already ends above the
