@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -157,6 +158,7 @@ private fun ChromeSheet(
     sheet: Sheet,
     state: SheetState,
     scrim: Color = BottomSheetDefaults.ScrimColor,
+    handle: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     // On its way out, however it was closed: a sheet asked for now waits for it.
@@ -169,6 +171,7 @@ private fun ChromeSheet(
         sheetState = state,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         scrimColor = scrim,
+        dragHandle = if (handle) { { BottomSheetDefaults.DragHandle() } } else null,
     ) {
         content()
     }
@@ -885,38 +888,60 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     var field by remember { mutableStateOf(noteField(sheet.text)) }
-    ChromeSheet(chrome, sheet, sheetState) {
-        Column(Modifier.imePadding().padding(start = 24.dp, end = 12.dp, bottom = 16.dp)) {
-            SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
-            OutlinedTextField(
-                value = field,
-                onValueChange = {
-                    field = it
-                    // The cursor moving is a change here too.
-                    if (it.text != sheet.text) {
-                        sheet.text = it.text
-                        chrome.noteInput(it.text)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().padding(end = 12.dp).focusRequester(focus),
-                placeholder = { Text(state.placeholder) },
-                minLines = 4,
-                supportingText = { Text(state.footnote) },
-            )
+    // A phone on its side, keyboard up, has room for one line: the field, named
+    // after the passage, and the buttons beside it, with no drag handle.
+    val short = LocalConfiguration.current.screenHeightDp < 480
+    val noteInput: @Composable (Modifier) -> Unit = { modifier ->
+        OutlinedTextField(
+            value = field,
+            onValueChange = {
+                field = it
+                // The cursor moving is a change here too.
+                if (it.text != sheet.text) {
+                    sheet.text = it.text
+                    chrome.noteInput(it.text)
+                }
+            },
+            modifier = modifier.focusRequester(focus),
+            label = if (short) { { Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis) } } else null,
+            placeholder = { Text(state.placeholder) },
+            minLines = if (short) 1 else 4,
+            maxLines = if (short) 2 else Int.MAX_VALUE,
+            supportingText = if (short) null else { { Text(state.footnote) } },
+        )
+    }
+    val delete: @Composable () -> Unit = {
+        TextButton(
+            onClick = { closer.close { chrome.send("note-delete") } },
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) { Text("Apagar nota") }
+    }
+    val done: @Composable () -> Unit = {
+        FilledTonalButton(onClick = { closer.close() }) { Text("Concluído") }
+    }
+    ChromeSheet(chrome, sheet, sheetState, handle = !short) {
+        if (short) {
             Row(
-                Modifier.fillMaxWidth().padding(end = 12.dp, top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.imePadding().fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (state.canDelete) {
-                    TextButton(
-                        onClick = { closer.close { chrome.send("note-delete") } },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Apagar nota") }
-                } else {
-                    Spacer(Modifier)
+                noteInput(Modifier.weight(1f))
+                if (state.canDelete) delete()
+                done()
+            }
+        } else {
+            Column(Modifier.imePadding().padding(start = 24.dp, end = 12.dp, bottom = 16.dp)) {
+                SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
+                noteInput(Modifier.fillMaxWidth().padding(end = 12.dp))
+                Row(
+                    Modifier.fillMaxWidth().padding(end = 12.dp, top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (state.canDelete) delete() else Spacer(Modifier)
+                    done()
                 }
-                FilledTonalButton(onClick = { closer.close() }) { Text("Concluído") }
             }
         }
     }
