@@ -197,7 +197,9 @@ h6 {
 .chapter-card-kicker {
   font-size: 14px;
   letter-spacing: 0.02em;
-  opacity: 0.75;
+  /* Not opacity: Android's WebView then drew Ester 1 with other verses over
+     its first lines. */
+  color: color-mix(in srgb, currentColor 75%, transparent);
 }
 
 .chapter-card-passage {
@@ -484,10 +486,6 @@ h6 {
   /* Within the text's side margins, as the page above it (owner). */
   padding: 4px var(--reader-side-margin);
   width: auto;
-}
-
-.fixed-footer .copyright-details {
-  font-size: 11px;
 }
 
 /* The Bible loading, on a screen of its own: clear the status bar / notch.

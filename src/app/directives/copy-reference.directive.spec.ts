@@ -4,6 +4,7 @@ import { MatBottomSheetModule } from "@angular/material/bottom-sheet"
 import { provideRouter } from "@angular/router"
 import { VerseComponent } from "../components/verse/verse.component"
 import { BibleReferenceService } from "../services/bible-reference.service"
+import { VerseSelectionService } from "../services/verse-selection.service"
 import { CopyReferenceDirective } from "./copy-reference.directive"
 
 @Component({
@@ -29,7 +30,15 @@ class HostComponent {
 describe("CopyReferenceDirective", () => {
   let host: HTMLElement
 
+  const link = vi.fn<(numbers: number[]) => string | undefined>()
+
   beforeEach(() => {
+    link.mockReturnValue(undefined)
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: VerseSelectionService, useValue: { linkTo: link } },
+      ],
+    })
     const fixture = TestBed.createComponent(HostComponent)
     fixture.detectChanges()
     host = fixture.nativeElement
@@ -67,12 +76,22 @@ describe("CopyReferenceDirective", () => {
     }
   }
 
+  it("puts the link after the reference", () => {
+    link.mockReturnValue("https://biblia.example/mt/5?verseStart=3")
+    const { text } = copy([textOf("3"), 1], [textOf("3"), 8])
+
+    expect(link).toHaveBeenCalledWith([3])
+    expect(text).toMatch(
+      /\n— Mateus 5,3\nContinue a ler na Bíblia Sagrada: https:\/\/biblia\.example\/mt\/5\?verseStart=3$/,
+    )
+  })
+
   it("adds the reference of the verses selected", () => {
     const { text, prevented } = copy([textOf("3"), 1], [textOf("4"), 23])
 
     expect(prevented).toBe(true)
     expect(text).toBe(
-      "Felizes os pobres em espírito. 4 Felizes os que choram. — Mateus 5,3-4",
+      "Felizes os pobres em espírito. 4 Felizes os que choram.\n— Mateus 5,3-4",
     )
   })
 
@@ -87,7 +106,7 @@ describe("CopyReferenceDirective", () => {
       [heading.firstChild as Text, heading.textContent.length],
     )
     expect(text).toBe(
-      "Felizes os pobres em espírito. 4 Felizes os que choram. — Mateus 5,3-4",
+      "Felizes os pobres em espírito. 4 Felizes os que choram.\n— Mateus 5,3-4",
     )
   })
 
@@ -119,7 +138,7 @@ describe("CopyReferenceDirective", () => {
       host.querySelector('verse[id="4"]')?.append(heading)
       const { text } = copy([textOf("3"), 1], [heading.firstChild as Text, end])
       expect(text).toBe(
-        "Felizes os pobres em espírito. 4 Felizes os que choram. — Mateus 5,3-4",
+        "Felizes os pobres em espírito. 4 Felizes os que choram.\n— Mateus 5,3-4",
       )
       expect(document.getSelection()?.toString()).toContain("Felizes")
     },
@@ -127,7 +146,7 @@ describe("CopyReferenceDirective", () => {
 
   it("names one verse alone", () => {
     expect(copy([textOf("4"), 1], [textOf("4"), 9]).text).toBe(
-      "Felizes — Mateus 5,4",
+      "Felizes\n— Mateus 5,4",
     )
   })
 
@@ -135,7 +154,7 @@ describe("CopyReferenceDirective", () => {
   it("leaves out a verse only touched at its edge", () => {
     const next = host.querySelector('verse[id="4"] span')?.firstChild as Text
     expect(copy([textOf("3"), 1], [next, 0]).text).toBe(
-      "Felizes os pobres em espírito. — Mateus 5,3",
+      "Felizes os pobres em espírito.\n— Mateus 5,3",
     )
   })
 
@@ -247,7 +266,7 @@ describe("CopyReferenceDirective in the reader's verses", () => {
     range.setStartBefore(heading())
     range.setEndAfter(host.querySelector('verse[id="11"]') as HTMLElement)
     expect(copy(range).text).toMatch(
-      /Bom Pastor[\s\S]*ovelhas\. — Ezequiel 34,11$/,
+      /Bom Pastor[\s\S]*ovelhas\.\n— Ezequiel 34,11$/,
     )
   })
 

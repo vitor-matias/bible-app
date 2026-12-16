@@ -194,10 +194,6 @@ h3:not(:first-child) {
   margin-right: 2px;
 }
 
-.interactive {
-  cursor: pointer;
-}
-
 /* A psalm's liturgical number, small under its own, as the edition prints it
    in parentheses. */
 .liturgicalNumber {
@@ -318,25 +314,6 @@ a.references::after {
   padding-block: 0.1em;
 }
 
-/* Read-along (+365): only a faint line under the verse being read. Not on
-   cross-reference links (a.verseRun), whose own underline says "link". */
-/* :where() adds no specificity, so the reduced-motion rule below still wins. */
-.verseRun:where(:not(a)) {
-  text-decoration: underline transparent;
-  text-decoration-thickness: 0.06em;
-  text-underline-offset: 0.28em;
-  /* With the highlight's own fade, which this shorthand would otherwise drop. */
-  transition:
-    background-color 0.4s ease,
-    text-decoration-color 0.15s ease;
-}
-
-/* Not the space before its number, which justified text widens (the
-   highlight's stroke does need it, to run on into the number). */
-:host(.verse-reading) .verseRun:not(a, .verseLead) {
-  text-decoration-color: color-mix(in srgb, currentColor 28%, transparent);
-}
-
 /* Numbers are 65% size and top-aligned, so they need a much larger bottom
    padding to reach the text's band. That enlarges their hit-test box over the
    line below, hence pointer-events: none. The footnote marker is interactive,
@@ -434,4 +411,78 @@ a.references::after {
 .chapterNumber.supplementMark {
   color: var(--text-secondary);
   font-style: italic;
+}
+
+/* Highlighted (MarksService): the tint, and an underline whose style tells
+   the colours apart where colour doesn't (colour blindness, forced colours,
+   which drop the tint). Paint only, as the selection's. While a link or a
+   search marks the verse (.verse-highlight), the band is in this colour. */
+:host([data-mark]) {
+  --verse-highlight-color: var(--mark);
+}
+
+:host([data-mark="yellow"]) {
+  --mark: var(--mark-yellow);
+  --mark-line: var(--mark-yellow-line);
+}
+
+:host([data-mark="blue"]) {
+  --mark: var(--mark-blue);
+  --mark-line: var(--mark-blue-line);
+  --mark-style: dotted;
+}
+
+:host([data-mark="orange"]) {
+  --mark: var(--mark-orange);
+  --mark-line: var(--mark-orange-line);
+  --mark-style: dashed;
+}
+
+:host([data-mark="purple"]) {
+  --mark: var(--mark-purple);
+  --mark-line: var(--mark-purple-line);
+  --mark-style: double;
+}
+
+:host([data-mark]:not(.verse-highlight)) .verseRun {
+  text-decoration: underline 0.08em var(--mark-line);
+  text-decoration-style: var(--mark-style, solid);
+  text-underline-offset: 0.25em;
+  text-decoration-skip-ink: none;
+}
+
+/* Not on the space before the number, the verse before's. */
+:host([data-mark]:not(.verse-highlight)) .verseRun:not(.verseText) {
+  background-color: var(--mark);
+}
+
+/* Chosen for the selection bar: an underline in the text colour (the iOS app
+   has no accent, and the brown is lost on the dark theme), paint only, so
+   neither the lines nor the paged columns move. Over a highlight's own
+   underline too ([data-mark], later, as specific): a chosen highlighted verse
+   keeps its tint, so its colour still shows. The number keeps its red: white
+   among red ones it read as a fault (owner, Dec 14). */
+:host(.verse-selected) .verseRun,
+:host(.verse-selected[data-mark]) .verseRun {
+  text-decoration: underline 0.1em var(--text-color);
+  text-underline-offset: 0.25em;
+  text-decoration-skip-ink: none;
+}
+
+/* Not the space before the number, which belongs to the verse before (a
+   link's gold band stays on it). */
+:host(.verse-selected) .verseText.verseRun,
+:host([data-mark]) .verseText.verseRun {
+  text-decoration: none;
+}
+
+@media (forced-colors: active) {
+  :host(.verse-selected) .verseRun,
+  :host(.verse-selected[data-mark]) .verseRun {
+    text-decoration-color: Highlight;
+  }
+
+  :host(.verse-selected) .verseNumber {
+    color: Highlight;
+  }
 }

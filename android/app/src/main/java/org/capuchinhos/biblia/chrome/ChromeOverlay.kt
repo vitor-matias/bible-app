@@ -333,8 +333,8 @@ private fun ToastHost(chrome: ChromeController, modifier: Modifier) {
                         Text(
                             visuals.message,
                             Modifier.padding(start = 12.dp),
+                            // All of it: a long reference cut off "Toque para desfazer."
                             style = MaterialTheme.typography.labelLarge,
-                            maxLines = 2,
                         )
                     }
                     BarButton(R.drawable.ic_close, "Fechar") { data.dismiss() }

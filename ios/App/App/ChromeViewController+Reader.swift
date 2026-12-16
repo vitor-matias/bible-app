@@ -81,7 +81,7 @@ extension ChromeViewController {
         if usesVerticalBar {
             readerItem.leftBarButtonItems = nil
             readerItem.rightBarButtonItems = nil
-            navigationItem.title = nil
+            navigationItem.title = state.selectionTitle
         }
         var leftItems = [moreItem] + sides.left.flatMap(barItems)
         if leftSpace.width > 0 { leftItems.append(leftSpace) }
@@ -129,6 +129,9 @@ extension ChromeViewController {
         if leadingInsetSpace.width != toolbarLeadingInset {
             leadingInsetSpace = .fixedSpace(toolbarLeadingInset)
         }
+        if trailingInsetSpace.width != toolbarTrailingInset {
+            trailingInsetSpace = .fixedSpace(toolbarTrailingInset)
+        }
         // In the vertical bar the arrows join its column. The passage stays in
         // the floating toolbar, which centres it on the screen, under the page;
         // the system toolbar would centre it in its own strip, off the text.
@@ -141,14 +144,37 @@ extension ChromeViewController {
         let beside = state.podcast != nil && arrows.count == 2 && !usesVerticalBar && !sideways
         // A flexible space after them keeps them at the leading edge. Sideways the passage is up in the top
         // bar (a view has one owner: the toolbar lets go of it first, and takes it back after).
-        let floating = leading + (state.podcast == nil && !sideways ? [passageSpaces[0], passageItem, passageSpaces[1]] : [passageSpaces[0]])
+        var floating = leading + (state.podcast == nil && !sideways ? [passageSpaces[0], passageItem, passageSpaces[1]] : [passageSpaces[0]])
         podcastArrowsRoom = beside ? toolbarLeadingInset + Glass.pair + Glass.gap : 0
         placePodcastPill()
-        let system = usesVerticalBar ? arrows : []
+        var system = usesVerticalBar ? arrows : []
+        // Verses chosen: the bar swaps its items, as Photos' does. The passage
+        // is gone from the floating bar (the small one only shows with the bars
+        // hidden, which a selection prevents); in the vertical bar, whose
+        // column keeps the passage, its title goes to the system bar's.
+        let wasSelecting = (toolbar.items ?? []).contains(selectionDoneItem)
+            || (toolbarItems ?? []).contains(selectionDoneItem)
+        if let title = state.selectionTitle {
+            selectionTitleLabel.text = title
+            selectionTitleLabel.accessibilityLabel = title
+            for item in [selectionDoneItem, selectionHighlightItem, selectionCopyItem, selectionShareItem] { item.isEnabled = enabled }
+            selectionHighlightItem.menu = highlightMenu(state)
+            if usesVerticalBar {
+                system = [selectionDoneItem, selectionSpace, selectionHighlightItem, selectionCopyItem, selectionShareItem]
+            } else {
+                // ✕ and Partilhar sit at the ends: kept out of a wider side
+                // inset the bar reaches into, as the arrows are.
+                floating = (toolbarLeadingInset > 0 ? [leadingInsetSpace] : [])
+                    + [selectionDoneItem, passageSpaces[0], selectionTitleItem, passageSpaces[1],
+                       selectionHighlightItem, selectionCopyItem, selectionShareItem]
+                    + (toolbarTrailingInset > 0 ? [trailingInsetSpace] : [])
+            }
+        }
+        let swap = (state.selectionTitle != nil) != wasSelecting && toolbar.window != nil
         // An item shows in one bar at a time: the bar losing it lets go first.
         if !(sideways && !usesVerticalBar) && readerItem.titleView != nil { readerItem.titleView = nil }
-        let setFloating = { if self.toolbar.items ?? [] != floating { self.toolbar.setItems(floating, animated: false) } }
-        let setSystem = { if self.toolbarItems ?? [] != system { self.setToolbarItems(system, animated: false) } }
+        let setFloating = { if self.toolbar.items ?? [] != floating { self.toolbar.setItems(floating, animated: swap) } }
+        let setSystem = { if self.toolbarItems ?? [] != system { self.setToolbarItems(system, animated: swap) } }
         if usesVerticalBar {
             setFloating()
             setSystem()
@@ -288,6 +314,22 @@ extension ChromeViewController {
     }
 
     static func listenTitle(listening: Bool) -> String { listening ? "Fechar o leitor" : "Ouvir este capítulo" }
+
+    /// Sem cor, then one entry per colour, the shared one ticked.
+    func highlightMenu(_ state: ChromeState) -> UIMenu {
+        let mark = { (id: String, name: String, image: UIImage?, on: Bool) in
+            UIAction(title: name, image: image, state: on ? .on : .off) { [weak self] _ in
+                self?.plugin.send("selection-mark", ["color": id])
+            }
+        }
+        let none = mark("none", "Sem cor", UIImage(systemName: "circle.slash"), state.selectionColor == "none")
+        let colors = state.selectionColors.map {
+            mark($0.id, $0.name, UIImage(systemName: "circle.fill")?.withTintColor($0.color, renderingMode: .alwaysOriginal),
+                 $0.id == state.selectionColor)
+        }
+        // Open, it covers the bar's count: the menu says it.
+        return UIMenu(title: state.selectionTitle ?? "", children: [none] + colors)
+    }
 
     func barButton(_ symbol: String, _ label: String, _ action: String) -> UIBarButtonItem {
         UIBarButtonItem(title: label, image: UIImage(systemName: symbol), primaryAction: UIAction { [weak self] _ in

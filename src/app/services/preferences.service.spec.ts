@@ -91,6 +91,22 @@ describe("PreferencesService", () => {
     expect(service.getNativeBarsOnboardingSeen()).toBe(true)
   })
 
+  // The once-only hint that a verse is chosen by a tap.
+  it("should remember that the verse hint was shown", () => {
+    expect(service.getVerseHintSeen()).toBe(false)
+
+    service.setVerseHintSeen()
+    expect(service.getVerseHintSeen()).toBe(true)
+  })
+
+  it("should report the verse hint as shown when storage cannot record it", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked")
+    })
+
+    expect(service.getVerseHintSeen()).toBe(true)
+  })
+
   // Storage that passed the probe can still fail later: full, or revoked.
   it("should carry on when storage fails after the probe", () => {
     service.setTheme("dark")

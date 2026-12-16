@@ -67,6 +67,10 @@ export type NativeChromeAction =
         | "toast-closed"
         /** A tap on the passage left while the bars hide; handled here. */
         | "show-bars"
+        /** The selection bar's buttons (ReaderChrome.selection). */
+        | "selection-copy"
+        | "selection-share"
+        | "selection-done"
     }
   /** A size down or up; the Android sheet asks for a `step` (percent) of its own. */
   | { id: "font-decrease" | "font-increase"; step?: number }
@@ -82,6 +86,8 @@ export type NativeChromeAction =
     }
   | { id: "bookmarks-closed" }
   | { id: "footnote-link"; index: number }
+  /** A colour from Sublinhar's menu, "none" for «Sem cor». */
+  | { id: "selection-mark"; color: string }
   | { id: "footnotes-closed" }
   | { id: "search-input"; text: string }
   /** The speed chosen on the apps' speed slider, ½× to 2× (MIN_RATE…MAX_RATE). */
@@ -153,6 +159,19 @@ export interface ReaderChrome {
   filterOpen?: boolean
   /** The filter's text, for the field to follow when the page clears it. */
   query?: string
+  /**
+   * Verses chosen in the text ("3 versículos"): the bottom bar swaps its
+   * items for Copiar and Partilhar (selection-copy, selection-share) and the
+   * top bar shows the title with ✕ (selection-done). The bars stay while it
+   * is set. Null or absent: nothing chosen. Sublinhar opens a menu of
+   * «Sem cor» and the colours, the one the verses share ticked; a choice
+   * sends selection-mark with its id ("none" for «Sem cor»).
+   */
+  selection?: {
+    title: string
+    colors: { id: string; name: string; swatch: string }[]
+    color: string | null
+  } | null
 }
 
 /** The search page's bars: Back on top, the search field at the bottom. */
@@ -472,7 +491,8 @@ export interface NativeShareOptions {
   /** Mail's subject. */
   title: string
   text: string
-  url: string
+  /** Left out when the text already ends in it. */
+  url?: string
   /** Heads the link's preview, beside the app's icon. */
   linkTitle: string
   /**
@@ -571,6 +591,11 @@ export interface NativeChromePlugin {
    * when it didn't come up.
    */
   share(options: NativeShareOptions): Promise<{ completed: boolean }>
+  /**
+   * Puts the text on the clipboard. `confirmed`: the system shows that it
+   * did (Android 13 and later), so the page needn't.
+   */
+  copy(options: { text: string }): Promise<{ confirmed: boolean }>
   addListener(
     eventName: "action",
     listener: (action: NativeChromeAction) => void,

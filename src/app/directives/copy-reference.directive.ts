@@ -1,5 +1,9 @@
 import { DOCUMENT } from "@angular/common"
 import { Directive, HostListener, inject, input } from "@angular/core"
+import {
+  continueReading,
+  VerseSelectionService,
+} from "../services/verse-selection.service"
 import { passageLabel } from "../utils/passage-label"
 
 /** What a verse's element shows besides the verse's own text. */
@@ -7,8 +11,8 @@ const NOT_VERSE_TEXT =
   "[data-section-heading], verse-section, .verseNumber, .footnoteIndicator, .chapterNumber, .references"
 
 /**
- * Verses copied from the block carry their reference after them:
- * «Bem-aventurados os pobres… — Mateus 5,3-4». Only the verses
+ * Verses copied from the block carry their reference after them, on a line
+ * of its own as Copiar writes it: «Bem-aventurados os pobres…\n— Mateus 5,3-4». Only the verses
  * whose text is in the selection count (the reader gives each its number as
  * id); a selection with none (a heading, the introduction) copies as is.
  */
@@ -19,6 +23,7 @@ export class CopyReferenceDirective {
   /** The book and chapter shown. */
   readonly appCopyReference = input.required<{ book: Book; chapter: number }>()
   private readonly document = inject(DOCUMENT)
+  private readonly selection = inject(VerseSelectionService)
 
   @HostListener("copy", ["$event"])
   onCopy(event: ClipboardEvent): void {
@@ -45,7 +50,14 @@ export class CopyReferenceDirective {
       passage.chapter,
       first === last ? first : `${first}-${last}`,
     )
-    event.clipboardData.setData("text/plain", `${text} — ${reference}`)
+    // As Copiar writes it: the citation, then the link, each on its own line.
+    const link = this.selection.linkTo(verses)
+    event.clipboardData.setData(
+      "text/plain",
+      [text, `— ${reference}`, link && continueReading(link)]
+        .filter(Boolean)
+        .join("\n"),
+    )
     event.preventDefault()
   }
 

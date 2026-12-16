@@ -55,6 +55,29 @@ class ChromeStateTest {
         )
     }
 
+    @Test
+    fun readsTheHighlightColours() {
+        val json = """{"mode":"reader","selection":{"title":"2 versículos","color":"blue","colors":[
+            {"id":"yellow","name":"Amarelo","swatch":"#f2c200"},{"id":"blue","name":"Azul","swatch":"#3d8bfd"},{"id":"bad","name":"X","swatch":"red"}]}}"""
+        val state = ChromeState.from(call(json))
+        assertEquals(listOf(MarkColor("yellow", "Amarelo", 0xFFF2C200.toInt()), MarkColor("blue", "Azul", 0xFF3D8BFD.toInt())), state.selectionColors)
+        assertEquals("blue", state.selectionColor)
+        val none = ChromeState.from(call("""{"mode":"reader","selection":{"title":"1 versículo","colors":[],"color":null}}"""))
+        assertEquals(emptyList<MarkColor>(), none.selectionColors)
+        assertNull(none.selectionColor)
+        val old = ChromeState.from(call("""{"mode":"reader","selection":{"title":"1 versículo"}}"""))
+        assertEquals(emptyList<MarkColor>(), old.selectionColors)
+        assertNull(old.selectionColor)
+    }
+
+    @Test
+    fun readsTheChosenVerses() {
+        val chosen = ChromeState.from(call("""{"mode":"reader","selection":{"title":"3 versículos"}}"""))
+        assertEquals("3 versículos", chosen.selectionTitle)
+        assertNull(ChromeState.from(call("""{"mode":"reader","selection":null}""")).selectionTitle)
+        assertNull(ChromeState.from(call("""{"mode":"reader"}""")).selectionTitle)
+    }
+
     // The web app sends null for what a page doesn't show.
     @Test
     fun readsNullAsAbsent() {
@@ -450,6 +473,16 @@ class ChromeInsetsTest {
         assertEquals(ChromeInsets(88f, 48f + 16f + 56f), chromeInsets(arrows, collapsed = false, 24f, 48f))
         // Hidden for reading, they keep their row: the page doesn't change length.
         assertEquals(ChromeInsets(88f, 48f + 16f + 56f, collapsed = true), chromeInsets(arrows, collapsed = true, 24f, 48f))
+    }
+
+    // Verses chosen: their bar, flush with the navigation bar, takes the
+    // arrows' place and no more. 8 dp taller, it laid a paged view out again,
+    // and a verse on the last line went to the next page as it was chosen.
+    @Test
+    fun clearsTheSelectionBar() {
+        val chosen = reader.copy(chapterNavigation = true, selectionTitle = "2 versículos")
+        assertEquals(chromeInsets(chosen.copy(selectionTitle = null), collapsed = false, 24f, 48f), chromeInsets(chosen, collapsed = false, 24f, 48f))
+        assertEquals(ChromeInsets(88f, 48f + 72f), chromeInsets(reader.copy(selectionTitle = "1 versículo"), collapsed = false, 24f, 48f))
     }
 
     // The index has no arrows, but its filter's button takes their place.

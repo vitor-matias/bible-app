@@ -11,7 +11,10 @@ import { AutoScrollService } from "../../services/auto-scroll.service"
 import { BackButtonService } from "../../services/back-button.service"
 import { BibleReferenceService } from "../../services/bible-reference.service"
 import { KeepAwakeService } from "../../services/keep-awake.service"
+import { MarksService } from "../../services/marks.service"
+import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { VerseComponent } from "./verse.component"
 
@@ -849,7 +852,7 @@ describe("VerseComponent", () => {
   // Each verse with notes was two tab stops, the marker and the text, both
   // opening the same notes: about 200 per chapter.
   describe("a11y — one tab stop per verse with notes", () => {
-    it("is the notes marker; the text is not focusable nor a button", () => {
+    it("is the notes marker and the number; the text is not focusable", () => {
       setData(
         fixture,
         makeVerse({
@@ -863,10 +866,17 @@ describe("VerseComponent", () => {
       const host = fixture.nativeElement as HTMLElement
       const stops = host.querySelectorAll("[tabindex='0']")
 
-      expect(stops.length).toBe(1)
-      expect(stops[0].getAttribute("aria-label")).toBe("Notas do versículo 1")
-      expect(host.querySelectorAll("[role='button']").length).toBe(1)
-      expect(host.querySelector(".interactive")?.hasAttribute("tabindex")).toBe(
+      // The number chooses the verse, the marker opens its notes.
+      expect([...stops].map((b) => b.getAttribute("aria-label"))).toEqual([
+        "Versículo 1",
+        "Notas do versículo 1",
+      ])
+      const buttons = host.querySelectorAll("[role='button']")
+      expect([...buttons].map((b) => b.getAttribute("aria-label"))).toEqual([
+        "Versículo 1",
+        "Notas do versículo 1",
+      ])
+      expect(host.querySelector(".verseRun")?.hasAttribute("tabindex")).toBe(
         false,
       )
     })
@@ -924,29 +934,6 @@ describe("VerseComponent", () => {
         ).length,
       ).toBe(1)
     })
-
-    // The text takes no focus: after notes opened from it closed, the focus
-    // fell to the page's body.
-    it("returns the focus to the marker after notes opened from the text", () => {
-      setData(
-        fixture,
-        makeVerse({
-          text: [
-            { type: "text", text: "verse text" },
-            { type: "footnote", text: "note", reference: "a" },
-          ],
-        }),
-      )
-      fixture.detectChanges()
-      const host = fixture.nativeElement as HTMLElement
-
-      ;(host.querySelector(".interactive") as HTMLElement).click()
-      dismissed.next()
-
-      expect(document.activeElement).toBe(
-        host.querySelector(".footnoteIndicator"),
-      )
-    })
   })
 
   describe("deep-link highlight", () => {
@@ -972,6 +959,58 @@ describe("VerseComponent", () => {
       ) as HTMLElement
       expect(run.textContent).toContain("plain")
       expect(getComputedStyle(run).backgroundColor).not.toBe(TRANSPARENT)
+    })
+
+    // Opened from «As minhas notas», a blue highlight turned the link's gold,
+    // which read as a yellow or orange one.
+    it("paints a link's band in the verse's own highlight colour", () => {
+      vi.spyOn(TestBed.inject(MarksService), "colorOf").mockReturnValue("blue")
+      setData(
+        fixture,
+        makeVerse({ number: 2, text: [{ type: "text", text: "plain" }] }),
+      )
+      fixture.detectChanges()
+      const host = fixture.nativeElement as HTMLElement
+      const run = host.querySelector(".verseRun:not(:empty)") as HTMLElement
+      const gap = host.querySelector(
+        ":scope > .verseText.verseRun",
+      ) as HTMLElement
+      for (const el of [run, gap]) el.style.transition = "none"
+      const probe = document.createElement("span")
+      probe.style.backgroundColor = "var(--mark-blue)"
+      document.body.append(probe)
+      const blue = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      highlightHost()
+
+      expect(getComputedStyle(run).backgroundColor).toBe(blue)
+      // With no gap before its number.
+      expect(getComputedStyle(gap).backgroundColor).toBe(blue)
+      // Nor its underline, which read as the verse chosen.
+      expect(getComputedStyle(run).textDecorationLine).toBe("none")
+    })
+
+    // Chosen inside a link's range, its gap went transparent: the band broke.
+    it("keeps the band on the gap before a chosen verse", () => {
+      TestBed.inject(VerseSelectionService).setChapter(
+        { id: "gen", shortName: "Génesis" } as Book,
+        1,
+        [],
+      )
+      setData(
+        fixture,
+        makeVerse({ number: 2, text: [{ type: "text", text: "plain" }] }),
+      )
+      fixture.detectChanges()
+      const host = fixture.nativeElement as HTMLElement
+      host.classList.add("verse-selected")
+      const gap = host.querySelector(
+        ":scope > .verseText.verseRun",
+      ) as HTMLElement
+      gap.style.transition = "none"
+      highlightHost()
+
+      expect(getComputedStyle(gap).backgroundColor).not.toBe(TRANSPARENT)
     })
 
     it("should leave the run unpainted while the verse is not highlighted", () => {
@@ -1383,25 +1422,34 @@ describe("VerseComponent", () => {
       })
     })
 
-    it("opens the notes from the text on the web", () => {
+    // On the website too a tap on the text chooses the verse, as in the
+    // apps: the notes open from their marker (owner, Dec 14 2026).
+    it("chooses the verse from its text on the web, and leaves the notes to the marker", () => {
+      const tap = vi.spyOn(TestBed.inject(VerseSelectionService), "tap")
       render()
       text().click()
 
-      expect(mockBottomSheet.open).toHaveBeenCalled()
+      expect(tap).toHaveBeenCalledWith(component.data())
+      expect(mockBottomSheet.open).not.toHaveBeenCalled()
+
+      asterisk().click()
+      expect(tap).toHaveBeenCalledTimes(1)
+      expect(mockBottomSheet.open).toHaveBeenCalledTimes(1)
     })
 
-    // Mouse-up after drag-selecting the text clicked it, opening the notes.
-    it("leaves text being selected alone, and opens on the next plain click", () => {
+    // Mouse-up after drag-selecting the text to copy it clicked it.
+    it("leaves text being selected alone, and chooses on the next plain click", () => {
+      const tap = vi.spyOn(TestBed.inject(VerseSelectionService), "tap")
       render()
       const selection = document.getSelection() as Selection
       selection.selectAllChildren(text())
       text().click()
 
-      expect(mockBottomSheet.open).not.toHaveBeenCalled()
+      expect(tap).not.toHaveBeenCalled()
 
       selection.removeAllRanges()
       text().click()
-      expect(mockBottomSheet.open).toHaveBeenCalledTimes(1)
+      expect(tap).toHaveBeenCalledTimes(1)
     })
 
     // The marker was a 13x16 px target for a mouse.
@@ -1485,7 +1533,7 @@ describe("VerseComponent", () => {
     it("stops auto-scroll as the notes open", () => {
       const autoScroll = play()
       render()
-      text().click()
+      asterisk().click()
 
       expect(mockBottomSheet.open).toHaveBeenCalled()
       expect(autoScroll.autoScrollEnabled).toBe(false)
@@ -2246,5 +2294,418 @@ describe("VerseComponent", () => {
 
     expect(rects).toBeGreaterThan(3)
     expect(outside).toEqual([])
+  })
+
+  describe("choosing the verse", () => {
+    const book = { id: "gen", shortName: "Génesis" } as Book
+    const render = (verse = makeVerse({})) => {
+      TestBed.inject(VerseSelectionService).setChapter(book, 1, [verse])
+      setData(fixture, verse)
+      fixture.detectChanges()
+      return fixture.nativeElement as HTMLElement
+    }
+    const number = () =>
+      fixture.nativeElement.querySelector(".verseNumber") as HTMLElement
+
+    it("marks the verse chosen by a tap on its number, and lets it go", () => {
+      const host = render()
+      number().click()
+      fixture.detectChanges()
+
+      expect(host.classList).toContain("verse-selected")
+      expect(number().getAttribute("aria-pressed")).toBe("true")
+
+      number().click()
+      fixture.detectChanges()
+      expect(host.classList).not.toContain("verse-selected")
+      expect(number().getAttribute("aria-pressed")).toBe("false")
+    })
+
+    const text = () =>
+      fixture.nativeElement.querySelector(
+        ".verseRun:not(:empty)",
+      ) as HTMLElement
+    const tap = (target: HTMLElement) => {
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true })
+      target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }))
+      target.dispatchEvent(click)
+      fixture.detectChanges()
+      return click
+    }
+
+    // A tap on the text brings the apps' hidden bars back; the next chooses.
+    it("leaves a tap on the text to the bars while they are away", () => {
+      const bars = TestBed.inject(NativeChromeService)
+      const hidden = vi.spyOn(bars, "barsHidden", "get").mockReturnValue(true)
+      const host = render()
+
+      expect(tap(text()).defaultPrevented).toBe(false)
+      expect(host.classList).not.toContain("verse-selected")
+
+      hidden.mockReturnValue(false)
+      // So the bars' own tap handler doesn't hide them.
+      expect(tap(text()).defaultPrevented).toBe(true)
+      expect(host.classList).toContain("verse-selected")
+    })
+
+    // Highlighted: the tint and its underline style, and the number says it.
+    it("shows its highlight, with an underline style of the colour's own", () => {
+      const marks = TestBed.inject(MarksService)
+      const colorOf = vi.spyOn(marks, "colorOf").mockReturnValue("blue")
+      const host = render()
+      const run = host.querySelector(".verseRun:not(:empty)") as HTMLElement
+
+      expect(host.getAttribute("data-mark")).toBe("blue")
+      expect(getComputedStyle(run).textDecorationStyle).toBe("dotted")
+      expect(number().getAttribute("aria-label")).toBe(
+        "Versículo 1, sublinhado a azul",
+      )
+
+      colorOf.mockReturnValue(undefined)
+      setData(fixture, makeVerse({ text: [{ type: "text", text: "x" }] }))
+      fixture.detectChanges()
+      expect(host.hasAttribute("data-mark")).toBe(false)
+      expect(number().getAttribute("aria-label")).toBe("Versículo 1")
+    })
+
+    // Choosing a highlighted verse (to change its colour) left its own
+    // dotted underline: the choice barely showed. Its tint stays.
+    it("underlines a highlighted verse as chosen, keeping its tint", () => {
+      vi.spyOn(TestBed.inject(MarksService), "colorOf").mockReturnValue("blue")
+      const host = render()
+      const run = host.querySelector(".verseRun:not(:empty)") as HTMLElement
+      run.style.transition = "none"
+      const tint = getComputedStyle(run).backgroundColor
+      number().click()
+      fixture.detectChanges()
+
+      const chosen = getComputedStyle(run)
+      expect(chosen.textDecorationStyle).toBe("solid")
+      const textColor = document.createElement("span")
+      textColor.style.color = "var(--text-color)"
+      host.append(textColor)
+      expect(chosen.textDecorationColor).toBe(getComputedStyle(textColor).color)
+      textColor.remove()
+      expect(chosen.backgroundColor).toBe(tint)
+    })
+
+    // The notes icon's target covered the whole number of a verse with notes
+    // (Jo 15,1): a click on "1" opened the notes.
+    it("takes a click on the number, and left of it, before the notes icon", () => {
+      render(
+        makeVerse({
+          text: [
+            { type: "text", text: "Eu sou a videira" },
+            { type: "footnote", text: "nota", reference: "1" },
+          ],
+        }),
+      )
+      // Room on the left, where the number's target reaches.
+      ;(fixture.nativeElement as HTMLElement).style.paddingLeft = "40px"
+      const box = number().getBoundingClientRect()
+      const at = (x: number) =>
+        document.elementFromPoint(x, box.top + box.height / 2)
+      expect(at(box.left + box.width / 2)?.closest(".verseNumber")).toBe(
+        number(),
+      )
+      expect(at(box.left - 8)?.closest(".verseNumber")).toBe(number())
+      // Right of the number, the icon still opens the notes.
+      const icon = fixture.nativeElement.querySelector(
+        ".footnoteIndicator",
+      ) as HTMLElement
+      const iconBox = icon.getBoundingClientRect()
+      expect(
+        document
+          .elementFromPoint(iconBox.right - 1, iconBox.top + iconBox.height / 2)
+          ?.closest(".footnoteIndicator"),
+      ).toBe(icon)
+    })
+
+    // Right after a verse is chosen with Enter, Tab goes to the bar's
+    // actions; the next Tab from it goes on, to the verse after.
+    it("tabs once from a number just chosen to the selection bar", () => {
+      const bar = document.createElement("verse-selection-bar")
+      bar.innerHTML = '<div class="bar"><button>✕</button></div>'
+      document.body.append(bar)
+      render()
+      number().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }))
+      fixture.detectChanges()
+      const tab = () => {
+        const event = new KeyboardEvent("keydown", {
+          key: "Tab",
+          cancelable: true,
+        })
+        number().dispatchEvent(event)
+        return event
+      }
+
+      expect(tab().defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(bar.querySelector("button"))
+      expect(tab().defaultPrevented).toBe(false)
+      bar.remove()
+    })
+
+    // A Tab as fast as that found no bar, went to the next verse and used up
+    // the one way to the actions.
+    it("tabs to the selection bar though it isn't drawn yet", () => {
+      render()
+      number().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }))
+      const tab = new KeyboardEvent("keydown", { key: "Tab", cancelable: true })
+      number().dispatchEvent(tab)
+      expect(tab.defaultPrevented).toBe(true)
+
+      const bar = document.createElement("verse-selection-bar")
+      bar.innerHTML = '<div class="bar"><button>✕</button></div>'
+      document.body.append(bar)
+      TestBed.tick()
+      expect(document.activeElement).toBe(bar.querySelector("button"))
+      bar.remove()
+    })
+
+    it("leaves Tab alone in the apps, whose bar is native", () => {
+      ;(TestBed.inject(NativeChromeService) as { enabled: boolean }).enabled =
+        true
+      render()
+      number().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }))
+      const tab = new KeyboardEvent("keydown", { key: "Tab", cancelable: true })
+      number().dispatchEvent(tab)
+      expect(tab.defaultPrevented).toBe(false)
+    })
+
+    // A range opened from a link stays marked, and the mark lets taps
+    // through its number: a tap there hit the verse before or the notes.
+    it("takes a tap on a marked verse's number", () => {
+      render()
+      ;(fixture.nativeElement as HTMLElement).classList.add("verse-highlight")
+      fixture.detectChanges()
+      const glyph = number().getBoundingClientRect()
+      // The glyph, above the mark's long bottom padding.
+      const size = Number.parseFloat(getComputedStyle(number()).fontSize)
+      const hit = document.elementFromPoint(
+        glyph.left + glyph.width / 2,
+        glyph.top + size * 0.6,
+      )
+      expect(hit?.closest(".verseNumber")).toBe(number())
+    })
+
+    // A keyboard reaches the number, a button: Enter and Space choose.
+    // A chosen verse's number turned the text colour, white on the dark
+    // theme among red ones; the underline alone marks the choice.
+    it("keeps the number's colour when the verse is chosen", () => {
+      const host = render()
+      const before = getComputedStyle(number()).color
+      number().click()
+      fixture.detectChanges()
+      expect(host.classList).toContain("verse-selected")
+      expect(getComputedStyle(number()).color).toBe(before)
+    })
+
+    it("chooses from the keyboard on the number", () => {
+      const host = render()
+      expect(number().tabIndex).toBe(0)
+
+      const space = new KeyboardEvent("keydown", { key: " ", cancelable: true })
+      number().dispatchEvent(space)
+      fixture.detectChanges()
+      expect(host.classList).toContain("verse-selected")
+      // Nor does the page scroll.
+      expect(space.defaultPrevented).toBe(true)
+
+      number().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }))
+      fixture.detectChanges()
+      expect(host.classList).not.toContain("verse-selected")
+    })
+
+    // The number is a button, which the bars never take a tap from.
+    it("chooses from the number even while the bars are away", () => {
+      const bars = TestBed.inject(NativeChromeService)
+      vi.spyOn(bars, "barsHidden", "get").mockReturnValue(true)
+      const host = render()
+      tap(number())
+
+      expect(host.classList).toContain("verse-selected")
+    })
+
+    // A double click selects a word to copy: its first click had chosen the
+    // verse, and the second found the word selected and left it chosen.
+    it("takes back the first click of a double or triple click", () => {
+      const host = render()
+      const click = (detail: number) => {
+        text().dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }))
+        text().dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true, detail }),
+        )
+        fixture.detectChanges()
+      }
+
+      // The browser selects the word, then the line, as the clicks come.
+      const wordSelected = () =>
+        (document.getSelection() as Selection).selectAllChildren(text())
+      const done = () =>
+        (document.getSelection() as Selection).removeAllRanges()
+
+      click(1)
+      expect(host.classList).toContain("verse-selected")
+      wordSelected()
+      click(2)
+      click(3)
+      done()
+      expect(host.classList).not.toContain("verse-selected")
+
+      // A verse chosen before stays chosen through a double click on it.
+      click(1)
+      expect(host.classList).toContain("verse-selected")
+      click(1)
+      wordSelected()
+      click(2)
+      done()
+      expect(host.classList).toContain("verse-selected")
+    })
+
+    // The click count is the page's: a quick second tap on another verse,
+    // for a range, came as a double click and was dropped.
+    it("takes a quick tap after one on another verse as a tap", () => {
+      const selection = TestBed.inject(VerseSelectionService)
+      const verse = makeVerse({ number: 4, verseLabel: "4" })
+      const before = makeVerse({ number: 3, verseLabel: "3" })
+      selection.setChapter(book, 1, [before, verse])
+      setData(fixture, verse)
+      fixture.detectChanges()
+      selection.tap(before)
+      text().dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 2 }),
+      )
+
+      expect(selection.verses()).toEqual([before, verse])
+    })
+
+    // Its first click chose nothing (it let a text selection go): the
+    // second took back the tap before, and 3 to 5 became 3.
+    it("takes back no older tap than its own first click's", () => {
+      const selection = TestBed.inject(VerseSelectionService)
+      const verse = makeVerse({ number: 5, verseLabel: "5" })
+      const three = makeVerse({ number: 3, verseLabel: "3" })
+      selection.setChapter(book, 1, [three, verse])
+      setData(fixture, verse)
+      fixture.detectChanges()
+      selection.tap(three)
+      selection.tap(verse)
+      const text = document.getSelection() as Selection
+      text.selectAllChildren(fixture.nativeElement)
+      const click = (detail: number) => {
+        fixture.nativeElement
+          .querySelector(".verseRun:not(:empty)")
+          .dispatchEvent(
+            new MouseEvent("click", {
+              bubbles: true,
+              cancelable: true,
+              detail,
+            }),
+          )
+      }
+      click(1)
+      click(2)
+      text.removeAllRanges()
+
+      expect(selection.verses()).toEqual([three, verse])
+    })
+
+    // Text, then quickly the notes marker: the notes opened and the verse
+    // was let go.
+    it("leaves the verse chosen when the second click opens its notes", () => {
+      const host = render(
+        makeVerse({
+          text: [
+            { type: "text", text: "No princípio" },
+            { type: "footnote", text: "nota", reference: "1" },
+          ],
+        }),
+      )
+      text().click()
+      const marker = host.querySelector(".footnoteIndicator") as HTMLElement
+      marker.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 2 }),
+      )
+      fixture.detectChanges()
+
+      expect(host.classList).toContain("verse-selected")
+      expect(mockBottomSheet.open).toHaveBeenCalledOnce()
+    })
+
+    // The tap that lets a text selection go found it already gone at click.
+    it("leaves alone a tap that only lets a text selection go", () => {
+      const host = render()
+      const selection = document.getSelection() as Selection
+      selection.selectAllChildren(text())
+      text().dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }))
+      selection.removeAllRanges()
+      text().click()
+      fixture.detectChanges()
+
+      expect(host.classList).not.toContain("verse-selected")
+
+      tap(text())
+      expect(host.classList).toContain("verse-selected")
+    })
+
+    // A cross-reference is followed, the chapter number is the chapter's,
+    // and a click something else handled is theirs.
+    it("is not for a cross-reference, the chapter number or a handled click", () => {
+      const tap = vi.spyOn(TestBed.inject(VerseSelectionService), "tap")
+      mockBibleRef.extract.mockReturnValue([
+        { match: "Sl 8", index: 0, book: "psa", chapter: 8 },
+      ])
+      // A supplement's closing line shows its letter as the chapter number.
+      const host = render(
+        makeVerse({
+          supplementLetter: "C",
+          text: [
+            { type: "text", text: "No princípio" },
+            { type: "references", text: "Sl 8" },
+          ],
+        }),
+      )
+      // With a modifier the router leaves it to the browser, whose default
+      // a listener after the verse's cancels: the spec stays on its page.
+      const stay = (e: Event) => e.preventDefault()
+      document.addEventListener("click", stay)
+      ;(host.querySelector("a.references") as HTMLElement).dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          ctrlKey: true,
+        }),
+      )
+      document.removeEventListener("click", stay)
+      ;(host.querySelector(".references") as HTMLElement).click()
+      const chapterNumber = host.querySelector<HTMLElement>(".chapterNumber")
+      expect(chapterNumber).toBeTruthy()
+      chapterNumber?.click()
+      expect(tap).not.toHaveBeenCalled()
+
+      const handled = (e: Event) => e.preventDefault()
+      document.addEventListener("click", handled, { capture: true })
+      ;(host.querySelector(".verseRun:not(:empty)") as HTMLElement).click()
+      document.removeEventListener("click", handled, { capture: true })
+      expect(tap).not.toHaveBeenCalled()
+    })
+
+    it("is not for a link, a heading or a verse without a number", () => {
+      const tap = vi.spyOn(TestBed.inject(VerseSelectionService), "tap")
+      const host = render(
+        makeVerse({
+          text: [
+            { type: "section", tag: "s1", text: "A criação" },
+            { type: "text", text: "No princípio" },
+          ],
+        }),
+      )
+      ;(host.querySelector("[data-section-heading]") as HTMLElement).click()
+      expect(tap).not.toHaveBeenCalled()
+
+      render(makeVerse({ number: 0, verseLabel: "front" }))
+      ;(host.querySelector(".verseRun:not(:empty)") as HTMLElement).click()
+      expect(tap).not.toHaveBeenCalled()
+    })
   })
 })

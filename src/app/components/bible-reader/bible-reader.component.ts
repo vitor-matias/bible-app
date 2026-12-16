@@ -74,6 +74,7 @@ import { PodcastPlayerService } from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
 import { CHAPTER_STEP, ToastService } from "../../services/toast.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import { introductionTitle, passageLabel } from "../../utils/passage-label"
 import { isStandaloneApp } from "../../utils/platform"
 import { markLinked } from "../../utils/shown-location"
@@ -94,6 +95,7 @@ import { ChapterSelectorComponent } from "../chapter-selector/chapter-selector.c
 import { FootnotesBottomSheetComponent } from "../footnotes-bottom-sheet/footnotes-bottom-sheet.component"
 import { HeaderComponent } from "../header/header.component"
 import { VerseComponent } from "../verse/verse.component"
+import { VerseSelectionBarComponent } from "../verse-selection-bar/verse-selection-bar.component"
 
 /** How long «A tentar…» shows at least: offline, a retry fails at once, unseen. */
 export const RETRY_FEEDBACK_MS = 1000
@@ -133,6 +135,7 @@ let leftAt: { bookId: string; chapter: number; verse: string } | undefined
     AutoScrollControlsComponent,
     BookIntroComponent,
     RouterLink,
+    VerseSelectionBarComponent,
   ],
 })
 export class BibleReaderComponent implements OnInit, OnDestroy {
@@ -189,6 +192,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private endPrerenderHold?: () => void
   private haptics = inject(HapticsService)
   private nativeChrome = inject(NativeChromeService)
+  private verseSelection = inject(VerseSelectionService)
   /**
    * The Android app's chapter cards, for what its corner arrows don't reach:
    * the introduction, above chapter 1, and the next book, after a book's last
@@ -910,6 +914,13 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    // Back would let a pick go that no page shows, and the hint show over
+    // another page.
+    this.verseSelection.clear()
+    this.verseSelection.withdrawHint()
+    // Nor may a load still on its way (an introduction's body) apply here,
+    // which would hand the selection a passage no reader shows.
+    this.chapterRequest++
     this.dismissLinkedNotes?.()
     this.releasePrerender()
     this.unregisterBackCloser()
@@ -1505,6 +1516,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.lookUpChapterAudio()
     this.pauseUncontrolledAudio()
     this.linkedVerse = undefined
+    this.verseSelection.setChapter(this.book, chapter, chapterData.verses)
+    if (chapterData.verses?.length) this.verseSelection.offerHint()
+    // An introduction has no verses for the hint to speak of.
+    else this.verseSelection.withdrawHint()
     // Not the About page shown for want of the books: the passage asked for
     // (the address) is what a failed first load must keep.
     this.shown = this.booksUnavailable

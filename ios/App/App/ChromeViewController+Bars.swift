@@ -97,7 +97,7 @@ extension ChromeViewController {
     /// ⏮ ⏭ stand in for the arrows (as on Android) and which would cover the column's foot.
     static func systemToolbarShows(_ state: ChromeState) -> Bool {
         state.mode == .reader && !state.filterOpen && state.podcast == nil
-            && (state.chapterNavigation || state.filterPlaceholder != nil)
+            && (state.chapterNavigation || state.filterPlaceholder != nil || state.selectionTitle != nil)
     }
 
     /// The +365 card in the reader or on the +365 page, or the pill its ⌄ leaves in its place. (The

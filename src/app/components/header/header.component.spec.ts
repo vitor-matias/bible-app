@@ -24,6 +24,7 @@ import {
   type DisplayVersion,
 } from "../../services/build-version.service"
 import { Mais365Service } from "../../services/mais365.service"
+import { MARK_COLORS } from "../../services/marks.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
@@ -32,6 +33,7 @@ import { NetworkService } from "../../services/network.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PICKER_HINT_DELAY_MS } from "../../services/passage-picker-hint.service"
 import { ThemeService } from "../../services/theme.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
 import {
   MENU_BUTTON,
@@ -1868,6 +1870,7 @@ describe("HeaderComponent with the iOS native bars", () => {
     showPassageHint: Mock
     share: Mock
     setMedia: Mock
+    copy: Mock
   }
   let router: SpyObj<Router>
   let theme: SpyObj<ThemeService>
@@ -1899,6 +1902,7 @@ describe("HeaderComponent with the iOS native bars", () => {
       showPassageHint: vi.fn().mockName("showPassageHint"),
       setMedia: vi.fn().mockName("setMedia"),
       share: vi.fn().mockName("share").mockResolvedValue(true),
+      copy: vi.fn().mockName("copy").mockResolvedValue("confirmed"),
     }
     router = createSpyObj("Router", ["navigate"])
     router.navigate.mockResolvedValue(true)
@@ -1946,7 +1950,10 @@ describe("HeaderComponent with the iOS native bars", () => {
         { provide: NativeChromeService, useValue: nativeChrome },
         { provide: NativeBookmarksService, useValue: nativeBookmarks },
         { provide: NativeReportService, useValue: nativeReport },
-        { provide: BookService, useValue: { getBooks: () => [genesis] } },
+        {
+          provide: BookService,
+          useValue: { getBooks: () => [genesis], getUrlAbrv: () => "gn" },
+        },
         { provide: Router, useValue: router },
         { provide: ThemeService, useValue: theme },
         { provide: BookmarkService, useValue: bookmarks },
@@ -2063,6 +2070,7 @@ describe("HeaderComponent with the iOS native bars", () => {
       bookmarkName: null,
       buildVersion: "20261016-120000Z",
       textSize: null,
+      selection: null,
     })
   })
 
@@ -2373,6 +2381,64 @@ describe("HeaderComponent with the iOS native bars", () => {
       book: "gen",
       chapter: 3,
     })
+  })
+
+  // The bottom bar swaps to the selection's buttons, which act on it.
+  it("shows the verses chosen in the bars and acts on their buttons", async () => {
+    const selection = TestBed.inject(VerseSelectionService)
+    const verses = [1, 2, 3].map(
+      (number) =>
+        ({
+          bookId: "gen",
+          chapterNumber: 3,
+          number,
+          verseLabel: String(number),
+          text: [{ type: "text", text: `v${number}` }],
+        }) as Verse,
+    )
+    const lastSelection = () => nativeChrome.show.mock.lastCall?.[0].selection
+    selection.setChapter(genesis, 3, verses)
+    selection.tap(verses[0])
+    selection.tap(verses[2])
+    TestBed.tick()
+
+    expect(lastSelection()).toEqual({
+      title: "3 versículos",
+      colors: [...MARK_COLORS],
+      color: "none",
+    })
+
+    // A colour from Sublinhar's menu highlights the verses and lets them go.
+    const mark = vi.spyOn(selection, "mark").mockResolvedValue(undefined)
+    actions.next({ id: "selection-mark", color: "blue" })
+    expect(mark).toHaveBeenCalledWith("blue")
+    actions.next({ id: "selection-mark", color: "none" })
+    expect(mark).toHaveBeenLastCalledWith(null)
+
+    actions.next({ id: "selection-share" })
+    await fixture.whenStable()
+    expect(nativeChrome.share).toHaveBeenCalledWith({
+      title: "Bíblia Sagrada",
+      text: expect.stringMatching(
+        /^v1 v2 v3\n— Génesis 3,1-3\nContinue a ler na Bíblia Sagrada: https?:\/\/\S+verseStart=1&verseEnd=3$/,
+      ),
+      linkTitle: "Génesis 3,1-3: v1 v2 v3",
+    })
+
+    actions.next({ id: "selection-copy" })
+    await fixture.whenStable()
+    expect(nativeChrome.copy).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^v1 v2 v3\n— Génesis 3,1-3\nContinue a ler na Bíblia Sagrada: https?:/,
+      ),
+    )
+
+    const cancel = vi.spyOn(selection, "cancel")
+    actions.next({ id: "selection-done" })
+    TestBed.tick()
+    expect(cancel).toHaveBeenCalled()
+    expect(selection.count()).toBe(0)
+    expect(lastSelection()).toBeNull()
   })
 
   it("counts no share when the sheet is closed without one", async () => {

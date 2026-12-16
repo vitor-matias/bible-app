@@ -53,6 +53,7 @@ import {
   type DisplayVersion,
 } from "../../services/build-version.service"
 import { Mais365Service } from "../../services/mais365.service"
+import { MARK_COLORS } from "../../services/marks.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
@@ -64,6 +65,7 @@ import {
 } from "../../services/passage-picker-hint.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import {
   passageLabel,
   passageShortLabels,
@@ -260,6 +262,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   private readonly destroyRef = inject(DestroyRef)
   private readonly router = inject(Router)
   private readonly nativeChrome = inject(NativeChromeService)
+  private readonly verseSelection = inject(VerseSelectionService)
   private readonly textAlign = inject(TextAlignService)
   private readonly bookService = inject(BookService)
   private readonly nativeBookmarks = inject(NativeBookmarksService)
@@ -278,6 +281,13 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     effect(() => {
       this.mais365.unreadToday()
       this.mais365.offered()
+      untracked(() => this.syncNativeChrome())
+    })
+    // The bars follow the verses chosen in the text (ReaderChrome.selection).
+    effect(() => {
+      this.verseSelection.count()
+      this.verseSelection.color()
+      this.verseSelection.unmarked()
       untracked(() => this.syncNativeChrome())
     })
     afterNextRender(() => {
@@ -623,6 +633,15 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       podcastButton: this.mais365.offered(),
       buildVersion: this.version?.build ?? null,
       textSize: isAbout ? null : this.textSize(),
+      selection: this.verseSelection.count()
+        ? {
+            title: this.verseSelection.title(),
+            colors: [...MARK_COLORS],
+            color: this.verseSelection.unmarked()
+              ? "none"
+              : this.verseSelection.color(),
+          }
+        : null,
     })
   }
 
@@ -687,6 +706,20 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
         break
       case "share":
         void this.sharePassage()
+        break
+      case "selection-copy":
+        void this.verseSelection.copy()
+        break
+      case "selection-share":
+        void this.verseSelection.share()
+        break
+      case "selection-done":
+        this.verseSelection.cancel()
+        break
+      case "selection-mark":
+        void this.verseSelection.mark(
+          MARK_COLORS.find((c) => c.id === action.color)?.id ?? null,
+        )
         break
       case "report":
         this.openReportProblem()

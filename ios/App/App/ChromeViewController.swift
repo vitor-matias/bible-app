@@ -126,6 +126,10 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// items keep for it.
     var toolbarLeadingInset: CGFloat = 0
     var leadingInsetSpace = UIBarButtonItem.fixedSpace(0)
+    /// The same on the right (the open iPhone Duo's status bar), which only
+    /// the selection's items, ending in buttons, keep clear.
+    var toolbarTrailingInset: CGFloat = 0
+    var trailingInsetSpace = UIBarButtonItem.fixedSpace(0)
     var plugin: NativeChromePlugin { bridgeController.chromePlugin }
 
     /// Written only when it changes: rewritten, the idle timer restarts and the screen wakes.
@@ -403,6 +407,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         toolbarLeft.constant = centred ? even - insets.left : 0
         toolbarRight.constant = centred ? insets.right - even : 0
         toolbarLeadingInset = -toolbarLeft.constant
+        toolbarTrailingInset = toolbarRight.constant
     }
 
     /// The vertical bar's title can grow the system bar after a mode change,
@@ -439,7 +444,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         // Turned, or an iPad window resized: the book's name may fit now, or not.
         // Turned the other way, the wider inset may have changed sides.
         if state.mode == .reader
-            && (toolbarWidth != fittedToolbarWidth || toolbarLeadingInset != leadingInsetSpace.width) {
+            && (toolbarWidth != fittedToolbarWidth || toolbarLeadingInset != leadingInsetSpace.width
+                || toolbarTrailingInset != trailingInsetSpace.width) {
             UIView.performWithoutAnimation { configureReader(state) }
         }
         // Hidden, the small passage waits where the toolbar's is, ready to
@@ -456,8 +462,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         state = next
         let animated = previous.mode != .none || next.mode != .none
         // The +365 card takes the toolbar's place: the tip would point at nothing.
-        if next.mode != .reader || next.collapsed || next.inert || next.filterOpen || usesVerticalBar
-            || next.podcast != nil || next.passageLabel != previous.passageLabel {
+        if next.mode != .reader || next.collapsed || next.inert || next.filterOpen || next.selectionTitle != nil
+            || usesVerticalBar || next.podcast != nil || next.passageLabel != previous.passageLabel {
             dismissPassageHint()
         }
 
@@ -485,6 +491,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             configureReader(next)
             setTopBarItems([readerItem], animated: previous.mode == .search)
             announceChanges(from: previous, to: next)
+            if previous.selectionTitle != nil, next.selectionTitle != nil, previous.selectionTitle != next.selectionTitle {
+                selectionFeedback.selectionChanged()
+            }
             if let placeholder = next.filterPlaceholder, next.filterOpen {
                 searchField.placeholder = placeholder
                 searchField.onClose = { [weak self] in self?.plugin.send("filter-close") }
@@ -676,6 +685,36 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     // The toolbars' items too are made once and updated in place. Made anew
     // with each update, the one VoiceOver was on (an arrow, +) was gone after
     // a tap, and VoiceOver lost its place.
+
+    /// The bar while verses are chosen, as Photos': close, the count, Copiar,
+    /// Partilhar. Made once, like the rest.
+    lazy var selectionDoneItem = barButton("xmark", "Cancelar seleção", "selection-done")
+    /// Its menu opens on tap and is rebuilt with each state.
+    lazy var selectionHighlightItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(title: "Sublinhar", image: UIImage(systemName: "highlighter"), menu: nil)
+        item.accessibilityLabel = "Sublinhar"
+        return item
+    }()
+    lazy var selectionCopyItem = barButton("doc.on.doc", "Copiar", "selection-copy")
+    lazy var selectionShareItem = barButton("square.and.arrow.up", "Partilhar", "selection-share")
+    /// The last Partilhar tapped ("share" in ⋯ or "selection-share"), which the
+    /// share sheet grows from.
+    var shareTapped: String?
+    /// Read by VoiceOver, not tappable.
+    lazy var selectionTitleLabel: UILabel = {
+        let label = UILabel()
+        label.font = limitedFont(.systemFont(ofSize: 17, weight: .medium), .body, limit: barTextScaleLimit)
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = .label
+        label.lineBreakMode = .byTruncatingTail
+        label.accessibilityTraits = .staticText
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return label
+    }()
+    lazy var selectionTitleItem = UIBarButtonItem(customView: selectionTitleLabel)
+    /// The system toolbar's own space: an item shows in one bar at a time.
+    let selectionSpace = UIBarButtonItem.flexibleSpace()
+    let selectionFeedback = UISelectionFeedbackGenerator()
 
     lazy var previousItem = barButton("chevron.backward", "Capítulo anterior", "previous")
     lazy var nextItem = barButton("chevron.forward", "Capítulo seguinte", "next")

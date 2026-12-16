@@ -252,6 +252,12 @@ data class ChromeState(
     val filterPlaceholder: String? = null,
     /** The filter's field has the top bar. */
     val filterOpen: Boolean = false,
+    /** The reader has verses chosen: the title ("3 versículos") for the contextual bar; null when none. */
+    val selectionTitle: String? = null,
+    /** The highlight colours the chosen verses can take, in menu order. */
+    val selectionColors: List<MarkColor> = emptyList(),
+    /** The colour id all chosen verses share; null when they differ or have none. */
+    val selectionColor: String? = null,
     // Search, or a list's filter
     val query: String = "",
     // Page
@@ -299,9 +305,23 @@ data class ChromeState(
                 podcast = call.getObject("podcast", null)?.let(PodcastState::from),
                 filterPlaceholder = call.getString("filterPlaceholder"),
                 filterOpen = call.getBoolean("filterOpen", false)!!,
+                selectionTitle = call.getObject("selection", null)?.optString("title")?.takeIf { it.isNotBlank() },
+                selectionColors = objects(call.getObject("selection", null)?.optJSONArray("colors")).mapNotNull(MarkColor::from),
+                selectionColor = call.getObject("selection", null)?.optNullableString("color"),
                 query = call.getString("query", "")!!,
                 title = call.getString("title", "")!!,
             )
+        }
+    }
+}
+
+/** A highlight colour: [id] is what comes back in `selection-mark`, [swatch] its ARGB colour. */
+data class MarkColor(val id: String, val name: String, val swatch: Int) {
+    companion object {
+        fun from(json: JSONObject): MarkColor? {
+            val id = json.optString("id").takeIf { it.isNotBlank() } ?: return null
+            val swatch = cssHexColor(json.optString("swatch")) ?: return null
+            return MarkColor(id, json.optString("name").ifBlank { id }, swatch)
         }
     }
 }
@@ -390,12 +410,14 @@ fun chromeInsets(
     // give way to its ⏮ ⏭; at the card's, with a gap so the web's read-along keeps
     // the line being read clear of it. Its resting heights, never the live
     // drag: the paged view lays its pages out again at each change. It keeps
-    // that room under a web panel too, as iOS does.
+    // that room under a web panel too, as iOS does. Verses chosen put a bar of
+    // the arrows' height there instead.
     val row = BarMetrics.toolbarOffset + BarMetrics.chapterButton
     val arrows = state.chapterNavigation || state.filterPlaceholder != null
     return ChromeInsets(
         top = systemTop + readerBar,
         bottom = systemBottom + when {
+            state.selectionTitle != null -> BarMetrics.selectionBar
             // A wide screen's arrows sit in the margins beside the copyright: no row of their own, so the
             // text is the same with them, with the strip and without either (owner).
             state.podcast == null -> if (arrows && !playerInMargin(screenWidth, MARGIN_CLEAR)) row else 0f
@@ -615,6 +637,8 @@ object BarMetrics {
 
     /** The +365 sheet's mini height over the navigation bar: the drag handle (30 dp as laid out), the 56 dp row and 8 dp clear of the bar. */
     const val podcastMini = 94f
+    /** The bar for verses chosen, as tall as the arrows' row: choosing one moves no line. */
+    const val selectionBar = toolbarOffset + chapterButton
 }
 
 /** The books and chapters the picker offers (utils/passage-picker.ts). */

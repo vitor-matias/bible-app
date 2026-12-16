@@ -62,6 +62,7 @@ describe("NativeChromeService", () => {
     finishReport: Mock
     showOnboarding: Mock
     share: Mock
+    copy: Mock
     addListener: Mock
   }
   /** Tests that need more of the document add it. */
@@ -103,6 +104,7 @@ describe("NativeChromeService", () => {
         .mockName("showOnboarding")
         .mockResolvedValue(undefined),
       share: vi.fn().mockName("share").mockResolvedValue(undefined),
+      copy: vi.fn().mockName("copy").mockResolvedValue({ confirmed: false }),
       addListener: vi.fn().mockName("addListener").mockResolvedValue(undefined),
     }
     body = document.createElement("body")
@@ -292,6 +294,15 @@ describe("NativeChromeService", () => {
     service.setPodcast(podcast)
     service.setPodcast(null)
     expect(lastState()).toEqual(expect.objectContaining({ podcast: null }))
+    // Verses chosen put their bar where the player is; it comes back after.
+    service.setPodcast(podcast)
+    service.show({
+      ...READER,
+      selection: { title: "1 versículo", colors: [], color: null },
+    })
+    expect(lastState()).toEqual(expect.objectContaining({ podcast: null }))
+    service.show({ ...READER, selection: null })
+    expect(lastState()).toEqual(expect.objectContaining({ podcast }))
   })
 
   // The Android bar is the page's colour at rest and Material's container
@@ -550,6 +561,106 @@ describe("NativeChromeService", () => {
       Reflect.deleteProperty(page(), "scrollTop")
       Reflect.deleteProperty(page(), "scrollHeight")
     })
+
+    // Their buttons are the selection's: a scroll to read on must not
+    // take them away, nor make the next tap on a verse one for the bars.
+    // Android's bars stay away while auto-scroll reads on, and a tap doesn't
+    // bring them back: left to them, it did nothing at all.
+    it("lets a tap choose a verse while Android's auto-scroll reads on", () => {
+      const service = create("android")
+      service.show(READER)
+      const stop = service.trackScroll(page(), document)
+      page().dispatchEvent(new Event("touchstart"))
+      Object.defineProperty(page(), "scrollTop", {
+        value: 400,
+        configurable: true,
+      })
+      Object.defineProperty(page(), "scrollHeight", {
+        value: 5000,
+        configurable: true,
+      })
+      document.dispatchEvent(new Event("scroll"))
+      expect(service.barsHidden).toBe(true)
+
+      service.setAutoScroll({
+        playing: true,
+        speedLabel: "1",
+        speedAccessibilityLabel: "1 linha por segundo",
+        canSlower: true,
+        canFaster: true,
+        canPlay: true,
+        canListen: false,
+      })
+      expect(service.barsHidden).toBe(false)
+      stop()
+      Reflect.deleteProperty(page(), "scrollTop")
+      Reflect.deleteProperty(page(), "scrollHeight")
+    })
+
+    it("keeps the bars up while verses are chosen", () => {
+      const service = create("ios")
+      service.show({
+        ...READER,
+        selection: { title: "2 versículos", colors: [], color: null },
+      })
+      const stop = service.trackScroll(page(), document)
+      page().dispatchEvent(new Event("touchstart"))
+      Object.defineProperty(page(), "scrollTop", {
+        value: 200,
+        configurable: true,
+      })
+      Object.defineProperty(page(), "scrollHeight", {
+        value: 5000,
+        configurable: true,
+      })
+      document.dispatchEvent(new Event("scroll"))
+      expect(lastState()).toEqual(expect.objectContaining({ collapsed: false }))
+      expect(service.barsHidden).toBe(false)
+
+      // Without them, the same scroll hides the bars, and a tap is theirs.
+      service.show({ ...READER, selection: null })
+      page().dispatchEvent(new Event("touchstart"))
+      Object.defineProperty(page(), "scrollTop", {
+        value: 600,
+        configurable: true,
+      })
+      document.dispatchEvent(new Event("scroll"))
+      expect(lastState()).toEqual(expect.objectContaining({ collapsed: true }))
+      expect(service.barsHidden).toBe(true)
+
+      // Chosen while hidden (the number), they come back, and stay as the
+      // choice goes: they hid under the finger that had just closed it.
+      service.show({
+        ...READER,
+        selection: { title: "1 versículo", colors: [], color: null },
+      })
+      expect(lastState()).toEqual(expect.objectContaining({ collapsed: false }))
+      service.show({ ...READER, selection: null })
+      expect(lastState()).toEqual(expect.objectContaining({ collapsed: false }))
+      stop()
+      Reflect.deleteProperty(page(), "scrollTop")
+      Reflect.deleteProperty(page(), "scrollHeight")
+    })
+  })
+
+  // A tap on a bar's Copiar isn't the page's: Android's WebView refused
+  // navigator.clipboard, and the shell copies instead.
+  it("copies through the shell, saying whether the system shows it", async () => {
+    const service = create("android")
+
+    expect(await service.copy("Jo 3,16")).toBe("copied")
+    expect(plugin.copy).toHaveBeenCalledWith({ text: "Jo 3,16" })
+
+    vi.mocked(plugin.copy).mockResolvedValue({ confirmed: true })
+    expect(await service.copy("Jo 3,16")).toBe("confirmed")
+
+    vi.mocked(plugin.copy).mockRejectedValue(new Error("no clipboard"))
+    expect(await service.copy("Jo 3,16")).toBe("failed")
+  })
+
+  it("copies nothing through a shell the website doesn't have", async () => {
+    expect(await create("web").copy("Jo 3,16")).toBe("failed")
+    expect(plugin.copy).not.toHaveBeenCalled()
   })
 
   it("relays taps, with their details", () => {
@@ -1016,6 +1127,20 @@ describe("NativeChromeService", () => {
 
       listener("insets")({ top: 116, bottom: 82, collapsed: true })
       expect(body.classList).toContain("native-chrome-collapsed")
+    })
+
+    // A tap on the text there chose no verse: the page took the bars for
+    // hidden, and left the tap to them.
+    it("takes the bars as shown while the shell keeps them, for a tap on a verse", () => {
+      listener("insets")({ top: 116, bottom: 82, collapsed: false })
+      service.trackScroll(scroller)
+      scrollTo(200)
+
+      expect(collapsed()).toBe(true)
+      expect(service.barsHidden).toBe(false)
+
+      listener("insets")({ top: 116, bottom: 82, collapsed: true })
+      expect(service.barsHidden).toBe(true)
     })
 
     it("takes whether they hid from the shell's answer to a push too", async () => {

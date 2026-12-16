@@ -55,6 +55,9 @@ interface WayBack {
   plan?: boolean
 }
 
+/** How long an undo is offered: the longest Material allows, for a slow hand. */
+export const UNDO_MS = 10_000
+
 @Injectable({
   providedIn: "root",
 })
@@ -102,6 +105,29 @@ export class ToastService {
       .open(message, action, { duration: OPEN_TOAST_MS })
       .onAction()
       .subscribe(open)
+  }
+
+  /**
+   * Undo for a change made in one tap: the snackbar's message with its
+   * «Desfazer» action, or in the apps the glass toast as a button saying so
+   * ("Mt 5,3 sublinhado a azul. Toque para desfazer."). It goes after a
+   * while, or when another toast replaces it.
+   */
+  showUndo(message: string, undoLabel: string, undo: () => void): void {
+    this.returnWatch?.unsubscribe()
+    this.forgetTrail()
+    if (this.nativeChrome.enabled) {
+      const hide = this.nativeChrome.toast(undoLabel, {
+        symbol: "arrow.uturn.backward",
+        onTap: undo,
+      })
+      setTimeout(hide, UNDO_MS)
+      return
+    }
+    this.snackBar
+      .open(message, "Desfazer", { duration: UNDO_MS })
+      .onAction()
+      .subscribe(undo)
   }
 
   /**

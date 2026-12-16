@@ -61,6 +61,7 @@ export class PreferencesService {
     NATIVE_BARS_ONBOARDING_SEEN: "nativeBarsOnboardingSeen",
     RAGGED_TEXT: "raggedText",
     PASSAGE_PICKER_USED: "passagePickerUsed",
+    VERSE_HINT_SEEN: "verseHintSeen",
   }
 
   /**
@@ -74,6 +75,16 @@ export class PreferencesService {
 
   setPassagePickerUsed(): void {
     this.write(this.KEYS.PASSAGE_PICKER_USED, "true")
+  }
+
+  /** Whether the hint to tap a verse was shown; true when storage is unusable, as above. */
+  getVerseHintSeen(): boolean {
+    const stored = this.read(this.KEYS.VERSE_HINT_SEEN)
+    return stored === undefined || stored === "true"
+  }
+
+  setVerseHintSeen(): void {
+    this.write(this.KEYS.VERSE_HINT_SEEN, "true")
   }
 
   /** The reader's choice of ragged-right (true) or justified (false) text; null until they make one. */
