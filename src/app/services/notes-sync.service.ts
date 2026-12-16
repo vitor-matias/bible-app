@@ -23,9 +23,14 @@ const timesOf = (mark?: Mark): HeldTimes => ({
   note: noteTime(mark),
 })
 
-/** A time in a record we don't vouch for: one we can't read is `unread`. */
-const rawTime = (v: unknown, unread: number): number =>
-  v === undefined ? 0 : typeof v === "number" ? v : unread
+/**
+ * A time in a record we don't vouch for: one we can't read, or dated more than
+ * a day ahead (it would outrank every edit made from now), is `unread`.
+ */
+const rawTime = (v: unknown, unread: number): number => {
+  if (v === undefined) return 0
+  return typeof v === "number" && v <= Date.now() + 86_400_000 ? v : unread
+}
 
 /**
  * The records of `raw` that `read`, what checked out of them, doesn't say

@@ -1044,6 +1044,18 @@ final class MarksCloudTests: XCTestCase {
         XCTAssertNotEqual(store.values["marks.mt"], theirs)
     }
 
+    func testARecordDatedFarAheadDoesNotBlockAChange() throws {
+        var theirs = mark("mt", 1)
+        theirs["updated"] = (Date().timeIntervalSince1970 + 3 * 86_400) * 1000
+        var changed = mark("mt", 1)
+        changed["updated"] = Date().timeIntervalSince1970 * 1000
+        store.values["marks.mt"] = try JSONSerialization.data(withJSONObject: [theirs], options: [.sortedKeys])
+        cloud.sync([])
+        cloud.sync([changed])
+        let list = try JSONSerialization.jsonObject(with: store.values["marks.mt"]!) as! [[String: Any]]
+        XCTAssertEqual(list[0]["updated"] as? Double, changed["updated"] as? Double)
+    }
+
     func testReadsBackAllMarksSkippingACorruptKey() {
         store.values["marks.lc"] = stored("lc", 9)
         store.values["marks.mt"] = stored("mt", 1)
