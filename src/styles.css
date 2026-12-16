@@ -469,6 +469,21 @@ bible-reader .books-loading {
   margin-bottom: calc(8px + var(--app-inset-bottom));
 }
 
+/* «Copiado» clears the selection bar at any width; a phone lifts it further,
+   above the arrows (below). Its pane spans the margin too: only the toast
+   takes taps, so the bar's buttons under the margin keep theirs. */
+body:not(.native-chrome):has(.verse-selection-bar)
+  .cdk-overlay-pane:has(> .mat-mdc-snack-bar-container) {
+  pointer-events: none;
+}
+
+body:not(.native-chrome):has(.verse-selection-bar)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(60px + var(--app-inset-bottom));
+  pointer-events: auto;
+}
+
 /* On a phone the reader's ‹ › arrows sit 52px up, 48px tall
    (bible-reader.component.css): a toast such as "Voltar para …" goes above
    them, or it covers them. Only the toast takes taps: its pane spans the

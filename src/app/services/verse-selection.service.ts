@@ -97,6 +97,10 @@ export class VerseSelectionService {
     const colors = new Set(this.chosen().map((v) => this.marks.colorOf(v)))
     return colors.size === 1 ? ([...colors][0] ?? null) : null
   })
+  /** None of the verses chosen is highlighted: «Sem cor» is what they are. */
+  readonly unmarked = computed(() =>
+    this.chosen().every((v) => !this.marks.colorOf(v)),
+  )
 
   constructor() {
     // Back lets the pick go before it leaves the chapter.
@@ -118,6 +122,11 @@ export class VerseSelectionService {
       verses: verses.filter((verse) => verse.number > 0),
     }
     this.clear()
+  }
+
+  /** Whether the verse is of the chapter shown. */
+  inPassage(verse: Verse): boolean {
+    return !!this.passage?.verses.includes(verse)
   }
 
   isSelected(verse: Verse): boolean {
@@ -429,7 +438,10 @@ export class VerseSelectionService {
     // ("A17") into the chapter's own verses ("1") it would stop inside the
     // addition. Such a link opens at the first verse read, whose printed
     // number (17) may be higher than the rest's.
-    if (typeof start !== typeof end) return { verseStart: ref(verses[0]) }
+    // Every verse chosen: the ends by printed number may both be the
+    // chapter's own with an addition's verse between them.
+    const mixed = new Set(verses.map((verse) => typeof ref(verse))).size > 1
+    if (mixed) return { verseStart: ref(verses[0]) }
     return last !== first
       ? { verseStart: start, verseEnd: end }
       : { verseStart: start }

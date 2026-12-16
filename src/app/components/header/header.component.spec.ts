@@ -2070,7 +2070,7 @@ describe("HeaderComponent with the iOS native bars", () => {
       title: "Gn 3,1-3",
       label: "Génesis 3,1-3",
       colors: [...MARK_COLORS],
-      color: null,
+      color: "none",
     })
 
     // A colour from Sublinhar's menu highlights the verses and lets them go.

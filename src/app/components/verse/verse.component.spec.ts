@@ -2238,7 +2238,7 @@ describe("VerseComponent", () => {
       number().click()
       fixture.detectChanges()
       expect(host.classList).not.toContain("verse-selected")
-      expect(number().hasAttribute("aria-pressed")).toBe(false)
+      expect(number().getAttribute("aria-pressed")).toBe("false")
     })
 
     const text = () =>
@@ -2655,6 +2655,7 @@ describe("VerseComponent", () => {
       fixture.detectChanges()
 
       expect(host.classList).toContain("verse-selected")
+      expect(mockBottomSheet.open).toHaveBeenCalledOnce()
     })
 
     // The tap that lets a text selection go found it already gone at click.

@@ -14,7 +14,7 @@
   <!-- A tap on it, as on the verse's text, chooses the verse (onClick); so
        do Enter and Space, for it is a button, the one way from a keyboard. -->
   <ng-template #verseNumber>
-    <span class="verseNumber" role="button" tabindex="0" [attr.aria-label]="numberLabel()" [attr.aria-pressed]="selected() ? 'true' : null" (keydown.enter)="chooseFromKeyboard($event)" (keydown.space)="chooseFromKeyboard($event)" (keydown.tab)="toActions($event)">{{ data().numberLabel || data().number }}</span>
+    <span class="verseNumber" role="button" tabindex="0" [attr.aria-label]="numberLabel()" [attr.aria-pressed]="selected()" (keydown.enter)="chooseFromKeyboard($event)" (keydown.space)="chooseFromKeyboard($event)" (keydown.tab)="toActions($event)">{{ data().numberLabel || data().number }}</span>
       @if (note(); as n) {
     <span class="personalNote" role="button" tabindex="0" [attr.aria-label]="'A sua nota: ' + n.cite.label" (click)="openNote($event)" (keydown.enter)="openNote($event)" (keydown.space)="openNote($event)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
     }
