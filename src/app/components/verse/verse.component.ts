@@ -1,11 +1,13 @@
 import { CommonModule, DOCUMENT } from "@angular/common"
 import {
   AfterViewInit,
+  afterNextRender,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   computed,
   ElementRef,
+  Injector,
   inject,
   input,
   OnChanges,
@@ -121,6 +123,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   private readonly autoScroll = inject(AutoScrollService)
   private readonly document = inject(DOCUMENT)
+  private readonly injector = inject(Injector)
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
   private readonly selection = inject(VerseSelectionService)
@@ -517,12 +520,18 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
     ) {
       return
     }
-    const bar = this.document.querySelector<HTMLElement>(
-      "verse-selection-bar .bar button",
-    )
-    if (!bar) return
+    // The apps' bars are native: nothing in the page to go to.
+    if (this.nativeChrome.enabled) return
     event.preventDefault()
-    bar.focus()
+    const focusBar = () => {
+      const bar = this.document.querySelector<HTMLElement>(
+        "verse-selection-bar .bar button",
+      )
+      bar?.focus()
+      return !!bar
+    }
+    // Right on the heels of Enter, the bar isn't drawn yet.
+    if (!focusBar()) afterNextRender(focusBar, { injector: this.injector })
   }
 
   toggleFootnotes(event?: Event): void {
