@@ -63,7 +63,9 @@ describe("VerseSelectionBarComponent", () => {
     button("Copiar").click()
     await fixture.whenStable()
 
-    expect(write).toHaveBeenCalledWith("v2\n— Génesis 1,2")
+    expect(write).toHaveBeenCalledWith(
+      expect.stringMatching(/^v2\n— Génesis 1,2\nhttps?:\/\/\S+verseStart=2$/),
+    )
   })
 
   // Auto-scroll's controls were drawn over Copiar and Partilhar and took
@@ -235,7 +237,9 @@ describe("VerseSelectionBarComponent", () => {
       })
       document.dispatchEvent(copy)
 
-      expect(data.getData("text/plain")).toBe("v1\n— Génesis 1,1")
+      expect(data.getData("text/plain")).toMatch(
+        /^v1\n— Génesis 1,1\nhttps?:\/\/\S+verseStart=1$/,
+      )
       expect(copy.defaultPrevented).toBe(true)
     })
   })
