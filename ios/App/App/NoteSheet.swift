@@ -189,7 +189,18 @@ final class NoteController: UITableViewController, UITextViewDelegate {
 
     // The field right under the bar, as in Notes: no empty header above it.
     override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        section == 0 ? 8 : UITableView.automaticDimension
+        section == 0 && state.footnotes == nil ? 8 : UITableView.automaticDimension
+    }
+
+    // With footnotes the two parts are named, as a form's groups are: the gap
+    // between them then has its purpose, and its normal size.
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        guard state.footnotes != nil else { return nil }
+        switch sections[section] {
+        case .footnotes: return "Notas de rodapé"
+        case .text: return "A sua nota"
+        case .delete: return nil
+        }
     }
 
     override func numberOfSections(in tableView: UITableView) -> Int { sections.count }
