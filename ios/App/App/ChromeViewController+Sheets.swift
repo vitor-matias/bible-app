@@ -155,6 +155,23 @@ extension ChromeViewController {
         presentSheet(sheet, done: done)
     }
 
+    // MARK: - Notes
+
+    /// See `presentSheet`.
+    func presentNotes(_ state: NotesSheetState, done: @escaping (Bool) -> Void) {
+        let notes = NotesController(state: state, send: { [weak self] action, extra in
+            self?.plugin.send(action, extra)
+        }, onClose: { [weak self] in
+            self?.plugin.send("notes-closed")
+        })
+        let sheet = UINavigationController(rootViewController: notes)
+        sheet.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
+        presentSheet(sheet) { [weak self] presented in
+            if presented { self?.notesSheet = notes }
+            done(presented)
+        }
+    }
+
     // MARK: - Share
 
     /// The Partilhar the share sheet grows from, by the action it sent: the
@@ -171,6 +188,13 @@ extension ChromeViewController {
             // another can still share; a failed one answers at once.
             if !completed && activity != nil && error == nil { return }
             done(completed)
+        }
+        // «Guardar uma cópia» from the notes sheet: over it, from its ⋯.
+        if let notes = notesSheet, let host = notes.navigationController, presentedViewController === host,
+           !host.isBeingDismissed, host.presentedViewController == nil {
+            sheet.popoverPresentationController?.sourceItem = notes.moreItem
+            host.present(sheet, animated: true)
+            return
         }
         // From the Partilhar tapped: the selection's, or ⋯, whose menu has the
         // chapter's. A popover on iPad; on iOS 26 the iPhone's sheet grows out
