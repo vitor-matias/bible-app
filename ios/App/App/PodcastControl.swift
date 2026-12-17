@@ -1083,14 +1083,12 @@ enum AudioRoute {
 }
 
 /// The +365 card tucked by ⌄, in the toolbar's place: [passage]
-/// (one tap zone that brings the card back), ▶/⏸, ✕, and a thin bar of how
-/// far along it is.
+/// (one tap zone that brings the card back), ▶/⏸, ✕. No progress line (owner, Dec 17): the card has the scrubber.
 final class PodcastPill: UIView {
     var send: ((String, [String: Any]) -> Void)?
 
     private let background: UIVisualEffectView
     private let title = UILabel()
-    private let progress = UIProgressView(progressViewStyle: .bar)
     private var state: PodcastState?
     private var passageAccessibility = ""
     /// False on the +365 page: its line is plain text, no passage to pick.
@@ -1123,7 +1121,6 @@ final class PodcastPill: UIView {
     /// The card's ⏮ ⏭, in the row while it is the sheet's mini.
     lazy var previousButton = button("backward.end.fill", "Anterior", "podcast-previous")
     lazy var nextButton = button("forward.end.fill", "Seguinte", "podcast-next")
-    var progressView: UIProgressView { progress }
     /// Each button's width, roomy and compact: the floating mini on a short screen leaves the title the room.
     private var buttonWidths: [(button: UIButton, constraint: NSLayoutConstraint, roomy: CGFloat, compact: CGFloat)] = []
 
@@ -1155,8 +1152,6 @@ final class PodcastPill: UIView {
         row.axis = on ? .vertical : .horizontal
         row.spacing = on ? 2 : 4
         tapZone.isHidden = on
-        // The strip has no progress line (owner): the card has the scrubber.
-        progress.isHidden = on
         grabbers.first?.isHidden = on
         grabbers.last?.isHidden = !on
         background.layer.maskedCorners = PodcastControl.corners(sideways: on, flush: flush)
@@ -1191,13 +1186,7 @@ final class PodcastPill: UIView {
         row.alignment = .center
         row.spacing = 4
         row.translatesAutoresizingMaskIntoConstraints = false
-        progress.translatesAutoresizingMaskIntoConstraints = false
-        progress.progressTintColor = .label
-        // Its track shown (a filled stretch alone read as the passage underlined).
-        progress.trackTintColor = .quaternaryLabel
-        progress.isAccessibilityElement = false
         background.contentView.addSubview(row)
-        background.contentView.addSubview(progress)
         NSLayoutConstraint.activate([
             background.leadingAnchor.constraint(equalTo: leadingAnchor),
             background.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -1206,11 +1195,6 @@ final class PodcastPill: UIView {
             row.leadingAnchor.constraint(equalTo: background.contentView.leadingAnchor, constant: 4),
             rowTrailing,
             row.centerYAnchor.constraint(equalTo: background.contentView.centerYAnchor),
-            // Inside the capsule's curve: at its very bottom edge it poked out under the glass.
-            progress.leadingAnchor.constraint(equalTo: background.contentView.leadingAnchor, constant: 20),
-            progress.trailingAnchor.constraint(equalTo: background.contentView.trailingAnchor, constant: -20),
-            progress.bottomAnchor.constraint(equalTo: background.contentView.bottomAnchor, constant: -4),
-            progress.heightAnchor.constraint(equalToConstant: 2),
         ])
         for button in [playButton, closeButton] {
             let width = button.widthAnchor.constraint(equalToConstant: 52)
@@ -1229,7 +1213,7 @@ final class PodcastPill: UIView {
             height.isActive = true
             wholeHeight.append(height)
         }
-        // Sideways (the strip): the buttons set the height, under the grabber and above the progress line.
+        // Sideways (the strip): the buttons set the height, under the grabber.
         stripFit = [row.topAnchor.constraint(equalTo: background.contentView.topAnchor, constant: 26),
                     row.bottomAnchor.constraint(equalTo: background.contentView.bottomAnchor, constant: -12)]
         stripHeights = [previousButton, nextButton].map { $0.heightAnchor.constraint(equalToConstant: 44) }
@@ -1350,7 +1334,6 @@ final class PodcastPill: UIView {
         closeButton.isEnabled = enabled
         closeButton.accessibilityLabel = state.inPlan ? "Terminar" : "Fechar o leitor"
         closeButton.largeContentTitle = closeButton.accessibilityLabel
-        progress.progress = state.length > 0 ? Float(min(1, max(0, state.elapsed / state.length))) : 0
     }
 
     private func button(_ symbol: String?, _ label: String, _ action: String) -> UIButton {

@@ -1007,12 +1007,8 @@ final class ChromeStateTests: XCTestCase {
         sent = []
         try button(pill, label: "Escolher livro e capítulo").sendActions(for: .primaryActionTriggered)
         XCTAssertEqual(sent, ["passage"])
-        XCTAssertEqual(pill.progressView.progress, 0.25, accuracy: 0.001)
-        // Its track shows: a filled stretch alone read as the passage underlined.
-        XCTAssertNotEqual(pill.progressView.trackTintColor, .clear)
-        podcast.length = 0
-        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
-        XCTAssertEqual(pill.progressView.progress, 0)
+        // No progress line in the mini (owner, Dec 17): the card has the scrubber.
+        XCTAssertTrue(views(UIProgressView.self, in: pill).isEmpty)
     }
 
     func testTheSleepTimerSaysWhatIsLeftBesideTheMoon() {

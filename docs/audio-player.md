@@ -15,6 +15,7 @@ wheel bad" — system components and HIG/Material behaviour over hand-made look-
 
 - **Mini** (collapsed): one row, `[title] ⏮ ▶/⏸ ⏭` (+ ✕ only where the rules below keep
   it). A tap on the title expands it, in the reader and on the +365 page alike.
+  **iOS (owner, Dec 17):** the mini has no progress line; the card has the scrubber.
 - **Card** (expanded): title and subtitle, the scrubber with section ticks, ⏮ −15 ▶ +15 ⏭,
   then the chips (Auto ⏭, speed, output device, 🌙).
 - **iOS:** a system sheet with two detents (mini, card) and the system grabber. On the
