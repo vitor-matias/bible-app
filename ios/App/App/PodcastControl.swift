@@ -1083,7 +1083,7 @@ enum AudioRoute {
 }
 
 /// The +365 card tucked, in the toolbar's place, as Apple Music's mini player: [passage]
-/// (one tap zone that brings the card back) and ▶/⏸, nothing else (owner, Dec 17: no ⏮ ⏭, no progress line; the pull handle stays).
+/// (one tap zone that brings the card back) and ▶/⏸, nothing else (owner, Dec 17: no ⏮ ⏭, no progress line).
 final class PodcastPill: UIView {
     var send: ((String, [String: Any]) -> Void)?
 
@@ -1149,7 +1149,7 @@ final class PodcastPill: UIView {
         row.axis = on ? .vertical : .horizontal
         row.spacing = on ? 2 : 4
         tapZone.isHidden = on
-        grabbers.first?.isHidden = on
+        grabbers.first?.isHidden = true
         grabbers.last?.isHidden = !on
         background.layer.maskedCorners = PodcastControl.corners(sideways: on, flush: flush)
         if #available(iOS 26.0, *), !on { background.cornerConfiguration = .capsule() }
@@ -1248,6 +1248,8 @@ final class PodcastPill: UIView {
     func floatsLikeTheSheet() {
         let grabber = Grabber.make { [weak self] in self?.send?("podcast-expand", [:]) }
         grabber.accessibilityLabel = "Mostrar o leitor"
+        // As Apple Music's mini: no handle on the capsule; a tap on it or a drag up opens the card.
+        grabber.isHidden = true
         let side = Grabber.make(vertical: true) { [weak self] in self?.send?("podcast-expand", [:]) }
         side.accessibilityLabel = "Mostrar o leitor"
         side.isHidden = true
