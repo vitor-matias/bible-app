@@ -5,6 +5,7 @@ import {
   printedNumber,
   resolveVerseEndKey,
   resolveVerseKey,
+  storedRange,
   verseRefValue,
 } from "./verse-ref"
 
@@ -68,6 +69,14 @@ describe("verse-ref", () => {
         expect(parseVerseRef(raw)).toBeUndefined()
       },
     )
+  })
+
+  describe("storedRange", () => {
+    it("gives the stored keys of the verses a citation prints", () => {
+      expect(storedRange(esterOne, 1, 3)).toEqual({ start: 18, end: 20 })
+      expect(storedRange(esterOne, "A1")).toEqual({ start: 1, end: 1 })
+      expect(storedRange(esterOne, "x")).toBeUndefined()
+    })
   })
 
   describe("resolveVerseKey", () => {

@@ -11,6 +11,43 @@ describe("PreferencesService", () => {
     service = TestBed.inject(PreferencesService)
   })
 
+  // Nobody gets study mode unasked.
+  it("has study mode off until it is asked for, and keeps the choice", () => {
+    expect(service.getStudyMode()).toBe(false)
+
+    service.setStudyMode(true)
+
+    expect(service.getStudyMode()).toBe(true)
+  })
+
+  it("remembers each side column's fold separately", () => {
+    expect([
+      service.getStudySidebarCollapsed(),
+      service.getStudyPanelCollapsed(),
+    ]).toEqual([false, false])
+
+    service.setStudyPanelCollapsed(true)
+
+    expect(service.getStudySidebarCollapsed()).toBe(false)
+    expect(service.getStudyPanelCollapsed()).toBe(true)
+  })
+
+  it("remembers the dragged column widths, and ignores what is not numbers", () => {
+    service.setStudyColumnWidths({ rail: 240, split: 40 })
+    expect(service.getStudyColumnWidths()).toEqual({
+      rail: 240,
+      panel: undefined,
+      split: 40,
+    })
+
+    localStorage.setItem("studyColumnWidths", '{"rail":"wide","panel":300}')
+    expect(service.getStudyColumnWidths().rail).toBeUndefined()
+    expect(service.getStudyColumnWidths().panel).toBe(300)
+
+    localStorage.setItem("studyColumnWidths", "not json")
+    expect(service.getStudyColumnWidths()).toEqual({})
+  })
+
   it("should store and read the theme", () => {
     service.setTheme("dark")
 

@@ -33,6 +33,7 @@ import { MARK_COLORS, MarksService } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NotesService } from "../../services/notes.service"
+import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { liturgicalPsalmNumber, PSALMS_BOOK_ID } from "../../utils/psalms"
 import { verseName } from "../../utils/verse-selection"
@@ -110,6 +111,14 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
    */
   readonly opensChapter = input(false)
 
+  /**
+   * Whether a tap or click chooses the verse (the selection bar's). Not for a
+   * passage read beside the chapter in study mode: its verses are not the
+   * chapter the bar and the panel work on, so they are left to be read, and
+   * their notes marker opens the sheet.
+   */
+  readonly selectable = input(true)
+
   @ViewChildren("indentable")
   indentableElements!: QueryList<ElementRef<HTMLElement>>
 
@@ -133,6 +142,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
   private readonly selection = inject(VerseSelectionService)
+  private readonly studyMode = inject(StudyModeService)
   private readonly nativeChrome = inject(NativeChromeService)
 
   /** The tap under way began over a text selection, which it lets go. */
@@ -475,6 +485,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
    * the text while the apps' bars are away, which brings them back first.
    */
   onClick(event: MouseEvent): void {
+    if (!this.selectable()) return
     const target = event.target as Element | null
     const dismissing = this.dismissingSelection
     this.dismissingSelection = false
@@ -506,6 +517,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   /** Enter or Space on the number: no bars to bring back first. */
   chooseFromKeyboard(event: Event): void {
+    if (!this.selectable()) return
     // Space would scroll the page too.
     event.preventDefault()
     this.selection.tap(this.data(), true)
@@ -535,6 +547,35 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
     }
     // Right on the heels of Enter, the bar isn't drawn yet.
     if (!focusBar()) afterNextRender(focusBar, { injector: this.injector })
+  }
+
+  /**
+   * The marker beside the number. In study mode the notes are a column already
+   * on screen, so it chooses the verse and asks that column for them, rather
+   * than covering the three of them with a sheet. Only once that column is
+   * drawn (its chunk may still be on its way), and not for verse 0, the
+   * chapter's front matter: there is no verse to choose, so its notes stay in
+   * the sheet.
+   */
+  onFootnoteMarkerClick(event: Event): void {
+    const verse = this.data()
+    if (
+      !this.studyMode.layoutDrawn() ||
+      verse.number <= 0 ||
+      !this.selectable()
+    ) {
+      this.toggleFootnotes(event)
+      return
+    }
+    // The notes of this verse, so the pick becomes this verse alone: added to
+    // one chosen elsewhere it would make a range, and the panel follows the
+    // range's first verse, not the one whose marker was clicked.
+    const chosen = this.selection.verses()
+    if (chosen.length !== 1 || chosen[0] !== verse) {
+      this.selection.clear()
+      this.selection.tap(verse)
+    }
+    this.studyMode.showInPanel("footnotes")
   }
 
   toggleFootnotes(event?: Event): void {

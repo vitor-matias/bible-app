@@ -9,6 +9,7 @@ import {
 import { BackButtonService } from "./back-button.service"
 import { type Citation, MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
+import { StudyModeService } from "./study-mode.service"
 import { ToastService } from "./toast.service"
 import { VerseSelectionService } from "./verse-selection.service"
 
@@ -34,6 +35,7 @@ export class NotesService {
   private readonly bottomSheet = inject(MatBottomSheet)
   private readonly backButton = inject(BackButtonService)
   private readonly toast = inject(ToastService)
+  private readonly studyMode = inject(StudyModeService)
   private readonly document = inject(DOCUMENT)
   private session?: Subscription
 
@@ -44,6 +46,13 @@ export class NotesService {
    * for a colour.
    */
   openForSelection(): void {
+    // Study mode has the notes in a tab beside the text, which edits the
+    // verses chosen: they stay chosen, and the sheet stays shut. The sheet is
+    // for everywhere else, and for when the panel is not drawn.
+    if (!this.nativeChrome.enabled && this.studyMode.layoutDrawn()) {
+      this.studyMode.showInPanel("notes")
+      return
+    }
     const verses = this.selection.verses()
     const cite = this.selection.citation(verses)
     const from = verses[0]
@@ -68,7 +77,26 @@ export class NotesService {
   /** The note that starts at this verse, from its icon. */
   openAt(verse: Verse): void {
     const note = this.marks.noteOf(verse)
-    if (note) this.open(verse, note.cite, note.to)
+    if (!note) return
+    // The panel edits the chapter being read: a note of a passage beside it
+    // opens in the sheet.
+    if (
+      !this.nativeChrome.enabled &&
+      this.studyMode.layoutDrawn() &&
+      this.selection.inPassage(verse)
+    ) {
+      // The notes tab, with the note's own verses chosen, as the bar's Nota.
+      const last = note.to ?? verse.number
+      this.selection.choose(
+        Array.from(
+          { length: last - verse.number + 1 },
+          (_, i) => verse.number + i,
+        ),
+      )
+      this.studyMode.showInPanel("notes")
+      return
+    }
+    this.open(verse, note.cite, note.to)
   }
 
   /** `widened`: the range is new, to be saved though nothing is typed. */
@@ -78,8 +106,18 @@ export class NotesService {
     to?: number,
     widened = false,
   ): void {
-    const text = this.marks.noteOf(from)?.text ?? ""
-    const save = (next: string) => this.marks.setNote(from, next, cite, to)
+    const { text = "", title } = this.marks.noteOf(from) ?? {}
+    // The stored title stays (another tab may have changed it since the sheet
+    // opened); the one it opened with is for a note that has gone: emptied,
+    // the note goes and its title with it, and what is typed next had none.
+    const save = (next: string) =>
+      this.marks.setNote(
+        from,
+        next,
+        cite,
+        to,
+        this.marks.noteOf(from) ? undefined : title,
+      )
     // Desfazer brings back what the reader last wrote, not what the sheet
     // opened with: its saves since, and what was typed and not yet saved.
     const remove = text
@@ -90,6 +128,7 @@ export class NotesService {
             typed.trim() ? typed : (stored?.text ?? text),
             stored?.cite ?? cite,
             stored ? stored.to : to,
+            stored ? stored.title : title,
           )
         }
       : undefined
@@ -120,14 +159,23 @@ export class NotesService {
     this.backButton.closeOnBack(ref)
   }
 
-  /** «Apagar nota», with Desfazer: the note is the reader's own work. */
-  private remove(from: Verse, text: string, cite: Citation, to?: number) {
+  /**
+   * «Apagar nota», with Desfazer: the note is the reader's own work. Also the
+   * notes tab's, when its field is emptied.
+   */
+  remove(
+    from: Verse,
+    text: string,
+    cite: Citation,
+    to?: number,
+    title?: string,
+  ) {
     this.marks.setNote(from, "", cite, to).then(
       () =>
         this.toast.showUndo(
           "Nota apagada",
           "Nota apagada. Toque para desfazer.",
-          () => void this.marks.putNoteBack(from, text, cite, to),
+          () => void this.marks.putNoteBack(from, text, cite, to, title),
         ),
       () => this.toast.show("Não foi possível apagar a nota"),
     )

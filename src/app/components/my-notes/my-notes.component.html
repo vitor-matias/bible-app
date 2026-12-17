@@ -18,6 +18,13 @@
 
 <main class="book-index-container">
   <p class="intro-text">{{ kept }}</p>
+  @if (unsaved()) {
+  <p class="warning" role="alert">
+    <mat-icon aria-hidden="true">warning</mat-icon>
+    <span>As suas notas só ficam guardadas até fechar esta página. @if (entries().length) {Use
+      «Guardar uma cópia» já, para as não perder.}</span>
+  </p>
+  }
   <div class="backup">
     <button type="button" mat-stroked-button (click)="backup.save()" [disabled]="!entries().length">
       <mat-icon>download</mat-icon>Guardar uma cópia
@@ -27,23 +34,79 @@
     </button>
     <input #file type="file" accept="application/json,.json" hidden (change)="restore($event)" />
   </div>
-  @if (entries().length) {
+  @if (filtering()) {
+  <div class="filters">
+    <label class="field search">
+      <span>Pesquisar nas notas</span>
+      <input #search type="search" [value]="query()" (input)="query.set($any($event.target).value)" />
+    </label>
+    <label class="field">
+      <span>Mostrar</span>
+      <select [value]="kindValue()" (change)="setKind($any($event.target).value)">
+        @for (option of kindOptions(); track option.value) {
+        <option [value]="option.value" [selected]="option.value === kindValue()">{{ option.label }} ({{ option.count }})</option>
+        }
+      </select>
+    </label>
+    <label class="field">
+      <span>Livro</span>
+      <select [value]="bookValue()" (change)="setBook($any($event.target).value)">
+        <option value="" [selected]="!bookValue()">Todos</option>
+        @for (book of bookOptions(); track book.id) {
+        <option [value]="book.id" [selected]="book.id === bookValue()">{{ book.name }}</option>
+        }
+      </select>
+    </label>
+  </div>
+  <div class="results">
+    <p class="count" aria-hidden="true">{{ count() }}</p>
+    <p class="visually-hidden" role="status">{{ said() }}</p>
+    @if (active()) {
+    <button type="button" mat-button (click)="clear()">Limpar filtros</button>
+    }
+  </div>
+  }
+  @if (shown().length) {
+  @if (!native) {
+  <div class="tools">
+    <button type="button" mat-stroked-button (click)="print()">
+      <mat-icon>print</mat-icon>Imprimir
+    </button>
+    <button type="button" mat-stroked-button (click)="saveText()">
+      <mat-icon>article</mat-icon>Guardar como texto
+    </button>
+  </div>
+  <div class="print-title">
+    <h2>As minhas notas</h2>
+    <p>{{ count() }}</p>
+    @if (filterLine()) {
+    <p>{{ filterLine() }}</p>
+    }
+  </div>
+  }
   <div class="group">
     <ul>
-      @for (entry of entries(); track entry.key) {
+      @for (entry of shown(); track entry.key) {
       <li>
         <a [routerLink]="entry.link" [queryParams]="entry.query">
           <span class="entry">
             <span class="label">
               @if (entry.color; as color) {
               <span class="swatch" [style.background-color]="color.swatch" aria-hidden="true"></span>
+              @if (native) {
               <span class="visually-hidden">Sublinhado a {{ color.name.toLocaleLowerCase('pt') }}:</span>
+              } @else {
+              <span class="kind">Sublinhado a {{ color.name.toLocaleLowerCase('pt') }}</span>
+              }
               } @else {
               <mat-icon class="note-icon" aria-hidden="true">edit_note</mat-icon>
               <span class="visually-hidden">Nota:</span>
               }
               {{ entry.label }}
             </span>
+            @if (entry.title) {
+            <span class="title">{{ entry.title }}</span>
+            }
             @if (entry.note) {
             <span class="note">{{ entry.note }}</span>
             }
@@ -53,10 +116,11 @@
       }
     </ul>
   </div>
+  } @else if (entries().length) {
+  <p class="empty">Nada corresponde a esta pesquisa. Experimente outras palavras ou limpe os filtros.</p>
   } @else {
   <p class="empty">
-    Ainda não há notas nem sublinhados. Toque num versículo para o sublinhar ou
-    escrever uma nota.
+    Ainda não há notas nem sublinhados. {{ emptyHint }}
   </p>
   }
 </main>

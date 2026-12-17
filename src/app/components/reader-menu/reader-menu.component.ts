@@ -36,10 +36,15 @@ import type { HeaderButton } from "../header/header-buttons"
  */
 export const MENU_BUTTON = ".menuButton"
 
+/** What the menu says of study mode: the way into it, or the way back out. */
+export type StudyModeItem = "off" | "on"
+
 /**
  * The menu of the reader's header, which the pastoral index shares: the page
  * opens it with `[matMenuTriggerFor]="menu.menu"` and answers what is its own.
  */
+import { StudyModeService } from "../../services/study-mode.service"
+
 @Component({
   selector: "reader-menu",
   exportAs: "readerMenu",
@@ -80,6 +85,12 @@ export class ReaderMenuComponent {
   readonly viewMode = input<"scrolling" | "paged" | null>(null)
   /** Whether auto-scroll's controls show, or null on a page without them. */
   readonly autoScrollControlsVisible = input<boolean | null>(null)
+  /** Study mode's entry, or null where the page has none. */
+  readonly studyMode = input<StudyModeItem | null>(null)
+  /** On screen, not merely asked for: its chunk may never come. */
+  protected readonly studyShown = inject(StudyModeService).shown
+  /** Whether the list of study mode's keys is on offer. */
+  readonly shortcuts = input(false)
   /** The text's size and range, or null until it is known. */
   readonly textSize = input<TextSize | null>(null)
   /** The justified/ragged button, for a page with no view mode that sets its text so too. */
@@ -98,6 +109,8 @@ export class ReaderMenuComponent {
   readonly toggleViewMode = output<void>()
   readonly bookmarks = output<void>()
   readonly myNotes = output<void>()
+  readonly toggleStudyMode = output<void>()
+  readonly openShortcuts = output<void>()
   readonly toggleAutoScrollControls = output<void>()
   /**
    * The chapter's +365 audio, apart from auto-scroll (owner): null where the

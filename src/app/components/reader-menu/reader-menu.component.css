@@ -101,3 +101,10 @@
   border-radius: 50%;
   background: var(--text-secondary, #8b3a2e);
 }
+
+/* An entry with a second line, for what it gives. */
+.two-lines.mat-mdc-menu-item {
+  height: auto;
+  min-height: 56px;
+  padding-block: 8px;
+}

@@ -7,6 +7,7 @@ import {
   computed,
   DestroyRef,
   ElementRef,
+  effect,
   HostListener,
   Injector,
   inject,
@@ -17,6 +18,7 @@ import {
   PLATFORM_ID,
   signal,
   type Type,
+  untracked,
   ViewChild,
 } from "@angular/core"
 import { toObservable } from "@angular/core/rxjs-interop"
@@ -73,6 +75,7 @@ import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PodcastPlayerService } from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
+import { StudyModeService } from "../../services/study-mode.service"
 import { TextSelectionService } from "../../services/text-selection.service"
 import { CHAPTER_STEP, ToastService } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
@@ -95,6 +98,8 @@ import { BookSelectorComponent } from "../book-selector/book-selector.component"
 import { ChapterSelectorComponent } from "../chapter-selector/chapter-selector.component"
 import { FootnotesBottomSheetComponent } from "../footnotes-bottom-sheet/footnotes-bottom-sheet.component"
 import { HeaderComponent } from "../header/header.component"
+import { StudyLayoutComponent } from "../study-layout/study-layout.component"
+import { StudyTrailComponent } from "../study-trail/study-trail.component"
 import { VerseComponent } from "../verse/verse.component"
 import { VerseSelectionBarComponent } from "../verse-selection-bar/verse-selection-bar.component"
 
@@ -137,6 +142,10 @@ let leftAt: { bookId: string; chapter: number; verse: string } | undefined
     BookIntroComponent,
     RouterLink,
     VerseSelectionBarComponent,
+    // Only ever used inside @defer: its own chunk, fetched when study mode
+    // turns on, so nothing of study mode is in the first download.
+    StudyLayoutComponent,
+    StudyTrailComponent,
   ],
 })
 export class BibleReaderComponent implements OnInit, OnDestroy {
@@ -153,6 +162,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private offlineData = inject(OfflineDataService)
   private seoService = inject(SeoService)
   private indexState = inject(PastoralIndexState)
+  private studyMode = inject(StudyModeService)
 
   /**
    * A page the reader hosts on the web, as it does the About page: the Índice
@@ -430,18 +440,6 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   book!: Book
   books: Book[] = []
 
-  /**
-   * The paged view has no scrolling, but on the web the control still plays
-   * +365 there. The apps' native bar has no +365 mode yet: it stays off in
-   * pages, where it could only offer auto-scroll and the menu can't hide it.
-   */
-  private autoScrollControlsShown(): boolean {
-    return (
-      this.autoScrollControlsPreference &&
-      (this.viewMode === "scrolling" || !this.nativeChrome.enabled)
-    )
-  }
-
   /** The verse +365 is reading, marked and kept in view (read-along). */
   protected readonly readingVerse = signal<number | null>(null)
   /** The verse +365 reads now, marked (read-along). */
@@ -522,8 +520,23 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   bookParam: string | null = null
   chapterParam: string | null = null
   showBooks = true
-  showAutoScrollControls = false
   private autoScrollControlsPreference = false
+
+  /**
+   * Derived rather than tracked: the controls belong on screen when the reader
+   * asked for them and the text scrolls, which study mode always does. The
+   * paged view has no scrolling, but on the web the control still plays +365
+   * there; the apps' native bar has no +365 mode there, so it stays off
+   * (it could only offer auto-scroll, and the menu can't hide it).
+   */
+  get showAutoScrollControls(): boolean {
+    return (
+      this.autoScrollControlsPreference &&
+      (this.studyModeActive ||
+        this.viewMode === "scrolling" ||
+        !this.nativeChrome.enabled)
+    )
+  }
   viewMode: "scrolling" | "paged" = "scrolling"
 
   isNavigatingForwards = false
@@ -545,7 +558,79 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   isLastPage = false
 
   get effectiveViewMode(): "scrolling" | "paged" {
-    return this.isPage ? "scrolling" : this.viewMode
+    // Study mode always scrolls: its panel follows the scroll position, and a
+    // paged column has none. Folding a side column widens the measure instead.
+    return this.isPage || this.studyModeActive ? "scrolling" : this.viewMode
+  }
+
+  /**
+   * Whether study mode's columns are the layout: the reader asked, the window
+   * fits it, this is the website, and the page is a chapter (About and the
+   * index stay in the plain reader). The layout itself is a lazy chunk.
+   */
+  get studyModeActive(): boolean {
+    return this.studyMode.shown() && !this.isPage
+  }
+
+  private studyWas = false
+  /** The verse being read when the layout switched, to put back at the top. */
+  private studyReading?: string
+
+  /**
+   * Switching layout swaps the element that scrolls, and left at that dropped a
+   * reader halfway down a chapter at the top of it. The verse being read is
+   * noted before the swap and put back after: when the layout is on screen for
+   * study mode (it comes up a moment after the swap), at once on the way out.
+   */
+  constructor() {
+    effect(() => {
+      const active = this.studyMode.shown()
+      untracked(() => {
+        if (active === this.studyWas) return
+        this.studyReading =
+          this.book && this.bookBlock
+            ? this.verseBeingRead(this.studyWas)?.id
+            : undefined
+        this.studyWas = active
+        if (!active) {
+          afterNextRender(() => this.restoreReading(), {
+            injector: this.injector,
+          })
+        }
+      })
+    })
+  }
+
+  onStudyReady(): void {
+    this.restoreReading()
+  }
+
+  private restoreReading(): void {
+    const id = this.studyReading
+    this.studyReading = undefined
+    // The text's element is looked up through a view query, which is only as
+    // fresh as the reader's last pass: draw first, so it is the layout's now.
+    if (id) this.cdr.detectChanges()
+    const verse = id
+      ? (
+          this.bookBlock?.nativeElement as HTMLElement | undefined
+        )?.querySelector<HTMLElement>(`[id="${id}"]`)
+      : null
+    if (!verse) return
+    if (this.effectiveViewMode === "paged") {
+      this.pagedNav?.scrollToPage(verse, "instant")
+    } else {
+      verse.scrollIntoView({ block: "start" })
+    }
+  }
+
+  /** What scrolls the text: the drawer's content, or study mode's pane. */
+  private get scrollHost(): HTMLElement | undefined {
+    return this.studyModeActive
+      ? ((
+          this.bookContainer?.nativeElement as HTMLElement | undefined
+        )?.closest<HTMLElement>(".study-pane") ?? undefined)
+      : this.drawerContent?.nativeElement
   }
 
   /** Whether this book has an introduction to read, loaded or not yet fetched. */
@@ -693,7 +778,6 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
     this.autoScrollControlsPreference =
       this.preferencesService.getAutoScrollControlsVisible()
-    this.showAutoScrollControls = this.autoScrollControlsShown()
     this.bookService.books$
       .pipe(takeUntil(this.destroy$))
       .subscribe((books) => {
@@ -1214,7 +1298,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   onBookSubmit(event: { bookId: string }) {
     this.goToPassage(event)
-    this.bookDrawer.close()
+    // Optional: study mode's rail has no drawer to close.
+    this.bookDrawer?.close()
   }
 
   /** Without a chapter: chapter 1 rather than the introduction, except for
@@ -1243,7 +1328,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   onChapterSubmit(event: { chapterNumber: number }) {
     this.goToChapter(event.chapterNumber)
 
-    this.bookDrawer.close()
+    this.bookDrawer?.close()
   }
 
   getChapter(
@@ -1562,7 +1647,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.scrollToVerse(verseStart, verseEnd, highlight)
     } else if (!alreadyShown) {
       this.animationService.scrollToTop(
-        this.drawerContent?.nativeElement,
+        this.scrollHost,
         this.bookContainer?.nativeElement,
         this.effectiveViewMode,
         startAtBottom,
@@ -1755,7 +1840,6 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     // On screen by the preference or held by a +365 day, as the menu says:
     // «Esconder» takes it away at once, both ways.
     const visible = this.showAutoScrollControls || this.heldByPlan()
-    this.showAutoScrollControls = !visible
     // Listening is its own (the menu's «Ouvir»): auto-scroll hidden leaves it.
     // Not a +365 day's, which sets listening too and goes with the control (review).
     const day = !!this.plan.active() || this.heldByPlan()
@@ -1770,13 +1854,17 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       // The control gone, nothing says which verse is read any more.
       this.readingVerse.set(null)
     }
-    this.autoScrollControlsPreference = this.showAutoScrollControls
+    this.autoScrollControlsPreference = !visible
     this.preferencesService.setAutoScrollControlsVisible(
-      this.showAutoScrollControls,
+      this.autoScrollControlsPreference,
     )
+    this.cdr.markForCheck()
   }
 
   onToggleViewMode(): void {
+    // Study mode never pages: flipping the saved choice from here would change
+    // nothing on screen, and the reader would find it changed on leaving.
+    if (this.studyModeActive) return
     const reading = this.verseBeingRead()
     // A decision left for pages goes with them.
     this.pagesDecideAudio = false
@@ -1809,7 +1897,6 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       chapter: this.chapterNumber,
     })
 
-    this.showAutoScrollControls = this.autoScrollControlsShown()
     // Listening is its own (the menu's «Ouvir»): it carries on in either view.
     if (
       !this.showAutoScrollControls &&
@@ -1855,10 +1942,18 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    * showing: the previous verse's last line at the top moved the reader back
    * a page at every switch.
    */
-  private verseBeingRead(): HTMLElement | undefined {
-    const scroller =
-      this.effectiveViewMode === "paged"
-        ? this.bookContainer?.nativeElement
+  private verseBeingRead(
+    inStudy = this.studyModeActive,
+  ): HTMLElement | undefined {
+    // What was on screen, not what is about to be: study mode scrolls its pane,
+    // never pages, and the reading layout does whichever the reader chose.
+    const paged = !inStudy && !this.isPage && this.viewMode === "paged"
+    const scroller = paged
+      ? this.bookContainer?.nativeElement
+      : inStudy
+        ? ((
+            this.bookContainer?.nativeElement as HTMLElement | undefined
+          )?.closest<HTMLElement>(".study-pane") ?? undefined)
         : this.drawerContent?.nativeElement
     const block = this.bookBlock?.nativeElement as HTMLElement | undefined
     if (!scroller || !block) return undefined

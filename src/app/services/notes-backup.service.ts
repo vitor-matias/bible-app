@@ -5,6 +5,7 @@ import {
   type Citation,
   MARK_COLORS,
   MAX_NOTE,
+  MAX_TITLE,
   type Mark,
   MarksService,
   type Note,
@@ -70,15 +71,27 @@ export class NotesBackupService {
       })
       return
     }
-    const url = URL.createObjectURL(
-      new Blob([text], { type: "application/json" }),
+    this.download(name, text, "application/json")
+    this.toast.show("Cópia guardada nas transferências")
+  }
+
+  /** «Guardar como texto» (the website only): what the page shows, readable anywhere. */
+  saveText(text: string, now = new Date()): void {
+    this.download(
+      `biblia-notas-${now.toISOString().slice(0, 10)}.txt`,
+      text,
+      "text/plain;charset=utf-8",
     )
+    this.toast.show("Texto guardado nas transferências")
+  }
+
+  private download(name: string, text: string, mime: string): void {
+    const url = URL.createObjectURL(new Blob([text], { type: mime }))
     const link = this.document.createElement("a")
     link.href = url
     link.download = name
     link.click()
     setTimeout(() => URL.revokeObjectURL(url))
-    this.toast.show("Cópia guardada nas transferências")
   }
 
   /** «Restaurar» from a file the reader picked: merged, and said. */
@@ -202,15 +215,19 @@ function citation(v: unknown): Citation | null {
 
 function note(v: unknown): Note | null {
   if (!isObject(v)) return null
-  const { text, to, updated } = v
+  const { text, to, updated, title } = v
   const cite = citation(v["cite"])
   if (typeof text !== "string" || !text.trim()) return null
   if (!cite || !time(updated) || (to !== undefined && !whole(to, 9999))) {
     return null
   }
+  // A title that doesn't check out costs only the title, never the note.
+  const heading =
+    typeof title === "string" ? title.trim().slice(0, MAX_TITLE).trim() : ""
   // Cut as a new one is when written: one saved before the cap is longer.
   return {
     text: text.slice(0, MAX_NOTE),
+    ...(heading ? { title: heading } : {}),
     ...(to !== undefined ? { to } : {}),
     cite,
     updated,

@@ -15,6 +15,7 @@ import { MarksService } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NotesService } from "../../services/notes.service"
+import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { VerseComponent } from "./verse.component"
@@ -2295,6 +2296,170 @@ describe("VerseComponent", () => {
 
     expect(rects).toBeGreaterThan(3)
     expect(outside).toEqual([])
+  })
+
+  // In study mode the notes are a column on screen: the marker asks it for them.
+  describe("a footnote marker in study mode", () => {
+    const book = { id: "gen", shortName: "Génesis" } as Book
+    const withNote = () =>
+      makeVerse({
+        text: [
+          { type: "text", text: "No princípio" },
+          { type: "footnote", reference: "1, 1", text: "uma nota" },
+        ],
+      })
+    const render = (verse = withNote(), study = true) => {
+      const mode = TestBed.inject(StudyModeService)
+      // The layout is drawn: the column the notes would go to is there.
+      mode.layoutDrawn.set(study)
+      TestBed.inject(VerseSelectionService).setChapter(book, 1, [verse])
+      setData(fixture, verse)
+      fixture.detectChanges()
+      return mode
+    }
+    const marker = () =>
+      fixture.nativeElement.querySelector(".footnoteIndicator") as HTMLElement
+
+    it("chooses the verse and asks the panel for the footnotes, with no sheet over the columns", () => {
+      const mode = render()
+      const asked = vi.fn()
+      mode.panelRequests$.subscribe(asked)
+
+      marker().click()
+
+      expect(TestBed.inject(VerseSelectionService).verses()).toEqual([
+        component.data(),
+      ])
+      expect(asked).toHaveBeenCalledExactlyOnceWith("footnotes")
+      expect(mockBottomSheet.open).not.toHaveBeenCalled()
+    })
+
+    // Added to a verse chosen elsewhere it would make a range, and the panel
+    // follows a range's first verse: not the one whose notes were asked for.
+    it("makes the verse whose marker is clicked the one chosen, not a range with another", () => {
+      const verse = withNote()
+      const other = makeVerse({
+        number: 4,
+        text: [{ type: "text", text: "x" }],
+      })
+      const mode = render(verse)
+      TestBed.inject(VerseSelectionService).setChapter(book, 1, [other, verse])
+      TestBed.inject(VerseSelectionService).tap(other)
+      expect(TestBed.inject(VerseSelectionService).verses()).toEqual([other])
+      const asked = vi.fn()
+      mode.panelRequests$.subscribe(asked)
+
+      marker().click()
+
+      expect(TestBed.inject(VerseSelectionService).verses()).toEqual([verse])
+      expect(asked).toHaveBeenCalledWith("footnotes")
+    })
+
+    // Before the chunk arrives there is no column to ask: the sheet it is.
+    it("opens the sheet while the columns are still on their way", () => {
+      render(withNote(), false)
+
+      marker().click()
+
+      expect(mockBottomSheet.open).toHaveBeenCalled()
+    })
+
+    // A second click on the marker is no second thought about the verse.
+    it("keeps the verse chosen when its marker is clicked again", () => {
+      render()
+
+      marker().click()
+      marker().click()
+
+      expect(TestBed.inject(VerseSelectionService).verses()).toHaveLength(1)
+    })
+
+    // Verse 0 is the chapter's front matter: nothing to choose.
+    it("still opens the sheet for the chapter's front matter", () => {
+      render(
+        makeVerse({
+          number: 0,
+          text: [
+            { type: "text", text: "Introdução" },
+            { type: "footnote", reference: "", text: "uma nota" },
+          ],
+        }),
+      )
+
+      marker().click()
+
+      expect(mockBottomSheet.open).toHaveBeenCalled()
+    })
+
+    it("opens the sheet as it always did when study mode is off", () => {
+      render(withNote(), false)
+
+      marker().click()
+
+      expect(mockBottomSheet.open).toHaveBeenCalled()
+      expect(TestBed.inject(VerseSelectionService).verses()).toEqual([])
+    })
+  })
+
+  // A passage read beside the chapter is not the chapter the bar works on.
+  describe("a verse that is only to be read", () => {
+    const book = { id: "gen", shortName: "Génesis" } as Book
+
+    const render = () => {
+      const verse = makeVerse({})
+      TestBed.inject(VerseSelectionService).setChapter(book, 1, [verse])
+      fixture.componentRef.setInput("selectable", false)
+      setData(fixture, verse)
+      fixture.detectChanges()
+      return fixture.nativeElement.querySelector(".verseNumber") as HTMLElement
+    }
+    const chosen = () => TestBed.inject(VerseSelectionService).verses()
+
+    // Each way in is tried on its own, and the result read after each: a
+    // second tap would choose the verse again and let it go, hiding the first.
+    it("is not chosen by a tap on its number", () => {
+      render().click()
+
+      expect(chosen()).toEqual([])
+    })
+
+    it("is not chosen by a tap on its text", () => {
+      render()
+
+      ;(fixture.nativeElement.querySelector(".verseRun") as HTMLElement).click()
+
+      expect(chosen()).toEqual([])
+    })
+
+    it("is not chosen from the keyboard, and its number is no button", () => {
+      const number = render()
+
+      number.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }))
+      expect(chosen()).toEqual([])
+      number.dispatchEvent(new KeyboardEvent("keydown", { key: " " }))
+      expect(chosen()).toEqual([])
+      expect(number.hasAttribute("role")).toBe(false)
+      expect(number.hasAttribute("tabindex")).toBe(false)
+    })
+
+    it("opens the notes sheet from its marker, even in study mode", () => {
+      const verse = makeVerse({
+        text: [
+          { type: "text", text: "No princípio" },
+          { type: "footnote", reference: "1, 1", text: "uma nota" },
+        ],
+      })
+      TestBed.inject(StudyModeService).layoutDrawn.set(true)
+      fixture.componentRef.setInput("selectable", false)
+      setData(fixture, verse)
+      fixture.detectChanges()
+
+      ;(
+        fixture.nativeElement.querySelector(".footnoteIndicator") as HTMLElement
+      ).click()
+
+      expect(mockBottomSheet.open).toHaveBeenCalled()
+    })
   })
 
   describe("choosing the verse", () => {

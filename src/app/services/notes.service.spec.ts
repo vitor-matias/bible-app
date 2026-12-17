@@ -12,6 +12,7 @@ import { type Citation, MarksService, type Note } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import type { NativeChromeAction } from "./native-chrome.types"
 import { NOTE_KEPT_APP, NotesService } from "./notes.service"
+import { StudyModeService } from "./study-mode.service"
 import { ToastService } from "./toast.service"
 import { VerseSelectionService } from "./verse-selection.service"
 
@@ -79,7 +80,10 @@ describe("NotesService", () => {
       "citation",
       "between",
       "clear",
+      "choose",
+      "inPassage",
     ])
+    selection.inPassage.mockReturnValue(true)
     selection.between.mockReturnValue([])
     selection.verses.mockImplementation(() => chosen)
     selection.citation.mockReturnValue(cite)
@@ -122,7 +126,62 @@ describe("NotesService", () => {
         "Bem-aventuranças",
         cite,
         5,
+        undefined,
       )
+    })
+
+    // In study mode the notes are a tab beside the text: it edits the verses
+    // chosen, which therefore stay chosen, and no sheet covers the page.
+    it("asks study mode's notes tab for the verses chosen, and opens no sheet", () => {
+      TestBed.inject(StudyModeService).layoutDrawn.set(true)
+      const asked = vi.fn()
+      TestBed.inject(StudyModeService).panelRequests$.subscribe(asked)
+
+      notes.openForSelection()
+
+      expect(asked).toHaveBeenCalledExactlyOnceWith("notes")
+      expect(bottomSheet.open).not.toHaveBeenCalled()
+      expect(selection.clear).not.toHaveBeenCalled()
+    })
+
+    // The panel is not there to answer (its chunk is on its way, or the window
+    // is narrow, or study mode is off): the sheet it always was.
+    it("keeps the sheet while the study layout is not drawn", () => {
+      TestBed.inject(StudyModeService).layoutDrawn.set(false)
+      const asked = vi.fn()
+      TestBed.inject(StudyModeService).panelRequests$.subscribe(asked)
+
+      notes.openForSelection()
+
+      expect(asked).not.toHaveBeenCalled()
+      expect(lastCall(bottomSheet.open)[0]).toBe(NoteSheetComponent)
+    })
+
+    // The note's icon beside the verse number, in study mode: the same tab.
+    it("opens the notes tab from a note's icon, over the verses the note covers", () => {
+      TestBed.inject(StudyModeService).layoutDrawn.set(true)
+      const asked = vi.fn()
+      TestBed.inject(StudyModeService).panelRequests$.subscribe(asked)
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+
+      notes.openAt(verse(3))
+
+      expect(selection.choose).toHaveBeenCalledWith([3, 4, 5])
+      expect(asked).toHaveBeenCalledExactlyOnceWith("notes")
+      expect(bottomSheet.open).not.toHaveBeenCalled()
+    })
+
+    // A passage beside the chapter: the tab would edit the chapter's verse of
+    // the same number.
+    it("opens the sheet for a note of a verse outside the chapter read", () => {
+      TestBed.inject(StudyModeService).layoutDrawn.set(true)
+      selection.inPassage.mockReturnValue(false)
+      existing = { text: "Antes", cite, updated: 1 }
+
+      notes.openAt(verse(3))
+
+      expect(selection.choose).not.toHaveBeenCalled()
+      expect(bottomSheet.open).toHaveBeenCalled()
     })
 
     // A single verse is no range: `to` would repeat the verse it starts on.
@@ -135,6 +194,7 @@ describe("NotesService", () => {
         chosen[0],
         "x",
         cite,
+        undefined,
         undefined,
       )
     })
@@ -168,7 +228,13 @@ describe("NotesService", () => {
       expect(sheetData().title).toBe("Mateus 5,3-5")
       expect(sheetData().unsaved).toBe(false)
       await sheetData().save("Depois")
-      expect(marks.setNote).toHaveBeenCalledWith(verse(3), "Depois", own, 5)
+      expect(marks.setNote).toHaveBeenCalledWith(
+        verse(3),
+        "Depois",
+        own,
+        5,
+        undefined,
+      )
     })
 
     // The title showed the new range, and nothing saved it.
@@ -178,7 +244,13 @@ describe("NotesService", () => {
 
       expect(sheetData().unsaved).toBe(true)
       await sheetData().save("Antes")
-      expect(marks.setNote).toHaveBeenCalledWith(verse(3), "Antes", cite, 5)
+      expect(marks.setNote).toHaveBeenCalledWith(
+        verse(3),
+        "Antes",
+        cite,
+        5,
+        undefined,
+      )
     })
 
     // «Mateus 5,3.7» for a note over 3 to 7 lost 4 and 5.
@@ -254,7 +326,47 @@ describe("NotesService", () => {
       await sheetData().save("Depois")
 
       expect(sheetData().title).toBe("Mateus 5,3-5")
-      expect(marks.setNote).toHaveBeenCalledWith(verse(3), "Depois", cite, 5)
+      expect(marks.setNote).toHaveBeenCalledWith(
+        verse(3),
+        "Depois",
+        cite,
+        5,
+        undefined,
+      )
+    })
+
+    // Cleared, a pause, typed again: the title was gone for good.
+    it("keeps the note's title when it is emptied and written again", async () => {
+      existing = { text: "Antes", title: "Título", cite, updated: 1 }
+      notes.openAt(verse(3))
+      await sheetData().save("")
+      existing = undefined
+      await sheetData().save("Depois")
+
+      expect(marks.setNote).toHaveBeenLastCalledWith(
+        verse(3),
+        "Depois",
+        cite,
+        undefined,
+        "Título",
+      )
+    })
+
+    // Restored in another tab while the sheet was open: a text-only save
+    // wrote the opening title back.
+    it("leaves a title changed meanwhile alone when only the text is saved", async () => {
+      existing = { text: "Antes", title: "Velho", cite, updated: 1 }
+      notes.openAt(verse(3))
+      existing = { text: "Antes", title: "Novo", cite, updated: 2 }
+      await sheetData().save("Depois")
+
+      expect(marks.setNote).toHaveBeenLastCalledWith(
+        verse(3),
+        "Depois",
+        cite,
+        undefined,
+        undefined,
+      )
     })
 
     it("opens nothing from a verse with no note", () => {
@@ -280,6 +392,25 @@ describe("NotesService", () => {
         "Antes",
         cite,
         5,
+        undefined,
+      )
+    })
+
+    // The undo wrote the text back without its title.
+    it("brings a deleted note's title back with its text", async () => {
+      existing = { text: "Antes", title: "Paz", to: 5, cite, updated: 1 }
+      notes.openAt(verse(3))
+      sheetData().remove?.("Antes")
+      await vi.advanceTimersByTimeAsync(0)
+
+      lastCall(toast.showUndo)[2]()
+
+      expect(marks.putNoteBack).toHaveBeenLastCalledWith(
+        verse(3),
+        "Antes",
+        cite,
+        5,
+        "Paz",
       )
     })
 
@@ -288,11 +419,17 @@ describe("NotesService", () => {
     it("undoes a deletion to what was last typed, not to what the sheet opened with", async () => {
       existing = { text: "A", to: 5, cite, updated: 1 }
       notes.openAt(verse(3))
-      existing = { text: "AB", to: 5, cite, updated: 2 }
+      existing = { text: "AB", title: "Paz", to: 5, cite, updated: 2 }
       sheetData().remove?.("ABC")
       await vi.advanceTimersByTimeAsync(0)
       lastCall(toast.showUndo)[2]()
-      expect(lastCall(marks.putNoteBack).slice(0, 2)).toEqual([verse(3), "ABC"])
+      expect(lastCall(marks.putNoteBack)).toEqual([
+        verse(3),
+        "ABC",
+        cite,
+        5,
+        "Paz",
+      ])
 
       // Emptied and then deleted: what was stored.
       sheetData().remove?.("")
@@ -321,6 +458,18 @@ describe("NotesService", () => {
       await vi.advanceTimersByTimeAsync(0)
     }
 
+    // Study mode is the website's: whatever the layout says, an app's bar is native.
+    it("never asks the study panel", async () => {
+      TestBed.inject(StudyModeService).layoutDrawn.set(true)
+      const asked = vi.fn()
+      TestBed.inject(StudyModeService).panelRequests$.subscribe(asked)
+
+      await open()
+
+      expect(asked).not.toHaveBeenCalled()
+      expect(nativeChrome.showNote).toHaveBeenCalled()
+    })
+
     it("shows the native sheet, not the website's", async () => {
       await open()
 
@@ -345,7 +494,13 @@ describe("NotesService", () => {
 
       await vi.advanceTimersByTimeAsync(1)
       expect(marks.setNote).toHaveBeenCalledTimes(1)
-      expect(marks.setNote).toHaveBeenCalledWith(chosen[0], "AB", cite, 5)
+      expect(marks.setNote).toHaveBeenCalledWith(
+        chosen[0],
+        "AB",
+        cite,
+        5,
+        undefined,
+      )
     })
 
     // Closing the sheet within the pause lost what was typed last.
@@ -356,7 +511,13 @@ describe("NotesService", () => {
       await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS * 2)
 
       expect(marks.setNote).toHaveBeenCalledTimes(1)
-      expect(marks.setNote).toHaveBeenCalledWith(chosen[0], "Final", cite, 5)
+      expect(marks.setNote).toHaveBeenCalledWith(
+        chosen[0],
+        "Final",
+        cite,
+        5,
+        undefined,
+      )
 
       actions.next({ id: "note-input", text: "late" })
       actions.next({ id: "note-closed", text: "later" })
@@ -430,6 +591,7 @@ describe("NotesService", () => {
         "x",
         cite,
         undefined,
+        undefined,
       )
     })
 
@@ -458,6 +620,7 @@ describe("NotesService", () => {
         "Antes!",
         cite,
         5,
+        undefined,
       )
     })
 
@@ -487,6 +650,7 @@ describe("NotesService", () => {
         "Antes",
         cite,
         5,
+        undefined,
       )
     })
 
@@ -502,6 +666,7 @@ describe("NotesService", () => {
         "Agora",
         cite,
         5,
+        undefined,
       )
     })
 

@@ -1,0 +1,470 @@
+/* ---------------------------------------------------------------------------
+   Study mode's tokens and shared controls
+   ---------------------------------------------------------------------------
+   Global (this component is not encapsulated): the header's chrome row, the
+   reader's own text and every study component read them, and they ship with
+   the layout, not with the first download. */
+:root {
+  /* Only the two columns flanking the text are tinted, so the page reads as
+     text with apparatus beside it. The brand brown at low strength, written
+     out opaque: the rail's sticky head sits over its scrolling list. */
+  --study-surface: #f6f5f4;
+  --study-rule: rgba(84, 61, 39, 0.18);
+  /* The side columns' type scale: a label names something, the UI size is for
+     controls and asides, the reading size for anything read as prose. */
+  --study-type-label: 12px;
+  --study-type-ui: 13px;
+  --study-type-reading: 15px;
+  /* 70%: the colour of the smallest text on the page (55% measured 4.4:1). */
+  --study-muted: rgba(0, 0, 0, 0.7);
+  --study-accent-text: var(--text-secondary);
+  /* The focus ring of study mode's own controls. */
+  --study-focus: var(--cap-brown);
+  /* What marks the panel's entries for the verse chosen, and the verses a
+     passage beside the chapter cites: a wash of the brand brown, written out
+     for a WebView without color-mix(). */
+  --study-selection-color: rgba(84, 61, 39, 0.12);
+}
+
+.dark-theme {
+  --study-surface: #1a1a1a;
+  --study-rule: rgba(255, 255, 255, 0.14);
+  --study-muted: rgba(255, 255, 255, 0.7);
+  /* Crimson on the dark columns is 3.5:1: lightened to clear 4.5:1 there. */
+  --study-accent-text: #f0506e;
+  --study-focus: antiquewhite;
+  --study-selection-color: rgba(238, 176, 46, 0.16);
+}
+
+/* The columns' type follows the reader's text size, as the text does. Set on
+   the element that carries --reader-text-scale, held to 1.5 so the columns
+   stay usable at the largest sizes. */
+.text-container {
+  --study-type-label: calc(12px * min(var(--reader-text-scale, 1), 1.5));
+  --study-type-ui: calc(13px * min(var(--reader-text-scale, 1), 1.5));
+  --study-type-reading: calc(15px * min(var(--reader-text-scale, 1), 1.5));
+}
+
+.study-label {
+  font-family: Roboto, "Helvetica Neue", sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--study-accent-text);
+  text-decoration: none;
+}
+
+.study-label:hover,
+.study-label:focus-visible {
+  text-decoration: underline;
+}
+
+/* A quiet aside in a study column: "loading", "nothing here". */
+.study-note {
+  font-family: Roboto, "Helvetica Neue", sans-serif;
+  font-size: 13px;
+  color: var(--study-muted);
+}
+
+.study-quiet-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--study-muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.study-quiet-button:hover,
+.study-quiet-button:focus-visible {
+  color: var(--text-color);
+  background-color: color-mix(in srgb, var(--cap-brown) 10%, transparent);
+}
+
+.dark-theme .study-quiet-button:hover,
+.dark-theme .study-quiet-button:focus-visible {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+/* Press feedback for the plain buttons study mode draws: they have no ripple,
+   so until now the first thing a press showed was its result. Small controls
+   give under the finger; rows the width of a column darken instead. A tap is
+   a tap: no double-tap-zoom wait, no grey flash. */
+.study-quiet-button,
+.collapse-toggle,
+.chapter-cell,
+.verse-action {
+  transition: transform 100ms ease-out;
+}
+
+.study-quiet-button,
+.collapse-toggle,
+.chapter-cell,
+.verse-action,
+.tab-strip .tab,
+.group-toggle,
+.book-row {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.study-quiet-button:active,
+.collapse-toggle:active,
+.chapter-cell:active,
+.verse-action:active {
+  transform: scale(0.94);
+}
+
+.tab-strip .tab:active,
+.group-toggle:active,
+.book-row:active {
+  background-color: rgba(84, 61, 39, 0.16);
+}
+
+.dark-theme .tab-strip .tab:active,
+.dark-theme .group-toggle:active,
+.dark-theme .book-row:active {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .study-quiet-button,
+  .collapse-toggle,
+  .chapter-cell,
+  .verse-action {
+    transition: none;
+  }
+
+  .study-quiet-button:active,
+  .collapse-toggle:active,
+  .chapter-cell:active,
+  .verse-action:active {
+    transform: none;
+    opacity: 0.6;
+  }
+}
+
+/* A heading's cross references, printed after it in the reading layout, are
+   the first thing the panel lists. Printed twice they only crowd the heading,
+   so the text gives them up while the panel carries them; not once it is
+   folded, and not in the passage open beside the chapter. */
+.text-container.study-active:not(.panel-collapsed)
+  .study-pane
+  verse-section
+  .references {
+  display: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Study mode
+   ---------------------------------------------------------------------------
+   The reader's other layout: one row of chrome, then a rail, the text and the
+   apparatus panel, over a copyright line. Each column scrolls on its own — a
+   reader following a cross reference down the panel must not drag the text
+   out from under it — and the reading column splits in two when a passage is
+   opened beside the chapter.
+
+   Only ever rendered above STUDY_MODE_MIN_WIDTH (see StudyModeService), so
+   nothing here needs breakpoints of its own. It shares no rules with the
+   reading layout in bible-reader.component.css, which is why it is its own
+   sheet.
+
+   The widths below are the layout's, and they live above it: the chrome row
+   lays itself out on the same three columns and is not inside it. They are
+   given in vw rather than %, so the header can use them in its own grid and
+   get the same widths the layout does rather than a share of its own box.
+   Both are clamped: below their minimum the panel stops being readable, above
+   their maximum they start competing with the text for attention. */
+.text-container {
+  --study-rail-width: clamp(220px, 20vw, 300px);
+  --study-panel-width: clamp(320px, 28vw, 460px);
+}
+
+/* Folding a side column away hands the reading column more room, so the
+   measure grows with it — the text keeps flowing the same way, there is just
+   more of it on a line. It stays capped: past this a line gets long enough
+   that the eye loses its place returning to the left margin. */
+.text-container.study-active.rail-collapsed {
+  --study-rail-width: 48px;
+  --study-measure: 980px;
+}
+
+.text-container.study-active.panel-collapsed {
+  --study-panel-width: 48px;
+  --study-measure: 980px;
+}
+
+/* One screenful, split between the chrome row and the columns under it: study
+   mode is a workspace whose columns scroll on their own, so the page itself
+   never does. The chrome takes the height it needs and the layout takes the
+   rest — no arithmetic against a toolbar height that the chrome no longer
+   has. */
+.text-container.study-active {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - env(safe-area-inset-top));
+  height: calc(100dvh - env(safe-area-inset-top));
+  overflow: hidden;
+}
+
+.study-layout {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns:
+    var(--study-rail-width)
+    minmax(0, 1fr)
+    var(--study-panel-width);
+  /* The copyright notice sits under all three columns and sizes to its
+     content, so the columns take whatever is left. */
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The two side columns: the same surface, divided from the text by a rule on
+   whichever side faces it.
+
+   Every column names its own cell. The dividers name theirs too, and a grid
+   places what is named before it flows the rest — so left to auto-placement
+   the rail would be pushed into the reading column's cell by the divider
+   sitting in its own. */
+.study-rail,
+.study-aside {
+  grid-row: 1;
+  min-height: 0;
+  background-color: var(--study-surface);
+}
+
+.study-rail {
+  grid-column: 1;
+}
+
+.study-aside {
+  grid-column: 3;
+}
+
+.study-rail {
+  border-right: 1px solid var(--study-rule);
+}
+
+.study-aside {
+  border-left: 1px solid var(--study-rule);
+}
+
+.study-column {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+/* The chapter, and beside it whatever the reader has opened next to it. Each
+   scrolls on its own: following a parallel must not move the chapter. */
+.study-column {
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--background-color);
+}
+
+/* ---------------------------------------------------------------------------
+   Dividers
+   ---------------------------------------------------------------------------
+   A column boundary the reader can take hold of. Each sits in the cell of the
+   column it belongs to, pulled half its width past the edge so it straddles
+   the rule it is moving, and overlapping rather than occupying space of its
+   own — the chrome row above lays itself out on the same widths, and a
+   divider that took a column of the grid would push the two out of step.
+   Invisible until wanted: this is a page of scripture, not a control panel. */
+.study-resizer {
+  z-index: 2;
+  width: 9px;
+  cursor: col-resize;
+  /* The drag is the reader's from the first pixel. Left to the browser, a
+     finger on a divider pans or swipes instead, and the pointer events stop
+     arriving. This stops that; the reader's own swipe handler still sees the
+     touch, and takes a quick drag for a change of chapter unless the divider
+     says otherwise (data-no-swipe in the template). */
+  touch-action: none;
+}
+
+/* Nine pixels is a mouse's target, not a finger's. */
+@media (pointer: coarse) {
+  .study-resizer {
+    width: 28px;
+  }
+}
+
+.study-resizer::after {
+  content: "";
+  display: block;
+  height: 100%;
+  margin: 0 auto;
+  width: 3px;
+  background-color: transparent;
+  transition: background-color 0.15s ease;
+}
+
+.study-resizer:hover::after {
+  background-color: color-mix(in srgb, var(--cap-brown) 45%, transparent);
+}
+
+/* Held, it stays lit: the pointer leaves the handle the moment the column
+   starts moving, and a handle that vanished mid-drag gave the reader nothing
+   to say they still had hold of it. */
+.study-resizer:active::after {
+  background-color: var(--cap-brown);
+}
+
+.dark-theme .study-resizer:active::after {
+  background-color: antiquewhite;
+}
+
+/* Opaque under focus, where the hover wash reads at 2.3:1 against the rail —
+   a keyboard reader has to be able to see which divider they are on. */
+.study-resizer:focus-visible::after {
+  background-color: var(--cap-brown);
+}
+
+.study-resizer:focus-visible {
+  outline: none;
+}
+
+.dark-theme .study-resizer:hover::after {
+  background-color: rgba(255, 255, 255, 0.35);
+}
+
+.dark-theme .study-resizer:focus-visible::after {
+  background-color: antiquewhite;
+}
+
+/* Forced colours drop background colours, so the line drawn above would not
+   show at all, and the focused divider could not be told from the rest. */
+@media (forced-colors: active) {
+  :is(.dark-theme, :root) .study-resizer:hover::after,
+  :is(.dark-theme, :root) .study-resizer:active::after,
+  :is(.dark-theme, :root) .study-resizer:focus-visible::after {
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+
+  :is(.dark-theme, :root) .study-resizer:focus-visible::after {
+    width: 5px;
+  }
+}
+
+.rail-divider {
+  grid-row: 1;
+  grid-column: 1;
+  justify-self: end;
+  margin-right: -5px;
+}
+
+.panel-divider {
+  grid-row: 1;
+  grid-column: 3;
+  justify-self: start;
+  margin-left: -5px;
+}
+
+/* The wider handle a finger gets still straddles the rule it moves. */
+@media (pointer: coarse) {
+  .rail-divider {
+    margin-right: -14px;
+  }
+
+  .panel-divider {
+    margin-left: -14px;
+  }
+}
+
+/* A folded column is governed by its unfold button, not by dragging. */
+.rail-collapsed .rail-divider,
+.panel-collapsed .panel-divider {
+  display: none;
+}
+
+/* While a divider is moving, the whole page is a drag: the pointer keeps the
+   resize cursor wherever it strays, and nothing selects text under it. */
+.text-container.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* The text's column: its pane scrolls on its own, and the chapter and whatever
+   is opened beside it (see the beside pane) share the column between them. */
+.study-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Focusable for the code to rest the focus on (a passage beside the chapter
+   closed over a button that is gone), not a control to tab to or to ring. */
+.study-pane:focus {
+  outline: none;
+}
+
+/* The measure, not the column: a comfortable line length for continuous
+   reading, centred in whatever width the grid hands it. Capped in px rather
+   than em on purpose: an em cap shrinks with the reader's font size, leaving
+   the page half empty, where in px smaller text simply fits more words. */
+.study-column .bookBlock.study-text {
+  max-width: min(100%, var(--study-measure, 780px));
+  margin: 32px auto 24px;
+  padding: 0 28px;
+}
+
+/* One line under the whole layout, not under the reading column: it is the
+   edition's notice, and the columns above scroll independently of it. */
+.study-footer {
+  grid-column: 1 / -1;
+  padding: 10px 24px;
+  text-align: center;
+  border-top: 1px solid var(--study-rule);
+  background-color: var(--study-surface);
+  font-family: "PT Serif", serif;
+  font-size: var(--study-type-label);
+  letter-spacing: 0.04em;
+  color: var(--study-muted);
+}
+
+/* The chapter could not be opened: said in the reading column, as the reading
+   layout says it over the page. That alert is a page's height; here it is the
+   column's, and the column's own colour shows through. */
+.study-text .chapter-unavailable {
+  min-height: 0;
+  padding-block: 64px;
+  background-color: transparent;
+}
+
+/* The selection bar is fixed to the window's foot: under study mode it spans
+   the reading column, not the two columns beside it, and stands on the
+   edition's notice rather than covering it (--study-footer-height is measured
+   by the layout, for the notice wraps at a narrow window or a large text). */
+.text-container.study-active verse-selection-bar .bar {
+  inset-inline: var(--study-rail-width) var(--study-panel-width);
+  bottom: var(--study-footer-height, 0px);
+  /* A larger text made the buttons wider than the column: Partilhar was cut
+     off. They wrap, each keeping its 44px. */
+  flex-wrap: wrap;
+}
+
+.text-container.study-active verse-selection-bar .title {
+  flex: 1 1 5em;
+}
+
+/* Auto-scroll's controls are fixed to the window; here they belong to the
+   text, so they sit at the foot of its column, clear of the panel and of the
+   edition's notice. */
+.text-container.study-active .auto-scroll-controls {
+  right: calc(var(--study-panel-width) + 16px);
+  bottom: 56px;
+}

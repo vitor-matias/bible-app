@@ -9,6 +9,7 @@ import {
   ElementRef,
   effect,
   HostListener,
+  Injector,
   inject,
   input,
   type OnChanges,
@@ -67,6 +68,7 @@ import {
   PassagePickerHintService,
   PICKER_HINT_DELAY_MS,
 } from "../../services/passage-picker-hint.service"
+import { StudyModeService } from "../../services/study-mode.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
@@ -83,6 +85,7 @@ import { BookmarkSelectorComponent } from "../bookmark-selector/bookmark-selecto
 import {
   MENU_BUTTON,
   ReaderMenuComponent,
+  type StudyModeItem,
 } from "../reader-menu/reader-menu.component"
 import { ReportProblemComponent } from "../report-problem/report-problem.component"
 
@@ -267,6 +270,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   private readonly router = inject(Router)
   private readonly nativeChrome = inject(NativeChromeService)
   private readonly verseSelection = inject(VerseSelectionService)
+  protected readonly studyModeService = inject(StudyModeService)
+  private readonly injector = inject(Injector)
   private readonly notes = inject(NotesService)
   private readonly textAlign = inject(TextAlignService)
   private readonly bookService = inject(BookService)
@@ -297,6 +302,18 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       this.verseSelection.unmarked()
       untracked(() => this.syncNativeChrome())
     })
+    // The toolbar and the one-row chrome each draw their own menu button, so
+    // when the layout comes up or goes the button the reader was on is
+    // destroyed, and with it the focus. This runs before that swap is drawn.
+    let drawn = this.studyModeService.layoutDrawn()
+    effect(() => {
+      const now = this.studyModeService.layoutDrawn()
+      untracked(() => {
+        if (now === drawn) return
+        drawn = now
+        if (this.focusIsInMenu()) this.refocusMenuButton()
+      })
+    })
     afterNextRender(() => {
       // Hydration is over: the first measure may differ from the prerender's.
       const measure = (): void => {
@@ -325,6 +342,36 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     },
     () => !!this.menuTriggers?.some((trigger) => trigger.menuOpen),
   )
+
+  /** The reader chose study mode from the menu, or is in the menu or on its button. */
+  private focusIsInMenu(): boolean {
+    const toggled = this.toggledStudyMode
+    this.toggledStudyMode = false
+    const active = this.document.activeElement
+    return (
+      toggled ||
+      (active instanceof HTMLElement &&
+        (!!active.closest(".mat-mdc-menu-panel") ||
+          (active.matches(MENU_BUTTON) &&
+            this.host.nativeElement.contains(active))))
+    )
+  }
+
+  private toggledStudyMode = false
+
+  /** After the swap is drawn, unless the reader has put the focus elsewhere since. */
+  private refocusMenuButton(): void {
+    afterNextRender(
+      () => {
+        const active = this.document.activeElement
+        if (active && active !== this.document.body) return
+        this.host.nativeElement
+          .querySelector<HTMLElement>(MENU_BUTTON)
+          ?.focus({ preventScroll: true })
+      },
+      { injector: this.injector },
+    )
+  }
 
   /**
    * Initializes responsive and sharing state, follows bookmark changes, and
@@ -492,6 +539,41 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       width: "90%",
       maxWidth: "500px",
     })
+  }
+
+  /**
+   * What the menu offers of study mode: nothing below 1024 px, in the apps
+   * (the service is never available there), or on the About page and the
+   * index, which have no study layout.
+   */
+  get studyModeItem(): StudyModeItem | null {
+    if (
+      !this.studyModeService.available() ||
+      this.book().id === "about" ||
+      this.isIndex
+    ) {
+      return null
+    }
+    return this.studyModeService.enabled() ? "on" : "off"
+  }
+
+  /** The list of study mode's keys: its code loads with the first look at it. */
+  openShortcuts(): void {
+    void import("../study-shortcuts/study-shortcuts.component").then((m) =>
+      m.openStudyShortcuts(this.dialog),
+    )
+  }
+
+  onToggleStudyMode(): void {
+    this.studyModeService.toggle()
+    void this.analyticsService.track("study_mode_toggle", {
+      enabled: this.studyModeService.enabled(),
+      book: this.book().id,
+      chapter: this.chapterNumber(),
+    })
+    // The layout comes up (or goes) a moment later, and with it the other
+    // chrome's button: the constructor's effect puts the focus on that one.
+    this.toggledStudyMode = true
   }
 
   /** The About page, which the book pickers no longer list. */
