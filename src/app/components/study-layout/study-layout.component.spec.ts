@@ -1230,6 +1230,25 @@ describe("StudyLayoutComponent", () => {
       expect(layout()["lastReaderInput"]).toBe(Number.NEGATIVE_INFINITY)
     })
 
+    // Only one of pointerup/pointercancel ends a press: the other must not stay on window.
+    it("leaves no listener behind once a press has ended", async () => {
+      await render()
+      const pane = fixture.nativeElement.querySelector(
+        ".study-pane",
+      ) as HTMLElement
+      const add = vi.spyOn(window, "addEventListener")
+      const remove = vi.spyOn(window, "removeEventListener")
+      pane.dispatchEvent(new Event("pointerdown"))
+      window.dispatchEvent(new Event("pointerup"))
+      const signals = add.mock.calls
+        .filter(([name]) => name === "pointerup" || name === "pointercancel")
+        .map(([, , options]) => (options as AddEventListenerOptions).signal)
+
+      expect(signals).toHaveLength(2)
+      expect(signals.every((signal) => signal?.aborted)).toBe(true)
+      remove.mockRestore()
+    })
+
     it("lets go of a held press when the page scrolls for the reader", async () => {
       await render()
       fixture.nativeElement
