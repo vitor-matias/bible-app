@@ -26,6 +26,7 @@ import { MARK_COLORS } from "../../services/marks.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
+import { NativeNotesService } from "../../services/native-notes.service"
 import { NativeReportService } from "../../services/native-report.service"
 import { NetworkService } from "../../services/network.service"
 import { NotesService } from "../../services/notes.service"
@@ -1626,6 +1627,7 @@ describe("HeaderComponent with the iOS native bars", () => {
   let analytics: SpyObj<AnalyticsService>
   let isOffline: BehaviorSubject<boolean>
   let nativeBookmarks: SpyObj<NativeBookmarksService>
+  let nativeNotes: SpyObj<NativeNotesService>
   let nativeReport: SpyObj<NativeReportService>
   let buildVersion: SpyObj<BuildVersionService>
 
@@ -1680,6 +1682,8 @@ describe("HeaderComponent with the iOS native bars", () => {
     analytics.areAnalyticsAvailable.mockReturnValue(true)
     isOffline = new BehaviorSubject(false)
     nativeBookmarks = createSpyObj("NativeBookmarksService", ["open", "turnTo"])
+    nativeNotes = createSpyObj("NativeNotesService", ["open"])
+    nativeNotes.open.mockResolvedValue(true)
     nativeReport = createSpyObj("NativeReportService", ["open"])
     buildVersion = createSpyObj("BuildVersionService", ["getDisplayVersion"])
     buildVersion.getDisplayVersion.mockResolvedValue({
@@ -1694,6 +1698,7 @@ describe("HeaderComponent with the iOS native bars", () => {
       providers: [
         { provide: NativeChromeService, useValue: nativeChrome },
         { provide: NativeBookmarksService, useValue: nativeBookmarks },
+        { provide: NativeNotesService, useValue: nativeNotes },
         { provide: NativeReportService, useValue: nativeReport },
         {
           provide: BookService,
@@ -1925,8 +1930,20 @@ describe("HeaderComponent with the iOS native bars", () => {
   })
 
   // «As minhas notas» in the app's menu.
-  it("opens the reader's notes", () => {
+  it("opens the reader's notes in the app's own list", async () => {
     actions.next({ id: "my-notes" })
+    await Promise.resolve()
+
+    expect(nativeNotes.open).toHaveBeenCalledOnce()
+    expect(router.navigate).not.toHaveBeenCalled()
+  })
+
+  // Over another sheet the list doesn't come up: the page is the way.
+  it("falls back to the notes page when the app's list can't come up", async () => {
+    nativeNotes.open.mockResolvedValue(false)
+    actions.next({ id: "my-notes" })
+    await Promise.resolve()
+    await Promise.resolve()
 
     expect(router.navigate).toHaveBeenCalledWith(["/notas"])
   })
