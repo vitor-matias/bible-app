@@ -2396,6 +2396,13 @@ describe("BibleReaderComponent", () => {
         expect(columns(1024)).toBe(2)
       })
 
+      it("let a phone's page take a single line of a paragraph", () => {
+        const { view } = pagedAt(390)
+
+        expect(view.orphans).toBe("1")
+        expect(view.widows).toBe("1")
+      })
+
       it("keep a phone's side margin inside each page", () => {
         const { view, chapter } = pagedAt(390)
 
@@ -2483,6 +2490,28 @@ describe("BibleReaderComponent", () => {
           expect(
             window.innerHeight - box(".copyright-footer").top,
           ).toBeLessThanOrEqual(64)
+        } finally {
+          document.body.classList.remove("native-chrome")
+        }
+      })
+
+      // The open iPhone Duo upright (669 pt): its copyright is one line
+      // shorter than a phone's, and the page left two lines of blank above it.
+      it("keep less room for the footer where its small print fits one line", () => {
+        document.body.classList.add("native-chrome")
+        try {
+          pagedAt(669)
+          const host = fixture.nativeElement as HTMLElement
+          const box = (selector: string) =>
+            (
+              host.querySelector(selector) as HTMLElement
+            ).getBoundingClientRect()
+          expect(
+            box(".paged-view-container").bottom - box(".paged-view").bottom,
+          ).toBeCloseTo(48, 0)
+          expect(
+            window.innerHeight - box(".copyright-footer").top,
+          ).toBeLessThanOrEqual(48)
         } finally {
           document.body.classList.remove("native-chrome")
         }

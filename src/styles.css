@@ -1458,6 +1458,23 @@ html.dark-theme .platform-ios.native-chrome:has(app-search, pastoral-index, mais
   }
 }
 
+/* A phone's page takes a last line the browser's default of two would push to
+   the next page, leaving a line and a half of blank above the copyright. */
+@media (max-width: 768px) {
+  .paged-view {
+    orphans: 1;
+    widows: 1;
+  }
+}
+
+/* Where the footer's small print fits one line (the open iPhone Duo upright)
+   it is 39px high, not a phone's 53: the page keeps less room for it. */
+@media (min-width: 600px) {
+  body.native-chrome:not(.platform-android) {
+    --page-footer-room: 48px;
+  }
+}
+
 .native-chrome bible-reader .paged-view-container {
   margin-top: var(--app-reader-gap);
   height: calc(100vh - var(--app-header-height) - var(--app-chrome-top) - var(--app-reader-gap) - var(--app-inset-bottom));
