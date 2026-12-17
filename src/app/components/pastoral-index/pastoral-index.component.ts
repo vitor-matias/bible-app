@@ -65,6 +65,7 @@ import { HapticsService } from "../../services/haptics.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
+import { NativeNotesService } from "../../services/native-notes.service"
 import { NativeReportService } from "../../services/native-report.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PassagePickerHintService } from "../../services/passage-picker-hint.service"
@@ -192,6 +193,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   private onboarding = inject(OnboardingService)
   private bookmarkService = inject(BookmarkService)
   private nativeBookmarks = inject(NativeBookmarksService)
+  private nativeNotes = inject(NativeNotesService)
   private nativeReport = inject(NativeReportService)
   private haptics = inject(HapticsService)
   private indexState = inject(PastoralIndexState)
@@ -520,7 +522,10 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
         void this.router.navigate(["/search"])
         break
       case "my-notes":
-        void this.router.navigate(["/notas"])
+        // The apps' own list; the page is for where it can't come up.
+        void this.nativeNotes.open().then((up) => {
+          if (!up) void this.router.navigate(["/notas"])
+        })
         break
       case "filter":
         this.filterOpen.set(true)

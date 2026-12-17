@@ -119,6 +119,21 @@ class NativeChromePlugin : Plugin() {
     }
 
     @PluginMethod
+    fun showNotes(call: PluginCall) {
+        val state = NotesSheetState.from(call)
+        activity.runOnUiThread { chrome.present(Sheet.Notes(state)) { call.resolve(presented(it)) } }
+    }
+
+    @PluginMethod
+    fun updateNotes(call: PluginCall) {
+        val state = NotesSheetState.from(call)
+        activity.runOnUiThread {
+            chrome.updateNotes(state)
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
     fun showFootnotes(call: PluginCall) {
         val state = FootnotesSheetState.from(call)
         activity.runOnUiThread { chrome.present(Sheet.Footnotes(state)) { call.resolve(presented(it)) } }

@@ -23,6 +23,7 @@ import { HapticsService } from "../../services/haptics.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
+import { NativeNotesService } from "../../services/native-notes.service"
 import { NativeReportService } from "../../services/native-report.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
@@ -59,6 +60,7 @@ describe("PastoralIndexComponent", () => {
   let wide: BehaviorSubject<{ matches: boolean }>
   let seo: SpyObj<SeoService>
   let toast: SpyObj<ToastService>
+  let nativeNotes: SpyObj<NativeNotesService>
   let onboarding: SpyObj<OnboardingService>
   let bookmarks: BehaviorSubject<Bookmark[]>
   let nativeBookmarks: SpyObj<NativeBookmarksService>
@@ -119,6 +121,8 @@ describe("PastoralIndexComponent", () => {
       showPicker: vi.fn(),
       trackScroll: vi.fn().mockReturnValue(() => {}),
     }
+    nativeNotes = createSpyObj("NativeNotesService", ["open"])
+    nativeNotes.open.mockResolvedValue(true)
     TestBed.configureTestingModule({
       imports: [PastoralIndexComponent],
       providers: [
@@ -134,6 +138,7 @@ describe("PastoralIndexComponent", () => {
         { provide: SeoService, useValue: seo },
         { provide: ToastService, useValue: toast },
         { provide: NativeChromeService, useValue: chrome },
+        { provide: NativeNotesService, useValue: nativeNotes },
         { provide: ThemeService, useValue: themes },
         { provide: OnboardingService, useValue: onboarding },
         {
@@ -1723,8 +1728,16 @@ describe("PastoralIndexComponent", () => {
     )
     actions.next({ id: "search" } as NativeChromeAction)
     expect(navigate).toHaveBeenCalledWith(["/search"])
-    // The ⋯ menu's «As minhas notas», which did nothing here.
+    // The ⋯ menu's «As minhas notas», which did nothing here: the apps' list.
     actions.next({ id: "my-notes" } as NativeChromeAction)
+    await Promise.resolve()
+    expect(nativeNotes.open).toHaveBeenCalledOnce()
+    expect(navigate).not.toHaveBeenCalledWith(["/notas"])
+    // Over another sheet it doesn't come up: the page is the way.
+    nativeNotes.open.mockResolvedValue(false)
+    actions.next({ id: "my-notes" } as NativeChromeAction)
+    await Promise.resolve()
+    await Promise.resolve()
     expect(navigate).toHaveBeenLastCalledWith(["/notas"])
 
     fixture.destroy()

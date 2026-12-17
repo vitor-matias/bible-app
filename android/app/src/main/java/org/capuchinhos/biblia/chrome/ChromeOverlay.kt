@@ -60,6 +60,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.capuchinhos.biblia.R
 
@@ -106,7 +107,8 @@ fun ChromeOverlay(chrome: ChromeController) {
             }
             // Over the page and the recent searches alike.
             if (state.mode != ChromeMode.None) NavigationBarProtection(page)
-            ToastHost(chrome, Modifier.align(Alignment.BottomCenter))
+            // Unless the notes sheet shows it itself: «Restaurar» answers while it stays open.
+            if (!toastInSheet(chrome.sheet, chrome.toast)) ToastHost(chrome, Modifier.align(Alignment.BottomCenter))
         }
         // Each anew: a sheet like the one just gone mustn't inherit its
         // hidden state (SheetQueue).
@@ -211,6 +213,20 @@ fun BarButton(
 
 // MARK: - Snackbar
 
+/**
+ * Shows [toast] with [show] (true when its button was tapped), then [done].
+ * Cut short too, when its host goes (the notes sheet closing, or opening
+ * over the page's): done then, or the other host would show it all again.
+ */
+internal suspend fun showToastOnce(toast: Toast, show: suspend (Toast) -> Boolean, done: (Toast, Boolean) -> Unit) {
+    var tapped = false
+    try {
+        tapped = show(toast)
+    } finally {
+        done(toast, tapped)
+    }
+}
+
 /** The toast's text, and whether it is a button ("Voltar para Gn 3,5"). */
 private class ToastVisuals(val toast: Toast) : SnackbarVisuals {
     override val message = toast.message
@@ -226,19 +242,18 @@ private class ToastVisuals(val toast: Toast) : SnackbarVisuals {
  * replaces it.
  */
 @Composable
-private fun ToastHost(chrome: ChromeController, modifier: Modifier) {
+internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp = (chrome.insets.bottom + 12).dp) {
     val host = remember { SnackbarHostState() }
     val toast = chrome.toast
     LaunchedEffect(toast) {
         if (toast == null) return@LaunchedEffect
-        val result = host.showSnackbar(ToastVisuals(toast))
-        chrome.toastDone(toast, tapped = result == SnackbarResult.ActionPerformed)
+        showToastOnce(toast, { host.showSnackbar(ToastVisuals(it)) == SnackbarResult.ActionPerformed }, chrome::toastDone)
     }
     SnackbarHost(
         host,
         modifier
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-            .padding(start = 16.dp, end = 16.dp, bottom = (chrome.insets.bottom + 12).dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = bottom),
     ) { data ->
         val visuals = data.visuals as? ToastVisuals
         // Dark in either theme: Material's inverse colours are light over a
