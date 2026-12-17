@@ -79,6 +79,8 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         tableView.backgroundColor = formBackground
+        // A grouped table pads its top when it has no header view of its own.
+        tableView.tableHeaderView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: CGFloat.leastNonzeroMagnitude))
         moreItem.accessibilityLabel = "Mais"
         navigationItem.rightBarButtonItems = [closeButton(for: self), moreItem]
         render()
@@ -175,6 +177,11 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         Section(rawValue: section) == .info ? (state.warning == nil ? 0 : 1) : state.entries.count
+    }
+
+    // The first section right under the bar: no empty header above it.
+    override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        Section(rawValue: section) == .info ? 8 : UITableView.automaticDimension
     }
 
     // A footer, not a header: grouped headers were uppercased before iOS 15.

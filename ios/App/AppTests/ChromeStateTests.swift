@@ -1208,3 +1208,22 @@ final class NotesSheetTests: XCTestCase {
         XCTAssertNil(NotesController.backupText(at: folder.appendingPathComponent("nada.json")))
     }
 }
+
+/// The owner: no dead space between the bar and the first section.
+final class SheetSpacingTests: XCTestCase {
+    func testTheNoteFieldAndTheNotesListStartRightUnderTheBar() {
+        let note = NoteController(
+            state: NoteSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNote", options: ["title": "Mt 5,3"], success: { _, _ in }, error: { _ in })!),
+            onInput: { _ in }, onDelete: {}, onClose: { _ in })
+        let notes = NotesController(
+            state: NotesSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNotes", options: ["title": "As minhas notas"], success: { _, _ in }, error: { _ in })!),
+            send: { _, _ in }, onClose: {})
+        for sheet in [note, notes] as [UITableViewController] {
+            sheet.loadViewIfNeeded()
+            XCTAssertEqual(sheet.tableView(sheet.tableView, heightForHeaderInSection: 0), 8)
+            XCTAssertLessThan(sheet.tableView.tableHeaderView?.frame.height ?? 35, 1)
+        }
+    }
+}

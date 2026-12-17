@@ -36,6 +36,14 @@ final class NoteController: UITableViewController, UITextViewDelegate {
     private let textView = UITextView()
     private let placeholderLabel = UILabel()
     private var closed = false
+    /// The field's height: what the sheet has left above the keyboard (`fitField`).
+    private lazy var fieldHeight: NSLayoutConstraint = {
+        let height = textView.heightAnchor.constraint(equalToConstant: Self.minimumFieldHeight)
+        // Below required: the cell's own height settles it while it is being sized.
+        height.priority = .defaultHigh
+        return height
+    }()
+    static let minimumFieldHeight: CGFloat = 140
 
     init(state: NoteSheetState,
          onInput: @escaping (String) -> Void,
@@ -58,6 +66,12 @@ final class NoteController: UITableViewController, UITextViewDelegate {
         super.viewDidLoad()
         tableView.backgroundColor = formBackground
         tableView.keyboardDismissMode = .interactive
+        // A grouped table pads its top when it has no header view of its own.
+        tableView.tableHeaderView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: CGFloat.leastNonzeroMagnitude))
+        for name in [UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidHideNotification,
+                     UIResponder.keyboardDidChangeFrameNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged), name: name, object: nil)
+        }
         let done = UIBarButtonItem(title: "Concluído", primaryAction: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
         })
@@ -90,6 +104,7 @@ final class NoteController: UITableViewController, UITextViewDelegate {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         textView.becomeFirstResponder()
+        fitField()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -113,7 +128,35 @@ final class NoteController: UITableViewController, UITextViewDelegate {
         tableView.performBatchUpdates(nil)
     }
 
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.fitField() }
+    }
+
+    /// The field takes the height the bar, the footnote, «Apagar nota» and the
+    /// keyboard leave, so the form has no dead space; it scrolls its own text.
+    private func fitField() {
+        let visible = tableView.bounds.height - tableView.adjustedContentInset.top - tableView.adjustedContentInset.bottom
+        let field = tableView.rectForRow(at: IndexPath(row: 0, section: Section.text.rawValue)).height
+        // The table's own rows, not contentSize, which lags a resize.
+        let others = tableView.rect(forSection: tableView.numberOfSections - 1).maxY - field
+        let height = max(Self.minimumFieldHeight, (visible - others).rounded(.down))
+        guard abs(height - field) > 0.5, field > 0 else { return }
+        fieldHeight.constant = height
+        UIView.performWithoutAnimation { tableView.performBatchUpdates(nil) }
+    }
+
+    // Not from viewDidLayoutSubviews: resizing the row there loops layout.
+    @objc private func keyboardChanged() {
+        DispatchQueue.main.async { [weak self] in self?.fitField() }
+    }
+
     // MARK: - Table
+
+    // The field right under the bar, as in Notes: no empty header above it.
+    override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        Section(rawValue: section) == .text ? 8 : UITableView.automaticDimension
+    }
 
     override func numberOfSections(in tableView: UITableView) -> Int { state.canDelete ? 2 : 1 }
 
@@ -145,7 +188,7 @@ final class NoteController: UITableViewController, UITextViewDelegate {
             textView.trailingAnchor.constraint(equalTo: margins.trailingAnchor),
             textView.topAnchor.constraint(equalTo: cell.contentView.topAnchor),
             textView.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor),
-            textView.heightAnchor.constraint(greaterThanOrEqualToConstant: 140),
+            fieldHeight,
             placeholderLabel.leadingAnchor.constraint(equalTo: textView.leadingAnchor),
             placeholderLabel.trailingAnchor.constraint(equalTo: textView.trailingAnchor),
             placeholderLabel.topAnchor.constraint(equalTo: textView.topAnchor, constant: 11),
