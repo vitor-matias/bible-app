@@ -773,6 +773,56 @@ data class BookmarksSheetState(
     }
 }
 
+/** «As minhas notas» (native-notes.service.ts), which keeps the order and the wording. */
+data class NotesSheetState(
+    val title: String,
+    /** Under the title: where the notes are kept. */
+    val kept: String,
+    /** That the notes last only this visit; null when they are stored. */
+    val warning: String?,
+    /** «Guardar uma cópia» is on: there is something to keep. */
+    val canSave: Boolean,
+    /** Shown in place of an empty list. */
+    val empty: String,
+    val entries: List<Entry>,
+) {
+    data class Entry(
+        /** What notes-open reports. */
+        val key: String,
+        /** The passage: "Mateus 5,3-5". */
+        val label: String,
+        val title: String?,
+        /** The note's text; null for a highlight. */
+        val note: String?,
+        /** The highlight's colour; null for a note. */
+        val color: MarkColor?,
+        /** What TalkBack says first: "Nota: Mateus 5,3". */
+        val spoken: String,
+    )
+
+    companion object {
+        fun from(call: PluginCall) = NotesSheetState(
+            title = call.getString("title", "")!!,
+            kept = call.getString("kept", "")!!,
+            warning = call.data.optNullableString("warning"),
+            canSave = call.getBoolean("canSave", false)!!,
+            empty = call.getString("empty", "")!!,
+            entries = objects(call.getArray("entries")).map { entry ->
+                Entry(
+                    key = entry.optString("key"),
+                    label = entry.optString("label"),
+                    title = entry.optNullableString("title"),
+                    note = entry.optNullableString("note"),
+                    color = entry.optJSONObject("color")?.let(MarkColor::from),
+                    spoken = entry.optString("spoken"),
+                )
+            }
+                // The list is keyed by them: a repeat would crash it.
+                .distinctBy { it.key },
+        )
+    }
+}
+
 /** A verse's footnotes (native-footnotes.service.ts). */
 data class FootnotesSheetState(
     /** The verse, e.g. "Mateus 11,3". */

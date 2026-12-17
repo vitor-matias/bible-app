@@ -813,6 +813,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
 
     weak var bookmarksSheet: BookmarksController?
 
+    weak var notesSheet: NotesController?
+
     weak var reportSheet: ReportController?
 
     @objc private func voiceOverChanged() {

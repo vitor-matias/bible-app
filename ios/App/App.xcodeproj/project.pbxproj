@@ -43,6 +43,7 @@
 		9582B6C12FE9A0000072D4E8 /* PodcastControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6C02FE9A0000072D4E8 /* PodcastControl.swift */; };
 		9582B69F2FE9A0000072D4E8 /* ReportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B69E2FE9A0000072D4E8 /* ReportSheet.swift */; };
 		9582B7E12FEA00000072D4E8 /* NoteSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B7E02FEA00000072D4E8 /* NoteSheet.swift */; };
+		9582B7E32FEA00000072D4E8 /* NotesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B7E22FEA00000072D4E8 /* NotesSheet.swift */; };
 		9582B6A12FE9A0000072D4E8 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9582B6A02FE9A0000072D4E8 /* PrivacyInfo.xcprivacy */; };
 		9582B7A52FEA00000072D4E8 /* ChromeStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B7A62FEA00000072D4E8 /* ChromeStateTests.swift */; };
 		9582B7A72FEA00000072D4E8 /* native-contract in Resources */ = {isa = PBXBuildFile; fileRef = 9582B7A82FEA00000072D4E8 /* native-contract */; };
@@ -96,6 +97,7 @@
 		9582B6C02FE9A0000072D4E8 /* PodcastControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PodcastControl.swift; sourceTree = "<group>"; };
 		9582B69E2FE9A0000072D4E8 /* ReportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportSheet.swift; sourceTree = "<group>"; };
 		9582B7E02FEA00000072D4E8 /* NoteSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteSheet.swift; sourceTree = "<group>"; };
+		9582B7E22FEA00000072D4E8 /* NotesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesSheet.swift; sourceTree = "<group>"; };
 		9582B6A02FE9A0000072D4E8 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		9582B7A12FEA00000072D4E8 /* AppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9582B7A62FEA00000072D4E8 /* ChromeStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeStateTests.swift; sourceTree = "<group>"; };
@@ -157,6 +159,7 @@
 				9582B6C02FE9A0000072D4E8 /* PodcastControl.swift */,
 				9582B69E2FE9A0000072D4E8 /* ReportSheet.swift */,
 				9582B7E02FEA00000072D4E8 /* NoteSheet.swift */,
+				9582B7E22FEA00000072D4E8 /* NotesSheet.swift */,
 				9582B69A2FE9A0000072D4E8 /* FootnotesSheet.swift */,
 				9582B6A42FE9A0000072D4E8 /* ShareSheet.swift */,
 				9582B6982FE9A0000072D4E8 /* BookmarksSheet.swift */,
@@ -319,6 +322,7 @@
 				9582B6C12FE9A0000072D4E8 /* PodcastControl.swift in Sources */,
 				9582B69F2FE9A0000072D4E8 /* ReportSheet.swift in Sources */,
 				9582B7E12FEA00000072D4E8 /* NoteSheet.swift in Sources */,
+				9582B7E32FEA00000072D4E8 /* NotesSheet.swift in Sources */,
 				9582B69B2FE9A0000072D4E8 /* FootnotesSheet.swift in Sources */,
 				9582B6A52FE9A0000072D4E8 /* ShareSheet.swift in Sources */,
 				9582B6992FE9A0000072D4E8 /* BookmarksSheet.swift in Sources */,

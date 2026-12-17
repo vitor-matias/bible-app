@@ -386,6 +386,8 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "showOnboarding", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showBookmarks", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "updateBookmarks", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "showNotes", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "updateNotes", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showFootnotes", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showToast", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "hideToast", returnType: CAPPluginReturnPromise),
@@ -480,6 +482,27 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
             chrome.presentBookmarks(state) { presented in
                 call.resolve(["presented": presented])
             }
+        }
+    }
+
+    @objc func showNotes(_ call: CAPPluginCall) {
+        let state = NotesSheetState(call)
+        DispatchQueue.main.async {
+            guard let chrome = self.chrome else {
+                call.resolve(["presented": false])
+                return
+            }
+            chrome.presentNotes(state) { presented in
+                call.resolve(["presented": presented])
+            }
+        }
+    }
+
+    @objc func updateNotes(_ call: CAPPluginCall) {
+        let state = NotesSheetState(call)
+        DispatchQueue.main.async {
+            self.chrome?.notesSheet?.update(state)
+            call.resolve()
         }
     }
 

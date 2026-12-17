@@ -92,6 +92,12 @@ export type NativeChromeAction =
       color: string
     }
   | { id: "bookmarks-closed" }
+  /** «As minhas notas»: a row's key, «Guardar uma cópia», a file picked for «Restaurar», the sheet closed. */
+  | { id: "notes-open"; key: string }
+  | { id: "notes-save-copy" }
+  /** The text of the file picked; null when it was too big (BACKUP_MAX_BYTES) or couldn't be read. */
+  | { id: "notes-restore"; text: string | null }
+  | { id: "notes-closed" }
   | { id: "footnote-link"; index: number }
   /** The note sheet's text, as it changes and when it closes; its delete. */
   | { id: "note-input" | "note-closed"; text: string }
@@ -453,6 +459,41 @@ export interface BookmarksSheetState {
   } | null
 }
 
+/**
+ * «As minhas notas» in the apps: the reader's notes and highlights, newest
+ * first, in a native list. The web keeps the rules (the order, the wording,
+ * what opens); the shells only draw and report taps. Mirrors NotesSheetState
+ * in NotesSheet.swift and the notes sheet in Sheets.kt.
+ */
+export interface NotesSheetState {
+  /** The sheet's title: "As minhas notas". */
+  title: string
+  /** Under the title: where the notes are kept. */
+  kept: string
+  /** The warning that notes are kept for this visit only; null when they are stored. */
+  warning: string | null
+  /** «Guardar uma cópia» is enabled: there is something to keep. */
+  canSave: boolean
+  /** Shown instead of the list when it is empty. */
+  empty: string
+  entries: NotesSheetEntry[]
+}
+
+export interface NotesSheetEntry {
+  /** What notes-open reports. */
+  key: string
+  /** The passage: "Mateus 5,3-5". */
+  label: string
+  /** The note's title, when it has one. */
+  title: string | null
+  /** The note's text, which the row shows the start of; null for a highlight. */
+  note: string | null
+  /** The highlight's colour; null for a note. */
+  color: { id: string; name: string; swatch: string } | null
+  /** What a screen reader says: "Nota: Mateus 5,3", "Sublinhado a azul: Mateus 5,3". */
+  spoken: string
+}
+
 /** A verse's footnotes. Mirrors FootnotesSheetState in FootnotesSheet.swift. */
 export interface FootnotesSheetState {
   /** The verse, e.g. "Mateus 11,3". */
@@ -609,6 +650,10 @@ export interface NativeChromePlugin {
   showBookmarks(state: BookmarksSheetState): Promise<SheetPresented>
   /** Refreshes the bookmarks sheet if it is still open. */
   updateBookmarks(state: BookmarksSheetState): Promise<void>
+  /** «As minhas notas», over the page; the shell picks the file for «Restaurar». */
+  showNotes(state: NotesSheetState): Promise<SheetPresented>
+  /** Refreshes the notes sheet if it is still open. */
+  updateNotes(state: NotesSheetState): Promise<void>
   showFootnotes(state: FootnotesSheetState): Promise<SheetPresented>
   showToast(options: {
     message: string

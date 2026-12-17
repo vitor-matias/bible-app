@@ -231,6 +231,68 @@ class ChromeStateTest {
     }
 
     @Test
+    fun readsTheNotesSheet() {
+        val sheet = NotesSheetState.from(
+            call(
+                """
+                {"title":"As minhas notas","kept":"Guardadas neste telemóvel.","warning":null,"canSave":true,
+                 "empty":"Ainda não há notas.",
+                 "entries":[{"key":"n:mt-5-3","label":"Mateus 5,3","title":"Pobres","note":"Felizes","color":null,
+                   "spoken":"Nota: Mateus 5,3"},
+                  {"key":"h:jo-3-16","label":"João 3,16","title":null,"note":null,
+                   "color":{"id":"blue","name":"Azul","swatch":"#3d8bfd"},"spoken":"Sublinhado a azul: João 3,16"}]}
+                """,
+            ),
+        )
+        assertEquals("As minhas notas", sheet.title)
+        assertEquals("Guardadas neste telemóvel.", sheet.kept)
+        assertNull(sheet.warning)
+        assertTrue(sheet.canSave)
+        assertEquals("Ainda não há notas.", sheet.empty)
+        assertEquals(
+            NotesSheetState.Entry("n:mt-5-3", "Mateus 5,3", "Pobres", "Felizes", color = null, spoken = "Nota: Mateus 5,3"),
+            sheet.entries[0],
+        )
+        // JSON null is no title or note, not the word "null".
+        assertNull(sheet.entries[1].title)
+        assertNull(sheet.entries[1].note)
+        assertEquals(MarkColor("blue", "Azul", 0xFF3D8BFD.toInt()), sheet.entries[1].color)
+    }
+
+    @Test
+    fun readsTheNotesWarningAndAnEmptyList() {
+        val sheet = NotesSheetState.from(
+            call("""{"title":"As minhas notas","kept":"","warning":"Só até fechar.","canSave":false,"empty":"Nada.","entries":[]}"""),
+        )
+        assertEquals("Só até fechar.", sheet.warning)
+        assertFalse(sheet.canSave)
+        assertTrue(sheet.entries.isEmpty())
+    }
+
+    // The list is keyed by them: a repeat would crash it.
+    @Test
+    fun keepsOneNotesEntryPerKey() {
+        val sheet = NotesSheetState.from(
+            call(
+                """
+                {"title":"","kept":"","canSave":true,"empty":"","entries":[
+                  {"key":"a","label":"Gn 1,1","spoken":"Nota: Gn 1,1"},{"key":"a","label":"Gn 1,2","spoken":"Nota: Gn 1,2"}]}
+                """,
+            ),
+        )
+        assertEquals(listOf("Gn 1,1"), sheet.entries.map { it.label })
+    }
+
+    // A plain null would drop the key, and the web app read `undefined`.
+    @Test
+    fun sendsAnUnreadableRestoreAsNull() {
+        val refused = notesRestoreExtra(null)
+        assertTrue(refused.has("text"))
+        assertTrue(refused.isNull("text"))
+        assertEquals("{}", notesRestoreExtra("{}").getString("text"))
+    }
+
+    @Test
     fun readsTheOnboardingsMaterialIcons() {
         val steps = OnboardingStep.from(
             call(

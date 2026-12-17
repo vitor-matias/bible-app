@@ -241,6 +241,32 @@ describe("NotesBackupService", () => {
       expect(store.restore).toHaveBeenCalledWith(marks)
     })
 
+    // The apps' picker sends the text itself, or none when it was too big.
+    it("restores the text a shell picked, and refuses none", async () => {
+      await backup.restoreText(backup.serialize())
+      expect(store.restore).toHaveBeenCalledWith(marks)
+
+      store.restore.mockClear()
+      toast.show.mockClear()
+      await backup.restoreText(null)
+      expect(store.restore).not.toHaveBeenCalled()
+      expect(toast.show).toHaveBeenCalledWith(
+        "Este ficheiro não é uma cópia das suas notas",
+      )
+    })
+
+    it("refuses the text of a file over the limit", async () => {
+      // A real copy, padded: only the size is wrong with it.
+      await backup.restoreText(
+        backup.serialize() + " ".repeat(BACKUP_MAX_BYTES + 1),
+      )
+
+      expect(store.restore).not.toHaveBeenCalled()
+      expect(toast.show).toHaveBeenCalledWith(
+        "Este ficheiro não é uma cópia das suas notas",
+      )
+    })
+
     it("says so when the file picked can't be read", async () => {
       const gone = picked("")
       vi.spyOn(gone, "text").mockRejectedValue(
