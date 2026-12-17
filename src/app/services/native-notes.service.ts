@@ -10,8 +10,9 @@ import type { NotesSheetEntry, NotesSheetState } from "./native-chrome.types"
 import { noteKept } from "./notes.service"
 import { NotesBackupService } from "./notes-backup.service"
 
-const WARNING =
-  "As suas notas só ficam guardadas até fechar esta página. Use «Guardar uma cópia» já, para as não perder."
+const WARNING = "As suas notas só ficam guardadas até fechar esta página."
+/** As the page says it: with something to keep, a copy is the way. */
+const WARNING_ADVICE = " Use «Guardar uma cópia» já, para as não perder."
 
 /** The sheet's row for an entry of the list. */
 export function notesSheetEntry(entry: MyNotesEntry): NotesSheetEntry {
@@ -65,7 +66,9 @@ export class NativeNotesService {
     const state = (): NotesSheetState => ({
       title: "As minhas notas",
       kept: noteKept(this.nativeChrome),
-      warning: this.marks.unsaved() ? WARNING : null,
+      warning: this.marks.unsaved()
+        ? WARNING + (entries.length ? WARNING_ADVICE : "")
+        : null,
       canSave: entries.length > 0,
       empty:
         "Ainda não há notas nem sublinhados. Toque num versículo para o sublinhar ou escrever uma nota.",
@@ -130,7 +133,10 @@ export class NativeNotesService {
         session.unsubscribe()
         if (this.latest === session) this.latest = this.session
       }
-      return up || replaced
+      // Refused while a sheet of ours is still up (a second tap): that one
+      // stays, and the page must not open behind it.
+      const staying = !!this.session && !this.session.closed
+      return up || replaced || staying
     })
   }
 }

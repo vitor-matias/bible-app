@@ -159,6 +159,46 @@ describe("NativeNotesService", () => {
     expect(await second).toBe(true)
   })
 
+  it("keeps «Guardar uma cópia» advice for when there is something to keep", async () => {
+    unsaved.set(true)
+    marks.set([])
+    await service.open()
+
+    expect(shown().warning).toBe(
+      "As suas notas só ficam guardadas até fechar esta página.",
+    )
+  })
+
+  // The marks changed while the sheet came up: its first state is stale.
+  it("sends the list again when the marks changed while the sheet came up", async () => {
+    let present: (up: boolean) => void = () => {}
+    nativeChrome.showNotes.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        present = resolve
+      }),
+    )
+    const opened = service.open()
+    marks.set([])
+    TestBed.tick()
+    nativeChrome.updateNotes.mockClear()
+
+    present(true)
+    await opened
+
+    expect(lastCall(nativeChrome.updateNotes)[0].entries).toEqual([])
+  })
+
+  // A second tap while the first sheet is up: the shell refuses it.
+  it("leaves the sheet up, and the page shut, when a second request is refused", async () => {
+    expect(await service.open()).toBe(true)
+    nativeChrome.showNotes.mockResolvedValueOnce(false)
+
+    expect(await service.open()).toBe(true)
+    actions.next({ id: "notes-save-copy" })
+
+    expect(backup.save).toHaveBeenCalledOnce()
+  })
+
   it("stops once the sheet is closed", async () => {
     await service.open()
     actions.next({ id: "notes-closed" })
