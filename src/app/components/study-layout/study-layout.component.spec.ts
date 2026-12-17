@@ -1012,6 +1012,65 @@ describe("StudyLayoutComponent", () => {
       ).toContain("px")
     })
 
+    // What a screen reader announces must be the width drawn, in range.
+    describe("announce the width they are drawn at", () => {
+      const nextFrame = () =>
+        new Promise((resolve) => requestAnimationFrame(resolve))
+      const announced = (name: string, attr = "aria-valuenow") =>
+        Number(divider(name).getAttribute(attr))
+      const drawn = (selector: string) =>
+        Math.round(
+          (
+            fixture.nativeElement.querySelector(selector) as HTMLElement
+          ).getBoundingClientRect().width,
+        )
+      // A window that can spare the columns' own limits.
+      beforeEach(() => vi.stubGlobal("innerWidth", 1600))
+      const expectDrawn = () => {
+        expect(announced("rail")).toBe(
+          Math.min(420, Math.max(160, drawn(".study-rail"))),
+        )
+        expect(announced("panel")).toBe(
+          Math.min(560, Math.max(240, drawn(".study-aside"))),
+        )
+      }
+
+      it("when the layout is drawn, before anything is focused", async () => {
+        await render()
+        await nextFrame()
+        fixture.detectChanges()
+
+        expectDrawn()
+        expect(announced("rail")).toBeGreaterThan(0)
+      })
+
+      it("after a reset, which hands the width back to the layout", async () => {
+        await render({ widths: { rail: 400, panel: 500 } })
+        for (const name of ["rail", "panel"]) {
+          divider(name).dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Home", bubbles: true }),
+          )
+        }
+        fixture.detectChanges()
+
+        expectDrawn()
+      })
+
+      it("as the layout is resized", async () => {
+        await render()
+        await nextFrame()
+        const text = fixture.nativeElement.querySelector(
+          ".text-container",
+        ) as HTMLElement
+        text.style.width = "700px"
+        await nextFrame()
+        await nextFrame()
+        fixture.detectChanges()
+
+        expectDrawn()
+      })
+    })
+
     it("are separators, each named for the column it moves", async () => {
       await render()
 

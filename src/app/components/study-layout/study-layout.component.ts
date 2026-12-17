@@ -164,6 +164,7 @@ export class StudyLayoutComponent {
     save: (widths) => this.preferences.setStudyColumnWidths(widths),
     repaint: () => {
       this.syncContainer()
+      this.columns.measure()
       this.cdr.detectChanges()
     },
   })
@@ -177,6 +178,9 @@ export class StudyLayoutComponent {
         write: () => {
           this.syncContainer()
           this.watchFooter()
+          this.watchWidth()
+          this.columns.measure()
+          this.cdr.markForCheck()
           this.studyMode.layoutDrawn.set(true)
           this.ready.emit()
         },
@@ -222,12 +226,27 @@ export class StudyLayoutComponent {
         cancelAnimationFrame(this.visibleFrame)
       }
       this.footerWatch?.disconnect()
+      this.widthWatch?.disconnect()
       this.studyMode.layoutDrawn.set(false)
       this.releaseContainer()
     })
   }
 
   private footerWatch?: ResizeObserver
+  private widthWatch?: ResizeObserver
+
+  /**
+   * The dividers announce the widths they are drawn at: read when the layout
+   * first has a size, and again as the window gives the columns another.
+   */
+  private watchWidth(): void {
+    if (typeof ResizeObserver === "undefined") return
+    this.widthWatch = new ResizeObserver(() => {
+      this.columns.measure()
+      this.cdr.markForCheck()
+    })
+    this.widthWatch.observe(this.host.nativeElement)
+  }
 
   /**
    * The notice under the columns is as tall as its text wraps to, so its height
@@ -576,8 +595,7 @@ export class StudyLayoutComponent {
   // The fold controls are plain buttons: nothing follows the click to flush a
   // coalesced change detection, so the fold paints what it changed.
   private repaintFolds(): void {
-    this.syncContainer()
-    this.cdr.detectChanges()
+    this.columns.announce()
   }
 
   /**
