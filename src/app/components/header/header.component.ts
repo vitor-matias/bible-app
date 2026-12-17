@@ -54,6 +54,7 @@ import { MARK_COLORS } from "../../services/marks.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
+import { NativeNotesService } from "../../services/native-notes.service"
 import { NativeReportService } from "../../services/native-report.service"
 import { NotesService } from "../../services/notes.service"
 import { OnboardingService } from "../../services/onboarding.service"
@@ -220,6 +221,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   private readonly textAlign = inject(TextAlignService)
   private readonly bookService = inject(BookService)
   private readonly nativeBookmarks = inject(NativeBookmarksService)
+  private readonly nativeNotes = inject(NativeNotesService)
   private readonly nativeReport = inject(NativeReportService)
   private readonly buildVersion = inject(BuildVersionService)
   private bookmarks: Bookmark[] = []
@@ -367,6 +369,13 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
 
   /** «As minhas notas», from the menu here or the app's. */
   openMyNotes(): void {
+    if (this.native) {
+      // The apps' own list; the page is for where it can't come up.
+      void this.nativeNotes.open().then((up) => {
+        if (!up) void this.router.navigate(["/notas"])
+      })
+      return
+    }
     void this.router.navigate(["/notas"])
   }
 

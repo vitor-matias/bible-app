@@ -25,6 +25,7 @@ import type {
   NativeShareOptions,
   NativeToastOptions,
   NoteSheetState,
+  NotesSheetState,
   PageChrome,
   ReportSheetState,
 } from "./native-chrome.types"
@@ -286,6 +287,17 @@ export class NativeChromeService {
   updateBookmarks(state: BookmarksSheetState): void {
     if (!this.enabled) return
     this.plugin.updateBookmarks(state).catch(() => {})
+  }
+
+  /** Whether the sheet came up; it doesn't over another one. */
+  showNotes(state: NotesSheetState): Promise<boolean> {
+    if (!this.enabled) return Promise.resolve(false)
+    return presented(this.plugin.showNotes(state))
+  }
+
+  updateNotes(state: NotesSheetState): void {
+    if (!this.enabled) return
+    this.plugin.updateNotes(state).catch(() => {})
   }
 
   /**

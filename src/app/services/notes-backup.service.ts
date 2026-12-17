@@ -104,6 +104,23 @@ export class NotesBackupService {
     try {
       // Moved or deleted since it was picked, or the cloud's and out of reach.
       text = await file.text()
+    } catch {
+      this.toast.show("Não foi possível restaurar a cópia")
+      return
+    }
+    await this.restoreText(text)
+  }
+
+  /**
+   * The text of a copy the shell picked: null where it was too big or
+   * couldn't be read, which the shell can't tell the reader itself.
+   */
+  async restoreText(text: string | null): Promise<void> {
+    if (text === null || text.length > BACKUP_MAX_BYTES) {
+      this.toast.show(NOT_A_COPY)
+      return
+    }
+    try {
       // Without the book list every mark reads as of a book this Bible lacks.
       await this.books.initializeBooks()
     } catch {
