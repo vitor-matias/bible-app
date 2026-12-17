@@ -52,6 +52,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -990,19 +996,6 @@ private fun FootnotesSheet(chrome: ChromeController, sheet: Sheet.Footnotes) {
     val state = sheet.state
     val sheetState = rememberBottomSheetState(SheetValue.Hidden)
     val closer = rememberSheetCloser(chrome, sheet, sheetState)
-    val size = 17f * 1.06f * state.fontScale
-    val style = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontSize = size.sp,
-        lineHeight = 1.4.em,
-        color = MaterialTheme.colorScheme.onSurface,
-        textAlign = if (state.ragged) TextAlign.Start else TextAlign.Justify,
-        // Portuguese hyphenation, whatever the phone's language; none when the
-        // reader chose ragged-right, as the reader's.
-        hyphens = if (state.hyphenate ?: true) Hyphens.Auto else Hyphens.None,
-        localeList = LocaleList("pt-PT"),
-        lineBreak = LineBreak.Paragraph,
-    )
     ChromeSheet(chrome, sheet, sheetState) {
         Column(Modifier.padding(start = 24.dp, end = 12.dp)) {
             SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 12.dp))
@@ -1017,35 +1010,71 @@ private fun FootnotesSheet(chrome: ChromeController, sheet: Sheet.Footnotes) {
                     Text(back.message, Modifier.padding(start = 8.dp), maxLines = 2)
                 }
             }
-            SelectionContainer(Modifier.verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 32.dp)) {
-                // A paragraph per note, set apart as in the edition.
-                Column(verticalArrangement = Arrangement.spacedBy((size * 0.9f).dp)) {
-                    for (note in state.notes) {
-                        Text(noteText(note, size) { link -> closer.close { chrome.footnoteLink(link) } }, style = style)
-                    }
-                }
+            Footnotes(state, Modifier.verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 32.dp)) { link ->
+                closer.close { chrome.footnoteLink(link) }
             }
         }
     }
 }
 
 /**
- * A verse's note: a field focused with the keyboard up, Concluído, and
- * Apagar nota for a note that exists. What is typed goes to the web app as it
- * changes; the controller sends it once more as the sheet goes.
+ * A verse's notes as reading text: serif, justified and hyphenated like the
+ * reader, at the reader's footnote size, a paragraph each as in the edition.
+ * References are links ([onLink] with their index); the text can be selected
+ * and copied. The footnotes sheet's, and the note sheet's above its field.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Footnotes(state: FootnotesSheetState, modifier: Modifier = Modifier, onLink: (Int) -> Unit) {
+    val size = 17f * 1.06f * state.fontScale
+    val style = TextStyle(
+        fontFamily = FontFamily.Serif,
+        fontSize = size.sp,
+        lineHeight = 1.4.em,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = if (state.ragged) TextAlign.Start else TextAlign.Justify,
+        // Portuguese hyphenation, whatever the phone's language; none when the
+        // reader chose ragged-right, as the reader's.
+        hyphens = if (state.hyphenate ?: true) Hyphens.Auto else Hyphens.None,
+        localeList = LocaleList("pt-PT"),
+        lineBreak = LineBreak.Paragraph,
+    )
+    SelectionContainer(modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy((size * 0.9f).dp)) {
+            for (note in state.notes) {
+                Text(noteText(note, size, onLink), style = style)
+            }
+        }
+    }
+}
+
+/**
+ * A verse's note: a field, Concluído, and Apagar nota for a note that exists.
+ * What is typed goes to the web app as it changes; the controller sends it
+ * once more as the sheet goes. Alone, the field is focused with the keyboard
+ * up. With the verse's footnotes (the one sheet for both symbols) they come
+ * first, to be read: the keyboard waits for a tap in the field.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
     val state = sheet.state
+    val footnotes = state.footnotes
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val closer = rememberSheetCloser(chrome, sheet, sheetState)
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    if (footnotes == null) LaunchedEffect(Unit) { focus.requestFocus() }
     var field by remember { mutableStateOf(noteField(sheet.text)) }
     // A phone on its side, keyboard up, has room for one line: the field, named
-    // after the passage, and the buttons beside it, with no drag handle.
-    val short = LocalConfiguration.current.screenHeightDp < 480
+    // after the passage, and the buttons beside it, with no drag handle. Not
+    // with footnotes, which need the sheet's height to be read.
+    val landscape = LocalConfiguration.current.screenHeightDp < 480
+    val short = landscape && footnotes == null
+    // Typing under the footnotes: the field and its buttons come into view
+    // above the keyboard, which pads the sheet as it rises.
+    val writing = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val keyboard = WindowInsets.isImeVisible
+    LaunchedEffect(focused, keyboard) { if (focused && footnotes != null) writing.bringIntoView() }
     val noteInput: @Composable (Modifier) -> Unit = { modifier ->
         OutlinedTextField(
             value = field,
@@ -1057,10 +1086,14 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
                     chrome.noteInput(it.text)
                 }
             },
-            modifier = modifier.focusRequester(focus),
+            modifier = modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused },
             label = if (short) { { Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis) } } else null,
             placeholder = { Text(state.placeholder) },
-            minLines = if (short) 1 else 4,
+            minLines = when {
+                short -> 1
+                landscape -> 2
+                else -> 4
+            },
             maxLines = if (short) 2 else Int.MAX_VALUE,
             supportingText = if (short) null else { { Text(state.footnote) } },
         )
@@ -1080,7 +1113,7 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
     val done: @Composable () -> Unit = {
         FilledTonalButton(onClick = { closer.close() }) { Text("Concluído") }
     }
-    ChromeSheet(chrome, sheet, sheetState, handle = !short) {
+    ChromeSheet(chrome, sheet, sheetState, handle = !landscape) {
         if (short) {
             Row(
                 Modifier.imePadding().fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
@@ -1092,16 +1125,39 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
                 done()
             }
         } else {
-            Column(Modifier.imePadding().padding(start = 24.dp, end = 12.dp, bottom = 16.dp)) {
-                SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
-                noteInput(Modifier.fillMaxWidth().padding(end = 12.dp))
-                Row(
-                    Modifier.fillMaxWidth().padding(end = 12.dp, top = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (state.canDelete) delete() else Spacer(Modifier)
-                    done()
+            Column(
+                Modifier
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 12.dp, top = if (landscape) 12.dp else 0.dp, bottom = 16.dp),
+            ) {
+                // On its side the buttons go by the title, so the field can sit
+                // right above the keyboard.
+                SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp)) {
+                    if (landscape) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (state.canDelete) delete()
+                            done()
+                        }
+                    }
+                }
+                footnotes?.let {
+                    Footnotes(it, Modifier.padding(end = 12.dp, bottom = 16.dp)) { link ->
+                        closer.close { chrome.footnoteLink(link) }
+                    }
+                }
+                Column(Modifier.bringIntoViewRequester(writing)) {
+                    noteInput(Modifier.fillMaxWidth().padding(end = 12.dp))
+                    if (!landscape) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(end = 12.dp, top = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (state.canDelete) delete() else Spacer(Modifier)
+                            done()
+                        }
+                    }
                 }
             }
         }
