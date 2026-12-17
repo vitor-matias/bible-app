@@ -58,21 +58,16 @@ extension ChromeViewController {
     private var podcastInset: CGFloat {
         // Sideways the player is beside the text, not under it: it has no foot (`sideInsets`).
         guard !sideways else { return 0 }
-        guard playerSheetUp else {
+        guard usesPlayerSheet else {
             return Self.podcastInset(state.podcast, card: floatCard.bounds.height, toolbar: toolbar.bounds.height)
         }
         return max(0, playerSheetHeight - toolbar.bounds.height)
     }
 
-    /// The open card is the system sheet; tucked, the capsule is in the toolbar's row and the sheet is gone.
-    var playerSheetUp: Bool {
-        usesPlayerSheet && (state.podcast.map { !$0.collapsed } ?? false)
-    }
-
-    /// The sheet's card with its gap, while it is up.
+    /// The sheet's mini or card, with the card's gap, while there is a podcast.
     private var playerSheetHeight: CGFloat {
-        guard playerSheetUp else { return 0 }
-        return playerSheet.measuredCard + PodcastControl.gap
+        guard let podcast = state.podcast else { return 0 }
+        return podcast.collapsed ? PlayerSheetController.miniHeight : playerSheet.measuredCard + PodcastControl.gap
     }
 
     /// In the toolbar's place: only what the card stands taller than the
@@ -85,21 +80,23 @@ extension ChromeViewController {
 
     /// While the reader listens the card takes the toolbar's place: its
     /// passage, and ⏮ ⏭ through the episode in the arrows' stead. Tucked into
-    /// the capsule, the arrows stay at the left and it takes the room beside them; in the
-    /// vertical bar they are in its column, and the floating toolbar would be empty.
-    static func toolbarShows(_ state: ChromeState, verticalBar: Bool, sideways: Bool = false) -> Bool {
+    /// the pill, the arrows come back either side of it; in the vertical bar
+    /// they are in its column, and the floating toolbar would be empty.
+    static func toolbarShows(_ state: ChromeState, verticalBar: Bool, playerSheet: Bool = false,
+                             sideways: Bool = false) -> Bool {
         guard state.mode == .reader, !state.filterOpen else { return false }
         // Sideways the passage is in the top bar: the toolbar is only the arrows, which stay with the side
         // player up too (owner), in the corner beside the copyright.
         if sideways { return state.chapterNavigation || state.filterPlaceholder != nil }
         guard let podcast = state.podcast else { return true }
-        return podcast.collapsed && !verticalBar
+        // With the player's sheet up the bar stays away: its mini has ⏮ ⏭ of its own.
+        return podcast.collapsed && !verticalBar && !playerSheet
     }
 
-    /// The vertical bar's toolbar (‹ › or a list's filter): not while the open card is up, whose
+    /// The vertical bar's toolbar (‹ › or a list's filter): not while the player's sheet is up, whose
     /// ⏮ ⏭ stand in for the arrows (as on Android) and which would cover the column's foot.
     static func systemToolbarShows(_ state: ChromeState) -> Bool {
-        state.mode == .reader && !state.filterOpen && (state.podcast?.collapsed ?? true)
+        state.mode == .reader && !state.filterOpen && state.podcast == nil
             && (state.chapterNavigation || state.filterPlaceholder != nil || state.selectionTitle != nil)
     }
 
@@ -233,8 +230,9 @@ extension ChromeViewController {
         case .page:
             // The +365 page has no toolbar: the player is all that covers its foot, the sheet, or on
             // iOS 15 the card or pill in the toolbar's place.
-            let player = state.podcast == nil ? 0
-                : playerSheetUp ? playerSheetHeight : toolbar.bounds.height + podcastInset
+            let player = usesPlayerSheet
+                ? playerSheetHeight
+                : state.podcast == nil ? 0 : toolbar.bounds.height + podcastInset
             return ChromeInsets(top: top, bottom: foot + player)
         }
     }
