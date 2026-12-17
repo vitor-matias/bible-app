@@ -1120,3 +1120,91 @@ final class MarksCloudTests: XCTestCase {
         XCTAssertEqual(sent.map(\.0), ["marks-cloud-full"])
     }
 }
+
+final class NotesSheetTests: XCTestCase {
+    private func state(_ options: [String: Any]) -> NotesSheetState {
+        NotesSheetState(CAPPluginCall(
+            callbackId: "1", methodName: "showNotes",
+            options: JSTypes.coerceDictionaryToJSObject(options) ?? [:], success: { _, _ in }, error: { _ in })!)
+    }
+
+    private let full: [String: Any] = [
+        "title": "As minhas notas", "kept": "Guardadas neste aparelho.", "warning": "Só até fechar.",
+        "canSave": true, "empty": "Ainda não há notas nem sublinhados. Toque num versículo.",
+        "entries": [
+            ["key": "mt:5:3", "label": "Mateus 5,3", "title": "Bem-aventuranças", "note": "Os pobres\nem espírito",
+             "color": NSNull(), "spoken": "Nota: Mateus 5,3"],
+            ["key": "jo:3:16", "label": "João 3,16", "title": NSNull(), "note": NSNull(),
+             "color": ["id": "blue", "name": "Azul", "swatch": "#3d8bfd"], "spoken": "Sublinhado a azul: João 3,16"],
+        ],
+    ]
+
+    func testReadsTheNotesSheetState() throws {
+        let notes = state(full)
+        XCTAssertEqual(notes.title, "As minhas notas")
+        XCTAssertEqual(notes.kept, "Guardadas neste aparelho.")
+        XCTAssertEqual(notes.warning, "Só até fechar.")
+        XCTAssertTrue(notes.canSave)
+        XCTAssertEqual(notes.entries.count, 2)
+        let note = notes.entries[0]
+        XCTAssertEqual(note.key, "mt:5:3")
+        XCTAssertEqual(note.label, "Mateus 5,3")
+        XCTAssertEqual(note.title, "Bem-aventuranças")
+        XCTAssertEqual(note.note, "Os pobres\nem espírito")
+        XCTAssertNil(note.color)
+        let highlight = notes.entries[1]
+        XCTAssertNil(highlight.title)
+        XCTAssertNil(highlight.note)
+        XCTAssertEqual(highlight.color?.id, "blue")
+        XCTAssertEqual(highlight.spoken, "Sublinhado a azul: João 3,16")
+    }
+
+    func testANullWarningAndNoEntriesReadAsNone() {
+        let notes = state(["title": "As minhas notas", "warning": NSNull(), "canSave": false, "entries": []])
+        XCTAssertNil(notes.warning)
+        XCTAssertFalse(notes.canSave)
+        XCTAssertTrue(notes.entries.isEmpty)
+    }
+
+    func testARowSaysItsPassageAndOpensItBeforeTheSheetCloses() throws {
+        var sent: [String] = []
+        let sheet = NotesController(state: state(full), send: { action, extra in
+            sent.append("\(action) \(extra["key"] as? String ?? "")")
+        }, onClose: { sent.append("closed") })
+        sheet.loadViewIfNeeded()
+        XCTAssertEqual(sheet.tableView(sheet.tableView, numberOfRowsInSection: 0), 1)
+        let row = sheet.tableView(sheet.tableView, cellForRowAt: IndexPath(row: 0, section: 1))
+        XCTAssertEqual(row.accessibilityLabel, "Nota: Mateus 5,3, Bem-aventuranças, Os pobres em espírito")
+        sheet.tableView(sheet.tableView, didSelectRowAt: IndexPath(row: 1, section: 1))
+        XCTAssertEqual(sent, ["notes-open jo:3:16"])
+    }
+
+    func testGuardarUmaCopiaFollowsCanSave() throws {
+        let sheet = NotesController(state: state(full), send: { _, _ in }, onClose: {})
+        sheet.loadViewIfNeeded()
+        let save = { try XCTUnwrap(sheet.moreItem.menu?.children.first as? UIAction) }
+        XCTAssertEqual(try save().title, "Guardar uma cópia")
+        XCTAssertFalse(try save().attributes.contains(.disabled))
+
+        var empty = full
+        empty["canSave"] = false
+        empty["entries"] = []
+        sheet.update(state(empty))
+        XCTAssertTrue(try save().attributes.contains(.disabled))
+        XCTAssertEqual(sheet.numberOfSections(in: sheet.tableView), 0)
+    }
+
+    func testRestoreRefusesABigOrMissingFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let small = folder.appendingPathComponent("copia.json")
+        try Data("{\"kind\":1}".utf8).write(to: small)
+        let big = folder.appendingPathComponent("grande.json")
+        try Data(count: NotesController.maxBackupBytes + 1).write(to: big)
+
+        XCTAssertEqual(NotesController.backupText(at: small), "{\"kind\":1}")
+        XCTAssertNil(NotesController.backupText(at: big))
+        XCTAssertNil(NotesController.backupText(at: folder.appendingPathComponent("nada.json")))
+    }
+}
