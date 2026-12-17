@@ -145,6 +145,8 @@ extension ChromeViewController {
             self?.plugin.send("note-delete")
         }, onClose: { [weak self] text in
             self?.plugin.send("note-closed", ["text": text])
+        }, onLink: { [weak self] index in
+            self?.plugin.send("footnote-link", ["index": index])
         })
         let sheet = UINavigationController(rootViewController: note)
         sheet.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
