@@ -447,7 +447,13 @@ export class StudyPanelComponent implements OnChanges {
       if (this.selection) this.followingScroll = true
       this.scrollActiveIntoView()
     }
-    if (changes["visibleVerse"] && !this.selection && !this.readerHoldsPanel) {
+    // Once the reader has scrolled on from a chosen verse the text keeps leading
+    // (a fling or a dragged scrollbar scrolls long after the last input).
+    if (
+      changes["visibleVerse"] &&
+      (!this.selection || this.followingScroll) &&
+      !this.readerHoldsPanel
+    ) {
       this.scrollActiveIntoView()
     }
     // Unfolded: the follow skipped everything while it was hidden, so it starts

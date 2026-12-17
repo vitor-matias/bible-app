@@ -1326,6 +1326,10 @@ describe("StudyPanelComponent", () => {
       expect(component.activeVerse).toBe(40)
       expect(component.isCurrent(12)).toBe(true)
 
+      // A fling goes on scrolling after the last input: still the reader's.
+      setInputs({ visibleVerse: 41 })
+      expect(component.activeVerse).toBe(41)
+
       // A new choice takes the panel back to it.
       setInputs({ selection: { verse: chosen } })
       expect(component.activeVerse).toBe(12)
