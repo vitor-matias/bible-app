@@ -305,7 +305,7 @@ export interface ReportSheetState {
 
 /**
  * The reader's own note on a verse or range, in a native sheet: a text
- * field, «Concluído» and, for a note that exists, «Apagar nota». What is
+ * field, ✕ and, for a note that exists, «Apagar nota». What is
  * typed comes as note-input (as it changes) and note-closed (when the sheet
  * goes, however); «Apagar nota» sends note-delete and closes it.
  */

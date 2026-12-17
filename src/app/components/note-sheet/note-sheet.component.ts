@@ -11,6 +11,7 @@ import {
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
 import { MatButtonModule } from "@angular/material/button"
+import { MatIconModule } from "@angular/material/icon"
 import { MAX_NOTE } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { noteKept } from "../../services/notes.service"
@@ -45,9 +46,14 @@ export const NOTE_SAVE_MS = 600
  */
 @Component({
   selector: "note-sheet",
-  imports: [MatButtonModule, FootnotesListComponent],
+  imports: [MatButtonModule, MatIconModule, FootnotesListComponent],
   template: `
-    <h2 class="title" id="note-title">{{ data.title }}</h2>
+    <div class="head">
+      <h2 class="title" id="note-title">{{ data.title }}</h2>
+      <button type="button" mat-icon-button aria-label="Fechar" (click)="close()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
     @if (data.footnotes; as notes) {
     <footnotes-list
       [footnotes]="notes.footnotes"
@@ -69,13 +75,19 @@ export const NOTE_SAVE_MS = 600
       @if (data.remove) {
       <button type="button" mat-button (click)="remove()">Apagar nota</button>
       }
-      <button type="button" mat-flat-button (click)="close()">Concluído</button>
     </div>
   `,
   styles: [
     `
+      .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
       .title {
-        margin: 0 0 12px;
+        margin: 0;
         font-size: 1.1rem;
       }
       .field {
@@ -104,7 +116,7 @@ export const NOTE_SAVE_MS = 600
       }
       .actions {
         display: flex;
-        justify-content: flex-end;
+        justify-content: flex-start;
         gap: 8px;
       }
     `,

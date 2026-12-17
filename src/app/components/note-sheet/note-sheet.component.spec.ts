@@ -30,8 +30,9 @@ describe("NoteSheetComponent", () => {
   const field = () => host().querySelector("textarea") as HTMLTextAreaElement
   const status = () => host().querySelector("[role=status]")?.textContent
   const button = (name: string) =>
-    [...host().querySelectorAll("button")].find((b) =>
-      b.textContent?.includes(name),
+    [...host().querySelectorAll("button")].find(
+      (b) =>
+        b.textContent?.includes(name) || b.getAttribute("aria-label") === name,
     )
   const type = (text: string) => {
     field().value = text
@@ -235,7 +236,7 @@ describe("NoteSheetComponent", () => {
   // Opening and closing it with no typing wrote the note again.
   it("saves nothing when nothing was typed", async () => {
     create({ text: "Antes" })
-    button("Concluído")?.click()
+    button("Fechar")?.click()
     dismissed.next()
     fixture.destroy()
     await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS * 2)
@@ -297,12 +298,12 @@ describe("NoteSheetComponent", () => {
     create({ remove: undefined })
 
     expect(button("Apagar nota")).toBeUndefined()
-    expect(button("Concluído")).toBeTruthy()
+    expect(button("Fechar")).toBeTruthy()
   })
 
-  it("closes on Concluído", () => {
+  it("closes on ✕", () => {
     create()
-    button("Concluído")?.click()
+    button("Fechar")?.click()
 
     expect(ref.dismiss).toHaveBeenCalled()
   })

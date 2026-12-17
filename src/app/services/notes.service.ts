@@ -245,7 +245,7 @@ export class NotesService {
 
   /**
    * The apps' sheet: what is typed saves a moment after typing stops, and
-   * once more as the sheet goes, however it goes (Concluído, a swipe).
+   * once more as the sheet goes, however it goes (✕, a swipe).
    */
   private openNative(
     cite: Citation,
