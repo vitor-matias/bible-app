@@ -163,6 +163,10 @@ export class NotesService {
       const stored = this.marks.noteOf(from)
       const last = typed.trim() ? typed : (stored?.text ?? text)
       if (!last) return
+      // The sheet cancelled its pending save: this one tells the store the
+      // verse was written on in this visit, so the deletion below is not
+      // taken for «nothing there» while the marks are still loading.
+      if (typed.trim() && !stored) void save(typed)
       this.remove(
         from,
         last,

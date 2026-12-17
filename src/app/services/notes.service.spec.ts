@@ -604,6 +604,25 @@ describe("NotesService", () => {
       ])
     })
 
+    // Typed and deleted before the autosave (or before the marks have loaded):
+    // the store must be told of the text first, or it takes the deletion for a
+    // verse with nothing on it and does nothing.
+    it("writes what was typed before it deletes it, when nothing was saved yet", async () => {
+      existing = undefined
+      notes.openForSelection()
+      marks.setNote.mockClear()
+      sheetData().remove?.("Nova")
+      await vi.advanceTimersByTimeAsync(0)
+
+      const texts = marks.setNote.mock.calls.map((call) => call[1])
+      expect(texts).toEqual(["Nova", ""])
+      lastCall(toast.showUndo)[2]()
+      expect(lastCall(marks.putNoteBack).slice(0, 2)).toEqual([
+        verse(3),
+        "Nova",
+      ])
+    })
+
     it("deletes nothing when there is no note and nothing typed", async () => {
       existing = undefined
       notes.openForSelection()
