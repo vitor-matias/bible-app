@@ -53,8 +53,7 @@ type SidebarGroup = {
  * testament and so stands on its own between the groups.
  */
 type RailSection =
-  | { kind: "group"; group: SidebarGroup }
-  | { kind: "intro"; book: Book }
+  { kind: "group"; group: SidebarGroup } | { kind: "intro"; book: Book }
 
 /**
  * Study mode's permanent left rail: the books around the one being read, and

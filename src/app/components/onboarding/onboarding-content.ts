@@ -48,8 +48,7 @@ export interface InstallGuide {
 
 /** A run of a step's text: words, or a browser button drawn as its icon. */
 export type TextSegment =
-  | { kind: "text"; text: string }
-  | { kind: "icon"; icon: string; label: string }
+  { kind: "text"; text: string } | { kind: "icon"; icon: string; label: string }
 
 /**
  * Browser buttons a step can show as their icon, written [[icon]] in its
