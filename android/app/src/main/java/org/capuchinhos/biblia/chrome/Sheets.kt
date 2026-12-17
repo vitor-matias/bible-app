@@ -1089,12 +1089,12 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
             modifier = modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused },
             label = if (short) { { Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis) } } else null,
             placeholder = { Text(state.placeholder) },
-            minLines = when {
-                short -> 1
-                landscape -> 2
-                else -> 4
+            minLines = if (landscape) 1 else 4,
+            maxLines = when {
+                short -> 2
+                landscape -> 3
+                else -> Int.MAX_VALUE
             },
-            maxLines = if (short) 2 else Int.MAX_VALUE,
             supportingText = if (short) null else { { Text(state.footnote) } },
         )
     }
@@ -1131,24 +1131,29 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
                     .verticalScroll(rememberScrollState())
                     .padding(start = 24.dp, end = 12.dp, top = if (landscape) 12.dp else 0.dp, bottom = 16.dp),
             ) {
-                // On its side the buttons go by the title, so the field can sit
-                // right above the keyboard.
-                SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp)) {
-                    if (landscape) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (state.canDelete) delete()
-                            done()
-                        }
-                    }
-                }
+                SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
                 footnotes?.let {
                     Footnotes(it, Modifier.padding(end = 12.dp, bottom = 16.dp)) { link ->
                         closer.close { chrome.footnoteLink(link) }
                     }
                 }
-                Column(Modifier.bringIntoViewRequester(writing)) {
-                    noteInput(Modifier.fillMaxWidth().padding(end = 12.dp))
-                    if (!landscape) {
+                if (landscape) {
+                    // On its side, the buttons beside the field, as without
+                    // footnotes: above the keyboard there is room for that row only.
+                    Row(
+                        Modifier.bringIntoViewRequester(writing).padding(end = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        noteInput(Modifier.weight(1f))
+                        // Level with the field's first line, not with the line under it.
+                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (state.canDelete) delete()
+                            done()
+                        }
+                    }
+                } else {
+                    Column(Modifier.bringIntoViewRequester(writing)) {
+                        noteInput(Modifier.fillMaxWidth().padding(end = 12.dp))
                         Row(
                             Modifier.fillMaxWidth().padding(end = 12.dp, top = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
