@@ -84,6 +84,11 @@ describe("VerseComponent", () => {
       dismiss: dismissSheet,
       afterDismissed: () => dismissed.asObservable(),
     } as unknown as ReturnType<MatBottomSheet["open"]>)
+    // The footnote marker's own sheet is what these specs look at: the shared
+    // note sheet has its own (NotesService).
+    vi.spyOn(TestBed.inject(NotesService), "openForFootnotes").mockReturnValue(
+      false,
+    )
   })
 
   it("should create", () => {
@@ -2561,8 +2566,8 @@ describe("VerseComponent", () => {
       // the marker, which could not be tapped.
       it("opens the same sheet from the footnote marker as from the pencil", () => {
         const open = vi
-          .spyOn(TestBed.inject(NotesService), "openAt")
-          .mockReturnValue(undefined)
+          .spyOn(TestBed.inject(NotesService), "openForFootnotes")
+          .mockReturnValue(true)
         withNote()
         setData(
           fixture,
@@ -2576,7 +2581,12 @@ describe("VerseComponent", () => {
 
         component.toggleFootnotes()
 
-        expect(open).toHaveBeenCalledWith(component.data())
+        expect(open).toHaveBeenCalledWith(
+          component.data(),
+          expect.arrayContaining([
+            expect.objectContaining({ type: "footnote" }),
+          ]),
+        )
         expect(mockBottomSheet.open).not.toHaveBeenCalled()
       })
 

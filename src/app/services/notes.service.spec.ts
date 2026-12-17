@@ -10,6 +10,7 @@ import {
 import { createSpyObj, lastCall, type SpyObj } from "../testing/spy-obj"
 import { AnalyticsService } from "./analytics.service"
 import { BackButtonService } from "./back-button.service"
+import { BookService } from "./book.service"
 import { type Citation, MarksService, type Note } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import type { NativeChromeAction } from "./native-chrome.types"
@@ -65,6 +66,17 @@ describe("NotesService", () => {
         { provide: BackButtonService, useValue: backButton },
         { provide: ToastService, useValue: toast },
         { provide: NativeFootnotesService, useValue: nativeFootnotes },
+        {
+          provide: BookService,
+          useValue: {
+            findBookById: () => ({
+              id: "mat",
+              shortName: "Mateus",
+              abrv: "Mt",
+              name: "Mateus",
+            }),
+          },
+        },
         { provide: AnalyticsService, useValue: analytics },
       ],
     })
@@ -243,6 +255,61 @@ describe("NotesService", () => {
         expect(
           (config as { data: { footnotes?: unknown } }).data.footnotes,
         ).toBeUndefined()
+      })
+    })
+
+    // The footnote marker opens the same sheet, with or without a note yet.
+    describe("from the footnote marker", () => {
+      const withNotes = (n: number) =>
+        ({
+          ...verse(n),
+          text: [{ type: "footnote", reference: "a", text: "Ver Jo 3,16" }],
+        }) as Verse
+      const sheet = () => {
+        const [, config] = lastCall(bottomSheet.open) as [unknown, never]
+        return config as {
+          data: { text: string; remove?: unknown; footnotes?: unknown }
+          autoFocus: string
+        }
+      }
+
+      it("shows the footnotes with room for a note, and no keyboard", () => {
+        existing = undefined
+        selection.inPassage.mockReturnValue(true)
+        const v = withNotes(3)
+
+        expect(notes.openForFootnotes(v, v.text as _Footnote[])).toBe(true)
+
+        expect(sheet().data.text).toBe("")
+        expect(sheet().data.remove).toBeUndefined()
+        expect(sheet().data.footnotes).toBeTruthy()
+        expect(sheet().autoFocus).toBe("dialog")
+      })
+
+      it("opens the note a verse has, as the pencil does", () => {
+        existing = { text: "Antes", cite, updated: 1 }
+        const v = withNotes(3)
+
+        expect(notes.openForFootnotes(v, v.text as _Footnote[])).toBe(true)
+
+        expect(sheet().data.text).toBe("Antes")
+      })
+
+      it("cites a verse read beside the chapter by its own chapter", () => {
+        existing = undefined
+        selection.inPassage.mockReturnValue(false)
+        const v = withNotes(3)
+
+        expect(notes.openForFootnotes(v, v.text as _Footnote[])).toBe(true)
+        expect(selection.citation).not.toHaveBeenCalled()
+      })
+
+      it("leaves the notes before the first verse to their own sheet", () => {
+        existing = undefined
+        const v = withNotes(0)
+
+        expect(notes.openForFootnotes(v, v.text as _Footnote[])).toBe(false)
+        expect(bottomSheet.open).not.toHaveBeenCalled()
       })
     })
 

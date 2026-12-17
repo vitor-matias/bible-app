@@ -43,6 +43,7 @@ import { HapticsService } from "../../services/haptics.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NetworkService } from "../../services/network.service"
+import { NotesService } from "../../services/notes.service"
 import { OfflineDataService } from "../../services/offline-data.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
@@ -240,6 +241,10 @@ describe("BibleReaderComponent", () => {
 
     fixture = TestBed.createComponent(BibleReaderComponent)
     component = fixture.componentInstance
+    // The footnotes sheet is what the linked notes are looked at through here.
+    vi.spyOn(TestBed.inject(NotesService), "openForFootnotes").mockReturnValue(
+      false,
+    )
   })
 
   function setUpTestBed(options?: {

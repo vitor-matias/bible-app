@@ -6,8 +6,10 @@ import {
   NOTE_SAVE_MS,
   NoteSheetComponent,
 } from "../components/note-sheet/note-sheet.component"
+import { citationFor } from "../utils/citation"
 import { AnalyticsService } from "./analytics.service"
 import { BackButtonService } from "./back-button.service"
+import { BookService } from "./book.service"
 import { type Citation, MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import type { NoteFootnotes } from "./native-chrome.types"
@@ -39,6 +41,7 @@ export class NotesService {
   private readonly backButton = inject(BackButtonService)
   private readonly toast = inject(ToastService)
   private readonly studyMode = inject(StudyModeService)
+  private readonly bookService = inject(BookService)
   private readonly nativeFootnotes = inject(NativeFootnotesService)
   private readonly analytics = inject(AnalyticsService)
   private readonly document = inject(DOCUMENT)
@@ -77,6 +80,30 @@ export class NotesService {
         ? undefined
         : this.selection.citation(this.selection.between(from, last))
     this.open(from, widened ?? cite, to, !!note)
+  }
+
+  /**
+   * The footnote marker's sheet: the verse's footnotes with its note, or with
+   * room to write one. (In study mode the marker of the chapter read asks
+   * the panel, and never comes here.) False for the notes before the first
+   * verse, which have no verse to keep a note under.
+   */
+  openForFootnotes(verse: Verse, footnotes: _Footnote[]): boolean {
+    const note = this.marks.noteOf(verse)
+    if (note) {
+      this.open(verse, note.cite, note.to, false, footnotes)
+      return true
+    }
+    if (verse.number <= 0) return false
+    // A verse of the chapter read is cited as its selection is; one read
+    // beside it (study mode's passage) by its own chapter.
+    const book = this.bookService.findBookById(verse.bookId)
+    const cite = this.selection.inPassage(verse)
+      ? this.selection.citation([verse])
+      : book && citationFor(book, verse.chapterNumber, [verse], [verse])
+    if (!cite) return false
+    this.open(verse, cite, undefined, false, footnotes)
+    return true
   }
 
   /** The note that starts at this verse, from its icon. */
