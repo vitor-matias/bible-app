@@ -134,7 +134,7 @@ describe("NotesService", () => {
       expect(lastCall(bottomSheet.open)[0]).toBe(NoteSheetComponent)
       expect(sheetData().title).toBe("Mateus 5,3-5")
       expect(sheetData().text).toBe("")
-      expect(sheetData().remove).toBeUndefined()
+      expect(sheetData().remove).toBeDefined()
       expect(backButton.closeOnBack).toHaveBeenCalled()
       // Straight into the field: the website's sheet opened with no cursor.
       expect(lastCall(bottomSheet.open)[1]).toEqual(
@@ -281,7 +281,7 @@ describe("NotesService", () => {
         expect(notes.openForFootnotes(v, v.text as _Footnote[])).toBeTruthy()
 
         expect(sheet().data.text).toBe("")
-        expect(sheet().data.remove).toBeUndefined()
+        expect(sheet().data.remove).toBeDefined()
         expect(sheet().data.footnotes).toBeTruthy()
         expect(sheet().autoFocus).toBe("dialog")
       })
@@ -586,6 +586,33 @@ describe("NotesService", () => {
       await vi.advanceTimersByTimeAsync(0)
       lastCall(toast.showUndo)[2]()
       expect(lastCall(marks.putNoteBack).slice(0, 2)).toEqual([verse(3), "AB"])
+    })
+
+    // The note was made in this very sheet: «Apagar nota» and Desfazer work.
+    it("deletes a note typed in the sheet it was opened with, and undoes it", async () => {
+      existing = undefined
+      notes.openForSelection()
+      existing = { text: "Nova", cite, updated: 2 }
+      sheetData().remove?.("Nova")
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(lastCall(marks.setNote).slice(0, 2)).toEqual([verse(3), ""])
+      lastCall(toast.showUndo)[2]()
+      expect(lastCall(marks.putNoteBack).slice(0, 2)).toEqual([
+        verse(3),
+        "Nova",
+      ])
+    })
+
+    it("deletes nothing when there is no note and nothing typed", async () => {
+      existing = undefined
+      notes.openForSelection()
+      marks.setNote.mockClear()
+      sheetData().remove?.("")
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(marks.setNote).not.toHaveBeenCalled()
+      expect(toast.showUndo).not.toHaveBeenCalled()
     })
 
     it("says so when the note could not be deleted, with no undo offered", async () => {

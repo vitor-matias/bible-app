@@ -157,24 +157,28 @@ export class NotesService {
       )
     // Desfazer brings back what the reader last wrote, not what the sheet
     // opened with: its saves since, and what was typed and not yet saved.
-    const remove = text
-      ? (typed: string) => {
-          const stored = this.marks.noteOf(from)
-          this.remove(
-            from,
-            typed.trim() ? typed : (stored?.text ?? text),
-            stored?.cite ?? cite,
-            stored ? stored.to : to,
-            stored ? stored.title : title,
-          )
-        }
-      : undefined
+    // Always there: a note typed in this very sheet can be deleted too (the
+    // sheet shows the button once it holds text). Nothing to undo, nothing to do.
+    const remove = (typed: string) => {
+      const stored = this.marks.noteOf(from)
+      const last = typed.trim() ? typed : (stored?.text ?? text)
+      if (!last) return
+      this.remove(
+        from,
+        last,
+        stored?.cite ?? cite,
+        stored ? stored.to : to,
+        stored ? stored.title : title,
+      )
+    }
     if (this.nativeChrome.enabled) {
       this.openNative(
         cite,
         text,
         save,
-        remove,
+        // The apps' sheet cannot be told of a note made while it is open
+        // (no bridge method for it): its button is for a note that existed.
+        text ? remove : undefined,
         widened,
         footnotes.length
           ? this.nativeFootnotes.forNoteSheet(footnotes, from)
