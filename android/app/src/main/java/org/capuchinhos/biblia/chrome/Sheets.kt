@@ -875,62 +875,66 @@ private fun NotesSheet(chrome: ChromeController, sheet: Sheet.Notes) {
     }
 
     ChromeSheet(chrome, sheet, sheetState) {
-        Column {
-            SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(start = 24.dp, end = 4.dp)) {
-                Box {
-                    BarButton(R.drawable.ic_more_vert, "Mais opções") { menu = true }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Guardar uma cópia") },
-                            enabled = state.canSave,
-                            onClick = {
-                                menu = false
-                                chrome.send("notes-save-copy")
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Restaurar") },
-                            onClick = {
-                                menu = false
-                                try {
-                                    restore.launch(RESTORE_TYPES)
-                                } catch (_: ActivityNotFoundException) {
-                                    // No file picker on this device: nothing to pick from.
-                                }
-                            },
-                        )
+        Box {
+            Column {
+                SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(start = 24.dp, end = 4.dp)) {
+                    Box {
+                        BarButton(R.drawable.ic_more_vert, "Mais opções") { menu = true }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Guardar uma cópia") },
+                                enabled = state.canSave,
+                                onClick = {
+                                    menu = false
+                                    chrome.send("notes-save-copy")
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Restaurar") },
+                                onClick = {
+                                    menu = false
+                                    try {
+                                        restore.launch(RESTORE_TYPES)
+                                    } catch (_: ActivityNotFoundException) {
+                                        // No file picker on this device: nothing to pick from.
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                Column(Modifier.padding(horizontal = 24.dp)) {
+                    Text(state.kept, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    state.warning?.let { warning ->
+                        Surface(
+                            color = colors.errorContainer,
+                            contentColor = colors.onErrorContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        ) {
+                            Text(warning, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                if (state.entries.isEmpty()) {
+                    Text(
+                        state.empty,
+                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                } else {
+                    // Scrolls under the title, on a phone on its side too.
+                    LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
+                        items(state.entries, key = { it.key }) { entry ->
+                            NoteRow(entry) { closer.close { chrome.openNote(entry.key) } }
+                        }
                     }
                 }
             }
-            Column(Modifier.padding(horizontal = 24.dp)) {
-                Text(state.kept, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                state.warning?.let { warning ->
-                    Surface(
-                        color = colors.errorContainer,
-                        contentColor = colors.onErrorContainer,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    ) {
-                        Text(warning, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-            if (state.entries.isEmpty()) {
-                Text(
-                    state.empty,
-                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            } else {
-                // Scrolls under the title, on a phone on its side too.
-                LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
-                    items(state.entries, key = { it.key }) { entry ->
-                        NoteRow(entry) { closer.close { chrome.openNote(entry.key) } }
-                    }
-                }
-            }
+            // Over the list: what «Restaurar» or «Guardar uma cópia» says, which the page's would be under the sheet.
+            ToastHost(chrome, Modifier.align(Alignment.BottomCenter), bottom = 16.dp)
         }
     }
 }

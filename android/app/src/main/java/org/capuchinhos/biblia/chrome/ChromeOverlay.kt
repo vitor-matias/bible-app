@@ -60,6 +60,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.capuchinhos.biblia.R
 
@@ -106,7 +107,8 @@ fun ChromeOverlay(chrome: ChromeController) {
             }
             // Over the page and the recent searches alike.
             if (state.mode != ChromeMode.None) NavigationBarProtection(page)
-            ToastHost(chrome, Modifier.align(Alignment.BottomCenter))
+            // The notes sheet shows it itself: «Restaurar» answers while it stays open.
+            if (chrome.sheet !is Sheet.Notes) ToastHost(chrome, Modifier.align(Alignment.BottomCenter))
         }
         // Each anew: a sheet like the one just gone mustn't inherit its
         // hidden state (SheetQueue).
@@ -226,7 +228,7 @@ private class ToastVisuals(val toast: Toast) : SnackbarVisuals {
  * replaces it.
  */
 @Composable
-private fun ToastHost(chrome: ChromeController, modifier: Modifier) {
+internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp = (chrome.insets.bottom + 12).dp) {
     val host = remember { SnackbarHostState() }
     val toast = chrome.toast
     LaunchedEffect(toast) {
@@ -238,7 +240,7 @@ private fun ToastHost(chrome: ChromeController, modifier: Modifier) {
         host,
         modifier
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-            .padding(start = 16.dp, end = 16.dp, bottom = (chrome.insets.bottom + 12).dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = bottom),
     ) { data ->
         val visuals = data.visuals as? ToastVisuals
         // Dark in either theme: Material's inverse colours are light over a
