@@ -903,6 +903,7 @@ final class NoteTests: XCTestCase {
         XCTAssertEqual(note.numberOfSections(in: note.tableView), 2)
         XCTAssertNil(note.tableView(note.tableView, titleForHeaderInSection: 0))
         XCTAssertEqual(note.minimumFieldHeight, 140)
+        XCTAssertEqual(note.navigationItem.rightBarButtonItem?.accessibilityLabel, "Fechar")
         let field = note.tableView(note.tableView, cellForRowAt: IndexPath(row: 0, section: 0)).contentView.subviews.compactMap { $0 as? UITextView }.first
         field?.text = "ab"
         field.map(note.textViewDidChange)
@@ -1310,7 +1311,7 @@ final class NoteWithFootnotesTests: XCTestCase {
         note.viewDidAppear(false)
         XCTAssertEqual(note.numberOfSections(in: note.tableView), 3)
         XCTAssertEqual(note.tableView(note.tableView, titleForHeaderInSection: 0), "Notas de rodapé")
-        XCTAssertEqual(note.tableView(note.tableView, titleForHeaderInSection: 1), "A sua nota")
+        XCTAssertEqual(note.tableView(note.tableView, titleForHeaderInSection: 1), "Notas pessoais")
         XCTAssertNil(note.tableView(note.tableView, titleForHeaderInSection: 2))
         XCTAssertEqual(note.minimumFieldHeight, 96)
         let first = note.tableView(note.tableView, cellForRowAt: IndexPath(row: 0, section: 0))
@@ -1327,6 +1328,7 @@ final class NoteWithFootnotesTests: XCTestCase {
         XCTAssertEqual(note.numberOfSections(in: note.tableView), 2)
         XCTAssertNil(note.tableView(note.tableView, titleForHeaderInSection: 0))
         XCTAssertEqual(note.minimumFieldHeight, 140)
+        XCTAssertEqual(note.navigationItem.rightBarButtonItem?.accessibilityLabel, "Fechar")
     }
 
     func testATappedReferenceSendsItsIndex() throws {

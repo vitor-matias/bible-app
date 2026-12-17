@@ -27,7 +27,7 @@ struct NoteSheetState {
 /// A verse note as an iOS form: an inset grouped list with the text field,
 /// the note's whereabouts under it and, for a note that exists, «Apagar nota».
 /// With the verse's footnotes, they come first, their references links.
-/// Concluído closes it; so does swiping down. The web app saves from what it
+/// ✕ closes it; so does swiping down. The web app saves from what it
 /// is sent: `onInput` as the text changes, `onClose` once, however it closed.
 final class NoteController: UITableViewController, UITextViewDelegate {
     private enum Section {
@@ -100,15 +100,10 @@ final class NoteController: UITableViewController, UITextViewDelegate {
                      UIResponder.keyboardDidChangeFrameNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged), name: name, object: nil)
         }
-        let done = UIBarButtonItem(title: "Concluído", primaryAction: UIAction { [weak self] _ in
-            self?.dismiss(animated: true)
-        })
-        if #available(iOS 26.0, *) {
-            done.style = .prominent
-        } else {
-            done.style = .done
-        }
-        navigationItem.rightBarButtonItem = done
+        // ✕, as the other sheets: the note is saved as it is typed.
+        let close = closeButton(for: self)
+        close.accessibilityLabel = "Fechar"
+        navigationItem.rightBarButtonItem = close
 
         textView.text = state.text
         textView.font = .preferredFont(forTextStyle: .body)
@@ -203,7 +198,7 @@ final class NoteController: UITableViewController, UITextViewDelegate {
         guard state.footnotes != nil else { return nil }
         switch sections[section] {
         case .footnotes: return "Notas de rodapé"
-        case .text: return "A sua nota"
+        case .text: return "Notas pessoais"
         case .delete: return nil
         }
     }
