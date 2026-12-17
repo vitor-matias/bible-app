@@ -18,7 +18,7 @@ wheel bad" — system components and HIG/Material behaviour over hand-made look-
 - **Card** (expanded): title and subtitle, the scrubber with section ticks, ⏮ −15 ▶ +15 ⏭,
   then the chips (Auto ⏭, speed, output device, 🌙).
 - **iOS (owner, Dec 17):** the mini is Apple Music's, a glass capsule in the toolbar's row with the title and
-  ▶/⏸ only: no ⏮ ⏭, no progress line, no handle. The reader's ‹ › stay at its left. A tap on it or a drag
+  ▶/⏸ only: no ⏮ ⏭, no progress line, with its pull handle on top (kept, owner). The reader's ‹ › stay at its left. A tap on it or a drag
   up opens the card, a system sheet of one height (the system grabber); a drag down tucks it to the capsule.
   On the iPhone Duo's vertical-bar layouts (folded outer screen, half open) a sheet can't keep out
   of the side column, so the card floats in the chrome's view instead, inside the reading column
