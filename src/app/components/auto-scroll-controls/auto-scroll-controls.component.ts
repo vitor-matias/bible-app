@@ -214,7 +214,11 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   /** "Saltar para Génesis 2", while a day of the plan plays. */
   protected readonly skipLabel = computed(() => {
     const next = this.plan.next()
-    if (!next) return null
+    if (!next) {
+      const day = this.plan.dayAfter()
+      if (!day) return null
+      return `Seguir para ${day.readings.length || day.day === 0 ? `o Dia ${day.day}` : day.title}`
+    }
     if (next === "reflection") return "Saltar para a reflexão"
     if (next === "prayer") return "Saltar para o Magnificat"
     return `Saltar para ${readingLabel(next)}`

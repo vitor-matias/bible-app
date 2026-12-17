@@ -1376,6 +1376,18 @@ export class Mais365Service {
     )
   })
 
+  /**
+   * The day ⏭ goes on to from a day with no readings (Dia 0, a special): it
+   * has no reading to skip to, and the button was dead there.
+   */
+  readonly dayAfter = computed((): PlanDay | null => {
+    const day = this.active()
+    if (!day || day.readings.length || this.next()) return null
+    const days = this.days() ?? []
+    const at = days.findIndex(({ day: n }) => n === day.day)
+    return at < 0 ? null : (days[at + 1] ?? null)
+  })
+
   /** The reading before: the day's previous one, or from the reflection its last. */
   readonly previous = computed((): PlanReading | null => {
     const day = this.active()
@@ -1408,6 +1420,11 @@ export class Mais365Service {
   skip(): void {
     const day = this.active()
     const next = this.next()
+    if (day && !next) {
+      const after = this.dayAfter()
+      if (after) void this.start(after, 0, "plan", true)
+      return
+    }
     if (!day || !next) return
     // Not into the prayer: still the reflection, no stage turns to follow it (review).
     this.stepped = next !== "prayer"

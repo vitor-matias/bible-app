@@ -1867,6 +1867,20 @@ describe("Mais365Service", () => {
     expect(player.mode()).toBe("scroll")
   })
 
+  // Owner: Dia 0 and the specials have no readings, and ⏭ was dead there.
+  it("goes on to the next day from a day with no readings", async () => {
+    const plan = await create()
+    await start(plan, find(plan, 0))
+    expect(plan.next()).toBeNull()
+    expect(plan.dayAfter()?.day).toBe(1)
+    plan.skip()
+    const one = find(plan, 1)
+    http.expectOne(`${apiBaseUrl}/mais365/1`).flush(full(one))
+    await vi.waitFor(() => expect(plan.active()?.day).toBe(1))
+    // A day with readings has its own next: no following day.
+    expect(plan.dayAfter()).toBeNull()
+  })
+
   it("plays an introduction left further on again from its top", async () => {
     const plan = await create()
     const intro = find(plan, 0)
