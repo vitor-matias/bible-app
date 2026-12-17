@@ -55,7 +55,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -1020,6 +1027,25 @@ private fun FootnotesSheet(chrome: ChromeController, sheet: Sheet.Footnotes) {
     val state = sheet.state
     val sheetState = rememberBottomSheetState(SheetValue.Hidden)
     val closer = rememberSheetCloser(chrome, sheet, sheetState)
+    ChromeSheet(chrome, sheet, sheetState) {
+        Column(Modifier.padding(start = 24.dp, end = 12.dp)) {
+            SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 12.dp))
+            SheetWayBack(chrome, closer)
+            Footnotes(state, Modifier.verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 32.dp)) { link ->
+                closer.close { chrome.footnoteLink(link) }
+            }
+        }
+    }
+}
+
+/**
+ * A verse's notes as reading text: serif, justified and hyphenated like the
+ * reader, at the reader's footnote size, a paragraph each as in the edition.
+ * References are links ([onLink] with their index); the text can be selected
+ * and copied. The footnotes sheet's, and the note sheet's above its field.
+ */
+@Composable
+private fun Footnotes(state: FootnotesSheetState, modifier: Modifier = Modifier, onLink: (Int) -> Unit) {
     val size = 17f * 1.06f * state.fontScale
     val style = TextStyle(
         fontFamily = FontFamily.Serif,
@@ -1033,49 +1059,43 @@ private fun FootnotesSheet(chrome: ChromeController, sheet: Sheet.Footnotes) {
         localeList = LocaleList("pt-PT"),
         lineBreak = LineBreak.Paragraph,
     )
-    ChromeSheet(chrome, sheet, sheetState) {
-        Column(Modifier.padding(start = 24.dp, end = 12.dp)) {
-            SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 12.dp))
-            // The snackbar's way back is under this sheet: it is offered here,
-            // under the title, where the sheet's height can't hide it.
-            sheetWayBack(chrome.toast)?.let { back ->
-                TextButton(
-                    onClick = { closer.close { chrome.toastDone(back, tapped = true) } },
-                    modifier = Modifier.heightIn(min = 48.dp).offset(x = (-12).dp),
-                ) {
-                    Icon(painterResource(R.drawable.ic_undo), contentDescription = null)
-                    Text(back.message, Modifier.padding(start = 8.dp), maxLines = 2)
-                }
-            }
-            SelectionContainer(Modifier.verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 32.dp)) {
-                // A paragraph per note, set apart as in the edition.
-                Column(verticalArrangement = Arrangement.spacedBy((size * 0.9f).dp)) {
-                    for (note in state.notes) {
-                        Text(noteText(note, size) { link -> closer.close { chrome.footnoteLink(link) } }, style = style)
-                    }
-                }
+    SelectionContainer(modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy((size * 0.9f).dp)) {
+            for (note in state.notes) {
+                Text(noteText(note, size, onLink), style = style)
             }
         }
     }
 }
 
 /**
- * A verse's note: a field focused with the keyboard up, Concluído, and
- * Apagar nota for a note that exists. What is typed goes to the web app as it
- * changes; the controller sends it once more as the sheet goes.
+ * A verse's note: a field, ✕, and Apagar nota for a note that exists.
+ * What is typed goes to the web app as it changes; the controller sends it
+ * once more as the sheet goes. Alone, the field is focused with the keyboard
+ * up. With the verse's footnotes (the one sheet for both symbols) they come
+ * first, to be read: the keyboard waits for a tap in the field.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
     val state = sheet.state
+    val footnotes = state.footnotes
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val closer = rememberSheetCloser(chrome, sheet, sheetState)
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    if (footnotes == null) LaunchedEffect(Unit) { focus.requestFocus() }
     var field by remember { mutableStateOf(noteField(sheet.text)) }
     // A phone on its side, keyboard up, has room for one line: the field, named
-    // after the passage, and the buttons beside it, with no drag handle.
-    val short = LocalConfiguration.current.screenHeightDp < 480
+    // after the passage, and the buttons beside it, with no drag handle. Not
+    // with footnotes, which need the sheet's height to be read.
+    val landscape = LocalConfiguration.current.screenHeightDp < 480
+    val short = landscape && footnotes == null
+    // Typing under the footnotes: the field and its buttons come into view
+    // above the keyboard, which pads the sheet as it rises.
+    val writing = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val keyboard = WindowInsets.isImeVisible
+    LaunchedEffect(focused, keyboard) { if (focused && footnotes != null) writing.bringIntoView() }
     val noteInput: @Composable (Modifier) -> Unit = { modifier ->
         OutlinedTextField(
             value = field,
@@ -1087,11 +1107,15 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
                     chrome.noteInput(it.text)
                 }
             },
-            modifier = modifier.focusRequester(focus),
+            modifier = modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused },
             label = if (short) { { Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis) } } else null,
             placeholder = { Text(state.placeholder) },
-            minLines = if (short) 1 else 4,
-            maxLines = if (short) 2 else Int.MAX_VALUE,
+            minLines = if (landscape) 1 else 4,
+            maxLines = when {
+                short -> 2
+                landscape -> 3
+                else -> Int.MAX_VALUE
+            },
             supportingText = if (short) null else { { Text(state.footnote) } },
         )
     }
@@ -1107,31 +1131,62 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
             Text("Apagar nota")
         }
     }
-    val done: @Composable () -> Unit = {
-        FilledTonalButton(onClick = { closer.close() }) { Text("Concluído") }
-    }
-    ChromeSheet(chrome, sheet, sheetState, handle = !short) {
+    // ✕, as the other sheets close: what was typed is kept either way.
+    val close: @Composable () -> Unit = { BarButton(R.drawable.ic_close, "Fechar") { closer.close() } }
+    ChromeSheet(chrome, sheet, sheetState, handle = !landscape) {
         if (short) {
             Row(
-                Modifier.imePadding().fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
+                Modifier.imePadding().fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 noteInput(Modifier.weight(1f))
                 if (state.canDelete) delete()
-                done()
+                close()
             }
         } else {
-            Column(Modifier.imePadding().padding(start = 24.dp, end = 12.dp, bottom = 16.dp)) {
-                SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
-                noteInput(Modifier.fillMaxWidth().padding(end = 12.dp))
-                Row(
-                    Modifier.fillMaxWidth().padding(end = 12.dp, top = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (state.canDelete) delete() else Spacer(Modifier)
-                    done()
+            Column(
+                Modifier
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 12.dp, top = if (landscape) 12.dp else 0.dp, bottom = 16.dp),
+            ) {
+                // On its side ✕ goes by the field, which stays above the keyboard.
+                if (landscape) {
+                    SheetTitle(state.title, Modifier.padding(top = 4.dp, bottom = 12.dp))
+                } else {
+                    SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
+                }
+                // Opened from a footnote marker, as the footnotes sheet was: its way back with it.
+                SheetWayBack(chrome, closer, noteSheetWayBack(state, chrome.toast))
+                footnotes?.let {
+                    Footnotes(it, Modifier.padding(end = 12.dp, bottom = 16.dp)) { link ->
+                        closer.close { chrome.footnoteLink(link) }
+                    }
+                }
+                if (landscape) {
+                    // On its side, the buttons beside the field, as without
+                    // footnotes: above the keyboard there is room for that row only.
+                    Row(
+                        Modifier.bringIntoViewRequester(writing),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        noteInput(Modifier.weight(1f))
+                        // Level with the field's first line, not with the line under it.
+                        Row(
+                            Modifier.heightIn(min = OutlinedTextFieldDefaults.MinHeight),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (state.canDelete) delete()
+                            close()
+                        }
+                    }
+                } else {
+                    Column(Modifier.bringIntoViewRequester(writing)) {
+                        noteInput(Modifier.fillMaxWidth().padding(end = 12.dp))
+                        if (state.canDelete) Box(Modifier.padding(top = 8.dp)) { delete() }
+                    }
                 }
             }
         }
@@ -1150,6 +1205,27 @@ internal fun toastInSheet(sheet: Sheet?, toast: Toast?): Boolean = sheet is Shee
 
 /** The toast a sheet offers in its place: one that's a button. */
 internal fun sheetWayBack(toast: Toast?): Toast? = toast?.takeIf { it.button }
+
+/** The note sheet offers it with the verse's footnotes, as the footnotes sheet did; the plain editor doesn't. */
+internal fun noteSheetWayBack(state: NoteSheetState, toast: Toast?): Toast? = if (state.footnotes != null) sheetWayBack(toast) else null
+
+/**
+ * The snackbar's way back, which is under the sheet: offered under its
+ * title, where the sheet's height can't hide it. A tap closes the sheet and
+ * goes back.
+ */
+@Composable
+private fun SheetWayBack(chrome: ChromeController, closer: SheetCloser, toast: Toast? = sheetWayBack(chrome.toast)) {
+    toast?.let { back ->
+        TextButton(
+            onClick = { closer.close { chrome.toastDone(back, tapped = true) } },
+            modifier = Modifier.heightIn(min = 48.dp).offset(x = (-12).dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_undo), contentDescription = null)
+            Text(back.message, Modifier.padding(start = 8.dp), maxLines = 2)
+        }
+    }
+}
 
 /**
  * A note: its marker in bold, a little larger, then its text, references as

@@ -847,12 +847,15 @@ data class FootnotesSheetState(
     data class Note(val reference: String, val parts: List<Part>)
 
     companion object {
-        fun from(call: PluginCall) = FootnotesSheetState(
-            title = call.getString("title", "")!!,
-            fontScale = call.data.optDouble("fontScale", 1.0).toFloat(),
-            raggedText = if (call.data.has("raggedText")) call.data.optBoolean("raggedText") else null,
-            hyphenate = if (call.data.has("hyphenate")) call.data.optBoolean("hyphenate") else null,
-            notes = objects(call.getArray("notes")).map { note ->
+        fun from(call: PluginCall) = from(call.data)
+
+        /** Also the note sheet's footnotes block, which has no title of its own. */
+        fun from(json: JSONObject) = FootnotesSheetState(
+            title = json.optString("title", ""),
+            fontScale = json.optDouble("fontScale", 1.0).toFloat(),
+            raggedText = if (json.has("raggedText")) json.optBoolean("raggedText") else null,
+            hyphenate = if (json.has("hyphenate")) json.optBoolean("hyphenate") else null,
+            notes = objects(json.optJSONArray("notes")).map { note ->
                 Note(
                     reference = note.optString("reference"),
                     parts = objects(note.optJSONArray("parts")).map { part ->
@@ -875,6 +878,8 @@ data class NoteSheetState(
     /** Under the field: where the note is kept. */
     val footnote: String,
     val canDelete: Boolean,
+    /** The verse's footnotes, shown above the field (the one sheet for both); null for none. */
+    val footnotes: FootnotesSheetState? = null,
 ) {
     companion object {
         fun from(call: PluginCall) = NoteSheetState(
@@ -883,6 +888,8 @@ data class NoteSheetState(
             placeholder = call.getString("placeholder", "")!!,
             footnote = call.getString("footnote", "")!!,
             canDelete = call.getBoolean("canDelete", false)!!,
+            // None to show is no block: the plain editor, keyboard up.
+            footnotes = call.data.optJSONObject("footnotes")?.let(FootnotesSheetState::from)?.takeIf { it.notes.isNotEmpty() },
         )
     }
 }

@@ -28,6 +28,7 @@ import { MARK_COLORS } from "../../services/marks.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
+import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NativeNotesService } from "../../services/native-notes.service"
 import { NativeReportService } from "../../services/native-report.service"
 import { NetworkService } from "../../services/network.service"
@@ -133,6 +134,10 @@ describe("HeaderComponent", () => {
         { provide: MatBottomSheet, useValue: bottomSheetSpy },
         { provide: MatDialog, useValue: dialogSpy },
         { provide: AnalyticsService, useValue: analyticsServiceSpy },
+        {
+          provide: NativeFootnotesService,
+          useValue: { enabled: false, forNoteSheet: vi.fn() },
+        },
         { provide: OnboardingService, useValue: onboardingServiceSpy },
         { provide: BuildVersionService, useValue: buildVersionSpy },
         { provide: AppPromoService, useValue: appPromoSpy },
@@ -1818,6 +1823,10 @@ describe("HeaderComponent", () => {
           { provide: MatBottomSheet, useValue: bottomSheetSpy },
           { provide: MatDialog, useValue: dialogSpy },
           { provide: AnalyticsService, useValue: analyticsServiceSpy },
+          {
+            provide: NativeFootnotesService,
+            useValue: { enabled: false, forNoteSheet: vi.fn() },
+          },
           { provide: PLATFORM_ID, useValue: "server" },
         ],
       }).compileComponents()
@@ -1978,6 +1987,10 @@ describe("HeaderComponent", () => {
           { provide: MatBottomSheet, useValue: bottomSheetSpy },
           { provide: MatDialog, useValue: dialogSpy },
           { provide: AnalyticsService, useValue: analyticsServiceSpy },
+          {
+            provide: NativeFootnotesService,
+            useValue: { enabled: false, forNoteSheet: vi.fn() },
+          },
           { provide: PLATFORM_ID, useValue: "server" },
         ],
       }).compileComponents()
@@ -2148,6 +2161,10 @@ describe("HeaderComponent with the iOS native bars", () => {
         { provide: MatDialog, useValue: dialog },
         { provide: OnboardingService, useValue: onboarding },
         { provide: AnalyticsService, useValue: analytics },
+        {
+          provide: NativeFootnotesService,
+          useValue: { enabled: false, forNoteSheet: vi.fn() },
+        },
         { provide: BuildVersionService, useValue: buildVersion },
         {
           provide: NetworkService,

@@ -172,14 +172,16 @@
 
   @case ('footnotes') {
   <div class="tab-body" role="tabpanel" id="study-tabpanel-footnotes" aria-labelledby="study-tab-footnotes">
-    @if (footnotes.length) {
-    <p class="panel-caption">As notas de rodapé que a edição traz para este capítulo.</p>
+    @let rows = footnoteRows();
+    @if (rows.length) {
+    <p class="panel-caption">As notas de rodapé que a edição traz para este capítulo, e as suas notas pessoais.</p>
     <ul class="footnote-list">
-      @for (entry of footnotes; track $index) {
-      <li class="footnote" [class.current]="isCurrent(entry.verseNumber)" [attr.aria-current]="isCurrent(entry.verseNumber) ? 'true' : null" [attr.data-verse]="entry.verseNumber">
-        <span class="footnote-reference">{{ entry.footnote.reference }}</span>
+      @for (row of rows; track $index) {
+      <li class="footnote" [class.own]="row.note" [class.current]="isCurrent(row.verseNumber)" [attr.aria-current]="isCurrent(row.verseNumber) ? 'true' : null" [attr.data-verse]="row.verseNumber">
+        @if (row.footnote; as footnote) {
+        <span class="footnote-reference">{{ footnote.reference }}</span>
         <span class="footnote-text">
-          @for (part of parseFootnote(entry.footnote); track $index) {
+          @for (part of parseFootnote(footnote); track $index) {
           @if (isReference(part)) {
           <a [routerLink]="footnoteLink(part)" [queryParams]="footnoteQueryParams(part)">{{ part.match }}</a>
           } @else {
@@ -187,11 +189,19 @@
           }
           }
         </span>
+        } @else if (row.note; as note) {
+        <span class="footnote-reference">{{ chapter?.number }}, {{ row.verseNumber }}</span>
+        <span class="footnote-text own-text">
+          @if (note.title) {<strong class="own-title">{{ note.title }}</strong>}
+          {{ note.text }}
+        </span>
+        <button type="button" class="study-quiet-button own-note" (click)="openOwnNote(row.verse!)" [attr.aria-label]="'Editar a sua nota: ' + note.cite.label">Editar</button>
+        }
       </li>
       }
     </ul>
     } @else {
-    <p class="panel-empty">Este capítulo não tem notas de rodapé.</p>
+    <p class="panel-empty">Este capítulo não tem notas de rodapé nem notas pessoais.</p>
     }
   </div>
   }

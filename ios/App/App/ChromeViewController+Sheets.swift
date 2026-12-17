@@ -251,6 +251,11 @@ extension ChromeViewController {
             self?.plugin.send("note-delete")
         }, onClose: { [weak self] text in
             self?.plugin.send("note-closed", ["text": text])
+        }, onLink: { [weak self] index in
+            self?.plugin.send("footnote-link", ["index": index])
+        }, wayBack: state.footnotes == nil ? nil : toast.activeButton, onWayBack: { [weak self] in
+            // The sheet would cover a way back, as the footnotes sheet would: it offers it.
+            self?.toast.tapped()
         })
         let sheet = UINavigationController(rootViewController: note)
         sheet.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
@@ -258,7 +263,16 @@ extension ChromeViewController {
             controller.detents = [.medium(), .large()]
             controller.prefersGrabberVisible = true
         }
-        presentSheet(sheet, done: done)
+        // Once it is up: a refused one (a second tap) must not take the hook
+        // from the sheet that is already showing.
+        presentSheet(sheet) { [weak self, weak note] presented in
+            if presented {
+                self?.toast.onChange = { [weak self, weak note] in note?.toastChanged(to: self?.toast.activeButton) }
+                // The toast may have changed while the note waited behind the other sheet.
+                note?.toastChanged(to: self?.toast.activeButton)
+            }
+            done(presented)
+        }
     }
 
     // MARK: - Notes

@@ -231,6 +231,28 @@ export class StudyNotesComponent implements OnDestroy {
     this.timer = setTimeout(() => this.write(false), NOTES_TAB_SAVE_MS)
   }
 
+  /** «Apagar nota»: offered once the verse has a stored note. */
+  protected stored(): Mark["note"] {
+    const bound = this.bound()
+    return bound ? this.marks.noteOf(bound.from) : undefined
+  }
+
+  /** Deletes the verse's note, with Desfazer; what is typed is not written back. */
+  protected deleteNote(): void {
+    const bound = this.bound()
+    const stored = this.stored()
+    if (!bound || !stored) return
+    clearTimeout(this.timer)
+    this.dirty = false
+    this.notes.remove(
+      bound.from,
+      stored.text,
+      stored.cite,
+      stored.to,
+      stored.title,
+    )
+  }
+
   /** Focus moving between the two fields is not leaving them. */
   protected onBlur(event: FocusEvent): void {
     const to = event.relatedTarget

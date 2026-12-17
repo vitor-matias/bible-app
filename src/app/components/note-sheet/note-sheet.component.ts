@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   HostListener,
@@ -11,10 +12,12 @@ import {
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
 import { MatButtonModule } from "@angular/material/button"
+import { MatIconModule } from "@angular/material/icon"
 import { MAX_NOTE } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { noteKept } from "../../services/notes.service"
 import { ToastService } from "../../services/toast.service"
+import { FootnotesListComponent } from "../footnotes-bottom-sheet/footnotes-list.component"
 
 /** What the note sheet edits, and how it saves. */
 export interface NoteSheetData {
@@ -30,6 +33,8 @@ export interface NoteSheetData {
   remove?: (typed: string) => void
   /** Opened over more verses than it is saved with: saved as it closes. */
   unsaved?: boolean
+  /** The verse's footnotes, read above the field (a tap on either symbol). */
+  footnotes?: { footnotes: _Footnote[]; verse: Verse }
 }
 
 /** How long typing pauses before the note saves. */
@@ -42,9 +47,21 @@ export const NOTE_SAVE_MS = 600
  */
 @Component({
   selector: "note-sheet",
-  imports: [MatButtonModule],
+  imports: [MatButtonModule, MatIconModule, FootnotesListComponent],
   template: `
-    <h2 class="title" id="note-title">{{ data.title }}</h2>
+    <div class="head">
+      <h2 class="title" id="note-title">{{ data.title }}</h2>
+      <button type="button" mat-icon-button aria-label="Fechar" (click)="close()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+    @if (data.footnotes; as notes) {
+    <footnotes-list
+      [footnotes]="notes.footnotes"
+      [verse]="notes.verse"
+      (followed)="followReference()"
+    />
+    }
     <textarea
       class="field"
       aria-labelledby="note-title"
@@ -59,13 +76,19 @@ export const NOTE_SAVE_MS = 600
       @if (data.remove) {
       <button type="button" mat-button (click)="remove()">Apagar nota</button>
       }
-      <button type="button" mat-flat-button (click)="close()">Concluído</button>
     </div>
   `,
   styles: [
     `
+      .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
       .title {
-        margin: 0 0 12px;
+        margin: 0;
         font-size: 1.1rem;
       }
       .field {
@@ -94,7 +117,7 @@ export const NOTE_SAVE_MS = 600
       }
       .actions {
         display: flex;
-        justify-content: flex-end;
+        justify-content: flex-start;
         gap: 8px;
       }
     `,
@@ -115,6 +138,8 @@ export class NoteSheetComponent implements OnDestroy {
   private closed = false
 
   constructor() {
+    // Opened over a way back, which stays within reach.
+    afterNextRender(() => this.toast.bringToFront())
     // However it closes (Concluído, a tap outside, Back): what was typed
     // last is saved.
     this.ref.afterDismissed().subscribe(() => {
@@ -160,6 +185,13 @@ export class NoteSheetComponent implements OnDestroy {
 
   close(): void {
     this.ref.dismiss()
+  }
+
+  /** A reference in the footnotes was followed: the sheet goes, and the way back is offered. */
+  followReference(): void {
+    this.ref.dismiss()
+    const verse = this.data.footnotes?.verse
+    if (verse) this.toast.showReturn(verse)
   }
 
   remove(): void {

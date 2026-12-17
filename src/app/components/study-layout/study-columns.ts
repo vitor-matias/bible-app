@@ -43,7 +43,10 @@ export type StudyColumnsHost = {
   folded: () => { rail: boolean; panel: boolean }
   /** Where the widths are kept. */
   save: (widths: StudyColumnWidths) => void
-  /** Paints what changed: the reader's template is not told otherwise. */
+  /**
+   * Paints what changed: the reader's template is not told otherwise. Applies
+   * the layout and calls {@link StudyColumns.measure} before painting.
+   */
   repaint: () => void
 }
 
@@ -57,10 +60,10 @@ export class StudyColumns {
   /** Where the reader has dragged the dividers, if anywhere. */
   widths: StudyColumnWidths = {}
   /**
-   * Where each divider stands, for the separators to announce. Measured when
-   * one takes focus rather than on every pass: a divider left alone still has
-   * a width, and reading it off the layout costs a reflow that change
-   * detection runs often enough to feel.
+   * Where each divider stands, for the separators to announce. Measured by
+   * {@link measure} when the layout is drawn or resized and whenever a divider
+   * moves, folds or is reset, rather than on every pass: reading it off the
+   * layout costs a reflow that change detection runs often enough to feel.
    */
   values: Record<StudyDivider, number> = { rail: 0, panel: 0, split: 50 }
   /** What a divider may be moved between, for the same announcement. */
@@ -101,13 +104,26 @@ export class StudyColumns {
     return style
   }
 
-  /** Reads every divider off the layout, so each can announce where it is. */
-  announce(): void {
+  /**
+   * Reads every divider off the layout, held to its limits, so each can
+   * announce where it is. A folded column keeps its last value: its divider
+   * is not shown, and the strip it leaves is not a width to announce.
+   */
+  measure(): void {
+    const folded = this.host.folded()
+    const read = (divider: StudyDivider): number =>
+      folded[divider as "rail" | "panel"]
+        ? this.values[divider]
+        : Math.round(this.clamp(divider, this.value(divider)))
     this.values = {
-      rail: Math.round(this.value("rail")),
-      panel: Math.round(this.value("panel")),
-      split: Math.round(this.value("split")),
+      rail: read("rail"),
+      panel: read("panel"),
+      split: read("split"),
     }
+  }
+
+  /** Paints what the template shows of the dividers (the host measures first). */
+  announce(): void {
     this.host.repaint()
   }
 
@@ -270,10 +286,6 @@ export class StudyColumns {
     // both end up in this one place, and a column may only be so wide.
     const rounded = Math.round(this.clamp(divider, value) * 10) / 10
     this.widths = { ...this.widths, [divider]: rounded }
-    this.values = {
-      ...this.values,
-      [divider]: Math.round(rounded),
-    }
     this.paint(divider, rounded)
     this.host.save(this.widths)
     this.host.repaint()

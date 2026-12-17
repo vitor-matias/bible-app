@@ -824,6 +824,28 @@ describe("StudyLayoutComponent", () => {
       expect(chosen()).toEqual([1])
     })
 
+    // The page scrolls the chosen verse into view: that is not the reader's scroll.
+    it("does not count the scroll of a step as the reader's, after a recent wheel", async () => {
+      await prepare()
+      const pane = fixture.nativeElement.querySelector(
+        ".study-pane",
+      ) as HTMLElement
+      pane.dispatchEvent(new Event("wheel"))
+      for (const verse of fixture.nativeElement.querySelectorAll("verse")) {
+        ;(verse as HTMLElement).style.display = "block"
+        ;(verse as HTMLElement).style.height = "900px"
+      }
+      pane.style.overflowY = "auto"
+      pane.style.height = "300px"
+      pane.style.flex = "none"
+
+      press("j")
+      pane.dispatchEvent(new Event("scroll"))
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+
+      expect(layout().readerScroll()).toBe(0)
+    })
+
     it("stops at the ends of the chapter", async () => {
       await prepare()
       press("j")
@@ -1012,6 +1034,97 @@ describe("StudyLayoutComponent", () => {
       ).toContain("px")
     })
 
+    // What a screen reader announces must be the width drawn, in range.
+    describe("announce the width they are drawn at", () => {
+      const nextFrame = () =>
+        new Promise((resolve) => requestAnimationFrame(resolve))
+      const announced = (name: string, attr = "aria-valuenow") =>
+        Number(divider(name).getAttribute(attr))
+      const drawn = (selector: string) =>
+        Math.round(
+          (
+            fixture.nativeElement.querySelector(selector) as HTMLElement
+          ).getBoundingClientRect().width,
+        )
+      // A window that can spare the columns' own limits.
+      beforeEach(() => vi.stubGlobal("innerWidth", 1600))
+      const expectDrawn = () => {
+        expect(announced("rail")).toBe(
+          Math.min(420, Math.max(160, drawn(".study-rail"))),
+        )
+        expect(announced("panel")).toBe(
+          Math.min(560, Math.max(240, drawn(".study-aside"))),
+        )
+      }
+
+      it("when the layout is drawn, before anything is focused", async () => {
+        await render()
+        await nextFrame()
+        fixture.detectChanges()
+
+        expectDrawn()
+        expect(announced("rail")).toBeGreaterThan(0)
+      })
+
+      it("after a reset, which hands the width back to the layout", async () => {
+        await render({ widths: { rail: 400, panel: 500 } })
+        for (const name of ["rail", "panel"]) {
+          divider(name).dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Home", bubbles: true }),
+          )
+        }
+        fixture.detectChanges()
+
+        expectDrawn()
+      })
+
+      // The rail and panel follow the window (vw), which a test cannot resize:
+      // so this checks the watch itself. When the layout is given another
+      // size the dividers are read again, which is what keeps them true.
+      it("are read again as the layout is resized", async () => {
+        await render()
+        await nextFrame()
+        const measure = vi.spyOn(layout().columns, "measure")
+        const host = fixture.debugElement.query(
+          By.directive(StudyLayoutComponent),
+        ).nativeElement as HTMLElement
+        host.style.width = `${host.getBoundingClientRect().width - 40}px`
+        await nextFrame()
+        await nextFrame()
+
+        expect(measure).toHaveBeenCalled()
+      })
+    })
+
+    // A passage opened beside the chapter changes the columns without changing
+    // the layout's own size, so the resize watch never sees it.
+    describe("with a passage beside the chapter", () => {
+      const nextFrame = () =>
+        new Promise((resolve) => requestAnimationFrame(resolve))
+      const rect = (selector: string) =>
+        (
+          fixture.nativeElement.querySelector(selector) as HTMLElement
+        ).getBoundingClientRect().width
+      beforeEach(() => vi.stubGlobal("innerWidth", 1600))
+
+      it("announces the split it is drawn at when the passage opens", async () => {
+        await render()
+        await nextFrame()
+        layout().openBeside(REQUEST)
+        fixture.detectChanges()
+
+        const drawn = Math.round(
+          Math.min(
+            75,
+            Math.max(25, (rect(".study-pane") / rect(".study-column")) * 100),
+          ),
+        )
+        expect(Number(divider("split").getAttribute("aria-valuenow"))).toBe(
+          drawn,
+        )
+      })
+    })
+
     it("are separators, each named for the column it moves", async () => {
       await render()
 
@@ -1042,6 +1155,117 @@ describe("StudyLayoutComponent", () => {
     await new Promise((resolve) => requestAnimationFrame(resolve))
 
     expect(layout().visibleVerse()).toBe(2)
+  })
+
+  // Scrolls the page makes for the reader (stepping to a verse) must not take
+  // the panel off the verse chosen: only the reader's own do.
+  describe("which scrolls are the reader's", () => {
+    const scroll = async (before?: string) => {
+      await render()
+      const pane = fixture.nativeElement.querySelector(
+        ".study-pane",
+      ) as HTMLElement
+      for (const verse of fixture.nativeElement.querySelectorAll("verse")) {
+        ;(verse as HTMLElement).style.display = "block"
+        ;(verse as HTMLElement).style.height = "900px"
+      }
+      pane.style.overflowY = "auto"
+      pane.style.height = "300px"
+      pane.style.flex = "none"
+      if (before) pane.dispatchEvent(new Event(before))
+      pane.scrollTop = 1000
+      pane.dispatchEvent(new Event("scroll"))
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+
+    it("counts a scroll that follows the wheel", async () => {
+      await scroll("wheel")
+
+      expect(layout().readerScroll()).toBe(1)
+    })
+
+    // A dragged scrollbar thumb fires nothing after its press.
+    it("counts the scroll of a drag held longer than the input window", async () => {
+      await render()
+      const pane = fixture.nativeElement.querySelector(
+        ".study-pane",
+      ) as HTMLElement
+      pane.dispatchEvent(new Event("pointerdown"))
+      layout()["lastReaderInput"] = Number.NEGATIVE_INFINITY
+      for (const verse of fixture.nativeElement.querySelectorAll("verse")) {
+        ;(verse as HTMLElement).style.display = "block"
+        ;(verse as HTMLElement).style.height = "900px"
+      }
+      pane.style.overflowY = "auto"
+      pane.style.height = "300px"
+      pane.style.flex = "none"
+      pane.scrollTop = 1000
+      pane.dispatchEvent(new Event("scroll"))
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      window.dispatchEvent(new Event("pointerup"))
+
+      expect(layout().readerScroll()).toBe(1)
+      expect(layout()["pointerHeld"]).toBe(false)
+    })
+
+    it("counts a scroll after a scrolling key, and not one after j", async () => {
+      await render()
+      const pane = fixture.nativeElement.querySelector(
+        ".study-pane",
+      ) as HTMLElement
+      pane.dispatchEvent(new KeyboardEvent("keydown", { key: "j" }))
+      expect(layout()["lastReaderInput"]).toBe(Number.NEGATIVE_INFINITY)
+      pane.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown" }))
+      expect(layout()["lastReaderInput"]).toBeGreaterThan(0)
+    })
+
+    // The panel unfolds for the footnotes a marker asked for, and the text
+    // reflows under the reader's click.
+    it("does not count the reflow of an unfolding panel as the reader's scroll", async () => {
+      await render()
+      layout()["lastReaderInput"] = performance.now()
+
+      layout()["showTab"]("footnotes")
+
+      expect(layout()["lastReaderInput"]).toBe(Number.NEGATIVE_INFINITY)
+    })
+
+    // Only one of pointerup/pointercancel ends a press: the other must not stay on window.
+    it("leaves no listener behind once a press has ended", async () => {
+      await render()
+      const pane = fixture.nativeElement.querySelector(
+        ".study-pane",
+      ) as HTMLElement
+      const add = vi.spyOn(window, "addEventListener")
+      const remove = vi.spyOn(window, "removeEventListener")
+      pane.dispatchEvent(new Event("pointerdown"))
+      window.dispatchEvent(new Event("pointerup"))
+      const signals = add.mock.calls
+        .filter(([name]) => name === "pointerup" || name === "pointercancel")
+        .map(([, , options]) => (options as AddEventListenerOptions).signal)
+
+      expect(signals).toHaveLength(2)
+      expect(signals.every((signal) => signal?.aborted)).toBe(true)
+      remove.mockRestore()
+    })
+
+    it("lets go of a held press when the page scrolls for the reader", async () => {
+      await render()
+      fixture.nativeElement
+        .querySelector(".study-pane")
+        .dispatchEvent(new Event("pointerdown"))
+
+      layout()["showTab"]("footnotes")
+
+      expect(layout()["pointerHeld"]).toBe(false)
+    })
+
+    it("leaves a scroll the page made on its own uncounted", async () => {
+      await scroll()
+
+      expect(layout().visibleVerse()).toBe(2)
+      expect(layout().readerScroll()).toBe(0)
+    })
   })
 
   it("shows auto-scroll's controls in the text's column when the reader asked", async () => {

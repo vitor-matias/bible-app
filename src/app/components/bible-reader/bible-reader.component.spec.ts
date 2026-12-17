@@ -47,6 +47,7 @@ import { Mais365Service } from "../../services/mais365.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NetworkService } from "../../services/network.service"
+import { NotesService } from "../../services/notes.service"
 import { OfflineDataService } from "../../services/offline-data.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import {
@@ -258,6 +259,10 @@ describe("BibleReaderComponent", () => {
 
     fixture = TestBed.createComponent(BibleReaderComponent)
     component = fixture.componentInstance
+    // The footnotes sheet is what the linked notes are looked at through here.
+    vi.spyOn(TestBed.inject(NotesService), "openForFootnotes").mockReturnValue(
+      false,
+    )
   })
 
   function setUpTestBed(options?: {
@@ -779,6 +784,27 @@ describe("BibleReaderComponent", () => {
           afterDismissed: () => of(undefined),
           dismiss,
         } as never)
+        fixture.detectChanges()
+        component.chapter = chapter
+        ;(
+          routeMock as unknown as {
+            queryParamMap: BehaviorSubject<Map<string, string>>
+          }
+        ).queryParamMap.next(new Map([["notes", "2"]]))
+        expect(dismiss).not.toHaveBeenCalled()
+
+        fixture.destroy()
+
+        expect(dismiss).toHaveBeenCalled()
+      })
+
+      // The shared note sheet is what opens for the marker now.
+      it("closes the shared sheet when the reader is left", () => {
+        const dismiss = vi.fn()
+        vi.spyOn(
+          TestBed.inject(NotesService),
+          "openForFootnotes",
+        ).mockReturnValue({ dismiss })
         fixture.detectChanges()
         component.chapter = chapter
         ;(

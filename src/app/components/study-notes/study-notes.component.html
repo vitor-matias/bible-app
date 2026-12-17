@@ -15,6 +15,9 @@
       @case ('failed') { Não foi possível guardar. O texto fica aqui; volte a tentar. }
       }
     </p>
+    @if (stored()) {
+    <button type="button" class="study-quiet-button delete" (click)="deleteNote()">Apagar nota</button>
+    }
   </section>
   } @else if (!marks.loaded()) {
   <p class="panel-empty small">A carregar as notas…</p>

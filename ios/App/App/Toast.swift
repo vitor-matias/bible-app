@@ -24,6 +24,8 @@ final class ToastView: UIView {
     var onHide: (() -> Void)?
     /// The reader closed it with its ✕ (not its button, a timeout or the web hiding it).
     var onClose: (() -> Void)?
+    /// Called as `activeButton` may have changed: shown, replaced or gone.
+    var onChange: (() -> Void)?
     /// Trailing, top and bottom: the buttons' padding stands in for these.
     private var rowMargins: [NSLayoutConstraint] = []
 
@@ -116,6 +118,7 @@ final class ToastView: UIView {
         self.symbol = symbol
         let button = onTap != nil
         label.text = message
+        onChange?()
         label.isHidden = button
         mainButton.configuration?.title = message
         mainButton.configuration?.image = symbol.flatMap { UIImage(systemName: $0) }
@@ -175,6 +178,7 @@ final class ToastView: UIView {
         hideWork?.cancel()
         hideWork = nil
         onTap = nil
+        onChange?()
         guard !isHidden else { return }
         onHide?()
         UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState]) {

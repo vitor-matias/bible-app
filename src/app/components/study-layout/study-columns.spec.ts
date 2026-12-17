@@ -91,7 +91,7 @@ describe("StudyColumns", () => {
     it("announces the width it is drawn at, not the one kept", () => {
       columns.widths = { rail: 420 }
 
-      columns.announce()
+      columns.measure()
 
       expect(columns.values.rail).toBe(Math.round(1100 * 0.28))
     })

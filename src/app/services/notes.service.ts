@@ -6,9 +6,14 @@ import {
   NOTE_SAVE_MS,
   NoteSheetComponent,
 } from "../components/note-sheet/note-sheet.component"
+import { citationFor } from "../utils/citation"
+import { AnalyticsService } from "./analytics.service"
 import { BackButtonService } from "./back-button.service"
+import { BookService } from "./book.service"
 import { type Citation, MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
+import type { NoteFootnotes } from "./native-chrome.types"
+import { NativeFootnotesService } from "./native-footnotes.service"
 import { StudyModeService } from "./study-mode.service"
 import { ToastService } from "./toast.service"
 import { VerseSelectionService } from "./verse-selection.service"
@@ -36,6 +41,9 @@ export class NotesService {
   private readonly backButton = inject(BackButtonService)
   private readonly toast = inject(ToastService)
   private readonly studyMode = inject(StudyModeService)
+  private readonly bookService = inject(BookService)
+  private readonly nativeFootnotes = inject(NativeFootnotesService)
+  private readonly analytics = inject(AnalyticsService)
   private readonly document = inject(DOCUMENT)
   private session?: Subscription
 
@@ -74,10 +82,38 @@ export class NotesService {
     this.open(from, widened ?? cite, to, !!note)
   }
 
+  /**
+   * The footnote marker's sheet: the verse's footnotes with its note, or with
+   * room to write one. (In study mode the marker of the chapter read asks
+   * the panel, and never comes here.) False for the notes before the first
+   * verse, which have no verse to keep a note under.
+   */
+  openForFootnotes(
+    verse: Verse,
+    footnotes: _Footnote[],
+  ): { dismiss: () => void } | false {
+    const note = this.marks.noteOf(verse)
+    if (note) return this.open(verse, note.cite, note.to, false, footnotes)
+    if (verse.number <= 0) return false
+    // A verse of the chapter read is cited as its selection is; one read
+    // beside it (study mode's passage) by its own chapter.
+    const book = this.bookService.findBookById(verse.bookId)
+    const cite = this.selection.inPassage(verse)
+      ? this.selection.citation([verse])
+      : book && citationFor(book, verse.chapterNumber, [verse], [verse])
+    if (!cite) return false
+    return this.open(verse, cite, undefined, false, footnotes)
+  }
+
   /** The note that starts at this verse, from its icon. */
   openAt(verse: Verse): void {
     const note = this.marks.noteOf(verse)
     if (!note) return
+    // The verse's footnotes come in the same sheet, whichever of the two
+    // symbols was tapped.
+    const footnotes = verse.text.filter(
+      (part): part is _Footnote => part.type === "footnote",
+    )
     // The panel edits the chapter being read: a note of a passage beside it
     // opens in the sheet.
     if (
@@ -96,7 +132,7 @@ export class NotesService {
       this.studyMode.showInPanel("notes")
       return
     }
-    this.open(verse, note.cite, note.to)
+    this.open(verse, note.cite, note.to, false, footnotes)
   }
 
   /** `widened`: the range is new, to be saved though nothing is typed. */
@@ -105,7 +141,8 @@ export class NotesService {
     cite: Citation,
     to?: number,
     widened = false,
-  ): void {
+    footnotes: _Footnote[] = [],
+  ): { dismiss: () => void } {
     const { text = "", title } = this.marks.noteOf(from) ?? {}
     // The stored title stays (another tab may have changed it since the sheet
     // opened); the one it opened with is for a note that has gone: emptied,
@@ -133,15 +170,44 @@ export class NotesService {
         }
       : undefined
     if (this.nativeChrome.enabled) {
-      this.openNative(cite, text, save, remove, widened)
-      return
+      this.openNative(
+        cite,
+        text,
+        save,
+        remove,
+        widened,
+        footnotes.length
+          ? this.nativeFootnotes.forNoteSheet(footnotes, from)
+          : undefined,
+      )
+      return { dismiss: () => {} }
+    }
+    if (footnotes.length) {
+      void this.analytics.track("footnotes_opened", {
+        book: from.bookId,
+        chapter: from.chapterNumber,
+        verse: from.number,
+      })
     }
     const opener = this.document.activeElement as HTMLElement | null
+    // Taken now: a reference followed from the footnotes loads another chapter,
+    // and a verse of that one with the same number is not this verse.
+    const verseNumber = this.document.querySelector<HTMLElement>(
+      `verse[id="${from.number}"] .verseNumber`,
+    )
     const ref = this.bottomSheet.open(NoteSheetComponent, {
-      data: { title: cite.label, text, save, remove, unsaved: widened },
+      data: {
+        title: cite.label,
+        text,
+        save,
+        remove,
+        unsaved: widened,
+        footnotes: footnotes.length ? { footnotes, verse: from } : undefined,
+      },
       ariaLabel: `A sua nota: ${cite.label}`,
-      // Straight into the field, as the apps' sheets open.
-      autoFocus: "first-tabbable",
+      // Straight into the field, as the apps' sheets open; with footnotes to
+      // read, the sheet itself: the keyboard would cover them.
+      autoFocus: footnotes.length ? "dialog" : "textarea",
       ariaModal: true,
       // Given back below, without the scroll Material's own brings: in pages
       // it took the reader to the start of the chapter.
@@ -149,14 +215,11 @@ export class NotesService {
     })
     ref.afterDismissed().subscribe(() => {
       // The selection bar's Nota went with the choice: back to the verse.
-      const back = opener?.isConnected
-        ? opener
-        : this.document.querySelector<HTMLElement>(
-            `verse[id="${from.number}"] .verseNumber`,
-          )
+      const back = [opener, verseNumber].find((el) => el?.isConnected)
       back?.focus({ preventScroll: true })
     })
     this.backButton.closeOnBack(ref)
+    return { dismiss: () => ref.dismiss() }
   }
 
   /**
@@ -183,7 +246,7 @@ export class NotesService {
 
   /**
    * The apps' sheet: what is typed saves a moment after typing stops, and
-   * once more as the sheet goes, however it goes (Concluído, a swipe).
+   * once more as the sheet goes, however it goes (✕, a swipe).
    */
   private openNative(
     cite: Citation,
@@ -191,6 +254,7 @@ export class NotesService {
     save: (text: string) => Promise<boolean>,
     remove?: (typed: string) => void,
     widened = false,
+    footnotes?: { block: NoteFootnotes; follow: (index: number) => void },
   ): void {
     // The sheet before keeps its listener until this one is up: refused (a
     // second tap on the pencil), this one must not leave it with none.
@@ -229,6 +293,8 @@ export class NotesService {
         clearTimeout(timer)
         if (action.text !== saved) write(action.text)
         session.unsubscribe()
+      } else if (action.id === "footnote-link") {
+        footnotes?.follow(action.index)
       } else if (action.id === "note-delete") {
         clearTimeout(timer)
         session.unsubscribe()
@@ -253,6 +319,7 @@ export class NotesService {
         placeholder: "Escreva aqui a sua nota…",
         footnote: noteKept(this.nativeChrome),
         canDelete: !!remove,
+        footnotes: footnotes?.block ?? null,
       })
       .then((up) => {
         presented = up

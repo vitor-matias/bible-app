@@ -330,6 +330,38 @@ class ChromeStateTest {
         assertFalse(NoteSheetState.from(call("""{"title":"t"}""")).canDelete)
     }
 
+    // The one sheet for a verse's footnotes and its note.
+    @Test
+    fun readsTheNoteSheetsFootnotes() {
+        val state = NoteSheetState.from(
+            call(
+                """
+                {"title":"Salmo 119 (118),1","text":"","placeholder":"p","footnote":"f","canDelete":false,
+                 "footnotes":{"fontScale":1.2,"raggedText":true,"hyphenate":false,"notes":[{"reference":"1.","parts":[
+                   {"text":"Ver "},{"text":"Sl 1,1","link":0}]}]}}
+                """,
+            ),
+        )
+        val footnotes = state.footnotes!!
+        assertEquals("f", state.footnote)
+        assertEquals(1.2f, footnotes.fontScale)
+        assertTrue(footnotes.ragged)
+        assertEquals(false, footnotes.hyphenate)
+        assertEquals("1.", footnotes.notes.single().reference)
+        assertEquals(
+            listOf(FootnotesSheetState.Part("Ver ", null), FootnotesSheetState.Part("Sl 1,1", 0)),
+            footnotes.notes.single().parts,
+        )
+    }
+
+    // Null, absent or empty: the plain editor, as before.
+    @Test
+    fun readsANoteSheetWithoutFootnotes() {
+        assertNull(NoteSheetState.from(call("""{"title":"t","footnotes":null}""")).footnotes)
+        assertNull(NoteSheetState.from(call("""{"title":"t"}""")).footnotes)
+        assertNull(NoteSheetState.from(call("""{"title":"t","footnotes":{"fontScale":1,"notes":[]}}""")).footnotes)
+    }
+
     @Test
     fun selectionBarOffersNoteBeforeCopyAndShare() {
         assertEquals(

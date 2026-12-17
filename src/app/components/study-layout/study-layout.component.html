@@ -48,7 +48,7 @@
   (dblclick)="columns.reset('panel')"></div>
 
 <study-panel class="study-aside" [book]="chapterBook()" [chapter]="chapter()" [selection]="selection()"
-  [visibleVerse]="visibleVerse()" [collapsed]="panelFolded()" (toggleCollapsed)="togglePanel()" (openBeside)="openBeside($event)"></study-panel>
+  [visibleVerse]="visibleVerse()" [readerScroll]="readerScroll()" [collapsed]="panelFolded()" (toggleCollapsed)="togglePanel()" (openBeside)="openBeside($event)"></study-panel>
 
 <!-- Spans all three columns: the notice covers the edition, so it runs the
      width of the page. -->

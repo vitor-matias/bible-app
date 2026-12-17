@@ -584,6 +584,9 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
     // Auto-scroll would carry the verse away under the notes as they're read.
     // It stays stopped once they close: ▶ plays it on from there.
     this.autoScroll.stop()
+    // The marker and the pencil open the one sheet: the footnotes, and the
+    // reader's note (or room to write one).
+    if (this.notes.openForFootnotes(this.data(), footnotes)) return
     if (this.nativeFootnotes.enabled) {
       this.nativeFootnotes.open(footnotes, this.data())
       return

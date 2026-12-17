@@ -84,6 +84,11 @@ describe("VerseComponent", () => {
       dismiss: dismissSheet,
       afterDismissed: () => dismissed.asObservable(),
     } as unknown as ReturnType<MatBottomSheet["open"]>)
+    // The footnote marker's own sheet is what these specs look at: the shared
+    // note sheet has its own (NotesService).
+    vi.spyOn(TestBed.inject(NotesService), "openForFootnotes").mockReturnValue(
+      false,
+    )
   })
 
   it("should create", () => {
@@ -2625,6 +2630,34 @@ describe("VerseComponent", () => {
 
         expect(open).toHaveBeenCalledWith(component.data())
         expect(host.classList).not.toContain("verse-selected")
+      })
+
+      // Both symbols open the one sheet: the pencil's tap area reached over
+      // the marker, which could not be tapped.
+      it("opens the same sheet from the footnote marker as from the pencil", () => {
+        const open = vi
+          .spyOn(TestBed.inject(NotesService), "openForFootnotes")
+          .mockReturnValue({ dismiss: () => {} })
+        withNote()
+        setData(
+          fixture,
+          makeVerse({
+            text: [
+              { type: "text", text: "verse" },
+              { type: "footnote", text: "note", reference: "a" },
+            ],
+          }),
+        )
+
+        component.toggleFootnotes()
+
+        expect(open).toHaveBeenCalledWith(
+          component.data(),
+          expect.arrayContaining([
+            expect.objectContaining({ type: "footnote" }),
+          ]),
+        )
+        expect(mockBottomSheet.open).not.toHaveBeenCalled()
       })
 
       it.each(["Enter", " "])("opens the note on the %j key", (key) => {
