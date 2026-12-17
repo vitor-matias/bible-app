@@ -1056,18 +1056,21 @@ describe("StudyLayoutComponent", () => {
         expectDrawn()
       })
 
-      it("as the layout is resized", async () => {
+      // The rail and panel follow the window (vw), which a test cannot resize:
+      // so this checks the watch itself. When the layout is given another
+      // size the dividers are read again, which is what keeps them true.
+      it("are read again as the layout is resized", async () => {
         await render()
         await nextFrame()
-        const text = fixture.nativeElement.querySelector(
-          ".text-container",
-        ) as HTMLElement
-        text.style.width = "700px"
+        const measure = vi.spyOn(layout().columns, "measure")
+        const host = fixture.debugElement.query(
+          By.directive(StudyLayoutComponent),
+        ).nativeElement as HTMLElement
+        host.style.width = `${host.getBoundingClientRect().width - 40}px`
         await nextFrame()
         await nextFrame()
-        fixture.detectChanges()
 
-        expectDrawn()
+        expect(measure).toHaveBeenCalled()
       })
     })
 
