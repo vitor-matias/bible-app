@@ -50,4 +50,11 @@ class SharedFilesTest {
         }
         assertNull(SharedFiles.readText(broken))
     }
+
+    // Saved with a BOM by some editor: still a copy. A later U+FEFF is text.
+    @Test
+    fun dropsOnlyALeadingBom() {
+        val bytes = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "{\"a\":\"x\uFEFFy\"}".toByteArray(Charsets.UTF_8)
+        assertEquals("{\"a\":\"x\uFEFFy\"}", SharedFiles.readText(bytes.inputStream()))
+    }
 }

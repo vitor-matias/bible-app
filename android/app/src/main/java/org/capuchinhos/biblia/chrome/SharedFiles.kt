@@ -29,7 +29,8 @@ internal object SharedFiles {
                 if (read < 0) break
                 out.write(buffer, 0, read)
             }
-            if (out.size() > max) null else out.toString(Charsets.UTF_8.name())
+            // A leading BOM only, as the web's File.text() drops it: JSON.parse refuses it.
+            if (out.size() > max) null else out.toString(Charsets.UTF_8.name()).removePrefix("\uFEFF")
         }
     } catch (_: IOException) {
         null
