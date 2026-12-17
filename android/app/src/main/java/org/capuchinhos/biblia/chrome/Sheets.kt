@@ -1,6 +1,18 @@
 package org.capuchinhos.biblia.chrome
 
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -110,6 +122,7 @@ fun SheetHost(chrome: ChromeController, sheet: Sheet) {
         is Sheet.Appearance -> AppearanceSheet(chrome, sheet)
         is Sheet.Picker -> PassagePickerDialog(chrome, sheet)
         is Sheet.Bookmarks -> BookmarksSheet(chrome, sheet)
+        is Sheet.Notes -> NotesSheet(chrome, sheet)
         is Sheet.Footnotes -> FootnotesSheet(chrome, sheet)
         is Sheet.Note -> NoteSheet(chrome, sheet)
         is Sheet.Report -> ReportDialog(chrome, sheet)
@@ -821,6 +834,143 @@ private fun RibbonMenuItem(label: String, @DrawableRes icon: Int, destructive: B
         leadingIcon = { Icon(painterResource(icon), contentDescription = null, tint = color) },
         onClick = onClick,
     )
+}
+
+// MARK: - As minhas notas
+
+/** What «Restaurar» offers to pick: a copy is JSON, which some providers call text or plain bytes. */
+private val RESTORE_TYPES = arrayOf("application/json", "text/plain", "application/octet-stream")
+
+/**
+ * The reader's notes and highlights, newest first, as a Material list; a row
+ * opens its passage and closes the sheet. ⋮ holds «Guardar uma cópia» and
+ * «Restaurar», which leave the sheet open: the web app refreshes it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NotesSheet(chrome: ChromeController, sheet: Sheet.Notes) {
+    val state = sheet.state
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+    val closer = rememberSheetCloser(chrome, sheet, sheetState)
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    // Here, not in the menu: the menu's content goes as it closes, and the picked file with it.
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        // Null: cancelled, which says nothing.
+        if (uri != null) {
+            scope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    try {
+                        context.contentResolver.openInputStream(uri)?.let { SharedFiles.readText(it) }
+                    } catch (_: Exception) {
+                        // Gone since it was picked, or its permission with it.
+                        null
+                    }
+                }
+                chrome.restoreNotes(text)
+            }
+        }
+    }
+
+    ChromeSheet(chrome, sheet, sheetState) {
+        Column {
+            SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(start = 24.dp, end = 4.dp)) {
+                Box {
+                    BarButton(R.drawable.ic_more_vert, "Mais opções") { menu = true }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Guardar uma cópia") },
+                            enabled = state.canSave,
+                            onClick = {
+                                menu = false
+                                chrome.send("notes-save-copy")
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Restaurar") },
+                            onClick = {
+                                menu = false
+                                try {
+                                    restore.launch(RESTORE_TYPES)
+                                } catch (_: ActivityNotFoundException) {
+                                    // No file picker on this device: nothing to pick from.
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                Text(state.kept, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                state.warning?.let { warning ->
+                    Surface(
+                        color = colors.errorContainer,
+                        contentColor = colors.onErrorContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    ) {
+                        Text(warning, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            if (state.entries.isEmpty()) {
+                Text(
+                    state.empty,
+                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            } else {
+                // Scrolls under the title, on a phone on its side too.
+                LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
+                    items(state.entries, key = { it.key }) { entry ->
+                        NoteRow(entry) { closer.close { chrome.openNote(entry.key) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteRow(entry: NotesSheetState.Entry, onClick: () -> Unit) {
+    val title = entry.title
+    val note = entry.note
+    ListItem(
+        leadingContent = {
+            val color = entry.color
+            if (color != null) {
+                Box(Modifier.size(24.dp).background(Color(color.swatch), CircleShape))
+            } else {
+                Icon(painterResource(R.drawable.ic_edit_note), contentDescription = null)
+            }
+        },
+        supportingContent = if (title == null && note == null) null else {
+            {
+                Column {
+                    title?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    note?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier
+            .clickable(role = Role.Button, onClickLabel = "Abrir a passagem", onClick = onClick)
+            .clearAndSetSemantics { contentDescription = listOfNotNull(entry.spoken, title, note).joinToString(". ") },
+    ) {
+        Text(entry.label)
+    }
 }
 
 // MARK: - Footnotes
