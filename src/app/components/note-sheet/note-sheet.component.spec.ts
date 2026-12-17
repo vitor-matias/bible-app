@@ -309,11 +309,24 @@ describe("NoteSheetComponent", () => {
     expect(save).not.toHaveBeenCalled()
   })
 
-  it("offers «Apagar nota» only for a note that exists", () => {
-    create({ remove: undefined })
-
+  it("offers «Apagar nota» only while the field holds text, a note made in this very sheet too", () => {
+    create({ text: "" })
     expect(button("Apagar nota")).toBeUndefined()
     expect(button("Fechar")).toBeTruthy()
+
+    type("Nova")
+    fixture.detectChanges()
+    expect(button("Apagar nota")).toBeTruthy()
+
+    type("")
+    fixture.detectChanges()
+    expect(button("Apagar nota")).toBeUndefined()
+  })
+
+  it("has no «Apagar nota» without a way to delete", () => {
+    create({ text: "Antes", remove: undefined })
+
+    expect(button("Apagar nota")).toBeUndefined()
   })
 
   it("closes on ✕", () => {

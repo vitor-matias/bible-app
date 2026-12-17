@@ -28,7 +28,7 @@ export interface NoteSheetData {
   save: (text: string) => Promise<boolean>
   /**
    * Deletes the note (Apagar nota), given the text as typed for its undo:
-   * only for a note that exists.
+   * offered while the field holds text.
    */
   remove?: (typed: string) => void
   /** Opened over more verses than it is saved with: saved as it closes. */
@@ -73,7 +73,7 @@ export const NOTE_SAVE_MS = 600
     ></textarea>
     <p class="status" role="status">{{ status() }}</p>
     <div class="actions">
-      @if (data.remove) {
+      @if (data.remove && text().trim()) {
       <button type="button" mat-button (click)="remove()">Apagar nota</button>
       }
     </div>
