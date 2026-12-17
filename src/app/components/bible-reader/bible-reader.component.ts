@@ -1296,7 +1296,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     const footnotes = verse.text.filter((part) => part.type === "footnote")
     this.autoScrollService.stop()
     // The one sheet: the footnotes, and the reader's note or room for one.
-    if (this.notes.openForFootnotes(verse, footnotes)) return
+    const shared = this.notes.openForFootnotes(verse, footnotes)
+    if (shared) {
+      // It leaves this page too, as the footnotes sheet did.
+      this.dismissLinkedNotes = shared.dismiss
+      return
+    }
     if (this.nativeFootnotes.enabled) {
       this.nativeFootnotes.open(footnotes, verse)
       return

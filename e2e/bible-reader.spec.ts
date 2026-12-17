@@ -361,7 +361,7 @@ test.describe("Keyboard accessibility", () => {
 
     await indicator.focus()
     await indicator.press("Enter")
-    await expect(page.locator("footnotes-bottom-sheet")).toBeVisible({
+    await expect(page.locator("footnotes-list")).toBeVisible({
       timeout: 5_000,
     })
   })
@@ -379,7 +379,7 @@ test.describe("Keyboard accessibility", () => {
 
     await indicator.focus()
     await indicator.press("Space")
-    await expect(page.locator("footnotes-bottom-sheet")).toBeVisible({
+    await expect(page.locator("footnotes-list")).toBeVisible({
       timeout: 5_000,
     })
   })

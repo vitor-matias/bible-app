@@ -2567,7 +2567,7 @@ describe("VerseComponent", () => {
       it("opens the same sheet from the footnote marker as from the pencil", () => {
         const open = vi
           .spyOn(TestBed.inject(NotesService), "openForFootnotes")
-          .mockReturnValue(true)
+          .mockReturnValue({ dismiss: () => {} })
         withNote()
         setData(
           fixture,

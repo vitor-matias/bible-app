@@ -138,7 +138,7 @@ describe("NotesService", () => {
       expect(backButton.closeOnBack).toHaveBeenCalled()
       // Straight into the field: the website's sheet opened with no cursor.
       expect(lastCall(bottomSheet.open)[1]).toEqual(
-        expect.objectContaining({ autoFocus: "first-tabbable" }),
+        expect.objectContaining({ autoFocus: "textarea" }),
       )
 
       await sheetData().save("Bem-aventuranças")
@@ -244,7 +244,7 @@ describe("NotesService", () => {
           autoFocus: string
         }
         expect(data.footnotes).toBeUndefined()
-        expect(autoFocus).toBe("first-tabbable")
+        expect(autoFocus).toBe("textarea")
       })
 
       it("keeps the plain editor for the bar's Nota, though the verse has footnotes", () => {
@@ -278,7 +278,7 @@ describe("NotesService", () => {
         selection.inPassage.mockReturnValue(true)
         const v = withNotes(3)
 
-        expect(notes.openForFootnotes(v, v.text as _Footnote[])).toBe(true)
+        expect(notes.openForFootnotes(v, v.text as _Footnote[])).toBeTruthy()
 
         expect(sheet().data.text).toBe("")
         expect(sheet().data.remove).toBeUndefined()
@@ -290,7 +290,7 @@ describe("NotesService", () => {
         existing = { text: "Antes", cite, updated: 1 }
         const v = withNotes(3)
 
-        expect(notes.openForFootnotes(v, v.text as _Footnote[])).toBe(true)
+        expect(notes.openForFootnotes(v, v.text as _Footnote[])).toBeTruthy()
 
         expect(sheet().data.text).toBe("Antes")
       })
@@ -300,7 +300,7 @@ describe("NotesService", () => {
         selection.inPassage.mockReturnValue(false)
         const v = withNotes(3)
 
-        expect(notes.openForFootnotes(v, v.text as _Footnote[])).toBe(true)
+        expect(notes.openForFootnotes(v, v.text as _Footnote[])).toBeTruthy()
         expect(selection.citation).not.toHaveBeenCalled()
       })
 

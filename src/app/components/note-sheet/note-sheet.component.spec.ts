@@ -5,6 +5,7 @@ import {
 } from "@angular/material/bottom-sheet"
 import { Subject } from "rxjs"
 import { BibleReferenceService } from "../../services/bible-reference.service"
+import { BookService } from "../../services/book.service"
 import { MAX_NOTE } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NOTE_KEPT_APP, NOTE_KEPT_WEB } from "../../services/notes.service"
@@ -24,6 +25,7 @@ describe("NoteSheetComponent", () => {
   let toast: {
     show: ReturnType<typeof vi.fn>
     showReturn: ReturnType<typeof vi.fn>
+    bringToFront: ReturnType<typeof vi.fn>
   }
 
   const host = () => fixture.nativeElement as HTMLElement
@@ -67,7 +69,11 @@ describe("NoteSheetComponent", () => {
     }
     save = vi.fn().mockName("save").mockResolvedValue(true)
     remove = vi.fn().mockName("remove")
-    toast = { show: vi.fn().mockName("show"), showReturn: vi.fn() }
+    toast = {
+      show: vi.fn().mockName("show"),
+      showReturn: vi.fn(),
+      bringToFront: vi.fn(),
+    }
   })
 
   describe("with the verse's footnotes", () => {
@@ -86,6 +92,7 @@ describe("NoteSheetComponent", () => {
       TestBed.overrideProvider(BibleReferenceService, {
         useValue: { extract: () => [] },
       })
+      TestBed.overrideProvider(BookService, { useValue: {} })
       create({ footnotes })
 
       const list = host().querySelector("footnotes-list")
@@ -108,6 +115,14 @@ describe("NoteSheetComponent", () => {
 
       expect(host().querySelector("footnotes-list")).toBeNull()
     })
+  })
+
+  // Opened over a way back, whose button the sheet's backdrop would cover.
+  it("puts a toast's way back above itself on opening", async () => {
+    create()
+    await fixture.whenStable()
+
+    expect(toast.bringToFront).toHaveBeenCalled()
   })
 
   // Apps keep notes in the phone's backups, not just in the browser.

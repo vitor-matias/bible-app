@@ -558,6 +558,27 @@ describe("BibleReaderComponent", () => {
         expect(dismiss).toHaveBeenCalled()
       })
 
+      // The shared note sheet is what opens for the marker now.
+      it("closes the shared sheet when the reader is left", () => {
+        const dismiss = vi.fn()
+        vi.spyOn(
+          TestBed.inject(NotesService),
+          "openForFootnotes",
+        ).mockReturnValue({ dismiss })
+        fixture.detectChanges()
+        component.chapter = chapter
+        ;(
+          routeMock as unknown as {
+            queryParamMap: BehaviorSubject<Map<string, string>>
+          }
+        ).queryParamMap.next(new Map([["notes", "2"]]))
+        expect(dismiss).not.toHaveBeenCalled()
+
+        fixture.destroy()
+
+        expect(dismiss).toHaveBeenCalled()
+      })
+
       it("opens them natively in the native apps", () => {
         const native = TestBed.inject(NativeFootnotesService)
         vi.spyOn(native, "enabled", "get").mockReturnValue(true)

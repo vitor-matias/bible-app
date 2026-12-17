@@ -88,12 +88,12 @@ export class NotesService {
    * the panel, and never comes here.) False for the notes before the first
    * verse, which have no verse to keep a note under.
    */
-  openForFootnotes(verse: Verse, footnotes: _Footnote[]): boolean {
+  openForFootnotes(
+    verse: Verse,
+    footnotes: _Footnote[],
+  ): { dismiss: () => void } | false {
     const note = this.marks.noteOf(verse)
-    if (note) {
-      this.open(verse, note.cite, note.to, false, footnotes)
-      return true
-    }
+    if (note) return this.open(verse, note.cite, note.to, false, footnotes)
     if (verse.number <= 0) return false
     // A verse of the chapter read is cited as its selection is; one read
     // beside it (study mode's passage) by its own chapter.
@@ -102,8 +102,7 @@ export class NotesService {
       ? this.selection.citation([verse])
       : book && citationFor(book, verse.chapterNumber, [verse], [verse])
     if (!cite) return false
-    this.open(verse, cite, undefined, false, footnotes)
-    return true
+    return this.open(verse, cite, undefined, false, footnotes)
   }
 
   /** The note that starts at this verse, from its icon. */
@@ -143,7 +142,7 @@ export class NotesService {
     to?: number,
     widened = false,
     footnotes: _Footnote[] = [],
-  ): void {
+  ): { dismiss: () => void } {
     const { text = "", title } = this.marks.noteOf(from) ?? {}
     // The stored title stays (another tab may have changed it since the sheet
     // opened); the one it opened with is for a note that has gone: emptied,
@@ -181,7 +180,7 @@ export class NotesService {
           ? this.nativeFootnotes.forNoteSheet(footnotes, from)
           : undefined,
       )
-      return
+      return { dismiss: () => {} }
     }
     if (footnotes.length) {
       void this.analytics.track("footnotes_opened", {
@@ -203,7 +202,7 @@ export class NotesService {
       ariaLabel: `A sua nota: ${cite.label}`,
       // Straight into the field, as the apps' sheets open; with footnotes to
       // read, the sheet itself: the keyboard would cover them.
-      autoFocus: footnotes.length ? "dialog" : "first-tabbable",
+      autoFocus: footnotes.length ? "dialog" : "textarea",
       ariaModal: true,
       // Given back below, without the scroll Material's own brings: in pages
       // it took the reader to the start of the chapter.
@@ -219,6 +218,7 @@ export class NotesService {
       back?.focus({ preventScroll: true })
     })
     this.backButton.closeOnBack(ref)
+    return { dismiss: () => ref.dismiss() }
   }
 
   /**

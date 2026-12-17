@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   HostListener,
@@ -137,6 +138,8 @@ export class NoteSheetComponent implements OnDestroy {
   private closed = false
 
   constructor() {
+    // Opened over a way back, which stays within reach.
+    afterNextRender(() => this.toast.bringToFront())
     // However it closes (Concluído, a tap outside, Back): what was typed
     // last is saved.
     this.ref.afterDismissed().subscribe(() => {
