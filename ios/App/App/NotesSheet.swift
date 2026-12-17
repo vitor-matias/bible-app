@@ -148,6 +148,28 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
         }
     }
 
+    // MARK: - Toast
+
+    /// The page's toasts while the sheet is up, over the list (ChromeViewController.showToast).
+    let toast = ToastView()
+
+    func showToast(_ message: String, symbol: String? = nil) {
+        loadViewIfNeeded()
+        let host: UIView = navigationController?.view ?? view
+        if toast.superview !== host {
+            toast.removeFromSuperview()
+            toast.translatesAutoresizingMaskIntoConstraints = false
+            host.addSubview(toast)
+            let safeArea = host.safeAreaLayoutGuide
+            NSLayoutConstraint.activate([
+                toast.centerXAnchor.constraint(equalTo: safeArea.centerXAnchor),
+                toast.leadingAnchor.constraint(greaterThanOrEqualTo: safeArea.leadingAnchor, constant: 24),
+                toast.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor, constant: -12),
+            ])
+        }
+        toast.show(message, symbol: symbol)
+    }
+
     // MARK: - Restaurar
 
     private func pickBackup() {

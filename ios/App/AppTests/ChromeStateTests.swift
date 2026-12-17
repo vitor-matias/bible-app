@@ -1227,3 +1227,18 @@ final class SheetSpacingTests: XCTestCase {
         }
     }
 }
+
+final class NotesSheetToastTests: XCTestCase {
+    // «Restaurar» answers while the sheet stays open: the page's toast would be under it.
+    func testTheNotesSheetShowsAToastOverItsList() {
+        let notes = NotesController(
+            state: NotesSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNotes", options: ["title": "As minhas notas"], success: { _, _ in }, error: { _ in })!),
+            send: { _, _ in }, onClose: {})
+        let sheet = UINavigationController(rootViewController: notes)
+        notes.showToast("Cópia restaurada: 2 versículos")
+        XCTAssertTrue(notes.toast.superview === sheet.view)
+        XCTAssertFalse(notes.toast.isHidden)
+        XCTAssertEqual(notes.toast.accessibilityLabel, "Cópia restaurada: 2 versículos")
+    }
+}

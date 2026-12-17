@@ -181,6 +181,13 @@ extension ChromeViewController {
     /// As a `button`, the toast is one (led by `symbol`), and tapping it
     /// sends toast-action.
     func showToast(_ message: String, button: Bool = false, symbol: String? = nil) {
+        // What «Restaurar» says, while the notes sheet stays open: over it, as
+        // the page's would be under it. A way back stays the page's.
+        if !button, let notes = notesSheet, let host = notes.navigationController,
+           presentedViewController === host, !host.isBeingDismissed {
+            notes.showToast(message, symbol: symbol)
+            return
+        }
         view.layoutIfNeeded()
         let onTap: (() -> Void)? = button ? { [weak self] in self?.plugin.send("toast-action") } : nil
         toast.onHide = { [weak self] in self?.setToastShowing(false) }
