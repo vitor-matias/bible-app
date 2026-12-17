@@ -1242,3 +1242,23 @@ final class NotesSheetToastTests: XCTestCase {
         XCTAssertEqual(notes.toast.accessibilityLabel, "Cópia restaurada: 2 versículos")
     }
 }
+
+final class NotesSheetToastRoutingTests: XCTestCase {
+    // A way back left on the page after «Restaurar» answered in the sheet only
+    // closed when tapped: the web app had already let go of its action.
+    func testAToastInTheNotesSheetTakesThePagesToastDown() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        let notes = NotesController(
+            state: NotesSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNotes", options: ["title": "As minhas notas"], success: { _, _ in }, error: { _ in })!),
+            send: { _, _ in }, onClose: {})
+        _ = UINavigationController(rootViewController: notes)
+        chrome.showToast("Voltar para Mateus 5,3", button: true)
+        XCTAssertNotNil(chrome.toast.activeButton)
+
+        chrome.showToast("Cópia restaurada: 1 versículo", symbol: nil, in: notes)
+        XCTAssertNil(chrome.toast.activeButton)
+        XCTAssertEqual(notes.toast.accessibilityLabel, "Cópia restaurada: 1 versículo")
+    }
+}

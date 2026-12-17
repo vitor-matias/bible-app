@@ -185,7 +185,7 @@ extension ChromeViewController {
         // the page's would be under it. A way back stays the page's.
         if !button, let notes = notesSheet, let host = notes.navigationController,
            presentedViewController === host, !host.isBeingDismissed {
-            notes.showToast(message, symbol: symbol)
+            showToast(message, symbol: symbol, in: notes)
             return
         }
         view.layoutIfNeeded()
@@ -195,6 +195,13 @@ extension ChromeViewController {
         toast.show(message, symbol: symbol, onTap: onTap)
         toast.layoutIfNeeded()
         setToastShowing(true)
+    }
+
+    /// The page's own toast goes first: the web app takes every toast for
+    /// the last one's replacement, so a way back left on the page would do nothing.
+    func showToast(_ message: String, symbol: String?, in notes: NotesController) {
+        toast.dismissNow()
+        notes.showToast(message, symbol: symbol)
     }
 
     func hideToast() {
