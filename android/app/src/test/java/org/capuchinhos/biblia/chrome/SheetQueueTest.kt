@@ -1,6 +1,8 @@
 package org.capuchinhos.biblia.chrome
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -110,5 +112,16 @@ class SheetQueueTest {
         assertEquals(null, sheetWayBack(Toast(1, "Copiado", button = false)))
         val back = Toast(2, "Voltar para o Índice", button = true)
         assertEquals(back, sheetWayBack(back))
+    }
+
+    // The way back stays the page's: over the list it would never go.
+    @Test
+    fun theNotesSheetShowsOnlyAPlainToast() {
+        val sheet = Sheet.Notes(NotesSheetState("As minhas notas", "", null, canSave = false, empty = "", entries = emptyList()))
+        assertTrue(toastInSheet(sheet, Toast(1, "Cópia restaurada: 1 versículo", button = false)))
+        assertFalse(toastInSheet(sheet, Toast(2, "Voltar para Mateus 5,3", button = true)))
+        assertFalse(toastInSheet(sheet, null))
+        assertFalse(toastInSheet(notes("Jo 3,16"), Toast(3, "Copiado", button = false)))
+        assertFalse(toastInSheet(null, Toast(4, "Copiado", button = false)))
     }
 }

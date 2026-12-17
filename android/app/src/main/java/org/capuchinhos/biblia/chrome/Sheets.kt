@@ -934,7 +934,7 @@ private fun NotesSheet(chrome: ChromeController, sheet: Sheet.Notes) {
                 }
             }
             // Over the list: what «Restaurar» or «Guardar uma cópia» says, which the page's would be under the sheet.
-            ToastHost(chrome, Modifier.align(Alignment.BottomCenter), bottom = 16.dp)
+            if (toastInSheet(sheet, chrome.toast)) ToastHost(chrome, Modifier.align(Alignment.BottomCenter), bottom = 16.dp)
         }
     }
 }
@@ -1110,6 +1110,13 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
 
 /** A note with the cursor after it, to write on, as iOS opens it. */
 internal fun noteField(text: String) = TextFieldValue(text, TextRange(text.length))
+
+/**
+ * The notes sheet shows a plain toast itself (what «Restaurar» says, while it
+ * stays open), as the page's would be under it. A way back stays the page's:
+ * it would float over the list for good.
+ */
+internal fun toastInSheet(sheet: Sheet?, toast: Toast?): Boolean = sheet is Sheet.Notes && toast != null && !toast.button
 
 /** The toast a sheet offers in its place: one that's a button. */
 internal fun sheetWayBack(toast: Toast?): Toast? = toast?.takeIf { it.button }

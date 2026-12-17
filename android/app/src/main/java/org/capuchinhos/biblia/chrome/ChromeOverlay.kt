@@ -107,8 +107,8 @@ fun ChromeOverlay(chrome: ChromeController) {
             }
             // Over the page and the recent searches alike.
             if (state.mode != ChromeMode.None) NavigationBarProtection(page)
-            // The notes sheet shows it itself: «Restaurar» answers while it stays open.
-            if (chrome.sheet !is Sheet.Notes) ToastHost(chrome, Modifier.align(Alignment.BottomCenter))
+            // Unless the notes sheet shows it itself: «Restaurar» answers while it stays open.
+            if (!toastInSheet(chrome.sheet, chrome.toast)) ToastHost(chrome, Modifier.align(Alignment.BottomCenter))
         }
         // Each anew: a sheet like the one just gone mustn't inherit its
         // hidden state (SheetQueue).
