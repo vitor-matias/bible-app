@@ -43,6 +43,8 @@ final class NoteController: UITableViewController, UITextViewDelegate {
     private let onDelete: () -> Void
     private let onClose: (String) -> Void
     private let onLink: (Int) -> Void
+    /// A way back the sheet covers («Voltar para …»), offered over it.
+    let wayBack: SheetWayBack?
     private lazy var footnotesView: FootnotesTextView? = state.footnotes.map { footnotes in
         let view = FootnotesTextView(footnotes)
         view.isScrollEnabled = false
@@ -54,7 +56,7 @@ final class NoteController: UITableViewController, UITextViewDelegate {
         }
         return view
     }
-    private let textView = UITextView()
+    let textView = UITextView()
     private let placeholderLabel = UILabel()
     private var closed = false
     /// The field's height: what the sheet has left above the keyboard (`fitField`).
@@ -75,9 +77,12 @@ final class NoteController: UITableViewController, UITextViewDelegate {
          onInput: @escaping (String) -> Void,
          onDelete: @escaping () -> Void,
          onClose: @escaping (String) -> Void,
-         onLink: @escaping (Int) -> Void = { _ in }) {
+         onLink: @escaping (Int) -> Void = { _ in },
+         wayBack: (message: String, symbol: String?)? = nil,
+         onWayBack: @escaping () -> Void = {}) {
         self.state = state
         self.onLink = onLink
+        self.wayBack = wayBack.map { SheetWayBack($0, onTap: onWayBack) }
         self.onInput = onInput
         self.onDelete = onDelete
         self.onClose = onClose
@@ -124,8 +129,24 @@ final class NoteController: UITableViewController, UITextViewDelegate {
         placeholderLabel.isHidden = !state.text.isEmpty
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        wayBack?.attach(to: self)
+        // VoiceOver stays within the sheet, a modal view: it has it on the footnotes and the field.
+        if let wayBack {
+            footnotesView?.accessibilityCustomActions = [wayBack.accessibilityAction]
+            textView.accessibilityCustomActions = [wayBack.accessibilityAction]
+        }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        wayBack?.fade(to: 0)
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        wayBack?.fade(to: 1)
         // With footnotes the keyboard waits for a tap in the field: it would
         // cover what was tapped to be read.
         if state.footnotes == nil { textView.becomeFirstResponder() }
@@ -135,6 +156,7 @@ final class NoteController: UITableViewController, UITextViewDelegate {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if isBeingDismissed || navigationController?.isBeingDismissed == true {
+            wayBack?.detach()
             finish()
         }
     }

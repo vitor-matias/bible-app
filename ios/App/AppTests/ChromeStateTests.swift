@@ -1342,3 +1342,25 @@ final class NoteWithFootnotesTests: XCTestCase {
         XCTAssertEqual(links, [0])
     }
 }
+
+final class NoteSheetWayBackTests: XCTestCase {
+    // A footnote's reference left «Voltar para …»; the next verse's marker
+    // opened the note sheet over it, and the way back could not be tapped.
+    func testTheSharedSheetOffersTheWayBackItCovers() throws {
+        var tapped = 0
+        let note = NoteController(
+            state: NoteSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNote",
+                options: JSTypes.coerceDictionaryToJSObject([
+                    "title": "Sl 1,1", "footnotes": ["fontScale": 1, "notes": [["reference": "1.", "parts": [["text": "Ver"]]]]],
+                ]) ?? [:], success: { _, _ in }, error: { _ in })!),
+            onInput: { _ in }, onDelete: {}, onClose: { _ in },
+            wayBack: ("Voltar para Salmo 119 (118),1", "arrow.uturn.backward"), onWayBack: { tapped += 1 })
+        let wayBack = try XCTUnwrap(note.wayBack)
+        note.loadViewIfNeeded()
+        note.viewWillAppear(false)
+        XCTAssertEqual(note.textView.accessibilityCustomActions?.first?.name, "Voltar para Salmo 119 (118),1")
+        wayBack.goBack()
+        XCTAssertEqual(tapped, 1)
+    }
+}

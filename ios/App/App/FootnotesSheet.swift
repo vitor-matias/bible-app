@@ -160,20 +160,15 @@ final class FootnotesController: UIViewController {
     private let state: FootnotesSheetState
     private let onLink: (Int) -> Void
     private let onClose: () -> Void
-    /// The way back that this sheet covers, to offer here, and what taps it.
-    private let wayBack: (message: String, symbol: String?)?
-    private let onWayBack: () -> Void
-    private var wayBackButton: UIButton?
-    /// Keeps it with the sheet, as it comes up, is dragged and goes.
-    private var wayBackFollower: CADisplayLink?
+    /// The way back that this sheet covers, offered over it.
+    private let wayBack: SheetWayBack?
     private let textView: FootnotesTextView
 
     init(state: FootnotesSheetState, wayBack: (message: String, symbol: String?)? = nil,
          onLink: @escaping (Int) -> Void, onWayBack: @escaping () -> Void = {}, onClose: @escaping () -> Void) {
         self.state = state
-        self.wayBack = wayBack
+        self.wayBack = wayBack.map { SheetWayBack($0, onTap: onWayBack) }
         self.onLink = onLink
-        self.onWayBack = onWayBack
         self.onClose = onClose
         textView = FootnotesTextView(state)
         super.init(nibName: nil, bundle: nil)
@@ -220,79 +215,23 @@ final class FootnotesController: UIViewController {
         }
     }
 
-    // The toast is under this sheet until it has come up, and again as it goes:
-    // the capsule shows only in between, so that the two are never both in view.
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard let wayBack, let button = wayBack.attach(to: self) else { return }
+        // The notes' last line can scroll clear of it, where it's over them.
+        textView.textContainerInset.bottom = Self.notesBottomInset(wayBackHeight: button.frame.height)
+        // VoiceOver stays within the sheet, a modal view: it has it on the notes.
+        textView.accessibilityCustomActions = [wayBack.accessibilityAction]
+    }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        fadeWayBack(to: 1)
+        wayBack?.fade(to: 1)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        fadeWayBack(to: 0)
-    }
-
-    private func fadeWayBack(to alpha: CGFloat) {
-        UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState]) {
-            self.wayBackButton?.alpha = alpha
-        }
-    }
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        guard let wayBack, wayBackButton == nil,
-              let container = navigationController?.presentationController?.containerView else { return }
-        let button = wayBackCapsule(wayBack)
-        Self.fitWayBack(button, room: container.bounds.width - 48)
-        // The notes' last line can scroll clear of it, where it's over them.
-        textView.textContainerInset.bottom = Self.notesBottomInset(wayBackHeight: button.frame.height)
-        button.alpha = 0
-        container.addSubview(button)
-        wayBackButton = button
-        followSheet()
-        let follower = CADisplayLink(target: self, selector: #selector(followSheet))
-        follower.add(to: .main, forMode: .common)
-        wayBackFollower = follower
-    }
-
-    /// The toast's capsule, in the sheet's container: the toast itself is under
-    /// this sheet, as anything in the page is.
-    private func wayBackCapsule(_ wayBack: (message: String, symbol: String?)) -> UIButton {
-        var config: UIButton.Configuration
-        if #available(iOS 26.0, *) {
-            config = .glass()
-        } else {
-            config = .plain()
-            config.background.visualEffect = UIBlurEffect(style: .systemThickMaterial)
-        }
-        config.cornerStyle = .capsule
-        config.baseForegroundColor = .label
-        config.title = wayBack.message
-        config.image = wayBack.symbol.flatMap { UIImage(systemName: $0) }
-        config.imagePadding = 8
-        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .medium)
-        // Wraps at the largest text sizes, as the toast does.
-        config.titleLineBreakMode = .byWordWrapping
-        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = limitedFont(.systemFont(ofSize: 15, weight: .semibold), .subheadline)
-            return attributes
-        }
-        config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
-        let goBack = { [weak self] in
-            self?.onWayBack()
-            self?.dismiss(animated: true)
-        }
-        let button = UIButton(configuration: config, primaryAction: UIAction { _ in goBack() })
-        // VoiceOver stays within the sheet, a modal view: it has it on the notes.
-        textView.accessibilityCustomActions = [
-            UIAccessibilityCustomAction(name: wayBack.message) { _ in
-                goBack()
-                return true
-            },
-        ]
-        return button
+        wayBack?.fade(to: 0)
     }
 
     /// Its one line, or, where that is wider than `room`, its wrapped lines at that width.
@@ -328,25 +267,111 @@ final class FootnotesController: UIViewController {
         return CGPoint(x: sheet.midX, y: top + size.height / 2)
     }
 
-    /// From what is on screen, not where the animation is heading.
-    @objc private func followSheet() {
-        guard let button = wayBackButton, let container = button.superview,
-              let sheet = navigationController?.presentationController?.presentedView else { return }
-        let containerLayer = container.layer.presentation() ?? container.layer
-        let sheetLayer = sheet.layer.presentation() ?? sheet.layer
-        let frame = sheetLayer.convert(sheetLayer.bounds, to: containerLayer)
-        button.center = Self.wayBackCenter(sheet: frame, size: button.bounds.size,
-                                           container: container.bounds, safeArea: container.safeAreaInsets)
-    }
-
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if isBeingDismissed || navigationController?.isBeingDismissed == true {
-            wayBackFollower?.invalidate()
-            wayBackFollower = nil
-            wayBackButton?.removeFromSuperview()
-            wayBackButton = nil
+            wayBack?.detach()
             onClose()
         }
+    }
+}
+
+/// A «Voltar para …» toast that a sheet covers, as a capsule in the sheet's
+/// container: the toast itself is under the sheet, as anything in the page is.
+/// It shows only once the sheet is up and until it goes (`fade`), so that the
+/// two are never both in view, and follows the sheet as it is dragged.
+final class SheetWayBack: NSObject {
+    private let wayBack: (message: String, symbol: String?)
+    private let onTap: () -> Void
+    private weak var controller: UIViewController?
+    private(set) var button: UIButton?
+    /// Keeps it with the sheet, as it comes up, is dragged and goes.
+    private var follower: CADisplayLink?
+
+    init(_ wayBack: (message: String, symbol: String?), onTap: @escaping () -> Void) {
+        self.wayBack = wayBack
+        self.onTap = onTap
+    }
+
+    /// Taps it and closes the sheet.
+    func goBack() {
+        onTap()
+        controller?.dismiss(animated: true)
+    }
+
+    var accessibilityAction: UIAccessibilityCustomAction {
+        UIAccessibilityCustomAction(name: wayBack.message) { [weak self] _ in
+            self?.goBack()
+            return true
+        }
+    }
+
+    /// From the sheet's viewWillAppear; the capsule, hidden, or nil before
+    /// the sheet has a container.
+    @discardableResult
+    func attach(to controller: UIViewController) -> UIButton? {
+        guard button == nil, let container = controller.navigationController?.presentationController?.containerView
+        else { return button }
+        self.controller = controller
+        let button = capsule()
+        FootnotesController.fitWayBack(button, room: container.bounds.width - 48)
+        button.alpha = 0
+        container.addSubview(button)
+        self.button = button
+        follow()
+        let follower = CADisplayLink(target: self, selector: #selector(follow))
+        follower.add(to: .main, forMode: .common)
+        self.follower = follower
+        return button
+    }
+
+    func fade(to alpha: CGFloat) {
+        UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState]) {
+            self.button?.alpha = alpha
+        }
+    }
+
+    /// Once the sheet is gone.
+    func detach() {
+        follower?.invalidate()
+        follower = nil
+        button?.removeFromSuperview()
+        button = nil
+    }
+
+    private func capsule() -> UIButton {
+        var config: UIButton.Configuration
+        if #available(iOS 26.0, *) {
+            config = .glass()
+        } else {
+            config = .plain()
+            config.background.visualEffect = UIBlurEffect(style: .systemThickMaterial)
+        }
+        config.cornerStyle = .capsule
+        config.baseForegroundColor = .label
+        config.title = wayBack.message
+        config.image = wayBack.symbol.flatMap { UIImage(systemName: $0) }
+        config.imagePadding = 8
+        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .medium)
+        // Wraps at the largest text sizes, as the toast does.
+        config.titleLineBreakMode = .byWordWrapping
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = limitedFont(.systemFont(ofSize: 15, weight: .semibold), .subheadline)
+            return attributes
+        }
+        config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
+        return UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.goBack() })
+    }
+
+    /// From what is on screen, not where the animation is heading.
+    @objc private func follow() {
+        guard let button, let container = button.superview,
+              let sheet = controller?.navigationController?.presentationController?.presentedView else { return }
+        let containerLayer = container.layer.presentation() ?? container.layer
+        let sheetLayer = sheet.layer.presentation() ?? sheet.layer
+        let frame = sheetLayer.convert(sheetLayer.bounds, to: containerLayer)
+        button.center = FootnotesController.wayBackCenter(
+            sheet: frame, size: button.bounds.size, container: container.bounds, safeArea: container.safeAreaInsets)
     }
 }
