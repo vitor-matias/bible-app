@@ -902,6 +902,7 @@ final class NoteTests: XCTestCase {
         XCTAssertEqual(note.text, "a")
         XCTAssertEqual(note.numberOfSections(in: note.tableView), 2)
         XCTAssertNil(note.tableView(note.tableView, titleForHeaderInSection: 0))
+        XCTAssertEqual(note.minimumFieldHeight, 140)
         let field = note.tableView(note.tableView, cellForRowAt: IndexPath(row: 0, section: 0)).contentView.subviews.compactMap { $0 as? UITextView }.first
         field?.text = "ab"
         field.map(note.textViewDidChange)
@@ -1311,6 +1312,7 @@ final class NoteWithFootnotesTests: XCTestCase {
         XCTAssertEqual(note.tableView(note.tableView, titleForHeaderInSection: 0), "Notas de rodapé")
         XCTAssertEqual(note.tableView(note.tableView, titleForHeaderInSection: 1), "A sua nota")
         XCTAssertNil(note.tableView(note.tableView, titleForHeaderInSection: 2))
+        XCTAssertEqual(note.minimumFieldHeight, 96)
         let first = note.tableView(note.tableView, cellForRowAt: IndexPath(row: 0, section: 0))
         let shown = try XCTUnwrap(textViews(first.contentView).first)
         XCTAssertFalse(shown.isEditable)
@@ -1324,6 +1326,7 @@ final class NoteWithFootnotesTests: XCTestCase {
         note.loadViewIfNeeded()
         XCTAssertEqual(note.numberOfSections(in: note.tableView), 2)
         XCTAssertNil(note.tableView(note.tableView, titleForHeaderInSection: 0))
+        XCTAssertEqual(note.minimumFieldHeight, 140)
     }
 
     func testATappedReferenceSendsItsIndex() throws {

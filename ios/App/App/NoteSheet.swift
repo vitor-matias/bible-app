@@ -59,12 +59,17 @@ final class NoteController: UITableViewController, UITextViewDelegate {
     private var closed = false
     /// The field's height: what the sheet has left above the keyboard (`fitField`).
     private lazy var fieldHeight: NSLayoutConstraint = {
-        let height = textView.heightAnchor.constraint(equalToConstant: Self.minimumFieldHeight)
+        let height = textView.heightAnchor.constraint(equalToConstant: minimumFieldHeight)
         // Below required: the cell's own height settles it while it is being sized.
         height.priority = .defaultHigh
         return height
     }()
     static let minimumFieldHeight: CGFloat = 140
+    /// Under footnotes the field gives way, so «Apagar nota» stays above the keyboard.
+    static let minimumFieldHeightUnderFootnotes: CGFloat = 96
+    var minimumFieldHeight: CGFloat {
+        state.footnotes == nil ? Self.minimumFieldHeight : Self.minimumFieldHeightUnderFootnotes
+    }
 
     init(state: NoteSheetState,
          onInput: @escaping (String) -> Void,
@@ -165,7 +170,7 @@ final class NoteController: UITableViewController, UITextViewDelegate {
         let field = tableView.rectForRow(at: textPath).height
         // The table's own rows, not contentSize, which lags a resize.
         let others = tableView.rect(forSection: tableView.numberOfSections - 1).maxY - field
-        let height = max(Self.minimumFieldHeight, (visible - others).rounded(.down))
+        let height = max(minimumFieldHeight, (visible - others).rounded(.down))
         guard abs(height - field) > 0.5, field > 0 else { return }
         fieldHeight.constant = height
         UIView.performWithoutAnimation { tableView.performBatchUpdates(nil) }
