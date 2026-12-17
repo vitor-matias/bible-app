@@ -1123,6 +1123,23 @@ describe("MarksService before the marks are loaded", () => {
     expect(stored.find((m) => m.verse === 9)?.note?.text).toBe("Paz")
   })
 
+  // What the sheet's «Apagar nota» does before the load: the typed text is
+  // written, then the deletion. With an older note already stored, that older
+  // note must not survive, and Desfazer brings back what was typed.
+  it("takes away a stored note after a text typed and deleted before the load", async () => {
+    const written = marks.setNote(verse, "Nova", cite)
+    const deleted = marks.setNote(verse, "", cite)
+    release()
+    await Promise.all([written, deleted])
+
+    expect(marks.noteOf(verse)).toBeUndefined()
+    expect(stored[0].note).toBeUndefined()
+    expect(stored[0].noteCleared).toEqual(expect.any(Number))
+
+    await marks.putNoteBack(verse, "Nova", cite)
+    expect(marks.noteOf(verse)?.text).toBe("Nova")
+  })
+
   it("still takes it away on purpose once loaded", async () => {
     release()
     await vi.waitFor(() => expect(marks.loaded()).toBe(true))
