@@ -255,6 +255,18 @@ describe("NotesBackupService", () => {
       )
     })
 
+    it("refuses the text of a file over the limit", async () => {
+      // A real copy, padded: only the size is wrong with it.
+      await backup.restoreText(
+        backup.serialize() + " ".repeat(BACKUP_MAX_BYTES + 1),
+      )
+
+      expect(store.restore).not.toHaveBeenCalled()
+      expect(toast.show).toHaveBeenCalledWith(
+        "Este ficheiro não é uma cópia das suas notas",
+      )
+    })
+
     it("says so when the file picked can't be read", async () => {
       const gone = picked("")
       vi.spyOn(gone, "text").mockRejectedValue(
