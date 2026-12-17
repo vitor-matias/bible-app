@@ -1132,6 +1132,52 @@ describe("StudyLayoutComponent", () => {
     expect(layout().visibleVerse()).toBe(2)
   })
 
+  // Scrolls the page makes for the reader (stepping to a verse) must not take
+  // the panel off the verse chosen: only the reader's own do.
+  describe("which scrolls are the reader's", () => {
+    const scroll = async (before?: string) => {
+      await render()
+      const pane = fixture.nativeElement.querySelector(
+        ".study-pane",
+      ) as HTMLElement
+      for (const verse of fixture.nativeElement.querySelectorAll("verse")) {
+        ;(verse as HTMLElement).style.display = "block"
+        ;(verse as HTMLElement).style.height = "900px"
+      }
+      pane.style.overflowY = "auto"
+      pane.style.height = "300px"
+      pane.style.flex = "none"
+      if (before) pane.dispatchEvent(new Event(before))
+      pane.scrollTop = 1000
+      pane.dispatchEvent(new Event("scroll"))
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+
+    it("counts a scroll that follows the wheel", async () => {
+      await scroll("wheel")
+
+      expect(layout().readerScroll()).toBe(1)
+    })
+
+    it("counts a scroll after a scrolling key, and not one after j", async () => {
+      await render()
+      const pane = fixture.nativeElement.querySelector(
+        ".study-pane",
+      ) as HTMLElement
+      pane.dispatchEvent(new KeyboardEvent("keydown", { key: "j" }))
+      expect(layout()["lastReaderInput"]).toBe(Number.NEGATIVE_INFINITY)
+      pane.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown" }))
+      expect(layout()["lastReaderInput"]).toBeGreaterThan(0)
+    })
+
+    it("leaves a scroll the page made on its own uncounted", async () => {
+      await scroll()
+
+      expect(layout().visibleVerse()).toBe(2)
+      expect(layout().readerScroll()).toBe(0)
+    })
+  })
+
   it("shows auto-scroll's controls in the text's column when the reader asked", async () => {
     await render()
     expect(

@@ -114,6 +114,7 @@ describe("StudyPanelComponent", () => {
     chapter?: Chapter | null
     selection?: PanelSelection | null
     visibleVerse?: Verse["number"]
+    readerScroll?: number
     collapsed?: boolean
   }): void {
     // setInput, not a hand-written ngOnChanges: it runs the same input
@@ -1315,14 +1316,47 @@ describe("StudyPanelComponent", () => {
       })
       expect(component.activeVerse).toBe(12)
 
+      // The page scrolling by itself (stepping to a verse brings it into
+      // view) is not the reader's: the panel stays on the verse.
       setInputs({ visibleVerse: 39 })
+      expect(component.activeVerse).toBe(12)
 
-      expect(component.activeVerse).toBe(39)
+      setInputs({ visibleVerse: 40, readerScroll: 1 })
+
+      expect(component.activeVerse).toBe(40)
       expect(component.isCurrent(12)).toBe(true)
 
       // A new choice takes the panel back to it.
       setInputs({ selection: { verse: chosen } })
       expect(component.activeVerse).toBe(12)
+    })
+
+    // The reader had taken hold of the panel by hand: the text they then scroll
+    // is what they are reading.
+    it("takes the panel back when the reader scrolls the text", async () => {
+      vi.useFakeTimers()
+      bibleRef.extract.mockReturnValue([reference("mrk", 12, 31)])
+      const first = verse(34, [references("Mc 12,28")])
+      const second = verse(39, [references("Mc 12,31")])
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [first, second] },
+        visibleVerse: 34,
+      })
+      await vi.advanceTimersByTimeAsync(50)
+      fixture.nativeElement
+        .querySelector(".tab-body")
+        .dispatchEvent(new Event("wheel"))
+      const follow = vi.spyOn(
+        component as unknown as { scrollActiveIntoView: () => void },
+        "scrollActiveIntoView",
+      )
+
+      setInputs({ visibleVerse: 39 })
+      expect(follow).not.toHaveBeenCalled()
+
+      setInputs({ visibleVerse: 40, readerScroll: 1 })
+      expect(follow).toHaveBeenCalled()
     })
 
     it("goes back to following the screen once the verse is let go", () => {

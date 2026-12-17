@@ -60,6 +60,19 @@ const CONTAINER_CLASSES = {
  * chrome row also reads, so the layout writes its state there rather than
  * keeping it to itself.
  */
+/** How soon after the reader's wheel, touch or key a scroll is still theirs. */
+const READER_SCROLL_MS = 800
+/** The keys that scroll the text, as against the study mode's own (j, k). */
+const SCROLL_KEYS = new Set([
+  "PageDown",
+  "PageUp",
+  "ArrowDown",
+  "ArrowUp",
+  "Home",
+  "End",
+  " ",
+])
+
 @Component({
   selector: "study-layout",
   standalone: true,
@@ -133,6 +146,14 @@ export class StudyLayoutComponent {
 
   /** The verse at the top of the text, as the reader scrolls: the one being read. */
   readonly visibleVerse = signal<Verse["number"] | undefined>(undefined)
+  /**
+   * Counts the scrolls the reader made, as against those the page made for
+   * them (stepping through the verses brings the chosen one into view): only
+   * the reader's take the panel along once a verse is chosen, and take it
+   * back from a panel they had been reading.
+   */
+  readonly readerScroll = signal(0)
+  private lastReaderInput = Number.NEGATIVE_INFINITY
   private visibleFrame?: number
 
   /** The passage open beside the chapter, if any, and what became of its fetch. */
@@ -179,6 +200,7 @@ export class StudyLayoutComponent {
           this.syncContainer()
           this.watchFooter()
           this.watchWidth()
+          this.watchReaderInput()
           this.columns.measure()
           this.cdr.markForCheck()
           this.studyMode.layoutDrawn.set(true)
@@ -294,7 +316,33 @@ export class StudyLayoutComponent {
     this.visibleFrame = requestAnimationFrame(() => {
       this.visibleFrame = undefined
       this.visibleVerse.set(this.firstVisibleVerse())
+      if (performance.now() - this.lastReaderInput < READER_SCROLL_MS) {
+        this.readerScroll.update((count) => count + 1)
+      }
     })
+  }
+
+  /**
+   * Notes when the reader reaches for the text's scroll: the wheel, a finger,
+   * the scrollbar or a scrolling key. Native and passive, as a wheel event per
+   * frame has no business running change detection.
+   */
+  private watchReaderInput(): void {
+    const pane = this.scroller
+    if (!pane) return
+    const note = () => {
+      this.lastReaderInput = performance.now()
+    }
+    for (const name of ["wheel", "touchmove", "pointerdown"]) {
+      pane.addEventListener(name, note, { passive: true })
+    }
+    pane.addEventListener(
+      "keydown",
+      (event) => {
+        if (SCROLL_KEYS.has(event.key)) note()
+      },
+      { passive: true },
+    )
   }
 
   /** The first verse whose text has not yet passed above the fold (a little tolerance). */

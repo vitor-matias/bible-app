@@ -258,6 +258,8 @@ export class StudyPanelComponent implements OnChanges {
    * wins over where the reader happens to have scrolled.
    */
   @Input() visibleVerse?: Verse["number"]
+  /** Counts the scrolls of the text the reader made: each takes the panel along. */
+  @Input() readerScroll = 0
   /** Folded away to a strip, leaving the reading column the width. */
   @Input() collapsed = false
 
@@ -438,9 +440,14 @@ export class StudyPanelComponent implements OnChanges {
       this.loadIncoming()
       this.scrollActiveIntoView()
     }
-    if (changes["visibleVerse"] && !this.readerHoldsPanel) {
-      // (Not in the pass that brought the choice: that one is the panel's to go to.)
-      if (this.selection && !changes["selection"]) this.followingScroll = true
+    // The reader scrolls the text: it is the text they are reading now, whatever
+    // they chose before or had been reading in the panel.
+    if (changes["readerScroll"] && !changes["readerScroll"].firstChange) {
+      this.readerHoldsPanel = false
+      if (this.selection) this.followingScroll = true
+      this.scrollActiveIntoView()
+    }
+    if (changes["visibleVerse"] && !this.selection && !this.readerHoldsPanel) {
       this.scrollActiveIntoView()
     }
     // Unfolded: the follow skipped everything while it was hidden, so it starts
