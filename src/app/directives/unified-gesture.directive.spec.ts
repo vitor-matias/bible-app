@@ -92,6 +92,16 @@ describe("UnifiedGesturesDirective", () => {
       expect(last().percent).toBe(130)
     })
 
+    // Pixel-sized text in the study columns follows by this number.
+    it("hands the size on as a scale, for what is set in pixels", () => {
+      stored = 120
+      directive.ngOnInit()
+      expect(element.style.getPropertyValue("--reader-text-scale")).toBe("1.2")
+
+      directive.increaseFontSize(10)
+      expect(element.style.getPropertyValue("--reader-text-scale")).toBe("1.3")
+    })
+
     // Nothing to reset before the reader has chosen a size.
     it("has nothing to reset at the size the text opens at", () => {
       directive.ngOnInit()
@@ -456,6 +466,21 @@ describe("UnifiedGesturesDirective", () => {
       call("onTouchEnd", { changedTouches: [touch(moves[moves.length - 1])] })
       return { swiped, moved, cancelled, preventDefault }
     }
+
+    // A divider's drag also reached the host: its release turned the chapter.
+    it("not when the finger came down on a control that keeps the drag", () => {
+      const divider = document.createElement("div")
+      divider.setAttribute("data-no-swipe", "")
+      const inside = divider.appendChild(document.createElement("span"))
+      const swiped = vi.fn().mockName("swiped")
+      directive.swipeLeft.subscribe(swiped)
+      vi.spyOn(Date, "now").mockReturnValueOnce(0).mockReturnValueOnce(100)
+
+      call("onTouchStart", { target: inside, touches: [touch([200, 10])] })
+      call("onTouchEnd", { changedTouches: [touch([0, 15])] })
+
+      expect(swiped).not.toHaveBeenCalled()
+    })
 
     it("never on a diagonal flick", () => {
       const { swiped } = gesture(

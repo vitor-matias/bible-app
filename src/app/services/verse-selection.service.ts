@@ -10,6 +10,7 @@ import {
 import { shareableUrl } from "../config"
 import { citationFor, verseLink } from "../utils/citation"
 import { cleanAbbreviation, passageLabel } from "../utils/passage-label"
+import { clickIfMouse } from "../utils/pointer-hint"
 import { verseLines, verseText } from "../utils/text-search"
 import {
   nextSelection,
@@ -196,7 +197,11 @@ export class VerseSelectionService {
       this.hintTimer = undefined
       if (this.count() || this.preferences.getVerseHintSeen()) return
       this.preferences.setVerseHintSeen()
-      this.toast.show(VERSE_HINT, { duration: VERSE_HINT_MS })
+      // The apps are touch: only the website says «Clique» to a mouse.
+      this.toast.show(
+        this.nativeChrome.enabled ? VERSE_HINT : clickIfMouse(VERSE_HINT),
+        { duration: VERSE_HINT_MS },
+      )
     }, VERSE_HINT_DELAY_MS)
   }
 

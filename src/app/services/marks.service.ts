@@ -9,6 +9,7 @@ import {
 } from "@angular/core"
 import { foldText, indexOfWord, searchWords } from "../utils/text-search"
 import { DatabaseService } from "./database.service"
+import { NativeChromeService } from "./native-chrome.service"
 
 /** Query parameters that open a passage: verseStart, and verseEnd for a range. */
 export interface VerseLink {
@@ -221,6 +222,49 @@ export function restoreMarks(
   return mergeMarks(mine, back)
 }
 
+/** localStorage keys of the departure journal: one per page and verse. */
+const DRAFT_PREFIX = "offline-bible-note-draft:"
+
+/**
+ * A note whose write may not outlive the page. IndexedDB's read-then-write
+ * needs the page alive for a turn of the event loop, which a reload or a
+ * closing tab does not give: this is written synchronously instead, and
+ * applied on the next load (MarksService.applyDrafts). A journal, not a store.
+ */
+interface Draft {
+  bookId: string
+  chapter: number
+  verse: number
+  to?: number
+  cite: Citation
+  title?: string
+  text: string
+  /** When it was typed: it wins only over a note stored before this. */
+  typed: number
+}
+
+/** A draft read back, or null for anything that is not one. */
+function parseDraft(raw: string | null): Draft | null {
+  try {
+    const d = JSON.parse(raw ?? "")
+    const ok =
+      typeof d?.bookId === "string" &&
+      Number.isInteger(d.chapter) &&
+      Number.isInteger(d.verse) &&
+      typeof d.text === "string" &&
+      d.text.trim() &&
+      d.text.length <= MAX_NOTE &&
+      typeof d.typed === "number" &&
+      typeof d.cite?.label === "string" &&
+      d.cite.link &&
+      (d.to === undefined || Number.isInteger(d.to)) &&
+      (d.title === undefined || typeof d.title === "string")
+    return ok ? (d as Draft) : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * The marks left of the runs that `chosen` takes verses out of, each cited
  * again for the verses that stay together.
@@ -291,6 +335,12 @@ export class MarksService {
   >()
 
   private channel?: BroadcastChannel
+  /** Names this page's drafts, so two tabs leave one each, not one between them. */
+  private readonly pageId = Math.random().toString(36).slice(2)
+  /** Notes handed to a write that has not been confirmed, by verse. */
+  private readonly unconfirmed = new Map<string, Draft>()
+  private leaving = false
+  private readonly app = inject(NativeChromeService).enabled
 
   constructor() {
     // Not while prerendering: no IndexedDB, no reader's marks, and an open
@@ -299,7 +349,28 @@ export class MarksService {
       this.isLoaded.set(true)
       return
     }
-    this.saving = this.load()
+    this.saving = this.load().then(() => {
+      this.applyDrafts()
+    })
+    // The page is going (a reload, a closing tab) or hidden: whatever has not
+    // been confirmed is journaled now, in this turn.
+    const leave = () => {
+      this.leaving = true
+      for (const [k, draft] of this.unconfirmed) this.journal(k, draft)
+    }
+    const stay = () => {
+      this.leaving = false
+    }
+    const onVisibility = () =>
+      document.visibilityState === "hidden" ? leave() : stay()
+    window.addEventListener("pagehide", leave)
+    window.addEventListener("pageshow", stay)
+    document.addEventListener("visibilitychange", onVisibility)
+    inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener("pagehide", leave)
+      window.removeEventListener("pageshow", stay)
+      document.removeEventListener("visibilitychange", onVisibility)
+    })
     if (typeof BroadcastChannel === "undefined") return
     const channel = new BroadcastChannel(MARKS_CHANNEL)
     this.channel = channel
@@ -308,6 +379,73 @@ export class MarksService {
       this.saving = this.saving.catch(() => {}).then(() => this.load())
     }
     inject(DestroyRef).onDestroy(() => channel.close())
+  }
+
+  private journal(verseKey: string, draft: Draft): void {
+    try {
+      localStorage.setItem(
+        `${DRAFT_PREFIX}${this.pageId}:${verseKey}`,
+        JSON.stringify(draft),
+      )
+    } catch {
+      // No storage (a private window, a full disk): the write is all there is.
+    }
+  }
+
+  private unjournal(verseKey: string): void {
+    try {
+      localStorage.removeItem(`${DRAFT_PREFIX}${this.pageId}:${verseKey}`)
+    } catch {}
+  }
+
+  /**
+   * Drafts left by pages that went before the write finished (this page's
+   * own are never here: its id is new): each goes through setNote if it is
+   * newer than the note stored, and is removed. Unreadable ones are removed.
+   * A write that fails leaves its draft for the next load.
+   */
+  private applyDrafts(): void {
+    const keys: string[] = []
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i)
+        if (k?.startsWith(DRAFT_PREFIX)) keys.push(k)
+      }
+    } catch {
+      return
+    }
+    // Oldest first: of two drafts for one verse, the last typed is written last.
+    const drafts = keys
+      .map((k) => {
+        let draft: Draft | null = null
+        try {
+          draft = parseDraft(localStorage.getItem(k))
+        } catch {}
+        return { k, draft }
+      })
+      .sort((a, b) => (a.draft?.typed ?? 0) - (b.draft?.typed ?? 0))
+    for (const { k, draft } of drafts) {
+      const done = () => {
+        try {
+          localStorage.removeItem(k)
+        } catch {}
+      }
+      if (!draft) {
+        done()
+        continue
+      }
+      const { bookId, chapter, verse, text, cite, to, title, typed } = draft
+      const had = this.marks().find(
+        (m) =>
+          m.bookId === bookId && m.chapter === chapter && m.verse === verse,
+      )
+      if (noteTime(had) >= typed) {
+        done()
+        continue
+      }
+      const from = { bookId, chapterNumber: chapter, number: verse } as Verse
+      this.setNote(from, text, cite, to, title).then(done, () => {})
+    }
   }
 
   private async load(): Promise<void> {
@@ -514,7 +652,50 @@ export class MarksService {
     to?: number,
     title?: string,
   ): Promise<boolean> {
-    return this.writeNote(from, text, cite, to, title)
+    const k = key(from.bookId, from.chapterNumber, from.number)
+    const body = text.slice(0, MAX_NOTE)
+    // A verse written on in this visit is one the reader does see, its save
+    // perhaps still waiting for the load: emptied, the note must go.
+    if (body.trim()) this.typed.add(k)
+    else if (!this.isLoaded() && !this.typed.has(k)) {
+      return Promise.resolve(true)
+    }
+    const draft: Draft | undefined =
+      body.trim() && !this.app
+        ? {
+            bookId: from.bookId,
+            chapter: from.chapterNumber,
+            verse: from.number,
+            ...(to !== undefined && to !== from.number ? { to } : {}),
+            cite,
+            // "" too: a title removed must stay removed.
+            ...(title === undefined
+              ? {}
+              : { title: title.trim().slice(0, MAX_TITLE) }),
+            text: body,
+            typed: Date.now(),
+          }
+        : undefined
+    if (draft) {
+      // Until the write is confirmed, a draft stands in for it if the page goes.
+      this.unconfirmed.set(k, draft)
+      if (this.leaving) this.journal(k, draft)
+    }
+    // This text's own, or the one of the note being taken away.
+    const waiting = this.unconfirmed.get(k)
+    const written = this.write(from, body, cite, to, title, k)
+    void written.then(
+      (kept) => {
+        // Stored, or taken away: its draft must not bring it back. One typed
+        // since stays, and a refused write rejects and leaves the draft too.
+        if ((kept || !draft) && this.unconfirmed.get(k) === waiting) {
+          this.unconfirmed.delete(k)
+          this.unjournal(k)
+        }
+      },
+      () => {},
+    )
+    return written
   }
 
   /**
@@ -528,25 +709,19 @@ export class MarksService {
     to?: number,
     title?: string,
   ): Promise<boolean> {
-    return this.writeNote(from, text, cite, to, title, true)
+    const k = key(from.bookId, from.chapterNumber, from.number)
+    return this.write(from, text, cite, to, title, k, true)
   }
 
-  private writeNote(
+  private write(
     from: Verse,
-    text: string,
+    body: string,
     cite: Citation,
     to: number | undefined,
     title: string | undefined,
+    k: string,
     onlyIfNone = false,
   ): Promise<boolean> {
-    const k = key(from.bookId, from.chapterNumber, from.number)
-    const body = text.slice(0, MAX_NOTE)
-    // A verse written on in this visit is one the reader does see, its save
-    // perhaps still waiting for the load: emptied, the note must go.
-    if (body.trim()) this.typed.add(k)
-    else if (!this.isLoaded() && !this.typed.has(k)) {
-      return Promise.resolve(true)
-    }
     return this.save((marks) => {
       const current = marks.find((m) => markKey(m) === k) ?? {
         bookId: from.bookId,
