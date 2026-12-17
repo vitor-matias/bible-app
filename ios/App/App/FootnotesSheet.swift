@@ -293,6 +293,8 @@ final class SheetWayBack: NSObject {
         self.onTap = onTap
     }
 
+    var message: String { wayBack.message }
+
     /// Taps it and closes the sheet.
     func goBack() {
         onTap()

@@ -44,7 +44,7 @@ final class NoteController: UITableViewController, UITextViewDelegate {
     private let onClose: (String) -> Void
     private let onLink: (Int) -> Void
     /// A way back the sheet covers («Voltar para …»), offered over it.
-    let wayBack: SheetWayBack?
+    private(set) var wayBack: SheetWayBack?
     private lazy var footnotesView: FootnotesTextView? = state.footnotes.map { footnotes in
         let view = FootnotesTextView(footnotes)
         view.isScrollEnabled = false
@@ -131,12 +131,25 @@ final class NoteController: UITableViewController, UITextViewDelegate {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        wayBack?.attach(to: self)
+        guard let wayBack else { return }
+        // The last rows scroll clear of it, where it's at the sheet's foot (its 12-point gap).
+        if let button = wayBack.attach(to: self) { tableView.contentInset.bottom = button.frame.height + 12 }
         // VoiceOver stays within the sheet, a modal view: it has it on the footnotes and the field.
-        if let wayBack {
-            footnotesView?.accessibilityCustomActions = [wayBack.accessibilityAction]
-            textView.accessibilityCustomActions = [wayBack.accessibilityAction]
-        }
+        footnotesView?.accessibilityCustomActions = [wayBack.accessibilityAction]
+        textView.accessibilityCustomActions = [wayBack.accessibilityAction]
+    }
+
+    /// The page's toast changed: unless it still offers the same way back, the
+    /// copy goes, as tapping it would do nothing but close the sheet.
+    func toastChanged(to active: (message: String, symbol: String?)?) {
+        guard let wayBack, active?.message != wayBack.message else { return }
+        wayBack.detach()
+        self.wayBack = nil
+        guard isViewLoaded else { return }
+        footnotesView?.accessibilityCustomActions = nil
+        textView.accessibilityCustomActions = nil
+        tableView.contentInset.bottom = 0
+        fitField()
     }
 
     override func viewWillDisappear(_ animated: Bool) {

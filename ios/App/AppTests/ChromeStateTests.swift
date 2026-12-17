@@ -1363,4 +1363,43 @@ final class NoteSheetWayBackTests: XCTestCase {
         wayBack.goBack()
         XCTAssertEqual(tapped, 1)
     }
+
+    // Expanded, the sheet had the capsule at its foot, over the last rows and
+    // «Apagar nota»; and once a failed save's toast replaced the way back,
+    // the copy stayed, and tapping it only closed the sheet.
+    func testTheCopyKeepsClearOfTheRowsAndGoesWithTheToast() throws {
+        let chrome = ChromeViewController()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = chrome
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        chrome.toast.show("Voltar para Salmo 119 (118),1", symbol: "arrow.uturn.backward", onTap: {})
+        chrome.presentNote(NoteSheetState(CAPPluginCall(
+            callbackId: "1", methodName: "showNote",
+            options: JSTypes.coerceDictionaryToJSObject([
+                "title": "Sl 1,1", "canDelete": true,
+                "footnotes": ["fontScale": 1, "notes": [["reference": "1.", "parts": [["text": "Ver"]]]]],
+            ]) ?? [:], success: { _, _ in }, error: { _ in })!)) { _ in }
+        let note = try XCTUnwrap((chrome.presentedViewController as? UINavigationController)?
+            .viewControllers.first as? NoteController)
+        // Polled: the sheet's container comes with the presentation.
+        let deadline = Date().addingTimeInterval(10)
+        while note.wayBack?.button == nil, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        let button = try XCTUnwrap(note.wayBack?.button)
+        XCTAssertEqual(note.tableView.contentInset.bottom, button.frame.height + 12)
+
+        // The same way back, shown again, keeps it.
+        chrome.toast.show("Voltar para Salmo 119 (118),1", symbol: "arrow.uturn.backward", onTap: {})
+        XCTAssertNotNil(note.wayBack)
+
+        chrome.toast.show("Não foi possível guardar a nota")
+        XCTAssertNil(note.wayBack)
+        XCTAssertNil(button.superview)
+        XCTAssertEqual(note.textView.accessibilityCustomActions ?? [], [])
+        XCTAssertEqual(note.tableView.contentInset.bottom, 0)
+        chrome.dismiss(animated: false)
+    }
 }

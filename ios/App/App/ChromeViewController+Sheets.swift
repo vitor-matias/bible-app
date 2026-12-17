@@ -151,6 +151,7 @@ extension ChromeViewController {
             // The sheet would cover a way back, as the footnotes sheet would: it offers it.
             self?.toast.tapped()
         })
+        toast.onChange = { [weak self, weak note] in note?.toastChanged(to: self?.toast.activeButton) }
         let sheet = UINavigationController(rootViewController: note)
         sheet.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
         if let controller = sheet.sheetPresentationController {
