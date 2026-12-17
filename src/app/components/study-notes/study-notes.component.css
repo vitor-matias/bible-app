@@ -156,3 +156,7 @@ a {
     outline: 2px solid Highlight;
   }
 }
+
+.delete {
+  margin-top: 8px;
+}

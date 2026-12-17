@@ -523,6 +523,26 @@ describe("StudyNotesComponent", () => {
       expect(toast.showUndo).toHaveBeenCalledOnce()
     })
 
+    it("deletes the note from «Apagar nota», with Desfazer, and only when there is one", async () => {
+      await start([note(3, "Escrita")])
+      select(4)
+      await settle()
+      expect(document.body.textContent).not.toContain("Apagar nota")
+
+      select(3)
+      await settle()
+      await type("meio escrito")
+      const button = Array.from(
+        document.body.querySelectorAll<HTMLButtonElement>("button"),
+      ).find((el) => el.textContent?.includes("Apagar nota"))
+      button?.click()
+      await settle(NOTES_TAB_SAVE_MS * 3)
+
+      expect(savedNote(3)).toBeUndefined()
+      expect(toast.showUndo).toHaveBeenCalledOnce()
+      expect(toast.showUndo.mock.calls[0][0]).toBe("Nota apagada")
+    })
+
     it("has nothing to take away from a verse with no note", async () => {
       await start([])
       select(3)

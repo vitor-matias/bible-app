@@ -429,44 +429,14 @@
   margin: 0 0 16px;
 }
 
-/* The reader's own note among the edition's footnotes: a head with the pencil,
-   the passage and «Editar», then the note. The text's own colour, as the pencil
-   beside a verse is: the reader's, not the edition's red. */
-.footnote.own {
-  display: block;
-}
-
-.own-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 2px;
-}
-
-.own-icon {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  font-size: 18px;
-  color: var(--text-color);
-}
-
-.own-cite {
-  font-weight: 700;
-  color: var(--text-color);
-}
-
+/* The reader's own note among the edition's footnotes: laid out as one, with the
+   verse's red number, then the note and «Editar». */
 .own-note {
   display: inline-flex;
-  margin-left: auto;
+  margin-left: 8px;
   padding: 2px 8px;
   color: var(--study-accent-text);
   text-decoration: underline;
-}
-
-.own-body {
-  display: block;
-  line-height: 1.5;
 }
 
 .own-title {
@@ -474,7 +444,6 @@
 }
 
 .own-text {
-  display: block;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

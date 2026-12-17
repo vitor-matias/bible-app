@@ -190,15 +190,12 @@
           }
         </span>
         } @else if (row.note; as note) {
-        <span class="own-head">
-          <mat-icon class="own-icon" aria-hidden="true">edit_note</mat-icon>
-          <span class="own-cite">{{ note.cite.label }}</span>
-          <button type="button" class="study-quiet-button own-note" (click)="openOwnNote(row.verse!)" [attr.aria-label]="'Editar a sua nota: ' + note.cite.label">Editar</button>
-        </span>
-        <span class="own-body">
+        <span class="footnote-reference">{{ chapter?.number }}, {{ row.verseNumber }}</span>
+        <span class="footnote-text own-text">
           @if (note.title) {<strong class="own-title">{{ note.title }}</strong>}
-          <span class="own-text">{{ note.text }}</span>
+          {{ note.text }}
         </span>
+        <button type="button" class="study-quiet-button own-note" (click)="openOwnNote(row.verse!)" [attr.aria-label]="'Editar a sua nota: ' + note.cite.label">Editar</button>
         }
       </li>
       }

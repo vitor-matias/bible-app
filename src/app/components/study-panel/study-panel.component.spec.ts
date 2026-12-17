@@ -1621,7 +1621,7 @@ describe("StudyPanelComponent", () => {
       ).map((row) => row.textContent?.replace(/\s+/g, " ").trim())
       expect(rows).toHaveLength(4)
       expect(rows[0]).toContain("primeira nota")
-      expect(rows[1]).toContain("Mateus 22,2")
+      expect(rows[1]).toContain("22, 2")
       expect(rows[1]).toContain("nota 2")
       expect(rows[2]).toContain("nota 5")
       expect(rows[3]).toContain("segunda nota")
