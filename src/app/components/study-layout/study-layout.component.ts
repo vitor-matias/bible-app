@@ -637,6 +637,7 @@ export class StudyLayoutComponent {
     // The scroll below is the page's own, not the reader's, whatever they
     // were doing a moment ago: a wheel just before the step would count it.
     this.lastReaderInput = Number.NEGATIVE_INFINITY
+    this.pointerHeld = false
     // Only as far as it takes to see it: a step within the screen moves the
     // mark, not the text under the reader's eyes.
     this.scroller
@@ -655,6 +656,7 @@ export class StudyLayoutComponent {
     // The click that asked (a footnote marker, in the text) is the reader's, but
     // the pane reflowing as the panel unfolds, and any scroll it brings, is not.
     this.lastReaderInput = Number.NEGATIVE_INFINITY
+    this.pointerHeld = false
     this.cdr.detectChanges()
     this.panel()?.openTab(tab, focus, atChosen)
   }

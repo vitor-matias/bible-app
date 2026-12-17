@@ -1230,6 +1230,17 @@ describe("StudyLayoutComponent", () => {
       expect(layout()["lastReaderInput"]).toBe(Number.NEGATIVE_INFINITY)
     })
 
+    it("lets go of a held press when the page scrolls for the reader", async () => {
+      await render()
+      fixture.nativeElement
+        .querySelector(".study-pane")
+        .dispatchEvent(new Event("pointerdown"))
+
+      layout()["showTab"]("footnotes")
+
+      expect(layout()["pointerHeld"]).toBe(false)
+    })
+
     it("leaves a scroll the page made on its own uncounted", async () => {
       await scroll()
 
