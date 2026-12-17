@@ -32,6 +32,7 @@ import { NetworkService } from "../../services/network.service"
 import { NotesService } from "../../services/notes.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PICKER_HINT_DELAY_MS } from "../../services/passage-picker-hint.service"
+import { StudyModeService } from "../../services/study-mode.service"
 import { ThemeService } from "../../services/theme.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
@@ -40,6 +41,7 @@ import {
   ReaderMenuComponent,
 } from "../reader-menu/reader-menu.component"
 import { ReportProblemComponent } from "../report-problem/report-problem.component"
+import { StudyShortcutsComponent } from "../study-shortcuts/study-shortcuts.component"
 import { HeaderComponent } from "./header.component"
 
 describe("HeaderComponent", () => {
@@ -360,6 +362,164 @@ describe("HeaderComponent", () => {
     component.openMyNotes()
 
     expect(routerSpy.navigate).toHaveBeenCalledWith(["/notas"])
+  })
+
+  describe("study mode's entry in the menu", () => {
+    let study: StudyModeService
+
+    /** The window as wide as study mode needs, or not: the service measures a real one. */
+    const setWindow = (wide: boolean) =>
+      (study as unknown as { wide: { set: (wide: boolean) => void } }).wide.set(
+        wide,
+      )
+    const render = () => {
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+    }
+    const setBook = (id: string) => {
+      fixture.componentRef.setInput("book", {
+        id,
+        name: id,
+        shortName: id,
+        abrv: id,
+        chapterCount: 50,
+      })
+      render()
+    }
+
+    beforeEach(() => {
+      localStorage.removeItem("studyMode")
+      study = TestBed.inject(StudyModeService)
+    })
+
+    afterEach(() => {
+      localStorage.removeItem("studyMode")
+    })
+
+    // Nothing to offer below 1024 px, and in the apps the service never says it can.
+    it("is not offered where study mode cannot be shown", () => {
+      setWindow(false)
+      render()
+
+      expect(component.studyModeItem).toBeNull()
+    })
+
+    it("offers the way in, then the way back out", () => {
+      setWindow(true)
+      render()
+      expect(component.studyModeItem).toBe("off")
+
+      study.setEnabled(true)
+      render()
+      expect(component.studyModeItem).toBe("on")
+    })
+
+    // The About page and the index have no study layout.
+    it("is not offered on the About page or the index", () => {
+      setWindow(true)
+
+      setBook("about")
+      expect(component.studyModeItem).toBeNull()
+
+      setBook("indice/amor")
+      expect(component.studyModeItem).toBeNull()
+    })
+
+    // Its code loads with the first look at the list, not with the page.
+    it("opens the list of study mode's keys", async () => {
+      component.openShortcuts()
+
+      await vi.waitFor(() => expect(dialogSpy.open).toHaveBeenCalled())
+      expect(dialogSpy.open.mock.lastCall?.[0]).toBe(StudyShortcutsComponent)
+    })
+
+    it("turns study mode on from the menu and counts it", () => {
+      setWindow(true)
+
+      component.onToggleStudyMode()
+
+      expect(study.enabled()).toBe(true)
+      expect(analyticsServiceSpy.track).toHaveBeenCalledWith(
+        "study_mode_toggle",
+        expect.objectContaining({ enabled: true, book: "gen" }),
+      )
+    })
+
+    // The toolbar's own search and book chip give way to the one row.
+    it("swaps the toolbar for the one-row chrome once the layout is drawn", () => {
+      const toolbar = () => fixture.nativeElement.querySelector("mat-toolbar")
+      const chrome = () => fixture.nativeElement.querySelector(".study-chrome")
+      expect(toolbar()).not.toBeNull()
+
+      study.layoutDrawn.set(true)
+      render()
+
+      expect(toolbar()).toBeNull()
+      expect(chrome()).not.toBeNull()
+      expect(chrome().querySelector(".menuButton")).not.toBeNull()
+    })
+  })
+
+  // The toolbar and the one-row chrome each draw their own menu button: the
+  // swap destroyed the one the reader was on, and the focus fell to the page.
+  describe("the focus across the swap of chrome", () => {
+    let study: StudyModeService
+    const menuButton = () =>
+      fixture.nativeElement.querySelector(MENU_BUTTON) as HTMLElement
+    const swapTo = async (drawn: boolean) => {
+      study.layoutDrawn.set(drawn)
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+      await fixture.whenStable()
+      TestBed.tick()
+    }
+
+    beforeEach(() => {
+      study = TestBed.inject(StudyModeService)
+    })
+
+    it("goes to the new menu button after Modo de estudo is chosen", async () => {
+      const toolbarButton = menuButton()
+      toolbarButton.focus()
+      component.onToggleStudyMode()
+      // The layout's chunk is still on its way: the toolbar is what is drawn.
+      await swapTo(false)
+      expect(document.activeElement).toBe(toolbarButton)
+
+      await swapTo(true)
+
+      expect(menuButton()).not.toBe(toolbarButton)
+      expect(menuButton().closest(".study-chrome")).not.toBeNull()
+      expect(document.activeElement).toBe(menuButton())
+    })
+
+    // The window narrowed with the menu open: it closed with its button.
+    it("goes to the new menu button when the layout goes with the menu open", async () => {
+      await swapTo(true)
+      // Inside the chrome, so that it goes with it, as the menu does with its button.
+      const panel = fixture.nativeElement
+        .querySelector(".study-chrome")
+        .appendChild(document.createElement("div"))
+      panel.className = "mat-mdc-menu-panel"
+      panel.appendChild(document.createElement("button")).focus()
+      expect(document.activeElement?.closest(".mat-mdc-menu-panel")).toBe(panel)
+
+      await swapTo(false)
+
+      expect(menuButton().closest("mat-toolbar")).not.toBeNull()
+      expect(document.activeElement).toBe(menuButton())
+    })
+
+    // A reader who is typing a search is not taken off it by a window resize.
+    it("leaves the focus where the reader has it, away from the menu", async () => {
+      const search = fixture.nativeElement.querySelector(
+        ".searchButton",
+      ) as HTMLElement
+      search.focus()
+
+      await swapTo(true)
+      expect(document.activeElement).not.toBe(menuButton())
+    })
   })
 
   describe("Android back button", () => {

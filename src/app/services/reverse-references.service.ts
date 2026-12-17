@@ -18,6 +18,8 @@ export type IncomingReference = {
   /** The citing passage's book and chapter, to open it beside the reader's. */
   bookId: Book["id"]
   chapterNumber: Chapter["number"]
+  /** The citing verse as stored, which the link does not name it by (Ester). */
+  verse: Verse["number"]
   link: (string | number)[]
   queryParams: { verseStart: string | number } | null
   /** The span of the target this citation covers, for matching a verse. */
@@ -250,6 +252,7 @@ export class ReverseReferencesService {
         label: `${book.shortName} ${chapter.number},${printed}`,
         bookId: book.id,
         chapterNumber: chapter.number,
+        verse: citedFrom,
         link: [
           "/",
           this.bookService.getUrlAbrv(book),

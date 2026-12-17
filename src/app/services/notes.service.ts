@@ -9,6 +9,7 @@ import {
 import { BackButtonService } from "./back-button.service"
 import { type Citation, MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
+import { StudyModeService } from "./study-mode.service"
 import { ToastService } from "./toast.service"
 import { VerseSelectionService } from "./verse-selection.service"
 
@@ -34,6 +35,7 @@ export class NotesService {
   private readonly bottomSheet = inject(MatBottomSheet)
   private readonly backButton = inject(BackButtonService)
   private readonly toast = inject(ToastService)
+  private readonly studyMode = inject(StudyModeService)
   private readonly document = inject(DOCUMENT)
   private session?: Subscription
 
@@ -44,6 +46,13 @@ export class NotesService {
    * for a colour.
    */
   openForSelection(): void {
+    // Study mode has the notes in a tab beside the text, which edits the
+    // verses chosen: they stay chosen, and the sheet stays shut. The sheet is
+    // for everywhere else, and for when the panel is not drawn.
+    if (!this.nativeChrome.enabled && this.studyMode.layoutDrawn()) {
+      this.studyMode.showInPanel("notes")
+      return
+    }
     const verses = this.selection.verses()
     const cite = this.selection.citation(verses)
     const from = verses[0]
@@ -68,7 +77,26 @@ export class NotesService {
   /** The note that starts at this verse, from its icon. */
   openAt(verse: Verse): void {
     const note = this.marks.noteOf(verse)
-    if (note) this.open(verse, note.cite, note.to)
+    if (!note) return
+    // The panel edits the chapter being read: a note of a passage beside it
+    // opens in the sheet.
+    if (
+      !this.nativeChrome.enabled &&
+      this.studyMode.layoutDrawn() &&
+      this.selection.inPassage(verse)
+    ) {
+      // The notes tab, with the note's own verses chosen, as the bar's Nota.
+      const last = note.to ?? verse.number
+      this.selection.choose(
+        Array.from(
+          { length: last - verse.number + 1 },
+          (_, i) => verse.number + i,
+        ),
+      )
+      this.studyMode.showInPanel("notes")
+      return
+    }
+    this.open(verse, note.cite, note.to)
   }
 
   /** `widened`: the range is new, to be saved though nothing is typed. */
@@ -131,8 +159,11 @@ export class NotesService {
     this.backButton.closeOnBack(ref)
   }
 
-  /** «Apagar nota», with Desfazer: the note is the reader's own work. */
-  private remove(
+  /**
+   * «Apagar nota», with Desfazer: the note is the reader's own work. Also the
+   * notes tab's, when its field is emptied.
+   */
+  remove(
     from: Verse,
     text: string,
     cite: Citation,

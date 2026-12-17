@@ -444,7 +444,12 @@ describe("ReverseReferencesService", () => {
 
       for (const verse of [31, 32]) {
         expect(service.incomingFor("mrk", 12, verse)).toMatchObject([
-          { label, queryParams: { verseStart }, excerpt: "palavras" },
+          {
+            label,
+            verse: stored.number,
+            queryParams: { verseStart },
+            excerpt: "palavras",
+          },
         ])
       }
     },

@@ -12,6 +12,7 @@ import {
   mergeMarks,
   restoreMarks,
 } from "./marks.service"
+import { NativeChromeService } from "./native-chrome.service"
 import { checkMarks } from "./notes-backup.service"
 
 describe("MarksService", () => {
@@ -317,21 +318,6 @@ describe("MarksService", () => {
 
       expect(marks.noteOf(verse(9))).toBeUndefined()
       expect(marks.colorOf(verse(9))).toBe("blue")
-    })
-
-    // Desfazer put the deleted note over one written since.
-    it("puts a deleted note back only while the verse has none", async () => {
-      await marks.setNote(verse(3), "Primeira", cite, 5)
-      await marks.setNote(verse(3), "", cite, 5)
-      await marks.putNoteBack(verse(3), "Primeira", cite, 5)
-      expect(marks.noteOf(verse(3))).toMatchObject({ text: "Primeira", to: 5 })
-
-      await marks.setNote(verse(3), "", cite, 5)
-      // Still being written as the undo is tapped.
-      const writing = marks.setNote(verse(3), "Escrita depois", cite)
-      await marks.putNoteBack(verse(3), "Primeira", cite, 5)
-      await writing
-      expect(marks.noteOf(verse(3))?.text).toBe("Escrita depois")
     })
 
     // A record with neither colour nor note is clutter in «As minhas notas».
@@ -1186,5 +1172,330 @@ describe("MarksService before the marks are loaded", () => {
 
     await marks.setNote(verse, "", cite)
     expect(marks.noteOf(verse)).toBeUndefined()
+  })
+})
+
+// A reload or a closing tab does not give IndexedDB's read-then-write the turn
+// it needs: what was not confirmed is journaled in localStorage, and the next
+// page applies it.
+describe("MarksService's departure journal", () => {
+  const PREFIX = "offline-bible-note-draft:"
+  const verse = (number: number) =>
+    ({
+      bookId: "mat",
+      chapterNumber: 5,
+      number,
+      verseLabel: String(number),
+      text: [],
+    }) as Verse
+  const cite = (n: number) => ({
+    label: `Mateus 5,${n}`,
+    link: { verseStart: n },
+  })
+  let stored: Mark[]
+  /** Writes wait for this: a disk the page leaves before it answers. */
+  let held: Promise<unknown>
+  const journal = () =>
+    Object.keys(localStorage).filter((k) => k.startsWith(PREFIX))
+  const draft = (n: number, extra: object = {}) => ({
+    bookId: "mat",
+    chapter: 5,
+    verse: n,
+    cite: cite(n),
+    text: `Rascunho ${n}`,
+    typed: Date.now(),
+    ...extra,
+  })
+
+  /** A new page: a service over the store as it now is. */
+  const page = async (app = false) => {
+    TestBed.resetTestingModule()
+    const spy = createSpyObj("DatabaseService", ["getAll", "update"])
+    spy.getAll.mockImplementation(() => Promise.resolve([...stored]))
+    spy.update.mockImplementation(
+      async (_s: string, _k: unknown, change: (m: Mark[]) => Mark[]) => {
+        await held
+        stored = change([...stored])
+        return [...stored]
+      },
+    )
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DatabaseService, useValue: spy },
+        { provide: NativeChromeService, useValue: { enabled: app } },
+      ],
+    })
+    const marks = TestBed.inject(MarksService)
+    await vi.waitFor(() => expect(marks.loaded()).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return marks
+  }
+  const never = () => new Promise<void>(() => {})
+
+  beforeEach(() => {
+    stored = []
+    held = Promise.resolve()
+    for (const k of journal()) localStorage.removeItem(k)
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    for (const k of journal()) localStorage.removeItem(k)
+    localStorage.removeItem("outra-coisa")
+  })
+
+  it("keeps a write the page leaves before it is confirmed, and the next page applies it", async () => {
+    const marks = await page()
+    held = never()
+    void marks.setNote(verse(3), "Antes de recarregar", cite(3), undefined, "T")
+    window.dispatchEvent(new Event("pagehide"))
+
+    expect(journal()).toHaveLength(1)
+    expect(stored).toEqual([])
+
+    held = Promise.resolve()
+    const next = await page()
+    await vi.waitFor(() =>
+      expect(next.noteOf(verse(3))?.text).toBe("Antes de recarregar"),
+    )
+    expect(next.noteOf(verse(3))?.title).toBe("T")
+    expect(stored[0].note?.text).toBe("Antes de recarregar")
+    await vi.waitFor(() => expect(journal()).toEqual([]))
+  })
+
+  it("keeps it when the page is only hidden, and when it was hidden before the write", async () => {
+    const marks = await page()
+    held = never()
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+    void marks.setNote(verse(3), "Já escondida", cite(3))
+    document.dispatchEvent(new Event("visibilitychange"))
+    expect(journal()).toHaveLength(1)
+
+    // Hidden first, written after: journaled at the write.
+    for (const k of journal()) localStorage.removeItem(k)
+    void marks.setNote(verse(4), "Escrita depois", cite(4))
+    expect(journal()).toHaveLength(1)
+  })
+
+  // Left out of the draft, a removed title came back on the next visit.
+  it("keeps a cleared title in the draft", async () => {
+    const marks = TestBed.inject(MarksService)
+    void marks.setNote(
+      { bookId: "mat", chapterNumber: 5, number: 3 } as Verse,
+      "Texto",
+      { label: "Mateus 5,3", link: { verseStart: 3 } },
+      undefined,
+      "",
+    )
+    window.dispatchEvent(new Event("pagehide"))
+
+    const kept = Object.keys(localStorage)
+      .filter((k) => k.startsWith(PREFIX))
+      .map((k) => JSON.parse(localStorage.getItem(k) as string))
+    expect(kept[0]?.title).toBe("")
+  })
+
+  it("takes a draft away once its write is confirmed", async () => {
+    const marks = await page()
+    window.dispatchEvent(new Event("pagehide"))
+    await marks.setNote(verse(3), "Confirmada", cite(3))
+    window.dispatchEvent(new Event("pagehide"))
+
+    expect(journal()).toEqual([])
+  })
+
+  it("does not journal an emptied note: that is no draft", async () => {
+    const marks = await page()
+    window.dispatchEvent(new Event("pagehide"))
+    held = never()
+    void marks.setNote(verse(3), "", cite(3))
+    window.dispatchEvent(new Event("pagehide"))
+
+    expect(journal()).toEqual([])
+  })
+
+  // A private window never confirms a write, so the draft of a note since
+  // deleted was still waiting, and the next page brought the note back.
+  it("drops the draft of a note that is then taken away", async () => {
+    const marks = await page()
+    // A private window: kept for the visit, never stored.
+    const db = TestBed.inject(DatabaseService) as unknown as {
+      update: ReturnType<typeof vi.fn>
+    }
+    db.update.mockResolvedValue(null)
+    await marks.setNote(verse(3), "Apagada depois", cite(3))
+    window.dispatchEvent(new Event("pagehide"))
+    expect(journal()).toHaveLength(1)
+    await marks.setNote(verse(3), "", cite(3))
+    window.dispatchEvent(new Event("pagehide"))
+
+    expect(journal()).toEqual([])
+  })
+
+  // The deletion ends while the new text is still being written.
+  it("keeps the draft of a note typed while another was being taken away", async () => {
+    const marks = await page()
+    await marks.setNote(verse(3), "Velha", cite(3))
+    const db = TestBed.inject(DatabaseService) as unknown as {
+      update: ReturnType<typeof vi.fn>
+    }
+    // The deletion is stored; the write after it never answers.
+    db.update.mockImplementationOnce(
+      async (_s: string, _k: unknown, change: (m: Mark[]) => Mark[]) => {
+        stored = change([...stored])
+        return [...stored]
+      },
+    )
+    db.update.mockImplementation(never)
+    const deleted = marks.setNote(verse(3), "", cite(3))
+    void marks.setNote(verse(3), "Nova", cite(3))
+    await deleted
+    await Promise.resolve()
+    window.dispatchEvent(new Event("pagehide"))
+
+    expect(journal()).toHaveLength(1)
+    expect(localStorage.getItem(journal()[0])).toContain("Nova")
+  })
+
+  // «Não foi possível apagar a nota»: it is still there, and so is its draft.
+  it("keeps the draft of a note whose deletion was refused", async () => {
+    const marks = await page()
+    held = Promise.reject(new Error("no disk"))
+    held.catch(() => {})
+    await marks.setNote(verse(3), "Fica", cite(3)).catch(() => {})
+    await expect(marks.setNote(verse(3), "", cite(3))).rejects.toThrow()
+    window.dispatchEvent(new Event("pagehide"))
+
+    expect(marks.noteOf(verse(3))?.text).toBe("Fica")
+    expect(journal()).toHaveLength(1)
+  })
+
+  // The order of their keys, which are random, decided which one stayed.
+  it.each([
+    ["a", "b"],
+    ["b", "a"],
+  ])(
+    "keeps the last typed of two drafts for one verse (%s, %s)",
+    async (older, newer) => {
+      const now = Date.now()
+      localStorage.setItem(
+        `${PREFIX}${older}:mat 5 3`,
+        JSON.stringify(draft(3, { text: "Velha", typed: now - 2000 })),
+      )
+      localStorage.setItem(
+        `${PREFIX}${newer}:mat 5 3`,
+        JSON.stringify(draft(3, { text: "Nova", typed: now - 1000 })),
+      )
+      const marks = await page()
+      await vi.waitFor(() => expect(journal()).toEqual([]))
+
+      expect(marks.noteOf(verse(3))?.text).toBe("Nova")
+    },
+  )
+
+  // Desfazer put the deleted note over one written since.
+  it("puts a deleted note back only while the verse has none", async () => {
+    const marks = await page()
+    await marks.setNote(verse(3), "Primeira", cite(3))
+    await marks.setNote(verse(3), "", cite(3))
+    await marks.putNoteBack(verse(3), "Primeira", cite(3), undefined, "T")
+    expect(marks.noteOf(verse(3))).toMatchObject({
+      text: "Primeira",
+      title: "T",
+    })
+
+    await marks.setNote(verse(3), "", cite(3))
+    // Still being written as the undo is tapped.
+    const writing = marks.setNote(verse(3), "Escrita depois", cite(3))
+    await marks.putNoteBack(verse(3), "Primeira", cite(3))
+    await writing
+    expect(marks.noteOf(verse(3))?.text).toBe("Escrita depois")
+  })
+
+  it("leaves the apps' native sheets as they are: no journal", async () => {
+    const marks = await page(true)
+    held = never()
+    void marks.setNote(verse(3), "No telemóvel", cite(3))
+    window.dispatchEvent(new Event("pagehide"))
+
+    expect(journal()).toEqual([])
+  })
+
+  // The note stored after the typing is the later word.
+  it("does not apply a draft over a note stored since", async () => {
+    stored = [
+      {
+        bookId: "mat",
+        chapter: 5,
+        verse: 3,
+        note: {
+          text: "Mais recente",
+          cite: cite(3),
+          updated: Date.now() + 5000,
+        },
+      },
+    ]
+    localStorage.setItem(`${PREFIX}x:mat 5 3`, JSON.stringify(draft(3)))
+    const marks = await page()
+
+    expect(marks.noteOf(verse(3))?.text).toBe("Mais recente")
+    expect(journal()).toEqual([])
+  })
+
+  it("applies the drafts two pages left, each to its own verse", async () => {
+    localStorage.setItem(`${PREFIX}a:mat 5 3`, JSON.stringify(draft(3)))
+    localStorage.setItem(
+      `${PREFIX}b:mat 5 4`,
+      JSON.stringify(draft(4, { to: 6 })),
+    )
+    const marks = await page()
+    await vi.waitFor(() => expect(marks.noteOf(verse(4))).toBeDefined())
+
+    expect(marks.noteOf(verse(3))?.text).toBe("Rascunho 3")
+    expect(marks.noteOf(verse(4))).toMatchObject({ text: "Rascunho 4", to: 6 })
+    await vi.waitFor(() => expect(journal()).toEqual([]))
+  })
+
+  it("ignores and removes what is not a draft, and leaves other keys alone", async () => {
+    localStorage.setItem(`${PREFIX}a:1`, "{não é json")
+    localStorage.setItem(
+      `${PREFIX}b:2`,
+      JSON.stringify({ bookId: 7, text: "x" }),
+    )
+    localStorage.setItem(
+      `${PREFIX}c:3`,
+      JSON.stringify(draft(3, { text: "   " })),
+    )
+    localStorage.setItem(
+      `${PREFIX}d:4`,
+      JSON.stringify(draft(3, { cite: "x" })),
+    )
+    localStorage.setItem("outra-coisa", "fica")
+    const marks = await page()
+
+    expect(marks.all()).toEqual([])
+    expect(journal()).toEqual([])
+    expect(localStorage.getItem("outra-coisa")).toBe("fica")
+  })
+
+  it("changes nothing when the storage throws", async () => {
+    const marks = await page()
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("cheio")
+    })
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("cheio")
+    })
+    window.dispatchEvent(new Event("pagehide"))
+
+    // The write itself goes on as it did, and is confirmed.
+    expect(await marks.setNote(verse(3), "Sem espaço", cite(3))).toBe(true)
+    expect(stored[0].note?.text).toBe("Sem espaço")
+
+    // Reading it throws too: the next page starts all the same.
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("cheio")
+    })
+    const next = await page()
+    expect(next.noteOf(verse(3))?.text).toBe("Sem espaço")
   })
 })

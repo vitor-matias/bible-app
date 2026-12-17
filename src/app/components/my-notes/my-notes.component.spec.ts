@@ -303,6 +303,29 @@ describe("MyNotesComponent", () => {
       expect(save.disabled).toBe(true)
     })
 
+    // The website, with a mouse and no touch: «Clique»; the apps stay «Toque».
+    it("tells a mouse to click and a finger to tap, in the apps always", () => {
+      const pointers = (fine: boolean) =>
+        vi.spyOn(window, "matchMedia").mockImplementation(
+          (query: string) =>
+            ({
+              matches: fine && query === "(any-pointer: fine)",
+            }) as MediaQueryList,
+        )
+      pointers(true)
+      create(false)
+      expect(host().querySelector(".empty")?.textContent).toContain(
+        "Clique num versículo para o sublinhar ou escrever uma nota.",
+      )
+
+      TestBed.resetTestingModule()
+      pointers(true)
+      create(true)
+      expect(host().querySelector(".empty")?.textContent).toContain(
+        "Toque num versículo",
+      )
+    })
+
     it("explains the empty list", () => {
       create(false)
 

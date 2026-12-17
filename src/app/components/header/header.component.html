@@ -1,21 +1,45 @@
+<!-- The menu is the same control in both chromes, so it is written once and
+     instantiated by whichever is on screen. -->
+<ng-template #chromeMenu>
+  <!-- data-tour: ringed by the onboarding step that names the button. -->
+  <button class="menuButton" mat-icon-button [matMenuTriggerFor]="readerMenu.menu"
+    (menuOpened)="readerMenu.opened(); backButton.changed()" (menuClosed)="backButton.changed()"
+    aria-label="Menu" data-tour="text">
+    <mat-icon>menu</mat-icon>
+  </button>
+  <reader-menu #readerMenu="readerMenu" [canShare]="canShare" [shareText]="shareText()" [version]="version"
+    [viewMode]="book().id === 'about' || isIndex ? null : viewMode()"
+    [alignText]="isIndex" [autoScrollControlsVisible]="isIndex ? null : autoScrollControlsVisible()" [textSize]="textSize()"
+    [studyMode]="studyModeItem" [shortcuts]="studyModeItem === 'on'"
+    (decreaseFontSize)="decreaseFontSize()" (increaseFontSize)="increaseFontSize()"
+    (toggleViewMode)="toggleViewMode.emit()" (bookmarks)="openBookmarkSelector()" (myNotes)="openMyNotes()"
+    (toggleAutoScrollControls)="toggleAutoScrollControls.emit()" (share)="sharePassage()"
+    (toggleStudyMode)="onToggleStudyMode()" (openShortcuts)="openShortcuts()"
+    (about)="openAbout()" (reportProblem)="openReportProblem()" />
+</ng-template>
+
 <!-- In the iOS app the shell draws this header natively (NativeChromeService). -->
 @if (!native) {
+@if (studyModeService.layoutDrawn()) {
+<!-- Study mode's chrome: one row. The rail below is the book and chapter
+     picker the toolbar's chip opens, so a toolbar here would be a second one;
+     the menu and the name of where the reader is share the row, laid out on
+     the same three columns as the text below. The trail the reader projects
+     in carries this page's heading. -->
+<div class="study-chrome">
+  <div class="chrome-lead">
+    <ng-container *ngTemplateOutlet="chromeMenu"></ng-container>
+  </div>
+  <div class="chrome-middle">
+    <ng-content></ng-content>
+  </div>
+  <div class="chrome-tail"></div>
+</div>
+} @else {
 <div class="header-placeholder">
   <mat-toolbar>
     <div class="header-content">
-      <!-- data-tour: ringed by the onboarding step that names the button. -->
-      <button class="menuButton" mat-icon-button [matMenuTriggerFor]="readerMenu.menu"
-        (menuOpened)="readerMenu.opened(); backButton.changed()" (menuClosed)="backButton.changed()"
-        aria-label="Menu" data-tour="text">
-        <mat-icon>menu</mat-icon>
-      </button>
-      <reader-menu #readerMenu="readerMenu" [canShare]="canShare" [shareText]="shareText()" [version]="version"
-        [viewMode]="book().id === 'about' || isIndex ? null : viewMode()"
-        [alignText]="isIndex" [autoScrollControlsVisible]="isIndex ? null : autoScrollControlsVisible()" [textSize]="textSize()"
-        (decreaseFontSize)="decreaseFontSize()" (increaseFontSize)="increaseFontSize()"
-        (toggleViewMode)="toggleViewMode.emit()" (bookmarks)="openBookmarkSelector()" (myNotes)="openMyNotes()"
-        (toggleAutoScrollControls)="toggleAutoScrollControls.emit()" (share)="sharePassage()"
-        (about)="openAbout()" (reportProblem)="openReportProblem()" />
+      <ng-container *ngTemplateOutlet="chromeMenu"></ng-container>
 
       <!-- The book/chapter picker is also the page's h1. aria-label pins its
            accessible name to the title while the home page label cycles. -->
@@ -60,4 +84,5 @@
     </div>
   </mat-toolbar>
 </div>
+}
 }

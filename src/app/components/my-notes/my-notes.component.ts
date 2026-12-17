@@ -30,6 +30,7 @@ import {
   noteKey,
 } from "../../utils/notes-entries"
 import { notesText } from "../../utils/notes-text"
+import { clickIfMouse } from "../../utils/pointer-hint"
 import { foldText, indexOfWord, searchWords } from "../../utils/text-search"
 
 /** From this many entries the website offers search and filters. */
@@ -61,6 +62,11 @@ export class MyNotesComponent implements OnInit, OnDestroy {
   private readonly document = inject(DOCUMENT)
   private readonly destroyRef = inject(DestroyRef)
   readonly native = this.nativeChrome.enabled
+  /** The apps are touch: only the website says «Clique» to a mouse. */
+  readonly emptyHint = (() => {
+    const hint = "Toque num versículo para o sublinhar ou escrever uma nota."
+    return this.native ? hint : clickIfMouse(hint)
+  })()
   readonly backup = inject(NotesBackupService)
   readonly kept = noteKept(this.nativeChrome)
   /** True when a save was kept for this visit only. */

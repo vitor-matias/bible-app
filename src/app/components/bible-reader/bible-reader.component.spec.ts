@@ -3,12 +3,19 @@ import {
   ChangeDetectorRef,
   Component,
   ElementRef,
+  input,
   NO_ERRORS_SCHEMA,
+  output,
   PendingTasks,
   PLATFORM_ID,
   signal,
 } from "@angular/core"
-import { ComponentFixture, TestBed } from "@angular/core/testing"
+import {
+  ComponentFixture,
+  DeferBlockBehavior,
+  DeferBlockState,
+  TestBed,
+} from "@angular/core/testing"
 import { MatBottomSheet } from "@angular/material/bottom-sheet"
 import { type MatDrawer, MatSidenavModule } from "@angular/material/sidenav"
 import { MatSnackBar } from "@angular/material/snack-bar"
@@ -40,6 +47,10 @@ import { OfflineDataService } from "../../services/offline-data.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
+import {
+  STUDY_CHUNK,
+  StudyModeService,
+} from "../../services/study-mode.service"
 import { TextSelectionService } from "../../services/text-selection.service"
 import { CHAPTER_STEP } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
@@ -57,6 +68,16 @@ class IndexPageStub {}
 const STEP = { info: CHAPTER_STEP }
 /** A failed chapter going back to the one shown (DepthLocationStrategy). */
 const REVERT = { replaceUrl: true, state: REVERT_STATE }
+
+/** Whether the reader asked for auto-scroll's controls (it shows them only where the text scrolls). */
+function setAutoScrollPreference(
+  component: BibleReaderComponent,
+  asked: boolean,
+): void {
+  ;(
+    component as unknown as { autoScrollControlsPreference: boolean }
+  ).autoScrollControlsPreference = asked
+}
 
 describe("BibleReaderComponent", () => {
   let component: BibleReaderComponent
@@ -124,8 +145,14 @@ describe("BibleReaderComponent", () => {
       // VerseSelectionService's once-only hint: seen, so it stays out of the way.
       "getVerseHintSeen",
       "setVerseHintSeen",
+      // StudyModeService: off, as it is for anyone who never asked for it.
+      "getStudyMode",
+      "setStudyMode",
+      "getStudyShortcuts",
     ])
     preferencesServiceSpy.getVerseHintSeen.mockReturnValue(true)
+    preferencesServiceSpy.getStudyMode.mockReturnValue(false)
+    preferencesServiceSpy.getStudyShortcuts.mockReturnValue(true)
 
     routerSpy = createSpyObj("Router", ["navigate"])
     routerSpy.navigate.mockResolvedValue(true)
@@ -218,9 +245,11 @@ describe("BibleReaderComponent", () => {
   function setUpTestBed(options?: {
     platformId?: string
     imports?: unknown[]
+    deferBlockBehavior?: DeferBlockBehavior
   }): Promise<void> {
     hapticsSpy = createSpyObj("HapticsService", ["light", "success"])
     return TestBed.configureTestingModule({
+      deferBlockBehavior: options?.deferBlockBehavior,
       imports: [BibleReaderComponent, BrowserAnimationsModule],
       providers: [
         { provide: AutoScrollService, useValue: autoScrollServiceSpy },
@@ -2351,13 +2380,227 @@ describe("BibleReaderComponent", () => {
     })
   })
 
+  describe("study mode", () => {
+    /** The chunk study mode is drawn with, arriving or failing when a spec says. */
+    let arrive: () => void
+    let fail: () => void
+
+    /** The service as the browser has it once the window is measured: wide, and asked for. */
+    function askForStudyMode(): StudyModeService {
+      const study = TestBed.inject(StudyModeService)
+      ;(study as unknown as { widthQuery: { matches: boolean } }).widthQuery = {
+        matches: true,
+      }
+      study.refreshAvailability()
+      study.setEnabled(true)
+      return study
+    }
+
+    /** Asked for, and its chunk here: study mode is the layout. */
+    async function turnStudyModeOn(): Promise<void> {
+      const study = askForStudyMode()
+      TestBed.tick()
+      arrive()
+      await vi.waitFor(() => {
+        TestBed.tick()
+        expect(study.shown()).toBe(true)
+      })
+    }
+
+    beforeEach(async () => {
+      // Its blocks wait to be told: what loads, and when, is the thing under test.
+      TestBed.resetTestingModule()
+      await setUpTestBed({ deferBlockBehavior: DeferBlockBehavior.Manual })
+      TestBed.overrideProvider(STUDY_CHUNK, {
+        useValue: () =>
+          new Promise<void>((resolve, reject) => {
+            arrive = resolve
+            fail = () => reject(new Error("Failed to fetch"))
+          }),
+      })
+      fixture = TestBed.createComponent(BibleReaderComponent)
+      component = fixture.componentInstance
+    })
+
+    // The reading layout is what everyone gets until they ask for more.
+    it("is the reading layout, and loads nothing of study mode, until it is asked for", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      expect(component.studyModeActive).toBe(false)
+      expect(
+        fixture.nativeElement.querySelector("mat-drawer-container"),
+      ).not.toBeNull()
+      expect(await fixture.getDeferBlocks()).toHaveLength(0)
+    })
+
+    // Lazy: the layout is behind a @defer, so its chunk is fetched only now.
+    it("opens the three columns behind a defer block, and puts the reader's text in them", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      await turnStudyModeOn()
+      fixture.detectChanges()
+
+      // The columns and the trail in the header's row: two chunks, neither loaded.
+      const blocks = await fixture.getDeferBlocks()
+      expect(blocks).toHaveLength(2)
+      // The header's comes first in the template.
+      const block = blocks[1]
+      expect(component.studyModeActive).toBe(true)
+      expect(
+        fixture.nativeElement.querySelector("mat-drawer-container"),
+      ).toBeNull()
+      expect(fixture.nativeElement.querySelector("study-layout")).toBeNull()
+
+      await block.render(DeferBlockState.Complete)
+
+      const layout = fixture.nativeElement.querySelector("study-layout")
+      expect(layout).not.toBeNull()
+      expect(
+        layout.querySelector("#bookContainer, [class~='bookBlock']"),
+      ).not.toBeNull()
+    })
+
+    // The plain reader's text is the page's main; so is this one.
+    it("marks the text in the columns as the page's main", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      await turnStudyModeOn()
+      fixture.detectChanges()
+      const blocks = await fixture.getDeferBlocks()
+      await blocks[1].render(DeferBlockState.Complete)
+
+      const main = fixture.nativeElement.querySelectorAll(
+        "study-layout [role='main']",
+      )
+
+      expect(main).toHaveLength(1)
+      expect(main[0].querySelector(".chapterBlock")).not.toBeNull()
+    })
+
+    // The columns were projected inside the @defer, so the page was empty while
+    // the chunk came (a second on a slow link) and for good if it never did.
+    it("keeps the one-column chapter until the chunk has arrived", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      const study = askForStudyMode()
+      fixture.detectChanges()
+
+      expect(study.active()).toBe(true)
+      expect(component.studyModeActive).toBe(false)
+      expect(
+        fixture.nativeElement.querySelector("mat-drawer-container"),
+      ).not.toBeNull()
+      expect(await fixture.getDeferBlocks()).toHaveLength(0)
+
+      arrive()
+      await vi.waitFor(() => {
+        TestBed.tick()
+        expect(component.studyModeActive).toBe(true)
+      })
+      fixture.detectChanges()
+
+      expect(
+        fixture.nativeElement.querySelector("mat-drawer-container"),
+      ).toBeNull()
+    })
+
+    it("stays the one-column chapter when the chunk cannot be fetched", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      const study = askForStudyMode()
+      TestBed.tick()
+
+      fail()
+      await vi.waitFor(() =>
+        expect(snackBarSpy.open).toHaveBeenCalledWith(
+          "Não foi possível abrir o modo de estudo",
+          expect.anything(),
+          expect.anything(),
+        ),
+      )
+      fixture.detectChanges()
+
+      expect(study.enabled()).toBe(true)
+      expect(component.studyModeActive).toBe(false)
+      expect(
+        fixture.nativeElement.querySelector("mat-drawer-container"),
+      ).not.toBeNull()
+    })
+
+    // Study mode always scrolls: the panel follows the scroll position.
+    it("scrolls whatever the reading layout's view mode is", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      component.viewMode = "paged"
+      expect(component.effectiveViewMode).toBe("paged")
+
+      await turnStudyModeOn()
+
+      expect(component.effectiveViewMode).toBe("scrolling")
+    })
+
+    // Auto-scroll's controls follow the text: where it pages they are away, and
+    // study mode scrolls whatever the stored view mode says.
+    it("shows auto-scroll's controls where the text scrolls, study mode's included", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      setAutoScrollPreference(component, true)
+      component.viewMode = "paged"
+      expect(component.showAutoScrollControls).toBe(false)
+
+      await turnStudyModeOn()
+
+      expect(component.showAutoScrollControls).toBe(true)
+    })
+
+    // The About page and the index are the app's own pages, not scripture.
+    it("is not the layout of the About page", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      await turnStudyModeOn()
+      expect(component.studyModeActive).toBe(true)
+
+      component.book = { ...component.book, id: "about" } as Book
+
+      expect(component.studyModeActive).toBe(false)
+    })
+
+    // The rail picks books and chapters where the drawer is not even rendered.
+    it("opens a book or a chapter from the rail, which has no drawer to close", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      await turnStudyModeOn()
+      fixture.detectChanges()
+      expect(component.bookDrawer).toBeUndefined()
+
+      expect(() => component.onBookSubmit({ bookId: "gen" })).not.toThrow()
+      expect(() =>
+        component.onChapterSubmit({ chapterNumber: 2 }),
+      ).not.toThrow()
+      expect(routerSpy.navigate).toHaveBeenCalled()
+    })
+
+    // The view-mode switch is hidden in study mode: it could only change what is saved.
+    it("leaves the saved view mode alone while it is on", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      await turnStudyModeOn()
+
+      component.onToggleViewMode()
+
+      expect(preferencesServiceSpy.setViewMode).not.toHaveBeenCalled()
+    })
+  })
+
   describe("View and Settings toggles", () => {
     beforeEach(() => {
       fixture.detectChanges()
     })
 
     it("toggleAutoScrollControlsVisibility should toggle and save state", () => {
-      component.showAutoScrollControls = false
+      setAutoScrollPreference(component, false)
       component.toggleAutoScrollControlsVisibility()
       expect(component.showAutoScrollControls).toBe(true)
       expect(
@@ -2390,6 +2633,121 @@ describe("BibleReaderComponent", () => {
       expect(preferencesServiceSpy.setViewMode).toHaveBeenCalledWith(
         "scrolling",
       )
+    })
+  })
+
+  // Study mode swaps the element that scrolls: the verse being read had to be
+  // put back, in the layout the reader arrived in and in the one they left.
+  describe("the verse being read, across study mode", () => {
+    /** Stands in for the layout: a scroller of its own, which says when it is drawn. */
+    @Component({
+      selector: "study-layout",
+      template: `<div class="study-pane" style="height: 300px; overflow: auto"><ng-content /></div>`,
+    })
+    class StubLayout {
+      readonly ready = output<void>()
+    }
+
+    /** A verse several lines tall. */
+    @Component({
+      selector: "verse",
+      template: `{{ data().number }} {{ "Palavra ".repeat(60) }}`,
+      host: { style: "display: block" },
+    })
+    class StubVerse {
+      readonly data = input.required<{ number: number }>()
+      readonly nextVerseStartsWithQuote = input(false)
+    }
+
+    let host: HTMLElement
+    let study: StudyModeService
+
+    beforeEach(async () => {
+      TestBed.resetTestingModule()
+      await setUpTestBed({
+        imports: [MatSidenavModule, StubLayout, StubVerse],
+      })
+      TestBed.overrideProvider(STUDY_CHUNK, {
+        useValue: () => Promise.resolve(),
+      })
+      fixture = TestBed.createComponent(BibleReaderComponent, {
+        inferTagName: true,
+      })
+      component = fixture.componentInstance
+      const verses = Array.from({ length: 40 }, (_, i) => ({
+        bookId: "gen",
+        chapterNumber: 1,
+        number: i + 1,
+        text: [],
+      }))
+      apiServiceSpy.getChapter.mockReturnValue(
+        of({ ...mockChapter, verses } as unknown as Chapter),
+      )
+      fixture.detectChanges()
+      await fixture.whenStable()
+      host = fixture.nativeElement as HTMLElement
+      study = TestBed.inject(StudyModeService)
+    })
+
+    const verse = (id: number) =>
+      host.querySelector(`verse[id="${id}"]`) as HTMLElement
+    const drawer = () => host.querySelector("mat-drawer-content") as HTMLElement
+    const pane = () => host.querySelector(".study-pane") as HTMLElement
+    /** Whether the verse's first line is at the top of the scroller, give or take a line. */
+    const atTop = (id: number, scroller: HTMLElement) =>
+      Math.abs(
+        verse(id).getClientRects()[0].top -
+          scroller.getBoundingClientRect().top,
+      ) < 40
+
+    async function settle(): Promise<void> {
+      for (let pass = 0; pass < 4; pass++) {
+        TestBed.tick()
+        fixture.detectChanges()
+        await fixture.whenStable()
+      }
+    }
+
+    /** The layout says it is drawn, as its first frame is. */
+    const layoutReady = () =>
+      fixture.debugElement
+        .query(By.directive(StubLayout))
+        .componentInstance.ready.emit()
+
+    async function turnStudyMode(on: boolean): Promise<void> {
+      if (on) {
+        ;(study as unknown as { widthQuery: unknown }).widthQuery = {
+          matches: true,
+        }
+        study.refreshAvailability()
+      }
+      study.setEnabled(on)
+      await settle()
+    }
+
+    it("is put back at the top when study mode comes up", async () => {
+      verse(20).scrollIntoView({ block: "start" })
+      expect(atTop(20, drawer())).toBe(true)
+
+      await turnStudyMode(true)
+      layoutReady()
+
+      expect(pane()).not.toBeNull()
+      expect(pane().scrollTop).toBeGreaterThan(0)
+      expect(atTop(20, pane())).toBe(true)
+    })
+
+    it("is put back at the top when study mode goes", async () => {
+      await turnStudyMode(true)
+      layoutReady()
+      verse(25).scrollIntoView({ block: "start" })
+      expect(atTop(25, pane())).toBe(true)
+
+      await turnStudyMode(false)
+
+      expect(pane()).toBeNull()
+      expect(drawer().scrollTop).toBeGreaterThan(0)
+      expect(atTop(25, drawer())).toBe(true)
     })
   })
 
@@ -3913,7 +4271,7 @@ describe("BibleReaderComponent", () => {
 
     it("has no chapters to step through, nor the reading tools", () => {
       component.viewMode = "paged"
-      component.showAutoScrollControls = true
+      setAutoScrollPreference(component, true)
       ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
       fixture.detectChanges()
 

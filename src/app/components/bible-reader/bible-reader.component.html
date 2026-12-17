@@ -8,7 +8,55 @@
     (toggleViewMode)="onToggleViewMode()" (increaseFontSizeEvent)="onIncreaseFontSize($event)"
     (decreaseFontSizeEvent)="onDecreaseFontSize($event)" (resetFontSizeEvent)="onResetFontSize()" [textSize]="textSize"
     [canGoPrevious]="canGoPrevious" [canGoNext]="canGoNext"
-    (previous)="stepBackward()" (next)="stepForward()" (selectPassage)="goToPassage($event)"></header>
+    (previous)="stepBackward()" (next)="stepForward()" (selectPassage)="goToPassage($event)">
+    <!-- The way back through this session's reading, in the header's one row of
+         chrome in study mode; it carries the page's heading there. -->
+    @if (studyModeActive) {
+    @defer (on immediate) {
+    <study-trail data-no-swipe></study-trail>
+    }
+    }
+  </header>
+  @if (studyModeActive) {
+  <!-- Study mode: the drawer becomes a rail and the edition's apparatus a column
+       beside the text. The layout is a chunk of its own, fetched only for a
+       reader who turned study mode on (see StudyModeService). The text is the
+       reader's, projected into its middle column: #bookContainer and #bookBlock
+       stand in for the drawer's, so chapter transitions and deep-linked verse
+       scrolling work here without knowing which layout is on screen. -->
+  @defer (on immediate) {
+  <study-layout [books]="books" [book]="book" [chapter]="chapter ?? null" [chapters]="chaptersWithIntro" [chapterNumber]="chapterNumber"
+    [autoScrollControls]="showAutoScrollControls" (ready)="onStudyReady()" (selectBook)="onBookSubmit($event)"
+    (selectChapter)="onChapterSubmit($event)">
+    <div #bookContainer role="main">
+      <div #bookBlock class="bookBlock study-text">
+        @if (chapter) {
+        <div class="chapterBlock" [appCopyReference]="{ book: book, chapter: chapterNumber }">
+          @if (isIntroChapter) {
+          <book-intro [introduction]="book.introduction || []"></book-intro>
+          } @else {
+          @for (verse of chapter.verses; track verse; let i = $index) {
+          <verse [id]="verse.number" class="verse" [data]="verse" [nextVerseStartsWithQuote]="checkIfNextVerseStartsWithQuote(i)"></verse>
+          }
+          }
+        </div>
+        } @else if (chapterUnavailable) {
+        <!-- Said here, in the column, where a toast would fade over a blank page. -->
+        <div class="books-unavailable chapter-unavailable" role="alert">
+          <mat-icon class="books-unavailable-icon" aria-hidden="true">cloud_off</mat-icon>
+          <h2 class="books-unavailable-title">Não foi possível carregar o capítulo</h2>
+          <p>Verifique a ligação à internet e tente novamente.</p>
+          <button type="button" mat-flat-button (click)="retryChapter()" [disabled]="retryingChapter">
+            {{ retryingChapter ? "A tentar…" : "Tentar novamente" }}
+          </button>
+        </div>
+        }
+      </div>
+    </div>
+  </study-layout>
+  <verse-selection-bar></verse-selection-bar>
+  }
+  } @else {
   <mat-drawer-container class="bookSelectorContainer" [class.index-page]="indexPage" #container>
     @if (books.length) {
     <!-- Modal while open: it holds the focus over the text. -->
@@ -146,6 +194,7 @@
       <verse-selection-bar></verse-selection-bar>
     </mat-drawer-content>
   </mat-drawer-container>
+  }
 </div>
 } @else if (showLoading) {
 <!-- Shown after a moment (styles.css), so a quick load never flashes it. -->

@@ -216,3 +216,55 @@ mat-icon {
 :host ::ng-deep .bookSelectorButton .mat-button-toggle-button {
   min-height: 44px;
 }
+
+/* ---------------------------------------------------------------------------
+   Study mode's chrome
+   ---------------------------------------------------------------------------
+   One row, laid out on the same three columns as the layout under it (the
+   widths are set on an ancestor by the layout, which loads with study mode):
+   the menu over the rail, the trail over the text. Nothing is centred on the
+   window, since the reading column is not in the middle of it. */
+.study-chrome {
+  display: grid;
+  grid-template-columns:
+    var(--study-rail-width)
+    minmax(0, 1fr)
+    var(--study-panel-width);
+  align-items: center;
+  background-color: var(--study-surface);
+  border-bottom: 1px solid var(--study-rule);
+}
+
+.chrome-lead {
+  display: flex;
+  padding-left: 4px;
+}
+
+.chrome-middle {
+  min-width: 0;
+}
+
+/* The toolbar's menu button is fixed to its corner and filled; here it is a
+   page control at the icon button's own size. Relative, or its ripple takes
+   the page as its containing block. */
+.study-chrome .menuButton.mat-mdc-icon-button {
+  position: relative;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  padding: 8px;
+  border-radius: 50%;
+  background: none;
+  color: var(--study-muted);
+}
+
+@media (hover: hover) {
+  .study-chrome .menuButton:hover {
+    color: var(--text-color);
+    background-color: color-mix(in srgb, var(--cap-brown) 11%, transparent);
+  }
+}
+
+:host-context(.dark-theme) .study-chrome .menuButton:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
