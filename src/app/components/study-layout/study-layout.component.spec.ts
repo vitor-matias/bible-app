@@ -824,6 +824,28 @@ describe("StudyLayoutComponent", () => {
       expect(chosen()).toEqual([1])
     })
 
+    // The page scrolls the chosen verse into view: that is not the reader's scroll.
+    it("does not count the scroll of a step as the reader's, after a recent wheel", async () => {
+      await prepare()
+      const pane = fixture.nativeElement.querySelector(
+        ".study-pane",
+      ) as HTMLElement
+      pane.dispatchEvent(new Event("wheel"))
+      for (const verse of fixture.nativeElement.querySelectorAll("verse")) {
+        ;(verse as HTMLElement).style.display = "block"
+        ;(verse as HTMLElement).style.height = "900px"
+      }
+      pane.style.overflowY = "auto"
+      pane.style.height = "300px"
+      pane.style.flex = "none"
+
+      press("j")
+      pane.dispatchEvent(new Event("scroll"))
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+
+      expect(layout().readerScroll()).toBe(0)
+    })
+
     it("stops at the ends of the chapter", async () => {
       await prepare()
       press("j")

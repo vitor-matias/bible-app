@@ -615,6 +615,9 @@ export class StudyLayoutComponent {
     this.verseSelection.clear()
     this.verseSelection.tap(verse)
     this.cdr.detectChanges()
+    // The scroll below is the page's own, not the reader's, whatever they
+    // were doing a moment ago: a wheel just before the step would count it.
+    this.lastReaderInput = Number.NEGATIVE_INFINITY
     // Only as far as it takes to see it: a step within the screen moves the
     // mark, not the text under the reader's eyes.
     this.scroller

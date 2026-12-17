@@ -448,6 +448,27 @@ describe("NotesService", () => {
       page.remove()
     })
 
+    // A reference followed from the footnotes loads another chapter, whose
+    // verse of the same number must not take the focus.
+    it("does not focus a verse of another chapter that has the same number", () => {
+      const page = document.createElement("div")
+      page.innerHTML =
+        '<verse id="3"><span class="verseNumber" tabindex="0">3</span></verse><button>Nota</button>'
+      document.body.append(page)
+      const bar = page.querySelector("button")
+      bar?.focus()
+      notes.openForSelection()
+      // The old chapter goes, the new one has its own verse 3.
+      page.innerHTML =
+        '<verse id="3"><span class="verseNumber" tabindex="0">3</span></verse>'
+      dismissed.next()
+
+      expect(document.activeElement).not.toBe(
+        page.querySelector(".verseNumber"),
+      )
+      page.remove()
+    })
+
     // The icon on the verse.
     it("opens the note on a verse from its icon, with the range it had", async () => {
       existing = { text: "Antes", to: 5, cite, updated: 1 }

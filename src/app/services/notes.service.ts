@@ -190,6 +190,11 @@ export class NotesService {
       })
     }
     const opener = this.document.activeElement as HTMLElement | null
+    // Taken now: a reference followed from the footnotes loads another chapter,
+    // and a verse of that one with the same number is not this verse.
+    const verseNumber = this.document.querySelector<HTMLElement>(
+      `verse[id="${from.number}"] .verseNumber`,
+    )
     const ref = this.bottomSheet.open(NoteSheetComponent, {
       data: {
         title: cite.label,
@@ -210,11 +215,7 @@ export class NotesService {
     })
     ref.afterDismissed().subscribe(() => {
       // The selection bar's Nota went with the choice: back to the verse.
-      const back = opener?.isConnected
-        ? opener
-        : this.document.querySelector<HTMLElement>(
-            `verse[id="${from.number}"] .verseNumber`,
-          )
+      const back = [opener, verseNumber].find((el) => el?.isConnected)
       back?.focus({ preventScroll: true })
     })
     this.backButton.closeOnBack(ref)
