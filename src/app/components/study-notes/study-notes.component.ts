@@ -131,6 +131,8 @@ export class StudyNotesComponent implements OnDestroy {
   private timer?: ReturnType<typeof setTimeout>
   /** The write in flight, so the same text is not sent twice. */
   private sending?: { bound: Target; text: string; title: string }
+  /** The write the field was emptied under: its note goes once it is in. */
+  private erase?: { bound: Target; text: string; title: string }
   private told = false
   /** Until when a field drawn for the first time takes the focus. */
   private focusUntil = 0
@@ -263,11 +265,14 @@ export class StudyNotesComponent implements OnDestroy {
     let text = this.text()
     let title = this.title()
     const stored = this.marks.noteOf(bound.from)
-    if (
-      !this.failed &&
-      text === (stored?.text ?? "") &&
-      title === (stored?.title ?? "")
-    ) {
+    // A write on its way is what the store will hold next: the field is
+    // unchanged from that, not from what is committed yet.
+    const flying = this.sending?.bound === bound ? this.sending : undefined
+    const held = flying ?? {
+      text: stored?.text ?? "",
+      title: stored?.title ?? "",
+    }
+    if (!this.failed && text === held.text && title === held.title) {
       this.dirty = false
       return
     }
@@ -282,6 +287,12 @@ export class StudyNotesComponent implements OnDestroy {
           stored.to,
           stored.title,
         )
+        return
+      }
+      // Erased while its first write is on its way: there is nothing to take
+      // away yet, so it goes once that write is in.
+      if (flying) {
+        this.erase = flying
         return
       }
       // A title with no text is not a note, and would be lost on leaving: it
@@ -306,6 +317,13 @@ export class StudyNotesComponent implements OnDestroy {
       (kept) => {
         if (this.sending === mine) this.sending = undefined
         this.failed = false
+        if (this.erase === mine) {
+          this.erase = undefined
+          this.dirty = false
+          if (kept)
+            this.notes.remove(bound.from, text, bound.cite, bound.to, title)
+          return
+        }
         if (this.bound() !== bound) return
         // Typed on while it was being written: that goes next.
         if (this.text() === text && this.title() === title) this.dirty = false

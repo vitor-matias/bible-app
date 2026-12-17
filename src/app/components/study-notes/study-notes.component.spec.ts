@@ -267,6 +267,43 @@ describe("StudyNotesComponent", () => {
       expect(savedNote(3)?.text).toBe("Um dois")
     })
 
+    // Back to what is stored while a write is still on its way.
+    it("writes the text it was changed back to while a write was in flight", async () => {
+      await start([note(3, "abc")])
+      select(3)
+      await settle()
+      let release: () => void = () => {}
+      held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await type("abcd")
+      await settle(NOTES_TAB_SAVE_MS)
+      await type("abc")
+      await blur()
+      release()
+      await settle(NOTES_TAB_SAVE_MS * 2)
+
+      expect(savedNote(3)?.text).toBe("abc")
+    })
+
+    it("takes a note away that was erased while its first write was in flight", async () => {
+      await start([])
+      select(3)
+      await settle()
+      let release: () => void = () => {}
+      held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await type("abc")
+      await settle(NOTES_TAB_SAVE_MS)
+      await type("")
+      await blur()
+      release()
+      await settle(NOTES_TAB_SAVE_MS * 2)
+
+      expect(savedNote(3)).toBeUndefined()
+    })
+
     it("saves the title with the text", async () => {
       await start([])
       select(3)
