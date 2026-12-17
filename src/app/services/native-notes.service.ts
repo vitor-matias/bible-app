@@ -50,7 +50,11 @@ export class NativeNotesService {
   /** The last one asked for: only it answers, until it is refused. */
   private latest?: Subscription
 
-  /** Opens the sheet; false where it can't come up (the page is the way instead). */
+  /**
+   * Opens the sheet; false where it can't come up (the page is the way
+   * instead). A request a later one replaced is not a refusal: the shell
+   * answers it false too, and the page must not open over the other sheet.
+   */
   open(): Promise<boolean> {
     const session = new Subscription()
     this.latest = session
@@ -114,6 +118,8 @@ export class NativeNotesService {
     )
     shown = true
     return this.nativeChrome.showNotes(state()).then((up) => {
+      // Replaced while it waited: another request has the say now.
+      const replaced = this.latest !== session
       presented = up
       if (up) {
         this.session?.unsubscribe()
@@ -124,7 +130,7 @@ export class NativeNotesService {
         session.unsubscribe()
         if (this.latest === session) this.latest = this.session
       }
-      return up
+      return up || replaced
     })
   }
 }

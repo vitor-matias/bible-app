@@ -142,6 +142,23 @@ describe("NativeNotesService", () => {
     expect(backup.save).not.toHaveBeenCalled()
   })
 
+  // Asked for twice while a sheet was on its way out: the shell answers the
+  // first false, and the page must not open under the second's sheet.
+  it("doesn't call a request that a later one replaced a refusal", async () => {
+    let refuse: (up: boolean) => void = () => {}
+    nativeChrome.showNotes.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        refuse = resolve
+      }),
+    )
+    const first = service.open()
+    const second = service.open()
+    refuse(false)
+
+    expect(await first).toBe(true)
+    expect(await second).toBe(true)
+  })
+
   it("stops once the sheet is closed", async () => {
     await service.open()
     actions.next({ id: "notes-closed" })

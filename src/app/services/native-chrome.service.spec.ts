@@ -51,6 +51,8 @@ describe("NativeChromeService", () => {
     showPassageHint: Mock
     showBookmarks: Mock
     updateBookmarks: Mock
+    showNotes: Mock
+    updateNotes: Mock
     showToast: Mock
     hideToast: Mock
     showReport: Mock
@@ -90,6 +92,8 @@ describe("NativeChromeService", () => {
         .fn()
         .mockName("updateBookmarks")
         .mockResolvedValue(undefined),
+      showNotes: vi.fn().mockName("showNotes").mockResolvedValue(undefined),
+      updateNotes: vi.fn().mockName("updateNotes").mockResolvedValue(undefined),
       showToast: vi.fn().mockName("showToast").mockResolvedValue(undefined),
       hideToast: vi.fn().mockName("hideToast").mockResolvedValue(undefined),
       showReport: vi.fn().mockName("showReport").mockResolvedValue(undefined),
@@ -869,6 +873,49 @@ describe("NativeChromeService", () => {
 
     plugin.showBookmarks.mockRejectedValue(new Error("no chrome"))
     expect(await service.showBookmarks(state)).toBe(false)
+  })
+
+  describe("«As minhas notas»", () => {
+    const state = {
+      title: "As minhas notas",
+      kept: "",
+      warning: null,
+      canSave: false,
+      empty: "",
+      entries: [],
+    }
+
+    it("says whether the sheet came up", async () => {
+      const service = create("ios")
+      plugin.showNotes.mockResolvedValue({ presented: true })
+      expect(await service.showNotes(state)).toBe(true)
+
+      plugin.showNotes.mockResolvedValue({ presented: false })
+      expect(await service.showNotes(state)).toBe(false)
+
+      plugin.showNotes.mockRejectedValue(new Error("no chrome"))
+      expect(await service.showNotes(state)).toBe(false)
+    })
+
+    it("does nothing where there is no shell", async () => {
+      const service = create("web")
+
+      expect(await service.showNotes(state)).toBe(false)
+      service.updateNotes(state)
+      expect(plugin.showNotes).not.toHaveBeenCalled()
+      expect(plugin.updateNotes).not.toHaveBeenCalled()
+    })
+
+    it("passes the state through, and lets a refused refresh go", async () => {
+      const service = create("ios")
+      plugin.updateNotes.mockRejectedValue(new Error("gone"))
+      service.showNotes(state)
+      service.updateNotes(state)
+      await settle()
+
+      expect(plugin.showNotes).toHaveBeenCalledWith(state)
+      expect(plugin.updateNotes).toHaveBeenCalledWith(state)
+    })
   })
 
   describe("a verse's note and the words selected", () => {
