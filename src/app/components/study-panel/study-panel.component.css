@@ -429,17 +429,52 @@
   margin: 0 0 16px;
 }
 
-/* The reader's own note among the edition's footnotes: the same row, its label
-   in the text's colour as the pencil beside a verse is (the reader's, not the
-   edition's red). */
-.footnote.own .footnote-reference {
+/* The reader's own note among the edition's footnotes: a head with the pencil,
+   the passage and «Editar», then the note. The text's own colour, as the pencil
+   beside a verse is: the reader's, not the edition's red. */
+.footnote.own {
+  display: block;
+}
+
+.own-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.own-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
   color: var(--text-color);
 }
 
 .own-cite {
-  font-weight: 600;
+  font-weight: 700;
+  color: var(--text-color);
 }
 
 .own-note {
-  margin-left: 6px;
+  display: inline-flex;
+  margin-left: auto;
+  padding: 2px 8px;
+  color: var(--study-accent-text);
+  text-decoration: underline;
+}
+
+.own-body {
+  display: block;
+  line-height: 1.5;
+}
+
+.own-title {
+  display: block;
+}
+
+.own-text {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

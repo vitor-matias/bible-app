@@ -1413,4 +1413,42 @@ final class NoteSheetWayBackTests: XCTestCase {
         XCTAssertEqual(note.tableView.contentInset.bottom, 0)
         chrome.dismiss(animated: false)
     }
+
+    // A second tap on the pencil was refused, and its freed sheet had taken
+    // the toast's hook from the one still showing.
+    func testARefusedSecondSheetLeavesTheFirstHearingTheToast() throws {
+        let chrome = ChromeViewController()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = chrome
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        func state() -> NoteSheetState {
+            NoteSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNote",
+                options: JSTypes.coerceDictionaryToJSObject([
+                    "title": "Sl 1,1",
+                    "footnotes": ["fontScale": 1, "notes": [["reference": "1.", "parts": [["text": "Ver"]]]]],
+                ]) ?? [:], success: { _, _ in }, error: { _ in })!)
+        }
+        chrome.toast.show("Voltar para Salmo 119 (118),1", symbol: "arrow.uturn.backward", onTap: {})
+        var first: Bool?
+        chrome.presentNote(state()) { first = $0 }
+        XCTAssertEqual(first, true)
+        let note = try XCTUnwrap((chrome.presentedViewController as? UINavigationController)?
+            .viewControllers.first as? NoteController)
+        let deadline = Date().addingTimeInterval(10)
+        while note.wayBack?.button == nil, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertNotNil(note.wayBack)
+
+        var second: Bool?
+        chrome.presentNote(state()) { second = $0 }
+        XCTAssertEqual(second, false)
+
+        chrome.toast.show("Não foi possível guardar a nota")
+        XCTAssertNil(note.wayBack)
+        chrome.dismiss(animated: false)
+    }
 }
