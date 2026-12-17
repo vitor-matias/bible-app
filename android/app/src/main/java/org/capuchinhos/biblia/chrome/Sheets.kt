@@ -51,6 +51,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -1048,7 +1049,7 @@ private fun Footnotes(state: FootnotesSheetState, modifier: Modifier = Modifier,
 }
 
 /**
- * A verse's note: a field, Concluído, and Apagar nota for a note that exists.
+ * A verse's note: a field, ✕, and Apagar nota for a note that exists.
  * What is typed goes to the web app as it changes; the controller sends it
  * once more as the sheet goes. Alone, the field is focused with the keyboard
  * up. With the verse's footnotes (the one sheet for both symbols) they come
@@ -1110,19 +1111,18 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
             Text("Apagar nota")
         }
     }
-    val done: @Composable () -> Unit = {
-        FilledTonalButton(onClick = { closer.close() }) { Text("Concluído") }
-    }
+    // ✕, as the other sheets close: what was typed is kept either way.
+    val close: @Composable () -> Unit = { BarButton(R.drawable.ic_close, "Fechar") { closer.close() } }
     ChromeSheet(chrome, sheet, sheetState, handle = !landscape) {
         if (short) {
             Row(
-                Modifier.imePadding().fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
+                Modifier.imePadding().fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 noteInput(Modifier.weight(1f))
                 if (state.canDelete) delete()
-                done()
+                close()
             }
         } else {
             Column(
@@ -1131,7 +1131,12 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
                     .verticalScroll(rememberScrollState())
                     .padding(start = 24.dp, end = 12.dp, top = if (landscape) 12.dp else 0.dp, bottom = 16.dp),
             ) {
-                SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
+                // On its side ✕ goes by the field, which stays above the keyboard.
+                if (landscape) {
+                    SheetTitle(state.title, Modifier.padding(top = 4.dp, bottom = 12.dp))
+                } else {
+                    SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
+                }
                 footnotes?.let {
                     Footnotes(it, Modifier.padding(end = 12.dp, bottom = 16.dp)) { link ->
                         closer.close { chrome.footnoteLink(link) }
@@ -1141,27 +1146,24 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
                     // On its side, the buttons beside the field, as without
                     // footnotes: above the keyboard there is room for that row only.
                     Row(
-                        Modifier.bringIntoViewRequester(writing).padding(end = 12.dp),
+                        Modifier.bringIntoViewRequester(writing),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         noteInput(Modifier.weight(1f))
                         // Level with the field's first line, not with the line under it.
-                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            Modifier.heightIn(min = OutlinedTextFieldDefaults.MinHeight),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             if (state.canDelete) delete()
-                            done()
+                            close()
                         }
                     }
                 } else {
                     Column(Modifier.bringIntoViewRequester(writing)) {
                         noteInput(Modifier.fillMaxWidth().padding(end = 12.dp))
-                        Row(
-                            Modifier.fillMaxWidth().padding(end = 12.dp, top = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (state.canDelete) delete() else Spacer(Modifier)
-                            done()
-                        }
+                        if (state.canDelete) Box(Modifier.padding(top = 8.dp)) { delete() }
                     }
                 }
             }
