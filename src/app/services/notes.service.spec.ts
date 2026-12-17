@@ -1,16 +1,20 @@
 import { TestBed } from "@angular/core/testing"
 import { MatBottomSheet } from "@angular/material/bottom-sheet"
 import { Subject } from "rxjs"
+import type { Mock } from "vitest"
 import {
   NOTE_SAVE_MS,
   NoteSheetComponent,
   type NoteSheetData,
 } from "../components/note-sheet/note-sheet.component"
 import { createSpyObj, lastCall, type SpyObj } from "../testing/spy-obj"
+import { AnalyticsService } from "./analytics.service"
 import { BackButtonService } from "./back-button.service"
+import { BookService } from "./book.service"
 import { type Citation, MarksService, type Note } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import type { NativeChromeAction } from "./native-chrome.types"
+import { NativeFootnotesService } from "./native-footnotes.service"
 import { NOTE_KEPT_APP, NotesService } from "./notes.service"
 import { StudyModeService } from "./study-mode.service"
 import { ToastService } from "./toast.service"
@@ -28,6 +32,8 @@ describe("NotesService", () => {
   const cite: Citation = { label: "Mateus 5,3-5", link: { verseStart: 3 } }
 
   let marks: SpyObj<MarksService>
+  let nativeFootnotes: { forNoteSheet: Mock }
+  let analytics: { track: Mock }
   let selection: SpyObj<VerseSelectionService>
   let toast: SpyObj<ToastService>
   let bottomSheet: SpyObj<MatBottomSheet>
@@ -59,6 +65,19 @@ describe("NotesService", () => {
         { provide: MatBottomSheet, useValue: bottomSheet },
         { provide: BackButtonService, useValue: backButton },
         { provide: ToastService, useValue: toast },
+        { provide: NativeFootnotesService, useValue: nativeFootnotes },
+        {
+          provide: BookService,
+          useValue: {
+            findBookById: () => ({
+              id: "mat",
+              shortName: "Mateus",
+              abrv: "Mt",
+              name: "Mateus",
+            }),
+          },
+        },
+        { provide: AnalyticsService, useValue: analytics },
       ],
     })
     notes = TestBed.inject(NotesService)
@@ -66,6 +85,8 @@ describe("NotesService", () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
+    nativeFootnotes = { forNoteSheet: vi.fn() }
+    analytics = { track: vi.fn().mockResolvedValue(undefined) }
     existing = undefined
     chosen = [verse(3), verse(4), verse(5)]
     marks = createSpyObj<MarksService>("MarksService", [
@@ -117,7 +138,7 @@ describe("NotesService", () => {
       expect(backButton.closeOnBack).toHaveBeenCalled()
       // Straight into the field: the website's sheet opened with no cursor.
       expect(lastCall(bottomSheet.open)[1]).toEqual(
-        expect.objectContaining({ autoFocus: "first-tabbable" }),
+        expect.objectContaining({ autoFocus: "textarea" }),
       )
 
       await sheetData().save("Bem-aventuranças")
@@ -182,6 +203,114 @@ describe("NotesService", () => {
 
       expect(selection.choose).not.toHaveBeenCalled()
       expect(bottomSheet.open).toHaveBeenCalled()
+    })
+
+    // The pencil and the footnote marker open the one sheet.
+    describe("with the verse's footnotes", () => {
+      const withNotes = (n: number) =>
+        ({
+          ...verse(n),
+          text: [
+            { type: "text", text: "Texto" },
+            { type: "footnote", reference: "a", text: "Ver Jo 3,16" },
+          ],
+        }) as Verse
+
+      it("shows them in the note sheet, which takes no focus on its own", () => {
+        existing = { text: "Antes", cite, updated: 1 }
+        notes.openAt(withNotes(3))
+
+        const [, config] = lastCall(bottomSheet.open) as [unknown, never]
+        const { data, autoFocus } = config as {
+          data: { footnotes?: { footnotes: unknown[]; verse: Verse } }
+          autoFocus: string
+        }
+        expect(data.footnotes?.footnotes).toHaveLength(1)
+        expect(data.footnotes?.verse.number).toBe(3)
+        expect(autoFocus).toBe("dialog")
+        expect(analytics.track).toHaveBeenCalledWith(
+          "footnotes_opened",
+          expect.objectContaining({ verse: 3 }),
+        )
+      })
+
+      it("keeps the plain editor, with the keyboard, for a verse with none", () => {
+        existing = { text: "Antes", cite, updated: 1 }
+        notes.openAt(verse(3))
+
+        const [, config] = lastCall(bottomSheet.open) as [unknown, never]
+        const { data, autoFocus } = config as {
+          data: { footnotes?: unknown }
+          autoFocus: string
+        }
+        expect(data.footnotes).toBeUndefined()
+        expect(autoFocus).toBe("textarea")
+      })
+
+      it("keeps the plain editor for the bar's Nota, though the verse has footnotes", () => {
+        chosen = [withNotes(3)]
+        notes.openForSelection()
+
+        const [, config] = lastCall(bottomSheet.open) as [unknown, never]
+        expect(
+          (config as { data: { footnotes?: unknown } }).data.footnotes,
+        ).toBeUndefined()
+      })
+    })
+
+    // The footnote marker opens the same sheet, with or without a note yet.
+    describe("from the footnote marker", () => {
+      const withNotes = (n: number) =>
+        ({
+          ...verse(n),
+          text: [{ type: "footnote", reference: "a", text: "Ver Jo 3,16" }],
+        }) as Verse
+      const sheet = () => {
+        const [, config] = lastCall(bottomSheet.open) as [unknown, never]
+        return config as {
+          data: { text: string; remove?: unknown; footnotes?: unknown }
+          autoFocus: string
+        }
+      }
+
+      it("shows the footnotes with room for a note, and no keyboard", () => {
+        existing = undefined
+        selection.inPassage.mockReturnValue(true)
+        const v = withNotes(3)
+
+        expect(notes.openForFootnotes(v, v.text as _Footnote[])).toBeTruthy()
+
+        expect(sheet().data.text).toBe("")
+        expect(sheet().data.remove).toBeUndefined()
+        expect(sheet().data.footnotes).toBeTruthy()
+        expect(sheet().autoFocus).toBe("dialog")
+      })
+
+      it("opens the note a verse has, as the pencil does", () => {
+        existing = { text: "Antes", cite, updated: 1 }
+        const v = withNotes(3)
+
+        expect(notes.openForFootnotes(v, v.text as _Footnote[])).toBeTruthy()
+
+        expect(sheet().data.text).toBe("Antes")
+      })
+
+      it("cites a verse read beside the chapter by its own chapter", () => {
+        existing = undefined
+        selection.inPassage.mockReturnValue(false)
+        const v = withNotes(3)
+
+        expect(notes.openForFootnotes(v, v.text as _Footnote[])).toBeTruthy()
+        expect(selection.citation).not.toHaveBeenCalled()
+      })
+
+      it("leaves the notes before the first verse to their own sheet", () => {
+        existing = undefined
+        const v = withNotes(0)
+
+        expect(notes.openForFootnotes(v, v.text as _Footnote[])).toBe(false)
+        expect(bottomSheet.open).not.toHaveBeenCalled()
+      })
     })
 
     // A single verse is no range: `to` would repeat the verse it starts on.
@@ -453,6 +582,39 @@ describe("NotesService", () => {
   describe("in the apps", () => {
     beforeEach(() => setup(true))
 
+    it("shows the verse's footnotes in the native note sheet, and follows a reference", async () => {
+      const follow = vi.fn()
+      const block = {
+        fontScale: 1,
+        raggedText: false,
+        hyphenate: false,
+        notes: [],
+      }
+      nativeFootnotes.forNoteSheet.mockReturnValue({ block, follow })
+      existing = { text: "Antes", cite, updated: 1 }
+      notes.openAt({
+        ...verse(3),
+        text: [{ type: "footnote", reference: "a", text: "Ver Jo 3,16" }],
+      } as Verse)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(nativeChrome.showNote).toHaveBeenCalledWith(
+        expect.objectContaining({ footnotes: block }),
+      )
+      actions.next({ id: "footnote-link", index: 0 })
+      expect(follow).toHaveBeenCalledWith(0)
+    })
+
+    it("sends no footnotes for a verse with none", async () => {
+      existing = { text: "Antes", cite, updated: 1 }
+      notes.openAt(verse(3))
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(nativeChrome.showNote).toHaveBeenCalledWith(
+        expect.objectContaining({ footnotes: null }),
+      )
+    })
+
     const open = async () => {
       notes.openForSelection()
       await vi.advanceTimersByTimeAsync(0)
@@ -480,6 +642,7 @@ describe("NotesService", () => {
         placeholder: "Escreva aqui a sua nota…",
         footnote: NOTE_KEPT_APP,
         canDelete: false,
+        footnotes: null,
       })
     })
 

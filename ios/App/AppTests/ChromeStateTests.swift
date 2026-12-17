@@ -901,6 +901,9 @@ final class NoteTests: XCTestCase {
         note.loadViewIfNeeded()
         XCTAssertEqual(note.text, "a")
         XCTAssertEqual(note.numberOfSections(in: note.tableView), 2)
+        XCTAssertNil(note.tableView(note.tableView, titleForHeaderInSection: 0))
+        XCTAssertEqual(note.minimumFieldHeight, 140)
+        XCTAssertEqual(note.navigationItem.rightBarButtonItem?.accessibilityLabel, "Fechar")
         let field = note.tableView(note.tableView, cellForRowAt: IndexPath(row: 0, section: 0)).contentView.subviews.compactMap { $0 as? UITextView }.first
         field?.text = "ab"
         field.map(note.textViewDidChange)
@@ -1265,5 +1268,99 @@ final class NotesSheetToastRoutingTests: XCTestCase {
         chrome.showToast("Cópia restaurada: 1 versículo", symbol: nil, in: notes)
         XCTAssertNil(chrome.toast.activeButton)
         XCTAssertEqual(notes.toast.accessibilityLabel, "Cópia restaurada: 1 versículo")
+    }
+}
+
+/// One sheet for a verse's footnotes and the reader's note (notes.service.ts).
+final class NoteWithFootnotesTests: XCTestCase {
+    private func state(_ options: [String: Any]) -> NoteSheetState {
+        NoteSheetState(CAPPluginCall(
+            callbackId: "1", methodName: "showNote",
+            options: JSTypes.coerceDictionaryToJSObject(options) ?? [:], success: { _, _ in }, error: { _ in })!)
+    }
+
+    private let footnotes: [String: Any] = [
+        "fontScale": 1.2, "raggedText": true, "hyphenate": false,
+        "notes": [["reference": "1.", "parts": [["text": "Ver "], ["text": "Sl 1,1", "link": 0], ["text": "."]]]],
+    ]
+
+    func testReadsTheFootnotesAndTheirAbsence() throws {
+        let with = try XCTUnwrap(state(["title": "Salmos 119,1", "footnotes": footnotes]).footnotes)
+        XCTAssertEqual(with.fontScale, 1.2, accuracy: 0.001)
+        XCTAssertEqual(with.raggedText, true)
+        XCTAssertEqual(with.hyphenate, false)
+        XCTAssertEqual(with.notes.first?.reference, "1.")
+        XCTAssertEqual(with.notes.first?.parts.map(\.link), [nil, 0, nil])
+        XCTAssertNil(state(["title": "Sl 119,1", "footnotes": NSNull()]).footnotes)
+        XCTAssertNil(state(["title": "Sl 119,1"]).footnotes)
+    }
+
+    private func sheet(_ options: [String: Any], onLink: @escaping (Int) -> Void = { _ in }) -> NoteController {
+        NoteController(state: state(options), onInput: { _ in }, onDelete: {}, onClose: { _ in }, onLink: onLink)
+    }
+
+    private func textViews(_ view: UIView) -> [UITextView] {
+        ((view as? UITextView).map { [$0] } ?? []) + view.subviews.flatMap(textViews)
+    }
+
+    func testFootnotesComeFirstAndTheKeyboardWaitsForATap() throws {
+        let note = sheet(["title": "Sl 119,1", "canDelete": true, "footnotes": footnotes])
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = UINavigationController(rootViewController: note)
+        window.makeKeyAndVisible()
+        note.viewDidAppear(false)
+        XCTAssertEqual(note.numberOfSections(in: note.tableView), 3)
+        XCTAssertEqual(note.tableView(note.tableView, titleForHeaderInSection: 0), "Notas de rodapé")
+        XCTAssertEqual(note.tableView(note.tableView, titleForHeaderInSection: 1), "Notas pessoais")
+        XCTAssertNil(note.tableView(note.tableView, titleForHeaderInSection: 2))
+        XCTAssertEqual(note.minimumFieldHeight, 96)
+        let first = note.tableView(note.tableView, cellForRowAt: IndexPath(row: 0, section: 0))
+        let shown = try XCTUnwrap(textViews(first.contentView).first)
+        XCTAssertFalse(shown.isEditable)
+        XCTAssertTrue(shown.attributedText.string.contains("Sl 1,1"))
+        XCTAssertFalse(textViews(note.view).contains { $0.isFirstResponder })
+        window.isHidden = true
+    }
+
+    func testThePlainEditorIsAsBefore() {
+        let note = sheet(["title": "Sl 119,1", "canDelete": true])
+        note.loadViewIfNeeded()
+        XCTAssertEqual(note.numberOfSections(in: note.tableView), 2)
+        XCTAssertNil(note.tableView(note.tableView, titleForHeaderInSection: 0))
+        XCTAssertEqual(note.minimumFieldHeight, 140)
+        XCTAssertEqual(note.navigationItem.rightBarButtonItem?.accessibilityLabel, "Fechar")
+    }
+
+    func testATappedReferenceSendsItsIndex() throws {
+        var links: [Int] = []
+        let note = sheet(["title": "Sl 119,1", "footnotes": footnotes], onLink: { links.append($0) })
+        note.loadViewIfNeeded()
+        let cell = note.tableView(note.tableView, cellForRowAt: IndexPath(row: 0, section: 0))
+        let view = try XCTUnwrap(textViews(cell.contentView).first as? FootnotesTextView)
+        XCTAssertTrue(view.openLink(try XCTUnwrap(URL(string: "nota://0"))))
+        XCTAssertFalse(view.openLink(try XCTUnwrap(URL(string: "https://example.org"))))
+        XCTAssertEqual(links, [0])
+    }
+}
+
+final class NoteSheetWayBackTests: XCTestCase {
+    // A footnote's reference left «Voltar para …»; the next verse's marker
+    // opened the note sheet over it, and the way back could not be tapped.
+    func testTheSharedSheetOffersTheWayBackItCovers() throws {
+        var tapped = 0
+        let note = NoteController(
+            state: NoteSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNote",
+                options: JSTypes.coerceDictionaryToJSObject([
+                    "title": "Sl 1,1", "footnotes": ["fontScale": 1, "notes": [["reference": "1.", "parts": [["text": "Ver"]]]]],
+                ]) ?? [:], success: { _, _ in }, error: { _ in })!),
+            onInput: { _ in }, onDelete: {}, onClose: { _ in },
+            wayBack: ("Voltar para Salmo 119 (118),1", "arrow.uturn.backward"), onWayBack: { tapped += 1 })
+        let wayBack = try XCTUnwrap(note.wayBack)
+        note.loadViewIfNeeded()
+        note.viewWillAppear(false)
+        XCTAssertEqual(note.textView.accessibilityCustomActions?.first?.name, "Voltar para Salmo 119 (118),1")
+        wayBack.goBack()
+        XCTAssertEqual(tapped, 1)
     }
 }

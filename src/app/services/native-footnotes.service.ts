@@ -11,7 +11,7 @@ import { AnalyticsService } from "./analytics.service"
 import { BibleReferenceService } from "./bible-reference.service"
 import { BookService } from "./book.service"
 import { NativeChromeService } from "./native-chrome.service"
-import type { FootnotesSheetState } from "./native-chrome.types"
+import type { FootnotesSheetState, NoteFootnotes } from "./native-chrome.types"
 import { PreferencesService } from "./preferences.service"
 import { SystemTextSizeService } from "./system-text-size.service"
 import { TextAlignService } from "./text-align.service"
@@ -59,11 +59,15 @@ export class NativeFootnotesService {
     this.present([{ footnotes, verse }], this.title(verse))
   }
 
-  private present(
-    entries: { footnotes: _Footnote[]; verse: Verse }[],
-    title: string,
-  ): void {
-    this.session?.unsubscribe()
+  /**
+   * The notes as the sheets show them, and what a tap on a reference in them
+   * does: the reader opens it as the web sheet would, with the way back to the
+   * verse as a toast.
+   */
+  build(entries: { footnotes: _Footnote[]; verse: Verse }[]): {
+    notes: FootnotesSheetState
+    follow: (index: number) => void
+  } {
     const links: FootnoteLink[] = []
     const notes = entries.flatMap(({ footnotes, verse }) =>
       footnotes.map((footnote) => ({
@@ -85,9 +89,8 @@ export class NativeFootnotesService {
         }),
       })),
     )
-
-    const state: FootnotesSheetState = {
-      title,
+    const state = {
+      title: "",
       // The reader's size, as AA leaves it: the web sheet's own (pinched
       // in that sheet) has no way to change here.
       fontScale:
@@ -100,19 +103,49 @@ export class NativeFootnotesService {
       hyphenate: this.textAlign.hyphenated,
       notes,
     }
+    return {
+      notes: state,
+      follow: (index) => {
+        const link = links[index]
+        if (!link) return
+        this.router.navigate(
+          link.commands,
+          link.queryParams ? { queryParams: link.queryParams } : {},
+        )
+        this.toast.showReturn(link.from)
+      },
+    }
+  }
+
+  /** The verse's footnotes for the note sheet, with what a tapped reference does. */
+  forNoteSheet(
+    footnotes: _Footnote[],
+    verse: Verse,
+  ): { block: NoteFootnotes; follow: (index: number) => void } {
+    void this.analytics.track("footnotes_opened", {
+      book: verse.bookId,
+      chapter: verse.chapterNumber,
+      verse: verse.number,
+    })
+    const { notes, follow } = this.build([{ footnotes, verse }])
+    const { fontScale, raggedText, hyphenate, notes: list } = notes
+    return { block: { fontScale, raggedText, hyphenate, notes: list }, follow }
+  }
+
+  private present(
+    entries: { footnotes: _Footnote[]; verse: Verse }[],
+    title: string,
+  ): void {
+    this.session?.unsubscribe()
+    const { notes, follow } = this.build(entries)
+    const state: FootnotesSheetState = { ...notes, title }
     // Until this sheet is up, a footnotes-closed is the last one's: the
     // shell waits for a sheet on its way out to go before presenting.
     let presented = false
     const session = this.nativeChrome.actions$.subscribe((action) => {
       if (action.id === "footnotes-closed" && presented) session.unsubscribe()
       if (action.id !== "footnote-link") return
-      const link = links[action.index]
-      if (!link) return
-      this.router.navigate(
-        link.commands,
-        link.queryParams ? { queryParams: link.queryParams } : {},
-      )
-      this.toast.showReturn(link.from)
+      follow(action.index)
     })
     this.session = session
     // Over another sheet none comes up, and no footnotes-closed would end

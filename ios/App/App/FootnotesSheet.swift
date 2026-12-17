@@ -32,11 +32,16 @@ struct FootnotesSheetState {
     var ragged: Bool { raggedText ?? (fontScale > 1.8) }
 
     init(_ call: CAPPluginCall) {
-        title = call.getString("title", "")
-        fontScale = CGFloat(call.getDouble("fontScale") ?? 1)
-        raggedText = call.getBool("raggedText")
-        hyphenate = call.getBool("hyphenate")
-        notes = (call.getArray("notes", JSObject.self) ?? []).map { note in
+        self.init(title: call.getString("title", ""), object: JSTypes.coerceDictionaryToJSObject(call.options) ?? [:])
+    }
+
+    /// Also the note sheet's `footnotes`, which are these without a title.
+    init(title: String, object: JSObject) {
+        self.title = title
+        fontScale = CGFloat((object["fontScale"] as? NSNumber)?.doubleValue ?? 1)
+        raggedText = object["raggedText"] as? Bool
+        hyphenate = object["hyphenate"] as? Bool
+        notes = ((object["notes"] as? JSArray) ?? []).compactMap { $0 as? JSObject }.map { note in
             Note(reference: note["reference"] as? String ?? "",
                  parts: ((note["parts"] as? JSArray) ?? []).compactMap { $0 as? JSObject }.map { part in
                      Part(text: part["text"] as? String ?? "",
@@ -44,31 +49,128 @@ struct FootnotesSheetState {
                  })
         }
     }
+
+    static let linkScheme = "nota"
+
+    /// The notes as reading text: the system serif, justified and hyphenated
+    /// like the reader, at the reader's footnote size; references are links.
+    var attributedText: NSAttributedString {
+        // From the standard body size: the reader's scale already counts the
+        // iPhone's text size, and Dynamic Type on top would count it twice.
+        let body = UIFont.preferredFont(forTextStyle: .body,
+                                        compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
+        let size = body.pointSize * 1.06 * fontScale
+        let serif = body.fontDescriptor.withDesign(.serif) ?? body.fontDescriptor
+        let regular = UIFont(descriptor: serif, size: size)
+        let bold = UIFont(descriptor: serif.withSymbolicTraits(.traitBold) ?? serif, size: size * 1.04)
+
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = ragged ? .natural : .justified
+        paragraph.hyphenationFactor = hyphenate ?? true ? 0.9 : 0
+        paragraph.lineSpacing = size * 0.28
+        paragraph.paragraphSpacing = size * 0.9
+        let base: [NSAttributedString.Key: Any] = [
+            .font: regular,
+            .foregroundColor: UIColor.label,
+            .paragraphStyle: paragraph,
+            // Portuguese hyphenation.
+            NSAttributedString.Key(kCTLanguageAttributeName as String): "pt-PT",
+        ]
+
+        let text = NSMutableAttributedString()
+        for (index, note) in notes.enumerated() {
+            if index > 0 { text.append(NSAttributedString(string: "\n", attributes: base)) }
+            var marker = base
+            marker[.font] = bold
+            // The marker carries its own full stop ("3.").
+            text.append(NSAttributedString(string: "\(note.reference)  ", attributes: marker))
+            for part in note.parts {
+                var attributes = base
+                if let link = part.link {
+                    attributes[.link] = URL(string: "\(Self.linkScheme)://\(link)")
+                }
+                text.append(NSAttributedString(string: part.text, attributes: attributes))
+            }
+        }
+        return text
+    }
+}
+
+/// A read-only text view showing footnotes, as the footnotes sheet and the
+/// note sheet show them: a tap on a reference calls `onLink` with its index.
+final class FootnotesTextView: UITextView, UITextViewDelegate {
+    var onLink: (Int) -> Void = { _ in }
+
+    init(_ state: FootnotesSheetState) {
+        super.init(frame: .zero, textContainer: nil)
+        isEditable = false
+        isSelectable = true
+        backgroundColor = .clear
+        adjustsFontForContentSizeCategory = true
+        delegate = self
+        linkTextAttributes = [
+            .foregroundColor: UIColor.label,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+        ]
+        attributedText = state.attributedText
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    @discardableResult
+    func openLink(_ url: URL) -> Bool {
+        guard url.scheme == FootnotesSheetState.linkScheme, let index = url.host.flatMap(Int.init) else { return false }
+        onLink(index)
+        return true
+    }
+
+    @available(iOS 17.0, *)
+    func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem,
+                  defaultAction: UIAction) -> UIAction? {
+        guard case let .link(url) = textItem.content, url.scheme == FootnotesSheetState.linkScheme else {
+            return defaultAction
+        }
+        return UIAction { [weak self] _ in self?.openLink(url) }
+    }
+
+    /// No Open, Copy Link or Share for a nota:// link, which means nothing
+    /// outside this sheet (before iOS 17, shouldInteractWith refuses it).
+    @available(iOS 17.0, *)
+    func textView(_ textView: UITextView, menuConfigurationFor textItem: UITextItem,
+                  defaultMenu: UIMenu) -> UITextItem.MenuConfiguration? {
+        if case let .link(url) = textItem.content, url.scheme == FootnotesSheetState.linkScheme { return nil }
+        return UITextItem.MenuConfiguration(menu: defaultMenu)
+    }
+
+    func textView(_ textView: UITextView, shouldInteractWith url: URL, in characterRange: NSRange,
+                  interaction: UITextItemInteraction) -> Bool {
+        if url.scheme == FootnotesSheetState.linkScheme {
+            if interaction == .invokeDefaultAction { openLink(url) }
+            return false
+        }
+        return true
+    }
 }
 
 /// The notes as reading text: the system serif, justified and hyphenated like
 /// the reader, at the reader's footnote size. References are links; tapping
 /// one opens it and closes the sheet. The text can be selected and copied.
-final class FootnotesController: UIViewController, UITextViewDelegate {
+final class FootnotesController: UIViewController {
     private let state: FootnotesSheetState
     private let onLink: (Int) -> Void
     private let onClose: () -> Void
-    /// The way back that this sheet covers, to offer here, and what taps it.
-    private let wayBack: (message: String, symbol: String?)?
-    private let onWayBack: () -> Void
-    private var wayBackButton: UIButton?
-    /// Keeps it with the sheet, as it comes up, is dragged and goes.
-    private var wayBackFollower: CADisplayLink?
-    private let textView = UITextView()
-    private static let linkScheme = "nota"
+    /// The way back that this sheet covers, offered over it.
+    private let wayBack: SheetWayBack?
+    private let textView: FootnotesTextView
 
     init(state: FootnotesSheetState, wayBack: (message: String, symbol: String?)? = nil,
          onLink: @escaping (Int) -> Void, onWayBack: @escaping () -> Void = {}, onClose: @escaping () -> Void) {
         self.state = state
-        self.wayBack = wayBack
+        self.wayBack = wayBack.map { SheetWayBack($0, onTap: onWayBack) }
         self.onLink = onLink
-        self.onWayBack = onWayBack
         self.onClose = onClose
+        textView = FootnotesTextView(state)
         super.init(nibName: nil, bundle: nil)
         title = state.title
     }
@@ -81,17 +183,11 @@ final class FootnotesController: UIViewController, UITextViewDelegate {
         view.backgroundColor = sheetBackground
         navigationItem.rightBarButtonItem = closeButton(for: self)
 
-        textView.isEditable = false
-        textView.isSelectable = true
-        textView.backgroundColor = .clear
-        textView.adjustsFontForContentSizeCategory = true
         textView.textContainerInset = UIEdgeInsets(top: 8, left: 20, bottom: 32, right: 20)
-        textView.delegate = self
-        textView.linkTextAttributes = [
-            .foregroundColor: UIColor.label,
-            .underlineStyle: NSUnderlineStyle.single.rawValue,
-        ]
-        textView.attributedText = attributedNotes()
+        textView.onLink = { [weak self] index in
+            self?.onLink(index)
+            self?.dismiss(animated: true)
+        }
         textView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(textView)
         NSLayoutConstraint.activate([
@@ -119,79 +215,23 @@ final class FootnotesController: UIViewController, UITextViewDelegate {
         }
     }
 
-    // The toast is under this sheet until it has come up, and again as it goes:
-    // the capsule shows only in between, so that the two are never both in view.
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard let wayBack, let button = wayBack.attach(to: self) else { return }
+        // The notes' last line can scroll clear of it, where it's over them.
+        textView.textContainerInset.bottom = Self.notesBottomInset(wayBackHeight: button.frame.height)
+        // VoiceOver stays within the sheet, a modal view: it has it on the notes.
+        textView.accessibilityCustomActions = [wayBack.accessibilityAction]
+    }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        fadeWayBack(to: 1)
+        wayBack?.fade(to: 1)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        fadeWayBack(to: 0)
-    }
-
-    private func fadeWayBack(to alpha: CGFloat) {
-        UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState]) {
-            self.wayBackButton?.alpha = alpha
-        }
-    }
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        guard let wayBack, wayBackButton == nil,
-              let container = navigationController?.presentationController?.containerView else { return }
-        let button = wayBackCapsule(wayBack)
-        Self.fitWayBack(button, room: container.bounds.width - 48)
-        // The notes' last line can scroll clear of it, where it's over them.
-        textView.textContainerInset.bottom = Self.notesBottomInset(wayBackHeight: button.frame.height)
-        button.alpha = 0
-        container.addSubview(button)
-        wayBackButton = button
-        followSheet()
-        let follower = CADisplayLink(target: self, selector: #selector(followSheet))
-        follower.add(to: .main, forMode: .common)
-        wayBackFollower = follower
-    }
-
-    /// The toast's capsule, in the sheet's container: the toast itself is under
-    /// this sheet, as anything in the page is.
-    private func wayBackCapsule(_ wayBack: (message: String, symbol: String?)) -> UIButton {
-        var config: UIButton.Configuration
-        if #available(iOS 26.0, *) {
-            config = .glass()
-        } else {
-            config = .plain()
-            config.background.visualEffect = UIBlurEffect(style: .systemThickMaterial)
-        }
-        config.cornerStyle = .capsule
-        config.baseForegroundColor = .label
-        config.title = wayBack.message
-        config.image = wayBack.symbol.flatMap { UIImage(systemName: $0) }
-        config.imagePadding = 8
-        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .medium)
-        // Wraps at the largest text sizes, as the toast does.
-        config.titleLineBreakMode = .byWordWrapping
-        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = limitedFont(.systemFont(ofSize: 15, weight: .semibold), .subheadline)
-            return attributes
-        }
-        config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
-        let goBack = { [weak self] in
-            self?.onWayBack()
-            self?.dismiss(animated: true)
-        }
-        let button = UIButton(configuration: config, primaryAction: UIAction { _ in goBack() })
-        // VoiceOver stays within the sheet, a modal view: it has it on the notes.
-        textView.accessibilityCustomActions = [
-            UIAccessibilityCustomAction(name: wayBack.message) { _ in
-                goBack()
-                return true
-            },
-        ]
-        return button
+        wayBack?.fade(to: 0)
     }
 
     /// Its one line, or, where that is wider than `room`, its wrapped lines at that width.
@@ -227,100 +267,111 @@ final class FootnotesController: UIViewController, UITextViewDelegate {
         return CGPoint(x: sheet.midX, y: top + size.height / 2)
     }
 
-    /// From what is on screen, not where the animation is heading.
-    @objc private func followSheet() {
-        guard let button = wayBackButton, let container = button.superview,
-              let sheet = navigationController?.presentationController?.presentedView else { return }
-        let containerLayer = container.layer.presentation() ?? container.layer
-        let sheetLayer = sheet.layer.presentation() ?? sheet.layer
-        let frame = sheetLayer.convert(sheetLayer.bounds, to: containerLayer)
-        button.center = Self.wayBackCenter(sheet: frame, size: button.bounds.size,
-                                           container: container.bounds, safeArea: container.safeAreaInsets)
-    }
-
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if isBeingDismissed || navigationController?.isBeingDismissed == true {
-            wayBackFollower?.invalidate()
-            wayBackFollower = nil
-            wayBackButton?.removeFromSuperview()
-            wayBackButton = nil
+            wayBack?.detach()
             onClose()
         }
     }
+}
 
-    private func attributedNotes() -> NSAttributedString {
-        // From the standard body size: the reader's scale already counts the
-        // iPhone's text size, and Dynamic Type on top would count it twice.
-        let body = UIFont.preferredFont(forTextStyle: .body,
-                                        compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
-        let size = body.pointSize * 1.06 * state.fontScale
-        let serif = body.fontDescriptor.withDesign(.serif) ?? body.fontDescriptor
-        let regular = UIFont(descriptor: serif, size: size)
-        let bold = UIFont(descriptor: serif.withSymbolicTraits(.traitBold) ?? serif, size: size * 1.04)
+/// A «Voltar para …» toast that a sheet covers, as a capsule in the sheet's
+/// container: the toast itself is under the sheet, as anything in the page is.
+/// It shows only once the sheet is up and until it goes (`fade`), so that the
+/// two are never both in view, and follows the sheet as it is dragged.
+final class SheetWayBack: NSObject {
+    private let wayBack: (message: String, symbol: String?)
+    private let onTap: () -> Void
+    private weak var controller: UIViewController?
+    private(set) var button: UIButton?
+    /// Keeps it with the sheet, as it comes up, is dragged and goes.
+    private var follower: CADisplayLink?
 
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = state.ragged ? .natural : .justified
-        paragraph.hyphenationFactor = state.hyphenate ?? true ? 0.9 : 0
-        paragraph.lineSpacing = size * 0.28
-        paragraph.paragraphSpacing = size * 0.9
-        let base: [NSAttributedString.Key: Any] = [
-            .font: regular,
-            .foregroundColor: UIColor.label,
-            .paragraphStyle: paragraph,
-            // Portuguese hyphenation.
-            NSAttributedString.Key(kCTLanguageAttributeName as String): "pt-PT",
-        ]
+    init(_ wayBack: (message: String, symbol: String?), onTap: @escaping () -> Void) {
+        self.wayBack = wayBack
+        self.onTap = onTap
+    }
 
-        let text = NSMutableAttributedString()
-        for (index, note) in state.notes.enumerated() {
-            if index > 0 { text.append(NSAttributedString(string: "\n", attributes: base)) }
-            var marker = base
-            marker[.font] = bold
-            // The marker carries its own full stop ("3.").
-            text.append(NSAttributedString(string: "\(note.reference)  ", attributes: marker))
-            for part in note.parts {
-                var attributes = base
-                if let link = part.link {
-                    attributes[.link] = URL(string: "\(Self.linkScheme)://\(link)")
-                }
-                text.append(NSAttributedString(string: part.text, attributes: attributes))
-            }
+    /// Taps it and closes the sheet.
+    func goBack() {
+        onTap()
+        controller?.dismiss(animated: true)
+    }
+
+    var accessibilityAction: UIAccessibilityCustomAction {
+        UIAccessibilityCustomAction(name: wayBack.message) { [weak self] _ in
+            self?.goBack()
+            return true
         }
-        return text
     }
 
-    // MARK: - Links
-
-    private func openLink(_ url: URL) -> Bool {
-        guard url.scheme == Self.linkScheme, let index = url.host.flatMap(Int.init) else { return false }
-        onLink(index)
-        dismiss(animated: true)
-        return true
+    /// From the sheet's viewWillAppear; the capsule, hidden, or nil before
+    /// the sheet has a container.
+    @discardableResult
+    func attach(to controller: UIViewController) -> UIButton? {
+        guard button == nil, let container = controller.navigationController?.presentationController?.containerView
+        else { return button }
+        self.controller = controller
+        let button = capsule()
+        FootnotesController.fitWayBack(button, room: container.bounds.width - 48)
+        button.alpha = 0
+        container.addSubview(button)
+        self.button = button
+        follow()
+        let follower = CADisplayLink(target: self, selector: #selector(follow))
+        follower.add(to: .main, forMode: .common)
+        self.follower = follower
+        return button
     }
 
-    @available(iOS 17.0, *)
-    func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem,
-                  defaultAction: UIAction) -> UIAction? {
-        guard case let .link(url) = textItem.content, url.scheme == Self.linkScheme else { return defaultAction }
-        return UIAction { [weak self] _ in _ = self?.openLink(url) }
-    }
-
-    /// No Open, Copy Link or Share for a nota:// link, which means nothing
-    /// outside this sheet (before iOS 17, shouldInteractWith refuses it).
-    @available(iOS 17.0, *)
-    func textView(_ textView: UITextView, menuConfigurationFor textItem: UITextItem,
-                  defaultMenu: UIMenu) -> UITextItem.MenuConfiguration? {
-        if case let .link(url) = textItem.content, url.scheme == Self.linkScheme { return nil }
-        return UITextItem.MenuConfiguration(menu: defaultMenu)
-    }
-
-    func textView(_ textView: UITextView, shouldInteractWith url: URL, in characterRange: NSRange,
-                  interaction: UITextItemInteraction) -> Bool {
-        if url.scheme == Self.linkScheme {
-            if interaction == .invokeDefaultAction { _ = openLink(url) }
-            return false
+    func fade(to alpha: CGFloat) {
+        UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState]) {
+            self.button?.alpha = alpha
         }
-        return true
+    }
+
+    /// Once the sheet is gone.
+    func detach() {
+        follower?.invalidate()
+        follower = nil
+        button?.removeFromSuperview()
+        button = nil
+    }
+
+    private func capsule() -> UIButton {
+        var config: UIButton.Configuration
+        if #available(iOS 26.0, *) {
+            config = .glass()
+        } else {
+            config = .plain()
+            config.background.visualEffect = UIBlurEffect(style: .systemThickMaterial)
+        }
+        config.cornerStyle = .capsule
+        config.baseForegroundColor = .label
+        config.title = wayBack.message
+        config.image = wayBack.symbol.flatMap { UIImage(systemName: $0) }
+        config.imagePadding = 8
+        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .medium)
+        // Wraps at the largest text sizes, as the toast does.
+        config.titleLineBreakMode = .byWordWrapping
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = limitedFont(.systemFont(ofSize: 15, weight: .semibold), .subheadline)
+            return attributes
+        }
+        config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
+        return UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.goBack() })
+    }
+
+    /// From what is on screen, not where the animation is heading.
+    @objc private func follow() {
+        guard let button, let container = button.superview,
+              let sheet = controller?.navigationController?.presentationController?.presentedView else { return }
+        let containerLayer = container.layer.presentation() ?? container.layer
+        let sheetLayer = sheet.layer.presentation() ?? sheet.layer
+        let frame = sheetLayer.convert(sheetLayer.bounds, to: containerLayer)
+        button.center = FootnotesController.wayBackCenter(
+            sheet: frame, size: button.bounds.size, container: container.bounds, safeArea: container.safeAreaInsets)
     }
 }

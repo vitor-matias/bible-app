@@ -145,6 +145,11 @@ extension ChromeViewController {
             self?.plugin.send("note-delete")
         }, onClose: { [weak self] text in
             self?.plugin.send("note-closed", ["text": text])
+        }, onLink: { [weak self] index in
+            self?.plugin.send("footnote-link", ["index": index])
+        }, wayBack: state.footnotes == nil ? nil : toast.activeButton, onWayBack: { [weak self] in
+            // The sheet would cover a way back, as the footnotes sheet would: it offers it.
+            self?.toast.tapped()
         })
         let sheet = UINavigationController(rootViewController: note)
         sheet.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet

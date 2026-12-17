@@ -151,4 +151,15 @@ class SheetQueueTest {
         showToastOnce(toast, { true }) { t, tapped -> done += t to tapped }
         assertEquals(listOf(toast to true), done)
     }
+
+    // Opened from a footnote marker, the note sheet keeps the way back reachable.
+    @Test
+    fun theNoteSheetOffersTheWayBackWithFootnotes() {
+        val back = Toast(1, "Voltar para Salmo 119 (118),1", button = true)
+        val footnotes = FootnotesSheetState(title = "", fontScale = 1f, notes = listOf(FootnotesSheetState.Note("1.", emptyList())))
+        val shared = NoteSheetState("Pr 11,20", "", "p", "f", canDelete = false, footnotes = footnotes)
+        assertEquals(back, noteSheetWayBack(shared, back))
+        assertEquals(null, noteSheetWayBack(shared, Toast(2, "Copiado", button = false)))
+        assertEquals(null, noteSheetWayBack(shared.copy(footnotes = null), back))
+    }
 }
