@@ -213,6 +213,20 @@ fun BarButton(
 
 // MARK: - Snackbar
 
+/**
+ * Shows [toast] with [show] (true when its button was tapped), then [done].
+ * Cut short too, when its host goes (the notes sheet closing, or opening
+ * over the page's): done then, or the other host would show it all again.
+ */
+internal suspend fun showToastOnce(toast: Toast, show: suspend (Toast) -> Boolean, done: (Toast, Boolean) -> Unit) {
+    var tapped = false
+    try {
+        tapped = show(toast)
+    } finally {
+        done(toast, tapped)
+    }
+}
+
 /** The toast's text, and whether it is a button ("Voltar para Gn 3,5"). */
 private class ToastVisuals(val toast: Toast) : SnackbarVisuals {
     override val message = toast.message
@@ -233,8 +247,7 @@ internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp 
     val toast = chrome.toast
     LaunchedEffect(toast) {
         if (toast == null) return@LaunchedEffect
-        val result = host.showSnackbar(ToastVisuals(toast))
-        chrome.toastDone(toast, tapped = result == SnackbarResult.ActionPerformed)
+        showToastOnce(toast, { host.showSnackbar(ToastVisuals(it)) == SnackbarResult.ActionPerformed }, chrome::toastDone)
     }
     SnackbarHost(
         host,

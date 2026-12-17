@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import kotlinx.coroutines.launch
 import org.junit.Test
 
 /** One sheet at a time, and the one asked for while the last was closing. */
@@ -123,5 +124,31 @@ class SheetQueueTest {
         assertFalse(toastInSheet(sheet, null))
         assertFalse(toastInSheet(notes("Jo 3,16"), Toast(3, "Copiado", button = false)))
         assertFalse(toastInSheet(null, Toast(4, "Copiado", button = false)))
+    }
+
+    // The notes sheet closing mid-toast: the page's host mustn't show it again.
+    @Test
+    fun aToastCutShortIsDone() = kotlinx.coroutines.runBlocking {
+        val toast = Toast(1, "Cópia restaurada: 1 versículo", button = false)
+        val done = mutableListOf<Pair<Toast, Boolean>>()
+        val showing = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val job = launch {
+            showToastOnce(toast, {
+                showing.complete(Unit)
+                kotlinx.coroutines.awaitCancellation()
+            }) { t, tapped -> done += t to tapped }
+        }
+        showing.await()
+        job.cancel()
+        job.join()
+        assertEquals(listOf(toast to false), done)
+    }
+
+    @Test
+    fun aToastTappedIsDoneOnce() = kotlinx.coroutines.runBlocking {
+        val toast = Toast(2, "Voltar para Mateus 5,3", button = true)
+        val done = mutableListOf<Pair<Toast, Boolean>>()
+        showToastOnce(toast, { true }) { t, tapped -> done += t to tapped }
+        assertEquals(listOf(toast to true), done)
     }
 }
