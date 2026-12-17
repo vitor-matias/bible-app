@@ -99,6 +99,36 @@ describe("NativeBookmarksService", () => {
   const updated = (): BookmarksSheetState =>
     lastCall(vi.mocked(nativeChrome.updateBookmarks))[0]
 
+  // «Marcadores» tapped right after turning the page: the next chapter was
+  // still loading, and the sheet stayed on the one left.
+  it("follows the page when it turns under the open sheet", async () => {
+    service.open("mat", 5)
+    await Promise.resolve()
+
+    service.turnTo("mat", 6)
+    expect(updated().currentLabel).toBe("Mateus 6")
+
+    actions.next({ id: "bookmark-set", color: "blue" })
+    expect(ribbons.assign).toHaveBeenCalledWith("blue", "mat", 6)
+  })
+
+  it("shows the new chapter when the page turns before the sheet is up", async () => {
+    let present: (up: boolean) => void = () => {}
+    nativeChrome.showBookmarks.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        present = resolve
+      }),
+    )
+    service.open("mat", 5)
+    service.turnTo("mat", 6)
+    nativeChrome.updateBookmarks.mockClear()
+
+    present(true)
+    await Promise.resolve()
+
+    expect(updated().currentLabel).toBe("Mateus 6")
+  })
+
   it("shows every ribbon, in Portuguese, with the passage it marks", () => {
     service.open("mat", 11)
 

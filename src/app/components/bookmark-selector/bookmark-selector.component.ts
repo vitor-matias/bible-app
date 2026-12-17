@@ -125,7 +125,8 @@ export class BookmarkSelectorComponent implements OnInit {
   private changeDetector = inject(ChangeDetectorRef)
   private host = inject<ElementRef<HTMLElement>>(ElementRef)
   private injector = inject(Injector)
-  private readonly mover: RibbonMove
+  private mover: RibbonMove
+  private allBookmarks?: Bookmark[]
 
   constructor() {
     const data = this.data
@@ -134,6 +135,15 @@ export class BookmarkSelectorComponent implements OnInit {
     // A press still held as the sheet goes would fire into a dead view and
     // drop the next click on the page.
     this.destroyRef.onDestroy(() => this.pressEnd())
+  }
+
+  /** The page turned under the sheet, asked for while it was still turning. */
+  turnTo(bookId: string, chapter: number): void {
+    if (bookId === this.data.bookId && chapter === this.data.chapter) return
+    this.data = { ...this.data, bookId, chapter }
+    this.mover = this.ribbonsService.moveTo(bookId, chapter)
+    this.notice = ""
+    if (this.allBookmarks) this.updateRibbons(this.allBookmarks)
   }
 
   close(): void {
@@ -310,6 +320,7 @@ export class BookmarkSelectorComponent implements OnInit {
   }
 
   updateRibbons(allBookmarks: Bookmark[]) {
+    this.allBookmarks = allBookmarks
     this.ribbons = this.ribbonsService.ribbons(allBookmarks)
     this.followRemoval(allBookmarks)
     this.state = bookmarksSheetState(

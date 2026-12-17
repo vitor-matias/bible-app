@@ -622,8 +622,8 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertNotNil(picker.transitionCoordinator)
         XCTAssertFalse(picker.gestureRecognizerShouldBegin(swipe))
 
-        // Polled, not a fixed wait: a slow CI runner was still mid-push at 0.6 s.
-        let deadline = Date().addingTimeInterval(5)
+        // Polled, not a fixed wait: a slow CI runner was still mid-push at 5 s.
+        let deadline = Date().addingTimeInterval(30)
         while picker.transitionCoordinator != nil, Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         }
