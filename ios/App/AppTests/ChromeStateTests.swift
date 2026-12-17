@@ -1391,6 +1391,17 @@ final class NoteSheetWayBackTests: XCTestCase {
         let button = try XCTUnwrap(note.wayBack?.button)
         XCTAssertEqual(note.tableView.contentInset.bottom, button.frame.height + 12)
 
+        // Under the keyboard, the capsule's room goes to the field, and comes back after.
+        let keyboard = CGRect(x: 0, y: window.bounds.height - 336, width: window.bounds.width, height: 336)
+        NotificationCenter.default.post(name: UIResponder.keyboardDidShowNotification, object: nil,
+                                        userInfo: [UIResponder.keyboardFrameEndUserInfoKey: keyboard])
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(note.tableView.contentInset.bottom, 0)
+        NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil,
+                                        userInfo: [UIResponder.keyboardFrameEndUserInfoKey: keyboard.offsetBy(dx: 0, dy: 336)])
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(note.tableView.contentInset.bottom, button.frame.height + 12)
+
         // The same way back, shown again, keeps it.
         chrome.toast.show("Voltar para Salmo 119 (118),1", symbol: "arrow.uturn.backward", onTap: {})
         XCTAssertNotNil(note.wayBack)

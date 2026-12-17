@@ -57,6 +57,10 @@ final class NoteController: UITableViewController, UITextViewDelegate {
         return view
     }
     let textView = UITextView()
+    /// Room under the rows for the way back at the sheet's foot: its height and 12-point gap.
+    private var wayBackRoom: CGFloat = 0
+    /// The capsule is under the keyboard while it is up: its room goes to the field then.
+    private var keyboardCovers = false
     private let placeholderLabel = UILabel()
     private var closed = false
     /// The field's height: what the sheet has left above the keyboard (`fitField`).
@@ -133,7 +137,10 @@ final class NoteController: UITableViewController, UITextViewDelegate {
         super.viewWillAppear(animated)
         guard let wayBack else { return }
         // The last rows scroll clear of it, where it's at the sheet's foot (its 12-point gap).
-        if let button = wayBack.attach(to: self) { tableView.contentInset.bottom = button.frame.height + 12 }
+        if let button = wayBack.attach(to: self) {
+            wayBackRoom = button.frame.height + 12
+            tableView.contentInset.bottom = keyboardCovers ? 0 : wayBackRoom
+        }
         // VoiceOver stays within the sheet, a modal view: it has it on the footnotes and the field.
         footnotesView?.accessibilityCustomActions = [wayBack.accessibilityAction]
         textView.accessibilityCustomActions = [wayBack.accessibilityAction]
@@ -148,6 +155,7 @@ final class NoteController: UITableViewController, UITextViewDelegate {
         guard isViewLoaded else { return }
         footnotesView?.accessibilityCustomActions = nil
         textView.accessibilityCustomActions = nil
+        wayBackRoom = 0
         tableView.contentInset.bottom = 0
         fitField()
     }
@@ -207,9 +215,13 @@ final class NoteController: UITableViewController, UITextViewDelegate {
     }
 
     // Not from viewDidLayoutSubviews: resizing the row there loops layout.
-    @objc private func keyboardChanged() {
+    @objc private func keyboardChanged(_ notification: Notification) {
+        let keyboard = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .zero
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            self.keyboardCovers = notification.name != UIResponder.keyboardDidHideNotification
+                && self.view.window.map { keyboard.intersects($0.bounds) } == true
+            self.tableView.contentInset.bottom = self.keyboardCovers ? 0 : self.wayBackRoom
             self.fitField()
             // Under footnotes the field can sit below the keyboard: it comes up.
             if self.textView.isFirstResponder, self.state.footnotes != nil {
