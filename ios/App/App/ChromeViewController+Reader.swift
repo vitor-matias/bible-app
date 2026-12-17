@@ -22,11 +22,7 @@ extension ChromeViewController {
         // The cover leads the side card unless the screen is too short for it (Android: 440 pt of controls).
         // The cover leads the side card; on a short screen (an iPhone turned) as a small square (owner: try it).
         floatCard.setCover(podcast.art, show: sideways, compact: view.bounds.height - 440 < 120)
-        // ⏮ ⏭ in the mini's row: the arrows' stand-ins wherever the player replaces them.
-        for pill in [podcastPill, floatPill] {
-            pill.configure(podcast, passage: title, passageAccessibility: spoken, enabled: !state.inert,
-                           skips: true, picker: !page)
-        }
+        floatPill.configure(podcast, passage: title, passageAccessibility: spoken, enabled: !state.inert, picker: !page)
     }
 
     func configureReader(_ state: ChromeState) {

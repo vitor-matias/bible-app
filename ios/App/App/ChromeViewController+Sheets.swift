@@ -54,15 +54,16 @@ extension ChromeViewController {
     }
 
     /// What the player's sheet does for a state: one player for the reader and the +365 page, so a
-    /// mode switch with the podcast unchanged keeps it up (and a podcast under a dialog, inert, closes it).
+    /// mode switch with the podcast unchanged keeps it up. The sheet is the open card only: tucked, it goes
+    /// (the capsule is in the toolbar's row), and a podcast under a dialog, inert, closes it too.
     enum PlayerSheetStep: Equatable {
-        case close, open, move(collapsed: Bool), stay
+        case close, open, stay
     }
 
     static func playerSheetStep(up: Bool, previous: ChromeState, next: ChromeState) -> PlayerSheetStep {
-        guard next.mode == .reader || next.mode == .page, let podcast = next.podcast, !next.inert else { return .close }
-        guard up else { return .open }
-        return previous.podcast?.collapsed != podcast.collapsed ? .move(collapsed: podcast.collapsed) : .stay
+        guard next.mode == .reader || next.mode == .page, let podcast = next.podcast, !next.inert,
+              !podcast.collapsed else { return .close }
+        return up ? .stay : .open
     }
 
     /// The +365 player's sheet up in the reader and on the +365 page while there is a podcast, at
@@ -94,6 +95,11 @@ extension ChromeViewController {
         guard step != .close else {
             // A sheet stacked on it goes too, and still sees itself dismissed (its -closed action).
             guard up else { return }
+            // Tucked, not closed: the card slides down to the capsule.
+            if let podcast = next.podcast, podcast.collapsed, !next.inert, next.mode == .reader || next.mode == .page {
+                dismiss(animated: true)
+                return
+            }
             // The sheet slides away over the page as it was: the toolbar and the text's
             // new room wait until it has gone (owner: ✕ made a weird animation).
             // Faded out, not slid: at the mini detent UIKit draws the sheet scaled
@@ -113,7 +119,7 @@ extension ChromeViewController {
                               animations: { self.dismiss(animated: false) }, completion: gone)
             return
         }
-        guard let podcast = next.podcast else { return }
+        guard next.podcast != nil else { return }
         playerSheet.loadViewIfNeeded()
         fitPlayerSheet()
         playerSheet.remeasure()
@@ -134,10 +140,8 @@ extension ChromeViewController {
                 }
                 return
             }
-            playerSheet.prepare(collapsed: podcast.collapsed)
+            playerSheet.prepare()
             present(playerSheet, animated: true)
-        case .move(let collapsed):
-            playerSheet.show(collapsed: collapsed, animated: true)
         case .close, .stay:
             break
         }

@@ -1082,15 +1082,13 @@ enum AudioRoute {
     }
 }
 
-/// The +365 card tucked by ⌄, in the toolbar's place: [passage]
-/// (one tap zone that brings the card back), ▶/⏸, ✕, and a thin bar of how
-/// far along it is.
+/// The +365 card tucked, in the toolbar's place, as Apple Music's mini player: [passage]
+/// (one tap zone that brings the card back) and ▶/⏸, nothing else (owner, Dec 17: no ⏮ ⏭, no progress line).
 final class PodcastPill: UIView {
     var send: ((String, [String: Any]) -> Void)?
 
     private let background: UIVisualEffectView
     private let title = UILabel()
-    private let progress = UIProgressView(progressViewStyle: .bar)
     private var state: PodcastState?
     private var passageAccessibility = ""
     /// False on the +365 page: its line is plain text, no passage to pick.
@@ -1120,10 +1118,6 @@ final class PodcastPill: UIView {
     private lazy var playButton = button("play.fill", "Ouvir o +365", "podcast-toggle")
     /// ✕ ends the player, here now that the card has none: «Terminar» in a plan day.
     private lazy var closeButton = button("xmark", "Fechar o leitor", "podcast-close")
-    /// The card's ⏮ ⏭, in the row while it is the sheet's mini.
-    lazy var previousButton = button("backward.end.fill", "Anterior", "podcast-previous")
-    lazy var nextButton = button("forward.end.fill", "Seguinte", "podcast-next")
-    var progressView: UIProgressView { progress }
     /// Each button's width, roomy and compact: the floating mini on a short screen leaves the title the room.
     private var buttonWidths: [(button: UIButton, constraint: NSLayoutConstraint, roomy: CGFloat, compact: CGFloat)] = []
 
@@ -1155,9 +1149,7 @@ final class PodcastPill: UIView {
         row.axis = on ? .vertical : .horizontal
         row.spacing = on ? 2 : 4
         tapZone.isHidden = on
-        // The strip has no progress line (owner): the card has the scrubber.
-        progress.isHidden = on
-        grabbers.first?.isHidden = on
+        grabbers.first?.isHidden = true
         grabbers.last?.isHidden = !on
         background.layer.maskedCorners = PodcastControl.corners(sideways: on, flush: flush)
         if #available(iOS 26.0, *), !on { background.cornerConfiguration = .capsule() }
@@ -1185,19 +1177,13 @@ final class PodcastPill: UIView {
 
         // No dividers (Liquid Glass groups by space): wide targets keep the
         // zone, ▶ and ✕ apart (owner: mistaps).
-        // The row's order, the owner's to set: [passage] ⏮ ⏯ ⏭ ✕.
-        row = UIStackView(arrangedSubviews: [tapZone, previousButton, playButton, nextButton, closeButton])
+        // The row's order: [passage] ⏯ ✕.
+        row = UIStackView(arrangedSubviews: [tapZone, playButton, closeButton])
         rowTrailing = row.trailingAnchor.constraint(equalTo: background.contentView.trailingAnchor, constant: -4)
         row.alignment = .center
         row.spacing = 4
         row.translatesAutoresizingMaskIntoConstraints = false
-        progress.translatesAutoresizingMaskIntoConstraints = false
-        progress.progressTintColor = .label
-        // Its track shown (a filled stretch alone read as the passage underlined).
-        progress.trackTintColor = .quaternaryLabel
-        progress.isAccessibilityElement = false
         background.contentView.addSubview(row)
-        background.contentView.addSubview(progress)
         NSLayoutConstraint.activate([
             background.leadingAnchor.constraint(equalTo: leadingAnchor),
             background.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -1206,34 +1192,22 @@ final class PodcastPill: UIView {
             row.leadingAnchor.constraint(equalTo: background.contentView.leadingAnchor, constant: 4),
             rowTrailing,
             row.centerYAnchor.constraint(equalTo: background.contentView.centerYAnchor),
-            // Inside the capsule's curve: at its very bottom edge it poked out under the glass.
-            progress.leadingAnchor.constraint(equalTo: background.contentView.leadingAnchor, constant: 20),
-            progress.trailingAnchor.constraint(equalTo: background.contentView.trailingAnchor, constant: -20),
-            progress.bottomAnchor.constraint(equalTo: background.contentView.bottomAnchor, constant: -4),
-            progress.heightAnchor.constraint(equalToConstant: 2),
         ])
         for button in [playButton, closeButton] {
             let width = button.widthAnchor.constraint(equalToConstant: 52)
             width.isActive = true
             buttonWidths.append((button, width, 52, 44))
         }
-        for button in [previousButton, nextButton] {
-            let width = button.widthAnchor.constraint(equalToConstant: 44)
-            width.isActive = true
-            buttonWidths.append((button, width, 44, 36))
-            button.isHidden = true
-        }
-        for button in [tapZone, playButton, closeButton, previousButton, nextButton] {
+        for button in [tapZone, playButton, closeButton] {
             // The pill's whole height, not a 44 pt square in it.
             let height = button.heightAnchor.constraint(equalTo: background.contentView.heightAnchor)
             height.isActive = true
             wholeHeight.append(height)
         }
-        // Sideways (the strip): the buttons set the height, under the grabber and above the progress line.
+        // Sideways (the strip): the button sets the height, under the grabber.
         stripFit = [row.topAnchor.constraint(equalTo: background.contentView.topAnchor, constant: 26),
                     row.bottomAnchor.constraint(equalTo: background.contentView.bottomAnchor, constant: -12)]
-        stripHeights = [previousButton, nextButton].map { $0.heightAnchor.constraint(equalToConstant: 44) }
-            + [playButton.heightAnchor.constraint(equalToConstant: 52)]
+        stripHeights = [playButton.heightAnchor.constraint(equalToConstant: 52)]
 
         routeObserver = AudioRoute.observe { [weak self] in self?.showDevice() }
     }
@@ -1274,6 +1248,8 @@ final class PodcastPill: UIView {
     func floatsLikeTheSheet() {
         let grabber = Grabber.make { [weak self] in self?.send?("podcast-expand", [:]) }
         grabber.accessibilityLabel = "Mostrar o leitor"
+        // As Apple Music's mini: no handle on the capsule; a tap on it or a drag up opens the card.
+        grabber.isHidden = true
         let side = Grabber.make(vertical: true) { [weak self] in self?.send?("podcast-expand", [:]) }
         side.accessibilityLabel = "Mostrar o leitor"
         side.isHidden = true
@@ -1310,9 +1286,8 @@ final class PodcastPill: UIView {
         state.canClose && (!picker || state.inPlan)
     }
 
-    /// `skips`: ⏮ ⏭ in the row (the sheet's mini); the floating pill on iOS 15 leaves them to the card.
     func configure(_ state: PodcastState, passage text: String, passageAccessibility: String, enabled: Bool,
-                   skips: Bool = false, picker: Bool = true) {
+                   picker: Bool = true) {
         self.state = state
         self.picker = picker
         // Floating, the title expands the card on the +365 page too; only in the sheet (its grabber opens the
@@ -1325,14 +1300,6 @@ final class PodcastPill: UIView {
             self?.send?("passage", [:])
             return true
         }] : nil
-        // As the card's transport: a pair, one with nowhere to go disabled, not gone.
-        for (button, label, fallback) in [(previousButton, state.previousLabel, "Anterior"),
-                                          (nextButton, state.nextLabel, "Seguinte")] {
-            button.isHidden = !skips
-            button.isEnabled = enabled && label != nil
-            button.accessibilityLabel = label ?? fallback
-            button.largeContentTitle = button.accessibilityLabel
-        }
         let line = Self.miniLine(state, passage: text, page: !picker)
         title.text = line
         self.passageAccessibility = passageAccessibility
@@ -1350,7 +1317,6 @@ final class PodcastPill: UIView {
         closeButton.isEnabled = enabled
         closeButton.accessibilityLabel = state.inPlan ? "Terminar" : "Fechar o leitor"
         closeButton.largeContentTitle = closeButton.accessibilityLabel
-        progress.progress = state.length > 0 ? Float(min(1, max(0, state.elapsed / state.length))) : 0
     }
 
     private func button(_ symbol: String?, _ label: String, _ action: String) -> UIButton {
@@ -1571,60 +1537,45 @@ final class SpeedPicker: UIViewController, UIPopoverPresentationControllerDelega
     }
 }
 
-/// The +365 player as a system sheet (iOS 16+): the pill's row at the "mini"
-/// detent, the card at "card", the system grabber between them. Not modal:
-/// the text under it stays live at both. A drag down at mini doesn't close it,
-/// only ✕ does. The card and pill are the chrome's own, moved in here.
+/// The +365 card as a system sheet (iOS 16+): one height, the card's. Not modal: the text under it stays
+/// live. A drag down collapses it to the mini, the capsule in the toolbar's row (the web's `collapsed`);
+/// only ✕ closes the player. The card is the chrome's own, moved in here.
 final class PlayerSheetController: UIViewController, UISheetPresentationControllerDelegate {
-    static let miniHeight: CGFloat = 60
     /// Room for the system grabber above the content.
     static let grabberRoom: CGFloat = 10
     let card: PodcastControl
-    let pill: PodcastPill
-    /// A drag settled on the other detent: podcast-collapse or podcast-expand.
+    /// A drag down settled: podcast-collapse.
     var send: ((String, [String: Any]) -> Void)?
-    /// The settled height changed: the reader's bottom inset follows.
+    /// The card's height changed: the reader's bottom inset follows.
     var onSettled: (() -> Void)?
     private(set) var measuredCard: CGFloat = 0
 
-    init(card: PodcastControl, pill: PodcastPill) {
+    init(card: PodcastControl) {
         self.card = card
-        self.pill = pill
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .pageSheet
-        isModalInPresentation = true
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     @available(iOS 16.0, *)
-    static let mini = UISheetPresentationController.Detent.Identifier("mini")
-    @available(iOS 16.0, *)
     static let cardDetent = UISheetPresentationController.Detent.Identifier("card")
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        for content in [card, pill] as [UIView] {
-            content.removeFromSuperview()
-            content.translatesAutoresizingMaskIntoConstraints = false
-            content.isHidden = false
-            content.alpha = 1
-            view.addSubview(content)
-        }
+        card.removeFromSuperview()
+        card.translatesAutoresizingMaskIntoConstraints = false
+        card.isHidden = false
+        card.alpha = 1
+        view.addSubview(card)
         card.dropsGlass()
-        pill.dropsGlass()
         let guide = view.safeAreaLayoutGuide
-        sides = [
-            (card.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 4),
-             card.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -4), 4),
-            (pill.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 8),
-             pill.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -8), 8),
-        ]
-        NSLayoutConstraint.activate(sides.flatMap { [$0.leading, $0.trailing] } + [
+        sides = (card.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 4),
+                 card.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -4), 4)
+        NSLayoutConstraint.activate([
+            sides.leading, sides.trailing,
             card.topAnchor.constraint(equalTo: view.topAnchor, constant: Self.grabberRoom),
-            pill.topAnchor.constraint(equalTo: view.topAnchor, constant: Self.grabberRoom),
-            pill.heightAnchor.constraint(equalToConstant: Self.miniHeight - Self.grabberRoom),
         ])
     }
 
@@ -1634,17 +1585,14 @@ final class PlayerSheetController: UIViewController, UISheetPresentationControll
     }
 
     /// UIKit makes a new sheet controller for each presentation: set up before every present.
-    func prepare(collapsed: Bool) {
+    func prepare() {
         guard #available(iOS 16.0, *), let sheet = sheetPresentationController else { return }
         sheet.delegate = self
-        sheet.detents = [
-            .custom(identifier: Self.mini) { _ in Self.miniHeight },
-            .custom(identifier: Self.cardDetent) { [weak self] _ in self?.cardHeight ?? 300 },
-        ]
+        sheet.detents = [.custom(identifier: Self.cardDetent) { [weak self] _ in self?.cardHeight ?? 300 }]
         sheet.largestUndimmedDetentIdentifier = Self.cardDetent
         sheet.prefersGrabberVisible = true
         sheet.prefersEdgeAttachedInCompactHeight = true
-        sheet.selectedDetentIdentifier = collapsed ? Self.mini : Self.cardDetent
+        sheet.selectedDetentIdentifier = Self.cardDetent
     }
 
     /// The card's own height and the grabber's room.
@@ -1654,17 +1602,6 @@ final class PlayerSheetController: UIViewController, UISheetPresentationControll
                                                 withHorizontalFittingPriority: .required,
                                                 verticalFittingPriority: .fittingSizeLevel)
         return (size.height + Self.grabberRoom).rounded(.up)
-    }
-
-    /// The web's `collapsed`, shown: animated once on screen.
-    func show(collapsed: Bool, animated: Bool) {
-        guard #available(iOS 16.0, *), let sheet = sheetPresentationController else { return }
-        let id = collapsed ? Self.mini : Self.cardDetent
-        // Not under the reader's finger: the drag's end reports where it settled.
-        guard sheet.selectedDetentIdentifier != id, !isDragged else { return }
-        if animated { sheet.animateChanges { sheet.selectedDetentIdentifier = id } } else { sheet.selectedDetentIdentifier = id }
-        crossfade()
-        onSettled?()
     }
 
     /// The card's height may change with what it holds (a plan day's two lines, the text size).
@@ -1677,8 +1614,8 @@ final class PlayerSheetController: UIViewController, UISheetPresentationControll
         onSettled?()
     }
 
-    /// The card's and the pill's side constraints and their margins.
-    private var sides: [(leading: NSLayoutConstraint, trailing: NSLayoutConstraint, margin: CGFloat)] = []
+    /// The card's side constraints and their margins.
+    private var sides: (leading: NSLayoutConstraint, trailing: NSLayoutConstraint, margin: CGFloat)!
 
     /// The extra margins that centre the content on the screen, not on the safe area: the open Duo's status
     /// column on one side leaves the safe area off the text's centre, which the page keeps to the screen's.
@@ -1689,42 +1626,20 @@ final class PlayerSheetController: UIViewController, UISheetPresentationControll
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let extra = Self.centring(left: view.safeAreaInsets.left, right: view.safeAreaInsets.right)
-        for side in sides {
-            side.leading.constant = side.margin + extra.leading
-            side.trailing.constant = -(side.margin + extra.trailing)
-        }
-        crossfade()
+        sides.leading.constant = sides.margin + extra.leading
+        sides.trailing.constant = -(sides.margin + extra.trailing)
     }
 
-    /// The reader is dragging the sheet (its own pan, on the view UIKit wraps it in).
-    var isDragged: Bool {
-        presentationController?.presentedView?.gestureRecognizers?
-            .contains { $0.state == .began || $0.state == .changed } ?? false
+    /// Dragged down off the screen: the player goes to the capsule, it isn't closed.
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        send?("podcast-collapse", [:])
     }
 
-    /// Between the detents, as the sheet is dragged: the pill fades into the card.
-    private func crossfade() {
-        let card = max(measuredCard, cardHeight)
-        let height = view.bounds.height - view.safeAreaInsets.bottom
-        let share = min(1, max(0, (height - Self.miniHeight) / max(card - Self.miniHeight, 1)))
-        // One at a time, not both half there: the pill out in the first half, the card in the second.
-        self.card.alpha = max(0, share * 2 - 1)
-        pill.alpha = max(0, 1 - share * 2)
-        self.card.isUserInteractionEnabled = share > 0.5
-        pill.isUserInteractionEnabled = share <= 0.5
-        self.card.accessibilityElementsHidden = share <= 0.5
-        pill.accessibilityElementsHidden = share > 0.5
+    /// VoiceOver's two-finger scrub, as the drag down.
+    override func accessibilityPerformEscape() -> Bool {
+        send?("podcast-collapse", [:])
+        return true
     }
-
-    func sheetPresentationControllerDidChangeSelectedDetentIdentifier(_ sheet: UISheetPresentationController) {
-        guard #available(iOS 16.0, *) else { return }
-        send?(sheet.selectedDetentIdentifier == Self.mini ? "podcast-collapse" : "podcast-expand", [:])
-        crossfade()
-        onSettled?()
-    }
-
-    /// Only ✕ closes it.
-    func presentationControllerShouldDismiss(_ presentationController: UIPresentationController) -> Bool { false }
 }
 
 /// The chapter's section ticks above a scrubber's track, each with its verse number:

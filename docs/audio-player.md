@@ -14,14 +14,15 @@ wheel bad" — system components and HIG/Material behaviour over hand-made look-
 ## Shapes
 
 - **Mini** (collapsed): one row, `[title] ⏮ ▶/⏸ ⏭` (+ ✕ only where the rules below keep
-  it). A tap on the title expands it, in the reader and on the +365 page alike.
+  it); on iOS `[title] ▶/⏸` alone (below). A tap on the title expands it, in the reader and on the +365 page alike.
 - **Card** (expanded): title and subtitle, the scrubber with section ticks, ⏮ −15 ▶ +15 ⏭,
   then the chips (Auto ⏭, speed, output device, 🌙).
-- **iOS:** a system sheet with two detents (mini, card) and the system grabber. On the
-  iPhone Duo's vertical-bar layouts (folded outer screen, half open) a sheet can't keep out
-  of the side column, so the same mini and card float in the chrome's view instead,
-  inside the reading column (see *Foldables*). Android: a Material bottom sheet. Web: the
-  card at the foot of the reader.
+- **iOS (owner, Dec 17):** the mini is Apple Music's, a glass capsule in the toolbar's row with the title and
+  ▶/⏸ only: no ⏮ ⏭, no progress line, no handle. The reader's ‹ › stay at its left. A tap on it or a drag
+  up opens the card, a system sheet of one height (the system grabber); a drag down tucks it to the capsule.
+  On the iPhone Duo's vertical-bar layouts (folded outer screen, half open) a sheet can't keep out
+  of the side column, so the card floats in the chrome's view instead, inside the reading column
+  (see *Foldables*). Android: a Material bottom sheet. Web: the card at the foot of the reader.
 - **No chevron.** The card collapses by its drag handle (grabber) on top: drag down to
   the mini, up to the card; a tap on the handle collapses too; VoiceOver/TalkBack get a
   minimize action. The floating card on the Duo has the same handle, not a chevron.

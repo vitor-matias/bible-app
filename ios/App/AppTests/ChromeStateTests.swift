@@ -114,10 +114,11 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(Chrome.playerSheetStep(up: false, previous: readerUp, next: page), .open, "shown on the page too")
         XCTAssertEqual(Chrome.playerSheetStep(up: true, previous: readerUp, next: page), .stay)
         XCTAssertEqual(Chrome.playerSheetStep(up: true, previous: page, next: readerUp), .stay)
+        // Tucked, the sheet goes (the capsule is in the toolbar's row); opened again, it comes back.
         var tucked = page
-        tucked.podcast?.collapsed.toggle()
-        XCTAssertEqual(Chrome.playerSheetStep(up: true, previous: page, next: tucked),
-                       .move(collapsed: tucked.podcast?.collapsed == true))
+        tucked.podcast?.collapsed = true
+        XCTAssertEqual(Chrome.playerSheetStep(up: true, previous: page, next: tucked), .close)
+        XCTAssertEqual(Chrome.playerSheetStep(up: false, previous: tucked, next: page), .open)
         var none = page
         none.podcast = nil
         XCTAssertEqual(Chrome.playerSheetStep(up: true, previous: page, next: none), .close)
@@ -145,15 +146,14 @@ final class ChromeStateTests: XCTestCase {
         let pill = PodcastPill()
         pill.send = { id, _ in sent.append(id) }
         pill.dropsGlass()
-        pill.configure(podcast, passage: "+365 · Dia 1 · Reflexão", passageAccessibility: "", enabled: true,
-                       skips: true, picker: false)
+        pill.configure(podcast, passage: "+365 · Dia 1 · Reflexão", passageAccessibility: "", enabled: true, picker: false)
         XCTAssertFalse(pill.tapZone.isUserInteractionEnabled)
         XCTAssertEqual(pill.tapZone.accessibilityLabel, "+365 · Dia 1 · Reflexão")
         pill.tapZone.sendActions(for: .primaryActionTriggered)
         XCTAssertEqual(sent, [])
 
         // The reader's still opens the picker.
-        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "", enabled: true, skips: true)
+        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "", enabled: true)
         XCTAssertTrue(pill.tapZone.isUserInteractionEnabled)
         pill.tapZone.sendActions(for: .primaryActionTriggered)
         XCTAssertEqual(sent, ["passage"])
@@ -173,7 +173,8 @@ final class ChromeStateTests: XCTestCase {
         page.podcast = try fixture("page-podcast").podcast
         page.podcast?.collapsed = true
         chrome.apply(page)
-        XCTAssertEqual(chrome.reportedInsets.bottom, bare + PlayerSheetController.miniHeight)
+        // Tucked, the capsule takes the toolbar's row: no sheet.
+        XCTAssertEqual(chrome.reportedInsets.bottom, bare + chrome.toolbar.bounds.height)
         XCTAssertTrue(chrome.toolbar.isHidden, "the reader's ‹ › toolbar is reader-only")
         XCTAssertFalse(ChromeViewController.toolbarShows(page, verticalBar: false))
     }
@@ -1007,12 +1008,8 @@ final class ChromeStateTests: XCTestCase {
         sent = []
         try button(pill, label: "Escolher livro e capítulo").sendActions(for: .primaryActionTriggered)
         XCTAssertEqual(sent, ["passage"])
-        XCTAssertEqual(pill.progressView.progress, 0.25, accuracy: 0.001)
-        // Its track shows: a filled stretch alone read as the passage underlined.
-        XCTAssertNotEqual(pill.progressView.trackTintColor, .clear)
-        podcast.length = 0
-        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "Génesis, capítulo 2", enabled: true)
-        XCTAssertEqual(pill.progressView.progress, 0)
+        // As Apple Music's mini: no progress line (owner, Dec 17); the card has the scrubber.
+        XCTAssertTrue(views(UIProgressView.self, in: pill).isEmpty)
     }
 
     func testTheSleepTimerSaysWhatIsLeftBesideTheMoon() {
@@ -1195,96 +1192,65 @@ final class ChromeStateTests: XCTestCase {
 
     // MARK: The player's sheet (iOS 16+)
 
-    private func sheet(collapsed: Bool) throws -> (PlayerSheetController, () -> [String]) {
+    private func sheet() throws -> (PlayerSheetController, () -> [String]) {
         guard #available(iOS 16.0, *) else { throw XCTSkip("custom detents are iOS 16+") }
         var sent: [String] = []
-        let player = PlayerSheetController(card: PodcastControl(), pill: PodcastPill())
+        let player = PlayerSheetController(card: PodcastControl())
         player.send = { id, _ in sent.append(id) }
         player.loadViewIfNeeded()
-        player.prepare(collapsed: collapsed)
+        player.prepare()
         return (player, { sent })
     }
 
-    func testAUserDragBetweenTheDetentsSendsCollapseAndExpand() throws {
+    /// The sheet is the open card, one height: a drag down (or VoiceOver's escape) tucks it to the capsule.
+    func testADragDownSendsCollapse() throws {
         guard #available(iOS 16.0, *) else { throw XCTSkip("custom detents are iOS 16+") }
-        let (player, sent) = try sheet(collapsed: false)
+        let (player, sent) = try sheet()
         let controller = try XCTUnwrap(player.sheetPresentationController)
-        XCTAssertEqual(controller.detents.map(\.identifier), [PlayerSheetController.mini, PlayerSheetController.cardDetent])
-        XCTAssertEqual(controller.selectedDetentIdentifier, PlayerSheetController.cardDetent)
+        XCTAssertEqual(controller.detents.map(\.identifier), [PlayerSheetController.cardDetent])
         XCTAssertTrue(controller.delegate === player)
-        controller.selectedDetentIdentifier = PlayerSheetController.mini
-        player.sheetPresentationControllerDidChangeSelectedDetentIdentifier(controller)
-        controller.selectedDetentIdentifier = PlayerSheetController.cardDetent
-        player.sheetPresentationControllerDidChangeSelectedDetentIdentifier(controller)
-        XCTAssertEqual(sent(), ["podcast-collapse", "podcast-expand"])
+        player.presentationControllerDidDismiss(controller)
+        XCTAssertTrue(player.accessibilityPerformEscape())
+        XCTAssertEqual(sent(), ["podcast-collapse", "podcast-collapse"])
     }
 
-    /// The web's `collapsed` moves the sheet without being sent back as a drag would.
-    func testTheWebsCollapsedMovesTheSheetWithoutAnEcho() throws {
+    /// The text under the sheet stays live; its grabber is the system's, with no hand-made one.
+    func testTheSheetLeavesTheTextLive() throws {
         guard #available(iOS 16.0, *) else { throw XCTSkip("custom detents are iOS 16+") }
-        let (player, sent) = try sheet(collapsed: false)
-        player.show(collapsed: true, animated: false)
-        XCTAssertEqual(player.sheetPresentationController?.selectedDetentIdentifier, PlayerSheetController.mini)
-        player.show(collapsed: false, animated: false)
-        XCTAssertEqual(player.sheetPresentationController?.selectedDetentIdentifier, PlayerSheetController.cardDetent)
-        XCTAssertEqual(sent(), [])
-    }
-
-    /// Owner: a swipe down at the mini mustn't close it; only ✕ does. The text under it stays live.
-    func testTheSheetCantBeSweptAwayAndLeavesTheTextLive() throws {
-        guard #available(iOS 16.0, *) else { throw XCTSkip("custom detents are iOS 16+") }
-        let (player, _) = try sheet(collapsed: true)
+        let (player, _) = try sheet()
         let controller = try XCTUnwrap(player.sheetPresentationController)
-        XCTAssertTrue(player.isModalInPresentation)
-        XCTAssertFalse(player.presentationControllerShouldDismiss(controller))
+        XCTAssertFalse(player.isModalInPresentation, "a drag down tucks it")
         XCTAssertEqual(controller.largestUndimmedDetentIdentifier, PlayerSheetController.cardDetent)
         XCTAssertTrue(controller.prefersGrabberVisible)
-        // No hand-made grabber or drag of our own any more.
         XCTAssertTrue(views(UIView.self, in: player.view).allSatisfy { $0.accessibilityIdentifier != "grabber" })
         XCTAssertTrue((player.card.gestureRecognizers ?? []).allSatisfy { !($0 is UIPanGestureRecognizer) })
-        XCTAssertTrue((player.pill.gestureRecognizers ?? []).allSatisfy { !($0 is UIPanGestureRecognizer) })
     }
 
-    /// Owner: in the sheet the mini has the player's ⏮ ⏭, not the reader bar's ‹ ›, in the row's
-    /// order [passage] ⏮ ⏯ ⏭ ✕. The bar stays away.
-    func testTheMiniHasThePlayersSkipsAndTheBarStaysAway() throws {
+    /// Owner (Dec 17): the mini is Apple Music's: the title and ▶/⏸, no ⏮ ⏭, no progress line, and
+    /// the reader's ‹ › stay at the left of it.
+    func testTheMiniIsTheTitleAndPlayBesideTheArrows() throws {
         var reader = try fixture("reader-podcast")
         reader.podcast?.collapsed = true
-        XCTAssertFalse(ChromeViewController.toolbarShows(reader, verticalBar: false, playerSheet: true))
-        XCTAssertTrue(ChromeViewController.toolbarShows(reader, verticalBar: false, playerSheet: false), "iOS 15 keeps the bar's")
+        XCTAssertTrue(ChromeViewController.toolbarShows(reader, verticalBar: false), "the arrows stay at the left")
 
-        var podcast = try XCTUnwrap(reader.podcast)
-        podcast.previousLabel = nil
+        let podcast = try XCTUnwrap(reader.podcast)
         var sent: [String] = []
         let pill = PodcastPill()
         pill.send = { id, _ in sent.append(id) }
-        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "", enabled: true, skips: true)
+        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "", enabled: true)
         pill.frame = CGRect(x: 0, y: 0, width: 402, height: 50)
         pill.layoutIfNeeded()
-        // The card's labels and rules: nowhere to go back to, disabled but kept.
-        let previous = try button(pill, label: "Anterior")
-        let next = try button(pill, label: "Saltar para Salmo 19")
-        XCTAssertFalse(previous.isHidden)
-        XCTAssertFalse(previous.isEnabled)
-        XCTAssertTrue(next.isEnabled)
-        XCTAssertEqual(next.configuration?.image, UIImage(systemName: "forward.end.fill"))
-        XCTAssertFalse(views(UIButton.self, in: pill).contains { $0.accessibilityLabel?.hasPrefix("Capítulo") == true })
+        let labels = views(UIButton.self, in: pill).compactMap(\.accessibilityLabel)
+        XCTAssertFalse(labels.contains("Anterior"))
+        XCTAssertFalse(labels.contains { $0.hasPrefix("Saltar para") })
+        XCTAssertTrue(views(UIProgressView.self, in: pill).isEmpty)
         let zone = try button(pill, label: "Mostrar o leitor")
         let play = try button(pill, label: "Pausar o +365")
-        let close = try button(pill, label: "Terminar")
-        let order = [zone, previous, play, next, close].map { box($0, in: pill).midX }
-        XCTAssertEqual(order, order.sorted())
-        XCTAssertGreaterThanOrEqual(previous.bounds.width, 44)
+        XCTAssertLessThan(box(zone, in: pill).midX, box(play, in: pill).midX)
         // Pressed, the system's own dim, not the card's grey box (owner).
-        XCTAssertNil(previous.configurationUpdateHandler)
         XCTAssertNil(play.configurationUpdateHandler)
-        next.sendActions(for: .primaryActionTriggered)
-        XCTAssertEqual(sent, ["podcast-next"])
-
-        // The floating pill on iOS 15 leaves them to the card.
-        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "", enabled: true)
-        XCTAssertTrue(previous.isHidden)
-        XCTAssertTrue(next.isHidden)
+        play.sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(sent, ["podcast-toggle"])
     }
 
     /// While the stream loads after ▶, the card's ▶ and the mini's ⏯ show the system's spinner.
@@ -1293,7 +1259,7 @@ final class ChromeStateTests: XCTestCase {
         podcast.buffering = true
         let control = card(podcast)
         let pill = PodcastPill()
-        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "", enabled: true, skips: true)
+        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "", enabled: true)
         let plays = [try button(control, label: "Pausar o +365"), try button(pill, label: "Pausar o +365")]
         for play in plays {
             XCTAssertEqual(play.configuration?.showsActivityIndicator, true)
@@ -1302,7 +1268,7 @@ final class ChromeStateTests: XCTestCase {
         let size = plays[0].bounds.size
         podcast.buffering = false
         control.configure(podcast, passage: "Génesis 5", passageAccessibility: "", enabled: true)
-        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "", enabled: true, skips: true)
+        pill.configure(podcast, passage: "Génesis 2", passageAccessibility: "", enabled: true)
         control.layoutIfNeeded()
         for play in plays {
             XCTAssertEqual(play.configuration?.showsActivityIndicator, false)
@@ -1320,10 +1286,10 @@ final class ChromeStateTests: XCTestCase {
         var reader = try fixture("reader-podcast")
         reader.inert = false
         reader.collapsed = false
-        reader.podcast?.collapsed = true
+        reader.podcast?.collapsed = false
         chrome.apply(reader)
         let insets = chrome.reportedInsets
-        XCTAssertTrue(chrome.toolbar.isHidden, "the sheet's mini has the passage and ⏮ ⏭")
+        XCTAssertTrue(chrome.toolbar.isHidden, "the open card has the passage and ⏮ ⏭")
 
         chrome.playerClosing = true
         reader.podcast = nil
@@ -1393,11 +1359,11 @@ final class ChromeStateTests: XCTestCase {
             let deadline = Date().addingTimeInterval(5)
             while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         }
-        let (player, _) = try sheet(collapsed: true)
+        let (player, _) = try sheet()
         XCTAssertTrue(ChromeViewController.sheetHost(over: host, player: player) === host)
         host.present(player, animated: true)
         wait { player.transitionCoordinator == nil && player.presentingViewController != nil }
-        XCTAssertEqual(player.sheetPresentationController?.selectedDetentIdentifier, PlayerSheetController.mini)
+        XCTAssertEqual(player.sheetPresentationController?.selectedDetentIdentifier, PlayerSheetController.cardDetent)
         XCTAssertTrue(ChromeViewController.sheetHost(over: host, player: player) === player)
 
         // In a navigation controller, as the footnotes are.

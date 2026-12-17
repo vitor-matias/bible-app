@@ -27,15 +27,13 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// The +365 player, in auto-scroll's place while the reader listens: above
     /// the toolbar, the width of its glass.
     let podcastControl = PodcastControl()
-    /// The player tucked by its ⌄, in the card's place.
-    let podcastPill = PodcastPill()
     /// The same player floating in the chrome's view instead of the sheet: where the sheet can't
     /// stay out of the vertical bar's column, which it spans (the folded Duo; half open, where the
     /// bars are right of the fold). Its own pair: the sheet's have dropped their glass.
     let floatCard = PodcastControl()
     let floatPill = PodcastPill()
-    /// From iOS 16 the card and the pill are the detents of a system sheet.
-    lazy var playerSheet = PlayerSheetController(card: podcastControl, pill: podcastPill)
+    /// From iOS 16 the open card is a system sheet; the tucked player is the capsule beside the arrows (floatPill).
+    lazy var playerSheet = PlayerSheetController(card: podcastControl)
     var usesPlayerSheet: Bool {
         if #available(iOS 16.0, *) { return !usesVerticalBar && !sideways }
         return false
@@ -71,7 +69,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// A refused present of the player's sheet is waiting for the sheet in its way to go.
     var playerSheetWaiting = false
     /// The card and pill floating in the chrome's view (iOS 15); none in a sheet.
-    var floatingPlayer: [UIView] { usesPlayerSheet ? [] : [floatCard, floatPill] }
+    var floatingPlayer: [UIView] { usesPlayerSheet ? [floatPill] : [floatCard, floatPill] }
     let searchField = SearchFieldView()
     let toast = ToastView()
     var toastBottom: NSLayoutConstraint!
@@ -165,12 +163,10 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
                 self?.plugin.send("passage")
             }
         }
-        for pill in [podcastPill, floatPill] {
-            pill.send = { [weak self] id, extra in
-                // As the toolbar's passage: used, the tip is done with.
-                if id == "passage" { self?.endPassageHint() }
-                self?.plugin.send(id, extra)
-            }
+        floatPill.send = { [weak self] id, extra in
+            // As the toolbar's passage: used, the tip is done with.
+            if id == "passage" { self?.endPassageHint() }
+            self?.plugin.send(id, extra)
         }
         floatCard.floatsLikeTheSheet()
         floatPill.floatsLikeTheSheet()
@@ -565,8 +561,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         collapsed = collapse
         let systemBars = usesVerticalBar && next.mode != .none
         setShown(topBar, next.mode != .none && !systemBars, animated: animated)
-        setShown(toolbar, Self.toolbarShows(next, verticalBar: usesVerticalBar, playerSheet: usesPlayerSheet,
-                                                 sideways: sideways)
+        setShown(toolbar, Self.toolbarShows(next, verticalBar: usesVerticalBar, sideways: sideways)
                  && !playerClosing, animated: animated)
         setShown(compactPassage, next.mode == .reader && !next.filterOpen, animated: animated)
         navigationController?.setNavigationBarHidden(!systemBars, animated: animated)
@@ -583,7 +578,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         if usesPlayerSheet {
             syncPlayerSheet(from: previous, to: next)
             setShown(floatCard, false, animated: false)
-            setShown(floatPill, false, animated: false)
+            setShown(floatPill, podcast.pill, animated: animated)
         } else {
             // Folded (or half open) while the sheet is up: it gives way to the floating player.
             if presentedViewController === playerSheet { dismiss(animated: false) }
