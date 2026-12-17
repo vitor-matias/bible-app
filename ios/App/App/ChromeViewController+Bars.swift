@@ -270,7 +270,18 @@ extension ChromeViewController {
     /// margin, so the glass sits as far from the top edge as from the side
     /// rather than touching it.
     var topBarOffset: CGFloat {
-        max(view.safeAreaInsets.top, systemMinimumLayoutMargins.leading)
+        max(statusRowRegion == nil ? view.safeAreaInsets.top : 0, systemMinimumLayoutMargins.leading)
+    }
+
+    /// The status bar's block at the top of the open iPhone Duo held upright:
+    /// the system keeps its whole row (safe area top 82 pt) although the clock
+    /// and indicators fill only the right end. Apple's own bars share that
+    /// row, so ours start at the top and stop where the block begins.
+    var statusRowRegion: CGRect? {
+        guard #available(iOS 27.1, *) else { return nil }
+        return view.reservedRegions(kind: .occlusion)
+            .first { $0.isActive && $0.frame.minY <= 0 && $0.frame.minX > view.bounds.midX
+                && $0.frame.height <= view.safeAreaInsets.top + 1 }?.frame
     }
 
     /// How far in from the safe area's left edge the fold of an iPhone Duo,

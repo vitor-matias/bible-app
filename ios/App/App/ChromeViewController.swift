@@ -76,6 +76,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     let toast = ToastView()
     var toastBottom: NSLayoutConstraint!
     private var topBarTop: NSLayoutConstraint!
+    private var topBarRight: NSLayoutConstraint!
     private var compactPassageBottom: NSLayoutConstraint!
     /// Sideways the passage is up top, so the small one stays there while the bars are hidden (owner).
     private var compactPassageTop: NSLayoutConstraint!
@@ -225,6 +226,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         }
 
         let safeArea = view.safeAreaLayoutGuide
+        topBarRight = topBar.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor)
         view.addLayoutGuide(bottomBars)
         // Left and right, not leading and trailing: the fold's place is physical.
         bottomBarsLeft = bottomBars.leftAnchor.constraint(equalTo: safeArea.leftAnchor)
@@ -253,7 +255,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             toast.trailingAnchor.constraint(lessThanOrEqualTo: bottomBars.trailingAnchor, constant: -24),
             topBarTop,
             topBar.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor),
-            topBar.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor),
+            topBarRight,
             toolbar.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor),
             toolbarLeft,
             toolbarRight,
@@ -389,6 +391,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             }
         }
         topBarTop.constant = topBarOffset
+        topBarRight.constant = statusRowRegion.map { $0.minX - view.bounds.maxX } ?? 0
         compactPassageBottom.constant = -compactPassageInset
         compactPassageTop.constant = topBarOffset
         compactPassageBottom.isActive = !sideways
