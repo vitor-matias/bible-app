@@ -1650,6 +1650,27 @@ describe("StudyPanelComponent", () => {
       expect(follow).toHaveBeenCalled()
     })
 
+    // The chosen verse's marker, after the reader scrolled on: the panel goes to it.
+    it("opens a tab at the chosen verse, not the one scrolled to", () => {
+      const chosen = verse(2, [footnote("22, 2", "nota")])
+      setInputs({
+        book: BOOK,
+        chapter: {
+          bookId: "mat",
+          number: 22,
+          verses: [chosen, verse(9, [footnote("22, 9", "outra")])],
+        },
+        selection: { verse: chosen },
+        visibleVerse: 2,
+      })
+      setInputs({ visibleVerse: 9, readerScroll: 1 })
+      expect(component.activeVerse).toBe(9)
+
+      component.openTab("footnotes", false, true)
+
+      expect(component.activeVerse).toBe(2)
+    })
+
     it("opens an own note for editing from its row", () => {
       const marks = TestBed.inject(MarksService)
       vi.spyOn(marks, "noteOf").mockReturnValue({

@@ -488,8 +488,15 @@ export class StudyPanelComponent implements OnChanges {
    * somewhere to type, puts the caret there — a key that opened the search
    * and left the reader to reach for the mouse would be half a shortcut.
    */
-  openTab(tab: PanelTab, focus = false): void {
+  openTab(tab: PanelTab, focus = false, atChosen = false): void {
+    // Asked for by the chosen verse (its marker): it leads, even if the reader
+    // had scrolled on, and even when the tab was already the one showing.
+    if (atChosen) {
+      this.followingScroll = false
+      this.scrolledAnchor = undefined
+    }
     this.selectTab(tab)
+    if (atChosen) this.scrollActiveIntoView()
     if (!focus) return
     if (tab === "notes") this.notesTab()?.focusText()
     if (tab !== "search") return

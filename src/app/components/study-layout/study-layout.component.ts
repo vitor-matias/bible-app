@@ -215,7 +215,7 @@ export class StudyLayoutComponent {
       .pipe(takeUntilDestroyed())
       // The notes are asked for to write in (the bar's Nota), so the caret
       // goes there; the footnotes are asked for to be read.
-      .subscribe((tab) => this.showTab(tab, tab === "notes"))
+      .subscribe((tab) => this.showTab(tab, tab === "notes", true))
     // The old chapter's top verse is gone with it; and where the reader has
     // arrived goes on the trail.
     effect(() => {
@@ -625,7 +625,11 @@ export class StudyLayoutComponent {
       ?.scrollIntoView({ block: "nearest" })
   }
 
-  private showTab(tab: PanelTab | undefined, focus = false): void {
+  private showTab(
+    tab: PanelTab | undefined,
+    focus = false,
+    atChosen = false,
+  ): void {
     if (!tab) return
     // A folded panel has no tabs to show.
     if (this.panelFolded()) this.setPanel(false)
@@ -633,7 +637,7 @@ export class StudyLayoutComponent {
     // the pane reflowing as the panel unfolds, and any scroll it brings, is not.
     this.lastReaderInput = Number.NEGATIVE_INFINITY
     this.cdr.detectChanges()
-    this.panel()?.openTab(tab, focus)
+    this.panel()?.openTab(tab, focus, atChosen)
   }
 
   toggleRail(): void {
