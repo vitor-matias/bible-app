@@ -61,13 +61,16 @@ export function foldText(text: string): string {
 /**
  * The words a verse must contain to match `query`, folded. One-letter words
  * ("o", "é") would match nearly every verse, so they count only when the query
- * has nothing else.
+ * has nothing else. `keepNumbers` for searching citations, where the "5" of
+ * "Mateus 5" is what tells the chapter.
  */
-export function searchWords(query: string): string[] {
+export function searchWords(query: string, keepNumbers = false): string[] {
   const words = foldText(query)
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
-  const longer = words.filter((word) => word.length > 1)
+  const longer = words.filter(
+    (word) => word.length > 1 || (keepNumbers && /\p{N}/u.test(word)),
+  )
   return longer.length ? longer : words
 }
 

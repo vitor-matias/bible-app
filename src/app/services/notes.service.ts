@@ -78,8 +78,18 @@ export class NotesService {
     to?: number,
     widened = false,
   ): void {
-    const text = this.marks.noteOf(from)?.text ?? ""
-    const save = (next: string) => this.marks.setNote(from, next, cite, to)
+    const { text = "", title } = this.marks.noteOf(from) ?? {}
+    // The stored title stays (another tab may have changed it since the sheet
+    // opened); the one it opened with is for a note that has gone: emptied,
+    // the note goes and its title with it, and what is typed next had none.
+    const save = (next: string) =>
+      this.marks.setNote(
+        from,
+        next,
+        cite,
+        to,
+        this.marks.noteOf(from) ? undefined : title,
+      )
     // Desfazer brings back what the reader last wrote, not what the sheet
     // opened with: its saves since, and what was typed and not yet saved.
     const remove = text
@@ -90,6 +100,7 @@ export class NotesService {
             typed.trim() ? typed : (stored?.text ?? text),
             stored?.cite ?? cite,
             stored ? stored.to : to,
+            stored ? stored.title : title,
           )
         }
       : undefined
@@ -121,13 +132,19 @@ export class NotesService {
   }
 
   /** «Apagar nota», with Desfazer: the note is the reader's own work. */
-  private remove(from: Verse, text: string, cite: Citation, to?: number) {
+  private remove(
+    from: Verse,
+    text: string,
+    cite: Citation,
+    to?: number,
+    title?: string,
+  ) {
     this.marks.setNote(from, "", cite, to).then(
       () =>
         this.toast.showUndo(
           "Nota apagada",
           "Nota apagada. Toque para desfazer.",
-          () => void this.marks.putNoteBack(from, text, cite, to),
+          () => void this.marks.putNoteBack(from, text, cite, to, title),
         ),
       () => this.toast.show("Não foi possível apagar a nota"),
     )

@@ -143,6 +143,27 @@ describe("NotesBackupService", () => {
     expect(parsed).toEqual([good])
   })
 
+  // A title is part of a note, so a restore or an iCloud sync keeps it.
+  it("keeps a note's title, and drops or cuts a wrong one, never the note", () => {
+    const withTitle = (title: unknown): Mark =>
+      ({
+        ...marks[1],
+        note: { ...marks[1].note, title },
+      }) as Mark
+
+    expect(
+      backup.parse(file({ marks: [withTitle(" Paz ")] }))?.[0].note?.title,
+    ).toBe("Paz")
+    for (const bad of [5, "  ", null, {}]) {
+      const [kept] = backup.parse(file({ marks: [withTitle(bad)] })) ?? []
+      expect(kept.note?.text).toBe(marks[1].note?.text)
+      expect(kept.note).not.toHaveProperty("title")
+    }
+    const [cut] =
+      backup.parse(file({ marks: [withTitle("t".repeat(500))] })) ?? []
+    expect(cut.note?.title).toHaveLength(120)
+  })
+
   // A colour with no time can't be merged against.
   it("leaves out a colour that has no time", () => {
     const { updated: _u, ...bare } = marks[0]
@@ -184,6 +205,18 @@ describe("NotesBackupService", () => {
         "Cópia guardada nas transferências",
       )
     })
+  })
+
+  // The text file is its own download, named for the day, never JSON.
+  it("downloads the list as a .txt file", () => {
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {})
+    backup.saveText("As minhas notas\n", new Date("2026-12-15T10:00:00Z"))
+    const link = click.mock.contexts[0] as unknown as HTMLAnchorElement
+    expect(link.download).toBe("biblia-notas-2026-12-15.txt")
+    expect(link.href).toMatch(/^blob:/)
+    expect(toast.show).toHaveBeenCalledWith("Texto guardado nas transferências")
   })
 
   describe("restoring", () => {
