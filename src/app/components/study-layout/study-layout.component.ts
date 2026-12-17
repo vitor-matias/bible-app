@@ -156,6 +156,7 @@ export class StudyLayoutComponent {
   private lastReaderInput = Number.NEGATIVE_INFINITY
   /** A press on the pane is held: a dragged scrollbar scrolls long after it. */
   private pointerHeld = false
+  private pressEnd?: AbortController
   private visibleFrame?: number
 
   /** The passage open beside the chapter, if any, and what became of its fetch. */
@@ -246,6 +247,7 @@ export class StudyLayoutComponent {
     })
     inject(DestroyRef).onDestroy(() => {
       this.besideRequest?.unsubscribe()
+      this.pressEnd?.abort()
       if (this.visibleFrame !== undefined) {
         cancelAnimationFrame(this.visibleFrame)
       }
@@ -346,12 +348,18 @@ export class StudyLayoutComponent {
       () => {
         note()
         this.pointerHeld = true
+        // One press, one pair of listeners: the one that did not fire goes too.
+        this.pressEnd?.abort()
+        const press = new AbortController()
+        this.pressEnd = press
         const release = () => {
+          press.abort()
           this.pointerHeld = false
           this.lastReaderInput = performance.now()
         }
-        window.addEventListener("pointerup", release, { once: true })
-        window.addEventListener("pointercancel", release, { once: true })
+        const options = { once: true, signal: press.signal }
+        window.addEventListener("pointerup", release, options)
+        window.addEventListener("pointercancel", release, options)
       },
       { passive: true },
     )
