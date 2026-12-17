@@ -29,4 +29,25 @@ class SharedFilesTest {
         assertNull(SharedFiles.write(dir, "../x.json", "{}"))
         assertEquals(0, dir.list()?.size)
     }
+
+    @Test
+    fun readsACopyUpToTheLimit() {
+        assertEquals("{\"nota\":\"Graça\"}", SharedFiles.readText("{\"nota\":\"Graça\"}".byteInputStream()))
+        assertEquals("abcd", SharedFiles.readText("abcd".byteInputStream(), max = 4))
+    }
+
+    // Whatever size the provider says, more than the web takes isn't read.
+    @Test
+    fun refusesACopyOverTheLimit() {
+        assertNull(SharedFiles.readText("abcde".byteInputStream(), max = 4))
+        assertNull(SharedFiles.readText(ByteArray(SharedFiles.RESTORE_MAX_BYTES + 1).inputStream()))
+    }
+
+    @Test
+    fun refusesAnUnreadableCopy() {
+        val broken = object : java.io.InputStream() {
+            override fun read(): Int = throw java.io.IOException("gone")
+        }
+        assertNull(SharedFiles.readText(broken))
+    }
 }
