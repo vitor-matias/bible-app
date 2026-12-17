@@ -117,35 +117,6 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
                 self?.pickBackup()
             },
         ])
-        let empty = state.entries.isEmpty
-        if #available(iOS 17.0, *) {
-            var config = UIContentUnavailableConfiguration.empty()
-            config.image = UIImage(systemName: "note.text")
-            // "Ainda não há notas…. Toque num versículo…": a title, then the hint.
-            let parts = state.empty.split(separator: ".", maxSplits: 1)
-            config.text = parts.count == 2 ? String(parts[0]) + "." : state.empty
-            config.secondaryText = parts.count == 2 ? parts[1].trimmingCharacters(in: .whitespaces) : nil
-            contentUnavailableConfiguration = empty ? config : nil
-        } else if empty {
-            let label = UILabel()
-            label.text = state.empty
-            label.font = .preferredFont(forTextStyle: .body)
-            label.adjustsFontForContentSizeCategory = true
-            label.textColor = .secondaryLabel
-            label.numberOfLines = 0
-            label.textAlignment = .center
-            let holder = UIView()
-            label.translatesAutoresizingMaskIntoConstraints = false
-            holder.addSubview(label)
-            NSLayoutConstraint.activate([
-                label.centerYAnchor.constraint(equalTo: holder.centerYAnchor),
-                label.leadingAnchor.constraint(equalTo: holder.layoutMarginsGuide.leadingAnchor, constant: 16),
-                label.trailingAnchor.constraint(equalTo: holder.layoutMarginsGuide.trailingAnchor, constant: -16),
-            ])
-            tableView.backgroundView = holder
-        } else {
-            tableView.backgroundView = nil
-        }
     }
 
     // MARK: - Toast
@@ -195,10 +166,11 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
 
     // MARK: - Table
 
-    override func numberOfSections(in tableView: UITableView) -> Int { state.entries.isEmpty ? 0 : 2 }
+    override func numberOfSections(in tableView: UITableView) -> Int { 2 }
 
+    // An empty list is one row saying so, under where the notes are kept and the warning.
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        Section(rawValue: section) == .info ? (state.warning == nil ? 0 : 1) : state.entries.count
+        Section(rawValue: section) == .info ? (state.warning == nil ? 0 : 1) : max(state.entries.count, 1)
     }
 
     // The first section right under the bar: no empty header above it.
@@ -224,6 +196,7 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
             cell.selectionStyle = .none
             return cell
         }
+        guard !state.entries.isEmpty else { return emptyCell() }
         let entry = state.entries[indexPath.row]
         var content = UIListContentConfiguration.subtitleCell()
         if let color = entry.color {
@@ -247,12 +220,35 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
         return cell
     }
 
+    /// The system's empty state, as a row: over the whole view it hid the warning.
+    private func emptyCell() -> UITableViewCell {
+        let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+        cell.backgroundColor = .clear
+        cell.selectionStyle = .none
+        if #available(iOS 17.0, *) {
+            var config = UIContentUnavailableConfiguration.empty()
+            config.image = UIImage(systemName: "note.text")
+            // "Ainda não há notas…. Toque num versículo…": a title, then the hint.
+            let parts = state.empty.split(separator: ".", maxSplits: 1)
+            config.text = parts.count == 2 ? String(parts[0]) + "." : state.empty
+            config.secondaryText = parts.count == 2 ? parts[1].trimmingCharacters(in: .whitespaces) : nil
+            cell.contentConfiguration = config
+        } else {
+            var content = cell.defaultContentConfiguration()
+            content.text = state.empty
+            content.textProperties.color = .secondaryLabel
+            content.textProperties.alignment = .center
+            cell.contentConfiguration = content
+        }
+        return cell
+    }
+
     override func tableView(_ tableView: UITableView, shouldHighlightRowAt indexPath: IndexPath) -> Bool {
-        Section(rawValue: indexPath.section) == .entries
+        Section(rawValue: indexPath.section) == .entries && !state.entries.isEmpty
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        guard Section(rawValue: indexPath.section) == .entries else { return }
+        guard Section(rawValue: indexPath.section) == .entries, !state.entries.isEmpty else { return }
         // Sent before the sheet reports closed: the web app stops listening then.
         send("notes-open", ["key": state.entries[indexPath.row].key])
         dismiss(animated: true)

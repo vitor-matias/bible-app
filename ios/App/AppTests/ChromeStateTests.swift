@@ -1191,7 +1191,12 @@ final class NotesSheetTests: XCTestCase {
         empty["entries"] = []
         sheet.update(state(empty))
         XCTAssertTrue(try save().attributes.contains(.disabled))
-        XCTAssertEqual(sheet.numberOfSections(in: sheet.tableView), 0)
+        // The warning and where the notes are kept stay above the empty state.
+        XCTAssertEqual(sheet.numberOfSections(in: sheet.tableView), 2)
+        XCTAssertEqual(sheet.tableView(sheet.tableView, numberOfRowsInSection: 0), 1)
+        XCTAssertEqual(sheet.tableView(sheet.tableView, titleForFooterInSection: 0), "Guardadas neste aparelho.")
+        XCTAssertEqual(sheet.tableView(sheet.tableView, numberOfRowsInSection: 1), 1)
+        XCTAssertFalse(sheet.tableView(sheet.tableView, shouldHighlightRowAt: IndexPath(row: 0, section: 1)))
     }
 
     func testRestoreRefusesABigOrMissingFile() throws {
