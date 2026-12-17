@@ -428,3 +428,14 @@
 .panel-empty.how-to {
   margin: 0 0 16px;
 }
+
+/* The reader's own note among the edition's footnotes: the same row, its label
+   in the text's colour as the pencil beside a verse is (the reader's, not the
+   edition's red). */
+.footnote.own .footnote-reference {
+  color: var(--text-color);
+}
+
+.own-note {
+  margin-left: 6px;
+}

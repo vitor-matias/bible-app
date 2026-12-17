@@ -8,7 +8,9 @@ import {
   BibleReferenceService,
 } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
+import { MarksService } from "../../services/marks.service"
 import { NetworkService } from "../../services/network.service"
+import { NotesService } from "../../services/notes.service"
 import { OfflineDataService } from "../../services/offline-data.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
 import {
@@ -1302,6 +1304,27 @@ describe("StudyPanelComponent", () => {
       expect(component.activeVerse).toBe(12)
     })
 
+    // The panel stayed on the verse chosen while the text scrolled on.
+    it("keeps up with the scrolling after a verse was chosen, and keeps it marked", () => {
+      bibleRef.extract.mockReturnValue([])
+      const chosen = verse(12, [plain("escolhido")])
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [chosen] },
+        selection: { verse: chosen },
+      })
+      expect(component.activeVerse).toBe(12)
+
+      setInputs({ visibleVerse: 39 })
+
+      expect(component.activeVerse).toBe(39)
+      expect(component.isCurrent(12)).toBe(true)
+
+      // A new choice takes the panel back to it.
+      setInputs({ selection: { verse: chosen } })
+      expect(component.activeVerse).toBe(12)
+    })
+
     it("goes back to following the screen once the verse is let go", () => {
       bibleRef.extract.mockReturnValue([])
       const chosen = verse(12, [plain("escolhido")])
@@ -1493,6 +1516,73 @@ describe("StudyPanelComponent", () => {
       expect(component.footnotes.map((entry) => entry.verseNumber)).toEqual([
         2, 11,
       ])
+    })
+
+    // The reader's notes are in the tab with the footnotes, verse by verse.
+    it("lists the reader's own notes with the footnotes, in verse order", () => {
+      const marks = TestBed.inject(MarksService)
+      vi.spyOn(marks, "noteOf").mockImplementation((v) =>
+        v.number === 2 || v.number === 5
+          ? {
+              text: `nota ${v.number}`,
+              cite: {
+                label: `Mateus 22,${v.number}`,
+                link: { verseStart: v.number },
+              },
+              updated: 1,
+            }
+          : undefined,
+      )
+      setInputs({
+        book: BOOK,
+        chapter: {
+          bookId: "mat",
+          number: 22,
+          verses: [
+            verse(2, [footnote("22, 2", "primeira nota")]),
+            verse(5, [plain("sem rodapé")]),
+            verse(11, [footnote("22, 11", "segunda nota")]),
+          ],
+        },
+        selection: null,
+      })
+      component.selectTab("footnotes")
+      fixture.detectChanges()
+
+      const rows = Array.from<Element>(
+        fixture.nativeElement.querySelectorAll(".footnote"),
+      ).map((row) => row.textContent?.replace(/\s+/g, " ").trim())
+      expect(rows).toHaveLength(4)
+      expect(rows[0]).toContain("primeira nota")
+      expect(rows[1]).toContain("nota 2")
+      expect(rows[2]).toContain("nota 5")
+      expect(rows[3]).toContain("segunda nota")
+    })
+
+    it("opens an own note for editing from its row", () => {
+      const marks = TestBed.inject(MarksService)
+      vi.spyOn(marks, "noteOf").mockReturnValue({
+        text: "minha",
+        cite: { label: "Mateus 22,2", link: { verseStart: 2 } },
+        updated: 1,
+      })
+      const open = vi
+        .spyOn(TestBed.inject(NotesService), "openAt")
+        .mockReturnValue(undefined)
+      const target = verse(2, [plain("texto")])
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [target] },
+        selection: null,
+      })
+      component.selectTab("footnotes")
+      fixture.detectChanges()
+
+      ;(
+        fixture.nativeElement.querySelector(".own-note") as HTMLButtonElement
+      ).click()
+
+      expect(open).toHaveBeenCalledWith(target)
     })
 
     // A click on a verse's footnote marker chooses the verse and asks for this tab.
