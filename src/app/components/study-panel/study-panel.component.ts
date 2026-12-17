@@ -1092,6 +1092,11 @@ export class StudyPanelComponent implements OnChanges {
           if (event.type !== "wheel" && isControl(event.target, body)) return
           this.stopGlide()
           this.readerHoldsPanel = true
+          // A follow already queued for the next frame is not theirs to take.
+          if (this.followFrame !== undefined) {
+            cancelAnimationFrame(this.followFrame)
+            this.followFrame = undefined
+          }
         },
         { passive: true },
       )

@@ -192,6 +192,7 @@
         } @else if (row.note; as note) {
         <span class="footnote-reference">Nota</span>
         <span class="footnote-text">
+          <span class="own-cite">{{ note.cite.label }}.</span>
           @if (note.title) {<strong>{{ note.title }}. </strong>}{{ note.text }}
           <button type="button" class="study-quiet-button own-note" (click)="openOwnNote(row.verse!)" [attr.aria-label]="'Editar a sua nota: ' + note.cite.label">Editar</button>
         </span>

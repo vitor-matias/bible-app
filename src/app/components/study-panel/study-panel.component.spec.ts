@@ -1363,6 +1363,35 @@ describe("StudyPanelComponent", () => {
       expect(follow).toHaveBeenCalled()
     })
 
+    // The reader presses the panel between the scroll and the frame that follows it.
+    it("does not follow into a panel the reader took hold of in the meantime", async () => {
+      vi.useFakeTimers()
+      bibleRef.extract.mockReturnValue([reference("mrk", 12, 31)])
+      const first = verse(34, [references("Mc 12,28")])
+      const second = verse(39, [references("Mc 12,31")])
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [first, second] },
+        selection: { verse: first },
+      })
+      await vi.advanceTimersByTimeAsync(50)
+      // Reaching for the panel once, so it is listening for the takeover.
+      fixture.nativeElement
+        .querySelector(".tab-body")
+        .dispatchEvent(new Event("wheel"))
+      const follow = vi.spyOn(
+        component as unknown as { followActiveVerse: () => void },
+        "followActiveVerse",
+      )
+      setInputs({ visibleVerse: 39, readerScroll: 1 })
+      fixture.nativeElement
+        .querySelector(".tab-body")
+        .dispatchEvent(new Event("wheel"))
+      await vi.advanceTimersByTimeAsync(50)
+
+      expect(follow).not.toHaveBeenCalled()
+    })
+
     it("goes back to following the screen once the verse is let go", () => {
       bibleRef.extract.mockReturnValue([])
       const chosen = verse(12, [plain("escolhido")])
@@ -1592,6 +1621,7 @@ describe("StudyPanelComponent", () => {
       ).map((row) => row.textContent?.replace(/\s+/g, " ").trim())
       expect(rows).toHaveLength(4)
       expect(rows[0]).toContain("primeira nota")
+      expect(rows[1]).toContain("Mateus 22,2")
       expect(rows[1]).toContain("nota 2")
       expect(rows[2]).toContain("nota 5")
       expect(rows[3]).toContain("segunda nota")

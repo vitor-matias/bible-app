@@ -436,6 +436,10 @@
   color: var(--text-color);
 }
 
+.own-cite {
+  font-weight: 600;
+}
+
 .own-note {
   margin-left: 6px;
 }
