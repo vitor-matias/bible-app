@@ -1184,6 +1184,30 @@ describe("StudyLayoutComponent", () => {
       expect(layout().readerScroll()).toBe(1)
     })
 
+    // A dragged scrollbar thumb fires nothing after its press.
+    it("counts the scroll of a drag held longer than the input window", async () => {
+      await render()
+      const pane = fixture.nativeElement.querySelector(
+        ".study-pane",
+      ) as HTMLElement
+      pane.dispatchEvent(new Event("pointerdown"))
+      layout()["lastReaderInput"] = Number.NEGATIVE_INFINITY
+      for (const verse of fixture.nativeElement.querySelectorAll("verse")) {
+        ;(verse as HTMLElement).style.display = "block"
+        ;(verse as HTMLElement).style.height = "900px"
+      }
+      pane.style.overflowY = "auto"
+      pane.style.height = "300px"
+      pane.style.flex = "none"
+      pane.scrollTop = 1000
+      pane.dispatchEvent(new Event("scroll"))
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      window.dispatchEvent(new Event("pointerup"))
+
+      expect(layout().readerScroll()).toBe(1)
+      expect(layout()["pointerHeld"]).toBe(false)
+    })
+
     it("counts a scroll after a scrolling key, and not one after j", async () => {
       await render()
       const pane = fixture.nativeElement.querySelector(

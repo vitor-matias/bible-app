@@ -219,8 +219,14 @@ final class NoteController: UITableViewController, UITextViewDelegate {
         let keyboard = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .zero
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            self.keyboardCovers = notification.name != UIResponder.keyboardDidHideNotification
+            // The room goes to the field only where the keyboard is over the capsule:
+            // an undocked one elsewhere leaves it showing, and the rows clear of it.
+            var covers = notification.name != UIResponder.keyboardDidHideNotification
                 && self.view.window.map { keyboard.intersects($0.bounds) } == true
+            if covers, let window = self.view.window, let button = self.wayBack?.button {
+                covers = window.convert(keyboard, from: nil).intersects(button.convert(button.bounds, to: window))
+            }
+            self.keyboardCovers = covers
             self.tableView.contentInset.bottom = self.keyboardCovers ? 0 : self.wayBackRoom
             self.fitField()
             // Under footnotes the field can sit below the keyboard: it comes up.

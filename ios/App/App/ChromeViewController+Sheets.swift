@@ -162,6 +162,8 @@ extension ChromeViewController {
         presentSheet(sheet) { [weak self, weak note] presented in
             if presented {
                 self?.toast.onChange = { [weak self, weak note] in note?.toastChanged(to: self?.toast.activeButton) }
+                // The toast may have changed while the note waited behind the other sheet.
+                note?.toastChanged(to: self?.toast.activeButton)
             }
             done(presented)
         }

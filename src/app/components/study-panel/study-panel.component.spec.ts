@@ -1671,6 +1671,26 @@ describe("StudyPanelComponent", () => {
       expect(component.activeVerse).toBe(2)
     })
 
+    // The panel was scrolled away from the anchor it had placed: following resumes there.
+    it("places the same anchor again once the reader's hold is released", () => {
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [verse(2, [])] },
+        selection: null,
+        visibleVerse: 2,
+      })
+      const inner = component as unknown as {
+        scrolledAnchor?: number
+        readerHoldsPanel: boolean
+      }
+      inner.scrolledAnchor = 2
+      inner.readerHoldsPanel = true
+
+      setInputs({ readerScroll: 1 })
+
+      expect(inner.scrolledAnchor).toBeUndefined()
+    })
+
     it("opens an own note for editing from its row", () => {
       const marks = TestBed.inject(MarksService)
       vi.spyOn(marks, "noteOf").mockReturnValue({

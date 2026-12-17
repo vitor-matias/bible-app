@@ -443,6 +443,9 @@ export class StudyPanelComponent implements OnChanges {
     // The reader scrolls the text: it is the text they are reading now, whatever
     // they chose before or had been reading in the panel.
     if (changes["readerScroll"] && !changes["readerScroll"].firstChange) {
+      // A panel the reader scrolled away: the entry it was placed at is no
+      // longer where it was, so the same anchor must not count as shown.
+      if (this.readerHoldsPanel) this.scrolledAnchor = undefined
       this.readerHoldsPanel = false
       if (this.selection) this.followingScroll = true
       this.scrollActiveIntoView()

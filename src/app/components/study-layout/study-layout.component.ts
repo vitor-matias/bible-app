@@ -154,6 +154,8 @@ export class StudyLayoutComponent {
    */
   readonly readerScroll = signal(0)
   private lastReaderInput = Number.NEGATIVE_INFINITY
+  /** A press on the pane is held: a dragged scrollbar scrolls long after it. */
+  private pointerHeld = false
   private visibleFrame?: number
 
   /** The passage open beside the chapter, if any, and what became of its fetch. */
@@ -316,7 +318,10 @@ export class StudyLayoutComponent {
     this.visibleFrame = requestAnimationFrame(() => {
       this.visibleFrame = undefined
       this.visibleVerse.set(this.firstVisibleVerse())
-      if (performance.now() - this.lastReaderInput < READER_SCROLL_MS) {
+      if (
+        this.pointerHeld ||
+        performance.now() - this.lastReaderInput < READER_SCROLL_MS
+      ) {
         this.readerScroll.update((count) => count + 1)
       }
     })
@@ -333,9 +338,23 @@ export class StudyLayoutComponent {
     const note = () => {
       this.lastReaderInput = performance.now()
     }
-    for (const name of ["wheel", "touchmove", "pointerdown"]) {
+    for (const name of ["wheel", "touchmove"]) {
       pane.addEventListener(name, note, { passive: true })
     }
+    pane.addEventListener(
+      "pointerdown",
+      () => {
+        note()
+        this.pointerHeld = true
+        const release = () => {
+          this.pointerHeld = false
+          this.lastReaderInput = performance.now()
+        }
+        window.addEventListener("pointerup", release, { once: true })
+        window.addEventListener("pointercancel", release, { once: true })
+      },
+      { passive: true },
+    )
     pane.addEventListener(
       "keydown",
       (event) => {
