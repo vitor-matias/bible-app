@@ -32,11 +32,16 @@ struct FootnotesSheetState {
     var ragged: Bool { raggedText ?? (fontScale > 1.8) }
 
     init(_ call: CAPPluginCall) {
-        title = call.getString("title", "")
-        fontScale = CGFloat(call.getDouble("fontScale") ?? 1)
-        raggedText = call.getBool("raggedText")
-        hyphenate = call.getBool("hyphenate")
-        notes = (call.getArray("notes", JSObject.self) ?? []).map { note in
+        self.init(title: call.getString("title", ""), object: JSTypes.coerceDictionaryToJSObject(call.options) ?? [:])
+    }
+
+    /// Also the note sheet's `footnotes`, which are these without a title.
+    init(title: String, object: JSObject) {
+        self.title = title
+        fontScale = CGFloat((object["fontScale"] as? NSNumber)?.doubleValue ?? 1)
+        raggedText = object["raggedText"] as? Bool
+        hyphenate = object["hyphenate"] as? Bool
+        notes = ((object["notes"] as? JSArray) ?? []).compactMap { $0 as? JSObject }.map { note in
             Note(reference: note["reference"] as? String ?? "",
                  parts: ((note["parts"] as? JSArray) ?? []).compactMap { $0 as? JSObject }.map { part in
                      Part(text: part["text"] as? String ?? "",
@@ -44,12 +49,114 @@ struct FootnotesSheetState {
                  })
         }
     }
+
+    static let linkScheme = "nota"
+
+    /// The notes as reading text: the system serif, justified and hyphenated
+    /// like the reader, at the reader's footnote size; references are links.
+    var attributedText: NSAttributedString {
+        // From the standard body size: the reader's scale already counts the
+        // iPhone's text size, and Dynamic Type on top would count it twice.
+        let body = UIFont.preferredFont(forTextStyle: .body,
+                                        compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
+        let size = body.pointSize * 1.06 * fontScale
+        let serif = body.fontDescriptor.withDesign(.serif) ?? body.fontDescriptor
+        let regular = UIFont(descriptor: serif, size: size)
+        let bold = UIFont(descriptor: serif.withSymbolicTraits(.traitBold) ?? serif, size: size * 1.04)
+
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = ragged ? .natural : .justified
+        paragraph.hyphenationFactor = hyphenate ?? true ? 0.9 : 0
+        paragraph.lineSpacing = size * 0.28
+        paragraph.paragraphSpacing = size * 0.9
+        let base: [NSAttributedString.Key: Any] = [
+            .font: regular,
+            .foregroundColor: UIColor.label,
+            .paragraphStyle: paragraph,
+            // Portuguese hyphenation.
+            NSAttributedString.Key(kCTLanguageAttributeName as String): "pt-PT",
+        ]
+
+        let text = NSMutableAttributedString()
+        for (index, note) in notes.enumerated() {
+            if index > 0 { text.append(NSAttributedString(string: "\n", attributes: base)) }
+            var marker = base
+            marker[.font] = bold
+            // The marker carries its own full stop ("3.").
+            text.append(NSAttributedString(string: "\(note.reference)  ", attributes: marker))
+            for part in note.parts {
+                var attributes = base
+                if let link = part.link {
+                    attributes[.link] = URL(string: "\(Self.linkScheme)://\(link)")
+                }
+                text.append(NSAttributedString(string: part.text, attributes: attributes))
+            }
+        }
+        return text
+    }
+}
+
+/// A read-only text view showing footnotes, as the footnotes sheet and the
+/// note sheet show them: a tap on a reference calls `onLink` with its index.
+final class FootnotesTextView: UITextView, UITextViewDelegate {
+    var onLink: (Int) -> Void = { _ in }
+
+    init(_ state: FootnotesSheetState) {
+        super.init(frame: .zero, textContainer: nil)
+        isEditable = false
+        isSelectable = true
+        backgroundColor = .clear
+        adjustsFontForContentSizeCategory = true
+        delegate = self
+        linkTextAttributes = [
+            .foregroundColor: UIColor.label,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+        ]
+        attributedText = state.attributedText
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    @discardableResult
+    func openLink(_ url: URL) -> Bool {
+        guard url.scheme == FootnotesSheetState.linkScheme, let index = url.host.flatMap(Int.init) else { return false }
+        onLink(index)
+        return true
+    }
+
+    @available(iOS 17.0, *)
+    func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem,
+                  defaultAction: UIAction) -> UIAction? {
+        guard case let .link(url) = textItem.content, url.scheme == FootnotesSheetState.linkScheme else {
+            return defaultAction
+        }
+        return UIAction { [weak self] _ in self?.openLink(url) }
+    }
+
+    /// No Open, Copy Link or Share for a nota:// link, which means nothing
+    /// outside this sheet (before iOS 17, shouldInteractWith refuses it).
+    @available(iOS 17.0, *)
+    func textView(_ textView: UITextView, menuConfigurationFor textItem: UITextItem,
+                  defaultMenu: UIMenu) -> UITextItem.MenuConfiguration? {
+        if case let .link(url) = textItem.content, url.scheme == FootnotesSheetState.linkScheme { return nil }
+        return UITextItem.MenuConfiguration(menu: defaultMenu)
+    }
+
+    func textView(_ textView: UITextView, shouldInteractWith url: URL, in characterRange: NSRange,
+                  interaction: UITextItemInteraction) -> Bool {
+        if url.scheme == FootnotesSheetState.linkScheme {
+            if interaction == .invokeDefaultAction { openLink(url) }
+            return false
+        }
+        return true
+    }
 }
 
 /// The notes as reading text: the system serif, justified and hyphenated like
 /// the reader, at the reader's footnote size. References are links; tapping
 /// one opens it and closes the sheet. The text can be selected and copied.
-final class FootnotesController: UIViewController, UITextViewDelegate {
+final class FootnotesController: UIViewController {
     private let state: FootnotesSheetState
     private let onLink: (Int) -> Void
     private let onClose: () -> Void
@@ -59,8 +166,7 @@ final class FootnotesController: UIViewController, UITextViewDelegate {
     private var wayBackButton: UIButton?
     /// Keeps it with the sheet, as it comes up, is dragged and goes.
     private var wayBackFollower: CADisplayLink?
-    private let textView = UITextView()
-    private static let linkScheme = "nota"
+    private let textView: FootnotesTextView
 
     init(state: FootnotesSheetState, wayBack: (message: String, symbol: String?)? = nil,
          onLink: @escaping (Int) -> Void, onWayBack: @escaping () -> Void = {}, onClose: @escaping () -> Void) {
@@ -69,6 +175,7 @@ final class FootnotesController: UIViewController, UITextViewDelegate {
         self.onLink = onLink
         self.onWayBack = onWayBack
         self.onClose = onClose
+        textView = FootnotesTextView(state)
         super.init(nibName: nil, bundle: nil)
         title = state.title
     }
@@ -81,17 +188,11 @@ final class FootnotesController: UIViewController, UITextViewDelegate {
         view.backgroundColor = sheetBackground
         navigationItem.rightBarButtonItem = closeButton(for: self)
 
-        textView.isEditable = false
-        textView.isSelectable = true
-        textView.backgroundColor = .clear
-        textView.adjustsFontForContentSizeCategory = true
         textView.textContainerInset = UIEdgeInsets(top: 8, left: 20, bottom: 32, right: 20)
-        textView.delegate = self
-        textView.linkTextAttributes = [
-            .foregroundColor: UIColor.label,
-            .underlineStyle: NSUnderlineStyle.single.rawValue,
-        ]
-        textView.attributedText = attributedNotes()
+        textView.onLink = { [weak self] index in
+            self?.onLink(index)
+            self?.dismiss(animated: true)
+        }
         textView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(textView)
         NSLayoutConstraint.activate([
@@ -247,80 +348,5 @@ final class FootnotesController: UIViewController, UITextViewDelegate {
             wayBackButton = nil
             onClose()
         }
-    }
-
-    private func attributedNotes() -> NSAttributedString {
-        // From the standard body size: the reader's scale already counts the
-        // iPhone's text size, and Dynamic Type on top would count it twice.
-        let body = UIFont.preferredFont(forTextStyle: .body,
-                                        compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
-        let size = body.pointSize * 1.06 * state.fontScale
-        let serif = body.fontDescriptor.withDesign(.serif) ?? body.fontDescriptor
-        let regular = UIFont(descriptor: serif, size: size)
-        let bold = UIFont(descriptor: serif.withSymbolicTraits(.traitBold) ?? serif, size: size * 1.04)
-
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = state.ragged ? .natural : .justified
-        paragraph.hyphenationFactor = state.hyphenate ?? true ? 0.9 : 0
-        paragraph.lineSpacing = size * 0.28
-        paragraph.paragraphSpacing = size * 0.9
-        let base: [NSAttributedString.Key: Any] = [
-            .font: regular,
-            .foregroundColor: UIColor.label,
-            .paragraphStyle: paragraph,
-            // Portuguese hyphenation.
-            NSAttributedString.Key(kCTLanguageAttributeName as String): "pt-PT",
-        ]
-
-        let text = NSMutableAttributedString()
-        for (index, note) in state.notes.enumerated() {
-            if index > 0 { text.append(NSAttributedString(string: "\n", attributes: base)) }
-            var marker = base
-            marker[.font] = bold
-            // The marker carries its own full stop ("3.").
-            text.append(NSAttributedString(string: "\(note.reference)  ", attributes: marker))
-            for part in note.parts {
-                var attributes = base
-                if let link = part.link {
-                    attributes[.link] = URL(string: "\(Self.linkScheme)://\(link)")
-                }
-                text.append(NSAttributedString(string: part.text, attributes: attributes))
-            }
-        }
-        return text
-    }
-
-    // MARK: - Links
-
-    private func openLink(_ url: URL) -> Bool {
-        guard url.scheme == Self.linkScheme, let index = url.host.flatMap(Int.init) else { return false }
-        onLink(index)
-        dismiss(animated: true)
-        return true
-    }
-
-    @available(iOS 17.0, *)
-    func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem,
-                  defaultAction: UIAction) -> UIAction? {
-        guard case let .link(url) = textItem.content, url.scheme == Self.linkScheme else { return defaultAction }
-        return UIAction { [weak self] _ in _ = self?.openLink(url) }
-    }
-
-    /// No Open, Copy Link or Share for a nota:// link, which means nothing
-    /// outside this sheet (before iOS 17, shouldInteractWith refuses it).
-    @available(iOS 17.0, *)
-    func textView(_ textView: UITextView, menuConfigurationFor textItem: UITextItem,
-                  defaultMenu: UIMenu) -> UITextItem.MenuConfiguration? {
-        if case let .link(url) = textItem.content, url.scheme == Self.linkScheme { return nil }
-        return UITextItem.MenuConfiguration(menu: defaultMenu)
-    }
-
-    func textView(_ textView: UITextView, shouldInteractWith url: URL, in characterRange: NSRange,
-                  interaction: UITextItemInteraction) -> Bool {
-        if url.scheme == Self.linkScheme {
-            if interaction == .invokeDefaultAction { _ = openLink(url) }
-            return false
-        }
-        return true
     }
 }
