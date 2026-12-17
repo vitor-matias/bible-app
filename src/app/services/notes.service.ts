@@ -79,10 +79,17 @@ export class NotesService {
     widened = false,
   ): void {
     const { text = "", title } = this.marks.noteOf(from) ?? {}
-    // With the title it opened with: emptied, the note goes and its title
-    // with it, and what is typed next had none.
+    // The stored title stays (another tab may have changed it since the sheet
+    // opened); the one it opened with is for a note that has gone: emptied,
+    // the note goes and its title with it, and what is typed next had none.
     const save = (next: string) =>
-      this.marks.setNote(from, next, cite, to, title)
+      this.marks.setNote(
+        from,
+        next,
+        cite,
+        to,
+        this.marks.noteOf(from) ? undefined : title,
+      )
     // Desfazer brings back what the reader last wrote, not what the sheet
     // opened with: its saves since, and what was typed and not yet saved.
     const remove = text

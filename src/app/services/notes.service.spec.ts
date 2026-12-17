@@ -294,6 +294,23 @@ describe("NotesService", () => {
       )
     })
 
+    // Restored in another tab while the sheet was open: a text-only save
+    // wrote the opening title back.
+    it("leaves a title changed meanwhile alone when only the text is saved", async () => {
+      existing = { text: "Antes", title: "Velho", cite, updated: 1 }
+      notes.openAt(verse(3))
+      existing = { text: "Antes", title: "Novo", cite, updated: 2 }
+      await sheetData().save("Depois")
+
+      expect(marks.setNote).toHaveBeenLastCalledWith(
+        verse(3),
+        "Depois",
+        cite,
+        undefined,
+        undefined,
+      )
+    })
+
     it("opens nothing from a verse with no note", () => {
       notes.openAt(verse(3))
 

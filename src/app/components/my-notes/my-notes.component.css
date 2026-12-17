@@ -269,6 +269,7 @@
     line-clamp: unset;
     -webkit-line-clamp: unset;
     overflow: visible;
+    overflow-wrap: anywhere;
   }
 
   .swatch {

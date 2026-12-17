@@ -689,17 +689,22 @@ export class MarksService {
         // Marks kept for this visit only go in with this write, or the
         // warning would have to stay (and the stored list would drop them).
         const pending = this.isUnsaved()
+        // What the store's own records made of the change, for a refusal
+        // after it: they know times the list, if it never loaded, doesn't.
+        let draft: Mark[] | undefined
         const saved = await this.db
           .update<Mark>(
             "marks",
             (m) => [m.bookId, m.chapter, m.verse],
-            (items) =>
-              change(pending ? mergeMarks(items, this.marks()) : items),
+            (items) => {
+              draft = change(pending ? mergeMarks(items, this.marks()) : items)
+              return draft
+            },
           )
           .catch((error) => {
             if (keepRejected) {
               this.isUnsaved.set(true)
-              this.marks.set(change([...this.marks()]))
+              this.marks.set(draft ?? change([...this.marks()]))
             }
             throw error
           })

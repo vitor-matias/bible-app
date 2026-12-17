@@ -698,6 +698,38 @@ describe("MarksService", () => {
       expect(marks.unsaved()).toBe(false)
     })
 
+    // The list never loaded: the draft kept for the visit must come from the
+    // store's records, which hold a later time than the clock.
+    it("keeps a rejected note stamped past the stored one it replaces", async () => {
+      const ahead = Date.now() + 1_000_000
+      TestBed.resetTestingModule()
+      stored = [
+        {
+          bookId: "mat",
+          chapter: 5,
+          verse: 3,
+          note: { text: "Velha", cite, updated: ahead },
+        },
+      ]
+      const spy = createSpyObj("DatabaseService", ["getAll", "update"])
+      spy.getAll.mockRejectedValue(new Error("unavailable"))
+      spy.update.mockImplementation(
+        async (_s: string, _k: unknown, change: (m: Mark[]) => Mark[]) => {
+          change([...stored])
+          throw new Error("aborted")
+        },
+      )
+      TestBed.configureTestingModule({
+        providers: [{ provide: DatabaseService, useValue: spy }],
+      })
+      const late = TestBed.inject(MarksService)
+      await Promise.resolve()
+
+      await late.setNote(verse(3), "Nova", cite).catch(() => {})
+
+      expect(late.noteOf(verse(3))?.updated).toBeGreaterThan(ahead)
+    })
+
     // Another tab's message while the notes are kept for the visit only.
     it("keeps notes kept for the visit when another tab says it changed", async () => {
       db.update.mockResolvedValueOnce(null)
