@@ -13,7 +13,7 @@
       @for (verse of chapter.verses; track verse; let i = $index) {
       <!-- Not selectable: the panel follows the chapter being read, not the one
            being compared with it. -->
-      <verse [id]="'parallel-' + verse.number" class="verse" [class.cited]="isCited(verse)" [data]="verse"
+      <verse [id]="'parallel-' + verse.number" class="verse" [class.cited]="isCited(verse)" [class.verse-highlight]="isCited(verse)" [data]="verse"
         [nextVerseStartsWithQuote]="nextStartsWithQuote(i)" [selectable]="false"></verse>
       }
     </div>

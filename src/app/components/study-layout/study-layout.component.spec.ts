@@ -593,6 +593,8 @@ describe("StudyLayoutComponent", () => {
         (verse) => verse.id,
       )
       expect(cited).toEqual(["parallel-4", "parallel-5", "parallel-6"])
+      // Drawn by the verse's own highlight, on its runs of text.
+      expect(pane().querySelectorAll("verse.verse-highlight")).toHaveLength(3)
     })
 
     it("marks a single named verse, and nothing for a whole chapter", async () => {

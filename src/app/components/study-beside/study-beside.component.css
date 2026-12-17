@@ -77,11 +77,9 @@ study-beside {
   overscroll-behavior: contain;
 }
 
-/* The verses the reference names, quietly set apart from the chapter around
-   them. */
-.parallel-body .verse.cited {
-  background-color: var(--study-selection-color);
-}
+/* The verses the reference names are set apart by the verse's own highlight
+   (.verse-highlight, on the runs of text): a band on the verse's box painted
+   in patches, and none behind poetry's indented lines. */
 
 /* Ragged right once the column is split: justification needs a measure, and at
    half a column it opens rivers and hyphenates every other line. */
