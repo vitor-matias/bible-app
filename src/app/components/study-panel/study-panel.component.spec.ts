@@ -8,7 +8,9 @@ import {
   BibleReferenceService,
 } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
+import { MarksService } from "../../services/marks.service"
 import { NetworkService } from "../../services/network.service"
+import { NotesService } from "../../services/notes.service"
 import { OfflineDataService } from "../../services/offline-data.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
 import {
@@ -112,6 +114,7 @@ describe("StudyPanelComponent", () => {
     chapter?: Chapter | null
     selection?: PanelSelection | null
     visibleVerse?: Verse["number"]
+    readerScroll?: number
     collapsed?: boolean
   }): void {
     // setInput, not a hand-written ngOnChanges: it runs the same input
@@ -1302,6 +1305,93 @@ describe("StudyPanelComponent", () => {
       expect(component.activeVerse).toBe(12)
     })
 
+    // The panel stayed on the verse chosen while the text scrolled on.
+    it("keeps up with the scrolling after a verse was chosen, and keeps it marked", () => {
+      bibleRef.extract.mockReturnValue([])
+      const chosen = verse(12, [plain("escolhido")])
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [chosen] },
+        selection: { verse: chosen },
+      })
+      expect(component.activeVerse).toBe(12)
+
+      // The page scrolling by itself (stepping to a verse brings it into
+      // view) is not the reader's: the panel stays on the verse.
+      setInputs({ visibleVerse: 39 })
+      expect(component.activeVerse).toBe(12)
+
+      setInputs({ visibleVerse: 40, readerScroll: 1 })
+
+      expect(component.activeVerse).toBe(40)
+      expect(component.isCurrent(12)).toBe(true)
+
+      // A fling goes on scrolling after the last input: still the reader's.
+      setInputs({ visibleVerse: 41 })
+      expect(component.activeVerse).toBe(41)
+
+      // A new choice takes the panel back to it.
+      setInputs({ selection: { verse: chosen } })
+      expect(component.activeVerse).toBe(12)
+    })
+
+    // The reader had taken hold of the panel by hand: the text they then scroll
+    // is what they are reading.
+    it("takes the panel back when the reader scrolls the text", async () => {
+      vi.useFakeTimers()
+      bibleRef.extract.mockReturnValue([reference("mrk", 12, 31)])
+      const first = verse(34, [references("Mc 12,28")])
+      const second = verse(39, [references("Mc 12,31")])
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [first, second] },
+        visibleVerse: 34,
+      })
+      await vi.advanceTimersByTimeAsync(50)
+      fixture.nativeElement
+        .querySelector(".tab-body")
+        .dispatchEvent(new Event("wheel"))
+      const follow = vi.spyOn(
+        component as unknown as { scrollActiveIntoView: () => void },
+        "scrollActiveIntoView",
+      )
+
+      setInputs({ visibleVerse: 39 })
+      expect(follow).not.toHaveBeenCalled()
+
+      setInputs({ visibleVerse: 40, readerScroll: 1 })
+      expect(follow).toHaveBeenCalled()
+    })
+
+    // The reader presses the panel between the scroll and the frame that follows it.
+    it("does not follow into a panel the reader took hold of in the meantime", async () => {
+      vi.useFakeTimers()
+      bibleRef.extract.mockReturnValue([reference("mrk", 12, 31)])
+      const first = verse(34, [references("Mc 12,28")])
+      const second = verse(39, [references("Mc 12,31")])
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [first, second] },
+        selection: { verse: first },
+      })
+      await vi.advanceTimersByTimeAsync(50)
+      // Reaching for the panel once, so it is listening for the takeover.
+      fixture.nativeElement
+        .querySelector(".tab-body")
+        .dispatchEvent(new Event("wheel"))
+      const follow = vi.spyOn(
+        component as unknown as { followActiveVerse: () => void },
+        "followActiveVerse",
+      )
+      setInputs({ visibleVerse: 39, readerScroll: 1 })
+      fixture.nativeElement
+        .querySelector(".tab-body")
+        .dispatchEvent(new Event("wheel"))
+      await vi.advanceTimersByTimeAsync(50)
+
+      expect(follow).not.toHaveBeenCalled()
+    })
+
     it("goes back to following the screen once the verse is let go", () => {
       bibleRef.extract.mockReturnValue([])
       const chosen = verse(12, [plain("escolhido")])
@@ -1493,6 +1583,138 @@ describe("StudyPanelComponent", () => {
       expect(component.footnotes.map((entry) => entry.verseNumber)).toEqual([
         2, 11,
       ])
+    })
+
+    // The reader's notes are in the tab with the footnotes, verse by verse.
+    it("lists the reader's own notes with the footnotes, in verse order", () => {
+      const marks = TestBed.inject(MarksService)
+      vi.spyOn(marks, "noteOf").mockImplementation((v) =>
+        v.number === 2 || v.number === 5
+          ? {
+              text: `nota ${v.number}`,
+              cite: {
+                label: `Mateus 22,${v.number}`,
+                link: { verseStart: v.number },
+              },
+              updated: 1,
+            }
+          : undefined,
+      )
+      setInputs({
+        book: BOOK,
+        chapter: {
+          bookId: "mat",
+          number: 22,
+          verses: [
+            verse(2, [footnote("22, 2", "primeira nota")]),
+            verse(5, [plain("sem rodapé")]),
+            verse(11, [footnote("22, 11", "segunda nota")]),
+          ],
+        },
+        selection: null,
+      })
+      component.selectTab("footnotes")
+      fixture.detectChanges()
+
+      const rows = Array.from<Element>(
+        fixture.nativeElement.querySelectorAll(".footnote"),
+      ).map((row) => row.textContent?.replace(/\s+/g, " ").trim())
+      expect(rows).toHaveLength(4)
+      expect(rows[0]).toContain("primeira nota")
+      expect(rows[1]).toContain("22, 2")
+      expect(rows[1]).toContain("nota 2")
+      expect(rows[2]).toContain("nota 5")
+      expect(rows[3]).toContain("segunda nota")
+    })
+
+    // Scrolled in References, then switching: the new tab must match the verse read.
+    it("places a newly opened tab at the verse being read", () => {
+      const follow = vi.spyOn(
+        component as unknown as { scrollActiveIntoView: () => void },
+        "scrollActiveIntoView",
+      )
+      setInputs({
+        book: BOOK,
+        chapter: {
+          bookId: "mat",
+          number: 22,
+          verses: [verse(2, [footnote("22, 2", "nota")])],
+        },
+        selection: null,
+        visibleVerse: 2,
+      })
+      follow.mockClear()
+
+      component.selectTab("footnotes")
+
+      expect(follow).toHaveBeenCalled()
+    })
+
+    // The chosen verse's marker, after the reader scrolled on: the panel goes to it.
+    it("opens a tab at the chosen verse, not the one scrolled to", () => {
+      const chosen = verse(2, [footnote("22, 2", "nota")])
+      setInputs({
+        book: BOOK,
+        chapter: {
+          bookId: "mat",
+          number: 22,
+          verses: [chosen, verse(9, [footnote("22, 9", "outra")])],
+        },
+        selection: { verse: chosen },
+        visibleVerse: 2,
+      })
+      setInputs({ visibleVerse: 9, readerScroll: 1 })
+      expect(component.activeVerse).toBe(9)
+
+      component.openTab("footnotes", false, true)
+
+      expect(component.activeVerse).toBe(2)
+    })
+
+    // The panel was scrolled away from the anchor it had placed: following resumes there.
+    it("places the same anchor again once the reader's hold is released", () => {
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [verse(2, [])] },
+        selection: null,
+        visibleVerse: 2,
+      })
+      const inner = component as unknown as {
+        scrolledAnchor?: number
+        readerHoldsPanel: boolean
+      }
+      inner.scrolledAnchor = 2
+      inner.readerHoldsPanel = true
+
+      setInputs({ readerScroll: 1 })
+
+      expect(inner.scrolledAnchor).toBeUndefined()
+    })
+
+    it("opens an own note for editing from its row", () => {
+      const marks = TestBed.inject(MarksService)
+      vi.spyOn(marks, "noteOf").mockReturnValue({
+        text: "minha",
+        cite: { label: "Mateus 22,2", link: { verseStart: 2 } },
+        updated: 1,
+      })
+      const open = vi
+        .spyOn(TestBed.inject(NotesService), "openAt")
+        .mockReturnValue(undefined)
+      const target = verse(2, [plain("texto")])
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [target] },
+        selection: null,
+      })
+      component.selectTab("footnotes")
+      fixture.detectChanges()
+
+      ;(
+        fixture.nativeElement.querySelector(".own-note") as HTMLButtonElement
+      ).click()
+
+      expect(open).toHaveBeenCalledWith(target)
     })
 
     // A click on a verse's footnote marker chooses the verse and asks for this tab.

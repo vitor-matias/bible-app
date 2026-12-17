@@ -60,6 +60,19 @@ const CONTAINER_CLASSES = {
  * chrome row also reads, so the layout writes its state there rather than
  * keeping it to itself.
  */
+/** How soon after the reader's wheel, touch or key a scroll is still theirs. */
+const READER_SCROLL_MS = 800
+/** The keys that scroll the text, as against the study mode's own (j, k). */
+const SCROLL_KEYS = new Set([
+  "PageDown",
+  "PageUp",
+  "ArrowDown",
+  "ArrowUp",
+  "Home",
+  "End",
+  " ",
+])
+
 @Component({
   selector: "study-layout",
   standalone: true,
@@ -133,6 +146,17 @@ export class StudyLayoutComponent {
 
   /** The verse at the top of the text, as the reader scrolls: the one being read. */
   readonly visibleVerse = signal<Verse["number"] | undefined>(undefined)
+  /**
+   * Counts the scrolls the reader made, as against those the page made for
+   * them (stepping through the verses brings the chosen one into view): only
+   * the reader's take the panel along once a verse is chosen, and take it
+   * back from a panel they had been reading.
+   */
+  readonly readerScroll = signal(0)
+  private lastReaderInput = Number.NEGATIVE_INFINITY
+  /** A press on the pane is held: a dragged scrollbar scrolls long after it. */
+  private pointerHeld = false
+  private pressEnd?: AbortController
   private visibleFrame?: number
 
   /** The passage open beside the chapter, if any, and what became of its fetch. */
@@ -164,6 +188,7 @@ export class StudyLayoutComponent {
     save: (widths) => this.preferences.setStudyColumnWidths(widths),
     repaint: () => {
       this.syncContainer()
+      this.columns.measure()
       this.cdr.detectChanges()
     },
   })
@@ -177,6 +202,10 @@ export class StudyLayoutComponent {
         write: () => {
           this.syncContainer()
           this.watchFooter()
+          this.watchWidth()
+          this.watchReaderInput()
+          this.columns.measure()
+          this.cdr.markForCheck()
           this.studyMode.layoutDrawn.set(true)
           this.ready.emit()
         },
@@ -189,7 +218,7 @@ export class StudyLayoutComponent {
       .pipe(takeUntilDestroyed())
       // The notes are asked for to write in (the bar's Nota), so the caret
       // goes there; the footnotes are asked for to be read.
-      .subscribe((tab) => this.showTab(tab, tab === "notes"))
+      .subscribe((tab) => this.showTab(tab, tab === "notes", true))
     // The old chapter's top verse is gone with it; and where the reader has
     // arrived goes on the trail.
     effect(() => {
@@ -218,16 +247,32 @@ export class StudyLayoutComponent {
     })
     inject(DestroyRef).onDestroy(() => {
       this.besideRequest?.unsubscribe()
+      this.pressEnd?.abort()
       if (this.visibleFrame !== undefined) {
         cancelAnimationFrame(this.visibleFrame)
       }
       this.footerWatch?.disconnect()
+      this.widthWatch?.disconnect()
       this.studyMode.layoutDrawn.set(false)
       this.releaseContainer()
     })
   }
 
   private footerWatch?: ResizeObserver
+  private widthWatch?: ResizeObserver
+
+  /**
+   * The dividers announce the widths they are drawn at: read when the layout
+   * first has a size, and again as the window gives the columns another.
+   */
+  private watchWidth(): void {
+    if (typeof ResizeObserver === "undefined") return
+    this.widthWatch = new ResizeObserver(() => {
+      this.columns.measure()
+      this.cdr.markForCheck()
+    })
+    this.widthWatch.observe(this.host.nativeElement)
+  }
 
   /**
    * The notice under the columns is as tall as its text wraps to, so its height
@@ -275,7 +320,56 @@ export class StudyLayoutComponent {
     this.visibleFrame = requestAnimationFrame(() => {
       this.visibleFrame = undefined
       this.visibleVerse.set(this.firstVisibleVerse())
+      if (
+        this.pointerHeld ||
+        performance.now() - this.lastReaderInput < READER_SCROLL_MS
+      ) {
+        this.readerScroll.update((count) => count + 1)
+      }
     })
+  }
+
+  /**
+   * Notes when the reader reaches for the text's scroll: the wheel, a finger,
+   * the scrollbar or a scrolling key. Native and passive, as a wheel event per
+   * frame has no business running change detection.
+   */
+  private watchReaderInput(): void {
+    const pane = this.scroller
+    if (!pane) return
+    const note = () => {
+      this.lastReaderInput = performance.now()
+    }
+    for (const name of ["wheel", "touchmove"]) {
+      pane.addEventListener(name, note, { passive: true })
+    }
+    pane.addEventListener(
+      "pointerdown",
+      () => {
+        note()
+        this.pointerHeld = true
+        // One press, one pair of listeners: the one that did not fire goes too.
+        this.pressEnd?.abort()
+        const press = new AbortController()
+        this.pressEnd = press
+        const release = () => {
+          press.abort()
+          this.pointerHeld = false
+          this.lastReaderInput = performance.now()
+        }
+        const options = { once: true, signal: press.signal }
+        window.addEventListener("pointerup", release, options)
+        window.addEventListener("pointercancel", release, options)
+      },
+      { passive: true },
+    )
+    pane.addEventListener(
+      "keydown",
+      (event) => {
+        if (SCROLL_KEYS.has(event.key)) note()
+      },
+      { passive: true },
+    )
   }
 
   /** The first verse whose text has not yet passed above the fold (a little tolerance). */
@@ -316,6 +410,9 @@ export class StudyLayoutComponent {
     // focus below, and the panel's buttons are plain ones.
     this.syncContainer()
     this.cdr.detectChanges()
+    // The split divider is in the page now, and the panel and rail have given
+    // way: the host itself did not change size, so nothing else measures them.
+    this.columns.announce()
     // To the passage asked for: the button that asked is in a folded panel.
     this.besidePane()?.focus()
 
@@ -388,6 +485,15 @@ export class StudyLayoutComponent {
       this.panelFolded.set(false)
     }
     this.syncContainer()
+    // The panel is drawn again, at the width the window gives it now: a resize
+    // while it was folded left the value it had before. Read once it is drawn.
+    afterNextRender(
+      () => {
+        this.columns.measure()
+        this.cdr.markForCheck()
+      },
+      { injector: this.injector },
+    )
   }
 
   /**
@@ -536,6 +642,10 @@ export class StudyLayoutComponent {
     this.verseSelection.clear()
     this.verseSelection.tap(verse)
     this.cdr.detectChanges()
+    // The scroll below is the page's own, not the reader's, whatever they
+    // were doing a moment ago: a wheel just before the step would count it.
+    this.lastReaderInput = Number.NEGATIVE_INFINITY
+    this.pointerHeld = false
     // Only as far as it takes to see it: a step within the screen moves the
     // mark, not the text under the reader's eyes.
     this.scroller
@@ -543,12 +653,20 @@ export class StudyLayoutComponent {
       ?.scrollIntoView({ block: "nearest" })
   }
 
-  private showTab(tab: PanelTab | undefined, focus = false): void {
+  private showTab(
+    tab: PanelTab | undefined,
+    focus = false,
+    atChosen = false,
+  ): void {
     if (!tab) return
     // A folded panel has no tabs to show.
     if (this.panelFolded()) this.setPanel(false)
+    // The click that asked (a footnote marker, in the text) is the reader's, but
+    // the pane reflowing as the panel unfolds, and any scroll it brings, is not.
+    this.lastReaderInput = Number.NEGATIVE_INFINITY
+    this.pointerHeld = false
     this.cdr.detectChanges()
-    this.panel()?.openTab(tab, focus)
+    this.panel()?.openTab(tab, focus, atChosen)
   }
 
   toggleRail(): void {
@@ -576,8 +694,7 @@ export class StudyLayoutComponent {
   // The fold controls are plain buttons: nothing follows the click to flush a
   // coalesced change detection, so the fold paints what it changed.
   private repaintFolds(): void {
-    this.syncContainer()
-    this.cdr.detectChanges()
+    this.columns.announce()
   }
 
   /**

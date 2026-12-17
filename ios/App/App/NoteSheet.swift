@@ -10,8 +10,12 @@ struct NoteSheetState {
     /// Under the field: where the note is kept.
     let footnote: String
     let canDelete: Bool
+    /// The verse's footnotes, shown above the note: the sheet that both the
+    /// pencil and the footnote marker open. Nil for the plain editor.
+    let footnotes: FootnotesSheetState?
 
     init(_ call: CAPPluginCall) {
+        footnotes = call.getObject("footnotes").map { FootnotesSheetState(title: "", object: $0) }
         title = call.getString("title", "")
         text = call.getString("text", "")
         placeholder = call.getString("placeholder", "")
@@ -22,34 +26,67 @@ struct NoteSheetState {
 
 /// A verse note as an iOS form: an inset grouped list with the text field,
 /// the note's whereabouts under it and, for a note that exists, «Apagar nota».
-/// Concluído closes it; so does swiping down. The web app saves from what it
+/// With the verse's footnotes, they come first, their references links.
+/// ✕ closes it; so does swiping down. The web app saves from what it
 /// is sent: `onInput` as the text changes, `onClose` once, however it closed.
 final class NoteController: UITableViewController, UITextViewDelegate {
-    private enum Section: Int {
-        case text, delete
+    private enum Section {
+        case footnotes, text, delete
+    }
+
+    private var sections: [Section] {
+        (state.footnotes == nil ? [] : [.footnotes]) + [.text] + (state.canDelete ? [.delete] : [])
     }
 
     private let state: NoteSheetState
     private let onInput: (String) -> Void
     private let onDelete: () -> Void
     private let onClose: (String) -> Void
-    private let textView = UITextView()
+    private let onLink: (Int) -> Void
+    /// A way back the sheet covers («Voltar para …»), offered over it.
+    private(set) var wayBack: SheetWayBack?
+    private lazy var footnotesView: FootnotesTextView? = state.footnotes.map { footnotes in
+        let view = FootnotesTextView(footnotes)
+        view.isScrollEnabled = false
+        view.textContainerInset = UIEdgeInsets(top: 12, left: 0, bottom: 12, right: 0)
+        view.textContainer.lineFragmentPadding = 0
+        view.onLink = { [weak self] index in
+            self?.onLink(index)
+            self?.dismiss(animated: true)
+        }
+        return view
+    }
+    let textView = UITextView()
+    /// Room under the rows for the way back at the sheet's foot: its height and 12-point gap.
+    private var wayBackRoom: CGFloat = 0
+    /// The capsule is under the keyboard while it is up: its room goes to the field then.
+    private var keyboardCovers = false
     private let placeholderLabel = UILabel()
     private var closed = false
     /// The field's height: what the sheet has left above the keyboard (`fitField`).
     private lazy var fieldHeight: NSLayoutConstraint = {
-        let height = textView.heightAnchor.constraint(equalToConstant: Self.minimumFieldHeight)
+        let height = textView.heightAnchor.constraint(equalToConstant: minimumFieldHeight)
         // Below required: the cell's own height settles it while it is being sized.
         height.priority = .defaultHigh
         return height
     }()
     static let minimumFieldHeight: CGFloat = 140
+    /// Under footnotes the field gives way, so «Apagar nota» stays above the keyboard.
+    static let minimumFieldHeightUnderFootnotes: CGFloat = 96
+    var minimumFieldHeight: CGFloat {
+        state.footnotes == nil ? Self.minimumFieldHeight : Self.minimumFieldHeightUnderFootnotes
+    }
 
     init(state: NoteSheetState,
          onInput: @escaping (String) -> Void,
          onDelete: @escaping () -> Void,
-         onClose: @escaping (String) -> Void) {
+         onClose: @escaping (String) -> Void,
+         onLink: @escaping (Int) -> Void = { _ in },
+         wayBack: (message: String, symbol: String?)? = nil,
+         onWayBack: @escaping () -> Void = {}) {
         self.state = state
+        self.onLink = onLink
+        self.wayBack = wayBack.map { SheetWayBack($0, onTap: onWayBack) }
         self.onInput = onInput
         self.onDelete = onDelete
         self.onClose = onClose
@@ -72,15 +109,10 @@ final class NoteController: UITableViewController, UITextViewDelegate {
                      UIResponder.keyboardDidChangeFrameNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged), name: name, object: nil)
         }
-        let done = UIBarButtonItem(title: "Concluído", primaryAction: UIAction { [weak self] _ in
-            self?.dismiss(animated: true)
-        })
-        if #available(iOS 26.0, *) {
-            done.style = .prominent
-        } else {
-            done.style = .done
-        }
-        navigationItem.rightBarButtonItem = done
+        // ✕, as the other sheets: the note is saved as it is typed.
+        let close = closeButton(for: self)
+        close.accessibilityLabel = "Fechar"
+        navigationItem.rightBarButtonItem = close
 
         textView.text = state.text
         textView.font = .preferredFont(forTextStyle: .body)
@@ -101,15 +133,51 @@ final class NoteController: UITableViewController, UITextViewDelegate {
         placeholderLabel.isHidden = !state.text.isEmpty
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard let wayBack else { return }
+        // The last rows scroll clear of it, where it's at the sheet's foot (its 12-point gap).
+        if let button = wayBack.attach(to: self) {
+            wayBackRoom = button.frame.height + 12
+            tableView.contentInset.bottom = keyboardCovers ? 0 : wayBackRoom
+        }
+        // VoiceOver stays within the sheet, a modal view: it has it on the footnotes and the field.
+        footnotesView?.accessibilityCustomActions = [wayBack.accessibilityAction]
+        textView.accessibilityCustomActions = [wayBack.accessibilityAction]
+    }
+
+    /// The page's toast changed: unless it still offers the same way back, the
+    /// copy goes, as tapping it would do nothing but close the sheet.
+    func toastChanged(to active: (message: String, symbol: String?)?) {
+        guard let wayBack, active?.message != wayBack.message else { return }
+        wayBack.detach()
+        self.wayBack = nil
+        guard isViewLoaded else { return }
+        footnotesView?.accessibilityCustomActions = nil
+        textView.accessibilityCustomActions = nil
+        wayBackRoom = 0
+        tableView.contentInset.bottom = 0
+        fitField()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        wayBack?.fade(to: 0)
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        textView.becomeFirstResponder()
+        wayBack?.fade(to: 1)
+        // With footnotes the keyboard waits for a tap in the field: it would
+        // cover what was tapped to be read.
+        if state.footnotes == nil { textView.becomeFirstResponder() }
         fitField()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if isBeingDismissed || navigationController?.isBeingDismissed == true {
+            wayBack?.detach()
             finish()
         }
     }
@@ -137,39 +205,82 @@ final class NoteController: UITableViewController, UITextViewDelegate {
     /// keyboard leave, so the form has no dead space; it scrolls its own text.
     private func fitField() {
         let visible = tableView.bounds.height - tableView.adjustedContentInset.top - tableView.adjustedContentInset.bottom
-        let field = tableView.rectForRow(at: IndexPath(row: 0, section: Section.text.rawValue)).height
+        let field = tableView.rectForRow(at: textPath).height
         // The table's own rows, not contentSize, which lags a resize.
         let others = tableView.rect(forSection: tableView.numberOfSections - 1).maxY - field
-        let height = max(Self.minimumFieldHeight, (visible - others).rounded(.down))
+        let height = max(minimumFieldHeight, (visible - others).rounded(.down))
         guard abs(height - field) > 0.5, field > 0 else { return }
         fieldHeight.constant = height
         UIView.performWithoutAnimation { tableView.performBatchUpdates(nil) }
     }
 
     // Not from viewDidLayoutSubviews: resizing the row there loops layout.
-    @objc private func keyboardChanged() {
-        DispatchQueue.main.async { [weak self] in self?.fitField() }
+    @objc private func keyboardChanged(_ notification: Notification) {
+        let keyboard = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .zero
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            // The room goes to the field only where the keyboard is over the capsule:
+            // an undocked one elsewhere leaves it showing, and the rows clear of it.
+            var covers = notification.name != UIResponder.keyboardDidHideNotification
+                && self.view.window.map { keyboard.intersects($0.bounds) } == true
+            if covers, let window = self.view.window, let button = self.wayBack?.button {
+                covers = window.convert(keyboard, from: nil).intersects(button.convert(button.bounds, to: window))
+            }
+            self.keyboardCovers = covers
+            self.tableView.contentInset.bottom = self.keyboardCovers ? 0 : self.wayBackRoom
+            self.fitField()
+            // Under footnotes the field can sit below the keyboard: it comes up.
+            if self.textView.isFirstResponder, self.state.footnotes != nil {
+                self.tableView.scrollToRow(at: self.textPath, at: .none, animated: true)
+            }
+        }
     }
+
+    private var textPath: IndexPath { IndexPath(row: 0, section: sections.firstIndex(of: .text) ?? 0) }
 
     // MARK: - Table
 
     // The field right under the bar, as in Notes: no empty header above it.
     override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        Section(rawValue: section) == .text ? 8 : UITableView.automaticDimension
+        section == 0 && state.footnotes == nil ? 8 : UITableView.automaticDimension
     }
 
-    override func numberOfSections(in tableView: UITableView) -> Int { state.canDelete ? 2 : 1 }
+    // With footnotes the two parts are named, as a form's groups are: the gap
+    // between them then has its purpose, and its normal size.
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        guard state.footnotes != nil else { return nil }
+        switch sections[section] {
+        case .footnotes: return "Notas de rodapé"
+        case .text: return "Notas pessoais"
+        case .delete: return nil
+        }
+    }
+
+    override func numberOfSections(in tableView: UITableView) -> Int { sections.count }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 1 }
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        Section(rawValue: section) == .text ? state.footnote : nil
+        sections[section] == .text ? state.footnote : nil
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
         cell.backgroundColor = formRowBackground
-        if Section(rawValue: indexPath.section) == .delete {
+        if sections[indexPath.section] == .footnotes, let footnotesView {
+            cell.selectionStyle = .none
+            footnotesView.translatesAutoresizingMaskIntoConstraints = false
+            cell.contentView.addSubview(footnotesView)
+            let margins = cell.contentView.layoutMarginsGuide
+            NSLayoutConstraint.activate([
+                footnotesView.leadingAnchor.constraint(equalTo: margins.leadingAnchor),
+                footnotesView.trailingAnchor.constraint(equalTo: margins.trailingAnchor),
+                footnotesView.topAnchor.constraint(equalTo: cell.contentView.topAnchor),
+                footnotesView.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor),
+            ])
+            return cell
+        }
+        if sections[indexPath.section] == .delete {
             var content = cell.defaultContentConfiguration()
             content.text = "Apagar nota"
             content.textProperties.color = .systemRed
@@ -198,7 +309,7 @@ final class NoteController: UITableViewController, UITextViewDelegate {
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        guard Section(rawValue: indexPath.section) == .delete else { return }
+        guard sections[indexPath.section] == .delete else { return }
         onDelete()
         dismiss(animated: true)
     }

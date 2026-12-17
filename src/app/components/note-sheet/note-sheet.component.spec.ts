@@ -4,6 +4,8 @@ import {
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
 import { Subject } from "rxjs"
+import { BibleReferenceService } from "../../services/bible-reference.service"
+import { BookService } from "../../services/book.service"
 import { MAX_NOTE } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NOTE_KEPT_APP, NOTE_KEPT_WEB } from "../../services/notes.service"
@@ -20,14 +22,19 @@ describe("NoteSheetComponent", () => {
   let ref: { dismiss: ReturnType<typeof vi.fn>; afterDismissed: () => unknown }
   let save: ReturnType<typeof vi.fn>
   let remove: ReturnType<typeof vi.fn>
-  let toast: { show: ReturnType<typeof vi.fn> }
+  let toast: {
+    show: ReturnType<typeof vi.fn>
+    showReturn: ReturnType<typeof vi.fn>
+    bringToFront: ReturnType<typeof vi.fn>
+  }
 
   const host = () => fixture.nativeElement as HTMLElement
   const field = () => host().querySelector("textarea") as HTMLTextAreaElement
   const status = () => host().querySelector("[role=status]")?.textContent
   const button = (name: string) =>
-    [...host().querySelectorAll("button")].find((b) =>
-      b.textContent?.includes(name),
+    [...host().querySelectorAll("button")].find(
+      (b) =>
+        b.textContent?.includes(name) || b.getAttribute("aria-label") === name,
     )
   const type = (text: string) => {
     field().value = text
@@ -62,7 +69,60 @@ describe("NoteSheetComponent", () => {
     }
     save = vi.fn().mockName("save").mockResolvedValue(true)
     remove = vi.fn().mockName("remove")
-    toast = { show: vi.fn().mockName("show") }
+    toast = {
+      show: vi.fn().mockName("show"),
+      showReturn: vi.fn(),
+      bringToFront: vi.fn(),
+    }
+  })
+
+  describe("with the verse's footnotes", () => {
+    const verse = {
+      bookId: "mat",
+      chapterNumber: 5,
+      number: 3,
+      text: [],
+    } as unknown as Verse
+    const footnotes = {
+      footnotes: [{ type: "footnote" as const, reference: "a", text: "Nota" }],
+      verse,
+    }
+
+    it("reads them above the field", () => {
+      TestBed.overrideProvider(BibleReferenceService, {
+        useValue: { extract: () => [] },
+      })
+      TestBed.overrideProvider(BookService, { useValue: {} })
+      create({ footnotes })
+
+      const list = host().querySelector("footnotes-list")
+      expect(list?.textContent).toContain("Nota")
+      expect(list?.compareDocumentPosition(field()) ?? 0).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+    })
+
+    it("closes, and offers the way back, when a reference is followed", () => {
+      create({ footnotes })
+      fixture.componentInstance.followReference()
+
+      expect(ref.dismiss).toHaveBeenCalledOnce()
+      expect(toast.showReturn).toHaveBeenCalledWith(verse)
+    })
+
+    it("shows no list for a verse without footnotes", () => {
+      create()
+
+      expect(host().querySelector("footnotes-list")).toBeNull()
+    })
+  })
+
+  // Opened over a way back, whose button the sheet's backdrop would cover.
+  it("puts a toast's way back above itself on opening", async () => {
+    create()
+    await fixture.whenStable()
+
+    expect(toast.bringToFront).toHaveBeenCalled()
   })
 
   // Apps keep notes in the phone's backups, not just in the browser.
@@ -191,7 +251,7 @@ describe("NoteSheetComponent", () => {
   // Opening and closing it with no typing wrote the note again.
   it("saves nothing when nothing was typed", async () => {
     create({ text: "Antes" })
-    button("Concluído")?.click()
+    button("Fechar")?.click()
     dismissed.next()
     fixture.destroy()
     await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS * 2)
@@ -253,12 +313,12 @@ describe("NoteSheetComponent", () => {
     create({ remove: undefined })
 
     expect(button("Apagar nota")).toBeUndefined()
-    expect(button("Concluído")).toBeTruthy()
+    expect(button("Fechar")).toBeTruthy()
   })
 
-  it("closes on Concluído", () => {
+  it("closes on ✕", () => {
     create()
-    button("Concluído")?.click()
+    button("Fechar")?.click()
 
     expect(ref.dismiss).toHaveBeenCalled()
   })

@@ -26,7 +26,9 @@ import {
   BibleReferenceService,
 } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
+import { MarksService, type Note } from "../../services/marks.service"
 import { NetworkService } from "../../services/network.service"
+import { NotesService } from "../../services/notes.service"
 import { OfflineDataService } from "../../services/offline-data.service"
 import {
   type IncomingReference,
@@ -218,6 +220,14 @@ function isControl(target: EventTarget | null, panel: Element): boolean {
  * instead of filtering the list down to them. Only the note box is
  * verse-bound, because a note is written about one verse.
  */
+/** A row of the footnotes tab: an edition footnote, or a note of the reader's. */
+export interface FootnoteRow {
+  verseNumber: Verse["number"]
+  footnote?: _Footnote
+  note?: Note
+  verse?: Verse
+}
+
 @Component({
   selector: "study-panel",
   standalone: true,
@@ -248,6 +258,8 @@ export class StudyPanelComponent implements OnChanges {
    * wins over where the reader happens to have scrolled.
    */
   @Input() visibleVerse?: Verse["number"]
+  /** Counts the scrolls of the text the reader made: each takes the panel along. */
+  @Input() readerScroll = 0
   /** Folded away to a strip, leaving the reading column the width. */
   @Input() collapsed = false
 
@@ -256,6 +268,8 @@ export class StudyPanelComponent implements OnChanges {
   @Output() openBeside = new EventEmitter<ParallelRequest>()
 
   private readonly notesTab = viewChild(StudyNotesComponent)
+  private readonly marks = inject(MarksService)
+  private readonly notes = inject(NotesService)
 
   activeTab: PanelTab = "references"
   referenceGroups: ReferenceGroup[] = []
@@ -344,6 +358,8 @@ export class StudyPanelComponent implements OnChanges {
    * somewhere new.
    */
   private readerHoldsPanel = false
+  /** The reader has scrolled since choosing a verse: the panel follows the text. */
+  private followingScroll = false
   private referenceRequests: Subscription[] = []
   private searchSubscription?: Subscription
 
@@ -419,10 +435,28 @@ export class StudyPanelComponent implements OnChanges {
         // when they are in view.
         this.scrolledAnchor = undefined
       }
+      // A new choice: the panel goes to it, and follows the scroll again after.
+      this.followingScroll = false
       this.loadIncoming()
       this.scrollActiveIntoView()
     }
-    if (changes["visibleVerse"] && !this.selection && !this.readerHoldsPanel) {
+    // The reader scrolls the text: it is the text they are reading now, whatever
+    // they chose before or had been reading in the panel.
+    if (changes["readerScroll"] && !changes["readerScroll"].firstChange) {
+      // A panel the reader scrolled away: the entry it was placed at is no
+      // longer where it was, so the same anchor must not count as shown.
+      if (this.readerHoldsPanel) this.scrolledAnchor = undefined
+      this.readerHoldsPanel = false
+      if (this.selection) this.followingScroll = true
+      this.scrollActiveIntoView()
+    }
+    // Once the reader has scrolled on from a chosen verse the text keeps leading
+    // (a fling or a dragged scrollbar scrolls long after the last input).
+    if (
+      changes["visibleVerse"] &&
+      (!this.selection || this.followingScroll) &&
+      !this.readerHoldsPanel
+    ) {
       this.scrollActiveIntoView()
     }
     // Unfolded: the follow skipped everything while it was hidden, so it starts
@@ -448,6 +482,8 @@ export class StudyPanelComponent implements OnChanges {
     // a toolbar button, say) happened to trigger a pass. Every other control
     // in this app is a Material one, which renders itself and hides that.
     this.cdr.detectChanges()
+    // The new tab is placed at the verse being read, not left at the top.
+    this.scrollActiveIntoView()
   }
 
   /**
@@ -455,8 +491,15 @@ export class StudyPanelComponent implements OnChanges {
    * somewhere to type, puts the caret there — a key that opened the search
    * and left the reader to reach for the mouse would be half a shortcut.
    */
-  openTab(tab: PanelTab, focus = false): void {
+  openTab(tab: PanelTab, focus = false, atChosen = false): void {
+    // Asked for by the chosen verse (its marker): it leads, even if the reader
+    // had scrolled on, and even when the tab was already the one showing.
+    if (atChosen) {
+      this.followingScroll = false
+      this.scrolledAnchor = undefined
+    }
     this.selectTab(tab)
+    if (atChosen) this.scrollActiveIntoView()
     if (!focus) return
     if (tab === "notes") this.notesTab()?.focusText()
     if (tab !== "search") return
@@ -504,6 +547,9 @@ export class StudyPanelComponent implements OnChanges {
 
   /** The verse the panel is following: the chosen one, else the one on screen. */
   get activeVerse(): Verse["number"] | undefined {
+    // Once the reader scrolls on after choosing, the panel keeps up with the
+    // scrolling, as it does with nothing chosen; the choice stays marked.
+    if (this.followingScroll) return this.visibleVerse
     return this.selectedVerse?.number ?? this.visibleVerse
   }
 
@@ -1058,6 +1104,11 @@ export class StudyPanelComponent implements OnChanges {
           if (event.type !== "wheel" && isControl(event.target, body)) return
           this.stopGlide()
           this.readerHoldsPanel = true
+          // A follow already queued for the next frame is not theirs to take.
+          if (this.followFrame !== undefined) {
+            cancelAnimationFrame(this.followFrame)
+            this.followFrame = undefined
+          }
         },
         { passive: true },
       )
@@ -1093,6 +1144,32 @@ export class StudyPanelComponent implements OnChanges {
       if (candidate <= verseNumber) best = candidate
     }
     return best ?? anchors[0]
+  }
+
+  /**
+   * The footnotes tab's rows: the edition's footnotes, and the reader's own
+   * notes with them, each verse's footnotes first. Read from the marks as the
+   * template draws, so a note written or deleted shows at once.
+   */
+  footnoteRows(): FootnoteRow[] {
+    const notes = (this.chapter?.verses ?? [])
+      .map((verse) => ({ verse, note: this.marks.noteOf(verse) }))
+      .filter((row): row is { verse: Verse; note: Note } => !!row.note)
+    const rows: FootnoteRow[] = this.footnotes.map((entry) => ({
+      verseNumber: entry.verseNumber,
+      footnote: entry.footnote,
+    }))
+    for (const { verse, note } of notes) {
+      let at = rows.length
+      while (at > 0 && rows[at - 1].verseNumber > verse.number) at--
+      rows.splice(at, 0, { verseNumber: verse.number, note, verse })
+    }
+    return rows
+  }
+
+  /** A note of the reader's, opened where study mode edits them: the Notas tab. */
+  openOwnNote(verse: Verse): void {
+    this.notes.openAt(verse)
   }
 
   /** Every footnote in the chapter, in the order the text prints them. */
