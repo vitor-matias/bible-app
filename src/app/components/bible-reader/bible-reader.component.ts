@@ -58,9 +58,11 @@ import { BibleReaderAnimationService } from "../../services/bible-reader-animati
 import { BookService } from "../../services/book.service"
 import { REVERT_STATE } from "../../services/depth-location-strategy"
 import { HapticsService } from "../../services/haptics.service"
+import { MarksService } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NetworkService } from "../../services/network.service"
+import { NotesService } from "../../services/notes.service"
 import { OfflineDataService } from "../../services/offline-data.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
@@ -127,6 +129,8 @@ const NO_VERSE = -1
   ],
 })
 export class BibleReaderComponent implements OnInit, OnDestroy {
+  private readonly marks = inject(MarksService)
+  private readonly notes = inject(NotesService)
   private autoScrollService = inject(AutoScrollService)
   private apiService = inject(BibleApiService)
   private bookService = inject(BookService)
@@ -1293,6 +1297,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     if (!verse) return
     const footnotes = verse.text.filter((part) => part.type === "footnote")
     this.autoScrollService.stop()
+    // The verse has a note of the reader's: the one sheet.
+    if (this.marks.noteOf(verse)) {
+      this.notes.openAt(verse)
+      return
+    }
     if (this.nativeFootnotes.enabled) {
       this.nativeFootnotes.open(footnotes, verse)
       return

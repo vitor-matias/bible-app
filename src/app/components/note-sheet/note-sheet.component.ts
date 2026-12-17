@@ -15,6 +15,7 @@ import { MAX_NOTE } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { noteKept } from "../../services/notes.service"
 import { ToastService } from "../../services/toast.service"
+import { FootnotesListComponent } from "../footnotes-bottom-sheet/footnotes-list.component"
 
 /** What the note sheet edits, and how it saves. */
 export interface NoteSheetData {
@@ -30,6 +31,8 @@ export interface NoteSheetData {
   remove?: (typed: string) => void
   /** Opened over more verses than it is saved with: saved as it closes. */
   unsaved?: boolean
+  /** The verse's footnotes, read above the field (a tap on either symbol). */
+  footnotes?: { footnotes: _Footnote[]; verse: Verse }
 }
 
 /** How long typing pauses before the note saves. */
@@ -42,9 +45,16 @@ export const NOTE_SAVE_MS = 600
  */
 @Component({
   selector: "note-sheet",
-  imports: [MatButtonModule],
+  imports: [MatButtonModule, FootnotesListComponent],
   template: `
     <h2 class="title" id="note-title">{{ data.title }}</h2>
+    @if (data.footnotes; as notes) {
+    <footnotes-list
+      [footnotes]="notes.footnotes"
+      [verse]="notes.verse"
+      (followed)="followReference()"
+    />
+    }
     <textarea
       class="field"
       aria-labelledby="note-title"
@@ -160,6 +170,13 @@ export class NoteSheetComponent implements OnDestroy {
 
   close(): void {
     this.ref.dismiss()
+  }
+
+  /** A reference in the footnotes was followed: the sheet goes, and the way back is offered. */
+  followReference(): void {
+    this.ref.dismiss()
+    const verse = this.data.footnotes?.verse
+    if (verse) this.toast.showReturn(verse)
   }
 
   remove(): void {

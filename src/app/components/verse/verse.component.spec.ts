@@ -2557,6 +2557,29 @@ describe("VerseComponent", () => {
         expect(host.classList).not.toContain("verse-selected")
       })
 
+      // Both symbols open the one sheet: the pencil's tap area reached over
+      // the marker, which could not be tapped.
+      it("opens the same sheet from the footnote marker as from the pencil", () => {
+        const open = vi
+          .spyOn(TestBed.inject(NotesService), "openAt")
+          .mockReturnValue(undefined)
+        withNote()
+        setData(
+          fixture,
+          makeVerse({
+            text: [
+              { type: "text", text: "verse" },
+              { type: "footnote", text: "note", reference: "a" },
+            ],
+          }),
+        )
+
+        component.toggleFootnotes()
+
+        expect(open).toHaveBeenCalledWith(component.data())
+        expect(mockBottomSheet.open).not.toHaveBeenCalled()
+      })
+
       it.each(["Enter", " "])("opens the note on the %j key", (key) => {
         const open = vi
           .spyOn(TestBed.inject(NotesService), "openAt")

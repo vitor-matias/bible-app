@@ -4,6 +4,7 @@ import {
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
 import { Subject } from "rxjs"
+import { BibleReferenceService } from "../../services/bible-reference.service"
 import { MAX_NOTE } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NOTE_KEPT_APP, NOTE_KEPT_WEB } from "../../services/notes.service"
@@ -20,7 +21,10 @@ describe("NoteSheetComponent", () => {
   let ref: { dismiss: ReturnType<typeof vi.fn>; afterDismissed: () => unknown }
   let save: ReturnType<typeof vi.fn>
   let remove: ReturnType<typeof vi.fn>
-  let toast: { show: ReturnType<typeof vi.fn> }
+  let toast: {
+    show: ReturnType<typeof vi.fn>
+    showReturn: ReturnType<typeof vi.fn>
+  }
 
   const host = () => fixture.nativeElement as HTMLElement
   const field = () => host().querySelector("textarea") as HTMLTextAreaElement
@@ -62,7 +66,47 @@ describe("NoteSheetComponent", () => {
     }
     save = vi.fn().mockName("save").mockResolvedValue(true)
     remove = vi.fn().mockName("remove")
-    toast = { show: vi.fn().mockName("show") }
+    toast = { show: vi.fn().mockName("show"), showReturn: vi.fn() }
+  })
+
+  describe("with the verse's footnotes", () => {
+    const verse = {
+      bookId: "mat",
+      chapterNumber: 5,
+      number: 3,
+      text: [],
+    } as unknown as Verse
+    const footnotes = {
+      footnotes: [{ type: "footnote" as const, reference: "a", text: "Nota" }],
+      verse,
+    }
+
+    it("reads them above the field", () => {
+      TestBed.overrideProvider(BibleReferenceService, {
+        useValue: { extract: () => [] },
+      })
+      create({ footnotes })
+
+      const list = host().querySelector("footnotes-list")
+      expect(list?.textContent).toContain("Nota")
+      expect(list?.compareDocumentPosition(field()) ?? 0).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+    })
+
+    it("closes, and offers the way back, when a reference is followed", () => {
+      create({ footnotes })
+      fixture.componentInstance.followReference()
+
+      expect(ref.dismiss).toHaveBeenCalledOnce()
+      expect(toast.showReturn).toHaveBeenCalledWith(verse)
+    })
+
+    it("shows no list for a verse without footnotes", () => {
+      create()
+
+      expect(host().querySelector("footnotes-list")).toBeNull()
+    })
   })
 
   // Apps keep notes in the phone's backups, not just in the browser.

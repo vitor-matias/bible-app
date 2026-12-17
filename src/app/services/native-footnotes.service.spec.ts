@@ -123,6 +123,18 @@ describe("NativeFootnotesService", () => {
   const footnote = { type: "footnote" as const, text, reference: "3." }
   const shown = (): FootnotesSheetState =>
     lastCall(vi.mocked(nativeChrome.showFootnotes))[0]
+  const shown_notes = () => [
+    {
+      reference: "3.",
+      parts: [
+        { text: "Com este título (" },
+        { text: "3,11", link: 0 },
+        { text: "; " },
+        { text: "Jo 1,15", link: 1 },
+        { text: ") João pretende (8-9)." },
+      ],
+    },
+  ]
 
   it("shows the notes with their references as links", () => {
     service.open([footnote], verse)
@@ -151,6 +163,26 @@ describe("NativeFootnotesService", () => {
       chapter: 11,
       verse: 3,
     })
+  })
+
+  // The note sheet shows them too, when the verse has a note of the reader's.
+  it("gives the note sheet the notes and what a tapped reference does", () => {
+    const { block, follow } = service.forNoteSheet([footnote], verse)
+
+    expect(block).toEqual({
+      fontScale: 1,
+      raggedText: false,
+      hyphenate: true,
+      notes: shown_notes(),
+    })
+    expect(nativeChrome.showFootnotes).not.toHaveBeenCalled()
+    follow(1)
+    expect(router.navigate).toHaveBeenCalledWith(["/", "url-jhn", 1], {
+      queryParams: { verseStart: 15, verseEnd: 18 },
+    })
+    expect(toast.showReturn).toHaveBeenCalledWith(verse)
+    follow(9)
+    expect(router.navigate).toHaveBeenCalledOnce()
   })
 
   // The notes kept the standard size after AA made the reader's text larger.

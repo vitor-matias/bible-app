@@ -317,7 +317,23 @@ export interface NoteSheetState {
   /** Under the field: where the note is kept. */
   footnote: string
   canDelete: boolean
+  /**
+   * The verse's own footnotes, shown with its note in the one sheet (a tap on
+   * the pencil and on the footnote marker open the same). Their references
+   * are links: a tap sends footnote-link with the index, then the sheet goes
+   * (note-closed follows, with the text). Absent or null where the verse has
+   * none, or where the plain editor was asked for (the bar's Nota). With
+   * footnotes the field takes no focus on its own: the keyboard would cover
+   * what was tapped to be read.
+   */
+  footnotes?: NoteFootnotes | null
 }
+
+/** A verse's footnotes as the note sheet shows them: those of FootnotesSheetState. */
+export type NoteFootnotes = Pick<
+  FootnotesSheetState,
+  "fontScale" | "raggedText" | "hyphenate" | "notes"
+>
 
 export interface NativeToastOptions {
   /**
