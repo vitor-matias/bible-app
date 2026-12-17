@@ -629,6 +629,9 @@ export class StudyLayoutComponent {
     if (!tab) return
     // A folded panel has no tabs to show.
     if (this.panelFolded()) this.setPanel(false)
+    // The click that asked (a footnote marker, in the text) is the reader's, but
+    // the pane reflowing as the panel unfolds, and any scroll it brings, is not.
+    this.lastReaderInput = Number.NEGATIVE_INFINITY
     this.cdr.detectChanges()
     this.panel()?.openTab(tab, focus)
   }

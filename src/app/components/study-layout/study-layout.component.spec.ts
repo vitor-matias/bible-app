@@ -1195,6 +1195,17 @@ describe("StudyLayoutComponent", () => {
       expect(layout()["lastReaderInput"]).toBeGreaterThan(0)
     })
 
+    // The panel unfolds for the footnotes a marker asked for, and the text
+    // reflows under the reader's click.
+    it("does not count the reflow of an unfolding panel as the reader's scroll", async () => {
+      await render()
+      layout()["lastReaderInput"] = performance.now()
+
+      layout()["showTab"]("footnotes")
+
+      expect(layout()["lastReaderInput"]).toBe(Number.NEGATIVE_INFINITY)
+    })
+
     it("leaves a scroll the page made on its own uncounted", async () => {
       await scroll()
 
