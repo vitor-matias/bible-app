@@ -1,3 +1,16 @@
+/* A reading column, not the whole window: on a desktop the rows stretched
+   edge to edge with their text at one end. */
+.book-index-container {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+@media (min-width: 900px) {
+  .book-index-container {
+    padding-top: 24px;
+  }
+}
+
 .entry {
   display: flex;
   flex-direction: column;
