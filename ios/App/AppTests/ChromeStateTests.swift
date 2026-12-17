@@ -3126,6 +3126,11 @@ final class NoteSheetWayBackTests: XCTestCase {
         let button = try XCTUnwrap(note.wayBack?.button)
         XCTAssertEqual(note.tableView.contentInset.bottom, button.frame.height + 12)
 
+        // The keyboard brings the sheet to its full height, the capsule to its foot.
+        let sheetController = try XCTUnwrap(note.navigationController?.sheetPresentationController)
+        sheetController.animateChanges { sheetController.selectedDetentIdentifier = .large }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+
         // Under the keyboard, the capsule's room goes to the field, and comes back after.
         let keyboard = CGRect(x: 0, y: window.bounds.height - 336, width: window.bounds.width, height: 336)
         NotificationCenter.default.post(name: UIResponder.keyboardDidShowNotification, object: nil,
