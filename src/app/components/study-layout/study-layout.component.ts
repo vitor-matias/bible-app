@@ -335,6 +335,9 @@ export class StudyLayoutComponent {
     // focus below, and the panel's buttons are plain ones.
     this.syncContainer()
     this.cdr.detectChanges()
+    // The split divider is in the page now, and the panel and rail have given
+    // way: the host itself did not change size, so nothing else measures them.
+    this.columns.announce()
     // To the passage asked for: the button that asked is in a folded panel.
     this.besidePane()?.focus()
 
@@ -407,6 +410,15 @@ export class StudyLayoutComponent {
       this.panelFolded.set(false)
     }
     this.syncContainer()
+    // The panel is drawn again, at the width the window gives it now: a resize
+    // while it was folded left the value it had before. Read once it is drawn.
+    afterNextRender(
+      () => {
+        this.columns.measure()
+        this.cdr.markForCheck()
+      },
+      { injector: this.injector },
+    )
   }
 
   /**

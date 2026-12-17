@@ -1071,6 +1071,35 @@ describe("StudyLayoutComponent", () => {
       })
     })
 
+    // A passage opened beside the chapter changes the columns without changing
+    // the layout's own size, so the resize watch never sees it.
+    describe("with a passage beside the chapter", () => {
+      const nextFrame = () =>
+        new Promise((resolve) => requestAnimationFrame(resolve))
+      const rect = (selector: string) =>
+        (
+          fixture.nativeElement.querySelector(selector) as HTMLElement
+        ).getBoundingClientRect().width
+      beforeEach(() => vi.stubGlobal("innerWidth", 1600))
+
+      it("announces the split it is drawn at when the passage opens", async () => {
+        await render()
+        await nextFrame()
+        layout().openBeside(REQUEST)
+        fixture.detectChanges()
+
+        const drawn = Math.round(
+          Math.min(
+            75,
+            Math.max(25, (rect(".study-pane") / rect(".study-column")) * 100),
+          ),
+        )
+        expect(Number(divider("split").getAttribute("aria-valuenow"))).toBe(
+          drawn,
+        )
+      })
+    })
+
     it("are separators, each named for the column it moves", async () => {
       await render()
 
