@@ -479,6 +479,8 @@ export class StudyPanelComponent implements OnChanges {
     // a toolbar button, say) happened to trigger a pass. Every other control
     // in this app is a Material one, which renders itself and hides that.
     this.cdr.detectChanges()
+    // The new tab is placed at the verse being read, not left at the top.
+    this.scrollActiveIntoView()
   }
 
   /**

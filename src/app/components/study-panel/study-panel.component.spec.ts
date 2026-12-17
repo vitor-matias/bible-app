@@ -1627,6 +1627,29 @@ describe("StudyPanelComponent", () => {
       expect(rows[3]).toContain("segunda nota")
     })
 
+    // Scrolled in References, then switching: the new tab must match the verse read.
+    it("places a newly opened tab at the verse being read", () => {
+      const follow = vi.spyOn(
+        component as unknown as { scrollActiveIntoView: () => void },
+        "scrollActiveIntoView",
+      )
+      setInputs({
+        book: BOOK,
+        chapter: {
+          bookId: "mat",
+          number: 22,
+          verses: [verse(2, [footnote("22, 2", "nota")])],
+        },
+        selection: null,
+        visibleVerse: 2,
+      })
+      follow.mockClear()
+
+      component.selectTab("footnotes")
+
+      expect(follow).toHaveBeenCalled()
+    })
+
     it("opens an own note for editing from its row", () => {
       const marks = TestBed.inject(MarksService)
       vi.spyOn(marks, "noteOf").mockReturnValue({
