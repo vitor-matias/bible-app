@@ -1000,17 +1000,7 @@ private fun FootnotesSheet(chrome: ChromeController, sheet: Sheet.Footnotes) {
     ChromeSheet(chrome, sheet, sheetState) {
         Column(Modifier.padding(start = 24.dp, end = 12.dp)) {
             SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 12.dp))
-            // The snackbar's way back is under this sheet: it is offered here,
-            // under the title, where the sheet's height can't hide it.
-            sheetWayBack(chrome.toast)?.let { back ->
-                TextButton(
-                    onClick = { closer.close { chrome.toastDone(back, tapped = true) } },
-                    modifier = Modifier.heightIn(min = 48.dp).offset(x = (-12).dp),
-                ) {
-                    Icon(painterResource(R.drawable.ic_undo), contentDescription = null)
-                    Text(back.message, Modifier.padding(start = 8.dp), maxLines = 2)
-                }
-            }
+            SheetWayBack(chrome, closer)
             Footnotes(state, Modifier.verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 32.dp)) { link ->
                 closer.close { chrome.footnoteLink(link) }
             }
@@ -1137,6 +1127,8 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
                 } else {
                     SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
                 }
+                // Opened from a footnote marker, as the footnotes sheet was: its way back with it.
+                SheetWayBack(chrome, closer, noteSheetWayBack(state, chrome.toast))
                 footnotes?.let {
                     Footnotes(it, Modifier.padding(end = 12.dp, bottom = 16.dp)) { link ->
                         closer.close { chrome.footnoteLink(link) }
@@ -1183,6 +1175,27 @@ internal fun toastInSheet(sheet: Sheet?, toast: Toast?): Boolean = sheet is Shee
 
 /** The toast a sheet offers in its place: one that's a button. */
 internal fun sheetWayBack(toast: Toast?): Toast? = toast?.takeIf { it.button }
+
+/** The note sheet offers it with the verse's footnotes, as the footnotes sheet did; the plain editor doesn't. */
+internal fun noteSheetWayBack(state: NoteSheetState, toast: Toast?): Toast? = if (state.footnotes != null) sheetWayBack(toast) else null
+
+/**
+ * The snackbar's way back, which is under the sheet: offered under its
+ * title, where the sheet's height can't hide it. A tap closes the sheet and
+ * goes back.
+ */
+@Composable
+private fun SheetWayBack(chrome: ChromeController, closer: SheetCloser, toast: Toast? = sheetWayBack(chrome.toast)) {
+    toast?.let { back ->
+        TextButton(
+            onClick = { closer.close { chrome.toastDone(back, tapped = true) } },
+            modifier = Modifier.heightIn(min = 48.dp).offset(x = (-12).dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_undo), contentDescription = null)
+            Text(back.message, Modifier.padding(start = 8.dp), maxLines = 2)
+        }
+    }
+}
 
 /**
  * A note: its marker in bold, a little larger, then its text, references as
