@@ -359,6 +359,71 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertEqual(slot.segment, 0)
     }
 
+    /// Owner (Pv 2, Pv 3): a part's end is told before the queue moves on; the part after next, queued
+    /// then, went in ahead of the next one and was dropped, so nothing followed that part's end.
+    func testThePartAfterNextIsQueuedBehindTheNextOne() throws {
+        let a = try silence("qa"), b = try silence("qb"), c = try silence("qc")
+        let slot = AudioSlot(id: "n")
+        defer { slot.destroy() }
+        let ready = expectation(description: "ready")
+        slot.emit = { if $0.type == "loadedmetadata" { ready.fulfill() } }
+        slot.load(url: a.absoluteString, at: 0)
+        slot.setSchedule(
+            AudioSchedule(
+                segments: [a, b, c].enumerated().map { i, url in
+                    AudioSegment(url: url.absoluteString, start: 0, end: 0.5, title: "T", artist: "X", offset: Double(i) / 2)
+                }, length: 1.5))
+        wait(for: [ready], timeout: 20)
+        // The end as AVPlayer posts it: the item that ended still current.
+        NotificationCenter.default.post(name: .AVPlayerItemDidPlayToEndTime, object: slot.player.currentItem)
+        let posted = expectation(description: "handled")
+        DispatchQueue.main.async { posted.fulfill() }
+        wait(for: [posted], timeout: 5)
+        XCTAssertEqual(slot.segment, 1)
+        XCTAssertEqual(slot.player.items().map { ($0.asset as? AVURLAsset)?.url }, [a, b, c])
+    }
+
+    /// Owner (Pv 2): the schedule re-sent before the queue had moved on read the ended item's time as a
+    /// place in the next stream; no segment held it, and that stream played on past its end.
+    func testAScheduleResentBeforeTheQueueMovesKeepsTheNewSegment() throws {
+        let a = try silence("ma"), b = try silence("mb")
+        let slot = AudioSlot(id: "m")
+        defer { slot.destroy() }
+        let schedule = AudioSchedule(
+            segments: [
+                AudioSegment(url: a.absoluteString, start: 0, end: 0.5, title: "T", artist: "X", offset: 0),
+                AudioSegment(url: b.absoluteString, start: 0.7, end: 0.9, title: "T", artist: "X", offset: 0.5),
+            ], length: 0.7)
+        let moved = expectation(description: "segment 1")
+        moved.assertForOverFulfill = false
+        var segment: Int?
+        slot.emit = { event in
+            // Said as the end is handled, the queue still on the ended item: the page's answer, at its worst.
+            guard event.type == "segment", segment == nil else { return }
+            XCTAssertEqual((slot.player.currentItem?.asset as? AVURLAsset)?.url, a, "the queue moved: nothing is tested")
+            slot.setSchedule(schedule)
+            segment = slot.segment
+            moved.fulfill()
+        }
+        slot.load(url: a.absoluteString, at: 0)
+        slot.setSchedule(schedule)
+        slot.wantsPlay = true
+        slot.start()
+        wait(for: [moved], timeout: 20)
+        XCTAssertEqual(segment, 1)
+    }
+
+    func testAPlaceJustBeforeAPartsStartIsThatParts() {
+        let schedule = AudioSchedule(
+            segments: [
+                AudioSegment(url: "a", start: 10, end: 20, title: "T", artist: "X", offset: 0),
+                AudioSegment(url: "b", start: 725.79, end: 760.6, title: "T", artist: "X", offset: 10),
+            ], length: 45)
+        XCTAssertEqual(schedule.index(url: "b", time: 725.0), 1)
+        XCTAssertEqual(schedule.action(at: 1, time: 725.0), BoundaryAction.none)
+        XCTAssertEqual(schedule.index(url: "b", time: 800), -1)
+    }
+
     func testAGapHoldsTheNextPartBeforeItPlaysOn() throws {
         let a = try silence("ga"), b = try silence("gb")
         let slot = AudioSlot(id: "g")

@@ -113,7 +113,7 @@ struct AudioSchedule: Equatable {
     /// next one goes on in the same stream from there: a seek clamped to a chapter's end (+15 s, the scrubber's
     /// end) found none, chapters queued after it or not, and the stream played on past the chapter (review).
     func index(url: String, time: Double) -> Int {
-        segments.indices.first { i in
+        let holding = segments.indices.first { i in
             let s = segments[i]
             let next = segments.indices.contains(i + 1) ? segments[i + 1] : nil
             return s.url == url && time >= s.start - Self.tolerance
@@ -121,7 +121,10 @@ struct AudioSchedule: Equatable {
                     let continued = next.map { $0.url == s.url && $0.start <= end + Self.tolerance } ?? false
                     return time < end || (!continued && time <= end + Self.tolerance)
                 } ?? true)
-        } ?? -1
+        }
+        // A little before a part's start (a saved place resumed) is that part's: held by none,
+        // nothing stopped it at its end (owner: Pv 2 from 725.0, its part from 725.79).
+        return holding ?? segments.firstIndex { $0.url == url && time < $0.start && $0.start - time < 5 } ?? -1
     }
 
     func action(at index: Int, time: Double) -> BoundaryAction {
@@ -272,7 +275,6 @@ final class AudioSlot {
     /// The stream and place queued: a schedule re-sent may put another at the same index (review).
     private var standbyAt: (url: String, start: Double)?
     private var standbyReady = false
-    private var standbyObservation: NSKeyValueObservation?
     /// The current item came by the schedule (not a first load): its failure keeps the session.
     private var adopted = false
     /// Its stream failed to load (offline) and waits for the network or ▶, paused on its part.
@@ -379,7 +381,10 @@ final class AudioSlot {
     private var startingAt: Double?
     /// Where the player is, or is to be: still loading, the item's time is 0 or the stream left's, not the
     /// place it starts at (owner: Is 4 played on into Tobit; the lock screen stood still on Is 3).
-    private var position: Double { pendingAt ?? (ready ? time : startingAt ?? time) }
+    /// Not yet moved on to it, `time` is still the ended item's (owner: Pv 2 played past its part).
+    private var position: Double {
+        pendingAt ?? (ready && player.currentItem === attached ? time : startingAt ?? time)
+    }
     /// The current item stopped itself at the end it was told (setHardEnd).
     private var atHardEnd: Bool {
         guard let end = player.currentItem?.forwardPlaybackEndTime, end.isValid else { return false }
@@ -814,7 +819,6 @@ final class AudioSlot {
     }
 
     private func dropStandby() {
-        standbyObservation = nil
         if let standby { player.remove(standby) }
         standby = nil
         standbyIndex = -1
@@ -835,17 +839,19 @@ final class AudioSlot {
         let target = schedule.segments[index]
         guard let source = URL(string: target.url), let current = player.currentItem else { return }
         let item = makeItem(source)
-        player.insert(item, after: current)
+        // Sought before it is queued: a seek once behind the one playing may be what gapped it.
+        item.seek(to: CMTime(seconds: target.start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
+            [weak self] finished in
+            DispatchQueue.main.async {
+                if finished, self?.standby === item { self?.standbyReady = true }
+            }
+        }
+        // Behind the item moved on to: at a part's end the queue may not have moved yet, and one
+        // put behind the ended item was ahead of the next, and dropped (owner: Pv 2, Pv 3).
+        player.insert(item, after: player.items().first { $0 === attached } ?? current)
         standby = item
         standbyIndex = index
         standbyAt = (target.url, target.start)
-        standbyObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
-            guard item.status == .readyToPlay else { return }
-            item.seek(to: CMTime(seconds: target.start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
-                _ in
-                DispatchQueue.main.async { if self?.standby === item { self?.standbyReady = true } }
-            }
-        }
     }
 
     func boundaryHit() {
@@ -933,7 +939,6 @@ final class AudioSlot {
         if wantsPlay { switching = true }
         if advance {
             if !holds { makeStandby(index) }
-            standbyObservation = nil
             player.advanceToNextItem()
         }
         standby = nil
