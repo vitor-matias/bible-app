@@ -694,6 +694,23 @@ describe("HeaderComponent", () => {
       )
     })
 
+    // Its one row has no header buttons; the menu left +365 out all the same.
+    it("lists +365 in the menu in study mode", () => {
+      ;(
+        component as unknown as { toolbarWidth: { set(n: number): void } }
+      ).toolbarWidth.set(1400)
+      study.layoutDrawn.set(true)
+      render()
+      fixture.debugElement
+        .query(By.css(".menuButton"))
+        .injector.get(MatMenuTrigger)
+        .openMenu()
+      fixture.detectChanges()
+      expect(
+        document.querySelector(".mat-mdc-menu-panel")?.textContent,
+      ).toContain("+365")
+    })
+
     // The toolbar back from study mode is new elements, unwatched till re-measured.
     it("measures the toolbar again once study mode is left", async () => {
       const width = () =>

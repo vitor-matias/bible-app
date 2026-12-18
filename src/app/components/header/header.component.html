@@ -7,7 +7,7 @@
     aria-label="Menu" data-tour="text">
     <mat-icon>menu</mat-icon>
   </button>
-  <reader-menu #readerMenu="readerMenu" [canShare]="canShare" [inHeader]="shown()" [podcastBadge]="mais365.unreadToday()" [shareText]="shareText()" [version]="version"
+  <reader-menu #readerMenu="readerMenu" [canShare]="canShare" [inHeader]="studyModeService.layoutDrawn() ? noButtons : shown()" [podcastBadge]="mais365.unreadToday()" [shareText]="shareText()" [version]="version"
     [viewMode]="isPage ? null : viewMode()"
     [alignText]="isIndex" [autoScrollControlsVisible]="autoScrollState()" [textSize]="textSize()"
     [studyMode]="studyModeItem" [shortcuts]="studyModeItem === 'on'"

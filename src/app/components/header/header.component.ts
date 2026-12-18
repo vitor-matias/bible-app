@@ -255,6 +255,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     ...(this.mais365.offered() ? ["podcast" as const] : []),
   ])
 
+  /** Study mode's one row has no buttons: the menu lists them all. */
+  protected readonly noButtons: ReadonlySet<HeaderButton> = new Set()
   /** What the width leaves room for; the menu lists the rest. */
   readonly shown = computed(() =>
     shownHeaderButtons(
