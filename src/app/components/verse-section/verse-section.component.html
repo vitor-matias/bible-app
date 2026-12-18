@@ -24,7 +24,7 @@
     <span>{{ " " }}</span>
     @for(part of parsedReferences.get(i); track $index){
     @if (typeof part === 'object') {
-    <a (click)="showReturnSnackbar()" [routerLink]="['/', (part.book | lowercase ), part.chapter]"
+    <a (click)="showReturnSnackbar()" [routerLink]="['/', getAbrv(part.book, part.chapter), part.chapter]"
       [queryParams]="getVerseQueryParams(part.verses, part.crossChapter)">@for (word of part.match.split(" "); track $index) {@if (!$first) {<span class="ref-space">{{ " " }}</span>}{{ word }}}</a>
     } @else {<span>{{ part }}</span>}
     }

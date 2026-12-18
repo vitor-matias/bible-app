@@ -29,6 +29,7 @@ import {
   type BibleReference,
   BibleReferenceService,
 } from "../../services/bible-reference.service"
+import { BookService } from "../../services/book.service"
 import { MARK_COLORS, MarksService } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
@@ -67,6 +68,7 @@ const NOT_A_VERSE_TAP =
 })
 export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   private bibleRef = inject(BibleReferenceService)
+  private bookService = inject(BookService)
   private bottomSheet = inject(MatBottomSheet)
   private cdr = inject(ChangeDetectorRef)
 
@@ -469,6 +471,10 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   }
 
   getVerseQueryParams = getVerseQueryParams
+
+  getAbrv(book: string, chapter: number): string {
+    return this.bookService.referenceUrlAbrv(book, chapter)
+  }
 
   getQuoteIdentLevel(text: TextType): number {
     return text.type === "quote" ? text.identLevel : 0
