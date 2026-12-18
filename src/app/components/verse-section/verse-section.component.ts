@@ -12,6 +12,7 @@ import {
   type BibleReference,
   BibleReferenceService,
 } from "../../services/bible-reference.service"
+import { BookService } from "../../services/book.service"
 import { ToastService } from "../../services/toast.service"
 import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
 
@@ -25,6 +26,7 @@ import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
 })
 export class VerseSectionComponent implements OnChanges {
   private bibleRef = inject(BibleReferenceService)
+  private bookService = inject(BookService)
 
   readonly data = input.required<Verse>()
 
@@ -94,6 +96,10 @@ export class VerseSectionComponent implements OnChanges {
   }
 
   getVerseQueryParams = getVerseQueryParams
+
+  getAbrv(book: string, chapter: number): string {
+    return this.bookService.referenceUrlAbrv(book, chapter)
+  }
 
   showReturnSnackbar() {
     this.toast.showReturn(this.data())

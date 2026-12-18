@@ -314,6 +314,11 @@ export class BookService {
     return book.abrv.replace(/\s/g, "").toLowerCase()
   }
 
+  /** The address of the book a reference in the text names, as the router reads it. */
+  referenceUrlAbrv(name: string, chapter: Chapter["number"]): string {
+    return this.getUrlAbrv(this.findUrlBook(name, chapter))
+  }
+
   static readonly INTRO_URL_SEGMENT = "intro"
 
   /** Chapter 0 (the introduction) reads as /intro; others keep their number. */

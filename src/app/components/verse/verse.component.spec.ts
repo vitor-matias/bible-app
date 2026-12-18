@@ -10,6 +10,7 @@ import type { Mock } from "vitest"
 import { AutoScrollService } from "../../services/auto-scroll.service"
 import { BackButtonService } from "../../services/back-button.service"
 import { BibleReferenceService } from "../../services/bible-reference.service"
+import { BookService } from "../../services/book.service"
 import { KeepAwakeService } from "../../services/keep-awake.service"
 import { MarksService } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
@@ -89,6 +90,35 @@ describe("VerseComponent", () => {
     vi.spyOn(TestBed.inject(NotesService), "openForFootnotes").mockReturnValue(
       false,
     )
+  })
+
+  // A link is built from the book's address, not from the text as printed,
+  // which production answers with a 404 ("/gen/2", "/2%20sm/21").
+  it("links a reference to its book's own address", () => {
+    vi.spyOn(TestBed.inject(BookService), "getBooks").mockReturnValue([
+      { id: "gen", abrv: "Gn", shortName: "Génesis", chapterCount: 50 },
+      { id: "2sa", abrv: "2 Sm", shortName: "2 Samuel", chapterCount: 24 },
+    ] as Book[])
+    mockBibleRef.extract.mockReturnValue([
+      { match: "2,4", index: 0, book: "gen", chapter: 2 },
+      { match: "2 Sm 21", index: 5, book: "2 Sm", chapter: 21 },
+    ])
+    setData(
+      fixture,
+      makeVerse({
+        bookId: "psa",
+        text: [{ type: "references", text: "2,4; 2 Sm 21" }],
+      }),
+    )
+    fixture.detectChanges()
+
+    const links = fixture.nativeElement.querySelectorAll(
+      "a.references, .references a",
+    ) as NodeListOf<HTMLAnchorElement>
+    expect(Array.from(links, (a) => a.getAttribute("href"))).toEqual([
+      "/gn/2",
+      "/2sm/21",
+    ])
   })
 
   it("should create", () => {
