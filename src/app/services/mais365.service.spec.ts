@@ -2127,6 +2127,20 @@ describe("Mais365Service", () => {
       })
     })
 
+    it("calls a section finished though its introduction is unmarked", async () => {
+      const plan = await create()
+      const [section] = planSections(plan.days()).filter((s) => s.name)
+      const numbers = section.days
+        .filter((day) => day.readings.length)
+        .map((day) => day.day)
+      expect(numbers.length).toBeLessThan(section.days.length)
+      plan.done.set(numbers)
+      plan.doneOn.set(
+        Object.fromEntries(numbers.map((day) => [day, plan.clockDay()])),
+      )
+      expect(plan.finished()?.section).toBe(section.name)
+    })
+
     // The plan grows daily: catching up with it is not finishing its section.
     it("holds the last section until the next one comes out", async () => {
       const plan = await create()

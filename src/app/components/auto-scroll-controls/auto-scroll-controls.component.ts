@@ -254,6 +254,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   /** ⏮ ⏭ outside a plan day: the reader turns the chapter (chapterStep). */
   private stepChapter(by: -1 | 1): void {
+    // A headset's or car's ⏮ ⏭ has no disabled button to stop it at an end.
+    const { previous, next } = this.episodeLabels()
+    if (!(by < 0 ? previous : next)) return
     this.playOnArrival = this.playingThis()
       ? { from: `${this.bookId()}/${this.chapter()}`, at: Date.now() }
       : null
@@ -682,6 +685,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       }),
     )
     afterRenderEffect(() => {
+      // The card's line is drawn only expanded: measured again as it returns.
+      this.audioMode()
+      this.player.collapsed()
       this.caption()
       const text = this.host.nativeElement.querySelector<HTMLElement>(
         ".audio-caption span",

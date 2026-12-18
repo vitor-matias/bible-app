@@ -633,8 +633,9 @@ export class Mais365Service {
         name &&
         (index < sections.length - 1 || (days.at(-1)?.day ?? 0) >= 365) &&
         !this.celebrated().includes(`section:${name}`) &&
-        days.every((day) => done.has(day.day)) &&
-        days.some((day) => lately.includes(on[day.day])),
+        // Days of readings only: an introduction left unmarked held it back.
+        days.every((day) => !day.readings.length || done.has(day.day)) &&
+        days.some((day) => day.readings.length && lately.includes(on[day.day])),
     )
     return section
       ? { section: section.name, key: `section:${section.name}` }

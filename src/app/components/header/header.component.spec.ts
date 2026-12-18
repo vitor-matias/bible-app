@@ -694,6 +694,20 @@ describe("HeaderComponent", () => {
       )
     })
 
+    // The toolbar back from study mode is new elements, unwatched till re-measured.
+    it("measures the toolbar again once study mode is left", async () => {
+      const width = () =>
+        (component as unknown as { toolbarWidth: () => number }).toolbarWidth()
+      study.layoutDrawn.set(true)
+      render()
+      study.layoutDrawn.set(false)
+      render()
+      await fixture.whenStable()
+      const bar = fixture.nativeElement.querySelector("mat-toolbar")
+      bar.style.width = "333px"
+      await vi.waitFor(() => expect(width()).toBe(333))
+    })
+
     // The toolbar's own search and book chip give way to the one row.
     it("swaps the toolbar for the one-row chrome once the layout is drawn", () => {
       const toolbar = () => fixture.nativeElement.querySelector("mat-toolbar")

@@ -50,7 +50,7 @@ describe("ONBOARDING_STEPS", () => {
     }
   })
 
-  it("finds the replay in the web menu, the bookmarks there when the header has no room", () => {
+  it("finds the replay in the web menu, the bookmarks there too", () => {
     const texts = ONBOARDING_STEPS.flatMap((entry) =>
       entry.features.map((feature) => feature.text),
     )
@@ -58,7 +58,7 @@ describe("ONBOARDING_STEPS", () => {
       "Pode voltar a ver esta introdução em «Menu» (☰), em «Como usar a app».",
     )
     expect(step("tools")?.features[2].text).toContain(
-      "«Marcadores», no topo, ou em «Menu» (☰) se não houver espaço",
+      "em «Menu» (☰), em «Marcadores»",
     )
     // Only where the browser can share does the web menu offer it.
     expect(step("tools")?.features[1].text).toMatch(
@@ -67,11 +67,9 @@ describe("ONBOARDING_STEPS", () => {
   })
 
   // A screen reader says the name; the glyph only helps those who see it.
-  // A phone's header has no room for the text button: the menu has it then.
+  // The web's header has no text button: the menu has it.
   it("names each button before its glyph", () => {
-    expect(step("customize")?.intro).toContain(
-      "«Aspeto do texto» (Tt), no topo, ou em «Menu» (☰) se não houver espaço",
-    )
+    expect(step("customize")?.intro).toContain("Toque em «Menu» (☰)")
   })
 
   it("keeps the offline note with the install, where it applies", () => {

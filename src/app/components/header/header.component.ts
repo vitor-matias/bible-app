@@ -313,27 +313,36 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       untracked(() => {
         if (now === drawn) return
         drawn = now
+        // The toolbar comes back as new elements: measured and watched again.
+        if (!now) {
+          afterNextRender(() => this.watchWidths(), { injector: this.injector })
+        }
         if (this.focusIsInMenu()) this.refocusMenuButton()
       })
     })
-    afterNextRender(() => {
-      // Hydration is over: the first measure may differ from the prerender's.
-      const measure = (): void => {
-        const bar = this.host.nativeElement.querySelector("mat-toolbar")
-        const title = this.host.nativeElement.querySelector(".page-heading")
-        if (!bar || !title) return
-        this.toolbarWidth.set(bar.getBoundingClientRect().width)
-        this.titleWidth.set(title.getBoundingClientRect().width)
-      }
-      measure()
-      if (typeof ResizeObserver === "undefined") return
-      const observer = new ResizeObserver(measure)
-      for (const el of this.host.nativeElement.querySelectorAll(
-        "mat-toolbar, .page-heading",
-      ))
-        observer.observe(el)
-      this.destroyRef.onDestroy(() => observer.disconnect())
-    })
+    // Hydration is over: the first measure may differ from the prerender's.
+    afterNextRender(() => this.watchWidths())
+    this.destroyRef.onDestroy(() => this.widthObserver?.disconnect())
+  }
+
+  private widthObserver?: ResizeObserver
+
+  private watchWidths(): void {
+    const measure = (): void => {
+      const bar = this.host.nativeElement.querySelector("mat-toolbar")
+      const title = this.host.nativeElement.querySelector(".page-heading")
+      if (!bar || !title) return
+      this.toolbarWidth.set(bar.getBoundingClientRect().width)
+      this.titleWidth.set(title.getBoundingClientRect().width)
+    }
+    measure()
+    if (typeof ResizeObserver === "undefined") return
+    this.widthObserver?.disconnect()
+    this.widthObserver = new ResizeObserver(measure)
+    for (const el of this.host.nativeElement.querySelectorAll(
+      "mat-toolbar, .page-heading",
+    ))
+      this.widthObserver.observe(el)
   }
 
   private readonly unregisterBackCloser = this.backButton.register(

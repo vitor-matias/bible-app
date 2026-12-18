@@ -186,9 +186,8 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
       },
       {
         icon: "bookmarks",
-        // The bars send «Marcadores» to the menu where they have no room (the
-        // iPhone's has room for it, a narrow Android phone's not).
-        text: "Para voltar a um capítulo, guarde um marcador em «Marcadores», no topo, ou em «Menu» (☰) se não houver espaço.",
+        // The web's header has no «Marcadores»; a narrow Android bar may not.
+        text: "Para voltar a um capítulo, guarde um marcador em «Menu» (☰), em «Marcadores».",
         iosText:
           "Para voltar a um capítulo, guarde um marcador em «Marcadores», no topo.",
         androidText:
@@ -204,7 +203,7 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     highlight: "text",
     title: "Letra maior",
     intro:
-      "Toque em «Aspeto do texto» (Tt), no topo, ou em «Menu» (☰) se não houver espaço, para aumentar a letra e escolher o tema claro ou escuro.",
+      "Toque em «Menu» (☰), no canto superior esquerdo, para aumentar a letra e escolher o tema claro ou escuro.",
     iosIntro:
       "Toque em «Texto e aparência» (AA), no topo, ou no menu «Mais» (⋯) se não houver espaço, para aumentar a letra e escolher o tema claro ou escuro.",
     androidIntro:

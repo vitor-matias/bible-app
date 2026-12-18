@@ -1416,6 +1416,18 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     TestBed.tick()
     fixture.detectChanges()
     expect(find(".audio-caption.marquee")).toBeNull()
+
+    // Changed while tucked away, then expanded.
+    player.collapsed.set(true)
+    fixture.detectChanges()
+    plan.active.set(intro("Uma introdução com um título comprido ".repeat(8)))
+    TestBed.tick()
+    fixture.detectChanges()
+    player.collapsed.set(false)
+    fixture.detectChanges()
+    TestBed.tick()
+    fixture.detectChanges()
+    expect(find(".audio-caption.marquee")).not.toBeNull()
   })
 
   it("plays a day's intro on the card as the day's own", async () => {
@@ -1721,6 +1733,7 @@ describe("AutoScrollControlsComponent +365 mode", () => {
 
   // Owner: the car's ⏮ ⏭ did nothing while a chapter played.
   it("turns the chapter on the system's ⏮ ⏭ for a chapter's audio", async () => {
+    fixture.componentRef.setInput("chapterCount", 40)
     await listen()
     tap(toggle())
     const turned: number[] = []
@@ -1732,6 +1745,22 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     asks.next({ id: "media-next" })
     asks.next({ id: "media-previous" })
     expect(turned).toEqual([1, -1])
+  })
+
+  // Past an end, ⏮ ⏭ reached the introduction or nothing, and stopped the audio.
+  it("ignores the system's ⏭ on the last chapter", async () => {
+    fixture.componentRef.setInput("chapterCount", 5)
+    await listen()
+    tap(toggle())
+    const turned: number[] = []
+    fixture.componentInstance.chapterStep.subscribe((by) => turned.push(by))
+    const asks = Reflect.get(
+      TestBed.inject(NativeChromeService),
+      "actionSubject",
+    ) as Subject<NativeChromeAction>
+    asks.next({ id: "media-next" })
+    asks.next({ id: "media-previous" })
+    expect(turned).toEqual([-1])
   })
 
   it("names a chapter's card by the chapter, saying nothing of timings it has", async () => {
