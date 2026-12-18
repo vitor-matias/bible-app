@@ -3029,6 +3029,11 @@ describe("BibleReaderComponent", () => {
       }
       reader.lookUpChapterAudio()
       expect(reader.menuListening()).toBe(false)
+      const study = vi
+        .spyOn(component, "studyModeActive", "get")
+        .mockReturnValue(true)
+      expect(reader.menuListening()).toBeNull()
+      study.mockRestore()
       component.viewMode = "paged"
       expect(reader.menuListening()).toBe(true)
       component.onPlayerClosed()
