@@ -782,6 +782,20 @@ final class AudioSlot {
         return schedule.segments[first].url == url ? schedule.segments[first].start : nil
     }
 
+    /// The lock screen's ±15 s (`by`) or scrubber (`to`, in what it shows) over a paused stream, the page
+    /// maybe asleep. False where that isn't inside the part shown: the page's to do.
+    /// shortcut: no crossing into the part before or after; find its segment here if it's asked for.
+    func seekFromRemote(by delta: Double = 0, to shown: Double? = nil) -> Bool {
+        guard !wantsPlay, !atEnd, canPlay, let schedule, schedule.segments.indices.contains(segment) else { return false }
+        let part = schedule.segments[segment]
+        let origin = part.start - (part.span == nil ? part.offset : 0)
+        let target = shown.map { origin + $0 } ?? time + delta
+        let length = player.currentItem.map { AudioEvent.seconds($0.duration) } ?? 0
+        guard target >= part.start, target < (part.end ?? length) - AudioSchedule.tolerance else { return false }
+        seek(target) { self.showStopped() }
+        return true
+    }
+
     /// Boundary observers for what the segment has ahead, and the next stream made ready.
     private func refresh() {
         removeBoundaries()
@@ -1113,6 +1127,9 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let self else { return }
             self.observe()
             NowPlayingCenter.resume = { [weak self] in self?.resumeFromRemote() ?? false }
+            NowPlayingCenter.seek = { [weak self] delta, shown in
+                self?.lastPlayed?.seekFromRemote(by: delta, to: shown) ?? false
+            }
             self.slots[id]?.destroy()
             let slot = AudioSlot(id: id)
             slot.emit = { [weak self] event in
@@ -1437,6 +1454,9 @@ final class NowPlayingCenter {
     /// Plays the paused stream on natively (NativeAudioPlugin.resumeFromRemote); false if there's none.
     static var resume: (() -> Bool)?
 
+    /// ±15 s (first) or a scrub (second) done natively while paused (AudioSlot.seekFromRemote).
+    static var seek: ((Double, Double?) -> Bool)?
+
     /// The app's icon, as the web's media session used: the bundled web app's.
     static let artwork: MPMediaItemArtwork? = {
         guard
@@ -1456,16 +1476,13 @@ final class NowPlayingCenter {
         }
         commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: NowPlaying.skipSeconds)]
         commands.skipForwardCommand.preferredIntervals = [NSNumber(value: NowPlaying.skipSeconds)]
-        commands.skipBackwardCommand.addTarget { [weak self] _ in
-            self?.reply("media-skip", ["seconds": -NowPlaying.skipSeconds]) ?? .commandFailed
-        }
-        commands.skipForwardCommand.addTarget { [weak self] _ in
-            self?.reply("media-skip", ["seconds": NowPlaying.skipSeconds]) ?? .commandFailed
-        }
+        commands.skipBackwardCommand.addTarget { [weak self] _ in self?.skip(-NowPlaying.skipSeconds) ?? .commandFailed }
+        commands.skipForwardCommand.addTarget { [weak self] _ in self?.skip(NowPlaying.skipSeconds) ?? .commandFailed }
         commands.previousTrackCommand.addTarget { [weak self] _ in self?.reply("media-previous") ?? .commandFailed }
         commands.nextTrackCommand.addTarget { [weak self] _ in self?.reply("media-next") ?? .commandFailed }
         commands.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            if Self.seek?(0, event.positionTime) == true { return .success }
             return self?.reply("media-seek", ["seconds": event.positionTime]) ?? .commandFailed
         }
     }
@@ -1474,6 +1491,12 @@ final class NowPlayingCenter {
     private func play() -> MPRemoteCommandHandlerStatus {
         if Self.resume?() == true { return .success }
         return reply("media-play")
+    }
+
+    /// Done natively or asked of the page, never both: it would skip twice as the page woke.
+    private func skip(_ seconds: Double) -> MPRemoteCommandHandlerStatus {
+        if Self.seek?(seconds, nil) == true { return .success }
+        return reply("media-skip", ["seconds": seconds])
     }
 
     @discardableResult

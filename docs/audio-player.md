@@ -187,7 +187,9 @@ line stays; the mini names the book and chapter, owner Dec 8). Sideways the card
   back to other apps only when listening ends (the end, an error, the player closed).
   Paused in the background, iOS suspends the page: the lock screen's and the headphones' ▶ play the
   paused stream on natively (`NativeAudioPlugin.resumeFromRemote`), not through the page, where it went
-  nowhere and iOS gave the lock screen to another app.
+  nowhere and iOS gave the lock screen to another app. ±15 s and the scrubber do the same while
+  paused, within the part shown (`AudioSlot.seekFromRemote`); ⏮ ⏭ and a move into another part
+  still go to the page.
 
 ## The reader's top-bar buttons (owner, Dec 9)
 

@@ -302,6 +302,33 @@ final class NativeAudioTests: XCTestCase {
         wait(for: [moved], timeout: 5)
     }
 
+    /// Review: paused and the page asleep, the lock screen's ±15 s and scrubber did nothing.
+    func testARemoteSeekMovesAPausedStreamWithinItsPart() throws {
+        let a = try silence("rs")
+        let slot = AudioSlot(id: "rs")
+        defer { slot.destroy() }
+        let ready = expectation(description: "ready")
+        let sought = expectation(description: "sought")
+        var seeks = 0
+        slot.emit = { event in
+            if event.type == "loadedmetadata" { ready.fulfill() }
+            if event.type == "seeked" { seeks += 1; if seeks == 1 { sought.fulfill() } }
+        }
+        slot.load(url: a.absoluteString, at: 0)
+        slot.setSchedule(AudioSchedule(
+            segments: [AudioSegment(url: a.absoluteString, start: 0, end: 0.8, title: "A", artist: "X", offset: 2)], length: 3))
+        wait(for: [ready], timeout: 20)
+        // The scrubber reads in the chapter's time, 2 s of it before this part.
+        XCTAssertTrue(slot.seekFromRemote(to: 2.4))
+        wait(for: [sought], timeout: 5)
+        XCTAssertEqual(AudioEvent.seconds(slot.player.currentTime()), 0.4, accuracy: 0.05)
+        // Outside the part: the page's to do.
+        XCTAssertFalse(slot.seekFromRemote(by: 15))
+        XCTAssertFalse(slot.seekFromRemote(to: 1))
+        slot.wantsPlay = true
+        XCTAssertFalse(slot.seekFromRemote(by: -0.1))
+    }
+
     /// Review: a schedule re-sent with another stream after the current one kept the old standby
     /// queued, and the player went on into it, named as the new one.
     func testAScheduleResentWithAnotherNextQueuesThatStream() throws {
