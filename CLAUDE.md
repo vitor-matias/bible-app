@@ -27,6 +27,18 @@ fail — but treat the list above as the standard regardless. The hook can't jud
 on you. Prefer `TestBed` over `new Component(...)` in specs so DI/injection-context
 regressions are caught (constructing components by hand has bitten this repo before).
 
+## Devices
+
+A real phone or tablet may be plugged in. Never run bare `adb`: run `adb devices` and pass
+`-s <serial>`.
+
+## Styles
+
+- Component stylesheets have a size budget (`angular.json`) that only `ng build` checks: after
+  changing one, run the build as well as the tests.
+- Size reader views with `--app-header-height`, `--app-chrome-top` and `--app-inset-bottom`,
+  never `56px` or `env()`.
+
 ## Zoneless
 
 The app and the TestBed run zoneless (`provideZonelessChangeDetection`). A field written
@@ -47,7 +59,7 @@ unstable. There is no zone.js and no `fakeAsync`.
 - `createSpyObj` and `lastCall` in `src/app/testing/spy-obj.ts` stand in for
   `jasmine.createSpyObj` and `calls.mostRecent()`.
 - Spec files run one at a time (`vitest-base.config.mts`) in an 800x600 viewport; the build
-  target `test` loads only `src/styles.css`, as Karma did. e2e specs (`e2e/`) stay Playwright's.
+  target `test` loads only `src/styles.css`. e2e specs (`e2e/`) stay Playwright's.
 
 ## Code-review / "sloppiness" passes
 
@@ -59,7 +71,7 @@ search signal, then read only the flagged ranges. Do NOT read files end-to-end u
 2. Rank files by size with `wc -l` and grep for smells:
    - AI-leftover monologue: `grep -rniE "let'?s |I'll|I will|the prompt asked|for now|actually,|TODO|FIXME" src --include="*.ts"`
    - Type/debug escapes: `grep -rnE ": any\b|as any|@ts-ignore|console\.(log|debug)" src --include="*.ts"`
-3. Read only the 2–3 files those greps flag, and only the relevant line ranges (use Read
+3. Read the files those greps flag, and only the relevant line ranges (use Read
    `offset`/`limit`), not whole files.
 4. Skip `*.spec.ts` unless tests are the subject.
 
