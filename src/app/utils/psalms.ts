@@ -67,7 +67,7 @@ export function parsePsalmPair(
 ): { psalm: number; book: string; rest: string; verse?: number } | null {
   const number = String.raw`\d{1,3}(?:\s*-\s*\d{1,3})?\s*[A-Za-z]?`
   const match = new RegExp(
-    String.raw`^\s*(?<book>\p{L}+\.?)\s*(?<first>${number})\s*\(\s*(?<second>${number})\s*\)\s*(?<rest>.*)$`,
+    String.raw`^\s*(?<book>(?:Livro\s+dos\s+)?\p{L}+\.?)\s*(?<first>${number})\s*\(\s*(?<second>${number})\s*\)\s*(?<rest>.*)$`,
     "u",
   ).exec(text)
   if (!match?.groups) return null

@@ -173,7 +173,8 @@ export class ReverseReferencesService {
             if (
               placed.underMajorHeading &&
               position === 0 &&
-              this.bookService.findTypedBook(reference.book)?.id === book.id
+              this.bookService.findTypedBook(reference.book, { fullName: true })
+                ?.id === book.id
             ) {
               continue
             }
@@ -228,7 +229,9 @@ export class ReverseReferencesService {
   ): void {
     // The book of the Bible the text names: "joao 3,16" is the Gospel, not the
     // introduction with the id "joao". One of no book is a parse artefact.
-    const target = this.bookService.findTypedBook(reference.book)
+    const target = this.bookService.findTypedBook(reference.book, {
+      fullName: true,
+    })
     if (!target) return
 
     const source = `${book.id}:${chapter.number}:${citedFrom}`

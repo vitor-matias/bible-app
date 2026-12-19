@@ -557,7 +557,9 @@ export class SearchComponent {
   } {
     // "Sl 94 (95), 1-2": with both numbers, a leaflet names one psalm.
     const pair = parsePsalmPair(query)
-    const pairBook = pair ? this.bookService.findTypedBook(pair.book) : null
+    const pairBook = pair
+      ? this.bookService.findTypedBook(pair.book, { fullName: true })
+      : null
     const pairedPsalm = !!pair && pairBook?.id === PSALMS_BOOK_ID
     const text =
       pair && pairedPsalm && pairBook
@@ -600,7 +602,9 @@ export class SearchComponent {
   ): PassageTarget | null {
     // A book of the Bible: "1 Co 13" is not the About page, which findBook
     // falls back to, nor "Joao 3" the introduction to John's letters.
-    const book = ref.book ? this.bookService.findTypedBook(ref.book) : null
+    const book = ref.book
+      ? this.bookService.findTypedBook(ref.book, { fullName: true })
+      : null
     if (!book) return null
     return {
       book,

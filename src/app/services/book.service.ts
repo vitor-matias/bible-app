@@ -251,7 +251,11 @@ export class BookService {
    * any. Unlike findBook, never the About page, and never an introduction:
    * "Joao 3" is João, though "Cartas de João" has the id "joao".
    */
-  findTypedBook(text: string): Book | undefined {
+  findTypedBook(
+    text: string,
+    // For a reference's book only: a full name on its own is words to search.
+    { fullName = false } = {},
+  ): Book | undefined {
     const books = this.getBooks().filter(
       (book) => !book.introSlug && book.id !== "about",
     )
@@ -259,8 +263,16 @@ export class BookService {
       this.findBookById(text, books) ||
       this.findBookByAbrv(text, books) ||
       this.findBookByUrlAbrv(text, books) ||
-      this.findBookByName(text, books)
+      this.findBookByName(text, books) ||
+      (fullName ? this.findByFullName(text, books) : undefined)
     )
+  }
+
+  /** "Livro do Génesis", the name the app shows over the book. */
+  private findByFullName(name: string, books: Book[]): Book | undefined {
+    const byName = books.map((book) => ({ ...book, shortName: book.name }))
+    const found = this.findBookByName(name, byName)
+    return found && books.find((book) => book.id === found.id)
   }
 
   /**
@@ -319,11 +331,7 @@ export class BookService {
     let book = this.findUrlBook(name, chapter)
     // The text may print a full name, which typed links do not resolve.
     if (book.id === "about") {
-      const byFullName = this.getBooks().map((b) => ({
-        ...b,
-        shortName: b.name,
-      }))
-      book = this.findBookByName(name, byFullName) ?? book
+      book = this.findByFullName(name, this.getBooks()) ?? book
     }
     return this.getUrlAbrv(book)
   }
