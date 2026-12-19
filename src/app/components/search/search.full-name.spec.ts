@@ -4,6 +4,8 @@ import { ActivatedRoute, convertToParamMap, Router } from "@angular/router"
 import { of } from "rxjs"
 import { BibleApiService } from "../../services/bible-api.service"
 import { BookService } from "../../services/book.service"
+import { OfflineDataService } from "../../services/offline-data.service"
+import { ReverseReferencesService } from "../../services/reverse-references.service"
 import { SearchService } from "../../services/search.service"
 import { SearchComponent } from "./search.component"
 
@@ -23,6 +25,38 @@ describe("SearchComponent, a book's full name in a reference", () => {
   })) as Book[]
 
   const navigate = vi.fn().mockResolvedValue(true)
+  // A downloaded chapter whose text cites by full name: under a division's
+  // heading (its own range, then another passage) and in a footnote.
+  const cached = vi.fn(async () => [
+    {
+      ...books[0],
+      chapters: [
+        {
+          number: 1,
+          verses: [
+            {
+              number: 1,
+              bookId: "gen",
+              chapterNumber: 1,
+              text: [
+                { type: "section", tag: "ms", text: "ORIGENS" },
+                { type: "references", text: "Livro do Génesis 9,20" },
+                { type: "text", text: "palavras" },
+              ],
+            },
+            {
+              number: 2,
+              bookId: "gen",
+              chapterNumber: 1,
+              text: [
+                { type: "footnote", text: "Ver Evangelho de São João 15,1" },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ])
   const search = vi.fn(() =>
     of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
   )
@@ -39,9 +73,13 @@ describe("SearchComponent, a book's full name in a reference", () => {
             getAvailableBooks: () => of(books),
             getIntros: () => of([]),
             getVerse: () => of({}),
-            getChapter: () => of({ verses: [{ number: 20 }] }),
+            getChapter: () => of({ verses: [{ number: 1 }, { number: 20 }] }),
             search,
           },
+        },
+        {
+          provide: OfflineDataService,
+          useValue: { getCachedBooksAsync: cached },
         },
         {
           provide: Router,
@@ -94,5 +132,27 @@ describe("SearchComponent, a book's full name in a reference", () => {
       kind: "destination",
       queryParams: { verseStart: 20 },
     })
+  })
+
+  it("reads a psalm pair by full name wherever else a search is run", () => {
+    let outcome: unknown
+    TestBed.inject(SearchService)
+      .run("Livro dos Salmos 23 (22) 1-6")
+      .subscribe((result) => (outcome = result))
+
+    expect(outcome).toMatchObject({
+      kind: "destination",
+      queryParams: { verseStart: 1 },
+    })
+  })
+
+  it("indexes citations written with a book's full name", async () => {
+    const reverse = TestBed.inject(ReverseReferencesService)
+    await reverse.ensureIndex()
+
+    // The division's own range, not a citation of itself.
+    expect(reverse.incomingFor("gen", 9, 20)).toEqual([])
+    // The footnote's citation of another book.
+    expect(reverse.incomingFor("jhn", 15, 1)).toHaveLength(1)
   })
 })
