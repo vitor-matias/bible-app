@@ -32,6 +32,13 @@ regressions are caught (constructing components by hand has bitten this repo bef
 A real phone or tablet may be plugged in. Never run bare `adb`: run `adb devices` and pass
 `-s <serial>`.
 
+## Styles
+
+- Component stylesheets have a size budget (`angular.json`) that only `ng build` checks: after
+  changing one, run the build as well as the tests.
+- Size reader views with `--app-header-height`, `--app-chrome-top` and `--app-inset-bottom`,
+  never `56px` or `env()`.
+
 ## Zoneless
 
 The app and the TestBed run zoneless (`provideZonelessChangeDetection`). A field written
