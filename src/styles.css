@@ -562,6 +562,27 @@ body:has(.verse-selection-bar) .copyright-footer.fixed-footer {
   visibility: hidden;
 }
 
+/* Auto-scroll's controls stand up to 24px above the inset and are 48px tall:
+   the notice needs that room to scroll clear of them, and 52px more with the
+   selection bar under them. The apps draw their own. */
+body:not(.native-chrome):has(.auto-scroll-controls)
+  .copyright-footer:not(.fixed-footer) {
+  margin-bottom: calc(72px + var(--app-inset-bottom));
+}
+
+body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
+  .copyright-footer:not(.fixed-footer) {
+  margin-bottom: calc(124px + var(--app-inset-bottom));
+}
+
+/* Study mode's stand over the pane's last lines: room to scroll those clear.
+   Here for study-layout.component.css's 6 kB budget. */
+.text-container.study-active
+  .study-pane:has(.auto-scroll-controls)
+  .study-text {
+  margin-bottom: 72px;
+}
+
 /* A verse number's target, which chooses the verse: it was its 5-13 px
    glyph, and in a verse with notes the notes icon's own target (centred on
    the icon, verse.component.css) covered it whole. It reaches left from the

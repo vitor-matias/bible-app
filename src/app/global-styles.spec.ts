@@ -196,6 +196,33 @@ describe("global styles", () => {
     })
   })
 
+  // The auto-scroll controls covered the copyright notice at a chapter's end.
+  it("leaves room for the copyright notice under the auto-scroll controls", () => {
+    const controls = document.createElement("div")
+    controls.className = "auto-scroll-controls"
+    const notice = document.createElement("div")
+    notice.className = "copyright-footer"
+    const bar = document.createElement("div")
+    document.body.append(controls, notice, bar)
+
+    // 24px up at the most and 48px tall, above the inset.
+    expect(getComputedStyle(notice).marginBottom).toBe("172px")
+    // With verses chosen the controls stand 68px up, over the selection bar.
+    bar.className = "verse-selection-bar"
+    expect(getComputedStyle(notice).marginBottom).toBe("224px")
+
+    // A page's notice is fixed, and the apps draw their own controls.
+    bar.className = ""
+    notice.classList.add("fixed-footer")
+    expect(getComputedStyle(notice).marginBottom).toBe("0px")
+    notice.classList.remove("fixed-footer")
+    document.body.classList.add("native-chrome")
+    expect(getComputedStyle(notice).marginBottom).toBe("0px")
+
+    document.body.classList.remove("native-chrome")
+    for (const element of [controls, notice, bar]) element.remove()
+  })
+
   // In the light theme the action ("OK", "Fechar") was black on the dark
   // snackbar: its label is a span, which a global rule paints the text colour
   // instead of the snackbar's button colour. (Specs run without the Material

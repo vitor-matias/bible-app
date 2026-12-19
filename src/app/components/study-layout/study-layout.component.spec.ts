@@ -1284,6 +1284,20 @@ describe("StudyLayoutComponent", () => {
     ).not.toBeNull()
   })
 
+  // At the pane's end the controls lay over the chapter's last lines.
+  it("leaves room under the text for auto-scroll's controls", async () => {
+    await render()
+    const host = fixture.nativeElement as HTMLElement
+    host.querySelector(".text-container")?.classList.add("study-active")
+    const text = host.querySelector(".bookBlock") as HTMLElement
+    expect(getComputedStyle(text).marginBottom).toBe("24px")
+
+    fixture.componentInstance.autoScroll.set(true)
+    await fixture.whenStable()
+
+    expect(getComputedStyle(text).marginBottom).toBe("72px")
+  })
+
   // Choosing a verse is the reader's own, by a tap or click on its text, and it
   // must go on working with the text projected into the three columns.
   describe("choosing a verse in the text", () => {
