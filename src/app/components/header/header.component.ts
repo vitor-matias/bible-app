@@ -4,6 +4,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   effect,
@@ -18,6 +19,7 @@ import {
   PLATFORM_ID,
   type QueryList,
   type SimpleChanges,
+  signal,
   untracked,
   ViewChildren,
 } from "@angular/core"
@@ -35,6 +37,7 @@ import { MatSidenavModule } from "@angular/material/sidenav"
 import { MatToolbarModule } from "@angular/material/toolbar"
 import { MatTooltipModule } from "@angular/material/tooltip"
 import { Router, RouterModule } from "@angular/router"
+import { MAIS365_BOOK } from "../../bible-canon"
 import { PRIVACY_POLICY_URL, shareableUrl } from "../../config"
 import type { TextSize } from "../../directives/unified-gesture.directive"
 import {
@@ -53,6 +56,7 @@ import {
   BuildVersionService,
   type DisplayVersion,
 } from "../../services/build-version.service"
+import { Mais365Service } from "../../services/mais365.service"
 import { MARK_COLORS } from "../../services/marks.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
@@ -77,6 +81,7 @@ import {
 } from "../../utils/passage-label"
 import { buildPassagePicker } from "../../utils/passage-picker"
 import { PSALMS_BOOK_ID } from "../../utils/psalms"
+import { shownLocation } from "../../utils/shown-location"
 import { BookmarkSelectorComponent } from "../bookmark-selector/bookmark-selector.component"
 import {
   MENU_BUTTON,
@@ -84,6 +89,8 @@ import {
   type StudyModeItem,
 } from "../reader-menu/reader-menu.component"
 import { ReportProblemComponent } from "../report-problem/report-problem.component"
+
+import { type HeaderButton, shownHeaderButtons } from "./header-buttons"
 
 /** How long each label stays on screen before the next swap. */
 const LABEL_HOLD_MS = 3500
@@ -121,7 +128,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
 
   readonly book = input.required<Book>()
   readonly chapterNumber = input.required<number>()
-  readonly autoScrollControlsVisible = input(false)
+  /** null: no such control here (the menu leaves its entry out). */
+  readonly autoScrollControlsVisible = input<boolean | null>(false)
   /** The reader's text size, for the Android app's text sheet; null before it opens. */
   readonly textSize = input<TextSize | null>(null)
   readonly viewMode = input<"scrolling" | "paged">("scrolling")
@@ -145,11 +153,17 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     return isIndexBookmark(this.book().id)
   }
 
+  /** A page of the app's, not a book's text: About, the index, the +365 plan. */
+  get isPage(): boolean {
+    const { id } = this.book()
+    return id === "about" || id === MAIS365_BOOK.id || this.isIndex
+  }
+
   /** Accessible name for the h1, whose visible label cycles on the home page. */
   get headingLabel(): string {
     const book = this.book()
     if (!book) return ""
-    if (book.id === "about" || this.isIndex) return book.name
+    if (this.isPage) return book.name
     // A standalone introduction is already named after itself.
     if (book.introSlug) return book.name
     const chapterNumber = this.chapterNumber()
@@ -206,6 +220,9 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     open: boolean
   }>()
   readonly toggleAutoScrollControls = output<void>()
+  /** The chapter's audio player: null without audio, else whether it's open. */
+  readonly listening = input<boolean | null>(null)
+  readonly listen = output<void>()
   readonly toggleViewMode = output<void>()
   /** iOS toolbar arrows: a page in paged mode, else a chapter. */
   readonly previous = output<void>()
@@ -218,13 +235,46 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
 
   mobile = false
 
+  /** The toolbar's and the title's widths; 0 until measured (and when prerendered). */
+  private readonly toolbarWidth = signal(0)
+  private readonly titleWidth = signal(0)
+  /** Wide enough for the buttons, but still a phone: search only (owner). */
+  private readonly phoneSideways = signal(false)
+
+  /** Auto-scroll's state, or null on a page that has none (the menu's own rule). */
+  readonly autoScrollState = computed(() =>
+    this.isPage && this.book().id !== "about"
+      ? null
+      : this.autoScrollControlsVisible(),
+  )
+
+  /** The header's buttons, most important first, that this page has. */
+  private readonly available = computed<HeaderButton[]>(() => [
+    "search",
+    ...(!this.isPage && this.listening() !== null ? ["listen" as const] : []),
+    ...(this.mais365.offered() ? ["podcast" as const] : []),
+  ])
+
+  /** Study mode's one row has no buttons: the menu lists them all. */
+  protected readonly noButtons: ReadonlySet<HeaderButton> = new Set()
+  /** What the width leaves room for; the menu lists the rest. */
+  readonly shown = computed(() =>
+    shownHeaderButtons(
+      this.toolbarWidth(),
+      this.titleWidth(),
+      this.phoneSideways() ? this.available().slice(0, 1) : this.available(),
+    ),
+  )
+
+  protected readonly mais365 = inject(Mais365Service)
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
+
   private readonly destroyRef = inject(DestroyRef)
   private readonly router = inject(Router)
   private readonly nativeChrome = inject(NativeChromeService)
   private readonly verseSelection = inject(VerseSelectionService)
   protected readonly studyModeService = inject(StudyModeService)
   private readonly injector = inject(Injector)
-  private readonly host: ElementRef<HTMLElement> = inject(ElementRef)
   private readonly notes = inject(NotesService)
   private readonly textAlign = inject(TextAlignService)
   private readonly bookService = inject(BookService)
@@ -242,16 +292,13 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   @ViewChildren(MatMenuTrigger)
   private menuTriggers?: QueryList<MatMenuTrigger>
   protected readonly backButton = inject(BackButtonService)
-  private readonly unregisterBackCloser = this.backButton.register(
-    () => {
-      const open = this.menuTriggers?.find((trigger) => trigger.menuOpen)
-      open?.closeMenu()
-      return !!open
-    },
-    () => !!this.menuTriggers?.some((trigger) => trigger.menuOpen),
-  )
-
   constructor() {
+    // The native bars show the dot too: a change of day or of reading re-sends.
+    effect(() => {
+      this.mais365.unreadToday()
+      this.mais365.offered()
+      untracked(() => this.syncNativeChrome())
+    })
     // The bars follow the verses chosen in the text (ReaderChrome.selection).
     effect(() => {
       this.verseSelection.count()
@@ -268,10 +315,46 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       untracked(() => {
         if (now === drawn) return
         drawn = now
+        // The toolbar comes back as new elements: measured and watched again.
+        if (!now) {
+          afterNextRender(() => this.watchWidths(), { injector: this.injector })
+        }
         if (this.focusIsInMenu()) this.refocusMenuButton()
       })
     })
+    // Hydration is over: the first measure may differ from the prerender's.
+    afterNextRender(() => this.watchWidths())
+    this.destroyRef.onDestroy(() => this.widthObserver?.disconnect())
   }
+
+  private widthObserver?: ResizeObserver
+
+  private watchWidths(): void {
+    const measure = (): void => {
+      const bar = this.host.nativeElement.querySelector("mat-toolbar")
+      const title = this.host.nativeElement.querySelector(".page-heading")
+      if (!bar || !title) return
+      this.toolbarWidth.set(bar.getBoundingClientRect().width)
+      this.titleWidth.set(title.getBoundingClientRect().width)
+    }
+    measure()
+    if (typeof ResizeObserver === "undefined") return
+    this.widthObserver?.disconnect()
+    this.widthObserver = new ResizeObserver(measure)
+    for (const el of this.host.nativeElement.querySelectorAll(
+      "mat-toolbar, .page-heading",
+    ))
+      this.widthObserver.observe(el)
+  }
+
+  private readonly unregisterBackCloser = this.backButton.register(
+    () => {
+      const open = this.menuTriggers?.find((trigger) => trigger.menuOpen)
+      open?.closeMenu()
+      return !!open
+    },
+    () => !!this.menuTriggers?.some((trigger) => trigger.menuOpen),
+  )
 
   /** The reader chose study mode from the menu, or is in the menu or on its button. */
   private focusIsInMenu(): boolean {
@@ -374,6 +457,10 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   updateMobile(): void {
     if (typeof window === "undefined") return
     const isMobile = window.matchMedia("(max-width: 480px)").matches
+    this.phoneSideways.set(
+      window.matchMedia("(orientation: landscape) and (max-height: 500px)")
+        .matches,
+    )
     if (isMobile !== this.mobile) {
       this.mobile = isMobile
       this.cdr.markForCheck()
@@ -564,8 +651,9 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   shareText(): string {
     const book = this.book()
     if (!book || book.id === "about") return "Leia a Bíblia nesta app."
+    if (book.id === MAIS365_BOOK.id) return "A Bíblia num ano, com o +365."
     if (this.isIndex) return this.indexShareText() ?? book.name
-    const search = typeof window === "undefined" ? "" : window.location.search
+    const search = typeof window === "undefined" ? "" : shownLocation().search
     return sharedPassage(book, this.chapterNumber(), search)
   }
 
@@ -578,7 +666,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     const title = "Bíblia Sagrada"
     const text = this.shareText()
     const url =
-      typeof window === "undefined" ? "" : shareableUrl(window.location)
+      typeof window === "undefined" ? "" : shareableUrl(shownLocation())
 
     try {
       if (this.native) {
@@ -591,7 +679,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
         })
         if (!shared) return
       } else {
-        await navigator.share({ title, text, url })
+        // The words and the link as one: apart, some apps keep the link alone.
+        await navigator.share({ title, text: `${text}\n${url}` })
       }
 
       // Shared successfully
@@ -616,12 +705,23 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       ? this.bookLabel
       : book.id === PSALMS_BOOK_ID && this.chapterNumber() > 0
         ? passageLabel(book, this.chapterNumber())
-        : `${this.bookLabel} ${this.chapterLabel}`
+        : // The full name: the bars pick passageShortLabels themselves by their
+          // own width, so the title can't depend on the web's breakpoint.
+          this.headingLabel
     this.nativeChrome.show({
       mode: "reader",
       passageLabel: label,
+      // The book's short name first («2 Macabeus 10»), then its abbreviation («2 Mac 10»): a long name gives way
+      // to the short one the bar has room for, before the abbreviation (owner).
       passageShortLabels: hasChapters
-        ? passageShortLabels(book, this.chapterNumber())
+        ? [
+            ...(this.chapterNumber() > 0 &&
+            book.shortName &&
+            passageLabel(book, this.chapterNumber()) !== label
+              ? [passageLabel(book, this.chapterNumber())]
+              : []),
+            ...passageShortLabels(book, this.chapterNumber()),
+          ]
         : [],
       passageAccessibilityLabel: [
         hasChapters && this.chapterNumber() > 0
@@ -642,10 +742,14 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       themeMode: this.themeService.currentMode,
       viewMode: isAbout ? null : this.viewMode(),
       raggedText: isAbout ? null : this.textAlign.ragged,
-      autoScrollVisible: this.autoScrollControlsVisible(),
+      autoScrollVisible: this.autoScrollControlsVisible() ?? false,
       autoScrollAvailable: this.viewMode() !== "paged",
+      listenAvailable: this.listening() !== null,
+      listening: this.listening() === true,
       canShare: this.canShare,
       canReport: this.analyticsService.areAnalyticsAvailable(),
+      podcastBadge: this.mais365.unreadToday(),
+      podcastButton: this.mais365.offered(),
       buildVersion: this.version?.build ?? null,
       textSize: isAbout ? null : this.textSize(),
       selection: this.verseSelection.count()
@@ -714,6 +818,9 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       case "bookmarks":
         this.openBookmarkSelector()
         break
+      case "listen":
+        this.listen.emit()
+        break
       case "auto-scroll":
         this.toggleAutoScrollControls.emit()
         break
@@ -745,6 +852,9 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
         break
       case "about":
         this.openAbout()
+        break
+      case "plan":
+        void this.router.navigate(["/mais365"])
         break
       case "help":
         this.onboardingService.open("menu")

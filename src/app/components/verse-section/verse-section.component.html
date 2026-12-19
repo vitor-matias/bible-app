@@ -10,10 +10,14 @@
   <br>
   }
   @if (text.type === 'section') {
-  <!-- A heading names the section in the Android bar (NativeChromeService), so
-       the runs after it, the divine name among them, go inside it. -->
-  <span class="section headingMark" [class.supplementHeading]="text.supplement" data-section-heading>{{text.text}}@for (run of headingRuns.get(i); track $index) {<span [class.allCaps]="run.allCaps" [class.italic]="run.italic">{{run.text}}</span>}</span>
-  } @else if (text.type === 'text' && !runIndexes.has(i)) {
+  <!-- A heading names the section in the Android bar (NativeChromeService). -->
+  <!-- A heading to screen readers too, under the book's (s1, h3): a
+       psalm's «O Bom Pastor» read as plain text (blind playtest). With the
+       words after it, «O Senhor é o Bom Pastor» (Ez 34,11): apart, the
+       inline-block dropped the space before «Senhor» (playtest Dec 1). -->
+  <span class="section headingMark" [class.supplementHeading]="text.supplement" data-section-heading
+    role="heading" aria-level="4">{{text.text}}@for (part of headingRest.get(i); track $index) {<span [class.allCaps]="part.allCaps" [class.italic]="part.italic">{{part.text}}</span>}</span>
+  } @else if (text.type === 'text' && !inHeading.has(i)) {
   <span class="section" [class.allCaps]="text.allCaps" [class.italic]="text.italic">{{text.text}}</span>
   }
   @if(text.type === "references"){

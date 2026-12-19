@@ -2,6 +2,10 @@ import { DOCUMENT, isPlatformBrowser } from "@angular/common"
 import { Injectable, inject, PLATFORM_ID } from "@angular/core"
 import { PreferencesService } from "./preferences.service"
 
+/** Window widths where the paged view's two columns are each under 520 px. */
+const NARROW_COLUMNS =
+  "(min-width: 768px) and (max-width: 1222px), (min-width: 1400px) and (max-width: 1599px)"
+
 /**
  * The reader's text: ragged-right on a phone or at the largest text sizes,
  * justified otherwise, until the reader chooses, then as chosen. The choice is a class on <html>
@@ -20,6 +24,12 @@ export class TextAlignService {
     ? this.document.defaultView?.matchMedia("(max-width: 480px)")
     : undefined
 
+  // The paged view's two columns, under ~520 px each (an iPad, a small
+  // desktop window): the window widths of the rule in styles.css.
+  private readonly narrowColumns = isPlatformBrowser(this.platformId)
+    ? this.document.defaultView?.matchMedia(NARROW_COLUMNS)
+    : undefined
+
   constructor() {
     this.apply()
   }
@@ -30,15 +40,15 @@ export class TextAlignService {
     return (
       this.choice ??
       (this.phone?.matches ||
+        (this.narrowColumns?.matches === true &&
+          this.document.querySelector(".paged-view") !== null) ||
         this.document.querySelector(".text-container.large-text") !== null)
     )
   }
 
-  /** Whether the text is hyphenated: always, unless the reader chose
-   *  ragged-right (`html.ragged-text`, styles.css); the defaults' ragged
-   *  text still hyphenates. */
+  /** Whether the text is hyphenated: always, ragged-right included (styles.css). */
   get hyphenated(): boolean {
-    return this.choice !== true
+    return true
   }
 
   toggle(): void {

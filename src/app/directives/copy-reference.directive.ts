@@ -5,7 +5,7 @@ import {
   VerseSelectionService,
 } from "../services/verse-selection.service"
 import { passageLabel } from "../utils/passage-label"
-import { versesInRange } from "../utils/text-selection"
+import { takesVerseText, versesInRange } from "../utils/text-selection"
 
 /**
  * Verses copied from the block carry their reference after them, on a line
@@ -28,7 +28,7 @@ export class CopyReferenceDirective {
     const selection = this.document.getSelection()
     if (!selection?.rangeCount || !event.clipboardData) return
     // Without the edition's zero-width spaces, as verseLines leaves them out.
-    const text = selection
+    let text = selection
       .toString()
       .replace(/\u200b/g, "")
       .trim()
@@ -36,6 +36,7 @@ export class CopyReferenceDirective {
     const block = event.currentTarget as HTMLElement
     const verses = versesInRange(range, block)
     if (!text || !verses.length) return
+    text = this.withoutNextHeading(selection, range, block) || text
     const first = Math.min(...verses)
     const last = Math.max(...verses)
     const reference = passageLabel(
@@ -52,5 +53,53 @@ export class CopyReferenceDirective {
         .join("\n"),
     )
     event.preventDefault()
+  }
+
+  /**
+   * A selection dragged, or a triple click, past the last verse's words takes
+   * the next section's heading with it: the quote ends before it (playtest).
+   * Read from a selection ending there, not cut by the heading's words, which
+   * recur in it and in the verses (review).
+   */
+  private withoutNextHeading(
+    selection: Selection,
+    range: Range,
+    block: Element,
+  ): string | null {
+    // Firefox's Ctrl+drag: cutting one range would drop the others (review).
+    if (selection.rangeCount > 1) return null
+    const walker = this.document.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+    let words: Node | undefined
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (takesVerseText(range, node)) words = node
+    }
+    const next = Array.from(
+      block.querySelectorAll("[data-section-heading], verse-section"),
+    ).find(
+      (heading) =>
+        !!words &&
+        range.intersectsNode(heading) &&
+        !!(
+          words.compareDocumentPosition(heading) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+        ),
+    )
+    if (!next) return null
+    // Put back end for end: the drag may have run backwards (review).
+    const { anchorNode, anchorOffset, focusNode, focusOffset } = selection
+    const before = range.cloneRange()
+    before.setEndBefore(next)
+    selection.removeAllRanges()
+    selection.addRange(before)
+    const text = selection.toString()
+    if (anchorNode && focusNode) {
+      selection.setBaseAndExtent(
+        anchorNode,
+        anchorOffset,
+        focusNode,
+        focusOffset,
+      )
+    }
+    return text.replace(/\u200b/g, "").trim()
   }
 }

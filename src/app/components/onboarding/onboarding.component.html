@@ -2,7 +2,11 @@
   @if (step.image) {
   <img class="hero-logo" [src]="step.image" alt="Bíblia Sagrada">
   } @else {
+  @if (step.icon === 'mais365') {
+  <mat-icon class="hero-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M10.5,1H13.5V5C13.5,8.5 15.5,10.5 19,10.5H23V13.5H19C15.5,13.5 13.5,15.5 13.5,19V23H10.5V19C10.5,15.5 8.5,13.5 5,13.5H1V10.5H5C8.5,10.5 10.5,8.5 10.5,5Z"/></svg></mat-icon>
+  } @else {
   <mat-icon class="hero-icon" aria-hidden="true">{{ step.icon }}</mat-icon>
+  }
   }
   <button type="button" mat-icon-button class="close" aria-label="Fechar" (click)="skip()">
     <mat-icon>close</mat-icon>
@@ -19,7 +23,12 @@
     <ul class="features">
       @for (feature of s.features; track feature.text) {
       <li>
+        @if (feature.icon === 'mais365') {
+        <!-- The +365 star, the podcast's own mark, as the header's button. -->
+        <mat-icon aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M10.5,1H13.5V5C13.5,8.5 15.5,10.5 19,10.5H23V13.5H19C15.5,13.5 13.5,15.5 13.5,19V23H10.5V19C10.5,15.5 8.5,13.5 5,13.5H1V10.5H5C8.5,10.5 10.5,8.5 10.5,5Z"/></svg></mat-icon>
+        } @else {
         <mat-icon aria-hidden="true">{{ feature.icon }}</mat-icon>
+        }
         <span>{{ feature.text }}</span>
       </li>
       }

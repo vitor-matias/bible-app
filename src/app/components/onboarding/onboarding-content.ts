@@ -27,8 +27,9 @@ export interface OnboardingStep {
   androidIcon?: string
   /**
    * The button the step names, ringed while the step shows: the passage,
-   * search, or where the text settings are (the web's menu, the apps' text
-   * button). On the web, the header button with this `data-tour`.
+   * search, or where the text settings are (the text button, or the web's
+   * menu while its header has no room for one). On the web, the header button
+   * with this `data-tour`.
    */
   highlight?: "passage" | "search" | "text"
   features: readonly OnboardingFeature[]
@@ -107,6 +108,16 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
         icon: "history",
         text: "Ao abrir a app, volta ao livro e capítulo onde ficou.",
       },
+      // The plan: the bar's +365 button, which falls into the menu where the bar has no room.
+      {
+        // The +365 star, drawn by each app (not a Material icon).
+        icon: "mais365",
+        text: "A Bíblia num ano com o podcast +365: ouça e leia as leituras de cada dia no botão +365 da barra, ou em «Menu» (☰) se não houver espaço.",
+        iosText:
+          "A Bíblia num ano com o podcast +365: ouça e leia as leituras de cada dia no botão +365 da barra, ou no menu «Mais» (⋯) se não houver espaço.",
+        androidText:
+          "A Bíblia num ano com o podcast +365: ouça e leia as leituras de cada dia no botão +365 da barra, ou no menu «Mais opções» (⋮) se não houver espaço.",
+      },
       {
         icon: "touch_app",
         text: "Pode voltar a ver esta introdução em «Menu» (☰), em «Como usar a app».",
@@ -127,9 +138,9 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     intro:
       "No topo do ecrã, toque no nome do livro (por exemplo, «Génesis») e escolha outro na lista, como no índice da sua Bíblia.",
     iosIntro:
-      "O botão acima está na barra inferior e mostra o que está a ler (por exemplo, «Génesis 1»). Toque nele e aparecem os capítulos desse livro: toque em «Livros» para escolher outro livro.",
+      "O botão acima está na barra inferior e mostra o que está a ler: o livro e o capítulo. Toque nele e aparecem os capítulos desse livro: toque em «Livros» para escolher outro livro.",
     androidIntro:
-      "O botão acima está no topo do ecrã e mostra o que está a ler (por exemplo, «Génesis 1»). Toque nele e aparecem os capítulos desse livro: toque em «Livros» para escolher outro livro.",
+      "O botão acima está no topo do ecrã e mostra o que está a ler: o livro e o capítulo. Toque nele e aparecem os capítulos desse livro: toque em «Livros» para escolher outro livro.",
     features: [
       {
         icon: "touch_app",
@@ -175,14 +186,17 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
       },
       {
         icon: "bookmarks",
+        // The web's header has no «Marcadores»; a narrow Android bar may not.
         text: "Para voltar a um capítulo, guarde um marcador em «Menu» (☰), em «Marcadores».",
         iosText:
           "Para voltar a um capítulo, guarde um marcador em «Marcadores», no topo.",
         androidText:
-          "Para voltar a um capítulo, guarde um marcador em «Marcadores», no topo.",
+          "Para voltar a um capítulo, guarde um marcador em «Marcadores», no topo, ou no menu «Mais opções» (⋮) se não houver espaço.",
       },
     ],
   },
+  // The text button is the bars' last to fit: a phone's portrait bar sends it
+  // to the menu.
   {
     id: "customize",
     icon: "text_increase",
@@ -191,9 +205,9 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     intro:
       "Toque em «Menu» (☰), no canto superior esquerdo, para aumentar a letra e escolher o tema claro ou escuro.",
     iosIntro:
-      "Toque em «Texto e aparência» (AA), no topo, para aumentar a letra e escolher o tema claro ou escuro.",
+      "Toque em «Texto e aparência» (AA), no topo, ou no menu «Mais» (⋯) se não houver espaço, para aumentar a letra e escolher o tema claro ou escuro.",
     androidIntro:
-      "Toque em «Texto e aparência» (TT), no topo, para aumentar a letra e escolher o tema claro ou escuro.",
+      "Toque em «Texto e aparência» (TT), no topo, ou no menu «Mais opções» (⋮) se não houver espaço, para aumentar a letra e escolher o tema claro ou escuro.",
     androidIcon: "format_size",
     features: [
       {
@@ -416,6 +430,7 @@ const SF_SYMBOLS: Readonly<Record<string, string>> = {
   cloud_off: "icloud.slash",
   history: "clock.arrow.circlepath",
   touch_app: "hand.tap",
+  mais365: "mais365",
   explore: "safari",
   swipe: "hand.draw",
   link: "link",

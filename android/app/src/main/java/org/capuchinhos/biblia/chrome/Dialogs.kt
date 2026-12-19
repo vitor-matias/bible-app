@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +62,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
@@ -73,8 +75,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -271,6 +275,8 @@ fun OnboardingDialog(chrome: ChromeController, sheet: Sheet.Onboarding) {
         }
     }
     val last = pager.currentPage == steps.lastIndex
+    // A phone on its side: the bars around the page give it room.
+    val short = LocalConfiguration.current.screenHeightDp < 480
 
     Dialog(onDismissRequest = { finish(false) }, properties = FullScreen) {
         DialogSystemBarIcons()
@@ -283,9 +289,9 @@ fun OnboardingDialog(chrome: ChromeController, sheet: Sheet.Onboarding) {
             Box(contentAlignment = Alignment.TopCenter) {
             // A page's width on a tablet, centred.
             Column(Modifier.windowInsetsPadding(WindowInsets.systemBars).widthIn(max = WIDE_CONTENT)) {
-                Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
+                Row(Modifier.fillMaxWidth().padding(if (short) 0.dp else 8.dp), horizontalArrangement = Arrangement.End) {
                     if (!last) TextButton(onClick = { finish(false) }) { Text("Saltar") }
-                    Spacer(Modifier.height(48.dp))
+                    Spacer(Modifier.height(if (short) 40.dp else 48.dp))
                 }
                 HorizontalPager(pager, Modifier.weight(1f)) { page -> OnboardingPage(steps[page], chrome) }
                 PageDots(count = steps.size, current = pager.currentPage, title = steps[pager.currentPage].title)
@@ -295,11 +301,54 @@ fun OnboardingDialog(chrome: ChromeController, sheet: Sheet.Onboarding) {
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 16.dp)
-                        .heightIn(min = 56.dp),
+                        .padding(horizontal = 24.dp, vertical = if (short) 8.dp else 16.dp)
+                        .heightIn(min = if (short) 48.dp else 56.dp),
                 ) { Text(if (last) "Começar a ler" else "Seguinte", style = MaterialTheme.typography.titleMedium) }
             }
             }
+        }
+    }
+}
+
+/** How a page of the onboarding is laid out: the roomiest that fits. */
+internal enum class PageFit { Full, Compact, Scroll }
+
+/** Measured heights against the room: full if it fits, else compact, else scrolling. */
+internal fun pageFit(full: Int, compact: Int, available: Int): PageFit = when {
+    full <= available -> PageFit.Full
+    compact <= available -> PageFit.Compact
+    else -> PageFit.Scroll
+}
+
+/**
+ * Lays [content] out at the roomiest size that fits the height it is given,
+ * by measuring each variant unbounded; only when even the compact one
+ * doesn't fit does it scroll, with a rule at the foot while more lies below.
+ */
+@Composable
+private fun FitPage(modifier: Modifier, content: @Composable (compact: Boolean) -> Unit) {
+    val scrollState = rememberScrollState()
+    SubcomposeLayout(modifier) { constraints ->
+        val unbounded = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        fun heightOf(id: String, compact: Boolean) =
+            subcompose(id) { content(compact) }.maxOfOrNull { it.measure(unbounded).height } ?: 0
+        val fit = pageFit(heightOf("full", false), heightOf("compact", true), constraints.maxHeight)
+        val placeables = subcompose(fit) {
+            when (fit) {
+                PageFit.Full -> content(false)
+                PageFit.Compact -> content(true)
+                PageFit.Scroll -> Box {
+                    Box(Modifier.verticalScroll(scrollState)) { content(true) }
+                    if (scrollState.canScrollForward) {
+                        HorizontalDivider(Modifier.align(Alignment.BottomCenter))
+                    }
+                }
+            }
+        }.map { it.measure(constraints.copy(minHeight = 0)) }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            // Centred in the room left when it fits.
+            val top = if (fit == PageFit.Scroll) 0 else (constraints.maxHeight - (placeables.maxOfOrNull { it.height } ?: 0)) / 2
+            placeables.forEach { it.place(0, top) }
         }
     }
 }
@@ -308,50 +357,51 @@ fun OnboardingDialog(chrome: ChromeController, sheet: Sheet.Onboarding) {
 private fun OnboardingPage(step: OnboardingStep, chrome: ChromeController) {
     val colors = MaterialTheme.colorScheme
     // A pane to TalkBack, which says its title as it comes into view.
-    Column(
-        Modifier
-            .semantics { paneTitle = step.title }
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 32.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        val highlight = step.highlight
-        if (highlight in BAR_BUTTONS && highlight != null) {
-            // The button itself, as the bar shows it: the dialog covers the bar.
-            RingedBarButton(chrome, highlight)
-        } else if (step.logo) {
-            Image(painterResource(R.drawable.onboarding_logo), contentDescription = null, Modifier.size(96.dp))
-        } else {
-            Surface(shape = CircleShape, color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
-                Icon(painterResource(onboardingIcon(step.icon)), contentDescription = null, Modifier.padding(20.dp).size(48.dp))
+    FitPage(Modifier.semantics { paneTitle = step.title }.fillMaxSize()) { compact ->
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = if (compact) 8.dp else 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val highlight = step.highlight
+            if (highlight in BAR_BUTTONS && highlight != null) {
+                // The button itself, as the bar shows it: the dialog covers the bar.
+                RingedBarButton(chrome, highlight, if (compact) 8.dp else 24.dp)
+            } else if (step.logo) {
+                Image(painterResource(R.drawable.onboarding_logo), contentDescription = null, Modifier.size(if (compact) 56.dp else 96.dp))
+            } else {
+                Surface(shape = CircleShape, color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+                    Icon(painterResource(onboardingIcon(step.icon)), contentDescription = null, Modifier.padding(if (compact) 12.dp else 20.dp).size(48.dp))
+                }
             }
-        }
-        Text(
-            step.title,
-            Modifier.padding(top = 24.dp).semantics { heading() },
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = TextAlign.Center,
-        )
-        // Centred: balanced lines, rather than a last word alone.
-        Text(
-            step.intro,
-            Modifier.padding(top = 12.dp),
-            style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading),
-            color = colors.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Column(Modifier.widthIn(max = 480.dp).padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            for (feature in step.features) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Surface(shape = CircleShape, color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
-                        Icon(painterResource(onboardingIcon(feature.icon)), contentDescription = null, Modifier.padding(8.dp).size(24.dp))
+            Text(
+                step.title,
+                Modifier.padding(top = if (compact) 12.dp else 24.dp).semantics { heading() },
+                style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
+                textAlign = TextAlign.Center,
+            )
+            // Centred: balanced lines, rather than a last word alone.
+            Text(
+                step.intro,
+                Modifier.padding(top = if (compact) 8.dp else 12.dp),
+                style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading),
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Column(
+                Modifier.widthIn(max = 480.dp).padding(top = if (compact) 12.dp else 24.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 20.dp),
+            ) {
+                for (feature in step.features) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Surface(shape = CircleShape, color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
+                            Icon(painterResource(onboardingIcon(feature.icon)), contentDescription = null, Modifier.padding(8.dp).size(24.dp))
+                        }
+                        Text(
+                            feature.text,
+                            Modifier.padding(start = 16.dp, top = 8.dp),
+                            style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Paragraph),
+                        )
                     }
-                    Text(
-                        feature.text,
-                        Modifier.padding(start = 16.dp, top = 8.dp),
-                        style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Paragraph),
-                    )
                 }
             }
         }
@@ -367,7 +417,7 @@ private val BAR_BUTTONS = setOf("passage", "search", "text")
  * system's animations are off. TalkBack skips it: the page's text names it.
  */
 @Composable
-private fun RingedBarButton(chrome: ChromeController, key: String) {
+private fun RingedBarButton(chrome: ChromeController, key: String, margin: androidx.compose.ui.unit.Dp) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val moving = remember {
@@ -388,7 +438,7 @@ private fun RingedBarButton(chrome: ChromeController, key: String) {
     val corner = if (key == "passage") 16.dp else null
     Box(
         Modifier
-            .padding(24.dp)
+            .padding(margin)
             .clearAndSetSemantics {}
             .drawBehind {
                 val stroke = Stroke(3.dp.toPx())
@@ -458,6 +508,8 @@ private fun onboardingIcon(name: String): Int = when (name) {
     "cloud_off" -> R.drawable.ic_cloud_off
     "history" -> R.drawable.ic_history
     "touch_app" -> R.drawable.ic_touch_app
+    "calendar_month" -> R.drawable.ic_calendar_month
+    "mais365" -> R.drawable.ic_mais365_star
     "explore" -> R.drawable.ic_explore
     "swipe" -> R.drawable.ic_swipe
     "link" -> R.drawable.ic_link

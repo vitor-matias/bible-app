@@ -3,6 +3,10 @@
   font-weight: bold;
 }
 
+.allCaps {
+  font-variant: small-caps;
+}
+
 .s1Section {
   text-align: center;
   font-size: 130%;
@@ -18,11 +22,7 @@
   color: inherit;
 }
 
-/* The divine name in a heading, in small capitals as in the verses. */
-.allCaps {
-  font-variant: small-caps;
-}
-
+/* Words the printed edition sets in italics (the API marks them). */
 .italic {
   font-style: italic;
 }

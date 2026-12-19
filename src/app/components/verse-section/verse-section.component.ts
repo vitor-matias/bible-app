@@ -14,7 +14,10 @@ import {
 } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
 import { ToastService } from "../../services/toast.service"
-import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
+import {
+  computeParsedReferences,
+  getVerseQueryParams,
+} from "../verse/verse.utils"
 
 @Component({
   selector: "verse-section",
@@ -44,15 +47,6 @@ export class VerseSectionComponent implements OnChanges {
   /** Pre-computed parsed references keyed by text index */
   parsedReferences: Map<number, (string | BibleReference)[]> = new Map()
 
-  /** The text runs a heading continues into, keyed by the heading's index. */
-  headingRuns = new Map<
-    number,
-    Extract<Verse["text"][number], { type: "text" }>[]
-  >()
-
-  /** The indexes of those runs, which are not drawn on their own. */
-  runIndexes = new Set<number>()
-
   /** Whether the group's last heading, which the dash follows, is inside a Greek supplement. */
   get isSupplement(): boolean {
     const sections = this.data().text.filter((t) => t.type === "section")
@@ -60,39 +54,35 @@ export class VerseSectionComponent implements OnChanges {
     return last?.type === "section" && last.supplement === true
   }
 
+  /** The words after a heading that are part of it ("Senhor", " é o Bom Pastor"), keyed by the heading's index. */
+  headingRest: Map<number, _Text[]> = new Map()
+
+  /** Indices of the text parts drawn inside a heading. */
+  inHeading: Set<number> = new Set()
+
   ngOnChanges(_changes: SimpleChanges): void {
     if (this.data()) {
-      this.parsedReferences = this.computeParsedReferences()
-      this.collectHeadingRuns()
+      this.parsedReferences = computeParsedReferences(
+        this.bibleRef,
+        this.data(),
+      )
+      this.computeHeadings()
     }
   }
 
-  private collectHeadingRuns() {
-    this.headingRuns = new Map()
-    this.runIndexes = new Set()
-    let runs: Extract<Verse["text"][number], { type: "text" }>[] | undefined
-    this.data().text.forEach((part, i) => {
-      if (part.type === "section") {
-        runs = []
-        this.headingRuns.set(i, runs)
-      } else if (part.type === "text" && runs) {
-        runs.push(part)
-        this.runIndexes.add(i)
-      } else {
-        runs = undefined
+  private computeHeadings(): void {
+    this.headingRest = new Map()
+    this.inHeading = new Set()
+    const parts = this.data().text
+    parts.forEach((part, i) => {
+      if (part.type !== "section") return
+      const rest: _Text[] = []
+      for (let j = i + 1; parts[j]?.type === "text"; j++) {
+        rest.push(parts[j] as _Text)
+        this.inHeading.add(j)
       }
+      this.headingRest.set(i, rest)
     })
-  }
-
-  private computeParsedReferences(): Map<number, (string | BibleReference)[]> {
-    const map = new Map<number, (string | BibleReference)[]>()
-    for (let i = 0; i < this.data().text.length; i++) {
-      const t = this.data().text[i]
-      if (t.type === "references") {
-        map.set(i, parseReferences(this.bibleRef, t.text, this.data().bookId))
-      }
-    }
-    return map
   }
 
   getVerseQueryParams = getVerseQueryParams

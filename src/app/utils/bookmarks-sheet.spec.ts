@@ -85,8 +85,10 @@ describe("sheetPassageLabel", () => {
 })
 
 describe("canMark", () => {
-  it("refuses only the About page", () => {
+  it("refuses the About page and the +365 plan", () => {
     expect(canMark("about")).toBe(false)
+    // The +365 plan: a ribbon there read "mais365 1" and led nowhere.
+    expect(canMark("mais365")).toBe(false)
     expect(canMark("mat")).toBe(true)
   })
 })

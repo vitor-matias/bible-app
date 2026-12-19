@@ -40,7 +40,7 @@ import { liturgicalPsalmNumber, PSALMS_BOOK_ID } from "../../utils/psalms"
 import { verseName } from "../../utils/verse-selection"
 import { FootnotesBottomSheetComponent } from "../footnotes-bottom-sheet/footnotes-bottom-sheet.component"
 import { VerseSectionComponent } from "../verse-section/verse-section.component"
-import { getVerseQueryParams, parseReferences } from "./verse.utils"
+import { computeParsedReferences, getVerseQueryParams } from "./verse.utils"
 
 /** Where a tap is for something else than choosing the verse. */
 const NOT_A_VERSE_TAP =
@@ -106,6 +106,12 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   readonly chapterNumber = input<number>()
 
   readonly nextVerseStartsWithQuote = input(false)
+  /**
+   * The chapter's first verse when its front entry has no text (Is 9: no
+   * heading, a poem's line first): the chapter's number is printed beside
+   * its first line, as the printed edition does, not alone above it.
+   */
+  readonly opensChapter = input(false)
 
   /**
    * Whether a tap or click chooses the verse (the selection bar's). Not for a
@@ -202,7 +208,10 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
         data.bookId === PSALMS_BOOK_ID
           ? (data.alternateNumber ?? liturgicalPsalmNumber(data.chapterNumber))
           : null
-      this.parsedReferences = this.computeParsedReferences()
+      this.parsedReferences = computeParsedReferences(
+        this.bibleRef,
+        this.data(),
+      )
       this.displayGroups = this.computeDisplayGroups()
     }
   }
@@ -374,6 +383,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   private computeChapterNumberIndex(): number {
     const data = this.data()
+    if (this.opensChapter()) return this.firstLineIndex()
     if (data.chapterNumberStarts || data.supplementLetter) {
       // The heading that leads the last group: a later one in the same group
       // renders inside the first's section, with nothing of its own.
@@ -388,11 +398,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
       )
       if (heading !== -1 || !data.supplementLetter) return heading
       // A supplement with no heading of its own: beside its first line.
-      return data.text.findIndex(
-        (text) =>
-          (text.type === "text" || text.type === "quote") &&
-          text.text.trim() !== "",
-      )
+      return this.firstLineIndex()
     }
     if (data.number !== 0) return -1
 
@@ -413,6 +419,14 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
     }
 
     return -1
+  }
+
+  private firstLineIndex(): number {
+    return this.data().text.findIndex(
+      (text) =>
+        (text.type === "text" || text.type === "quote") &&
+        text.text.trim() !== "",
+    )
   }
 
   isInSection(data: TextType[], position: number): boolean {
@@ -457,17 +471,6 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
           (data.text[i - 1]?.type === "paragraph" && text.text.length > 2))) ||
         data.bookId === "psa")
     )
-  }
-
-  private computeParsedReferences(): Map<number, (string | BibleReference)[]> {
-    const map = new Map<number, (string | BibleReference)[]>()
-    for (let i = 0; i < this.data().text.length; i++) {
-      const t = this.data().text[i]
-      if (t.type === "references") {
-        map.set(i, parseReferences(this.bibleRef, t.text, this.data().bookId))
-      }
-    }
-    return map
   }
 
   getVerseQueryParams = getVerseQueryParams

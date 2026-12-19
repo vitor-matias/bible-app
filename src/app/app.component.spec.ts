@@ -14,6 +14,7 @@ import { AnalyticsService } from "./services/analytics.service"
 import { AppPromoService } from "./services/app-promo.service"
 import { BackButtonService } from "./services/back-button.service"
 import { BookService } from "./services/book.service"
+import { Mais365ReminderService } from "./services/mais365-reminder.service"
 import { NativeShellService } from "./services/native-shell.service"
 import { NotesSyncService } from "./services/notes-sync.service"
 import { OfflineDataService } from "./services/offline-data.service"
@@ -84,6 +85,7 @@ describe("AppComponent", () => {
         { provide: ToastService, useValue: toastSpy },
         { provide: AppPromoService, useValue: appPromoSpy },
         { provide: UpdatePromptService, useValue: updatePromptSpy },
+        { provide: Mais365ReminderService, useValue: {} },
         { provide: NotesSyncService, useValue: notesSyncSpy },
         { provide: PAGE_HOSTNAME, useFactory: () => pageHostname },
       ],

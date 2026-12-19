@@ -1,11 +1,13 @@
 import { DOCUMENT } from "@angular/common"
 import { InjectionToken, inject } from "@angular/core"
 import { App } from "@capacitor/app"
-import { registerPlugin, SystemBars } from "@capacitor/core"
+import { Capacitor, registerPlugin, SystemBars } from "@capacitor/core"
 import { Haptics } from "@capacitor/haptics"
+import { LocalNotifications } from "@capacitor/local-notifications"
 import { Network } from "@capacitor/network"
 import { SplashScreen } from "@capacitor/splash-screen"
 import { type StoreApps, storeApps } from "./config"
+import type { NativeAudioPlugin } from "./services/native-audio.types"
 import type { NativeChromePlugin } from "./services/native-chrome.types"
 
 function createNoopNgOnDestroyProxy<T extends object>(plugin: T): T {
@@ -45,6 +47,13 @@ export const HAPTICS_PLUGIN = new InjectionToken<typeof Haptics>(
   },
 )
 
+export const LOCAL_NOTIFICATIONS_PLUGIN = new InjectionToken<
+  typeof LocalNotifications
+>("Capacitor Local Notifications Plugin", {
+  providedIn: "root",
+  factory: () => createNoopNgOnDestroyProxy(LocalNotifications),
+})
+
 export const SPLASH_SCREEN_PLUGIN = new InjectionToken<typeof SplashScreen>(
   "Capacitor Splash Screen Plugin",
   {
@@ -73,6 +82,33 @@ export const NATIVE_CHROME_PLUGIN = new InjectionToken<NativeChromePlugin>(
   {
     providedIn: "root",
     factory: () => createNoopNgOnDestroyProxy(NativeChrome),
+  },
+)
+
+/**
+ * The apps' own audio player (NativeAudio.swift, NativeAudioPlugin.kt): null
+ * on the web, which plays through an audio element.
+ */
+/**
+ * Whether the audio's lock (sticky: scrolling moves the audio), the player's
+ * «Sincronizar», is offered. Hidden for the time being (owner, Dec 2026); its
+ * specs turn it on.
+ */
+export const STICKY_AUDIO_SHOWN = new InjectionToken<boolean>(
+  "Sticky audio shown",
+  { providedIn: "root", factory: () => false },
+)
+
+export const NATIVE_AUDIO_PLUGIN = new InjectionToken<NativeAudioPlugin | null>(
+  "Native Audio Plugin",
+  {
+    providedIn: "root",
+    factory: () =>
+      Capacitor.isNativePlatform()
+        ? createNoopNgOnDestroyProxy(
+            registerPlugin<NativeAudioPlugin>("NativeAudio"),
+          )
+        : null,
   },
 )
 
