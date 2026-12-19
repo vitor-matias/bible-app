@@ -195,7 +195,9 @@ export class BibleReferenceService {
     if (reference && whole) {
       // The book of the Bible the text names: "joao 3,16" is the Gospel, not
       // the introduction to the Letters of John, which has the id "joao".
-      const book = this.bookService.findTypedBook(reference.book)
+      const book = this.bookService.findTypedBook(reference.book, {
+        fullName: true,
+      })
       if (!book) return null
       const first = reference.verses?.[0]
       return {
