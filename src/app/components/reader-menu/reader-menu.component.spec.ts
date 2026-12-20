@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, signal } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { MatMenuModule, MatMenuTrigger } from "@angular/material/menu"
 import { By } from "@angular/platform-browser"
+import { userEvent } from "vitest/browser"
 import type { TextSize } from "../../directives/unified-gesture.directive"
 import { StudyModeService } from "../../services/study-mode.service"
 import { ToastService } from "../../services/toast.service"
@@ -369,5 +370,36 @@ describe("ReaderMenuComponent", () => {
     for (const { aria, text } of labels) {
       expect(aria).toContain(text?.toLowerCase())
     }
+  })
+
+  // The CDK hands Escape to the topmost overlay, which was the tooltip of the
+  // button under the pointer: it closed alone, and the menu needed a second.
+  it("closes with its tooltip on one Escape, the focus back on the button", async () => {
+    const fixture = TestBed.createComponent(HostComponent)
+    fixture.componentInstance.viewMode.set("scrolling")
+    fixture.detectChanges()
+    const trigger = fixture.debugElement
+      .query(By.directive(MatMenuTrigger))
+      .injector.get(MatMenuTrigger)
+    trigger.openMenu()
+    fixture.detectChanges()
+    const button = document.querySelector<HTMLElement>(
+      '[aria-label^="Texto contínuo"], [aria-label^="Página a página"]',
+    ) as HTMLElement
+    await userEvent.click(button)
+    await vi.waitFor(() =>
+      expect(document.querySelector("mat-tooltip-component")).not.toBeNull(),
+    )
+
+    await userEvent.keyboard("{Escape}")
+    fixture.detectChanges()
+
+    await vi.waitFor(() => {
+      expect(trigger.menuOpen).toBe(false)
+      expect(document.querySelector("mat-tooltip-component")).toBeNull()
+    })
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector("button"),
+    )
   })
 })

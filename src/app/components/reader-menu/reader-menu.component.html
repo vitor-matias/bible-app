@@ -1,7 +1,9 @@
 <mat-menu>
   <!-- Menu items, so the arrow keys reach them; a click here stops short
-       of the menu panel, so the menu stays open as the text changes. -->
-  <div class="menu-controls" (click)="$event.stopPropagation()">
+       of the menu panel, so the menu stays open as the text changes. The CDK
+       gives Escape to the topmost overlay, a button's tooltip while the pointer
+       is on it, and the menu would need a second: close it from here. -->
+  <div class="menu-controls" (click)="$event.stopPropagation()" (keydown.escape)="menu.closed.emit('keydown')">
     <button type="button" mat-menu-item class="menu-control labelled" (click)="onToggleTheme()" [matTooltip]="getThemeTooltip()" matTooltipPosition="above" [attr.aria-label]="getThemeTooltip()">
       <mat-icon>{{ getThemeIcon() }}</mat-icon>
       <span class="menu-control-label">{{ getThemeLabel() }}</span>
