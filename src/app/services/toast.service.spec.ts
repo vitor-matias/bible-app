@@ -97,12 +97,14 @@ describe("ToastService", () => {
   })
 
   describe("over a sheet opened after it", () => {
-    function popover(child: string): HTMLElement {
+    function popover(child: string, inner?: string): HTMLElement {
       const element = document.createElement("div")
       element.popover = "manual"
       element.style.cssText =
         "position: fixed; inset: 0; margin: 0; width: 100vw; height: 100vh"
-      element.append(document.createElement(child))
+      const container = document.createElement(child)
+      if (inner) container.append(document.createElement(inner))
+      element.append(container)
       document.body.append(element)
       element.showPopover()
       return element
@@ -112,13 +114,25 @@ describe("ToastService", () => {
 
     it("goes back on top, for real", () => {
       const service = create(false)
-      const toast = popover("mat-snack-bar-container")
+      const toast = popover("mat-snack-bar-container", "app-two-action-snack")
       const sheet = popover("mat-bottom-sheet-container")
       expect(onTop()).toBe(sheet)
 
       service.bringToFront()
 
       expect(onTop()).toBe(toast)
+      toast.remove()
+      sheet.remove()
+    })
+
+    it("leaves an undo or a message under the sheet", () => {
+      const service = create(false)
+      const toast = popover("mat-snack-bar-container")
+      const sheet = popover("mat-bottom-sheet-container")
+
+      service.bringToFront()
+
+      expect(onTop()).toBe(sheet)
       toast.remove()
       sheet.remove()
     })
@@ -671,9 +685,15 @@ describe("a toast under an overlay shown after it", () => {
       ],
     })
     service = TestBed.inject(ToastService)
-    TestBed.inject(MatSnackBar).open("Voltar para Gn 1,1", "Fechar")
-    TestBed.tick()
+    openWayBack()
   })
+
+  const openWayBack = () => {
+    TestBed.inject(MatSnackBar).openFromComponent(TwoActionSnackComponent, {
+      data: { message: "Voltar para Gn 1,1", returnUrl: () => {} },
+    })
+    TestBed.tick()
+  }
 
   afterEach(() => {
     TestBed.inject(MatDialog).closeAll()
@@ -731,6 +751,18 @@ describe("a toast under an overlay shown after it", () => {
     await backdrops(2)
 
     expect(toast().contains(tapped())).toBe(false)
+    expect(faded()).toBe(true)
+  })
+
+  it("leaves an undo under the notes, and a way back replaced by it is not raised", async () => {
+    TestBed.inject(MatSnackBar).open("Sublinhado", "Desfazer")
+    TestBed.tick()
+    TestBed.inject(MatBottomSheet).open(PassagePage)
+    TestBed.tick()
+    await backdrops(1)
+    service.bringToFront()
+
+    expect(tapped()?.classList).toContain("cdk-overlay-backdrop")
     expect(faded()).toBe(true)
   })
 })

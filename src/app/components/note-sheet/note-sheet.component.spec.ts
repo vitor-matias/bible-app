@@ -118,11 +118,21 @@ describe("NoteSheetComponent", () => {
   })
 
   // Opened over a way back, whose button the sheet's backdrop would cover.
-  it("puts a toast's way back above itself on opening", async () => {
-    create()
+  it("puts a toast's way back above itself on opening, with footnotes to follow", async () => {
+    create({
+      footnotes: { footnotes: [], verse: { text: [] } as unknown as Verse },
+    })
     await fixture.whenStable()
 
     expect(toast.bringToFront).toHaveBeenCalled()
+  })
+
+  // A field alone has no references to follow: the toast would cover it.
+  it("leaves toasts under a note without footnotes", async () => {
+    create()
+    await fixture.whenStable()
+
+    expect(toast.bringToFront).not.toHaveBeenCalled()
   })
 
   // Apps keep notes in the phone's backups, not just in the browser.

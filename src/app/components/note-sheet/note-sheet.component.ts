@@ -138,8 +138,9 @@ export class NoteSheetComponent implements OnDestroy {
   private closed = false
 
   constructor() {
-    // Opened over a way back, which stays within reach.
-    afterNextRender(() => this.toast.bringToFront())
+    // Opened over a way back, which stays within reach for the footnotes'
+    // references; a field alone has no use for it, and it would cover the field.
+    if (this.data.footnotes) afterNextRender(() => this.toast.bringToFront())
     // However it closes (Concluído, a tap outside, Back): what was typed
     // last is saved.
     this.ref.afterDismissed().subscribe(() => {
