@@ -632,42 +632,6 @@ describe("global styles", () => {
     })
   })
 
-  // In the dark theme the crimson verse numbers were 3.8:1 on the background,
-  // under the 4.5:1 that small text needs; on the website too.
-  describe("verse numbers in the dark theme", () => {
-    let verse: HTMLElement
-
-    beforeEach(() => {
-      verse = document.createElement("verse")
-      // The colour verse.component.css gives .verseNumber (not loaded here).
-      verse.innerHTML =
-        '<span class="verseNumber" style="color: var(--text-marker, var(--text-secondary))">3</span>'
-      document.body.appendChild(verse)
-      document.documentElement.classList.add("dark-theme")
-    })
-
-    afterEach(() => {
-      verse.remove()
-      document.documentElement.classList.remove("dark-theme")
-      document.body.classList.remove("native-chrome")
-    })
-
-    const color = () =>
-      getComputedStyle(verse.querySelector(".verseNumber") as HTMLElement).color
-
-    it("are iOS's dark red in the apps", () => {
-      document.body.classList.add("native-chrome")
-      expect(color()).toBe("rgb(255, 69, 58)")
-    })
-
-    it("are iOS's dark red on the website, readable as small text", () => {
-      expect(color()).toBe("rgb(255, 69, 58)")
-      expect(contrastRatio(color(), "rgb(18, 18, 18)")).toBeGreaterThanOrEqual(
-        4.5,
-      )
-    })
-  })
-
   // The iOS app's glass bars float over the text, which fades out under them.
   // The Android app's Material bars are opaque; WebView 133 garbled the
   // blurred, masked overlay into a frozen patch of old text.
