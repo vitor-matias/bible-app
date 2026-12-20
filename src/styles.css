@@ -236,7 +236,9 @@ body {
   --ribbon-grey: var(--ribbon-dark-grey);
   --ribbon-text: #121212;
   --text-color: #ffffff;
-  --text-secondary: #dc143c;
+  /* iOS's dark red: 5.5:1 on the page, 4.9:1 on cards, where crimson's
+     3.75:1 failed small text. */
+  --text-secondary: #ff453a;
   /* Markers take the accent (verse.component.css falls back to it), so the
      native apps' dark reds reach them too. */
   --text-marker: initial;
@@ -1117,11 +1119,9 @@ html.ragged-text .footnotes-container {
 }
 
 /* The Android app's dark theme: text off-white like its bars (onSurface
-   #E8E1DD, 14.5:1), which glares less than pure white at night, and the
-   accent in iOS's dark red, 5.5:1 where crimson's 3.75:1 fails small text. */
+   #E8E1DD, 14.5:1), which glares less than pure white at night. */
 .dark-theme .platform-android {
   --text-color: #e8e1dd;
-  --text-secondary: #ff453a;
   --android-surface-container-high: #2d2927;
   --android-surface-container-low: #1e1b19;
   --android-primary: #e2c0a3;
@@ -1137,13 +1137,6 @@ html.ragged-text .footnotes-container {
   --android-primary: #543d27;
   --android-on-primary: #ffffff;
   --android-on-surface-variant: #4f453d;
-}
-
-/* Verse numbers are small text: the dark theme's crimson on #121212 is 3.8:1,
-   under the 4.5:1 small text needs. iOS's own dark red is 5.5:1, in the
-   apps and on the website. */
-.dark-theme verse .verseNumber {
-  color: #ff453a;
 }
 
 /* Fades the text out under the status bar and the iOS app's glass bars, as

@@ -639,7 +639,9 @@ describe("global styles", () => {
 
     beforeEach(() => {
       verse = document.createElement("verse")
-      verse.innerHTML = '<span class="verseNumber">3</span>'
+      // The colour verse.component.css gives .verseNumber (not loaded here).
+      verse.innerHTML =
+        '<span class="verseNumber" style="color: var(--text-marker, var(--text-secondary))">3</span>'
       document.body.appendChild(verse)
       document.documentElement.classList.add("dark-theme")
     })
@@ -700,6 +702,37 @@ describe("global styles", () => {
       document.body.classList.add("platform-android")
       expect(fade("::before").content).toBe("none")
       expect(fade("::after").content).toBe("none")
+    })
+  })
+
+  // Search references, the results line and the index link are small text in
+  // the accent: crimson was 3.75:1 on the page and 3.34:1 on cards.
+  describe("the dark theme's accent", () => {
+    let probe: HTMLElement
+
+    beforeEach(() => {
+      probe = document.createElement("span")
+      document.body.appendChild(probe)
+      document.documentElement.classList.add("dark-theme")
+    })
+
+    afterEach(() => {
+      probe.remove()
+      document.documentElement.classList.remove("dark-theme")
+    })
+
+    const resolved = (color: string) => {
+      probe.style.color = color
+      return getComputedStyle(probe).color
+    }
+
+    it("reads as small text on the page and on cards", () => {
+      const accent = resolved("var(--text-secondary)")
+      for (const surface of ["--background-color", "--card-background"]) {
+        expect(
+          contrastRatio(accent, resolved(`var(${surface})`)),
+        ).toBeGreaterThanOrEqual(4.5)
+      }
     })
   })
 
