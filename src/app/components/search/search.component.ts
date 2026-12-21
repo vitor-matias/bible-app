@@ -227,6 +227,8 @@ export class SearchComponent {
    * as if nothing had been typed.
    */
   noSuchPassage = false
+  /** What the status region said before the notice replaced it. */
+  private statusBeforeNoSuchPassage = ""
   readonly noSuchPassageMessage = NO_SUCH_PASSAGE
   /** Why it failed: no connection, or too many searches (HTTP 429). */
   searchFailedMessage = SEARCH_FAILED
@@ -459,6 +461,9 @@ export class SearchComponent {
   /** Searches once typing pauses (TYPING_PAUSE_MS); Return still searches at once. */
   onTyping(text: string): void {
     const query = text.trim()
+    // The field changed: a notice from an earlier reference no longer holds,
+    // for the eye or for the status region (which returns to what it said).
+    if (this.noSuchPassage) this.statusMessage = this.statusBeforeNoSuchPassage
     this.noSuchPassage = false
     this.passageSuggestions = query ? this.suggestPassages(query) : []
     this.themes = themesNamed(query)
@@ -902,6 +907,7 @@ export class SearchComponent {
    * it showed before that search, rather than "A procurar…" for good.
    */
   private showNoSuchPassage(): void {
+    if (!this.noSuchPassage) this.statusBeforeNoSuchPassage = this.statusMessage
     this.noSuchPassage = true
     this.statusMessage = NO_SUCH_PASSAGE
   }

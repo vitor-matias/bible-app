@@ -1467,6 +1467,30 @@ describe("SearchComponent", () => {
       })
     })
 
+    // The status region (role=status) went on saying it after the field was
+    // cleared, though the notice on the page was gone.
+    it("takes the notice out of the status region when the field is cleared", async () => {
+      referenceService.extract.mockReturnValue([reference("Jo", 99)])
+      bookService.findBook.mockReturnValue(john)
+      const status = () =>
+        fixture.nativeElement
+          .querySelector("[role=status]")
+          ?.textContent?.trim()
+      component.statusMessage = "12 resultados"
+
+      await component.onSearchSubmit("Jo 99")
+      fixture.detectChanges()
+      expect(status()).toBe("Este capítulo ou versículo não existe.")
+
+      component.onTyping("")
+      fixture.detectChanges()
+      expect(component.noSuchPassage).toBe(false)
+      expect(fixture.nativeElement.textContent).not.toContain(
+        "Este capítulo ou versículo não existe.",
+      )
+      expect(status()).toBe("12 resultados")
+    })
+
     it("offers no chapter past the book's last, and says so at once", async () => {
       referenceService.extract.mockReturnValue([reference("Jo", 99)])
       bookService.findBook.mockReturnValue(john)
