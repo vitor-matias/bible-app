@@ -112,6 +112,13 @@ button:focus-visible {
   color: #1f1b17;
 }
 
+/* Forced colours override the inline background, and the four colours (which
+   the dark check still reads on) would look alike. «Sem cor» keeps adjusting:
+   its border is the text's colour. */
+.swatch:not(.none) {
+  forced-color-adjust: none;
+}
+
 .swatch.none {
   border: 2px solid var(--text-color);
   box-sizing: border-box;

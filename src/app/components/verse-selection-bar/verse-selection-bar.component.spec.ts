@@ -5,6 +5,8 @@ import { BackButtonService } from "../../services/back-button.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NotesService } from "../../services/notes.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
+import { contrastRatio } from "../../testing/contrast"
+import { forceColors } from "../../testing/forced-colors"
 import { VerseSelectionBarComponent } from "./verse-selection-bar.component"
 
 describe("VerseSelectionBarComponent", () => {
@@ -129,6 +131,34 @@ describe("VerseSelectionBarComponent", () => {
       )
     } finally {
       root.style.removeProperty("--selection-bar-height")
+      fixture.nativeElement.remove()
+    }
+  })
+
+  // Forced colours painted the inline background over, and the four colours
+  // looked alike.
+  it("keeps the colours apart, and the check readable on each, in forced colours", async () => {
+    create()
+    document.body.append(fixture.nativeElement)
+    selection.tap(verses[0])
+    fixture.detectChanges()
+    try {
+      await forceColors(true)
+      const swatches = [
+        ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(
+          ".swatch:not(.none)",
+        ),
+      ].map((swatch) => getComputedStyle(swatch))
+
+      expect(swatches).toHaveLength(4)
+      expect(new Set(swatches.map((s) => s.backgroundColor)).size).toBe(4)
+      for (const swatch of swatches) {
+        expect(
+          contrastRatio(swatch.color, swatch.backgroundColor),
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    } finally {
+      await forceColors(false)
       fixture.nativeElement.remove()
     }
   })
