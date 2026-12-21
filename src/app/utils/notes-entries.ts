@@ -87,7 +87,7 @@ const range = (from: number, to = from) =>
   )
 
 /**
- * The website's rows: a note and a highlight with the same book and citation
+ * The website's rows: a note and a highlight with the same book, chapter and citation
  * label are one, in the place of the newer. Done on what is shown, for
  * display only: the counts, filters and the text file keep the entries apart.
  */
@@ -96,7 +96,7 @@ export function mergedRows(entries: readonly MyNotesEntry[]): MyNotesEntry[] {
   // The row of each passage that still lacks its other kind.
   const open = new Map<string, number>()
   for (const entry of entries) {
-    const id = `${entry.bookId} ${entry.label}`
+    const id = `${entry.bookId} ${entry.chapter} ${entry.label}`
     const at = open.get(id)
     const row = at === undefined ? undefined : rows[at]
     if (row && at !== undefined && !row.color !== !entry.color) {
