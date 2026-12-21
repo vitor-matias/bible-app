@@ -1491,6 +1491,27 @@ describe("SearchComponent", () => {
       expect(status()).toBe("12 resultados")
     })
 
+    // A slow answer for a reference the reader has since erased.
+    it("shows no notice for a reference edited away while it was checked", async () => {
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      referenceService.extract.mockReturnValue([reference("Jo", 3, 99)])
+      bookService.findBook.mockReturnValue(john)
+      const probe = new Subject<never>()
+      apiService.getVerse.mockReturnValue(probe.asObservable())
+
+      const submitted = component.onSearchSubmit("Jo 3,99")
+      await Promise.resolve()
+      component.onTyping("")
+      probe.error({ status: 404 })
+      await submitted
+      fixture.detectChanges()
+
+      expect(component.noSuchPassage).toBe(false)
+      expect(fixture.nativeElement.textContent).not.toContain(
+        "Este capítulo ou versículo não existe.",
+      )
+    })
+
     it("offers no chapter past the book's last, and says so at once", async () => {
       referenceService.extract.mockReturnValue([reference("Jo", 99)])
       bookService.findBook.mockReturnValue(john)
