@@ -2716,6 +2716,10 @@ describe("BibleReaderComponent", () => {
       expect(
         layout.querySelector("#bookContainer, [class~='bookBlock']"),
       ).not.toBeNull()
+      // Study mode's chrome row has its own ‹ ›: no arrows over the text.
+      expect(
+        fixture.nativeElement.querySelector(".floating-nav-button"),
+      ).toBeNull()
     })
 
     // The plain reader's text is the page's main; so is this one.
