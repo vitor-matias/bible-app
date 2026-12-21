@@ -57,6 +57,16 @@ export class OnboardingService {
     this.offerOwed = false
   }
 
+  /**
+   * The address turned out not to be a passage (not-found page): the owed
+   * toast has no verse to sit beside, so the normal welcome shows instead.
+   */
+  welcomeInstead(): void {
+    if (!this.offerOwed) return
+    this.offerOwed = false
+    this.showOnFirstLaunch(defaultSearch(), "")
+  }
+
   /** Whether the wizard is up, in the web page or the native sheet. */
   get isOpen(): boolean {
     return this.dialogRef !== null || this.nativeOpen

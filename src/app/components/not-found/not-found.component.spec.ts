@@ -4,6 +4,7 @@ import { provideRouter, Router } from "@angular/router"
 import { Subject } from "rxjs"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
+import { OnboardingService } from "../../services/onboarding.service"
 import { ThemeService } from "../../services/theme.service"
 import { NotFoundComponent } from "./not-found.component"
 
@@ -18,6 +19,18 @@ describe("NotFoundComponent", () => {
     expect(TestBed.inject(Meta).getTag('name="robots"')?.content).toBe(
       "noindex",
     )
+  })
+
+  it("hands a first visit's owed tour toast over to the welcome", () => {
+    const welcomeInstead = vi.fn()
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: OnboardingService, useValue: { welcomeInstead } },
+      ],
+    })
+    TestBed.createComponent(NotFoundComponent).detectChanges()
+    expect(welcomeInstead).toHaveBeenCalledTimes(1)
   })
 
   // A bare page left a lost reader with no way into the app but the text's links.

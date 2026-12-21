@@ -13,6 +13,7 @@ import { MatToolbarModule } from "@angular/material/toolbar"
 import { Meta, Title } from "@angular/platform-browser"
 import { Router, RouterLink } from "@angular/router"
 import { NativeChromeService } from "../../services/native-chrome.service"
+import { OnboardingService } from "../../services/onboarding.service"
 import { ThemeService } from "../../services/theme.service"
 
 /** What a link to a book or chapter that does not exist lands on. */
@@ -83,6 +84,7 @@ export class NotFoundComponent implements OnInit, OnDestroy {
   private nativeChrome = inject(NativeChromeService)
   private themeService = inject(ThemeService)
   private router = inject(Router)
+  private onboarding = inject(OnboardingService)
   private destroyRef = inject(DestroyRef)
   /** The apps draw the bars themselves. */
   protected readonly native = this.nativeChrome.enabled
@@ -90,6 +92,8 @@ export class NotFoundComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.title.setTitle("Capítulo não encontrado | Bíblia Sagrada")
     this.meta.updateTag({ name: "robots", content: "noindex" })
+    // A first visit to «/jo/999» was owed the toast beside a verse: no verse.
+    this.onboarding.welcomeInstead()
 
     // Without bars the apps' status bar kept the web header's light icons,
     // white on this page's cream, and the page had no way back but Back.
