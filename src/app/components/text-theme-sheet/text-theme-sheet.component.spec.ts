@@ -4,6 +4,7 @@ import {
   MAT_BOTTOM_SHEET_DATA,
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
+import { TextAlignService } from "../../services/text-align.service"
 import {
   TextThemeSheetComponent,
   type TextThemeSheetData,
@@ -14,7 +15,7 @@ describe("TextThemeSheetComponent", () => {
    * `dark` is set after the sheet is built: ThemeService's constructor
    * applies the saved theme and would take the class away.
    */
-  const create = (dark = false) => {
+  const create = (dark = false, align?: Partial<TextAlignService>) => {
     const data: TextThemeSheetData = {
       viewMode: signal<"scrolling" | "paged" | null>("scrolling"),
       alignment: true,
@@ -26,6 +27,7 @@ describe("TextThemeSheetComponent", () => {
     TestBed.configureTestingModule({
       imports: [TextThemeSheetComponent],
       providers: [
+        ...(align ? [{ provide: TextAlignService, useValue: align }] : []),
         { provide: MAT_BOTTOM_SHEET_DATA, useValue: data },
         { provide: MatBottomSheetRef, useValue: { dismiss: vi.fn() } },
       ],
@@ -88,5 +90,35 @@ describe("TextThemeSheetComponent", () => {
         "--mat-icon-button-icon-color",
       )
     }
+  })
+
+  describe("the alignment choice", () => {
+    it("sets the text ragged or justified, and leaves the current choice alone", () => {
+      const align = { ragged: false, toggle: vi.fn() }
+      align.toggle.mockImplementation(() => {
+        align.ragged = !align.ragged
+      })
+      const host = create(false, align)
+      const choose = (name: string) => {
+        const button = Array.from(
+          host.querySelectorAll<HTMLElement>("mat-button-toggle button"),
+        ).find((b) => b.textContent?.includes(name)) as HTMLElement
+        button.click()
+      }
+
+      choose("Justificado")
+      expect(align.toggle).not.toHaveBeenCalled()
+
+      choose("À esquerda")
+      expect(align.toggle).toHaveBeenCalledTimes(1)
+      expect(align.ragged).toBe(true)
+
+      choose("À esquerda")
+      expect(align.toggle).toHaveBeenCalledTimes(1)
+
+      choose("Justificado")
+      expect(align.toggle).toHaveBeenCalledTimes(2)
+      expect(align.ragged).toBe(false)
+    })
   })
 })
