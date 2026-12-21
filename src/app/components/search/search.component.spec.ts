@@ -1510,6 +1510,34 @@ describe("SearchComponent", () => {
     })
 
     // A slow answer for a reference the reader has since erased.
+    // Submitted again, then cleared while the second lookup was under way.
+    it("takes the notice out of the status region when the field is cleared during a repeated lookup", async () => {
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      referenceService.extract.mockReturnValue([reference("Jo", 3, 99)])
+      bookService.findBook.mockReturnValue(john)
+      component.statusMessage = "12 resultados"
+      apiService.getVerse.mockReturnValue(throwError(() => ({ status: 404 })))
+      await component.onSearchSubmit("Jo 3,99")
+      expect(component.statusMessage).toBe(
+        "Este capítulo ou versículo não existe.",
+      )
+
+      const probe = new Subject<never>()
+      apiService.getVerse.mockReturnValue(probe.asObservable())
+      const again = component.onSearchSubmit("Jo 3,99")
+      await Promise.resolve()
+      component.onTyping("")
+      probe.error({ status: 404 })
+      await again
+      fixture.detectChanges()
+
+      expect(
+        fixture.nativeElement
+          .querySelector("[role=status]")
+          ?.textContent?.trim(),
+      ).toBe("12 resultados")
+    })
+
     it("shows no notice for a reference edited away while it was checked", async () => {
       vi.spyOn(console, "error").mockReturnValue(undefined)
       referenceService.extract.mockReturnValue([reference("Jo", 3, 99)])
