@@ -915,7 +915,11 @@ export class SearchComponent {
    * it showed before that search, rather than "A procurar…" for good.
    */
   private showNoSuchPassage(): void {
-    if (!this.noSuchPassage) this.statusBeforeNoSuchPassage = this.statusMessage
+    // Not the notice itself: a second submit of the same reference resets the
+    // flag first, and the notice was then kept as what to go back to.
+    if (this.statusMessage !== NO_SUCH_PASSAGE) {
+      this.statusBeforeNoSuchPassage = this.statusMessage
+    }
     this.noSuchPassage = true
     this.statusMessage = NO_SUCH_PASSAGE
   }
