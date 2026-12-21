@@ -1,5 +1,5 @@
 @if (!native && selection.count()) {
-<div class="bar verse-selection-bar" role="toolbar" aria-label="Versículos selecionados" (focusin)="onFocusIn($event)">
+<div #bar class="bar verse-selection-bar" role="toolbar" aria-label="Versículos selecionados" (focusin)="onFocusIn($event)">
   <div class="head">
     <button type="button" mat-icon-button aria-label="Cancelar seleção" (click)="selection.cancel()" (keydown.shift.tab)="backToVerse($event)">
       <mat-icon>close</mat-icon>

@@ -8,6 +8,7 @@ import {
   HostListener,
   Injector,
   inject,
+  viewChild,
 } from "@angular/core"
 import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
@@ -41,6 +42,7 @@ export class VerseSelectionBarComponent {
   private readonly document = inject(DOCUMENT)
   private readonly injector = inject(Injector)
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
+  private readonly bar = viewChild<ElementRef<HTMLElement>>("bar")
   readonly canShare =
     typeof navigator !== "undefined" && typeof navigator.share === "function"
   /** The last verse chosen, whose number takes the focus the bar leaves. */
@@ -49,6 +51,31 @@ export class VerseSelectionBarComponent {
   private origin?: HTMLElement
 
   constructor() {
+    // The offsets that clear the bar (src/styles.css) read its height from
+    // --selection-bar-height, whose CSS values are for the bar across the
+    // page: in study mode's narrow column it wraps to more rows. Those values
+    // stay as the first guess, and for the prerender.
+    effect((onCleanup) => {
+      const bar = this.bar()?.nativeElement
+      if (!bar || typeof ResizeObserver === "undefined") return
+      const root = this.document.documentElement
+      const observer = new ResizeObserver(() => {
+        const style = getComputedStyle(bar)
+        // The inset beneath the bar is padding too, and the offsets add it.
+        const inset =
+          Number.parseFloat(style.paddingBottom) -
+          Number.parseFloat(style.paddingTop)
+        root.style.setProperty(
+          "--selection-bar-height",
+          `${bar.offsetHeight - inset}px`,
+        )
+      })
+      observer.observe(bar)
+      onCleanup(() => {
+        observer.disconnect()
+        root.style.removeProperty("--selection-bar-height")
+      })
+    })
     effect(() => {
       const verses = this.selection.verses()
       if (verses.length) {

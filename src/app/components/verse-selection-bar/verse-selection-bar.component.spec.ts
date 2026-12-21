@@ -98,6 +98,41 @@ describe("VerseSelectionBarComponent", () => {
     fixture.nativeElement.remove()
   })
 
+  // Study mode's middle column wraps the bar to more rows than the CSS
+  // values for the bar across the page, so the toast covered the swatches.
+  it("writes its measured height to --selection-bar-height while it shows", async () => {
+    create()
+    document.body.append(fixture.nativeElement)
+    const root = document.documentElement
+    selection.tap(verses[0])
+    fixture.detectChanges()
+    try {
+      const element = bar() as HTMLElement
+      await vi.waitFor(() =>
+        expect(root.style.getPropertyValue("--selection-bar-height")).toBe(
+          `${element.offsetHeight}px`,
+        ),
+      )
+
+      // Wrapped taller, as in a narrow column.
+      element.style.minHeight = "200px"
+      await vi.waitFor(() =>
+        expect(root.style.getPropertyValue("--selection-bar-height")).toBe(
+          "200px",
+        ),
+      )
+
+      button("Cancelar seleção").click()
+      fixture.detectChanges()
+      await vi.waitFor(() =>
+        expect(root.style.getPropertyValue("--selection-bar-height")).toBe(""),
+      )
+    } finally {
+      root.style.removeProperty("--selection-bar-height")
+      fixture.nativeElement.remove()
+    }
+  })
+
   // Partilhar shows where the browser has a share sheet.
   it("offers Partilhar where the browser can share", () => {
     vi.stubGlobal("navigator", { ...navigator, share: vi.fn() })
