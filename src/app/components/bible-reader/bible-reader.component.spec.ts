@@ -2371,30 +2371,42 @@ describe("BibleReaderComponent", () => {
       })
     })
 
-    // At 310% a justified line of a few words spread into wide gaps.
-    it("sets the text ragged-right at the largest sizes", () => {
-      const host = render("scrolling")
-      const container = host.querySelector(".text-container") as HTMLElement
-      const block = host.querySelector(".bookBlock") as HTMLElement
-      expect(getComputedStyle(block).textAlign).toBe("justify")
+    describe("in a wide window", () => {
+      const frame = window.frameElement as HTMLElement
+      let width = ""
+      beforeEach(() => {
+        width = frame.style.width
+        frame.style.width = "1280px"
+      })
+      afterEach(() => {
+        frame.style.width = width
+      })
 
-      container.classList.add("large-text")
-      expect(getComputedStyle(block).textAlign).toBe("start")
-    })
-
-    // The menu said Justificado while the largest sizes stayed ragged-right.
-    it("keeps an explicit justified choice at the largest sizes", () => {
-      const host = render("scrolling")
-      const container = host.querySelector(".text-container") as HTMLElement
-      const block = host.querySelector(".bookBlock") as HTMLElement
-      container.classList.add("large-text")
-
-      document.documentElement.classList.add("justified-text")
-      try {
+      // At 310% a justified line of a few words spread into wide gaps.
+      it("sets the text ragged-right at the largest sizes", () => {
+        const host = render("scrolling")
+        const container = host.querySelector(".text-container") as HTMLElement
+        const block = host.querySelector(".bookBlock") as HTMLElement
         expect(getComputedStyle(block).textAlign).toBe("justify")
-      } finally {
-        document.documentElement.classList.remove("justified-text")
-      }
+
+        container.classList.add("large-text")
+        expect(getComputedStyle(block).textAlign).toBe("start")
+      })
+
+      // The menu said Justificado while the largest sizes stayed ragged-right.
+      it("keeps an explicit justified choice at the largest sizes", () => {
+        const host = render("scrolling")
+        const container = host.querySelector(".text-container") as HTMLElement
+        const block = host.querySelector(".bookBlock") as HTMLElement
+        container.classList.add("large-text")
+
+        document.documentElement.classList.add("justified-text")
+        try {
+          expect(getComputedStyle(block).textAlign).toBe("justify")
+        } finally {
+          document.documentElement.classList.remove("justified-text")
+        }
+      })
     })
 
     // The reader's choice in the menu (TextAlignService), over the default.

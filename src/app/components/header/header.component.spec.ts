@@ -1933,6 +1933,10 @@ describe("HeaderComponent with the iOS native bars", () => {
     chapterCount: 50,
   }
 
+  // As NativeChromeService.init does: the text's defaults are the apps' own.
+  beforeEach(() => document.body.classList.add("native-chrome"))
+  afterEach(() => document.body.classList.remove("native-chrome"))
+
   beforeEach(async () => {
     actions = new Subject()
     nativeChrome = {
