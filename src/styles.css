@@ -670,6 +670,16 @@ body:not(.native-chrome):has(:where(.floating-nav-button).prev-chapter, :where(.
   pointer-events: auto;
 }
 
+/* A page's arrows stand higher, above the copyright notice. */
+body:not(.native-chrome):has(
+    :where(button.floating-nav-button).prev-chapter,
+    :where(button.floating-nav-button).next-chapter
+  )
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(132px + var(--app-inset-bottom));
+}
+
 /* The auto-scroll controls take the foot of the screen, 16px up and 48px tall
    (auto-scroll-controls.component.css): the arrows, and a toast above them, go
    above those. */

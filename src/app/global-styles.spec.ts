@@ -342,6 +342,15 @@ describe("global styles", () => {
       notice.remove()
     })
 
+    // A page's arrows are buttons, and stand higher, above the notice.
+    it("lifts it higher over a page's arrows", () => {
+      arrow.remove()
+      arrow = document.createElement("button")
+      arrow.className = "floating-nav-button next-chapter"
+      document.body.append(arrow)
+      expect(getComputedStyle(openToast()).marginBottom).toBe("232px")
+    })
+
     // Study mode's own ‹ ›, in its chrome row, carry the same direction names.
     it("leaves it in place under study mode's steps", () => {
       arrow.className = "chrome-step next-chapter"
