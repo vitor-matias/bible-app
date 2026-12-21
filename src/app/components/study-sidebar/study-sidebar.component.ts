@@ -201,7 +201,9 @@ export class StudySidebarComponent implements OnChanges {
       ? this.reachableBooks.filter(
           (book) =>
             foldText(book.shortName).includes(needle) ||
-            foldText(book.name).includes(needle),
+            foldText(book.name).includes(needle) ||
+            // What the row says: «Introdução ao Pentateuco» is found by it.
+            foldText(entryLabel(book)).includes(needle),
         )
       : []
     this.cdr.detectChanges()
@@ -241,10 +243,8 @@ export class StudySidebarComponent implements OnChanges {
    * introduction naming what it introduces, a cluster's — "Cartas de João" —
    * its own name. The wider ones keep their own names, having no heading to
    * lean on.
-   *
-   * Only inside the canon groups: a filtered list is a flat list of matches
-   * with no headings over it, so there the entry's own name is what tells one
-   * introduction from another.
+   * Used in the filtered list too, where it is all that tells one
+   * introduction from another, and what the filter matches.
    */
   entryLabel(entry: Book): string {
     return entryLabel(entry)
