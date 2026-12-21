@@ -1045,11 +1045,8 @@ describe("SearchComponent", () => {
     await component.onSearchSubmit("John 3:99")
 
     expect(console.error).toHaveBeenCalled()
-    expect(snackBar.open).toHaveBeenCalledWith(
-      "Este capítulo ou versículo não existe.",
-      "Fechar",
-      { duration: 3000 },
-    )
+    expect(snackBar.open).not.toHaveBeenCalled()
+    expect(component.noSuchPassage).toBe(true)
     expect(router.navigate).not.toHaveBeenCalled()
   })
 
@@ -1100,11 +1097,8 @@ describe("SearchComponent", () => {
     vi.spyOn(console, "error").mockReturnValue(undefined)
     await component.onSearchSubmit("Sir 1,35")
 
-    expect(snackBar.open).toHaveBeenCalledWith(
-      "Este capítulo ou versículo não existe.",
-      "Fechar",
-      { duration: 3000 },
-    )
+    expect(snackBar.open).not.toHaveBeenCalled()
+    expect(component.noSuchPassage).toBe(true)
     expect(router.navigate).not.toHaveBeenCalled()
   })
 
@@ -1483,11 +1477,15 @@ describe("SearchComponent", () => {
 
       await component.onSearchSubmit("Jo 99")
       expect(apiService.getVerse).not.toHaveBeenCalled()
-      expect(snackBar.open).toHaveBeenCalledWith(
-        "Este capítulo ou versículo não existe.",
-        "Fechar",
-        { duration: 3000 },
-      )
+      expect(snackBar.open).not.toHaveBeenCalled()
+      // On the page, where results go, until the query changes.
+      expect(component.noSuchPassage).toBe(true)
+      fixture.detectChanges()
+      expect(
+        fixture.nativeElement.querySelector(".empty-state")?.textContent,
+      ).toContain("Este capítulo ou versículo não existe.")
+      component.onTyping("Jo 9")
+      expect(component.noSuchPassage).toBe(false)
       expect(router.navigate).not.toHaveBeenCalled()
     })
   })
@@ -1734,7 +1732,9 @@ describe("SearchComponent", () => {
       // Back to the results on screen, which are still those for "luz".
       expect(component.searching).toBe(false)
       expect(component.resultsHeading).toBe("1 resultado")
-      expect(component.statusMessage).toBe("1 resultado")
+      expect(component.statusMessage).toBe(
+        "Este capítulo ou versículo não existe.",
+      )
       expect(component.searchTerm).toBe("luz")
     })
 
@@ -1751,7 +1751,9 @@ describe("SearchComponent", () => {
       const text = fixture.nativeElement.textContent as string
       expect(text).not.toContain("Nenhum resultado")
       expect(text).not.toContain("A procurar")
-      expect(component.statusMessage).toBe("")
+      expect(component.statusMessage).toBe(
+        "Este capítulo ou versículo não existe.",
+      )
     })
 
     it("ignores the stored Bible's answer to a superseded search", async () => {

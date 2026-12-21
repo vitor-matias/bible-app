@@ -90,7 +90,7 @@
   display: block;
   width: 100%;
   padding: 6px 10px;
-  border: 1px solid var(--study-rule);
+  border: 1px solid var(--study-control-border);
   border-radius: 6px;
   background: none;
   color: var(--text-color);
@@ -146,7 +146,7 @@
 }
 
 .group-chevron {
-  font-size: 14px;
+  font-size: var(--study-type-ui);
   line-height: 1;
 }
 
@@ -189,7 +189,7 @@
 }
 
 .book-row.current {
-  background-color: color-mix(in srgb, var(--cap-brown) 12%, transparent);
+  background-color: var(--study-current);
   font-weight: 700;
 }
 
@@ -249,26 +249,25 @@
   outline-offset: 2px;
 }
 
-/* The dark theme's --cap-brown mixes are nearly invisible against #1a1a1a, so
-   the same states are drawn with light instead of with the brand brown. */
-:host-context(.dark-theme) .book-row.current,
+/* The dark theme's --cap-brown mixes are nearly invisible on the warm dark, so
+   the cells are drawn with light instead; the book row's chosen wash is the
+   reader's own (--study-current) in both themes. */
 :host-context(.dark-theme) .chapter-cell {
-  background-color: rgba(255, 255, 255, 0.07);
+  background-color: rgba(250, 235, 215, 0.08);
 }
 
 :host-context(.dark-theme) .chapter-cell.current {
   background-color: antiquewhite;
-  color: #1a1a1a !important;
+  color: #1f1a16 !important;
 }
 
 @media (hover: hover) {
   :host-context(.dark-theme) .group-toggle:hover,
   :host-context(.dark-theme) .book-row:hover,
   :host-context(.dark-theme) .chapter-cell:hover:not(.current) {
-    background-color: rgba(255, 255, 255, 0.12);
+    background-color: rgba(250, 235, 215, 0.12);
   }
 }
-
 
 /* The columns' type scale (see --study-type-* in styles.css), one rule to a
    step rather than a declaration to a selector: said once each, the three

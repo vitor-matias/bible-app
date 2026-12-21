@@ -8,7 +8,6 @@ import { BibleReferenceService } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
 import { MAX_NOTE } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
-import { NOTE_KEPT_APP, NOTE_KEPT_WEB } from "../../services/notes.service"
 import { ToastService } from "../../services/toast.service"
 import {
   NOTE_SAVE_MS,
@@ -76,6 +75,16 @@ describe("NoteSheetComponent", () => {
     }
   })
 
+  // The Material theme's brown, which specs don't load, was lost on the dark sheet.
+  it("draws the close button in the text's colour", () => {
+    create()
+    const close = host().querySelector('[aria-label="Fechar"]') as Element
+
+    expect(
+      getComputedStyle(close).getPropertyValue("--mat-icon-button-icon-color"),
+    ).toBe(getComputedStyle(close).getPropertyValue("--text-color"))
+  })
+
   describe("with the verse's footnotes", () => {
     const verse = {
       bookId: "mat",
@@ -118,21 +127,40 @@ describe("NoteSheetComponent", () => {
   })
 
   // Opened over a way back, whose button the sheet's backdrop would cover.
-  it("puts a toast's way back above itself on opening", async () => {
-    create()
+  it("puts a toast's way back above itself on opening, with footnotes to follow", async () => {
+    create({
+      footnotes: { footnotes: [], verse: { text: [] } as unknown as Verse },
+    })
     await fixture.whenStable()
 
     expect(toast.bringToFront).toHaveBeenCalled()
   })
 
-  // Apps keep notes in the phone's backups, not just in the browser.
-  it("says the apps' notes are in the phone's backups", () => {
+  // A field alone has no references to follow: the toast would cover it.
+  it("leaves toasts under a note without footnotes", async () => {
+    create()
+    await fixture.whenStable()
+
+    expect(toast.bringToFront).not.toHaveBeenCalled()
+  })
+
+  // The advice to keep a copy is on «As minhas notas», not over the field.
+  it("says on opening that the note saves itself", () => {
+    create()
+
+    expect(status()).toBe("A nota guarda-se sozinha.")
+  })
+
+  it("says in the apps that the note is kept, once saved", async () => {
     TestBed.overrideProvider(NativeChromeService, {
       useValue: { enabled: true },
     })
     create()
+    type("Já")
+    window.dispatchEvent(new Event("pagehide"))
+    await settle()
 
-    expect(status()).toBe(NOTE_KEPT_APP)
+    expect(status()).toBe("Nota guardada.")
   })
 
   it("stops the field at the longest note kept", () => {
@@ -146,7 +174,7 @@ describe("NoteSheetComponent", () => {
 
     expect(host().querySelector("h2")?.textContent).toBe("Mateus 5,3")
     expect(field().value).toBe("Antes")
-    expect(status()).toBe(NOTE_KEPT_WEB)
+    expect(status()).toBe("A nota guarda-se sozinha.")
   })
 
   // In the headings' red, "Guardado" read as an error.
@@ -265,7 +293,7 @@ describe("NoteSheetComponent", () => {
     type("Já")
     window.dispatchEvent(new Event("pagehide"))
     await settle()
-    expect(status()).toBe(NOTE_KEPT_WEB)
+    expect(status()).toBe("Nota guardada neste navegador.")
 
     save.mockResolvedValue(false)
     type("Já!")
@@ -309,18 +337,34 @@ describe("NoteSheetComponent", () => {
     expect(save).not.toHaveBeenCalled()
   })
 
-  it("offers «Apagar nota» only while the field holds text, a note made in this very sheet too", () => {
+  // It came up as the first letter was typed, moving the sheet (owner, Dec 20).
+  it("does not bring up «Apagar nota» while a new note is written", () => {
     create({ text: "" })
-    expect(button("Apagar nota")).toBeUndefined()
-    expect(button("Fechar")).toBeTruthy()
-
     type("Nova")
     fixture.detectChanges()
+
+    expect(button("Apagar nota")).toBeUndefined()
+    expect(button("Fechar")).toBeTruthy()
+  })
+
+  it("keeps «Apagar nota» on a note that was there, whatever is typed", () => {
+    create({ text: "Antes" })
     expect(button("Apagar nota")).toBeTruthy()
 
     type("")
     fixture.detectChanges()
-    expect(button("Apagar nota")).toBeUndefined()
+    expect(button("Apagar nota")).toBeTruthy()
+  })
+
+  it("draws «Apagar nota» as a delete button: the bin, in red", () => {
+    create({ text: "Antes" })
+    const remove = button("Apagar nota") as HTMLElement
+    const probe = document.createElement("i")
+    probe.style.color = "var(--text-secondary)"
+    remove.append(probe)
+
+    expect(remove.querySelector("mat-icon")?.textContent).toBe("delete")
+    expect(getComputedStyle(remove).color).toBe(getComputedStyle(probe).color)
   })
 
   it("has no «Apagar nota» without a way to delete", () => {

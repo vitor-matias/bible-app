@@ -105,6 +105,16 @@ describe("BookIndexComponent", () => {
     expect(hrefs().at(-2)).toBe("/ap/1")
   })
 
+  // sans-serif was Helvetica on an iPhone, where the rest of the app is Roboto.
+  it("is set in the app's interface font, as the body's", () => {
+    const page = element.querySelector(".book-index-container") as HTMLElement
+
+    expect(getComputedStyle(page).fontFamily).toBe(
+      getComputedStyle(document.body).fontFamily,
+    )
+    expect(getComputedStyle(page).fontFamily).toContain("Roboto")
+  })
+
   it("gives the page a single h1 naming it", () => {
     const headings = element.querySelectorAll("h1")
     expect(headings.length).toBe(1)

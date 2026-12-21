@@ -19,6 +19,7 @@ import { PreferencesService } from "../../services/preferences.service"
 import { ReadingTrailService } from "../../services/reading-trail.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
+import { contrastRatio } from "../../testing/contrast"
 import { StudyBesideComponent } from "../study-beside/study-beside.component"
 import { StudyPanelComponent } from "../study-panel/study-panel.component"
 import { StudyShortcutsComponent } from "../study-shortcuts/study-shortcuts.component"
@@ -238,9 +239,19 @@ describe("StudyLayoutComponent", () => {
       ) as HTMLElement
       const edge = strip.getBoundingClientRect()
       const buttons = Array.from(strip.querySelectorAll<HTMLElement>("button"))
-      expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
+      expect(
+        buttons.map(
+          (b) =>
+            b.getAttribute("aria-label") ??
+            b.querySelector(".label")?.textContent,
+        ),
+      ).toEqual([
         "Cancelar seleção",
-        "Sublinhar",
+        "Sem cor",
+        "Sublinhar a amarelo",
+        "Sublinhar a azul",
+        "Sublinhar a laranja",
+        "Sublinhar a roxo",
         "Nota",
         "Copiar",
         "Partilhar",
@@ -1423,6 +1434,80 @@ describe("StudyLayoutComponent", () => {
     }
   })
 
+  // The reader's cream and brown, in both themes, and still legible on them.
+  describe("its colours", () => {
+    /** A token as the browser resolves it (the tokens are written with var()). */
+    const resolved = (
+      property: "color" | "background-color",
+      token: string,
+    ) => {
+      const probe = document.createElement("span")
+      probe.style.setProperty(property, `var(${token})`)
+      document.body.appendChild(probe)
+      const value = getComputedStyle(probe).getPropertyValue(property)
+      probe.remove()
+      return value
+    }
+    const text = (token: string) => resolved("color", token)
+    const fill = (token: string) => resolved("background-color", token)
+    const channels = (colour: string) =>
+      (colour.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
+
+    for (const theme of ["light", "dark"] as const) {
+      describe(`in the ${theme} theme`, () => {
+        beforeEach(async () => {
+          await render()
+          document.documentElement.classList.toggle(
+            "dark-theme",
+            theme === "dark",
+          )
+        })
+
+        afterEach(() => document.documentElement.classList.remove("dark-theme"))
+
+        it("keeps 4.5:1 for its text on the columns and on the top row", () => {
+          const page = fill("--background-color")
+          for (const ground of ["--study-surface", "--study-chrome"]) {
+            for (const ink of [
+              "--text-color",
+              "--study-muted",
+              "--study-accent-text",
+            ]) {
+              expect(
+                contrastRatio(text(ink), fill(ground), page),
+                `${ink} on ${ground}`,
+              ).toBeGreaterThanOrEqual(4.5)
+            }
+          }
+        })
+
+        it("keeps 3:1 for a control's border and the focus ring", () => {
+          for (const ground of ["--study-surface", "--study-chrome"]) {
+            for (const line of ["--study-control-border", "--study-focus"]) {
+              expect(
+                contrastRatio(fill(line), fill(ground)),
+                `${line} on ${ground}`,
+              ).toBeGreaterThanOrEqual(3)
+            }
+          }
+        })
+
+        it("is warm, not blue-grey", () => {
+          for (const ground of ["--study-surface", "--study-chrome"]) {
+            const [red, , blue] = channels(fill(ground))
+            expect(red, ground).toBeGreaterThan(blue)
+          }
+        })
+      })
+    }
+
+    it("sets the top row apart from the page by the brand brown", async () => {
+      await render()
+      expect(fill("--study-chrome")).not.toBe(fill("--study-surface"))
+      expect(fill("--study-chrome-rule")).toBe(fill("--cap-brown"))
+    })
+  })
+
   describe("its type, as the reader sizes the text", () => {
     // The tokens ship with the layout's chunk, so they are there once it is.
     /** An element sized by a study token, inside a reader at this text size. */
@@ -1441,19 +1526,59 @@ describe("StudyLayoutComponent", () => {
 
     it("is what it always was at the standard size", async () => {
       await render()
-      expect(sizeAt(null, "--study-type-ui")).toBe("13px")
-      expect(sizeAt("1", "--study-type-reading")).toBe("15px")
+      expect(sizeAt(null, "--study-type-label")).toBe("12px")
+      expect(sizeAt(null, "--study-type-ui")).toBe("14px")
+      expect(sizeAt("1", "--study-type-reading")).toBe("16px")
     })
 
     it("follows 'Aumentar texto', as the text beside it does", async () => {
       await render()
-      expect(sizeAt("1.2", "--study-type-ui")).toBe("15.6px")
-      expect(sizeAt("1.2", "--study-type-reading")).toBe("18px")
+      expect(sizeAt("1.2", "--study-type-ui")).toBe("16.8px")
+      expect(sizeAt("1.2", "--study-type-reading")).toBe("19.2px")
     })
 
     it("grows no further than the columns can use, at the largest text sizes", async () => {
       await render()
-      expect(sizeAt("2.35", "--study-type-ui")).toBe("19.5px")
+      expect(sizeAt("2.35", "--study-type-ui")).toBe("21px")
+    })
+
+    // Six sizes were in use (9.8, 12, 13, 14.7, 15, 16px): three are, whatever
+    // the tab and whatever is open beside the text.
+    it("sets everything the columns say in three sizes", async () => {
+      await render()
+      layout().openBeside(REQUEST)
+      fixture.detectChanges()
+      const sizes = new Set<string>()
+      const scan = () => {
+        const roots: NodeListOf<HTMLElement> =
+          fixture.nativeElement.querySelectorAll(
+            "study-sidebar, study-panel, study-beside, .study-chrome",
+          )
+        for (const root of roots) {
+          for (const element of root.querySelectorAll("*")) {
+            // Icons are drawn glyphs, and the text beside is the reader's.
+            if (element.closest("mat-icon, .bookBlock")) continue
+            const says = Array.from(element.childNodes).some(
+              (node) =>
+                node.nodeType === Node.TEXT_NODE && !!node.textContent?.trim(),
+            )
+            if (says || element.matches("input, textarea")) {
+              sizes.add(getComputedStyle(element).fontSize)
+            }
+          }
+        }
+      }
+      const tabs: NodeListOf<HTMLElement> =
+        fixture.nativeElement.querySelectorAll(".tab")
+      for (const tab of tabs) {
+        tab.click()
+        fixture.detectChanges()
+        scan()
+      }
+      scan()
+
+      expect(sizes.size).toBeGreaterThan(1)
+      for (const size of sizes) expect(["12px", "14px", "16px"]).toContain(size)
     })
   })
 })

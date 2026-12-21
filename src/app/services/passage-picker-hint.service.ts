@@ -25,7 +25,7 @@ export class PassagePickerHintService {
   }
 
   /**
-   * What to do about the hint now: play it, wait (the wizard is up: try again
+   * What to do about the hint now: play it, wait (the wizard is up or its offer is due: try again
    * later), or done with it (the picker has been used, or this can't be
    * remembered).
    */
@@ -33,6 +33,9 @@ export class PassagePickerHintService {
     if (this.usedThisSession || this.preferences.getPassagePickerUsed()) {
       return "done"
     }
-    return this.onboarding.isOpen ? "wait" : "play"
+    // The first visit's offer of the tour goes first, then this hint.
+    return this.onboarding.isOpen || this.onboarding.firstVisitOfferOwed
+      ? "wait"
+      : "play"
   }
 }

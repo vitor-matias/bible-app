@@ -23,7 +23,7 @@ import {
 } from "@angular/material/tree"
 import {
   type CanonGroup,
-  isClusterIntro,
+  entryLabel,
   NEW_TESTAMENT_GROUPS,
   NEW_TESTAMENT_INTRO,
   OLD_TESTAMENT_GROUPS,
@@ -160,7 +160,8 @@ export class BookSelectorComponent implements AfterViewInit, OnChanges {
       return (
         !!book &&
         (this.normalizeSearchValue(book.shortName).includes(q) ||
-          this.normalizeSearchValue(book.name).includes(q))
+          this.normalizeSearchValue(book.name).includes(q) ||
+          this.normalizeSearchValue(entryLabel(book)).includes(q))
       )
     }
 
@@ -196,15 +197,12 @@ export class BookSelectorComponent implements AfterViewInit, OnChanges {
   }>()
 
   /**
-   * Introductions read just "Introdução": the heading above gives the context.
-   * A cluster's, among the group's books, goes by its name.
+   * Introductions say what they introduce (see the canon's entryLabel).
    */
   entryLabel(bookId: string): string {
     const book = this.getBook(bookId)
     if (!book) return ""
-    return book.introSlug && !isClusterIntro(book.id)
-      ? "Introdução"
-      : book.shortName
+    return entryLabel(book)
   }
 
   getBook(bookId: string): Book | undefined {

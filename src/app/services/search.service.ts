@@ -296,7 +296,10 @@ export class SearchService {
       ...verse,
       key: `${verse.bookId}:${verse.chapterNumber}:${verse.number}`,
       // As printed, and linked as a link names it: not the number stored (Ester).
-      reference: `${book?.shortName ?? verse.bookId.toUpperCase()} ${verse.chapterNumber},${printedNumber(verse)}`,
+      // As the search page names it: a psalm by both its numbers.
+      reference: book
+        ? passageLabel(book, verse.chapterNumber, printedNumber(verse))
+        : `${verse.bookId.toUpperCase()} ${verse.chapterNumber},${printedNumber(verse)}`,
       link: [
         "/",
         book ? this.books.getUrlAbrv(book) : verse.bookId,

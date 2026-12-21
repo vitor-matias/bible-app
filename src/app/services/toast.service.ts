@@ -32,6 +32,8 @@ export interface ToastOptions {
   /** The snackbar's button on the web ("" for none); the native toast has none. */
   action?: string
   duration?: number
+  /** Runs when the snackbar's button is pressed (web only). */
+  onAction?: () => void
 }
 
 /**
@@ -62,9 +64,15 @@ export class ToastService {
       this.nativeChrome.toast(message)
       return
     }
-    this.snackBar.open(message, options.action ?? "Fechar", {
+    const snack = this.snackBar.open(message, options.action ?? "Fechar", {
       duration: options.duration ?? 3000,
     })
+    if (options.onAction) snack.onAction().subscribe(options.onAction)
+  }
+
+  /** Whether a snackbar is on screen, for what must not cover another. */
+  get showing(): boolean {
+    return !!this.document.querySelector("mat-snack-bar-container")
   }
 
   /**
@@ -108,15 +116,24 @@ export class ToastService {
   }
 
   /**
-   * Puts the snackbar showing back on top of what opened after it, as the notes
-   * do over a way back. Overlays are popovers: the browser stacks them by the
-   * order they were shown, whatever their z-index, so this shows it anew.
+   * Puts the way back, if it is the snackbar showing, on top of what opened
+   * after it, as the notes do. An undo or a message stays under, as under a
+   * dialog. Overlays are popovers: the browser stacks them by the order they
+   * were shown, whatever their z-index, so this shows it anew.
    */
   bringToFront(): void {
-    const popover = this.document
-      .querySelector("mat-snack-bar-container")
+    // The latest one: a way back that another toast replaced may still be
+    // leaving the DOM.
+    const popover = [
+      ...this.document.querySelectorAll("mat-snack-bar-container"),
+    ]
+      .at(-1)
       ?.closest<HTMLElement>("[popover]")
-    if (!popover?.matches(":popover-open")) return
+    if (
+      !popover?.querySelector("app-two-action-snack") ||
+      !popover.matches(":popover-open")
+    )
+      return
     popover.hidePopover()
     // Last among the overlays too, so that their order is the stacking order
     // that styles.css reads to fade a toast under another's backdrop.

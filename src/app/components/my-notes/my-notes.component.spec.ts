@@ -1,7 +1,15 @@
 import { signal } from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { provideRouter, Router } from "@angular/router"
-import { BehaviorSubject, Subject } from "rxjs"
+import {
+  BehaviorSubject,
+  NEVER,
+  type Observable,
+  of,
+  Subject,
+  throwError,
+} from "rxjs"
+import { BibleApiService } from "../../services/bible-api.service"
 import { BookService } from "../../services/book.service"
 import type { Citation, Mark } from "../../services/marks.service"
 import { MarksService } from "../../services/marks.service"
@@ -13,7 +21,11 @@ import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { printMedia } from "../../testing/forced-colors"
 import { createSpyObj, lastCall } from "../../testing/spy-obj"
-import { entriesOf, MyNotesComponent } from "./my-notes.component"
+import {
+  CHAPTERS_AT_ONCE,
+  entriesOf,
+  MyNotesComponent,
+} from "./my-notes.component"
 
 const mateus = { id: "mat", shortName: "Mateus", abrv: "Mt" } as Book
 const joao = { id: "jhn", shortName: "João", abrv: "Jo" } as Book
@@ -135,6 +147,34 @@ describe("entriesOf", () => {
     })
   })
 
+  // The rows show the verses by the numbers stored, which the label may not be.
+  it("keeps the chapter and the verses as stored, of a run and of a note's range", () => {
+    const entries = list([
+      ...[3, 4].map((verse) => ({
+        bookId: "mat",
+        chapter: 5,
+        verse,
+        color: "blue" as const,
+        updated: verse,
+        colorCite: cite("Mateus 5,3-4 (B 3)", 3, 4),
+      })),
+      {
+        bookId: "mat",
+        chapter: 6,
+        verse: 7,
+        note: {
+          text: "x",
+          cite: cite("Mateus 6,7-9", 7, 9),
+          to: 9,
+          updated: 50,
+        },
+      },
+    ])
+
+    expect(entries[0]).toMatchObject({ chapter: 6, verses: [7, 8, 9] })
+    expect(entries[1]).toMatchObject({ chapter: 5, verses: [3, 4] })
+  })
+
   it("lists the newest first, by when the note or colour was made", () => {
     const entries = list([
       { bookId: "mat", chapter: 1, verse: 1, color: "blue", updated: 100 },
@@ -173,6 +213,19 @@ describe("entriesOf", () => {
   })
 })
 
+/** The verses of a chapter as the API gives them: "Mateus 5, versículo 3". */
+const chapterVerses = (bookId: string, chapter: number): Verse[] =>
+  [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(
+    (number) =>
+      ({
+        bookId,
+        chapterNumber: chapter,
+        number,
+        verseLabel: String(number),
+        text: [{ type: "text", text: `${bookId} ${chapter},${number}` }],
+      }) as Verse,
+  )
+
 describe("MyNotesComponent", () => {
   let fixture: ComponentFixture<MyNotesComponent>
   let all: ReturnType<typeof signal<readonly Mark[]>>
@@ -184,6 +237,9 @@ describe("MyNotesComponent", () => {
     show: ReturnType<typeof vi.fn>
     hide: ReturnType<typeof vi.fn>
   }
+  let getChapter: ReturnType<typeof vi.fn>
+  /** What the API answers for a chapter; a spec sets it before create(). */
+  let chapterReply: (bookId: string, chapter: number) => Observable<unknown>
   let seo: { updateForMyNotes: ReturnType<typeof vi.fn> }
   let navigate: ReturnType<typeof vi.spyOn>
   let backup: {
@@ -192,7 +248,26 @@ describe("MyNotesComponent", () => {
     saveText: ReturnType<typeof vi.fn>
   }
 
+  beforeEach(() => {
+    chapterReply = (bookId, chapter) =>
+      of({ bookId, number: chapter, verses: chapterVerses(bookId, chapter) })
+  })
+
   const host = () => fixture.nativeElement as HTMLElement
+  const buttonNamed = (name: string) =>
+    [...host().querySelectorAll("button")].find((b) =>
+      b.textContent?.includes(name),
+    ) as HTMLButtonElement
+  /** «Guardar ou imprimir», open: its items are in the overlay. */
+  const openMenu = () => {
+    buttonNamed("Guardar ou imprimir").click()
+    fixture.detectChanges()
+    return [
+      ...document.querySelectorAll<HTMLButtonElement>(".mat-mdc-menu-item"),
+    ]
+  }
+  const item = (name: string) =>
+    openMenu().find((i) => i.textContent?.includes(name)) as HTMLButtonElement
   const create = (native: boolean, marks: Mark[] = []) => {
     all = signal(marks)
     unsaved = signal(false)
@@ -204,6 +279,9 @@ describe("MyNotesComponent", () => {
       hide: vi.fn().mockName("hide"),
     }
     seo = { updateForMyNotes: vi.fn().mockName("updateForMyNotes") }
+    getChapter = vi.fn((bookId: string, chapter: number) =>
+      chapterReply(bookId, chapter),
+    )
     backup = {
       save: vi.fn().mockResolvedValue(undefined),
       restore: vi.fn().mockResolvedValue(undefined),
@@ -227,6 +305,7 @@ describe("MyNotesComponent", () => {
           },
         },
         { provide: NativeChromeService, useValue: nativeChrome },
+        { provide: BibleApiService, useValue: { getChapter } },
         { provide: SeoService, useValue: seo },
         { provide: NotesBackupService, useValue: backup },
         {
@@ -274,17 +353,14 @@ describe("MyNotesComponent", () => {
       )
     })
 
-    // «Guardar uma cópia» and «Restaurar»: the notes leave the device only
-    // as a file the reader keeps.
-    it("saves a copy, and restores the file picked", async () => {
+    // «Guardar ou imprimir» holds the four buttons that were: the notes leave
+    // the device only as a file the reader keeps, or on paper.
+    it("saves a copy, and restores the file picked, from one menu", async () => {
       create(false, [
         { bookId: "mat", chapter: 5, verse: 3, color: "blue", updated: 1 },
       ])
-      const button = (name: string) =>
-        [...host().querySelectorAll("button")].find((b) =>
-          b.textContent?.includes(name),
-        ) as HTMLButtonElement
-      button("Guardar uma cópia").click()
+      expect(host().querySelectorAll(".backup button")).toHaveLength(1)
+      openMenu()[0].click()
       expect(backup.save).toHaveBeenCalled()
 
       const input = host().querySelector("input[type=file]") as HTMLInputElement
@@ -295,12 +371,81 @@ describe("MyNotesComponent", () => {
       expect(backup.restore).toHaveBeenCalledWith(picked)
     })
 
-    it("has no copy to save while nothing is marked", () => {
-      create(false)
-      const save = [...host().querySelectorAll("button")].find((b) =>
+    it("names the four items, and opens the file picker on «Restaurar uma cópia»", () => {
+      create(false, [
+        { bookId: "mat", chapter: 5, verse: 3, color: "blue", updated: 1 },
+      ])
+      const input = host().querySelector("input[type=file]") as HTMLInputElement
+      const pick = vi.spyOn(input, "click").mockReturnValue(undefined)
+      const items = openMenu()
+
+      expect(
+        items.map((i) =>
+          i.querySelector(".mat-mdc-menu-item-text")?.textContent?.trim(),
+        ),
+      ).toEqual([
+        "Guardar uma cópia",
+        "Restaurar uma cópia",
+        "Imprimir",
+        "Guardar como texto",
+      ])
+      items[1].click()
+      expect(pick).toHaveBeenCalled()
+    })
+
+    // With nothing shown to print or save as text, those two are disabled.
+    it("disables printing and the text file while the filters leave nothing", () => {
+      create(
+        false,
+        [1, 2, 3, 4, 5].map((verse) => ({
+          bookId: "mat",
+          chapter: 1,
+          verse,
+          color: "blue" as const,
+          updated: verse,
+          colorCite: cite(`Mateus 1,${verse}`, verse),
+        })),
+      )
+      const search = host().querySelector(
+        "input[type=search]",
+      ) as HTMLInputElement
+      search.value = "zzzz"
+      search.dispatchEvent(new Event("input"))
+      fixture.detectChanges()
+
+      expect(openMenu().map((i) => i.disabled)).toEqual([
+        false,
+        false,
+        true,
+        true,
+      ])
+    })
+
+    // The unsaved warning names «Guardar uma cópia»: a button for it is there.
+    it("keeps a direct «Guardar uma cópia» in the warning", () => {
+      create(false, [
+        { bookId: "mat", chapter: 5, verse: 3, color: "blue", updated: 1 },
+      ])
+      unsaved.set(true)
+      fixture.detectChanges()
+      const direct = [...host().querySelectorAll(".warning button")].find((b) =>
         b.textContent?.includes("Guardar uma cópia"),
       ) as HTMLButtonElement
-      expect(save.disabled).toBe(true)
+      direct.click()
+
+      expect(backup.save).toHaveBeenCalled()
+    })
+
+    // Nothing to save or print: only restoring a copy is offered, plainly.
+    it("offers only «Restaurar uma cópia», plain, while nothing is marked", () => {
+      create(false)
+
+      expect(host().textContent).not.toContain("Guardar ou imprimir")
+      const buttons = [...host().querySelectorAll("main button")]
+      expect(
+        buttons.map((b) => b.textContent?.replace("upload", "").trim()),
+      ).toEqual(["Restaurar uma cópia"])
+      expect(buttons[0].closest(".empty-restore")).toBeTruthy()
     })
 
     // The website, with a mouse and no touch: «Clique»; the apps stay «Toque».
@@ -483,13 +628,14 @@ describe("MyNotesComponent", () => {
     })
 
     // A colour is named in words, not shown by the swatch alone.
-    it("names the colour of a highlight in visible text, and filters by it", () => {
+    // The verses carry the colour now: the name is for a screen reader.
+    it("names the colour of a highlight for a screen reader only, and filters by it", () => {
       create(false, many())
       type("Mostrar", "blue", "change")
 
       expect(labels()).toEqual([
-        "Sublinhado a azul Mateus 2,2",
-        "Sublinhado a azul João 4,4",
+        "Sublinhado a azul: Mateus 2,2",
+        "Sublinhado a azul: João 4,4",
       ])
     })
 
@@ -500,8 +646,8 @@ describe("MyNotesComponent", () => {
       expect(labels()).toEqual([
         "Nota: João 3,16",
         "Nota: João 1,1",
-        "Sublinhado a amarelo João 2,2",
-        "Sublinhado a azul João 4,4",
+        "Sublinhado a amarelo: João 2,2",
+        "Sublinhado a azul: João 4,4",
       ])
     })
 
@@ -510,7 +656,7 @@ describe("MyNotesComponent", () => {
       create(false, many())
       type("Pesquisar", "Mateus 2")
 
-      expect(labels()).toEqual(["Sublinhado a azul Mateus 2,2"])
+      expect(labels()).toEqual(["Sublinhado a azul: Mateus 2,2"])
     })
 
     it("searches the notes' text and title, with accents and case ignored", () => {
@@ -665,10 +811,7 @@ describe("MyNotesComponent", () => {
       create(false, many())
       type("Livro", "jhn", "change")
       type("Mostrar", "notes", "change")
-      const save = [...host().querySelectorAll("button")].find((b) =>
-        b.textContent?.includes("Guardar como texto"),
-      ) as HTMLButtonElement
-      save.click()
+      item("Guardar como texto").click()
 
       expect(backup.saveText).toHaveBeenCalledWith(
         "As minhas notas\n\n2 notas\n\nSó: João, notas\n\nAmor\n— João 3,16\n\nPrincípio\n— João 1,1\n",
@@ -680,13 +823,42 @@ describe("MyNotesComponent", () => {
       const print = vi
         .spyOn(document.defaultView as Window, "print")
         .mockImplementation(() => {})
-      const button = [...host().querySelectorAll("button")].find((b) =>
-        b.textContent?.includes("Imprimir"),
-      ) as HTMLButtonElement
-      button.click()
+      item("Imprimir").click()
 
       expect(print).toHaveBeenCalled()
     })
+
+    // In the dark theme the icons kept the light theme's brown, beside white
+    // labels.
+    it.each(["light", "dark"])(
+      "draws the menu button's icon and label in one colour in the %s theme",
+      (theme) => {
+        const root = document.documentElement
+        const label = "--mat-button-outlined-label-text-color"
+        root.classList.toggle("dark-theme", theme === "dark")
+        // As custom-theme.scss sets it, which specs don't load.
+        root.style.setProperty(label, "#543d27")
+        try {
+          create(false, [
+            { bookId: "mat", chapter: 5, verse: 3, color: "blue", updated: 1 },
+          ])
+          const trigger = buttonNamed("Guardar ou imprimir")
+          const text = getComputedStyle(
+            host().querySelector(".intro-text") as Element,
+          ).color
+          const colors = ["mat-icon", ".mdc-button__label"].map(
+            (part) =>
+              getComputedStyle(trigger.querySelector(part) as Element).color,
+          )
+
+          expect(colors[0]).toBe(colors[1])
+          expect(colors[0]).not.toBe(text)
+        } finally {
+          root.classList.remove("dark-theme")
+          root.style.removeProperty(label)
+        }
+      },
+    )
 
     // All white but the swatches, which are the highlight's colour.
     it("prints the colour of a highlight", async () => {
@@ -757,8 +929,342 @@ describe("MyNotesComponent", () => {
       const kids = [...host().querySelectorAll(".entry > span")].map(
         (e) => e.className,
       )
-      expect(kids).toEqual(["label", "title", "note"])
+      // The website's row has the verses between, once the chapter is in.
+      expect(kids).toEqual(
+        native
+          ? ["label", "title", "note"]
+          : ["label", "verses", "title", "note"],
+      )
     }
+  })
+
+  describe("the verses in a row, on the website", () => {
+    const run = (verse: number, color: "blue" | "yellow" = "blue"): Mark => ({
+      bookId: "mat",
+      chapter: 5,
+      verse,
+      color,
+      updated: verse,
+      colorCite: cite(`Mateus 5,${verse}`, verse),
+    })
+    const note = (verse: number, updated = 50): Mark => ({
+      bookId: "mat",
+      chapter: 5,
+      verse,
+      note: { text: "Paz", cite: cite(`Mateus 5,${verse}`, verse), updated },
+    })
+    const rows = () => [...host().querySelectorAll("li")]
+    const verses = (row: Element) => row.querySelector(".verses")
+    const settle = async () => {
+      await fixture.whenStable()
+      fixture.detectChanges()
+    }
+
+    it("puts the reference first and the verses' text after it, in the reading font", async () => {
+      create(false, [run(3)])
+      await settle()
+
+      const kids = [...host().querySelectorAll(".entry > span")]
+      expect(kids.map((k) => k.className)).toEqual(["label", "verses"])
+      expect(kids[0].textContent).toContain("Mateus 5,3")
+      expect(verses(rows()[0])?.textContent).toBe("mat 5,3")
+      expect(getComputedStyle(kids[1]).fontFamily).toContain("Literata")
+      // Two lines at most.
+      expect(
+        getComputedStyle(kids[1]).getPropertyValue("-webkit-line-clamp"),
+      ).toBe("2")
+      // The reference is the strongest.
+      expect(Number(getComputedStyle(kids[0]).fontWeight)).toBeGreaterThan(
+        Number(getComputedStyle(kids[1]).fontWeight),
+      )
+    })
+
+    // As in the reader: the colour's tint and the underline of its style.
+    it("paints a highlight's verses with its colour and underline style", async () => {
+      create(false, [run(3, "blue")])
+      await settle()
+      const text = host().querySelector(".verses .text") as HTMLElement
+
+      expect(host().querySelector(".verses")?.getAttribute("data-mark")).toBe(
+        "blue",
+      )
+      expect(getComputedStyle(text).backgroundColor).not.toBe(
+        "rgba(0, 0, 0, 0)",
+      )
+      expect(getComputedStyle(text).textDecorationLine).toBe("underline")
+      expect(getComputedStyle(text).textDecorationStyle).toBe("dotted")
+    })
+
+    it("shows a note's verses unpainted", async () => {
+      create(false, [note(9)])
+      await settle()
+      const text = host().querySelector(".verses .text") as HTMLElement
+
+      expect(text.textContent).toBe("mat 5,9")
+      expect(getComputedStyle(text).backgroundColor).toBe("rgba(0, 0, 0, 0)")
+      expect(getComputedStyle(text).textDecorationLine).toBe("none")
+    })
+
+    // A range, and verses apart: each as the chapter has it.
+    it("joins the verses of a run, by their stored numbers, not the printed label", async () => {
+      create(false, [
+        { ...run(2), colorCite: cite("Ester 4,2 (C 3)", 2) },
+        { ...run(4), colorCite: cite("Ester 4,2 (C 3)", 2) },
+      ])
+      await settle()
+
+      expect(verses(rows()[0])?.textContent).toBe("mat 5,2 mat 5,4")
+    })
+
+    it("names the colour for a screen reader only", async () => {
+      create(false, [run(3, "yellow")])
+      await settle()
+
+      const kind = host().querySelector("li .visually-hidden")
+      expect(kind?.textContent).toBe("Sublinhado a amarelo:")
+      expect(host().querySelector(".kind")).toBeNull()
+    })
+
+    // Three runs in one chapter, a fourth in another: two requests.
+    it("asks for each chapter once", async () => {
+      create(false, [
+        run(1),
+        run(3),
+        note(5),
+        { ...run(1), chapter: 6, colorCite: cite("Mateus 6,1", 1) },
+      ])
+      await settle()
+
+      expect(getChapter).toHaveBeenCalledTimes(2)
+      expect(getChapter).toHaveBeenCalledWith("mat", 5)
+      expect(getChapter).toHaveBeenCalledWith("mat", 6)
+    })
+
+    it(`asks for ${CHAPTERS_AT_ONCE} chapters at a time`, async () => {
+      const pending = new Map<number, Subject<unknown>>()
+      chapterReply = (_, chapter) => {
+        const reply = new Subject<unknown>()
+        pending.set(chapter, reply)
+        return reply
+      }
+      const marks = [1, 2, 3, 4, 5, 6].map((chapter) => ({
+        ...run(1),
+        chapter,
+        updated: chapter,
+      }))
+      create(false, marks)
+      await settle()
+      expect(getChapter).toHaveBeenCalledTimes(CHAPTERS_AT_ONCE)
+
+      const [first] = [...pending.keys()]
+      pending.get(first)?.next({ bookId: "mat", number: first, verses: [] })
+      pending.get(first)?.complete()
+      await settle()
+      expect(getChapter).toHaveBeenCalledTimes(CHAPTERS_AT_ONCE + 1)
+    })
+
+    // Typing in the filters changes the rows, never what was asked.
+    it("does not ask again as the filters change", async () => {
+      const many = [1, 2, 3, 4, 5].map((chapter) => ({
+        ...run(1),
+        chapter,
+        updated: chapter,
+        colorCite: cite(`Mateus ${chapter},1`, 1),
+      }))
+      create(false, many)
+      await settle()
+      expect(getChapter).toHaveBeenCalledTimes(5)
+
+      const search = host().querySelector(
+        "input[type=search]",
+      ) as HTMLInputElement
+      for (const word of ["M", "Ma", "Mateus 2", "", "Mateus 3"]) {
+        search.value = word
+        search.dispatchEvent(new Event("input"))
+        await settle()
+      }
+
+      expect(getChapter).toHaveBeenCalledTimes(5)
+    })
+
+    // Only the rows shown ask: what a filter hides waits until it shows.
+    it("asks only for the rows shown", async () => {
+      const many = [1, 2, 3, 4, 5].map((chapter) => ({
+        ...run(1),
+        chapter,
+        updated: chapter,
+        colorCite: cite(`Mateus ${chapter},1`, 1),
+      }))
+      create(false, many.slice(0, 5))
+      await settle()
+      getChapter.mockClear()
+      const search = host().querySelector(
+        "input[type=search]",
+      ) as HTMLInputElement
+      search.value = "Mateus 2"
+      search.dispatchEvent(new Event("input"))
+      all.set([
+        ...many,
+        {
+          ...run(1),
+          bookId: "jhn",
+          chapter: 9,
+          updated: 99,
+          colorCite: cite("João 9,1", 1),
+        },
+      ])
+      await settle()
+      expect(getChapter).not.toHaveBeenCalled()
+
+      search.value = ""
+      search.dispatchEvent(new Event("input"))
+      await settle()
+      expect(getChapter).toHaveBeenCalledOnce()
+      expect(getChapter).toHaveBeenCalledWith("jhn", 9)
+    })
+
+    it("shows no text, and no error, while a chapter loads", async () => {
+      chapterReply = () => NEVER
+      create(false, [run(3)])
+      await settle()
+
+      expect(rows()).toHaveLength(1)
+      expect(verses(rows()[0])).toBeNull()
+      expect(rows()[0].textContent).toContain("Mateus 5,3")
+      expect(host().querySelector("[role=alert]")).toBeNull()
+    })
+
+    it("shows no text, and no error, when a chapter fails; the others still show", async () => {
+      chapterReply = (bookId, chapter) =>
+        chapter === 5
+          ? throwError(() => new Error("offline"))
+          : of({
+              bookId,
+              number: chapter,
+              verses: chapterVerses(bookId, chapter),
+            })
+      create(false, [
+        run(3),
+        { ...run(1), chapter: 6, colorCite: cite("Mateus 6,1", 1) },
+      ])
+      await settle()
+
+      const [failed, loaded] = rows()
+      expect(verses(failed)).toBeNull()
+      expect(failed.textContent).toContain("Mateus 5,3")
+      expect(verses(loaded)?.textContent).toBe("mat 6,1")
+      expect(host().querySelector("[role=alert]")).toBeNull()
+    })
+
+    // The apps' rows are as they were: no chapters asked for, no text.
+    it("asks for nothing in the apps, and shows no text", async () => {
+      create(true, [run(3), note(5)])
+      await settle()
+
+      expect(getChapter).not.toHaveBeenCalled()
+      expect(host().querySelector(".verses")).toBeNull()
+      expect(rows()).toHaveLength(2)
+    })
+
+    it("does not print the verses", async () => {
+      create(false, [run(3)])
+      await settle()
+      try {
+        await printMedia(true)
+        expect(
+          getComputedStyle(host().querySelector(".verses") as Element).display,
+        ).toBe("none")
+      } finally {
+        await printMedia(false)
+      }
+    })
+
+    describe("a note and a highlight of one passage", () => {
+      const pair = (): Mark[] => [
+        { ...run(9), updated: 10, colorCite: cite("Mateus 5,9", 9) },
+        note(9, 30),
+      ]
+
+      it("are one row, with the colour and the note, in the place of the newer", async () => {
+        create(false, [run(1), ...pair(), run(2)])
+        await settle()
+
+        // Newest first: the note (30) leads, the pair's highlight (10) merges in.
+        expect(rows()).toHaveLength(3)
+        const [merged] = rows()
+        expect(merged.querySelector(".swatch")).toBeTruthy()
+        expect(merged.querySelector(".note-icon")).toBeTruthy()
+        expect(merged.querySelector(".note")?.textContent).toBe("Paz")
+        expect(merged.textContent).toContain("Sublinhado a azul:")
+        expect(merged.textContent).toContain("Nota:")
+        expect(verses(merged)?.getAttribute("data-mark")).toBe("blue")
+      })
+
+      it("keep their own entries for the counts, the filters and the text file", async () => {
+        create(false, [...pair(), run(1), run(2), run(3)])
+        await settle()
+
+        expect(rows()).toHaveLength(4)
+        expect(host().querySelector(".count")?.textContent).toBe(
+          "1 nota e 4 sublinhados",
+        )
+        expect(fixture.componentInstance.shown()).toHaveLength(5)
+        item("Guardar como texto").click()
+        const text = backup.saveText.mock.calls[0][0] as string
+        expect(text.match(/— Mateus 5,9/g)).toHaveLength(2)
+      })
+
+      it("show apart when a filter leaves out the other", async () => {
+        create(false, [...pair(), run(1), run(2), run(3)])
+        const kind = host().querySelector("select") as HTMLSelectElement
+        kind.value = "notes"
+        kind.dispatchEvent(new Event("change"))
+        await settle()
+
+        expect(rows()).toHaveLength(1)
+        expect(rows()[0].querySelector(".swatch")).toBeNull()
+        expect(verses(rows()[0])?.getAttribute("data-mark")).toBeNull()
+
+        kind.value = "highlights"
+        kind.dispatchEvent(new Event("change"))
+        await settle()
+        expect(rows()).toHaveLength(4)
+        expect(host().querySelector(".note")).toBeNull()
+      })
+
+      it("stay apart for the same label in two books", async () => {
+        create(false, [
+          { ...run(9), colorCite: cite("Mateus 5,9", 9) },
+          {
+            bookId: "jhn",
+            chapter: 5,
+            verse: 9,
+            note: { text: "Paz", cite: cite("Mateus 5,9", 9), updated: 30 },
+          },
+        ])
+        await settle()
+
+        expect(rows()).toHaveLength(2)
+      })
+
+      it("stay as two rows in the apps", () => {
+        create(true, pair())
+
+        expect(rows()).toHaveLength(2)
+      })
+    })
+  })
+
+  describe("the page's font", () => {
+    it("is the app's interface font, as the body's", () => {
+      create(false)
+      const main = host().querySelector("main") as HTMLElement
+
+      expect(getComputedStyle(main).fontFamily).toBe(
+        getComputedStyle(document.body).fontFamily,
+      )
+      expect(getComputedStyle(main).fontFamily).toContain("Roboto")
+    })
   })
 
   describe("in the apps", () => {

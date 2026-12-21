@@ -35,4 +35,62 @@ describe("StudyBesideComponent", () => {
       true,
     ])
   })
+  // A grey band behind every line of the cited verses weighed more than the
+  // text it marked: the wash is the brand brown, light.
+  describe("the verses it cites", () => {
+    const passage = {
+      key: "k",
+      label: "Zacarias 3,10",
+      bookId: "zec",
+      chapterNumber: 3,
+      verseStart: 2,
+      link: [],
+      queryParams: null,
+      chapter: {
+        bookId: "zec",
+        number: 3,
+        verses: [1, 2].map((number) => ({
+          bookId: "zec",
+          chapterNumber: 3,
+          number,
+          numberLabel: String(number),
+          verseLabel: String(number),
+          text: [{ type: "text", text: `verso ${number}` }],
+        })),
+      },
+    }
+
+    /** The colour painted behind the words of the verse, and the alpha of it. */
+    const washOf = (fixture: { nativeElement: HTMLElement }, id: string) => {
+      const run = fixture.nativeElement.querySelector(
+        `[id="parallel-${id}"] .verseRun`,
+      )
+      const [, , , alpha = "1"] = (
+        getComputedStyle(run as Element).backgroundColor.match(/[\d.]+/g) ?? []
+      ).slice(0, 4)
+      return Number(alpha)
+    }
+
+    afterEach(() => document.documentElement.classList.remove("dark-theme"))
+
+    for (const theme of ["light", "dark"] as const) {
+      it(`marks them with a light wash, not a band, in the ${theme} theme`, async () => {
+        document.documentElement.classList.toggle(
+          "dark-theme",
+          theme === "dark",
+        )
+        TestBed.configureTestingModule({ providers: [provideRouter([])] })
+        const fixture = TestBed.createComponent(StudyBesideComponent)
+        fixture.componentRef.setInput("passage", passage)
+        document.body.append(fixture.nativeElement)
+        await fixture.whenStable()
+
+        const cited = washOf(fixture, "2")
+        expect(cited).toBeGreaterThan(0)
+        expect(cited).toBeLessThanOrEqual(0.1)
+        expect(washOf(fixture, "1")).toBe(0)
+        fixture.nativeElement.remove()
+      })
+    }
+  })
 })

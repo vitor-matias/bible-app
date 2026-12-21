@@ -82,10 +82,6 @@
   color: inherit;
 }
 
-.kind {
-  font-size: 90%;
-}
-
 /* The reader's own heading for a note, above its text. */
 .title {
   font-weight: bold;
@@ -94,6 +90,7 @@
 
 .warning {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: flex-start;
   margin: 0 0 1rem;
@@ -148,7 +145,7 @@
   width: 100%;
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background-color: var(--background-color);
   color: var(--text-color);
@@ -156,8 +153,7 @@
   font-size: 16px;
 }
 
-.field :is(input, select):focus-visible,
-.tools button:focus-visible {
+.field :is(input, select):focus-visible {
   outline: 2px solid var(--text-color);
   outline-offset: 2px;
 }
@@ -179,15 +175,66 @@
   min-height: 44px;
 }
 
-.tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 1rem;
+.backup button,
+.warning button,
+.empty-restore button {
+  min-height: 44px;
 }
 
-.tools button {
-  min-height: 44px;
+.empty-restore {
+  margin: 0;
+  text-align: center;
+}
+
+/* The website's row: the reference first and strongest, then the verses as
+   the reader paints them (verse.component.css), two lines of them at most. */
+.entry.web .label {
+  font-weight: 600;
+}
+
+.verses {
+  --mark: transparent;
+  --mark-line: currentcolor;
+  --mark-style: solid;
+  font-family: var(--font-reading);
+  font-size: 90%;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.verses[data-mark] .text {
+  background-color: var(--mark);
+  text-decoration: underline 0.08em var(--mark-line);
+  text-decoration-style: var(--mark-style);
+  text-underline-offset: 0.25em;
+  text-decoration-skip-ink: none;
+}
+
+.verses[data-mark="yellow"] {
+  --mark: var(--mark-yellow);
+  --mark-line: var(--mark-yellow-line);
+}
+
+.verses[data-mark="blue"] {
+  --mark: var(--mark-blue);
+  --mark-line: var(--mark-blue-line);
+  --mark-style: dotted;
+}
+
+.verses[data-mark="orange"] {
+  --mark: var(--mark-orange);
+  --mark-line: var(--mark-orange-line);
+  --mark-style: dashed;
+}
+
+.verses[data-mark="purple"] {
+  --mark: var(--mark-purple);
+  --mark-line: var(--mark-purple-line);
+  --mark-style: double;
 }
 
 .print-title {
@@ -242,7 +289,7 @@
   .backup,
   .filters,
   .results,
-  .tools {
+  .verses {
     display: none !important;
   }
 

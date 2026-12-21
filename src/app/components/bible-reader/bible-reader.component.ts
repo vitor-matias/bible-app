@@ -15,6 +15,7 @@ import {
   type OnInit,
   PendingTasks,
   PLATFORM_ID,
+  signal,
   type Type,
   untracked,
   ViewChild,
@@ -63,12 +64,17 @@ import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NetworkService } from "../../services/network.service"
 import { NotesService } from "../../services/notes.service"
 import { OfflineDataService } from "../../services/offline-data.service"
+import { OnboardingService } from "../../services/onboarding.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { TextSelectionService } from "../../services/text-selection.service"
-import { CHAPTER_STEP, ToastService } from "../../services/toast.service"
+import {
+  CHAPTER_STEP,
+  ToastService,
+  UNDO_MS,
+} from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { introductionTitle, passageLabel } from "../../utils/passage-label"
 import {
@@ -90,12 +96,18 @@ import { StudyLayoutComponent } from "../study-layout/study-layout.component"
 import { StudyTrailComponent } from "../study-trail/study-trail.component"
 import { VerseComponent } from "../verse/verse.component"
 import { VerseSelectionBarComponent } from "../verse-selection-bar/verse-selection-bar.component"
+import { watchArrowScroll } from "./arrow-scroll"
 
 /** How long «A tentar…» shows at least: offline, a retry fails at once, unseen. */
 export const RETRY_FEEDBACK_MS = 1000
 
 /** The key of no verse, for a link to one the chapter lacks. */
 const NO_VERSE = -1
+
+/** What a first visit at a shared passage is told, instead of the tour over it. */
+const TOUR_OFFER = "É a primeira vez aqui? Veja como usar a app."
+/** Long enough for the verse to be read and marked first. */
+const TOUR_OFFER_DELAY_MS = 3000
 
 @Component({
   selector: "bible-reader",
@@ -199,6 +211,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     )
   }
   private toast = inject(ToastService)
+  private onboarding = inject(OnboardingService)
+  private tourOfferTimer?: ReturnType<typeof setTimeout>
   private bottomSheet = inject(MatBottomSheet)
   private nativeFootnotes = inject(NativeFootnotesService)
   private location = inject(Location)
@@ -207,10 +221,24 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private linkedNotes: string | null = null
   private dismissLinkedNotes?: () => void
   private stopTrackingScroll?: () => void
+  private stopWatchingArrows?: () => void
+  /** The reader scrolled down: on a phone the chapter arrows fade out of the text's way. */
+  private arrowsScrolledAway = signal(false)
+  /** Verses chosen or auto-scroll running have controls at the foot: the arrows stay up with them. */
+  protected get arrowsAway(): boolean {
+    return (
+      this.arrowsScrolledAway() &&
+      !this.verseSelection.count() &&
+      !this.showAutoScrollControls &&
+      !this.autoScrollService.autoScrollEnabled
+    )
+  }
   private unregisterBackCloser = this.backButton.register(
     () => {
       if (!this.bookDrawer?.opened) return false
-      this.bookDrawer.close()
+      // The chapters of a book chosen: Back goes to the books, then closes.
+      if (this.pickedBook) this.backToBooks()
+      else this.bookDrawer.close()
       return true
     },
     () => !!this.bookDrawer?.opened,
@@ -230,8 +258,16 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     if (content?.nativeElement === this.drawerContentRef?.nativeElement) return
     this.drawerContentRef = content
     this.stopTrackingScroll?.()
+    this.stopWatchingArrows?.()
     this.stopTrackingScroll = content
       ? this.nativeChrome.trackScroll(content.nativeElement)
+      : undefined
+    this.stopWatchingArrows = content
+      ? watchArrowScroll(
+          content.nativeElement,
+          (away) => this.arrowsScrolledAway.set(away),
+          () => this.autoScrollService.autoScrollEnabled,
+        )
       : undefined
   }
   get drawerContent(): ElementRef<HTMLElement> {
@@ -270,6 +306,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   bookParam: string | null = null
   chapterParam: string | null = null
   showBooks = true
+  /** The book chosen in the drawer's list, whose chapters it then shows. */
+  pickedBook?: Book
+  pickedChapters: Chapter[] = []
   private autoScrollControlsPreference = false
 
   /**
@@ -619,6 +658,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    clearTimeout(this.tourOfferTimer)
+    this.onboarding.settleFirstVisitOffer()
     // Back would let a pick go that no page shows, and the hint show over
     // another page.
     this.verseSelection.clear()
@@ -635,6 +676,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.chapterSubscription?.unsubscribe()
     this.animationService.cancelPendingRealign()
     this.stopTrackingScroll?.()
+    this.stopWatchingArrows?.()
     // AutoScrollService handles its own cleanup now if we stop it, or the component stopping it
   }
 
@@ -908,6 +950,65 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.goToPassage(event)
     // Optional: study mode's rail has no drawer to close.
     this.bookDrawer?.close()
+  }
+
+  /**
+   * The drawer's list: a book with chapters shows them, to choose from; one
+   * without (a single chapter, an introduction, the index) opens at once.
+   */
+  onDrawerBookSubmit(event: { bookId: string }) {
+    const book = this.bookService.findBook(event.bookId)
+    const count = book?.chapterCount ?? 0
+    if (
+      !book ||
+      book.introSlug ||
+      book.id === PASTORAL_INDEX_BOOK.id ||
+      count < 2
+    ) {
+      this.onBookSubmit(event)
+      return
+    }
+    this.pickedBook = book
+    // The list names no chapters until a book is read: numbers, then.
+    const chapters =
+      book.chapters ??
+      Array.from({ length: book.chapterCount }, (_, i) => ({
+        bookId: book.id,
+        number: i + 1,
+      }))
+    this.pickedChapters =
+      book.introduction?.length || BookService.introSlugFor(book)
+        ? [{ bookId: book.id, number: 0, title: "Introdução" }, ...chapters]
+        : chapters
+    this.cdr.markForCheck()
+    this.focusInDrawer(".chapterSelectorButton[tabindex='0']")
+  }
+
+  onPickedChapterSubmit(event: { chapterNumber: number }) {
+    const book = this.pickedBook
+    if (book)
+      this.goToPassage({ bookId: book.id, chapter: event.chapterNumber })
+    this.bookDrawer?.close()
+  }
+
+  /** From a book's chapters to the list, with the book as it was left. */
+  backToBooks(event?: Event): void {
+    event?.stopPropagation()
+    event?.preventDefault()
+    const id = this.pickedBook?.id
+    this.pickedBook = undefined
+    this.cdr.markForCheck()
+    this.focusInDrawer(`[data-book-id="${id}"]`)
+  }
+
+  private focusInDrawer(selector: string): void {
+    afterNextRender(
+      () =>
+        this.host
+          .querySelector<HTMLElement>(`.bookSelector ${selector}`)
+          ?.focus(),
+      { injector: this.injector },
+    )
   }
 
   /** Without a chapter: chapter 1 rather than the introduction, except for
@@ -1202,6 +1303,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
     this.chapter = chapterData
     this.chapterNumber = chapter
+    this.arrowsScrolledAway.set(false)
     this.linkedVerse = undefined
     this.verseSelection.setChapter(this.book, chapter, chapterData.verses)
     if (chapterData.verses?.length) this.verseSelection.offerHint()
@@ -1257,7 +1359,26 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.preferencesService.setLastChapterNumber(this.chapterNumber)
     }
     this.releasePrerender()
+    this.scheduleTourOffer()
     afterNextRender(() => this.openLinkedNotes(), { injector: this.injector })
+  }
+
+  /**
+   * A first visit that came to a passage is offered the tour, once, a few
+   * seconds after the verse is in view; never over a selection or a toast.
+   */
+  private scheduleTourOffer(): void {
+    if (!this.onboarding.firstVisitOfferOwed || this.tourOfferTimer) return
+    this.tourOfferTimer = setTimeout(() => {
+      this.tourOfferTimer = undefined
+      this.onboarding.settleFirstVisitOffer()
+      if (this.verseSelection.count() || this.toast.showing) return
+      this.toast.show(TOUR_OFFER, {
+        action: "Ver",
+        duration: UNDO_MS,
+        onAction: () => this.onboarding.open("menu"),
+      })
+    }, TOUR_OFFER_DELAY_MS)
   }
 
   /**

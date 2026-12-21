@@ -185,6 +185,33 @@ describe("SearchService", () => {
     })
   })
 
+  // The search page says «Salmo 103 (102),8», and so must the panel.
+  it("names a psalm as the search page does, with its liturgical number", async () => {
+    const psalms = { ...MATTHEW, id: "psa", shortName: "Salmos" } as Book
+    bookService.findBook.mockReturnValue(psalms)
+    api.search.mockReturnValue(
+      of({
+        verses: [
+          {
+            bookId: "psa",
+            chapterNumber: 103,
+            number: 8,
+            verseLabel: "8",
+            text: [{ type: "text", text: "O Senhor é clemente" }],
+          },
+        ],
+        total: 1,
+        currentPage: 1,
+        totalPages: 1,
+      }),
+    )
+
+    const outcome = await firstValueFrom(service.run("clemente", 30))
+
+    if (outcome.kind !== "results") throw new Error("expected results")
+    expect(outcome.hits[0].reference).toBe("Salmo 103 (102),8")
+  })
+
   it("searches the text for anything else, and readies what it finds", async () => {
     api.search.mockReturnValue(
       of({

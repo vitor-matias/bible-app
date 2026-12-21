@@ -146,6 +146,27 @@ test.describe("Book selector drawer", () => {
     ).toBeVisible()
   })
 
+  test("choosing a book shows its chapters; Escape goes back to the books", async ({
+    page,
+  }) => {
+    await page.goto("/jo/1")
+    await page.locator("verse").first().waitFor({ timeout: 15_000 })
+    await page.locator(".bookSelectorButton mat-button-toggle").first().click()
+    const drawer = page.locator("mat-drawer")
+
+    await drawer.locator("[data-book-id='psa']").click()
+    await expect(drawer.locator(".picked-book-name")).toHaveText("Livro dos Salmos")
+    await expect(page).toHaveURL(/\/jo\/1/)
+
+    await page.keyboard.press("Escape")
+    await expect(drawer.locator("book-selector")).toBeVisible()
+    await expect(drawer).toBeVisible()
+
+    await drawer.locator("[data-book-id='psa']").click()
+    await drawer.getByRole("button", { name: /^23/ }).click()
+    await expect(page).toHaveURL(/\/(sl|salmos)\/23/)
+  })
+
   // bible-canon.ts lists the books by id and BookSelectorComponent.getBook
   // matches them exactly against the live book list. An id that does not
   // resolve renders an empty button instead of failing, so the only place the
@@ -389,10 +410,25 @@ test.describe("Onboarding", () => {
   test.describe("first visit", () => {
     test.use({ skipOnboarding: false })
 
-    test("greets a first-time visitor and remembers being dismissed", async ({
+    test("a shared passage opens to the verse, with a toast offering the tour", async ({
       page,
     }) => {
       await page.goto("/jo/1")
+
+      const toast = page.locator("mat-snack-bar-container")
+      await expect(toast).toContainText("É a primeira vez aqui?", {
+        timeout: 15_000,
+      })
+      await expect(page.locator("onboarding")).toHaveCount(0)
+
+      await toast.getByRole("button", { name: "Ver" }).click()
+      await expect(page.locator("onboarding")).toBeVisible()
+    })
+
+    test("greets a first-time visitor and remembers being dismissed", async ({
+      page,
+    }) => {
+      await page.goto("/")
 
       const wizard = page.locator("onboarding")
       await expect(wizard).toBeVisible({ timeout: 15_000 })
@@ -407,6 +443,23 @@ test.describe("Onboarding", () => {
         await page.evaluate(() => localStorage.getItem("onboardingSeen")),
       ).toBe("true")
     })
+  })
+
+  test("«Texto e tema» in the menu opens a sheet that changes the theme at once", async ({
+    page,
+  }) => {
+    await page.goto("/jo/1")
+    await page.locator("verse").first().waitFor({ timeout: 15_000 })
+
+    await page.locator(".menuButton").click()
+    await page.getByRole("menuitem", { name: /Texto e tema/ }).click()
+    const sheet = page.locator("text-theme-sheet")
+    await sheet.getByRole("radio", { name: "Escuro" }).click()
+    await expect(page.locator("html")).toHaveClass(/dark-theme/)
+
+    await page.keyboard.press("Escape")
+    await expect(sheet).toHaveCount(0)
+    await expect(page.locator(".menuButton")).toBeFocused()
   })
 
   test("can be reopened from the header menu and ends on install instructions", async ({

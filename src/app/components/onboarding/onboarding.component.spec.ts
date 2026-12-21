@@ -144,6 +144,27 @@ describe("OnboardingComponent", () => {
     }
   })
 
+  // The install step's window met the text mid-line («Instalar a partir do
+  // navegador» showing half): it fades out, and the end clears the fade.
+  it("fades the install step's foot, and scrolls its last line clear of the fade", async () => {
+    await page.viewport(1280, 800)
+    try {
+      create()
+      element.style.width = "520px"
+      goToInstallStep()
+      const body = element.querySelector(".body") as HTMLElement
+      expect(getComputedStyle(body).maskImage).toContain("linear-gradient")
+
+      body.scrollTop = body.scrollHeight
+      const last = body.lastElementChild as HTMLElement
+      expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        body.getBoundingClientRect().bottom - 26, // the fade's 28px, to the pixel
+      )
+    } finally {
+      await page.viewport(800, 600)
+    }
+  })
+
   it("shows the app logo on the welcome step and an icon afterwards", () => {
     create()
 

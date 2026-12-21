@@ -26,6 +26,9 @@ export const FIRST_LAUNCH_DELAY_MS = 800
 /** The /app landing page, with or without a trailing slash or query. */
 const isLanding = (url: string) => /^\/app\/?([?#]|$)/.test(url)
 
+/** An address that is a passage, not «/», «/sobre/…» or a single page. */
+const isPassage = (path: string) => /^\/(?!sobre\/)[^/]+\/[^/]+/.test(path)
+
 @Injectable({
   providedIn: "root",
 })
@@ -39,6 +42,20 @@ export class OnboardingService {
     OnboardingResult
   > | null = null
   private nativeOpen = false
+  private offerOwed = false
+
+  /**
+   * A first visit arrived at a passage: it is owed a toast offering the
+   * tour, not the tour over the verse. The hints wait for it (see claim).
+   */
+  get firstVisitOfferOwed(): boolean {
+    return this.offerOwed
+  }
+
+  /** The toast was shown or let go: once per visit. */
+  settleFirstVisitOffer(): void {
+    this.offerOwed = false
+  }
 
   /** Whether the wizard is up, in the web page or the native sheet. */
   get isOpen(): boolean {
@@ -70,6 +87,12 @@ export class OnboardingService {
           ),
         )
         .subscribe(() => this.showOnFirstLaunch(search, ""))
+      return false
+    }
+
+    // The apps show their own welcome; the web's shared verse stays in view.
+    if (!this.nativeChrome.enabled && isPassage(path)) {
+      this.offerOwed = true
       return false
     }
 

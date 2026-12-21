@@ -279,15 +279,17 @@ export class VerseSelectionService {
 
   /**
    * Highlights the verses chosen in `color`, or takes their highlight away
-   * (null), and lets them go, so the colour shows. Taken away, it can be put
-   * back: Desfazer.
+   * (null). The apps let them go, so the colour shows; the website keeps
+   * them chosen, so a note can follow, and the bar's tick follows the colour,
+   * Desfazer's too. A pick or chapter the reader changes while the save runs
+   * is left as it is. Taken away, it can be put back: Desfazer.
    */
   async mark(color: MarkColorId | null): Promise<void> {
     const verses = this.chosen()
     if (!verses.length) return
     const label = this.label()
     const passage = this.passage
-    this.clear()
+    if (this.nativeChrome.enabled) this.clear()
     try {
       const change = await this.marks.setColor(
         verses,

@@ -84,8 +84,10 @@
   margin-left: 8px;
 }
 
+/* The app's interface font (the body's), not the system's sans-serif:
+   Helvetica on an iPhone, where the rest of the app is Roboto. */
 .book-index-container {
-  font-family: sans-serif;
+  font-family: inherit;
   color: var(--text-color);
   padding: 8px 12px 3rem;
   box-sizing: border-box;

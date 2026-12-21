@@ -427,6 +427,86 @@ describe("VerseSelectionService", () => {
       expect(selection.count()).toBe(0)
     })
 
+    // The website keeps the verses chosen, so a note can follow the colour.
+    describe("on the website", () => {
+      beforeEach(() => {
+        native.enabled = false
+      })
+
+      it("keeps the verses chosen after a colour is given, or taken", async () => {
+        selection.tap(verses[1])
+        selection.tap(verses[2])
+        await selection.mark("orange")
+        expect(selection.verses()).toEqual([verses[1], verses[2]])
+
+        await selection.mark(null)
+        expect(selection.verses()).toEqual([verses[1], verses[2]])
+      })
+
+      // The bar's tick reads the colours stored (signals): Desfazer changes
+      // those, and the verses stay for the tick to follow.
+      it("keeps the verses chosen after Desfazer", async () => {
+        const change = {
+          keys: ["psa 23 2"],
+          before: [],
+          after: [
+            { bookId: "psa", chapter: 23, verse: 2, color: "blue", updated: 2 },
+          ],
+        }
+        marks.setColor.mockResolvedValue(change)
+        selection.tap(verses[1])
+        await selection.mark("blue")
+        const [, , undo] = toast.showUndo.mock.lastCall ?? []
+        undo()
+
+        await vi.waitFor(() => expect(marks.undo).toHaveBeenCalledWith(change))
+        expect(selection.verses()).toEqual([verses[1]])
+      })
+
+      // The save takes a moment: the pick the reader changes is theirs.
+      it("leaves a pick changed while the save ran", async () => {
+        let finish = () => {}
+        marks.setColor.mockReturnValue(
+          new Promise((resolve) => {
+            finish = () => resolve({ keys: [], before: [], after: [] })
+          }),
+        )
+        selection.tap(verses[1])
+        const saving = selection.mark("orange")
+        selection.tap(verses[3])
+        const changed = selection.verses()
+        expect(changed).not.toEqual([verses[1]])
+        finish()
+        await saving
+
+        expect(selection.verses()).toEqual(changed)
+      })
+
+      it("leaves the new chapter's pick alone when the chapter changed meanwhile", async () => {
+        let finish = () => {}
+        marks.setColor.mockReturnValue(
+          new Promise((resolve) => {
+            finish = () => resolve({ keys: [], before: [], after: [] })
+          }),
+        )
+        selection.tap(verses[1])
+        const saving = selection.mark("orange")
+        selection.setChapter(book, 24, [verse(1)])
+        finish()
+        await saving
+
+        expect(selection.count()).toBe(0)
+      })
+    })
+
+    it("lets the verses go in the apps, as it did", async () => {
+      native.enabled = true
+      selection.tap(verses[1])
+      await selection.mark("orange")
+
+      expect(selection.count()).toBe(0)
+    })
+
     // Verses apart (2 and 4): the link ran over 3 as well, and opening it from
     // «As minhas notas» lit up a verse that was not chosen.
     it("links verses apart to their first run, not over the gap", async () => {

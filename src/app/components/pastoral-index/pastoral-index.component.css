@@ -19,7 +19,7 @@
   --mat-form-field-outlined-container-shape: 22px;
   --mat-form-field-container-height: 44px;
   --mat-form-field-container-vertical-padding: 10px;
-  --mat-form-field-outlined-outline-color: var(--border-color);
+  --mat-form-field-outlined-outline-color: var(--control-border);
   --mat-form-field-outlined-input-text-color: var(--text-color);
   --mat-form-field-outlined-caret-color: var(--text-color);
   --mat-form-field-leading-icon-color: color-mix(in srgb, var(--text-color) 70%, transparent);

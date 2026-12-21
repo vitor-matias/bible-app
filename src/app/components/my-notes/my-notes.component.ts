@@ -15,8 +15,11 @@ import {
 import { takeUntilDestroyed, toSignal } from "@angular/core/rxjs-interop"
 import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
+import { MatMenuModule } from "@angular/material/menu"
 import { MatToolbarModule } from "@angular/material/toolbar"
 import { Router, RouterLink } from "@angular/router"
+import { catchError, EMPTY, map, mergeMap, Subject, take } from "rxjs"
+import { BibleApiService } from "../../services/bible-api.service"
 import { BookService } from "../../services/book.service"
 import { MARK_COLORS, MarksService } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
@@ -27,14 +30,23 @@ import { ThemeService } from "../../services/theme.service"
 import {
   entriesOf,
   type MyNotesEntry,
+  mergedRows,
   noteKey,
 } from "../../utils/notes-entries"
 import { notesText } from "../../utils/notes-text"
 import { clickIfMouse } from "../../utils/pointer-hint"
-import { foldText, indexOfWord, searchWords } from "../../utils/text-search"
+import {
+  foldText,
+  indexOfWord,
+  searchWords,
+  verseText,
+} from "../../utils/text-search"
 
 /** From this many entries the website offers search and filters. */
 export const FILTER_FROM = 5
+
+/** Chapters asked for at once, for the verses the rows show. */
+export const CHAPTERS_AT_ONCE = 4
 
 export { entriesOf, type MyNotesEntry }
 
@@ -44,7 +56,13 @@ export { entriesOf, type MyNotesEntry }
  */
 @Component({
   selector: "my-notes",
-  imports: [RouterLink, MatToolbarModule, MatButtonModule, MatIconModule],
+  imports: [
+    RouterLink,
+    MatToolbarModule,
+    MatButtonModule,
+    MatIconModule,
+    MatMenuModule,
+  ],
   templateUrl: "./my-notes.component.html",
   styleUrls: [
     "../book-index/book-index.component.css",
@@ -54,6 +72,7 @@ export { entriesOf, type MyNotesEntry }
 })
 export class MyNotesComponent implements OnInit, OnDestroy {
   private readonly marks = inject(MarksService)
+  private readonly api = inject(BibleApiService)
   private readonly bookService = inject(BookService)
   private readonly nativeChrome = inject(NativeChromeService)
   private readonly seo = inject(SeoService)
@@ -163,6 +182,21 @@ export class MyNotesComponent implements OnInit, OnDestroy {
     })
   })
 
+  /** What the list shows: on the website a note and a highlight of one passage are one row. */
+  readonly rows = computed(() =>
+    this.native ? this.shown() : mergedRows(this.shown()),
+  )
+
+  /** The verses of each chapter the rows are in, by "book chapter"; apart from a failed one. */
+  private readonly chapters = signal<
+    ReadonlyMap<string, ReadonlyMap<number, string>>
+  >(new Map())
+  /** The chapters asked for, once each: typing in the filters asks for no more. */
+  private readonly asked = new Set<string>()
+  private readonly wanted = new Subject<
+    Pick<MyNotesEntry, "bookId" | "chapter">
+  >()
+
   /** "5 notas e 3 sublinhados", of what is shown. */
   readonly count = computed(() => {
     const shown = this.shown()
@@ -199,6 +233,7 @@ export class MyNotesComponent implements OnInit, OnDestroy {
   readonly said = signal("")
 
   constructor() {
+    if (!this.native) this.loadVerses()
     // A book whose entries are all gone is no filter any more.
     effect(() => {
       if (this.bookChoice() && !this.bookValue()) this.bookChoice.set("")
@@ -211,6 +246,50 @@ export class MyNotesComponent implements OnInit, OnDestroy {
       )
       onCleanup(() => clearTimeout(timer))
     })
+  }
+
+  /** The verses the rows show come from the chapters, cache first, a few at a time. */
+  private loadVerses(): void {
+    this.wanted
+      .pipe(
+        mergeMap(
+          ({ bookId, chapter }) =>
+            this.api.getChapter(bookId, chapter).pipe(
+              take(1),
+              map((loaded) => ({
+                key: `${bookId} ${chapter}`,
+                verses: new Map(
+                  (loaded.verses ?? []).map((v) => [v.number, verseText(v)]),
+                ),
+              })),
+              // No text for it: the row is as it was, with nothing said.
+              catchError(() => EMPTY),
+            ),
+          CHAPTERS_AT_ONCE,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ key, verses }) =>
+        this.chapters.update((all) => new Map(all).set(key, verses)),
+      )
+    effect(() => {
+      for (const { bookId, chapter } of this.rows()) {
+        const key = `${bookId} ${chapter}`
+        if (this.asked.has(key)) continue
+        this.asked.add(key)
+        this.wanted.next({ bookId, chapter })
+      }
+    })
+  }
+
+  /** The verses of a row as the chapter has them; none while it loads or if it failed. */
+  textOf(row: MyNotesEntry): string {
+    const verses = this.chapters().get(`${row.bookId} ${row.chapter}`)
+    return [...new Set(row.verses)]
+      .sort((a, b) => a - b)
+      .map((number) => verses?.get(number))
+      .filter(Boolean)
+      .join(" ")
   }
 
   setKind(value: string): void {

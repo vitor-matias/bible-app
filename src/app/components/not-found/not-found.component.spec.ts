@@ -14,9 +14,28 @@ describe("NotFoundComponent", () => {
     fixture.detectChanges()
     const el: HTMLElement = fixture.nativeElement
     expect(el.querySelector("h1")?.textContent).toBe("Capítulo não encontrado")
-    expect(el.querySelector("a")?.getAttribute("href")).toBe("/livros")
+    expect(el.querySelector("main a")?.getAttribute("href")).toBe("/livros")
     expect(TestBed.inject(Meta).getTag('name="robots"')?.content).toBe(
       "noindex",
+    )
+  })
+
+  // A bare page left a lost reader with no way into the app but the text's links.
+  it("has the header of the other pages, with the way back and search", () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] })
+    const fixture = TestBed.createComponent(NotFoundComponent)
+    fixture.detectChanges()
+    const el: HTMLElement = fixture.nativeElement
+    expect(el.querySelector("mat-toolbar")).not.toBeNull()
+    expect(
+      el.querySelector('a[aria-label="Voltar"]')?.getAttribute("href"),
+    ).toBe("/")
+    expect(
+      el.querySelector('a[aria-label="Pesquisar"]')?.getAttribute("href"),
+    ).toBe("/search")
+    // Its text and links stay.
+    expect(el.querySelector("main h1")?.textContent).toBe(
+      "Capítulo não encontrado",
     )
   })
 
@@ -46,6 +65,7 @@ describe("NotFoundComponent", () => {
     it("shows the native bars, with Back and search, and hides them after", () => {
       const fixture = TestBed.createComponent(NotFoundComponent)
       fixture.detectChanges()
+      expect(fixture.nativeElement.querySelector("mat-toolbar")).toBeNull()
       expect(nativeChrome.show).toHaveBeenCalledWith({
         mode: "page",
         themeMode: "light",

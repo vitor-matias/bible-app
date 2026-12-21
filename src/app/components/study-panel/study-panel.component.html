@@ -181,13 +181,9 @@
         @if (row.footnote; as footnote) {
         <span class="footnote-reference">{{ footnote.reference }}</span>
         <span class="footnote-text">
-          @for (part of parseFootnote(footnote); track $index) {
-          @if (isReference(part)) {
-          <a [routerLink]="footnoteLink(part)" [queryParams]="footnoteQueryParams(part)">{{ part.match }}</a>
-          } @else {
-          {{ part }}
-          }
-          }
+          <!-- Text and links written tight: a line break inside a block is a
+               space in the page, and put one beside every bracket and semicolon. -->
+          @for (part of parseFootnote(footnote); track $index) {@if (isReference(part)) {<a [routerLink]="footnoteLink(part)" [queryParams]="footnoteQueryParams(part)">{{ part.match }}</a>} @else {{{ part }}}}
         </span>
         } @else if (row.note; as note) {
         <span class="footnote-reference">{{ chapter?.number }}, {{ row.verseNumber }}</span>
@@ -249,7 +245,7 @@
     }
     @case ('done') {
     @if (searchResults.length) {
-    <p class="panel-caption notes-caption">{{ searchSummary }}. {{ searchEngineNote }}</p>
+    <p class="panel-caption notes-caption">{{ searchSummary }}<span class="caption-line">{{ searchEngineNote }}</span></p>
     <!-- Set like the cross references above: a result is a passage, named and
          then quoted, not a row in a table of them. -->
     <ul class="reference-list">
