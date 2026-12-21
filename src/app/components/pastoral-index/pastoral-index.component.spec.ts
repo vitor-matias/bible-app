@@ -32,6 +32,7 @@ import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
 import { forceColors, systemColor } from "../../testing/forced-colors"
+import { expectSelected, inLook } from "../../testing/selected-state"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { PastoralIndexComponent } from "./pastoral-index.component"
 import entries from "./pastoral-index.data.json"
@@ -193,7 +194,9 @@ describe("PastoralIndexComponent", () => {
         trigger: "popstate",
       } as never)
     }
-    const fixture = TestBed.createComponent(PastoralIndexComponent)
+    const fixture = TestBed.createComponent(PastoralIndexComponent, {
+      inferTagName: true,
+    })
     fixture.detectChanges()
     await fixture.whenStable()
     return fixture
@@ -863,15 +866,24 @@ describe("PastoralIndexComponent", () => {
           .querySelector(".letters button.current")
           ?.getAttribute("aria-current"),
       ).toBe("true")
-      // The colours of the toolbar's buttons, inner label too.
+      // As every selected item on the website, inner label too.
       const current = el.querySelector(".letters button.current") as HTMLElement
-      expect(getComputedStyle(current).backgroundColor).toBe(
-        "rgb(250, 235, 215)",
+      expectSelected(
+        current,
+        "var(--background-color)",
+        current.querySelector(".mdc-button__label") as HTMLElement,
       )
-      expect(
-        getComputedStyle(current.querySelector(".mdc-button__label") as Element)
-          .color,
-      ).toBe("rgb(84, 61, 39)")
+      expectSelected(
+        el.querySelector(
+          "alphabetical-scroll-bar .current span",
+        ) as HTMLElement,
+        "var(--background-color)",
+      )
+      inLook({ native: true }, () => {
+        expect(getComputedStyle(current).backgroundColor).toBe(
+          "rgb(250, 235, 215)",
+        )
+      })
       // Windows' contrast themes drop that background: a ring marks it.
       await forceColors(true)
       try {

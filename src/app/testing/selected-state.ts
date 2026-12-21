@@ -1,0 +1,66 @@
+import { contrastRatio } from "./contrast"
+
+/** The theme and the shell the styles see. */
+export function look({ dark = false, native = false } = {}): void {
+  document.documentElement.classList.toggle("dark-theme", dark)
+  document.body.classList.toggle("native-chrome", native)
+}
+
+/** `value` as the current look computes it. */
+export function cssColor(value: string): string {
+  const probe = document.createElement("span")
+  probe.style.color = value
+  document.body.append(probe)
+  const color = getComputedStyle(probe).color
+  probe.remove()
+  return color
+}
+
+/** Runs `check` in one look, and puts the page's own back. */
+export function inLook(
+  options: { dark?: boolean; native?: boolean },
+  check: () => void,
+): void {
+  const root = document.documentElement.classList
+  const before = {
+    dark: root.contains("dark-theme"),
+    native: document.body.classList.contains("native-chrome"),
+  }
+  look(options)
+  try {
+    check()
+  } finally {
+    look(before)
+  }
+}
+
+/**
+ * The website's selected state, in both themes: cream on the Capuchin brown,
+ * and on the dark page a ring that reaches 3:1 against the surface `behind`.
+ */
+export function expectSelected(
+  item: HTMLElement,
+  behind: string,
+  label: HTMLElement = item,
+): void {
+  // Material's buttons and the result cards ease their colours and shadows.
+  item.style.transition = "none"
+  label.style.transition = "none"
+  for (const dark of [false, true]) {
+    inLook({ dark }, () => {
+      const { backgroundColor, boxShadow } = getComputedStyle(item)
+      const { color } = getComputedStyle(label)
+      expect(backgroundColor).toBe("rgb(84, 61, 39)")
+      expect(color).toBe("rgb(250, 235, 215)")
+      expect(contrastRatio(color, backgroundColor)).toBeGreaterThanOrEqual(4.5)
+      expect(boxShadow).toContain("inset")
+      if (dark) {
+        const ring = cssColor("var(--control-border)")
+        expect(boxShadow).toContain(ring)
+        expect(contrastRatio(ring, cssColor(behind))).toBeGreaterThanOrEqual(3)
+      } else {
+        expect(boxShadow).toContain("rgba(0, 0, 0, 0)")
+      }
+    })
+  }
+}
