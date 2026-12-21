@@ -37,14 +37,6 @@ h6 {
     overscroll-behavior: none;
   }
 
-  .prev-chapter {
-    bottom: calc(52px + var(--app-inset-bottom));
-  }
-
-  .next-chapter {
-    bottom: calc(52px + var(--app-inset-bottom));
-  }
-
   .search {
     bottom: calc(52px + var(--app-inset-bottom));
   }
@@ -67,16 +59,6 @@ h6 {
     width: 515px;
     scrollbar-gutter: stable;
     overscroll-behavior: none;
-  }
-
-  .prev-chapter {
-    top: 50%;
-    transform: translateY(-50%);
-  }
-
-  .next-chapter {
-    top: 50%;
-    transform: translateY(-50%);
   }
 
 }
@@ -110,25 +92,6 @@ h6 {
 .center {
   margin: 0 auto;
   display: table;
-}
-
-/* 48 px, Android's minimum touch target (over the mini FAB's 40), and set in
-   from the screen's edges, where Android's back gesture starts. */
-.floating-nav-button {
-  position: fixed;
-  z-index: 99;
-  width: 48px;
-  height: 48px;
-  opacity: 0.6;
-  transition: opacity 0.3s;
-  color: var(--cap-brown);
-  background-color: var(--highlight-color);
-}
-
-@media (hover: hover) {
-  .floating-nav-button:hover {
-    opacity: 1;
-  }
 }
 
 /* The native apps draw their own arrows (HeaderComponent, native bars). */
@@ -212,14 +175,6 @@ h6 {
 }
 
 
-
-.prev-chapter {
-  left: calc(24px + env(safe-area-inset-left));
-}
-
-.next-chapter {
-  right: calc(24px + env(safe-area-inset-right));
-}
 
 .search {
   left: 50%;
@@ -378,8 +333,8 @@ h6 {
     padding: 0 0 2vw;
     width: 100%;
     margin: 0 !important;
-    /* Clear of the copyright footer and the ‹ › arrows above it (100px up). */
-    height: calc(100% - 108px);
+    /* Clear of the copyright footer and the ‹ › arrows in it (120px up). */
+    height: calc(100% - 124px);
     max-width: 100%;
   }
 
