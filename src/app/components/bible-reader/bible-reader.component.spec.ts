@@ -31,6 +31,7 @@ import { Capacitor } from "@capacitor/core"
 import { BehaviorSubject, of, Subject, throwError } from "rxjs"
 import type { Mock } from "vitest"
 import { page } from "vitest/browser"
+import { CHOOSE_CHAPTER } from "../../bible-canon"
 import { PagedNavigationDirective } from "../../directives/paged-navigation/paged-navigation.directive"
 import { indexBookmarkLabel } from "../../pastoral-index-bookmarks"
 import { AnalyticsService } from "../../services/analytics.service"
@@ -2749,6 +2750,71 @@ describe("BibleReaderComponent", () => {
     it("dismissBookDrawer should close drawer directly", () => {
       component.dismissBookDrawer()
       expect(component.bookDrawer.close).toHaveBeenCalled()
+    })
+  })
+
+  // A book chosen on /livros opens with its chapters to choose from.
+  describe("arriving from the book index", () => {
+    const arrive = async (info?: string, override?: () => void) => {
+      TestBed.resetTestingModule()
+      override?.()
+      await setUpTestBed({ imports: [MatSidenavModule] })
+      navigationInFlight.set({ extras: { info } } as unknown as Navigation)
+      const reader = TestBed.createComponent(BibleReaderComponent)
+      reader.detectChanges()
+      navigationInFlight.set(null)
+      await reader.whenStable()
+      return reader.componentInstance
+    }
+
+    // The drawer focuses its close button as it opens: the list takes over.
+    it("puts the focus on the chapters once the drawer is open", async () => {
+      const focus = vi.spyOn(
+        BibleReaderComponent.prototype as unknown as {
+          focusInDrawer(selector: string): void
+        },
+        "focusInDrawer",
+      )
+      await arrive(CHOOSE_CHAPTER)
+
+      // Once as the list is drawn, once after the drawer's own focus.
+      await vi.waitFor(() => expect(focus).toHaveBeenCalledTimes(2))
+    })
+
+    // Its chunk on the way, the one-column drawer is still there, and goes.
+    it("opens no list where study mode is coming", async () => {
+      const { innerWidth, innerHeight } = window
+      await page.viewport(1400, 800)
+      try {
+        preferencesServiceSpy.getStudyMode.mockReturnValue(true)
+        const reader = await arrive(CHOOSE_CHAPTER, () =>
+          TestBed.overrideProvider(STUDY_CHUNK, {
+            useValue: () => new Promise(() => {}),
+          }),
+        )
+        await new Promise((done) => setTimeout(done, 50))
+
+        expect(reader.pickedBook).toBeUndefined()
+        expect(reader.bookDrawer.opened).toBe(false)
+      } finally {
+        await page.viewport(innerWidth, innerHeight)
+      }
+    })
+
+    it("lists the book's chapters, over chapter 1", async () => {
+      const reader = await arrive(CHOOSE_CHAPTER)
+
+      await vi.waitFor(() => expect(reader.bookDrawer.opened).toBe(true))
+      expect(reader.pickedBook?.id).toBe("gen")
+      expect(reader.chapterNumber).toBe(1)
+    })
+
+    // A reload, Back, or any other link.
+    it("leaves the list closed otherwise", async () => {
+      const reader = await arrive()
+
+      expect(reader.bookDrawer.opened).toBe(false)
+      expect(reader.pickedBook).toBeUndefined()
     })
   })
 

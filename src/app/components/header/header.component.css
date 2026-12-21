@@ -266,8 +266,12 @@ mat-icon {
     minmax(0, 1fr)
     var(--study-panel-width);
   align-items: center;
-  background-color: var(--study-chrome);
-  border-bottom: 2px solid var(--study-chrome-rule);
+  /* The header's brown in both themes: its text, the trail's and the focus
+     ring are cream here, whatever the columns below use. */
+  --text-color: antiquewhite;
+  --study-muted: rgb(250 235 215 / 0.85);
+  --study-focus: antiquewhite;
+  background-color: var(--cap-brown);
 }
 
 .chrome-lead {
@@ -303,8 +307,9 @@ mat-icon {
   cursor: pointer;
 }
 
+/* 3.4:1: an alpha colour, which the contrast check can read. */
 .chrome-step:disabled {
-  opacity: 0.35;
+  color: rgb(250 235 215 / 0.5);
   cursor: default;
 }
 
@@ -316,7 +321,7 @@ mat-icon {
 @media (hover: hover) {
   .chrome-step:hover:not(:disabled) {
     color: var(--text-color);
-    background-color: color-mix(in srgb, var(--cap-brown) 11%, transparent);
+    background-color: rgb(250 235 215 / 0.1);
   }
 }
 
@@ -343,10 +348,6 @@ mat-icon {
 @media (hover: hover) {
   .study-chrome .menuButton:hover {
     color: var(--text-color);
-    background-color: color-mix(in srgb, var(--cap-brown) 11%, transparent);
+    background-color: rgb(250 235 215 / 0.1);
   }
-}
-
-:host-context(.dark-theme) .study-chrome .menuButton:hover {
-  background-color: rgba(250, 235, 215, 0.1);
 }

@@ -379,6 +379,12 @@ html.dark-theme:not(:has(> body:is(.native-chrome, .platform-ios, .platform-andr
   --text-color: #ede4d8;
   --text-secondary: #e29a86;
   --verse-highlight-color: rgb(230 160 80 / 0.2);
+  /* The apps' darkgrey, warm: a book intro's rule, a disabled label. */
+  --highlight-color: #bcae9c;
+  /* A toast is a message, not a button: dark in both themes, cream on it. */
+  --mat-snack-bar-container-color: var(--cap-brown);
+  --mat-snack-bar-supporting-text-color: antiquewhite;
+  --mat-snack-bar-button-color: antiquewhite;
   /* 4.3:1 under a chosen verse with the softer text; 4.7:1 so. */
   --mark-yellow: rgb(242 194 0 / 0.26);
 }
@@ -388,6 +394,10 @@ html:not(.dark-theme):not(:has(> body:is(.native-chrome, .platform-ios, .platfor
   --verse-highlight-color: rgb(150 95 40 / 0.16);
   --mat-button-filled-container-color: var(--accent);
   --mat-button-filled-label-text-color: var(--on-accent);
+  --mat-button-filled-disabled-label-text-color: #5f544a;
+  --mat-snack-bar-container-color: #3a2c1f;
+  --mat-snack-bar-supporting-text-color: antiquewhite;
+  --mat-snack-bar-button-color: antiquewhite;
 }
 
 /* The website's one selected state and quiet lists. Here, not in the
@@ -436,6 +446,38 @@ body:not(.native-chrome, .platform-ios, .platform-android, #_) {
     span:not(.on-ribbon) {
       color: inherit;
     }
+  }
+
+  /* Warm, not grey. */
+  .chapterNumber:not(.supplementMark) {
+    color: var(--control-border);
+  }
+
+  .copyright-footer,
+  .book-filter-input::placeholder {
+    color: color-mix(in srgb, var(--text-color) 72%, var(--background-color));
+  }
+
+  .copyright-footer span {
+    color: inherit;
+  }
+
+  /* The lists' close button, quiet as the header's: the drawer focuses it as
+     it opens, which drew a grey disc. */
+  bible-reader .dismiss-button {
+    --mat-icon-button-icon-color: var(--text-color);
+    --mat-icon-button-state-layer-color: var(--cap-brown);
+    --mat-icon-button-focus-state-layer-opacity: 0;
+    color: var(--text-color);
+
+    &:focus-visible {
+      outline: 2px solid var(--text-color);
+      outline-offset: -4px;
+    }
+  }
+
+  .dark-theme & bible-reader .dismiss-button {
+    --mat-icon-button-state-layer-color: antiquewhite;
   }
 
   /* Inside the ring, in the fill's own text colour. */

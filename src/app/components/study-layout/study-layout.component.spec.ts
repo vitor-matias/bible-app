@@ -1465,9 +1465,9 @@ describe("StudyLayoutComponent", () => {
 
         afterEach(() => document.documentElement.classList.remove("dark-theme"))
 
-        it("keeps 4.5:1 for its text on the columns and on the top row", () => {
+        it("keeps 4.5:1 for its text on the columns", () => {
           const page = fill("--background-color")
-          for (const ground of ["--study-surface", "--study-chrome"]) {
+          for (const ground of ["--study-surface"]) {
             for (const ink of [
               "--text-color",
               "--study-muted",
@@ -1482,7 +1482,7 @@ describe("StudyLayoutComponent", () => {
         })
 
         it("keeps 3:1 for a control's border and the focus ring", () => {
-          for (const ground of ["--study-surface", "--study-chrome"]) {
+          for (const ground of ["--study-surface"]) {
             for (const line of ["--study-control-border", "--study-focus"]) {
               expect(
                 contrastRatio(fill(line), fill(ground)),
@@ -1493,19 +1493,13 @@ describe("StudyLayoutComponent", () => {
         })
 
         it("is warm, not blue-grey", () => {
-          for (const ground of ["--study-surface", "--study-chrome"]) {
+          for (const ground of ["--study-surface"]) {
             const [red, , blue] = channels(fill(ground))
             expect(red, ground).toBeGreaterThan(blue)
           }
         })
       })
     }
-
-    it("sets the top row apart from the page by the brand brown", async () => {
-      await render()
-      expect(fill("--study-chrome")).not.toBe(fill("--study-surface"))
-      expect(fill("--study-chrome-rule")).toBe(fill("--cap-brown"))
-    })
   })
 
   describe("its type, as the reader sizes the text", () => {

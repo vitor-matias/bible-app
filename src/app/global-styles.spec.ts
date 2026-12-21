@@ -1,4 +1,4 @@
-import { Component } from "@angular/core"
+import { Component, NO_ERRORS_SCHEMA } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { MatButton, MatIconButton } from "@angular/material/button"
 import { MatSnackBar } from "@angular/material/snack-bar"
@@ -12,6 +12,13 @@ import { accent, cssColor, inLook } from "./testing/selected-state"
 // Rules in src/styles.css that reach across components.
 
 describe("global styles", () => {
+  @Component({
+    imports: [MatIconButton],
+    schemas: [NO_ERRORS_SCHEMA],
+    template: `<bible-reader><button type="button" matIconButton class="dismiss-button" aria-label="Fechar"></button></bible-reader>`,
+  })
+  class CloseHostComponent {}
+
   @Component({ template: "" })
   class HostComponent {}
 
@@ -475,6 +482,145 @@ describe("global styles", () => {
 
     document.body.classList.remove("native-chrome")
     for (const element of [controls, notice, bar]) element.remove()
+  })
+
+  // Neutral greys on the website's warm pages. The apps keep what they had.
+  describe("the website's greys", () => {
+    const warm = (color: string) => {
+      const [red, , blue] = color.match(/[\d.]+/g)?.map(Number) ?? []
+      expect(red, color).toBeGreaterThan(blue)
+    }
+    const put = (html: string) => {
+      const host = document.createElement("div")
+      host.innerHTML = html
+      document.body.append(host)
+      return host
+    }
+
+    for (const dark of [false, true]) {
+      const theme = dark ? "dark" : "light"
+
+      it(`paints the chapter number and the copyright warm, ${theme}`, () => {
+        // The reader's own rules, which these have to beat.
+        const host =
+          put(`<style>.chapterNumber[data-x], .copyright-footer[data-x] { color: dimgray }</style>
+          <span class="chapterNumber" data-x>3</span>
+          <span class="chapterNumber supplementMark">a</span>
+          <div class="copyright-footer" data-x><span>©</span></div>`)
+        const number = host.querySelector(".chapterNumber") as Element
+        // Its words are in spans, which a global rule paints.
+        const notice = host.querySelector(".copyright-footer span") as Element
+        const letter = host.querySelector(".supplementMark") as Element
+        inLook({ dark }, () => {
+          const page = cssColor("var(--background-color)")
+          const color = getComputedStyle(number).color
+          warm(color)
+          expect(contrastRatio(color, page)).toBeGreaterThanOrEqual(3)
+          // A supplement's letter stays as printed.
+          expect(getComputedStyle(letter).color).not.toBe(color)
+          const ink = getComputedStyle(notice).color
+          warm(cssColor(ink))
+          // .fixed-footer's 0.9, over the page.
+          const faded = `rgb(${paint(ink, paint(page, [0, 0, 0]))
+            .map((c, i) => c * 0.9 + paint(page, [0, 0, 0])[i] * 0.1)
+            .join(", ")})`
+          expect(contrastRatio(faded, page)).toBeGreaterThanOrEqual(4.5)
+        })
+        inLook({ dark, native: true }, () => {
+          expect(getComputedStyle(notice).color).toBe(
+            cssColor("var(--text-color)"),
+          )
+        })
+        host.remove()
+      })
+
+      it(`keeps a toast dark and warm, with cream, ${theme}`, () => {
+        TestBed.createComponent(HostComponent)
+        TestBed.inject(MatSnackBar).open("Guardado", "Anular")
+        const toast = Array.from(
+          document.querySelectorAll(".mat-mdc-snack-bar-container"),
+        ).at(-1) as HTMLElement
+        const surface = toast.querySelector(
+          ".mat-mdc-snackbar-surface",
+        ) as HTMLElement
+        const text = toast.querySelector(".mdc-snackbar__label") as HTMLElement
+        const action = toast.querySelector(".mdc-button__label") as HTMLElement
+        const fill = dark ? "rgb(84, 61, 39)" : "rgb(58, 44, 31)"
+        inLook({ dark }, () => {
+          expect(getComputedStyle(surface).backgroundColor).toBe(fill)
+          for (const element of [text, action]) {
+            expect(getComputedStyle(element).color).toBe("rgb(250, 235, 215)")
+          }
+        })
+        inLook({ dark, native: true }, () => {
+          expect(getComputedStyle(surface).backgroundColor).not.toBe(fill)
+        })
+      })
+
+      it(`makes the list's close button quiet, ${theme}`, () => {
+        const fixture = TestBed.createComponent(CloseHostComponent)
+        fixture.detectChanges()
+        const button = fixture.nativeElement.querySelector(
+          "button",
+        ) as HTMLElement
+        const layer = () =>
+          getComputedStyle(
+            button.querySelector(
+              ".mat-mdc-button-persistent-ripple",
+            ) as Element,
+            "::before",
+          )
+        button.focus()
+        inLook({ dark }, () => {
+          expect(getComputedStyle(button).backgroundColor).toBe(
+            "rgba(0, 0, 0, 0)",
+          )
+          // Focus left a filled grey circle once the drawer had opened.
+          expect(layer().opacity).toBe("0")
+          expect(layer().backgroundColor).toBe(
+            dark ? "rgb(250, 235, 215)" : "rgb(84, 61, 39)",
+          )
+          expect(getComputedStyle(button).outlineStyle).toBe("solid")
+          expect(getComputedStyle(button).color).toBe(
+            cssColor("var(--text-color)"),
+          )
+        })
+        inLook({ dark, native: true }, () => {
+          expect(getComputedStyle(button).outlineStyle).not.toBe("solid")
+        })
+      })
+
+      it(`warms the filter's placeholder and a disabled label, ${theme}`, () => {
+        const host = put(
+          '<book-selector><input class="book-filter-input" placeholder="Procurar"></book-selector>',
+        )
+        const input = host.querySelector("input") as Element
+        inLook({ dark }, () => {
+          const ink = getComputedStyle(input, "::placeholder").color
+          warm(ink)
+          expect(
+            contrastRatio(ink, cssColor("var(--background-color)")),
+          ).toBeGreaterThanOrEqual(4.5)
+          const label = cssColor(
+            "var(--mat-button-filled-disabled-label-text-color)",
+          )
+          warm(label)
+          expect(
+            contrastRatio(
+              label,
+              cssColor("var(--mat-button-filled-disabled-container-color)"),
+            ),
+          ).toBeGreaterThanOrEqual(4.5)
+          if (dark) warm(cssColor("var(--highlight-color)"))
+        })
+        inLook({ dark, native: true }, () => {
+          expect(
+            cssColor("var(--mat-button-filled-disabled-label-text-color)"),
+          ).toBe(dark ? "rgb(169, 169, 169)" : "rgb(90, 90, 90)")
+        })
+        host.remove()
+      })
+    }
   })
 
   // In the light theme the action ("OK", "Fechar") was black on the dark

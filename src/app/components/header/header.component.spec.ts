@@ -37,6 +37,8 @@ import { PICKER_HINT_DELAY_MS } from "../../services/passage-picker-hint.service
 import { StudyModeService } from "../../services/study-mode.service"
 import { ThemeService } from "../../services/theme.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
+import { contrastRatio } from "../../testing/contrast"
+import { inLook } from "../../testing/selected-state"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
 import {
   MENU_BUTTON,
@@ -626,6 +628,53 @@ describe("HeaderComponent", () => {
         expect(step("next").disabled).toBe(true)
       })
 
+      // The one page whose top bar was not the header's brown.
+      it.each([false, true])(
+        "is brown with cream, as the header (dark: %s)",
+        (dark) => {
+          const chrome = fixture.nativeElement.querySelector(
+            ".study-chrome",
+          ) as HTMLElement
+          const middle = chrome.querySelector(".chrome-middle") as HTMLElement
+          // What the trail puts there: a link and the page's heading.
+          const link = middle.appendChild(document.createElement("a"))
+          const heading = middle.appendChild(document.createElement("h1"))
+          link.href = "/"
+          step("next").style.transition = "none"
+
+          inLook({ dark }, () => {
+            const fill = getComputedStyle(chrome).backgroundColor
+            expect(fill).toBe("rgb(84, 61, 39)")
+            expect(getComputedStyle(chrome).borderBottomWidth).toBe("0px")
+            for (const element of [
+              link,
+              heading,
+              step("prev"),
+              chrome.querySelector(".menuButton") as HTMLElement,
+            ]) {
+              expect(
+                contrastRatio(getComputedStyle(element).color, fill),
+              ).toBeGreaterThanOrEqual(4.5)
+            }
+            step("next").focus()
+            expect(getComputedStyle(step("next")).outlineColor).toBe(
+              "rgb(250, 235, 215)",
+            )
+
+            fixture.componentRef.setInput("canGoNext", false)
+            render()
+            const off = getComputedStyle(step("next"))
+            expect(off.opacity).toBe("1")
+            expect(off.color).not.toBe(getComputedStyle(step("prev")).color)
+            expect(contrastRatio(off.color, fill, fill)).toBeGreaterThanOrEqual(
+              3,
+            )
+            fixture.componentRef.setInput("canGoNext", true)
+            render()
+          })
+        },
+      )
+
       it("is a 44px target", () => {
         const box = step("next").getBoundingClientRect()
         expect(box.width).toBeGreaterThanOrEqual(44)
@@ -664,8 +713,8 @@ describe("HeaderComponent", () => {
 
       expect(menuButton()).not.toBe(toolbarButton)
       expect(menuButton().closest(".study-chrome")).not.toBeNull()
-      // Its chrome is light: the toolbar's cream ring would not show on it.
-      expect(getComputedStyle(menuButton()).outlineColor).not.toBe(
+      // Its chrome is brown, as the toolbar: the same cream ring.
+      expect(getComputedStyle(menuButton()).outlineColor).toBe(
         "rgb(250, 235, 215)",
       )
       expect(document.activeElement).toBe(menuButton())

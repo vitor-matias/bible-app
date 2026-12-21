@@ -37,7 +37,11 @@ import { ActivatedRoute, Router, RouterLink } from "@angular/router"
 import { Capacitor } from "@capacitor/core"
 import { combineLatest, of, Subject, Subscription } from "rxjs"
 import { first, switchMap, take, takeUntil } from "rxjs/operators"
-import { nextCanonBook, PASTORAL_INDEX_BOOK } from "../../bible-canon"
+import {
+  CHOOSE_CHAPTER,
+  nextCanonBook,
+  PASTORAL_INDEX_BOOK,
+} from "../../bible-canon"
 import { CopyReferenceDirective } from "../../directives/copy-reference.directive"
 import {
   PagedNavigationDirective,
@@ -150,6 +154,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private preferencesService = inject(PreferencesService)
   private cdr = inject(ChangeDetectorRef)
   private router = inject(Router)
+  // Read as the reader is built: the navigation is over before the books load.
+  private readonly chooseChapter =
+    this.router.currentNavigation()?.extras.info === CHOOSE_CHAPTER
   private route = inject(ActivatedRoute)
   private animationService = inject(BibleReaderAnimationService)
   private analyticsService = inject(AnalyticsService)
@@ -620,6 +627,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
               parsedVerseStart,
               parsedVerseEnd,
             )
+            if (this.chooseChapter) this.listChapters()
           }
 
           return combineLatest([this.route.paramMap, this.route.queryParamMap])
@@ -1003,6 +1011,23 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         : chapters
     this.cdr.markForCheck()
     this.focusInDrawer(".chapterSelectorButton[tabindex='0']")
+  }
+
+  /** The drawer's chapters of the book being opened. Not in study mode, whose
+   *  rail lists them and whose layout takes the drawer's place. */
+  private listChapters(): void {
+    afterNextRender(
+      () => {
+        if (!this.bookDrawer || this.studyMode.active()) return
+        this.onDrawerBookSubmit({ bookId: this.book.id })
+        void this.bookDrawer
+          .open()
+          .then(() =>
+            this.focusInDrawer(".chapterSelectorButton[tabindex='0']"),
+          )
+      },
+      { injector: this.injector },
+    )
   }
 
   onPickedChapterSubmit(event: { chapterNumber: number }) {
