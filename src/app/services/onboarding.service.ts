@@ -122,6 +122,8 @@ export class OnboardingService {
     source: OnboardingSource = "menu",
     restoreFocus: MatDialogConfig["restoreFocus"] = true,
   ): MatDialogRef<OnboardingComponent, OnboardingResult> | null {
+    // The tour is up (from the menu, say): no toast offering it is owed.
+    this.offerOwed = false
     if (this.nativeChrome.enabled) {
       this.openNative(source)
       return null

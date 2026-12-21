@@ -1371,6 +1371,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     if (!this.onboarding.firstVisitOfferOwed || this.tourOfferTimer) return
     this.tourOfferTimer = setTimeout(() => {
       this.tourOfferTimer = undefined
+      // The tour opened (and settled the offer) during the delay.
+      if (!this.onboarding.firstVisitOfferOwed || this.onboarding.isOpen) return
       this.onboarding.settleFirstVisitOffer()
       if (this.verseSelection.count() || this.toast.showing) return
       this.toast.show(TOUR_OFFER, {
