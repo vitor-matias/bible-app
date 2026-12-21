@@ -1,10 +1,12 @@
+import { USER_SCROLL_WINDOW_MS } from "../../services/native-chrome.service"
 import { ARROW_SCROLL_THRESHOLD, watchArrowScroll } from "./arrow-scroll"
 
 describe("watchArrowScroll", () => {
   let scroller: HTMLElement
   let away: boolean[]
   let appScrolls: boolean
-  let stop: () => void
+  let watch: ReturnType<typeof watchArrowScroll>
+  let fits: boolean | undefined
 
   /** A reader's scroll: an input first (the wheel), then the page moves. */
   const readerScrollsTo = (top: number) => {
@@ -26,15 +28,19 @@ describe("watchArrowScroll", () => {
     scrollTo(500)
     away = []
     appScrolls = false
-    stop = watchArrowScroll(
+    fits = undefined
+    watch = watchArrowScroll(
       scroller,
       (value) => away.push(value),
       () => appScrolls,
+      (value) => {
+        fits = value
+      },
     )
   })
 
   afterEach(() => {
-    stop()
+    watch.stop()
     scroller.remove()
   })
 
@@ -70,8 +76,39 @@ describe("watchArrowScroll", () => {
     expect(away).toEqual([])
   })
 
+  // A link's chapter, or the picker's: the app scrolls it to its top, and the
+  // tap before is no scroll of the reader's.
+  it("forgets the reader's input when a new chapter is shown", () => {
+    scroller.dispatchEvent(new Event("touchend"))
+    watch.chapterShown()
+    scrollTo(0)
+    scrollTo(1900)
+    expect(away).toEqual([])
+  })
+
+  it("leaves them alone at an end the app scrolls to", () => {
+    appScrolls = true
+    readerScrollsTo(1900)
+    expect(away).toEqual([])
+  })
+
+  it("brings them back at the end a fling reaches after the finger left", () => {
+    vi.useFakeTimers()
+    scroller.dispatchEvent(new Event("touchend"))
+    vi.advanceTimersByTime(USER_SCROLL_WINDOW_MS + 1)
+    scrollTo(1900)
+    expect(away).toEqual([false])
+  })
+
+  it("says whether the chapter is too short to scroll, as it changes", async () => {
+    await vi.waitFor(() => expect(fits).toBe(false))
+
+    scroller.style.height = "3000px"
+    await vi.waitFor(() => expect(fits).toBe(true))
+  })
+
   it("stops listening once cleaned up", () => {
-    stop()
+    watch.stop()
     readerScrollsTo(900)
     expect(away).toEqual([])
   })

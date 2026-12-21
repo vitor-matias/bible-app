@@ -224,13 +224,20 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private linkedNotes: string | null = null
   private dismissLinkedNotes?: () => void
   private stopTrackingScroll?: () => void
-  private stopWatchingArrows?: () => void
-  /** The reader scrolled down: on a phone the chapter arrows fade out of the text's way. */
-  private arrowsScrolledAway = signal(false)
+  private arrowWatch?: ReturnType<typeof watchArrowScroll>
+  /**
+   * On a phone the chapter arrows stay out of the text's way: from a chapter's
+   * opening (the prerendered page too) until the reader scrolls up, and from a
+   * scroll down after a step.
+   */
+  private arrowsScrolledAway = signal(true)
+  /** Too short to scroll: nothing to bring the arrows back with. */
+  private chapterFits = signal(false)
   /** Verses chosen or auto-scroll running have controls at the foot: the arrows stay up with them. */
   protected get arrowsAway(): boolean {
     return (
       this.arrowsScrolledAway() &&
+      !this.chapterFits() &&
       !this.verseSelection.count() &&
       !this.showAutoScrollControls &&
       !this.autoScrollService.autoScrollEnabled
@@ -267,19 +274,22 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     if (content?.nativeElement === this.drawerContentRef?.nativeElement) return
     this.drawerContentRef = content
     this.stopTrackingScroll?.()
-    this.stopWatchingArrows?.()
+    this.arrowWatch?.stop()
     this.stopTrackingScroll = content
       ? this.nativeChrome.trackScroll(content.nativeElement)
       : undefined
-    this.stopWatchingArrows = content
-      ? watchArrowScroll(
-          content.nativeElement,
-          (away) => this.arrowsScrolledAway.set(away),
-          () =>
-            this.autoScrollService.autoScrollEnabled ||
-            performance.now() < this.arrowsHeldUntil,
-        )
-      : undefined
+    // Not on the server, which has no layout to watch.
+    this.arrowWatch =
+      content && isPlatformBrowser(this.platformId)
+        ? watchArrowScroll(
+            content.nativeElement,
+            (away) => this.arrowsScrolledAway.set(away),
+            () =>
+              this.autoScrollService.autoScrollEnabled ||
+              performance.now() < this.arrowsHeldUntil,
+            (fits) => this.chapterFits.set(fits),
+          )
+        : undefined
   }
   get drawerContent(): ElementRef<HTMLElement> {
     return this.drawerContentRef as ElementRef<HTMLElement>
@@ -687,7 +697,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.chapterSubscription?.unsubscribe()
     this.animationService.cancelPendingRealign()
     this.stopTrackingScroll?.()
-    this.stopWatchingArrows?.()
+    this.arrowWatch?.stop()
     // AutoScrollService handles its own cleanup now if we stop it, or the component stopping it
   }
 
@@ -1317,7 +1327,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
     this.chapter = chapterData
     this.chapterNumber = chapter
-    this.arrowsScrolledAway.set(false)
+    // A step keeps them at hand, to tap on through the chapters.
+    this.arrowsScrolledAway.set(
+      !this.isNavigatingBackwards && !this.isNavigatingForwards,
+    )
+    // Until this chapter is measured: the last one's would flash them.
+    this.chapterFits.set(false)
     this.linkedVerse = undefined
     this.verseSelection.setChapter(this.book, chapter, chapterData.verses)
     if (chapterData.verses?.length) this.verseSelection.offerHint()
@@ -1351,6 +1366,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     // Its finger's events end with the verse it came down on.
     this.pagedNav?.releaseDrag()
     this.cdr.detectChanges()
+    this.arrowWatch?.chapterShown()
 
     if (verseStart) {
       this.scrollToVerse(verseStart, verseEnd, highlight)

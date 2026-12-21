@@ -7,16 +7,19 @@ const USER_EVENTS = ["touchstart", "touchmove", "touchend", "wheel"]
 
 /**
  * Tells whether the chapter arrows should keep out of the text's way: away
- * while the reader scrolls down, back on any scroll up and at either end. Only
+ * while the reader scrolls down, back on any scroll up and at the chapter's
+ * end, and whether the chapter is too short to scroll at all (`setFits`). Only
  * a reader's scrolling counts (a touch, the wheel or a key within
- * USER_SCROLL_WINDOW_MS); what the app scrolls itself, to a verse or for
- * auto-scroll (`appScrolls`), leaves them as they are. Returns the cleanup.
+ * USER_SCROLL_WINDOW_MS, since the chapter was shown); what the app scrolls
+ * itself, to a new chapter's top, to a verse or for auto-scroll
+ * (`appScrolls`), leaves them as they are.
  */
 export function watchArrowScroll(
   element: HTMLElement,
   setAway: (away: boolean) => void,
   appScrolls: () => boolean,
-): () => void {
+  setFits: (fits: boolean) => void,
+): { chapterShown: () => void; stop: () => void } {
   let lastTop = element.scrollTop
   let lastInput = Number.NEGATIVE_INFINITY
   const onInput = () => {
@@ -24,11 +27,13 @@ export function watchArrowScroll(
   }
   const onScroll = () => {
     const top = element.scrollTop
-    if (top <= 0 || top + element.clientHeight >= element.scrollHeight - 1) {
+    const counts = !appScrolls() && lastInput !== Number.NEGATIVE_INFINITY
+    // A fling reaches the end long after the finger left.
+    if (counts && top + element.clientHeight >= element.scrollHeight - 1) {
       lastTop = top
       return setAway(false)
     }
-    if (appScrolls() || performance.now() - lastInput > USER_SCROLL_WINDOW_MS) {
+    if (!counts || performance.now() - lastInput > USER_SCROLL_WINDOW_MS) {
       lastTop = top
       return
     }
@@ -37,15 +42,28 @@ export function watchArrowScroll(
     setAway(top > lastTop)
     lastTop = top
   }
+  const measure = () => setFits(element.scrollHeight <= element.clientHeight)
+  // A resize, a rotation, a larger text or a font come late.
+  const resized = new ResizeObserver(measure)
+  for (const box of [element, ...element.children]) resized.observe(box)
   const doc = element.ownerDocument
   element.addEventListener("scroll", onScroll, { passive: true })
   for (const event of USER_EVENTS) {
     element.addEventListener(event, onInput, { passive: true })
   }
   doc.addEventListener("keydown", onInput, { passive: true })
-  return () => {
-    element.removeEventListener("scroll", onScroll)
-    for (const event of USER_EVENTS) element.removeEventListener(event, onInput)
-    doc.removeEventListener("keydown", onInput)
+  return {
+    chapterShown: () => {
+      lastInput = Number.NEGATIVE_INFINITY
+      measure()
+    },
+    stop: () => {
+      resized.disconnect()
+      element.removeEventListener("scroll", onScroll)
+      for (const event of USER_EVENTS) {
+        element.removeEventListener(event, onInput)
+      }
+      doc.removeEventListener("keydown", onInput)
+    },
   }
 }
