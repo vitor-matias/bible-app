@@ -4,7 +4,7 @@ import {
   type MatDialogConfig,
   type MatDialogRef,
 } from "@angular/material/dialog"
-import { NavigationEnd, Router } from "@angular/router"
+import { NavigationEnd, NavigationStart, Router } from "@angular/router"
 import { Capacitor } from "@capacitor/core"
 import { first, race, take, timer } from "rxjs"
 import {
@@ -183,8 +183,23 @@ export class OnboardingService {
 
     void this.analyticsService.track("onboarding_open", { source })
 
+    // A navigation while it is up is the app's (the wizard is modal): the late
+    // redirect from «/» closes the panels, and with them the welcome.
+    let navigated = false
+    const navigation = this.router.events
+      .pipe(first((e) => e instanceof NavigationStart))
+      .subscribe(() => {
+        navigated = true
+      })
     ref.afterClosed().subscribe((result) => {
       this.dialogRef = null
+      navigation.unsubscribe()
+      // A first visit's welcome closed that way was not dismissed: it opens
+      // again on the page the navigation led to.
+      if (source === "first_launch" && !result && navigated) {
+        this.scheduleFirstLaunch()
+        return
+      }
       this.closed(source, result)
     })
 
