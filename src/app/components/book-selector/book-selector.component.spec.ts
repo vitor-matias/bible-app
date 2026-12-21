@@ -9,6 +9,7 @@ import { MATERIAL_ANIMATIONS } from "@angular/material/core"
 import { MatDrawer, MatSidenavModule } from "@angular/material/sidenav"
 import type { CanonGroup } from "../../bible-canon"
 import { contrastRatio } from "../../testing/contrast"
+import { expectSelected, inLook } from "../../testing/selected-state"
 import { BookSelectorComponent } from "./book-selector.component"
 
 describe("BookSelectorComponent", () => {
@@ -20,7 +21,9 @@ describe("BookSelectorComponent", () => {
       imports: [BookSelectorComponent],
     }).compileComponents()
 
-    fixture = TestBed.createComponent(BookSelectorComponent)
+    fixture = TestBed.createComponent(BookSelectorComponent, {
+      inferTagName: true,
+    })
     component = fixture.componentInstance
     fixture.detectChanges()
   })
@@ -114,24 +117,44 @@ describe("BookSelectorComponent", () => {
     expect(nodeStyle.marginTop).toBe("0px")
   })
 
-  // The dark theme's highlight is a light tint: the button's own text colour
-  // was unreadable on it, so --on-highlight-color sets the text.
-  it("keeps the selected book readable in the dark theme", () => {
-    document.documentElement.classList.add("dark-theme")
-    try {
-      fixture.componentRef.setInput("selectedBookId", "indice")
-      fixture.detectChanges()
-      const button = (fixture.nativeElement as HTMLElement).querySelector(
-        "button.highlight",
-      ) as HTMLElement
-      expect(button).toBeTruthy()
+  it("fills the selected book with the accent on the website, in both themes", () => {
+    fixture.componentRef.setInput("selectedBookId", "indice")
+    fixture.detectChanges()
+    const button = (fixture.nativeElement as HTMLElement).querySelector(
+      "button.highlight",
+    ) as HTMLElement
+
+    expectSelected(
+      button,
+      "var(--card-background)",
+      button.querySelector(".mdc-button__label") as HTMLElement,
+    )
+    expect(getComputedStyle(button).fontWeight).toBe("400")
+    button.focus({ focusVisible: true } as FocusOptions)
+    expect(getComputedStyle(button).outlineColor).toBe("rgb(250, 235, 215)")
+    expect(getComputedStyle(button).outlineOffset).toBe("-3px")
+  })
+
+  it("keeps the apps' selected book as it was", () => {
+    fixture.componentRef.setInput("selectedBookId", "indice")
+    fixture.detectChanges()
+    const button = (fixture.nativeElement as HTMLElement).querySelector(
+      "button.highlight",
+    ) as HTMLElement
+    button.style.transition = "none"
+
+    inLook({ native: true }, () => {
+      expect(getComputedStyle(button).backgroundColor).toBe(
+        "rgb(250, 235, 215)",
+      )
+    })
+    // White on the dark grey was 2.3:1.
+    inLook({ native: true, dark: true }, () => {
       const style = getComputedStyle(button)
       expect(
         contrastRatio(style.color, style.backgroundColor),
       ).toBeGreaterThanOrEqual(4.5)
-    } finally {
-      document.documentElement.classList.remove("dark-theme")
-    }
+    })
   })
 
   // Two narrow columns on a phone: «Atos dos Após-tolos», «LIVROS HISTÓRI-COS».
@@ -353,7 +376,9 @@ describe("BookSelectorComponent", () => {
   it("should still scroll to the selected book once a render happens", async () => {
     // A fixture of its own: the shared one has already rendered, and
     // afterNextRender only fires for the render that follows registration.
-    const freshFixture = TestBed.createComponent(BookSelectorComponent)
+    const freshFixture = TestBed.createComponent(BookSelectorComponent, {
+      inferTagName: true,
+    })
     const target = document.createElement("div")
     target.setAttribute("data-book-id", "gen")
     ;(freshFixture.nativeElement as HTMLElement).appendChild(target)

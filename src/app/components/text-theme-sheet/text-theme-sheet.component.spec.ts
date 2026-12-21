@@ -5,6 +5,7 @@ import {
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
 import { TextAlignService } from "../../services/text-align.service"
+import { cssColor, expectSelected, inLook } from "../../testing/selected-state"
 import {
   TextThemeSheetComponent,
   type TextThemeSheetData,
@@ -32,7 +33,9 @@ describe("TextThemeSheetComponent", () => {
         { provide: MatBottomSheetRef, useValue: { dismiss: vi.fn() } },
       ],
     })
-    const fixture = TestBed.createComponent(TextThemeSheetComponent)
+    const fixture = TestBed.createComponent(TextThemeSheetComponent, {
+      inferTagName: true,
+    })
     if (dark) document.documentElement.classList.add("dark-theme")
     fixture.detectChanges()
     if (dark) expect(document.documentElement.classList).toContain("dark-theme")
@@ -41,23 +44,44 @@ describe("TextThemeSheetComponent", () => {
 
   afterEach(() => document.documentElement.classList.remove("dark-theme"))
 
-  // Chosen, its label was the dark theme's white on the toggle's cream.
-  it("writes the chosen choice in brown on its cream, the others in the text's colour", () => {
+  // Peach, from the Material palette, was one of the site's four "selected".
+  it("fills the chosen choice with the accent on the website, in both themes", () => {
     const host = create(true)
-    const label = (state: string) =>
-      getComputedStyle(
-        host.querySelector(
-          `mat-button-toggle${state} .mat-button-toggle-label-content`,
-        ) as HTMLElement,
-      ).color
-    const probe = document.createElement("i")
-    probe.style.color = "var(--text-color)"
-    host.append(probe)
+    const chosen = host.querySelector(
+      "mat-button-toggle.mat-button-toggle-checked",
+    ) as HTMLElement
+    const label = (toggle: Element) =>
+      toggle.querySelector(".mat-button-toggle-label-content") as HTMLElement
 
-    expect(label(".mat-button-toggle-checked")).toBe("rgb(84, 61, 39)")
-    expect(label(":not(.mat-button-toggle-checked)")).toBe(
-      getComputedStyle(probe).color,
+    expectSelected(chosen, "var(--card-background)", label(chosen))
+    const other = host.querySelector(
+      "mat-button-toggle:not(.mat-button-toggle-checked)",
+    ) as HTMLElement
+    expect(getComputedStyle(label(other)).color).toBe(
+      cssColor("var(--text-color)"),
     )
+    const button = chosen.querySelector("button") as HTMLElement
+    button.focus({ focusVisible: true } as FocusOptions)
+    expect(getComputedStyle(button).outlineColor).toBe("rgb(250, 235, 215)")
+    expect(getComputedStyle(button).outlineOffset).toBe("-3px")
+  })
+
+  it("keeps the apps' brown label on their own fill", () => {
+    const chosen = create(true).querySelector(
+      "mat-button-toggle.mat-button-toggle-checked",
+    ) as HTMLElement
+
+    inLook({ dark: true, native: true }, () => {
+      expect(getComputedStyle(chosen).backgroundColor).not.toBe(
+        "rgb(84, 61, 39)",
+      )
+      expect(getComputedStyle(chosen).boxShadow).toBe("none")
+      expect(
+        getComputedStyle(
+          chosen.querySelector(".mat-button-toggle-label-content") as Element,
+        ).color,
+      ).toBe("rgb(84, 61, 39)")
+    })
   })
 
   // The Material theme's brown (which specs don't load, so it is set here)

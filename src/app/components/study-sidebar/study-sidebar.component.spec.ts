@@ -2,6 +2,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { provideRouter } from "@angular/router"
 import { CLUSTER_INTROS } from "../../bible-canon"
 import { BookService } from "../../services/book.service"
+import { expectSelected, inLook } from "../../testing/selected-state"
 import { StudySidebarComponent } from "./study-sidebar.component"
 
 function makeBook(id: string, overrides: Partial<Book> = {}): Book {
@@ -73,7 +74,9 @@ describe("StudySidebarComponent", () => {
       ],
     }).compileComponents()
 
-    fixture = TestBed.createComponent(StudySidebarComponent)
+    fixture = TestBed.createComponent(StudySidebarComponent, {
+      inferTagName: true,
+    })
     component = fixture.componentInstance
   })
 
@@ -85,6 +88,33 @@ describe("StudySidebarComponent", () => {
     expect(names).toContain("Evangelhos e Atos")
     // Nothing from the books the stub list leaves out.
     expect(names).not.toContain("Apocalipse")
+  })
+
+  it("fills the current book and chapter with the accent on the website", () => {
+    setInputs({
+      books: BOOKS,
+      book: BOOKS[1],
+      chapters: [{ bookId: "mat", number: 3 }] as Chapter[],
+      selectedChapter: 3,
+    })
+    const host = fixture.nativeElement as HTMLElement
+    const row = host.querySelector(".book-row.current") as HTMLElement
+    const cell = host.querySelector(".chapter-cell.current") as HTMLElement
+
+    for (const span of row.querySelectorAll<HTMLElement>("span")) {
+      expectSelected(row, "var(--card-background)", span)
+    }
+    expectSelected(cell, "var(--card-background)")
+
+    inLook({ native: true }, () => {
+      expect(getComputedStyle(row).backgroundColor).not.toBe("rgb(84, 61, 39)")
+      expect(getComputedStyle(row).boxShadow).toBe("none")
+      expect(getComputedStyle(cell).backgroundColor).toBe("rgb(84, 61, 39)")
+      expect(getComputedStyle(cell).boxShadow).toBe("none")
+    })
+    inLook({ native: true, dark: true }, () => {
+      expect(getComputedStyle(cell).backgroundColor).toBe("rgb(250, 235, 215)")
+    })
   })
 
   it("opens the group holding the book being read", () => {
