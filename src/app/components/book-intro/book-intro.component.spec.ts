@@ -31,6 +31,8 @@ describe("BookIntroComponent", () => {
 
     beforeEach(() => {
       width = frame?.style.width ?? ""
+      // A wide window, justified by default.
+      if (frame) frame.style.width = "1280px"
       setIntroduction([{ type: "introParagraph", text: "João, o discípulo." }])
     })
 

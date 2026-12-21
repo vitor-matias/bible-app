@@ -407,8 +407,19 @@ describe("PastoralIndexComponent", () => {
   it("sets the intro as the themes are, not centred", async () => {
     const fixture = await open()
     const intro = fixture.nativeElement.querySelector(".index-intro")
+    const align = () => getComputedStyle(intro).textAlign
 
-    expect(getComputedStyle(intro).textAlign).toBe("justify")
+    // A wide window, justified; a tablet's narrower column is not.
+    const frame = window.frameElement as HTMLElement
+    const width = frame.style.width
+    try {
+      frame.style.width = "1280px"
+      expect(align()).toBe("justify")
+      frame.style.width = "900px"
+      expect(align()).toBe("start")
+    } finally {
+      frame.style.width = width
+    }
   })
 
   // PT Serif stayed named here after the reader moved to Literata, and the

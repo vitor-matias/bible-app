@@ -49,7 +49,7 @@ mat-expansion-panel:focus {
   margin: 0.75rem 0 1rem;
   font-family: var(--font-reading);
   line-height: 1.35;
-  text-align: justify;
+  text-align: var(--reading-align, justify);
   hyphens: auto;
 }
 
@@ -213,12 +213,12 @@ mat-panel-title {
 .entry {
   font-family: var(--font-reading);
   line-height: 1.35;
-  text-align: justify;
+  text-align: var(--reading-align, justify);
   hyphens: auto;
 }
 
-/* As the reader does: justified lines gape once the text is this large, or
-   on a phone; the reader's own choice (TextAlignService) wins over both. The
+/* As the reader does (--reading-align, styles.css): justified lines gape once
+   the text is this large, or the column narrow; the reader's own choice (TextAlignService) wins over both. The
    page's own text size, or, hosted, the reader's around it. */
 .large-text .entry,
 :host-context(.large-text) .entry {
@@ -228,7 +228,6 @@ mat-panel-title {
 @media (max-width: 480px) {
   .index-intro,
   .entry {
-    text-align: start;
     hyphens: manual;
   }
 }

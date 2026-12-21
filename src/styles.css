@@ -1455,13 +1455,34 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
   }
 }
 
+/* The text's default alignment, one rule for the chapters, the book
+   introductions and the pastoral index; TextAlignService reads it back.
+   Justified lines of a few words open rivers: on a phone, and on the website
+   in any narrow column too (a window up to 1024px wide or 500px high, or one
+   of the two columns of pages). The reader's own choice wins (below). */
+@media (max-width: 480px) {
+  body {
+    --reading-align: start;
+  }
+}
+
+@media (max-width: 1024px), (max-height: 500px) {
+  body:not(.native-chrome, .platform-ios, .platform-android) {
+    --reading-align: start;
+  }
+}
+
+body:not(.native-chrome, .platform-ios, .platform-android) .paged-view {
+  --reading-align: start;
+}
+
 /* The reader's running text, from BibleReaderComponent (here rather than in
    its stylesheet, which is at its size budget). The rules after it vary it,
    as do the reader's own for tablets and the paged view. */
 .bookBlock {
   font-family: var(--font-reading);
   line-height: 1.6;
-  text-align: justify;
+  text-align: var(--reading-align, justify);
   text-justify: inter-word;
   hyphens: auto;
   display: block;
