@@ -720,6 +720,9 @@ export class SearchComponent {
     const isStale = () => generation !== this.searchGeneration
     const revision = this.inputRevision
     this.psalmChoice = null
+    // Back to what the status said before the notice: cleared here, the flag
+    // no longer told an edit during this lookup to put it back.
+    if (this.noSuchPassage) this.statusMessage = this.statusBeforeNoSuchPassage
     this.noSuchPassage = false
     this.pendingSearch = false
     // Taken up (tapped, or Return): no second copy of it above what follows.
