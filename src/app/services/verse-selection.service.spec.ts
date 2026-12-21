@@ -443,26 +443,6 @@ describe("VerseSelectionService", () => {
         expect(selection.verses()).toEqual([verses[1], verses[2]])
       })
 
-      // The bar's tick reads the colours stored (signals): Desfazer changes
-      // those, and the verses stay for the tick to follow.
-      it("keeps the verses chosen after Desfazer", async () => {
-        const change = {
-          keys: ["psa 23 2"],
-          before: [],
-          after: [
-            { bookId: "psa", chapter: 23, verse: 2, color: "blue", updated: 2 },
-          ],
-        }
-        marks.setColor.mockResolvedValue(change)
-        selection.tap(verses[1])
-        await selection.mark("blue")
-        const [, , undo] = toast.showUndo.mock.lastCall ?? []
-        undo()
-
-        await vi.waitFor(() => expect(marks.undo).toHaveBeenCalledWith(change))
-        expect(selection.verses()).toEqual([verses[1]])
-      })
-
       // The save takes a moment: the pick the reader changes is theirs.
       it("leaves a pick changed while the save ran", async () => {
         let finish = () => {}
@@ -481,6 +461,71 @@ describe("VerseSelectionService", () => {
 
         expect(selection.verses()).toEqual(changed)
       })
+
+      /** A save whose verses had these colours before. */
+      const had = (...colors: [number, string][]) => ({
+        keys: [],
+        before: colors.map(([number, color]) => ({
+          bookId: "psa",
+          chapter: 23,
+          verse: number,
+          color,
+          updated: 1,
+        })),
+        after: [],
+      })
+
+      // One tap on the bar puts these back: a toast only piled up over the
+      // text. A screen reader still hears the result.
+      for (const [was, change, color] of [
+        ["no colour", had(), "orange"],
+        ["the same colour", had([2, "blue"], [3, "blue"]), "orange"],
+        ["the same colour, now taken", had([2, "blue"], [3, "blue"]), null],
+      ] as const) {
+        it(`says it without a toast where the verses had ${was}`, async () => {
+          const announce = vi
+            .spyOn(TestBed.inject(LiveAnnouncer), "announce")
+            .mockResolvedValue(undefined)
+          marks.setColor.mockResolvedValue(change)
+          selection.tap(verses[1])
+          selection.tap(verses[2])
+          await selection.mark(color)
+
+          expect(toast.showUndo).not.toHaveBeenCalled()
+          expect(announce.mock.lastCall?.[0]).toMatch(/sublinhado/i)
+        })
+      }
+
+      // Colours apart can't be rebuilt by one tap. The Desfazer goes with
+      // the next change, which it could no longer take back.
+      for (const [was, change] of [
+        ["two colours", had([2, "blue"], [3, "purple"])],
+        ["a colour and none", had([2, "blue"])],
+      ] as const) {
+        it(`offers Desfazer where the verses had ${was}`, async () => {
+          const hide = vi.fn()
+          toast.showUndo.mockReturnValue(hide)
+          marks.setColor.mockResolvedValue(change)
+          selection.tap(verses[1])
+          selection.tap(verses[2])
+          await selection.mark("orange")
+
+          const [message, label, undo] = toast.showUndo.mock.lastCall ?? []
+          expect(message).toBe("Salmo 23 (22),2-3 sublinhado a laranja")
+          expect(label).toBe(
+            "Salmo 23 (22),2-3 sublinhado a laranja. Toque para desfazer.",
+          )
+          undo()
+          expect(marks.undo).toHaveBeenCalledWith(change)
+          // The bar's tick follows the colours: the verses stay chosen.
+          expect(selection.verses()).toEqual([verses[1], verses[2]])
+
+          expect(hide).not.toHaveBeenCalled()
+          marks.setColor.mockResolvedValue(had([2, "orange"], [3, "orange"]))
+          await selection.mark("blue")
+          expect(hide).toHaveBeenCalled()
+        })
+      }
 
       it("leaves the new chapter's pick alone when the chapter changed meanwhile", async () => {
         let finish = () => {}
@@ -540,9 +585,10 @@ describe("VerseSelectionService", () => {
       })
     })
 
-    // A colour, on verses with none or another: said, with Desfazer, as a
-    // colour over another changed it with no way back.
+    // In the apps, a colour that came or went is said with Desfazer: the
+    // verses are let go, and the bar with them.
     it("confirms a colour given, with Desfazer", async () => {
+      native.enabled = true
       const change = {
         keys: ["psa 23 2"],
         before: [
@@ -583,6 +629,7 @@ describe("VerseSelectionService", () => {
     // Desfazer speaks it, and the announcer only where no toast shows. Both
     // spoke it, so it was heard twice or cut off.
     it("says the colour given or taken once", async () => {
+      native.enabled = true
       const announce = vi
         .spyOn(TestBed.inject(LiveAnnouncer), "announce")
         .mockResolvedValue(undefined)
@@ -606,6 +653,7 @@ describe("VerseSelectionService", () => {
 
     // «Sem cor» in one tap: Desfazer puts the colours back.
     it("offers to undo taking a highlight away", async () => {
+      native.enabled = true
       const change = {
         keys: ["psa 23 2"],
         before: [
@@ -628,6 +676,7 @@ describe("VerseSelectionService", () => {
 
     // Desfazer's own save failed with nothing said, the promise unhandled.
     it("says so when the undo can't be saved", async () => {
+      native.enabled = true
       vi.spyOn(console, "error").mockReturnValue(undefined)
       marks.setColor.mockResolvedValue({
         keys: ["psa 23 2"],

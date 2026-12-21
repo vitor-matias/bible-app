@@ -282,7 +282,8 @@ export class VerseSelectionService {
    * (null). The apps let them go, so the colour shows; the website keeps
    * them chosen, so a note can follow, and the bar's tick follows the colour,
    * Desfazer's too. A pick or chapter the reader changes while the save runs
-   * is left as it is. Taken away, it can be put back: Desfazer.
+   * is left as it is. Where one tap on the bar can't put things back (and
+   * always in the apps, which let the verses go), the toast offers Desfazer.
    */
   async mark(color: MarkColorId | null): Promise<void> {
     const verses = this.chosen()
@@ -306,13 +307,22 @@ export class VerseSelectionService {
       const done = name
         ? `${label} sublinhado a ${name.toLocaleLowerCase("pt")}`
         : `Sublinhado tirado de ${label}`
-      // Said, with Desfazer, whenever a colour came or went: a colour over
-      // another changed it with no way back, and the reader wondered
-      // whether it had been kept. The toast speaks it; else the announcer.
+      // The apps say it whenever a colour came or went. The website keeps the
+      // verses chosen: verses that were all alike are one tap on the bar from
+      // how they were, and a toast would only pile up over the text. The toast
+      // speaks it; else the announcer.
       const was = new Map(change.before.map((m) => [m.verse, m.color]))
-      if (verses.some((v) => was.get(v.number) !== (color ?? undefined))) {
-        this.toast.showUndo(done, `${done}. Toque para desfazer.`, () =>
-          this.undoMarks(change),
+      const changed = verses.some(
+        (v) => was.get(v.number) !== (color ?? undefined),
+      )
+      const mixed = new Set(verses.map((v) => was.get(v.number))).size > 1
+      // An earlier change's Desfazer would do nothing for verses changed since.
+      if (changed && !this.nativeChrome.enabled) this.hideUndo?.()
+      if (changed && (this.nativeChrome.enabled || mixed)) {
+        this.hideUndo = this.toast.showUndo(
+          done,
+          `${done}. Toque para desfazer.`,
+          () => this.undoMarks(change),
         )
       } else {
         void this.announcer.announce(done)
@@ -322,6 +332,8 @@ export class VerseSelectionService {
       this.toast.show("Não foi possível guardar o sublinhado")
     }
   }
+
+  private hideUndo?: () => void
 
   /** Desfazer's: a failed save is said, as the first one is. */
   private undoMarks(change: MarkChange): void {
