@@ -1491,6 +1491,24 @@ describe("SearchComponent", () => {
       expect(status()).toBe("12 resultados")
     })
 
+    // Submitted twice, the notice was kept as the status to go back to.
+    it("goes back to the earlier status after the same reference is submitted twice", async () => {
+      referenceService.extract.mockReturnValue([reference("Jo", 99)])
+      bookService.findBook.mockReturnValue(john)
+      component.statusMessage = "12 resultados"
+
+      await component.onSearchSubmit("Jo 99")
+      await component.onSearchSubmit("Jo 99")
+      component.onTyping("")
+      fixture.detectChanges()
+
+      expect(
+        fixture.nativeElement
+          .querySelector("[role=status]")
+          ?.textContent?.trim(),
+      ).toBe("12 resultados")
+    })
+
     // A slow answer for a reference the reader has since erased.
     it("shows no notice for a reference edited away while it was checked", async () => {
       vi.spyOn(console, "error").mockReturnValue(undefined)
