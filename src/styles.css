@@ -194,6 +194,9 @@ body {
      12:1 on it alone and 9.7:1 over the worst of the colours. */
   --verse-chosen-color: rgb(150 95 40 / 0.24);
   --cap-brown: #543d27;
+  /* The one fill for what is chosen or current. */
+  --accent: #543d27;
+  --on-accent: #fffbf7;
   --mat-menu-item-label-text-size: 15px;
   --mat-menu-container-color: var(--card-background);
   --mat-menu-item-label-text-color: var(--text-color);
@@ -352,6 +355,23 @@ body {
   --mat-button-filled-disabled-container-color: var(--border-color);
   --mat-button-filled-disabled-label-text-color: var(--highlight-color);
   --mat-button-text-label-text-color: var(--text-color);
+}
+
+.dark-theme {
+  --accent: #e8d5b8;
+  --on-accent: #2a1f14;
+}
+
+/* The website's dark page is warm, as its light one. The apps keep the
+   neutral one: their native bars are drawn to match it (Theme.kt). On html,
+   not body: the Material tokens above resolve these there. */
+html.dark-theme:not(:has(> body.native-chrome)) {
+  --background-color: #191512;
+  --card-background: #241e19;
+  --border-color: #3b322a;
+  --text-color: #ede4d8;
+  --text-secondary: #e29a86;
+  --verse-highlight-color: rgb(230 160 80 / 0.2);
 }
 
 /* Force dialog title specifically to antiquewhite in dark mode using exact target class */
