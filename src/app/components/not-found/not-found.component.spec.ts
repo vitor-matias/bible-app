@@ -98,4 +98,27 @@ describe("NotFoundComponent", () => {
       expect(nativeChrome.hide).toHaveBeenCalled()
     })
   })
+
+  it("has a brown bar with cream title and icons, and no pills", async () => {
+    TestBed.resetTestingModule()
+    await TestBed.configureTestingModule({
+      imports: [NotFoundComponent],
+      providers: [provideRouter([])],
+    }).compileComponents()
+    const fixture = TestBed.createComponent(NotFoundComponent)
+    fixture.detectChanges()
+    const host = fixture.nativeElement as HTMLElement
+    const style = (selector: string) =>
+      getComputedStyle(host.querySelector(selector) as Element)
+    for (const selector of [".toolbar-title", ".backButton", ".searchButton"]) {
+      expect(style(selector).backgroundColor).toBe("rgba(0, 0, 0, 0)")
+    }
+    for (const selector of [".toolbar-title", ".backButton mat-icon"]) {
+      expect(style(selector).color).toBe("rgb(250, 235, 215)")
+    }
+    const back = host.querySelector(".backButton") as HTMLElement
+    expect(style(".backButton").height).toBe("48px")
+    back.focus()
+    expect(style(".backButton").outlineColor).toBe("rgb(250, 235, 215)")
+  })
 })
