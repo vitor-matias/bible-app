@@ -422,6 +422,15 @@ describe("StudySidebarComponent", () => {
       expect(new Set(names).size).toBe(names.length)
     })
 
+    // The rows read «Introdução ao Pentateuco»; the filter knew only «Pentateuco».
+    it("finds an introduction by the label its row shows", () => {
+      setInputs({ books: BOOKS_WITH_INTROS, book: BOOKS[0] })
+
+      component.onFilter("ao pentateuco")
+
+      expect(component.matches.map((book) => book.id)).toEqual(["pentateuco"])
+    })
+
     it("opens the book a reader picks from the matches", () => {
       setInputs({ books: BOOKS, book: BOOKS[0] })
       component.onFilter("mar")
