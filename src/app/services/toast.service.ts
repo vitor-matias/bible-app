@@ -80,9 +80,10 @@ export class ToastService {
    * «Desfazer» action, or in the apps the glass toast as a button saying so
    * ("Mt 5,3 sublinhado a azul. Toque para desfazer."). It goes after a
    * while, when another toast replaces it, or once the reader leaves the
-   * text it is about («As minhas notas», search).
+   * text it is about («As minhas notas», search). Returns what takes it away
+   * sooner.
    */
-  showUndo(message: string, undoLabel: string, undo: () => void): void {
+  showUndo(message: string, undoLabel: string, undo: () => void): () => void {
     this.returnWatch?.unsubscribe()
     if (this.nativeChrome.enabled) {
       const hide = this.nativeChrome.toast(undoLabel, {
@@ -91,13 +92,14 @@ export class ToastService {
       })
       this.hideOffText(hide)
       setTimeout(hide, UNDO_MS)
-      return
+      return hide
     }
     const snack = this.snackBar.open(message, "Desfazer", {
       duration: UNDO_MS,
     })
     this.hideOffText(() => snack.dismiss())
     snack.onAction().subscribe(undo)
+    return () => snack.dismiss()
   }
 
   /** Hides once, on the first page within UNDO_MS that isn't the text. */
