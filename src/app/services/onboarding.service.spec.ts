@@ -12,7 +12,11 @@ import type { NativeOnboardingStep } from "../components/onboarding/onboarding-c
 import { createSpyObj, lastCall, type SpyObj } from "../testing/spy-obj"
 import { AnalyticsService } from "./analytics.service"
 import { NativeChromeService } from "./native-chrome.service"
-import { FIRST_LAUNCH_DELAY_MS, OnboardingService } from "./onboarding.service"
+import {
+  FIRST_LAUNCH_DELAY_MS,
+  HOME_REDIRECT_WAIT_MS,
+  OnboardingService,
+} from "./onboarding.service"
 import { PreferencesService } from "./preferences.service"
 
 describe("OnboardingService", () => {
@@ -56,7 +60,7 @@ describe("OnboardingService", () => {
   describe("showOnFirstLaunch", () => {
     it("opens the wizard on a first visit once the reader has had time to paint", async () => {
       vi.useFakeTimers()
-      expect(service.showOnFirstLaunch("")).toBe(true)
+      expect(service.showOnFirstLaunch("", "/livros")).toBe(true)
       expect(dialogSpy.open).not.toHaveBeenCalled()
 
       await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
@@ -168,6 +172,41 @@ describe("OnboardingService", () => {
       expect(service.showOnFirstLaunch("", "/sobre/1")).toBe(true)
       await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
 
+      expect(dialogSpy.open).toHaveBeenCalledTimes(1)
+      expect(service.firstVisitOfferOwed).toBe(false)
+    })
+
+    // «/» is passed on to «Sobre» once the books load: on a slow first visit
+    // the wizard opened first, the redirect closed it, and it counted as seen.
+    it("waits at «/» for the redirect before opening", async () => {
+      vi.useFakeTimers()
+      expect(service.showOnFirstLaunch("", "/")).toBe(true)
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS * 2)
+      expect(dialogSpy.open).not.toHaveBeenCalled()
+
+      routerEvents$.next(new NavigationEnd(1, "/", "/"))
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+      expect(dialogSpy.open).not.toHaveBeenCalled()
+
+      routerEvents$.next(new NavigationEnd(2, "/", "/sobre/1"))
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+      expect(dialogSpy.open).toHaveBeenCalledTimes(1)
+    })
+
+    it("opens at «/» anyway when no redirect comes", async () => {
+      vi.useFakeTimers()
+      service.showOnFirstLaunch("", "/")
+      await vi.advanceTimersByTimeAsync(
+        HOME_REDIRECT_WAIT_MS + FIRST_LAUNCH_DELAY_MS,
+      )
+      expect(dialogSpy.open).toHaveBeenCalledTimes(1)
+    })
+
+    // A theme of the index is no passage: it got only the toast.
+    it("welcomes a first visit at a theme of the index", async () => {
+      vi.useFakeTimers()
+      expect(service.showOnFirstLaunch("", "/indice/amor")).toBe(true)
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
       expect(dialogSpy.open).toHaveBeenCalledTimes(1)
       expect(service.firstVisitOfferOwed).toBe(false)
     })
