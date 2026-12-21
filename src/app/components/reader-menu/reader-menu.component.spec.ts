@@ -392,6 +392,17 @@ describe("ReaderMenuComponent", () => {
               .trim(),
       )
 
+    // Its controls emit through the menu that opened it.
+    it("closes with the menu that opened it", async () => {
+      const { fixture } = openMenu((host) => host.viewMode.set("scrolling"))
+      openSheet()
+      expect(sheet()).not.toBeNull()
+
+      fixture.destroy()
+
+      await vi.waitFor(() => expect(sheet()).toBeNull())
+    })
+
     it("is the first entry, saying the choices in one line", () => {
       openMenu((host) => {
         host.viewMode.set("scrolling")

@@ -5,11 +5,15 @@ import {
   computed,
   inject,
   input,
+  type OnDestroy,
   output,
   ViewChild,
 } from "@angular/core"
 import { toSignal } from "@angular/core/rxjs-interop"
-import { MatBottomSheet } from "@angular/material/bottom-sheet"
+import {
+  MatBottomSheet,
+  type MatBottomSheetRef,
+} from "@angular/material/bottom-sheet"
 import { MatDividerModule } from "@angular/material/divider"
 import { MatIconModule } from "@angular/material/icon"
 import { MatMenu, MatMenuModule } from "@angular/material/menu"
@@ -65,7 +69,7 @@ import { StudyModeService } from "../../services/study-mode.service"
   styleUrl: "./reader-menu.component.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ReaderMenuComponent {
+export class ReaderMenuComponent implements OnDestroy {
   private readonly themeService = inject(ThemeService)
   private readonly onboardingService = inject(OnboardingService)
   private readonly pwaInstallService = inject(PwaInstallService)
@@ -74,6 +78,7 @@ export class ReaderMenuComponent {
   private readonly appPromo = inject(AppPromoService)
   private readonly toast = inject(ToastService)
   private readonly bottomSheet = inject(MatBottomSheet)
+  private textSheet?: MatBottomSheetRef<TextThemeSheetComponent>
   private readonly backButton = inject(BackButtonService)
   readonly analyticsService = inject(AnalyticsService)
 
@@ -190,9 +195,21 @@ export class ReaderMenuComponent {
       ariaModal: true,
       restoreFocus: MENU_BUTTON,
     })
+    this.textSheet = sheet
     this.backButton.closeOnBack(sheet)
     // The summary under the entry is read at the next opening.
-    sheet.afterDismissed().subscribe(() => this.cdr.markForCheck())
+    sheet.afterDismissed().subscribe(() => {
+      if (this.textSheet === sheet) this.textSheet = undefined
+      this.cdr.markForCheck()
+    })
+  }
+
+  /**
+   * The header swaps menus when the window crosses the study-mode breakpoint;
+   * the sheet's controls emit through this instance, so it goes with it.
+   */
+  ngOnDestroy(): void {
+    this.textSheet?.dismiss()
   }
 
   async copyLink(): Promise<void> {
