@@ -1,6 +1,11 @@
 import { TestBed } from "@angular/core/testing"
 import { MatDialog, type MatDialogRef } from "@angular/material/dialog"
-import { type Event, NavigationEnd, Router } from "@angular/router"
+import {
+  type Event,
+  NavigationEnd,
+  NavigationStart,
+  Router,
+} from "@angular/router"
 import { Capacitor } from "@capacitor/core"
 import { Subject } from "rxjs"
 import type { Mock } from "vitest"
@@ -193,6 +198,26 @@ describe("OnboardingService", () => {
       routerEvents$.next(new NavigationEnd(2, "/", "/sobre/1"))
       await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
       expect(dialogSpy.open).toHaveBeenCalledTimes(1)
+    })
+
+    // The books loaded after the wait: the redirect closed the open welcome
+    // (DepthLocationStrategy closes the panels), and it counted as seen.
+    it("brings the welcome back when a late redirect closes it", async () => {
+      vi.useFakeTimers()
+      service.showOnFirstLaunch("", "/")
+      await vi.advanceTimersByTimeAsync(
+        HOME_REDIRECT_WAIT_MS + FIRST_LAUNCH_DELAY_MS,
+      )
+      expect(dialogSpy.open).toHaveBeenCalledTimes(1)
+
+      routerEvents$.next(new NavigationStart(2, "/sobre/1"))
+      routerEvents$.next(new NavigationEnd(2, "/", "/sobre/1"))
+      // Closed after its exit animation, once the navigation is over.
+      afterClosed$.next(undefined)
+      expect(preferencesSpy.setOnboardingSeen).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+      expect(dialogSpy.open).toHaveBeenCalledTimes(2)
     })
 
     it("opens at «/» anyway when no redirect comes", async () => {
