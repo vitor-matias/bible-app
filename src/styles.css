@@ -925,6 +925,11 @@ html:has(bible-reader .index-page > .mat-drawer-opened) {
   html:has(my-notes) .cdk-overlay-popover:has(.mat-mdc-snack-bar-container) {
     display: none;
   }
+
+  /* «Imprimir» runs while the menu panel is still open in the overlay. */
+  html:has(my-notes) .cdk-overlay-container {
+    display: none;
+  }
 }
 
 .bookSelector .mat-drawer-inner-container {

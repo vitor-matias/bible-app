@@ -860,6 +860,22 @@ describe("MyNotesComponent", () => {
       },
     )
 
+    // «Imprimir» prints while the menu panel is still open, in the overlay.
+    it("does not print the menu «Imprimir» was chosen from", async () => {
+      create(false, many())
+      const panel = openMenu()[0].closest(".mat-mdc-menu-panel") as HTMLElement
+      expect(panel.checkVisibility()).toBe(true)
+      // The print rules key on the page's element; the fixture's host is a div.
+      const page = document.body.appendChild(document.createElement("my-notes"))
+      try {
+        await printMedia(true)
+        expect(panel.checkVisibility()).toBe(false)
+      } finally {
+        page.remove()
+        await printMedia(false)
+      }
+    })
+
     // All white but the swatches, which are the highlight's colour.
     it("prints the colour of a highlight", async () => {
       create(false, many())
