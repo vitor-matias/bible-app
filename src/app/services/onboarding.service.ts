@@ -6,7 +6,7 @@ import {
 } from "@angular/material/dialog"
 import { NavigationEnd, Router } from "@angular/router"
 import { Capacitor } from "@capacitor/core"
-import { first } from "rxjs"
+import { first, race, take, timer } from "rxjs"
 import {
   OnboardingComponent,
   type OnboardingResult,
@@ -26,8 +26,18 @@ export const FIRST_LAUNCH_DELAY_MS = 800
 /** The /app landing page, with or without a trailing slash or query. */
 const isLanding = (url: string) => /^\/app\/?([?#]|$)/.test(url)
 
-/** An address that is a passage, not «/», «/sobre/…» or a single page. */
-const isPassage = (path: string) => /^\/(?!sobre\/)[^/]+\/[^/]+/.test(path)
+/**
+ * How long a first visit at «/» waits to be passed on to the last chapter read
+ * or «Sobre»: the books may never come (offline), and the wizard shows anyway.
+ */
+export const HOME_REDIRECT_WAIT_MS = 5000
+
+/**
+ * An address that is a passage, not «/», «/sobre/…», a theme of the index
+ * («/indice/amor», which is no passage either) or a single page.
+ */
+const isPassage = (path: string) =>
+  /^\/(?!sobre\/|indice\/)[^/]+\/[^/]+/.test(path)
 
 @Injectable({
   providedIn: "root",
@@ -106,12 +116,32 @@ export class OnboardingService {
       return false
     }
 
+    // «/» is passed on once the books load: a wizard opened before that was
+    // closed by the redirect, and counted as seen (a slow first visit).
+    if (!this.nativeChrome.enabled && path === "/") {
+      race(
+        this.router.events.pipe(
+          first(
+            (e) => e instanceof NavigationEnd && e.urlAfterRedirects !== "/",
+          ),
+        ),
+        timer(HOME_REDIRECT_WAIT_MS),
+      )
+        .pipe(take(1))
+        .subscribe(() => this.scheduleFirstLaunch())
+      return true
+    }
+
+    this.scheduleFirstLaunch()
+    return true
+  }
+
+  private scheduleFirstLaunch(): void {
     setTimeout(() => {
       // Re-check: the menu can open and close the wizard during the delay.
       if (this.seen()) return
       this.open("first_launch")
     }, FIRST_LAUNCH_DELAY_MS)
-    return true
   }
 
   /**
