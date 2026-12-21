@@ -915,7 +915,7 @@ body:has(.verse-selection-bar) .auto-scroll-controls {
 
 /* The copyright notice ends a scrolling chapter under the arrows: room to
    scroll it, and the last lines, clear of them. */
-:where(body:not(.native-chrome):has(:where(.floating-nav-button).prev-chapter, :where(.floating-nav-button).next-chapter))
+body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
   .copyright-footer:not(.fixed-footer) {
   margin-bottom: calc(76px + var(--app-inset-bottom));
 }

@@ -135,19 +135,18 @@
   margin: 2.5rem 0 0;
 }
 
-/* Same pill as the toolbar's book selector (.bookSelectorButton), which
-   stays antiquewhite in both themes. */
+/* A main button: the site's one accent (styles.css). */
 .read-online a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 43px;
   padding: 0 20px;
-  border: 1px solid #80756c;
+  border: 1px solid var(--accent-ring);
   border-radius: 9999px;
-  background-color: antiquewhite;
+  background-color: var(--accent);
   /* styles.css forces every link to --text-color with !important. */
-  color: var(--cap-brown) !important;
+  color: var(--on-accent) !important;
   font-family: Roboto, sans-serif;
   font-size: 18px;
   font-weight: 500;
@@ -170,7 +169,7 @@
 
 .read-online a:hover,
 .read-online a:focus-visible {
-  filter: brightness(0.95);
+  filter: brightness(1.15);
 }
 
 .read-online a:focus-visible {

@@ -13,6 +13,7 @@ import { BrowserAnimationsModule } from "@angular/platform-browser/animations"
 import { AnalyticsService } from "../../services/analytics.service"
 import { ProblemReportService } from "../../services/problem-report.service"
 import { ToastService } from "../../services/toast.service"
+import { expectSelected } from "../../testing/selected-state"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { ReportProblemComponent } from "./report-problem.component"
 
@@ -80,6 +81,14 @@ describe("ReportProblemComponent", () => {
 
   it("should create", () => {
     expect(component).toBeTruthy()
+  })
+
+  it("sends with the site's main button", () => {
+    const button = (fixture.nativeElement as HTMLElement).querySelector(
+      ".submit-btn",
+    ) as HTMLButtonElement
+    button.disabled = false
+    expectSelected(button, "var(--card-background)")
   })
 
   it("names the passage as the reader does", () => {
