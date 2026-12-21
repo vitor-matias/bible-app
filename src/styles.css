@@ -194,9 +194,14 @@ body {
      12:1 on it alone and 9.7:1 over the worst of the colours. */
   --verse-chosen-color: rgb(150 95 40 / 0.24);
   --cap-brown: #543d27;
-  /* The one fill for what is chosen or current. */
+  /* The one fill for what is chosen or current and for main buttons: the
+     Capuchin brown with cream text, in both themes. On the dark page it is
+     1.6:1 alone, so there it takes a ring (--accent-ring). */
   --accent: #543d27;
-  --on-accent: #fffbf7;
+  --on-accent: antiquewhite;
+  --accent-ring: transparent;
+  /* The website's search matches and picker hovers. */
+  --tint-color: #ecd9bd;
   --mat-menu-item-label-text-size: 15px;
   --mat-menu-container-color: var(--card-background);
   --mat-menu-item-label-text-color: var(--text-color);
@@ -358,20 +363,166 @@ body {
 }
 
 .dark-theme {
-  --accent: #e8d5b8;
-  --on-accent: #2a1f14;
+  --accent-ring: var(--control-border);
+  --tint-color: #5a4426;
 }
 
 /* The website's dark page is warm, as its light one. The apps keep the
    neutral one: their native bars are drawn to match it (Theme.kt). On html,
    not body: the Material tokens above resolve these there. */
-html.dark-theme:not(:has(> body.native-chrome)) {
+html.dark-theme:not(:has(> body:is(.native-chrome, .platform-ios, .platform-android))) {
   --background-color: #191512;
   --card-background: #241e19;
   --border-color: #3b322a;
   --text-color: #ede4d8;
   --text-secondary: #e29a86;
   --verse-highlight-color: rgb(230 160 80 / 0.2);
+  /* 4.3:1 under a chosen verse with the softer text; 4.7:1 so. */
+  --mark-yellow: rgb(242 194 0 / 0.26);
+}
+
+/* A shared or searched verse: warm on the website, not the apps' grey. */
+html:not(.dark-theme):not(:has(> body:is(.native-chrome, .platform-ios, .platform-android))) {
+  --verse-highlight-color: rgb(150 95 40 / 0.16);
+}
+
+/* The website's one selected state and quiet lists. Here, not in the
+   components, whose style budget it would pass; the id in :not() outranks
+   their own rules. The apps keep what the components draw. */
+body:not(.native-chrome, .platform-ios, .platform-android, #_) {
+  text-theme-sheet {
+    --mat-button-toggle-selected-state-background-color: var(--accent);
+    --mat-button-toggle-selected-state-text-color: var(--on-accent);
+
+    .mat-button-toggle-checked {
+      box-shadow: inset 0 0 0 1px var(--accent-ring);
+    }
+
+    /* The ring would be cut at the group's rounded ends. */
+    .mat-button-toggle:first-of-type {
+      border-radius: 999px 0 0 999px;
+    }
+
+    .mat-button-toggle:last-of-type {
+      border-radius: 0 999px 999px 0;
+    }
+  }
+
+  :is(book-selector .bookSelectorButton, chapter-selector .chapterSelectorButton) {
+    font-weight: 400;
+
+    &:not(.highlight):hover {
+      background-color: var(--tint-color);
+    }
+  }
+
+  :is(
+    book-selector .highlight,
+    chapter-selector .highlight,
+    study-sidebar .current,
+    alphabetical-scroll-bar .current span,
+    pastoral-index .letters .current,
+    onboarding .platforms [aria-pressed="true"]
+  ) {
+    background-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent-ring);
+    color: var(--on-accent) !important;
+    --mat-button-text-label-text-color: var(--on-accent);
+
+    span:not(.on-ribbon) {
+      color: inherit;
+    }
+  }
+
+  /* Inside the ring, in the fill's own text colour. */
+  :is(
+    text-theme-sheet .mat-button-toggle-checked button,
+    book-selector .highlight,
+    chapter-selector .highlight,
+    pastoral-index .letters .current
+  ):focus-visible {
+    outline: 2px solid var(--on-accent);
+    outline-offset: -3px;
+  }
+
+  /* A ribbon on the brown takes the tone made for dark surfaces. */
+  chapter-selector .highlight {
+    --ribbon-red: var(--ribbon-dark-red);
+    --ribbon-orange: var(--ribbon-dark-orange);
+    --ribbon-teal: var(--ribbon-dark-teal);
+    --ribbon-green: var(--ribbon-dark-green);
+    --ribbon-blue: var(--ribbon-dark-blue);
+    --ribbon-indigo: var(--ribbon-dark-indigo);
+    --ribbon-violet: var(--ribbon-dark-violet);
+    --ribbon-grey: var(--ribbon-dark-grey);
+    --ribbon-text: #121212;
+  }
+
+  /* Spacing between a chapter's number and title, not a dash. */
+  chapter-selector {
+    .chapter-dash {
+      display: none;
+    }
+
+    .number-wrapper + .chapter-title {
+      margin-inline-start: 6px;
+    }
+  }
+
+  onboarding :is(.install-now, .buttons [mat-flat-button]) {
+    background-color: var(--accent) !important;
+    box-shadow: inset 0 0 0 1px var(--accent-ring);
+
+    &,
+    .mdc-button__label {
+      color: var(--on-accent) !important;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--text-color);
+      outline-offset: 2px;
+    }
+  }
+
+  /* Lists, not boxes: a hairline between rows. */
+  @media screen {
+    app-search {
+      .result-item {
+        margin: 0;
+      }
+
+      .result-card {
+        border-width: 0 0 1px;
+        border-radius: 0;
+        padding: 14px 0;
+        background-color: transparent;
+      }
+    }
+
+    :is(book-index, my-notes) .group {
+      li {
+        margin: 0;
+      }
+
+      li a {
+        border-bottom: 1px solid var(--border-color);
+        border-radius: 0;
+        padding-inline: 0;
+        background-color: transparent;
+      }
+    }
+
+    :is(app-search .result-card, book-index .group li a, my-notes .group li a):is(:hover, :focus-visible) {
+      background-color: color-mix(in srgb, var(--text-color) 8%, transparent);
+    }
+  }
+
+  @media screen and (min-width: 900px) {
+    book-index .book-index-container {
+      max-width: 960px;
+      margin-inline: auto;
+    }
+  }
 }
 
 /* Force dialog title specifically to antiquewhite in dark mode using exact target class */

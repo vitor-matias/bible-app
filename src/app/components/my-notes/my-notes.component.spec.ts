@@ -20,6 +20,7 @@ import { NotesBackupService } from "../../services/notes-backup.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { printMedia } from "../../testing/forced-colors"
+import { inLook } from "../../testing/selected-state"
 import { createSpyObj, lastCall } from "../../testing/spy-obj"
 import {
   CHAPTERS_AT_ONCE,
@@ -326,7 +327,7 @@ describe("MyNotesComponent", () => {
     navigate = vi
       .spyOn(TestBed.inject(Router), "navigate")
       .mockResolvedValue(true)
-    fixture = TestBed.createComponent(MyNotesComponent)
+    fixture = TestBed.createComponent(MyNotesComponent, { inferTagName: true })
     fixture.detectChanges()
   }
 
@@ -1268,6 +1269,22 @@ describe("MyNotesComponent", () => {
 
         expect(rows()).toHaveLength(2)
       })
+    })
+  })
+
+  it("lists the notes as rows on a hairline on the website, boxes in the apps", () => {
+    create(false, [
+      { bookId: "mat", chapter: 5, verse: 3, color: "blue", updated: 1 },
+    ])
+    const row = host().querySelector(".group li a") as HTMLElement
+
+    inLook({}, () => {
+      expect(getComputedStyle(row).backgroundColor).toBe("rgba(0, 0, 0, 0)")
+      expect(getComputedStyle(row).borderBottomWidth).toBe("1px")
+      expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    })
+    inLook({ native: true }, () => {
+      expect(getComputedStyle(row).borderBottomWidth).toBe("0px")
     })
   })
 

@@ -2,6 +2,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { provideRouter, Router } from "@angular/router"
 import { of, Subject } from "rxjs"
 import type { Mock } from "vitest"
+import { page } from "vitest/browser"
 
 import { OLD_TESTAMENT_GROUPS } from "../../bible-canon"
 import { BookService } from "../../services/book.service"
@@ -9,6 +10,7 @@ import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
+import { cssColor, inLook } from "../../testing/selected-state"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { BookIndexComponent } from "./book-index.component"
 
@@ -58,7 +60,9 @@ describe("BookIndexComponent", () => {
       ],
     }).compileComponents()
 
-    fixture = TestBed.createComponent(BookIndexComponent)
+    fixture = TestBed.createComponent(BookIndexComponent, {
+      inferTagName: true,
+    })
     fixture.detectChanges()
     element = fixture.nativeElement as HTMLElement
   }
@@ -103,6 +107,38 @@ describe("BookIndexComponent", () => {
     expect(groups.at(-1)).toBe("Apocalipse")
     expect(hrefs().at(-1)).toBe("/indice")
     expect(hrefs().at(-2)).toBe("/ap/1")
+  })
+
+  it("lists the books as rows on a hairline on the website, boxes in the apps", async () => {
+    const row = element.querySelector(".group li a") as HTMLElement
+    const container = element.querySelector(
+      ".book-index-container",
+    ) as HTMLElement
+    const { innerWidth, innerHeight } = window
+
+    inLook({}, () => {
+      const style = getComputedStyle(row)
+      expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)")
+      expect(style.borderBottomWidth).toBe("1px")
+      expect(style.paddingLeft).toBe("0px")
+      expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    })
+    inLook({ native: true }, () => {
+      const style = getComputedStyle(row)
+      expect(style.backgroundColor).toBe(cssColor("var(--card-background)"))
+      expect(style.borderBottomWidth).toBe("0px")
+    })
+    await page.viewport(1200, 700)
+    try {
+      inLook({}, () =>
+        expect(getComputedStyle(container).maxWidth).toBe("960px"),
+      )
+      inLook({ native: true }, () =>
+        expect(getComputedStyle(container).maxWidth).toBe("none"),
+      )
+    } finally {
+      await page.viewport(innerWidth, innerHeight)
+    }
   })
 
   // sans-serif was Helvetica on an iPhone, where the rest of the app is Roboto.
@@ -241,7 +277,9 @@ describe("BookIndexComponent in the iOS app", () => {
         },
       ],
     }).compileComponents()
-    fixture = TestBed.createComponent(BookIndexComponent)
+    fixture = TestBed.createComponent(BookIndexComponent, {
+      inferTagName: true,
+    })
     fixture.detectChanges()
   })
 

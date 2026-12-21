@@ -9,6 +9,7 @@ import { of } from "rxjs"
 import { BookmarkService } from "../../services/bookmark.service"
 import { contrastRatio } from "../../testing/contrast"
 import { forceColors, systemColor } from "../../testing/forced-colors"
+import { expectSelected, inLook } from "../../testing/selected-state"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { ChapterSelectorComponent } from "./chapter-selector.component"
 
@@ -33,7 +34,9 @@ describe("ChapterSelectorComponent", () => {
       providers: [{ provide: BookmarkService, useValue: spy }],
     }).compileComponents()
 
-    fixture = TestBed.createComponent(ChapterSelectorComponent)
+    fixture = TestBed.createComponent(ChapterSelectorComponent, {
+      inferTagName: true,
+    })
     component = fixture.componentInstance
     _bookmarkServiceSpy = TestBed.inject(
       BookmarkService,
@@ -74,23 +77,44 @@ describe("ChapterSelectorComponent", () => {
     expect(scrollSpy).not.toHaveBeenCalled()
   })
 
-  // The dark theme's highlight is a light tint: the button's own text colour
-  // was unreadable on it, so --on-highlight-color sets the text.
-  it("keeps the selected chapter readable in the dark theme", () => {
-    document.documentElement.classList.add("dark-theme")
-    try {
-      fixture.componentRef.setInput("selectedChapter", 1)
-      fixture.detectChanges()
-      const button = (fixture.nativeElement as HTMLElement).querySelector(
-        "button.highlight",
-      ) as HTMLElement
+  it("fills the selected chapter with the accent on the website, in both themes", () => {
+    fixture.componentRef.setInput("selectedChapter", 1)
+    fixture.detectChanges()
+    const button = (fixture.nativeElement as HTMLElement).querySelector(
+      "button.highlight",
+    ) as HTMLElement
+
+    expectSelected(
+      button,
+      "var(--card-background)",
+      button.querySelector(".mdc-button__label") as HTMLElement,
+    )
+    expect(getComputedStyle(button).fontWeight).toBe("400")
+    button.focus({ focusVisible: true } as FocusOptions)
+    expect(getComputedStyle(button).outlineColor).toBe("rgb(250, 235, 215)")
+    expect(getComputedStyle(button).outlineOffset).toBe("-3px")
+  })
+
+  it("keeps the apps' selected chapter as it was", () => {
+    fixture.componentRef.setInput("selectedChapter", 1)
+    fixture.detectChanges()
+    const button = (fixture.nativeElement as HTMLElement).querySelector(
+      "button.highlight",
+    ) as HTMLElement
+    button.style.transition = "none"
+
+    inLook({ native: true }, () => {
+      expect(getComputedStyle(button).backgroundColor).toBe(
+        "rgb(250, 235, 215)",
+      )
+    })
+    // White on the dark grey was 2.3:1.
+    inLook({ native: true, dark: true }, () => {
       const style = getComputedStyle(button)
       expect(
         contrastRatio(style.color, style.backgroundColor),
       ).toBeGreaterThanOrEqual(4.5)
-    } finally {
-      document.documentElement.classList.remove("dark-theme")
-    }
+    })
   })
 
   it("should omit the number slot for the introduction row", () => {
@@ -130,13 +154,40 @@ describe("ChapterSelectorComponent", () => {
     ])
   })
 
+  it("spaces the number from the title on the website, without a dash", () => {
+    fixture.componentRef.setInput("chapters", [
+      { bookId: "JHN", number: 3, title: "Diálogo com Nicodemos" },
+    ])
+    fixture.detectChanges()
+    const button = (fixture.nativeElement as HTMLElement).querySelector(
+      ".chapterSelectorButton",
+    ) as HTMLElement
+    const dash = button.querySelector(".chapter-dash") as HTMLElement
+    const title = button.querySelector(".chapter-title") as HTMLElement
+    expect(button.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "3 - Diálogo com Nicodemos",
+    )
+
+    // Hidden from a screen reader too, which reads the two apart.
+    inLook({}, () => {
+      expect(getComputedStyle(dash).display).toBe("none")
+      expect(getComputedStyle(title).marginInlineStart).toBe("6px")
+    })
+    inLook({ native: true }, () => {
+      expect(getComputedStyle(dash).display).toBe("inline")
+      expect(getComputedStyle(title).marginInlineStart).toBe("0px")
+    })
+  })
+
   // The other half of the deferral: skipping the scroll on the server must not
   // mean skipping it in the browser. Without this the spec above would pass for
   // an implementation that never scrolls at all.
   it("should still scroll to the selected chapter once a render happens", async () => {
     // A fixture of its own: the shared one has already rendered, and
     // afterNextRender only fires for the render that follows registration.
-    const freshFixture = TestBed.createComponent(ChapterSelectorComponent)
+    const freshFixture = TestBed.createComponent(ChapterSelectorComponent, {
+      inferTagName: true,
+    })
     freshFixture.componentRef.setInput("chapters", [
       { bookId: "GEN", number: 1, title: "Creation" },
     ])

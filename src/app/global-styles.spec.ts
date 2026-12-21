@@ -7,8 +7,10 @@ import { page } from "vitest/browser"
 import { RIBBON_COLORS } from "./services/bookmark-ribbons.service"
 import { contrastRatio, paint } from "./testing/contrast"
 import { moreContrast } from "./testing/forced-colors"
+import { cssColor, inLook } from "./testing/selected-state"
 
 // Rules in src/styles.css that reach across components.
+
 describe("global styles", () => {
   @Component({ template: "" })
   class HostComponent {}
@@ -973,6 +975,26 @@ describe("global styles", () => {
         ]) {
           expect(tint).not.toBe(resolved(other))
         }
+      })
+    }
+  })
+
+  it("warms the linked verses on the website alone, apart from the chosen", () => {
+    const linked = () => cssColor("var(--verse-highlight-color)")
+    inLook({}, () => {
+      expect(linked()).toBe("rgba(150, 95, 40, 0.16)")
+      expect(linked()).not.toBe(cssColor("var(--verse-chosen-color)"))
+    })
+    inLook({ native: true }, () => {
+      expect(linked()).toBe("rgba(60, 55, 50, 0.15)")
+    })
+  })
+
+  it("keeps one accent, cream on the Capuchin brown, in both themes", () => {
+    for (const dark of [false, true]) {
+      inLook({ dark }, () => {
+        expect(cssColor("var(--accent)")).toBe("rgb(84, 61, 39)")
+        expect(cssColor("var(--on-accent)")).toBe("rgb(250, 235, 215)")
       })
     }
   })
