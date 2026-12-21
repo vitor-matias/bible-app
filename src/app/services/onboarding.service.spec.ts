@@ -155,6 +155,14 @@ describe("OnboardingService", () => {
       expect(dialogSpy.open).not.toHaveBeenCalled()
     })
 
+    it("owes no toast once the tour has been opened", () => {
+      service.showOnFirstLaunch("", "/jo/3")
+      expect(service.firstVisitOfferOwed).toBe(true)
+
+      service.open("menu")
+      expect(service.firstVisitOfferOwed).toBe(false)
+    })
+
     it("still opens the wizard at the About page", async () => {
       vi.useFakeTimers()
       expect(service.showOnFirstLaunch("", "/sobre/1")).toBe(true)

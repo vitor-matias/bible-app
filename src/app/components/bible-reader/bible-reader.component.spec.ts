@@ -3606,6 +3606,23 @@ describe("BibleReaderComponent", () => {
         expect(onboarding.firstVisitOfferOwed).toBe(false)
       })
 
+      // Menu → «Como usar a app» during the delay.
+      it("is not shown over a tour opened during the delay", async () => {
+        component.getChapter(1)
+        await vi.advanceTimersByTimeAsync(1000)
+        vi.spyOn(onboarding, "isOpen", "get").mockReturnValue(true)
+        await vi.advanceTimersByTimeAsync(2000)
+        expect(show).not.toHaveBeenCalled()
+      })
+
+      it("is not shown after the tour, which settled it, was closed", async () => {
+        component.getChapter(1)
+        await vi.advanceTimersByTimeAsync(1000)
+        onboarding.settleFirstVisitOffer()
+        await vi.advanceTimersByTimeAsync(2000)
+        expect(show).not.toHaveBeenCalled()
+      })
+
       it("is not due once the reader has left", async () => {
         component.getChapter(1)
         component.ngOnDestroy()
