@@ -229,6 +229,8 @@ export class SearchComponent {
   noSuchPassage = false
   /** What the status region said before the notice replaced it. */
   private statusBeforeNoSuchPassage = ""
+  /** Advanced by each edit of the field: a late 404 may have been edited away. */
+  private inputRevision = 0
   readonly noSuchPassageMessage = NO_SUCH_PASSAGE
   /** Why it failed: no connection, or too many searches (HTTP 429). */
   searchFailedMessage = SEARCH_FAILED
@@ -463,6 +465,7 @@ export class SearchComponent {
     const query = text.trim()
     // The field changed: a notice from an earlier reference no longer holds,
     // for the eye or for the status region (which returns to what it said).
+    this.inputRevision++
     if (this.noSuchPassage) this.statusMessage = this.statusBeforeNoSuchPassage
     this.noSuchPassage = false
     this.passageSuggestions = query ? this.suggestPassages(query) : []
@@ -715,6 +718,7 @@ export class SearchComponent {
     if (!query.trim()) return
     const generation = ++this.searchGeneration
     const isStale = () => generation !== this.searchGeneration
+    const revision = this.inputRevision
     this.psalmChoice = null
     this.noSuchPassage = false
     this.pendingSearch = false
@@ -825,7 +829,11 @@ export class SearchComponent {
       }
       // Still here: the previous results stay on screen.
       this.abandonSearch()
-      if (noSuchPassage) this.showNoSuchPassage()
+      // Not if the field was edited meanwhile: the notice would be for text
+      // no longer there.
+      if (noSuchPassage && revision === this.inputRevision) {
+        this.showNoSuchPassage()
+      }
       this.cdr.detectChanges()
       return
     }
