@@ -1026,6 +1026,38 @@ describe("PastoralIndexComponent", () => {
     expect(field.scrollWidth).toBeLessThanOrEqual(field.clientWidth + 1)
   })
 
+  // Material's own outline was lighter than the 3:1 a control's border needs.
+  it("outlines the filter in the control border colour, in both themes", async () => {
+    const fixture = await open()
+    const el: HTMLElement = fixture.nativeElement
+    const root = document.documentElement
+    const outline = el.querySelector(
+      ".theme-filter .mdc-notched-outline__leading",
+    ) as HTMLElement
+    const colorOf = (value: string) => {
+      const probe = document.createElement("span")
+      probe.style.color = value
+      el.appendChild(probe)
+      const color = getComputedStyle(probe).color
+      probe.remove()
+      return color
+    }
+    try {
+      for (const dark of [false, true]) {
+        root.classList.toggle("dark-theme", dark)
+        const expected = colorOf("var(--control-border)")
+        expect(getComputedStyle(outline).borderTopColor).toBe(expected)
+      }
+      // The two themes' borders differ, so the loop proved the variable.
+      root.classList.remove("dark-theme")
+      const light = colorOf("var(--control-border)")
+      root.classList.add("dark-theme")
+      expect(colorOf("var(--control-border)")).not.toBe(light)
+    } finally {
+      root.classList.remove("dark-theme")
+    }
+  })
+
   it("expands a theme in place, without navigating", async () => {
     const fixture = await open()
     const el: HTMLElement = fixture.nativeElement
