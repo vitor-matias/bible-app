@@ -1,10 +1,12 @@
+import { Component, inject } from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { provideRouter, Router } from "@angular/router"
+import { RouterTestingHarness } from "@angular/router/testing"
 import { of, Subject } from "rxjs"
 import type { Mock } from "vitest"
 import { page } from "vitest/browser"
 
-import { OLD_TESTAMENT_GROUPS } from "../../bible-canon"
+import { CHOOSE_CHAPTER, OLD_TESTAMENT_GROUPS } from "../../bible-canon"
 import { BookService } from "../../services/book.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
@@ -19,8 +21,14 @@ describe("BookIndexComponent", () => {
   let element: HTMLElement
   let seoSpy: SpyObj<SeoService>
 
-  function book(id: string, name: string, abrv: string): Book {
-    return { id, name, shortName: name, abrv, chapterCount: 1 } as Book
+  function book(
+    id: string,
+    name: string,
+    abrv: string,
+    chapterCount = 1,
+    shortName = name,
+  ): Book {
+    return { id, name, shortName, abrv, chapterCount } as Book
   }
 
   /**
@@ -29,7 +37,7 @@ describe("BookIndexComponent", () => {
    * and the synthetic entries BookService appends to books$.
    */
   const books: Book[] = [
-    book("gen", "Génesis", "Gn"),
+    book("gen", "Livro do Génesis", "Gn", 50, "Génesis"),
     book("exo", "Êxodo", "Ex"),
     // "lev", "num" and "deu" are deliberately absent from this stub.
     book("jos", "Josué", "Js"),
@@ -90,6 +98,55 @@ describe("BookIndexComponent", () => {
     expect(hrefs()).toContain("/mt/1")
     expect(hrefs()).toContain("/heb/1")
     expect(hrefs()).toContain("/ap/1")
+  })
+
+  it("names each book by its short name", () => {
+    const names = Array.from(element.querySelectorAll(".group li a"), (a) =>
+      a.textContent?.trim(),
+    )
+    expect(names[0]).toBe("Génesis")
+    expect(element.textContent).not.toContain("Livro do Génesis")
+  })
+
+  it("asks for a book and a chapter in the intro line", () => {
+    const intro = element.querySelector(".intro-text")?.textContent
+    expect(intro).toContain("Escolha um livro e um capítulo.")
+    expect(intro).not.toContain("primeiro capítulo")
+  })
+
+  // An ordinary click asks the reader for the chapter list; the address is
+  // the first chapter's, as before.
+  it.each([
+    ["a book of many chapters", "/gn/1", CHOOSE_CHAPTER],
+    ["a book of one chapter", "/ex/1", undefined],
+    ["the pastoral index", "/indice", undefined],
+  ])("opens %s with the right intent", async (_, href, info) => {
+    const navigate = vi
+      .spyOn(TestBed.inject(Router), "navigateByUrl")
+      .mockResolvedValue(true)
+
+    element.querySelector<HTMLElement>(`a[href="${href}"]`)?.click()
+
+    expect(navigate).toHaveBeenCalled()
+    expect(navigate.mock.lastCall?.[1]?.info).toBe(info)
+  })
+
+  // The reader reads it as it is built: the real router still has it then.
+  it("hands the intent to the page the click opens", async () => {
+    let seen: unknown
+    @Component({ template: "" })
+    class Probe {
+      constructor() {
+        seen = inject(Router).currentNavigation()?.extras.info
+      }
+    }
+    const router = TestBed.inject(Router)
+    router.resetConfig([{ path: ":book/:chapter", component: Probe }])
+    const outlet = await RouterTestingHarness.create()
+    element.querySelector<HTMLElement>('a[href="/gn/1"]')?.click()
+    await outlet.fixture.whenStable()
+
+    expect(seen).toBe(CHOOSE_CHAPTER)
   })
 
   it("groups the books by testament and by canon group", () => {
@@ -281,6 +338,48 @@ describe("BookIndexComponent in the iOS app", () => {
       inferTagName: true,
     })
     fixture.detectChanges()
+  })
+
+  it("keeps the full names, the old line and plain links", async () => {
+    TestBed.resetTestingModule()
+    await TestBed.configureTestingModule({
+      imports: [BookIndexComponent],
+      providers: [
+        provideRouter([]),
+        { provide: NativeChromeService, useValue: nativeChrome },
+        { provide: ThemeService, useValue: { currentMode: "dark" } },
+        {
+          provide: BookService,
+          useValue: {
+            books$: of([
+              {
+                id: "gen",
+                name: "Livro do Génesis",
+                shortName: "Génesis",
+                chapterCount: 50,
+              },
+            ]),
+            getUrlAbrv: () => "gn",
+          },
+        },
+        { provide: SeoService, useValue: { updateForBookIndex: vi.fn() } },
+      ],
+    }).compileComponents()
+    const app = TestBed.createComponent(BookIndexComponent)
+    app.detectChanges()
+    const element = app.nativeElement as HTMLElement
+    const navigate = vi
+      .spyOn(TestBed.inject(Router), "navigateByUrl")
+      .mockResolvedValue(true)
+    const link = element.querySelector('a[href="/gn/1"]') as HTMLElement
+
+    link.click()
+
+    expect(link.textContent?.trim()).toBe("Livro do Génesis")
+    expect(element.querySelector(".intro-text")?.textContent).toContain(
+      "desde o primeiro capítulo",
+    )
+    expect(navigate.mock.lastCall?.[1]?.info).toBeUndefined()
   })
 
   it("shows the native bar instead of the brown web toolbar", () => {
