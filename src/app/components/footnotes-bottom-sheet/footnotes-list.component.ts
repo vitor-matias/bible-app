@@ -54,7 +54,8 @@ import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
     `
       .footnotes-container {
         font-family: var(--font-reading);
-        text-align: justify;
+        /* As the reader's text (styles.css), and as the reader chose. */
+        text-align: var(--reading-align, justify);
       }
       /* As the reader's citations (verse-section.component.css): whole, and
          the space inside in a box, which a justified line doesn't stretch. */
@@ -65,13 +66,6 @@ import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
         display: inline-block;
         white-space: pre;
         text-decoration: inherit;
-      }
-      /* Ragged on a phone, as the reader is, unless the reader chose
-         justified (TextAlignService; ragged is in styles.css). */
-      @media (max-width: 480px) {
-        .footnotes-container {
-          text-align: start;
-        }
       }
       :host-context(html.justified-text) .footnotes-container {
         text-align: justify;

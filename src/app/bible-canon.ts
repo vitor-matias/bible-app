@@ -1,11 +1,11 @@
+/** Navigation `info` of a book chosen on /livros: the reader lists its chapters. */
+export const CHOOSE_CHAPTER = "choose-chapter"
+
 /**
  * Canonical grouping of the 73 books (Difusora Bíblica canon) by testament,
  * keyed by book id. Stated once here for the picker, the crawlable book index
  * and the prerender route list.
  */
-/** Navigation `info` of a book chosen on /livros: the reader lists its chapters. */
-export const CHOOSE_CHAPTER = "choose-chapter"
-
 export interface CanonGroup {
   name: string
   books: string[]
