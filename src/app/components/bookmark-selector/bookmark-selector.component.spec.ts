@@ -190,6 +190,17 @@ describe("BookmarkSelectorComponent", () => {
     }
   })
 
+  it("keeps the rows on a narrow, short portrait screen", async () => {
+    await page.viewport(320, 480)
+    try {
+      const tiles = fixture.nativeElement.querySelector(".tiles") as HTMLElement
+      const columns = getComputedStyle(tiles).gridTemplateColumns.split(" ")
+      expect(columns.length).toBeLessThan(component.ribbons.length)
+    } finally {
+      await page.viewport(800, 600)
+    }
+  })
+
   // Android's WebView painted the old ribbon-shaped buttons garbled while they
   // were cut to shape with clip-path; the glyphs are drawn, never clipped.
   // The colour is the theme's tone for the ribbon (--ribbon-*).
