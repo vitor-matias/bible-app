@@ -5,22 +5,19 @@
    reader's own text and every study component read them, and they ship with
    the layout, not with the first download. */
 :root {
-  /* The reader's cream and brown (page #fffbf7, bar #543d27): the side columns
-     a shade deeper than the page, the top row tinted with the brown and lined
-     with it, all opaque (the rail's sticky head sits over its list). Text is
-     15.3:1 on the surface, 13.0:1 on the top row. */
+  /* The reader's cream (page #fffbf7): the side columns a shade deeper than
+     the page, opaque (the rail's sticky head sits over its list). Text is
+     15.3:1 on the surface. */
   --study-surface: #f8f1e8;
-  --study-chrome: #ebdfd0;
-  --study-chrome-rule: var(--cap-brown);
   --study-rule: rgba(84, 61, 39, 0.22);
-  /* A control's border: 4.7:1 on the surface, 4.0:1 on the top row. */
+  /* A control's border: 4.7:1 on the surface. */
   --study-control-border: #7d6954;
   /* Three steps: a label names something, the UI size is for controls and
      asides, the reading size for what is read as prose. */
   --study-type-label: 12px;
   --study-type-ui: 14px;
   --study-type-reading: 16px;
-  /* 6.8:1 on the surface, 6.3:1 on the top row. */
+  /* 6.8:1 on the surface. */
   --study-muted: rgba(31, 27, 23, 0.74);
   --study-accent-text: var(--text-secondary);
   --study-focus: var(--cap-brown);
@@ -34,12 +31,10 @@
 /* A warm dark, not blue-grey. */
 .dark-theme {
   --study-surface: #1f1a16;
-  --study-chrome: #2d241b;
-  --study-chrome-rule: antiquewhite;
   --study-rule: rgba(250, 235, 215, 0.16);
   --study-control-border: #a08b74;
   --study-muted: rgba(245, 235, 225, 0.72);
-  /* 6.8:1 on the surface, 6.0:1 on the top row, 4.9:1 on the wash. */
+  /* 6.8:1 on the surface, 4.9:1 on the wash. */
   --study-accent-text: #ff7b6e;
   --study-focus: antiquewhite;
   /* Lighter than the light theme's: at 0.16 a verse's references sat on a
