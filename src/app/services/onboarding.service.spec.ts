@@ -86,7 +86,7 @@ describe("OnboardingService", () => {
 
     it("does not reopen once the timer fires after the wizard was already seen", async () => {
       vi.useFakeTimers()
-      expect(service.showOnFirstLaunch("")).toBe(true)
+      expect(service.showOnFirstLaunch("", "/livros")).toBe(true)
 
       // The user opens the wizard from the menu and dismisses it before the
       // first-launch timer fires, which marks it seen — the stale timer must
@@ -185,6 +185,8 @@ describe("OnboardingService", () => {
       expect(dialogSpy.open).not.toHaveBeenCalled()
 
       routerEvents$.next(new NavigationEnd(1, "/", "/"))
+      routerEvents$.next(new NavigationEnd(1, "/?x=1", "/?x=1"))
+      routerEvents$.next(new NavigationEnd(1, "/#f", "/#f"))
       await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
       expect(dialogSpy.open).not.toHaveBeenCalled()
 

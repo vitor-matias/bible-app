@@ -23,6 +23,9 @@ import { PreferencesService } from "./preferences.service"
 /** Let the reader paint before the wizard slides over it on a first visit. */
 export const FIRST_LAUNCH_DELAY_MS = 800
 
+/** «/» itself, whatever its query («/?utm_source=…») or fragment. */
+const isHome = (url: string) => /^\/?([?#]|$)/.test(url)
+
 /** The /app landing page, with or without a trailing slash or query. */
 const isLanding = (url: string) => /^\/app\/?([?#]|$)/.test(url)
 
@@ -122,7 +125,7 @@ export class OnboardingService {
       race(
         this.router.events.pipe(
           first(
-            (e) => e instanceof NavigationEnd && e.urlAfterRedirects !== "/",
+            (e) => e instanceof NavigationEnd && !isHome(e.urlAfterRedirects),
           ),
         ),
         timer(HOME_REDIRECT_WAIT_MS),
