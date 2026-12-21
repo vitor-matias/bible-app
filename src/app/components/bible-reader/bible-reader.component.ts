@@ -59,7 +59,10 @@ import { BibleReaderAnimationService } from "../../services/bible-reader-animati
 import { BookService } from "../../services/book.service"
 import { REVERT_STATE } from "../../services/depth-location-strategy"
 import { HapticsService } from "../../services/haptics.service"
-import { NativeChromeService } from "../../services/native-chrome.service"
+import {
+  NativeChromeService,
+  USER_SCROLL_WINDOW_MS,
+} from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NetworkService } from "../../services/network.service"
 import { NotesService } from "../../services/notes.service"
@@ -252,6 +255,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   private drawerContentRef?: ElementRef<HTMLElement>
 
+  /**
+   * Until when the app's own scroll to a verse is under way: a link tapped
+   * just before it counted as the reader scrolling down, and the arrows went.
+   */
+  private arrowsHeldUntil = 0
+
   /** The text's scroller, which also hides the iOS bars as it scrolls. */
   @ViewChild(MatDrawerContent, { read: ElementRef })
   set drawerContent(content: ElementRef<HTMLElement> | undefined) {
@@ -266,7 +275,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       ? watchArrowScroll(
           content.nativeElement,
           (away) => this.arrowsScrolledAway.set(away),
-          () => this.autoScrollService.autoScrollEnabled,
+          () =>
+            this.autoScrollService.autoScrollEnabled ||
+            performance.now() < this.arrowsHeldUntil,
         )
       : undefined
   }
@@ -1461,6 +1472,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         ? undefined
         : resolveVerseEndKey(verses, end, start.addition)
     this.linkedVerse = verseStart
+    this.arrowsHeldUntil = performance.now() + USER_SCROLL_WINDOW_MS
     const pagedNav = this.pagedNav
     this.animationService.scrollToVerseElement(
       this.bookBlock?.nativeElement,

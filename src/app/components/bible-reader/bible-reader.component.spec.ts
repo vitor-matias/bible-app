@@ -1335,8 +1335,8 @@ describe("BibleReaderComponent", () => {
       })
     }
 
-    // On a phone the arrows lay over the text; they fade while it scrolls down.
-    it("takes the arrows away on a scroll down, and back with verses chosen", async () => {
+    /** A reader whose scroller is a 100px box over 3000px of text. */
+    const readerWithScroller = async () => {
       TestBed.resetTestingModule()
       await setUpTestBed({ imports: [RouterLink] })
       apiServiceSpy.getChapter.mockReturnValue(
@@ -1374,6 +1374,12 @@ describe("BibleReaderComponent", () => {
         f.detectChanges()
       }
       expect(arrows().length).toBeGreaterThan(0)
+      return { f, arrows, scrollTo, content }
+    }
+
+    // On a phone the arrows lay over the text; they fade while it scrolls down.
+    it("takes the arrows away on a scroll down, and back with verses chosen", async () => {
+      const { f, arrows, scrollTo } = await readerWithScroller()
 
       scrollTo(200)
       expect(arrows().every((a) => a.classList.contains("arrows-away"))).toBe(
@@ -1382,6 +1388,26 @@ describe("BibleReaderComponent", () => {
 
       TestBed.inject(VerseSelectionService).choose([1])
       f.detectChanges()
+      expect(arrows().some((a) => a.classList.contains("arrows-away"))).toBe(
+        false,
+      )
+      f.nativeElement.remove()
+    })
+
+    // A link tapped just before the app scrolled to its verse: the scroll
+    // counted as the reader's, and the arrows went on the verse linked.
+    it("keeps the arrows while the app scrolls to a verse after a tap", async () => {
+      const { f, arrows, content } = await readerWithScroller()
+      content.dispatchEvent(new Event("touchstart"))
+      ;(
+        f.componentInstance as unknown as {
+          scrollToVerse(start: { number: number }): void
+        }
+      ).scrollToVerse({ number: 1 })
+      content.scrollTop = 200
+      content.dispatchEvent(new Event("scroll"))
+      f.detectChanges()
+
       expect(arrows().some((a) => a.classList.contains("arrows-away"))).toBe(
         false,
       )
