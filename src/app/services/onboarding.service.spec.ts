@@ -135,6 +135,26 @@ describe("OnboardingService", () => {
       expect(service.firstVisitOfferOwed).toBe(false)
     })
 
+    // «/jo/999» looks like a passage but ends on the not-found page, which
+    // nothing else would settle the owed toast for.
+    it("opens the wizard after all when the passage is not found", async () => {
+      vi.useFakeTimers()
+      service.showOnFirstLaunch("", "/jo/999")
+      expect(service.firstVisitOfferOwed).toBe(true)
+
+      service.welcomeInstead()
+      expect(service.firstVisitOfferOwed).toBe(false)
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+      expect(dialogSpy.open).toHaveBeenCalledTimes(1)
+    })
+
+    it("opens nothing for a not-found page when no toast is owed", async () => {
+      vi.useFakeTimers()
+      service.welcomeInstead()
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+      expect(dialogSpy.open).not.toHaveBeenCalled()
+    })
+
     it("still opens the wizard at the About page", async () => {
       vi.useFakeTimers()
       expect(service.showOnFirstLaunch("", "/sobre/1")).toBe(true)
