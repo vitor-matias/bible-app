@@ -131,7 +131,10 @@ describe("BookSelectorComponent", () => {
     )
     expect(getComputedStyle(button).fontWeight).toBe("400")
     button.focus({ focusVisible: true } as FocusOptions)
-    expect(getComputedStyle(button).outlineColor).toBe("rgb(84, 61, 39)")
+    // In a set theme: ThemeService follows the machine's.
+    inLook({}, () => {
+      expect(getComputedStyle(button).outlineColor).toBe("rgb(84, 61, 39)")
+    })
     expect(getComputedStyle(button).outlineOffset).toBe("-3px")
   })
 
