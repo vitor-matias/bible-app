@@ -2948,6 +2948,23 @@ describe("BibleReaderComponent", () => {
       ).toBeNull()
     })
 
+    it("opens the chapter list arrived at once the chunk has failed", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      const study = askForStudyMode()
+      TestBed.tick()
+      fail()
+      await vi.waitFor(() => expect(study.failed()).toBe(true))
+
+      const open = vi.fn().mockResolvedValue(undefined)
+      component.bookDrawer = { open } as unknown as typeof component.bookDrawer
+      ;(component as unknown as { listChapters(): void }).listChapters()
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      expect(open).toHaveBeenCalled()
+    })
+
     it("stays the one-column chapter when the chunk cannot be fetched", async () => {
       fixture.detectChanges()
       await fixture.whenStable()

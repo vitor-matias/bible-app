@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  HostListener,
   inject,
   type Signal,
 } from "@angular/core"
@@ -66,6 +67,12 @@ export class TextThemeSheetComponent {
 
   protected setRagged(ragged: boolean): void {
     if (ragged !== this.textAlign.ragged) this.textAlign.toggle()
+    this.cdr.markForCheck()
+  }
+
+  /** The default alignment follows the width (TextAlignService.ragged). */
+  @HostListener("window:resize")
+  protected onResize(): void {
     this.cdr.markForCheck()
   }
 
