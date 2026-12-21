@@ -3,6 +3,7 @@ import { provideRouter } from "@angular/router"
 import { of } from "rxjs"
 
 import { BookService } from "../../services/book.service"
+import { inLook } from "../../testing/selected-state"
 import { AboutComponent } from "./about.component"
 
 describe("AboutComponent", () => {
@@ -104,6 +105,19 @@ describe("AboutComponent", () => {
       expect(icon.whiteSpace).toBe("nowrap")
       expect(icon.overflowWrap).toBe("normal")
       expect(icon.flexShrink).toBe("0")
+    }
+  })
+
+  it("shows the book index link in the site's accent, in both themes", () => {
+    const link = (fixture.nativeElement as HTMLElement).querySelector(
+      ".read-online a",
+    ) as HTMLElement
+    for (const dark of [false, true]) {
+      inLook({ dark }, () => {
+        const style = getComputedStyle(link)
+        expect(style.backgroundColor).toBe("rgb(84, 61, 39)")
+        expect(style.color).toBe("rgb(250, 235, 215)")
+      })
     }
   })
 

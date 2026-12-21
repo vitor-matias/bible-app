@@ -161,6 +161,7 @@ mat-icon {
   color: antiquewhite;
   min-width: 0;
   padding: 0 6px;
+  font-size: 18px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -171,9 +172,13 @@ mat-icon {
   justify-content: center;
 }
 
-/* No divider between the book and the chapter. */
+/* No divider between the book and the chapter, and no gap. */
 :host ::ng-deep .bookSelectorButton .mat-button-toggle + .mat-button-toggle {
   border: 0;
+
+  .mat-button-toggle-button {
+    justify-content: flex-start;
+  }
 }
 
 /* One ▾ after the passage: drawn, so no name or heading reads it. */

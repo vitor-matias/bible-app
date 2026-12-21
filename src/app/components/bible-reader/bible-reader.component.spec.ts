@@ -1336,6 +1336,24 @@ describe("BibleReaderComponent", () => {
       })
     }
 
+    // The component's own margin outranked the rule for it (styles.css), and
+    // the arrows covered the notice at a chapter's end.
+    it("leaves room under the copyright notice for the arrows", async () => {
+      TestBed.resetTestingModule()
+      await setUpTestBed({ imports: [RouterLink] })
+      const f = TestBed.createComponent(BibleReaderComponent)
+      f.detectChanges()
+      f.componentInstance.getChapter(5)
+      await f.whenStable()
+      f.componentRef.changeDetectorRef.markForCheck()
+      f.detectChanges()
+
+      const notice = f.nativeElement.querySelector(".copyright-footer")
+      expect(
+        Number.parseFloat(getComputedStyle(notice).marginBottom),
+      ).toBeGreaterThanOrEqual(76)
+    })
+
     /** A reader whose scroller is a 100px box over 3000px of text. */
     const readerWithScroller = async () => {
       TestBed.resetTestingModule()

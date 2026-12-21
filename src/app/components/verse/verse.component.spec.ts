@@ -96,9 +96,12 @@ describe("VerseComponent", () => {
 
   // Verse numbers are small text: the dark theme's crimson was 3.8:1 on the
   // page, under the 4.5:1 they need; on the website too.
-  it.each(["the website", "the apps"])(
+  it.each([
+    ["the website", "rgb(226, 154, 134)", "rgb(25, 21, 18)"],
+    ["the apps", "rgb(255, 69, 58)", "rgb(18, 18, 18)"],
+  ])(
     "has readable verse numbers in the dark theme, on %s",
-    (where) => {
+    (where, number, page) => {
       document.documentElement.classList.add("dark-theme")
       document.body.classList.toggle("native-chrome", where === "the apps")
       try {
@@ -107,10 +110,8 @@ describe("VerseComponent", () => {
         const { color } = getComputedStyle(
           fixture.nativeElement.querySelector(".verseNumber"),
         )
-        expect(color).toBe("rgb(255, 69, 58)")
-        expect(contrastRatio(color, "rgb(18, 18, 18)")).toBeGreaterThanOrEqual(
-          4.5,
-        )
+        expect(color).toBe(number)
+        expect(contrastRatio(color, page)).toBeGreaterThanOrEqual(4.5)
       } finally {
         document.documentElement.classList.remove("dark-theme")
         document.body.classList.remove("native-chrome")
