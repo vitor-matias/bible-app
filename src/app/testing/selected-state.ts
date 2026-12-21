@@ -34,9 +34,15 @@ export function inLook(
   }
 }
 
+/** The site's fill and its text: brown on cream, and the reverse in the dark. */
+export const accent = (dark: boolean) =>
+  dark
+    ? { fill: "rgb(84, 61, 39)", text: "rgb(250, 235, 215)" }
+    : { fill: "rgb(246, 223, 187)", text: "rgb(84, 61, 39)" }
+
 /**
- * The website's selected state, in both themes: cream on the Capuchin brown,
- * and on the dark page a ring that reaches 3:1 against the surface `behind`.
+ * The website's selected state and buttons, in both themes: the accent, and a
+ * ring that reaches 3:1 against the surface `behind`.
  */
 export function expectSelected(
   item: HTMLElement,
@@ -50,17 +56,13 @@ export function expectSelected(
     inLook({ dark }, () => {
       const { backgroundColor, boxShadow } = getComputedStyle(item)
       const { color } = getComputedStyle(label)
-      expect(backgroundColor).toBe("rgb(84, 61, 39)")
-      expect(color).toBe("rgb(250, 235, 215)")
+      expect(backgroundColor).toBe(accent(dark).fill)
+      expect(color).toBe(accent(dark).text)
       expect(contrastRatio(color, backgroundColor)).toBeGreaterThanOrEqual(4.5)
       expect(boxShadow).toContain("inset")
-      if (dark) {
-        const ring = cssColor("var(--control-border)")
-        expect(boxShadow).toContain(ring)
-        expect(contrastRatio(ring, cssColor(behind))).toBeGreaterThanOrEqual(3)
-      } else {
-        expect(boxShadow).toContain("rgba(0, 0, 0, 0)")
-      }
+      const ring = cssColor("var(--control-border)")
+      expect(boxShadow).toContain(ring)
+      expect(contrastRatio(ring, cssColor(behind))).toBeGreaterThanOrEqual(3)
     })
   }
 }

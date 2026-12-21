@@ -3,7 +3,7 @@ import { provideRouter } from "@angular/router"
 import { of } from "rxjs"
 
 import { BookService } from "../../services/book.service"
-import { inLook } from "../../testing/selected-state"
+import { accent, inLook } from "../../testing/selected-state"
 import { AboutComponent } from "./about.component"
 
 describe("AboutComponent", () => {
@@ -115,8 +115,8 @@ describe("AboutComponent", () => {
     for (const dark of [false, true]) {
       inLook({ dark }, () => {
         const style = getComputedStyle(link)
-        expect(style.backgroundColor).toBe("rgb(84, 61, 39)")
-        expect(style.color).toBe("rgb(250, 235, 215)")
+        expect(style.backgroundColor).toBe(accent(dark).fill)
+        expect(style.color).toBe(accent(dark).text)
       })
     }
   })
