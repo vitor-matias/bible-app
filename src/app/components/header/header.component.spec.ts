@@ -9,6 +9,7 @@ import { ActivatedRoute, Router } from "@angular/router"
 import { Capacitor } from "@capacitor/core"
 import { BehaviorSubject, of, Subject } from "rxjs"
 import type { Mock } from "vitest"
+import { page } from "vitest/browser"
 import { PRIVACY_POLICY_URL } from "../../config"
 import { AnalyticsService } from "../../services/analytics.service"
 import {
@@ -173,9 +174,9 @@ describe("HeaderComponent", () => {
     }
   })
 
-  // The pills' brown, unscoped, reached every toggle in the app: the «Texto e
-  // tema» sheet's choices were brown on the dark theme.
-  it("keeps the pills' brown to its own toggles", () => {
+  // The header's colour, unscoped, reached every toggle in the app: the «Texto
+  // e tema» sheet's choices were brown on the dark theme.
+  it("keeps its toggles' cream to itself", () => {
     const outside = document.createElement("span")
     outside.className = "mat-button-toggle-label-content"
     document.body.append(outside)
@@ -183,8 +184,8 @@ describe("HeaderComponent", () => {
       const pill = fixture.nativeElement.querySelector(
         ".mat-button-toggle-label-content",
       ) as HTMLElement
-      expect(getComputedStyle(pill).color).toBe("rgb(84, 61, 39)")
-      expect(getComputedStyle(outside).color).not.toBe("rgb(84, 61, 39)")
+      expect(getComputedStyle(pill).color).toBe("rgb(250, 235, 215)")
+      expect(getComputedStyle(outside).color).not.toBe("rgb(250, 235, 215)")
     } finally {
       outside.remove()
     }
@@ -298,7 +299,7 @@ describe("HeaderComponent", () => {
           const style = getComputedStyle(control as HTMLElement)
           expect(style.outlineStyle).toBe("solid")
           expect(style.outlineWidth).toBe("2px")
-          expect(style.outlineColor).toBe("rgb(84, 61, 39)")
+          expect(style.outlineColor).toBe("rgb(250, 235, 215)")
         }
       }
     } finally {
@@ -311,6 +312,100 @@ describe("HeaderComponent", () => {
       const { width, height } = toggle.getBoundingClientRect()
       expect(width).toBeGreaterThanOrEqual(44)
       expect(height).toBeGreaterThanOrEqual(44)
+    }
+  })
+
+  it("puts cream text and icons straight on the brown, with no pills", () => {
+    const host = fixture.nativeElement as HTMLElement
+    const root = document.documentElement
+    const wasDark = root.classList.contains("dark-theme")
+    try {
+      for (const dark of [false, true]) {
+        root.classList.toggle("dark-theme", dark)
+        expect(
+          getComputedStyle(host.querySelector("mat-toolbar") as Element)
+            .backgroundColor,
+        ).toBe("rgb(84, 61, 39)")
+        for (const selector of [
+          ".menuButton",
+          ".searchButton",
+          ".bookSelectorButton mat-button-toggle",
+          ".bookSelectorButton",
+        ]) {
+          const style = getComputedStyle(
+            host.querySelector(selector) as Element,
+          )
+          expect(style.backgroundColor, selector).toBe("rgba(0, 0, 0, 0)")
+          expect(style.boxShadow, selector).toBe("none")
+          expect(style.borderTopWidth, selector).toBe("0px")
+        }
+        for (const selector of [
+          ".menuButton mat-icon",
+          ".search-icon",
+          ".mat-button-toggle-label-content",
+        ]) {
+          expect(
+            getComputedStyle(host.querySelector(selector) as Element).color,
+            selector,
+          ).toBe("rgb(250, 235, 215)")
+        }
+      }
+    } finally {
+      root.classList.toggle("dark-theme", wasDark)
+    }
+  })
+
+  it("draws one ▾ after the passage, outside its accessible names", () => {
+    const [book, chapter] = (
+      fixture.nativeElement as HTMLElement
+    ).querySelectorAll(".bookSelectorButton .mat-button-toggle-button")
+    expect(getComputedStyle(chapter, "::after").borderTopWidth).toBe("4px")
+    expect(getComputedStyle(chapter, "::after").content).toBe('""')
+    expect(getComputedStyle(book, "::after").content).toBe("none")
+  })
+
+  // A long name pushed the chapter and the buttons into each other.
+  it("shortens the book name, never the rest, on narrow phones", async () => {
+    const host = fixture.nativeElement as HTMLElement
+    bookmarkServiceSpy.getBookmark.mockReturnValue({
+      bookId: "gen",
+      chapter: 119,
+      color: "red",
+      timestamp: 1,
+    })
+    try {
+      for (const width of [320, 360]) {
+        await page.viewport(width, 600)
+        component.updateMobile()
+        fixture.componentRef.setInput("book", {
+          ...component.book(),
+          shortName: "Segunda Carta aos Tessalonicenses",
+        })
+        fixture.componentRef.setInput("chapterNumber", 119)
+        fixture.detectChanges()
+
+        const box = (selector: string) =>
+          (host.querySelector(selector) as Element).getBoundingClientRect()
+        const [book, chapter] = host.querySelectorAll<HTMLElement>(
+          ".bookSelectorButton mat-button-toggle",
+        )
+        const name = book.querySelector(
+          ".mat-button-toggle-label-content",
+        ) as HTMLElement
+        expect(box(".menuButton").right).toBeLessThanOrEqual(
+          book.getBoundingClientRect().left,
+        )
+        expect(chapter.getBoundingClientRect().right).toBeLessThanOrEqual(
+          box(".searchButton").left,
+        )
+        expect(name.scrollWidth).toBeGreaterThan(name.clientWidth)
+        expect(getComputedStyle(name).textOverflow).toBe("ellipsis")
+        expect(chapter.scrollWidth).toBeLessThanOrEqual(chapter.clientWidth)
+        expect(box(".menuButton").width).toBeGreaterThanOrEqual(44)
+        expect(box(".searchButton").width).toBeGreaterThanOrEqual(44)
+      }
+    } finally {
+      await page.viewport(800, 600)
     }
   })
 
@@ -569,6 +664,10 @@ describe("HeaderComponent", () => {
 
       expect(menuButton()).not.toBe(toolbarButton)
       expect(menuButton().closest(".study-chrome")).not.toBeNull()
+      // Its chrome is light: the toolbar's cream ring would not show on it.
+      expect(getComputedStyle(menuButton()).outlineColor).not.toBe(
+        "rgb(250, 235, 215)",
+      )
       expect(document.activeElement).toBe(menuButton())
     })
 
@@ -1181,9 +1280,8 @@ describe("HeaderComponent", () => {
     const ribbon = fixture.nativeElement.querySelector(
       ".chapter-ribbon",
     ) as HTMLElement
-    // The light surfaces' tone: the header's button is antique white in
-    // both themes.
-    expect(ribbon.style.color).toBe("var(--ribbon-light-red)")
+    // The dark surfaces' tone: the header is brown in both themes.
+    expect(ribbon.style.color).toBe("var(--ribbon-dark-red)")
     expect(chapterButtonName()).toBe(
       "Capítulo 3, marcador vermelho, escolher capítulo",
     )

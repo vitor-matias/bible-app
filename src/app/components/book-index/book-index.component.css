@@ -31,20 +31,14 @@
   height: 56px;
 }
 
-/* Same pill shape and typography as the reader's .bookSelectorButton. */
+/* As the reader's header: cream straight on the brown. */
 .toolbar-title {
   font-family: Roboto, sans-serif;
   font-size: 18px;
   font-weight: 500;
   line-height: 40px;
-  background-color: antiquewhite;
-  color: var(--cap-brown);
+  color: antiquewhite;
   margin: 0;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  padding: 0 16px;
-  border-radius: 9999px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -52,15 +46,19 @@
 }
 
 .actionButton {
-  background-color: antiquewhite;
-  color: var(--cap-brown);
   min-width: 48px;
-  height: 40px;
+  height: 48px;
   padding: 0;
+  --mat-button-filled-state-layer-color: antiquewhite;
 }
 
 .actionButton mat-icon {
-  color: var(--cap-brown);
+  color: antiquewhite;
+}
+
+.actionButton:focus-visible {
+  outline: 2px solid antiquewhite;
+  outline-offset: -4px;
 }
 
 /* Material offsets the icon to make room for a label; these are icon-only. */
@@ -72,7 +70,7 @@
 /* This specificity is needed to beat --mat-button-filled-container-color,
    which styles.css sets to cap-brown. */
 .button:not([disabled]) {
-  background-color: antiquewhite;
+  background-color: transparent;
   font-size: large;
 }
 

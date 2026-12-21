@@ -58,15 +58,17 @@ import { ThemeService } from "../../services/theme.service"
     }
     .toolbar-title {
       font-family: Roboto, sans-serif; font-size: 18px; font-weight: 500;
-      background-color: antiquewhite; color: var(--cap-brown);
-      height: 40px; display: flex; align-items: center; padding: 0 16px;
-      border-radius: 9999px; overflow: hidden; text-overflow: ellipsis;
+      color: antiquewhite; overflow: hidden; text-overflow: ellipsis;
       white-space: nowrap; min-width: 0;
     }
-    .actionButton { color: var(--cap-brown); min-width: 48px; height: 40px; padding: 0; }
-    .actionButton mat-icon { color: var(--cap-brown); margin-left: 0; margin-right: 0; }
+    .actionButton {
+      min-width: 48px; height: 48px; padding: 0;
+      --mat-button-filled-state-layer-color: antiquewhite;
+    }
+    .actionButton mat-icon { color: antiquewhite; margin-left: 0; margin-right: 0; }
+    .actionButton:focus-visible { outline: 2px solid antiquewhite; outline-offset: -4px; }
     /* Beats --mat-button-filled-container-color, which styles.css sets to cap-brown. */
-    .button:not([disabled]) { background-color: antiquewhite; font-size: large; }
+    .button:not([disabled]) { background-color: transparent; font-size: large; }
     .backButton { margin-right: 8px; }
     .searchButton { margin-left: 8px; }
     .not-found { max-width: 32em; margin: 0 auto; padding: 32px 16px; color: var(--text-color); }
