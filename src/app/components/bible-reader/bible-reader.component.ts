@@ -1013,14 +1013,18 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.focusInDrawer(".chapterSelectorButton[tabindex='0']")
   }
 
-  /** The drawer's chapters of the book being opened. Study mode has no drawer:
-   *  its rail lists them. */
+  /** The drawer's chapters of the book being opened. Not in study mode, whose
+   *  rail lists them and whose layout takes the drawer's place. */
   private listChapters(): void {
     afterNextRender(
       () => {
-        if (!this.bookDrawer) return
+        if (!this.bookDrawer || this.studyMode.active()) return
         this.onDrawerBookSubmit({ bookId: this.book.id })
-        void this.bookDrawer.open()
+        void this.bookDrawer
+          .open()
+          .then(() =>
+            this.focusInDrawer(".chapterSelectorButton[tabindex='0']"),
+          )
       },
       { injector: this.injector },
     )
