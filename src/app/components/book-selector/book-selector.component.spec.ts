@@ -8,6 +8,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { MATERIAL_ANIMATIONS } from "@angular/material/core"
 import { MatDrawer, MatSidenavModule } from "@angular/material/sidenav"
 import type { CanonGroup } from "../../bible-canon"
+import { contrastRatio } from "../../testing/contrast"
 import { BookSelectorComponent } from "./book-selector.component"
 
 describe("BookSelectorComponent", () => {
@@ -111,6 +112,26 @@ describe("BookSelectorComponent", () => {
     // node rather than overflow it.
     expect(nodeStyle.minHeight).toBe("48px")
     expect(nodeStyle.marginTop).toBe("0px")
+  })
+
+  // The dark theme's highlight is a light tint: the button's own text colour
+  // was unreadable on it, so --on-highlight-color sets the text.
+  it("keeps the selected book readable in the dark theme", () => {
+    document.documentElement.classList.add("dark-theme")
+    try {
+      fixture.componentRef.setInput("selectedBookId", "indice")
+      fixture.detectChanges()
+      const button = (fixture.nativeElement as HTMLElement).querySelector(
+        "button.highlight",
+      ) as HTMLElement
+      expect(button).toBeTruthy()
+      const style = getComputedStyle(button)
+      expect(
+        contrastRatio(style.color, style.backgroundColor),
+      ).toBeGreaterThanOrEqual(4.5)
+    } finally {
+      document.documentElement.classList.remove("dark-theme")
+    }
   })
 
   // Two narrow columns on a phone: «Atos dos Após-tolos», «LIVROS HISTÓRI-COS».

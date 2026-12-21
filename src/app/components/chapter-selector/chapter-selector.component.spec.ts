@@ -7,6 +7,7 @@ import { MatListModule } from "@angular/material/list"
 import { MatDrawer, MatSidenavModule } from "@angular/material/sidenav"
 import { of } from "rxjs"
 import { BookmarkService } from "../../services/bookmark.service"
+import { contrastRatio } from "../../testing/contrast"
 import { forceColors, systemColor } from "../../testing/forced-colors"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { ChapterSelectorComponent } from "./chapter-selector.component"
@@ -71,6 +72,25 @@ describe("ChapterSelectorComponent", () => {
     component.ngAfterViewInit()
 
     expect(scrollSpy).not.toHaveBeenCalled()
+  })
+
+  // The dark theme's highlight is a light tint: the button's own text colour
+  // was unreadable on it, so --on-highlight-color sets the text.
+  it("keeps the selected chapter readable in the dark theme", () => {
+    document.documentElement.classList.add("dark-theme")
+    try {
+      fixture.componentRef.setInput("selectedChapter", 1)
+      fixture.detectChanges()
+      const button = (fixture.nativeElement as HTMLElement).querySelector(
+        "button.highlight",
+      ) as HTMLElement
+      const style = getComputedStyle(button)
+      expect(
+        contrastRatio(style.color, style.backgroundColor),
+      ).toBeGreaterThanOrEqual(4.5)
+    } finally {
+      document.documentElement.classList.remove("dark-theme")
+    }
   })
 
   it("should omit the number slot for the introduction row", () => {
