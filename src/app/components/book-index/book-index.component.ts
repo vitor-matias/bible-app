@@ -15,6 +15,7 @@ import { Router, RouterLink } from "@angular/router"
 import { map } from "rxjs/operators"
 import {
   type CanonGroup,
+  CHOOSE_CHAPTER,
   NEW_TESTAMENT_GROUPS,
   OLD_TESTAMENT_GROUPS,
   PASTORAL_INDEX_BOOK,
@@ -27,6 +28,8 @@ import { ThemeService } from "../../services/theme.service"
 interface IndexedBook {
   name: string
   link: string[]
+  /** What an ordinary click asks of the reader (CHOOSE_CHAPTER). */
+  info?: string
 }
 
 interface IndexedGroup {
@@ -107,8 +110,12 @@ export class BookIndexComponent implements OnInit, OnDestroy {
           // An unknown id means the API did not return that book.
           .filter((book): book is Book => !!book)
           .map((book) => ({
-            name: book.name,
+            name: this.native ? book.name : book.shortName,
             link: ["/", this.bookService.getUrlAbrv(book), "1"],
+            info:
+              !this.native && book.chapterCount > 1
+                ? CHOOSE_CHAPTER
+                : undefined,
           })),
       }))
     return [
