@@ -45,6 +45,25 @@ describe("TextThemeSheetComponent", () => {
 
   afterEach(() => document.documentElement.classList.remove("dark-theme"))
 
+  it("follows the default alignment as the window resizes", async () => {
+    let ragged = false
+    const align = {
+      get ragged() {
+        return ragged
+      },
+    }
+    const host = create(false, align)
+    const chosen = () =>
+      host.querySelector(
+        '[aria-labelledby="align-label"] .mat-button-toggle-checked',
+      )?.textContent
+    expect(chosen()).toContain("Justificado")
+
+    ragged = true
+    window.dispatchEvent(new Event("resize"))
+    await vi.waitFor(() => expect(chosen()).toContain("À esquerda"))
+  })
+
   // Peach, from the Material palette, was one of the site's four "selected".
   it("fills the chosen choice with the accent on the website, in both themes", () => {
     const host = create(true)

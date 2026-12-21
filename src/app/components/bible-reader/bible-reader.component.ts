@@ -1018,7 +1018,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private listChapters(): void {
     afterNextRender(
       () => {
-        if (!this.bookDrawer || this.studyMode.active()) return
+        const study = this.studyMode.active() && !this.studyMode.failed()
+        if (!this.bookDrawer || study) return
         this.onDrawerBookSubmit({ bookId: this.book.id })
         void this.bookDrawer
           .open()

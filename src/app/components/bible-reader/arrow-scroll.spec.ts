@@ -76,6 +76,20 @@ describe("watchArrowScroll", () => {
     expect(away).toEqual([true])
   })
 
+  it("counts a scrollbar held past the window, until it is let go", () => {
+    vi.useFakeTimers()
+    scroller.dispatchEvent(new Event("mousedown"))
+    scrollTo(900)
+    vi.advanceTimersByTime(USER_SCROLL_WINDOW_MS + 1)
+    scrollTo(700)
+    expect(away).toEqual([true, false])
+
+    document.dispatchEvent(new MouseEvent("mouseup"))
+    vi.advanceTimersByTime(USER_SCROLL_WINDOW_MS + 1)
+    scrollTo(900)
+    expect(away).toEqual([true, false])
+  })
+
   it("leaves them alone while the app scrolls, auto-scroll's own", () => {
     appScrolls = true
     readerScrollsTo(900)

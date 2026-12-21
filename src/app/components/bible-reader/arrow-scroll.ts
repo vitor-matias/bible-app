@@ -29,7 +29,16 @@ export function watchArrowScroll(
 ): { chapterShown: () => void; stop: () => void } {
   let lastTop = element.scrollTop
   let lastInput = Number.NEGATIVE_INFINITY
-  const onInput = () => {
+  // The mouse held down on the scrollbar: it may drag for longer than the window.
+  let held = false
+  const onInput = (event: Event) => {
+    lastInput = performance.now()
+    if (event.type === "mousedown") held = true
+  }
+  // `buttons` covers a release the page never heard of.
+  const onRelease = (event: MouseEvent) => {
+    if (!held || (event.type === "mousemove" && event.buttons)) return
+    held = false
     lastInput = performance.now()
   }
   const onScroll = () => {
@@ -40,7 +49,8 @@ export function watchArrowScroll(
       lastTop = top
       return setAway(false)
     }
-    if (!counts || performance.now() - lastInput > USER_SCROLL_WINDOW_MS) {
+    const stale = !held && performance.now() - lastInput > USER_SCROLL_WINDOW_MS
+    if (!counts || stale) {
       lastTop = top
       return
     }
@@ -59,6 +69,8 @@ export function watchArrowScroll(
     element.addEventListener(event, onInput, { passive: true })
   }
   doc.addEventListener("keydown", onInput, { passive: true })
+  doc.addEventListener("mouseup", onRelease, { passive: true })
+  doc.addEventListener("mousemove", onRelease, { passive: true })
   return {
     chapterShown: () => {
       lastInput = Number.NEGATIVE_INFINITY
@@ -71,6 +83,8 @@ export function watchArrowScroll(
         element.removeEventListener(event, onInput)
       }
       doc.removeEventListener("keydown", onInput)
+      doc.removeEventListener("mouseup", onRelease)
+      doc.removeEventListener("mousemove", onRelease)
     },
   }
 }
