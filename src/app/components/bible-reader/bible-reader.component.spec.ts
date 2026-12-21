@@ -1400,6 +1400,26 @@ describe("BibleReaderComponent", () => {
     const away = (arrows: Element[]) =>
       arrows.map((a) => a.classList.contains("arrows-away"))
 
+    // The prerendered page is painted before the bundle runs: no flash of the
+    // arrows there, though a phone hides them by this class alone.
+    it("prerenders the arrows as links kept away", async () => {
+      TestBed.resetTestingModule()
+      await setUpTestBed({ imports: [RouterLink], platformId: "server" })
+      const f = TestBed.createComponent(BibleReaderComponent)
+      f.detectChanges()
+      await f.whenStable()
+      f.componentRef.changeDetectorRef.markForCheck()
+      f.detectChanges()
+
+      const links = Array.from(
+        (f.nativeElement as HTMLElement).querySelectorAll(
+          "a.floating-nav-button",
+        ),
+      )
+      expect(links.length).toBeGreaterThan(0)
+      expect(away(links)).not.toContain(false)
+    })
+
     // On a phone the arrows lay over the text before the reader had moved.
     it("keeps the arrows away on a chapter just opened, until a scroll up", async () => {
       const { f, arrows, scrollTo } = await readerWithScroller()
