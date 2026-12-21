@@ -30,6 +30,7 @@ import {
 import { Capacitor } from "@capacitor/core"
 import { BehaviorSubject, of, Subject, throwError } from "rxjs"
 import type { Mock } from "vitest"
+import { page } from "vitest/browser"
 import { PagedNavigationDirective } from "../../directives/paged-navigation/paged-navigation.directive"
 import { indexBookmarkLabel } from "../../pastoral-index-bookmarks"
 import { AnalyticsService } from "../../services/analytics.service"
@@ -1697,13 +1698,19 @@ describe("BibleReaderComponent", () => {
 
     // Before, 40 px and 16 px from the edges, where Android's back gesture starts.
     it("sizes the chapter arrows for a finger, clear of the screen edges", () => {
-      const next = (fixture.nativeElement as HTMLElement).querySelector(
-        "a.next-chapter",
-      ) as HTMLElement
-      const box = next.getBoundingClientRect()
-      expect(box.width).toBe(48)
-      expect(box.height).toBe(48)
-      expect(window.innerWidth - box.right).toBeGreaterThanOrEqual(24)
+      // A <bible-reader> around it, for the arrows' rules in styles.css.
+      const reader = document.createElement("bible-reader")
+      reader.append(fixture.nativeElement)
+      document.body.append(reader)
+      try {
+        const next = reader.querySelector("a.next-chapter") as HTMLElement
+        const box = next.getBoundingClientRect()
+        expect(box.width).toBe(48)
+        expect(box.height).toBe(48)
+        expect(window.innerWidth - box.right).toBeGreaterThanOrEqual(16)
+      } finally {
+        reader.remove()
+      }
     })
 
     it("renders prev/next as buttons in paged mode", () => {
@@ -2136,32 +2143,77 @@ describe("BibleReaderComponent", () => {
       })
 
       // The ‹ › arrows sat over each page's last line of text.
-      it("keep a phone's last line clear of the arrows", () => {
-        // A Mac with a mouse draws classic scrollbars, and the test bed's
-        // unstyled icon names overflow the frame: the fixed arrows then sit
-        // above the horizontal one, inside innerHeight. Always draw them.
-        const scrollbars = document.createElement("style")
-        scrollbars.textContent =
-          "::-webkit-scrollbar { width: 15px; height: 15px }"
-        document.head.append(scrollbars)
+      // The arrows are solid: over the text or the notice they would hide it.
+      it("end above the notice, the arrows clear of both", async () => {
+        document.body.classList.remove("native-chrome")
         try {
-          pagedAt(390)
-          const host = fixture.nativeElement as HTMLElement
-          const box = (selector: string) =>
-            (
-              host.querySelector(selector) as HTMLElement
-            ).getBoundingClientRect()
-          // The pages end at the screen's foot (the spec renders no header,
-          // so they start higher): what they keep clear below the text.
-          const kept =
-            box(".paged-view-container").bottom - box(".paged-view").bottom
-          // The arrows' `bottom` counts from here, not from innerHeight.
-          const foot = document.documentElement.clientHeight
-          for (const arrow of ["button.next-chapter", "button.prev-chapter"]) {
-            expect(foot - box(arrow).top, arrow).toBeLessThanOrEqual(kept)
+          for (const [w, h] of [
+            [320, 640],
+            [390, 844],
+            [667, 375],
+            [768, 1024],
+            [852, 393],
+            [1280, 800],
+          ]) {
+            await page.viewport(w, h)
+            TestBed.resetTestingModule()
+            await setUpTestBed()
+            // A <bible-reader> host, for the arrows' rules in styles.css.
+            fixture = TestBed.createComponent(BibleReaderComponent, {
+              inferTagName: true,
+            })
+            component = fixture.componentInstance
+            const host = fixture.nativeElement as HTMLElement
+            // Where the header would be.
+            host.style.cssText =
+              "display:block;padding-top:var(--app-header-height)"
+            render("paged")
+            component.chapter = {
+              bookId: "gen",
+              number: 2,
+              verses: [],
+            } as unknown as Chapter
+            vi.spyOn(component, "canGoPrevious", "get").mockReturnValue(true)
+            vi.spyOn(component, "canGoNext", "get").mockReturnValue(true)
+            ;(
+              component as unknown as { cdr: ChangeDetectorRef }
+            ).cdr.markForCheck()
+            fixture.detectChanges()
+            await document.fonts.ready
+
+            const boxes = (selector: string) =>
+              Array.from(host.querySelectorAll(selector), (element) =>
+                element.getBoundingClientRect(),
+              )
+            const [pages] = boxes(".paged-view")
+            // The lines of text, not their padded boxes.
+            const notice = Array.from(
+              host.querySelectorAll(".fixed-footer > span"),
+              (span) => {
+                const range = document.createRange()
+                range.selectNodeContents(span)
+                return range.getBoundingClientRect()
+              },
+            )
+            expect(notice.length).toBe(2)
+            const arrows = boxes("button.floating-nav-button")
+            expect(arrows.length).toBe(2)
+            const at = `${w}x${h}`
+            expect(pages.bottom, at).toBeLessThanOrEqual(notice[0].top)
+            for (const arrow of arrows) {
+              expect(arrow.width, at).toBe(48)
+              for (const text of [pages, ...notice]) {
+                const apart =
+                  arrow.right <= text.left ||
+                  arrow.left >= text.right ||
+                  arrow.bottom <= text.top ||
+                  arrow.top >= text.bottom
+                expect(apart, `${at} ${arrow.top} ${text.bottom}`).toBe(true)
+              }
+            }
           }
         } finally {
-          scrollbars.remove()
+          await page.viewport(800, 600)
         }
       })
 

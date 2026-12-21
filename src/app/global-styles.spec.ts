@@ -177,8 +177,6 @@ describe("global styles", () => {
       reader = document.createElement("bible-reader")
       arrow = document.createElement("a")
       arrow.href = "#"
-      // As the reader's own stylesheet places it, which specs don't load.
-      arrow.style.cssText = "position:fixed;width:48px;height:48px"
       arrow.className = "floating-nav-button prev-chapter"
       reader.append(arrow)
       document.body.append(reader)
@@ -186,37 +184,104 @@ describe("global styles", () => {
 
     afterEach(async () => {
       reader.remove()
+      document.documentElement.classList.remove("dark-theme")
       await page.viewport(800, 600)
+    })
+
+    /** The arrows and the auto-scroll toggle, which share the look. */
+    function roundButtons(): HTMLElement[] {
+      const controls = document.createElement("app-auto-scroll-controls")
+      controls.innerHTML = '<button class="floating-nav-button"></button>'
+      reader.append(controls)
+      return [arrow, controls.firstElementChild as HTMLElement]
+    }
+
+    it("are solid brown circles with a cream chevron in both themes", () => {
+      const root = document.documentElement
+      const wasDark = root.classList.contains("dark-theme")
+      const buttons = roundButtons()
+      try {
+        for (const dark of [false, true]) {
+          root.classList.toggle("dark-theme", dark)
+          for (const button of buttons) {
+            const style = getComputedStyle(button)
+            expect(style.width).toBe("48px")
+            expect(style.height).toBe("48px")
+            expect(style.borderRadius).toBe("50%")
+            expect(style.backgroundColor).toBe("rgb(84, 61, 39)")
+            expect(style.color).toBe("rgb(250, 235, 215)")
+            expect(style.opacity).toBe("1")
+            // The dark page needs an edge: a ring of --control-border.
+            expect(style.boxShadow.includes("inset")).toBe(dark)
+          }
+        }
+      } finally {
+        root.classList.toggle("dark-theme", wasDark)
+      }
+    })
+
+    it("ring the focused button", () => {
+      arrow.focus()
+      expect(arrow.matches(":focus-visible")).toBe(true)
+      expect(getComputedStyle(arrow).outlineStyle).toBe("solid")
+      expect(getComputedStyle(arrow).outlineWidth).toBe("2px")
+    })
+
+    it("sit near the bottom corners on a phone", async () => {
+      await page.viewport(393, 600)
+      const style = getComputedStyle(arrow)
+      expect(style.position).toBe("fixed")
+      expect(style.left).toBe("16px")
+      expect(style.bottom).toBe("120px")
     })
 
     it("fade out and let taps through on a phone once the reader scrolled down", async () => {
       await page.viewport(393, 600)
       expect(getComputedStyle(arrow).pointerEvents).not.toBe("none")
       arrow.classList.add("arrows-away")
-      expect(getComputedStyle(arrow).opacity).toBe("0")
+      await expect.poll(() => getComputedStyle(arrow).opacity).toBe("0")
       expect(getComputedStyle(arrow).pointerEvents).toBe("none")
       // Still in the page, so keyboard users find them: focus brings them back.
       arrow.focus()
-      expect(getComputedStyle(arrow).opacity).not.toBe("0")
+      await expect.poll(() => getComputedStyle(arrow).opacity).toBe("1")
     })
 
     it("stay up wider than a phone", async () => {
-      arrow.classList.add("arrows-away")
       await page.viewport(800, 600)
-      expect(getComputedStyle(arrow).opacity).not.toBe("0")
+      arrow.classList.add("arrows-away")
+      expect(getComputedStyle(arrow).opacity).toBe("1")
     })
 
-    it("stand just outside the text column at any wide window", async () => {
+    it("stand at the foot, just outside the text column, at any wide window", async () => {
       for (const width of [800, 1280, 1920]) {
         await page.viewport(width, 800)
         const column = Math.min(width * 0.55, 384 * 2)
-        const right = arrow.getBoundingClientRect().right
+        const { left, right } = arrow.getBoundingClientRect()
         expect(right).toBeLessThanOrEqual((width - column) / 2)
-        expect(arrow.getBoundingClientRect().left).toBeGreaterThanOrEqual(0)
+        expect(left).toBeGreaterThanOrEqual(0)
+        expect(getComputedStyle(arrow).bottom).toBe("120px")
       }
       // Not at the window's edge, far from the text.
       await page.viewport(1920, 800)
       expect(arrow.getBoundingClientRect().left).toBeGreaterThan(400)
+    })
+
+    // A page is 85% or 65% of the width, wider than the scrolling column.
+    it("stand outside the pages too, above the notice", async () => {
+      const button = document.createElement("button")
+      button.className = "floating-nav-button prev-chapter"
+      reader.append(button)
+      for (const [width, pages] of [
+        [800, 0.85],
+        [1280, 0.85],
+        [1920, 0.65],
+      ]) {
+        await page.viewport(width, 800)
+        const margin = (width * (1 - pages)) / 2
+        expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(margin)
+        expect(button.getBoundingClientRect().left).toBeGreaterThanOrEqual(0)
+        expect(getComputedStyle(button).bottom).toBe("176px")
+      }
     })
   })
 
@@ -228,7 +293,7 @@ describe("global styles", () => {
     beforeEach(async () => {
       await page.viewport(393, 600)
       arrow = document.createElement("a")
-      arrow.className = "floating-nav-button"
+      arrow.className = "floating-nav-button next-chapter"
       document.body.append(arrow)
     })
 
@@ -247,8 +312,8 @@ describe("global styles", () => {
     }
 
     it("lifts the toast above them", () => {
-      // 52px up and 48px tall, above the inset, as the arrows are.
-      expect(getComputedStyle(openToast()).marginBottom).toBe("208px")
+      // 20px up and 48px tall, above the inset, as the arrows are, 8px apart.
+      expect(getComputedStyle(openToast()).marginBottom).toBe("176px")
     })
 
     // Lifted by a margin, its pane still spanned the arrows and took their taps.
@@ -262,6 +327,27 @@ describe("global styles", () => {
       expect(getComputedStyle(toast).pointerEvents).toBe("auto")
     })
 
+    it("lifts it on a wide window too, where they are at the foot", async () => {
+      await page.viewport(1280, 800)
+      expect(getComputedStyle(openToast()).marginBottom).toBe("176px")
+    })
+
+    // The notice ends a chapter under the arrows: there is room to scroll it
+    // clear of them.
+    it("leaves room under the copyright notice", () => {
+      const notice = document.createElement("div")
+      notice.className = "copyright-footer"
+      document.body.append(notice)
+      expect(getComputedStyle(notice).marginBottom).toBe("176px")
+      notice.remove()
+    })
+
+    // Study mode's own ‹ ›, in its chrome row, carry the same direction names.
+    it("leaves it in place under study mode's steps", () => {
+      arrow.className = "chrome-step next-chapter"
+      expect(getComputedStyle(openToast()).marginBottom).toBe("108px")
+    })
+
     it("leaves it in place in the apps, which draw no arrows of their own", () => {
       document.body.classList.add("native-chrome")
       expect(getComputedStyle(openToast()).marginBottom).toBe("108px")
@@ -273,7 +359,6 @@ describe("global styles", () => {
       let bar: HTMLElement
 
       beforeEach(() => {
-        arrow.classList.add("next-chapter")
         bar = document.createElement("div")
         bar.className = "verse-selection-bar"
         document.body.append(bar)
@@ -293,7 +378,8 @@ describe("global styles", () => {
         const notice = document.createElement("div")
         notice.className = "copyright-footer"
         document.body.append(notice)
-        expect(getComputedStyle(notice).marginBottom).toBe("205px")
+        // Past the arrows that stand on the bar, not only the bar.
+        expect(getComputedStyle(notice).marginBottom).toBe("277px")
         expect(getComputedStyle(notice).visibility).toBe("visible")
 
         notice.classList.add("fixed-footer")
@@ -308,7 +394,6 @@ describe("global styles", () => {
       let controls: HTMLElement
 
       beforeEach(() => {
-        arrow.classList.add("prev-chapter")
         controls = document.createElement("div")
         controls.className = "auto-scroll-controls"
         document.body.append(controls)
@@ -362,12 +447,12 @@ describe("global styles", () => {
     const bar = document.createElement("div")
     document.body.append(controls, notice, bar)
 
-    // 24px up at the most and 48px tall, above the inset.
-    expect(getComputedStyle(notice).marginBottom).toBe("172px")
+    // Past the controls and the arrows that stand above them.
+    expect(getComputedStyle(notice).marginBottom).toBe("228px")
     // With verses chosen the controls stand over the selection bar, one row
     // tall at this width.
     bar.className = "verse-selection-bar"
-    expect(getComputedStyle(notice).marginBottom).toBe("225px")
+    expect(getComputedStyle(notice).marginBottom).toBe("281px")
 
     // A page's notice is fixed, and the apps draw their own controls.
     bar.className = ""

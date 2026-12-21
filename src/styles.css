@@ -433,12 +433,6 @@ a:not(.floating-nav-button) {
   color: var(--text-color) !important;
 }
 
-/* Anchors only: the <button> variants of .floating-nav-button keep the
-   colour their own components set. */
-html.dark-theme a.floating-nav-button {
-  color: #2a1a0d;
-}
-
 /* Onboarding button text. Material's inner .mdc-button__label doesn't inherit
    the button's colour and a scoped component stylesheet cannot reach it.
    Text buttons sit on the dialog surface, hence the dark override below. */
@@ -531,9 +525,9 @@ bible-reader .books-loading {
   margin-bottom: calc(8px + var(--app-inset-bottom));
 }
 
-/* «Copiado» clears the selection bar at any width, 8px above it; a phone
-   lifts it further, above the arrows (below). Its pane spans the margin too: only the toast
-   takes taps, so the bar's buttons under the margin keep theirs. */
+/* «Copiado» clears the selection bar at any width, 8px above it; in the reader
+   it goes above the arrows too (below). Its pane spans the margin too: only the
+   toast takes taps, so the bar's buttons under the margin keep theirs. */
 body:not(.native-chrome):has(.verse-selection-bar)
   .cdk-overlay-pane:has(> .mat-mdc-snack-bar-container) {
   pointer-events: none;
@@ -554,64 +548,166 @@ body:not(.native-chrome):has(.study-active):has(.verse-selection-bar)
   margin-bottom: calc(var(--selection-bar-height) + 48px + var(--app-inset-bottom));
 }
 
-/* On a phone the reader's ‹ › arrows sit 52px up, 48px tall
-   (bible-reader.component.css): a toast such as "Voltar para …" goes above
-   them, or it covers them. Only the toast takes taps: its pane spans the
-   margin too, and took the arrows' taps there. */
-@media (max-width: 768px) {
-  body:not(.native-chrome):has(.floating-nav-button)
-    .cdk-overlay-pane:has(> .mat-mdc-snack-bar-container) {
-    pointer-events: none;
-  }
+/* The round brown buttons, the same in both themes: the reader's ‹ › and
+   auto-scroll's play. Here for bible-reader.component.css's size budget. */
+:is(bible-reader, app-auto-scroll-controls) .floating-nav-button {
+  --round-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  --mat-fab-small-container-elevation-shadow: var(--round-shadow);
+  --mat-fab-small-hover-container-elevation-shadow: var(--round-shadow);
+  --mat-fab-small-focus-container-elevation-shadow: var(--round-shadow);
+  --mat-fab-small-pressed-container-elevation-shadow: var(--round-shadow);
+  --mat-fab-small-state-layer-color: antiquewhite;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: antiquewhite;
+  box-shadow: var(--round-shadow);
+}
 
-  body:not(.native-chrome):has(.floating-nav-button)
-    .cdk-overlay-pane
-    .mat-mdc-snack-bar-container {
-    margin-bottom: calc(108px + var(--app-inset-bottom));
-    pointer-events: auto;
-  }
+:is(bible-reader, app-auto-scroll-controls) .floating-nav-button:not(:disabled) {
+  color: antiquewhite;
+  background-color: var(--cap-brown);
+}
 
-  /* The auto-scroll controls take the foot of the screen, centred, 16px up
-     and 48px tall (auto-scroll-controls.component.css): at 320 px they
-     covered the arrows' corners, at 393 px they ran beside them. The arrows,
-     and a toast above them, go 20px higher while they show. */
-  body:has(.auto-scroll-controls)
-    .floating-nav-button:is(.prev-chapter, .next-chapter) {
+/* On the dark page the brown needs an edge. */
+.dark-theme :is(bible-reader, app-auto-scroll-controls) .floating-nav-button {
+  --round-shadow: 0 1px 4px rgb(0 0 0 / 0.35), inset 0 0 0 1px var(--control-border);
+}
+
+:is(bible-reader, app-auto-scroll-controls) .floating-nav-button:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  :is(bible-reader, app-auto-scroll-controls) .floating-nav-button:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--cap-brown) 88%, antiquewhite);
+  }
+}
+
+/* The reader's ‹ ›, at the foot near the corners. */
+bible-reader .floating-nav-button:is(.prev-chapter, .next-chapter) {
+  position: fixed;
+  z-index: 99;
+  bottom: calc(20px + var(--app-inset-bottom));
+  transition: opacity 0.3s;
+}
+
+bible-reader .floating-nav-button.prev-chapter {
+  left: calc(16px + var(--app-inset-left));
+}
+
+bible-reader .floating-nav-button.next-chapter {
+  right: calc(16px + var(--app-inset-right));
+}
+
+/* A phone's pages: the arrows stand beside «© DIFUSORA BÍBLICA», above the
+   rest of the notice. Padding the whole notice between them made it a quarter
+   of a 320px screen.
+   shortcut: room for three lines under them; a larger default font's fourth
+   would reach the arrows. */
+@media (max-width: 767px) {
+  bible-reader button.floating-nav-button:is(.prev-chapter, .next-chapter) {
     bottom: calc(72px + var(--app-inset-bottom));
   }
 
-  body:not(.native-chrome):has(.auto-scroll-controls)
-    .cdk-overlay-pane
-    .mat-mdc-snack-bar-container {
-    margin-bottom: calc(128px + var(--app-inset-bottom));
+  body:not(.native-chrome) bible-reader .fixed-footer > span:first-child {
+    height: 48px;
+    padding-inline: 68px;
+  }
+}
+
+/* Wider than a phone they go just outside the text column (at most 48rem, 55%
+   of the width, bible-reader.component.css), 12px clear, and no nearer the edge
+   than 8px. Pages are wider (85%, 65% from 1400px) and their notice spans the
+   screen: outside those, and above it. */
+@media (min-width: 768px) {
+  bible-reader .floating-nav-button.prev-chapter {
+    left: max(8px + var(--app-inset-left), 50% - min(27.5vw, 24rem) - 60px);
   }
 
-  /* The selection bar takes the foot of the screen: the arrows sat on the
-     last line above it, and «Copiado» over them. Both go above it, the arrows
-     16px up and a toast 56px above them. */
-  body:has(.verse-selection-bar)
-    .floating-nav-button:is(.prev-chapter, .next-chapter) {
-    bottom: calc(var(--selection-bar-height) + 16px + var(--app-inset-bottom));
+  bible-reader .floating-nav-button.next-chapter {
+    right: max(8px + var(--app-inset-right), 50% - min(27.5vw, 24rem) - 60px);
   }
 
-  body:not(.native-chrome):has(.verse-selection-bar)
-    .cdk-overlay-pane
-    .mat-mdc-snack-bar-container {
-    margin-bottom: calc(var(--selection-bar-height) + 72px + var(--app-inset-bottom));
+  bible-reader button.floating-nav-button:is(.prev-chapter, .next-chapter) {
+    bottom: calc(76px + var(--app-inset-bottom));
   }
 
-  /* Verses chosen too: the controls go above the selection bar, 12px up
-     (below), and the arrows and a toast above them in turn. */
-  body:has(.verse-selection-bar):has(.auto-scroll-controls)
-    .floating-nav-button:is(.prev-chapter, .next-chapter) {
-    bottom: calc(var(--selection-bar-height) + 68px + var(--app-inset-bottom));
+  bible-reader button.floating-nav-button.prev-chapter {
+    left: max(8px + var(--app-inset-left), 7.5% - 56px);
   }
 
-  body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
-    .cdk-overlay-pane
-    .mat-mdc-snack-bar-container {
-    margin-bottom: calc(var(--selection-bar-height) + 124px + var(--app-inset-bottom));
+  bible-reader button.floating-nav-button.next-chapter {
+    right: max(8px + var(--app-inset-right), 7.5% - 56px);
   }
+}
+
+@media (min-width: 1400px) {
+  bible-reader button.floating-nav-button.prev-chapter {
+    left: calc(17.5% - 60px);
+  }
+
+  bible-reader button.floating-nav-button.next-chapter {
+    right: calc(17.5% - 60px);
+  }
+}
+
+/* A toast such as "Voltar para …" goes above the arrows, or it covers them.
+   Only the toast takes taps: its pane spans the margin too, and took the
+   arrows' taps there. */
+body:not(.native-chrome):has(:where(.floating-nav-button).prev-chapter, :where(.floating-nav-button).next-chapter)
+  .cdk-overlay-pane:has(> .mat-mdc-snack-bar-container) {
+  pointer-events: none;
+}
+
+body:not(.native-chrome):has(:where(.floating-nav-button).prev-chapter, :where(.floating-nav-button).next-chapter)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(76px + var(--app-inset-bottom));
+  pointer-events: auto;
+}
+
+/* The auto-scroll controls take the foot of the screen, 16px up and 48px tall
+   (auto-scroll-controls.component.css): the arrows, and a toast above them, go
+   above those. */
+body:has(.auto-scroll-controls)
+  .floating-nav-button:is(.prev-chapter, .next-chapter) {
+  bottom: calc(72px + var(--app-inset-bottom));
+}
+
+body:not(.native-chrome):has(.auto-scroll-controls)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(128px + var(--app-inset-bottom));
+}
+
+/* The selection bar takes the foot of the screen: the arrows go above it, 16px
+   up, and a toast 56px above them. */
+body:has(.verse-selection-bar)
+  .floating-nav-button:is(.prev-chapter, .next-chapter) {
+  bottom: calc(var(--selection-bar-height) + 16px + var(--app-inset-bottom));
+}
+
+body:not(.native-chrome):has(.verse-selection-bar):has(:where(.floating-nav-button).prev-chapter, :where(.floating-nav-button).next-chapter)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(var(--selection-bar-height) + 72px + var(--app-inset-bottom));
+}
+
+/* Verses chosen too: the controls go above the selection bar, 12px up
+   (below), and the arrows and a toast above them in turn. */
+body:has(.verse-selection-bar):has(.auto-scroll-controls)
+  .floating-nav-button:is(.prev-chapter, .next-chapter) {
+  bottom: calc(var(--selection-bar-height) + 68px + var(--app-inset-bottom));
+}
+
+body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(var(--selection-bar-height) + 124px + var(--app-inset-bottom));
 }
 
 /* On a phone the chapter arrows lay over two or three lines of text. While the
@@ -625,8 +721,8 @@ body:not(.native-chrome):has(.study-active):has(.verse-selection-bar)
   }
 }
 
-@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
-  bible-reader a.floating-nav-button {
+@media (prefers-reduced-motion: reduce) {
+  bible-reader a.floating-nav-button:is(.prev-chapter, .next-chapter) {
     transition: none;
   }
 }
@@ -649,19 +745,6 @@ body:not(.native-chrome):has(.study-active):has(.verse-selection-bar)
   }
 }
 
-/* Wider than a phone the arrows stood at the window's edges, far from a text
-   column of at most 48rem (55% of the width, bible-reader.component.css). They
-   go just outside it, 12px clear, and no nearer the edge than 8px. */
-@media (min-width: 769px) {
-  bible-reader .floating-nav-button.prev-chapter {
-    left: max(8px, calc(50% - min(27.5vw, 24rem) - 60px));
-  }
-
-  bible-reader .floating-nav-button.next-chapter {
-    right: max(8px, calc(50% - min(27.5vw, 24rem) - 60px));
-  }
-}
-
 /* The website's bar for verses chosen takes the foot of the screen
    (verse-selection-bar.component.css): auto-scroll's controls, drawn over it,
    took the taps meant for Copiar and Partilhar. They go above it. */
@@ -669,12 +752,19 @@ body:has(.verse-selection-bar) .auto-scroll-controls {
   bottom: calc(var(--selection-bar-height) + 12px + var(--app-inset-bottom));
 }
 
+/* The copyright notice ends a scrolling chapter under the arrows: room to
+   scroll it, and the last lines, clear of them. */
+:where(body:not(.native-chrome):has(:where(.floating-nav-button).prev-chapter, :where(.floating-nav-button).next-chapter))
+  .copyright-footer:not(.fixed-footer) {
+  margin-bottom: calc(76px + var(--app-inset-bottom));
+}
+
 /* The copyright notice ends a scrolling chapter under the bar: there is room
    to scroll it clear. A page's is fixed there, where raising it would cover
    the text and making room would move the text to other pages: it steps aside.
    The same room keeps a chapter's last lines reachable above the bar. */
 body:has(.verse-selection-bar) .copyright-footer:not(.fixed-footer) {
-  margin-bottom: calc(var(--selection-bar-height) + var(--app-inset-bottom));
+  margin-bottom: calc(var(--selection-bar-height) + 72px + var(--app-inset-bottom));
 }
 
 body:has(.verse-selection-bar) .copyright-footer.fixed-footer {
@@ -686,12 +776,12 @@ body:has(.verse-selection-bar) .copyright-footer.fixed-footer {
    less 4px more with the selection bar under them. The apps draw their own. */
 body:not(.native-chrome):has(.auto-scroll-controls)
   .copyright-footer:not(.fixed-footer) {
-  margin-bottom: calc(72px + var(--app-inset-bottom));
+  margin-bottom: calc(128px + var(--app-inset-bottom));
 }
 
 body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
   .copyright-footer:not(.fixed-footer) {
-  margin-bottom: calc(var(--selection-bar-height) + 68px + var(--app-inset-bottom));
+  margin-bottom: calc(var(--selection-bar-height) + 124px + var(--app-inset-bottom));
 }
 
 /* Study mode's stand over the pane's last lines: room to scroll those clear.
@@ -1412,11 +1502,6 @@ html:has(.mat-bottom-sheet-container note-sheet)
       .onboarding-dialog .note
     ) {
     color: var(--text-color) !important;
-    opacity: 1 !important;
-  }
-
-  /* The chapter arrows rest at 60% until hovered. */
-  bible-reader .floating-nav-button {
     opacity: 1 !important;
   }
 }
