@@ -169,7 +169,7 @@
 
 .read-online a:hover,
 .read-online a:focus-visible {
-  filter: brightness(1.15);
+  filter: brightness(0.95);
 }
 
 .read-online a:focus-visible {

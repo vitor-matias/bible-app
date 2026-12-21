@@ -194,12 +194,12 @@ body {
      12:1 on it alone and 9.7:1 over the worst of the colours. */
   --verse-chosen-color: rgb(150 95 40 / 0.24);
   --cap-brown: #543d27;
-  /* The one fill for what is chosen or current and for main buttons: the
-     Capuchin brown with cream text, in both themes. On the dark page it is
-     1.6:1 alone, so there it takes a ring (--accent-ring). */
-  --accent: #543d27;
-  --on-accent: antiquewhite;
-  --accent-ring: transparent;
+  /* The website's one fill for buttons and for what is chosen or current:
+     cream with the Capuchin brown on it, and the reverse in the dark theme.
+     Either is too near its page to stand alone, so it takes a ring. */
+  --accent: #f6dfbb;
+  --on-accent: var(--cap-brown);
+  --accent-ring: var(--control-border);
   /* The website's search matches and picker hovers. */
   --tint-color: #ecd9bd;
   --mat-menu-item-label-text-size: 15px;
@@ -363,6 +363,8 @@ body {
 }
 
 .dark-theme {
+  --accent: var(--cap-brown);
+  --on-accent: antiquewhite;
   --accent-ring: var(--control-border);
   --tint-color: #5a4426;
 }
@@ -384,6 +386,8 @@ html.dark-theme:not(:has(> body:is(.native-chrome, .platform-ios, .platform-andr
 /* A shared or searched verse: warm on the website, not the apps' grey. */
 html:not(.dark-theme):not(:has(> body:is(.native-chrome, .platform-ios, .platform-android))) {
   --verse-highlight-color: rgb(150 95 40 / 0.16);
+  --mat-button-filled-container-color: var(--accent);
+  --mat-button-filled-label-text-color: var(--on-accent);
 }
 
 /* The website's one selected state and quiet lists. Here, not in the
@@ -445,8 +449,12 @@ body:not(.native-chrome, .platform-ios, .platform-android, #_) {
     outline-offset: -3px;
   }
 
+  .books-unavailable [mat-flat-button]:not(:disabled) {
+    box-shadow: inset 0 0 0 1px var(--accent-ring);
+  }
+
   /* A ribbon on the brown takes the tone made for dark surfaces. */
-  chapter-selector .highlight {
+  .dark-theme & chapter-selector .highlight {
     --ribbon-red: var(--ribbon-dark-red);
     --ribbon-orange: var(--ribbon-dark-orange);
     --ribbon-teal: var(--ribbon-dark-teal);
@@ -699,32 +707,27 @@ body:not(.native-chrome):has(.study-active):has(.verse-selection-bar)
   margin-bottom: calc(var(--selection-bar-height) + 48px + var(--app-inset-bottom));
 }
 
-/* The round brown buttons, the same in both themes: the reader's ‹ › and
+/* The round buttons, in the site's one accent: the reader's ‹ › and
    auto-scroll's play. Here for bible-reader.component.css's size budget. */
 :is(bible-reader, app-auto-scroll-controls) .floating-nav-button {
-  --round-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  --round-shadow: 0 1px 4px rgb(0 0 0 / 0.35), inset 0 0 0 1px var(--accent-ring);
   --mat-fab-small-container-elevation-shadow: var(--round-shadow);
   --mat-fab-small-hover-container-elevation-shadow: var(--round-shadow);
   --mat-fab-small-focus-container-elevation-shadow: var(--round-shadow);
   --mat-fab-small-pressed-container-elevation-shadow: var(--round-shadow);
-  --mat-fab-small-state-layer-color: antiquewhite;
+  --mat-fab-small-state-layer-color: var(--on-accent);
   width: 48px;
   height: 48px;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  color: antiquewhite;
+  color: var(--on-accent);
   box-shadow: var(--round-shadow);
 }
 
 :is(bible-reader, app-auto-scroll-controls) .floating-nav-button:not(:disabled) {
-  color: antiquewhite;
-  background-color: var(--cap-brown);
-}
-
-/* On the dark page the brown needs an edge. */
-.dark-theme :is(bible-reader, app-auto-scroll-controls) .floating-nav-button {
-  --round-shadow: 0 1px 4px rgb(0 0 0 / 0.35), inset 0 0 0 1px var(--control-border);
+  color: var(--on-accent);
+  background-color: var(--accent);
 }
 
 :is(bible-reader, app-auto-scroll-controls) .floating-nav-button:focus-visible {
@@ -734,7 +737,7 @@ body:not(.native-chrome):has(.study-active):has(.verse-selection-bar)
 
 @media (hover: hover) {
   :is(bible-reader, app-auto-scroll-controls) .floating-nav-button:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--cap-brown) 88%, antiquewhite);
+    background-color: color-mix(in srgb, var(--accent) 88%, var(--on-accent));
   }
 }
 

@@ -91,7 +91,7 @@ describe("ChapterSelectorComponent", () => {
     )
     expect(getComputedStyle(button).fontWeight).toBe("400")
     button.focus({ focusVisible: true } as FocusOptions)
-    expect(getComputedStyle(button).outlineColor).toBe("rgb(250, 235, 215)")
+    expect(getComputedStyle(button).outlineColor).toBe("rgb(84, 61, 39)")
     expect(getComputedStyle(button).outlineOffset).toBe("-3px")
   })
 

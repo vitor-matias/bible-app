@@ -14,22 +14,18 @@
   gap: 4px;
   padding: 4px 8px;
   border-radius: 999px;
-  background-color: var(--cap-brown);
-  color: antiquewhite;
+  background-color: var(--accent);
+  color: var(--on-accent);
   font-size: 13px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-}
-
-:host-context(.dark-theme) .auto-scroll-speed {
   box-shadow:
     0 2px 8px rgba(0, 0, 0, 0.25),
-    inset 0 0 0 1px var(--control-border);
+    inset 0 0 0 1px var(--accent-ring);
 }
 
 .auto-scroll-speed button {
-  --mat-icon-button-icon-color: antiquewhite;
-  --mat-icon-button-state-layer-color: antiquewhite;
-  --mat-icon-button-disabled-icon-color: rgb(250 235 215 / 0.4);
+  --mat-icon-button-icon-color: var(--on-accent);
+  --mat-icon-button-state-layer-color: var(--on-accent);
+  --mat-icon-button-disabled-icon-color: color-mix(in srgb, var(--on-accent) 40%, transparent);
 }
 
 .auto-scroll-speed span {

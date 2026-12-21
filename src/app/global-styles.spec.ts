@@ -7,7 +7,7 @@ import { page } from "vitest/browser"
 import { RIBBON_COLORS } from "./services/bookmark-ribbons.service"
 import { contrastRatio, paint } from "./testing/contrast"
 import { moreContrast } from "./testing/forced-colors"
-import { cssColor, inLook } from "./testing/selected-state"
+import { accent, cssColor, inLook } from "./testing/selected-state"
 
 // Rules in src/styles.css that reach across components.
 
@@ -198,7 +198,7 @@ describe("global styles", () => {
       return [arrow, controls.firstElementChild as HTMLElement]
     }
 
-    it("are solid brown circles with a cream chevron in both themes", () => {
+    it("are circles in the site's accent, ringed, in both themes", () => {
       const root = document.documentElement
       const wasDark = root.classList.contains("dark-theme")
       const buttons = roundButtons()
@@ -210,11 +210,11 @@ describe("global styles", () => {
             expect(style.width).toBe("48px")
             expect(style.height).toBe("48px")
             expect(style.borderRadius).toBe("50%")
-            expect(style.backgroundColor).toBe("rgb(84, 61, 39)")
-            expect(style.color).toBe("rgb(250, 235, 215)")
+            expect(style.backgroundColor).toBe(accent(dark).fill)
+            expect(style.color).toBe(accent(dark).text)
             expect(style.opacity).toBe("1")
-            // The dark page needs an edge: a ring of --control-border.
-            expect(style.boxShadow.includes("inset")).toBe(dark)
+            // Either fill is near its page: a ring of --control-border.
+            expect(style.boxShadow).toContain("inset")
           }
         }
       } finally {
@@ -547,9 +547,9 @@ describe("global styles", () => {
               button.querySelector(".mdc-button__label") as HTMLElement,
             ).color
 
-          // Brown on the web, the text colour in the iOS app.
+          // The accent on the web, the text colour in the iOS app.
           expect(fill(retry)).toBe(
-            ios ? resolve("var(--text-color)") : "rgb(84, 61, 39)",
+            ios ? resolve("var(--text-color)") : accent(dark).fill,
           )
           expect(fill(retrying)).toBe(resolve("var(--border-color)"))
           for (const button of [retry, retrying]) {
@@ -990,11 +990,11 @@ describe("global styles", () => {
     })
   })
 
-  it("keeps one accent, cream on the Capuchin brown, in both themes", () => {
+  it("keeps one accent: brown on cream, the reverse in the dark theme", () => {
     for (const dark of [false, true]) {
       inLook({ dark }, () => {
-        expect(cssColor("var(--accent)")).toBe("rgb(84, 61, 39)")
-        expect(cssColor("var(--on-accent)")).toBe("rgb(250, 235, 215)")
+        expect(cssColor("var(--accent)")).toBe(accent(dark).fill)
+        expect(cssColor("var(--on-accent)")).toBe(accent(dark).text)
       })
     }
   })
