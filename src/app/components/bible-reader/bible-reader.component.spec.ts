@@ -1442,6 +1442,30 @@ describe("BibleReaderComponent", () => {
       f.nativeElement.remove()
     })
 
+    // A link's chapter is scrolled to its top by the app: not the reader's
+    // scroll up, though the tap on the link came just before.
+    it("keeps the arrows away as the app takes a linked chapter to its top", async () => {
+      const { f, arrows, scrollTo, content } = await readerWithScroller()
+      // Handed the scroller again, as the drawer does, to be watched by the
+      // chapter's load.
+      f.componentInstance.drawerContent = undefined
+      f.componentInstance.drawerContent = new ElementRef(content)
+      scrollTo(200)
+      content.dispatchEvent(new Event("touchend"))
+
+      f.componentInstance.getChapter(6)
+      await vi.waitFor(() => {
+        f.detectChanges()
+        expect(f.componentInstance.chapterNumber).toBe(6)
+      })
+      content.scrollTop = 0
+      content.dispatchEvent(new Event("scroll"))
+      f.detectChanges()
+
+      expect(away(arrows())).not.toContain(false)
+      f.nativeElement.remove()
+    })
+
     it("keeps the arrows on a chapter too short to scroll", async () => {
       const { f, arrows, content } = await readerWithScroller(10)
       // Room for the text and the copyright notice under it.

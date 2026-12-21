@@ -61,6 +61,12 @@ describe("BookIntroComponent", () => {
       expect(align()).toBe("justify")
     })
 
+    // As the chapters' text, in a tablet's column too.
+    it("is ragged-right on a tablet", () => {
+      if (frame) frame.style.width = "900px"
+      expect(align()).toBe("start")
+    })
+
     it("is ragged-right on a phone until justified is chosen", () => {
       expect(frame, "the specs run in a frame").toBeTruthy()
       if (frame) frame.style.width = "390px"

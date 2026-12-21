@@ -3,7 +3,14 @@ import { USER_SCROLL_WINDOW_MS } from "../../services/native-chrome.service"
 /** Pixels of scrolling that count: finger and wheel jitter does not. */
 export const ARROW_SCROLL_THRESHOLD = 8
 
-const USER_EVENTS = ["touchstart", "touchmove", "touchend", "wheel"]
+// mousedown: a narrow desktop window scrolled by its scrollbar.
+const USER_EVENTS = [
+  "touchstart",
+  "touchmove",
+  "touchend",
+  "wheel",
+  "mousedown",
+]
 
 /**
  * Tells whether the chapter arrows should keep out of the text's way: away

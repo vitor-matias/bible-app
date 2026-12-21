@@ -1,9 +1,10 @@
-import { signal } from "@angular/core"
+import { signal, type WritableSignal } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import {
   MAT_BOTTOM_SHEET_DATA,
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
+import { page } from "vitest/browser"
 import { TextAlignService } from "../../services/text-align.service"
 import { cssColor, expectSelected, inLook } from "../../testing/selected-state"
 import {
@@ -117,6 +118,39 @@ describe("TextThemeSheetComponent", () => {
   })
 
   describe("the alignment choice", () => {
+    // With no choice made, two columns of pages are left-aligned where one
+    // wide column is justified: the sheet shows what is on screen.
+    it("follows the view switched in the sheet", async () => {
+      localStorage.removeItem("raggedText")
+      await page.viewport(1280, 720)
+      const pages = document.createElement("div")
+      pages.className = "paged-view"
+      try {
+        const host = create()
+        const pressed = () =>
+          host
+            .querySelector(
+              '[aria-labelledby="align-label"] [aria-pressed="true"], [aria-labelledby="align-label"] [aria-checked="true"]',
+            )
+            ?.textContent?.trim()
+        const data = TestBed.inject<TextThemeSheetData>(MAT_BOTTOM_SHEET_DATA)
+        vi.mocked(data.toggleViewMode).mockImplementation(() => {
+          document.body.append(pages)
+          ;(data.viewMode as WritableSignal<"scrolling" | "paged">).set("paged")
+        })
+        await vi.waitFor(() => expect(pressed()).toBe("Justificado"))
+
+        Array.from(host.querySelectorAll<HTMLElement>("button"))
+          .find((b) => b.textContent?.includes("Página a página"))
+          ?.click()
+
+        await vi.waitFor(() => expect(pressed()).toBe("À esquerda"))
+      } finally {
+        pages.remove()
+        await page.viewport(800, 600)
+      }
+    })
+
     it("sets the text ragged or justified, and leaves the current choice alone", () => {
       const align = { ragged: false, toggle: vi.fn() }
       align.toggle.mockImplementation(() => {

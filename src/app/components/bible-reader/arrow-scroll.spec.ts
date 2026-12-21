@@ -70,6 +70,12 @@ describe("watchArrowScroll", () => {
     expect(away).toEqual([])
   })
 
+  it("counts a scrollbar dragged by the mouse", () => {
+    scroller.dispatchEvent(new Event("mousedown"))
+    scrollTo(900)
+    expect(away).toEqual([true])
+  })
+
   it("leaves them alone while the app scrolls, auto-scroll's own", () => {
     appScrolls = true
     readerScrollsTo(900)
