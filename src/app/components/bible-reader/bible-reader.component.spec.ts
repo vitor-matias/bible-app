@@ -2658,8 +2658,9 @@ describe("BibleReaderComponent", () => {
 
   // A book chosen on /livros opens with its chapters to choose from.
   describe("arriving from the book index", () => {
-    const arrive = async (info?: string) => {
+    const arrive = async (info?: string, override?: () => void) => {
       TestBed.resetTestingModule()
+      override?.()
       await setUpTestBed({ imports: [MatSidenavModule] })
       navigationInFlight.set({ extras: { info } } as unknown as Navigation)
       const reader = TestBed.createComponent(BibleReaderComponent)
@@ -2668,6 +2669,40 @@ describe("BibleReaderComponent", () => {
       await reader.whenStable()
       return reader.componentInstance
     }
+
+    // The drawer focuses its close button as it opens: the list takes over.
+    it("puts the focus on the chapters once the drawer is open", async () => {
+      const focus = vi.spyOn(
+        BibleReaderComponent.prototype as unknown as {
+          focusInDrawer(selector: string): void
+        },
+        "focusInDrawer",
+      )
+      await arrive(CHOOSE_CHAPTER)
+
+      // Once as the list is drawn, once after the drawer's own focus.
+      await vi.waitFor(() => expect(focus).toHaveBeenCalledTimes(2))
+    })
+
+    // Its chunk on the way, the one-column drawer is still there, and goes.
+    it("opens no list where study mode is coming", async () => {
+      const { innerWidth, innerHeight } = window
+      await page.viewport(1400, 800)
+      try {
+        preferencesServiceSpy.getStudyMode.mockReturnValue(true)
+        const reader = await arrive(CHOOSE_CHAPTER, () =>
+          TestBed.overrideProvider(STUDY_CHUNK, {
+            useValue: () => new Promise(() => {}),
+          }),
+        )
+        await new Promise((done) => setTimeout(done, 50))
+
+        expect(reader.pickedBook).toBeUndefined()
+        expect(reader.bookDrawer.opened).toBe(false)
+      } finally {
+        await page.viewport(innerWidth, innerHeight)
+      }
+    })
 
     it("lists the book's chapters, over chapter 1", async () => {
       const reader = await arrive(CHOOSE_CHAPTER)
