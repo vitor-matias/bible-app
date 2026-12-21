@@ -10,7 +10,11 @@ import {
 } from "./text-theme-sheet.component"
 
 describe("TextThemeSheetComponent", () => {
-  const create = () => {
+  /**
+   * `dark` is set after the sheet is built: ThemeService's constructor
+   * applies the saved theme and would take the class away.
+   */
+  const create = (dark = false) => {
     const data: TextThemeSheetData = {
       viewMode: signal<"scrolling" | "paged" | null>("scrolling"),
       alignment: true,
@@ -27,7 +31,9 @@ describe("TextThemeSheetComponent", () => {
       ],
     })
     const fixture = TestBed.createComponent(TextThemeSheetComponent)
+    if (dark) document.documentElement.classList.add("dark-theme")
     fixture.detectChanges()
+    if (dark) expect(document.documentElement.classList).toContain("dark-theme")
     return fixture.nativeElement as HTMLElement
   }
 
@@ -35,8 +41,7 @@ describe("TextThemeSheetComponent", () => {
 
   // Chosen, its label was the dark theme's white on the toggle's cream.
   it("writes the chosen choice in brown on its cream, the others in the text's colour", () => {
-    document.documentElement.classList.add("dark-theme")
-    const host = create()
+    const host = create(true)
     const label = (state: string) =>
       getComputedStyle(
         host.querySelector(
@@ -56,7 +61,6 @@ describe("TextThemeSheetComponent", () => {
   // The Material theme's brown (which specs don't load, so it is set here)
   // was lost on the dark sheet: the unchosen choices and the ✕ barely showed.
   it("draws the unchosen choices and the ✕ in the text's colour", () => {
-    document.documentElement.classList.add("dark-theme")
     document.documentElement.style.setProperty(
       "--mat-button-toggle-text-color",
       "#543d27",
@@ -66,7 +70,7 @@ describe("TextThemeSheetComponent", () => {
       "#543d27",
     )
     try {
-      const host = create()
+      const host = create(true)
       const style = getComputedStyle(host)
       const text = style.getPropertyValue("--text-color").trim()
 
