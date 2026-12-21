@@ -161,16 +161,14 @@ describe("StudySidebarComponent", () => {
       expect(pentateuch?.books[0].id).toBe("pentateuco")
     })
 
-    it("names it for its heading rather than repeating the group", () => {
+    it("names what it introduces, with the contraction", () => {
       setInputs({ books: BOOKS_WITH_INTROS, book: BOOKS[0] })
       fixture.detectChanges()
 
-      // Scoped to the groups: the standalone introductions above them keep
-      // their own names, which is the point of the distinction.
       const rows = Array.from(
         fixture.nativeElement.querySelectorAll(".group .book-name"),
       ).map((row) => (row as HTMLElement).textContent?.trim())
-      expect(rows[0]).toBe("Introdução")
+      expect(rows[0]).toBe("Introdução ao Pentateuco")
       expect(rows).toContain("Génesis")
     })
 
@@ -418,8 +416,8 @@ describe("StudySidebarComponent", () => {
       const names = Array.from(
         fixture.nativeElement.querySelectorAll(".book-row .book-name"),
       ).map((name) => (name as HTMLElement).textContent?.trim())
-      // Not two rows both reading "Introdução": in a flat list of matches the
-      // entry's own name is all there is to tell them apart.
+      // Not two rows both reading "Introdução": in a flat list of matches
+      // what each introduces is all there is to tell them apart.
       expect(names).toContain("Introdução Geral")
       expect(new Set(names).size).toBe(names.length)
     })
@@ -621,6 +619,86 @@ describe("StudySidebarComponent", () => {
 
       expect(click.defaultPrevented).toBe(true)
       expect(asked).toBe(1)
+    })
+  })
+  describe("keeps the chapter being read in view", () => {
+    const psalms = makeBook("sl", { shortName: "Salmos", chapterCount: 150 })
+    const chapters = (count: number): Chapter[] =>
+      Array.from({ length: count }, (_, i) => ({
+        number: i + 1,
+        bookId: "sl",
+        verses: [],
+      })) as unknown as Chapter[]
+    const nav = () => fixture.nativeElement.querySelector("nav") as HTMLElement
+    const cell = () =>
+      fixture.nativeElement.querySelector(
+        ".chapter-cell.current",
+      ) as HTMLElement
+
+    /** The cell is inside the rail's box, below its sticky head. */
+    const inView = () => {
+      const rail = nav().getBoundingClientRect()
+      const head = nav().querySelector(".rail-head")?.getBoundingClientRect()
+      const at = cell().getBoundingClientRect()
+      return (
+        at.top >= (head?.bottom ?? rail.top) - 1 && at.bottom <= rail.bottom + 1
+      )
+    }
+
+    beforeEach(() => {
+      // A rail as tall as a short window: the grid cannot all be seen.
+      fixture.nativeElement.style.cssText =
+        "display:block;height:240px;width:240px"
+      document.body.appendChild(fixture.nativeElement)
+    })
+
+    afterEach(() => fixture.nativeElement.remove())
+
+    it("scrolls the rail to a chapter that starts out of sight", async () => {
+      setInputs({
+        books: [psalms],
+        book: psalms,
+        chapters: chapters(150),
+        selectedChapter: 120,
+      })
+      await fixture.whenStable()
+
+      expect(nav().scrollTop).toBeGreaterThan(0)
+      expect(inView()).toBe(true)
+    })
+
+    it("follows a new chapter, and moves nothing but the rail", async () => {
+      setInputs({
+        books: [psalms],
+        book: psalms,
+        chapters: chapters(150),
+        selectedChapter: 1,
+      })
+      await fixture.whenStable()
+      const before = document.scrollingElement?.scrollTop
+      const focused = document.activeElement
+
+      setInputs({ selectedChapter: 140 })
+      await fixture.whenStable()
+
+      expect(inView()).toBe(true)
+      expect(document.scrollingElement?.scrollTop).toBe(before)
+      expect(document.activeElement).toBe(focused)
+    })
+
+    it("finds the chapter again when the rail is resized", async () => {
+      setInputs({
+        books: [psalms],
+        book: psalms,
+        chapters: chapters(150),
+        selectedChapter: 60,
+      })
+      await fixture.whenStable()
+
+      fixture.nativeElement.style.width = "420px"
+      await new Promise((resolve) => setTimeout(resolve, 100))
+
+      expect(inView()).toBe(true)
     })
   })
 })

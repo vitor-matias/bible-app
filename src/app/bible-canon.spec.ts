@@ -1,5 +1,6 @@
 import {
   CLUSTER_INTROS,
+  entryLabel,
   NEW_TESTAMENT_GROUPS,
   nextCanonBook,
   OLD_TESTAMENT_GROUPS,
@@ -79,6 +80,44 @@ describe("bible canon", () => {
     it("ends at Apocalipse, and knows no other page", () => {
       expect(nextCanonBook("rev")).toBeUndefined()
       expect(nextCanonBook("about")).toBeUndefined()
+    })
+  })
+
+  describe("entryLabel", () => {
+    const intro = (id: string, shortName = "Introdução X") =>
+      ({ id, shortName, introSlug: id }) as Book
+
+    it("names every group's and testament's introduction by what it introduces", () => {
+      const labels = [
+        ["geral", "Introdução Geral"],
+        ["novotestamento", "Introdução ao Novo Testamento"],
+        ["pentateuco", "Introdução ao Pentateuco"],
+        ["historicos", "Introdução aos Livros Históricos"],
+        ["sapienciais", "Introdução aos Livros Sapienciais"],
+        ["profeticos", "Introdução aos Livros Proféticos"],
+        ["evangelhosatos", "Introdução aos Evangelhos e Atos"],
+        ["cartaspaulo", "Introdução às Cartas de São Paulo"],
+        ["catolicas", "Introdução às Cartas Católicas"],
+      ]
+      for (const [id, label] of labels)
+        expect(entryLabel(intro(id))).toBe(label)
+      // None of the data's groups goes unlabelled.
+      for (const group of groups.filter((g) => g.introSlug)) {
+        expect(entryLabel(intro(group.introSlug as string))).not.toBe(
+          "Introdução",
+        )
+      }
+    })
+
+    it("falls back to plain Introdução for an unlisted one", () => {
+      expect(entryLabel(intro("novo"))).toBe("Introdução")
+    })
+
+    it("leaves a cluster's introduction and a book by their names", () => {
+      expect(entryLabel(intro("joao", "Cartas de João"))).toBe("Cartas de João")
+      expect(entryLabel({ id: "gen", shortName: "Génesis" } as Book)).toBe(
+        "Génesis",
+      )
     })
   })
 })

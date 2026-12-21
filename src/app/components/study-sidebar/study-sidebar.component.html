@@ -30,9 +30,7 @@
       <li>
         <a class="book-row" [attr.href]="bookHref(entry)" [class.current]="entry.id === book?.id"
           [attr.aria-current]="entry.id === book?.id ? 'page' : null" (click)="onBookClick(entry, $event)">
-          <!-- Its own name, not entryLabel: a filtered list has no headings
-               above it, so three rows reading "Introdução" would name nothing. -->
-          <span class="book-name">{{ entry.shortName }}</span>
+          <span class="book-name">{{ entryLabel(entry) }}</span>
           <span class="book-count" aria-hidden="true">{{ chapterCountFor(entry) }}</span>
         </a>
       </li>
@@ -50,7 +48,7 @@
       <li class="standalone-intro">
         <a class="book-row" [attr.href]="bookHref(section.book)" [class.current]="section.book.id === book?.id"
           [attr.aria-current]="section.book.id === book?.id ? 'page' : null" (click)="onBookClick(section.book, $event)">
-          <span class="book-name">{{ section.book.shortName }}</span>
+          <span class="book-name">{{ entryLabel(section.book) }}</span>
         </a>
       </li>
       } @else {

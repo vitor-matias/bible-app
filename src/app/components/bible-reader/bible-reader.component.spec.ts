@@ -45,6 +45,7 @@ import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NetworkService } from "../../services/network.service"
 import { NotesService } from "../../services/notes.service"
 import { OfflineDataService } from "../../services/offline-data.service"
+import { OnboardingService } from "../../services/onboarding.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
@@ -53,7 +54,7 @@ import {
   StudyModeService,
 } from "../../services/study-mode.service"
 import { TextSelectionService } from "../../services/text-selection.service"
-import { CHAPTER_STEP } from "../../services/toast.service"
+import { CHAPTER_STEP, ToastService } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import {
@@ -1334,6 +1335,59 @@ describe("BibleReaderComponent", () => {
       })
     }
 
+    // On a phone the arrows lay over the text; they fade while it scrolls down.
+    it("takes the arrows away on a scroll down, and back with verses chosen", async () => {
+      TestBed.resetTestingModule()
+      await setUpTestBed({ imports: [RouterLink] })
+      apiServiceSpy.getChapter.mockReturnValue(
+        of({
+          ...mockChapter,
+          verses: [{ number: 1, text: "x" }],
+        } as unknown as Chapter),
+      )
+      const f = TestBed.createComponent(BibleReaderComponent)
+      f.detectChanges()
+      f.componentInstance.getChapter(5)
+      await f.whenStable()
+      f.componentRef.changeDetectorRef.markForCheck()
+      f.detectChanges()
+      const content = f.nativeElement.querySelector(
+        "mat-drawer-content",
+      ) as HTMLElement
+      content.style.cssText = "display:block;height:100px;overflow:auto"
+      const text = document.createElement("div")
+      text.style.height = "3000px"
+      content.append(text)
+      document.body.append(f.nativeElement)
+      // The specs stub the drawer, so nothing hands the reader its scroller.
+      f.componentInstance.drawerContent = new ElementRef(content)
+      const arrows = () =>
+        Array.from(
+          (f.nativeElement as HTMLElement).querySelectorAll(
+            "a.floating-nav-button",
+          ),
+        )
+      const scrollTo = (top: number) => {
+        content.dispatchEvent(new Event("wheel"))
+        content.scrollTop = top
+        content.dispatchEvent(new Event("scroll"))
+        f.detectChanges()
+      }
+      expect(arrows().length).toBeGreaterThan(0)
+
+      scrollTo(200)
+      expect(arrows().every((a) => a.classList.contains("arrows-away"))).toBe(
+        true,
+      )
+
+      TestBed.inject(VerseSelectionService).choose([1])
+      f.detectChanges()
+      expect(arrows().some((a) => a.classList.contains("arrows-away"))).toBe(
+        false,
+      )
+      f.nativeElement.remove()
+    })
+
     it("closes the open book drawer on the Android back button", () => {
       const drawer = createSpyObj<MatDrawer>("MatDrawer", ["close"], {
         opened: true,
@@ -2372,6 +2426,105 @@ describe("BibleReaderComponent", () => {
       expect(routerSpy.navigate).toHaveBeenCalledWith(["/", "1-genesis", "1"])
     })
 
+    describe("a book chosen in the drawer's list", () => {
+      const psalms = {
+        id: "psa",
+        name: "Salmos",
+        urlAbrv: "salmos",
+        chapterCount: 150,
+      } as unknown as Book
+
+      it("shows its chapters, and opens nothing yet", () => {
+        bookServiceSpy.findBook.mockReturnValue(psalms)
+
+        routerSpy.navigate.mockClear()
+        component.onDrawerBookSubmit({ bookId: "psa" })
+
+        expect(component.pickedBook).toBe(psalms)
+        expect(component.pickedChapters).toHaveLength(150)
+        expect(routerSpy.navigate).not.toHaveBeenCalled()
+        expect(component.bookDrawer.close).not.toHaveBeenCalled()
+      })
+
+      it("opens a chapter of it, and closes the drawer", () => {
+        bookServiceSpy.findBook.mockReturnValue(psalms)
+        component.onDrawerBookSubmit({ bookId: "psa" })
+
+        component.onPickedChapterSubmit({ chapterNumber: 23 })
+
+        expect(routerSpy.navigate).toHaveBeenCalledWith([
+          "/",
+          "1-genesis",
+          "23",
+        ])
+        expect(component.bookDrawer.close).toHaveBeenCalled()
+      })
+
+      it.each([
+        ["a book of one chapter", { ...psalms, chapterCount: 1 }],
+        ["an introduction", { ...psalms, introSlug: "intro-nt" }],
+      ])("opens %s at once", (_, book) => {
+        bookServiceSpy.findBook.mockReturnValue(book as unknown as Book)
+
+        routerSpy.navigate.mockClear()
+        component.onDrawerBookSubmit({ bookId: "psa" })
+
+        expect(component.pickedBook).toBeUndefined()
+        expect(routerSpy.navigate).toHaveBeenCalled()
+        expect(component.bookDrawer.close).toHaveBeenCalled()
+      })
+
+      it("draws the book's name, its chapters and the way back", async () => {
+        bookServiceSpy.findBook.mockReturnValue(psalms)
+        component.onDrawerBookSubmit({ bookId: "psa" })
+        fixture.detectChanges()
+        await fixture.whenStable()
+        fixture.detectChanges()
+
+        const el: HTMLElement = fixture.nativeElement
+        expect(el.querySelector(".picked-book-name")?.textContent).toContain(
+          "Salmos",
+        )
+        // The children are unknown elements here: their bindings are the proof.
+        const list = fixture.debugElement.query(By.css("chapter-selector"))
+        expect(list.properties["chapters"]).toHaveLength(150)
+        expect(list.properties["bookId"]).toBe("psa")
+        expect(el.querySelector("book-selector")).toBeNull()
+        expect(
+          el.querySelector(".picked-book-back")?.getAttribute("aria-label"),
+        ).toBe("Voltar aos livros")
+      })
+
+      it("goes back to the books on Escape, which keeps the drawer open", () => {
+        bookServiceSpy.findBook.mockReturnValue(psalms)
+        component.onDrawerBookSubmit({ bookId: "psa" })
+        fixture.detectChanges()
+        const keydown = new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        })
+        const onDrawer = vi.fn()
+        fixture.nativeElement
+          .querySelector(".picked-book-panel")
+          .parentElement.addEventListener("keydown", onDrawer)
+
+        // From the chapter list, not only the bar above it.
+        fixture.nativeElement
+          .querySelector("chapter-selector")
+          .dispatchEvent(keydown)
+        fixture.detectChanges()
+
+        expect(component.pickedBook).toBeUndefined()
+        expect(keydown.defaultPrevented).toBe(true)
+        // Not on to the drawer, which would close.
+        expect(onDrawer).not.toHaveBeenCalled()
+        expect(
+          fixture.nativeElement.querySelector("book-selector"),
+        ).not.toBeNull()
+      })
+    })
+
     it("onChapterSubmit should navigate to chapter and close drawer", () => {
       component.onChapterSubmit({ chapterNumber: 5 })
       expect(routerSpy.navigate).toHaveBeenCalledWith(["1-genesis", "5"])
@@ -3385,6 +3538,80 @@ describe("BibleReaderComponent", () => {
       await vi.advanceTimersByTimeAsync(0)
 
       expect(offer).toHaveBeenCalled()
+    })
+
+    describe("the tour offered to a first visit at a shared passage", () => {
+      let onboarding: OnboardingService
+      let show: ReturnType<typeof vi.spyOn>
+
+      beforeEach(() => {
+        vi.useFakeTimers()
+        onboarding = TestBed.inject(OnboardingService)
+        let owed = true
+        vi.spyOn(onboarding, "firstVisitOfferOwed", "get").mockImplementation(
+          () => owed,
+        )
+        vi.spyOn(onboarding, "settleFirstVisitOffer").mockImplementation(() => {
+          owed = false
+        })
+        show = vi.spyOn(TestBed.inject(ToastService), "show")
+        show.mockReturnValue(undefined)
+      })
+
+      async function openChapter() {
+        component.getChapter(1)
+        await vi.advanceTimersByTimeAsync(3000)
+      }
+
+      it("is a toast with «Ver», a few seconds after the chapter is in view", async () => {
+        component.getChapter(1)
+        await vi.advanceTimersByTimeAsync(2000)
+        expect(show).not.toHaveBeenCalled()
+        await vi.advanceTimersByTimeAsync(1000)
+
+        expect(show).toHaveBeenCalledWith(
+          "É a primeira vez aqui? Veja como usar a app.",
+          expect.objectContaining({ action: "Ver", duration: 10_000 }),
+        )
+        const open = vi.spyOn(onboarding, "open").mockReturnValue(null)
+        show.mock.lastCall?.[1]?.onAction?.()
+        expect(open).toHaveBeenCalledWith("menu")
+        expect(onboarding.firstVisitOfferOwed).toBe(false)
+      })
+
+      it("is not repeated on the next chapter", async () => {
+        await openChapter()
+        await openChapter()
+        expect(show).toHaveBeenCalledTimes(1)
+      })
+
+      it("is let go, not shown, over a verse selection", async () => {
+        vi.spyOn(
+          TestBed.inject(VerseSelectionService),
+          "count",
+        ).mockReturnValue(1)
+        await openChapter()
+        expect(show).not.toHaveBeenCalled()
+        expect(onboarding.firstVisitOfferOwed).toBe(false)
+      })
+
+      it("is let go, not shown, over another toast", async () => {
+        vi.spyOn(
+          TestBed.inject(ToastService),
+          "showing",
+          "get",
+        ).mockReturnValue(true)
+        await openChapter()
+        expect(show).not.toHaveBeenCalled()
+        expect(onboarding.firstVisitOfferOwed).toBe(false)
+      })
+
+      it("is not due once the reader has left", async () => {
+        component.getChapter(1)
+        component.ngOnDestroy()
+        await vi.advanceTimersByTimeAsync(3000)
+        expect(show).not.toHaveBeenCalled()
+      })
     })
 
     // The hint due for a chapter showed over its introduction.

@@ -5,35 +5,46 @@
    reader's own text and every study component read them, and they ship with
    the layout, not with the first download. */
 :root {
-  /* Only the two columns flanking the text are tinted, so the page reads as
-     text with apparatus beside it. The brand brown at low strength, written
-     out opaque: the rail's sticky head sits over its scrolling list. */
-  --study-surface: #f6f5f4;
-  --study-rule: rgba(84, 61, 39, 0.18);
-  /* The side columns' type scale: a label names something, the UI size is for
-     controls and asides, the reading size for anything read as prose. */
+  /* The reader's cream and brown (page #fffbf7, bar #543d27): the side columns
+     a shade deeper than the page, the top row tinted with the brown and lined
+     with it, all opaque (the rail's sticky head sits over its list). Text is
+     15.3:1 on the surface, 13.0:1 on the top row. */
+  --study-surface: #f8f1e8;
+  --study-chrome: #ebdfd0;
+  --study-chrome-rule: var(--cap-brown);
+  --study-rule: rgba(84, 61, 39, 0.22);
+  /* A control's border: 4.7:1 on the surface, 4.0:1 on the top row. */
+  --study-control-border: #7d6954;
+  /* Three steps: a label names something, the UI size is for controls and
+     asides, the reading size for what is read as prose. */
   --study-type-label: 12px;
-  --study-type-ui: 13px;
-  --study-type-reading: 15px;
-  /* 70%: the colour of the smallest text on the page (55% measured 4.4:1). */
-  --study-muted: rgba(0, 0, 0, 0.7);
+  --study-type-ui: 14px;
+  --study-type-reading: 16px;
+  /* 6.8:1 on the surface, 6.3:1 on the top row. */
+  --study-muted: rgba(31, 27, 23, 0.74);
   --study-accent-text: var(--text-secondary);
-  /* The focus ring of study mode's own controls. */
   --study-focus: var(--cap-brown);
-  /* What marks the panel's entries for the verse chosen, and the verses a
-     passage beside the chapter cites: a wash of the brand brown, written out
-     for a WebView without color-mix(). */
+  /* The chosen book in the rail, as the reader marks a chosen verse. */
+  --study-current: var(--verse-chosen-color);
+  /* What marks the panel's entries for the verse chosen: a wash of the brand
+     brown, written out for a WebView without color-mix(). */
   --study-selection-color: rgba(84, 61, 39, 0.12);
 }
 
+/* A warm dark, not blue-grey. */
 .dark-theme {
-  --study-surface: #1a1a1a;
-  --study-rule: rgba(255, 255, 255, 0.14);
-  --study-muted: rgba(255, 255, 255, 0.7);
-  /* Crimson on the dark columns is 3.5:1: lightened to clear 4.5:1 there. */
-  --study-accent-text: #f0506e;
+  --study-surface: #1f1a16;
+  --study-chrome: #2d241b;
+  --study-chrome-rule: antiquewhite;
+  --study-rule: rgba(250, 235, 215, 0.16);
+  --study-control-border: #a08b74;
+  --study-muted: rgba(245, 235, 225, 0.72);
+  /* 6.8:1 on the surface, 6.0:1 on the top row, 4.9:1 on the wash. */
+  --study-accent-text: #ff7b6e;
   --study-focus: antiquewhite;
-  --study-selection-color: rgba(238, 176, 46, 0.16);
+  /* Lighter than the light theme's: at 0.16 a verse's references sat on a
+     mustard block heavier than the text. */
+  --study-selection-color: rgba(238, 176, 46, 0.09);
 }
 
 /* The columns' type follows the reader's text size, as the text does. Set on
@@ -41,13 +52,13 @@
    stay usable at the largest sizes. */
 .text-container {
   --study-type-label: calc(12px * min(var(--reader-text-scale, 1), 1.5));
-  --study-type-ui: calc(13px * min(var(--reader-text-scale, 1), 1.5));
-  --study-type-reading: calc(15px * min(var(--reader-text-scale, 1), 1.5));
+  --study-type-ui: calc(14px * min(var(--reader-text-scale, 1), 1.5));
+  --study-type-reading: calc(16px * min(var(--reader-text-scale, 1), 1.5));
 }
 
 .study-label {
   font-family: Roboto, "Helvetica Neue", sans-serif;
-  font-size: 12px;
+  font-size: var(--study-type-label);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -63,7 +74,7 @@
 /* A quiet aside in a study column: "loading", "nothing here". */
 .study-note {
   font-family: Roboto, "Helvetica Neue", sans-serif;
-  font-size: 13px;
+  font-size: var(--study-type-ui);
   color: var(--study-muted);
 }
 
@@ -85,11 +96,6 @@
 .study-quiet-button:focus-visible {
   color: var(--text-color);
   background-color: color-mix(in srgb, var(--cap-brown) 10%, transparent);
-}
-
-.dark-theme .study-quiet-button:hover,
-.dark-theme .study-quiet-button:focus-visible {
-  background-color: rgba(255, 255, 255, 0.1);
 }
 
 /* Press feedback for the plain buttons study mode draws: they have no ripple,
@@ -125,12 +131,6 @@
 .group-toggle:active,
 .book-row:active {
   background-color: rgba(84, 61, 39, 0.16);
-}
-
-.dark-theme .tab-strip .tab:active,
-.dark-theme .group-toggle:active,
-.dark-theme .book-row:active {
-  background-color: rgba(255, 255, 255, 0.16);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -335,7 +335,7 @@
 }
 
 .dark-theme .study-resizer:hover::after {
-  background-color: rgba(255, 255, 255, 0.35);
+  background-color: rgba(250, 235, 215, 0.35);
 }
 
 .dark-theme .study-resizer:focus-visible::after {
@@ -452,9 +452,6 @@
 .text-container.study-active verse-selection-bar .bar {
   inset-inline: var(--study-rail-width) var(--study-panel-width);
   bottom: var(--study-footer-height, 0px);
-  /* A larger text made the buttons wider than the column: Partilhar was cut
-     off. They wrap, each keeping its 44px. */
-  flex-wrap: wrap;
 }
 
 .text-container.study-active verse-selection-bar .title {

@@ -26,7 +26,12 @@
   <!-- The count and the outcome, read out once: no toast covers the list. -->
   <p class="visually-hidden" role="status">{{ pendingSearch ? "A procurar…" : statusMessage }}</p>
 
-  @if (!hasSearched && !pendingSearch) {
+  @if (noSuchPassage) {
+    <div class="empty-state">
+      <mat-icon class="empty-state-icon">search_off</mat-icon>
+      <p>{{ noSuchPassageMessage }}</p>
+    </div>
+  } @else if (!hasSearched && !pendingSearch) {
     <!-- An offer above answers what was typed: no "search for…" under it. -->
     @if (passageSuggestions.length === 0 && themes.length === 0) {
     <div class="empty-state">

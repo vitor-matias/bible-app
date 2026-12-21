@@ -136,7 +136,9 @@ mat-icon {
   color: var(--cap-brown, #543d27);
 }
 
-::ng-deep .mat-button-toggle-label-content {
+/* The book and chapter pills. Within the header: unscoped, the brown reached
+   every toggle in the app, the «Texto e tema» sheet's lost on the dark theme. */
+:host ::ng-deep .mat-button-toggle-label-content {
   color: #543d27;
 }
 
@@ -231,8 +233,8 @@ mat-icon {
     minmax(0, 1fr)
     var(--study-panel-width);
   align-items: center;
-  background-color: var(--study-surface);
-  border-bottom: 1px solid var(--study-rule);
+  background-color: var(--study-chrome);
+  border-bottom: 2px solid var(--study-chrome-rule);
 }
 
 .chrome-lead {
@@ -241,7 +243,48 @@ mat-icon {
 }
 
 .chrome-middle {
+  display: flex;
+  align-items: center;
   min-width: 0;
+}
+
+/* The trail takes what the steps leave. */
+.chrome-middle > :not(.chrome-step) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 44px targets, quiet as the menu button beside them. */
+.chrome-step {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--study-muted);
+  cursor: pointer;
+}
+
+.chrome-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.chrome-step:focus-visible {
+  outline: 2px solid var(--study-focus);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .chrome-step:hover:not(:disabled) {
+    color: var(--text-color);
+    background-color: color-mix(in srgb, var(--cap-brown) 11%, transparent);
+  }
 }
 
 /* The toolbar's menu button is fixed to its corner and filled; here it is a
@@ -266,5 +309,5 @@ mat-icon {
 }
 
 :host-context(.dark-theme) .study-chrome .menuButton:hover {
-  background-color: rgba(255, 255, 255, 0.1);
+  background-color: rgba(250, 235, 215, 0.1);
 }

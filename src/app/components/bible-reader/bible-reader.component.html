@@ -62,12 +62,27 @@
     <!-- Modal while open: it holds the focus over the text. -->
     <mat-drawer class="bookSelector" mode="over" position="start" #bookDrawer closed role="dialog"
       (openedStart)="backButton.changed()" (closedStart)="backButton.changed()"
-      aria-modal="true" [attr.aria-label]="showBooks ? 'Livros' : 'Capítulos'">
+      (closed)="pickedBook = undefined"
+      aria-modal="true" [attr.aria-label]="pickedBook ? pickedBook.name : showBooks ? 'Livros' : 'Capítulos'">
       <button type="button" matIconButton (click)="dismissBookDrawer()" class="dismiss-button" aria-label="Fechar" #bookDrawerCloseButton>
         <mat-icon>menu_open</mat-icon>
       </button>
-      @if(showBooks){
-      <book-selector [books]="books" (submitData)="onBookSubmit($event)"
+      @if(pickedBook){
+      <!-- A book chosen from the list: its chapters, with the way back. Escape
+           goes back first, then closes (the drawer's own Escape comes after). -->
+      <div class="picked-book-panel" (keydown.escape)="backToBooks($event)">
+      <div class="picked-book">
+        <button type="button" matIconButton class="picked-book-back" aria-label="Voltar aos livros" (click)="backToBooks()">
+          <mat-icon aria-hidden="true">arrow_back</mat-icon>
+        </button>
+        <h2 class="picked-book-name">{{pickedBook.name}}</h2>
+      </div>
+      <chapter-selector [chapters]="pickedChapters" [selectedChapter]="pickedBook.id === book.id ? chapterNumber : -1"
+        [bookId]="pickedBook.id" (submitData)="onPickedChapterSubmit($event)"></chapter-selector>
+      </div>
+      }
+      @else if(showBooks){
+      <book-selector [books]="books" (submitData)="onDrawerBookSubmit($event)"
         [selectedBookId]="book.id"></book-selector>
       }
       @else{
@@ -162,7 +177,7 @@
       <!-- Floating navigation: real links in scrolling mode, for crawlers. -->
       @if (canGoPrevious) {
       @if (effectiveViewMode === 'scrolling') {
-      <a class="floating-nav-button prev-chapter" mat-mini-fab aria-label="Capítulo anterior"
+      <a class="floating-nav-button prev-chapter" [class.arrows-away]="arrowsAway" mat-mini-fab aria-label="Capítulo anterior"
         [routerLink]="previousChapterLink" [replaceUrl]="replaceChapterHistory" [info]="chapterStep" (click)="prepareChapterNavigation(false, $event)">
         <mat-icon>chevron_left</mat-icon>
       </a>
@@ -179,7 +194,7 @@
       }
       @if (canGoNext) {
       @if (effectiveViewMode === 'scrolling') {
-      <a class="floating-nav-button next-chapter" mat-mini-fab aria-label="Capítulo seguinte"
+      <a class="floating-nav-button next-chapter" [class.arrows-away]="arrowsAway" mat-mini-fab aria-label="Capítulo seguinte"
         [routerLink]="nextChapterLink" [replaceUrl]="replaceChapterHistory" [info]="chapterStep" (click)="prepareChapterNavigation(true, $event)">
         <mat-icon>chevron_right</mat-icon>
       </a>

@@ -1,8 +1,12 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  DestroyRef,
+  ElementRef,
   EventEmitter,
+  Injector,
   Input,
   inject,
   type OnChanges,
@@ -14,7 +18,7 @@ import { MatTooltipModule } from "@angular/material/tooltip"
 import { Router } from "@angular/router"
 import {
   type CanonGroup,
-  isClusterIntro,
+  entryLabel,
   NEW_TESTAMENT_GROUPS,
   NEW_TESTAMENT_INTRO,
   OLD_TESTAMENT_GROUPS,
@@ -93,6 +97,24 @@ export class StudySidebarComponent implements OnChanges {
   private readonly cdr = inject(ChangeDetectorRef)
   private readonly router = inject(Router)
   private readonly bookService = inject(BookService)
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef)
+  private readonly injector = inject(Injector)
+
+  constructor() {
+    // The grid wraps to the rail's width, so a resize moves the chapter.
+    afterNextRender(
+      () => {
+        if (typeof ResizeObserver === "undefined") return
+        const watch = new ResizeObserver(() => this.revealChapter())
+        watch.observe(this.host.nativeElement)
+        this.stopWatching = () => watch.disconnect()
+      },
+      { injector: this.injector },
+    )
+    inject(DestroyRef).onDestroy(() => this.stopWatching?.())
+  }
+
+  private stopWatching?: () => void
 
   groups: SidebarGroup[] = []
   /** The rail in order: groups, with the wider introductions among them. */
@@ -111,6 +133,14 @@ export class StudySidebarComponent implements OnChanges {
       // typed must be re-run against it rather than showing the old matches.
       if (this.filtering) this.onFilter(this.filter)
     }
+    if (
+      changes["selectedChapter"] ||
+      changes["chapters"] ||
+      changes["book"] ||
+      changes["collapsed"]
+    ) {
+      afterNextRender(() => this.revealChapter(), { injector: this.injector })
+    }
     // Follow the reader: navigating to another group (from a reference, the
     // search page, a deep link) opens the group they landed in. A group the
     // reader collapsed by hand stays collapsed until they move books — which
@@ -121,6 +151,26 @@ export class StudySidebarComponent implements OnChanges {
       const owning = this.groupOf(this.book?.id)
       if (owning) this.expandedGroup = owning
     }
+  }
+
+  /**
+   * Scrolls the rail, and only the rail, so the chapter being read shows in
+   * its grid: scrollIntoView would move every scrollable ancestor too, and a
+   * focus() would take the reader's place.
+   */
+  private revealChapter(): void {
+    const rail = this.host.nativeElement.querySelector<HTMLElement>("nav")
+    const cell = rail?.querySelector<HTMLElement>(".chapter-cell.current")
+    if (!rail || !cell) return
+    const room = rail.getBoundingClientRect()
+    const at = cell.getBoundingClientRect()
+    // Under the sticky head, not the rail's own top edge.
+    const top =
+      rail.querySelector(".rail-head")?.getBoundingClientRect().bottom ??
+      room.top
+    if (at.top < top) rail.scrollTop -= top - at.top + 8
+    else if (at.bottom > room.bottom)
+      rail.scrollTop += at.bottom - room.bottom + 8
   }
 
   /** The key that folds the rail, or none when the keys are off. */
@@ -187,21 +237,17 @@ export class StudySidebarComponent implements OnChanges {
   }
 
   /**
-   * What a row says. An introduction inside a group reads just "Introdução":
-   * the heading above it already names what it introduces, and repeating that
-   * would say the same thing twice. A cluster's — "Cartas de João", among the
-   * letters it covers — goes by its name, as in the drawer, since it is one of
-   * several rows and the heading does not say which it introduces. The wider
-   * ones keep their own names, having no heading to lean on.
+   * What a row says: the drawer's label (the canon's entryLabel), an
+   * introduction naming what it introduces, a cluster's — "Cartas de João" —
+   * its own name. The wider ones keep their own names, having no heading to
+   * lean on.
    *
    * Only inside the canon groups: a filtered list is a flat list of matches
    * with no headings over it, so there the entry's own name is what tells one
    * introduction from another.
    */
   entryLabel(entry: Book): string {
-    return entry.introSlug && !isClusterIntro(entry.id)
-      ? "Introdução"
-      : entry.shortName
+    return entryLabel(entry)
   }
 
   /** An introduction has no chapters to count. */

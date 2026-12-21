@@ -830,7 +830,7 @@ export class StudyPanelComponent implements OnChanges {
   get searchEngineNote(): string {
     return this.searchEngine === "stored"
       ? "Palavras no texto guardado neste dispositivo."
-      : "Pesquisa no servidor, por sentido."
+      : "Procura também pelo sentido, não só pelas palavras."
   }
 
   /** A search hit, read beside the chapter instead of instead of it. */
@@ -867,9 +867,9 @@ export class StudyPanelComponent implements OnChanges {
   get searchSummary(): string {
     const shown = this.searchResults.length
     if (this.searchTotal > shown) {
-      return `Primeiros ${shown} de ${this.searchTotal} resultados`
+      return `Os ${shown} versículos que melhor correspondem, de ${this.searchTotal}.`
     }
-    return shown === 1 ? "1 resultado" : `${shown} resultados`
+    return shown === 1 ? "1 resultado." : `${shown} resultados.`
   }
 
   /**

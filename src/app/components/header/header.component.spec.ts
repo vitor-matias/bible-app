@@ -43,6 +43,10 @@ import {
 } from "../reader-menu/reader-menu.component"
 import { ReportProblemComponent } from "../report-problem/report-problem.component"
 import { StudyShortcutsComponent } from "../study-shortcuts/study-shortcuts.component"
+import {
+  TextThemeSheetComponent,
+  type TextThemeSheetData,
+} from "../text-theme-sheet/text-theme-sheet.component"
 import { HeaderComponent } from "./header.component"
 
 describe("HeaderComponent", () => {
@@ -166,6 +170,23 @@ describe("HeaderComponent", () => {
         configurable: true,
         writable: true,
       })
+    }
+  })
+
+  // The pills' brown, unscoped, reached every toggle in the app: the «Texto e
+  // tema» sheet's choices were brown on the dark theme.
+  it("keeps the pills' brown to its own toggles", () => {
+    const outside = document.createElement("span")
+    outside.className = "mat-button-toggle-label-content"
+    document.body.append(outside)
+    try {
+      const pill = fixture.nativeElement.querySelector(
+        ".mat-button-toggle-label-content",
+      ) as HTMLElement
+      expect(getComputedStyle(pill).color).toBe("rgb(84, 61, 39)")
+      expect(getComputedStyle(outside).color).not.toBe("rgb(84, 61, 39)")
+    } finally {
+      outside.remove()
     }
   })
 
@@ -462,6 +483,59 @@ describe("HeaderComponent", () => {
       expect(toolbar()).toBeNull()
       expect(chrome()).not.toBeNull()
       expect(chrome().querySelector(".menuButton")).not.toBeNull()
+    })
+
+    // The reader's floating arrows are not in this layout: the chrome row has them.
+    describe("the chapter steps in the one-row chrome", () => {
+      const step = (which: "prev" | "next") =>
+        fixture.nativeElement.querySelector(
+          `.study-chrome .chrome-step.${which}-chapter`,
+        ) as HTMLButtonElement
+
+      beforeEach(() => {
+        study.layoutDrawn.set(true)
+        fixture.componentRef.setInput("canGoPrevious", true)
+        fixture.componentRef.setInput("canGoNext", true)
+        render()
+      })
+
+      it("names the steps and asks the reader for them", () => {
+        const previous = vi.fn()
+        const next = vi.fn()
+        component.previous.subscribe(previous)
+        component.next.subscribe(next)
+
+        expect(step("prev").getAttribute("aria-label")).toBe(
+          "Capítulo anterior",
+        )
+        expect(step("next").getAttribute("aria-label")).toBe(
+          "Capítulo seguinte",
+        )
+        step("prev").click()
+        step("next").click()
+
+        expect(previous).toHaveBeenCalledTimes(1)
+        expect(next).toHaveBeenCalledTimes(1)
+      })
+
+      it("is off at the Bible's ends", () => {
+        fixture.componentRef.setInput("canGoPrevious", false)
+        render()
+        expect(step("prev").disabled).toBe(true)
+        expect(step("next").disabled).toBe(false)
+
+        fixture.componentRef.setInput("canGoPrevious", true)
+        fixture.componentRef.setInput("canGoNext", false)
+        render()
+        expect(step("prev").disabled).toBe(false)
+        expect(step("next").disabled).toBe(true)
+      })
+
+      it("is a 44px target", () => {
+        const box = step("next").getBoundingClientRect()
+        expect(box.width).toBeGreaterThanOrEqual(44)
+        expect(box.height).toBeGreaterThanOrEqual(44)
+      })
     })
   })
 
@@ -939,8 +1013,13 @@ describe("HeaderComponent", () => {
       fixture.detectChanges()
     }
 
-    const viewModeToggle = () =>
-      document.querySelector('[aria-label^="Texto contínuo"]')
+    /** What «Texto e tema» is given to offer. */
+    const sheetData = () => {
+      Array.from(document.querySelectorAll<HTMLElement>(".mat-mdc-menu-item"))
+        .find((item) => item.textContent?.includes("Texto e tema"))
+        ?.click()
+      return bottomSheetSpy.open.mock.lastCall?.[1]?.data as TextThemeSheetData
+    }
     const autoScrollItem = () =>
       Array.from(
         document.querySelectorAll(".mat-mdc-menu-panel .mat-mdc-menu-item"),
@@ -949,7 +1028,7 @@ describe("HeaderComponent", () => {
     it("offers neither the view mode nor auto-scroll on a theme", async () => {
       await openMenuOn("indice/amor")
 
-      expect(viewModeToggle()).toBeNull()
+      expect(sheetData().viewMode()).toBeNull()
       expect(autoScrollItem()).toBeUndefined()
     })
 
@@ -957,16 +1036,13 @@ describe("HeaderComponent", () => {
     it("still offers the justified/ragged choice on a theme", async () => {
       await openMenuOn("indice/amor")
 
-      expect(
-        document.querySelector('[aria-label^="Justificado"]') ??
-          document.querySelector('[aria-label^="Alinhado"]'),
-      ).not.toBeNull()
+      expect(sheetData().alignment).toBe(true)
     })
 
     it("offers both on a book", async () => {
       await openMenuOn("gen")
 
-      expect(viewModeToggle()).not.toBeNull()
+      expect(sheetData().viewMode()).not.toBeNull()
       expect(autoScrollItem()).toBeDefined()
     })
 
@@ -1028,56 +1104,45 @@ describe("HeaderComponent", () => {
     })
   })
 
-  // One button in the menu's row of icons cycles through the three themes.
-  describe("the theme in the menu", () => {
+  // The look of the text and the theme is one entry of the menu, opening a sheet.
+  describe("«Texto e tema» in the menu", () => {
     const trigger = () =>
       fixture.debugElement
         .query(By.directive(MatMenuTrigger))
         .injector.get(MatMenuTrigger)
-    const themeButton = () => {
+    const openEntry = () => {
       trigger().openMenu()
       fixture.detectChanges()
-      return document.querySelector<HTMLButtonElement>(
-        ".menu-controls .menu-control",
-      ) as HTMLButtonElement
+      const entry = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(".mat-mdc-menu-item"),
+      ).find((item) => item.textContent?.includes("Texto e tema"))
+      entry?.click()
+      return entry
     }
 
-    it("shows the current theme", () => {
-      const button = themeButton()
-      expect(button.querySelector("mat-icon")?.textContent?.trim()).toBe(
-        "brightness_auto",
-      )
-      expect(button.getAttribute("aria-label")).toBe("Tema: Automático")
+    it("opens a sheet that gives the focus back to the Menu button", () => {
+      const entry = openEntry()
+
+      expect(entry?.textContent).toContain("Automático")
+      const [component, config] = bottomSheetSpy.open.mock.lastCall ?? []
+      expect(component).toBe(TextThemeSheetComponent)
+      expect(config?.restoreFocus).toBe(".menuButton")
     })
 
-    it("moves on to the next theme and keeps the menu open", () => {
-      const button = themeButton()
-      const currentMode = Object.getOwnPropertyDescriptor(
-        themeServiceSpy,
-        "currentMode",
-      )?.get as Mock | undefined
-      themeServiceSpy.toggleTheme.mockImplementation(() =>
-        currentMode?.mockReturnValue("dark"),
-      )
-      button.click()
+    it("hands the sheet's size choices to the header's own outputs", () => {
+      const increased = vi.fn()
+      const decreased = vi.fn()
+      fixture.componentInstance.increaseFontSizeEvent.subscribe(increased)
+      fixture.componentInstance.decreaseFontSizeEvent.subscribe(decreased)
+      openEntry()
+      const data = bottomSheetSpy.open.mock.lastCall?.[1]
+        ?.data as TextThemeSheetData
 
-      expect(themeServiceSpy.toggleTheme).toHaveBeenCalledTimes(1)
-      expect(trigger().menuOpen).toBe(true)
-      expect(button.querySelector("mat-icon")?.textContent?.trim()).toBe(
-        "dark_mode",
-      )
-      // It says which theme is on: the icon alone left people guessing.
-      expect(button.getAttribute("aria-label")).toBe("Tema: Escuro")
-    })
+      data.increaseFontSize()
+      data.decreaseFontSize()
 
-    it("names the reading modes in plain words", () => {
-      themeButton()
-      const viewMode = document.querySelectorAll<HTMLButtonElement>(
-        ".menu-controls .menu-control",
-      )[1]
-      expect(viewMode.getAttribute("aria-label")).toBe(
-        "Texto contínuo (clique para mudar para página a página)",
-      )
+      expect(increased).toHaveBeenCalledTimes(1)
+      expect(decreased).toHaveBeenCalledTimes(1)
     })
 
     describe("text alignment", () => {
@@ -1099,48 +1164,6 @@ describe("HeaderComponent", () => {
 
         expect(component.mobile).toBe(true)
       })
-
-      it("switches the text between justified and ragged-right", () => {
-        themeButton()
-        const button = document.querySelectorAll<HTMLButtonElement>(
-          ".menu-controls .menu-control",
-        )[2]
-        expect(button.getAttribute("aria-label")).toBe(
-          "Justificado (clique para alinhar à esquerda)",
-        )
-
-        button.click()
-
-        expect(trigger().menuOpen).toBe(true)
-        expect(document.documentElement.classList.contains("ragged-text")).toBe(
-          true,
-        )
-        expect(button.querySelector("mat-icon")?.textContent?.trim()).toBe(
-          "format_align_left",
-        )
-        expect(button.getAttribute("aria-label")).toBe(
-          "Alinhado à esquerda (clique para justificar)",
-        )
-      })
-    })
-
-    // Plain buttons in a menu are skipped by its arrow keys.
-    it("can be reached with the menu's arrow keys", () => {
-      themeButton()
-      trigger().menu?.focusFirstItem("keyboard")
-      expect(document.activeElement?.getAttribute("aria-label")).toBe(
-        "Tema: Automático",
-      )
-      const panel = document.querySelector(".mat-mdc-menu-panel") as HTMLElement
-      const down = new KeyboardEvent("keydown", {
-        key: "ArrowDown",
-        bubbles: true,
-      })
-      Object.defineProperty(down, "keyCode", { get: () => 40 })
-      panel.dispatchEvent(down)
-      expect(document.activeElement).toBe(
-        document.querySelectorAll(".menu-controls .menu-control")[1],
-      )
     })
   })
 

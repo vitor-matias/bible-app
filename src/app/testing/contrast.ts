@@ -9,7 +9,7 @@ function channels(cssColor: string): [number, number, number, number] {
 }
 
 /** `top` painted over the opaque `[r, g, b]` under it. */
-function paint(top: string, under: number[]): number[] {
+export function paint(top: string, under: number[]): number[] {
   const [r, g, b, alpha] = channels(top)
   return [r, g, b].map((channel, i) => channel * alpha + under[i] * (1 - alpha))
 }

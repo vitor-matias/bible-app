@@ -221,6 +221,13 @@ export class SearchComponent {
   nothingStored = false
   /** The server's search failed, with no stored Bible to search instead. */
   searchFailed = false
+  /**
+   * The query named a chapter or verse the book doesn't have: said on the page,
+   * where results go, until the query changes. A toast left the page looking
+   * as if nothing had been typed.
+   */
+  noSuchPassage = false
+  readonly noSuchPassageMessage = NO_SUCH_PASSAGE
   /** Why it failed: no connection, or too many searches (HTTP 429). */
   searchFailedMessage = SEARCH_FAILED
   readonly nothingStoredMessage = NOTHING_STORED
@@ -452,6 +459,7 @@ export class SearchComponent {
   /** Searches once typing pauses (TYPING_PAUSE_MS); Return still searches at once. */
   onTyping(text: string): void {
     const query = text.trim()
+    this.noSuchPassage = false
     this.passageSuggestions = query ? this.suggestPassages(query) : []
     this.themes = themesNamed(query)
     this.pendingSearch = this.searchesOnPause(query)
@@ -703,6 +711,7 @@ export class SearchComponent {
     const generation = ++this.searchGeneration
     const isStale = () => generation !== this.searchGeneration
     this.psalmChoice = null
+    this.noSuchPassage = false
     this.pendingSearch = false
     // Taken up (tapped, or Return): no second copy of it above what follows.
     // A pause leaves the offer to open a book whose name it searches.
@@ -728,8 +737,8 @@ export class SearchComponent {
 
     if (target && beyondBook(target)) {
       // No need to ask the server about "Jo 99".
-      this.toast.show(NO_SUCH_PASSAGE)
       this.abandonSearch()
+      this.showNoSuchPassage()
       this.cdr.detectChanges()
       return
     }
@@ -744,6 +753,7 @@ export class SearchComponent {
       // A standalone introduction has no chapters: nothing to probe, and its
       // only page is /intro.
       const isIntro = !!targetBook.introSlug
+      let noSuchPassage = false
       try {
         if (!isIntro) {
           const probe = await firstValueFrom(
@@ -796,7 +806,7 @@ export class SearchComponent {
         console.error(err)
         const status = httpStatus(err)
         if (status === 404 || status === 400) {
-          this.toast.show(NO_SUCH_PASSAGE)
+          noSuchPassage = true
         } else if (this.network.isOffline) {
           this.toast.show(
             "Sem ligação, e este capítulo ainda não está guardado neste dispositivo.",
@@ -810,6 +820,7 @@ export class SearchComponent {
       }
       // Still here: the previous results stay on screen.
       this.abandonSearch()
+      if (noSuchPassage) this.showNoSuchPassage()
       this.cdr.detectChanges()
       return
     }
@@ -890,6 +901,11 @@ export class SearchComponent {
    * is stale, and its `finally` skips the cleanup: the page goes back to what
    * it showed before that search, rather than "A procurar…" for good.
    */
+  private showNoSuchPassage(): void {
+    this.noSuchPassage = true
+    this.statusMessage = NO_SUCH_PASSAGE
+  }
+
   private abandonSearch(): void {
     this.isLoading = false
     if (!this.searching) return

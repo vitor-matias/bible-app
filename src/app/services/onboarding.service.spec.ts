@@ -120,7 +120,28 @@ describe("OnboardingService", () => {
       await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
       expect(dialogSpy.open).not.toHaveBeenCalled()
 
-      expect(service.showOnFirstLaunch("", "/apocalipse/1")).toBe(true)
+      expect(service.showOnFirstLaunch("", "/")).toBe(true)
+    })
+
+    // A shared verse opens to the verse; the tour is offered by a toast.
+    it("owes a toast, not the wizard, to a first visit at a passage", async () => {
+      vi.useFakeTimers()
+      expect(service.showOnFirstLaunch("?verseStart=16", "/jo/3")).toBe(false)
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+
+      expect(dialogSpy.open).not.toHaveBeenCalled()
+      expect(service.firstVisitOfferOwed).toBe(true)
+      service.settleFirstVisitOffer()
+      expect(service.firstVisitOfferOwed).toBe(false)
+    })
+
+    it("still opens the wizard at the About page", async () => {
+      vi.useFakeTimers()
+      expect(service.showOnFirstLaunch("", "/sobre/1")).toBe(true)
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+
+      expect(dialogSpy.open).toHaveBeenCalledTimes(1)
+      expect(service.firstVisitOfferOwed).toBe(false)
     })
 
     // /app is where new visitors arrive: skipping the wizard there left them

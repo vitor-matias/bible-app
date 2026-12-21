@@ -15,7 +15,6 @@ import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
 import { MAX_NOTE } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
-import { noteKept } from "../../services/notes.service"
 import { ToastService } from "../../services/toast.service"
 import { FootnotesListComponent } from "../footnotes-bottom-sheet/footnotes-list.component"
 
@@ -28,7 +27,8 @@ export interface NoteSheetData {
   save: (text: string) => Promise<boolean>
   /**
    * Deletes the note (Apagar nota), given the text as typed for its undo:
-   * offered while the field holds text.
+   * offered on a note that was there when the sheet opened. On a new one it
+   * came up under the first letter typed; emptying the field drops that one.
    */
   remove?: (typed: string) => void
   /** Opened over more verses than it is saved with: saved as it closes. */
@@ -73,8 +73,10 @@ export const NOTE_SAVE_MS = 600
     ></textarea>
     <p class="status" role="status">{{ status() }}</p>
     <div class="actions">
-      @if (data.remove && text().trim()) {
-      <button type="button" mat-button (click)="remove()">Apagar nota</button>
+      @if (data.remove && data.text.trim()) {
+      <button type="button" mat-stroked-button (click)="remove()">
+        <mat-icon>delete</mat-icon>Apagar nota
+      </button>
       }
     </div>
   `,
@@ -86,6 +88,10 @@ export const NOTE_SAVE_MS = 600
         justify-content: space-between;
         gap: 8px;
         margin-bottom: 12px;
+      }
+      /* The Material theme's brown was lost on the dark sheet. */
+      .head button {
+        --mat-icon-button-icon-color: var(--text-color);
       }
       .title {
         margin: 0;
@@ -120,6 +126,12 @@ export const NOTE_SAVE_MS = 600
         justify-content: flex-start;
         gap: 8px;
       }
+      /* Red, with the bin: as plain text it did not read as a button. */
+      .actions button {
+        --mat-button-outlined-label-text-color: var(--text-secondary);
+        --mat-button-outlined-outline-color: var(--text-secondary);
+        min-height: 44px;
+      }
     `,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -130,16 +142,20 @@ export class NoteSheetComponent implements OnDestroy {
   readonly maxNote = MAX_NOTE
   private readonly toast = inject(ToastService)
   readonly text = signal(this.data.text)
-  private readonly kept = noteKept(inject(NativeChromeService))
-  readonly status = signal(this.kept)
+  private readonly saved = inject(NativeChromeService).enabled
+    ? "Nota guardada."
+    : "Nota guardada neste navegador."
+  // Where the note is kept (the backup advice) is on «As minhas notas».
+  readonly status = signal("A nota guarda-se sozinha.")
   private timer?: ReturnType<typeof setTimeout>
   private dirty = !!this.data.unsaved
   private removed = false
   private closed = false
 
   constructor() {
-    // Opened over a way back, which stays within reach.
-    afterNextRender(() => this.toast.bringToFront())
+    // Opened over a way back, which stays within reach for the footnotes'
+    // references; a field alone has no use for it, and it would cover the field.
+    if (this.data.footnotes) afterNextRender(() => this.toast.bringToFront())
     // However it closes (Concluído, a tap outside, Back): what was typed
     // last is saved.
     this.ref.afterDismissed().subscribe(() => {
@@ -171,7 +187,7 @@ export class NoteSheetComponent implements OnDestroy {
         if (!kept) this.sayIfClosed("A nota fica só até fechar a página")
         this.status.set(
           kept
-            ? this.kept
+            ? this.saved
             : "Este navegador não guarda notas: fica só até fechar a página.",
         )
       },

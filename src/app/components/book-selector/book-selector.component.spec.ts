@@ -113,6 +113,17 @@ describe("BookSelectorComponent", () => {
     expect(nodeStyle.marginTop).toBe("0px")
   })
 
+  // Two narrow columns on a phone: «Atos dos Após-tolos», «LIVROS HISTÓRI-COS».
+  it("never hyphenates a book's or a group's name", () => {
+    const nodes = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll("mat-tree-node"),
+    )
+    expect(nodes.length).toBeGreaterThan(0)
+    for (const node of nodes) {
+      expect(getComputedStyle(node).hyphens).toBe("none")
+    }
+  })
+
   it("should still announce each testament as a labelled group", () => {
     const groups = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll('[role="group"]'),
@@ -511,6 +522,43 @@ describe("BookSelectorComponent", () => {
 
     host.style.setProperty("--app-inset-bottom", "100px")
     expect(getComputedStyle(list).paddingBottom).toBe("8px")
+  })
+
+  it("names each introduction by what it introduces, and filters on that", () => {
+    fixture.componentRef.setInput("books", [
+      {
+        id: "pentateuco",
+        name: "Introdução",
+        shortName: "Introdução",
+        abrv: "pentateuco",
+        chapterCount: 0,
+        introSlug: "pentateuco",
+      },
+      {
+        id: "gen",
+        name: "Livro do Génesis",
+        shortName: "Génesis",
+        abrv: "Gn",
+        chapterCount: 50,
+      },
+    ])
+    component.ngOnChanges({
+      books: new SimpleChange(undefined, component.books(), true),
+    })
+    fixture.detectChanges()
+
+    expect(component.entryLabel("pentateuco")).toBe("Introdução ao Pentateuco")
+    const buttons = Array.from(
+      fixture.nativeElement.querySelectorAll("[data-book-id]"),
+    ).map((button) => (button as HTMLElement).textContent?.trim())
+    expect(buttons).toContain("Introdução ao Pentateuco")
+
+    // The API's own name says nothing: the label is what the filter finds.
+    component.filterBooks("ao pentateuco")
+    const group = (component.otDataSource.data as CanonGroup[]).find(
+      (g) => g.name === "Pentateuco",
+    )
+    expect(group?.books).toEqual(["pentateuco"])
   })
 })
 

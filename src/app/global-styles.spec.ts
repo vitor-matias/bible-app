@@ -5,7 +5,7 @@ import { MatSnackBar } from "@angular/material/snack-bar"
 import { provideNoopAnimations } from "@angular/platform-browser/animations"
 import { page } from "vitest/browser"
 import { RIBBON_COLORS } from "./services/bookmark-ribbons.service"
-import { contrastRatio } from "./testing/contrast"
+import { contrastRatio, paint } from "./testing/contrast"
 import { moreContrast } from "./testing/forced-colors"
 
 // Rules in src/styles.css that reach across components.
@@ -58,12 +58,166 @@ describe("global styles", () => {
     TestBed.inject(MatSnackBar).open("Copiado")
 
     const toast = document.querySelector(".mat-mdc-snack-bar-container")
-    expect(getComputedStyle(toast as Element).marginBottom).toBe("160px")
+    // 8px above the bar, one row tall wider than a phone.
+    expect(getComputedStyle(toast as Element).marginBottom).toBe("165px")
+
+    // Study mode's bar stands on the notice: the toast covered the colours.
+    const study = document.createElement("div")
+    study.className = "study-active"
+    document.body.append(study)
+    expect(getComputedStyle(toast as Element).marginBottom).toBe("205px")
+    study.remove()
     // The margin lies over the bar: its taps pass through to the buttons.
     const pane = toast?.closest(".cdk-overlay-pane") as HTMLElement
     expect(getComputedStyle(pane).pointerEvents).toBe("none")
     expect(getComputedStyle(toast as Element).pointerEvents).toBe("auto")
     bar.remove()
+  })
+
+  // Two rows on a phone and one wider, as one property for what clears it.
+  describe("the selection bar's height", () => {
+    afterEach(() => page.viewport(800, 600))
+
+    const height = () =>
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--selection-bar-height")
+        .trim()
+
+    it("is a row wider than a phone, two rows up to 768px", async () => {
+      expect(height()).toBe("57px")
+      await page.viewport(768, 600)
+      expect(height()).toBe("105px")
+    })
+  })
+
+  // On a phone on its side a menu is cut off after five rows, with nothing to
+  // say it scrolls: shadows at the edges do.
+  describe("a menu panel on a short screen", () => {
+    let panel: HTMLElement
+
+    beforeEach(() => {
+      panel = document.createElement("div")
+      panel.className = "mat-mdc-menu-panel"
+      document.body.append(panel)
+    })
+
+    afterEach(async () => {
+      panel.remove()
+      await page.viewport(800, 600)
+    })
+
+    it("shows shadows where there is more to scroll to", async () => {
+      await page.viewport(852, 393)
+      const style = getComputedStyle(panel)
+      expect(style.backgroundImage).toContain("radial-gradient")
+      // Attached to the content, the covers go as it scrolls to an end.
+      expect(style.backgroundAttachment).toBe("local, local, scroll, scroll")
+    })
+
+    it("leaves a tall screen's as it was", async () => {
+      await page.viewport(852, 800)
+      expect(getComputedStyle(panel).backgroundImage).not.toContain("gradient")
+    })
+  })
+
+  // The way back, raised over the notes sheet, lay over the note's field.
+  describe("the notes sheet with footnotes, under a toast", () => {
+    let sheet: HTMLElement
+    let footnotes: HTMLElement
+    let toast: HTMLElement
+
+    beforeEach(() => {
+      sheet = document.createElement("div")
+      sheet.className = "mat-bottom-sheet-container"
+      sheet.innerHTML =
+        '<note-sheet><div class="footnotes-container"></div></note-sheet>'
+      footnotes = sheet.querySelector(".footnotes-container") as HTMLElement
+      document.body.append(sheet)
+      toast = document.createElement("mat-snack-bar-container")
+    })
+
+    afterEach(() => {
+      sheet.remove()
+      toast.remove()
+    })
+
+    it("goes to the top of the screen, and leaves no gap between the notes and the field", () => {
+      const wrapper = document.createElement("div")
+      wrapper.className = "cdk-global-overlay-wrapper"
+      wrapper.style.display = "flex"
+      wrapper.innerHTML =
+        '<div class="cdk-overlay-pane"><div class="mat-mdc-snack-bar-container"></div></div>'
+      document.body.append(wrapper, toast)
+      try {
+        expect(getComputedStyle(wrapper).alignItems).toMatch(/start$/)
+        expect(getComputedStyle(footnotes).paddingBottom).toBe("0px")
+        sheet.remove()
+        expect(getComputedStyle(wrapper).alignItems).not.toMatch(/start$/)
+      } finally {
+        wrapper.remove()
+      }
+    })
+
+    it("keeps a sheet of footnotes alone as it was", () => {
+      sheet.innerHTML = '<div class="footnotes-container"></div>'
+      document.body.append(toast)
+      expect(getComputedStyle(sheet).paddingBottom).toBe("108px")
+      expect(
+        getComputedStyle(sheet.querySelector(".footnotes-container") as Element)
+          .paddingBottom,
+      ).toBe("72px")
+    })
+  })
+
+  describe("the reader's chapter arrows", () => {
+    let reader: HTMLElement
+    let arrow: HTMLAnchorElement
+
+    beforeEach(() => {
+      reader = document.createElement("bible-reader")
+      arrow = document.createElement("a")
+      arrow.href = "#"
+      // As the reader's own stylesheet places it, which specs don't load.
+      arrow.style.cssText = "position:fixed;width:48px;height:48px"
+      arrow.className = "floating-nav-button prev-chapter"
+      reader.append(arrow)
+      document.body.append(reader)
+    })
+
+    afterEach(async () => {
+      reader.remove()
+      await page.viewport(800, 600)
+    })
+
+    it("fade out and let taps through on a phone once the reader scrolled down", async () => {
+      await page.viewport(393, 600)
+      expect(getComputedStyle(arrow).pointerEvents).not.toBe("none")
+      arrow.classList.add("arrows-away")
+      expect(getComputedStyle(arrow).opacity).toBe("0")
+      expect(getComputedStyle(arrow).pointerEvents).toBe("none")
+      // Still in the page, so keyboard users find them: focus brings them back.
+      arrow.focus()
+      expect(getComputedStyle(arrow).opacity).not.toBe("0")
+    })
+
+    it("stay up wider than a phone", async () => {
+      arrow.classList.add("arrows-away")
+      await page.viewport(800, 600)
+      expect(getComputedStyle(arrow).opacity).not.toBe("0")
+    })
+
+    it("stand just outside the text column at any wide window", async () => {
+      for (const width of [800, 1280, 1920]) {
+        await page.viewport(width, 800)
+        const column = Math.min(width * 0.55, 384 * 2)
+        const right = arrow.getBoundingClientRect().right
+        expect(right).toBeLessThanOrEqual((width - column) / 2)
+        expect(arrow.getBoundingClientRect().left).toBeGreaterThanOrEqual(0)
+      }
+      // Not at the window's edge, far from the text.
+      await page.viewport(1920, 800)
+      expect(arrow.getBoundingClientRect().left).toBeGreaterThan(400)
+    })
   })
 
   // On a phone the way back ("Voltar para Mateus 5,1") covered the reader's
@@ -128,8 +282,10 @@ describe("global styles", () => {
       afterEach(() => bar.remove())
 
       it("lifts the arrows and a toast above it", () => {
-        expect(getComputedStyle(arrow).bottom).toBe("172px")
-        expect(getComputedStyle(openToast()).marginBottom).toBe("228px")
+        // The bar two rows tall on a phone; the arrows 16px up, the toast
+        // 56px above them.
+        expect(getComputedStyle(arrow).bottom).toBe("221px")
+        expect(getComputedStyle(openToast()).marginBottom).toBe("277px")
       })
 
       // The bar lay over the copyright notice at a chapter's end.
@@ -137,7 +293,7 @@ describe("global styles", () => {
         const notice = document.createElement("div")
         notice.className = "copyright-footer"
         document.body.append(notice)
-        expect(getComputedStyle(notice).marginBottom).toBe("156px")
+        expect(getComputedStyle(notice).marginBottom).toBe("205px")
         expect(getComputedStyle(notice).visibility).toBe("visible")
 
         notice.classList.add("fixed-footer")
@@ -184,13 +340,14 @@ describe("global styles", () => {
         afterEach(() => bar.remove())
 
         it("lifts the controls above the bar, and the arrows above them", () => {
-          // The bar 52px tall; the controls 68px up and 48px tall, 8px apart.
-          expect(getComputedStyle(controls).bottom).toBe("168px")
-          expect(getComputedStyle(arrow).bottom).toBe("224px")
+          // The bar two rows tall; the controls 12px up and 48px tall, 8px
+          // apart.
+          expect(getComputedStyle(controls).bottom).toBe("217px")
+          expect(getComputedStyle(arrow).bottom).toBe("273px")
         })
 
         it("lifts a toast above the arrows", () => {
-          expect(getComputedStyle(openToast()).marginBottom).toBe("280px")
+          expect(getComputedStyle(openToast()).marginBottom).toBe("329px")
         })
       })
     })
@@ -207,9 +364,10 @@ describe("global styles", () => {
 
     // 24px up at the most and 48px tall, above the inset.
     expect(getComputedStyle(notice).marginBottom).toBe("172px")
-    // With verses chosen the controls stand 68px up, over the selection bar.
+    // With verses chosen the controls stand over the selection bar, one row
+    // tall at this width.
     bar.className = "verse-selection-bar"
-    expect(getComputedStyle(notice).marginBottom).toBe("224px")
+    expect(getComputedStyle(notice).marginBottom).toBe("225px")
 
     // A page's notice is fixed, and the apps draw their own controls.
     bar.className = ""
@@ -632,40 +790,6 @@ describe("global styles", () => {
     })
   })
 
-  // In the dark theme the crimson verse numbers were 3.8:1 on the background,
-  // under the 4.5:1 that small text needs; on the website too.
-  describe("verse numbers in the dark theme", () => {
-    let verse: HTMLElement
-
-    beforeEach(() => {
-      verse = document.createElement("verse")
-      verse.innerHTML = '<span class="verseNumber">3</span>'
-      document.body.appendChild(verse)
-      document.documentElement.classList.add("dark-theme")
-    })
-
-    afterEach(() => {
-      verse.remove()
-      document.documentElement.classList.remove("dark-theme")
-      document.body.classList.remove("native-chrome")
-    })
-
-    const color = () =>
-      getComputedStyle(verse.querySelector(".verseNumber") as HTMLElement).color
-
-    it("are iOS's dark red in the apps", () => {
-      document.body.classList.add("native-chrome")
-      expect(color()).toBe("rgb(255, 69, 58)")
-    })
-
-    it("are iOS's dark red on the website, readable as small text", () => {
-      expect(color()).toBe("rgb(255, 69, 58)")
-      expect(contrastRatio(color(), "rgb(18, 18, 18)")).toBeGreaterThanOrEqual(
-        4.5,
-      )
-    })
-  })
-
   // The iOS app's glass bars float over the text, which fades out under them.
   // The Android app's Material bars are opaque; WebView 133 garbled the
   // blurred, masked overlay into a frozen patch of old text.
@@ -700,6 +824,117 @@ describe("global styles", () => {
       document.body.classList.add("platform-android")
       expect(fade("::before").content).toBe("none")
       expect(fade("::after").content).toBe("none")
+    })
+  })
+
+  // The tint over the verses chosen lies on the page or on a link's band, and
+  // on a highlight it is a shade of its own (verse.component.css): the text
+  // keeps 4.5:1 on each.
+  describe("the tint of the verses chosen", () => {
+    let probe: HTMLElement
+
+    beforeEach(() => {
+      probe = document.createElement("span")
+      document.body.appendChild(probe)
+    })
+
+    afterEach(() => {
+      probe.remove()
+      document.documentElement.classList.remove("dark-theme")
+    })
+
+    const resolved = (token: string) => {
+      probe.style.color = `var(${token})`
+      return getComputedStyle(probe).color
+    }
+    const rgb = (channels: number[]) => `rgb(${channels.join(",")})`
+
+    for (const dark of [false, true]) {
+      it(`keeps the text at 4.5:1 on every ground in the ${dark ? "dark" : "light"} theme`, () => {
+        document.documentElement.classList.toggle("dark-theme", dark)
+        const page = resolved("--background-color")
+        const tint = resolved("--verse-chosen-color")
+        const text = resolved("--text-color")
+        const over = (color: string) =>
+          rgb(paint(color, paint(page, [255, 255, 255])))
+        for (const ground of [page, resolved("--verse-highlight-color")]) {
+          expect(
+            contrastRatio(text, tint, over(ground)),
+          ).toBeGreaterThanOrEqual(4.5)
+        }
+        for (const name of ["yellow", "blue", "orange", "purple"]) {
+          const line = resolved(`--mark-${name}-line`)
+          probe.style.color = `color-mix(in srgb, ${line} 28%, transparent)`
+          const shade = getComputedStyle(probe).color
+          const ground = over(resolved(`--mark-${name}`))
+          expect(contrastRatio(text, shade, ground)).toBeGreaterThanOrEqual(4.5)
+        }
+        // Its own colour: not the link's grey, nor a highlight's.
+        for (const other of [
+          "--verse-highlight-color",
+          "--mark-yellow",
+          "--mark-blue",
+          "--mark-orange",
+          "--mark-purple",
+        ]) {
+          expect(tint).not.toBe(resolved(other))
+        }
+      })
+    }
+  })
+
+  // The current book and chapter in the lists: white on the dark grey was 2.3:1.
+  it("keeps text on the highlight readable in both themes", () => {
+    const probe = document.createElement("span")
+    document.body.append(probe)
+    const resolved = (token: string) => {
+      probe.style.color = `var(${token})`
+      return getComputedStyle(probe).color
+    }
+    try {
+      for (const dark of [false, true]) {
+        document.documentElement.classList.toggle("dark-theme", dark)
+        expect(
+          contrastRatio(
+            resolved("--on-highlight-color"),
+            resolved("--highlight-color"),
+          ),
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    } finally {
+      probe.remove()
+      document.documentElement.classList.remove("dark-theme")
+    }
+  })
+
+  // Search references, the results line and the index link are small text in
+  // the accent: crimson was 3.75:1 on the page and 3.34:1 on cards.
+  describe("the dark theme's accent", () => {
+    let probe: HTMLElement
+
+    beforeEach(() => {
+      probe = document.createElement("span")
+      document.body.appendChild(probe)
+      document.documentElement.classList.add("dark-theme")
+    })
+
+    afterEach(() => {
+      probe.remove()
+      document.documentElement.classList.remove("dark-theme")
+    })
+
+    const resolved = (color: string) => {
+      probe.style.color = color
+      return getComputedStyle(probe).color
+    }
+
+    it("reads as small text on the page and on cards", () => {
+      const accent = resolved("var(--text-secondary)")
+      for (const surface of ["--background-color", "--card-background"]) {
+        expect(
+          contrastRatio(accent, resolved(`var(${surface})`)),
+        ).toBeGreaterThanOrEqual(4.5)
+      }
     })
   })
 
@@ -938,6 +1173,98 @@ describe("global styles", () => {
     it("leaves the look as it was otherwise", () => {
       expect(style(".chapterSelectorButton").boxShadow).toBe("none")
       expect(style("input", "::placeholder").color).not.toBe(textColor())
+    })
+  })
+  // Cards, sheets and menus are a warm step off the page, not a cold grey.
+  describe("the warm card surface", () => {
+    let probe: HTMLElement
+
+    beforeEach(() => {
+      probe = document.createElement("span")
+      document.body.appendChild(probe)
+    })
+
+    afterEach(() => {
+      probe.remove()
+      document.documentElement.classList.remove("dark-theme")
+    })
+
+    const resolved = (token: string) => {
+      probe.style.color = token.startsWith("--") ? `var(${token})` : token
+      return getComputedStyle(probe).color
+    }
+    const rgb = (channels: number[]) => `rgb(${channels.join(",")})`
+    // Warm: red leads blue, as the page's cream does; the old greys had them level.
+    const isWarm = (color: string) => {
+      const [r, , b] = paint(color, [0, 0, 0])
+      return r - b >= 8
+    }
+
+    for (const dark of [false, true]) {
+      describe(`in the ${dark ? "dark" : "light"} theme`, () => {
+        beforeEach(() =>
+          document.documentElement.classList.toggle("dark-theme", dark),
+        )
+
+        it("is warm, in the card, its borders and its control borders", () => {
+          for (const token of [
+            "--card-background",
+            "--border-color",
+            "--control-border",
+          ]) {
+            expect(isWarm(resolved(token)), token).toBe(true)
+          }
+        })
+
+        it("keeps text at 4.5:1 on cards, and over every highlight tint on them", () => {
+          const card = resolved("--card-background")
+          const tints = ["yellow", "blue", "orange", "purple"].map((name) =>
+            resolved(`--mark-${name}`),
+          )
+          for (const token of ["--text-color", "--text-secondary"]) {
+            expect(
+              contrastRatio(resolved(token), card),
+              token,
+            ).toBeGreaterThanOrEqual(4.5)
+          }
+          for (const tint of tints) {
+            const ground = rgb(paint(tint, paint(card, [255, 255, 255])))
+            expect(
+              contrastRatio(resolved("--text-color"), ground),
+            ).toBeGreaterThanOrEqual(4.5)
+          }
+        })
+
+        it("keeps control borders and focus rings at 3:1 on cards and the page", () => {
+          for (const ground of ["--card-background", "--background-color"]) {
+            for (const ring of [
+              "--control-border",
+              "--mat-form-field-focus-color",
+            ]) {
+              expect(
+                contrastRatio(resolved(ring), resolved(ground)),
+                `${ring} on ${ground}`,
+              ).toBeGreaterThanOrEqual(3)
+            }
+          }
+        })
+
+        it("keeps a disabled button's label at 4.5:1", () => {
+          expect(
+            contrastRatio(
+              resolved("--mat-button-filled-disabled-label-text-color"),
+              resolved("--mat-button-filled-disabled-container-color"),
+            ),
+          ).toBeGreaterThanOrEqual(4.5)
+        })
+      })
+    }
+
+    it("catches the old cold grey (the guard bites)", () => {
+      expect(isWarm("rgb(245, 245, 245)")).toBe(false)
+      expect(
+        contrastRatio("rgb(224, 224, 224)", "rgb(245, 245, 245)"),
+      ).toBeLessThan(3)
     })
   })
 })

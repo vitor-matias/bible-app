@@ -56,7 +56,7 @@ mat-list-item.mat-mdc-list-item {
 
 button.highlight {
   background-color: var(--highlight-color);
-  /* any extra styling you like */
+  color: var(--on-highlight-color);
 }
 
 /* Contrast themes drop the highlight's background: the chapter being read

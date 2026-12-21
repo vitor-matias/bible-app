@@ -411,6 +411,9 @@ a.references::after {
    search marks the verse (.verse-highlight), the band is in this colour. */
 :host([data-mark]) {
   --verse-highlight-color: var(--mark);
+  /* Chosen, a deeper shade of its own colour: the brown over blue was grey,
+     and the reader who had just picked blue saw it. */
+  --verse-chosen-color: color-mix(in srgb, var(--mark-line) 28%, transparent);
 }
 
 :host([data-mark="yellow"]) {
@@ -448,30 +451,32 @@ a.references::after {
   background-color: var(--mark);
 }
 
-/* Chosen for the selection bar: an underline in the text colour (the iOS app
-   has no accent, and the brown is lost on the dark theme), paint only, so
-   neither the lines nor the paged columns move. Over a highlight's own
-   underline too ([data-mark], later, as specific): a chosen highlighted verse
-   keeps its tint, so its colour still shows. The number keeps its red: white
-   among red ones it read as a fault (owner, Dec 14). */
-:host(.verse-selected) .verseRun,
-:host(.verse-selected[data-mark]) .verseRun {
-  text-decoration: underline 0.1em var(--text-color);
-  text-underline-offset: 0.25em;
-  text-decoration-skip-ink: none;
+/* Chosen for the selection bar: a tint laid over the run, whatever is under
+   it (a highlight's colour, a link's band), so a chosen highlighted verse
+   keeps its colour and its own underline and still differs from one not
+   chosen. Paint only, so neither the lines nor the paged columns move. Not on
+   the space before the number, the verse before's. The number keeps its red:
+   white among red ones it read as a fault (owner, Dec 14). */
+:host(.verse-selected) .verseRun:not(.verseText) {
+  background-image: linear-gradient(
+    var(--verse-chosen-color),
+    var(--verse-chosen-color)
+  );
 }
 
 /* Not the space before the number, which belongs to the verse before (a
    link's gold band stays on it). */
-:host(.verse-selected) .verseText.verseRun,
 :host([data-mark]) .verseText.verseRun {
   text-decoration: none;
 }
 
+/* Forced colours drop the tint: the choice is an underline in Highlight. */
 @media (forced-colors: active) {
-  :host(.verse-selected) .verseRun,
-  :host(.verse-selected[data-mark]) .verseRun {
-    text-decoration-color: Highlight;
+  :host(.verse-selected) .verseRun:not(.verseText) {
+    background-image: none;
+    text-decoration: underline 0.1em Highlight;
+    text-underline-offset: 0.25em;
+    text-decoration-skip-ink: none;
   }
 
   :host(.verse-selected) .verseNumber {
