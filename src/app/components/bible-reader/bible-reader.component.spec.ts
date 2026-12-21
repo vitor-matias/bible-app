@@ -1355,7 +1355,7 @@ describe("BibleReaderComponent", () => {
     })
 
     /** A reader whose scroller is a 100px box over 3000px of text. */
-    const readerWithScroller = async () => {
+    const readerWithScroller = async (textHeight = 3000) => {
       TestBed.resetTestingModule()
       await setUpTestBed({ imports: [RouterLink] })
       apiServiceSpy.getChapter.mockReturnValue(
@@ -1375,8 +1375,9 @@ describe("BibleReaderComponent", () => {
       ) as HTMLElement
       content.style.cssText = "display:block;height:100px;overflow:auto"
       const text = document.createElement("div")
-      text.style.height = "3000px"
-      content.append(text)
+      // In the chapter's own box, which the reader watches for size changes.
+      text.style.height = `${textHeight}px`
+      content.querySelector('[role="main"]')?.append(text)
       document.body.append(f.nativeElement)
       // The specs stub the drawer, so nothing hands the reader its scroller.
       f.componentInstance.drawerContent = new ElementRef(content)
@@ -1396,27 +1397,69 @@ describe("BibleReaderComponent", () => {
       return { f, arrows, scrollTo, content }
     }
 
-    // On a phone the arrows lay over the text; they fade while it scrolls down.
-    it("takes the arrows away on a scroll down, and back with verses chosen", async () => {
+    const away = (arrows: Element[]) =>
+      arrows.map((a) => a.classList.contains("arrows-away"))
+
+    // On a phone the arrows lay over the text before the reader had moved.
+    it("keeps the arrows away on a chapter just opened, until a scroll up", async () => {
       const { f, arrows, scrollTo } = await readerWithScroller()
+      f.detectChanges()
+      expect(away(arrows())).not.toContain(false)
 
       scrollTo(200)
-      expect(arrows().every((a) => a.classList.contains("arrows-away"))).toBe(
-        true,
-      )
+      expect(away(arrows())).not.toContain(false)
+      scrollTo(100)
+      expect(away(arrows())).not.toContain(true)
+      scrollTo(200)
+      expect(away(arrows())).not.toContain(false)
+      f.nativeElement.remove()
+    })
+
+    it("brings the arrows with verses chosen", async () => {
+      const { f, arrows } = await readerWithScroller()
 
       TestBed.inject(VerseSelectionService).choose([1])
       f.detectChanges()
-      expect(arrows().some((a) => a.classList.contains("arrows-away"))).toBe(
-        false,
-      )
+      expect(away(arrows())).not.toContain(true)
+      f.nativeElement.remove()
+    })
+
+    // Tapping through the chapters: ‹ › stay until the reader reads on.
+    it("keeps the arrows on a chapter stepped to, until a scroll down", async () => {
+      const { f, arrows, scrollTo } = await readerWithScroller()
+
+      f.componentInstance.goToNextChapter()
+      f.componentInstance.getChapter(6)
+      await vi.waitFor(() => {
+        f.detectChanges()
+        expect(f.componentInstance.chapterNumber).toBe(6)
+      })
+      f.detectChanges()
+      expect(away(arrows())).not.toContain(true)
+
+      scrollTo(200)
+      expect(away(arrows())).not.toContain(false)
+      f.nativeElement.remove()
+    })
+
+    it("keeps the arrows on a chapter too short to scroll", async () => {
+      const { f, arrows, content } = await readerWithScroller(10)
+      // Room for the text and the copyright notice under it.
+      content.style.height = "2000px"
+
+      await vi.waitFor(() => {
+        f.detectChanges()
+        expect(away(arrows())).not.toContain(true)
+      })
       f.nativeElement.remove()
     })
 
     // A link tapped just before the app scrolled to its verse: the scroll
-    // counted as the reader's, and the arrows went on the verse linked.
-    it("keeps the arrows while the app scrolls to a verse after a tap", async () => {
+    // counted as the reader's, and the arrows came over the verse linked.
+    it("leaves the arrows away while the app scrolls to a verse after a tap", async () => {
       const { f, arrows, content } = await readerWithScroller()
+      content.scrollTop = 400
+      content.dispatchEvent(new Event("scroll"))
       content.dispatchEvent(new Event("touchstart"))
       ;(
         f.componentInstance as unknown as {
@@ -1427,9 +1470,7 @@ describe("BibleReaderComponent", () => {
       content.dispatchEvent(new Event("scroll"))
       f.detectChanges()
 
-      expect(arrows().some((a) => a.classList.contains("arrows-away"))).toBe(
-        false,
-      )
+      expect(away(arrows())).not.toContain(false)
       f.nativeElement.remove()
     })
 
