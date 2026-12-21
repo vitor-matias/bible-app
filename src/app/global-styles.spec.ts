@@ -505,14 +505,19 @@ describe("global styles", () => {
         const host =
           put(`<style>.chapterNumber[data-x], .copyright-footer[data-x] { color: dimgray }</style>
           <span class="chapterNumber" data-x>3</span>
-          <div class="copyright-footer" data-x>©</div>`)
+          <span class="chapterNumber supplementMark">a</span>
+          <div class="copyright-footer" data-x><span>©</span></div>`)
         const number = host.querySelector(".chapterNumber") as Element
-        const notice = host.querySelector(".copyright-footer") as Element
+        // Its words are in spans, which a global rule paints.
+        const notice = host.querySelector(".copyright-footer span") as Element
+        const letter = host.querySelector(".supplementMark") as Element
         inLook({ dark }, () => {
           const page = cssColor("var(--background-color)")
           const color = getComputedStyle(number).color
           warm(color)
           expect(contrastRatio(color, page)).toBeGreaterThanOrEqual(3)
+          // A supplement's letter stays as printed.
+          expect(getComputedStyle(letter).color).not.toBe(color)
           const ink = getComputedStyle(notice).color
           warm(cssColor(ink))
           // .fixed-footer's 0.9, over the page.
@@ -522,7 +527,9 @@ describe("global styles", () => {
           expect(contrastRatio(faded, page)).toBeGreaterThanOrEqual(4.5)
         })
         inLook({ dark, native: true }, () => {
-          expect(getComputedStyle(notice).color).toBe("rgb(105, 105, 105)")
+          expect(getComputedStyle(notice).color).toBe(
+            cssColor("var(--text-color)"),
+          )
         })
         host.remove()
       })
