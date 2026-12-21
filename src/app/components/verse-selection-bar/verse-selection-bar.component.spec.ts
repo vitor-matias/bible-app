@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
+import { MatSnackBar } from "@angular/material/snack-bar"
 import { provideRouter } from "@angular/router"
 import { page } from "vitest/browser"
 import { BackButtonService } from "../../services/back-button.service"
@@ -131,6 +132,43 @@ describe("VerseSelectionBarComponent", () => {
       )
     } finally {
       root.style.removeProperty("--selection-bar-height")
+      fixture.nativeElement.remove()
+    }
+  })
+
+  // In study mode's middle column (about 260px wide at an 800px window) the
+  // bar wraps to three rows; the toast after a colour pick, set for the
+  // breakpoint's 105px, covered the swatches. (Specs load no overlay
+  // positioning: the toast's margin is its distance from the foot.)
+  it("keeps a toast clear of the swatches when the bar wraps in study mode", async () => {
+    create()
+    const study = document.createElement("div")
+    study.className = "study-active"
+    document.body.append(study, fixture.nativeElement)
+    selection.tap(verses[0])
+    fixture.detectChanges()
+    const element = bar() as HTMLElement
+    // As study-layout.component.css insets it, between the rail and the panel.
+    element.style.insetInline = "220px 320px"
+    try {
+      expect(element.offsetHeight).toBeGreaterThan(105)
+      const swatches = element.querySelector(".swatches") as HTMLElement
+      TestBed.inject(MatSnackBar).open("Jo 15,4 sublinhado a azul", "Desfazer")
+      const toast = [
+        ...document.querySelectorAll(".mat-mdc-snack-bar-container"),
+      ].at(-1) as HTMLElement
+
+      await vi.waitFor(() =>
+        expect(
+          Number.parseFloat(getComputedStyle(toast).marginBottom),
+        ).toBeGreaterThanOrEqual(
+          innerHeight - swatches.getBoundingClientRect().top,
+        ),
+      )
+    } finally {
+      TestBed.inject(MatSnackBar).dismiss()
+      document.documentElement.style.removeProperty("--selection-bar-height")
+      study.remove()
       fixture.nativeElement.remove()
     }
   })
