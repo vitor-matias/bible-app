@@ -4,6 +4,7 @@ import {
   ReadingTrailService,
   type TrailEntry,
 } from "../../services/reading-trail.service"
+import { inLook } from "../../testing/selected-state"
 import { lastCall } from "../../testing/spy-obj"
 import { StudyTrailComponent } from "./study-trail.component"
 
@@ -144,5 +145,24 @@ describe("StudyTrailComponent", () => {
     expect(
       fixture.nativeElement.querySelector(".trail-link").getAttribute("href"),
     ).toBe("/mt/22?verseStart=39")
+  })
+
+  // It sits in the header's brown bar: a brown wash did not show there.
+  it("washes a focused link and the clear button with cream", () => {
+    setEntries([entry("Mateus 22"), entry("Lucas 14")])
+
+    // The light theme: the dark one had a cream wash already.
+    inLook({}, () => {
+      for (const selector of [".trail-link", ".trail-clear"]) {
+        const control = fixture.nativeElement.querySelector(
+          selector,
+        ) as HTMLElement
+        control.style.transition = "none"
+        control.focus()
+        expect(getComputedStyle(control).backgroundColor, selector).toBe(
+          "rgba(250, 235, 215, 0.1)",
+        )
+      }
+    })
   })
 })
