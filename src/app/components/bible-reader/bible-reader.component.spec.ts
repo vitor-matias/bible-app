@@ -3623,6 +3623,23 @@ describe("BibleReaderComponent", () => {
         expect(show).not.toHaveBeenCalled()
       })
 
+      // Opened cold on a chapter that fails: nothing is in view to offer it
+      // beside, and the picker hint waits on it for good.
+      it("is let go when the first chapter fails to load", async () => {
+        vi.spyOn(console, "error").mockReturnValue(undefined)
+        apiServiceSpy.getChapter.mockReturnValue(
+          throwError(() => new Error("offline")),
+        )
+        // Cold: no chapter was ever shown.
+        ;(component as unknown as { shown?: unknown }).shown = undefined
+        component.getChapter(1)
+        await vi.advanceTimersByTimeAsync(0)
+
+        expect(onboarding.firstVisitOfferOwed).toBe(false)
+        await vi.advanceTimersByTimeAsync(3000)
+        expect(show).not.toHaveBeenCalled()
+      })
+
       it("is not due once the reader has left", async () => {
         component.getChapter(1)
         component.ngOnDestroy()

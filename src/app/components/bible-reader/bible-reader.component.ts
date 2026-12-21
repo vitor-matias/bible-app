@@ -1179,6 +1179,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.chapter = undefined
       this.chapterUnavailable = true
       this.retryChapterLoad = retry
+      // No verse will be in view for the tour toast, and the picker hint
+      // (which waits on it) would never play.
+      this.onboarding.settleFirstVisitOffer()
       // The tab names it too, not the app shell's generic title (offline, a
       // chapter never downloaded).
       this.seoService.updateForChapter(this.book, chapter)
