@@ -449,13 +449,17 @@ body:not(.native-chrome, .platform-ios, .platform-android, #_) {
   }
 
   /* Warm, not grey. */
-  .chapterNumber {
+  .chapterNumber:not(.supplementMark) {
     color: var(--control-border);
   }
 
   .copyright-footer,
   .book-filter-input::placeholder {
     color: color-mix(in srgb, var(--text-color) 72%, var(--background-color));
+  }
+
+  .copyright-footer span {
+    color: inherit;
   }
 
   /* The lists' close button, quiet as the header's: the drawer focuses it as
