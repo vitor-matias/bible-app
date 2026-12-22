@@ -50,8 +50,8 @@ export type SearchDestination = {
 const stripDiacritics = (value: string) =>
   value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
 
-/** A book's name before its chapter, at the start of what was typed. */
-const TYPED_NAME_RE = /^(\s*)([^\d]\D*?|[1-3]\D+?)(?=\s*\d)/
+/** What comes before the chapter, at the start of what was typed. */
+const TYPED_NAME_RE = /^(?:[1-3]\D+|\D+)(?=\d)/
 /** "I ", "II", "1ª", "1.ª" before the name of a numbered book. */
 const TYPED_ORDINAL_RE = /^(III|II|I|[1-3])\s*(?:\.?\s*[ªº])?\s*(?=\p{L})/iu
 
@@ -185,22 +185,26 @@ export class BibleReferenceService {
    * notes "Atos" and "I" are mostly words.
    */
   asTyped(query: string): string {
-    const [, space = "", name = ""] = TYPED_NAME_RE.exec(query) ?? []
+    const typed = query.trimStart()
+    const name = TYPED_NAME_RE.exec(typed)?.[0].trimEnd()
     if (!name) return query
-    const bookOf = (typed: string) =>
-      this.bookService.findTypedBook(typed, { fullName: true })
+    const start = query.length - typed.length
+    const bookOf = (named: string) =>
+      this.bookService.findTypedBook(named, { fullName: true })
     const startsWithReference = (text: string) => {
       const [reference] = this.extract(text)
-      return reference?.index === space.length && !!bookOf(reference.book)
+      return reference?.index === start && !!bookOf(reference.book)
     }
     // Known as it is.
     if (startsWithReference(query)) return query
-    const numbered = name.replace(TYPED_ORDINAL_RE, (_, n: string) =>
-      /\d/.test(n) ? `${n} ` : `${n.length} `,
-    )
+    const numbered = name
+      .replace(/\s+/g, " ")
+      .replace(TYPED_ORDINAL_RE, (_, n: string) =>
+        /\d/.test(n) ? `${n} ` : `${n.length} `,
+      )
     const book = bookOf(name) ?? bookOf(numbered)
     if (!book) return query
-    const named = `${space}${book.id}${query.slice(space.length + name.length)}`
+    const named = query.slice(0, start) + book.id + typed.slice(name.length)
     // Still no reference ("Atos2", "Tobias 3x"): words, searched as typed.
     return startsWithReference(named) ? named : query
   }
