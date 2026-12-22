@@ -577,10 +577,11 @@ export class SearchComponent {
       ? this.bookService.findTypedBook(pair.book, { fullName: true })
       : null
     const pairedPsalm = !!pair && pairBook?.id === PSALMS_BOOK_ID
-    const text =
+    const text = this.referenceService.asTyped(
       pair && pairedPsalm && pairBook
         ? pairedReference(pair, pairBook.abrv)
-        : this.referenceService.asTyped(query)
+        : query,
+    )
     const references = this.referenceService.extract(text)
 
     let target: PassageTarget | null = null

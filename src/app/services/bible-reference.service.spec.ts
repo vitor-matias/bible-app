@@ -991,6 +991,7 @@ describe("BibleReferenceService", () => {
         `${blank}luz`,
         `I${blank}luz 3`,
         `Jo 3,16${blank}luz`,
+        `Jo 3,16, 1${blank}luz`,
       ]) {
         expect(service.asTyped(query)).toBe(query)
       }
@@ -1003,6 +1004,13 @@ describe("BibleReferenceService", () => {
       ["Atos 2,1, Êxodo 3,14", "act 2,1, exo 3,14"],
       ["Atos 2,1 e I Cor 13,4", "act 2,1 e 1co 13,4"],
       ["Jo 3,16; Tobias 1,3", "Jo 3,16; tob 1,3"],
+      ["Jo 3,16, 1.ª Cor 13,4", "Jo 3,16, 1co 13,4"],
+      ["Atos 2,14, 1.ª Cor 13,4", "act 2,14, 1co 13,4"],
+      ["Atos 2,1,Êxodo 3,14", "act 2,1,exo 3,14"],
+      ["Atos 2,1. II Cor 5,17", "act 2,1. 2co 5,17"],
+      // Not a name: half a verse.
+      ["Atos2,1b", "act2,1b"],
+      ["Atos 2,1b.3a", "act 2,1b.3a"],
       // The same book's: no name to change.
       ["Atos 2,1; 3,14", "act 2,1; 3,14"],
       ["Atos 2,1-4.14, 17", "act 2,1-4.14, 17"],
