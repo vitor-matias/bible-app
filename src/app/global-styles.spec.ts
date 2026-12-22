@@ -827,8 +827,17 @@ describe("global styles", () => {
       container.append(book)
       expect(hyphens("h3")).toBe("auto")
       expect(hyphens("verse-section .section")).toBe("auto")
+      for (const selector of ["h3", "verse-section .section"]) {
+        expect(
+          getComputedStyle(
+            book.querySelector(selector) as HTMLElement,
+          ).getPropertyValue("hyphenate-limit-chars"),
+          selector,
+        ).toBe("10")
+      }
       book.style.hyphens = "manual"
       expect(hyphens("h3")).toBe("manual")
+      expect(hyphens("verse-section .section")).toBe("manual")
       container.remove()
     })
   })
