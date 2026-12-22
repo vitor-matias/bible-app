@@ -114,6 +114,14 @@ describe("BookIndexComponent", () => {
     expect(intro).not.toContain("primeiro capítulo")
   })
 
+  // In two pieces, WebKit's text autosizing enlarged it on an iPad.
+  it("keeps the intro line in one piece of text", () => {
+    const pieces = [
+      ...(element.querySelector(".intro-text")?.childNodes ?? []),
+    ].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())
+    expect(pieces).toHaveLength(1)
+  })
+
   // An ordinary click asks the reader for the chapter list; the address is
   // the first chapter's, as before.
   it.each([
