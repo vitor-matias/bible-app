@@ -376,6 +376,26 @@ describe("BookSelectorComponent", () => {
   // The other half of the deferral: skipping the scroll on the server must not
   // mean skipping it in the browser. Without this the spec above would pass for
   // an implementation that never scrolls at all.
+  // Back from a book's chapters: the list opens there, not at the book read.
+  it("scrolls to the scroll target over the selected book", async () => {
+    const scrollSpy = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockReturnValue(undefined)
+    fixture.componentRef.setInput("scrollTarget", "gen")
+    fixture.componentRef.setInput("selectedBookId", "mal")
+    fixture.detectChanges()
+    await fixture.whenStable()
+    ;(
+      component as unknown as { scrollToSelectedBook(): void }
+    ).scrollToSelectedBook()
+
+    expect(
+      (scrollSpy.mock.contexts.at(-1) as HTMLElement).getAttribute(
+        "data-book-id",
+      ),
+    ).toBe("gen")
+  })
+
   it("should still scroll to the selected book once a render happens", async () => {
     // A fixture of its own: the shared one has already rendered, and
     // afterNextRender only fires for the render that follows registration.

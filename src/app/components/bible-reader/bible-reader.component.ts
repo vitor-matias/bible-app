@@ -337,6 +337,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   /** The book chosen in the drawer's list, whose chapters it then shows. */
   pickedBook?: Book
   pickedChapters: Chapter[] = []
+  /** The book gone back from: the list, built anew, opens at it. */
+  leftBookId?: string
   private autoScrollControlsPreference = false
 
   /**
@@ -404,6 +406,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         this.studyWas = active
         // The drawer goes unclosed, and its chosen book would outlast it.
         this.pickedBook = undefined
+        this.leftBookId = undefined
         if (!active) {
           afterNextRender(() => this.restoreReading(), {
             injector: this.injector,
@@ -1045,6 +1048,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     event?.stopPropagation()
     event?.preventDefault()
     const id = this.pickedBook?.id
+    this.leftBookId = id
     this.pickedBook = undefined
     this.cdr.markForCheck()
     this.focusInDrawer(`[data-book-id="${id}"]`)
