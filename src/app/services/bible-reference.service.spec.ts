@@ -987,10 +987,34 @@ describe("BibleReferenceService", () => {
     it("reads a long blank in no time", () => {
       const blank = " ".repeat(5000)
       const start = performance.now()
-      for (const query of [`${blank}luz`, `I${blank}luz 3`]) {
+      for (const query of [
+        `${blank}luz`,
+        `I${blank}luz 3`,
+        `Jo 3,16${blank}luz`,
+      ]) {
         expect(service.asTyped(query)).toBe(query)
       }
       expect(performance.now() - start).toBeLessThan(1000)
+    })
+
+    // The page offered «Abrir Atos dos Apóstolos 3,14».
+    it.each([
+      ["Atos 2,1; Êxodo 3,14", "act 2,1; exo 3,14"],
+      ["Atos 2,1, Êxodo 3,14", "act 2,1, exo 3,14"],
+      ["Atos 2,1 e I Cor 13,4", "act 2,1 e 1co 13,4"],
+      ["Jo 3,16; Tobias 1,3", "Jo 3,16; tob 1,3"],
+      // The same book's: no name to change.
+      ["Atos 2,1; 3,14", "act 2,1; 3,14"],
+      ["Atos 2,1-4.14, 17", "act 2,1-4.14, 17"],
+      // Words first: a search for them, as it was.
+      ["amor; Atos 2,1", "amor; Atos 2,1"],
+      ["amor e Atos 2", "amor e Atos 2"],
+    ])("names each reference of «%s»", (typed, known) => {
+      expect(service.asTyped(typed)).toBe(known)
+    })
+
+    it("knows Job by an accent pasted apart from its letter", () => {
+      expect(service.destinationOf("Jo\u0301 1")?.book.id).toBe("job")
     })
 
     it("keeps the blank before a name", () => {
