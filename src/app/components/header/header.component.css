@@ -285,12 +285,6 @@ mat-icon {
   min-width: 0;
 }
 
-/* The trail takes what the steps leave. */
-.chrome-middle > :not(.chrome-step) {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
 /* 44px targets, quiet as the menu button beside them. */
 .chrome-step {
   flex: 0 0 auto;

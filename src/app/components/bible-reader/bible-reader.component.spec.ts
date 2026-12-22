@@ -2965,6 +2965,16 @@ describe("BibleReaderComponent", () => {
       expect(open).toHaveBeenCalled()
     })
 
+    it("forgets the book chosen in the drawer study mode replaces", async () => {
+      fixture.detectChanges()
+      await fixture.whenStable()
+      component.pickedBook = component.book
+
+      await turnStudyModeOn()
+
+      expect(component.pickedBook).toBeUndefined()
+    })
+
     it("stays the one-column chapter when the chunk cannot be fetched", async () => {
       fixture.detectChanges()
       await fixture.whenStable()

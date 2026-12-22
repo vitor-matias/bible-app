@@ -47,6 +47,21 @@ describe("StudyTrailComponent", () => {
     expect(fixture.nativeElement.querySelector(".trail-clear")).toBeNull()
   })
 
+  it("keeps to the room left in a row, however long the trail", () => {
+    const row = document.createElement("div")
+    row.style.cssText = "display:flex;width:300px"
+    fixture.nativeElement.before(row)
+    row.append(fixture.nativeElement)
+    setEntries(
+      Array.from({ length: 12 }, (_, i) => entry(`Mateus ${i + 1}`, `${i}`)),
+    )
+
+    expect(fixture.nativeElement.getBoundingClientRect().width).toBeLessThan(
+      301,
+    )
+    row.remove()
+  })
+
   it("shows nothing at all before the reader has arrived anywhere", () => {
     setEntries([])
 
