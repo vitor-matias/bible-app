@@ -19,7 +19,8 @@ const USER_EVENTS = [
  * a reader's scrolling counts (a touch, the wheel or a key within
  * USER_SCROLL_WINDOW_MS, since the chapter was shown); what the app scrolls
  * itself, to a new chapter's top, to a verse or for auto-scroll
- * (`appScrolls`), leaves them as they are.
+ * (`appScrolls`), leaves them as they are. The end counts without any input
+ * too: a screen reader scrolls the page and sends it none.
  */
 export function watchArrowScroll(
   element: HTMLElement,
@@ -29,6 +30,7 @@ export function watchArrowScroll(
 ): { chapterShown: () => void; stop: () => void } {
   let lastTop = element.scrollTop
   let lastInput = Number.NEGATIVE_INFINITY
+  let shownAt = performance.now()
   // The mouse held down on the scrollbar: it may drag for longer than the window.
   let held = false
   const onInput = (event: Event) => {
@@ -44,8 +46,12 @@ export function watchArrowScroll(
   const onScroll = () => {
     const top = element.scrollTop
     const counts = !appScrolls() && lastInput !== Number.NEGATIVE_INFINITY
+    // A new chapter shorter than the last one's position lands at its end.
+    const settled =
+      counts || performance.now() - shownAt > USER_SCROLL_WINDOW_MS
+    const atEnd = top + element.clientHeight >= element.scrollHeight - 1
     // A fling reaches the end long after the finger left.
-    if (counts && top + element.clientHeight >= element.scrollHeight - 1) {
+    if (atEnd && settled && !appScrolls()) {
       lastTop = top
       return setAway(false)
     }
@@ -74,6 +80,7 @@ export function watchArrowScroll(
   return {
     chapterShown: () => {
       lastInput = Number.NEGATIVE_INFINITY
+      shownAt = performance.now()
       measure()
     },
     stop: () => {
