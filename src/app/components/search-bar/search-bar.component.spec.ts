@@ -1,5 +1,6 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { contrastRatio } from "../../testing/contrast"
+import { expectOutlined } from "../../testing/selected-state"
 import { SearchBarComponent } from "./search-bar.component"
 
 describe("SearchBarComponent", () => {
@@ -99,6 +100,7 @@ describe("SearchBarComponent", () => {
       expect(style(selector).backgroundColor).toBe("rgba(0, 0, 0, 0)")
       expect(style(`${selector} mat-icon`).color).toBe("rgb(250, 235, 215)")
       expect(style(`${selector} mat-icon`).fontSize).toBe("24px")
+      expectOutlined(element.querySelector(selector))
     }
     const field = style(".search-input")
     expect(field.backgroundColor).toBe("rgb(107, 81, 57)")

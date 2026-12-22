@@ -6,6 +6,7 @@ import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
 import { OnboardingService } from "../../services/onboarding.service"
 import { ThemeService } from "../../services/theme.service"
+import { expectOutlined } from "../../testing/selected-state"
 import { NotFoundComponent } from "./not-found.component"
 
 describe("NotFoundComponent", () => {
@@ -99,7 +100,7 @@ describe("NotFoundComponent", () => {
     })
   })
 
-  it("has a brown bar with cream title and icons, and no pills", async () => {
+  it("has a brown bar with cream title and outlined icons, and no pills", async () => {
     TestBed.resetTestingModule()
     await TestBed.configureTestingModule({
       imports: [NotFoundComponent],
@@ -116,6 +117,8 @@ describe("NotFoundComponent", () => {
     for (const selector of [".toolbar-title", ".backButton mat-icon"]) {
       expect(style(selector).color).toBe("rgb(250, 235, 215)")
     }
+    expectOutlined(host.querySelector(".backButton"))
+    expectOutlined(host.querySelector(".searchButton"))
     const back = host.querySelector(".backButton") as HTMLElement
     expect(style(".backButton").height).toBe("48px")
     expect(style(".backButton mat-icon").fontSize).toBe("24px")

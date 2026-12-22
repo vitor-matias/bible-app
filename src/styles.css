@@ -1775,3 +1775,30 @@ html:has(.mat-bottom-sheet-container note-sheet)
   font-size: 1.25rem;
   font-weight: 500;
 }
+
+/* The website's brown bars: every icon button has the outline of the passage
+   beside it, as tall. Drawn inside the button, whose 44-48px target stays. */
+:is(mat-toolbar, .study-chrome)
+  :is(.menuButton, .backButton, .searchButton, .chrome-step) {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 36px;
+    height: 36px;
+    margin: auto;
+    box-sizing: border-box;
+    border: 1px solid rgb(250 235 215 / 0.5);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  &:disabled::after {
+    border-color: rgb(250 235 215 / 0.25);
+  }
+
+  /* Hover, press and ripple fill the outline, not the target. */
+  > :is(.mat-mdc-button-persistent-ripple, .mat-ripple) {
+    clip-path: circle(18px);
+  }
+}
