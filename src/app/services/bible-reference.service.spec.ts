@@ -942,6 +942,10 @@ describe("BibleReferenceService", () => {
       ["IICor 5,17", "2co", 5, 17],
       ["1ª Coríntios 13", "1co", 13, undefined],
       ["1.ª Cor 13", "1co", 13, undefined],
+      ["1.ªCor 13", "1co", 13, undefined],
+      ["1.ºSamuel 3", "1sa", 3, undefined],
+      // Not the Gospel, which "Jo 4,8" within it names.
+      ["1.ªJo 4,8", "1jn", 4, 8],
       ["I Samuel 3", "1sa", 3, undefined],
       ["1 Crônicas 1", "1ch", 1, undefined],
       ["I Pd 2", "1pe", 2, undefined],
@@ -984,7 +988,7 @@ describe("BibleReferenceService", () => {
     })
 
     // A shared "?q=" has no length limit: the page froze on a long blank.
-    it("reads a long blank in no time", () => {
+    it("reads a long blank, or list, in no time", () => {
       const blank = " ".repeat(5000)
       const start = performance.now()
       for (const query of [
@@ -992,6 +996,7 @@ describe("BibleReferenceService", () => {
         `I${blank}luz 3`,
         `Jo 3,16${blank}luz`,
         `Jo 3,16, 1${blank}luz`,
+        "a1,".repeat(1000),
       ]) {
         expect(service.asTyped(query)).toBe(query)
       }
@@ -1010,6 +1015,7 @@ describe("BibleReferenceService", () => {
       ["Atos 2,1. II Cor 5,17", "act 2,1. 2co 5,17"],
       // Not a name: half a verse.
       ["Atos2,1b", "act2,1b"],
+      ["Atos2,1bc", "act2,1bc"],
       ["Atos 2,1b.3a", "act 2,1b.3a"],
       // The same book's: no name to change.
       ["Atos 2,1; 3,14", "act 2,1; 3,14"],
@@ -1019,6 +1025,33 @@ describe("BibleReferenceService", () => {
       ["amor e Atos 2", "amor e Atos 2"],
     ])("names each reference of «%s»", (typed, known) => {
       expect(service.asTyped(typed)).toBe(known)
+    })
+
+    it("names each of a list, however it is joined and its books written", () => {
+      const written: [string, string][] = [
+        ["Êxodo 3,14", "exo 3,14"],
+        ["Atos 2", "act 2"],
+        ["Jó 1,1-3", "job 1,1-3"],
+        ["Jo 3,16b", "Jo 3,16b"],
+        // Known as they are.
+        ["1 Mc 3,4", "1 Mc 3,4"],
+        ["I Cor 13,4", "1co 13,4"],
+        ["IICor 5,17", "2co 5,17"],
+        ["1ª Cor 13", "1co 13"],
+        ["1.ª Cor 13,4.7", "1co 13,4.7"],
+        ["1.ªCor 13,4", "1co 13,4"],
+        ["Sal 23,1", "psa 23,1"],
+      ]
+      for (const joint of ["; ", ";", ", ", ",", ". ", " e "]) {
+        for (const [first, firstKnown] of written) {
+          for (const [second, secondKnown] of written) {
+            const typed = `${first}${joint}${second}`
+            const known = service.asTyped(typed)
+            expect(known, typed).toBe(`${firstKnown}${joint}${secondKnown}`)
+            expect(service.extract(known).length, typed).toBe(2)
+          }
+        }
+      }
     })
 
     it("knows Job by an accent pasted apart from its letter", () => {
