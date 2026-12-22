@@ -111,6 +111,7 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["I Cor 13,4", "1co", 13, { verseStart: 4 }],
     ["I Cor 13,4; Gênesis 9,20", "1co", 13, { verseStart: 4 }],
     ["Gênesis 9,20-27", "gen", 9, { verseStart: 20, verseEnd: 27 }],
+    ["Jo 3,16.I Cor 13,4", "jhn", 3, { verseStart: 16 }],
   ])("opens %s", async (query, book, chapter, queryParams) => {
     await component.onSearchSubmit(query)
 
@@ -128,6 +129,13 @@ describe("SearchComponent, a book's full name in a reference", () => {
     expect(component.passageSuggestions.map((s) => s.label)).toEqual(
       labels.map((label) => `Abrir ${label}`),
     )
+  })
+
+  // Tapped, an offer fills the field: "psa 23" is no one's writing.
+  it("writes a book as the Bible does in what it offers", () => {
+    component.onTyping("Jo 3,16; sal 23")
+
+    expect(component.passageSuggestions.at(-1)?.query).toBe("Sl 23")
   })
 
   it.each(["Livro do Génesis", "amor em Coríntios"])(
