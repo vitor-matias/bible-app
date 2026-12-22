@@ -120,6 +120,20 @@ describe("watchArrowScroll", () => {
     expect(away).toEqual([false])
   })
 
+  // TalkBack focused an empty square at a chapter's end: it scrolls the page
+  // without a touch the page hears of.
+  it("brings them back at the end a screen reader scrolls to", () => {
+    vi.useFakeTimers()
+    watch.chapterShown()
+    scrollTo(1900)
+    expect(away).toEqual([])
+    vi.advanceTimersByTime(USER_SCROLL_WINDOW_MS + 1)
+    scrollTo(900)
+    expect(away).toEqual([])
+    scrollTo(1900)
+    expect(away).toEqual([false])
+  })
+
   it("says whether the chapter is too short to scroll, as it changes", async () => {
     await vi.waitFor(() => expect(fits).toBe(false))
 
