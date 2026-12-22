@@ -251,10 +251,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     )
   }
   private unregisterBackCloser = this.backButton.register(
-    () => {
+    (all) => {
       if (!this.bookDrawer?.opened) return false
       // The chapters of a book chosen: Back goes to the books, then closes.
-      if (this.pickedBook) this.backToBooks()
+      if (this.pickedBook && !all) this.backToBooks()
       else this.bookDrawer.close()
       return true
     },
