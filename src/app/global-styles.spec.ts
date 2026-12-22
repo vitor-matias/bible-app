@@ -1042,34 +1042,41 @@ describe("global styles", () => {
   })
 
   // The book drawer's close button (menu_open) kept the light-only theme's
-  // dark brown icon colour: 1.8:1 on the dark drawer.
-  describe("the book drawer's close button in the dark theme", () => {
+  // dark brown icon colour: 1.8:1 on the dark drawer. So did the way back to
+  // the books and the arrows of their groups, later.
+  describe("the book drawer's icon buttons in the dark theme", () => {
     // The theme's colour, which specs don't load (custom-theme.scss).
     @Component({
       imports: [MatIconButton],
       template: `<div class="bookSelector" style="--mat-sys-on-surface-variant: #4f453d; background-color: var(--card-background)">
         <button type="button" matIconButton class="dismiss-button" aria-label="Fechar">x</button>
+        <button type="button" matIconButton class="picked-book-back" aria-label="Voltar aos livros">x</button>
+        <button type="button" matIconButton aria-label="Recolher">x</button>
       </div>`,
     })
     class DrawerHostComponent {}
 
     afterEach(() => document.documentElement.classList.remove("dark-theme"))
 
-    it("has an icon as legible as the drawer's other icons", () => {
+    it("draws them all legible on the drawer", () => {
       document.documentElement.classList.add("dark-theme")
       const fixture = TestBed.createComponent(DrawerHostComponent)
       fixture.detectChanges()
       const drawer = fixture.nativeElement.querySelector(
         ".bookSelector",
       ) as HTMLElement
-      const button = drawer.querySelector("button") as HTMLElement
+      const buttons = drawer.querySelectorAll("button")
 
-      expect(
-        contrastRatio(
-          getComputedStyle(button).color,
-          getComputedStyle(drawer).backgroundColor,
-        ),
-      ).toBeGreaterThanOrEqual(3)
+      expect(buttons.length).toBe(3)
+      for (const button of buttons) {
+        expect(
+          contrastRatio(
+            getComputedStyle(button).color,
+            getComputedStyle(drawer).backgroundColor,
+          ),
+          button.ariaLabel ?? "",
+        ).toBeGreaterThanOrEqual(3)
+      }
     })
   })
 
