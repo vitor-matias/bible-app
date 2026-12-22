@@ -2622,6 +2622,10 @@ describe("StudyPanelComponent", () => {
         component.onSearchSubmit("amarás")
         await vi.waitFor(() => expect(component.searchState).toBe("done"))
         expect(component.searchEngine).toBe("stored")
+        // In the Bible's order, not the best first.
+        expect(component.searchSummary).toBe(
+          "Os primeiros 30 de 45 versículos com estas palavras.",
+        )
 
         offline(false)
         component.loadMoreResults()

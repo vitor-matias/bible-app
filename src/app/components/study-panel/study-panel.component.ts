@@ -867,7 +867,10 @@ export class StudyPanelComponent implements OnChanges {
   get searchSummary(): string {
     const shown = this.searchResults.length
     if (this.searchTotal > shown) {
-      return `Os ${shown} versículos que melhor correspondem, de ${this.searchTotal}.`
+      // The stored Bible's matches are not ranked by how well they match.
+      return this.searchEngine === "stored"
+        ? `Os primeiros ${shown} de ${this.searchTotal} versículos com estas palavras.`
+        : `Os ${shown} versículos que melhor correspondem, de ${this.searchTotal}.`
     }
     return shown === 1 ? "1 resultado." : `${shown} resultados.`
   }
