@@ -414,6 +414,14 @@ describe("StudyPanelComponent", () => {
       // One entry, and it is the passage the second block names.
       expect(entries.length).toBe(1)
       expect(entries[0].chapterNumber).toBe(46)
+      // Under the passage's name, not the division's, and its verses.
+      fixture.detectChanges()
+      expect(
+        fixture.nativeElement
+          .querySelector(".reference-group .group-label")
+          .textContent.replace(/\s+/g, " ")
+          .trim(),
+      ).toBe("Deus falou-nos por seu Filho 1,1")
     })
 
     it("names both ends of a reference that runs out of its chapter", () => {

@@ -50,7 +50,10 @@
     <!-- data-verse is how selecting a verse finds its entries to scroll to. -->
     <section class="reference-group" [class.current]="isCurrentGroup(group)" [attr.aria-current]="isCurrentGroup(group) ? 'true' : null"
       [attr.data-verse]="group.verseNumber">
-      <h2 class="group-label">Referências Cruzadas: {{ group.label }}</h2>
+      <h2 class="group-label">
+        @if (group.title) {<span class="group-title">{{ group.title }}</span>} @else {Referências cruzadas:}
+        {{ group.label }}
+      </h2>
       <ul class="reference-list">
         @for (reference of group.entries; track reference.key) {
         <li class="reference">
