@@ -191,6 +191,8 @@ export class BookSelectorComponent implements AfterViewInit, OnChanges {
   readonly books = input<Book[]>([])
 
   readonly selectedBookId = input<string>()
+  /** Where the list opens when it is not at the selected book. */
+  readonly scrollTarget = input<string>()
 
   readonly submitData = output<{
     bookId: Book["id"]
@@ -249,12 +251,12 @@ export class BookSelectorComponent implements AfterViewInit, OnChanges {
   }
 
   private scrollToSelectedBook(): void {
-    const selectedBookId = this.selectedBookId()
-    if (!selectedBookId) return
+    const target = this.scrollTarget() ?? this.selectedBookId()
+    if (!target) return
 
     // Find element with data-book-id
     const element = this.elementRef.nativeElement.querySelector(
-      `[data-book-id="${selectedBookId}"]`,
+      `[data-book-id="${target}"]`,
     )
 
     if (element) {

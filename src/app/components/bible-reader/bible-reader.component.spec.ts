@@ -1543,6 +1543,14 @@ describe("BibleReaderComponent", () => {
       expect(drawer.close).toHaveBeenCalled()
     })
 
+    it("has the list open at the book gone back from", () => {
+      component.pickedBook = component.book
+
+      component.backToBooks()
+
+      expect(component.leftBookId).toBe(component.book.id)
+    })
+
     it("leaves the back button alone when the drawer is closed", () => {
       component.bookDrawer = createSpyObj<MatDrawer>("MatDrawer", ["close"], {
         opened: false,
