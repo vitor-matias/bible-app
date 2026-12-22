@@ -52,8 +52,12 @@ const stripDiacritics = (value: string) =>
 
 /** What comes before the chapter, at the start of what was typed. */
 const TYPED_NAME_RE = /^(?:[1-3]\D+|\D+)(?=\d)/
-/** Between the references of a list: "; ", " e ", or a comma before a book. */
-const LIST_RE = /(;|,(?=\s+(?:[1-3]\s*)?\p{L})|\se\s)/iu
+/**
+ * Between the references of a list: ";", " e ", or a comma or dot before a
+ * book's name ("Êxodo", "1.ª Cor", "I Cor"; two letters, as "1b" is a verse).
+ */
+const LIST_RE =
+  /(;|[,.](?=\s*(?:(?:[1-3]\s{0,2}(?:\.?\s{0,2}[ªº])?|I{1,3})\s{0,2})?\p{L}{2})|\se\s)/iu
 /** "I ", "II", "1ª", "1.ª" before the name of a numbered book. */
 const TYPED_ORDINAL_RE = /^(III|II|I|[1-3])\s*(?:\.?\s*[ªº])?\s*(?=\p{L})/iu
 
