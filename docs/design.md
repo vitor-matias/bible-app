@@ -139,8 +139,6 @@ Specs: `src/app/testing/selected-state.ts` has `inLook` (theme and app or websit
 - The brown bar's CSS is copied in the header, the search bar, the book index and the
   not-found page: change all four.
 - The book list's group names are in the device's sans-serif, not Roboto.
-- The book filter shows focus only by its border, which turns `--cap-brown`: under 2:1 in the
-  dark theme.
 - Smaller than 44px: the book filter (36px) and study mode's chapter cells (34px).
 - Most stylesheets with a hover have one outside `@media (hover: hover)`.
 - `--highlight-color` is the apps' fill for a chosen item. On the website use `--accent`.

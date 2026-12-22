@@ -603,6 +603,29 @@ describe("global styles", () => {
         })
       })
 
+      // Its border turned brown, which the dark page swallowed.
+      it(`rings the book filter in use, ${theme}`, () => {
+        const host = put(
+          '<book-selector><input class="book-filter-input"></book-selector>',
+        )
+        const input = host.querySelector("input") as HTMLElement
+        input.focus()
+        inLook({ dark }, () => {
+          const style = getComputedStyle(input)
+          expect(style.outlineStyle).toBe("solid")
+          expect(style.outlineWidth).toBe("2px")
+          expect(
+            contrastRatio(
+              style.outlineColor,
+              cssColor("var(--background-color)"),
+            ),
+          ).toBeGreaterThanOrEqual(3)
+        })
+        inLook({ dark, native: true }, () => {
+          expect(getComputedStyle(input).outlineStyle).not.toBe("solid")
+        })
+      })
+
       it(`warms the filter's placeholder and a disabled label, ${theme}`, () => {
         const host = put(
           '<book-selector><input class="book-filter-input" placeholder="Procurar"></book-selector>',
