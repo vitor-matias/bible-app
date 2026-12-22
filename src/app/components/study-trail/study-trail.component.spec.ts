@@ -151,6 +151,30 @@ describe("StudyTrailComponent", () => {
     expect(options.left).toBe(list.scrollWidth)
   })
 
+  // A divider dragged after a long way: the name of the passage was cut off.
+  it("keeps the step the reader is on in view as the row narrows", async () => {
+    const row = document.createElement("div")
+    row.style.cssText = "display:flex;width:600px"
+    fixture.nativeElement.before(row)
+    row.append(fixture.nativeElement)
+    setEntries(
+      Array.from({ length: 6 }, (_, i) => entry(`Mateus ${i + 1}`, `${i}`)),
+    )
+    const right = (selector: string) =>
+      fixture.nativeElement.querySelector(selector).getBoundingClientRect()
+        .right
+    // The first measure, on being watched, is not the change.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+
+    row.style.width = "300px"
+    await vi.waitFor(() =>
+      expect(right(".trail-current")).toBeLessThanOrEqual(
+        right(".trail-list") + 1,
+      ),
+    )
+    row.remove()
+  })
+
   it("leaves the list alone where the DOM cannot scroll", () => {
     setEntries([entry("Mateus 22")])
     const list = fixture.nativeElement.querySelector(".trail-list")
