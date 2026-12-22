@@ -38,7 +38,7 @@ import { StudyModeService } from "../../services/study-mode.service"
 import { ThemeService } from "../../services/theme.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { contrastRatio } from "../../testing/contrast"
-import { inLook } from "../../testing/selected-state"
+import { expectOutlined, inLook } from "../../testing/selected-state"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
 import {
   MENU_BUTTON,
@@ -320,7 +320,7 @@ describe("HeaderComponent", () => {
     }
   })
 
-  it("puts cream text and icons straight on the brown, with no pills but an outline round the passage", () => {
+  it("puts cream text and icons straight on the brown, with no pills but an outline round each control", () => {
     const host = fixture.nativeElement as HTMLElement
     const root = document.documentElement
     const wasDark = root.classList.contains("dark-theme")
@@ -346,6 +346,8 @@ describe("HeaderComponent", () => {
             selector === ".bookSelectorButton" ? "1px" : "0px",
           )
         }
+        expectOutlined(host.querySelector(".menuButton"))
+        expectOutlined(host.querySelector(".searchButton"))
         for (const selector of [
           ".menuButton mat-icon",
           ".search-icon",
@@ -717,6 +719,19 @@ describe("HeaderComponent", () => {
           })
         },
       )
+
+      it("outlines the menu and the steps, a step that is off more faintly", () => {
+        expectOutlined(
+          fixture.nativeElement.querySelector(".study-chrome .menuButton"),
+        )
+        expectOutlined(step("prev"))
+        expectOutlined(step("next"))
+        fixture.componentRef.setInput("canGoNext", false)
+        render()
+        const colour = (button: HTMLElement) =>
+          getComputedStyle(button, "::after").borderTopColor
+        expect(colour(step("next"))).not.toBe(colour(step("prev")))
+      })
 
       it("is a 44px target", () => {
         const box = step("next").getBoundingClientRect()

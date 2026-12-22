@@ -12,7 +12,7 @@ import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
-import { cssColor, inLook } from "../../testing/selected-state"
+import { cssColor, expectOutlined, inLook } from "../../testing/selected-state"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { BookIndexComponent } from "./book-index.component"
 
@@ -286,7 +286,7 @@ describe("BookIndexComponent", () => {
     // The chrome is still there, so the reader is not stranded.
     expect(hrefs()).toContain("/")
   })
-  it("has a brown bar with cream title and icons, and no pills", async () => {
+  it("has a brown bar with cream title and outlined icons, and no pills", async () => {
     await setup()
     const fixture = TestBed.createComponent(BookIndexComponent)
     fixture.detectChanges()
@@ -299,6 +299,8 @@ describe("BookIndexComponent", () => {
     for (const selector of [".toolbar-title", ".backButton mat-icon"]) {
       expect(style(selector).color).toBe("rgb(250, 235, 215)")
     }
+    expectOutlined(host.querySelector(".backButton"))
+    expectOutlined(host.querySelector(".searchButton"))
     const back = host.querySelector(".backButton") as HTMLElement
     expect(style(".backButton").height).toBe("48px")
     expect(style(".backButton mat-icon").fontSize).toBe("24px")

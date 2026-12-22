@@ -66,3 +66,11 @@ export function expectSelected(
     })
   }
 }
+
+/** The 36px outline styles.css draws inside a brown bar's icon button. */
+export function expectOutlined(button: Element | null): void {
+  const ring = getComputedStyle(button as Element, "::after")
+  expect(ring.borderTopWidth).toBe("1px")
+  expect(ring.borderTopStyle).toBe("solid")
+  expect([ring.width, ring.height]).toEqual(["36px", "36px"])
+}

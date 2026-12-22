@@ -50,7 +50,8 @@
   height: calc(56px + env(safe-area-inset-top));
 }
 
-/* Cream straight on the brown: no pills or shadows. */
+/* Cream straight on the brown: no pills or shadows. The icon buttons' outline
+   is in styles.css, with the other bars'. */
 .bookSelectorButton,
 .menuButton {
   color: antiquewhite;
@@ -316,18 +317,20 @@ mat-button-toggle:has(:focus-visible) {
   min-width: 0;
 }
 
-/* 44px targets, quiet as the menu button beside them. */
+/* 44px targets, quiet as the menu button beside them; the hover fills their
+   36px outline. */
 .chrome-step {
+  position: relative;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 44px;
   height: 44px;
-  padding: 0;
+  padding: 4px;
   border: 0;
   border-radius: 50%;
-  background: none;
+  background: none content-box;
   color: var(--study-muted);
   cursor: pointer;
 }
@@ -368,11 +371,11 @@ mat-button-toggle:has(:focus-visible) {
 
 .study-chrome .menuButton:focus-visible {
   outline-color: var(--study-focus);
+  outline-offset: 0;
 }
 
 @media (hover: hover) {
   .study-chrome .menuButton:hover {
     color: var(--text-color);
-    background-color: rgb(250 235 215 / 0.1);
   }
 }
