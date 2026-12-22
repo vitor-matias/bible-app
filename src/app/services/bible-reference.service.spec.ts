@@ -1005,21 +1005,21 @@ describe("BibleReferenceService", () => {
 
     // The page offered «Abrir Atos dos Apóstolos 3,14».
     it.each([
-      ["Atos 2,1; Êxodo 3,14", "act 2,1; exo 3,14"],
-      ["Atos 2,1, Êxodo 3,14", "act 2,1, exo 3,14"],
-      ["Atos 2,1 e I Cor 13,4", "act 2,1 e 1co 13,4"],
-      ["Jo 3,16; Tobias 1,3", "Jo 3,16; tob 1,3"],
-      ["Jo 3,16, 1.ª Cor 13,4", "Jo 3,16, 1co 13,4"],
-      ["Atos 2,14, 1.ª Cor 13,4", "act 2,14, 1co 13,4"],
-      ["Atos 2,1,Êxodo 3,14", "act 2,1,exo 3,14"],
-      ["Atos 2,1. II Cor 5,17", "act 2,1. 2co 5,17"],
+      ["Atos 2,1; Êxodo 3,14", "At 2,1; Ex 3,14"],
+      ["Atos 2,1, Êxodo 3,14", "At 2,1, Ex 3,14"],
+      ["Atos 2,1 e I Cor 13,4", "At 2,1 e 1 Cor 13,4"],
+      ["Jo 3,16; Tobias 1,3", "Jo 3,16; Tb 1,3"],
+      ["Jo 3,16, 1.ª Cor 13,4", "Jo 3,16, 1 Cor 13,4"],
+      ["Atos 2,14, 1.ª Cor 13,4", "At 2,14, 1 Cor 13,4"],
+      ["Atos 2,1,Êxodo 3,14", "At 2,1,Ex 3,14"],
+      ["Atos 2,1. II Cor 5,17", "At 2,1. 2 Cor 5,17"],
       // Not a name: half a verse.
-      ["Atos2,1b", "act2,1b"],
-      ["Atos2,1bc", "act2,1bc"],
-      ["Atos 2,1b.3a", "act 2,1b.3a"],
+      ["Atos2,1b", "At2,1b"],
+      ["Atos2,1bc", "At2,1bc"],
+      ["Atos 2,1b.3a", "At 2,1b.3a"],
       // The same book's: no name to change.
-      ["Atos 2,1; 3,14", "act 2,1; 3,14"],
-      ["Atos 2,1-4.14, 17", "act 2,1-4.14, 17"],
+      ["Atos 2,1; 3,14", "At 2,1; 3,14"],
+      ["Atos 2,1-4.14, 17", "At 2,1-4.14, 17"],
       // Words first: a search for them, as it was.
       ["amor; Atos 2,1", "amor; Atos 2,1"],
       ["amor e Atos 2", "amor e Atos 2"],
@@ -1029,20 +1029,20 @@ describe("BibleReferenceService", () => {
 
     it("names each of a list, however it is joined and its books written", () => {
       const written: [string, string][] = [
-        ["Êxodo 3,14", "exo 3,14"],
-        ["Atos 2", "act 2"],
-        ["Jó 1,1-3", "job 1,1-3"],
+        ["Êxodo 3,14", "Ex 3,14"],
+        ["Atos 2", "At 2"],
+        ["Jó 1,1-3", "Jb 1,1-3"],
         ["Jo 3,16b", "Jo 3,16b"],
         // Known as they are.
         ["1 Mc 3,4", "1 Mc 3,4"],
-        ["I Cor 13,4", "1co 13,4"],
-        ["IICor 5,17", "2co 5,17"],
-        ["1ª Cor 13", "1co 13"],
-        ["1.ª Cor 13,4.7", "1co 13,4.7"],
-        ["1.ªCor 13,4", "1co 13,4"],
-        ["Sal 23,1", "psa 23,1"],
+        ["I Cor 13,4", "1 Cor 13,4"],
+        ["IICor 5,17", "2 Cor 5,17"],
+        ["1ª Cor 13", "1 Cor 13"],
+        ["1.ª Cor 13,4.7", "1 Cor 13,4.7"],
+        ["1.ªCor 13,4", "1 Cor 13,4"],
+        ["Sal 23,1", "Sl 23,1"],
       ]
-      for (const joint of ["; ", ";", ", ", ",", ". ", " e "]) {
+      for (const joint of ["; ", ";", ", ", ",", ". ", ".", " e "]) {
         for (const [first, firstKnown] of written) {
           for (const [second, secondKnown] of written) {
             const typed = `${first}${joint}${second}`
@@ -1059,7 +1059,7 @@ describe("BibleReferenceService", () => {
     })
 
     it("keeps the blank before a name", () => {
-      expect(service.asTyped("  Atos 2")).toBe("  act 2")
+      expect(service.asTyped("  Atos 2")).toBe("  At 2")
     })
 
     it("leaves the references in a text as printed", () => {

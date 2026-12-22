@@ -174,9 +174,10 @@ export class BibleReferenceService {
 
     this.explicitRe = new RegExp(pattern(false), "gi")
     this.explicitRunsRe = new RegExp(pattern(true), "gi")
-    // Spaceless too, like explicitRe: else «Jo 3,16, 1Cor13,4» read «1» as a verse.
+    // Spaceless too, like explicitRe: else «Jo 3,16, 1Cor13,4» and «Jo
+    // 3,16.1 Cor 13,4» read «1» as a verse.
     this.nextBookRe = new RegExp(
-      String.raw`^(?:\s*\(n\))?(?:\s*,\s*|\.\s+)(?:${this.bookAlternation})\s*\d`,
+      String.raw`^(?:\s*\(n\))?(?:\s*,\s*|\.\s*)(?:${this.bookAlternation})\s*\d`,
       "i",
     )
   }
@@ -233,7 +234,8 @@ export class BibleReferenceService {
       )
     const book = bookOf(name) ?? bookOf(numbered)
     if (!book) return undefined
-    const named = query.slice(0, start) + book.id + typed.slice(name.length)
+    const named =
+      query.slice(0, start) + book.abrv.trim() + typed.slice(name.length)
     // Not "Atos2" or "Tobias 3x", still no reference.
     return startsWithReference(named) ? named : undefined
   }
