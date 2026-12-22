@@ -308,14 +308,25 @@ export class VerseSelectionService {
         ? `${label} sublinhado a ${name.toLocaleLowerCase("pt")}`
         : `Sublinhado tirado de ${label}`
       // The apps say it whenever a colour came or went. The website keeps the
-      // verses chosen: verses that were all alike are one tap on the bar from
-      // how they were, and a toast would only pile up over the text. The toast
-      // speaks it; else the announcer.
-      const was = new Map(change.before.map((m) => [m.verse, m.color]))
+      // verses chosen: verses that were one highlight, or none, are one tap on
+      // the bar from how they were, and a toast would only pile up over the
+      // text. The toast speaks it; else the announcer.
+      const was = new Map(change.before.map((m) => [m.verse, m]))
       const changed = verses.some(
-        (v) => was.get(v.number) !== (color ?? undefined),
+        (v) => was.get(v.number)?.color !== (color ?? undefined),
       )
-      const mixed = new Set(verses.map((v) => was.get(v.number))).size > 1
+      // Highlights of two colours or two passages, or one these verses were
+      // cut from: the same tap again would not put its passage together.
+      const highlights = new Set(
+        verses.map((v) => {
+          const had = was.get(v.number)
+          return had?.color && `${had.color} ${had.colorCite?.label}`
+        }),
+      )
+      const cut = change.before.some(
+        (m) => !verses.some((v) => v.number === m.verse),
+      )
+      const mixed = highlights.size > 1 || cut
       // An earlier change's Desfazer would do nothing for verses changed since.
       if (changed && !this.nativeChrome.enabled) this.hideUndo?.()
       if (changed && (this.nativeChrome.enabled || mixed)) {
