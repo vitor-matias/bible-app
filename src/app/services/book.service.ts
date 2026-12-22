@@ -276,15 +276,24 @@ export class BookService {
   }
 
   /**
-   * Other Portuguese Bibles' abbreviations, which links typed from them use:
-   * "/sal/23", "/hb/1". Links only: as a search, "sal" is a word.
+   * What other Portuguese Bibles, and people, call the books: "/sal/23",
+   * "Atos 2". Only before a chapter: on its own, "sal" is a word to search.
    */
-  private static readonly OTHER_ABBREVIATIONS: Readonly<
-    Record<string, Book["id"]>
-  > = {
+  private static readonly OTHER_NAMES: Readonly<Record<string, Book["id"]>> = {
     sal: "psa",
     hb: "heb",
     jó: "job",
+    tobias: "tob",
+    cant: "sng",
+    canticos: "sng",
+    coelet: "ecc",
+    qohelet: "ecc",
+    eclesiastico: "sir",
+    siracida: "sir",
+    atos: "act",
+    actos: "act",
+    flp: "php",
+    apoc: "rev",
     eclo: "sir",
     jt: "jdt",
     ab: "oba",
@@ -293,6 +302,17 @@ export class BookService {
     "2pd": "2pe",
     "1mc": "1ma",
     "2mc": "2ma",
+  }
+
+  /** The book that goes by another name, "Atos" or "Eclesiástico"; see OTHER_NAMES. */
+  findOtherName(name: string): Book | undefined {
+    const typed = name.replace(/\s+/g, "").toLocaleLowerCase()
+    const id =
+      BookService.OTHER_NAMES[typed] ??
+      BookService.OTHER_NAMES[
+        typed.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      ]
+    return id ? this.findBookById(id) : undefined
   }
 
   /**
@@ -307,13 +327,9 @@ export class BookService {
       const intro = this.findBook(segment)
       if (intro.id !== "about") return intro
     }
-    const other =
-      BookService.OTHER_ABBREVIATIONS[
-        segment.replace(/\s+/g, "").toLocaleLowerCase()
-      ]
     return (
       this.findTypedBook(segment) ??
-      (other ? this.findBookById(other) : undefined) ??
+      this.findOtherName(segment) ??
       // After the other abbreviations: "jó" is Job, not "jo", João.
       this.findTypedBook(
         segment.normalize("NFD").replace(/[\u0300-\u036f]/g, ""),

@@ -580,7 +580,7 @@ export class SearchComponent {
     const text =
       pair && pairedPsalm && pairBook
         ? pairedReference(pair, pairBook.abrv)
-        : query
+        : this.referenceService.asTyped(query)
     const references = this.referenceService.extract(text)
 
     let target: PassageTarget | null = null

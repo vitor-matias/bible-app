@@ -1,4 +1,5 @@
 import { TestBed } from "@angular/core/testing"
+import type { BehaviorSubject } from "rxjs"
 import { foldText } from "../utils/text-search"
 import {
   BibleReferenceService,
@@ -41,6 +42,7 @@ describe("BibleReferenceService", () => {
           chapterCount: 1,
         },
       ],
+      findOtherName: () => undefined,
       findTypedBook(this: { getBooks: () => Book[] }, name: string) {
         const wanted = name.toLocaleLowerCase()
         return this.getBooks().find((book) =>
@@ -698,6 +700,7 @@ describe("BibleReferenceService", () => {
                 books.find((book) => same(book.id, name)) ??
                 books.find((book) => named(book, name)) ??
                 ({ id: "about" } as Book),
+              findOtherName: () => undefined,
               findTypedBook: (name: string) =>
                 books.find((book) => !book.introSlug && named(book, name)),
             },
@@ -726,6 +729,213 @@ describe("BibleReferenceService", () => {
       expect(service.destinationOf("Pentateuco")?.book.introSlug).toBe(
         "pentateuco",
       )
+    })
+  })
+
+  // «Êxodo 1», as the app writes it, searched for words: the pattern starts at
+  // a word's edge, which an accented letter is not. The others are how people
+  // and other Bibles name the books.
+  describe("a book named another way before its chapter", () => {
+    beforeEach(() => {
+      TestBed.resetTestingModule()
+      service = TestBed.inject(BibleReferenceService)
+      const books = TestBed.inject(BookService) as unknown as {
+        booksSubject: BehaviorSubject<Book[]>
+      }
+      books.booksSubject.next([
+        {
+          id: "gen",
+          abrv: "Gn",
+          shortName: "Génesis",
+          name: "Livro do Génesis",
+          chapterCount: 50,
+        },
+        {
+          id: "exo",
+          abrv: "Ex",
+          shortName: "Êxodo",
+          name: "Livro do Êxodo",
+          chapterCount: 40,
+        },
+        {
+          id: "1sa",
+          abrv: "1 Sm",
+          shortName: "1 Samuel",
+          name: "Primeiro Livro de Samuel",
+          chapterCount: 31,
+        },
+        {
+          id: "1ch",
+          abrv: "1 Cr",
+          shortName: "1 Crónicas",
+          name: "Primeiro Livro das Crónicas",
+          chapterCount: 29,
+        },
+        {
+          id: "job",
+          abrv: "Jb",
+          shortName: "Job",
+          name: "Livro de Job",
+          chapterCount: 42,
+        },
+        {
+          id: "psa",
+          abrv: "Sl",
+          shortName: "Salmos",
+          name: "Livro dos Salmos",
+          chapterCount: 150,
+        },
+        {
+          id: "ecc",
+          abrv: "Ecl",
+          shortName: "Eclesiastes",
+          name: "Livro do Eclesiastes",
+          chapterCount: 12,
+        },
+        {
+          id: "sng",
+          abrv: "Ct",
+          shortName: "Cântico dos Cânticos",
+          name: "Cântico dos Cânticos",
+          chapterCount: 8,
+        },
+        {
+          id: "isa",
+          abrv: "Is",
+          shortName: "Isaías",
+          name: "Livro do Profeta Isaías",
+          chapterCount: 66,
+        },
+        {
+          id: "jhn",
+          abrv: "Jo",
+          shortName: "João",
+          name: "Evangelho de São João",
+          chapterCount: 21,
+        },
+        {
+          id: "act",
+          abrv: "At",
+          shortName: "Atos dos Apóstolos",
+          name: "Livro dos Atos dos Apóstolos",
+          chapterCount: 28,
+        },
+        {
+          id: "1co",
+          abrv: "1 Cor",
+          shortName: "1 Coríntios",
+          name: "Primeira Carta aos Coríntios",
+          chapterCount: 16,
+        },
+        {
+          id: "2co",
+          abrv: "2 Cor",
+          shortName: "2 Coríntios",
+          name: "Segunda Carta aos Coríntios",
+          chapterCount: 13,
+        },
+        {
+          id: "php",
+          abrv: "Fl",
+          shortName: "Filipenses",
+          name: "Carta aos Filipenses",
+          chapterCount: 4,
+        },
+        {
+          id: "phm",
+          abrv: "Flm",
+          shortName: "Filémon",
+          name: "Carta a Filémon",
+          chapterCount: 1,
+        },
+        {
+          id: "heb",
+          abrv: "Heb",
+          shortName: "Hebreus",
+          name: "Carta aos Hebreus",
+          chapterCount: 13,
+        },
+        {
+          id: "1jn",
+          abrv: "1 Jo",
+          shortName: "1 João",
+          name: "Primeira Carta de São João",
+          chapterCount: 5,
+        },
+        {
+          id: "rev",
+          abrv: "Ap",
+          shortName: "Apocalipse",
+          name: "Livro do Apocalipse",
+          chapterCount: 22,
+        },
+        {
+          id: "tob",
+          abrv: "Tb ",
+          shortName: "Tobite",
+          name: "Livro de Tobite",
+          chapterCount: 14,
+        },
+        {
+          id: "jdt",
+          abrv: "Jdt",
+          shortName: "Judite",
+          name: "Livro de Judite",
+          chapterCount: 16,
+        },
+        {
+          id: "sir",
+          abrv: "Sir",
+          shortName: "Ben Sira",
+          name: "Livro de Ben Sira",
+          chapterCount: 51,
+        },
+      ] as unknown as Book[])
+    })
+
+    it.each([
+      ["Êxodo 3,14", "exo", 3, 14],
+      ["Gênesis 1", "gen", 1, undefined],
+      ["Atos 2,1-4", "act", 2, 1],
+      ["Actos 2", "act", 2, undefined],
+      ["Tobias 1", "tob", 1, undefined],
+      ["Jó 1", "job", 1, undefined],
+      ["Cânticos 2", "sng", 2, undefined],
+      ["Coélet 3", "ecc", 3, undefined],
+      ["Eclesiástico 24,1", "sir", 24, 1],
+      ["Hb 11", "heb", 11, undefined],
+      ["Flp 2", "php", 2, undefined],
+      ["Apoc 21", "rev", 21, undefined],
+      ["Fm 1", "phm", 1, 1],
+      ["I Cor 13", "1co", 13, undefined],
+      ["IICor 5,17", "2co", 5, 17],
+      ["1ª Coríntios 13", "1co", 13, undefined],
+      ["1.ª Cor 13", "1co", 13, undefined],
+      ["I Samuel 3", "1sa", 3, undefined],
+      ["1 Crônicas 1", "1ch", 1, undefined],
+      // As they were.
+      ["Isaías 40", "isa", 40, undefined],
+      ["Jo 3,16", "jhn", 3, 16],
+      ["João 3", "jhn", 3, undefined],
+      ["1 Jo 4,8", "1jn", 4, 8],
+      ["Atos dos Apóstolos 2", "act", 2, undefined],
+    ])("opens %s", (typed, id, chapter, verseStart) => {
+      const destination = service.destinationOf(typed)
+      expect(destination?.book.id).toBe(id)
+      expect(destination?.chapter).toBe(chapter)
+      expect(destination?.verseStart).toBe(verseStart)
+    })
+
+    it.each(["Tobias", "atos", "atos de justiça", "os 12 atos", "7 dias"])(
+      "still searches the words of «%s»",
+      (words) => {
+        expect(service.asTyped(words)).toBe(words)
+        expect(service.destinationOf(words)).toBeNull()
+      },
+    )
+
+    it("leaves the references in a text as printed", () => {
+      expect(service.extract("como em Atos 2")).toEqual([])
     })
   })
 
