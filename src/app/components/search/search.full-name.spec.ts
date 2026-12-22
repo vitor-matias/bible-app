@@ -106,6 +106,8 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Livro dos Salmos 23 (22) 1-6", "psa", 23, { verseStart: 1, verseEnd: 6 }],
     ["livro dos salmos 23 (22) 1-6", "psa", 23, { verseStart: 1, verseEnd: 6 }],
     ["LIVRO DOS SALMOS 23 (22) 1-6", "psa", 23, { verseStart: 1, verseEnd: 6 }],
+    ["I Cor 13,4", "1co", 13, { verseStart: 4 }],
+    ["Gênesis 9,20-27", "gen", 9, { verseStart: 20, verseEnd: 27 }],
   ])("opens %s", async (query, book, chapter, queryParams) => {
     await component.onSearchSubmit(query)
 

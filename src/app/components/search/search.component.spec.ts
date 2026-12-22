@@ -140,7 +140,11 @@ describe("SearchComponent", () => {
       "getChapter",
       "search",
     ])
-    referenceService = createSpyObj("BibleReferenceService", ["extract"])
+    referenceService = createSpyObj("BibleReferenceService", [
+      "extract",
+      "asTyped",
+    ])
+    referenceService.asTyped.mockImplementation((query: string) => query)
     bookService = createSpyObj("BookService", [
       "findBook",
       "findBookById",
@@ -2823,7 +2827,11 @@ describe("SearchComponent in the iOS app", () => {
     apiService.search.mockReturnValue(
       of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
     )
-    const referenceService = createSpyObj("BibleReferenceService", ["extract"])
+    const referenceService = createSpyObj("BibleReferenceService", [
+      "extract",
+      "asTyped",
+    ])
+    referenceService.asTyped.mockImplementation((query: string) => query)
     referenceService.extract.mockReturnValue([])
     bookService = Object.assign(
       createSpyObj<BookService>("BookService", [

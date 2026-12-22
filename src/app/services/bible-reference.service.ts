@@ -50,6 +50,11 @@ export type SearchDestination = {
 const stripDiacritics = (value: string) =>
   value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
 
+/** A book's name before its chapter, at the start of what was typed. */
+const TYPED_NAME_RE = /^(\s*)([^\d]\D*?|[1-3]\D+?)(?=\s*\d)/
+/** "I ", "II", "1ª", "1.ª" before the name of a numbered book. */
+const TYPED_ORDINAL_RE = /^(III|II|I|[1-3])\s*(?:\.?\s*[ªº])?\s*(?=\p{L})/iu
+
 const compactName = (name: string) =>
   stripDiacritics(name).replace(/\s+/g, "").toLocaleLowerCase()
 
@@ -175,13 +180,33 @@ export class BibleReferenceService {
   }
 
   /**
+   * What was typed in a search, its book under a name `extract` knows: "Êxodo
+   * 3", "Atos 2", "I Cor 13". For what a reader types only: in the Bible's own
+   * notes "Atos" and "I" are mostly words.
+   */
+  asTyped(query: string): string {
+    const [, space = "", name = ""] = TYPED_NAME_RE.exec(query) ?? []
+    // Known as it is.
+    if (!name || this.extract(query)[0]?.index === space.length) return query
+    const numbered = name.replace(TYPED_ORDINAL_RE, (_, n: string) =>
+      /\d/.test(n) ? `${n} ` : `${n.length} `,
+    )
+    const book =
+      this.bookService.findOtherName(name) ??
+      this.bookService.findTypedBook(name) ??
+      this.bookService.findTypedBook(numbered)
+    if (!book) return query
+    return `${space}${book.id}${query.slice(space.length + name.length)}`
+  }
+
+  /**
    * Where a search should land, when what was typed names a place rather
    * than something to look for: a reference ("Mt 22,37"), or a book by name
    * or abbreviation. Null when it is words to search for.
    */
   destinationOf(text: string): SearchDestination | null {
     // As typed at the end of a sentence: "Mt 22,37." names the place too.
-    const query = text.trim().replace(/[.,;:!?]+$/, "")
+    const query = this.asTyped(text.trim().replace(/[.,;:!?]+$/, ""))
     const [reference] = this.extract(query, undefined, undefined, {
       chapterRuns: true,
     })
