@@ -44,7 +44,8 @@ export function watchArrowScroll(
     lastInput = performance.now()
   }
   const onScroll = () => {
-    const top = element.scrollTop
+    // Safari's bounce goes below 0, and its way back is no scroll down.
+    const top = Math.max(0, element.scrollTop)
     const counts = !appScrolls() && lastInput !== Number.NEGATIVE_INFINITY
     // A new chapter shorter than the last one's position lands at its end.
     const settled =
