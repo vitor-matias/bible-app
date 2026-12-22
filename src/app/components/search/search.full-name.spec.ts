@@ -117,6 +117,19 @@ describe("SearchComponent, a book's full name in a reference", () => {
     expect(navigate).toHaveBeenCalledWith(["/", book, chapter], { queryParams })
   })
 
+  // «Abrir Salmo 3,14»: a book not known by its name was the one before's.
+  it.each([
+    ["Sal 94 (95), 1-2; Gênesis 3,14", ["Salmo 95 (94),1-2", "Génesis 3,14"]],
+    ["Jo 3,16, 1.ª Cor 13,4", ["João 3,16", "1 Coríntios 13,4"]],
+    ["I Cor 13,4,Gênesis 9,20", ["1 Coríntios 13,4", "Génesis 9,20"]],
+  ])("offers each passage of «%s»", (query, labels) => {
+    component.onTyping(query)
+
+    expect(component.passageSuggestions.map((s) => s.label)).toEqual(
+      labels.map((label) => `Abrir ${label}`),
+    )
+  })
+
   it.each(["Livro do Génesis", "amor em Coríntios"])(
     "still searches «%s» as words",
     async (query) => {
