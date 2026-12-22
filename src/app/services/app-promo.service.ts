@@ -127,8 +127,8 @@ export class AppPromoService {
 
   /**
    * Schedules the prompt for a visitor who has already been through
-   * onboarding (whose install step now shows the store), once, on a device
-   * with a store app.
+   * onboarding (whose install step now shows the store), or was offered it
+   * on an earlier visit, once, on a device with a store app.
    */
   scheduleOnce(): boolean {
     if (!isPlatformBrowser(this.platformId)) return false
@@ -141,7 +141,8 @@ export class AppPromoService {
   private canPrompt(): boolean {
     return (
       !!this.deviceStore("prompt") &&
-      this.preferences.getOnboardingSeen() &&
+      (this.preferences.getOnboardingSeen() ||
+        this.preferences.getTourOffered()) &&
       !this.preferences.getAppPromoSeen()
     )
   }

@@ -274,6 +274,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    * just before it counted as the reader scrolling down, and the arrows went.
    */
   private arrowsHeldUntil = 0
+  private arrowsHold?: ReturnType<typeof setTimeout>
 
   /** The text's scroller, which also hides the iOS bars as it scrolls. */
   @ViewChild(MatDrawerContent, { read: ElementRef })
@@ -693,6 +694,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     clearTimeout(this.tourOfferTimer)
+    clearTimeout(this.arrowsHold)
     this.onboarding.settleFirstVisitOffer()
     // Back would let a pick go that no page shows, and the hint show over
     // another page.
@@ -1435,8 +1437,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.tourOfferTimer = undefined
       // The tour opened (and settled the offer) during the delay.
       if (!this.onboarding.firstVisitOfferOwed || this.onboarding.isOpen) return
-      this.onboarding.settleFirstVisitOffer()
-      if (this.verseSelection.count() || this.toast.showing) return
+      const free = !this.verseSelection.count() && !this.toast.showing
+      this.onboarding.settleFirstVisitOffer(free)
+      if (!free) return
       this.toast.show(TOUR_OFFER, {
         action: "Ver",
         duration: UNDO_MS,
@@ -1521,6 +1524,13 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         : resolveVerseEndKey(verses, end, start.addition)
     this.linkedVerse = verseStart
     this.arrowsHeldUntil = performance.now() + USER_SCROLL_WINDOW_MS
+    clearTimeout(this.arrowsHold)
+    if (this.arrowWatch) {
+      this.arrowsHold = setTimeout(() => {
+        this.arrowsHeldUntil = 0
+        this.arrowWatch?.appScrolled()
+      }, USER_SCROLL_WINDOW_MS)
+    }
     const pagedNav = this.pagedNav
     this.animationService.scrollToVerseElement(
       this.bookBlock?.nativeElement,

@@ -45,6 +45,8 @@ describe("OnboardingService", () => {
       "setOnboardingSeen",
       "getNativeBarsOnboardingSeen",
       "setNativeBarsOnboardingSeen",
+      "getTourOffered",
+      "setTourOffered",
     ])
     preferencesSpy.getOnboardingSeen.mockReturnValue(false)
     preferencesSpy.getNativeBarsOnboardingSeen.mockReturnValue(false)
@@ -142,6 +144,25 @@ describe("OnboardingService", () => {
       expect(service.firstVisitOfferOwed).toBe(true)
       service.settleFirstVisitOffer()
       expect(service.firstVisitOfferOwed).toBe(false)
+    })
+
+    // Let time out, the toast came back on every passage link opened.
+    it("owes the toast no more once it was shown, on later visits too", () => {
+      service.showOnFirstLaunch("", "/jo/3")
+      service.settleFirstVisitOffer(true)
+      expect(preferencesSpy.setTourOffered).toHaveBeenCalled()
+
+      preferencesSpy.getTourOffered.mockReturnValue(true)
+      expect(service.showOnFirstLaunch("", "/jo/3")).toBe(false)
+      expect(service.firstVisitOfferOwed).toBe(false)
+      // The welcome elsewhere is still to come.
+      expect(service.showOnFirstLaunch("", "/livros")).toBe(true)
+    })
+
+    it("owes it again on the next visit when it was let go unseen", () => {
+      service.showOnFirstLaunch("", "/jo/3")
+      service.settleFirstVisitOffer()
+      expect(preferencesSpy.setTourOffered).not.toHaveBeenCalled()
     })
 
     // «/jo/999» looks like a passage but ends on the not-found page, which

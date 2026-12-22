@@ -27,7 +27,7 @@ export function watchArrowScroll(
   setAway: (away: boolean) => void,
   appScrolls: () => boolean,
   setFits: (fits: boolean) => void,
-): { chapterShown: () => void; stop: () => void } {
+): { chapterShown: () => void; appScrolled: () => void; stop: () => void } {
   let lastTop = element.scrollTop
   let lastInput = Number.NEGATIVE_INFINITY
   let shownAt = performance.now()
@@ -43,6 +43,8 @@ export function watchArrowScroll(
     held = false
     lastInput = performance.now()
   }
+  const atEnd = () =>
+    element.scrollTop + element.clientHeight >= element.scrollHeight - 1
   const onScroll = () => {
     // Safari's bounce goes below 0, and its way back is no scroll down.
     const top = Math.max(0, element.scrollTop)
@@ -50,9 +52,8 @@ export function watchArrowScroll(
     // A new chapter shorter than the last one's position lands at its end.
     const settled =
       counts || performance.now() - shownAt > USER_SCROLL_WINDOW_MS
-    const atEnd = top + element.clientHeight >= element.scrollHeight - 1
     // A fling reaches the end long after the finger left.
-    if (atEnd && settled && !appScrolls()) {
+    if (atEnd() && settled && !appScrolls()) {
       lastTop = top
       return setAway(false)
     }
@@ -83,6 +84,10 @@ export function watchArrowScroll(
       lastInput = Number.NEGATIVE_INFINITY
       shownAt = performance.now()
       measure()
+    },
+    // No scroll follows the app's own to tell that it left the reader there.
+    appScrolled: () => {
+      if (atEnd() && !appScrolls()) setAway(false)
     },
     stop: () => {
       resized.disconnect()

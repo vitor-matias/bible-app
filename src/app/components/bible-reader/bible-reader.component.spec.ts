@@ -1487,6 +1487,26 @@ describe("BibleReaderComponent", () => {
       f.nativeElement.remove()
     })
 
+    // «/jo/3?verseStart=36»: the app's scroll ends at the foot, and no other
+    // brought the arrows.
+    it("brings the arrows at the end a link's verse opens at", async () => {
+      const { f, arrows, content } = await readerWithScroller()
+      f.componentInstance.drawerContent = undefined
+      f.componentInstance.drawerContent = new ElementRef(content)
+      vi.useFakeTimers()
+      f.componentInstance.getChapter(6, { number: 1 })
+      await vi.advanceTimersByTimeAsync(100)
+      content.scrollTop = content.scrollHeight
+      content.dispatchEvent(new Event("scroll"))
+      f.detectChanges()
+      expect(away(arrows())).not.toContain(false)
+
+      await vi.advanceTimersByTimeAsync(2000)
+      f.detectChanges()
+      expect(away(arrows())).not.toContain(true)
+      f.nativeElement.remove()
+    })
+
     it("keeps the arrows on a chapter too short to scroll", async () => {
       const { f, arrows, content } = await readerWithScroller(10)
       // Room for the text and the copyright notice under it.
@@ -3889,6 +3909,7 @@ describe("BibleReaderComponent", () => {
         show.mock.lastCall?.[1]?.onAction?.()
         expect(open).toHaveBeenCalledWith("menu")
         expect(onboarding.firstVisitOfferOwed).toBe(false)
+        expect(onboarding.settleFirstVisitOffer).toHaveBeenCalledWith(true)
       })
 
       it("is not repeated on the next chapter", async () => {
@@ -3905,6 +3926,7 @@ describe("BibleReaderComponent", () => {
         await openChapter()
         expect(show).not.toHaveBeenCalled()
         expect(onboarding.firstVisitOfferOwed).toBe(false)
+        expect(onboarding.settleFirstVisitOffer).not.toHaveBeenCalledWith(true)
       })
 
       it("is let go, not shown, over another toast", async () => {

@@ -66,6 +66,7 @@ export class PreferencesService {
     RAGGED_TEXT: "raggedText",
     PASSAGE_PICKER_USED: "passagePickerUsed",
     VERSE_HINT_SEEN: "verseHintSeen",
+    TOUR_OFFERED: "tourOffered",
   }
 
   /**
@@ -89,6 +90,16 @@ export class PreferencesService {
 
   setVerseHintSeen(): void {
     this.write(this.KEYS.VERSE_HINT_SEEN, "true")
+  }
+
+  /** Whether the toast offering the tour was shown; as above. */
+  getTourOffered(): boolean {
+    const stored = this.read(this.KEYS.TOUR_OFFERED)
+    return stored === undefined || stored === "true"
+  }
+
+  setTourOffered(): void {
+    this.write(this.KEYS.TOUR_OFFERED, "true")
   }
 
   /** The reader's choice of ragged-right (true) or justified (false) text; null until they make one. */
