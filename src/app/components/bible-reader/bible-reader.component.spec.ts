@@ -1529,6 +1529,20 @@ describe("BibleReaderComponent", () => {
       expect(drawer.close).toHaveBeenCalled()
     })
 
+    // A page put in place of this one closes every panel, each closer once.
+    it("closes the drawer whole when all panels go, a book chosen or not", () => {
+      const drawer = createSpyObj<MatDrawer>("MatDrawer", ["close"], {
+        opened: true,
+      })
+      component.bookDrawer = drawer
+      component.pickedBook = component.book
+      const back = TestBed.inject(BackButtonService)
+
+      ;(back as unknown as { closeAll(): void }).closeAll()
+
+      expect(drawer.close).toHaveBeenCalled()
+    })
+
     it("leaves the back button alone when the drawer is closed", () => {
       component.bookDrawer = createSpyObj<MatDrawer>("MatDrawer", ["close"], {
         opened: false,
