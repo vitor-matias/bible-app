@@ -31,6 +31,8 @@ export type PlacedReferences = {
    * extent, not a reference to anything.
    */
   underMajorHeading: boolean
+  /** The last heading printed before the block; none before the chapter's first. */
+  heading?: string
 }
 
 /** The next verse with a number of its own, or the chapter's last. */
@@ -100,6 +102,7 @@ export function placeReferences(
 ): PlacedReferences[] {
   const lastVerse = lastVerseNumber(verses)
   const placed: PlacedReferences[] = []
+  let heading: string | undefined
   verses.forEach((verse, index) => {
     // The passage a heading in this verse has opened, if one has.
     let opened: Verse["number"] | undefined
@@ -115,6 +118,7 @@ export function placeReferences(
           ? nextVerseNumber(verses, index, lastVerse)
           : Math.max(verse.number, 1)
         previousSection = part.tag
+        heading = part.text.trim() || undefined
         continue
       }
       if (part.type !== "references") {
@@ -132,6 +136,7 @@ export function placeReferences(
         startsAt: opened ?? sectionStartAt(sectionStarts, verse.number),
         underHeading: opened !== undefined,
         underMajorHeading: previousSection?.startsWith("ms") === true,
+        heading,
       })
       previousSection = undefined
     }

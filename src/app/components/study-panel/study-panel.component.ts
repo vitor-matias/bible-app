@@ -144,6 +144,8 @@ const MAX_QUOTED_VERSES = 3
 type ReferenceGroup = {
   verseNumber: Verse["number"]
   label: string
+  /** The passage's heading, as the text prints it; none if it is in the chapter before. */
+  title?: string
   entries: ReferenceEntry[]
   /**
    * The last verse of the passage these references cover. The edition prints
@@ -1210,12 +1212,13 @@ export class StudyPanelComponent implements OnChanges {
       {
         verseNumber: Verse["number"]
         label?: string
+        title?: string
         entries: ReferenceEntry[]
       }
     >()
     const seen = new Set<string>()
     for (const placed of placeReferences(verses, sectionStarts)) {
-      const { part, verse, startsAt, underMajorHeading } = placed
+      const { part, verse, startsAt, underMajorHeading, heading } = placed
 
       const extracted = this.bibleRef.extract(
         part.text,
@@ -1271,10 +1274,13 @@ export class StudyPanelComponent implements OnChanges {
           const group = byStart.get(groupKey)
           if (group) {
             group.entries.push(entry)
+            // The passage's own name, not the division's over it.
+            if (!underMajorHeading) group.title = heading
           } else {
             byStart.set(groupKey, {
               verseNumber: startsAt,
               label: division,
+              title: heading,
               entries: [entry],
             })
           }
@@ -1291,6 +1297,7 @@ export class StudyPanelComponent implements OnChanges {
           // A division names its own extent; a passage is named by where it
           // runs from and to.
           label: group.label ?? this.passageLabel(group.verseNumber, endsAt),
+          title: group.title,
           entries: group.entries,
           lastVerse: endsAt,
         }

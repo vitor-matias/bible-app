@@ -215,6 +215,15 @@
   color: var(--study-muted);
 }
 
+/* The passage's name, as its heading in the text beside it. */
+.group-title {
+  display: block;
+  font: 700 var(--study-type-reading) / 1.35 var(--font-reading);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--study-accent-text);
+}
+
 .reference + .reference {
   margin-top: 14px;
 }
