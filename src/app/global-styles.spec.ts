@@ -779,6 +779,19 @@ describe("global styles", () => {
       expect(hyphens("h3")).toBe("manual")
       expect(hyphens("verse-section .section")).toBe("manual")
     })
+
+    // «Consternaç/ão dos judeus»: wider than the line, it was cut anywhere.
+    it("hyphenates their long words at the largest text sizes, as the text", () => {
+      const container = document.createElement("div")
+      container.className = "text-container large-text"
+      book.replaceWith(container)
+      container.append(book)
+      expect(hyphens("h3")).toBe("auto")
+      expect(hyphens("verse-section .section")).toBe("auto")
+      book.style.hyphens = "manual"
+      expect(hyphens("h3")).toBe("manual")
+      container.remove()
+    })
   })
 
   // The text started 35 pt under the top buttons, which sit 24 pt under the
