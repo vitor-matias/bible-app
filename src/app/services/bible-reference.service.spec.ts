@@ -1,6 +1,7 @@
 import { TestBed } from "@angular/core/testing"
-import type { BehaviorSubject } from "rxjs"
+import { type BehaviorSubject, NEVER } from "rxjs"
 import { foldText } from "../utils/text-search"
+import { BibleApiService } from "./bible-api.service"
 import {
   BibleReferenceService,
   type VerseReference,
@@ -736,6 +737,10 @@ describe("BibleReferenceService", () => {
   describe("a book named another way before its chapter", () => {
     beforeEach(() => {
       TestBed.resetTestingModule()
+      // The real BookService, with these books: it loads none of its own.
+      TestBed.overrideProvider(BibleApiService, {
+        useValue: { getAvailableBooks: () => NEVER, getIntros: () => NEVER },
+      })
       service = TestBed.inject(BibleReferenceService)
       const books = TestBed.inject(BookService) as unknown as {
         booksSubject: BehaviorSubject<Book[]>
@@ -976,6 +981,20 @@ describe("BibleReferenceService", () => {
     ])("still searches the words of «%s»", (words) => {
       expect(service.asTyped(words)).toBe(words)
       expect(service.destinationOf(words)).toBeNull()
+    })
+
+    // A shared "?q=" has no length limit: the page froze on a long blank.
+    it("reads a long blank in no time", () => {
+      const blank = " ".repeat(5000)
+      const start = performance.now()
+      for (const query of [`${blank}luz`, `I${blank}luz 3`]) {
+        expect(service.asTyped(query)).toBe(query)
+      }
+      expect(performance.now() - start).toBeLessThan(1000)
+    })
+
+    it("keeps the blank before a name", () => {
+      expect(service.asTyped("  Atos 2")).toBe("  act 2")
     })
 
     it("leaves the references in a text as printed", () => {
