@@ -42,7 +42,6 @@ describe("BibleReferenceService", () => {
           chapterCount: 1,
         },
       ],
-      findOtherName: () => undefined,
       findTypedBook(this: { getBooks: () => Book[] }, name: string) {
         const wanted = name.toLocaleLowerCase()
         return this.getBooks().find((book) =>
@@ -700,7 +699,6 @@ describe("BibleReferenceService", () => {
                 books.find((book) => same(book.id, name)) ??
                 books.find((book) => named(book, name)) ??
                 ({ id: "about" } as Book),
-              findOtherName: () => undefined,
               findTypedBook: (name: string) =>
                 books.find((book) => !book.introSlug && named(book, name)),
             },
@@ -743,6 +741,34 @@ describe("BibleReferenceService", () => {
         booksSubject: BehaviorSubject<Book[]>
       }
       books.booksSubject.next([
+        {
+          id: "mrk",
+          abrv: "Mc",
+          shortName: "Marcos",
+          name: "Evangelho de São Marcos",
+          chapterCount: 16,
+        },
+        {
+          id: "1pe",
+          abrv: "1 Pe",
+          shortName: "1 Pedro",
+          name: "Primeira Carta de São Pedro",
+          chapterCount: 5,
+        },
+        {
+          id: "2pe",
+          abrv: "2 Pe ",
+          shortName: "2 Pedro",
+          name: "Segunda Carta de São Pedro",
+          chapterCount: 3,
+        },
+        {
+          id: "1ma",
+          abrv: "1 Mac",
+          shortName: "1 Macabeus",
+          name: "Primeiro Livro dos Macabeus",
+          chapterCount: 16,
+        },
         {
           id: "gen",
           abrv: "Gn",
@@ -913,7 +939,14 @@ describe("BibleReferenceService", () => {
       ["1.ª Cor 13", "1co", 13, undefined],
       ["I Samuel 3", "1sa", 3, undefined],
       ["1 Crônicas 1", "1ch", 1, undefined],
+      ["I Pd 2", "1pe", 2, undefined],
+      ["II Pd 1", "2pe", 1, undefined],
+      // Not Mark, which "Mc 3" within it names.
+      ["1 Mc 3", "1ma", 3, undefined],
+      ["I Mc 3", "1ma", 3, undefined],
+      ["1ª Mc 3,4", "1ma", 3, 4],
       // As they were.
+      ["Mc 3", "mrk", 3, undefined],
       ["Isaías 40", "isa", 40, undefined],
       ["Jo 3,16", "jhn", 3, 16],
       ["João 3", "jhn", 3, undefined],
@@ -926,13 +959,24 @@ describe("BibleReferenceService", () => {
       expect(destination?.verseStart).toBe(verseStart)
     })
 
-    it.each(["Tobias", "atos", "atos de justiça", "os 12 atos", "7 dias"])(
-      "still searches the words of «%s»",
-      (words) => {
-        expect(service.asTyped(words)).toBe(words)
-        expect(service.destinationOf(words)).toBeNull()
-      },
-    )
+    it.each([
+      "Tobias",
+      "atos",
+      "atos de justiça",
+      "os 12 atos",
+      "7 dias",
+      // A name, but no reference: not searched, or shown, as "act2".
+      "Atos2",
+      "Is50",
+      "Tobias 3x",
+      "sal 5kg",
+      // Every object has these.
+      "constructor 3",
+      "__proto__ 3",
+    ])("still searches the words of «%s»", (words) => {
+      expect(service.asTyped(words)).toBe(words)
+      expect(service.destinationOf(words)).toBeNull()
+    })
 
     it("leaves the references in a text as printed", () => {
       expect(service.extract("como em Atos 2")).toEqual([])
