@@ -253,7 +253,8 @@ export class BookService {
    */
   findTypedBook(
     text: string,
-    // For a reference's book only: a full name on its own is words to search.
+    // For a reference's book only: a full name on its own, or "sal", is words
+    // to search.
     { fullName = false } = {},
   ): Book | undefined {
     const books = this.getBooks().filter(
@@ -264,7 +265,9 @@ export class BookService {
       this.findBookByAbrv(text, books) ||
       this.findBookByUrlAbrv(text, books) ||
       this.findBookByName(text, books) ||
-      (fullName ? this.findByFullName(text, books) : undefined)
+      (fullName
+        ? (this.findByFullName(text, books) ?? this.findOtherName(text))
+        : undefined)
     )
   }
 
@@ -305,14 +308,15 @@ export class BookService {
   }
 
   /** The book that goes by another name, "Atos" or "Eclesiástico"; see OTHER_NAMES. */
-  findOtherName(name: string): Book | undefined {
+  private findOtherName(name: string): Book | undefined {
     const typed = name.replace(/\s+/g, "").toLocaleLowerCase()
     const id =
       BookService.OTHER_NAMES[typed] ??
       BookService.OTHER_NAMES[
         typed.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
       ]
-    return id ? this.findBookById(id) : undefined
+    // Not what every object has: "constructor".
+    return typeof id === "string" ? this.findBookById(id) : undefined
   }
 
   /**

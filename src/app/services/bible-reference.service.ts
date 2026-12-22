@@ -186,17 +186,23 @@ export class BibleReferenceService {
    */
   asTyped(query: string): string {
     const [, space = "", name = ""] = TYPED_NAME_RE.exec(query) ?? []
+    if (!name) return query
+    const bookOf = (typed: string) =>
+      this.bookService.findTypedBook(typed, { fullName: true })
+    const startsWithReference = (text: string) => {
+      const [reference] = this.extract(text)
+      return reference?.index === space.length && !!bookOf(reference.book)
+    }
     // Known as it is.
-    if (!name || this.extract(query)[0]?.index === space.length) return query
+    if (startsWithReference(query)) return query
     const numbered = name.replace(TYPED_ORDINAL_RE, (_, n: string) =>
       /\d/.test(n) ? `${n} ` : `${n.length} `,
     )
-    const book =
-      this.bookService.findOtherName(name) ??
-      this.bookService.findTypedBook(name) ??
-      this.bookService.findTypedBook(numbered)
+    const book = bookOf(name) ?? bookOf(numbered)
     if (!book) return query
-    return `${space}${book.id}${query.slice(space.length + name.length)}`
+    const named = `${space}${book.id}${query.slice(space.length + name.length)}`
+    // Still no reference ("Atos2", "Tobias 3x"): words, searched as typed.
+    return startsWithReference(named) ? named : query
   }
 
   /**

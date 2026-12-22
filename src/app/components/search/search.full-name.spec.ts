@@ -106,6 +106,8 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Livro dos Salmos 23 (22) 1-6", "psa", 23, { verseStart: 1, verseEnd: 6 }],
     ["livro dos salmos 23 (22) 1-6", "psa", 23, { verseStart: 1, verseEnd: 6 }],
     ["LIVRO DOS SALMOS 23 (22) 1-6", "psa", 23, { verseStart: 1, verseEnd: 6 }],
+    ["Sal 94 (95), 1-2", "psa", 95, { verseStart: 1, verseEnd: 2 }],
+    ["Sal 9 (10), 2", "psa", 10, { verseStart: 2 }],
     ["I Cor 13,4", "1co", 13, { verseStart: 4 }],
     ["Gênesis 9,20-27", "gen", 9, { verseStart: 20, verseEnd: 27 }],
   ])("opens %s", async (query, book, chapter, queryParams) => {
@@ -144,6 +146,19 @@ describe("SearchComponent, a book's full name in a reference", () => {
 
     expect(outcome).toMatchObject({
       kind: "destination",
+      queryParams: { verseStart: 1 },
+    })
+  })
+
+  it("reads a psalm pair by another abbreviation there too", () => {
+    let outcome: unknown
+    TestBed.inject(SearchService)
+      .run("Sal 94 (95), 1-2")
+      .subscribe((result) => (outcome = result))
+
+    expect(outcome).toMatchObject({
+      kind: "destination",
+      link: ["/", "sl", "95"],
       queryParams: { verseStart: 1 },
     })
   })
