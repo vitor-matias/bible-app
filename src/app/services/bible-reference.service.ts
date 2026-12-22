@@ -52,6 +52,8 @@ const stripDiacritics = (value: string) =>
 
 /** What comes before the chapter, at the start of what was typed. */
 const TYPED_NAME_RE = /^(?:[1-3]\D+|\D+)(?=\d)/
+/** Between the references of a list: "; ", " e ", or a comma before a book. */
+const LIST_RE = /(;|,(?=\s+(?:[1-3]\s*)?\p{L})|\se\s)/iu
 /** "I ", "II", "1ª", "1.ª" before the name of a numbered book. */
 const TYPED_ORDINAL_RE = /^(III|II|I|[1-3])\s*(?:\.?\s*[ªº])?\s*(?=\p{L})/iu
 
@@ -180,14 +182,24 @@ export class BibleReferenceService {
   }
 
   /**
-   * What was typed in a search, its book under a name `extract` knows: "Êxodo
-   * 3", "Atos 2", "I Cor 13". For what a reader types only: in the Bible's own
+   * What was typed in a search, its books under names `extract` knows: "Êxodo
+   * 3", "Atos 2; I Cor 13". For what a reader types only: in the Bible's own
    * notes "Atos" and "I" are mostly words.
    */
   asTyped(query: string): string {
+    const [first, ...rest] = query.split(LIST_RE)
+    const known = this.asReference(first)
+    // Words, or words before a reference: searched as typed.
+    if (known === undefined) return query
+    // Each of a list: `extract` gives a book it can't read to the one before.
+    return known + rest.map((part) => this.asReference(part) ?? part).join("")
+  }
+
+  /** `query` with a book `extract` knows, if a reference is what it starts with. */
+  private asReference(query: string): string | undefined {
     const typed = query.trimStart()
     const name = TYPED_NAME_RE.exec(typed)?.[0].trimEnd()
-    if (!name) return query
+    if (!name) return undefined
     const start = query.length - typed.length
     const bookOf = (named: string) =>
       this.bookService.findTypedBook(named, { fullName: true })
@@ -203,10 +215,10 @@ export class BibleReferenceService {
         /\d/.test(n) ? `${n} ` : `${n.length} `,
       )
     const book = bookOf(name) ?? bookOf(numbered)
-    if (!book) return query
+    if (!book) return undefined
     const named = query.slice(0, start) + book.id + typed.slice(name.length)
-    // Still no reference ("Atos2", "Tobias 3x"): words, searched as typed.
-    return startsWithReference(named) ? named : query
+    // Not "Atos2" or "Tobias 3x", still no reference.
+    return startsWithReference(named) ? named : undefined
   }
 
   /**
