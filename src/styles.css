@@ -1674,18 +1674,19 @@ html:has(mat-snack-bar-container) .footnotes-container {
 
 /* Over the notes sheet with footnotes above its note field, the way back goes
    to the top of the screen, over the dimmed text above the sheet: at the
-   foot it covered the field, and no room under it kept it clear. */
+   foot it covered the field, and no room under it kept it clear. Not over a
+   sheet on its way out (Material's mat-exit): the toast would drop with it. */
 html:has(mat-snack-bar-container) note-sheet .footnotes-container {
   padding-bottom: 0;
 }
 
-html:has(.mat-bottom-sheet-container note-sheet)
+html:has(.mat-bottom-sheet-container:not([mat-exit]) note-sheet)
   .cdk-global-overlay-wrapper:has(> .cdk-overlay-pane > .mat-mdc-snack-bar-container) {
   /* Over the overlay's own inline flex-end. */
   align-items: flex-start !important;
 }
 
-html:has(.mat-bottom-sheet-container note-sheet)
+html:has(.mat-bottom-sheet-container:not([mat-exit]) note-sheet)
   .cdk-overlay-pane
   > .mat-mdc-snack-bar-container {
   margin-top: calc(8px + var(--app-chrome-top));

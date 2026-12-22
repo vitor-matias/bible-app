@@ -160,6 +160,11 @@ describe("global styles", () => {
       try {
         expect(getComputedStyle(wrapper).alignItems).toMatch(/start$/)
         expect(getComputedStyle(footnotes).paddingBottom).toBe("0px")
+        // Closing, as Material marks it: a toast shown now opens at the foot,
+        // where it stays, not at the top to drop as the sheet goes.
+        sheet.setAttribute("mat-exit", "")
+        expect(getComputedStyle(wrapper).alignItems).not.toMatch(/start$/)
+        sheet.removeAttribute("mat-exit")
         sheet.remove()
         expect(getComputedStyle(wrapper).alignItems).not.toMatch(/start$/)
       } finally {

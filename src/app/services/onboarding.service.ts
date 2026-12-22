@@ -65,9 +65,13 @@ export class OnboardingService {
     return this.offerOwed
   }
 
-  /** The toast was shown or let go: once per visit. */
-  settleFirstVisitOffer(): void {
+  /**
+   * The toast was let go for this visit or, `shown`, for good: left to time
+   * out, it came back with every passage link opened.
+   */
+  settleFirstVisitOffer(shown = false): void {
     this.offerOwed = false
+    if (shown) this.preferencesService.setTourOffered()
   }
 
   /**
@@ -115,7 +119,7 @@ export class OnboardingService {
 
     // The apps show their own welcome; the web's shared verse stays in view.
     if (!this.nativeChrome.enabled && isPassage(path)) {
-      this.offerOwed = true
+      this.offerOwed = !this.preferencesService.getTourOffered()
       return false
     }
 

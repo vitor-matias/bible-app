@@ -255,6 +255,17 @@ describe("AppPromoService", () => {
     expect(service().scheduleOnce()).toBe(false)
   })
 
+  // Who only follows links to passages is offered the tour, never shown it.
+  it("prompts a visitor who was offered the tour and let it go", () => {
+    localStorage.removeItem("onboardingSeen")
+    localStorage.setItem("tourOffered", "true")
+    try {
+      expect(service().scheduleOnce()).toBe(true)
+    } finally {
+      localStorage.removeItem("tourOffered")
+    }
+  })
+
   it("stays quiet if onboarding's install step showed the store meanwhile", async () => {
     vi.useFakeTimers()
     service().scheduleOnce()

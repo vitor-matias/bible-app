@@ -123,6 +123,23 @@ describe("watchArrowScroll", () => {
     expect(away).toEqual([])
   })
 
+  // A link to one of the last verses: no scroll comes after the app's own.
+  it("brings them back once the app is done, if it scrolled to the end", () => {
+    appScrolls = true
+    scrollTo(1900)
+    watch.appScrolled()
+    expect(away).toEqual([])
+    appScrolls = false
+    watch.appScrolled()
+    expect(away).toEqual([false])
+  })
+
+  it("leaves them alone once the app is done short of the end", () => {
+    scrollTo(900)
+    watch.appScrolled()
+    expect(away).toEqual([])
+  })
+
   it("brings them back at the end a fling reaches after the finger left", () => {
     vi.useFakeTimers()
     scroller.dispatchEvent(new Event("touchend"))
