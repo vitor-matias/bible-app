@@ -309,7 +309,8 @@ export class BookService {
 
   /** The book that goes by another name, "Atos" or "Eclesiástico"; see OTHER_NAMES. */
   private findOtherName(name: string): Book | undefined {
-    const typed = name.replace(/\s+/g, "").toLocaleLowerCase()
+    // Composed: "jó" is a key, for Job, as "jo" is João.
+    const typed = name.normalize("NFC").replace(/\s+/g, "").toLocaleLowerCase()
     const id =
       BookService.OTHER_NAMES[typed] ??
       BookService.OTHER_NAMES[

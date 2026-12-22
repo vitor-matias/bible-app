@@ -109,6 +109,7 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Sal 94 (95), 1-2", "psa", 95, { verseStart: 1, verseEnd: 2 }],
     ["Sal 9 (10), 2", "psa", 10, { verseStart: 2 }],
     ["I Cor 13,4", "1co", 13, { verseStart: 4 }],
+    ["I Cor 13,4; Gênesis 9,20", "1co", 13, { verseStart: 4 }],
     ["Gênesis 9,20-27", "gen", 9, { verseStart: 20, verseEnd: 27 }],
   ])("opens %s", async (query, book, chapter, queryParams) => {
     await component.onSearchSubmit(query)
