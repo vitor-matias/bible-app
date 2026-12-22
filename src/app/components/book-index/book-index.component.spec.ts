@@ -301,6 +301,8 @@ describe("BookIndexComponent", () => {
     }
     const back = host.querySelector(".backButton") as HTMLElement
     expect(style(".backButton").height).toBe("48px")
+    expect(style(".backButton mat-icon").fontSize).toBe("24px")
+    expect(style(".searchButton mat-icon").fontSize).toBe("24px")
     back.focus()
     expect(style(".backButton").outlineColor).toBe("rgb(250, 235, 215)")
   })

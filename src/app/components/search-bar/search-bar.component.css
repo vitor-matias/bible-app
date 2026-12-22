@@ -50,6 +50,13 @@ mat-icon {
   --mat-button-filled-state-layer-color: antiquewhite;
 }
 
+/* The size of the reader's menu icon, not a text button's 18px. */
+.actionButton > .mat-icon {
+  width: 24px;
+  height: 24px;
+  font-size: 24px;
+}
+
 .searchButton {
   margin-left: 8px;
 }

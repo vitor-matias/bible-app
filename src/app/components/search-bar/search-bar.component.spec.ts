@@ -98,6 +98,7 @@ describe("SearchBarComponent", () => {
     for (const selector of [".backButton", ".searchButton"]) {
       expect(style(selector).backgroundColor).toBe("rgba(0, 0, 0, 0)")
       expect(style(`${selector} mat-icon`).color).toBe("rgb(250, 235, 215)")
+      expect(style(`${selector} mat-icon`).fontSize).toBe("24px")
     }
     const field = style(".search-input")
     expect(field.backgroundColor).toBe("rgb(107, 81, 57)")
