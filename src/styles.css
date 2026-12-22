@@ -462,6 +462,11 @@ body:not(.native-chrome, .platform-ios, .platform-android, #_) {
     color: inherit;
   }
 
+  /* A field takes the browser's font, not the page's. */
+  book-selector .book-filter-input {
+    font-family: inherit;
+  }
+
   /* The lists' close button, quiet as the header's: the drawer focuses it as
      it opens, which drew a grey disc. */
   bible-reader .dismiss-button {
