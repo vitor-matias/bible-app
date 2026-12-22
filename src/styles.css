@@ -501,6 +501,14 @@ body:not(.native-chrome, .platform-ios, .platform-android, #_) {
     outline-offset: -3px;
   }
 
+  /* The reader's ‹ ›, outlined as the header's buttons: filled and shadowed
+     they were the heaviest thing on the page. */
+  bible-reader .floating-nav-button:is(.prev-chapter, .next-chapter) {
+    --accent: var(--card-background);
+    --on-accent: var(--text-color);
+    --round-shadow: inset 0 0 0 1px var(--accent-ring);
+  }
+
   .books-unavailable [mat-flat-button]:not(:disabled) {
     box-shadow: inset 0 0 0 1px var(--accent-ring);
   }
@@ -825,17 +833,34 @@ bible-reader .floating-nav-button.next-chapter {
   }
 }
 
-/* Wider than a phone they go just outside the text column (at most 48rem, 55%
-   of the width, bible-reader.component.css), 12px clear, and no nearer the edge
-   than 8px. Pages are wider (85%, 65% from 1400px) and their notice spans the
+/* On a small tablet the text makes room for them: they lay over its ends. */
+@media (min-width: 600px) and (max-width: 767px) {
+  body:not(.native-chrome, .platform-ios, .platform-android) bible-reader {
+    .bookBlock:not(.paged-view) {
+      --reader-side-margin: 80px;
+    }
+
+    a.floating-nav-button.prev-chapter {
+      left: calc(8px + var(--app-inset-left));
+    }
+
+    a.floating-nav-button.next-chapter {
+      right: calc(8px + var(--app-inset-right));
+    }
+  }
+}
+
+/* Wider still they go just outside the text column (at most 48rem, 55% of the
+   width, bible-reader.component.css), 24px clear, for the verse numbers that
+   hang there ("119"), and no nearer the edge than 8px. Pages are wider (85%, 65% from 1400px) and their notice spans the
    screen: outside those, and above it. */
 @media (min-width: 768px) {
   bible-reader .floating-nav-button.prev-chapter {
-    left: max(8px + var(--app-inset-left), 50% - min(27.5vw, 24rem) - 60px);
+    left: max(8px + var(--app-inset-left), 50% - min(27.5vw, 24rem) - 72px);
   }
 
   bible-reader .floating-nav-button.next-chapter {
-    right: max(8px + var(--app-inset-right), 50% - min(27.5vw, 24rem) - 60px);
+    right: max(8px + var(--app-inset-right), 50% - min(27.5vw, 24rem) - 72px);
   }
 
   bible-reader button.floating-nav-button:is(.prev-chapter, .next-chapter) {
@@ -929,8 +954,9 @@ body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
 /* On a phone the chapter arrows lay over two or three lines of text. While the
    reader scrolls down they fade out and let the taps through (the class is
    the reader's; they stay in the page, and focus brings them back). Scrolling
-   view only: the paged view's buttons never get the class. */
-@media (max-width: 768px) {
+   view only: the paged view's buttons never get the class. From 600px they
+   stand clear of the text (above), and stay. */
+@media (max-width: 599px) {
   bible-reader a.floating-nav-button.arrows-away:not(:focus-visible) {
     opacity: 0 !important;
     pointer-events: none;
@@ -1098,6 +1124,15 @@ body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
   height: 1.3em;
   fill: currentColor;
   vertical-align: -0.2em;
+}
+
+/* Drawn as the notes icon beside it: solid, it was the heavier of the two. */
+body:not(.native-chrome, .platform-ios, .platform-android) .personalNote svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .personalNote::after {

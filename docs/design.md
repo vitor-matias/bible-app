@@ -62,7 +62,7 @@ each end, the title, passage or search field between.
 | Part | Look |
 |---|---|
 | Icon button | 24px icon in a 36px ring, inside a 44–48px target (40px for study mode's menu) |
-| Passage (book and chapter) | 36px pill outlined like the buttons, a hairline between its halves, one ▾ |
+| Passage (book and chapter) | 36px pill outlined like the buttons, a hairline between its halves, a ▾ on each |
 | Title | Roboto 500, 18px |
 
 | State | Icon button |
@@ -86,11 +86,14 @@ bar, a heading below it (not found), or a hidden one (search).
 
 ### Round buttons
 
-‹ ›, and auto-scroll's play button: `floating-nav-button` on a `mat-mini-fab`. 48px,
-`--accent` fill, ring and a soft shadow.
+‹ ›, and auto-scroll's play button: `floating-nav-button` on a `mat-mini-fab`. 48px and
+ringed. ‹ › are quiet, in `--card-background` with no shadow, so the text stays the
+heaviest thing on the page; play has the `--accent` fill.
 
 - When the text scrolls, ‹ › are links, so crawlers and "open in a new tab" work. In pages
   they are buttons.
+- They never lie over the text from 600px up: from there to 767px the text's margins make
+  room, and wider they stand outside its column, clear of the verse numbers that hang there.
 - On a phone they stay hidden while the reader scrolls down, and return on a scroll up, at
   the chapter's end, or on focus (`arrow-scroll.ts`).
 - They stand above the selection bar, the auto-scroll controls and the copyright notice, and

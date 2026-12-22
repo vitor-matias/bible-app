@@ -402,13 +402,16 @@ describe("HeaderComponent", () => {
     }
   })
 
-  it("draws one ▾ after the passage, outside its accessible names", () => {
-    const [book, chapter] = (
-      fixture.nativeElement as HTMLElement
-    ).querySelectorAll(".bookSelectorButton .mat-button-toggle-button")
-    expect(getComputedStyle(chapter, "::after").borderTopWidth).toBe("4px")
-    expect(getComputedStyle(chapter, "::after").content).toBe('""')
-    expect(getComputedStyle(book, "::after").content).toBe("none")
+  // After the chapter alone, only the chapter looked like it opened a list.
+  it("draws a ▾ on the book and on the chapter, outside their accessible names", () => {
+    const halves = (fixture.nativeElement as HTMLElement).querySelectorAll(
+      ".bookSelectorButton .mat-button-toggle-button",
+    )
+    expect(halves.length).toBe(2)
+    for (const half of halves) {
+      expect(getComputedStyle(half, "::after").borderTopWidth).toBe("4px")
+      expect(getComputedStyle(half, "::after").content).toBe('""')
+    }
   })
 
   // A long name pushed the chapter and the buttons into each other.

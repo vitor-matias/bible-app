@@ -183,6 +183,22 @@ describe("global styles", () => {
     })
   })
 
+  // Solid beside the outlined notes icon, it was the heavier of the two.
+  it("draws the pencil of the reader's note in outline on the website", () => {
+    const host = document.createElement("div")
+    host.innerHTML = '<span class="personalNote"><svg></svg></span>'
+    document.body.append(host)
+    const svg = host.querySelector("svg") as Element
+    inLook({}, () => {
+      expect(getComputedStyle(svg).fill).toBe("none")
+      expect(getComputedStyle(svg).strokeWidth).toBe("2px")
+    })
+    inLook({ native: true }, () => {
+      expect(getComputedStyle(svg).fill).not.toBe("none")
+    })
+    host.remove()
+  })
+
   describe("the reader's chapter arrows", () => {
     let reader: HTMLElement
     let arrow: HTMLAnchorElement
@@ -202,35 +218,57 @@ describe("global styles", () => {
       await page.viewport(800, 600)
     })
 
-    /** The arrows and the auto-scroll toggle, which share the look. */
-    function roundButtons(): HTMLElement[] {
+    // In the site's accent and a shadow, they outweighed the text.
+    it("are quiet ringed circles; auto-scroll's button has the accent", () => {
       const controls = document.createElement("app-auto-scroll-controls")
       controls.innerHTML = '<button class="floating-nav-button"></button>'
       reader.append(controls)
-      return [arrow, controls.firstElementChild as HTMLElement]
-    }
-
-    it("are circles in the site's accent, ringed, in both themes", () => {
-      const root = document.documentElement
-      const wasDark = root.classList.contains("dark-theme")
-      const buttons = roundButtons()
-      try {
-        for (const dark of [false, true]) {
-          root.classList.toggle("dark-theme", dark)
-          for (const button of buttons) {
+      const play = controls.firstElementChild as HTMLElement
+      for (const dark of [false, true]) {
+        inLook({ dark }, () => {
+          for (const [button, fill, text] of [
+            [
+              arrow,
+              cssColor("var(--card-background)"),
+              cssColor("var(--text-color)"),
+            ],
+            [play, accent(dark).fill, accent(dark).text],
+          ] as const) {
             const style = getComputedStyle(button)
             expect(style.width).toBe("48px")
             expect(style.height).toBe("48px")
             expect(style.borderRadius).toBe("50%")
-            expect(style.backgroundColor).toBe(accent(dark).fill)
-            expect(style.color).toBe(accent(dark).text)
+            expect(style.backgroundColor).toBe(fill)
+            expect(style.color).toBe(text)
             expect(style.opacity).toBe("1")
             // Either fill is near its page: a ring of --control-border.
             expect(style.boxShadow).toContain("inset")
           }
-        }
-      } finally {
-        root.classList.toggle("dark-theme", wasDark)
+          // The ring alone.
+          expect(getComputedStyle(arrow).boxShadow.match(/px/g)).toHaveLength(4)
+        })
+      }
+    })
+
+    // At an iPad mini's width they lay over the ends of the lines.
+    it("have room beside the text on a small tablet", async () => {
+      const text = document.createElement("div")
+      text.className = "bookBlock"
+      text.textContent = "No princípio existia o Verbo"
+      const next = arrow.cloneNode() as HTMLElement
+      next.className = "floating-nav-button next-chapter"
+      reader.append(text, next)
+      for (const width of [600, 744, 767]) {
+        await page.viewport(width, 900)
+        const line = text.getBoundingClientRect()
+        const [left, right] = [arrow, next].map((a) =>
+          a.getBoundingClientRect(),
+        )
+        expect(line.left - left.right).toBeGreaterThanOrEqual(20)
+        expect(right.left - line.right).toBeGreaterThanOrEqual(20)
+        arrow.classList.add("arrows-away")
+        expect(getComputedStyle(arrow).opacity).toBe("1")
+        arrow.classList.remove("arrows-away")
       }
     })
 
@@ -271,7 +309,8 @@ describe("global styles", () => {
         await page.viewport(width, 800)
         const column = Math.min(width * 0.55, 384 * 2)
         const { left, right } = arrow.getBoundingClientRect()
-        expect(right).toBeLessThanOrEqual((width - column) / 2)
+        // Clear of the numbers that hang there too: "119", 17px.
+        expect(right).toBeLessThanOrEqual((width - column) / 2 - 20)
         expect(left).toBeGreaterThanOrEqual(0)
         expect(getComputedStyle(arrow).bottom).toBe("120px")
       }
