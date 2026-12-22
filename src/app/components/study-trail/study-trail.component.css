@@ -1,8 +1,9 @@
 /* In the header's row, projected from the reader, so only this stylesheet
-   reaches it: it takes what the steps leave, and scrolls within that. */
+   reaches it: it takes all the steps leave, so they stay put as it grows,
+   and scrolls within that. */
 :host {
   display: block;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
 }
 

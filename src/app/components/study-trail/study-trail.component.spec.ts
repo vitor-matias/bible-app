@@ -62,6 +62,18 @@ describe("StudyTrailComponent", () => {
     row.remove()
   })
 
+  // The ‹ › after it in the header's row moved right with every chapter read.
+  it("fills the row however short it is", () => {
+    const row = document.createElement("div")
+    row.style.cssText = "display:flex;width:300px"
+    fixture.nativeElement.before(row)
+    row.append(fixture.nativeElement)
+    setEntries([entry("Mateus 22")])
+
+    expect(fixture.nativeElement.getBoundingClientRect().width).toBe(300)
+    row.remove()
+  })
+
   it("shows nothing at all before the reader has arrived anywhere", () => {
     setEntries([])
 
