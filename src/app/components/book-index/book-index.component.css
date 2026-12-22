@@ -52,8 +52,12 @@
   --mat-button-filled-state-layer-color: antiquewhite;
 }
 
-.actionButton mat-icon {
+/* The size of the reader's menu icon, not a text button's 18px. */
+.actionButton > .mat-icon {
   color: antiquewhite;
+  width: 24px;
+  height: 24px;
+  font-size: 24px;
 }
 
 .actionButton:focus-visible {

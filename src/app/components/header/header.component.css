@@ -68,12 +68,15 @@
   --mat-icon-button-state-layer-color: antiquewhite;
 }
 
-/* Outlined, so the passage reads as a control. */
+/* Outlined, so the passage reads as a control. Slimmer than its buttons, whose
+   44px targets overhang it, unseen. */
 mat-button-toggle-group.bookSelectorButton {
+  box-sizing: border-box;
+  height: 36px;
   border: 1px solid rgb(250 235 215 / 0.5);
-  padding-inline: 6px;
   box-shadow: none;
   min-width: 0;
+  overflow: visible;
 }
 
 /* The book's name alone gives way. */
@@ -84,6 +87,13 @@ mat-button-toggle {
 mat-button-toggle:first-child {
   flex-shrink: 1;
   min-width: 0;
+  border-start-start-radius: 9999px;
+  border-end-start-radius: 9999px;
+}
+
+mat-button-toggle:last-child {
+  border-start-end-radius: 9999px;
+  border-end-end-radius: 9999px;
 }
 
 /* A halo that swells off the button and fades, twice, then rests a while and
@@ -150,6 +160,13 @@ mat-icon {
   min-width: 48px;
 }
 
+/* As large as the menu's, not a text button's 18px. */
+.searchButton > .mat-icon {
+  width: 24px;
+  height: 24px;
+  font-size: 24px;
+}
+
 .menuButton {
   position: fixed;
   left: calc(8px + var(--app-inset-left));
@@ -162,7 +179,7 @@ mat-icon {
 :host ::ng-deep .bookSelectorButton .mat-button-toggle-label-content {
   color: antiquewhite;
   min-width: 0;
-  padding: 0 6px;
+  padding: 0 10px;
   font-size: 18px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -174,20 +191,25 @@ mat-icon {
   justify-content: center;
 }
 
-/* No divider between the book and the chapter, and no gap. */
+:host ::ng-deep .bookSelectorButton .mat-button-toggle:first-child .mat-button-toggle-label-content {
+  padding-left: 16px;
+}
+
+:host ::ng-deep .bookSelectorButton .mat-button-toggle:last-child .mat-button-toggle-label-content {
+  padding-right: 5px;
+}
+
+/* A short hairline between the book and the chapter. */
 :host ::ng-deep .bookSelectorButton .mat-button-toggle + .mat-button-toggle {
   border: 0;
-
-  .mat-button-toggle-button {
-    justify-content: flex-start;
-  }
+  background: linear-gradient(rgb(250 235 215 / 0.5) 0 0) 0 50% / 1px 18px no-repeat;
 }
 
 /* One ▾ after the passage: drawn, so no name or heading reads it. */
 :host ::ng-deep .bookSelectorButton .mat-button-toggle:last-child .mat-button-toggle-button::after {
   content: "";
   flex: none;
-  margin-right: 6px;
+  margin-right: 14px;
   border: 4px solid transparent;
   border-top-color: antiquewhite;
   border-bottom: 0;
@@ -196,6 +218,7 @@ mat-icon {
 .cycle-wrapper {
   display: inline-block;
   min-width: 110px; /* keep width stable */
+  vertical-align: top;
 }
 
 .cycle-text {
@@ -240,10 +263,15 @@ mat-icon {
 /* A visible focus ring on the toolbar's controls, inside the 56 px bar so the
    bar's overflow does not clip it, and 44 px targets. */
 .menuButton:focus-visible,
-.searchButton:focus-visible,
-:host ::ng-deep .bookSelectorButton .mat-button-toggle-button:focus-visible {
+.searchButton:focus-visible {
   outline: 2px solid antiquewhite;
   outline-offset: -4px;
+}
+
+/* On the half of the outline the button fills, following its curve. */
+mat-button-toggle:has(:focus-visible) {
+  outline: 2px solid antiquewhite;
+  outline-offset: -1px;
 }
 
 :host ::ng-deep .bookSelectorButton .mat-button-toggle {
@@ -252,6 +280,7 @@ mat-icon {
 
 :host ::ng-deep .bookSelectorButton .mat-button-toggle-button {
   min-height: 44px;
+  margin-block: -5px;
 }
 
 /* ---------------------------------------------------------------------------

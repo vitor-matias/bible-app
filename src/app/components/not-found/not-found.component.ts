@@ -65,7 +65,10 @@ import { ThemeService } from "../../services/theme.service"
       min-width: 48px; height: 48px; padding: 0;
       --mat-button-filled-state-layer-color: antiquewhite;
     }
-    .actionButton mat-icon { color: antiquewhite; margin-left: 0; margin-right: 0; }
+    .actionButton > .mat-icon {
+      color: antiquewhite; margin-left: 0; margin-right: 0;
+      width: 24px; height: 24px; font-size: 24px;
+    }
     .actionButton:focus-visible { outline: 2px solid antiquewhite; outline-offset: -4px; }
     /* Beats --mat-button-filled-container-color, which styles.css sets to cap-brown. */
     .button:not([disabled]) { background-color: transparent; font-size: large; }

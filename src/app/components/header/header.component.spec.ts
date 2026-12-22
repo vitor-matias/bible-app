@@ -298,7 +298,10 @@ describe("HeaderComponent", () => {
         for (const control of controls) {
           control?.focus()
           expect(control?.matches(":focus-visible")).toBe(true)
-          const style = getComputedStyle(control as HTMLElement)
+          // The passage's ring follows the outline's curve, on the toggle.
+          const style = getComputedStyle(
+            control?.closest("mat-button-toggle") ?? (control as HTMLElement),
+          )
           expect(style.outlineStyle).toBe("solid")
           expect(style.outlineWidth).toBe("2px")
           expect(style.outlineColor).toBe("rgb(250, 235, 215)")
@@ -356,6 +359,44 @@ describe("HeaderComponent", () => {
       }
     } finally {
       root.classList.toggle("dark-theme", wasDark)
+    }
+  })
+
+  it("draws a slim outline round the passage, its buttons' 44 px overhanging it", () => {
+    const host = fixture.nativeElement as HTMLElement
+    const group = host.querySelector(".bookSelectorButton") as HTMLElement
+    const box = group.getBoundingClientRect()
+    expect(box.height).toBe(36)
+    for (const button of group.querySelectorAll(".mat-button-toggle-button")) {
+      const { left, width } = button.getBoundingClientRect()
+      for (const y of [box.top - 3, box.bottom + 3]) {
+        const hit = document.elementFromPoint(left + width / 2, y)
+        expect(button.contains(hit)).toBe(true)
+      }
+    }
+  })
+
+  it("parts the book from the chapter with a hairline, each half rounded at its end", () => {
+    const [book, chapter] = (
+      fixture.nativeElement as HTMLElement
+    ).querySelectorAll(".bookSelectorButton mat-button-toggle")
+    expect(getComputedStyle(book).backgroundImage).toBe("none")
+    expect(getComputedStyle(chapter).backgroundImage).toContain(
+      "linear-gradient",
+    )
+    expect(getComputedStyle(book).borderTopLeftRadius).toBe("9999px")
+    expect(getComputedStyle(book).borderTopRightRadius).toBe("0px")
+    expect(getComputedStyle(chapter).borderTopLeftRadius).toBe("0px")
+    expect(getComputedStyle(chapter).borderTopRightRadius).toBe("9999px")
+  })
+
+  it("draws the menu and search icons at one size", () => {
+    for (const selector of [".menuButton mat-icon", ".search-icon"]) {
+      const style = getComputedStyle(
+        fixture.nativeElement.querySelector(selector),
+      )
+      expect(style.width, selector).toBe("24px")
+      expect(style.fontSize, selector).toBe("24px")
     }
   })
 
