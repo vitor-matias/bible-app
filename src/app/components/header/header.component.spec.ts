@@ -317,7 +317,7 @@ describe("HeaderComponent", () => {
     }
   })
 
-  it("puts cream text and icons straight on the brown, with no pills", () => {
+  it("puts cream text and icons straight on the brown, with no pills but an outline round the passage", () => {
     const host = fixture.nativeElement as HTMLElement
     const root = document.documentElement
     const wasDark = root.classList.contains("dark-theme")
@@ -339,7 +339,9 @@ describe("HeaderComponent", () => {
           )
           expect(style.backgroundColor, selector).toBe("rgba(0, 0, 0, 0)")
           expect(style.boxShadow, selector).toBe("none")
-          expect(style.borderTopWidth, selector).toBe("0px")
+          expect(style.borderTopWidth, selector).toBe(
+            selector === ".bookSelectorButton" ? "1px" : "0px",
+          )
         }
         for (const selector of [
           ".menuButton mat-icon",
