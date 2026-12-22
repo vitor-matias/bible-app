@@ -52,12 +52,8 @@ const stripDiacritics = (value: string) =>
 
 /** What comes before the chapter, at the start of what was typed. */
 const TYPED_NAME_RE = /^(?:[1-3]\D+|\D+)(?=\d)/
-/**
- * Between the references of a list: ";", " e ", or a comma or dot before a
- * book's name ("Êxodo", "1.ª Cor", "I Cor"; two letters, as "1b" is a verse).
- */
-const LIST_RE =
-  /(;|[,.](?=\s*(?:(?:[1-3]\s{0,2}(?:\.?\s{0,2}[ªº])?|I{1,3})\s{0,2})?\p{L}{2})|\se\s)/iu
+/** What may stand between the references of a list; not the dot of "1.ª". */
+const JOINT_RE = /([;,]|\.(?!\s*[ªº])|\se\s)/i
 /** "I ", "II", "1ª", "1.ª" before the name of a numbered book. */
 const TYPED_ORDINAL_RE = /^(III|II|I|[1-3])\s*(?:\.?\s*[ªº])?\s*(?=\p{L})/iu
 
@@ -191,12 +187,29 @@ export class BibleReferenceService {
    * notes "Atos" and "I" are mostly words.
    */
   asTyped(query: string): string {
-    const [first, ...rest] = query.split(LIST_RE)
-    const known = this.asReference(first)
+    // Joints and pieces in turn. A joint parts two references only when one
+    // starts after it: the comma of "3,14" and the dot of "16.18" don't.
+    const [first, ...rest] = query.split(JOINT_RE)
+    const parts = [first]
+    for (let i = 0; i < rest.length; i += 2) {
+      const [joint, piece] = [rest[i], rest[i + 1]]
+      if (this.asReference(piece) === undefined) {
+        parts[parts.length - 1] += joint + piece
+      } else {
+        parts.push(joint, piece)
+      }
+    }
     // Words, or words before a reference: searched as typed.
+    const known = this.asReference(parts[0])
     if (known === undefined) return query
     // Each of a list: `extract` gives a book it can't read to the one before.
-    return known + rest.map((part) => this.asReference(part) ?? part).join("")
+    return (
+      known +
+      parts
+        .slice(1)
+        .map((part) => this.asReference(part) ?? part)
+        .join("")
+    )
   }
 
   /** `query` with a book `extract` knows, if a reference is what it starts with. */
