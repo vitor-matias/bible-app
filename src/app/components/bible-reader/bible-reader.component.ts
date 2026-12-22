@@ -402,6 +402,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             ? this.verseBeingRead(this.studyWas)?.id
             : undefined
         this.studyWas = active
+        // The drawer goes unclosed, and its chosen book would outlast it.
+        this.pickedBook = undefined
         if (!active) {
           afterNextRender(() => this.restoreReading(), {
             injector: this.injector,

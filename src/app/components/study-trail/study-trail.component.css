@@ -1,3 +1,11 @@
+/* In the header's row, projected from the reader, so only this stylesheet
+   reaches it: it takes what the steps leave, and scrolls within that. */
+:host {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .study-trail {
   display: flex;
   align-items: center;
