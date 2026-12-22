@@ -465,6 +465,11 @@ body:not(.native-chrome, .platform-ios, .platform-android, #_) {
   /* A field takes the browser's font, not the page's. */
   book-selector .book-filter-input {
     font-family: inherit;
+
+    &:focus-visible {
+      outline: 2px solid var(--text-color);
+      outline-offset: -1px;
+    }
   }
 
   /* The lists' close button, quiet as the header's: the drawer focuses it as
