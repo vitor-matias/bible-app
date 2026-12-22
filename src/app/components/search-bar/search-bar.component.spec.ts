@@ -104,6 +104,7 @@ describe("SearchBarComponent", () => {
     }
     const field = style(".search-input")
     expect(field.backgroundColor).toBe("rgb(107, 81, 57)")
+    expect(field.fontFamily).toContain("Roboto")
     expect(parseFloat(field.borderRadius)).toBeGreaterThanOrEqual(22)
     const placeholder = style(".search-input", "::placeholder").color
     for (const text of [field.color, field.caretColor, placeholder]) {

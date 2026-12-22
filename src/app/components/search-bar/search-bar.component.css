@@ -75,6 +75,7 @@ mat-icon {
   border: none;
   border-radius: 999px;
   padding: 0 16px;
+  font-family: inherit;
   font-size: 16px;
   min-width: 0; /* Important for flex items to be able to shrink */
   background-color: #6b5139;

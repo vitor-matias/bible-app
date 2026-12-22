@@ -19,6 +19,7 @@
   --study-type-reading: 16px;
   /* 6.8:1 on the surface. */
   --study-muted: rgba(31, 27, 23, 0.74);
+  /* The reader's own red in either theme. */
   --study-accent-text: var(--text-secondary);
   --study-focus: var(--cap-brown);
   /* The chosen book in the rail, as the reader marks a chosen verse. */
@@ -34,8 +35,6 @@
   --study-rule: rgba(250, 235, 215, 0.16);
   --study-control-border: #a08b74;
   --study-muted: rgba(245, 235, 225, 0.72);
-  /* 6.8:1 on the surface, 4.9:1 on the wash. */
-  --study-accent-text: #ff7b6e;
   --study-focus: antiquewhite;
   /* Lighter than the light theme's: at 0.16 a verse's references sat on a
      mustard block heavier than the text. */
@@ -425,7 +424,7 @@
   text-align: center;
   border-top: 1px solid var(--study-rule);
   background-color: var(--study-surface);
-  font-family: "PT Serif", serif;
+  font-family: var(--font-reading);
   font-size: var(--study-type-label);
   letter-spacing: 0.04em;
   color: var(--study-muted);

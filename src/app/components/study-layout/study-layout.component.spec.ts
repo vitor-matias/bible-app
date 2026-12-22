@@ -1492,6 +1492,11 @@ describe("StudyLayoutComponent", () => {
           }
         })
 
+        // It had a coral of its own in the dark, beside the salmon headings.
+        it("has the reader's own red", () => {
+          expect(text("--study-accent-text")).toBe(text("--text-secondary"))
+        })
+
         it("is warm, not blue-grey", () => {
           for (const ground of ["--study-surface"]) {
             const [red, , blue] = channels(fill(ground))
@@ -1538,15 +1543,18 @@ describe("StudyLayoutComponent", () => {
 
     // Six sizes were in use (9.8, 12, 13, 14.7, 15, 16px): three are, whatever
     // the tab and whatever is open beside the text.
-    it("sets everything the columns say in three sizes", async () => {
+    // And in the two fonts the site ships: PT Serif was still named here after
+    // the reader moved to Literata, and a button took the browser's Arial.
+    it("sets everything the columns say in three sizes and the site's fonts", async () => {
       await render()
       layout().openBeside(REQUEST)
       fixture.detectChanges()
       const sizes = new Set<string>()
+      const fonts = new Set<string>()
       const scan = () => {
         const roots: NodeListOf<HTMLElement> =
           fixture.nativeElement.querySelectorAll(
-            "study-sidebar, study-panel, study-beside, .study-chrome",
+            "study-sidebar, study-panel, study-beside, .study-chrome, .study-footer",
           )
         for (const root of roots) {
           for (const element of root.querySelectorAll("*")) {
@@ -1558,6 +1566,7 @@ describe("StudyLayoutComponent", () => {
             )
             if (says || element.matches("input, textarea")) {
               sizes.add(getComputedStyle(element).fontSize)
+              fonts.add(getComputedStyle(element).fontFamily)
             }
           }
         }
@@ -1573,6 +1582,11 @@ describe("StudyLayoutComponent", () => {
 
       expect(sizes.size).toBeGreaterThan(1)
       for (const size of sizes) expect(["12px", "14px", "16px"]).toContain(size)
+      for (const font of fonts) expect(font).toMatch(/^"?(Roboto|Literata)/)
+      expect(
+        getComputedStyle(fixture.nativeElement.querySelector(".study-footer"))
+          .fontFamily,
+      ).toContain("Literata")
     })
   })
 })

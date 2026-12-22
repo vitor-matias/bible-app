@@ -3,7 +3,7 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  font-family: "PT Serif", serif;
+  font-family: var(--font-reading);
 }
 
 /* Labels, tabs and counts are chrome, not scripture: one declaration for all
@@ -12,7 +12,8 @@
 .group-label,
 .reference-label,
 .reference-more,
-.panel-label {
+.panel-label,
+.verse-action {
   font-family: Roboto, "Helvetica Neue", sans-serif;
 }
 
@@ -351,7 +352,7 @@
   border-radius: 6px;
   background: none;
   color: var(--text-color);
-  font-family: "PT Serif", serif;
+  font-family: var(--font-reading);
   /* Never under sixteen, like the note box: below it, Safari on an iPad zooms
      the page to the field on focus. The reading step, held to that floor. */
   font-size: max(16px, var(--study-type-reading));

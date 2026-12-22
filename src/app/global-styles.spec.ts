@@ -590,6 +590,19 @@ describe("global styles", () => {
         })
       })
 
+      it(`sets the book filter in the page's font, ${theme}`, () => {
+        const host = put(
+          '<book-selector><input class="book-filter-input"></book-selector>',
+        )
+        const input = host.querySelector("input") as Element
+        inLook({ dark }, () => {
+          expect(getComputedStyle(input).fontFamily).toContain("Roboto")
+        })
+        inLook({ dark, native: true }, () => {
+          expect(getComputedStyle(input).fontFamily).not.toContain("Roboto")
+        })
+      })
+
       it(`warms the filter's placeholder and a disabled label, ${theme}`, () => {
         const host = put(
           '<book-selector><input class="book-filter-input" placeholder="Procurar"></book-selector>',
