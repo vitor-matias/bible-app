@@ -50,7 +50,7 @@
   height: calc(56px + env(safe-area-inset-top));
 }
 
-/* Cream straight on the brown: no pills, borders or shadows. */
+/* Cream straight on the brown: no pills or shadows. */
 .bookSelectorButton,
 .menuButton {
   color: antiquewhite;
@@ -68,8 +68,10 @@
   --mat-icon-button-state-layer-color: antiquewhite;
 }
 
+/* Outlined, so the passage reads as a control. */
 mat-button-toggle-group.bookSelectorButton {
-  border: 0;
+  border: 1px solid rgb(250 235 215 / 0.5);
+  padding-inline: 6px;
   box-shadow: none;
   min-width: 0;
 }
