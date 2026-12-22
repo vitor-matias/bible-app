@@ -90,7 +90,8 @@ study-beside {
   --study-cited: rgba(238, 176, 46, 0.1);
 }
 
-.study-parallel verse.cited {
+/* One the reader highlighted keeps its own colour. */
+.study-parallel verse.cited:not([data-mark]) {
   --verse-highlight-color: var(--study-cited);
 }
 

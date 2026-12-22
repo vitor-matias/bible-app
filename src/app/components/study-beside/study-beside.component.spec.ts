@@ -92,5 +92,25 @@ describe("StudyBesideComponent", () => {
         fixture.nativeElement.remove()
       })
     }
+
+    // The wash took the place of the reader's own colour.
+    it("keeps the colour of one the reader highlighted", async () => {
+      TestBed.configureTestingModule({ providers: [provideRouter([])] })
+      const fixture = TestBed.createComponent(StudyBesideComponent)
+      fixture.componentRef.setInput("passage", passage)
+      document.body.append(fixture.nativeElement)
+      await fixture.whenStable()
+      const verse = fixture.nativeElement.querySelector('[id="parallel-2"]')
+      verse.setAttribute("data-mark", "blue")
+
+      const probe = document.createElement("span")
+      probe.style.backgroundColor = "var(--mark-blue)"
+      document.body.append(probe)
+      expect(
+        getComputedStyle(verse.querySelector(".verseRun")).backgroundColor,
+      ).toBe(getComputedStyle(probe).backgroundColor)
+      probe.remove()
+      fixture.nativeElement.remove()
+    })
   })
 })
