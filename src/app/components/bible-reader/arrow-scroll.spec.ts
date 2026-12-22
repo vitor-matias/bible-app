@@ -65,6 +65,17 @@ describe("watchArrowScroll", () => {
     expect(away.at(-1)).toBe(false)
   })
 
+  // Safari on iOS pulls past the top and springs back: no scroll down.
+  it("keeps them shown through the bounce at the top", () => {
+    // Chromium never goes below 0.
+    let top = 500
+    vi.spyOn(scroller, "scrollTop", "get").mockImplementation(() => top)
+    scroller.dispatchEvent(new Event("touchend"))
+    for (top of [100, -40, 0]) scroller.dispatchEvent(new Event("scroll"))
+    expect(away).toContain(false)
+    expect(away).not.toContain(true)
+  })
+
   it("leaves them alone for a scroll no reader made", () => {
     scrollTo(900)
     expect(away).toEqual([])
