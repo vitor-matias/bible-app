@@ -180,7 +180,7 @@ mat-icon {
 :host ::ng-deep .bookSelectorButton .mat-button-toggle-label-content {
   color: antiquewhite;
   min-width: 0;
-  padding: 0 10px;
+  padding: 0 5px 0 10px;
   font-size: 18px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -196,21 +196,18 @@ mat-icon {
   padding-left: 16px;
 }
 
-:host ::ng-deep .bookSelectorButton .mat-button-toggle:last-child .mat-button-toggle-label-content {
-  padding-right: 5px;
-}
-
 /* A short hairline between the book and the chapter. */
 :host ::ng-deep .bookSelectorButton .mat-button-toggle + .mat-button-toggle {
   border: 0;
   background: linear-gradient(rgb(250 235 215 / 0.5) 0 0) 0 50% / 1px 18px no-repeat;
 }
 
-/* One ▾ after the passage: drawn, so no name or heading reads it. */
-:host ::ng-deep .bookSelectorButton .mat-button-toggle:last-child .mat-button-toggle-button::after {
+/* A ▾ on each: the book opens a list as the chapter does. Drawn, so no name
+   or heading reads it. */
+:host ::ng-deep .bookSelectorButton .mat-button-toggle-button::after {
   content: "";
   flex: none;
-  margin-right: 14px;
+  margin-right: 12px;
   border: 4px solid transparent;
   border-top-color: antiquewhite;
   border-bottom: 0;
