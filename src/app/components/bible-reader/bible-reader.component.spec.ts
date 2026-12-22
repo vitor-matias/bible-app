@@ -2302,6 +2302,10 @@ describe("BibleReaderComponent", () => {
             [1280, 800],
           ]) {
             await page.viewport(w, h)
+            // On a busy machine the frame takes the new size later.
+            await vi.waitFor(() =>
+              expect([innerWidth, innerHeight]).toEqual([w, h]),
+            )
             TestBed.resetTestingModule()
             await setUpTestBed()
             // A <bible-reader> host, for the arrows' rules in styles.css.
