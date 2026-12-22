@@ -463,14 +463,15 @@ describe("VerseSelectionService", () => {
       })
 
       /** A save whose verses had these colours before. */
-      const had = (...colors: [number, string][]) => ({
+      const had = (...colors: [number, string, string?][]) => ({
         keys: [],
-        before: colors.map(([number, color]) => ({
+        before: colors.map(([number, color, label]) => ({
           bookId: "psa",
           chapter: 23,
           verse: number,
           color,
           updated: 1,
+          ...(label && { colorCite: { label, link: {} } }),
         })),
         after: [],
       })
@@ -481,6 +482,11 @@ describe("VerseSelectionService", () => {
         ["no colour", had(), "orange"],
         ["the same colour", had([2, "blue"], [3, "blue"]), "orange"],
         ["the same colour, now taken", had([2, "blue"], [3, "blue"]), null],
+        [
+          "one highlight",
+          had([2, "blue", "2-3"], [3, "blue", "2-3"]),
+          "orange",
+        ],
       ] as const) {
         it(`says it without a toast where the verses had ${was}`, async () => {
           const announce = vi
@@ -496,11 +502,18 @@ describe("VerseSelectionService", () => {
         })
       }
 
-      // Colours apart can't be rebuilt by one tap. The Desfazer goes with
-      // the next change, which it could no longer take back.
+      // Colours apart can't be rebuilt by one tap, nor a highlight cut or
+      // joined to another: «As minhas notas» kept two rows for one, or one
+      // for two. The Desfazer goes with the next change, which it could no
+      // longer take back.
       for (const [was, change] of [
         ["two colours", had([2, "blue"], [3, "purple"])],
         ["a colour and none", had([2, "blue"])],
+        ["two highlights", had([2, "blue", "1-2"], [3, "blue", "3"])],
+        [
+          "part of a highlight",
+          had([2, "blue", "2-4"], [3, "blue", "2-4"], [4, "blue", "2-4"]),
+        ],
       ] as const) {
         it(`offers Desfazer where the verses had ${was}`, async () => {
           const hide = vi.fn()
