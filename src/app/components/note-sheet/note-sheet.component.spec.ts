@@ -111,6 +111,42 @@ describe("NoteSheetComponent", () => {
       )
     })
 
+    it("has the note and «Apagar nota» first from the pencil, to Tab and to a screen reader", () => {
+      TestBed.overrideProvider(BibleReferenceService, {
+        useValue: { extract: () => [] },
+      })
+      TestBed.overrideProvider(BookService, { useValue: {} })
+      create({ footnotes, noteFirst: true, text: "Antes" })
+
+      const parts = [
+        ...host().querySelectorAll("h3, textarea, button, footnotes-list"),
+      ].map(
+        (el) =>
+          el.getAttribute("aria-label") ??
+          (el.tagName === "H3" || el.tagName === "BUTTON"
+            ? el.textContent?.trim().replace(/^delete/, "")
+            : el.tagName.toLowerCase()),
+      )
+      expect(parts).toEqual([
+        "Fechar",
+        "Notas pessoais",
+        "textarea",
+        "Apagar nota",
+        "Notas de rodapé",
+        "footnotes-list",
+      ])
+    })
+
+    it("names no parts from the footnote marker", () => {
+      TestBed.overrideProvider(BibleReferenceService, {
+        useValue: { extract: () => [] },
+      })
+      TestBed.overrideProvider(BookService, { useValue: {} })
+      create({ footnotes })
+
+      expect(host().querySelector("h3")).toBeNull()
+    })
+
     it("closes, and offers the way back, when a reference is followed", () => {
       create({ footnotes })
       fixture.componentInstance.followReference()

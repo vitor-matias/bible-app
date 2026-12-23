@@ -332,6 +332,11 @@ export interface NoteSheetState {
    * what was tapped to be read.
    */
   footnotes?: NoteFootnotes | null
+  /**
+   * Which of the two parts comes first: what was tapped. Set from the pencil,
+   * with footnotes; absent from the footnote marker (footnotes first).
+   */
+  noteFirst?: boolean
 }
 
 /** A verse's footnotes as the note sheet shows them: those of FootnotesSheetState. */
