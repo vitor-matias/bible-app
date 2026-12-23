@@ -269,6 +269,19 @@
   flex: 1;
 }
 
+/* More offers than fit scroll the page; results below keep half of it. */
+.search-container.has-suggestion {
+  overflow-y: auto;
+}
+
+.has-suggestion .results-section {
+  flex: 1 0 50%;
+}
+
+.has-suggestion:not(:has(.results-section)) {
+  padding-bottom: 20px;
+}
+
 /* What follows it needs no space of its own above. */
 .has-suggestion .results-section {
   padding-top: 12px;
@@ -289,6 +302,10 @@
 
 :host-context(.native-chrome) .has-suggestion .empty-state {
   margin-top: 0;
+}
+
+:host-context(.native-chrome) .has-suggestion:not(:has(.results-section)) {
+  padding-bottom: calc(20px + var(--app-chrome-bottom));
 }
 
 /* The search is under way: rows where the results will be. Hidden for the

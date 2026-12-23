@@ -1272,7 +1272,7 @@ describe("SearchComponent", () => {
     })
 
     // «Jo 3,16, 1Cor13,4» offered «Abrir João 3,16» alone.
-    it("offers each passage named, in order, up to three", async () => {
+    it("offers each passage named, in order", async () => {
       const corinthians: Book = {
         id: "1co",
         abrv: "1Cor",
@@ -1291,6 +1291,7 @@ describe("SearchComponent", () => {
         ],
         "1Cor13,4": [cor],
         "1Cor 4,1": [{ ...reference("1Cor", 4, 1), match: "1Cor 4,1" }],
+        "Jo 2,1": [reference("Jo", 2, 1)],
       })
       bookService.findBook.mockImplementation((text: string) =>
         text === "1Cor" ? corinthians : john,
@@ -1308,6 +1309,7 @@ describe("SearchComponent", () => {
         expect.stringContaining("Abrir João 3,16"),
         expect.stringContaining("Abrir 1 Coríntios 13,4"),
         expect.stringContaining("Abrir 1 Coríntios 4,1"),
+        expect.stringContaining("Abrir João 2,1"),
       ])
       expect(component.passageSuggestions[2].query).toBe("1Cor 4,1")
 
@@ -1317,6 +1319,21 @@ describe("SearchComponent", () => {
           queryParams: { verseStart: 4 },
         }),
       )
+    })
+
+    // Hidden overflow clipped the offers past the page's height.
+    it("scrolls a long list of offers with the page", () => {
+      component.passageSuggestions = Array.from({ length: 20 }, (_, i) => ({
+        label: `Abrir João 3,${i + 1}`,
+        query: `Jo 3,${i + 1}`,
+      }))
+      fixture.detectChanges()
+      const page = (fixture.nativeElement as HTMLElement).querySelector(
+        ".search-container",
+      ) as HTMLElement
+
+      expect(page.scrollHeight).toBeGreaterThan(page.clientHeight)
+      expect(getComputedStyle(page).overflowY).toBe("auto")
     })
 
     describe("among several", () => {

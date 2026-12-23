@@ -96,8 +96,12 @@ const NO_SUCH_PASSAGE = "Este capítulo ou versículo não existe."
 /** Verses of a search over the stored Bible shown at a time. */
 const STORED_PAGE_SIZE = 50
 
-/** Passages offered at a time, as "Jo 3,16, 1Cor13,4" names two. */
-const MAX_PASSAGES = 3
+/**
+ * Passages offered at a time, as "Jo 3,16, 1Cor13,4" names two. The Easter
+ * Vigil's readings, psalms and Gospel are 17: the cap is only against a whole
+ * pasted page.
+ */
+const MAX_PASSAGES = 20
 
 /** Index themes offered at a time: each takes the room of a result or two. */
 const MAX_THEMES = 3
