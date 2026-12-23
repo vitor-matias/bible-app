@@ -193,6 +193,13 @@ export class AutoScrollService implements OnDestroy {
     }
   }
 
+  /** The app moved the page itself (its place kept through a resize): no reader took over. */
+  resync(): void {
+    if (this.scrollElement) {
+      this.expectedScrollTop = this.scrollElement.scrollTop
+    }
+  }
+
   private stepAutoScroll(timestamp: number): void {
     const content = this.scrollElement
     if (!content) {

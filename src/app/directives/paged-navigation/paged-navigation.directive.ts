@@ -569,7 +569,11 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     const gap = parseFloat(style.columnGap) || 0
     const paddingLeft = parseFloat(style.paddingLeft) || 0
     const paddingRight = parseFloat(style.paddingRight) || 0
-    return block.clientWidth - (paddingLeft + paddingRight) + gap
+    // Not clientWidth, which is rounded: a Pixel's 411.43px page turned by
+    // 411 drifted further with every page, and ended in an empty one.
+    return (
+      block.getBoundingClientRect().width - (paddingLeft + paddingRight) + gap
+    )
   }
 
   /**

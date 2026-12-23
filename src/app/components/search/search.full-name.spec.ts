@@ -18,6 +18,16 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["1co", "1 Cor", "1 Coríntios", "Primeira Carta aos Coríntios", 16],
     ["2sa", "2 Sm", "2 Samuel", "Segundo Livro de Samuel", 24],
     ["rom", "Rm", "Romanos", "Carta aos Romanos", 16],
+    ["exo", "Ex", "Êxodo", "Livro do Êxodo", 40],
+    ["1sa", "1 Sm", "1 Samuel", "Primeiro Livro de Samuel", 31],
+    ["mrk", "Mc", "Marcos", "Evangelho de São Marcos", 16],
+    [
+      "1th",
+      "1 Ts",
+      "1 Tessalonicenses",
+      "Primeira Carta aos Tessalonicenses",
+      5,
+    ],
     ["luk", "Lc", "Lucas", "Evangelho de São Lucas", 24],
   ].map(([id, abrv, shortName, name, chapterCount]) => ({
     id,
@@ -156,6 +166,90 @@ describe("SearchComponent, a book's full name in a reference", () => {
     expect(component.passageSuggestions).toHaveLength(20)
   })
 
+  it.each([
+    ["1 Sam 3,1-10", "1 Samuel 3,1-10"],
+    ["1Sam 3", "1 Samuel 3"],
+    ["I Sam 3", "1 Samuel 3"],
+    ["1 Sam. 3", "1 Samuel 3"],
+    ["Rom 8,38", "Romanos 8,38"],
+    ["1 Tess 4,13", "1 Tessalonicenses 4,13"],
+  ])("understands the short form «%s»", (query, label) => {
+    component.onTyping(`Gn 12,1-4; ${query}; Lc 1,26-38`)
+
+    expect(component.passageSuggestions.map((s) => s.label)).toEqual([
+      "Abrir Génesis 12,1-4",
+      `Abrir ${label}`,
+      "Abrir Lucas 1,26-38",
+    ])
+    expect(component.unreadNote).toBe("")
+  })
+
+  // «1 Sem 3,1-10» was offered as Êxodo 1 and Êxodo 3,1-10.
+  it.each([
+    [
+      "Gn 12,1-4; Ex 3,1-15; 1 Sem 3,1-10; Lc 1,26-38",
+      ["Génesis 12,1-4", "Êxodo 3,1-15", "Lucas 1,26-38"],
+      "1 Sem 3,1-10",
+    ],
+    ["Ex 3; Sam 3,1; 4,2; Lc 1", ["Êxodo 3", "Lucas 1"], "Sam 3,1; 4,2"],
+    ["1 Sem. 3,1; 1 Sam 3", ["1 Samuel 3"], "1 Sem. 3,1"],
+    ["Ex 3; Samuel 3", ["Êxodo 3"], "Samuel 3"],
+    ["Samuel 3; Lc 1", ["Lucas 1"], "Samuel 3"],
+  ])("says what it can't read in «%s»", async (query, labels, unread) => {
+    component.onTyping(query)
+
+    expect(component.passageSuggestions.map((s) => s.label)).toEqual(
+      labels.map((label) => `Abrir ${label}`),
+    )
+    expect(component.unreadNote).toBe(`Não reconheço: ${unread}`)
+    expect(component.announcement).toBe(`Não reconheço: ${unread}`)
+
+    await component.onSearchSubmit(query)
+    expect(component.unreadNote).toBe("")
+  })
+
+  it.each([
+    "Jo 3,16; 4,1",
+    "Sl 23; 24",
+    "Gn 15,20-21.29",
+    "Jo 3,16.4,5",
+    "le joao 14, 1-6, depois romanos 8:38-39, o salmo 23 e 1 tessalonicenses 4,13-18",
+  ])("names nothing in «%s»", (query) => {
+    component.onTyping(query)
+
+    expect(component.passageSuggestions.length).toBeGreaterThan(0)
+    expect(component.unreadNote).toBe("")
+  })
+
+  it("offers all four passages named among words", () => {
+    component.onTyping(
+      "le joao 14, 1-6, depois romanos 8:38-39, o salmo 23 e 1 tessalonicenses 4,13-18",
+    )
+
+    expect(component.passageSuggestions.map((s) => s.label)).toEqual([
+      "Abrir João 14,1-6",
+      "Abrir Romanos 8,38-39",
+      "Escolher o Salmo 23",
+      "Abrir 1 Tessalonicenses 4,13-18",
+    ])
+  })
+
+  // A book run into its chapter is split at the verse's comma.
+  it.each([
+    ["Jo3,16", ["João 3,16"]],
+    ["1Cor13,4", ["1 Coríntios 13,4"]],
+    ["Jo 3,16, 1Cor13,4", ["João 3,16", "1 Coríntios 13,4"]],
+    ["Jo 3,16; 1Sam3,1", ["João 3,16", "1 Samuel 3,1"]],
+    ["1Sam3,1", ["1 Samuel 3,1"]],
+  ])("still reads «%s»", (query, labels) => {
+    component.onTyping(query)
+
+    expect(component.passageSuggestions.map((s) => s.label)).toEqual(
+      labels.map((label) => `Abrir ${label}`),
+    )
+    expect(component.unreadNote).toBe("")
+  })
+
   // Tapped, an offer fills the field: "psa 23" is no one's writing.
   it("writes a book as the Bible does in what it offers", () => {
     component.onTyping("Jo 3,16; sal 23")
@@ -163,15 +257,20 @@ describe("SearchComponent, a book's full name in a reference", () => {
     expect(component.passageSuggestions.at(-1)?.query).toBe("Sl 23")
   })
 
-  it.each(["Livro do Génesis", "amor em Coríntios"])(
-    "still searches «%s» as words",
-    async (query) => {
-      await component.onSearchSubmit(query)
+  it.each([
+    "Livro do Génesis",
+    "amor em Coríntios",
+    "deut",
+    "tess",
+    "Samue",
+    "mar",
+    "sal",
+  ])("still searches «%s» as words", async (query) => {
+    await component.onSearchSubmit(query)
 
-      expect(navigate).not.toHaveBeenCalled()
-      expect(search).toHaveBeenCalled()
-    },
-  )
+    expect(navigate).not.toHaveBeenCalled()
+    expect(search).toHaveBeenCalled()
+  })
 
   it("takes it for a place wherever else a search is run", () => {
     let outcome: unknown

@@ -32,6 +32,7 @@ import { BehaviorSubject, of, Subject, throwError } from "rxjs"
 import type { Mock } from "vitest"
 import { page } from "vitest/browser"
 import { CHOOSE_CHAPTER } from "../../bible-canon"
+import { KeepPlaceDirective } from "../../directives/keep-place/keep-place.directive"
 import { PagedNavigationDirective } from "../../directives/paged-navigation/paged-navigation.directive"
 import { indexBookmarkLabel } from "../../pastoral-index-bookmarks"
 import { AnalyticsService } from "../../services/analytics.service"
@@ -1984,6 +1985,21 @@ describe("BibleReaderComponent", () => {
       expect(component.pagedNav?.relayout).toHaveBeenCalledTimes(1)
     })
 
+    it("keeps the reader's line when the text's size changes", () => {
+      component.keepPlace = createSpyObj("KeepPlaceDirective", [
+        "restore",
+      ]) as unknown as KeepPlaceDirective
+
+      component.onTextSizeChange({
+        percent: 120,
+        min: 70,
+        max: 235,
+        canReset: true,
+      })
+
+      expect(component.keepPlace?.restore).toHaveBeenCalledTimes(1)
+    })
+
     // "Livro seguinte" is a link: auto-scroll stops when it is followed here,
     // not when it is opened in a new tab.
     it("stops auto-scroll for a plain click on the next book's card only", () => {
@@ -2260,6 +2276,24 @@ describe("BibleReaderComponent", () => {
         expect(view.paddingLeft).toBe("0px")
         expect(view.columnGap).toBe("0px")
       })
+
+      // Poetry's verse numbers hang into that margin (verse.component.css):
+      // told 20px of a tablet's 2vw, three digits were cut at the column's edge.
+      it.each([390, 834, 1500])(
+        "tell poetry the side margin a %ipx page has",
+        (px) => {
+          pagedAt(px)
+          const block = (fixture.nativeElement as HTMLElement).querySelector(
+            ".chapterBlock",
+          ) as HTMLElement
+          const probe = block.appendChild(document.createElement("div"))
+          probe.style.marginLeft = "var(--reader-side-margin)"
+
+          expect(getComputedStyle(probe).marginLeft).toBe(
+            getComputedStyle(block).paddingLeft,
+          )
+        },
+      )
 
       // A phone opens ragged-right; the menus' Justificado has to win over it.
       it("set a phone's text ragged-right until justified is chosen", () => {

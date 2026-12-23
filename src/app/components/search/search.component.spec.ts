@@ -2142,6 +2142,95 @@ describe("SearchComponent", () => {
       )
     })
 
+    // «40 versículos com estas palavras» and «Sem ligação: …» stayed under
+    // «Abrir João 14,1-6».
+    describe("and a reference is typed over the results", () => {
+      const john = {
+        id: "jhn",
+        abrv: "Jo",
+        shortName: "João",
+        name: "Evangelho segundo São João",
+        chapterCount: 21,
+      } as Book
+      const el = <T extends HTMLElement>(selector: string) =>
+        (fixture.nativeElement as HTMLElement).querySelector(selector) as T
+      const shown = (selector: string) =>
+        getComputedStyle(el(selector)).visibility === "visible"
+
+      beforeEach(() => {
+        bookService.findBook.mockImplementation((name: string) =>
+          name === "Jo" ? john : (undefined as unknown as Book),
+        )
+        referenceService.extract.mockImplementation((text: string) =>
+          text === "Jo 14"
+            ? [{ match: text, index: 0, book: "Jo", chapter: 14 }]
+            : [],
+        )
+      })
+
+      it("hides them, and shows them as they were for their words", async () => {
+        document.documentElement.style.setProperty("--app-inset-bottom", "0px")
+        offlineSearch.search.mockResolvedValue(
+          Array.from({ length: 40 }, (_, i) =>
+            stored("psa", i + 1, "O perdão."),
+          ),
+        )
+        fixture.detectChanges()
+        await component.onSearchSubmit("perdao")
+        fixture.detectChanges()
+        el(".results-section").scrollTop = 300
+        const scrolled = el(".results-section").scrollTop
+        expect(scrolled).toBeGreaterThan(0)
+
+        component.onTyping("Jo 14")
+
+        expect(el(".passage-suggestion").textContent).toContain("Abrir")
+        expect(shown(".results-count")).toBe(false)
+        expect(shown(".results-hint")).toBe(false)
+        expect(shown(".result-card")).toBe(false)
+        expect(el('[role="status"]').textContent?.trim()).toBe("")
+
+        component.onTyping("perdao")
+
+        expect(shown(".results-count")).toBe(true)
+        expect(el(".results-section").scrollTop).toBe(scrolled)
+        expect(el('[role="status"]').textContent).toContain("40 versículos")
+        expect(offlineSearch.search).toHaveBeenCalledTimes(1)
+        document.documentElement.style.removeProperty("--app-inset-bottom")
+      })
+
+      it("keeps them hidden while the reference is opened", async () => {
+        offlineSearch.search.mockResolvedValue([stored("gen", 3, "perdão")])
+        apiService.getVerse.mockReturnValue(new Subject<Verse>())
+        fixture.detectChanges()
+        await component.onSearchSubmit("perdao")
+        component.onTyping("Jo 14")
+
+        void component.onSearchSubmit("Jo 14")
+        fixture.detectChanges()
+
+        expect(shown(".result-card")).toBe(false)
+        expect(el('[role="status"]').textContent?.trim()).toBe("")
+      })
+
+      it("searches again for their words, not for the reference, once the connection is back", async () => {
+        offlineSearch.search.mockResolvedValue([stored("gen", 3, "perdão")])
+        apiService.search.mockReturnValue(
+          of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
+        )
+        fixture.detectChanges()
+        await component.onSearchSubmit("perdao")
+        component.onTyping("Jo 14")
+
+        network.isOffline = false
+        network.isOffline$.next(false)
+        expect(apiService.search).not.toHaveBeenCalled()
+
+        component.onTyping("perdao")
+        expect(apiService.search).toHaveBeenCalledWith("perdao", 1)
+      })
+    })
+
     describe("when the connection returns", () => {
       const offlineNote = "Sem ligação: procura as palavras no texto guardado."
       const failedNote = "A pesquisa pelo sentido não respondeu"
@@ -3194,6 +3283,78 @@ describe("SearchComponent", () => {
 
       expect(component.statusMessage).not.toBe("Qual salmo procura?")
       expect(component.hasSearched).toBe(false)
+    })
+
+    // «Sl 118,145» offered «Salmo 118 (117)», of 29 verses, first.
+    describe("with a verse only some of them have", () => {
+      beforeEach(() => {
+        apiService.getChapter.mockImplementation((_book, chapter) =>
+          of({
+            bookId: "psa",
+            number: chapter,
+            verses: Array.from(
+              { length: chapter === 119 ? 176 : 29 },
+              (_, i) => ({ number: i + 1 }) as Verse,
+            ),
+          }),
+        )
+      })
+
+      const asks = (verseStart: number) =>
+        referenceService.extract.mockReturnValue([
+          {
+            match: `Sl 118,${verseStart}`,
+            index: 0,
+            book: "Sl",
+            chapter: 118,
+            verses: [{ type: "single", verse: verseStart }],
+          },
+        ])
+
+      it("opens the one that has it", async () => {
+        asks(145)
+        await component.onSearchSubmit("Sl 118,145")
+
+        expect(component.psalmChoice).toBeNull()
+        expect(router.navigate).toHaveBeenCalledWith(["/", "psa", 119], {
+          queryParams: { verseStart: 145 },
+        })
+      })
+
+      it("offers to open it while typed", async () => {
+        asks(145)
+        component.onTyping("Sl 118,145")
+
+        await vi.waitFor(() =>
+          expect(component.passageSuggestions[0].label).toBe(
+            "Abrir Salmo 119 (118),145",
+          ),
+        )
+      })
+
+      it("says so when neither has it", async () => {
+        asks(200)
+        await component.onSearchSubmit("Sl 118,200")
+
+        expect(component.psalmChoice).toBeNull()
+        expect(component.noSuchPassage).toBe(true)
+        expect(router.navigate).not.toHaveBeenCalled()
+      })
+
+      it("still asks when both have it", async () => {
+        asks(5)
+        await component.onSearchSubmit("Sl 118,5")
+
+        expect(component.psalmChoice?.length).toBe(2)
+      })
+
+      it("still asks when the psalms can't be read", async () => {
+        apiService.getChapter.mockReturnValue(throwError(() => ({ status: 0 })))
+        asks(145)
+        await component.onSearchSubmit("Sl 118,145")
+
+        expect(component.psalmChoice?.length).toBe(2)
+      })
     })
 
     it("opens directly where both numberings agree", async () => {

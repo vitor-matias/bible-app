@@ -24,12 +24,14 @@ extension ChromeViewController {
         if usesVerticalBar {
             readerItem.leftBarButtonItems = nil
             readerItem.rightBarButtonItems = nil
-            navigationItem.title = state.selectionTitle
+            // A title takes a strip over the text, which laid the pages out
+            // anew under the verses just chosen: the pill names them instead.
+            navigationItem.title = nil
         }
         // Verses chosen: as Photos' select mode, the top bar has only ✕ and
         // what is chosen, the bottom one only what to do with it. Below, a
         // long reference ("Sl 119,103-105") sent Copiar and Partilhar into a
-        // ⋯ menu. The vertical bar keeps its column.
+        // ⋯ menu. The vertical bar keeps its column, and its passage pill.
         let selecting = state.selectionTitle != nil && !usesVerticalBar
         selectionTitleLabel.text = state.selectionTitle
         selectionTitleLabel.accessibilityLabel = state.selectionLabel ?? state.selectionTitle
@@ -99,7 +101,7 @@ extension ChromeViewController {
         // Verses chosen: the bar swaps its items, as Photos' does. The passage
         // is gone from the floating bar (the small one only shows with the bars
         // hidden, which a selection prevents); in the vertical bar, whose
-        // column keeps the passage, its title goes to the system bar's.
+        // column keeps the selection's buttons, the passage names what is chosen.
         let wasSelecting = (toolbar.items ?? []).contains(selectionCopyItem)
             || (toolbarItems ?? []).contains(selectionCopyItem)
         if state.selectionTitle != nil {
@@ -141,17 +143,24 @@ extension ChromeViewController {
     /// the name gives way, never them: don't lean on the ⋯ menu instead.
     private func configurePassage(_ state: ChromeState, enabled: Bool, room: CGFloat) {
         guard var config = passageButton.configuration else { return }
-        config.title = state.passageLabel
+        // Verses chosen in the vertical bar: a label, not the way to the picker,
+        // as the title it stands for elsewhere.
+        let chosen = usesVerticalBar ? state.selectionTitle : nil
+        config.title = chosen ?? state.passageLabel
         passageButton.configuration = config
         // Each shorter form only while the one applied so far is too wide: at
         // 390 pt "Sl 23 (22)" stays, "Sl 103 (102)" gives way to "Sl 103".
-        for label in state.passageShortLabels where passageButton.intrinsicContentSize.width > room {
+        for label in state.passageShortLabels where chosen == nil && passageButton.intrinsicContentSize.width > room {
             config.title = label
             passageButton.configuration = config
         }
         passageWidth.constant = max(room, 0)
-        passageButton.accessibilityLabel = state.passageAccessibilityLabel
-        passageButton.largeContentTitle = state.passageLabel
+        passageButton.accessibilityLabel = chosen.map { state.selectionLabel ?? $0 } ?? state.passageAccessibilityLabel
+        passageButton.accessibilityHint = chosen == nil ? "Escolher livro e capítulo" : nil
+        passageButton.accessibilityTraits = chosen == nil ? .button : .staticText
+        passageButton.largeContentTitle = chosen ?? state.passageLabel
+        // Not isEnabled, which would grey the words out.
+        passageButton.isUserInteractionEnabled = chosen == nil
         passageButton.isEnabled = enabled
         // Should it still land in a ⋯ menu, where a custom view shows as nothing.
         if #available(iOS 16.0, *) {

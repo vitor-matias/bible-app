@@ -667,6 +667,8 @@ span {
   color: dimgray;
   font-size: min(315%, 45vw / var(--text-zoom, 1));
   white-space: nowrap;
+  /* Safari sliced a float at the foot of a page in two. */
+  break-inside: avoid;
 }
 
 a:not(.floating-nav-button) {
@@ -1884,4 +1886,14 @@ html:has(.mat-bottom-sheet-container:not([mat-exit]) note-sheet)
   > :is(.mat-mdc-button-persistent-ripple, .mat-ripple) {
     clip-path: circle(18px);
   }
+}
+
+/* A chapter that opens in poetry with no heading: the number stands alone.
+   Its poetry goes below it, as under a heading: beside it, a long line dropped
+   under the number and left a gap after a short one. */
+verse:has(> .chapterAlone)
+  + verse
+  > .verseText:first-child
+  > br:first-child {
+  clear: left;
 }

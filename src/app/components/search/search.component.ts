@@ -152,6 +152,14 @@ interface PassageTarget {
   bookOnly?: boolean
 }
 
+/** A passage offered to open for what is typed. */
+interface Offer {
+  label: string
+  query: string
+  /** A psalm number with a verse: settled once the psalms are read. */
+  psalm?: PassageTarget
+}
+
 /** One of the psalms a bare psalm number may mean (showPsalmChoice). */
 export interface PsalmOption {
   psalm: number
@@ -210,7 +218,9 @@ export class SearchComponent {
    * What is typed names passages: offered at once, first, as "Abrir João
    * 3,16"; Return opens the first, a tap the one tapped.
    */
-  passageSuggestions: { label: string; query: string }[] = []
+  passageSuggestions: Offer[] = []
+  /** Pieces of a typed list naming no book known, said under the offers. */
+  unread: string[] = []
   /** The pastoral index's themes that what is typed names, offered with it. */
   themes: { slug: string; title: string }[] = []
   /**
@@ -498,7 +508,11 @@ export class SearchComponent {
     if (this.psalmChoice && query !== this.searchTerm.trim()) {
       this.dropPsalmChoice()
     }
-    this.passageSuggestions = query ? this.suggestPassages(query) : []
+    this.unread = []
+    this.passageSuggestions = query
+      ? this.suggestPassages(query, this.unread)
+      : []
+    void this.settlePsalmOffers(this.passageSuggestions)
     this.themes = themesNamed(query)
     this.pendingSearch = this.searchesOnPause(query)
     this.cdr.detectChanges()
@@ -547,8 +561,8 @@ export class SearchComponent {
    * reference ("1Cor13,4", "Sl 94 (95)"), with the book they borrow
    * ("1Cor 13,4; 4,1" offers "1Cor 4,1").
    */
-  private suggestPassages(query: string): { label: string; query: string }[] {
-    const { text, target, references } = this.resolvePassage(query)
+  private suggestPassages(query: string, unread: string[]): Offer[] {
+    const { text, target, references } = this.resolvePassage(query, unread)
     const first = target && this.suggestPassage(target, query)
     // Return opens the first: no other offer when it can't be opened.
     if (!first) return []
@@ -575,22 +589,19 @@ export class SearchComponent {
    * "Abrir João 3,16", "Abrir Evangelho segundo São Lucas", or, for a psalm
    * the liturgy numbers otherwise, the choice between the two.
    */
-  private suggestPassage(
-    target: PassageTarget,
-    query: string,
-  ): { label: string; query: string } | null {
+  private suggestPassage(target: PassageTarget, query: string): Offer | null {
     const { book, chapter, verseStart, verseEnd } = target
     if (book.introSlug || target.bookOnly) {
       return { label: `Abrir ${book.name}`, query }
     }
     // "Jo 99": nothing to open. Return says so (onSearchSubmit).
     if (beyondBook(target)) return null
-    if (
-      book.id === PSALMS_BOOK_ID &&
-      !target.pairedPsalm &&
-      isAmbiguousPsalmNumber(chapter)
-    ) {
-      return { label: `Escolher o Salmo ${chapter}`, query }
+    if (isAmbiguousPsalm(target)) {
+      return {
+        label: `Escolher o Salmo ${chapter}`,
+        query,
+        ...(verseStart !== undefined ? { psalm: target } : {}),
+      }
     }
     // The reader opens whole verses; the label keeps "9a" as typed.
     const verses =
@@ -601,6 +612,55 @@ export class SearchComponent {
     return { label: `Abrir ${passageLabel(book, chapter, verses)}`, query }
   }
 
+  /** «Abrir», not «Escolher», where only one of the psalms has the verse. */
+  private async settlePsalmOffers(offers: Offer[]): Promise<void> {
+    for (const offer of offers) {
+      const target = offer.psalm
+      if (target?.verseStart === undefined) continue
+      const psalms = await this.psalmsWithVerse(
+        target.chapter,
+        target.verseStart,
+      )
+      // Typed on, or taken up, meanwhile.
+      if (offers !== this.passageSuggestions) return
+      if (psalms.length > 1) continue
+      const settled = this.suggestPassage(
+        { ...target, chapter: psalms[0] ?? target.chapter, pairedPsalm: true },
+        offer.query,
+      )
+      if (settled) offer.label = settled.label
+      this.cdr.detectChanges()
+    }
+  }
+
+  /** Which of the psalms a bare number may mean have the verse asked for. */
+  private async psalmsWithVerse(
+    psalm: number,
+    verse: number,
+  ): Promise<number[]> {
+    const liturgical = psalmFromLiturgical(psalm)
+    const psalms = liturgical ? [psalm, liturgical.psalm] : [psalm]
+    const has = await Promise.all(
+      psalms.map((number) =>
+        firstValueFrom(
+          this.apiService.getChapter(PSALMS_BOOK_ID, number),
+          // Offline and not saved: it can't be told, so it stays offered.
+        ).then(
+          // Up to the last one: "20-21" may be stored as one, under 20.
+          ({ verses }) =>
+            !verses?.length ||
+            verses.some(
+              ({ number, numberLabel }) =>
+                verse <=
+                Math.max(number, Number(numberLabel?.split(/\D+/).at(-1)) || 0),
+            ),
+          () => true,
+        ),
+      ),
+    )
+    return psalms.filter((_, index) => has[index])
+  }
+
   /**
    * The passage a query names, which a search opens in the reader: a
    * reference ("Jo 3,16", "Sl 94 (95), 1-2") or a book's name. Null for words
@@ -609,7 +669,10 @@ export class SearchComponent {
    * to "Jo 3,16") must not navigate away. A pause searches a book's name as
    * words instead (searchesOnPause).
    */
-  private resolvePassage(query: string): {
+  private resolvePassage(
+    query: string,
+    unread: string[] = [],
+  ): {
     text: string
     target: PassageTarget | null
     references: BibleReference[]
@@ -624,6 +687,7 @@ export class SearchComponent {
       pair && pairedPsalm && pairBook
         ? pairedReference(pair, pairBook.abrv)
         : query,
+      unread,
     )
     const references = this.referenceService.extract(text)
 
@@ -673,6 +737,38 @@ export class SearchComponent {
       citedVerses: citedVerses(ref.verses),
       pairedPsalm,
     }
+  }
+
+  /** The line under the offers, when a piece of the list wasn't read. */
+  get unreadNote(): string {
+    return this.unread.length && this.passageSuggestions.length
+      ? `Não reconheço: ${this.unread.join("; ")}`
+      : ""
+  }
+
+  /**
+   * The field holds a reference, offered to open, over an earlier search: what
+   * that one found isn't about it. Hidden, not removed, so that going back to
+   * its words finds the list where it was.
+   */
+  get referenceTyped(): boolean {
+    return (
+      // Offered, or taken up and being looked up.
+      (this.passageSuggestions.length > 0 || this.opening) &&
+      this.hasSearched &&
+      // A book's name is also a word: its search is on the way.
+      !this.pendingSearch &&
+      !this.noSuchPassage &&
+      this.fieldText !== this.searchedWords &&
+      this.fieldText !== this.searchTerm.trim()
+    )
+  }
+
+  /** What the status region says. */
+  get announcement(): string {
+    if (this.pendingSearch) return "A procurar…"
+    if (this.noSuchPassage) return this.statusMessage
+    return this.unreadNote || (this.referenceTyped ? "" : this.statusMessage)
   }
 
   /** Shows the native search field, holding the current query. */
@@ -773,16 +869,35 @@ export class SearchComponent {
     this.pendingSearch = false
     // Taken up (tapped, or Return): no second copy of it above what follows.
     // A pause leaves the offer to open a book whose name it searches.
-    if (!typed) this.passageSuggestions = []
+    if (!typed) {
+      this.passageSuggestions = []
+      this.unread = []
+    }
     this.themes = themesNamed(query)
     const { text, target: named } = this.resolvePassage(query)
-    const target = typed && named?.bookOnly ? null : named
+    let target = typed && named?.bookOnly ? null : named
 
-    if (
-      target?.book.id === PSALMS_BOOK_ID &&
-      !target.pairedPsalm &&
-      isAmbiguousPsalmNumber(target.chapter)
-    ) {
+    // Only a psalm that has the verse asked for can be meant.
+    if (target && isAmbiguousPsalm(target) && target.verseStart !== undefined) {
+      this.opening = true
+      const psalms = await this.psalmsWithVerse(
+        target.chapter,
+        target.verseStart,
+      )
+      if (isStale()) return
+      this.opening = false
+      if (psalms.length === 0) {
+        this.abandonSearch()
+        if (revision === this.inputRevision) this.showNoSuchPassage()
+        this.cdr.detectChanges()
+        return
+      }
+      if (psalms.length === 1) {
+        target = { ...target, chapter: psalms[0], pairedPsalm: true }
+      }
+    }
+
+    if (target && isAmbiguousPsalm(target)) {
       this.showPsalmChoice(
         query,
         target.book,
@@ -1312,6 +1427,15 @@ function citedVerses(verses?: VerseReference[]): string | undefined {
   return verse.start === verse.end
     ? `${start}${endPart}`
     : `${start}-${verse.end}${endPart}`
+}
+
+/** A psalm number that names one psalm here and another in the liturgy. */
+function isAmbiguousPsalm({ book, chapter, pairedPsalm }: PassageTarget) {
+  return (
+    book.id === PSALMS_BOOK_ID &&
+    !pairedPsalm &&
+    isAmbiguousPsalmNumber(chapter)
+  )
 }
 
 function beyondBook({ book, chapter, bookOnly }: PassageTarget): boolean {

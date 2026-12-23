@@ -43,6 +43,7 @@ import {
   PASTORAL_INDEX_BOOK,
 } from "../../bible-canon"
 import { CopyReferenceDirective } from "../../directives/copy-reference.directive"
+import { KeepPlaceDirective } from "../../directives/keep-place/keep-place.directive"
 import {
   PagedNavigationDirective,
   PageState,
@@ -135,6 +136,7 @@ const TOUR_OFFER_DELAY_MS = 3000
     MatButtonModule,
     UnifiedGesturesDirective,
     PagedNavigationDirective,
+    KeepPlaceDirective,
     CopyReferenceDirective,
     AutoScrollControlsComponent,
     BookIntroComponent,
@@ -305,6 +307,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   @ViewChild(UnifiedGesturesDirective) gestures!: UnifiedGesturesDirective
   @ViewChild(PagedNavigationDirective) pagedNav?: PagedNavigationDirective
+  @ViewChild(KeepPlaceDirective) keepPlace?: KeepPlaceDirective
 
   @ViewChild("bookDrawerCloseButton") bookDrawerCloseButton!: ElementRef
   @ViewChild("chapterDrawerCloseButton") chapterDrawerCloseButton!: ElementRef
@@ -1764,6 +1767,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.textSize = size
     this.cdr.markForCheck()
     this.pagedNav?.relayout()
+    this.keepPlace?.restore()
   }
 
   checkIfNextVerseStartsWithQuote(index: number): boolean {

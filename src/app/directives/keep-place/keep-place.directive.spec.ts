@@ -1,0 +1,197 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  signal,
+  ViewChild,
+} from "@angular/core"
+import { ComponentFixture, TestBed } from "@angular/core/testing"
+import { AutoScrollService } from "../../services/auto-scroll.service"
+import { KeepPlaceDirective } from "./keep-place.directive"
+
+const VERSES = Array.from({ length: 30 }, (_, i) => i + 1)
+
+@Component({
+  // No scroll anchoring, as in WebKit: Chromium's would do part of the work.
+  template: `
+    <div
+      #scroller
+      style="height: 300px; overflow: auto; overflow-anchor: none; scroll-padding-top: 40px;"
+    >
+      <div #text [appKeepPlace]="enabled()" style="font: 20px/30px serif; width: 500px">
+        @for (n of verses; track n) {
+          <span class="verse"><sup>{{ n }}</sup>Verse {{ n }} opens here, and goes on for long enough to wrap onto more than one line at any of the widths used. </span>
+        }
+      </div>
+    </div>
+  `,
+  imports: [KeepPlaceDirective],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class HostComponent {
+  readonly verses = VERSES
+  readonly enabled = signal(true)
+  @ViewChild("scroller", { static: true }) scroller!: ElementRef<HTMLElement>
+  @ViewChild("text", { static: true }) text!: ElementRef<HTMLElement>
+  @ViewChild(KeepPlaceDirective) keeper!: KeepPlaceDirective
+}
+
+const wait = (ms = 400) => new Promise((resolve) => setTimeout(resolve, ms))
+
+describe("KeepPlaceDirective", () => {
+  let fixture: ComponentFixture<HostComponent>
+  let scroller: HTMLElement
+  let text: HTMLElement
+
+  beforeEach(async () => {
+    fixture = TestBed.createComponent(HostComponent)
+    fixture.detectChanges()
+    scroller = fixture.componentInstance.scroller.nativeElement
+    text = fixture.componentInstance.text.nativeElement
+    await wait()
+  })
+
+  /** The first character of the top line, under the scroll padding. */
+  function topWord(): Range {
+    const box = text.getBoundingClientRect()
+    const y = scroller.getBoundingClientRect().top + 40 + 12
+    const caret = document.caretRangeFromPoint(box.left + 1, y) as Range
+    const range = document.createRange()
+    range.setStart(caret.startContainer, caret.startOffset)
+    range.setEnd(caret.startContainer, caret.startOffset + 1)
+    return range
+  }
+
+  /** How far the line holding `range` is below the view's top. */
+  const fromTop = (range: Range) =>
+    range.getBoundingClientRect().top -
+    scroller.getBoundingClientRect().top -
+    40
+
+  /** Puts the first line of a verse `into` px above the view's top. */
+  async function readAt(verse: number, into = 0): Promise<void> {
+    const line = text.querySelectorAll("sup")[verse - 1].getBoundingClientRect()
+    scroller.scrollTop +=
+      line.top - scroller.getBoundingClientRect().top - 40 + into
+    await wait()
+  }
+
+  async function resize(width: number): Promise<void> {
+    text.style.width = `${width}px`
+    await wait()
+  }
+
+  it("keeps the line at the top through another width", async () => {
+    await readAt(14)
+    const word = topWord()
+
+    for (const width of [250, 700]) {
+      await resize(width)
+      expect(Math.abs(fromTop(word))).toBeLessThan(10)
+    }
+  })
+
+  it("comes back to exactly where it was when nothing was scrolled", async () => {
+    await readAt(14, 7)
+    const before = scroller.scrollTop
+
+    await resize(250)
+    await resize(500)
+
+    expect(scroller.scrollTop).toBe(before)
+  })
+
+  it("keeps how far into a verse the reader was", async () => {
+    // One verse taller than the view, read from its middle.
+    const long = text.querySelectorAll(".verse")[19].lastChild as Text
+    long.data = "and the reading goes on ".repeat(80)
+    await readAt(20, 300)
+    const word = topWord()
+    expect(word.startContainer).toBe(long)
+
+    await resize(250)
+
+    expect(Math.abs(fromTop(word))).toBeLessThan(10)
+  })
+
+  it("notes a new place once the reader scrolls on", async () => {
+    await readAt(14)
+    await resize(250)
+    await readAt(22)
+    const word = topWord()
+
+    await resize(500)
+
+    expect(Math.abs(fromTop(word))).toBeLessThan(10)
+  })
+
+  it("stays at the very top", async () => {
+    await readAt(14)
+    scroller.scrollTop = 0
+    await wait()
+
+    await resize(250)
+
+    expect(scroller.scrollTop).toBe(0)
+  })
+
+  it("leaves a change of height alone", async () => {
+    await readAt(14)
+    const before = scroller.scrollTop
+
+    scroller.style.height = "150px"
+    await wait()
+    text.style.paddingBottom = "500px"
+    await wait()
+
+    expect(scroller.scrollTop).toBe(before)
+  })
+
+  it("follows a new text size when asked to", async () => {
+    await readAt(14)
+    const word = topWord()
+
+    text.style.font = "30px/45px serif"
+    fixture.componentInstance.keeper.restore()
+
+    expect(Math.abs(fromTop(word))).toBeLessThan(15)
+  })
+
+  it("waits for the finger to lift", async () => {
+    await readAt(14)
+    const word = topWord()
+    const touch = new Touch({ identifier: 1, target: text })
+    text.dispatchEvent(
+      new TouchEvent("touchstart", { bubbles: true, touches: [touch] }),
+    )
+    const before = scroller.scrollTop
+
+    await resize(250)
+    expect(scroller.scrollTop).toBe(before)
+
+    text.dispatchEvent(
+      new TouchEvent("touchend", { bubbles: true, touches: [] }),
+    )
+    expect(Math.abs(fromTop(word))).toBeLessThan(10)
+  })
+
+  it("tells auto-scroll the move was not the reader's", async () => {
+    const resync = vi.spyOn(TestBed.inject(AutoScrollService), "resync")
+    await readAt(14)
+
+    await resize(250)
+
+    expect(resync).toHaveBeenCalled()
+  })
+
+  it("does nothing in page view", async () => {
+    fixture.componentInstance.enabled.set(false)
+    fixture.detectChanges()
+    await readAt(14)
+    const before = scroller.scrollTop
+
+    await resize(250)
+
+    expect(scroller.scrollTop).toBe(before)
+  })
+})

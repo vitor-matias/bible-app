@@ -54,6 +54,12 @@ const stripDiacritics = (value: string) =>
 const TYPED_NAME_RE = /^(?:[1-3]\D+|\D+)(?=\d)/
 /** What may stand between the references of a list; not the dot of "1.ª". */
 const JOINT_RE = /([;,]|\.(?!\s*[ªº])|\se\s)/i
+/** A piece that opens with a book's name, not with numbers ("16,18"). */
+const WORDS_FIRST_RE =
+  /^\s*(?:(?:[1-3]|I{1,3}(?=\s))\s*(?:\.?\s*[ªº])?\s*)?\p{L}{2}/u
+/** A word or two and a chapter number: meant as a reference. */
+const LOOKS_LIKE_REFERENCE_RE =
+  /^\s*(?:(?:[1-3]|I{1,3}(?=\s))\s*(?:\.?\s*[ªº])?\s*)?\p{L}{2,}\.?(?:\s+\p{L}{2,}\.?)?\s*\d/u
 /** "I ", "II", "1ª", "1.ª" before the name of a numbered book. */
 const TYPED_ORDINAL_RE = /^(III|II|I|[1-3])\s*(?:\.?\s*[ªº])?\s*(?=\p{L})/iu
 
@@ -187,13 +193,12 @@ export class BibleReferenceService {
    * 3", "Atos 2; I Cor 13". For what a reader types only: in the Bible's own
    * notes "Atos" and "I" are mostly words.
    */
-  asTyped(query: string): string {
-    // Joints and pieces in turn. A joint parts two references only when one
-    // starts after it: the comma of "3,14" and the dot of "16.18" don't.
-    const [first, ...rest] = query.split(JOINT_RE)
-    const parts = [first]
-    for (let i = 0; i < rest.length; i += 2) {
-      const [joint, piece] = [rest[i], rest[i + 1]]
+  asTyped(query: string, unread?: string[]): string {
+    if (unread) return this.readList(query, unread)
+    // A joint parts two references only when one starts after it.
+    const [first, ...rest] = this.readingsOf(query)
+    const parts = [first.piece]
+    for (const { joint, piece } of rest) {
       if (this.asReference(piece) === undefined) {
         parts[parts.length - 1] += joint + piece
       } else {
@@ -211,6 +216,56 @@ export class BibleReferenceService {
         .map((part) => this.asReference(part) ?? part)
         .join("")
     )
+  }
+
+  /**
+   * The pieces of a list and the joint before each. Numbers stay with the
+   * piece before: the comma of "3,14" and the dot of "16.18" part nothing.
+   */
+  private readingsOf(query: string): { joint: string; piece: string }[] {
+    const [first, ...rest] = query.split(JOINT_RE)
+    const readings = [{ joint: "", piece: first }]
+    for (let i = 0; i < rest.length; i += 2) {
+      const [joint, piece] = [rest[i], rest[i + 1]]
+      if (WORDS_FIRST_RE.test(piece)) readings.push({ joint, piece })
+      else readings[readings.length - 1].piece += joint + piece
+    }
+    return readings
+  }
+
+  /**
+   * asTyped for a list of readings: one with a book that isn't known is taken
+   * out, numbers and all, and put in `unread`. Left in, `extract` gave its
+   * numbers to the book before.
+   */
+  private readList(query: string, unread: string[]): string {
+    const whole = this.asTyped(query)
+    const readings = this.readingsOf(query)
+    const knows = (text: string) =>
+      this.extract(text).some(
+        (ref) => !!this.bookService.findTypedBook(ref.book, { fullName: true }),
+      )
+    const list =
+      readings.length > 1 &&
+      (knows(whole) ||
+        (LOOKS_LIKE_REFERENCE_RE.test(readings[0].piece) &&
+          readings.some((r) => this.asReference(r.piece) !== undefined)))
+    if (!list) return whole
+
+    let text = ""
+    for (const { joint, piece } of readings) {
+      const known = this.asReference(piece)
+      if (
+        known === undefined &&
+        LOOKS_LIKE_REFERENCE_RE.test(piece) &&
+        !knows(piece)
+      ) {
+        unread.push(piece.trim().replace(/[\s.,;:!?]+$/, ""))
+      } else {
+        text += joint + (known ?? piece)
+      }
+    }
+    return text
   }
 
   /** `query` with a book `extract` knows, if a reference is what it starts with. */
@@ -232,7 +287,13 @@ export class BibleReferenceService {
       .replace(TYPED_ORDINAL_RE, (_, n: string) =>
         /\d/.test(n) ? `${n} ` : `${n.length} `,
       )
-    const book = bookOf(name) ?? bookOf(numbered)
+    const shortOf = (named: string) =>
+      this.bookService.findTypedBook(named, {
+        fullName: true,
+        shortForm: true,
+      })
+    const book =
+      bookOf(name) ?? bookOf(numbered) ?? shortOf(name) ?? shortOf(numbered)
     if (!book) return undefined
     const named =
       query.slice(0, start) + book.abrv.trim() + typed.slice(name.length)

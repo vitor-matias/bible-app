@@ -83,6 +83,17 @@ describe("global styles", () => {
     bar.remove()
   })
 
+  // Safari sliced it between two pages. Chromium, where specs run, moves a
+  // float whole, so only the rule can be checked.
+  it("keeps the chapter number whole in a page", () => {
+    const number = document.createElement("div")
+    number.className = "chapterNumber"
+    document.body.append(number)
+
+    expect(getComputedStyle(number).breakInside).toBe("avoid")
+    number.remove()
+  })
+
   // At the largest sizes a result's long word ran out of its card and was cut.
   it("breaks a long word inside a search result, with a hyphen", () => {
     const screen = document.createElement("div")

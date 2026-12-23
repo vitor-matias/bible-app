@@ -255,7 +255,9 @@ export class BookService {
     text: string,
     // For a reference's book only: a full name on its own, or "sal", is words
     // to search.
-    { fullName = false } = {},
+    // shortForm, for what a reader types only: the beginning of one book's
+    // name, "1 Sam", "Deut".
+    { fullName = false, shortForm = false } = {},
   ): Book | undefined {
     const books = this.getBooks().filter(
       (book) => !book.introSlug && book.id !== "about",
@@ -267,8 +269,28 @@ export class BookService {
       this.findBookByName(text, books) ||
       (fullName
         ? (this.findByFullName(text, books) ?? this.findOtherName(text))
-        : undefined)
+        : undefined) ||
+      (shortForm ? this.findByShortForm(text, books) : undefined)
     )
+  }
+
+  /**
+   * Three letters or more that begin one book's name, and only one; its number
+   * counts, so "Tess" alone is neither letter.
+   */
+  private findByShortForm(typed: string, books: Book[]): Book | undefined {
+    const compact = (name: string) =>
+      name
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]|\s/g, "")
+        .toLocaleLowerCase()
+    // "Sam." as it is often written.
+    const start = compact(typed.replace(/\./g, ""))
+    if (start.replace(/^[1-3]/, "").length < 3) return undefined
+    const found = books.filter((book) =>
+      compact(book.shortName).startsWith(start),
+    )
+    return found.length === 1 ? found[0] : undefined
   }
 
   /** "Livro do Génesis", the name the app shows over the book. */
