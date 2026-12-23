@@ -884,7 +884,9 @@ private fun NotesSheet(chrome: ChromeController, sheet: Sheet.Notes) {
     ChromeSheet(chrome, sheet, sheetState) {
         Box {
             Column {
-                SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(start = 24.dp, end = 4.dp)) {
+                // Not SheetTitleRow: ⋮ is small enough to stay on the line, and the title wraps.
+                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SheetTitle(state.title, Modifier.weight(1f))
                     Box {
                         BarButton(R.drawable.ic_more_vert, "Mais opções") { menu = true }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -909,6 +911,7 @@ private fun NotesSheet(chrome: ChromeController, sheet: Sheet.Notes) {
                             )
                         }
                     }
+                    BarButton(R.drawable.ic_close, "Fechar") { closer.close() }
                 }
                 Column(Modifier.padding(horizontal = 24.dp)) {
                     Text(state.kept, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -946,10 +949,17 @@ private fun NotesSheet(chrome: ChromeController, sheet: Sheet.Notes) {
     }
 }
 
+/** Passage, colour and note (`spoken`), then what was written and the verses: each once. */
+internal fun noteRowSpoken(entry: NotesSheetState.Entry) =
+    listOfNotNull(entry.spoken, entry.title, entry.note, entry.text).filter { it.isNotEmpty() }.joinToString(". ")
+
 @Composable
 private fun NoteRow(entry: NotesSheetState.Entry, onClick: () -> Unit) {
     val title = entry.title
     val note = entry.note
+    val text = entry.text
+    val colors = MaterialTheme.colorScheme
+    val quiet = SpanStyle(color = colors.onSurfaceVariant, fontSize = MaterialTheme.typography.bodyMedium.fontSize)
     ListItem(
         leadingContent = {
             val color = entry.color
@@ -959,14 +969,15 @@ private fun NoteRow(entry: NotesSheetState.Entry, onClick: () -> Unit) {
                 Icon(painterResource(R.drawable.ic_edit_note), contentDescription = null)
             }
         },
-        supportingContent = if (title == null && note == null) null else {
+        supportingContent = if (text == null && title == null && note == null) null else {
             {
                 Column {
+                    text?.let { Text(it, color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     title?.let {
                         Text(
                             it,
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = colors.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -978,9 +989,14 @@ private fun NoteRow(entry: NotesSheetState.Entry, onClick: () -> Unit) {
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier
             .clickable(role = Role.Button, onClickLabel = "Abrir a passagem", onClick = onClick)
-            .clearAndSetSemantics { contentDescription = listOfNotNull(entry.spoken, title, note).joinToString(". ") },
+            .clearAndSetSemantics { contentDescription = noteRowSpoken(entry) },
     ) {
-        Text(entry.label)
+        Text(
+            buildAnnotatedString {
+                append(entry.label)
+                entry.color?.let { withStyle(quiet) { append(" · ${it.name}") } }
+            },
+        )
     }
 }
 

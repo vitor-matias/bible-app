@@ -440,10 +440,12 @@ data class NotesSheetState(
         val title: String?,
         /** The note's text; null for a highlight. */
         val note: String?,
-        /** The highlight's colour; null for a note. */
+        /** The highlight's colour; null for a note on its own. */
         val color: MarkColor?,
-        /** What TalkBack says first: "Nota: Mateus 5,3". */
+        /** What TalkBack says first: "Mateus 5,3, sublinhado a azul, nota". */
         val spoken: String,
+        /** The start of the verses' text; null until loaded, or without it. */
+        val text: String? = null,
     )
 
     companion object {
@@ -461,6 +463,7 @@ data class NotesSheetState(
                     note = entry.optNullableString("note"),
                     color = entry.optJSONObject("color")?.let(MarkColor::from),
                     spoken = entry.optString("spoken"),
+                    text = entry.optNullableString("text"),
                 )
             }
                 // The list is keyed by them: a repeat would crash it.
