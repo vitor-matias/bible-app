@@ -279,6 +279,22 @@ describe("ToastService", () => {
     expect(navigate).toHaveBeenCalledWith(["/mais365"], {})
   })
 
+  // The day picked lives in the address alone: a bare one showed today's.
+  it("goes back to the plan on the day the reading was picked from", () => {
+    const service = create(false)
+    const navigate = vi
+      .spyOn(TestBed.inject(Router), "navigate")
+      .mockResolvedValue(true)
+    service.showReturnToPlan(0)
+    const data = snackBar.openFromComponent.mock.lastCall?.[1]?.data as {
+      returnUrl: () => void
+    }
+    data.returnUrl()
+    expect(navigate).toHaveBeenCalledWith(["/mais365"], {
+      queryParams: { dia: 0 },
+    })
+  })
+
   // Its day ended or let go: the way back to the plan leads nowhere.
   it("takes down the way back to the plan, and only that one", () => {
     const service = create(false)

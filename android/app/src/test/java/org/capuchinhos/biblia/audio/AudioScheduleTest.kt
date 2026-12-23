@@ -53,6 +53,14 @@ class AudioScheduleTest {
         assertEquals(-1, segmentAt(segs, "a", 31.0))
     }
 
+    // Review: a place saved in whole seconds, just before its part, was held by none.
+    @Test
+    fun aLittleBeforeAPartsStartIsThatParts() {
+        val later = listOf(Segment("a", 725.79, 900.0, null, "T", "A", 0.0))
+        assertEquals(0, segmentAt(later, "a", 725.0))
+        assertEquals(-1, segmentAt(later, "a", 700.0))
+    }
+
     // Review: a seek clamped to the chapter's end found no segment, and played on past it.
     @Test
     fun theLastSegmentHoldsItsOwnEnd() {

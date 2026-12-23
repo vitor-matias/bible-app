@@ -627,9 +627,18 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   protected skip(seconds: number): void {
     if (seconds < 0 && this.inPlan() && this.loaded()) {
       this.player.seek(
-        Math.max(this.chapterStart(), this.player.position() + seconds),
+        Math.max(this.backFloor(), this.player.position() + seconds),
       )
     } else this.player.skip(seconds)
+  }
+  /**
+   * As far back as −15 s goes: the stage's start. In the jingle before a
+   * reading the stage is already that one, ahead: the reading just ended.
+   */
+  private backFloor(): number {
+    const start = this.chapterStart()
+    if (this.player.position() >= start) return start
+    return this.plan.previous()?.episode.start ?? 0
   }
   private readonly here = computed(
     () => this.whole()?.elapsed ?? this.player.position(),
@@ -966,15 +975,17 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     // «Ouvir este capítulo»: the card plays as it opens, once its episode is
     // known (blind tests: a paused card at 0:00 needed a second tap).
     effect(() => {
-      if (!this.player.playOnOpen() || !this.audioMode()) return
+      if (!this.player.playOnOpen()) return
       // Not before its lookup has answered: a card just made hasn't asked yet.
       const status = this.episodes.status()
       if (status !== "resolved" && status !== "error" && status !== "local")
         return
       const entry = this.entry()
       untracked(() => {
+        // Spent however the lookup went: kept after a failed one, a later
+        // chapter began by itself.
         this.player.playOnOpen.set(false)
-        if (entry && !this.playingThis()) this.toggleAudio()
+        if (entry && this.audioMode() && !this.playingThis()) this.toggleAudio()
       })
     })
     // «Ouvir» can return without toggleMode(): a chapter with an episode comes
@@ -1178,6 +1189,15 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   protected skipStep(step: -1 | 1): void {
     if (!this.verseMode()) {
       this.skip(step * 15)
+      return
+    }
+    // In the jingle the verses shown are the next reading's, all ahead.
+    if (
+      step < 0 &&
+      this.inPlan() &&
+      this.player.position() < this.chapterStart()
+    ) {
+      this.skip(-15)
       return
     }
     const marks = this.verseMarks()

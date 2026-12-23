@@ -2033,6 +2033,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   /** ✕ in the apps: a control only the day held goes, not left as auto-scroll's. */
   onPlayerClosed(): void {
     this.heldByPlan.set(false)
+    this.player.playOnOpen.set(false)
     // Put away until the 🎧 opens it, on this chapter and the next ones (owner),
     // and in either view: closed in scrolling it came back in the pages.
     this.player.setClosedInPages(true)

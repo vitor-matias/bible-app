@@ -813,6 +813,21 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(localStorage.getItem("audioLast")).toBe(saved)
   })
 
+  // Kept after a failed lookup, a later chapter began by itself.
+  it("forgets «Ouvir» once the lookup fails", async () => {
+    const player = TestBed.inject(PodcastPlayerService)
+    player.playOnOpen.set(true)
+    player.mode.set("audio")
+    try {
+      render("exo", 5)
+      await answer(null)
+      TestBed.tick()
+      expect(player.playOnOpen()).toBe(false)
+    } finally {
+      player.mode.set("scroll")
+    }
+  })
+
   // Blind tests: «Ouvir este capítulo» opened a paused card at 0:00.
   it("plays at once when «Ouvir este capítulo» opens it", async () => {
     const player = TestBed.inject(PodcastPlayerService)
@@ -1504,6 +1519,23 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       vi.spyOn(TestBed.inject(Router), "navigate").mockResolvedValue(true)
       fixture.componentRef.setInput("noText", true)
       fixture.detectChanges()
+    })
+
+    // The stage is already the next reading's there: −15 s jumped ahead to it.
+    it("goes back into the reading just ended, from the jingle after it", async () => {
+      const player = TestBed.inject(PodcastPlayerService)
+      player.throughEpisode.set(true)
+      player.mode.set("audio")
+      TestBed.inject(Mais365Service).active.set({
+        ...day,
+        readings: [reading(5, 56.5, 357.5), reading(6, 362.5, 492.1)],
+      })
+      player.toggle({ ...day3, start: 0, end: 56.5 })
+      stream = audio()
+      at(300)
+      at(359)
+      tap(byLabel("Recuar 15 segundos"))
+      expect(stream.currentTime).toBe(344)
     })
 
     it("draws nothing while no day plays", () => {

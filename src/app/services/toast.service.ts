@@ -235,11 +235,15 @@ export class ToastService {
   }
 
   /** The way back to the +365 reflection still playing, from one of its readings. */
-  showReturnToPlan(): void {
+  showReturnToPlan(day?: number): void {
     this.showWayBack(
       "Voltar ao plano de leitura",
       (extras: NavigationExtras = {}) =>
-        this.router.navigate(["/mais365"], extras),
+        this.router.navigate(["/mais365"], {
+          ...extras,
+          // The day picked lives in the address alone (Mais365Component).
+          ...(day !== undefined && { queryParams: { dia: day } }),
+        }),
       (url) => url.split(/[?#]/)[0] === "/mais365",
       undefined,
       true,

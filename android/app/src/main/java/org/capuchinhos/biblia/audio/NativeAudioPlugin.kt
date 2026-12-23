@@ -387,8 +387,11 @@ class NativeAudioPlugin : Plugin() {
                     dropped = true
                 }
             }
+            // A held part keeps its segment (offline, never ready for follow()): without it the
+            // next ▶ ended the session.
+            val held = schedule?.segments?.getOrNull(seg)?.takeIf { cur?.held == true }
             schedule = value
-            seg = -1
+            seg = if (held != null && value != null) remapPendingSwitch(held, value.segments) else -1
             // A gap under way outlasts it: the page re-sends one as the player goes on into the
             // next chapter, which cut the breath to nothing.
             // Each part's card drawn now: at a part's start it's swapped in at once.

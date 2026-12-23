@@ -83,7 +83,10 @@ internal fun segmentAt(segments: List<Segment>, url: String, pos: Double, hint: 
         return s.url == url && pos >= s.start - SKIP_TOLERANCE_S && inside
     }
     if (hint in segments.indices && holds(hint)) return hint
-    return segments.indices.firstOrNull(::holds) ?: -1
+    // A little before a part's start (a saved place resumed) is that part's, as iOS has it: held by
+    // none, nothing stopped it at its end.
+    return segments.indices.firstOrNull(::holds)
+        ?: segments.indexOfFirst { it.url == url && pos < it.start && it.start - pos < 5 }
 }
 
 /** Where the segment a switch waits on ([old], from the replaced schedule) sits in [segments]: same stream and start. -1 gone. */

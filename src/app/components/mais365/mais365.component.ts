@@ -554,9 +554,9 @@ export class Mais365Component implements OnInit, OnDestroy {
     return Math.max(0, Math.min(unread, due - this.read()))
   })
 
-  protected followReading(event: MouseEvent): void {
+  protected followReading(event: MouseEvent, day: PlanDay): void {
     // A new tab or window: the plan stays here, with nothing to go back to.
-    if (!leftToTheBrowser(event)) this.toast.showReturnToPlan()
+    if (!leftToTheBrowser(event)) this.toast.showReturnToPlan(day.day)
   }
 
   protected select(day: PlanDay): void {
