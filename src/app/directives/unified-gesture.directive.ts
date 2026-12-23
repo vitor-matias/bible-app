@@ -49,9 +49,13 @@ export function textZoom(document: Document): number {
   return Number.parseFloat(noted) || 1
 }
 
-/** The largest size on offer: MAX_FONT_SIZE in all, the system's zoom included. */
+/**
+ * The largest size on offer: MAX_FONT_SIZE in all, the system's zoom included,
+ * and never more than it of the app's own under a zoom below 1.
+ */
 function maxFontSize(zoom: number): number {
-  return Math.max(100, Math.floor(MAX_FONT_SIZE / zoom))
+  const room = Math.max(100, Math.floor(MAX_FONT_SIZE / zoom))
+  return Math.min(MAX_FONT_SIZE, room)
 }
 
 /**
@@ -135,7 +139,7 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   private readonly RELEASE_WINDOW = 100
   private swipeAxis: "x" | "y" | null = null
   private readonly MIN_FONT_SIZE = MIN_FONT_SIZE
-  private MAX_FONT_SIZE = MAX_FONT_SIZE
+  private maxSize = MAX_FONT_SIZE
   private zoom = 1
   /** A pinch changing the size by less than this leaves the percent as shown. */
   private readonly PINCH_MIN_CHANGE = 0.5
@@ -162,7 +166,7 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
     const element = this.el.nativeElement
     // Noted before any route draws; a new system size restarts the activity.
     this.zoom = textZoom(this.document)
-    this.MAX_FONT_SIZE = maxFontSize(this.zoom)
+    this.maxSize = maxFontSize(this.zoom)
     const size = startingFontSize(
       this.preferencesService.getFontSize(this.getFontSizeContext()),
       () => this.systemTextSize.percent(),
@@ -376,7 +380,7 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
     const newFontSize = this.BASE_FONT_SIZE * scale
     const clampedFontSize = Math.max(
       this.MIN_FONT_SIZE,
-      Math.min(newFontSize, this.MAX_FONT_SIZE),
+      Math.min(newFontSize, this.maxSize),
     )
 
     this.setFontSize(clampedFontSize)
@@ -445,7 +449,7 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
     this.textSizeChange.emit({
       percent: Math.round(this.currentFontSize),
       min: this.MIN_FONT_SIZE,
-      max: this.MAX_FONT_SIZE,
+      max: this.maxSize,
       // A size of the reader's own: without one the text is at its default.
       canReset:
         this.preferencesService.getFontSize(this.getFontSizeContext()) !== null,
@@ -455,7 +459,7 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   private adjustFontSize(delta: number): void {
     const nextSize = Math.max(
       this.MIN_FONT_SIZE,
-      Math.min(this.MAX_FONT_SIZE, this.currentFontSize + delta),
+      Math.min(this.maxSize, this.currentFontSize + delta),
     )
     // A+ at the zoom's cap must not save it over a larger size held back.
     if (this.zoom > 1 && nextSize === this.currentFontSize) return

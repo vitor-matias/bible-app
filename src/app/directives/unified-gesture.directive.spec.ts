@@ -137,6 +137,13 @@ describe("UnifiedGesturesDirective", () => {
       expect(shown().max).toBe(100)
     })
 
+    // A small system font left room for 276% of the app's own.
+    it("offers no more than 235% under a zoom below 1", () => {
+      root.style.setProperty("--text-zoom", "0.85")
+      directive.ngOnInit()
+      expect(shown().max).toBe(235)
+    })
+
     it("counts the zoom for large-text, at the standard size too", () => {
       directive.ngOnInit()
       expect(rendererSpy.addClass).toHaveBeenCalledWith(element, "large-text")
