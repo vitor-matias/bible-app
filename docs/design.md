@@ -61,16 +61,16 @@ each end, the title, passage or search field between.
 
 | Part | Look |
 |---|---|
-| Icon button | 24px icon in a 36px ring, inside a 44–48px target (40px for study mode's menu) |
+| Icon button | 24px icon in a 36px ring, inside a 44–48px target |
 | Passage (book and chapter) | 36px pill outlined like the buttons, a hairline between its halves, a ▾ on each |
 | Title | Roboto 500, 18px |
 
 | State | Icon button |
 |---|---|
-| Default | 1px ring, cream at 50% |
+| Default | 1px ring (`--bar-ring`, 5:1 on the brown) round a faint cream fill (`--bar-tint`) |
 | Hover, press | A light fill, kept inside the ring |
 | Focus | 2px cream outline around the ring |
-| Disabled (study mode's ‹ ›) | Fainter icon and ring |
+| Disabled (study mode's ‹ ›) | Fainter icon and ring, no fill |
 
 The rings come from one rule at the end of `styles.css`, by class name: `menuButton`,
 `backButton`, `searchButton` or `chrome-step` inside a `mat-toolbar` or `.study-chrome`.

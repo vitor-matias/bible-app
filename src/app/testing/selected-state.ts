@@ -67,10 +67,26 @@ export function expectSelected(
   }
 }
 
-/** The 36px outline styles.css draws inside a brown bar's icon button. */
+/**
+ * The 36px outline styles.css draws inside a brown bar's icon button: seen in
+ * sunlight, 4.5:1 on the brown, round a faint tint the icon still reads on.
+ */
 export function expectOutlined(button: Element | null): void {
   const ring = getComputedStyle(button as Element, "::after")
   expect(ring.borderTopWidth).toBe("1px")
   expect(ring.borderTopStyle).toBe("solid")
   expect([ring.width, ring.height]).toEqual(["36px", "36px"])
+  expectBarRing(ring)
+}
+
+/** A button on a brown bar: its ring and its tint, as the pill's. */
+export function expectBarRing(style: CSSStyleDeclaration): void {
+  const brown = "rgb(84, 61, 39)"
+  expect(
+    contrastRatio(style.borderTopColor, brown, brown),
+  ).toBeGreaterThanOrEqual(4.5)
+  expect(style.backgroundColor).toBe("rgba(250, 235, 215, 0.12)")
+  expect(
+    contrastRatio("rgb(250, 235, 215)", style.backgroundColor, brown),
+  ).toBeGreaterThanOrEqual(4.5)
 }

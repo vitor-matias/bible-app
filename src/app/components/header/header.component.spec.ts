@@ -38,7 +38,11 @@ import { StudyModeService } from "../../services/study-mode.service"
 import { ThemeService } from "../../services/theme.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { contrastRatio } from "../../testing/contrast"
-import { expectOutlined, inLook } from "../../testing/selected-state"
+import {
+  expectBarRing,
+  expectOutlined,
+  inLook,
+} from "../../testing/selected-state"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
 import {
   MENU_BUTTON,
@@ -320,7 +324,7 @@ describe("HeaderComponent", () => {
     }
   })
 
-  it("puts cream text and icons straight on the brown, with no pills but an outline round each control", () => {
+  it("puts cream text and icons straight on the brown, each control in a faint ring", () => {
     const host = fixture.nativeElement as HTMLElement
     const root = document.documentElement
     const wasDark = root.classList.contains("dark-theme")
@@ -340,7 +344,10 @@ describe("HeaderComponent", () => {
           const style = getComputedStyle(
             host.querySelector(selector) as Element,
           )
-          expect(style.backgroundColor, selector).toBe("rgba(0, 0, 0, 0)")
+          if (selector === ".bookSelectorButton") expectBarRing(style)
+          else {
+            expect(style.backgroundColor, selector).toBe("rgba(0, 0, 0, 0)")
+          }
           expect(style.boxShadow, selector).toBe("none")
           expect(style.borderTopWidth, selector).toBe(
             selector === ".bookSelectorButton" ? "1px" : "0px",
@@ -736,10 +743,15 @@ describe("HeaderComponent", () => {
         expect(colour(step("next"))).not.toBe(colour(step("prev")))
       })
 
-      it("is a 44px target", () => {
-        const box = step("next").getBoundingClientRect()
-        expect(box.width).toBeGreaterThanOrEqual(44)
-        expect(box.height).toBeGreaterThanOrEqual(44)
+      it("has 44px targets, the menu's too", () => {
+        for (const button of [
+          step("next"),
+          fixture.nativeElement.querySelector(".study-chrome .menuButton"),
+        ]) {
+          const box = button.getBoundingClientRect()
+          expect(box.width).toBeGreaterThanOrEqual(44)
+          expect(box.height).toBeGreaterThanOrEqual(44)
+        }
       })
     })
   })
