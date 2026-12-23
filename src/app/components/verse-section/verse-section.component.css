@@ -97,6 +97,7 @@
    letter before it, or it would start a wrapped line; not with the word, which
    may still have to break. */
 .kept-space {
+  color: inherit; /* Not the global span's. */
   white-space: nowrap;
 }
 

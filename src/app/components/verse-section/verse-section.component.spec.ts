@@ -651,6 +651,41 @@ describe("VerseSectionComponent", () => {
       }
     })
 
+    // «O SENHOR é o Bom Pastor (Ez 34,11)»: the heading goes on in runs of text.
+    it("keeps the colour and spaces of the runs a heading goes on in", () => {
+      const host = fixture.nativeElement as HTMLElement
+      fixture.componentRef.setInput("changeLine", false)
+      fixture.componentRef.setInput("besideChapterNumber", true)
+      setData(
+        fixture,
+        makeVerse({
+          text: [
+            { type: "section", tag: "s2", text: "O " },
+            { type: "text", text: "Senhor", allCaps: true },
+            { type: "text", text: " é o Bom Pastor" },
+            { type: "references", text: "(Ez 34,11)" },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+
+      const heading = host.querySelector(
+        "[data-section-heading]",
+      ) as HTMLElement
+      heading.style.color = "rgb(1, 2, 3)"
+      for (const span of heading.querySelectorAll(".kept-space")) {
+        expect(getComputedStyle(span).color, span.textContent ?? "").toBe(
+          "rgb(1, 2, 3)",
+        )
+      }
+      // The space before the reference is boxed with the last run's last letter.
+      expect(heading.textContent).toBe("O Senhor é o Bom Pastor ")
+      expect(host.querySelector(".references")?.textContent?.trim()).toBe(
+        "(Ez 34,11)",
+      )
+      expect(host.querySelector(".references")?.textContent).not.toMatch(/^\s/)
+    })
+
     // «Diálogo      com      Nicodemos      —»: a justified line the verse text
     // can't join stretched the heading's spaces (styles.css; Chromium, Firefox).
     describe("a run-in heading beside the chapter number in justified text", () => {
