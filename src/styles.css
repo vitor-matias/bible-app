@@ -784,12 +784,14 @@ bible-reader .books-loading {
    Android navigation bar. Material's default margin is 8px. */
 .cdk-overlay-pane .mat-mdc-snack-bar-container {
   margin-bottom: calc(8px + var(--app-inset-bottom));
+  pointer-events: auto;
 }
 
 /* «Copiado» clears the selection bar at any width, 8px above it; in the reader
    it goes above the arrows too (below). Its pane spans the margin too: only the
-   toast takes taps, so the bar's buttons under the margin keep theirs. */
-body:not(.native-chrome):has(.verse-selection-bar)
+   toast takes taps, so the bar's buttons under the margin keep theirs, and
+   the player's. */
+body:not(.native-chrome):has(:is(.verse-selection-bar, .auto-scroll-controls))
   .cdk-overlay-pane:has(> .mat-mdc-snack-bar-container) {
   pointer-events: none;
 }
@@ -798,7 +800,6 @@ body:not(.native-chrome):has(.verse-selection-bar)
   .cdk-overlay-pane
   .mat-mdc-snack-bar-container {
   margin-bottom: calc(var(--selection-bar-height) + 8px + var(--app-inset-bottom));
-  pointer-events: auto;
 }
 
 /* Study mode's bar stands on the edition's notice, some 37px tall: a toast
@@ -1247,9 +1248,10 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
    (⏮ ▶ ⏭ stacked, the grip on its left edge); open, a narrow, tall card with
    the chapter's cover on top. Centred on the room under the header (and over
    the ‹ › arrows' row, which keeps its corners). The text yields only as much
-   as it must (--audio-side-room, AutoScrollControlsComponent.watchSideRoom). */
+   as it must (--audio-side-room, AutoScrollControlsComponent.watchSideRoom).
+   Not in study mode, whose player is the foot sheet (.in-column, below). */
 @media (orientation: landscape) {
-  body:not(.native-chrome) .auto-scroll-controls.audio:has(.audio-player, .audio-mini) {
+  body:not(.native-chrome) .auto-scroll-controls:where(:not(.in-column)).audio:has(.audio-player, .audio-mini) {
     top: var(--app-header-height);
     /* Beside the reader's own scrollbar, not over it (--audio-scrollbar, measured by the card). */
     right: calc(var(--app-inset-right) + var(--audio-scrollbar, 0px));
@@ -1259,7 +1261,7 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
     pointer-events: none;
   }
 
-  body .auto-scroll-controls.audio > :is(.audio-player, .audio-mini) {
+  body .auto-scroll-controls:where(:not(.in-column)).audio > :is(.audio-player, .audio-mini) {
     pointer-events: auto;
     max-height: 100%;
     border-radius: 20px 0 0 20px;
@@ -1267,7 +1269,7 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
     animation: audio-side-in 200ms ease-out;
   }
 
-  body .auto-scroll-controls.audio .audio-player {
+  body .auto-scroll-controls:where(:not(.in-column)).audio .audio-player {
     display: flex;
     flex-direction: column;
     width: min(300px, 40vw) !important;
@@ -1281,24 +1283,24 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
     padding: 12px 12px 12px 26px;
   }
 
-  body .auto-scroll-controls .audio-mini {
+  body .auto-scroll-controls:where(:not(.in-column)) .audio-mini {
     flex-direction: column;
     width: 80px;
     gap: 4px;
     padding: 12px 6px 12px 22px;
   }
 
-  body .auto-scroll-controls .audio-mini :is(.audio-grabber, .audio-mini-room) {
+  body .auto-scroll-controls:where(:not(.in-column)) .audio-mini :is(.audio-grabber, .audio-mini-room) {
     display: none;
   }
 
-  body .auto-scroll-controls .audio-mini .audio-close {
+  body .auto-scroll-controls:where(:not(.in-column)) .audio-mini .audio-close {
     margin: 0;
   }
 
   /* The grip on the left edge, a vertical grabber: a button to toggle by
      keyboard («Minimizar o leitor» / «Mostrar o leitor»), a drag across, a tap. */
-  body .auto-scroll-controls :is(.audio-expand, button.audio-grabber) {
+  body .auto-scroll-controls:where(:not(.in-column)) :is(.audio-expand, button.audio-grabber) {
     position: absolute;
     inset: 0 auto 0 0;
     width: 24px;
@@ -1318,7 +1320,7 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
     font-size: 0;
   }
 
-  body .auto-scroll-controls :is(.audio-expand, button.audio-grabber)::after {
+  body .auto-scroll-controls:where(:not(.in-column)) :is(.audio-expand, button.audio-grabber)::after {
     content: "";
     position: absolute;
     top: 50%;
@@ -1333,7 +1335,7 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
   }
 
   /* A plan day's line is in the card: the strip is icons only. */
-  body .auto-scroll-controls .audio-expand .mdc-button__label {
+  body .auto-scroll-controls:where(:not(.in-column)) .audio-expand .mdc-button__label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1342,20 +1344,20 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
   }
 
   /* The progress, a thin line down its side. */
-  body .auto-scroll-controls .audio-mini-progress {
+  body .auto-scroll-controls:where(:not(.in-column)) .audio-mini-progress {
     inset: 12px 5px 12px auto;
     width: 2px;
     height: auto;
   }
 
-  body .auto-scroll-controls .audio-mini-progress > span {
+  body .auto-scroll-controls:where(:not(.in-column)) .audio-mini-progress > span {
     width: 100% !important;
     height: var(--audio-progress, 0%);
   }
 
   /* The cover, its room held while it is drawn so the card never grows;
      smaller on a shorter screen, and the first thing dropped on a short one. */
-  body .auto-scroll-controls .audio-art {
+  body .auto-scroll-controls:where(:not(.in-column)) .audio-art {
     flex: none;
     align-self: center;
     width: min(
@@ -1369,21 +1371,21 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
     background: color-mix(in srgb, var(--ink) 12%, transparent);
   }
 
-  body .auto-scroll-controls .audio-art img {
+  body .auto-scroll-controls:where(:not(.in-column)) .audio-art img {
     display: block;
     width: 100%;
     height: 100%;
   }
 
   @media (max-height: 560px) {
-    body .auto-scroll-controls .audio-art {
+    body .auto-scroll-controls:where(:not(.in-column)) .audio-art {
       display: none;
     }
   }
 
   /* 🌙 among the chips, as big as the buttons beside it. */
-  body .auto-scroll-controls .audio-pills .audio-speed,
-  body .auto-scroll-controls .audio-player .audio-pills .audio-sleep {
+  body .auto-scroll-controls:where(:not(.in-column)) .audio-pills .audio-speed,
+  body .auto-scroll-controls:where(:not(.in-column)) .audio-player .audio-pills .audio-sleep {
     height: 40px;
   }
 
@@ -1507,12 +1509,65 @@ body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
   margin-bottom: calc(var(--selection-bar-height) + 124px + var(--app-inset-bottom));
 }
 
-/* Study mode's stand over the pane's last lines: room to scroll those clear.
-   Here for study-layout.component.css's 6 kB budget. */
+/* Study mode's auto-scroll buttons stand over the pane's last lines: room to
+   scroll those clear. Here for study-layout.component.css's 6 kB budget. */
 .text-container.study-active
-  .study-pane:has(.auto-scroll-controls)
+  .study-layout:has(.auto-scroll-controls:not(.audio))
   .study-text {
   margin-bottom: 72px;
+}
+
+/* Study mode's player: the upright sheet, whichever way the window is turned,
+   in a row of its own between the text and the edition's notice, as wide as
+   the reading column. The text ends above it rather than running under it,
+   so nothing here makes room for it. */
+.study-layout > app-auto-scroll-controls {
+  grid-row: 2;
+  grid-column: 2;
+  min-width: 0;
+}
+
+.text-container.study-active .auto-scroll-controls.audio {
+  position: relative;
+  inset: auto;
+  transform: none;
+  justify-content: center;
+}
+
+.text-container.study-active .auto-scroll-controls.audio > :is(.audio-player, .audio-mini) {
+  box-sizing: border-box;
+  width: min(640px, 100%);
+  max-width: none;
+  border-radius: 28px 28px 0 0;
+  border-bottom: 0;
+}
+
+.text-container.study-active .auto-scroll-controls.audio > .audio-player {
+  height: var(--audio-card-height);
+  padding: 12px 16px 6px;
+}
+
+.text-container.study-active .auto-scroll-controls.audio > .audio-mini {
+  justify-content: center;
+  padding: 12px 4px 8px;
+}
+
+/* The selection bar takes the foot of the column: the player goes above it. */
+body:has(.verse-selection-bar) .study-active .auto-scroll-controls.audio {
+  margin-bottom: var(--selection-bar-height);
+}
+
+/* A toast clears the notice, the player and the selection bar in turn. */
+body:not(.native-chrome):has(.study-active):has(.auto-scroll-controls :is(.audio-player, .audio-mini))
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(var(--audio-card-height) + 80px);
+}
+
+body:not(.native-chrome):has(.study-active):has(.verse-selection-bar):has(.auto-scroll-controls :is(.audio-player, .audio-mini))
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(var(--audio-card-height) + 80px + var(--selection-bar-height));
 }
 
 /* Study mode's dark-theme feedback: a lit wash for a press, a hover or a
@@ -2593,7 +2648,7 @@ bible-reader mat-drawer-content:focus {
 
 /* The side card is narrow: Cast is its icon alone there, so ⏯ Auto, cast, speed and 🌙 share a row. */
 @media (orientation: landscape) {
-  .auto-scroll-controls .audio-player .audio-cast-label {
+  .auto-scroll-controls:where(:not(.in-column)) .audio-player .audio-cast-label {
     display: none;
   }
 }
@@ -2605,7 +2660,7 @@ bible-reader mat-drawer-content:focus {
 
 /* Sideways it names what plays under the cover (owner), where the cover shows. */
 @media (orientation: landscape) and (min-height: 561px) {
-  .auto-scroll-controls .audio-caption.unnamed {
+  .auto-scroll-controls:where(:not(.in-column)) .audio-caption.unnamed {
     visibility: visible;
   }
 }
@@ -2931,11 +2986,11 @@ html:not(.dark-theme)
 /* The header's 🎧 and +365 (header.component.css is at its budget). */
 /* On (its chapter playing): chosen, so cream with brown (both themes: the bar
    is brown in both), the filled icon. A disc as wide as the bar's ring. */
-mat-toolbar .actionButton.listening {
+:is(mat-toolbar, .study-chrome) .listenButton.listening {
   background: radial-gradient(circle, antiquewhite 18px, transparent 18.5px);
 }
 
-mat-toolbar .actionButton.listening mat-icon {
+:is(mat-toolbar, .study-chrome) .listenButton.listening mat-icon {
   color: #543d27;
   font-variation-settings: "FILL" 1;
 }

@@ -1636,6 +1636,20 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
   })
 
+  // K is the verse before there: one press moved the verse and played.
+  it("leaves K to study mode, and does not claim it", async () => {
+    await listen()
+    fixture.componentRef.setInput("inColumn", true)
+    fixture.detectChanges()
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k" }))
+    fixture.detectChanges()
+
+    expect(toggle()?.getAttribute("aria-label")).toBe("Ouvir Êxodo 5")
+    expect(toggle()?.hasAttribute("aria-keyshortcuts")).toBe(false)
+    expect(toggle()?.title).toBe("Ouvir")
+  })
+
   // The web's card ends a day as the apps' does: ✕ in the mode switch's place.
   it("ends the day from ✕ on the web", async () => {
     await listen()

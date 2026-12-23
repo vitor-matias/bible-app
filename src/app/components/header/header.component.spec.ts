@@ -941,6 +941,36 @@ describe("HeaderComponent", () => {
         expect(next).toHaveBeenCalledTimes(1)
       })
 
+      // The way in to the chapter's audio, and out of it: the player has no ✕.
+      it("has the 🎧 where the chapter has audio, and leaves it off the menu", () => {
+        const listen = vi.fn()
+        component.listen.subscribe(listen)
+        const button = () =>
+          fixture.nativeElement.querySelector(
+            ".study-chrome .listenButton",
+          ) as HTMLButtonElement | null
+        expect(button()).toBeNull()
+
+        fixture.componentRef.setInput("listening", false)
+        render()
+        expect(button()?.getAttribute("aria-label")).toBe("Ouvir este capítulo")
+        const rest = getComputedStyle(button() as Element).backgroundImage
+        button()?.click()
+        expect(listen).toHaveBeenCalledTimes(1)
+
+        fixture.componentRef.setInput("listening", true)
+        render()
+        expect(button()?.getAttribute("aria-label")).toBe("Fechar o leitor")
+        expect(getComputedStyle(button() as Element).backgroundImage).not.toBe(
+          rest,
+        )
+        fixture.nativeElement.querySelector(".study-chrome .menuButton").click()
+        render()
+        const panel = document.querySelector(".mat-mdc-menu-panel")
+        expect(panel?.textContent).toContain("Pesquisar")
+        expect(panel?.textContent).not.toContain("Fechar o leitor")
+      })
+
       it("is off at the Bible's ends", () => {
         fixture.componentRef.setInput("canGoPrevious", false)
         render()

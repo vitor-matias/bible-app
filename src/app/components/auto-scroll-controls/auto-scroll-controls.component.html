@@ -1,6 +1,6 @@
 <!-- No text to scroll (the +365 plan's page): the player alone. -->
 @if (!native && (audioMode() || !(paged() || noText()))) {
-<div class="auto-scroll-controls" [class.audio]="audioMode()">
+<div class="auto-scroll-controls" [class.audio]="audioMode()" [class.in-column]="inColumn()">
   @if (audioMode() && player.collapsed()) {
   <!-- Tucked away: still playing, still reading along; the card a tap away. -->
   <!-- Tucked away (owner's mini-player): the passage a tap to the card, ⏯ and
@@ -104,7 +104,7 @@
         </button>
         <button class="auto-scroll-toggle audio-toggle" type="button" mat-fab
           [attr.aria-label]="listenLabel()" [attr.aria-pressed]="playingThis()"
-          aria-keyshortcuts="K" [title]="(playingThis() ? 'Pausar' : 'Ouvir') + ' (K)'"
+          [attr.aria-keyshortcuts]="inColumn() ? null : 'K'" [title]="(playingThis() ? 'Pausar' : 'Ouvir') + (inColumn() ? '' : ' (K)')"
           [class.buffering]="bufferingThis()" [attr.aria-busy]="bufferingThis()"
           [disabled]="!entry()" (click)="toggleAudio()">
           <mat-icon class="filled">{{ playingThis() ? 'pause' : 'play_arrow' }}</mat-icon>

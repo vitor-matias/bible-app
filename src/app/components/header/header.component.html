@@ -7,7 +7,7 @@
     aria-label="Menu" data-tour="text">
     <mat-icon>menu</mat-icon>
   </button>
-  <reader-menu #readerMenu="readerMenu" [canShare]="canShare" [inHeader]="studyModeService.layoutDrawn() ? noButtons : shown()" [podcastBadge]="mais365.unreadToday()" [shareText]="shareText()" [version]="version"
+  <reader-menu #readerMenu="readerMenu" [canShare]="canShare" [inHeader]="studyModeService.layoutDrawn() ? studyButtons : shown()" [podcastBadge]="mais365.unreadToday()" [shareText]="shareText()" [version]="version"
     [viewMode]="isPage ? null : viewMode()"
     [alignText]="isIndex" [autoScrollControlsVisible]="autoScrollState()" [textSize]="textSize()"
     [studyMode]="studyModeItem" [shortcuts]="studyModeItem === 'on'"
@@ -43,6 +43,13 @@
       matTooltip="Capítulo seguinte" [disabled]="!canGoNext()" (click)="next.emit()">
       <mat-icon>chevron_right</mat-icon>
     </button>
+    @if (!isPage && listening() !== null) {
+    <!-- The toolbar's 🎧: it opens the player under the text, and closes it. -->
+    <button type="button" class="chrome-step listenButton" [class.listening]="listening()" (click)="listen.emit()"
+      [attr.aria-label]="listening() ? 'Fechar o leitor' : 'Ouvir este capítulo'" [matTooltip]="listening() ? 'Fechar o leitor' : 'Ouvir este capítulo'">
+      <mat-icon aria-hidden="true">headphones</mat-icon>
+    </button>
+    }
   </div>
   <div class="chrome-tail"></div>
 </div>

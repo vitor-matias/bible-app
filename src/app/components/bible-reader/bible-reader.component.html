@@ -27,7 +27,7 @@
        scrolling work here without knowing which layout is on screen. -->
   @defer (on immediate) {
   <study-layout [books]="books" [book]="book" [chapter]="chapter ?? null" [chapters]="chaptersWithIntro" [chapterNumber]="chapterNumber"
-    [autoScrollControls]="showAutoScrollControls" (ready)="onStudyReady()" (selectBook)="onBookSubmit($event)"
+    (ready)="onStudyReady()" (selectBook)="onBookSubmit($event)"
     (selectChapter)="onChapterSubmit($event)">
     <div #bookContainer role="main">
       <div #bookBlock class="bookBlock study-text">
@@ -37,7 +37,7 @@
           <book-intro [introduction]="book.introduction || []"></book-intro>
           } @else {
           @for (verse of chapter.verses; track verse; let i = $index) {
-          <verse [id]="verse.number" class="verse" [data]="verse" [nextVerseStartsWithQuote]="checkIfNextVerseStartsWithQuote(i)"></verse>
+          <verse [id]="verse.number" class="verse" [class.verse-reading]="verse.number === readingVerse()" [data]="verse" [nextVerseStartsWithQuote]="checkIfNextVerseStartsWithQuote(i)"></verse>
           }
           }
         </div>
@@ -54,6 +54,7 @@
         }
       </div>
     </div>
+    <ng-container ngProjectAs="[player]" [ngTemplateOutlet]="chapterPlayer" />
   </study-layout>
   <verse-selection-bar></verse-selection-bar>
   }
@@ -215,9 +216,15 @@
   </mat-drawer-container>
   <!-- Outside the scroller: iOS Safari clips a fixed element inside it to its
        box, which cut the card's shadow and, shortened, the card itself. -->
+  <ng-container [ngTemplateOutlet]="chapterPlayer" />
+  }
+  <!-- The chapter's player, the same in the reading layout and in study mode's
+       columns: written once, so neither falls behind the other. -->
+  <ng-template #chapterPlayer>
   <!-- About's text scrolls as a chapter's; the hosted pages (the index, +365) have none. -->
-  @if (!indexPage && chapter && (controlShown() || heldByPlan() || nativePagedPlayer() || (listening() && chapterAudio())) && drawerContent && bookBlock) {
-  <app-auto-scroll-controls [scrollElement]="drawerContent.nativeElement" [lineHeightElement]="bookBlock"
+  @if (!indexPage && chapter && (controlShown() || heldByPlan() || nativePagedPlayer() || (listening() && chapterAudio())) && scrollHost && bookBlock) {
+  <app-auto-scroll-controls [scrollElement]="scrollHost" [lineHeightElement]="bookBlock.nativeElement"
+    [inColumn]="studyModeActive"
     [bookId]="chapter.bookId" [chapter]="chapter.number" [sectionStarts]="sectionStarts"
     [bookName]="bookName(chapter.bookId)" [chapterCount]="book.chapterCount" [paged]="effectiveViewMode === 'paged'"
     (readingVerse)="onReadingVerse($event)" (pageTurn)="onPageTurn($event)" (playerClosed)="onPlayerClosed()"
@@ -227,7 +234,7 @@
   <!-- The +365 plan's page, hosted here on the web: the same player, a day's. -->
   <app-auto-scroll-controls [noText]="true" (playerClosed)="onPlayerClosed()" />
   }
-  }
+  </ng-template>
 </div>
 } @else if (showLoading) {
 <!-- Shown after a moment (styles.css), so a quick load never flashes it. -->

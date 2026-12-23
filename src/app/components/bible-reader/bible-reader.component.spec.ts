@@ -1,4 +1,4 @@
-import { Location, NgComponentOutlet } from "@angular/common"
+import { Location, NgComponentOutlet, NgTemplateOutlet } from "@angular/common"
 import {
   ChangeDetectorRef,
   Component,
@@ -298,7 +298,7 @@ describe("BibleReaderComponent", () => {
         set: {
           schemas: [NO_ERRORS_SCHEMA],
           // Override standalone imports to avoid child dependency issues
-          imports: (options?.imports ?? []) as never[],
+          imports: [NgTemplateOutlet, ...(options?.imports ?? [])] as never[],
         },
       })
       .compileComponents()
@@ -3327,11 +3327,6 @@ describe("BibleReaderComponent", () => {
       }
       reader.lookUpChapterAudio()
       expect(reader.menuListening()).toBe(false)
-      const study = vi
-        .spyOn(component, "studyModeActive", "get")
-        .mockReturnValue(true)
-      expect(reader.menuListening()).toBeNull()
-      study.mockRestore()
       component.viewMode = "paged"
       expect(reader.menuListening()).toBe(true)
       component.onPlayerClosed()
@@ -4164,6 +4159,152 @@ describe("BibleReaderComponent", () => {
 
       expect(main).toHaveLength(1)
       expect(main[0].querySelector(".chapterBlock")).not.toBeNull()
+    })
+
+    describe("the player", () => {
+      const controls = () => {
+        ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+        fixture.detectChanges()
+        return fixture.debugElement.query(
+          By.css("study-layout > app-auto-scroll-controls"),
+        )
+      }
+      const player = () => TestBed.inject(PodcastPlayerService)
+
+      /** Study mode on screen, its columns drawn. */
+      async function drawColumns(): Promise<void> {
+        await turnStudyModeOn()
+        fixture.detectChanges()
+        const blocks = await fixture.getDeferBlocks()
+        await blocks[1].render(DeferBlockState.Complete)
+        // The layout is a bare element in these specs: it stands for its pane.
+        fixture.nativeElement
+          .querySelector("study-layout")
+          .classList.add("study-pane")
+        // The pass that finds it, as the layout's `ready` brings.
+        controls()
+      }
+
+      beforeEach(() => {
+        setAutoScrollPreference(component, false)
+        vi.spyOn(player(), "episodesFor").mockReturnValue(
+          of([{ day: 3, title: "Dia 3", url: "u", start: 0, end: 10 }]),
+        )
+      })
+
+      afterEach(() => {
+        TestBed.inject(Mais365Service).active.set(null)
+        player().mode.set("scroll")
+        player().playing.set(false)
+        player().closedInPages.set(false)
+      })
+
+      // «Ouvir este capítulo» played nothing there: no player was drawn.
+      it("opens under the text, told of the chapter it plays, and closes", async () => {
+        fixture.detectChanges()
+        await fixture.whenStable()
+        await drawColumns()
+        const reader = component as unknown as {
+          menuListening: () => boolean | null
+        }
+        expect(reader.menuListening()).toBe(false)
+        expect(controls()).toBeNull()
+
+        component.toggleListening()
+        fixture.detectChanges()
+
+        const chapter = component.chapter as Chapter
+        const opened = controls().nativeElement
+        expect(opened.inColumn).toBe(true)
+        expect(opened.scrollElement).toBe(
+          fixture.nativeElement.querySelector(".study-pane"),
+        )
+        expect(opened.bookId).toBe(chapter.bookId)
+        expect(opened.chapter).toBe(chapter.number)
+        expect(opened.chapterCount).toBe(component.book.chapterCount)
+        expect(reader.menuListening()).toBe(true)
+
+        component.toggleListening()
+        fixture.detectChanges()
+
+        expect(controls()).toBeNull()
+      })
+
+      it("marks the verse being read, and turns the chapter for ⏮ ⏭", async () => {
+        fixture.detectChanges()
+        await fixture.whenStable()
+        await drawColumns()
+        component.chapter = {
+          ...(component.chapter as Chapter),
+          verses: [{ number: 1, text: [] }],
+        } as unknown as Chapter
+        component.toggleListening()
+        controls()
+        const verse = fixture.nativeElement.querySelector(
+          "study-layout verse",
+        ) as HTMLElement
+
+        controls().triggerEventHandler("readingVerse", Number(verse.id))
+        controls()
+        expect(verse.classList).toContain("verse-reading")
+
+        const next = vi.spyOn(component, "goToNextChapter").mockReturnValue()
+        const previous = vi
+          .spyOn(component, "goToPreviousChapter")
+          .mockReturnValue()
+        controls().triggerEventHandler("chapterStep", 1)
+        controls().triggerEventHandler("chapterStep", -1)
+        expect(next).toHaveBeenCalledTimes(1)
+        expect(previous).toHaveBeenCalledWith(true)
+      })
+
+      it("carries a chapter already playing into the columns", async () => {
+        fixture.detectChanges()
+        await fixture.whenStable()
+        component.toggleListening()
+        player().playing.set(true)
+        const pause = vi.spyOn(player(), "pause")
+        const stop = vi.spyOn(player(), "stop")
+        fixture.detectChanges()
+
+        await drawColumns()
+
+        expect(controls()).not.toBeNull()
+        expect(pause).not.toHaveBeenCalled()
+        expect(stop).not.toHaveBeenCalled()
+      })
+
+      // A day under way had no player there, auto-scroll's preference being off.
+      it("keeps a +365 day's in the columns, and lets it go on ✕", async () => {
+        fixture.detectChanges()
+        await fixture.whenStable()
+        const episode = {
+          day: 2,
+          title: "Dia 2",
+          url: "d2",
+          start: 0,
+          end: 300,
+        }
+        player().current.set(episode)
+        TestBed.inject(Mais365Service).active.set({
+          day: 2,
+          title: "A queda",
+          theme: "A queda",
+          url: "d2",
+          duration: 1466,
+          readings: [
+            { bookId: "gen", bookName: "Génesis", chapter: 3, episode },
+          ],
+          reflection: 900,
+        })
+        await drawColumns()
+
+        expect(controls()).not.toBeNull()
+        controls().triggerEventHandler("playerClosed")
+
+        const held = component as unknown as { heldByPlan: () => boolean }
+        expect(held.heldByPlan()).toBe(false)
+      })
     })
 
     // The columns were projected inside the @defer, so the page was empty while

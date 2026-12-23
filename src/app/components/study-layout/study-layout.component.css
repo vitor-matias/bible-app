@@ -214,9 +214,10 @@
     var(--study-rail-width)
     minmax(0, 1fr)
     var(--study-panel-width);
-  /* The copyright notice sits under all three columns and sizes to its
-     content, so the columns take whatever is left. */
-  grid-template-rows: minmax(0, 1fr) auto;
+  /* The player under the text (nothing while it is closed), then the
+     copyright notice under all three columns: both size to their content, and
+     the columns take whatever is left. */
+  grid-template-rows: minmax(0, 1fr) auto auto;
   min-height: 0;
   overflow: hidden;
 }
@@ -230,7 +231,7 @@
    sitting in its own. */
 .study-rail,
 .study-aside {
-  grid-row: 1;
+  grid-row: 1 / 3;
   min-height: 0;
   background-color: var(--study-surface);
 }
@@ -352,14 +353,14 @@
 }
 
 .rail-divider {
-  grid-row: 1;
+  grid-row: 1 / 3;
   grid-column: 1;
   justify-self: end;
   margin-right: -5px;
 }
 
 .panel-divider {
-  grid-row: 1;
+  grid-row: 1 / 3;
   grid-column: 3;
   justify-self: start;
   margin-left: -5px;
@@ -419,6 +420,7 @@
 /* One line under the whole layout, not under the reading column: it is the
    edition's notice, and the columns above scroll independently of it. */
 .study-footer {
+  grid-row: 3;
   grid-column: 1 / -1;
   padding: 10px 24px;
   text-align: center;

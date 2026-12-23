@@ -202,6 +202,11 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
   readonly paged = input(false)
   /** A page with no text to scroll (the +365 plan's): the player alone, no auto-scroll. */
   readonly noText = input(false)
+  /**
+   * Study mode: the player is a row of its own under the text, whichever way
+   * the window is turned, and covers none of it.
+   */
+  readonly inColumn = input(false)
   /** The verses that open a section of the chapter shown: where the scrubber ticks. */
   readonly sectionStarts = input<readonly number[]>([])
 
@@ -1589,7 +1594,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       }
     }
     if (!landscape) return
-    const update = () => this.side.set(landscape.matches)
+    const update = () => this.side.set(landscape.matches && !this.inColumn())
     update()
     landscape.addEventListener("change", update)
     this.destroyRef.onDestroy(() =>
@@ -1702,8 +1707,14 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     if (Date.now() - this.readerMovedAt >= STICKY_MOMENTUM_MS) return
     // Reading comes first (owner, as Apple Music's player on scroll): the
     // reader's own scroll tucks the card, focus left where it is. Not the
-    // text following the audio, nor sideways, where it covers none.
-    if (this.audioMode() && !this.side() && !this.player.collapsed())
+    // text following the audio, nor sideways or in study mode, where it
+    // covers none.
+    if (
+      this.audioMode() &&
+      !this.side() &&
+      !this.inColumn() &&
+      !this.player.collapsed()
+    )
       this.player.collapsed.set(true)
     this.armSticky()
   }
@@ -1816,7 +1827,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
 
   /**
    * K plays and pauses +365 on a desktop, as on video and podcast sites:
-   * not Space, which scrolls the page. Not in a field or over a dialog.
+   * not Space, which scrolls the page. Not in a field or over a dialog, nor
+   * in study mode, whose K is the verse before.
    */
   @HostListener("window:keydown", ["$event"])
   onPlayKey(event: KeyboardEvent): void {
@@ -1828,6 +1840,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       event.ctrlKey ||
       event.metaKey ||
       this.native ||
+      this.inColumn() ||
       !this.audioMode() ||
       !this.entry() ||
       target?.isContentEditable ||

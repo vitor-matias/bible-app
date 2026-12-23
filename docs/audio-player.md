@@ -137,6 +137,19 @@ line stays; the mini names the book and chapter, owner Dec 8). Sideways the card
   player is centred above the arrows' row (72 px) sideways rather than on the whole content area; the
   reader's scroll still tucks the upright card (not sideways, where it covers no text).
 
+## Web: study mode
+
+- The same player, by the same bindings: the reader's template draws it once (`#chapterPlayer`)
+  and study mode's layout takes it in (`[player]`), so a new input reaches both.
+- **Always the upright sheet**, also sideways (`inColumn`, `.in-column`): the right edge is the
+  notes panel's. It stands in a row of its own between the text and the copyright notice, as wide
+  as the reading column (640 px at most), and the text ends above it. Nothing lies under it, so
+  opening it reflows no text and scrolling doesn't tuck it.
+- A press on it is not one on the text: read-along's scrolls carry the panel along (as any scroll
+  with no verse chosen), but don't count as the reader's.
+- The 🎧 is on the brown row, after ‹ ›, and closes the player there too; the menu lists the rest.
+- K is study mode's (the verse before), not play and pause.
+
 ## Title and subtitle
 
 - In the reader the title is the passage («Génesis 3»), and opens the book/chapter picker.
