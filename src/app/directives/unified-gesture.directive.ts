@@ -1,3 +1,4 @@
+import { DOCUMENT } from "@angular/common"
 import {
   booleanAttribute,
   Directive,
@@ -18,6 +19,8 @@ const MIN_FONT_SIZE = 70
  * body text). The two above it left a handful of words to a line.
  */
 const MAX_FONT_SIZE = 235
+/** Past this, lines are too short to justify: they set ragged-right. */
+const JUSTIFY_MAX_FONT_SIZE = 180
 /**
  * One press of A-/A+ (percent points). 5 took 33 presses across the range, and
  * a reader at 150% zoom found it slow; 10 is the Android sheet's step. Sizes
@@ -38,17 +41,33 @@ export interface TextSize {
 }
 
 /**
+ * Android's WebView multiplies every font size by the system's (--text-zoom,
+ * NativeShellService); 1 everywhere else.
+ */
+export function textZoom(document: Document): number {
+  const noted = document.documentElement.style.getPropertyValue("--text-zoom")
+  return Number.parseFloat(noted) || 1
+}
+
+/** The largest size on offer: MAX_FONT_SIZE in all, the system's zoom included. */
+function maxFontSize(zoom: number): number {
+  return Math.max(100, Math.floor(MAX_FONT_SIZE / zoom))
+}
+
+/**
  * The text size (%) a reader opens at: the one chosen in the app; until one
  * is, in the iOS app, the iPhone's own text size, to the nearest step (not
  * saved, so it keeps following it); else null, for the standard size.
- * `system` is asked only when no size was chosen.
+ * `system` is asked only when no size was chosen. A size past what `zoom`
+ * leaves room for is held back, not forgotten.
  */
 export function startingFontSize(
   stored: unknown,
   system: () => number | null,
+  zoom = 1,
 ): number | null {
   const clamp = (size: number) =>
-    Math.max(MIN_FONT_SIZE, Math.min(size, MAX_FONT_SIZE))
+    Math.max(MIN_FONT_SIZE, Math.min(size, maxFontSize(zoom)))
   if (stored !== null && stored !== undefined) {
     const parsed =
       typeof stored === "number" ? stored : parseFloat(String(stored))
@@ -70,6 +89,7 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   private renderer = inject(Renderer2)
   private preferencesService = inject(PreferencesService)
   private systemTextSize = inject(SystemTextSizeService)
+  private document = inject(DOCUMENT)
 
   readonly swipeLeft = output<void>()
   readonly swipeRight = output<void>()
@@ -115,9 +135,8 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   private readonly RELEASE_WINDOW = 100
   private swipeAxis: "x" | "y" | null = null
   private readonly MIN_FONT_SIZE = MIN_FONT_SIZE
-  private readonly MAX_FONT_SIZE = MAX_FONT_SIZE
-  /** Past this, lines are too short to justify: they set ragged-right. */
-  private readonly JUSTIFY_MAX_FONT_SIZE = 180
+  private MAX_FONT_SIZE = MAX_FONT_SIZE
+  private zoom = 1
   /** A pinch changing the size by less than this leaves the percent as shown. */
   private readonly PINCH_MIN_CHANGE = 0.5
   private readonly boundTouchStart = this.onTouchStart.bind(this)
@@ -141,9 +160,13 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   ngOnInit() {
     if (!this.enabled()) return
     const element = this.el.nativeElement
+    // Noted before any route draws; a new system size restarts the activity.
+    this.zoom = textZoom(this.document)
+    this.MAX_FONT_SIZE = maxFontSize(this.zoom)
     const size = startingFontSize(
       this.preferencesService.getFontSize(this.getFontSizeContext()),
       () => this.systemTextSize.percent(),
+      this.zoom,
     )
     const hasValidSize = size !== null
     if (size !== null) this.currentFontSize = size
@@ -152,6 +175,8 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
       this.setFontSize(this.currentFontSize)
     } else {
       this.currentFontSize = this.BASE_FONT_SIZE
+      // The system's zoom alone can make the standard size a large one.
+      this.markLargeText(this.BASE_FONT_SIZE)
     }
 
     this.lastScale = this.currentFontSize / this.BASE_FONT_SIZE
@@ -411,7 +436,7 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
 
   private defaultFontSize(): number {
     return (
-      startingFontSize(null, () => this.systemTextSize.percent()) ??
+      startingFontSize(null, () => this.systemTextSize.percent(), this.zoom) ??
       this.BASE_FONT_SIZE
     )
   }
@@ -432,6 +457,8 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
       this.MIN_FONT_SIZE,
       Math.min(this.MAX_FONT_SIZE, this.currentFontSize + delta),
     )
+    // A+ at the zoom's cap must not save it over a larger size held back.
+    if (this.zoom > 1 && nextSize === this.currentFontSize) return
     this.setFontSize(nextSize)
     this.currentFontSize = nextSize
     this.lastScale = this.currentFontSize / this.BASE_FONT_SIZE
@@ -452,7 +479,11 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
       "--reader-text-scale",
       String(fontSize / 100),
     )
-    if (fontSize > this.JUSTIFY_MAX_FONT_SIZE) {
+    this.markLargeText(fontSize)
+  }
+
+  private markLargeText(fontSize: number) {
+    if (fontSize * this.zoom > JUSTIFY_MAX_FONT_SIZE) {
       this.renderer.addClass(this.el.nativeElement, "large-text")
     } else {
       this.renderer.removeClass(this.el.nativeElement, "large-text")
