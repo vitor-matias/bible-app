@@ -1439,6 +1439,16 @@ describe("global styles", () => {
       document.body.classList.add("platform-android")
       expect(background()).not.toBe("#f2f2f7")
     })
+
+    // The Duo's column of buttons showed the body's cream beside the search box.
+    it("are the whole page's in the iOS app, not only the search box's", () => {
+      document.body.classList.add("platform-ios")
+      expect(
+        getComputedStyle(document.body)
+          .getPropertyValue("--background-color")
+          .trim(),
+      ).toBe("#f2f2f7")
+    })
   })
 
   // Orange on a grey tile was 1.7:1, under the 3:1 a ribbon's shape needs:
