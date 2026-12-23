@@ -7,6 +7,7 @@ import {
 import { provideRouter } from "@angular/router"
 import { Subject } from "rxjs"
 import type { Mock } from "vitest"
+import { page } from "vitest/browser"
 import { AutoScrollService } from "../../services/auto-scroll.service"
 import { BackButtonService } from "../../services/back-button.service"
 import { BibleReferenceService } from "../../services/bible-reference.service"
@@ -2237,6 +2238,67 @@ describe("VerseComponent", () => {
     expect(line).toBeTruthy()
     expect(getComputedStyle(line).textAlign).toBe("start")
     expect(getComputedStyle(line).hyphens).toBe("manual")
+  })
+
+  // "104" broke into "10/4" where the number outgrew a phone's line.
+  describe("the chapter number on a narrow phone", () => {
+    const root = document.documentElement
+    let screen: HTMLElement
+
+    const numberAt = async (size: string) => {
+      screen = document.createElement("div")
+      screen.className = "bookBlock"
+      screen.style.cssText = `width: 280px; font-size: ${size}; overflow-wrap: anywhere`
+      document.body.appendChild(screen)
+      screen.appendChild(fixture.nativeElement)
+      setData(
+        fixture,
+        makeVerse({
+          chapterNumber: 104,
+          number: 1,
+          chapterNumberStarts: true,
+          text: [
+            { type: "section", tag: "s2", text: "Deus" },
+            { type: "text", text: "Bendiz" },
+          ] as TextType[],
+        }),
+      )
+      fixture.detectChanges()
+      // Resized once the verse has its data: the wait lets a pass run.
+      await page.viewport(320, 640)
+      return (fixture.nativeElement as HTMLElement).querySelector(
+        ".chapterNumber",
+      ) as HTMLElement
+    }
+
+    afterEach(async () => {
+      root.style.removeProperty("--text-zoom")
+      screen.remove()
+      await page.viewport(800, 600)
+    })
+
+    it("stays on one line, inside it, at any size", async () => {
+      const number = await numberAt("600%")
+      const box = number.getBoundingClientRect()
+      expect(box.height).toBeLessThan(
+        1.5 * Number.parseFloat(getComputedStyle(number).fontSize),
+      )
+      expect(box.right).toBeLessThanOrEqual(
+        screen.getBoundingClientRect().right,
+      )
+    })
+
+    it("is as before at ordinary sizes", async () => {
+      const number = await numberAt("100%")
+      expect(getComputedStyle(number).fontSize).toBe("60.48px")
+    })
+
+    // vw is zoomed by the WebView as any other size, so the cap is divided.
+    it("divides its cap by Android's text zoom", async () => {
+      root.style.setProperty("--text-zoom", "2")
+      const number = await numberAt("600%")
+      expect(getComputedStyle(number).fontSize).toBe("72px")
+    })
   })
 
   // Sl 23 at the largest text size on a phone: the indents grew with the

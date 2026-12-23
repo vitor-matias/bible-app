@@ -270,9 +270,14 @@ export interface NotesSheetEntry {
   title: string | null
   /** The note's text, which the row shows the start of; null for a highlight. */
   note: string | null
-  /** The highlight's colour; null for a note. */
+  /** The highlight's colour; null for a note on its own. */
   color: { id: string; name: string; swatch: string } | null
-  /** What a screen reader says: "Nota: Mateus 5,3", "Sublinhado a azul: Mateus 5,3". */
+  /** The start of the verses' text; null until the chapter is loaded, or without it. */
+  text: string | null
+  /**
+   * The start of what a screen reader says: "Mateus 5,3, sublinhado a azul, nota".
+   * The shells add the title, the note and the verses' text after it.
+   */
   spoken: string
 }
 
@@ -327,6 +332,11 @@ export interface NoteSheetState {
    * what was tapped to be read.
    */
   footnotes?: NoteFootnotes | null
+  /**
+   * Which of the two parts comes first: what was tapped. Set from the pencil,
+   * with footnotes; absent from the footnote marker (footnotes first).
+   */
+  noteFirst?: boolean
 }
 
 /** A verse's footnotes as the note sheet shows them: those of FootnotesSheetState. */

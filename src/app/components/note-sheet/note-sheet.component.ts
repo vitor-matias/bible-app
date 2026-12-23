@@ -1,3 +1,5 @@
+import { TextFieldModule } from "@angular/cdk/text-field"
+import { NgTemplateOutlet } from "@angular/common"
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -33,8 +35,10 @@ export interface NoteSheetData {
   remove?: (typed: string) => void
   /** Opened over more verses than it is saved with: saved as it closes. */
   unsaved?: boolean
-  /** The verse's footnotes, read above the field (a tap on either symbol). */
+  /** The verse's footnotes, in the same sheet (a tap on either symbol). */
   footnotes?: { footnotes: _Footnote[]; verse: Verse }
+  /** Opened from the pencil: the note comes before the footnotes. */
+  noteFirst?: boolean
 }
 
 /** How long typing pauses before the note saves. */
@@ -47,7 +51,13 @@ export const NOTE_SAVE_MS = 600
  */
 @Component({
   selector: "note-sheet",
-  imports: [MatButtonModule, MatIconModule, FootnotesListComponent],
+  imports: [
+    MatButtonModule,
+    MatIconModule,
+    FootnotesListComponent,
+    NgTemplateOutlet,
+    TextFieldModule,
+  ],
   template: `
     <div class="head">
       <h2 class="title" id="note-title">{{ data.title }}</h2>
@@ -55,30 +65,48 @@ export const NOTE_SAVE_MS = 600
         <mat-icon>close</mat-icon>
       </button>
     </div>
-    @if (data.footnotes; as notes) {
-    <footnotes-list
-      [footnotes]="notes.footnotes"
-      [verse]="notes.verse"
-      (followed)="followReference()"
-    />
+    <!-- What was tapped comes first: the pencil's note, else the footnotes. In
+         the DOM, not by CSS order, which Tab and screen readers don't follow. -->
+    @if (data.footnotes && data.noteFirst) {
+    <h3 class="part">Notas pessoais</h3>
+    <ng-container *ngTemplateOutlet="note" />
+    <h3 class="part">Notas de rodapé</h3>
+    <ng-container *ngTemplateOutlet="footnotes" />
+    } @else {
+    <ng-container *ngTemplateOutlet="footnotes" />
+    <ng-container *ngTemplateOutlet="note" />
     }
-    <textarea
-      class="field"
-      aria-labelledby="note-title"
-      placeholder="Escreva aqui a sua nota…"
-      rows="6"
-      [attr.maxlength]="maxNote"
-      [value]="text()"
-      (input)="onInput($any($event.target).value)"
-    ></textarea>
-    <p class="status" role="status">{{ status() }}</p>
-    <div class="actions">
-      @if (data.remove && data.text.trim()) {
-      <button type="button" mat-stroked-button (click)="remove()">
-        <mat-icon>delete</mat-icon>Apagar nota
-      </button>
+    <ng-template #footnotes>
+      @if (data.footnotes; as notes) {
+      <footnotes-list
+        [footnotes]="notes.footnotes"
+        [verse]="notes.verse"
+        (followed)="followReference()"
+      />
       }
-    </div>
+    </ng-template>
+    <ng-template #note>
+      <!-- Above footnotes it grows to show the whole note, so far as leaves them in sight. -->
+      <textarea
+        class="field"
+        aria-labelledby="note-title"
+        placeholder="Escreva aqui a sua nota…"
+        rows="6"
+        [cdkTextareaAutosize]="!!data.noteFirst"
+        [class.grows]="data.noteFirst"
+        [attr.maxlength]="maxNote"
+        [value]="text()"
+        (input)="onInput($any($event.target).value)"
+      ></textarea>
+      <p class="status" role="status">{{ status() }}</p>
+      <div class="actions">
+        @if (data.remove && data.text.trim()) {
+        <button type="button" mat-stroked-button (click)="remove()">
+          <mat-icon>delete</mat-icon>Apagar nota
+        </button>
+        }
+      </div>
+    </ng-template>
   `,
   styles: [
     `
@@ -97,6 +125,14 @@ export const NOTE_SAVE_MS = 600
         margin: 0;
         font-size: 1.1rem;
       }
+      /* The two parts' names, when the note comes first. */
+      .part {
+        margin: 0 0 8px;
+        font-size: 1rem;
+      }
+      .actions + .part {
+        margin-top: 16px;
+      }
       .field {
         box-sizing: border-box;
         width: 100%;
@@ -109,6 +145,10 @@ export const NOTE_SAVE_MS = 600
         border: 1px solid var(--border-color);
         border-radius: 8px;
         resize: vertical;
+      }
+      /* CDK sizes it to the note; this stops it short of hiding the footnotes. */
+      .field.grows {
+        max-height: min(14em, 35dvh);
       }
       .field:focus-visible {
         outline: 2px solid var(--text-color);

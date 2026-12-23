@@ -111,6 +111,60 @@ describe("NoteSheetComponent", () => {
       )
     })
 
+    it("has the note and «Apagar nota» first from the pencil, to Tab and to a screen reader", () => {
+      TestBed.overrideProvider(BibleReferenceService, {
+        useValue: { extract: () => [] },
+      })
+      TestBed.overrideProvider(BookService, { useValue: {} })
+      create({ footnotes, noteFirst: true, text: "Antes" })
+
+      const parts = [
+        ...host().querySelectorAll("h3, textarea, button, footnotes-list"),
+      ].map(
+        (el) =>
+          el.getAttribute("aria-label") ??
+          (el.tagName === "H3" || el.tagName === "BUTTON"
+            ? el.textContent?.trim().replace(/^delete/, "")
+            : el.tagName.toLowerCase()),
+      )
+      expect(parts).toEqual([
+        "Fechar",
+        "Notas pessoais",
+        "textarea",
+        "Apagar nota",
+        "Notas de rodapé",
+        "footnotes-list",
+      ])
+    })
+
+    it("grows the field to show a long note from the pencil, up to a height", async () => {
+      TestBed.overrideProvider(BibleReferenceService, {
+        useValue: { extract: () => [] },
+      })
+      TestBed.overrideProvider(BookService, { useValue: {} })
+      create({
+        footnotes,
+        noteFirst: true,
+        text: "Uma linha.\n".repeat(40),
+      })
+      await settle()
+
+      // Six rows as it was, about ten ems: more now, and no more than fourteen.
+      const em = Number.parseFloat(getComputedStyle(field()).fontSize)
+      expect(field().offsetHeight).toBeGreaterThan(11 * em)
+      expect(field().offsetHeight).toBeLessThanOrEqual(14 * em + 1)
+    })
+
+    it("names no parts from the footnote marker", () => {
+      TestBed.overrideProvider(BibleReferenceService, {
+        useValue: { extract: () => [] },
+      })
+      TestBed.overrideProvider(BookService, { useValue: {} })
+      create({ footnotes })
+
+      expect(host().querySelector("h3")).toBeNull()
+    })
+
     it("closes, and offers the way back, when a reference is followed", () => {
       create({ footnotes })
       fixture.componentInstance.followReference()

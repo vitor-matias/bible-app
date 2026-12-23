@@ -319,6 +319,21 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertNotNil(item.image)
     }
 
+    // In page view the arrows turn pages, and VoiceOver must say so.
+    func testTheArrowsAreNamedForWhatTheyTurn() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        let chapters = ["Capítulo anterior", "Capítulo seguinte"]
+        let pages = ["Página anterior", "Página seguinte"]
+        // The same chapter open throughout, its view switched in place.
+        for (viewMode, names) in [("paged", pages), ("scrolling", chapters), ("paged", pages), (nil, chapters)] {
+            var options: [String: Any] = ["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true]
+            options["viewMode"] = viewMode
+            chrome.apply(state(options))
+            XCTAssertEqual([chrome.previousItem.title, chrome.nextItem.title], names, viewMode ?? "no view mode")
+        }
+    }
+
     // MARK: Verse selection
 
     func testReadsTheSelectionTitleOrNone() {
@@ -355,8 +370,8 @@ final class ChromeStateTests: XCTestCase {
         let items = chrome.toolbar.items ?? []
         let at = { (item: UIBarButtonItem) in items.firstIndex(of: item) ?? -1 }
         XCTAssertFalse(items.contains(chrome.selectionDoneItem))
-        XCTAssertEqual(at(chrome.selectionHighlightItem) + 1, at(chrome.selectionNoteItem))
-        XCTAssertEqual(at(chrome.selectionNoteItem) + 1, at(chrome.selectionCopyItem))
+        XCTAssertLessThan(at(chrome.selectionHighlightItem), at(chrome.selectionNoteItem))
+        XCTAssertLessThan(at(chrome.selectionNoteItem), at(chrome.selectionCopyItem))
         XCTAssertEqual(chrome.selectionHighlightItem.title, "Sublinhar")
         let menu = chrome.selectionHighlightItem.menu?.children.compactMap { $0 as? UIAction }
         XCTAssertEqual(menu?.map(\.title), ["Sem cor", "Amarelo", "Azul", "Laranja", "Roxo"])
@@ -407,8 +422,9 @@ final class ChromeStateTests: XCTestCase {
 
         chrome.configureReader(chosen)
         let items = chrome.toolbar.items ?? []
-        XCTAssertEqual(items.dropFirst().dropLast(), [chrome.selectionHighlightItem, chrome.selectionNoteItem,
-                                                      chrome.selectionCopyItem, chrome.selectionShareItem])
+        XCTAssertEqual(items.dropFirst().dropLast().filter { !chrome.selectionWordSpaces.contains($0) },
+                       [chrome.selectionHighlightItem, chrome.selectionNoteItem,
+                        chrome.selectionCopyItem, chrome.selectionShareItem])
         // The top bar has only ✕ and the reference, as in Photos' select mode.
         XCTAssertEqual(chrome.readerItem.leftBarButtonItems, [chrome.selectionDoneItem])
         XCTAssertEqual(chrome.readerItem.rightBarButtonItems ?? [], [])
@@ -452,6 +468,83 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(chrome.toolbar.items?.first, chrome.passageSpaces[0])
         XCTAssertEqual(chrome.toolbar.items?.last, chrome.trailingInsetSpace)
         XCTAssertEqual(chrome.trailingInsetSpace.width, 84)
+    }
+
+    // Highlighter and pencil read as two pencils: Sublinhar and Nota are words,
+    // apart from each other and from Copiar and Partilhar's symbols (HIG, Toolbars).
+    func testSublinharAndNotaAreWordsWhereTheyFit() {
+        for width in [375.0, 390, 440, 834] {
+            let chrome = selecting(width: width)
+            let items = chrome.toolbar.items ?? []
+            XCTAssertEqual(items, [chrome.passageSpaces[0], chrome.selectionHighlightItem, chrome.selectionWordSpaces[0],
+                                   chrome.selectionNoteItem, chrome.selectionWordSpaces[1],
+                                   chrome.selectionCopyItem, chrome.selectionShareItem, chrome.passageSpaces[1]], "\(width)")
+            XCTAssertNil(chrome.selectionHighlightItem.image, "\(width)")
+            XCTAssertNil(chrome.selectionNoteItem.image, "\(width)")
+            XCTAssertNotNil(chrome.selectionCopyItem.image)
+            XCTAssertNotNil(chrome.selectionShareItem.image)
+            XCTAssertEqual(chrome.selectionHighlightItem.title, "Sublinhar")
+            XCTAssertEqual(chrome.selectionNoteItem.title, "Nota")
+            XCTAssertNotNil(chrome.selectionHighlightItem.menu)
+        }
+    }
+
+    // Words are never cut short, nor sent to a ⋯ menu: without room, the
+    // same items show their symbols again.
+    func testWithoutRoomForTheWordsAllFourAreSymbols() {
+        let chrome = selecting(width: 390)
+        let note = chrome.selectionNoteItem
+        chrome.toolbarTrailingInset = 100
+        chrome.configureReader(selectionState)
+        assertSymbols(chrome)
+        XCTAssertFalse((chrome.toolbar.items ?? []).contains(chrome.selectionWordSpaces[0]))
+        XCTAssertTrue((chrome.toolbar.items ?? []).contains(note))
+
+        chrome.toolbarTrailingInset = 0
+        chrome.configureReader(selectionState)
+        XCTAssertNil(note.image)
+    }
+
+    func testATextSizeChangeFitsTheWordsAgain() {
+        let chrome = selecting(width: 390)
+        XCTAssertNil(chrome.selectionNoteItem.image)
+        chrome.toolbarTrailingInset = 100
+        NotificationCenter.default.post(name: UIContentSizeCategory.didChangeNotification, object: nil)
+        assertSymbols(chrome)
+    }
+
+    // The Duo's vertical bar is a narrow column.
+    func testTheVerticalBarKeepsTheSymbols() {
+        let chrome = selecting(width: 390)
+        XCTAssertNil(chrome.selectionNoteItem.image)
+        chrome.usesVerticalBar = true
+        chrome.configureReader(selectionState)
+        assertSymbols(chrome)
+        XCTAssertFalse((chrome.toolbarItems ?? []).contains(chrome.selectionWordSpaces[0]))
+    }
+
+    private var selectionState: ChromeState {
+        state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true,
+               "selection": ["title": "1 versículo"]])
+    }
+
+    private func selecting(width: CGFloat) -> ChromeViewController {
+        let chrome = ChromeViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 844))
+        window.rootViewController = chrome
+        window.makeKeyAndVisible()
+        chrome.view.layoutIfNeeded()
+        chrome.apply(selectionState)
+        chrome.view.layoutIfNeeded()
+        addTeardownBlock { @MainActor in window.isHidden = true }
+        return chrome
+    }
+
+    private func assertSymbols(_ chrome: ChromeViewController, line: UInt = #line) {
+        for item in [chrome.selectionHighlightItem, chrome.selectionNoteItem,
+                     chrome.selectionCopyItem, chrome.selectionShareItem] {
+            XCTAssertNotNil(item.image, item.title ?? "", line: line)
+        }
     }
 
     // MARK: Onboarding
@@ -581,7 +674,11 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertTrue(swipe.delegate === picker)
 
         back.sendActions(for: .primaryActionTriggered)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        // Polled: on a busy machine the pop outlasts any fixed wait.
+        let deadline = Date().addingTimeInterval(10)
+        while picker.viewControllers.count > 1, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
         XCTAssertEqual(picker.viewControllers.count, 1)
         // Nothing to go back to from the books.
         XCTAssertFalse(picker.gestureRecognizerShouldBegin(swipe))
@@ -1124,6 +1221,7 @@ final class MarksCloudTests: XCTestCase {
     }
 }
 
+@MainActor
 final class NotesSheetTests: XCTestCase {
     private func state(_ options: [String: Any]) -> NotesSheetState {
         NotesSheetState(CAPPluginCall(
@@ -1136,9 +1234,9 @@ final class NotesSheetTests: XCTestCase {
         "canSave": true, "empty": "Ainda não há notas nem sublinhados. Toque num versículo.",
         "entries": [
             ["key": "mt:5:3", "label": "Mateus 5,3", "title": "Bem-aventuranças", "note": "Os pobres\nem espírito",
-             "color": NSNull(), "spoken": "Nota: Mateus 5,3"],
+             "color": NSNull(), "spoken": "Mateus 5,3, nota"],
             ["key": "jo:3:16", "label": "João 3,16", "title": NSNull(), "note": NSNull(),
-             "color": ["id": "blue", "name": "Azul", "swatch": "#3d8bfd"], "spoken": "Sublinhado a azul: João 3,16"],
+             "color": ["id": "blue", "name": "Azul", "swatch": "#3d8bfd"], "spoken": "João 3,16, sublinhado a azul"],
         ],
     ]
 
@@ -1159,7 +1257,101 @@ final class NotesSheetTests: XCTestCase {
         XCTAssertNil(highlight.title)
         XCTAssertNil(highlight.note)
         XCTAssertEqual(highlight.color?.id, "blue")
-        XCTAssertEqual(highlight.spoken, "Sublinhado a azul: João 3,16")
+        XCTAssertEqual(highlight.spoken, "João 3,16, sublinhado a azul")
+        XCTAssertNil(highlight.text)
+    }
+
+    /// The full state with each row's verses, as they are once the chapters load.
+    private func loaded(_ text: String = "Felizes os pobres", canSave: Bool = true) -> [String: Any] {
+        var options = full
+        options["canSave"] = canSave
+        options["entries"] = (full["entries"] as! [[String: Any]]).map { entry in
+            entry.merging(["text": text]) { $1 }
+        }
+        return options
+    }
+
+    private func row(_ sheet: NotesController, _ index: Int) throws -> NoteEntryCell {
+        try XCTUnwrap(sheet.tableView(sheet.tableView, cellForRowAt: IndexPath(row: index, section: 1)) as? NoteEntryCell)
+    }
+
+    private func shownText(_ cell: NoteEntryCell) throws -> UIListContentConfiguration {
+        try XCTUnwrap(cell.list.configuration as? UIListContentConfiguration)
+    }
+
+    func testARowShowsItsVerseThenTheNoteAndNamesItsColour() throws {
+        let sheet = NotesController(state: state(loaded()), send: { _, _ in }, onClose: {})
+        sheet.loadViewIfNeeded()
+
+        let note = try row(sheet, 0)
+        XCTAssertEqual(try shownText(note).secondaryText, "Felizes os pobres")
+        XCTAssertEqual(try shownText(note).secondaryTextProperties.numberOfLines, 2)
+        XCTAssertEqual(note.noteLabel.text, "Bem-aventuranças\nOs pobres em espírito")
+        XCTAssertFalse(note.noteLabel.isHidden)
+        XCTAssertEqual(note.accessibilityLabel,
+                       "Mateus 5,3, nota, Bem-aventuranças, Os pobres em espírito, Felizes os pobres")
+
+        let highlight = try row(sheet, 1)
+        XCTAssertEqual(try shownText(highlight).attributedText?.string, "João 3,16 · Azul")
+        XCTAssertTrue(highlight.noteLabel.isHidden)
+    }
+
+    // The largest sizes hold a few words a line: twice the lines, so less is cut.
+    func testAccessibilityTextSizesGiveARowTwiceTheLines() throws {
+        guard #available(iOS 17.0, *) else { return }
+        let cell = NoteEntryCell(style: .default, reuseIdentifier: nil)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
+        window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+        window.addSubview(cell)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        cell.updateTraitsIfNeeded()
+        cell.show(state(loaded()).entries[0])
+
+        XCTAssertEqual(try shownText(cell).secondaryTextProperties.numberOfLines, 4)
+        XCTAssertEqual(cell.noteLabel.numberOfLines, 6)
+    }
+
+    // No chapter (offline): the row as it was, the note in the system's secondary text.
+    func testARowWithoutTextIsAsBefore() throws {
+        let sheet = NotesController(state: state(full), send: { _, _ in }, onClose: {})
+        sheet.loadViewIfNeeded()
+        let note = try row(sheet, 0)
+
+        XCTAssertEqual(try shownText(note).secondaryText, "Bem-aventuranças\nOs pobres em espírito")
+        XCTAssertTrue(note.noteLabel.isHidden)
+    }
+
+    // The verses arrive while the list is read: same cells, same ⋯, same place.
+    func testVersesArrivingKeepTheCellsTheMenuAndTheScroll() throws {
+        var options = full
+        options["entries"] = (0..<40).map { index in
+            ["key": "k\(index)", "label": "Mateus 5,\(index)", "note": "Nota \(index)", "spoken": "Mateus 5,\(index), nota"]
+        }
+        let sheet = NotesController(state: state(options), send: { _, _ in }, onClose: {})
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
+        window.rootViewController = UINavigationController(rootViewController: sheet)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        let table: UITableView = sheet.tableView
+        table.scrollToRow(at: IndexPath(row: 20, section: 1), at: .top, animated: false)
+        table.layoutIfNeeded()
+        let first = try XCTUnwrap(table.indexPathsForVisibleRows?.first)
+        let cell = try XCTUnwrap(table.cellForRow(at: first) as? NoteEntryCell)
+        let place = table.rectForRow(at: first).minY - table.contentOffset.y
+        let menu = try XCTUnwrap(sheet.moreItem.menu)
+
+        options["entries"] = (options["entries"] as! [[String: Any]]).map { entry in
+            entry.merging(["text": String(repeating: "Felizes os pobres ", count: 8)]) { $1 }
+        }
+        sheet.update(state(options))
+        table.layoutIfNeeded()
+
+        XCTAssertTrue(table.cellForRow(at: first) === cell)
+        XCTAssertTrue(sheet.moreItem.menu === menu)
+        XCTAssertNotNil(try shownText(cell).secondaryText)
+        XCTAssertEqual(table.rectForRow(at: first).minY - table.contentOffset.y, place, accuracy: 1)
     }
 
     func testANullWarningAndNoEntriesReadAsNone() {
@@ -1177,7 +1369,7 @@ final class NotesSheetTests: XCTestCase {
         sheet.loadViewIfNeeded()
         XCTAssertEqual(sheet.tableView(sheet.tableView, numberOfRowsInSection: 0), 1)
         let row = sheet.tableView(sheet.tableView, cellForRowAt: IndexPath(row: 0, section: 1))
-        XCTAssertEqual(row.accessibilityLabel, "Nota: Mateus 5,3, Bem-aventuranças, Os pobres em espírito")
+        XCTAssertEqual(row.accessibilityLabel, "Mateus 5,3, nota, Bem-aventuranças, Os pobres em espírito")
         sheet.tableView(sheet.tableView, didSelectRowAt: IndexPath(row: 1, section: 1))
         XCTAssertEqual(sent, ["notes-open jo:3:16"])
     }
@@ -1301,6 +1493,65 @@ final class NoteWithFootnotesTests: XCTestCase {
 
     private func textViews(_ view: UIView) -> [UITextView] {
         ((view as? UITextView).map { [$0] } ?? []) + view.subviews.flatMap(textViews)
+    }
+
+    func testReadsWhichPartComesFirst() {
+        XCTAssertTrue(state(["title": "Sl 119,1", "footnotes": footnotes, "noteFirst": true]).noteFirst)
+        // An older web app sends none: footnotes first.
+        XCTAssertFalse(state(["title": "Sl 119,1", "footnotes": footnotes]).noteFirst)
+        XCTAssertFalse(state(["title": "Sl 119,1", "noteFirst": true]).noteFirst)
+    }
+
+    // Testers who tapped the pencil saw only footnotes: the note looked lost.
+    func testFromThePencilTheNoteAndDeleteComeFirst() throws {
+        let note = sheet(["title": "Sl 119,1", "text": "A minha nota", "canDelete": true, "footnotes": footnotes, "noteFirst": true])
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = UINavigationController(rootViewController: note)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        note.viewDidAppear(false)
+        let table = note.tableView!
+        XCTAssertEqual(table.numberOfSections, 3)
+        XCTAssertEqual(note.tableView(table, titleForHeaderInSection: 0), "Notas pessoais")
+        XCTAssertNil(note.tableView(table, titleForHeaderInSection: 1))
+        XCTAssertEqual(note.tableView(table, titleForHeaderInSection: 2), "Notas de rodapé")
+        XCTAssertEqual(textViews(note.tableView(table, cellForRowAt: IndexPath(row: 0, section: 0)).contentView).first, note.textView)
+        XCTAssertFalse(note.textView.isFirstResponder)
+    }
+
+    // The whole of a long note, up to a height that leaves the footnotes in sight.
+    func testFromThePencilALongNoteGrowsUpToAQuarterOfTheScreen() {
+        func fieldHeight(_ text: String) -> CGFloat {
+            let note = sheet(["title": "Sl 119,1", "text": text, "canDelete": true, "footnotes": footnotes, "noteFirst": true])
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+            window.rootViewController = UINavigationController(rootViewController: note)
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            window.layoutIfNeeded()
+            note.viewDidAppear(false)
+            window.layoutIfNeeded()
+            return note.tableView.rectForRow(at: IndexPath(row: 0, section: 0)).height
+        }
+        XCTAssertEqual(fieldHeight("Curta"), 96, accuracy: 1)
+        XCTAssertEqual(fieldHeight(String(repeating: "Uma nota comprida. ", count: 200)), 211, accuracy: 1)
+    }
+
+    // A half-height sheet: a long note must not push «Notas de rodapé» out of sight.
+    func testFromThePencilALongNoteLeavesTheFootnotesInSightInAShortSheet() {
+        let note = sheet(["title": "Sl 119,1", "text": String(repeating: "Uma nota comprida. ", count: 200),
+                          "canDelete": true, "footnotes": footnotes, "noteFirst": true])
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = UINavigationController(rootViewController: note)
+        note.additionalSafeAreaInsets.bottom = 340
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        note.viewDidAppear(false)
+        window.layoutIfNeeded()
+        let table = note.tableView!
+        let visible = table.bounds.height - table.adjustedContentInset.top - table.adjustedContentInset.bottom
+        XCTAssertLessThan(table.rectForHeader(inSection: 2).maxY, visible)
+        XCTAssertGreaterThanOrEqual(table.rectForRow(at: IndexPath(row: 0, section: 0)).height, 96)
     }
 
     func testFootnotesComeFirstAndTheKeyboardWaitsForATap() throws {

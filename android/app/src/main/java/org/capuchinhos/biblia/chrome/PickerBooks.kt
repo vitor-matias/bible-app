@@ -404,6 +404,12 @@ private fun FilterField(value: String, books: Int, onValueChange: (String) -> Un
 }
 
 /**
+ * A list row's badge (a book's, a chapter's): 40 dp, growing with its text up to a ListItem's leading
+ * image (56 dp). Past that the name broke mid-word beside it.
+ */
+internal fun leadingBadgeSize(textScale: Float): Dp = (40.dp * textScale).coerceIn(40.dp, 56.dp)
+
+/**
  * A book: its abbreviation in a badge ("Gn"), its name, and how many
  * chapters it has. The book being read is highlighted.
  */
@@ -411,13 +417,15 @@ private fun FilterField(value: String, books: Int, onValueChange: (String) -> Un
 private fun BookRow(book: PassagePickerData.Book, current: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val count = book.chapterCount
+    val badgeStyle = MaterialTheme.typography.labelLarge
+    val textScale = with(LocalDensity.current) { badgeStyle.fontSize.toDp().value / badgeStyle.fontSize.value }
     ListItem(
         leadingContent = {
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = if (current) colors.primary else colors.secondaryContainer,
                 contentColor = if (current) colors.onPrimary else colors.onSecondaryContainer,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(leadingBadgeSize(textScale)),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (book.abbreviation.isEmpty() || book.chapters.isEmpty()) {
@@ -425,9 +433,13 @@ private fun BookRow(book: PassagePickerData.Book, current: Boolean, onClick: () 
                     } else {
                         Text(
                             book.abbreviation,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = badgeStyle,
+                            textAlign = TextAlign.Center,
                             maxLines = 1,
-                            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 14.sp),
+                            // Wrapped, "1 Cor" showed only its "1".
+                            softWrap = false,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = badgeStyle.fontSize),
+                            modifier = Modifier.padding(horizontal = 2.dp),
                         )
                     }
                 }

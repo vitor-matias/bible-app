@@ -884,7 +884,9 @@ private fun NotesSheet(chrome: ChromeController, sheet: Sheet.Notes) {
     ChromeSheet(chrome, sheet, sheetState) {
         Box {
             Column {
-                SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(start = 24.dp, end = 4.dp)) {
+                // Not SheetTitleRow: ⋮ is small enough to stay on the line, and the title wraps.
+                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SheetTitle(state.title, Modifier.weight(1f))
                     Box {
                         BarButton(R.drawable.ic_more_vert, "Mais opções") { menu = true }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -909,6 +911,7 @@ private fun NotesSheet(chrome: ChromeController, sheet: Sheet.Notes) {
                             )
                         }
                     }
+                    BarButton(R.drawable.ic_close, "Fechar") { closer.close() }
                 }
                 Column(Modifier.padding(horizontal = 24.dp)) {
                     Text(state.kept, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -946,10 +949,17 @@ private fun NotesSheet(chrome: ChromeController, sheet: Sheet.Notes) {
     }
 }
 
+/** Passage, colour and note (`spoken`), then what was written and the verses: each once. */
+internal fun noteRowSpoken(entry: NotesSheetState.Entry) =
+    listOfNotNull(entry.spoken, entry.title, entry.note, entry.text).filter { it.isNotEmpty() }.joinToString(". ")
+
 @Composable
 private fun NoteRow(entry: NotesSheetState.Entry, onClick: () -> Unit) {
     val title = entry.title
     val note = entry.note
+    val text = entry.text
+    val colors = MaterialTheme.colorScheme
+    val quiet = SpanStyle(color = colors.onSurfaceVariant, fontSize = MaterialTheme.typography.bodyMedium.fontSize)
     ListItem(
         leadingContent = {
             val color = entry.color
@@ -959,14 +969,15 @@ private fun NoteRow(entry: NotesSheetState.Entry, onClick: () -> Unit) {
                 Icon(painterResource(R.drawable.ic_edit_note), contentDescription = null)
             }
         },
-        supportingContent = if (title == null && note == null) null else {
+        supportingContent = if (text == null && title == null && note == null) null else {
             {
                 Column {
+                    text?.let { Text(it, color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     title?.let {
                         Text(
                             it,
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = colors.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -978,9 +989,14 @@ private fun NoteRow(entry: NotesSheetState.Entry, onClick: () -> Unit) {
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier
             .clickable(role = Role.Button, onClickLabel = "Abrir a passagem", onClick = onClick)
-            .clearAndSetSemantics { contentDescription = listOfNotNull(entry.spoken, title, note).joinToString(". ") },
+            .clearAndSetSemantics { contentDescription = noteRowSpoken(entry) },
     ) {
-        Text(entry.label)
+        Text(
+            buildAnnotatedString {
+                append(entry.label)
+                entry.color?.let { withStyle(quiet) { append(" · ${it.name}") } }
+            },
+        )
     }
 }
 
@@ -1042,8 +1058,9 @@ private fun Footnotes(state: FootnotesSheetState, modifier: Modifier = Modifier,
  * A verse's note: a field, ✕, and Apagar nota for a note that exists.
  * What is typed goes to the web app as it changes; the controller sends it
  * once more as the sheet goes. Alone, the field is focused with the keyboard
- * up. With the verse's footnotes (the one sheet for both symbols) they come
- * first, to be read: the keyboard waits for a tap in the field.
+ * up. With the verse's footnotes (the one sheet for both symbols) what was
+ * tapped comes first, the pencil's note or the footnotes, to be read: the
+ * keyboard waits for a tap in the field.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -1054,7 +1071,7 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
     val closer = rememberSheetCloser(chrome, sheet, sheetState)
     val focus = remember { FocusRequester() }
     if (footnotes == null) LaunchedEffect(Unit) { focus.requestFocus() }
-    var field by remember { mutableStateOf(noteField(sheet.text)) }
+    var field by remember { mutableStateOf(noteField(sheet.text, toRead = state.noteFirst)) }
     // A phone on its side, keyboard up, has room for one line: the field, named
     // after the passage, and the buttons beside it, with no drag handle. Not
     // with footnotes, which need the sheet's height to be read.
@@ -1065,6 +1082,12 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
     val writing = remember { BringIntoViewRequester() }
     var focused by remember { mutableStateOf(false) }
     val keyboard = WindowInsets.isImeVisible
+    // Above the footnotes the note is shown whole, so far as leaves them in sight.
+    val wholeLines = noteMaxLines(
+        LocalConfiguration.current.screenHeightDp,
+        with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp().value },
+        keyboard,
+    )
     LaunchedEffect(focused, keyboard) { if (focused && footnotes != null) writing.bringIntoView() }
     val noteInput: @Composable (Modifier) -> Unit = { modifier ->
         OutlinedTextField(
@@ -1077,13 +1100,19 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
                     chrome.noteInput(it.text)
                 }
             },
-            modifier = modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused },
+            modifier = modifier.focusRequester(focus).onFocusChanged {
+                // Reached without a tap (TalkBack, a keyboard): on after the note, not
+                // before it. A tap places the cursor itself, after this.
+                if (it.isFocused && !focused && field.selection == TextRange.Zero) field = noteField(field.text)
+                focused = it.isFocused
+            },
             label = if (short) { { Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis) } } else null,
             placeholder = { Text(state.placeholder) },
             minLines = if (landscape) 1 else 4,
             maxLines = when {
                 short -> 2
                 landscape -> 3
+                state.noteFirst -> wholeLines
                 else -> Int.MAX_VALUE
             },
             supportingText = if (short) null else { { Text(state.footnote) } },
@@ -1129,33 +1158,42 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
                 }
                 // Opened from a footnote marker, as the footnotes sheet was: its way back with it.
                 SheetWayBack(chrome, closer, noteSheetWayBack(state, chrome.toast))
-                footnotes?.let {
-                    Footnotes(it, Modifier.padding(end = 12.dp, bottom = 16.dp)) { link ->
-                        closer.close { chrome.footnoteLink(link) }
+                for (part in noteSheetParts(state)) {
+                    // Named when the note comes first: the footnotes follow «Apagar nota».
+                    if (state.noteFirst) {
+                        Caption(if (part == NotePart.Note) "Notas pessoais" else "Notas de rodapé")
+                        Spacer(Modifier.height(8.dp))
                     }
-                }
-                if (landscape) {
-                    // On its side, the buttons beside the field, as without
-                    // footnotes: above the keyboard there is room for that row only.
-                    Row(
-                        Modifier.bringIntoViewRequester(writing),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        noteInput(Modifier.weight(1f))
-                        // Level with the field's first line, not with the line under it.
-                        Row(
-                            Modifier.heightIn(min = OutlinedTextFieldDefaults.MinHeight),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (state.canDelete) delete()
-                            close()
+                    when (part) {
+                        NotePart.Footnotes -> footnotes?.let {
+                            Footnotes(it, Modifier.padding(end = 12.dp, bottom = 16.dp)) { link ->
+                                closer.close { chrome.footnoteLink(link) }
+                            }
                         }
-                    }
-                } else {
-                    Column(Modifier.bringIntoViewRequester(writing)) {
-                        noteInput(Modifier.fillMaxWidth().padding(end = 12.dp))
-                        if (state.canDelete) Box(Modifier.padding(top = 8.dp)) { delete() }
+                        NotePart.Note -> if (landscape) {
+                            // On its side, the buttons beside the field, as without
+                            // footnotes: above the keyboard there is room for that row only.
+                            Row(
+                                Modifier.bringIntoViewRequester(writing),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                noteInput(Modifier.weight(1f))
+                                // Level with the field's first line, not with the line under it.
+                                Row(
+                                    Modifier.heightIn(min = OutlinedTextFieldDefaults.MinHeight),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (state.canDelete) delete()
+                                    close()
+                                }
+                            }
+                        } else {
+                            Column(Modifier.bringIntoViewRequester(writing)) {
+                                noteInput(Modifier.fillMaxWidth().padding(end = 12.dp))
+                                if (state.canDelete) Box(Modifier.padding(top = 8.dp)) { delete() }
+                            }
+                        }
                     }
                 }
             }
@@ -1163,8 +1201,29 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
     }
 }
 
-/** A note with the cursor after it, to write on, as iOS opens it. */
-internal fun noteField(text: String) = TextFieldValue(text, TextRange(text.length))
+/** The note sheet's parts, in the order they're read. */
+internal enum class NotePart { Footnotes, Note }
+
+internal fun noteSheetParts(state: NoteSheetState): List<NotePart> =
+    when {
+        state.footnotes == null -> listOf(NotePart.Note)
+        state.noteFirst -> listOf(NotePart.Note, NotePart.Footnotes)
+        else -> listOf(NotePart.Footnotes, NotePart.Note)
+    }
+
+/**
+ * The field's lines above the footnotes: under a third of the screen, however
+ * large the text; four while typing, to leave «Apagar nota» over the keyboard.
+ */
+internal fun noteMaxLines(screenHeightDp: Int, lineDp: Float, keyboard: Boolean = false): Int =
+    if (keyboard) 4 else (screenHeightDp * 0.3f / lineDp).toInt().coerceAtLeast(4)
+
+/**
+ * A note with the cursor after it, to write on, as iOS opens it. One opened to
+ * be read has it at the start: the field scrolls to the cursor, and a tap
+ * places it anyway.
+ */
+internal fun noteField(text: String, toRead: Boolean = false) = TextFieldValue(text, TextRange(if (toRead) 0 else text.length))
 
 /**
  * The notes sheet shows a plain toast itself (what «Restaurar» says, while it

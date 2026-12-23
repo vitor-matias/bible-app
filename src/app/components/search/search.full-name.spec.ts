@@ -16,6 +16,9 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["psa", "Sl", "Salmos", "Livro dos Salmos", 150],
     ["jhn", "Jo", "João", "Evangelho de São João", 21],
     ["1co", "1 Cor", "1 Coríntios", "Primeira Carta aos Coríntios", 16],
+    ["2sa", "2 Sm", "2 Samuel", "Segundo Livro de Samuel", 24],
+    ["rom", "Rm", "Romanos", "Carta aos Romanos", 16],
+    ["luk", "Lc", "Lucas", "Evangelho de São Lucas", 24],
   ].map(([id, abrv, shortName, name, chapterCount]) => ({
     id,
     abrv,
@@ -129,6 +132,28 @@ describe("SearchComponent, a book's full name in a reference", () => {
     expect(component.passageSuggestions.map((s) => s.label)).toEqual(
       labels.map((label) => `Abrir ${label}`),
     )
+  })
+
+  // A Sunday's readings: the Gospel, fourth, was dropped without a word.
+  it("offers every reading of a Sunday", () => {
+    component.onTyping(
+      "2 Sm 7,1-5.8b-12.14a.16; Sl 88 (89); Rm 16,25-27; Lc 1,26-38",
+    )
+
+    expect(component.passageSuggestions.map((s) => s.label)).toEqual([
+      "Abrir 2 Samuel 7,1-16",
+      "Abrir Salmo 89 (88)",
+      "Abrir Romanos 16,25-27",
+      "Abrir Lucas 1,26-38",
+    ])
+  })
+
+  it("stops offering at a pasted page's worth", () => {
+    component.onTyping(
+      Array.from({ length: 30 }, (_, i) => `Jo 3,${i + 1}`).join("; "),
+    )
+
+    expect(component.passageSuggestions).toHaveLength(20)
   })
 
   // Tapped, an offer fills the field: "psa 23" is no one's writing.

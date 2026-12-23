@@ -1272,7 +1272,7 @@ describe("SearchComponent", () => {
     })
 
     // «Jo 3,16, 1Cor13,4» offered «Abrir João 3,16» alone.
-    it("offers each passage named, in order, up to three", async () => {
+    it("offers each passage named, in order", async () => {
       const corinthians: Book = {
         id: "1co",
         abrv: "1Cor",
@@ -1291,6 +1291,7 @@ describe("SearchComponent", () => {
         ],
         "1Cor13,4": [cor],
         "1Cor 4,1": [{ ...reference("1Cor", 4, 1), match: "1Cor 4,1" }],
+        "Jo 2,1": [reference("Jo", 2, 1)],
       })
       bookService.findBook.mockImplementation((text: string) =>
         text === "1Cor" ? corinthians : john,
@@ -1308,6 +1309,7 @@ describe("SearchComponent", () => {
         expect.stringContaining("Abrir João 3,16"),
         expect.stringContaining("Abrir 1 Coríntios 13,4"),
         expect.stringContaining("Abrir 1 Coríntios 4,1"),
+        expect.stringContaining("Abrir João 2,1"),
       ])
       expect(component.passageSuggestions[2].query).toBe("1Cor 4,1")
 
@@ -1317,6 +1319,45 @@ describe("SearchComponent", () => {
           queryParams: { verseStart: 4 },
         }),
       )
+    })
+
+    // Hidden overflow clipped the offers past the page's height.
+    it("scrolls a long list of offers with the page", () => {
+      component.passageSuggestions = Array.from({ length: 20 }, (_, i) => ({
+        label: `Abrir João 3,${i + 1}`,
+        query: `Jo 3,${i + 1}`,
+      }))
+      fixture.detectChanges()
+      const page = (fixture.nativeElement as HTMLElement).querySelector(
+        ".search-container",
+      ) as HTMLElement
+
+      expect(page.scrollHeight).toBeGreaterThan(page.clientHeight)
+      expect(getComputedStyle(page).overflowY).toBe("auto")
+    })
+
+    it("scrolls the last offer clear of the app's bottom bar", () => {
+      const root = document.documentElement.style
+      document.body.classList.add("native-chrome")
+      root.setProperty("--native-chrome-bottom", "90px")
+      root.setProperty("--app-chrome-bottom", "90px")
+      component.passageSuggestions = Array.from({ length: 20 }, (_, i) => ({
+        label: `Abrir João 3,${i + 1}`,
+        query: `Jo 3,${i + 1}`,
+      }))
+      fixture.detectChanges()
+      const el = fixture.nativeElement as HTMLElement
+      const page = el.querySelector(".search-container") as HTMLElement
+      page.scrollTop = page.scrollHeight
+      const last = [...el.querySelectorAll(".passage-suggestion")].at(-1)
+
+      const under =
+        page.getBoundingClientRect().bottom -
+        (last as Element).getBoundingClientRect().bottom
+      document.body.classList.remove("native-chrome")
+      root.removeProperty("--native-chrome-bottom")
+      root.removeProperty("--app-chrome-bottom")
+      expect(under).toBeGreaterThanOrEqual(90)
     })
 
     describe("among several", () => {
@@ -2101,6 +2142,360 @@ describe("SearchComponent", () => {
       )
     })
 
+    describe("when the connection returns", () => {
+      const offlineNote = "Sem ligação: procura as palavras no texto guardado."
+      const failedNote = "A pesquisa pelo sentido não respondeu"
+      const found = {
+        verses: [stored("psa", 23, "O Senhor é meu pastor.")],
+        total: 1,
+        currentPage: 1,
+        totalPages: 1,
+      } as VersePage
+      let answer: Subject<VersePage>
+      const text = () => fixture.nativeElement.textContent as string
+      const reconnect = () => {
+        network.isOffline = false
+        network.isOffline$.next(false)
+      }
+      const search = async (matches: Verse[] | null) => {
+        offlineSearch.search.mockResolvedValue(matches)
+        fixture.detectChanges()
+        await component.onSearchSubmit("luz")
+        fixture.detectChanges()
+      }
+      const matches = () => [stored("gen", 3, "Faça-se a luz.")]
+
+      beforeEach(() => {
+        answer = new Subject<VersePage>()
+        apiService.search.mockReturnValue(answer)
+        vi.spyOn(console, "error").mockReturnValue(undefined)
+      })
+
+      it("searches again, the stored results staying until it answers", async () => {
+        await search(matches())
+        const field = document.createElement("input")
+        document.body.appendChild(field)
+        field.focus()
+
+        reconnect()
+        reconnect()
+
+        expect(apiService.search).toHaveBeenCalledTimes(1)
+        expect(apiService.search).toHaveBeenCalledWith("luz", 1)
+        expect(text()).toContain("Faça-se a luz.")
+        expect(text()).toContain(offlineNote)
+
+        answer.next(found)
+        answer.complete()
+        await fixture.whenStable()
+
+        expect(text()).toContain("O Senhor é meu pastor.")
+        expect(text()).not.toContain("Faça-se")
+        expect(component.statusMessage).toBe("1 resultado")
+        expect(analyticsService.track).toHaveBeenCalledTimes(1)
+        expect(router.navigate).not.toHaveBeenCalled()
+        expect(document.activeElement).toBe(field)
+        field.remove()
+      })
+
+      // It blamed the server, which was never asked.
+      it("still says there was no connection until the server answers", async () => {
+        await search(matches())
+        reconnect()
+        fixture.detectChanges()
+
+        expect(text()).toContain(offlineNote)
+        expect(text()).not.toContain(failedNote)
+      })
+
+      it("keeps the stored results, and says why, if the server fails", async () => {
+        await search(matches())
+        reconnect()
+        answer.error({ status: 500 })
+        await fixture.whenStable()
+
+        expect(text()).toContain("Faça-se a luz.")
+        expect(text()).toContain(failedNote)
+      })
+
+      it("says the search failed if nothing is stored and the server fails", async () => {
+        await search(null)
+        reconnect()
+        answer.error({ status: 500 })
+        await fixture.whenStable()
+
+        expect(component.searchFailed).toBe(true)
+        expect(text()).toContain(component.searchFailedMessage)
+        expect(text()).not.toContain("ainda não está guardada")
+      })
+
+      it("searches again what was cut off by going offline, with nothing stored", async () => {
+        reconnect()
+        const cut = new Subject<VersePage>()
+        apiService.search.mockReturnValueOnce(cut)
+        offlineSearch.search.mockResolvedValue(null)
+        fixture.detectChanges()
+        const submitted = component.onSearchSubmit("luz")
+        network.isOffline = true
+        network.isOffline$.next(true)
+        cut.error({ status: 0 })
+        await submitted
+        fixture.detectChanges()
+        expect(text()).toContain("ainda não está guardada")
+
+        reconnect()
+        answer.next(found)
+        answer.complete()
+        await fixture.whenStable()
+
+        expect(text()).toContain("O Senhor é meu pastor.")
+      })
+
+      it("searches again once the field is back at the words searched", async () => {
+        await search(matches())
+        component.onTyping("luz a")
+        reconnect()
+        expect(apiService.search).not.toHaveBeenCalled()
+
+        component.onTyping("luz")
+
+        expect(apiService.search).toHaveBeenCalledTimes(1)
+      })
+
+      it("searches what nothing was stored to search", async () => {
+        await search(null)
+        reconnect()
+        expect(text()).toContain("ainda não está guardada")
+
+        answer.next(found)
+        answer.complete()
+        await fixture.whenStable()
+
+        expect(text()).toContain("O Senhor é meu pastor.")
+      })
+
+      it("leaves a list that was scrolled", async () => {
+        document.documentElement.style.setProperty("--app-inset-bottom", "0px")
+        await search(
+          Array.from({ length: 40 }, (_, i) => stored("psa", i + 1, "luz")),
+        )
+        const list = fixture.nativeElement.querySelector(
+          ".results-section",
+        ) as HTMLElement
+        list.scrollTop = 300
+        expect(list.scrollTop).toBeGreaterThan(0)
+
+        reconnect()
+        fixture.detectChanges()
+
+        expect(apiService.search).not.toHaveBeenCalled()
+        expect(text()).toContain(offlineNote)
+        document.documentElement.style.removeProperty("--app-inset-bottom")
+      })
+
+      // Under offers taller than it the page scrolls, not only the list.
+      it("leaves a page that was scrolled, and finds it there on the way back", async () => {
+        await search(matches())
+        const page = (host: HTMLElement) =>
+          host.querySelector(".search-container") as HTMLElement
+        const tall = (host: HTMLElement) => {
+          page(host).style.cssText = "height: 100px; overflow-y: auto"
+          const filler = document.createElement("div")
+          filler.style.cssText = "flex: none; height: 400px"
+          page(host).prepend(filler)
+        }
+        tall(fixture.nativeElement)
+        page(fixture.nativeElement).scrollTop = 120
+
+        reconnect()
+        expect(apiService.search).not.toHaveBeenCalled()
+
+        ;(
+          fixture.nativeElement.querySelector(".result-item") as HTMLElement
+        ).click()
+        fixture.destroy()
+        expect(TestBed.inject(SearchMemoryService).last?.pageScrollTop).toBe(
+          120,
+        )
+
+        navigationTrigger = "popstate"
+        queryParamMapSubject.next(convertToParamMap({ q: "luz" }))
+        const back = TestBed.createComponent(SearchComponent, {
+          inferTagName: true,
+        })
+        navigationTrigger = null
+        tall(back.nativeElement)
+        back.detectChanges()
+        await back.whenStable()
+        TestBed.inject(ApplicationRef).tick()
+
+        expect(page(back.nativeElement).scrollTop).toBe(120)
+        expect(apiService.search).not.toHaveBeenCalled()
+      })
+
+      it.each(["Jo 1", "lu", ""])(
+        "leaves the page once the field says «%s»",
+        async (typed) => {
+          await search(matches())
+          component.onTyping(typed)
+
+          reconnect()
+
+          expect(apiService.search).not.toHaveBeenCalled()
+        },
+      )
+
+      it("drops an answer for a field edited meanwhile", async () => {
+        await search(matches())
+        reconnect()
+        component.onTyping("Jo 1")
+
+        answer.next(found)
+        await fixture.whenStable()
+
+        expect(component.searchResults[0].bookId).toBe("gen")
+      })
+
+      it("searches again once the stored Bible has answered, back online meanwhile", async () => {
+        let give: (matches: Verse[]) => void = () => {}
+        offlineSearch.search.mockReturnValue(
+          new Promise<Verse[]>((resolve) => {
+            give = resolve
+          }),
+        )
+        fixture.detectChanges()
+        const submitted = component.onSearchSubmit("luz")
+        reconnect()
+        expect(apiService.search).not.toHaveBeenCalled()
+
+        give(matches())
+        await submitted
+
+        expect(apiService.search).toHaveBeenCalledTimes(1)
+        answer.next(found)
+        answer.complete()
+        await fixture.whenStable()
+        expect(text()).toContain("O Senhor é meu pastor.")
+      })
+
+      describe("with a result read meanwhile", () => {
+        const comeBack = async (q = "luz") => {
+          fixture.destroy()
+          reconnect()
+          navigationTrigger = "popstate"
+          queryParamMapSubject.next(convertToParamMap({ q }))
+          const back = TestBed.createComponent(SearchComponent, {
+            inferTagName: true,
+          })
+          navigationTrigger = null
+          back.detectChanges()
+          await back.whenStable()
+          TestBed.inject(ApplicationRef).tick()
+          return back
+        }
+
+        it("searches again on the way back", async () => {
+          await search(matches())
+          const back = await comeBack()
+
+          expect(apiService.search).toHaveBeenCalledTimes(1)
+          expect(back.nativeElement.textContent).toContain("Faça-se a luz.")
+          answer.next(found)
+          answer.complete()
+          await back.whenStable()
+          expect(back.nativeElement.textContent).toContain(
+            "O Senhor é meu pastor.",
+          )
+        })
+
+        it("searches again words submitted with a space after them", async () => {
+          offlineSearch.search.mockResolvedValue(matches())
+          fixture.detectChanges()
+          await component.onSearchSubmit("luz ")
+          await comeBack(
+            TestBed.inject(SearchMemoryService).last?.term ?? "luz ",
+          )
+
+          expect(apiService.search).toHaveBeenCalledTimes(1)
+        })
+
+        it("leaves the list where it was scrolled to", async () => {
+          document.documentElement.style.setProperty(
+            "--app-inset-bottom",
+            "0px",
+          )
+          await search(
+            Array.from({ length: 40 }, (_, i) => stored("psa", i + 1, "luz")),
+          )
+          const list = fixture.nativeElement.querySelector(
+            ".results-section",
+          ) as HTMLElement
+          list.scrollTop = 300
+          const result = list.querySelector(".result-item") as HTMLElement
+          result.click()
+          await comeBack()
+
+          expect(apiService.search).not.toHaveBeenCalled()
+          document.documentElement.style.removeProperty("--app-inset-bottom")
+        })
+      })
+
+      describe("with a passage being opened", () => {
+        let verse: Subject<Verse>
+        beforeEach(async () => {
+          await search(null)
+          verse = new Subject<Verse>()
+          apiService.getVerse.mockReturnValue(verse)
+          referenceService.extract.mockReturnValue([
+            { match: "luz", index: 0, book: "Jo", chapter: 3 },
+          ])
+          bookService.findBook.mockReturnValue({
+            id: "jhn",
+            chapterCount: 21,
+          } as Book)
+        })
+
+        it("opens it, rather than search over it", async () => {
+          router.navigate.mockResolvedValue(true)
+          const submitted = component.onSearchSubmit("luz")
+          reconnect()
+          expect(apiService.search).not.toHaveBeenCalled()
+
+          verse.next({ number: 1 } as Verse)
+          verse.complete()
+          await submitted
+
+          expect(router.navigate).toHaveBeenCalledWith(["/", "jhn", 3], {})
+          expect(apiService.search).not.toHaveBeenCalled()
+        })
+
+        it("searches again if it can't be opened", async () => {
+          const submitted = component.onSearchSubmit("luz")
+          reconnect()
+          verse.error({ status: 500 })
+          await submitted
+
+          expect(apiService.search).toHaveBeenCalledTimes(1)
+        })
+      })
+
+      it("leaves what a failing server left to the stored Bible", async () => {
+        network.isOffline = false
+        network.isOffline$.next(false)
+        apiService.search.mockReturnValue(throwError(() => ({ status: 500 })))
+        await search(matches())
+        expect(text()).toContain(failedNote)
+
+        network.isOffline = true
+        network.isOffline$.next(true)
+        reconnect()
+        fixture.detectChanges()
+
+        expect(apiService.search).toHaveBeenCalledTimes(1)
+        expect(text()).toContain(failedNote)
+      })
+    })
+
     it("says when a passage isn't stored yet", async () => {
       referenceService.extract.mockReturnValue([
         { match: "Jo 3,16", index: 0, book: "Jo", chapter: 3 },
@@ -2724,6 +3119,81 @@ describe("SearchComponent", () => {
       expect(component.searching).toBe(false)
       expect(component.isLoading).toBe(false)
       expect(component.statusMessage).toBe("Qual salmo procura?")
+    })
+
+    // Only a submit cleared it, and a typed reference submits nothing.
+    it("drops the question once the field says something else", async () => {
+      vi.useFakeTimers()
+      const matthew = {
+        id: "mat",
+        abrv: "Mt",
+        shortName: "Mateus",
+        name: "Evangelho segundo São Mateus",
+        chapterCount: 28,
+      } as Book
+      const books: Record<string, Book> = { Sl: psalms, Mt: matthew }
+      bookService.findBook.mockImplementation((name: string) => books[name])
+      const found: Record<string, BibleReference> = {
+        "Sl 94": { match: "Sl 94", index: 0, book: "Sl", chapter: 94 },
+        "Mt 5": { match: "Mt 5", index: 0, book: "Mt", chapter: 5 },
+      }
+      referenceService.extract.mockImplementation((text: string) =>
+        found[text.trim()] ? [found[text.trim()]] : [],
+      )
+      apiService.search.mockReturnValue(
+        of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
+      )
+      component.ngOnInit()
+      const text = () => fixture.nativeElement.textContent as string
+      const ask = async () => {
+        await component.onSearchSubmit("Sl 94")
+        expect(text()).toContain("Qual salmo procura?")
+      }
+
+      for (const next of ["Mt 5", ""]) {
+        await ask()
+        component.onTyping(next)
+
+        expect(component.psalmChoice).toBeNull()
+        expect(component.statusMessage).toBe("")
+        expect(text()).not.toContain("Qual salmo procura?")
+        expect(text()).not.toContain("Nenhum resultado")
+        expect(component.hasSearched).toBe(false)
+        expect(component.pendingSearch).toBe(false)
+        expect(
+          component.passageSuggestions.map((suggestion) => suggestion.label),
+        ).toEqual(next ? ["Abrir Mateus 5"] : [])
+      }
+      expect(text()).toContain("Procure versículos")
+
+      // The same text again, as the native field echoes it.
+      await ask()
+      component.onTyping("Sl 94 ")
+      expect(component.psalmChoice?.length).toBe(2)
+      expect(text()).toContain("Qual salmo procura?")
+
+      component.onTyping("amor")
+      expect(text()).not.toContain("Qual salmo procura?")
+      await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS)
+      expect(apiService.search).toHaveBeenCalledWith("amor", 1)
+      expect(text()).toContain("Nenhum resultado para")
+    })
+
+    // A submit with no typing, as a shared query is: nothing of it stays.
+    it("keeps nothing of the question when another search replaces it", async () => {
+      referenceService.extract.mockReturnValue([
+        { match: "Sl 94", index: 0, book: "Sl", chapter: 94 },
+      ])
+      await component.onSearchSubmit("Sl 94")
+      referenceService.extract.mockReturnValue([
+        { match: "Sl 151", index: 0, book: "Sl", chapter: 151 },
+      ])
+
+      await component.onSearchSubmit("Sl 151")
+      component.onTyping("Sl 15")
+
+      expect(component.statusMessage).not.toBe("Qual salmo procura?")
+      expect(component.hasSearched).toBe(false)
     })
 
     it("opens directly where both numberings agree", async () => {

@@ -83,6 +83,28 @@ describe("global styles", () => {
     bar.remove()
   })
 
+  // At the largest sizes a result's long word ran out of its card and was cut.
+  it("breaks a long word inside a search result, with a hyphen", () => {
+    const screen = document.createElement("div")
+    screen.className = "search-container"
+    screen.innerHTML =
+      '<a class="result-card" style="display: block; width: 120px; font-size: 48px"><p class="verse-text">desgraça</p></a>'
+    document.body.appendChild(screen)
+    const card = screen.querySelector(".result-card") as HTMLElement
+    const text = screen.querySelector(".verse-text") as HTMLElement
+
+    expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth)
+    expect(getComputedStyle(text).hyphens).toBe("manual")
+    screen.classList.add("large-text")
+    expect(getComputedStyle(text).hyphens).toBe("auto")
+
+    // Unhyphenated where the reader chose that for the text.
+    document.documentElement.classList.add("ragged-text")
+    expect(getComputedStyle(text).hyphens).toBe("manual")
+    document.documentElement.classList.remove("ragged-text")
+    screen.remove()
+  })
+
   // Two rows on a phone and one wider, as one property for what clears it.
   describe("the selection bar's height", () => {
     afterEach(() => page.viewport(800, 600))
@@ -839,6 +861,25 @@ describe("global styles", () => {
       expect(hyphens("h3")).toBe("manual")
       expect(hyphens("verse-section .section")).toBe("manual")
       container.remove()
+    })
+
+    // «O BOM PAS-/TOR»: iOS ignores hyphenate-limit-chars. Chromium drops the
+    // -webkit- limits from its parsed rules, so only the sheet's text has them.
+    it("limits their hyphens to long words on iOS too", async () => {
+      const texts = await Promise.all(
+        Array.from(document.styleSheets, async (sheet) =>
+          sheet.href
+            ? (await fetch(sheet.href)).text()
+            : (sheet.ownerNode?.textContent ?? ""),
+        ),
+      )
+      const rule = texts
+        .join("\n")
+        .match(
+          /\.large-text \.bookBlock verse-section \.section \{([^}]*)\}/,
+        )?.[1]
+      expect(rule).toMatch(/-webkit-hyphenate-limit-before:\s*5;/)
+      expect(rule).toMatch(/-webkit-hyphenate-limit-after:\s*4;/)
     })
   })
 

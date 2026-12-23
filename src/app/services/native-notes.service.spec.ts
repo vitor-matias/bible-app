@@ -1,9 +1,10 @@
 import { signal } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { Router } from "@angular/router"
-import { BehaviorSubject, Subject } from "rxjs"
+import { BehaviorSubject, type Observable, of, Subject, throwError } from "rxjs"
 import type { Mock } from "vitest"
 import { createSpyObj, lastCall, type SpyObj } from "../testing/spy-obj"
+import { BibleApiService } from "./bible-api.service"
 import { BookService } from "./book.service"
 import type { Mark } from "./marks.service"
 import { MarksService } from "./marks.service"
@@ -33,8 +34,17 @@ describe("NativeNotesService", () => {
   let backup: SpyObj<NotesBackupService>
   let router: SpyObj<Router>
   let service: NativeNotesService
+  let chapterReply: (chapter: number) => Observable<unknown>
+  const chapterOf = (chapter: number, text = "Felizes os pobres") =>
+    of({
+      verses: [3, 4].map((number) => ({
+        number,
+        text: [{ type: "text", text: `${text} ${chapter},${number}` }],
+      })),
+    })
 
   beforeEach(() => {
+    chapterReply = (chapter) => chapterOf(chapter)
     marks.set([
       {
         bookId: "mat",
@@ -73,6 +83,12 @@ describe("NativeNotesService", () => {
           },
         },
         { provide: NotesBackupService, useValue: backup },
+        {
+          provide: BibleApiService,
+          useValue: {
+            getChapter: (_: string, chapter: number) => chapterReply(chapter),
+          },
+        },
         { provide: Router, useValue: router },
       ],
     })
@@ -86,8 +102,8 @@ describe("NativeNotesService", () => {
 
     expect(shown().entries.map((e) => [e.key.split(" ")[0], e.spoken])).toEqual(
       [
-        ["note", "Nota: Mateus 5,3"],
-        ["color", "Sublinhado a azul: Mateus 5,4"],
+        ["note", "Mateus 5,3, nota"],
+        ["color", "Mateus 5,4, sublinhado a azul"],
       ],
     )
     expect(shown().entries[0]).toEqual(
@@ -207,5 +223,80 @@ describe("NativeNotesService", () => {
     TestBed.tick()
 
     expect(nativeChrome.updateNotes).not.toHaveBeenCalled()
+  })
+
+  const tick = async () => {
+    TestBed.tick()
+    await vi.advanceTimersByTimeAsync(300)
+    TestBed.tick()
+  }
+  const texts = () =>
+    lastCall(nativeChrome.updateNotes)[0].entries.map(
+      (e: NotesSheetState["entries"][number]) => e.text,
+    )
+
+  it("comes up at once and fills in the verses, in one update for those that arrive together", async () => {
+    vi.useFakeTimers()
+    marks.update((all) => [...all, { ...all[1], chapter: 6 }])
+    const replies = new Map<number, Subject<unknown>>()
+    chapterReply = (chapter) => {
+      replies.set(chapter, new Subject())
+      return replies.get(chapter) as Subject<unknown>
+    }
+    await service.open()
+    expect(shown().entries.map((e) => e.text)).toEqual([null, null, null])
+    await tick()
+    nativeChrome.updateNotes.mockClear()
+
+    for (const [chapter, reply] of replies) {
+      chapterOf(chapter).subscribe((c) => reply.next(c))
+    }
+    await tick()
+
+    expect(nativeChrome.updateNotes).toHaveBeenCalledOnce()
+    expect(texts()).toContain("Felizes os pobres 5,3")
+  })
+
+  it("leaves a row without text when its chapter can't be had", async () => {
+    vi.useFakeTimers()
+    chapterReply = () => throwError(() => new Error("offline"))
+    await service.open()
+    await tick()
+
+    expect(texts()).toEqual([null, null])
+  })
+
+  it("cuts a long verse to what two lines can show", async () => {
+    vi.useFakeTimers()
+    chapterReply = (chapter) => chapterOf(chapter, "palavra ".repeat(60))
+    await service.open()
+    await tick()
+
+    expect(texts()[0]).toMatch(/palavra…$/)
+    expect(texts()[0].length).toBeLessThanOrEqual(201)
+  })
+
+  // The website's rule: one row, its key the newer's, opening the passage.
+  it("joins a note and a highlight of one passage in one row", async () => {
+    vi.useFakeTimers()
+    marks.update(([note]) => [
+      { ...note, color: "yellow", colorCite: cite, updated: 9 },
+    ])
+    await service.open()
+    await tick()
+
+    const rows = lastCall(nativeChrome.updateNotes)[0].entries
+    expect(rows).toEqual([
+      expect.objectContaining({
+        label: "Mateus 5,3",
+        note: "Bem-aventurados",
+        text: "Felizes os pobres 5,3",
+        spoken: "Mateus 5,3, sublinhado a amarelo, nota",
+      }),
+    ])
+    actions.next({ id: "notes-open", key: rows[0].key })
+    expect(router.navigate).toHaveBeenCalledWith(["/", "mt", "5"], {
+      queryParams: { verseStart: 3 },
+    })
   })
 })
