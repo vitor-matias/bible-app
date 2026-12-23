@@ -18,7 +18,7 @@ import { MatIconModule } from "@angular/material/icon"
 import { MatMenuModule } from "@angular/material/menu"
 import { MatToolbarModule } from "@angular/material/toolbar"
 import { Router, RouterLink } from "@angular/router"
-import { catchError, EMPTY, map, mergeMap, Subject, take } from "rxjs"
+import { Subject } from "rxjs"
 import { BibleApiService } from "../../services/bible-api.service"
 import { BookService } from "../../services/book.service"
 import { MARK_COLORS, MarksService } from "../../services/marks.service"
@@ -28,27 +28,23 @@ import { NotesBackupService } from "../../services/notes-backup.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import {
+  CHAPTERS_AT_ONCE,
+  type ChapterVerses,
+  chapterVerses,
   entriesOf,
   type MyNotesEntry,
   mergedRows,
   noteKey,
+  textOf,
 } from "../../utils/notes-entries"
 import { notesText } from "../../utils/notes-text"
 import { clickIfMouse } from "../../utils/pointer-hint"
-import {
-  foldText,
-  indexOfWord,
-  searchWords,
-  verseText,
-} from "../../utils/text-search"
+import { foldText, indexOfWord, searchWords } from "../../utils/text-search"
 
 /** From this many entries the website offers search and filters. */
 export const FILTER_FROM = 5
 
-/** Chapters asked for at once, for the verses the rows show. */
-export const CHAPTERS_AT_ONCE = 4
-
-export { entriesOf, type MyNotesEntry }
+export { CHAPTERS_AT_ONCE, entriesOf, type MyNotesEntry }
 
 /**
  * «As minhas notas»: the reader's notes and highlights, newest first, each
@@ -187,12 +183,8 @@ export class MyNotesComponent implements OnInit, OnDestroy {
     this.native ? this.shown() : mergedRows(this.shown()),
   )
 
-  /** The verses of each chapter the rows are in, by "book chapter"; apart from a failed one. */
-  private readonly chapters = signal<
-    ReadonlyMap<string, ReadonlyMap<number, string>>
-  >(new Map())
-  /** The chapters asked for, once each: typing in the filters asks for no more. */
-  private readonly asked = new Set<string>()
+  /** The verses of the chapters the rows are in. */
+  private readonly chapters = signal<ChapterVerses>(new Map())
   private readonly wanted = new Subject<
     Pick<MyNotesEntry, "bookId" | "chapter">
   >()
@@ -252,44 +244,17 @@ export class MyNotesComponent implements OnInit, OnDestroy {
   private loadVerses(): void {
     this.wanted
       .pipe(
-        mergeMap(
-          ({ bookId, chapter }) =>
-            this.api.getChapter(bookId, chapter).pipe(
-              take(1),
-              map((loaded) => ({
-                key: `${bookId} ${chapter}`,
-                verses: new Map(
-                  (loaded.verses ?? []).map((v) => [v.number, verseText(v)]),
-                ),
-              })),
-              // No text for it: the row is as it was, with nothing said.
-              catchError(() => EMPTY),
-            ),
-          CHAPTERS_AT_ONCE,
-        ),
+        chapterVerses((book, chapter) => this.api.getChapter(book, chapter)),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(({ key, verses }) =>
-        this.chapters.update((all) => new Map(all).set(key, verses)),
-      )
+      .subscribe((all) => this.chapters.set(all))
     effect(() => {
-      for (const { bookId, chapter } of this.rows()) {
-        const key = `${bookId} ${chapter}`
-        if (this.asked.has(key)) continue
-        this.asked.add(key)
-        this.wanted.next({ bookId, chapter })
-      }
+      for (const row of this.rows()) this.wanted.next(row)
     })
   }
 
-  /** The verses of a row as the chapter has them; none while it loads or if it failed. */
   textOf(row: MyNotesEntry): string {
-    const verses = this.chapters().get(`${row.bookId} ${row.chapter}`)
-    return [...new Set(row.verses)]
-      .sort((a, b) => a - b)
-      .map((number) => verses?.get(number))
-      .filter(Boolean)
-      .join(" ")
+    return textOf(row, this.chapters())
   }
 
   setKind(value: string): void {
