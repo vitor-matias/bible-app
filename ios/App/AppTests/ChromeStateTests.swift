@@ -1532,6 +1532,24 @@ final class NoteWithFootnotesTests: XCTestCase {
         XCTAssertEqual(fieldHeight(String(repeating: "Uma nota comprida. ", count: 200)), 211, accuracy: 1)
     }
 
+    // A half-height sheet: a long note must not push «Notas de rodapé» out of sight.
+    func testFromThePencilALongNoteLeavesTheFootnotesInSightInAShortSheet() {
+        let note = sheet(["title": "Sl 119,1", "text": String(repeating: "Uma nota comprida. ", count: 200),
+                          "canDelete": true, "footnotes": footnotes, "noteFirst": true])
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = UINavigationController(rootViewController: note)
+        note.additionalSafeAreaInsets.bottom = 340
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        note.viewDidAppear(false)
+        window.layoutIfNeeded()
+        let table = note.tableView!
+        let visible = table.bounds.height - table.adjustedContentInset.top - table.adjustedContentInset.bottom
+        XCTAssertLessThan(table.rectForHeader(inSection: 2).maxY, visible)
+        XCTAssertGreaterThanOrEqual(table.rectForRow(at: IndexPath(row: 0, section: 0)).height, 96)
+    }
+
     func testFootnotesComeFirstAndTheKeyboardWaitsForATap() throws {
         let note = sheet(["title": "Sl 119,1", "canDelete": true, "footnotes": footnotes])
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))

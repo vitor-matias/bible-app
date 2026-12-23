@@ -154,6 +154,7 @@ extension ChromeViewController {
         let sheet = UINavigationController(rootViewController: note)
         sheet.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
         if let controller = sheet.sheetPresentationController {
+            controller.delegate = note
             controller.detents = [.medium(), .large()]
             controller.prefersGrabberVisible = true
         }

@@ -33,7 +33,7 @@ struct NoteSheetState {
 /// first: from the pencil the note and «Apagar nota», else the footnotes.
 /// ✕ closes it; so does swiping down. The web app saves from what it
 /// is sent: `onInput` as the text changes, `onClose` once, however it closed.
-final class NoteController: UITableViewController, UITextViewDelegate {
+final class NoteController: UITableViewController, UITextViewDelegate, UISheetPresentationControllerDelegate {
     private enum Section {
         case footnotes, text, delete
     }
@@ -211,23 +211,34 @@ final class NoteController: UITableViewController, UITextViewDelegate {
     /// The field takes the height the bar, the footnote, «Apagar nota» and the
     /// keyboard leave, so the form has no dead space; it scrolls its own text.
     /// Above the footnotes (from the pencil) it shows the whole note, up to a
-    /// quarter of the screen, so that they show under it.
+    /// quarter of the screen and short of what hides them: their header and first
+    /// line stay in sight. At the largest text three lines of the note come first.
     private func fitField() {
         let visible = tableView.bounds.height - tableView.adjustedContentInset.top - tableView.adjustedContentInset.bottom
         let field = tableView.rectForRow(at: textPath).height
         // The table's own rows, not contentSize, which lags a resize.
-        let noteEnd = state.noteFirst ? (sections.firstIndex(of: .footnotes) ?? 1) - 1 : sections.count - 1
+        let footnotesSection = sections.firstIndex(of: .footnotes)
+        let noteEnd = state.noteFirst ? (footnotesSection ?? 1) - 1 : sections.count - 1
         let others = tableView.rect(forSection: noteEnd).maxY - field
         var height = (visible - others).rounded(.down)
-        if state.noteFirst, textView.bounds.width > 0 {
+        if state.noteFirst, let footnotesSection, textView.bounds.width > 0 {
             let whole = textView.sizeThatFits(CGSize(width: textView.bounds.width, height: .greatestFiniteMagnitude)).height
-            let cap = ((view.window?.bounds.height ?? visible) / 4).rounded(.down)
-            height = min(whole.rounded(.up), textView.isFirstResponder ? min(cap, height) : cap)
+            let line = textView.font?.lineHeight ?? 22
+            // Typing, the footnotes may go under the keyboard.
+            let peek = textView.isFirstResponder ? 0 : tableView.rectForHeader(inSection: footnotesSection).height + 2 * line
+            let quarter = (view.window?.bounds.height ?? visible) / 4
+            height = min(whole.rounded(.up), max(3 * line, min(quarter, height - peek)).rounded(.down))
         }
         height = max(minimumFieldHeight, height)
         guard abs(height - field) > 0.5, field > 0 else { return }
         fieldHeight.constant = height
         UIView.performWithoutAnimation { tableView.performBatchUpdates(nil) }
+    }
+
+    /// Half height or whole, the sheet shows more or less of the note.
+    func sheetPresentationControllerDidChangeSelectedDetentIdentifier(_ sheet: UISheetPresentationController) {
+        // After the sheet's own layout, at its new height.
+        DispatchQueue.main.async { [weak self] in self?.fitField() }
     }
 
     // Not from viewDidLayoutSubviews: resizing the row there loops layout.
