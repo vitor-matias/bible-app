@@ -211,6 +211,25 @@ describe("KeepPlaceDirective", () => {
     expect(Math.abs(fromTop(word))).toBeLessThan(40)
   })
 
+  it("stays near where a long flick ended, noted or not", async () => {
+    await readAt(14)
+    const sups = text.querySelectorAll("sup")
+    const line = sups[21].getBoundingClientRect()
+    scroller.scrollTop += line.top - scroller.getBoundingClientRect().top - 40
+    const word = topWord()
+    await new Promise(requestAnimationFrame)
+    await new Promise(requestAnimationFrame)
+
+    text.style.font = "22px/33px serif"
+    fixture.componentInstance.keeper.restore()
+
+    // Not exact: the text between the two was laid out anew as well.
+    const back = document.createRange()
+    back.selectNode(sups[13])
+    expect(Math.abs(fromTop(word))).toBeLessThan(120)
+    expect(Math.abs(fromTop(back))).toBeGreaterThan(400)
+  })
+
   it("tells auto-scroll the move was not the reader's", async () => {
     const resync = vi.spyOn(TestBed.inject(AutoScrollService), "resync")
     await readAt(14)

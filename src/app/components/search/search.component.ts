@@ -612,9 +612,12 @@ export class SearchComponent {
     return { label: `Abrir ${passageLabel(book, chapter, verses)}`, query }
   }
 
-  /** «Abrir», not «Escolher», where only one of the psalms has the verse. */
+  /**
+   * «Abrir», not «Escolher», where only one of the psalms has the verse; no
+   * offer where neither does, as for "Jo 99".
+   */
   private async settlePsalmOffers(offers: Offer[]): Promise<void> {
-    for (const offer of offers) {
+    for (const offer of [...offers]) {
       const target = offer.psalm
       if (target?.verseStart === undefined) continue
       const psalms = await this.psalmsWithVerse(
@@ -623,12 +626,19 @@ export class SearchComponent {
       )
       // Typed on, or taken up, meanwhile.
       if (offers !== this.passageSuggestions) return
-      if (psalms.length !== 1) continue
-      const settled = this.suggestPassage(
-        { ...target, chapter: psalms[0], pairedPsalm: true },
-        offer.query,
-      )
-      if (settled) offer.label = settled.label
+      if (psalms.length > 1) continue
+      if (psalms.length === 0) {
+        // Return opens the first: no other offer without it (suggestPassages).
+        const others =
+          offer === offers[0] ? [] : offers.filter((o) => o !== offer)
+        offers.splice(0, offers.length, ...others)
+      } else {
+        const settled = this.suggestPassage(
+          { ...target, chapter: psalms[0], pairedPsalm: true },
+          offer.query,
+        )
+        if (settled) offer.label = settled.label
+      }
       this.cdr.detectChanges()
     }
   }

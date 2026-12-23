@@ -3348,16 +3348,13 @@ describe("SearchComponent", () => {
         expect(component.psalmChoice?.length).toBe(2)
       })
 
-      it("doesn't offer to open one that neither numbering has", async () => {
+      it("takes the offer back when neither has it", async () => {
         asks(200)
         component.onTyping("Sl 118,200")
-        await vi.waitFor(() =>
-          expect(apiService.getChapter).toHaveBeenCalledTimes(2),
-        )
-        await new Promise((resolve) => setTimeout(resolve))
+        expect(component.passageSuggestions).toHaveLength(1)
 
-        expect(component.passageSuggestions[0].label).toBe(
-          "Escolher o Salmo 118",
+        await vi.waitFor(() =>
+          expect(component.passageSuggestions).toHaveLength(0),
         )
       })
 
