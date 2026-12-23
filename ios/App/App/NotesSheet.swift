@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// the order, the wording and what a row opens. Mirrors NotesSheetState in
 /// native-chrome.types.ts.
 struct NotesSheetState {
-    struct Entry {
+    struct Entry: Equatable {
         /// What notes-open reports.
         let key: String
         /// The passage, e.g. "Mateus 5,3-5".
@@ -14,9 +14,11 @@ struct NotesSheetState {
         let title: String?
         /// Nil for a highlight.
         let note: String?
-        /// Nil for a note.
+        /// Nil for a note on its own.
         let color: SelectionColor?
-        /// E.g. "Sublinhado a azul: Mateus 5,3".
+        /// The start of the verses' text; nil until loaded, or without it.
+        let text: String?
+        /// E.g. "Mateus 5,3, sublinhado a azul"; the row's other texts follow it.
         let spoken: String
     }
 
@@ -42,8 +44,92 @@ struct NotesSheetState {
                   title: entry["title"] as? String,
                   note: entry["note"] as? String,
                   color: (entry["color"] as? [String: Any]).flatMap(SelectionColor.init),
+                  text: entry["text"] as? String,
                   spoken: entry["spoken"] as? String ?? "")
         }
+    }
+}
+
+/// A note or highlight: the system's row (symbol, passage, verses), with the
+/// note under its text, as one label can't cut each to its own lines.
+final class NoteEntryCell: UITableViewCell {
+    let list = UIListContentView(configuration: .subtitleCell())
+    let noteLabel = UILabel()
+    private let noteRow = UIView()
+    private var noteLeading: NSLayoutConstraint?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        let stack = UIStackView(arrangedSubviews: [list, noteRow])
+        stack.axis = .vertical
+        noteLabel.adjustsFontForContentSizeCategory = true
+        noteLabel.textColor = .secondaryLabel
+        noteRow.addSubview(noteLabel)
+        contentView.addSubview(stack)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        noteLabel.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: contentView.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            noteLabel.topAnchor.constraint(equalTo: noteRow.topAnchor),
+            noteLabel.bottomAnchor.constraint(equalTo: noteRow.bottomAnchor, constant: -11),
+            noteLabel.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    // The separator starts with the text, as under a system row.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let text = list.textLayoutGuide else { return }
+        separatorInset.left = convert(text.layoutFrame, from: list).minX
+    }
+
+    func show(_ entry: NotesSheetState.Entry) {
+        var content = UIListContentConfiguration.subtitleCell()
+        if let color = entry.color {
+            content.image = UIImage(systemName: "circle.fill")
+            content.imageProperties.tintColor = color.color
+        } else {
+            content.image = UIImage(systemName: "note.text")
+        }
+        content.textProperties.font = .preferredFont(forTextStyle: .headline)
+        let label = NSMutableAttributedString(string: entry.label)
+        if let color = entry.color {
+            label.append(NSAttributedString(string: " · \(color.name)", attributes: [
+                .font: UIFont.preferredFont(forTextStyle: .subheadline),
+                .foregroundColor: UIColor.secondaryLabel,
+            ]))
+        }
+        content.attributedText = label
+        // The note on one line of its own under the title, cut at two.
+        let note = entry.note?.split(whereSeparator: \.isNewline).joined(separator: " ")
+        let noted = [entry.title, note].compactMap { $0?.isEmpty == false ? $0 : nil }
+        let below = noted.isEmpty ? nil : noted.joined(separator: "\n")
+        let lines = entry.title == nil ? 2 : 3
+        let verses = entry.text
+        content.secondaryText = verses ?? below
+        content.secondaryTextProperties.numberOfLines = verses == nil ? lines : 2
+        content.secondaryTextProperties.color = verses == nil ? .secondaryLabel : .label
+        content.textToSecondaryTextVerticalPadding = 3
+        noteRow.isHidden = verses == nil || below == nil
+        noteLabel.isHidden = noteRow.isHidden
+        noteLabel.text = noteRow.isHidden ? nil : below
+        noteLabel.numberOfLines = lines
+        noteLabel.font = content.secondaryTextProperties.font
+        if !noteRow.isHidden { content.directionalLayoutMargins.bottom = 3 }
+        list.configuration = content
+        // The system makes the guide with the text, so only now; the note lines up with it.
+        if noteLeading?.isActive != true, let text = list.textLayoutGuide {
+            noteLeading = noteLabel.leadingAnchor.constraint(equalTo: text.leadingAnchor)
+            noteLeading?.isActive = true
+        }
+        setNeedsLayout()
+        accessibilityLabel = ([entry.spoken] + noted + [verses].compactMap { $0 }).joined(separator: ", ")
     }
 }
 
@@ -57,6 +143,8 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
 
     /// The web app's BACKUP_MAX_BYTES: a bigger file is not one of its copies.
     static let maxBackupBytes = 5_000_000
+
+    private static let entryCell = "entry"
 
     private var state: NotesSheetState
     private let send: (_ action: String, _ extra: [String: Any]) -> Void
@@ -79,6 +167,7 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         tableView.backgroundColor = formBackground
+        tableView.register(NoteEntryCell.self, forCellReuseIdentifier: Self.entryCell)
         // A grouped table pads its top when it has no header view of its own.
         tableView.tableHeaderView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: CGFloat.leastNonzeroMagnitude))
         moreItem.accessibilityLabel = "Mais"
@@ -101,10 +190,33 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
     }
 
     func update(_ next: NotesSheetState) {
+        let last = state
         state = next
         title = state.title
-        render()
-        tableView.reloadData()
+        // A new menu would close an open one.
+        if last.canSave != next.canSave { render() }
+        guard !next.entries.isEmpty, last.entries.map(\.key) == next.entries.map(\.key),
+              last.warning == next.warning, last.kept == next.kept else {
+            tableView.reloadData()
+            return
+        }
+        reconfigure(next.entries.indices.filter { last.entries[$0] != next.entries[$0] })
+    }
+
+    /// The same rows with more to show (verses arriving): the cells stay, and
+    /// with them VoiceOver's place, and the top row stays where it is read.
+    private func reconfigure(_ rows: [Int]) {
+        guard !rows.isEmpty else { return }
+        let top = tableView.indexPathsForVisibleRows?.first
+        let offset = tableView.contentOffset.y
+        let place = top.map { tableView.rectForRow(at: $0).minY - offset }
+        UIView.performWithoutAnimation {
+            tableView.reconfigureRows(at: rows.map { IndexPath(row: $0, section: Section.entries.rawValue) })
+            tableView.layoutIfNeeded()
+        }
+        if let top, let place, offset > -tableView.adjustedContentInset.top {
+            tableView.contentOffset.y = tableView.rectForRow(at: top).minY - place
+        }
     }
 
     private func render() {
@@ -184,9 +296,9 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
-        cell.backgroundColor = formRowBackground
         if Section(rawValue: indexPath.section) == .info {
+            let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+            cell.backgroundColor = formRowBackground
             var content = cell.defaultContentConfiguration()
             content.image = UIImage(systemName: "exclamationmark.triangle.fill")
             content.imageProperties.tintColor = .systemOrange
@@ -197,26 +309,10 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
             return cell
         }
         guard !state.entries.isEmpty else { return emptyCell() }
-        let entry = state.entries[indexPath.row]
-        var content = UIListContentConfiguration.subtitleCell()
-        if let color = entry.color {
-            content.image = UIImage(systemName: "circle.fill")
-            content.imageProperties.tintColor = color.color
-        } else {
-            content.image = UIImage(systemName: "note.text")
-        }
-        content.text = entry.label
-        content.textProperties.font = .preferredFont(forTextStyle: .headline)
-        // The note on one line of its own under the title, cut at two.
-        let note = entry.note?.split(whereSeparator: \.isNewline).joined(separator: " ")
-        let secondary = [entry.title, note].compactMap { $0?.isEmpty == false ? $0 : nil }
-        content.secondaryText = secondary.isEmpty ? nil : secondary.joined(separator: "\n")
-        content.secondaryTextProperties.numberOfLines = entry.title == nil ? 2 : 3
-        content.secondaryTextProperties.color = .secondaryLabel
-        content.textToSecondaryTextVerticalPadding = 3
-        cell.contentConfiguration = content
-        cell.accessibilityLabel = ([entry.spoken] + secondary).joined(separator: ", ")
+        let cell = tableView.dequeueReusableCell(withIdentifier: Self.entryCell, for: indexPath)
+        cell.backgroundColor = formRowBackground
         cell.accessibilityTraits = .button
+        (cell as? NoteEntryCell)?.show(state.entries[indexPath.row])
         return cell
     }
 
