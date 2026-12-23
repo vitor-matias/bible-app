@@ -74,7 +74,8 @@ final class NoteEntryCell: UITableViewCell {
             stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
             noteLabel.topAnchor.constraint(equalTo: noteRow.topAnchor),
-            noteLabel.bottomAnchor.constraint(equalTo: noteRow.bottomAnchor, constant: -11),
+            noteLabel.bottomAnchor.constraint(equalTo: noteRow.bottomAnchor,
+                                              constant: -UIListContentConfiguration.subtitleCell().directionalLayoutMargins.bottom),
             noteLabel.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
         ])
     }
@@ -110,10 +111,12 @@ final class NoteEntryCell: UITableViewCell {
         let note = entry.note?.split(whereSeparator: \.isNewline).joined(separator: " ")
         let noted = [entry.title, note].compactMap { $0?.isEmpty == false ? $0 : nil }
         let below = noted.isEmpty ? nil : noted.joined(separator: "\n")
-        let lines = entry.title == nil ? 2 : 3
+        // At the accessibility sizes a line holds a few words: twice as many cut less.
+        let scale = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 2 : 1
+        let lines = (entry.title == nil ? 2 : 3) * scale
         let verses = entry.text
         content.secondaryText = verses ?? below
-        content.secondaryTextProperties.numberOfLines = verses == nil ? lines : 2
+        content.secondaryTextProperties.numberOfLines = verses == nil ? lines : 2 * scale
         content.secondaryTextProperties.color = verses == nil ? .secondaryLabel : .label
         content.textToSecondaryTextVerticalPadding = 3
         noteRow.isHidden = verses == nil || below == nil
@@ -172,8 +175,13 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
         tableView.tableHeaderView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: CGFloat.leastNonzeroMagnitude))
         moreItem.accessibilityLabel = "Mais"
         navigationItem.rightBarButtonItems = [closeButton(for: self), moreItem]
+        // The lines a row has go by the text size: drawn again when it changes.
+        NotificationCenter.default.addObserver(self, selector: #selector(textSizeChanged),
+                                               name: UIContentSizeCategory.didChangeNotification, object: nil)
         render()
     }
+
+    @objc private func textSizeChanged() { tableView.reloadData() }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)

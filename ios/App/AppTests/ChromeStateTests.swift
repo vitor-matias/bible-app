@@ -1214,6 +1214,22 @@ final class NotesSheetTests: XCTestCase {
         XCTAssertTrue(highlight.noteLabel.isHidden)
     }
 
+    // The largest sizes hold a few words a line: twice the lines, so less is cut.
+    func testAccessibilityTextSizesGiveARowTwiceTheLines() throws {
+        guard #available(iOS 17.0, *) else { return }
+        let cell = NoteEntryCell(style: .default, reuseIdentifier: nil)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
+        window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+        window.addSubview(cell)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        cell.updateTraitsIfNeeded()
+        cell.show(state(loaded()).entries[0])
+
+        XCTAssertEqual(try shownText(cell).secondaryTextProperties.numberOfLines, 4)
+        XCTAssertEqual(cell.noteLabel.numberOfLines, 6)
+    }
+
     // No chapter (offline): the row as it was, the note in the system's secondary text.
     func testARowWithoutTextIsAsBefore() throws {
         let sheet = NotesController(state: state(full), send: { _, _ in }, onClose: {})
