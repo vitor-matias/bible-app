@@ -69,12 +69,14 @@
 
 /* At the largest sizes a long word is wider than the line and was cut
    anywhere ("Consternaç/ão"): there a hyphen is the lesser evil, in long words
-   alone where the browser can tell (not Safari). As the text's, not for a
-   reader who chose it unhyphenated. */
+   alone. iOS ignores hyphenate-limit-chars, hence the -webkit- limits. As the
+   text's, not for a reader who chose it unhyphenated. */
 .large-text .bookBlock :is(h1, h2, h3, h4, h5, h6),
 .large-text .bookBlock verse-section .section {
   hyphens: inherit;
   hyphenate-limit-chars: 10;
+  -webkit-hyphenate-limit-before: 5;
+  -webkit-hyphenate-limit-after: 4;
 }
 
 /* outlined.css only styles .material-symbols-outlined, but Angular Material

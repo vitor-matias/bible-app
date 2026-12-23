@@ -840,6 +840,25 @@ describe("global styles", () => {
       expect(hyphens("verse-section .section")).toBe("manual")
       container.remove()
     })
+
+    // «O BOM PAS-/TOR»: iOS ignores hyphenate-limit-chars. Chromium drops the
+    // -webkit- limits from its parsed rules, so only the sheet's text has them.
+    it("limits their hyphens to long words on iOS too", async () => {
+      const texts = await Promise.all(
+        Array.from(document.styleSheets, async (sheet) =>
+          sheet.href
+            ? (await fetch(sheet.href)).text()
+            : (sheet.ownerNode?.textContent ?? ""),
+        ),
+      )
+      const rule = texts
+        .join("\n")
+        .match(
+          /\.large-text \.bookBlock verse-section \.section \{([^}]*)\}/,
+        )?.[1]
+      expect(rule).toMatch(/-webkit-hyphenate-limit-before:\s*5;/)
+      expect(rule).toMatch(/-webkit-hyphenate-limit-after:\s*4;/)
+    })
   })
 
   // The text started 35 pt under the top buttons, which sit 24 pt under the
