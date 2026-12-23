@@ -1,5 +1,6 @@
 package org.capuchinhos.biblia.chrome
 
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -80,6 +81,14 @@ class LargeTextTest {
         // "Sl 104" at font scale 2.0 on a narrow bar: cut, or wrapped, it read "Sl".
         assertEquals(FittedPassage(0, 0.4f, caret = false, fits = true), fitPassage(listOf(900), withCaret = 280, bare = 362, minScale = 0.5f, numbered = true))
         assertEquals(FittedPassage(1, 0.93f, caret = true, fits = true), fitPassage(listOf(600, 300), withCaret = 280, bare = 362, minScale = 0.5f, numbered = true))
+    }
+
+    @Test
+    fun theBookBadgeGrowsWithItsText() {
+        assertEquals(40.dp, bookBadgeSize(1f))
+        assertEquals(50.dp, bookBadgeSize(1.25f))
+        assertEquals(56.dp, bookBadgeSize(1.8f))
+        assertEquals(40.dp, bookBadgeSize(0.85f))
     }
 
     @Test
