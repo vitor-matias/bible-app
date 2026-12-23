@@ -68,4 +68,11 @@ describe("PassagePickerHintService", () => {
     expect(TestBed.inject(PassagePickerHintService).claim()).toBe("done")
     vi.restoreAllMocks()
   })
+
+  // The verse hint's check used it up, and it never played.
+  it("is not used up by one only asking", () => {
+    const asked = service.peek()
+    expect(service.peek()).toBe(asked)
+    expect(service.claim()).toBe(asked)
+  })
 })

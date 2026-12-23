@@ -68,7 +68,7 @@ describe("VerseSelectionService", () => {
     getVerseHintSeen: ReturnType<typeof vi.fn>
     setVerseHintSeen: ReturnType<typeof vi.fn>
   }
-  let pickerHint: { claim: ReturnType<typeof vi.fn> }
+  let pickerHint: { peek: ReturnType<typeof vi.fn> }
   let selection: VerseSelectionService
 
   beforeEach(() => {
@@ -88,7 +88,7 @@ describe("VerseSelectionService", () => {
       getVerseHintSeen: vi.fn().mockReturnValue(false),
       setVerseHintSeen: vi.fn(),
     }
-    pickerHint = { claim: vi.fn().mockReturnValue("done") }
+    pickerHint = { peek: vi.fn().mockReturnValue("done") }
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -208,7 +208,7 @@ describe("VerseSelectionService", () => {
       preferences.getVerseHintSeen.mockReturnValue(true)
       selection.offerHint()
       preferences.getVerseHintSeen.mockReturnValue(false)
-      pickerHint.claim.mockReturnValue("play")
+      pickerHint.peek.mockReturnValue("play")
       selection.offerHint()
       await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
 

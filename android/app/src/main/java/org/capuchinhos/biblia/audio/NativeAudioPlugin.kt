@@ -298,7 +298,8 @@ class NativeAudioPlugin : Plugin() {
                         seg = b.index
                         // The next chapter's own gap, as a switch holds it (review).
                         holdForGap(c, b.index)
-                        emit("segment")
+                        // At its start, as iOS says it: the position may still be short of it.
+                        emit("segment", sched.segments[b.index].start)
                         updateSession()
                         prepareAhead()
                     }

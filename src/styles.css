@@ -1960,9 +1960,9 @@ body .mat-mdc-form-field {
   --app-reader-gap: 8px;
 }
 
-/* The search page is a grouped list (the index and +365 too): on iOS, the
-   system's grouped colours, the whole page's (search's own box left the
-   body's cream beside it on the Duo's outer screen).
+/* The search page is a grouped list: on iOS, the system's grouped colours,
+   the whole page's (search's own box left the body's cream beside it, under
+   the iPhone Duo's column of buttons).
    Android keeps the theme's, as its Material bars do. */
 .platform-ios.native-chrome:has(app-search, pastoral-index, mais365) {
   --background-color: #f2f2f7;

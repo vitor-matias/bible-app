@@ -19,6 +19,8 @@ import {
   getVerseQueryParams,
 } from "../verse/verse.utils"
 
+type HeadingPart = { text: string; allCaps?: boolean; italic?: boolean }
+
 @Component({
   selector: "verse-section",
   standalone: true,
@@ -47,6 +49,15 @@ export class VerseSectionComponent implements OnChanges {
   /** Pre-computed parsed references keyed by text index */
   parsedReferences: Map<number, (string | BibleReference)[]> = new Map()
 
+  /** Each heading's text and the runs it continues into, keyed by the heading's index. */
+  headings = new Map<
+    number,
+    { parts: HeadingPart[]; beforeReferences: boolean }
+  >()
+
+  /** The indexes of those runs, which are not drawn on their own. */
+  runIndexes = new Set<number>()
+
   /** Whether the group's last heading, which the dash follows, is inside a Greek supplement. */
   get isSupplement(): boolean {
     const sections = this.data().text.filter((t) => t.type === "section")
@@ -54,34 +65,36 @@ export class VerseSectionComponent implements OnChanges {
     return last?.type === "section" && last.supplement === true
   }
 
-  /** The words after a heading that are part of it ("Senhor", " é o Bom Pastor"), keyed by the heading's index. */
-  headingRest: Map<number, _Text[]> = new Map()
-
-  /** Indices of the text parts drawn inside a heading. */
-  inHeading: Set<number> = new Set()
-
   ngOnChanges(_changes: SimpleChanges): void {
     if (this.data()) {
       this.parsedReferences = computeParsedReferences(
         this.bibleRef,
         this.data(),
       )
-      this.computeHeadings()
+      this.collectHeadings()
     }
   }
 
-  private computeHeadings(): void {
-    this.headingRest = new Map()
-    this.inHeading = new Set()
-    const parts = this.data().text
-    parts.forEach((part, i) => {
-      if (part.type !== "section") return
-      const rest: _Text[] = []
-      for (let j = i + 1; parts[j]?.type === "text"; j++) {
-        rest.push(parts[j] as _Text)
-        this.inHeading.add(j)
+  private collectHeadings() {
+    this.headings = new Map()
+    this.runIndexes = new Set()
+    let heading: { parts: HeadingPart[]; beforeReferences: boolean } | undefined
+    this.data().text.forEach((part, i) => {
+      if (part.type === "section") {
+        heading = { parts: [{ text: part.text }], beforeReferences: false }
+        this.headings.set(i, heading)
+      } else if (part.type === "text" && heading) {
+        this.runIndexes.add(i)
+        // A run's first space goes to the part before it, whose last letter
+        // keeps it off the start of a line.
+        const text = part.text.trimStart()
+        const last = heading.parts[heading.parts.length - 1]
+        if (text !== part.text && !last.text.endsWith(" ")) last.text += " "
+        if (text) heading.parts.push({ ...part, text })
+      } else {
+        if (heading) heading.beforeReferences = part.type === "references"
+        heading = undefined
       }
-      this.headingRest.set(i, rest)
     })
   }
 

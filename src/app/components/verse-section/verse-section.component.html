@@ -1,4 +1,11 @@
 @let centred = data().text[data().text.length - 1].type === 'quote' || nextIsQuote();
+@let boxed = besideChapterNumber() && !centred;
+<!-- Beside the chapter number, each space is boxed with the letter before it
+     (.kept-space), so that a justified line doesn't stretch it. The dash's is
+     U+202F: not stretched either, and it keeps the dash off a line's start.
+     A space with no letter before it («Mt 26,17 par.», after the link) has a
+     word joiner, which lets no line break there. -->
+<ng-template #run let-text>@if (boxed) {@for (word of text.split(" "); track $index) {@if ($last) {{{ word }}} @else {{{ word.slice(0, -1) }}<span class="kept-space">{{ word.slice(-1) || "\u2060" }}<span class="ref-space">{{ " " }}</span></span>}}} @else {{{ text }}}</ng-template>
 <!-- A centred heading has lines of its own: this break ends the line of text
      before it, which would otherwise be justified like any wrapped line. -->
 @if (centred && changeLine()) {
@@ -10,14 +17,14 @@
   <br>
   }
   @if (text.type === 'section') {
-  <!-- A heading names the section in the Android bar (NativeChromeService). -->
-  <!-- A heading to screen readers too, under the book's (s1, h3): a
-       psalm's «O Bom Pastor» read as plain text (blind playtest). With the
-       words after it, «O Senhor é o Bom Pastor» (Ez 34,11): apart, the
-       inline-block dropped the space before «Senhor» (playtest Dec 1). -->
-  <span class="section headingMark" [class.supplementHeading]="text.supplement" data-section-heading
-    role="heading" aria-level="4">{{text.text}}@for (part of headingRest.get(i); track $index) {<span [class.allCaps]="part.allCaps" [class.italic]="part.italic">{{part.text}}</span>}</span>
-  } @else if (text.type === 'text' && !inHeading.has(i)) {
+  <!-- The space before the reference belongs to the heading's last word.
+       role="text": VoiceOver would stop at each boxed word. -->
+  @let heading = headings.get(i);
+  @let spaced = boxed && heading?.beforeReferences;
+  <!-- A heading names the section in the Android bar (NativeChromeService), so
+       the runs after it, the divine name among them, go inside it. -->
+  <span class="section headingMark" [class.supplementHeading]="text.supplement" data-section-heading [attr.role]="boxed ? 'text' : 'heading'" [attr.aria-level]="boxed ? null : 4">@for (part of heading?.parts; track $index) {<span [class.allCaps]="part.allCaps" [class.italic]="part.italic"><ng-container [ngTemplateOutlet]="run" [ngTemplateOutletContext]="{ $implicit: spaced && $last ? part.text.trimEnd() + ' ' : part.text }" /></span>}</span>
+  } @else if (text.type === 'text' && !runIndexes.has(i)) {
   <span class="section" [class.allCaps]="text.allCaps" [class.italic]="text.italic">{{text.text}}</span>
   }
   @if(text.type === "references"){
@@ -25,20 +32,22 @@
   <br>
   }
   <span class="references">
+    @if (!boxed || (data().text[i - 1]?.type !== 'section' && !runIndexes.has(i - 1))) {
     <span>{{ " " }}</span>
+    }
     @for(part of parsedReferences.get(i); track $index){
     @if (typeof part === 'object') {
     <a (click)="showReturnSnackbar()" [routerLink]="['/', getAbrv(part.book, part.chapter), part.chapter]"
       [queryParams]="getVerseQueryParams(part.verses, part.crossChapter)">@for (word of part.match.split(" "); track $index) {@if (!$first) {<span class="ref-space">{{ " " }}</span>}{{ word }}}</a>
-    } @else {<span>{{ part }}</span>}
+    } @else {<span><ng-container [ngTemplateOutlet]="run" [ngTemplateOutletContext]="{ $implicit: part }" /></span>}
     }
   </span>
   }
   @if (data().verseLabel === 'front' && isLast && data().text[data().text.length -1].type !== 'quote' && !nextIsQuote()) {
-  <span class="section headingMark" [class.supplementHeading]="isSupplement">&nbsp;— </span>
+  <span class="section headingMark" [class.supplementHeading]="isSupplement">{{ boxed ? "\u202f" : "\u00a0" }}— </span>
   }
   @if (data().verseLabel !== 'front' && isLast && text.type !== 'quote' && !nextIsQuote()) {
-  <span class="section headingMark" [class.supplementHeading]="isSupplement">&nbsp;— </span>
+  <span class="section headingMark" [class.supplementHeading]="isSupplement">{{ boxed ? "\u202f" : "\u00a0" }}— </span>
   }
   }
 </span>

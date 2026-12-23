@@ -32,6 +32,13 @@ export class PassagePickerHintService {
    * remembered).
    */
   claim(): "play" | "wait" | "done" {
+    const answer = this.peek()
+    if (answer === "play") this.played = true
+    return answer
+  }
+
+  /** As claim(), for one only asking: the hint isn't used up. */
+  peek(): "play" | "wait" | "done" {
     if (
       this.played ||
       this.usedThisSession ||
@@ -43,7 +50,6 @@ export class PassagePickerHintService {
     if (this.onboarding.isOpen || this.onboarding.firstVisitOfferOwed) {
       return "wait"
     }
-    this.played = true
     return "play"
   }
 }

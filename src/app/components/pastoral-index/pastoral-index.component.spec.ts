@@ -757,6 +757,26 @@ describe("PastoralIndexComponent", () => {
     expect(fixture.componentInstance.query()).toBe("")
   })
 
+  // The filtered list's offset, in the full one the apps come back to.
+  it("opens the theme at its title in the apps, left from a filtered list", async () => {
+    const fixture = await open("abba", true)
+    fixture.componentInstance.query.set("ab")
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(321)
+    fixture.componentInstance.followCitation(new MouseEvent("click"), "abba")
+    fixture.destroy()
+    vi.spyOn(TestBed.inject(Router), "currentNavigation").mockReturnValue({
+      trigger: "popstate",
+      extras: {},
+    } as never)
+    const scroll = vi.spyOn(window, "scrollTo")
+
+    const again = TestBed.createComponent(PastoralIndexComponent)
+    again.detectChanges()
+    await again.whenStable()
+
+    expect(scroll).not.toHaveBeenCalledWith({ top: 321, behavior: "instant" })
+  })
+
   it("offers no way back for a cross-reference, which stays here", async () => {
     const fixture = await open("aarao")
     const el: HTMLElement = fixture.nativeElement

@@ -148,7 +148,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         bridgeController.didMove(toParent: self)
         plugin.chrome = self
         // The vertical bar's title over the page, as Apple's: told what scrolls under it, it draws
-        // the soft edge over the page's own colour, not a solid band (owner, iPhone Duo).
+        // the soft edge over the page's own colour. The automatic style is a solid white band
+        // there (iPhone Duo).
         if #available(iOS 26.0, *), let scroll = bridgeController.webView?.scrollView {
             setContentScrollView(scroll, for: .top)
             scroll.topEdgeEffect.style = .soft

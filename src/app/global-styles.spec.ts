@@ -1518,14 +1518,16 @@ describe("global styles", () => {
       expect(background()).not.toBe("#f2f2f7")
     })
 
-    // The Duo's outer screen showed the body's cream beside the search box.
+    // The Duo's column of buttons showed the body's cream beside the search box.
     it("are the whole page's in the iOS app, not only the search box's", () => {
       document.body.classList.add("platform-ios")
-      expect(
+      const page = () =>
         getComputedStyle(document.body)
           .getPropertyValue("--background-color")
-          .trim(),
-      ).toBe("#f2f2f7")
+          .trim()
+      expect(page()).toBe("#f2f2f7")
+      document.documentElement.classList.add("dark-theme")
+      expect(page()).toBe("#000000")
     })
   })
 

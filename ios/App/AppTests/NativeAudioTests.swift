@@ -303,6 +303,22 @@ final class NativeAudioTests: XCTestCase {
     }
 
     /// Review: paused and the page asleep, the lock screen's ±15 s and scrubber did nothing.
+    func testARemoteSkipCountsFromTheAskedPlaceWhileLoading() throws {
+        let a = try silence("rl")
+        let slot = AudioSlot(id: "rl")
+        defer { slot.destroy() }
+        let sought = expectation(description: "sought")
+        sought.assertForOverFulfill = false
+        slot.emit = { if $0.type == "loadedmetadata" { sought.fulfill() } }
+        slot.load(url: a.absoluteString, at: 0.4)
+        slot.setSchedule(AudioSchedule(
+            segments: [AudioSegment(url: a.absoluteString, start: 0, end: 0.9, title: "A", artist: "X", offset: 0)], length: 1))
+        XCTAssertTrue(slot.seekFromRemote(by: 0.2))
+        wait(for: [sought], timeout: 20)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(AudioEvent.seconds(slot.player.currentTime()), 0.6, accuracy: 0.05)
+    }
+
     func testARemoteSeekMovesAPausedStreamWithinItsPart() throws {
         let a = try silence("rs")
         let slot = AudioSlot(id: "rs")

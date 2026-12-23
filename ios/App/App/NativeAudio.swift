@@ -789,7 +789,8 @@ final class AudioSlot {
         guard !wantsPlay, !atEnd, canPlay, let schedule, schedule.segments.indices.contains(segment) else { return false }
         let part = schedule.segments[segment]
         let origin = part.start - (part.span == nil ? part.offset : 0)
-        let target = shown.map { origin + $0 } ?? time + delta
+        // position, not time: 0 until the item loads.
+        let target = shown.map { origin + $0 } ?? position + delta
         let length = player.currentItem.map { AudioEvent.seconds($0.duration) } ?? 0
         guard target >= part.start, target < (part.end ?? length) - AudioSchedule.tolerance else { return false }
         seek(target) { self.showStopped() }

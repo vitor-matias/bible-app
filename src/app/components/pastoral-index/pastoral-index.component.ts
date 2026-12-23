@@ -159,7 +159,7 @@ function notedVerses(ref: BibleReference, after?: string): string | null {
  * The list as a citation left it: Back or «Voltar para o Índice» lost the
  * filter and the place (playtest Dec 1). Given back once, to that theme.
  */
-let leftFor: { slug: string; query: string; top: number } | undefined
+let leftFor: { slug: string; query: string; top?: number } | undefined
 
 @Component({
   selector: "pastoral-index",
@@ -620,7 +620,8 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
       slug: this.slug() ?? slug,
       // The apps' field is the shell's, which doesn't come back filled.
       query: this.native ? "" : this.query(),
-      top: window.scrollY,
+      // Measured in the list filtered, which isn't the one coming back there.
+      top: this.native && this.query().trim() ? undefined : window.scrollY,
     }
   }
 
@@ -856,8 +857,12 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     // Back to /indice itself too: on a wide screen every theme is open there.
     if (kept && (slug ?? kept.slug) === kept.slug) {
       this.query.set(kept.query)
+      const { top } = kept
       afterNextRender(
-        () => window.scrollTo({ top: kept.top, behavior: "instant" }),
+        () =>
+          top === undefined
+            ? this.scrollTo(kept.slug)
+            : window.scrollTo({ top, behavior: "instant" }),
         { injector: this.injector },
       )
       return
