@@ -512,6 +512,64 @@ describe("VerseSectionComponent", () => {
       expect(words.getBoundingClientRect().width).toBeCloseTo(natural, 0)
     })
 
+    // Beside the chapter number it can't be an inline-block, and Safari has no
+    // text-justify: «As      Bem-aventuranças» on the open iPhone Duo. Outside
+    // .bookBlock here, so without the rule that hides it in Chromium.
+    it("stretches no space of a justified heading beside the chapter number", () => {
+      const host = fixture.nativeElement as HTMLElement
+      const text = "(Mc 4,1-9; Lc 8,4-8)"
+      mockBibleRef.extract.mockReturnValue([
+        { match: "Mc 4,1-9", index: 1, book: "mrk", chapter: 4, verses: [] },
+        { match: "Lc 8,4-8", index: 11, book: "luk", chapter: 8, verses: [] },
+      ])
+      fixture.componentRef.setInput("changeLine", false)
+      fixture.componentRef.setInput("besideChapterNumber", true)
+      setData(
+        fixture,
+        makeVerse({
+          text: [
+            { type: "section", tag: "s2", text: "Parábola do bom semeador" },
+            { type: "references", text },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+      expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe(
+        `Parábola do bom semeador ${text} —`,
+      )
+      // One stop for VoiceOver, not one a word.
+      expect(
+        host.querySelector("[data-section-heading]")?.getAttribute("role"),
+      ).toBe("text")
+
+      // Every space's width, column by column.
+      for (let width = 120; width <= 420; width += 10) {
+        host.style.cssText = `display: block; width: ${width}px; text-align: justify`
+        const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT)
+        while (walker.nextNode()) {
+          const node = walker.currentNode as Text
+          for (const { index } of node.data.matchAll(/[ \u00a0]/g)) {
+            const range = document.createRange()
+            range.setStart(node, index)
+            range.setEnd(node, index + 1)
+            const space = range.getBoundingClientRect().width
+            expect(space, `«${node.data}» at ${width}px`).toBeLessThan(10)
+          }
+        }
+        // The dash stays with the reference's end, never starting a line.
+        const marks = host.querySelectorAll(".headingMark")
+        const reference = host.querySelector(".references") as HTMLElement
+        expect(
+          marks[marks.length - 1].getClientRects()[0].bottom,
+          `the dash at ${width}px`,
+        ).toBeGreaterThan([...reference.getClientRects()].at(-1)?.top ?? 0)
+        expect(
+          marks[marks.length - 1].getClientRects()[0].top,
+          `the dash at ${width}px`,
+        ).toBeLessThan([...reference.getClientRects()].at(-1)?.bottom ?? 0)
+      }
+    })
+
     // An inline-block takes the column's width, not what the floated chapter
     // number leaves: a long heading beside it dropped below the number.
     it("lets a run-in heading beside the chapter number wrap beside it", () => {
@@ -542,6 +600,51 @@ describe("VerseSectionComponent", () => {
         ) as HTMLElement
         expect(words.getClientRects()[0].top).toBeLessThan(
           number.getBoundingClientRect().bottom,
+        )
+      } finally {
+        number.remove()
+      }
+    })
+
+    // Its last word is kept with the space after it, but still has to break.
+    it("breaks a long word beside the chapter number before it overflows", () => {
+      const host = fixture.nativeElement as HTMLElement
+      host.style.cssText =
+        "display: block; width: 160px; overflow-wrap: anywhere"
+      const number = document.createElement("div")
+      number.style.cssText = "float: left; width: 60px; height: 40px"
+      host.before(number)
+      try {
+        fixture.componentRef.setInput("changeLine", false)
+        fixture.componentRef.setInput("besideChapterNumber", true)
+        setData(
+          fixture,
+          makeVerse({
+            text: [
+              { type: "section", tag: "s2", text: "As Bem-aventuranças" },
+              { type: "references", text: "(Lc 6,20-26)" },
+            ],
+          }),
+        )
+        fixture.detectChanges()
+
+        const words = host.querySelector(
+          "[data-section-heading]",
+        ) as HTMLElement
+        const edge = host.getBoundingClientRect().right
+        for (const letter of words.querySelectorAll(".kept-space")) {
+          expect(letter.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
+        }
+        // «As Bem-» beside the number, the rest under it.
+        const range = document.createRange()
+        const long = [...words.childNodes].find((n) =>
+          n.textContent?.startsWith("Bem-"),
+        ) as Text
+        range.setStart(long, 0)
+        range.setEnd(long, 1)
+        expect(range.getBoundingClientRect().top).toBeCloseTo(
+          words.getBoundingClientRect().top,
+          0,
         )
       } finally {
         number.remove()
