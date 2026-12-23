@@ -660,8 +660,13 @@ span {
   color: inherit;
 }
 
+/* The chapter's drop number (VerseComponent) is never wider than the line:
+   three digits at the largest sizes broke into "10/4". vw is zoomed by
+   Android's WebView too, hence the division. */
 .chapterNumber {
   color: dimgray;
+  font-size: min(315%, 45vw / var(--text-zoom, 1));
+  white-space: nowrap;
 }
 
 a:not(.floating-nav-button) {
