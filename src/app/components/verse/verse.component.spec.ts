@@ -10,6 +10,7 @@ import type { Mock } from "vitest"
 import { AutoScrollService } from "../../services/auto-scroll.service"
 import { BackButtonService } from "../../services/back-button.service"
 import { BibleReferenceService } from "../../services/bible-reference.service"
+import { BookService } from "../../services/book.service"
 import { KeepAwakeService } from "../../services/keep-awake.service"
 import { MarksService } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
@@ -17,6 +18,8 @@ import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NotesService } from "../../services/notes.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
+import { contrastRatio } from "../../testing/contrast"
+import { forceColors, systemColor } from "../../testing/forced-colors"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { VerseComponent } from "./verse.component"
 
@@ -89,6 +92,60 @@ describe("VerseComponent", () => {
     vi.spyOn(TestBed.inject(NotesService), "openForFootnotes").mockReturnValue(
       false,
     )
+  })
+
+  // Verse numbers are small text: the dark theme's crimson was 3.8:1 on the
+  // page, under the 4.5:1 they need; on the website too.
+  it.each([
+    ["the website", "rgb(226, 154, 134)", "rgb(25, 21, 18)"],
+    ["the apps", "rgb(255, 69, 58)", "rgb(18, 18, 18)"],
+  ])(
+    "has readable verse numbers in the dark theme, on %s",
+    (where, number, page) => {
+      document.documentElement.classList.add("dark-theme")
+      document.body.classList.toggle("native-chrome", where === "the apps")
+      try {
+        setData(fixture, makeVerse({ number: 3, verseLabel: "3" }))
+        fixture.detectChanges()
+        const { color } = getComputedStyle(
+          fixture.nativeElement.querySelector(".verseNumber"),
+        )
+        expect(color).toBe(number)
+        expect(contrastRatio(color, page)).toBeGreaterThanOrEqual(4.5)
+      } finally {
+        document.documentElement.classList.remove("dark-theme")
+        document.body.classList.remove("native-chrome")
+      }
+    },
+  )
+
+  // A link is built from the book's address, not from the text as printed,
+  // which production answers with a 404 ("/gen/2", "/2%20sm/21").
+  it("links a reference to its book's own address", () => {
+    vi.spyOn(TestBed.inject(BookService), "getBooks").mockReturnValue([
+      { id: "gen", abrv: "Gn", shortName: "Génesis", chapterCount: 50 },
+      { id: "2sa", abrv: "2 Sm", shortName: "2 Samuel", chapterCount: 24 },
+    ] as Book[])
+    mockBibleRef.extract.mockReturnValue([
+      { match: "2,4", index: 0, book: "gen", chapter: 2 },
+      { match: "2 Sm 21", index: 5, book: "2 Sm", chapter: 21 },
+    ])
+    setData(
+      fixture,
+      makeVerse({
+        bookId: "psa",
+        text: [{ type: "references", text: "2,4; 2 Sm 21" }],
+      }),
+    )
+    fixture.detectChanges()
+
+    const links = fixture.nativeElement.querySelectorAll(
+      "a.references, .references a",
+    ) as NodeListOf<HTMLAnchorElement>
+    expect(Array.from(links, (a) => a.getAttribute("href"))).toEqual([
+      "/gn/2",
+      "/2sm/21",
+    ])
   })
 
   it("should create", () => {
@@ -2540,24 +2597,84 @@ describe("VerseComponent", () => {
     })
 
     // Choosing a highlighted verse (to change its colour) left its own
-    // dotted underline: the choice barely showed. Its tint stays.
-    it("underlines a highlighted verse as chosen, keeping its tint", () => {
+    // dotted underline: the choice barely showed. Now it keeps its colour and
+    // its underline, with the tint over them.
+    it("lays the tint over a highlighted verse, keeping its colour and underline", () => {
       vi.spyOn(TestBed.inject(MarksService), "colorOf").mockReturnValue("blue")
       const host = render()
       const run = host.querySelector(".verseRun:not(:empty)") as HTMLElement
       run.style.transition = "none"
-      const tint = getComputedStyle(run).backgroundColor
+      const before = getComputedStyle(run)
+      const colour = before.backgroundColor
+      expect(before.backgroundImage).toBe("none")
       number().click()
       fixture.detectChanges()
 
       const chosen = getComputedStyle(run)
-      expect(chosen.textDecorationStyle).toBe("solid")
-      const textColor = document.createElement("span")
-      textColor.style.color = "var(--text-color)"
-      host.append(textColor)
-      expect(chosen.textDecorationColor).toBe(getComputedStyle(textColor).color)
-      textColor.remove()
-      expect(chosen.backgroundColor).toBe(tint)
+      expect(chosen.backgroundImage).toContain("linear-gradient")
+      expect(chosen.backgroundColor).toBe(colour)
+      expect(chosen.textDecorationStyle).toBe("dotted")
+      expect(chosen.textDecorationLine).toBe("underline")
+    })
+
+    // The brown tint over the blue was grey: the reader had picked blue.
+    it("tints a chosen highlighted verse in a shade of its own colour", () => {
+      vi.spyOn(TestBed.inject(MarksService), "colorOf").mockReturnValue("blue")
+      const host = render()
+      const run = host.querySelector(".verseRun:not(:empty)") as HTMLElement
+      number().click()
+      fixture.detectChanges()
+
+      const [r, , b] = (
+        getComputedStyle(run).backgroundImage.match(/[\d.]+(?=[ ,])/g) ?? []
+      ).map(Number)
+      expect(b).toBeGreaterThan(r)
+    })
+
+    it("tints a verse chosen with no colour, without an underline", () => {
+      const host = render()
+      const run = host.querySelector(".verseRun:not(:empty)") as HTMLElement
+      number().click()
+      fixture.detectChanges()
+
+      const chosen = getComputedStyle(run)
+      expect(chosen.backgroundImage).toContain("linear-gradient")
+      // The read-along's line is there (styles.css), unpainted.
+      expect(chosen.textDecorationColor).toBe("rgba(0, 0, 0, 0)")
+    })
+
+    // Paint only: the line and the space before the number stay as they were.
+    it("leaves the space before the number untinted, and the layout as it was", () => {
+      const host = render(
+        makeVerse({ number: 2, text: [{ type: "text", text: "plain" }] }),
+      )
+      const gap = host.querySelector(
+        ":scope > .verseText.verseRun",
+      ) as HTMLElement
+      const before = host.getBoundingClientRect().height
+      number().click()
+      fixture.detectChanges()
+
+      expect(getComputedStyle(gap).backgroundImage).toBe("none")
+      expect(host.getBoundingClientRect().height).toBe(before)
+    })
+
+    describe("in forced colours", () => {
+      afterEach(() => forceColors(false))
+
+      // The tint is dropped: an underline in Highlight is the choice.
+      it("underlines a chosen verse in Highlight, with no tint", async () => {
+        const host = render()
+        const run = host.querySelector(".verseRun:not(:empty)") as HTMLElement
+        number().click()
+        fixture.detectChanges()
+        await forceColors(true)
+
+        const chosen = getComputedStyle(run)
+        expect(chosen.backgroundImage).toBe("none")
+        expect(chosen.textDecorationLine).toBe("underline")
+        expect(chosen.textDecorationColor).toBe(systemColor("Highlight"))
+      })
     })
 
     // The notes icon's target covered the whole number of a verse with notes
@@ -2795,7 +2912,7 @@ describe("VerseComponent", () => {
 
     // A keyboard reaches the number, a button: Enter and Space choose.
     // A chosen verse's number turned the text colour, white on the dark
-    // theme among red ones; the underline alone marks the choice.
+    // theme among red ones; the tint alone marks the choice.
     it("keeps the number's colour when the verse is chosen", () => {
       const host = render()
       const before = getComputedStyle(number()).color

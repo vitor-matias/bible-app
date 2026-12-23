@@ -71,6 +71,16 @@
   hyphens: manual;
 }
 
+/* At the largest sizes a long word is wider than the line and was cut
+   anywhere ("Consternaç/ão"): there a hyphen is the lesser evil, in long words
+   alone where the browser can tell (not Safari). As the text's, not for a
+   reader who chose it unhyphenated. */
+.large-text .bookBlock :is(h1, h2, h3, h4, h5, h6),
+.large-text .bookBlock verse-section .section {
+  hyphens: inherit;
+  hyphenate-limit-chars: 10;
+}
+
 /* outlined.css only styles .material-symbols-outlined, but Angular Material
    tags icons with `material-icons`; both must resolve to the Symbols font. */
 .material-symbols-outlined, .material-icons {
@@ -146,6 +156,10 @@ html {
   --app-header-height: calc(56px + env(safe-area-inset-top));
   --app-chrome-top: 0px;
   --app-chrome-bottom: 0px;
+  /* The website's selection bar (verse-selection-bar.component.css): its two
+     rows on a phone, one row wider, with the border above them. Whatever
+     stands over it, or must clear it, reads this and the inset. */
+  --selection-bar-height: 57px;
   /* Declares that the page handles both schemes itself (.dark-theme below),
      so Android's forced dark theme doesn't repaint colours on top of ours. */
   color-scheme: light;
@@ -157,9 +171,16 @@ html {
   --text-color: #1f1b17;
   --text-secondary: #8b3a2e;
   --text-marker: #9c5549;
-  --card-background: #f5f5f5;
-  --border-color: #e0e0e0;
+  /* Cards, sheets and menus: a cream a step darker than the page, not the
+     cold grey that read as unstyled beside it (text 14.6:1). Borders and
+     hovers are warm greys; a control's own border (--control-border) keeps
+     3:1 on the page and on cards. */
+  --card-background: #f4ece1;
+  --border-color: #e0d5c6;
+  --control-border: #85766a;
   --highlight-color: antiquewhite;
+  /* Text on --highlight-color, as the current book or chapter in the lists. */
+  --on-highlight-color: var(--text-color);
   /* Bookmark ribbons (bookmark-ribbons.service.ts, ribbonColor): each colour
      a bookmark stores in a tone that keeps 3:1 against the tiles and cards
      it sits on, darker on light surfaces, lighter on dark ones. The same
@@ -203,7 +224,23 @@ html {
   --mark-blue-line: #2f6fd0;
   --mark-orange-line: #c06a00;
   --mark-purple-line: #7a4cc0;
+  /* The verses chosen for the selection bar: a warm brown tint over the text,
+     apart from the link's grey band and the four colours above. Text keeps
+     12:1 on it alone and 9.7:1 over the worst of the colours. */
+  --verse-chosen-color: rgb(150 95 40 / 0.24);
   --cap-brown: #543d27;
+  /* The buttons on the brown bars: a faint cream inside a ring that is seen in
+     sunlight too (5:1 on the brown). */
+  --bar-tint: rgb(250 235 215 / 0.12);
+  --bar-ring: rgb(250 235 215 / 0.7);
+  /* The website's one fill for buttons and for what is chosen or current:
+     cream with the Capuchin brown on it, and the reverse in the dark theme.
+     Either is too near its page to stand alone, so it takes a ring. */
+  --accent: #f6dfbb;
+  --on-accent: var(--cap-brown);
+  --accent-ring: var(--control-border);
+  /* The website's search matches and picker hovers. */
+  --tint-color: #ecd9bd;
   --mat-menu-item-label-text-size: 15px;
   --mat-menu-container-color: var(--card-background);
   --mat-menu-item-label-text-color: var(--text-color);
@@ -242,9 +279,15 @@ html {
   --mat-button-filled-container-color: var(--cap-brown);
   --mat-button-filled-label-text-color: antiquewhite;
   --mat-button-filled-disabled-container-color: var(--border-color);
-  /* 5:1 on --border-color; the antiquewhite highlight there was 1.1:1. */
+  /* 4.8:1 on --border-color; the antiquewhite highlight there was 1.1:1. */
   --mat-button-filled-disabled-label-text-color: #5a5a5a;
   --mat-button-text-label-text-color: var(--text-color);
+}
+
+@media (max-width: 768px) {
+  :root {
+    --selection-bar-height: 105px;
+  }
 }
 
 /* Dark theme variables */
@@ -261,13 +304,19 @@ html {
   --ribbon-grey: var(--ribbon-dark-grey);
   --ribbon-text: #121212;
   --text-color: #ffffff;
-  --text-secondary: #dc143c;
+  /* iOS's dark red: 5.5:1 on the page, 4.9:1 on cards, where crimson's
+     3.75:1 failed small text. */
+  --text-secondary: #ff453a;
   /* Markers take the accent (verse.component.css falls back to it), so the
      native apps' dark reds reach them too. */
   --text-marker: initial;
-  --card-background: #1e1e1e;
-  --border-color: #333333;
+  /* A warm dark a step above the page (text 16.9:1). */
+  --card-background: #221c17;
+  --border-color: #3a322b;
+  --control-border: #8a7d70;
   --highlight-color: darkgrey;
+  /* White on the dark grey was 2.3:1 for the current book and chapter. */
+  --on-highlight-color: #1f1b17;
   --verse-highlight-color: rgb(255 255 255 / 0.18);
   /* Fainter on the dark page, where the text is light. */
   --mark-yellow: rgb(242 194 0 / 0.3);
@@ -278,6 +327,8 @@ html {
   --mark-blue-line: #7fb0ff;
   --mark-orange-line: #f0a040;
   --mark-purple-line: #b994f0;
+  /* Amber on the dark page: 11.3:1 for the text alone, 6.1:1 over yellow. */
+  --verse-chosen-color: rgb(230 160 80 / 0.26);
   --mat-menu-container-color: var(--card-background);
   --mat-menu-item-label-text-color: var(--text-color);
   --mat-menu-item-icon-color: var(--text-color);
@@ -350,6 +401,237 @@ html {
   --mat-button-text-label-text-color: var(--text-color);
 }
 
+.dark-theme {
+  --accent: var(--cap-brown);
+  --on-accent: antiquewhite;
+  --accent-ring: var(--control-border);
+  --tint-color: #5a4426;
+}
+
+/* The website's dark page is warm, as its light one. The apps keep the
+   neutral one: their native bars are drawn to match it (Theme.kt). On html,
+   not body: the Material tokens above resolve these there. */
+html.dark-theme:not(:has(> body:is(.native-chrome, .platform-ios, .platform-android))) {
+  --background-color: #191512;
+  --card-background: #241e19;
+  --border-color: #3b322a;
+  --text-color: #ede4d8;
+  --text-secondary: #e29a86;
+  --verse-highlight-color: rgb(230 160 80 / 0.2);
+  /* The apps' darkgrey, warm: a book intro's rule, a disabled label. */
+  --highlight-color: #bcae9c;
+  /* A toast is a message, not a button: dark in both themes, cream on it. */
+  --mat-snack-bar-container-color: var(--cap-brown);
+  --mat-snack-bar-supporting-text-color: antiquewhite;
+  --mat-snack-bar-button-color: antiquewhite;
+  /* 4.3:1 under a chosen verse with the softer text; 4.7:1 so. */
+  --mark-yellow: rgb(242 194 0 / 0.26);
+}
+
+/* A shared or searched verse: warm on the website, not the apps' grey. */
+html:not(.dark-theme):not(:has(> body:is(.native-chrome, .platform-ios, .platform-android))) {
+  --verse-highlight-color: rgb(150 95 40 / 0.16);
+  --mat-button-filled-container-color: var(--accent);
+  --mat-button-filled-label-text-color: var(--on-accent);
+  --mat-button-filled-disabled-label-text-color: #5f544a;
+  --mat-snack-bar-container-color: #3a2c1f;
+  --mat-snack-bar-supporting-text-color: antiquewhite;
+  --mat-snack-bar-button-color: antiquewhite;
+}
+
+/* The website's one selected state and quiet lists. Here, not in the
+   components, whose style budget it would pass; the id in :not() outranks
+   their own rules. The apps keep what the components draw. */
+body:not(.native-chrome, .platform-ios, .platform-android, #_) {
+  text-theme-sheet {
+    --mat-button-toggle-selected-state-background-color: var(--accent);
+    --mat-button-toggle-selected-state-text-color: var(--on-accent);
+
+    .mat-button-toggle-checked {
+      box-shadow: inset 0 0 0 1px var(--accent-ring);
+    }
+
+    /* The ring would be cut at the group's rounded ends. */
+    .mat-button-toggle:first-of-type {
+      border-radius: 999px 0 0 999px;
+    }
+
+    .mat-button-toggle:last-of-type {
+      border-radius: 0 999px 999px 0;
+    }
+  }
+
+  :is(book-selector .bookSelectorButton, chapter-selector .chapterSelectorButton) {
+    font-weight: 400;
+
+    &:not(.highlight):hover {
+      background-color: var(--tint-color);
+    }
+  }
+
+  :is(
+    book-selector .highlight,
+    chapter-selector .highlight,
+    study-sidebar .current,
+    alphabetical-scroll-bar .current span,
+    pastoral-index .letters .current,
+    onboarding .platforms [aria-pressed="true"]
+  ) {
+    background-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent-ring);
+    color: var(--on-accent) !important;
+    --mat-button-text-label-text-color: var(--on-accent);
+
+    span:not(.on-ribbon) {
+      color: inherit;
+    }
+  }
+
+  /* Warm, not grey. */
+  .chapterNumber:not(.supplementMark) {
+    color: var(--control-border);
+  }
+
+  .copyright-footer,
+  .book-filter-input::placeholder {
+    color: color-mix(in srgb, var(--text-color) 72%, var(--background-color));
+  }
+
+  .copyright-footer span {
+    color: inherit;
+  }
+
+  /* A field takes the browser's font, not the page's. */
+  book-selector .book-filter-input {
+    font-family: inherit;
+
+    &:focus-visible {
+      outline: 2px solid var(--text-color);
+      outline-offset: -1px;
+    }
+  }
+
+  /* The lists' close button, quiet as the header's: the drawer focuses it as
+     it opens, which drew a grey disc. */
+  bible-reader .dismiss-button {
+    --mat-icon-button-icon-color: var(--text-color);
+    --mat-icon-button-state-layer-color: var(--cap-brown);
+    --mat-icon-button-focus-state-layer-opacity: 0;
+    color: var(--text-color);
+
+    &:focus-visible {
+      outline: 2px solid var(--text-color);
+      outline-offset: -4px;
+    }
+  }
+
+  .dark-theme & bible-reader .dismiss-button {
+    --mat-icon-button-state-layer-color: antiquewhite;
+  }
+
+  /* Inside the ring, in the fill's own text colour. */
+  :is(
+    text-theme-sheet .mat-button-toggle-checked button,
+    book-selector .highlight,
+    chapter-selector .highlight,
+    pastoral-index .letters .current
+  ):focus-visible {
+    outline: 2px solid var(--on-accent);
+    outline-offset: -3px;
+  }
+
+  /* The reader's ‹ ›, outlined as the header's buttons: filled and shadowed
+     they were the heaviest thing on the page. */
+  bible-reader .floating-nav-button:is(.prev-chapter, .next-chapter) {
+    --accent: var(--card-background);
+    --on-accent: var(--text-color);
+    --round-shadow: inset 0 0 0 1px var(--accent-ring);
+  }
+
+  .books-unavailable [mat-flat-button]:not(:disabled) {
+    box-shadow: inset 0 0 0 1px var(--accent-ring);
+  }
+
+  /* A ribbon on the brown takes the tone made for dark surfaces. */
+  .dark-theme & chapter-selector .highlight {
+    --ribbon-red: var(--ribbon-dark-red);
+    --ribbon-orange: var(--ribbon-dark-orange);
+    --ribbon-teal: var(--ribbon-dark-teal);
+    --ribbon-green: var(--ribbon-dark-green);
+    --ribbon-blue: var(--ribbon-dark-blue);
+    --ribbon-indigo: var(--ribbon-dark-indigo);
+    --ribbon-violet: var(--ribbon-dark-violet);
+    --ribbon-grey: var(--ribbon-dark-grey);
+    --ribbon-text: #121212;
+  }
+
+  /* Spacing between a chapter's number and title, not a dash. */
+  chapter-selector {
+    .chapter-dash {
+      display: none;
+    }
+
+    .number-wrapper + .chapter-title {
+      margin-inline-start: 6px;
+    }
+  }
+
+  onboarding :is(.install-now, .buttons [mat-flat-button]) {
+    background-color: var(--accent) !important;
+    box-shadow: inset 0 0 0 1px var(--accent-ring);
+
+    &,
+    .mdc-button__label {
+      color: var(--on-accent) !important;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--text-color);
+      outline-offset: 2px;
+    }
+  }
+
+  /* Lists, not boxes: a hairline between rows. */
+  @media screen {
+    app-search {
+      .result-item {
+        margin: 0;
+      }
+
+      .result-card {
+        border-width: 0 0 1px;
+        border-radius: 0;
+        padding: 14px 0;
+        background-color: transparent;
+      }
+    }
+
+    :is(book-index, my-notes) .group {
+      li {
+        margin: 0;
+      }
+
+      li a {
+        border-bottom: 1px solid var(--border-color);
+        border-radius: 0;
+        padding-inline: 0;
+        background-color: transparent;
+      }
+    }
+
+    :is(app-search .result-card, book-index .group li a, my-notes .group li a):is(:hover, :focus-visible) {
+      background-color: color-mix(in srgb, var(--text-color) 8%, transparent);
+    }
+  }
+
+  @media screen and (min-width: 900px) {
+    book-index .book-index-container {
+      max-width: 960px;
+      margin-inline: auto;
+    }
+  }
+}
+
 /* Force dialog title specifically to antiquewhite in dark mode using exact target class */
 .dark-theme .mat-mdc-dialog-title {
   color: var(--text-color) !important;
@@ -388,18 +670,25 @@ span {
   color: var(--text-color);
 }
 
+/* Outlined buttons, icon and label alike: the span rule above reached only the
+   label, so in the dark theme the icon kept the light theme's brown and a
+   disabled button a bright label with no outline. */
+.mat-mdc-outlined-button {
+  --mat-button-outlined-label-text-color: var(--text-color);
+  --mat-button-outlined-disabled-label-text-color: color-mix(in srgb, var(--text-color) 50%, transparent);
+  --mat-button-outlined-disabled-outline-color: color-mix(in srgb, var(--text-color) 24%, transparent);
+}
+
+.mat-mdc-outlined-button .mdc-button__label {
+  color: inherit;
+}
+
 .chapterNumber {
   color: dimgray;
 }
 
 a:not(.floating-nav-button) {
   color: var(--text-color) !important;
-}
-
-/* Anchors only: the <button> variants of .floating-nav-button keep the
-   colour their own components set. */
-html.dark-theme a.floating-nav-button {
-  color: #2a1a0d;
 }
 
 /* Onboarding button text. Material's inner .mdc-button__label doesn't inherit
@@ -497,9 +786,9 @@ bible-reader .books-loading {
   margin-bottom: calc(8px + var(--app-inset-bottom));
 }
 
-/* «Copiado» clears the selection bar at any width; a phone lifts it further,
-   above the arrows (below). Its pane spans the margin too: only the toast
-   takes taps, so the bar's buttons under the margin keep theirs. */
+/* «Copiado» clears the selection bar at any width, 8px above it; in the reader
+   it goes above the arrows too (below). Its pane spans the margin too: only the
+   toast takes taps, so the bar's buttons under the margin keep theirs. */
 body:not(.native-chrome):has(.verse-selection-bar)
   .cdk-overlay-pane:has(> .mat-mdc-snack-bar-container) {
   pointer-events: none;
@@ -508,68 +797,235 @@ body:not(.native-chrome):has(.verse-selection-bar)
 body:not(.native-chrome):has(.verse-selection-bar)
   .cdk-overlay-pane
   .mat-mdc-snack-bar-container {
-  margin-bottom: calc(60px + var(--app-inset-bottom));
+  margin-bottom: calc(var(--selection-bar-height) + 8px + var(--app-inset-bottom));
   pointer-events: auto;
 }
 
-/* On a phone the reader's ‹ › arrows sit 52px up, 48px tall
-   (bible-reader.component.css): a toast such as "Voltar para …" goes above
-   them, or it covers them. Only the toast takes taps: its pane spans the
-   margin too, and took the arrows' taps there. */
-@media (max-width: 768px) {
-  body:not(.native-chrome):has(.floating-nav-button)
-    .cdk-overlay-pane:has(> .mat-mdc-snack-bar-container) {
-    pointer-events: none;
-  }
+/* Study mode's bar stands on the edition's notice, some 37px tall: a toast
+   covered the colours, which stay up after one is picked. */
+body:not(.native-chrome):has(.study-active):has(.verse-selection-bar)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(var(--selection-bar-height) + 48px + var(--app-inset-bottom));
+}
 
-  body:not(.native-chrome):has(.floating-nav-button)
-    .cdk-overlay-pane
-    .mat-mdc-snack-bar-container {
-    margin-bottom: calc(108px + var(--app-inset-bottom));
-    pointer-events: auto;
-  }
+/* The round buttons, in the site's one accent: the reader's ‹ › and
+   auto-scroll's play. Here for bible-reader.component.css's size budget. */
+:is(bible-reader, app-auto-scroll-controls) .floating-nav-button {
+  --round-shadow: 0 1px 4px rgb(0 0 0 / 0.35), inset 0 0 0 1px var(--accent-ring);
+  --mat-fab-small-container-elevation-shadow: var(--round-shadow);
+  --mat-fab-small-hover-container-elevation-shadow: var(--round-shadow);
+  --mat-fab-small-focus-container-elevation-shadow: var(--round-shadow);
+  --mat-fab-small-pressed-container-elevation-shadow: var(--round-shadow);
+  --mat-fab-small-state-layer-color: var(--on-accent);
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--on-accent);
+  box-shadow: var(--round-shadow);
+}
 
-  /* The auto-scroll controls take the foot of the screen, centred, 16px up
-     and 48px tall (auto-scroll-controls.component.css): at 320 px they
-     covered the arrows' corners, at 393 px they ran beside them. The arrows,
-     and a toast above them, go 32px higher while they show: the copyright
-     centred between them, three lines tall, clears the controls too. */
-  body:has(.auto-scroll-controls)
-    .floating-nav-button:is(.prev-chapter, .next-chapter) {
-    bottom: calc(84px + var(--app-inset-bottom));
-  }
+:is(bible-reader, app-auto-scroll-controls) .floating-nav-button:not(:disabled) {
+  color: var(--on-accent);
+  background-color: var(--accent);
+}
 
-  body:not(.native-chrome):has(.auto-scroll-controls)
-    .cdk-overlay-pane
-    .mat-mdc-snack-bar-container {
-    margin-bottom: calc(140px + var(--app-inset-bottom));
-  }
+:is(bible-reader, app-auto-scroll-controls) .floating-nav-button:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+}
 
-  /* The selection bar, 56px with its 44px buttons, takes the foot of the
-     screen: the arrows sat on the last line above it, and «Copiado» over
-     them. Both go above it. */
-  body:has(.verse-selection-bar)
-    .floating-nav-button:is(.prev-chapter, .next-chapter) {
+@media (hover: hover) {
+  :is(bible-reader, app-auto-scroll-controls) .floating-nav-button:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--accent) 88%, var(--on-accent));
+  }
+}
+
+/* The reader's ‹ ›, at the foot near the corners. */
+bible-reader .floating-nav-button:is(.prev-chapter, .next-chapter) {
+  position: fixed;
+  z-index: 99;
+  bottom: calc(20px + var(--app-inset-bottom));
+  transition: opacity 0.3s;
+}
+
+bible-reader .floating-nav-button.prev-chapter {
+  left: calc(16px + var(--app-inset-left));
+}
+
+bible-reader .floating-nav-button.next-chapter {
+  right: calc(16px + var(--app-inset-right));
+}
+
+/* A phone's pages: the arrows stand beside «© DIFUSORA BÍBLICA», above the
+   rest of the notice. Padding the whole notice between them made it a quarter
+   of a 320px screen.
+   shortcut: room for three lines under them; a larger default font's fourth
+   would reach the arrows. */
+@media (max-width: 767px) {
+  bible-reader button.floating-nav-button:is(.prev-chapter, .next-chapter) {
     bottom: calc(72px + var(--app-inset-bottom));
   }
 
-  body:not(.native-chrome):has(.verse-selection-bar)
-    .cdk-overlay-pane
-    .mat-mdc-snack-bar-container {
-    margin-bottom: calc(128px + var(--app-inset-bottom));
+  body:not(.native-chrome) bible-reader .fixed-footer > span:first-child {
+    height: 48px;
+    padding-inline: 68px;
+  }
+}
+
+/* On a small tablet the text makes room for them: they lay over its ends. */
+@media (min-width: 600px) and (max-width: 767px) {
+  body:not(.native-chrome, .platform-ios, .platform-android) bible-reader {
+    .bookBlock:not(.paged-view) {
+      --reader-side-margin: 80px;
+    }
+
+    a.floating-nav-button.prev-chapter {
+      left: calc(8px + var(--app-inset-left));
+    }
+
+    a.floating-nav-button.next-chapter {
+      right: calc(8px + var(--app-inset-right));
+    }
+  }
+}
+
+/* Wider still they go just outside the text column (at most 48rem, 55% of the
+   width, bible-reader.component.css), 24px clear, for the verse numbers that
+   hang there ("119"), and no nearer the edge than 8px. Pages are wider (85%, 65% from 1400px) and their notice spans the
+   screen: outside those, and above it. */
+@media (min-width: 768px) {
+  bible-reader .floating-nav-button.prev-chapter {
+    left: max(8px + var(--app-inset-left), 50% - min(27.5vw, 24rem) - 72px);
   }
 
-  /* Verses chosen too: the controls go above the selection bar, 68px up
-     (below), and the arrows and a toast above them in turn. */
-  body:has(.verse-selection-bar):has(.auto-scroll-controls)
-    .floating-nav-button:is(.prev-chapter, .next-chapter) {
-    bottom: calc(124px + var(--app-inset-bottom));
+  bible-reader .floating-nav-button.next-chapter {
+    right: max(8px + var(--app-inset-right), 50% - min(27.5vw, 24rem) - 72px);
   }
 
-  body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
-    .cdk-overlay-pane
-    .mat-mdc-snack-bar-container {
-    margin-bottom: calc(180px + var(--app-inset-bottom));
+  bible-reader button.floating-nav-button:is(.prev-chapter, .next-chapter) {
+    bottom: calc(76px + var(--app-inset-bottom));
+  }
+
+  bible-reader button.floating-nav-button.prev-chapter {
+    left: max(8px + var(--app-inset-left), 7.5% - 56px);
+  }
+
+  bible-reader button.floating-nav-button.next-chapter {
+    right: max(8px + var(--app-inset-right), 7.5% - 56px);
+  }
+}
+
+@media (min-width: 1400px) {
+  bible-reader button.floating-nav-button.prev-chapter {
+    left: calc(17.5% - 60px);
+  }
+
+  bible-reader button.floating-nav-button.next-chapter {
+    right: calc(17.5% - 60px);
+  }
+}
+
+/* A toast such as "Voltar para …" goes above the arrows, or it covers them.
+   Only the toast takes taps: its pane spans the margin too, and took the
+   arrows' taps there. */
+body:not(.native-chrome):has(:where(.floating-nav-button).prev-chapter, :where(.floating-nav-button).next-chapter)
+  .cdk-overlay-pane:has(> .mat-mdc-snack-bar-container) {
+  pointer-events: none;
+}
+
+body:not(.native-chrome):has(:where(.floating-nav-button).prev-chapter, :where(.floating-nav-button).next-chapter)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(76px + var(--app-inset-bottom));
+  pointer-events: auto;
+}
+
+/* A page's arrows stand higher, above the copyright notice. */
+body:not(.native-chrome):has(
+    :where(button.floating-nav-button).prev-chapter,
+    :where(button.floating-nav-button).next-chapter
+  )
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(132px + var(--app-inset-bottom));
+}
+
+/* The auto-scroll controls take the foot of the screen, 16px up and 48px tall
+   (auto-scroll-controls.component.css): the arrows, and a toast above them, go
+   above those. */
+body:has(.auto-scroll-controls)
+  .floating-nav-button:is(.prev-chapter, .next-chapter) {
+  bottom: calc(72px + var(--app-inset-bottom));
+}
+
+body:not(.native-chrome):has(.auto-scroll-controls)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(128px + var(--app-inset-bottom));
+}
+
+/* The selection bar takes the foot of the screen: the arrows go above it, 16px
+   up, and a toast 56px above them. */
+body:has(.verse-selection-bar)
+  .floating-nav-button:is(.prev-chapter, .next-chapter) {
+  bottom: calc(var(--selection-bar-height) + 16px + var(--app-inset-bottom));
+}
+
+body:not(.native-chrome):has(.verse-selection-bar):has(:where(.floating-nav-button).prev-chapter, :where(.floating-nav-button).next-chapter)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(var(--selection-bar-height) + 72px + var(--app-inset-bottom));
+}
+
+/* Verses chosen too: the controls go above the selection bar, 12px up
+   (below), and the arrows and a toast above them in turn. */
+body:has(.verse-selection-bar):has(.auto-scroll-controls)
+  .floating-nav-button:is(.prev-chapter, .next-chapter) {
+  bottom: calc(var(--selection-bar-height) + 68px + var(--app-inset-bottom));
+}
+
+body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(var(--selection-bar-height) + 124px + var(--app-inset-bottom));
+}
+
+/* On a phone the chapter arrows lay over two or three lines of text. While the
+   reader scrolls down they fade out and let the taps through (the class is
+   the reader's; they stay in the page, and focus brings them back). Scrolling
+   view only: the paged view's buttons never get the class. From 600px they
+   stand clear of the text (above), and stay. */
+@media (max-width: 599px) {
+  bible-reader a.floating-nav-button.arrows-away:not(:focus-visible) {
+    opacity: 0 !important;
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  bible-reader a.floating-nav-button:is(.prev-chapter, .next-chapter) {
+    transition: none;
+  }
+}
+
+/* A phone on its side (852x393) cuts a menu off after five rows, and a
+   scrolling panel shows no sign of it on a touch screen. Shadows at its edges
+   say there is more: painted at the panel's edges, and covered (attached to
+   the content) while it is scrolled to that end. */
+@media (max-height: 560px) {
+  .mat-mdc-menu-panel {
+    background-image:
+      linear-gradient(var(--card-background), var(--card-background)),
+      linear-gradient(var(--card-background), var(--card-background)),
+      radial-gradient(farthest-side at 50% 0, color-mix(in srgb, var(--text-color) 45%, transparent), transparent),
+      radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--text-color) 45%, transparent), transparent);
+    background-position: top, bottom, top, bottom;
+    background-size: 100% 32px, 100% 32px, 100% 16px, 100% 16px;
+    background-repeat: no-repeat;
+    background-attachment: local, local, scroll, scroll;
   }
 }
 
@@ -1016,18 +1472,60 @@ body:has(.auto-scroll-controls .audio-mini) .mais365 .to-next {
    tall (verse-selection-bar.component.css): auto-scroll's controls, drawn
    over it, took the taps meant for Copiar and Partilhar. They go above it. */
 body:has(.verse-selection-bar) .auto-scroll-controls {
-  bottom: calc(68px + var(--app-inset-bottom));
+  bottom: calc(var(--selection-bar-height) + 12px + var(--app-inset-bottom));
+}
+
+/* The copyright notice ends a scrolling chapter under the arrows: room to
+   scroll it, and the last lines, clear of them. */
+body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+  .copyright-footer:not(.fixed-footer) {
+  margin-bottom: calc(76px + var(--app-inset-bottom));
 }
 
 /* The copyright notice ends a scrolling chapter under the bar: there is room
    to scroll it clear. A page's is fixed there, where raising it would cover
-   the text and making room would move the text to other pages: it steps aside. */
+   the text and making room would move the text to other pages: it steps aside.
+   The same room keeps a chapter's last lines reachable above the bar. */
 body:has(.verse-selection-bar) .copyright-footer:not(.fixed-footer) {
-  margin-bottom: calc(56px + var(--app-inset-bottom));
+  margin-bottom: calc(var(--selection-bar-height) + 72px + var(--app-inset-bottom));
 }
 
 body:has(.verse-selection-bar) .copyright-footer.fixed-footer {
   visibility: hidden;
+}
+
+/* Auto-scroll's controls stand up to 24px above the inset and are 48px tall:
+   the notice needs that room to scroll clear of them, and the bar's height
+   less 4px more with the selection bar under them. The apps draw their own. */
+body:not(.native-chrome):has(.auto-scroll-controls)
+  .copyright-footer:not(.fixed-footer) {
+  margin-bottom: calc(128px + var(--app-inset-bottom));
+}
+
+body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
+  .copyright-footer:not(.fixed-footer) {
+  margin-bottom: calc(var(--selection-bar-height) + 124px + var(--app-inset-bottom));
+}
+
+/* Study mode's stand over the pane's last lines: room to scroll those clear.
+   Here for study-layout.component.css's 6 kB budget. */
+.text-container.study-active
+  .study-pane:has(.auto-scroll-controls)
+  .study-text {
+  margin-bottom: 72px;
+}
+
+/* Study mode's dark-theme feedback: a lit wash for a press, a hover or a
+   focus. Here for study-layout.component.css's 6 kB budget. */
+.dark-theme .study-quiet-button:hover,
+.dark-theme .study-quiet-button:focus-visible {
+  background-color: rgba(250, 235, 215, 0.1);
+}
+
+.dark-theme .tab-strip .tab:active,
+.dark-theme .group-toggle:active,
+.dark-theme .book-row:active {
+  background-color: rgba(250, 235, 215, 0.16);
 }
 
 /* A verse number's target, which chooses the verse: it was its 5-13 px
@@ -1107,6 +1605,15 @@ body:has(.verse-selection-bar) .copyright-footer.fixed-footer {
   height: 1.3em;
   fill: currentColor;
   vertical-align: -0.2em;
+}
+
+/* Drawn as the notes icon beside it: solid, it was the heavier of the two. */
+body:not(.native-chrome, .platform-ios, .platform-android) .personalNote svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .personalNote::after {
@@ -1281,6 +1788,11 @@ html:has(bible-reader .index-page > .mat-drawer-opened) {
   html:has(my-notes) .cdk-overlay-popover:has(.mat-mdc-snack-bar-container) {
     display: none;
   }
+
+  /* «Imprimir» runs while the menu panel is still open in the overlay. */
+  html:has(my-notes) .cdk-overlay-container {
+    display: none;
+  }
 }
 
 .bookSelector .mat-drawer-inner-container {
@@ -1288,9 +1800,10 @@ html:has(bible-reader .index-page > .mat-drawer-opened) {
   overscroll-behavior: none;
 }
 
-/* The drawer's close button (menu_open). The Material theme is light only:
-   its icon colour, a dark brown, was 1.8:1 on the dark drawer. */
-.dark-theme .bookSelector .dismiss-button {
+/* The drawer's icon buttons: close, back to the books, the groups' arrows. The
+   Material theme is light only: its icon colour, a dark brown, was 1.8:1 on
+   the dark drawer. */
+.dark-theme .bookSelector {
   --mat-icon-button-icon-color: var(--text-color);
 }
 
@@ -1338,6 +1851,7 @@ body .mat-mdc-form-field {
 .platform-ios.native-chrome {
   --cap-brown: var(--text-color);
   --highlight-color: color-mix(in srgb, var(--text-color) 12%, transparent);
+  --on-highlight-color: var(--text-color);
   --mat-form-field-focus-color: var(--text-color);
   --mat-select-focused-arrow-color: var(--text-color);
   --mat-option-selected-state-label-text-color: var(--text-color);
@@ -1571,13 +2085,34 @@ html.dark-theme .platform-ios.native-chrome:has(app-search, pastoral-index, mais
   }
 }
 
+/* The text's default alignment, one rule for the chapters, the book
+   introductions and the pastoral index; TextAlignService reads it back.
+   Justified lines of a few words open rivers: on a phone, and on the website
+   in any narrow column too (a window up to 1024px wide or 500px high, or one
+   of the two columns of pages). The reader's own choice wins (below). */
+@media (max-width: 480px) {
+  body {
+    --reading-align: start;
+  }
+}
+
+@media (max-width: 1024px), (max-height: 500px) {
+  body:not(.native-chrome, .platform-ios, .platform-android) {
+    --reading-align: start;
+  }
+}
+
+body:not(.native-chrome, .platform-ios, .platform-android) .paged-view {
+  --reading-align: start;
+}
+
 /* The reader's running text, from BibleReaderComponent (here rather than in
    its stylesheet, which is at its size budget). The rules after it vary it,
    as do the reader's own for tablets and the paged view. */
 .bookBlock {
   font-family: var(--font-reading);
   line-height: 1.6;
-  text-align: justify;
+  text-align: var(--reading-align, justify);
   text-justify: inter-word;
   hyphens: auto;
   display: block;
@@ -1648,11 +2183,9 @@ html.ragged-text .footnotes-container {
 }
 
 /* The Android app's dark theme: text off-white like its bars (onSurface
-   #E8E1DD, 14.5:1), which glares less than pure white at night, and the
-   accent in iOS's dark red, 5.5:1 where crimson's 3.75:1 fails small text. */
+   #E8E1DD, 14.5:1), which glares less than pure white at night. */
 .dark-theme .platform-android {
   --text-color: #e8e1dd;
-  --text-secondary: #ff453a;
   --android-surface-container-high: #2d2927;
   --android-surface-container-low: #1e1b19;
   --android-primary: #e2c0a3;
@@ -1678,13 +2211,6 @@ html.ragged-text .footnotes-container {
   --android-primary: #543d27;
   --android-on-primary: #ffffff;
   --android-on-surface-variant: #4f453d;
-}
-
-/* Verse numbers are small text: the dark theme's crimson on #121212 is 3.8:1,
-   under the 4.5:1 small text needs. iOS's own dark red is 5.5:1, in the
-   apps and on the website. */
-.dark-theme verse .verseNumber {
-  color: #ff453a;
 }
 
 /* Fades the text out under the status bar and the iOS app's glass bars, as
@@ -1757,6 +2283,27 @@ html:has(mat-snack-bar-container) .footnotes-container {
   padding-bottom: 72px;
 }
 
+/* Over the notes sheet with footnotes above its note field, the way back goes
+   to the top of the screen, over the dimmed text above the sheet: at the
+   foot it covered the field, and no room under it kept it clear. Not over a
+   sheet on its way out (Material's mat-exit): the toast would drop with it. */
+html:has(mat-snack-bar-container) note-sheet .footnotes-container {
+  padding-bottom: 0;
+}
+
+html:has(.mat-bottom-sheet-container:not([mat-exit]) note-sheet)
+  .cdk-global-overlay-wrapper:has(> .cdk-overlay-pane > .mat-mdc-snack-bar-container) {
+  /* Over the overlay's own inline flex-end. */
+  align-items: flex-start !important;
+}
+
+html:has(.mat-bottom-sheet-container:not([mat-exit]) note-sheet)
+  .cdk-overlay-pane
+  > .mat-mdc-snack-bar-container {
+  margin-top: calc(8px + var(--app-chrome-top));
+  margin-bottom: 0 !important;
+}
+
 /* More contrast asked for: iOS Increase Contrast, macOS Increase contrast,
    Windows contrast themes short of forced colours. Tiles that are only a tint
    away from their surface get an edge, and faint captions, hints and
@@ -1804,11 +2351,6 @@ html:has(mat-snack-bar-container) .footnotes-container {
       .onboarding-dialog .note
     ) {
     color: var(--text-color) !important;
-    opacity: 1 !important;
-  }
-
-  /* The chapter arrows rest at 60% until hovered. */
-  bible-reader .floating-nav-button {
     opacity: 1 !important;
   }
 }
@@ -2334,4 +2876,82 @@ html:not(.dark-theme)
 /* The fixed footer's small print, smaller too (bible-reader.component.css is at its budget). */
 .copyright-footer.fixed-footer .copyright-details {
   font-size: 11px;
+}
+
+/* The reader's drawer: a book chosen in the list shows its chapters under this
+   bar (back, name). Here, not in the reader's stylesheet, whose size is capped. */
+.picked-book-panel {
+  display: contents;
+}
+
+.picked-book {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  /* Clear of the drawer's close button on the right. */
+  padding: 4px 56px 4px 8px;
+}
+
+.picked-book-name {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+/* The website's brown bars: every icon button has the outline of the passage
+   beside it, as tall. Drawn inside the button, whose 44-48px target stays. */
+:is(mat-toolbar, .study-chrome)
+  :is(.menuButton, .backButton, .searchButton, .listenButton, .podcastButton, .chrome-step) {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 36px;
+    height: 36px;
+    margin: auto;
+    box-sizing: border-box;
+    border: 1px solid var(--bar-ring);
+    background: var(--bar-tint);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  &:disabled::after {
+    border-color: rgb(250 235 215 / 0.25);
+    background: none;
+  }
+
+  /* Hover, press and ripple fill the outline, not the target. */
+  > :is(.mat-mdc-button-persistent-ripple, .mat-ripple) {
+    clip-path: circle(18px);
+  }
+}
+
+/* The header's 🎧 and +365 (header.component.css is at its budget). */
+/* On (its chapter playing): chosen, so cream with brown (both themes: the bar
+   is brown in both), the filled icon. A disc as wide as the bar's ring. */
+mat-toolbar .actionButton.listening {
+  background: radial-gradient(circle, antiquewhite 18px, transparent 18.5px);
+}
+
+mat-toolbar .actionButton.listening mat-icon {
+  color: #543d27;
+  font-variation-settings: "FILL" 1;
+}
+
+/* The +365 button's dot: today's episode is still to read. */
+mat-toolbar .podcastButton {
+  position: relative;
+}
+
+mat-toolbar .badge-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #f3c48b;
+  border: 1.5px solid #543d27;
 }

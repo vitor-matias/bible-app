@@ -210,7 +210,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   private labelSwapTimeout?: number
   canShare = false
   currentBookmark: Bookmark | undefined
-  /** The ribbon's tone; on the header's antique-white button in both themes. */
+  /** The ribbon's tone; on the header's brown in both themes. */
   readonly ribbonColor = ribbonColor
 
   readonly openBookSelector = output<{

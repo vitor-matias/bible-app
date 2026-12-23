@@ -251,7 +251,12 @@ export class BookService {
    * any. Unlike findBook, never the About page, and never an introduction:
    * "Joao 3" is João, though "Cartas de João" has the id "joao".
    */
-  findTypedBook(text: string): Book | undefined {
+  findTypedBook(
+    text: string,
+    // For a reference's book only: a full name on its own, or "sal", is words
+    // to search.
+    { fullName = false } = {},
+  ): Book | undefined {
     const books = this.getBooks().filter(
       (book) => !book.introSlug && book.id !== "about",
     )
@@ -259,20 +264,39 @@ export class BookService {
       this.findBookById(text, books) ||
       this.findBookByAbrv(text, books) ||
       this.findBookByUrlAbrv(text, books) ||
-      this.findBookByName(text, books)
+      this.findBookByName(text, books) ||
+      (fullName
+        ? (this.findByFullName(text, books) ?? this.findOtherName(text))
+        : undefined)
     )
   }
 
+  /** "Livro do Génesis", the name the app shows over the book. */
+  private findByFullName(name: string, books: Book[]): Book | undefined {
+    const byName = books.map((book) => ({ ...book, shortName: book.name }))
+    const found = this.findBookByName(name, byName)
+    return found && books.find((book) => book.id === found.id)
+  }
+
   /**
-   * Other Portuguese Bibles' abbreviations, which links typed from them use:
-   * "/sal/23", "/hb/1". Links only: as a search, "sal" is a word.
+   * What other Portuguese Bibles, and people, call the books: "/sal/23",
+   * "Atos 2". Only before a chapter: on its own, "sal" is a word to search.
    */
-  private static readonly OTHER_ABBREVIATIONS: Readonly<
-    Record<string, Book["id"]>
-  > = {
+  private static readonly OTHER_NAMES: Readonly<Record<string, Book["id"]>> = {
     sal: "psa",
     hb: "heb",
     jó: "job",
+    tobias: "tob",
+    cant: "sng",
+    canticos: "sng",
+    coelet: "ecc",
+    qohelet: "ecc",
+    eclesiastico: "sir",
+    siracida: "sir",
+    atos: "act",
+    actos: "act",
+    flp: "php",
+    apoc: "rev",
     eclo: "sir",
     jt: "jdt",
     ab: "oba",
@@ -281,6 +305,19 @@ export class BookService {
     "2pd": "2pe",
     "1mc": "1ma",
     "2mc": "2ma",
+  }
+
+  /** The book that goes by another name, "Atos" or "Eclesiástico"; see OTHER_NAMES. */
+  private findOtherName(name: string): Book | undefined {
+    // Composed: "jó" is a key, for Job, as "jo" is João.
+    const typed = name.normalize("NFC").replace(/\s+/g, "").toLocaleLowerCase()
+    const id =
+      BookService.OTHER_NAMES[typed] ??
+      BookService.OTHER_NAMES[
+        typed.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      ]
+    // Not what every object has: "constructor".
+    return typeof id === "string" ? this.findBookById(id) : undefined
   }
 
   /**
@@ -295,13 +332,9 @@ export class BookService {
       const intro = this.findBook(segment)
       if (intro.id !== "about") return intro
     }
-    const other =
-      BookService.OTHER_ABBREVIATIONS[
-        segment.replace(/\s+/g, "").toLocaleLowerCase()
-      ]
     return (
       this.findTypedBook(segment) ??
-      (other ? this.findBookById(other) : undefined) ??
+      this.findOtherName(segment) ??
       // After the other abbreviations: "jó" is Job, not "jo", João.
       this.findTypedBook(
         segment.normalize("NFD").replace(/[\u0300-\u036f]/g, ""),
@@ -312,6 +345,16 @@ export class BookService {
 
   getUrlAbrv(book: Book): string {
     return book.abrv.replace(/\s/g, "").toLowerCase()
+  }
+
+  /** The address of the book a reference in the text names, as the router reads it. */
+  referenceUrlAbrv(name: string, chapter: Chapter["number"]): string {
+    let book = this.findUrlBook(name, chapter)
+    // The text may print a full name, which typed links do not resolve.
+    if (book.id === "about") {
+      book = this.findByFullName(name, this.getBooks()) ?? book
+    }
+    return this.getUrlAbrv(book)
   }
 
   static readonly INTRO_URL_SEGMENT = "intro"

@@ -234,6 +234,17 @@ export class SearchComponent {
   nothingStored = false
   /** The server's search failed, with no stored Bible to search instead. */
   searchFailed = false
+  /**
+   * The query named a chapter or verse the book doesn't have: said on the page,
+   * where results go, until the query changes. A toast left the page looking
+   * as if nothing had been typed.
+   */
+  noSuchPassage = false
+  /** What the status region said before the notice replaced it. */
+  private statusBeforeNoSuchPassage = ""
+  /** Advanced by each edit of the field: a late 404 may have been edited away. */
+  private inputRevision = 0
+  readonly noSuchPassageMessage = NO_SUCH_PASSAGE
   /** Why it failed: no connection, or too many searches (HTTP 429). */
   searchFailedMessage = SEARCH_FAILED
   readonly nothingStoredMessage = nothingStored()
@@ -467,6 +478,11 @@ export class SearchComponent {
   onTyping(text: string): void {
     const query = text.trim()
     this.typedQuery = query
+    // The field changed: a notice from an earlier reference no longer holds,
+    // for the eye or for the status region (which returns to what it said).
+    this.inputRevision++
+    if (this.noSuchPassage) this.statusMessage = this.statusBeforeNoSuchPassage
+    this.noSuchPassage = false
     this.passageSuggestions = query ? this.suggestPassages(query) : []
     this.themes = themesNamed(query)
     this.pendingSearch = this.searchesOnPause(query)
@@ -572,12 +588,15 @@ export class SearchComponent {
   } {
     // "Sl 94 (95), 1-2": with both numbers, a leaflet names one psalm.
     const pair = parsePsalmPair(query)
-    const pairBook = pair ? this.bookService.findTypedBook(pair.book) : null
+    const pairBook = pair
+      ? this.bookService.findTypedBook(pair.book, { fullName: true })
+      : null
     const pairedPsalm = !!pair && pairBook?.id === PSALMS_BOOK_ID
-    const text =
+    const text = this.referenceService.asTyped(
       pair && pairedPsalm && pairBook
         ? pairedReference(pair, pairBook.abrv)
-        : query
+        : query,
+    )
     const references = this.referenceService.extract(text)
 
     let target: PassageTarget | null = null
@@ -615,7 +634,9 @@ export class SearchComponent {
   ): PassageTarget | null {
     // A book of the Bible: "1 Co 13" is not the About page, which findBook
     // falls back to, nor "Joao 3" the introduction to John's letters.
-    const book = ref.book ? this.bookService.findTypedBook(ref.book) : null
+    const book = ref.book
+      ? this.bookService.findTypedBook(ref.book, { fullName: true })
+      : null
     if (!book) return null
     // A list ("Ez 34,11.23") opens at its first part (owner): spanned, 11-23
     // marked twelve verses never cited (playtest Dec 1).
@@ -716,7 +737,12 @@ export class SearchComponent {
     if (!query.trim()) return
     const generation = ++this.searchGeneration
     const isStale = () => generation !== this.searchGeneration
+    const revision = this.inputRevision
     this.psalmChoice = null
+    // Back to what the status said before the notice: cleared here, the flag
+    // no longer told an edit during this lookup to put it back.
+    if (this.noSuchPassage) this.statusMessage = this.statusBeforeNoSuchPassage
+    this.noSuchPassage = false
     this.pendingSearch = false
     // Taken up (tapped, or Return): no second copy of it above what follows.
     // A pause leaves the offer to open a book whose name it searches.
@@ -742,8 +768,8 @@ export class SearchComponent {
 
     if (target && beyondBook(target)) {
       // No need to ask the server about "Jo 99".
-      this.toast.show(NO_SUCH_PASSAGE)
       this.abandonSearch()
+      this.showNoSuchPassage()
       this.cdr.detectChanges()
       return
     }
@@ -758,6 +784,7 @@ export class SearchComponent {
       // A standalone introduction has no chapters: nothing to probe, and its
       // only page is /intro.
       const isIntro = !!targetBook.introSlug
+      let noSuchPassage = false
       try {
         if (!isIntro) {
           const probe = await firstValueFrom(
@@ -810,7 +837,7 @@ export class SearchComponent {
         console.error(err)
         const status = httpStatus(err)
         if (status === 404 || status === 400) {
-          this.toast.show(NO_SUCH_PASSAGE)
+          noSuchPassage = true
         } else if (this.network.isOffline) {
           this.toast.show(
             "Sem ligação, e este capítulo ainda não está guardado neste dispositivo.",
@@ -824,6 +851,11 @@ export class SearchComponent {
       }
       // Still here: the previous results stay on screen.
       this.abandonSearch()
+      // Not if the field was edited meanwhile: the notice would be for text
+      // no longer there.
+      if (noSuchPassage && revision === this.inputRevision) {
+        this.showNoSuchPassage()
+      }
       this.cdr.detectChanges()
       return
     }
@@ -907,6 +939,16 @@ export class SearchComponent {
    * is stale, and its `finally` skips the cleanup: the page goes back to what
    * it showed before that search, rather than "A procurar…" for good.
    */
+  private showNoSuchPassage(): void {
+    // Not the notice itself: a second submit of the same reference resets the
+    // flag first, and the notice was then kept as what to go back to.
+    if (this.statusMessage !== NO_SUCH_PASSAGE) {
+      this.statusBeforeNoSuchPassage = this.statusMessage
+    }
+    this.noSuchPassage = true
+    this.statusMessage = NO_SUCH_PASSAGE
+  }
+
   private abandonSearch(): void {
     this.isLoading = false
     if (!this.searching) return

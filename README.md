@@ -58,6 +58,7 @@ Engineering notes for working on the app, by topic:
 
 - [docs/architecture.md](docs/architecture.md): introductions, boot and the book cache,
   the reader's layout variables, the native-chrome contract.
+- [docs/design.md](docs/design.md): the website's look: decisions, colours, type, shared pieces.
 - [docs/testing.md](docs/testing.md): running specs, test pitfalls, debugging a stale dev
   server, the multi-device playtest.
 - [docs/ios.md](docs/ios.md): simulator recipes, bridge logs, UIKit and Safari quirks.

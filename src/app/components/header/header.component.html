@@ -33,6 +33,16 @@
   </div>
   <div class="chrome-middle">
     <ng-content></ng-content>
+    <!-- The reader's own steps (its floating arrows, the keys ← and →), at the
+         name of the passage. At the Bible's ends the one that goes nowhere is off. -->
+    <button type="button" class="chrome-step prev-chapter" aria-label="Capítulo anterior"
+      matTooltip="Capítulo anterior" [disabled]="!canGoPrevious()" (click)="previous.emit()">
+      <mat-icon>chevron_left</mat-icon>
+    </button>
+    <button type="button" class="chrome-step next-chapter" aria-label="Capítulo seguinte"
+      matTooltip="Capítulo seguinte" [disabled]="!canGoNext()" (click)="next.emit()">
+      <mat-icon>chevron_right</mat-icon>
+    </button>
   </div>
   <div class="chrome-tail"></div>
 </div>
@@ -71,7 +81,7 @@
           {{ chapterLabel }}
           <!-- The ribbon on this chapter, as it hangs from a printed Bible. -->
           @if (bookmarkName) {
-          <mat-icon class="chapter-ribbon" [style.color]="ribbonColor(currentBookmark?.color, 'light')" aria-hidden="true">bookmark</mat-icon>
+          <mat-icon class="chapter-ribbon" [style.color]="ribbonColor(currentBookmark?.color, 'dark')" aria-hidden="true">bookmark</mat-icon>
           }
         </mat-button-toggle>
         }

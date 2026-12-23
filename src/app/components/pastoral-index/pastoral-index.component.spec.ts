@@ -32,6 +32,7 @@ import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
 import { forceColors, systemColor } from "../../testing/forced-colors"
+import { expectSelected, inLook } from "../../testing/selected-state"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { PastoralIndexComponent } from "./pastoral-index.component"
 import entries from "./pastoral-index.data.json"
@@ -195,7 +196,9 @@ describe("PastoralIndexComponent", () => {
         trigger: "popstate",
       } as never)
     }
-    const fixture = TestBed.createComponent(PastoralIndexComponent)
+    const fixture = TestBed.createComponent(PastoralIndexComponent, {
+      inferTagName: true,
+    })
     fixture.detectChanges()
     await fixture.whenStable()
     return fixture
@@ -406,8 +409,19 @@ describe("PastoralIndexComponent", () => {
   it("sets the intro as the themes are, not centred", async () => {
     const fixture = await open()
     const intro = fixture.nativeElement.querySelector(".index-intro")
+    const align = () => getComputedStyle(intro).textAlign
 
-    expect(getComputedStyle(intro).textAlign).toBe("justify")
+    // A wide window, justified; a tablet's narrower column is not.
+    const frame = window.frameElement as HTMLElement
+    const width = frame.style.width
+    try {
+      frame.style.width = "1280px"
+      expect(align()).toBe("justify")
+      frame.style.width = "900px"
+      expect(align()).toBe("start")
+    } finally {
+      frame.style.width = width
+    }
   })
 
   // Android's WebView drops the scroll-margin of a scroll container, which
@@ -899,15 +913,24 @@ describe("PastoralIndexComponent", () => {
           .querySelector(".letters button.current")
           ?.getAttribute("aria-current"),
       ).toBe("true")
-      // The colours of the toolbar's buttons, inner label too.
+      // As every selected item on the website, inner label too.
       const current = el.querySelector(".letters button.current") as HTMLElement
-      expect(getComputedStyle(current).backgroundColor).toBe(
-        "rgb(250, 235, 215)",
+      expectSelected(
+        current,
+        "var(--background-color)",
+        current.querySelector(".mdc-button__label") as HTMLElement,
       )
-      expect(
-        getComputedStyle(current.querySelector(".mdc-button__label") as Element)
-          .color,
-      ).toBe("rgb(84, 61, 39)")
+      expectSelected(
+        el.querySelector(
+          "alphabetical-scroll-bar .current span",
+        ) as HTMLElement,
+        "var(--background-color)",
+      )
+      inLook({ native: true }, () => {
+        expect(getComputedStyle(current).backgroundColor).toBe(
+          "rgb(250, 235, 215)",
+        )
+      })
       // Windows' contrast themes drop that background: a ring marks it.
       await forceColors(true)
       try {
@@ -1060,6 +1083,38 @@ describe("PastoralIndexComponent", () => {
     const field = el.querySelector(".theme-filter") as HTMLElement
     expect(field.getBoundingClientRect().right).toBeLessThanOrEqual(375)
     expect(field.scrollWidth).toBeLessThanOrEqual(field.clientWidth + 1)
+  })
+
+  // Material's own outline was lighter than the 3:1 a control's border needs.
+  it("outlines the filter in the control border colour, in both themes", async () => {
+    const fixture = await open()
+    const el: HTMLElement = fixture.nativeElement
+    const root = document.documentElement
+    const outline = el.querySelector(
+      ".theme-filter .mdc-notched-outline__leading",
+    ) as HTMLElement
+    const colorOf = (value: string) => {
+      const probe = document.createElement("span")
+      probe.style.color = value
+      el.appendChild(probe)
+      const color = getComputedStyle(probe).color
+      probe.remove()
+      return color
+    }
+    try {
+      for (const dark of [false, true]) {
+        root.classList.toggle("dark-theme", dark)
+        const expected = colorOf("var(--control-border)")
+        expect(getComputedStyle(outline).borderTopColor).toBe(expected)
+      }
+      // The two themes' borders differ, so the loop proved the variable.
+      root.classList.remove("dark-theme")
+      const light = colorOf("var(--control-border)")
+      root.classList.add("dark-theme")
+      expect(colorOf("var(--control-border)")).not.toBe(light)
+    } finally {
+      root.classList.remove("dark-theme")
+    }
   })
 
   it("expands a theme in place, without navigating", async () => {

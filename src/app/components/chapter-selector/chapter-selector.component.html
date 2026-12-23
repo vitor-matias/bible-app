@@ -17,7 +17,8 @@
             <span [ngClass]="{ 'bookmarked': bookmarksMap.has(chapter.number), 'on-ribbon': isRibbonColor(bookmarksMap.get(chapter.number)) }">{{ getChapterLabel(chapter) }}</span>
           </span>
           }
-          <span class="chapter-title">{{getChapterDisplay(chapter)}}</span>
+          <!-- The dash is the apps'; the website spaces the two (styles.css). -->
+          <span class="chapter-title">@if (chapter.number > 0 && chapter.title) {<span class="chapter-dash">&ngsp;-&ngsp;</span>}{{ getChapterDisplay(chapter) }}</span>
         </button>
       </mat-list-item>
       }

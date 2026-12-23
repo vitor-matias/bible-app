@@ -5,14 +5,18 @@ import {
   computed,
   inject,
   input,
+  type OnDestroy,
   output,
   ViewChild,
 } from "@angular/core"
 import { toSignal } from "@angular/core/rxjs-interop"
+import {
+  MatBottomSheet,
+  type MatBottomSheetRef,
+} from "@angular/material/bottom-sheet"
 import { MatDividerModule } from "@angular/material/divider"
 import { MatIconModule } from "@angular/material/icon"
 import { MatMenu, MatMenuModule } from "@angular/material/menu"
-import { MatTooltipModule } from "@angular/material/tooltip"
 import { Router } from "@angular/router"
 import { PRIVACY_POLICY_URL, shareableUrl } from "../../config"
 import type { TextSize } from "../../directives/unified-gesture.directive"
@@ -21,6 +25,7 @@ import {
   AppPromoService,
   type StoreLink,
 } from "../../services/app-promo.service"
+import { BackButtonService } from "../../services/back-button.service"
 import type { DisplayVersion } from "../../services/build-version.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PwaInstallService } from "../../services/pwa-install.service"
@@ -29,12 +34,26 @@ import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
 import { shownLocation } from "../../utils/shown-location"
 import type { HeaderButton } from "../header/header-buttons"
+import {
+  TextThemeSheetComponent,
+  type TextThemeSheetData,
+} from "../text-theme-sheet/text-theme-sheet.component"
 
 /**
  * The pages' menu button. What an entry opens gives the focus back to it on
  * closing: the entry itself is gone by then, and the focus fell to the page.
  */
 export const MENU_BUTTON = ".menuButton"
+
+const THEME_LABELS = {
+  system: "Automático",
+  light: "Claro",
+  dark: "Escuro",
+} as const
+const VIEW_LABELS = {
+  scrolling: "Texto contínuo",
+  paged: "Página a página",
+} as const
 
 /** What the menu says of study mode: the way into it, or the way back out. */
 export type StudyModeItem = "off" | "on"
@@ -48,12 +67,12 @@ import { StudyModeService } from "../../services/study-mode.service"
 @Component({
   selector: "reader-menu",
   exportAs: "readerMenu",
-  imports: [MatMenuModule, MatIconModule, MatDividerModule, MatTooltipModule],
+  imports: [MatMenuModule, MatIconModule, MatDividerModule],
   templateUrl: "./reader-menu.component.html",
   styleUrl: "./reader-menu.component.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ReaderMenuComponent {
+export class ReaderMenuComponent implements OnDestroy {
   private readonly themeService = inject(ThemeService)
   private readonly onboardingService = inject(OnboardingService)
   private readonly pwaInstallService = inject(PwaInstallService)
@@ -62,6 +81,9 @@ export class ReaderMenuComponent {
   private readonly appPromo = inject(AppPromoService)
   private readonly toast = inject(ToastService)
   private readonly router = inject(Router)
+  private readonly bottomSheet = inject(MatBottomSheet)
+  private textSheet?: MatBottomSheetRef<TextThemeSheetComponent>
+  private readonly backButton = inject(BackButtonService)
   readonly analyticsService = inject(AnalyticsService)
 
   /** Static: the page's trigger reads it before this view's first check. */
@@ -149,71 +171,64 @@ export class ReaderMenuComponent {
     this.appPromo.trackStoreOpen(store, "menu")
   }
 
-  getTextAlignIcon(): string {
-    return this.textAlign.ragged ? "format_align_left" : "format_align_justify"
+  /** The choices of the sheet, in one line: theme, view, size. */
+  get textThemeSummary(): string {
+    const parts = [
+      THEME_LABELS[this.themeService.currentMode],
+      this.viewChoice() && VIEW_LABELS[this.viewMode() ?? "scrolling"],
+      !this.viewChoice() && this.alignmentChoice() && this.alignLabel,
+      this.textSize() && `${this.textSize()?.percent}%`,
+    ]
+    return parts.filter(Boolean).join(" · ")
   }
 
-  /** The visible words under the icon, as the iPhone and Android menus say them:
-   *  a touch screen has no tooltip. Each is the start of its aria-label. */
-  getTextAlignLabel(): string {
+  private get alignLabel(): string {
     return this.textAlign.ragged ? "À esquerda" : "Justificado"
   }
 
-  // No «clique»: said on phones too (blind playtest).
-  getTextAlignTooltip(): string {
-    return this.textAlign.ragged
-      ? "Alinhado à esquerda (mudar para justificado)"
-      : "Justificado (mudar para alinhado à esquerda)"
-  }
+  /** Study mode never pages: a switch would change only what is saved. */
+  private readonly viewChoice = computed(
+    () =>
+      this.viewMode() !== null &&
+      !(this.studyMode() === "on" && this.studyShown()),
+  )
+  private readonly sheetView = computed(() =>
+    this.viewChoice() ? this.viewMode() : null,
+  )
+  private readonly alignmentChoice = computed(
+    () => this.viewMode() !== null || this.alignText(),
+  )
 
-  /** As the theme: the menu stays open, and the text realigns behind it. */
-  onToggleTextAlign(): void {
-    this.textAlign.toggle()
-    this.cdr.detectChanges()
-  }
-
-  getThemeIcon(): string {
-    const mode = this.themeService.currentMode
-    if (mode === "system") return "brightness_auto"
-    return mode === "light" ? "light_mode" : "dark_mode"
-  }
-
-  getThemeLabel(): string {
-    const mode = this.themeService.currentMode
-    if (mode === "system") return "Automático"
-    return mode === "light" ? "Claro" : "Escuro"
-  }
-
-  getThemeTooltip(): string {
-    const mode = this.themeService.currentMode
-    // Says which theme is on: the button cycles through them.
-    if (mode === "system") return "Tema: Automático"
-    return mode === "light" ? "Tema: Claro" : "Tema: Escuro"
+  /** The sheet applies each choice as it is made; the menu has closed. */
+  openTextAndTheme(): void {
+    const sheet = this.bottomSheet.open(TextThemeSheetComponent, {
+      data: {
+        viewMode: this.sheetView,
+        alignment: this.alignmentChoice(),
+        textSize: this.textSize,
+        toggleViewMode: () => this.toggleViewMode.emit(),
+        decreaseFontSize: () => this.decreaseFontSize.emit(),
+        increaseFontSize: () => this.increaseFontSize.emit(),
+      } satisfies TextThemeSheetData,
+      ariaLabel: "Texto e tema",
+      ariaModal: true,
+      restoreFocus: MENU_BUTTON,
+    })
+    this.textSheet = sheet
+    this.backButton.closeOnBack(sheet)
+    // The summary under the entry is read at the next opening.
+    sheet.afterDismissed().subscribe(() => {
+      if (this.textSheet === sheet) this.textSheet = undefined
+      this.cdr.markForCheck()
+    })
   }
 
   /**
-   * One button cycles through the three themes. The menu stays open, so the
-   * page changes theme behind it and the icon shows the new one.
+   * The header swaps menus when the window crosses the study-mode breakpoint;
+   * the sheet's controls emit through this instance, so it goes with it.
    */
-  onToggleTheme(): void {
-    this.themeService.toggleTheme()
-    this.cdr.detectChanges()
-  }
-
-  // What a tap does, not the mode it's in: «Texto contínuo» read as the
-  // mode to pick (blind playtest). The icon is the mode it goes to.
-  getViewModeIcon(): string {
-    return this.viewMode() === "scrolling" ? "auto_stories" : "swipe_vertical"
-  }
-
-  getViewModeLabel(): string {
-    return this.viewMode() === "scrolling" ? "Ver em páginas" : "Ver contínuo"
-  }
-
-  getViewModeTooltip(): string {
-    return this.viewMode() === "scrolling"
-      ? "Ver em páginas, página a página"
-      : "Ver contínuo, sem páginas"
+  ngOnDestroy(): void {
+    this.textSheet?.dismiss()
   }
 
   async copyLink(): Promise<void> {

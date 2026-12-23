@@ -74,6 +74,9 @@ export class StudyModeService {
 
   private readonly chunk = signal(false)
   private tried = false
+  private readonly loadFailed = signal(false)
+  /** The chunk did not come: the one-column reader is what there is. */
+  readonly failed = this.loadFailed.asReadonly()
   /**
    * The layout is the page: study mode is asked for, fits, and its chunk is
    * here. Until then the reader keeps the one-column chapter, rather than an
@@ -157,12 +160,15 @@ export class StudyModeService {
   private load(): void {
     if (this.chunk() || this.tried) return
     this.tried = true
+    this.loadFailed.set(false)
     this.fetchChunk().then(
       () => this.chunk.set(true),
-      () =>
+      () => {
+        this.loadFailed.set(true)
         this.injector
           .get(ToastService)
-          .show("Não foi possível abrir o modo de estudo"),
+          .show("Não foi possível abrir o modo de estudo")
+      },
     )
   }
 

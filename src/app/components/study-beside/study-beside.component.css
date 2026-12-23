@@ -64,7 +64,7 @@ study-beside {
   height: 32px;
   margin: 4px 0;
   border-radius: 6px;
-  font-size: 18px;
+  font-size: var(--study-type-reading);
 }
 
 /* position: relative, so a verse's offsetTop is measured against this body,
@@ -78,8 +78,22 @@ study-beside {
 }
 
 /* The verses the reference names are set apart by the verse's own highlight
-   (.verse-highlight, on the runs of text): a band on the verse's box painted
-   in patches, and none behind poetry's indented lines. */
+   (.verse-highlight, on the runs of text, so poetry's lines are marked too),
+   in a light wash of the brand brown: the grey the main text uses for a verse
+   chosen weighed more than the passage it was marking, which should read as
+   text. */
+.study-parallel {
+  --study-cited: rgba(84, 61, 39, 0.09);
+}
+
+.dark-theme .study-parallel {
+  --study-cited: rgba(238, 176, 46, 0.1);
+}
+
+/* One the reader highlighted keeps its own colour. */
+.study-parallel verse.cited:not([data-mark]) {
+  --verse-highlight-color: var(--study-cited);
+}
 
 /* Ragged right once the column is split: justification needs a measure, and at
    half a column it opens rivers and hyphenates every other line. */
@@ -95,5 +109,5 @@ study-beside {
 .parallel-retry {
   margin: 0 auto;
   padding: 6px 12px;
-  font-size: 13px;
+  font-size: var(--study-type-ui);
 }

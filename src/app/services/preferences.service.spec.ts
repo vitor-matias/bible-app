@@ -144,6 +144,13 @@ describe("PreferencesService", () => {
     expect(service.getVerseHintSeen()).toBe(true)
   })
 
+  it("should remember that the tour was offered", () => {
+    expect(service.getTourOffered()).toBe(false)
+
+    service.setTourOffered()
+    expect(service.getTourOffered()).toBe(true)
+  })
+
   // Storage that passed the probe can still fail later: full, or revoked.
   it("should carry on when storage fails after the probe", () => {
     service.setTheme("dark")

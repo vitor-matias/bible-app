@@ -203,7 +203,7 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     highlight: "text",
     title: "Letra maior",
     intro:
-      "Toque em «Menu» (☰), no canto superior esquerdo, para aumentar a letra e escolher o tema claro ou escuro.",
+      "Toque em «Menu» (☰) e em «Texto e tema» para aumentar a letra e escolher o tema claro ou escuro.",
     iosIntro:
       "Toque em «Texto e aparência» (AA), no topo, ou no menu «Mais» (⋯) se não houver espaço, para aumentar a letra e escolher o tema claro ou escuro.",
     androidIntro:

@@ -1,5 +1,6 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { contrastRatio } from "../../testing/contrast"
+import { expectOutlined } from "../../testing/selected-state"
 import { SearchBarComponent } from "./search-bar.component"
 
 describe("SearchBarComponent", () => {
@@ -80,9 +81,7 @@ describe("SearchBarComponent", () => {
     expect(contentStyle.paddingRight).toBe("8px")
   })
 
-  // Same reason: the header's buttons take Material's default 40px, and at
-  // 36px these read as a different, shorter control on an otherwise identical
-  // toolbar. The input matches so the row reads as one.
+  // As the reader header's: 48px targets, the field 44px between them.
   it("sizes its controls like the reader header's buttons", () => {
     const element = fixture.nativeElement as HTMLElement
     const heights = [".backButton", ".searchButton", ".search-input"].map(
@@ -90,7 +89,29 @@ describe("SearchBarComponent", () => {
         getComputedStyle(element.querySelector(selector) as HTMLElement).height,
     )
 
-    expect(heights).toEqual(["40px", "40px", "40px"])
+    expect(heights).toEqual(["48px", "48px", "44px"])
+  })
+
+  it("is cream on brown, the field a lighter brown that reads", () => {
+    const element = fixture.nativeElement as HTMLElement
+    const style = (selector: string, pseudo?: string) =>
+      getComputedStyle(element.querySelector(selector) as Element, pseudo)
+    for (const selector of [".backButton", ".searchButton"]) {
+      expect(style(selector).backgroundColor).toBe("rgba(0, 0, 0, 0)")
+      expect(style(`${selector} mat-icon`).color).toBe("rgb(250, 235, 215)")
+      expect(style(`${selector} mat-icon`).fontSize).toBe("24px")
+      expectOutlined(element.querySelector(selector))
+    }
+    const field = style(".search-input")
+    expect(field.backgroundColor).toBe("rgb(107, 81, 57)")
+    expect(field.fontFamily).toContain("Roboto")
+    expect(parseFloat(field.borderRadius)).toBeGreaterThanOrEqual(22)
+    const placeholder = style(".search-input", "::placeholder").color
+    for (const text of [field.color, field.caretColor, placeholder]) {
+      expect(contrastRatio(text, field.backgroundColor)).toBeGreaterThanOrEqual(
+        4.5,
+      )
+    }
   })
 
   it("emits every edit, for searching as people type", async () => {

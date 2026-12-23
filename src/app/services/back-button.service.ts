@@ -19,8 +19,11 @@ import {
   stepBack,
 } from "./depth-location-strategy"
 
-/** Closes one open panel; returns whether it closed anything. */
-export type BackCloser = () => boolean
+/**
+ * Closes one open panel; returns whether it closed anything. `all`: the panel
+ * must go whole, not just a step back inside it.
+ */
+export type BackCloser = (all?: boolean) => boolean
 
 /** Anything dismissable with an "after dismissed" stream, e.g. a bottom sheet. */
 export interface DismissableRef {
@@ -113,7 +116,7 @@ export class BackButtonService {
   private closeAll(): void {
     for (const ref of this.dialog.openDialogs) ref.close()
     for (const entry of [...this.entries].reverse()) {
-      if (entry.isOpen()) entry.closer()
+      if (entry.isOpen()) entry.closer(true)
     }
   }
 

@@ -120,11 +120,8 @@ export class ChapterSelectorComponent implements AfterViewInit, OnChanges {
   }
 
   getChapterDisplay(chapter: Chapter): string {
-    return chapter.title
-      ? chapter.number > 0
-        ? ` - ${chapterTitle(chapter.title)}`
-        : chapter.title
-      : ""
+    if (!chapter.title) return ""
+    return chapter.number > 0 ? chapterTitle(chapter.title) : chapter.title
   }
 
   getChapterLabel(chapter: Chapter): string {

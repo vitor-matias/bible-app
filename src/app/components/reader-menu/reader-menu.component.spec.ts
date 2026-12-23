@@ -3,6 +3,7 @@ import { TestBed } from "@angular/core/testing"
 import { MatMenuModule, MatMenuTrigger } from "@angular/material/menu"
 import { By } from "@angular/platform-browser"
 import { Router } from "@angular/router"
+import { userEvent } from "vitest/browser"
 import type { TextSize } from "../../directives/unified-gesture.directive"
 import { StudyModeService } from "../../services/study-mode.service"
 import { ToastService } from "../../services/toast.service"
@@ -11,11 +12,11 @@ import { ReaderMenuComponent } from "./reader-menu.component"
 @Component({
   imports: [MatMenuModule, ReaderMenuComponent],
   template: `
-    <button type="button" [matMenuTriggerFor]="menu.menu">Menu</button>
+    <button type="button" class="menuButton" [matMenuTriggerFor]="menu.menu">Menu</button>
     <reader-menu #menu="readerMenu" [viewMode]="viewMode()" [canShare]="canShare()" [shareText]="shareText()"
       [autoScrollControlsVisible]="autoScroll()" [textSize]="textSize()" [alignText]="alignText()"
       (increaseFontSize)="increases.set(increases() + 1)"
-      (decreaseFontSize)="decreases.set(decreases() + 1)"
+      (decreaseFontSize)="decreases.set(decreases() + 1)" (toggleViewMode)="viewToggles.set(viewToggles() + 1)"
       (toggleAutoScrollControls)="toggles.set(toggles() + 1)"
       [listening]="listening()" (listen)="listens.set(listens() + 1)"
       [studyMode]="studyMode()" [shortcuts]="shortcuts()" (openShortcuts)="shortcutsOpened.set(shortcutsOpened() + 1)" (toggleStudyMode)="studyToggles.set(studyToggles() + 1)"
@@ -35,6 +36,7 @@ class HostComponent {
   readonly toggles = signal(0)
   readonly listening = signal<boolean | null>(null)
   readonly listens = signal(0)
+  readonly viewToggles = signal(0)
   readonly myNotes = signal(0)
   readonly studyMode = signal<"off" | "on" | null>(null)
   readonly studyToggles = signal(0)
@@ -42,14 +44,28 @@ class HostComponent {
   readonly shortcutsOpened = signal(0)
 }
 
+const sheet = () =>
+  document.querySelector("text-theme-sheet") as HTMLElement | null
+
+function menuEntry(text: string): HTMLElement | undefined {
+  return Array.from(
+    document.querySelectorAll<HTMLElement>(".mat-mdc-menu-item"),
+  ).find((item) => item.textContent?.includes(text))
+}
+
+/** «Texto e tema» from the open menu. */
+function openSheet(): void {
+  menuEntry("Texto e tema")?.click()
+}
+
 describe("ReaderMenuComponent", () => {
   describe("study mode's entry", () => {
     const entry = () =>
       Array.from(
         document.querySelectorAll(".mat-mdc-menu-panel .mat-mdc-menu-item"),
-      ).find((item) => item.classList.contains("two-lines")) as
-        | HTMLElement
-        | undefined
+      ).find((item) =>
+        /Modo de estudo|Voltar ao modo de leitura/.test(item.textContent ?? ""),
+      ) as HTMLElement | undefined
 
     const openWith = (item: "off" | "on" | null) => {
       const fixture = TestBed.createComponent(HostComponent)
@@ -85,18 +101,17 @@ describe("ReaderMenuComponent", () => {
       openWith("on")
 
       expect(entry()?.textContent).toContain("Voltar ao modo de leitura")
-      expect(
-        document.querySelector('[aria-label^="Ver em páginas"]'),
-      ).toBeNull()
+      openSheet()
+      expect(sheet()?.textContent).not.toContain("Texto contínuo")
+      expect(sheet()?.textContent).toContain("Alinhamento")
     })
 
     // Asked for, and its chunk never came: the page is still the reader's.
     it("keeps the page-by-page switch while study mode isn't drawn", () => {
       openWith("on")
 
-      expect(
-        document.querySelector('[aria-label^="Ver em páginas"]'),
-      ).not.toBeNull()
+      openSheet()
+      expect(sheet()?.textContent).toContain("Texto contínuo")
     })
 
     const keysEntry = () =>
@@ -159,10 +174,8 @@ describe("ReaderMenuComponent", () => {
     ).map((item) => item.getAttribute("aria-label") ?? item.textContent ?? "")
   }
 
-  const alignButton = () =>
-    document.querySelector(
-      '[aria-label^="Justificado"], [aria-label^="Alinhado"]',
-    )
+  const alignGroup = () =>
+    sheet()?.querySelector('[aria-labelledby="align-label"]') ?? null
 
   it("opens the +365 reading plan", () => {
     const navigate = vi
@@ -178,11 +191,13 @@ describe("ReaderMenuComponent", () => {
 
   it("offers the text alignment with a view mode, or when asked for", () => {
     open("scrolling", null)
-    expect(alignButton()).not.toBeNull()
+    openSheet()
+    expect(alignGroup()).not.toBeNull()
     TestBed.resetTestingModule()
 
     open(null, null)
-    expect(alignButton()).toBeNull()
+    openSheet()
+    expect(alignGroup()).toBeNull()
     TestBed.resetTestingModule()
 
     const fixture = TestBed.createComponent(HostComponent)
@@ -193,14 +208,14 @@ describe("ReaderMenuComponent", () => {
       .injector.get(MatMenuTrigger)
       .openMenu()
     fixture.detectChanges()
-    expect(alignButton()).not.toBeNull()
+    openSheet()
+    expect(alignGroup()).not.toBeNull()
   })
 
   // The pastoral index: no chapter to page through or scroll on its own.
   it("leaves out a chapter's own controls on a page without them", () => {
     const items = open(null, null).join("|")
 
-    expect(items).not.toContain("Ver em páginas")
     expect(items).not.toContain("deslocamento automático")
     expect(items).toContain("Marcadores")
   })
@@ -227,8 +242,6 @@ describe("ReaderMenuComponent", () => {
   it("has them in a chapter", () => {
     const items = open("scrolling", false).join("|")
 
-    // What a tap does (blind playtest: the mode read as the one to pick).
-    expect(items).toContain("Ver em páginas")
     expect(items).toContain("Mostrar deslocamento automático")
     expect(items).not.toContain("controlos")
   })
@@ -292,9 +305,10 @@ describe("ReaderMenuComponent", () => {
       .injector.get(MatMenuTrigger)
       .openMenu()
     fixture.detectChanges()
+    openSheet()
     const button = (label: string) =>
       document.querySelector<HTMLButtonElement>(
-        `[aria-label="${label}"]`,
+        `text-theme-sheet [aria-label="${label}"]`,
       ) as HTMLButtonElement
 
     expect(button("Aumentar texto").getAttribute("aria-disabled")).toBe("true")
@@ -406,23 +420,142 @@ describe("ReaderMenuComponent", () => {
     expect(items).not.toContain("Copiar ligação")
   })
 
-  // A tooltip is out of reach on a touch screen: the words show under the icon.
-  it("shows each look button's words under its icon", () => {
-    open("paged", null)
-    const labels = Array.from(
-      document.querySelectorAll(".menu-control.labelled"),
-    ).map((button) => ({
-      aria: button.getAttribute("aria-label")?.toLowerCase() ?? "",
-      text: button.querySelector(".menu-control-label")?.textContent?.trim(),
-    }))
-    expect(labels.map((label) => label.text)).toEqual([
-      expect.stringMatching(/^(Automático|Claro|Escuro)$/),
-      "Ver contínuo",
-      "Justificado",
-    ])
-    // The visible words are part of the accessible name.
-    for (const { aria, text } of labels) {
-      expect(aria).toContain(text?.toLowerCase())
+  describe("«Texto e tema»", () => {
+    function openMenu(setUp: (host: HostComponent) => void = () => {}) {
+      const fixture = TestBed.createComponent(HostComponent)
+      setUp(fixture.componentInstance)
+      fixture.detectChanges()
+      const trigger = fixture.debugElement
+        .query(By.directive(MatMenuTrigger))
+        .injector.get(MatMenuTrigger)
+      trigger.openMenu()
+      fixture.detectChanges()
+      return { fixture, trigger }
     }
+
+    const items = () =>
+      Array.from(
+        document.querySelectorAll(
+          ".mat-mdc-menu-panel .mat-mdc-menu-item, .mat-mdc-menu-panel mat-divider",
+        ),
+      ).map((item) =>
+        item.tagName === "MAT-DIVIDER"
+          ? "|"
+          : (item.querySelector(".mat-mdc-menu-item-text") ?? item).textContent
+              ?.replace(/\s+/g, " ")
+              .trim(),
+      )
+
+    // Its controls emit through the menu that opened it.
+    it("closes with the menu that opened it", async () => {
+      const { fixture } = openMenu((host) => host.viewMode.set("scrolling"))
+      openSheet()
+      expect(sheet()).not.toBeNull()
+
+      fixture.destroy()
+
+      await vi.waitFor(() => expect(sheet()).toBeNull())
+    })
+
+    it("is the first entry, saying the choices in one line", () => {
+      openMenu((host) => {
+        host.viewMode.set("scrolling")
+        host.textSize.set({ percent: 100, min: 70, max: 235, canReset: false })
+      })
+
+      expect(items()[0]).toMatch(
+        /^Texto e tema (Automático|Claro|Escuro) · Texto contínuo · 100%$/,
+      )
+      // The old row of icon toggles is gone.
+      expect(document.querySelector(".menu-controls")).toBeNull()
+    })
+
+    it("opens a sheet of labelled single-choice groups, as the page offers them", () => {
+      openMenu((host) => {
+        host.viewMode.set("paged")
+        host.textSize.set({ percent: 120, min: 70, max: 235, canReset: true })
+      })
+      openSheet()
+
+      const groups = Array.from(
+        sheet()?.querySelectorAll("mat-button-toggle-group") ?? [],
+      )
+      expect(groups.map((g) => g.getAttribute("role"))).toEqual([
+        "radiogroup",
+        "radiogroup",
+        "radiogroup",
+      ])
+      expect(sheet()?.textContent).toMatch(
+        /Tema.*Automático.*Claro.*Escuro.*Vista.*Texto contínuo.*Página a página.*Alinhamento.*Justificado.*À esquerda.*Tamanho do texto.*A−.*120%.*A\+/s,
+      )
+      expect(sheet()?.querySelector('[role="radio"]')).not.toBeNull()
+      expect(sheet()?.querySelector("h2")?.textContent).toBe("Texto e tema")
+    })
+
+    it("applies a choice at once, with the sheet staying open", () => {
+      const { fixture } = openMenu((host) => host.viewMode.set("scrolling"))
+      openSheet()
+      const choose = (name: string) =>
+        Array.from(
+          sheet()?.querySelectorAll<HTMLElement>("mat-button-toggle button") ??
+            [],
+        )
+          .find((b) => b.textContent?.includes(name))
+          ?.click()
+
+      choose("Escuro")
+      expect(document.documentElement.classList.contains("dark-theme")).toBe(
+        true,
+      )
+      choose("Claro")
+      expect(document.documentElement.classList.contains("dark-theme")).toBe(
+        false,
+      )
+      choose("Página a página")
+      // The choice already made is no change: the view is switched once.
+      choose("Página a página")
+      expect(fixture.componentInstance.viewToggles()).toBe(1)
+      expect(sheet()).not.toBeNull()
+    })
+
+    it("closes with ✕ or Escape, the focus back on the Menu button", async () => {
+      const { fixture } = openMenu()
+      openSheet()
+      sheet()?.querySelector<HTMLElement>(".close-button")?.click()
+      await vi.waitFor(() => expect(sheet()).toBeNull())
+      expect(document.activeElement).toBe(
+        fixture.nativeElement.querySelector("button"),
+      )
+
+      menuEntry("Texto e tema")
+      fixture.debugElement
+        .query(By.directive(MatMenuTrigger))
+        .injector.get(MatMenuTrigger)
+        .openMenu()
+      fixture.detectChanges()
+      openSheet()
+      await userEvent.keyboard("{Escape}")
+      await vi.waitFor(() => expect(sheet()).toBeNull())
+      expect(document.activeElement).toBe(
+        fixture.nativeElement.querySelector("button"),
+      )
+    })
+
+    it("orders the pages, then the sharing, then help and about, a divider between", () => {
+      TestBed.overrideProvider(ToastService, { useValue: {} })
+      openMenu((host) => {
+        host.viewMode.set("scrolling")
+        host.autoScroll.set(false)
+        host.studyMode.set("off")
+        host.canShare.set(true)
+      })
+
+      const names = items()
+        .join("~")
+        .replace(/\s+Referências.*?texto/, "")
+      expect(names).toMatch(
+        /^Texto e tema[^~]*~Marcadores~[^~]*\+365[^~]*~As minhas notas~Modo de estudo[^~]*~Mostrar deslocamento automático~\|~Partilhar~(Instalar a app~)?\|~Como usar a app~(.*~)?Sobre a Bíblia~(Reportar erro~)?Política de Privacidade/,
+      )
+    })
   })
 })

@@ -114,7 +114,9 @@ export class SearchService {
     // "Sl 94 (95), 1-2": with both numbers, a leaflet names one psalm, and the
     // edition's number for it is what the reference then names.
     const pair = parsePsalmPair(query)
-    const pairBook = pair ? this.books.findTypedBook(pair.book) : undefined
+    const pairBook = pair
+      ? this.books.findTypedBook(pair.book, { fullName: true })
+      : undefined
     const paired = !!pair && pairBook?.id === PSALMS_BOOK_ID
     const asked =
       pair && paired && pairBook ? pairedReference(pair, pairBook.abrv) : query
@@ -294,7 +296,10 @@ export class SearchService {
       ...verse,
       key: `${verse.bookId}:${verse.chapterNumber}:${verse.number}`,
       // As printed, and linked as a link names it: not the number stored (Ester).
-      reference: `${book?.shortName ?? verse.bookId.toUpperCase()} ${verse.chapterNumber},${printedNumber(verse)}`,
+      // As the search page names it: a psalm by both its numbers.
+      reference: book
+        ? passageLabel(book, verse.chapterNumber, printedNumber(verse))
+        : `${verse.bookId.toUpperCase()} ${verse.chapterNumber},${printedNumber(verse)}`,
       link: [
         "/",
         book ? this.books.getUrlAbrv(book) : verse.bookId,

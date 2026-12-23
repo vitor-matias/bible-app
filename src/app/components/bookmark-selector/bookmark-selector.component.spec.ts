@@ -9,6 +9,7 @@ import { MatIconModule } from "@angular/material/icon"
 import { MatMenuModule } from "@angular/material/menu"
 import { Router } from "@angular/router"
 import { BehaviorSubject, filter } from "rxjs"
+import { page } from "vitest/browser"
 import { AnalyticsService } from "../../services/analytics.service"
 import { BookService } from "../../services/book.service"
 import { BookmarkService } from "../../services/bookmark.service"
@@ -174,6 +175,30 @@ describe("BookmarkSelectorComponent", () => {
     const redRibbon = component.ribbons.find((r) => r.value === "red")
     expect(redRibbon?.currentRef).toBeUndefined()
     expect(redRibbon?.bookmark).toBeUndefined()
+  })
+
+  // A phone on its side left the sheet some 310px, and the second row of
+  // ribbons hid below the fold with the move offered, with no sign of it.
+  it("sets all the ribbons in one row on a short screen", async () => {
+    await page.viewport(852, 393)
+    try {
+      const tiles = fixture.nativeElement.querySelector(".tiles") as HTMLElement
+      const columns = getComputedStyle(tiles).gridTemplateColumns.split(" ")
+      expect(columns.length).toBe(component.ribbons.length)
+    } finally {
+      await page.viewport(800, 600)
+    }
+  })
+
+  it("keeps the rows on a narrow, short portrait screen", async () => {
+    await page.viewport(320, 480)
+    try {
+      const tiles = fixture.nativeElement.querySelector(".tiles") as HTMLElement
+      const columns = getComputedStyle(tiles).gridTemplateColumns.split(" ")
+      expect(columns.length).toBeLessThan(component.ribbons.length)
+    } finally {
+      await page.viewport(800, 600)
+    }
   })
 
   // Android's WebView painted the old ribbon-shaped buttons garbled while they

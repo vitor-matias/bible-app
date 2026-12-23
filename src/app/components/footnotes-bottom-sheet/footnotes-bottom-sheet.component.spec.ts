@@ -144,6 +144,19 @@ describe("FootnotesBottomSheetComponent", () => {
     }
   })
 
+  // They stayed justified on a tablet, under text set ragged.
+  it("aligns the notes as the reader's text", () => {
+    bibleRefSpy.extract.mockReturnValue([])
+    fixture.detectChanges()
+    const container = fixture.nativeElement.querySelector(
+      ".footnotes-container",
+    ) as HTMLElement
+    for (const align of ["start", "justify"]) {
+      fixture.nativeElement.style.setProperty("--reading-align", align)
+      expect(getComputedStyle(container).textAlign).toBe(align)
+    }
+  })
+
   it("puts a toast's way back above itself on opening", async () => {
     bibleRefSpy.extract.mockReturnValue([])
     await fixture.whenStable()
@@ -160,6 +173,8 @@ describe("FootnotesBottomSheetComponent", () => {
   // A reader who chose ragged-right text still got justified notes.
   it("sets the notes ragged-right when the reader chose it", () => {
     bibleRefSpy.extract.mockReturnValue([])
+    // A wide window's default; this one is narrow.
+    fixture.nativeElement.style.setProperty("--reading-align", "justify")
     fixture.detectChanges()
     const container = (fixture.nativeElement as HTMLElement).querySelector(
       ".footnotes-container",

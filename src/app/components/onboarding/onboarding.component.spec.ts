@@ -12,6 +12,7 @@ import {
   PwaInstallService,
 } from "../../services/pwa-install.service"
 import { forceColors, systemColor } from "../../testing/forced-colors"
+import { expectSelected, inLook } from "../../testing/selected-state"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { STORE_APPS } from "../../tokens"
 import { OnboardingComponent } from "./onboarding.component"
@@ -74,7 +75,9 @@ describe("OnboardingComponent", () => {
   afterEach(() => localStorage.removeItem("appPromoSeen"))
 
   function create(): void {
-    fixture = TestBed.createComponent(OnboardingComponent)
+    fixture = TestBed.createComponent(OnboardingComponent, {
+      inferTagName: true,
+    })
     component = fixture.componentInstance
     element = fixture.nativeElement
     fixture.detectChanges()
@@ -110,7 +113,8 @@ describe("OnboardingComponent", () => {
   /** The dialog as the app opens it: a panel of at most 90vh around the host. */
   function createInPanel(width = 520): void {
     create()
-    element.style.width = `${width}px`
+    // Fixed, as its overlay: not below what another spec left in the page.
+    element.style.cssText = `position:fixed;top:0;left:0;width:${width}px`
     component.fit()
   }
 
@@ -122,6 +126,31 @@ describe("OnboardingComponent", () => {
       return box.top >= 0 && box.bottom <= window.innerHeight
     })
   }
+  it("draws the main button and the chosen platform in the accent", () => {
+    create()
+    // The dialog's panel class, which styles.css colours its buttons under.
+    element.classList.add("onboarding-dialog")
+    const main = element.querySelector(
+      ".buttons [mat-flat-button]",
+    ) as HTMLElement
+    const label = main.querySelector(".mdc-button__label") as HTMLElement
+
+    expectSelected(main, "var(--card-background)", label)
+    inLook({ native: true }, () => {
+      expect(getComputedStyle(main).backgroundColor).toBe("rgb(250, 235, 215)")
+      expect(getComputedStyle(label).color).toBe("rgb(84, 61, 39)")
+    })
+
+    goToInstallStep()
+    const pressed = element.querySelector(
+      '.platforms [aria-pressed="true"]',
+    ) as HTMLElement
+    expectSelected(
+      pressed,
+      "var(--card-background)",
+      pressed.querySelector("span") as HTMLElement,
+    )
+  })
 
   // At 320x256 (a page zoomed to 400%) the picture and the buttons left the
   // text a 28 px window, cut after a line: the page scrolls between them.
@@ -193,6 +222,27 @@ describe("OnboardingComponent", () => {
     expect(next.matches(":focus-visible")).toBe(true)
     expect(getComputedStyle(next).outlineStyle).toBe("solid")
     expect(getComputedStyle(next).outlineWidth).toBe("2px")
+  })
+
+  // The install step's window met the text mid-line («Instalar a partir do
+  // navegador» showing half): it fades out, and the end clears the fade.
+  it("fades the install step's foot, and scrolls its last line clear of the fade", async () => {
+    await page.viewport(1280, 800)
+    try {
+      create()
+      element.style.width = "520px"
+      goToInstallStep()
+      const body = element.querySelector(".body") as HTMLElement
+      expect(getComputedStyle(body).maskImage).toContain("linear-gradient")
+
+      body.scrollTop = body.scrollHeight
+      const last = body.lastElementChild as HTMLElement
+      expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        body.getBoundingClientRect().bottom - 26, // the fade's 28px, to the pixel
+      )
+    } finally {
+      await page.viewport(800, 600)
+    }
   })
 
   it("shows the app logo on the welcome step and an icon afterwards", () => {

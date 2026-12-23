@@ -50,6 +50,13 @@ export type SearchDestination = {
 const stripDiacritics = (value: string) =>
   value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
 
+/** What comes before the chapter, at the start of what was typed. */
+const TYPED_NAME_RE = /^(?:[1-3]\D+|\D+)(?=\d)/
+/** What may stand between the references of a list; not the dot of "1.ª". */
+const JOINT_RE = /([;,]|\.(?!\s*[ªº])|\se\s)/i
+/** "I ", "II", "1ª", "1.ª" before the name of a numbered book. */
+const TYPED_ORDINAL_RE = /^(III|II|I|[1-3])\s*(?:\.?\s*[ªº])?\s*(?=\p{L})/iu
+
 const compactName = (name: string) =>
   stripDiacritics(name).replace(/\s+/g, "").toLocaleLowerCase()
 
@@ -167,11 +174,70 @@ export class BibleReferenceService {
 
     this.explicitRe = new RegExp(pattern(false), "gi")
     this.explicitRunsRe = new RegExp(pattern(true), "gi")
-    // Spaceless too, like explicitRe: else «Jo 3,16, 1Cor13,4» read «1» as a verse.
+    // Spaceless too, like explicitRe: else «Jo 3,16, 1Cor13,4» and «Jo
+    // 3,16.1 Cor 13,4» read «1» as a verse.
     this.nextBookRe = new RegExp(
-      String.raw`^(?:\s*\(n\))?(?:\s*,\s*|\.\s+)(?:${this.bookAlternation})\s*\d`,
+      String.raw`^(?:\s*\(n\))?(?:\s*,\s*|\.\s*)(?:${this.bookAlternation})\s*\d`,
       "i",
     )
+  }
+
+  /**
+   * What was typed in a search, its books under names `extract` knows: "Êxodo
+   * 3", "Atos 2; I Cor 13". For what a reader types only: in the Bible's own
+   * notes "Atos" and "I" are mostly words.
+   */
+  asTyped(query: string): string {
+    // Joints and pieces in turn. A joint parts two references only when one
+    // starts after it: the comma of "3,14" and the dot of "16.18" don't.
+    const [first, ...rest] = query.split(JOINT_RE)
+    const parts = [first]
+    for (let i = 0; i < rest.length; i += 2) {
+      const [joint, piece] = [rest[i], rest[i + 1]]
+      if (this.asReference(piece) === undefined) {
+        parts[parts.length - 1] += joint + piece
+      } else {
+        parts.push(joint, piece)
+      }
+    }
+    // Words, or words before a reference: searched as typed.
+    const known = this.asReference(parts[0])
+    if (known === undefined) return query
+    // Each of a list: `extract` gives a book it can't read to the one before.
+    return (
+      known +
+      parts
+        .slice(1)
+        .map((part) => this.asReference(part) ?? part)
+        .join("")
+    )
+  }
+
+  /** `query` with a book `extract` knows, if a reference is what it starts with. */
+  private asReference(query: string): string | undefined {
+    const typed = query.trimStart()
+    const name = TYPED_NAME_RE.exec(typed)?.[0].trimEnd()
+    if (!name) return undefined
+    const start = query.length - typed.length
+    const bookOf = (named: string) =>
+      this.bookService.findTypedBook(named, { fullName: true })
+    const startsWithReference = (text: string) => {
+      const [reference] = this.extract(text)
+      return reference?.index === start && !!bookOf(reference.book)
+    }
+    // Known as it is.
+    if (startsWithReference(query)) return query
+    const numbered = name
+      .replace(/\s+/g, " ")
+      .replace(TYPED_ORDINAL_RE, (_, n: string) =>
+        /\d/.test(n) ? `${n} ` : `${n.length} `,
+      )
+    const book = bookOf(name) ?? bookOf(numbered)
+    if (!book) return undefined
+    const named =
+      query.slice(0, start) + book.abrv.trim() + typed.slice(name.length)
+    // Not "Atos2" or "Tobias 3x", still no reference.
+    return startsWithReference(named) ? named : undefined
   }
 
   /**
@@ -181,7 +247,7 @@ export class BibleReferenceService {
    */
   destinationOf(text: string): SearchDestination | null {
     // As typed at the end of a sentence: "Mt 22,37." names the place too.
-    const query = text.trim().replace(/[.,;:!?]+$/, "")
+    const query = this.asTyped(text.trim().replace(/[.,;:!?]+$/, ""))
     const [reference] = this.extract(query, undefined, undefined, {
       chapterRuns: true,
     })
@@ -195,7 +261,9 @@ export class BibleReferenceService {
     if (reference && whole) {
       // The book of the Bible the text names: "joao 3,16" is the Gospel, not
       // the introduction to the Letters of John, which has the id "joao".
-      const book = this.bookService.findTypedBook(reference.book)
+      const book = this.bookService.findTypedBook(reference.book, {
+        fullName: true,
+      })
       if (!book) return null
       const first = reference.verses?.[0]
       return {

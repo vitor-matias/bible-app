@@ -1,9 +1,13 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
+import { MatSnackBar } from "@angular/material/snack-bar"
 import { provideRouter } from "@angular/router"
+import { page } from "vitest/browser"
 import { BackButtonService } from "../../services/back-button.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NotesService } from "../../services/notes.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
+import { contrastRatio } from "../../testing/contrast"
+import { forceColors } from "../../testing/forced-colors"
 import { VerseSelectionBarComponent } from "./verse-selection-bar.component"
 
 describe("VerseSelectionBarComponent", () => {
@@ -90,10 +94,111 @@ describe("VerseSelectionBarComponent", () => {
     fixture.detectChanges()
     document.body.append(fixture.nativeElement)
 
-    expect(getComputedStyle(controls).bottom).toBe("68px")
-    expect(bar()?.getBoundingClientRect().height).toBeLessThanOrEqual(68)
+    // 12px above the bar, in one row at this width.
+    expect(getComputedStyle(controls).bottom).toBe("69px")
+    expect(bar()?.getBoundingClientRect().height).toBeLessThanOrEqual(69)
     controls.remove()
     fixture.nativeElement.remove()
+  })
+
+  // Study mode's middle column wraps the bar to more rows than the CSS
+  // values for the bar across the page, so the toast covered the swatches.
+  it("writes its measured height to --selection-bar-height while it shows", async () => {
+    create()
+    document.body.append(fixture.nativeElement)
+    const root = document.documentElement
+    selection.tap(verses[0])
+    fixture.detectChanges()
+    try {
+      const element = bar() as HTMLElement
+      await vi.waitFor(() =>
+        expect(root.style.getPropertyValue("--selection-bar-height")).toBe(
+          `${element.offsetHeight}px`,
+        ),
+      )
+
+      // Wrapped taller, as in a narrow column.
+      element.style.minHeight = "200px"
+      await vi.waitFor(() =>
+        expect(root.style.getPropertyValue("--selection-bar-height")).toBe(
+          "200px",
+        ),
+      )
+
+      button("Cancelar seleção").click()
+      fixture.detectChanges()
+      await vi.waitFor(() =>
+        expect(root.style.getPropertyValue("--selection-bar-height")).toBe(""),
+      )
+    } finally {
+      root.style.removeProperty("--selection-bar-height")
+      fixture.nativeElement.remove()
+    }
+  })
+
+  // In study mode's middle column (about 260px wide at an 800px window) the
+  // bar wraps to three rows; the toast after a colour pick, set for the
+  // breakpoint's 105px, covered the swatches. (Specs load no overlay
+  // positioning: the toast's margin is its distance from the foot.)
+  it("keeps a toast clear of the swatches when the bar wraps in study mode", async () => {
+    create()
+    const study = document.createElement("div")
+    study.className = "study-active"
+    document.body.append(study, fixture.nativeElement)
+    selection.tap(verses[0])
+    fixture.detectChanges()
+    const element = bar() as HTMLElement
+    // As study-layout.component.css insets it, between the rail and the panel.
+    element.style.insetInline = "220px 320px"
+    try {
+      expect(element.offsetHeight).toBeGreaterThan(105)
+      const swatches = element.querySelector(".swatches") as HTMLElement
+      TestBed.inject(MatSnackBar).open("Jo 15,4 sublinhado a azul", "Desfazer")
+      const toast = [
+        ...document.querySelectorAll(".mat-mdc-snack-bar-container"),
+      ].at(-1) as HTMLElement
+
+      await vi.waitFor(() =>
+        expect(
+          Number.parseFloat(getComputedStyle(toast).marginBottom),
+        ).toBeGreaterThanOrEqual(
+          innerHeight - swatches.getBoundingClientRect().top,
+        ),
+      )
+    } finally {
+      TestBed.inject(MatSnackBar).dismiss()
+      document.documentElement.style.removeProperty("--selection-bar-height")
+      study.remove()
+      fixture.nativeElement.remove()
+    }
+  })
+
+  // Forced colours painted the inline background over, and the four colours
+  // looked alike.
+  it("keeps the colours apart, and the check readable on each, in forced colours", async () => {
+    create()
+    document.body.append(fixture.nativeElement)
+    selection.tap(verses[0])
+    fixture.detectChanges()
+    try {
+      await forceColors(true)
+      const swatches = [
+        ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(
+          ".swatch:not(.none)",
+        ),
+      ].map((swatch) => getComputedStyle(swatch))
+
+      expect(swatches).toHaveLength(4)
+      expect(new Set(swatches.map((s) => s.backgroundColor)).size).toBe(4)
+      for (const swatch of swatches) {
+        expect(
+          contrastRatio(swatch.color, swatch.backgroundColor),
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    } finally {
+      await forceColors(false)
+      fixture.nativeElement.remove()
+    }
   })
 
   // Partilhar shows where the browser has a share sheet.
@@ -118,41 +223,44 @@ describe("VerseSelectionBarComponent", () => {
     expect(button("Copiar")).toBeTruthy()
   })
 
-  // Sublinhar opens «Sem cor» and the colours; a pick highlights the verses.
-  it("offers the colours under Sublinhar, the shared one ticked", async () => {
+  // The colours are in the bar itself: «Sem cor» first, each a toggle.
+  it("offers the colours as toggles under Sublinhar, the shared one pressed", () => {
     create()
     const mark = vi.spyOn(selection, "mark").mockResolvedValue(undefined)
     vi.spyOn(selection, "color").mockReturnValue("orange")
     vi.spyOn(selection, "unmarked").mockReturnValue(false)
     selection.tap(verses[0])
     fixture.detectChanges()
-    button("Sublinhar").click()
-    fixture.detectChanges()
-    await fixture.whenStable()
 
-    const items = [
-      ...document.querySelectorAll<HTMLElement>("[role='menuitemradio']"),
-    ]
-    expect(
-      items.map((i) => i.textContent?.replace("check", "").trim()),
-    ).toEqual(["Sem cor", "Amarelo", "Azul", "Laranja", "Roxo"])
-    expect(items.map((i) => i.getAttribute("aria-checked"))).toEqual([
+    const group = bar()?.querySelector("[role='group']") as HTMLElement
+    expect(group.getAttribute("aria-label")).toBe("Sublinhar")
+    const toggles = [...group.querySelectorAll("button")]
+    expect(toggles.map((t) => t.getAttribute("aria-label"))).toEqual([
+      "Sem cor",
+      "Sublinhar a amarelo",
+      "Sublinhar a azul",
+      "Sublinhar a laranja",
+      "Sublinhar a roxo",
+    ])
+    expect(toggles.map((t) => t.getAttribute("aria-pressed"))).toEqual([
       "false",
       "false",
       "false",
       "true",
       "false",
     ])
-    // Seen, too: aria-checked draws nothing.
-    expect(items.map((i) => !!i.querySelector(".tick"))).toEqual([
+    // Seen, too: aria-pressed draws nothing.
+    expect(toggles.map((t) => !!t.querySelector("mat-icon"))).toEqual([
       false,
       false,
       false,
       true,
       false,
     ])
-    items[2].click()
+    toggles[2].click()
     expect(mark).toHaveBeenCalledWith("blue")
+    toggles[0].click()
+    expect(mark).toHaveBeenCalledWith(null)
   })
 
   // Nota opens the note for the verses chosen.
@@ -168,36 +276,80 @@ describe("VerseSelectionBarComponent", () => {
     expect(open).toHaveBeenCalledTimes(1)
   })
 
-  it("ticks «Sem cor» when no verse chosen is highlighted", async () => {
+  it("presses «Sem cor» when no verse chosen is highlighted", () => {
     create()
     selection.tap(verses[0])
     fixture.detectChanges()
-    button("Sublinhar").click()
-    fixture.detectChanges()
-    await fixture.whenStable()
 
-    const none = document.querySelector("[role='menuitemradio']")
-    expect(none?.getAttribute("aria-checked")).toBe("true")
-    expect(none?.querySelector(".tick")).toBeTruthy()
+    const none = button("Sem cor")
+    expect(none.getAttribute("aria-pressed")).toBe("true")
+    expect(none.querySelector("mat-icon")).toBeTruthy()
+    expect(button("Sublinhar a azul").getAttribute("aria-pressed")).toBe(
+      "false",
+    )
   })
 
-  // Back with the colours open let the verses go, menu and all.
-  it("closes the colours on Back, and keeps the verses", async () => {
+  // Back has no colours to close: it lets the verses go, as ✕ does.
+  it("lets the verses go on Back", () => {
     create()
     selection.tap(verses[0])
     fixture.detectChanges()
-    button("Sublinhar").click()
-    fixture.detectChanges()
-    await fixture.whenStable()
-    const back = TestBed.inject(BackButtonService)
 
-    expect(back.closeTopmost()).toBe(true)
-    fixture.detectChanges()
-    expect(selection.count()).toBe(1)
-    expect(button("Sublinhar").getAttribute("aria-expanded")).toBe("false")
-
-    expect(back.closeTopmost()).toBe(true)
+    expect(TestBed.inject(BackButtonService).closeTopmost()).toBe(true)
     expect(selection.count()).toBe(0)
+  })
+
+  describe("its layout", () => {
+    afterEach(() => page.viewport(800, 600))
+
+    const chosen = () => {
+      document.body.append(fixture.nativeElement)
+      selection.tap(verses[0])
+      fixture.detectChanges()
+      return fixture.nativeElement as HTMLElement
+    }
+    const top = (selector: string) =>
+      (
+        fixture.nativeElement.querySelector(selector) as HTMLElement
+      ).getBoundingClientRect().top
+
+    // 320px is the narrowest phone: no sideways scroll, a finger's targets.
+    it("fits 320px in two rows, with targets a finger can hit", async () => {
+      vi.stubGlobal("navigator", { ...navigator, share: vi.fn() })
+      create()
+      await page.viewport(320, 600)
+      const host = chosen()
+
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320)
+      const strip = bar() as HTMLElement
+      expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth)
+      // ✕, the title and the colours above; the actions below, in a row.
+      expect(top(".actions")).toBeGreaterThan(top(".head"))
+      expect(top(".swatches")).toBeLessThan(top(".actions"))
+      const labels = [...host.querySelectorAll(".actions .label")]
+      expect(labels.map((l) => l.textContent)).toEqual([
+        "Nota",
+        "Copiar",
+        "Partilhar",
+      ])
+      for (const target of host.querySelectorAll("button")) {
+        const box = target.getBoundingClientRect()
+        expect(box.height).toBeGreaterThanOrEqual(44)
+        expect(box.width).toBeGreaterThanOrEqual(40)
+        expect(box.right).toBeLessThanOrEqual(320)
+      }
+      host.remove()
+    })
+
+    it("is one row wider than a phone", async () => {
+      create()
+      await page.viewport(1000, 600)
+      const host = chosen()
+
+      expect(top(".actions")).toBeLessThan(top(".head") + 44)
+      expect(bar()?.getBoundingClientRect().height).toBeLessThan(70)
+      host.remove()
+    })
   })
 
   describe("from the keyboard", () => {
@@ -272,7 +424,7 @@ describe("VerseSelectionBarComponent", () => {
       expect(document.activeElement).not.toBe(number())
     })
 
-    // ✕, a colour or Escape took the focus away with the bar.
+    // ✕ or Escape took the focus away with the bar.
     it("gives the focus back to the verse when the bar goes", () => {
       create()
       selection.tap(verses[1])
@@ -285,28 +437,19 @@ describe("VerseSelectionBarComponent", () => {
       expect(document.activeElement).toBe(number())
     })
 
-    // The focus is in the colours' menu, over the page, as a colour is picked.
-    it("gives the focus back to the verse after a colour", async () => {
+    // The verses stay chosen on the website, so the focus stays on the colour.
+    it("keeps the focus on the colour it was given with", async () => {
       create()
-      vi.spyOn(selection, "mark").mockImplementation(async () =>
-        selection.clear(),
-      )
+      vi.spyOn(selection, "mark").mockResolvedValue(undefined)
       selection.tap(verses[1])
       fixture.detectChanges()
-      button("Sublinhar").focus()
-      button("Sublinhar").click()
+      button("Sublinhar a azul").focus()
+      button("Sublinhar a azul").click()
       fixture.detectChanges()
-      await fixture.whenStable()
-      const blue = [
-        ...document.querySelectorAll<HTMLElement>("[role='menuitemradio']"),
-      ][2]
-      blue.focus()
-      blue.click()
-      fixture.detectChanges()
-      TestBed.tick()
       await fixture.whenStable()
 
-      expect(document.activeElement).toBe(number())
+      expect(document.activeElement).toBe(button("Sublinhar a azul"))
+      expect(selection.count()).toBe(1)
     })
 
     // Clicking verse 5's text, then ArrowRight: the next chapter's verse 5

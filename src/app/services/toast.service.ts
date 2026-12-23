@@ -32,6 +32,8 @@ export interface ToastOptions {
   /** The snackbar's button on the web ("" for none); the native toast has none. */
   action?: string
   duration?: number
+  /** Runs when the snackbar's button is pressed (web only). */
+  onAction?: () => void
 }
 
 /**
@@ -79,9 +81,15 @@ export class ToastService {
       this.nativeChrome.toast(message)
       return
     }
-    this.snackBar.open(message, options.action ?? "Fechar", {
+    const snack = this.snackBar.open(message, options.action ?? "Fechar", {
       duration: options.duration ?? 3000,
     })
+    if (options.onAction) snack.onAction().subscribe(options.onAction)
+  }
+
+  /** Whether a snackbar is on screen, for what must not cover another. */
+  get showing(): boolean {
+    return !!this.document.querySelector("mat-snack-bar-container")
   }
 
   /**
@@ -112,9 +120,10 @@ export class ToastService {
    * «Desfazer» action, or in the apps the glass toast as a button saying so
    * ("Mt 5,3 sublinhado a azul. Toque para desfazer."). It goes after a
    * while, when another toast replaces it, or once the reader leaves the
-   * text it is about («As minhas notas», search).
+   * text it is about («As minhas notas», search). Returns what takes it away
+   * sooner.
    */
-  showUndo(message: string, undoLabel: string, undo: () => void): void {
+  showUndo(message: string, undoLabel: string, undo: () => void): () => void {
     this.returnWatch?.unsubscribe()
     this.forgetTrail()
     if (this.nativeChrome.enabled) {
@@ -124,13 +133,14 @@ export class ToastService {
       })
       this.hideOffText(hide)
       setTimeout(hide, UNDO_MS)
-      return
+      return hide
     }
     const snack = this.snackBar.open(message, "Desfazer", {
       duration: UNDO_MS,
     })
     this.hideOffText(() => snack.dismiss())
     snack.onAction().subscribe(undo)
+    return () => snack.dismiss()
   }
 
   /** Hides once, on the first page within UNDO_MS that isn't the text. */
@@ -149,15 +159,24 @@ export class ToastService {
   }
 
   /**
-   * Puts the snackbar showing back on top of what opened after it, as the notes
-   * do over a way back. Overlays are popovers: the browser stacks them by the
-   * order they were shown, whatever their z-index, so this shows it anew.
+   * Puts the way back, if it is the snackbar showing, on top of what opened
+   * after it, as the notes do. An undo or a message stays under, as under a
+   * dialog. Overlays are popovers: the browser stacks them by the order they
+   * were shown, whatever their z-index, so this shows it anew.
    */
   bringToFront(): void {
-    const popover = this.document
-      .querySelector("mat-snack-bar-container")
+    // The latest one: a way back that another toast replaced may still be
+    // leaving the DOM.
+    const popover = [
+      ...this.document.querySelectorAll("mat-snack-bar-container"),
+    ]
+      .at(-1)
       ?.closest<HTMLElement>("[popover]")
-    if (!popover?.matches(":popover-open")) return
+    if (
+      !popover?.querySelector("app-two-action-snack") ||
+      !popover.matches(":popover-open")
+    )
+      return
     popover.hidePopover()
     // Last among the overlays too, so that their order is the stacking order
     // that styles.css reads to fade a toast under another's backdrop.
@@ -257,11 +276,11 @@ export class ToastService {
    * (owner: «Voltar» went back one jump only). Gone with any other way away.
    */
   private trail: WayBack[] = []
-  private showing?: WayBack
+  private currentWayBack?: WayBack
 
   /** A «Voltar …» on screen: what else would replace it waits (review). */
   get wayBackShowing(): boolean {
-    return !!this.showing
+    return !!this.currentWayBack
   }
   private stepping = false
 
@@ -273,8 +292,8 @@ export class ToastService {
     plan = resumed?.plan ?? false,
   ): void {
     // Followed from the page another way back leads from: that one waits.
-    if (!resumed && this.showing && this.wayBackHide) {
-      this.trail.push(this.showing)
+    if (!resumed && this.currentWayBack && this.wayBackHide) {
+      this.trail.push(this.currentWayBack)
     }
     this.returnWatch?.unsubscribe()
     // Still on the page the reader leaves for the reference: its entry. Not a
@@ -282,11 +301,11 @@ export class ToastService {
     // takes over (DepthLocationStrategy): the page's is the one beneath.
     const origin = resumed?.origin ?? pageDepth(this.location.getState())
     const wayBack: WayBack = { message, goTo, isOrigin, origin, plan }
-    this.showing = wayBack
+    this.currentWayBack = wayBack
     const goBack = () => {
       this.stepping = true
       // Taken: spent, never pushed onto the trail by the next way back.
-      if (this.showing === wayBack) this.showing = undefined
+      if (this.currentWayBack === wayBack) this.currentWayBack = undefined
       // Where it landed (the last of a step's navigations): back there, the
       // way back before it, if any; anywhere else, or none, the trail is over.
       this.router.events
@@ -323,7 +342,7 @@ export class ToastService {
         returnToPage: true,
         // Read on past it (Android): gone, so nothing holds back the +365 offer (review).
         onHidden: () => {
-          if (this.showing !== wayBack) return
+          if (this.currentWayBack !== wayBack) return
           this.returnWatch?.unsubscribe()
           this.wayBackHide = undefined
           this.forgetTrail()
@@ -349,7 +368,7 @@ export class ToastService {
 
   private forgetTrail(): void {
     this.trail = []
-    this.showing = undefined
+    this.currentWayBack = undefined
   }
 
   /** Back to the page a way back leads from: its history entry, else there. */

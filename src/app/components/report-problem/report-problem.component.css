@@ -15,18 +15,21 @@
 }
 
 .submit-btn {
-  background-color: var(--highlight-color) !important;
-  color: #121212 !important;
+  background-color: var(--accent) !important;
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
+  color: var(--on-accent) !important;
   font-weight: 500;
 }
 
 .submit-btn:disabled {
   background-color: var(--border-color) !important;
+  box-shadow: none;
   color: var(--card-background) !important;
 }
 
 /* iOS: no accent colour; the main button is the text colour inverted. */
 :host-context(.native-chrome) .submit-btn:not(:disabled) {
   background-color: var(--text-color) !important;
+  box-shadow: none;
   color: var(--background-color) !important;
 }

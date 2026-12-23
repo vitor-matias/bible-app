@@ -4,12 +4,12 @@ import { PassagePickerHintService } from "./passage-picker-hint.service"
 
 describe("PassagePickerHintService", () => {
   let service: PassagePickerHintService
-  let onboarding: { isOpen: boolean }
+  let onboarding: { isOpen: boolean; firstVisitOfferOwed: boolean }
 
   beforeEach(() => {
     localStorage.clear()
     localStorage.setItem("passagePickerUsed", "false")
-    onboarding = { isOpen: false }
+    onboarding = { isOpen: false, firstVisitOfferOwed: false }
     TestBed.resetTestingModule()
     TestBed.configureTestingModule({
       providers: [{ provide: OnboardingService, useValue: onboarding }],
@@ -36,6 +36,13 @@ describe("PassagePickerHintService", () => {
     onboarding.isOpen = true
     expect(service.claim()).toBe("wait")
     onboarding.isOpen = false
+    expect(service.claim()).toBe("play")
+  })
+
+  it("waits while the tour's offer to a shared passage is still due", () => {
+    onboarding.firstVisitOfferOwed = true
+    expect(service.claim()).toBe("wait")
+    onboarding.firstVisitOfferOwed = false
     expect(service.claim()).toBe("play")
   })
 

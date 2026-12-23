@@ -61,6 +61,15 @@
   overflow: visible;
 }
 
+/* A step that scrolls inside the dialog's fixed height met its window's edge
+   mid-line («Instalar a partir do navegador» showing half). Its foot fades
+   out instead of being cut, and the room under the last line is the fade's,
+   so scrolled to the end every line is whole. */
+.body.install {
+  padding-bottom: 28px;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+
 /* A page that fits the room only in a tighter layout: the picture, the title
    and the gaps a step smaller, nothing cut. */
 :host(.compact) .hero {

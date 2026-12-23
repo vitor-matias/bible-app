@@ -15,7 +15,7 @@
 .book-filter-input {
   width: calc(100% - 48px);
   height: 36px;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--control-border);
   border-radius: 18px;
   padding: 0 16px;
   font-size: 14px;
@@ -47,7 +47,9 @@
 mat-tree-node {
   font-family: sans-serif;
   cursor: default;
-  hyphens: auto;
+  /* Two narrow columns on a phone hyphenated «Após-tolos» and «HISTÓRI-COS»:
+     a name is read whole. */
+  hyphens: none;
   font-size: 90%;
   /* Material fixes nodes at 48px; wrapped book names need them to grow. */
   height: auto !important;
@@ -115,7 +117,7 @@ mat-tree-node:focus-visible,
 
 button.highlight {
   background-color: var(--highlight-color);
-  /* any extra styling you like */
+  color: var(--on-highlight-color);
 }
 
 .no-books {

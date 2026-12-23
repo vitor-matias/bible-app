@@ -1,3 +1,12 @@
+/* In the header's row, projected from the reader, so only this stylesheet
+   reaches it: it takes all the steps leave, so they stay put as it grows,
+   and scrolls within that. */
+:host {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .study-trail {
   display: flex;
   align-items: center;
@@ -17,7 +26,7 @@
   flex: 0 0 auto;
   width: 22px;
   height: 22px;
-  font-size: 16px;
+  font-size: var(--study-type-reading);
 }
 
 .trail-list {
@@ -51,10 +60,13 @@
   text-decoration: none;
 }
 
+/* On the header's brown: a cream wash. */
+.trail-clear:hover,
+.trail-clear:focus-visible,
 .trail-link:hover,
 .trail-link:focus-visible {
   color: var(--text-color);
-  background-color: color-mix(in srgb, var(--cap-brown) 10%, transparent);
+  background-color: rgb(250 235 215 / 0.1);
 }
 
 /* The page's heading, set to the size of the row it shares rather than to a
@@ -71,9 +83,4 @@
 
 .trail-separator {
   opacity: 0.6;
-}
-
-:host-context(.dark-theme) .trail-link:hover,
-:host-context(.dark-theme) .trail-link:focus-visible {
-  background-color: rgba(255, 255, 255, 0.1);
 }

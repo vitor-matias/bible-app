@@ -144,6 +144,8 @@ const MAX_QUOTED_VERSES = 3
 type ReferenceGroup = {
   verseNumber: Verse["number"]
   label: string
+  /** The passage's heading, as the text prints it; none if it is in the chapter before. */
+  title?: string
   entries: ReferenceEntry[]
   /**
    * The last verse of the passage these references cover. The edition prints
@@ -830,7 +832,7 @@ export class StudyPanelComponent implements OnChanges {
   get searchEngineNote(): string {
     return this.searchEngine === "stored"
       ? "Palavras no texto guardado neste dispositivo."
-      : "Pesquisa no servidor, por sentido."
+      : "Procura também pelo sentido, não só pelas palavras."
   }
 
   /** A search hit, read beside the chapter instead of instead of it. */
@@ -867,9 +869,12 @@ export class StudyPanelComponent implements OnChanges {
   get searchSummary(): string {
     const shown = this.searchResults.length
     if (this.searchTotal > shown) {
-      return `Primeiros ${shown} de ${this.searchTotal} resultados`
+      // The stored Bible's matches are not ranked by how well they match.
+      return this.searchEngine === "stored"
+        ? `Os primeiros ${shown} de ${this.searchTotal} versículos com estas palavras.`
+        : `Os ${shown} versículos que melhor correspondem, de ${this.searchTotal}.`
     }
-    return shown === 1 ? "1 resultado" : `${shown} resultados`
+    return shown === 1 ? "1 resultado." : `${shown} resultados.`
   }
 
   /**
@@ -1207,12 +1212,13 @@ export class StudyPanelComponent implements OnChanges {
       {
         verseNumber: Verse["number"]
         label?: string
+        title?: string
         entries: ReferenceEntry[]
       }
     >()
     const seen = new Set<string>()
     for (const placed of placeReferences(verses, sectionStarts)) {
-      const { part, verse, startsAt, underMajorHeading } = placed
+      const { part, verse, startsAt, underMajorHeading, heading } = placed
 
       const extracted = this.bibleRef.extract(
         part.text,
@@ -1268,10 +1274,13 @@ export class StudyPanelComponent implements OnChanges {
           const group = byStart.get(groupKey)
           if (group) {
             group.entries.push(entry)
+            // The passage's own name, not the division's over it.
+            if (!underMajorHeading) group.title = heading
           } else {
             byStart.set(groupKey, {
               verseNumber: startsAt,
               label: division,
+              title: heading,
               entries: [entry],
             })
           }
@@ -1288,6 +1297,7 @@ export class StudyPanelComponent implements OnChanges {
           // A division names its own extent; a passage is named by where it
           // runs from and to.
           label: group.label ?? this.passageLabel(group.verseNumber, endsAt),
+          title: group.title,
           entries: group.entries,
           lastVerse: endsAt,
         }

@@ -1,0 +1,197 @@
+import { NO_ERRORS_SCHEMA } from "@angular/core"
+import { TestBed } from "@angular/core/testing"
+import { ActivatedRoute, convertToParamMap, Router } from "@angular/router"
+import { of } from "rxjs"
+import { BibleApiService } from "../../services/bible-api.service"
+import { BookService } from "../../services/book.service"
+import { OfflineDataService } from "../../services/offline-data.service"
+import { ReverseReferencesService } from "../../services/reverse-references.service"
+import { SearchService } from "../../services/search.service"
+import { SearchComponent } from "./search.component"
+
+// The real BookService and BibleReferenceService: the names are what is tested.
+describe("SearchComponent, a book's full name in a reference", () => {
+  const books = [
+    ["gen", "Gn", "Génesis", "Livro do Génesis", 50],
+    ["psa", "Sl", "Salmos", "Livro dos Salmos", 150],
+    ["jhn", "Jo", "João", "Evangelho de São João", 21],
+    ["1co", "1 Cor", "1 Coríntios", "Primeira Carta aos Coríntios", 16],
+  ].map(([id, abrv, shortName, name, chapterCount]) => ({
+    id,
+    abrv,
+    shortName,
+    name,
+    chapterCount,
+  })) as Book[]
+
+  const navigate = vi.fn().mockResolvedValue(true)
+  // A downloaded chapter whose text cites by full name: under a division's
+  // heading (its own range, then another passage) and in a footnote.
+  const cached = vi.fn(async () => [
+    {
+      ...books[0],
+      chapters: [
+        {
+          number: 1,
+          verses: [
+            {
+              number: 1,
+              bookId: "gen",
+              chapterNumber: 1,
+              text: [
+                { type: "section", tag: "ms", text: "ORIGENS" },
+                { type: "references", text: "Livro do Génesis 9,20" },
+                { type: "text", text: "palavras" },
+              ],
+            },
+            {
+              number: 2,
+              bookId: "gen",
+              chapterNumber: 1,
+              text: [
+                { type: "footnote", text: "Ver Evangelho de São João 15,1" },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ])
+  const search = vi.fn(() =>
+    of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
+  )
+  let component: SearchComponent
+
+  beforeEach(async () => {
+    navigate.mockClear()
+    search.mockClear()
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: BibleApiService,
+          useValue: {
+            getAvailableBooks: () => of(books),
+            getIntros: () => of([]),
+            getVerse: () => of({}),
+            getChapter: () => of({ verses: [{ number: 1 }, { number: 20 }] }),
+            search,
+          },
+        },
+        {
+          provide: OfflineDataService,
+          useValue: { getCachedBooksAsync: cached },
+        },
+        {
+          provide: Router,
+          useValue: { navigate, currentNavigation: () => null },
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: { queryParamMap: of(convertToParamMap({})) },
+        },
+      ],
+    }).overrideComponent(SearchComponent, {
+      set: { schemas: [NO_ERRORS_SCHEMA], imports: [] },
+    })
+    await TestBed.inject(BookService).initializeBooks()
+    const fixture = TestBed.createComponent(SearchComponent)
+    fixture.detectChanges()
+    component = fixture.componentInstance
+  })
+
+  it.each([
+    ["Primeira Carta aos Coríntios 13,4", "1co", 13, { verseStart: 4 }],
+    ["Evangelho de São João 15,1-8", "jhn", 15, { verseStart: 1, verseEnd: 8 }],
+    ["Livro do Génesis 9,20-27", "gen", 9, { verseStart: 20, verseEnd: 27 }],
+    ["Livro dos Salmos 23 (22) 1-6", "psa", 23, { verseStart: 1, verseEnd: 6 }],
+    ["livro dos salmos 23 (22) 1-6", "psa", 23, { verseStart: 1, verseEnd: 6 }],
+    ["LIVRO DOS SALMOS 23 (22) 1-6", "psa", 23, { verseStart: 1, verseEnd: 6 }],
+    ["Sal 94 (95), 1-2", "psa", 95, { verseStart: 1, verseEnd: 2 }],
+    ["Sal 9 (10), 2", "psa", 10, { verseStart: 2 }],
+    ["I Cor 13,4", "1co", 13, { verseStart: 4 }],
+    ["I Cor 13,4; Gênesis 9,20", "1co", 13, { verseStart: 4 }],
+    ["Gênesis 9,20-27", "gen", 9, { verseStart: 20, verseEnd: 27 }],
+    ["Jo 3,16.I Cor 13,4", "jhn", 3, { verseStart: 16 }],
+  ])("opens %s", async (query, book, chapter, queryParams) => {
+    await component.onSearchSubmit(query)
+
+    expect(navigate).toHaveBeenCalledWith(["/", book, chapter], { queryParams })
+  })
+
+  // «Abrir Salmo 3,14»: a book not known by its name was the one before's.
+  it.each([
+    ["Sal 94 (95), 1-2; Gênesis 3,14", ["Salmo 95 (94),1-2", "Génesis 3,14"]],
+    ["Jo 3,16, 1.ª Cor 13,4", ["João 3,16", "1 Coríntios 13,4"]],
+    ["I Cor 13,4,Gênesis 9,20", ["1 Coríntios 13,4", "Génesis 9,20"]],
+  ])("offers each passage of «%s»", (query, labels) => {
+    component.onTyping(query)
+
+    expect(component.passageSuggestions.map((s) => s.label)).toEqual(
+      labels.map((label) => `Abrir ${label}`),
+    )
+  })
+
+  // Tapped, an offer fills the field: "psa 23" is no one's writing.
+  it("writes a book as the Bible does in what it offers", () => {
+    component.onTyping("Jo 3,16; sal 23")
+
+    expect(component.passageSuggestions.at(-1)?.query).toBe("Sl 23")
+  })
+
+  it.each(["Livro do Génesis", "amor em Coríntios"])(
+    "still searches «%s» as words",
+    async (query) => {
+      await component.onSearchSubmit(query)
+
+      expect(navigate).not.toHaveBeenCalled()
+      expect(search).toHaveBeenCalled()
+    },
+  )
+
+  it("takes it for a place wherever else a search is run", () => {
+    let outcome: unknown
+    TestBed.inject(SearchService)
+      .run("Livro do Génesis 9,20")
+      .subscribe((result) => (outcome = result))
+
+    expect(outcome).toMatchObject({
+      kind: "destination",
+      queryParams: { verseStart: 20 },
+    })
+  })
+
+  it("reads a psalm pair by full name wherever else a search is run", () => {
+    let outcome: unknown
+    TestBed.inject(SearchService)
+      .run("Livro dos Salmos 23 (22) 1-6")
+      .subscribe((result) => (outcome = result))
+
+    expect(outcome).toMatchObject({
+      kind: "destination",
+      queryParams: { verseStart: 1 },
+    })
+  })
+
+  it("reads a psalm pair by another abbreviation there too", () => {
+    let outcome: unknown
+    TestBed.inject(SearchService)
+      .run("Sal 94 (95), 1-2")
+      .subscribe((result) => (outcome = result))
+
+    expect(outcome).toMatchObject({
+      kind: "destination",
+      link: ["/", "sl", "95"],
+      queryParams: { verseStart: 1 },
+    })
+  })
+
+  it("indexes citations written with a book's full name", async () => {
+    const reverse = TestBed.inject(ReverseReferencesService)
+    await reverse.ensureIndex()
+
+    // The division's own range, not a citation of itself.
+    expect(reverse.incomingFor("gen", 9, 20)).toEqual([])
+    // The footnote's citation of another book.
+    expect(reverse.incomingFor("jhn", 15, 1)).toHaveLength(1)
+  })
+})

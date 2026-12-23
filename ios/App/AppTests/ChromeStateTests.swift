@@ -3118,24 +3118,31 @@ final class NoteSheetWayBackTests: XCTestCase {
             ]) ?? [:], success: { _, _ in }, error: { _ in })!)) { _ in }
         let note = try XCTUnwrap((chrome.presentedViewController as? UINavigationController)?
             .viewControllers.first as? NoteController)
-        // Polled: the sheet's container comes with the presentation.
-        let deadline = Date().addingTimeInterval(10)
-        while note.wayBack?.button == nil, Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        let sheet = try XCTUnwrap(note.navigationController)
+        func wait(until done: () -> Bool) {
+            let deadline = Date().addingTimeInterval(10)
+            while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         }
+        // The capsule follows the sheet as it comes up, so its place counts only once it is up.
+        wait { note.wayBack?.button != nil && !sheet.isBeingPresented }
         let button = try XCTUnwrap(note.wayBack?.button)
         XCTAssertEqual(note.tableView.contentInset.bottom, button.frame.height + 12)
 
-        // The keyboard brings the sheet to its full height, the capsule to its foot.
-        let sheetController = try XCTUnwrap(note.navigationController?.sheetPresentationController)
-        sheetController.animateChanges { sheetController.selectedDetentIdentifier = .large }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.8))
-
-        // Under the keyboard, the capsule's room goes to the field, and comes back after.
+        // Above a half-height sheet the capsule is clear of the keyboard: the room stays.
         let keyboard = CGRect(x: 0, y: window.bounds.height - 336, width: window.bounds.width, height: 336)
-        NotificationCenter.default.post(name: UIResponder.keyboardDidShowNotification, object: nil,
-                                        userInfo: [UIResponder.keyboardFrameEndUserInfoKey: keyboard])
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        func showKeyboard() {
+            NotificationCenter.default.post(name: UIResponder.keyboardDidShowNotification, object: nil,
+                                            userInfo: [UIResponder.keyboardFrameEndUserInfoKey: keyboard])
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        }
+        showKeyboard()
+        XCTAssertEqual(note.tableView.contentInset.bottom, button.frame.height + 12)
+
+        // Expanded, as the keyboard makes it, the capsule is at the foot and under
+        // the keyboard: its room goes to the field, and comes back after.
+        sheet.sheetPresentationController?.selectedDetentIdentifier = .large
+        wait { button.convert(button.bounds, to: window).intersects(keyboard) }
+        showKeyboard()
         XCTAssertEqual(note.tableView.contentInset.bottom, 0)
         NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil,
                                         userInfo: [UIResponder.keyboardFrameEndUserInfoKey: keyboard.offsetBy(dx: 0, dy: 336)])

@@ -62,7 +62,7 @@
 
 .intro-paragraph {
   margin: 0.4rem 0;
-  text-align: justify;
+  text-align: var(--reading-align, justify);
   text-indent: 1.5em;
 }
 
@@ -71,7 +71,7 @@
 .intro-outline {
   margin: 0.2rem 0 0.2rem 1.5em;
   text-indent: -0.4em;
-  text-align: justify;
+  text-align: var(--reading-align, justify);
 }
 
 .intro-outline-2 {
@@ -103,7 +103,7 @@
 .intro-list-item {
   margin: 0.2rem 0;
   position: relative;
-  text-align: justify;
+  text-align: var(--reading-align, justify);
 }
 
 .intro-list-item::before {
@@ -124,16 +124,8 @@
 
 /* ── Alignment ── */
 
-/* As the chapters' text (.bookBlock in styles.css): ragged-right on a phone
-   and at the largest sizes until the reader chooses, then as chosen. */
-@media (max-width: 480px) {
-  .intro-paragraph,
-  .intro-outline,
-  .intro-list-item {
-    text-align: start;
-  }
-}
-
+/* As the chapters' text (.bookBlock in styles.css, --reading-align): and
+   ragged-right at the largest sizes until the reader chooses. */
 :host-context(.large-text) :is(.intro-paragraph, .intro-outline, .intro-list-item),
 :host-context(html.ragged-text) :is(.intro-paragraph, .intro-outline, .intro-list-item) {
   text-align: start;

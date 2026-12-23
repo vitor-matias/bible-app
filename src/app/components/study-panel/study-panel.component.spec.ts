@@ -414,6 +414,14 @@ describe("StudyPanelComponent", () => {
       // One entry, and it is the passage the second block names.
       expect(entries.length).toBe(1)
       expect(entries[0].chapterNumber).toBe(46)
+      // Under the passage's name, not the division's, and its verses.
+      fixture.detectChanges()
+      expect(
+        fixture.nativeElement
+          .querySelector(".reference-group .group-label")
+          .textContent.replace(/\s+/g, " ")
+          .trim(),
+      ).toBe("Deus falou-nos por seu Filho 1,1")
     })
 
     it("names both ends of a reference that runs out of its chapter", () => {
@@ -743,6 +751,44 @@ describe("StudyPanelComponent", () => {
       expect(
         fixture.nativeElement.querySelector(".reference-more"),
       ).toBeTruthy()
+    })
+
+    // «Abrir ao lado» and «Ler a passagem inteira» were 14px tall.
+    it("gives the links on to a passage a target of at least 24px", () => {
+      bibleRef.extract.mockReturnValue([reference("mrk", 12, 28, 34)])
+      api.getChapter.mockReturnValue(
+        of({
+          bookId: "mrk",
+          number: 12,
+          verses: [28, 29, 30, 31, 32, 33, 34].map((number) => ({
+            bookId: "mrk",
+            chapterNumber: 12,
+            number,
+            verseLabel: String(number),
+            text: [plain(`verso ${number}`)],
+          })),
+        }),
+      )
+      setInputs({
+        book: BOOK,
+        chapter: {
+          bookId: "mat",
+          number: 22,
+          verses: [verse(34, [references("Mc 12,28-34")])],
+        },
+      })
+      document.body.append(fixture.nativeElement)
+      // The layout's tokens, which ship with its own chunk.
+      fixture.nativeElement.style.setProperty("--study-type-label", "12px")
+
+      const links: HTMLElement[] = Array.from(
+        fixture.nativeElement.querySelectorAll(".reference-more"),
+      )
+      expect(links.map((link) => link.tagName)).toEqual(["BUTTON", "A"])
+      for (const link of links) {
+        expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(24)
+      }
+      fixture.nativeElement.remove()
     })
 
     it("does not mark a short passage as running on", () => {
@@ -1568,6 +1614,33 @@ describe("StudyPanelComponent", () => {
   })
 
   describe("footnotes", () => {
+    // The template's own whitespace around a run of text and a link put a space
+    // inside the brackets and before the semicolons: «( Gn 9,20-27 ;».
+    it("sets a note's references without the template's spaces around them", () => {
+      const text = "Cf. (Gn 9,20-27; 1 Rs 21,3) e v.16; 14,13-14."
+      const target = verse(2, [footnote("22, 2", text)])
+      // Where the real service finds them in the text.
+      bibleRef.extract.mockImplementation((from: string) =>
+        ["Gn 9,20-27", "1 Rs 21,3", "v.16", "14,13-14"].map((match) => ({
+          ...reference("gen", 9, 20, 27),
+          match,
+          index: from.indexOf(match),
+        })),
+      )
+      setInputs({
+        book: BOOK,
+        chapter: { bookId: "mat", number: 22, verses: [target] },
+        selection: null,
+      })
+
+      component.selectTab("footnotes")
+      fixture.detectChanges()
+
+      const set = fixture.nativeElement.querySelector(".footnote-text")
+      expect(set.querySelectorAll("a").length).toBeGreaterThan(0)
+      expect(set.textContent.trim()).toBe(text)
+    })
+
     it("lists the whole chapter's footnotes, not just the selected verse's", () => {
       const target = verse(2, [footnote("22, 2", "primeira nota")])
       setInputs({
@@ -2460,9 +2533,27 @@ describe("StudyPanelComponent", () => {
 
       expect(
         fixture.nativeElement.querySelector(
-          "#study-tabpanel-search .notes-caption",
+          "#study-tabpanel-search .caption-line",
         ).textContent,
-      ).toContain("Pesquisa no servidor, por sentido.")
+      ).toBe("Procura também pelo sentido, não só pelas palavras.")
+    })
+
+    // Not developer language, and not shouted: «PRIMEIROS 30 DE 100 RESULTADOS.
+    // PESQUISA NO SERVIDOR, POR SENTIDO.»
+    it("says in plain words how much of the answer is listed", () => {
+      api.search.mockReturnValue(found(hits(1, 30), 100))
+
+      component.onSearchSubmit("amarás")
+      fixture.detectChanges()
+
+      const caption = fixture.nativeElement.querySelector(
+        "#study-tabpanel-search .notes-caption",
+      ) as HTMLElement
+      expect(caption.firstChild?.textContent).toBe(
+        "Os 30 versículos que melhor correspondem, de 100.",
+      )
+      expect(getComputedStyle(caption).textTransform).toBe("none")
+      expect(caption.textContent).not.toMatch(/servidor/i)
     })
 
     it("offers more when there is more, and adds the next page below", () => {
@@ -2539,6 +2630,10 @@ describe("StudyPanelComponent", () => {
         component.onSearchSubmit("amarás")
         await vi.waitFor(() => expect(component.searchState).toBe("done"))
         expect(component.searchEngine).toBe("stored")
+        // In the Bible's order, not the best first.
+        expect(component.searchSummary).toBe(
+          "Os primeiros 30 de 45 versículos com estas palavras.",
+        )
 
         offline(false)
         component.loadMoreResults()
@@ -2764,6 +2859,26 @@ describe("StudyPanelComponent", () => {
         expect(tab.getBoundingClientRect().right).toBeLessThanOrEqual(
           edge.right + 0.5,
         )
+      }
+      fixture.nativeElement.remove()
+    })
+
+    // 1440px with a passage beside: the panel is its narrowest, and «Pesquisar»
+    // dropped alone onto a second row.
+    it("keeps the four tabs on one row in the narrowest panel", () => {
+      document.body.append(fixture.nativeElement)
+      // The layout's tokens, which ship with its own chunk.
+      fixture.nativeElement.style.cssText =
+        "display:block;width:320px;--study-type-label:12px;--study-type-ui:14px"
+      fixture.detectChanges()
+
+      const tabs: HTMLElement[] = Array.from(
+        fixture.nativeElement.querySelectorAll(".tab"),
+      )
+      expect(tabs).toHaveLength(4)
+      expect(new Set(tabs.map((tab) => tab.offsetTop)).size).toBe(1)
+      for (const tab of tabs) {
+        expect(tab.getBoundingClientRect().height).toBeGreaterThanOrEqual(24)
       }
       fixture.nativeElement.remove()
     })

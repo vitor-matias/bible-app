@@ -3,7 +3,6 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   ElementRef,
   effect,
   HostListener,
@@ -13,8 +12,6 @@ import {
 } from "@angular/core"
 import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
-import { MatMenuModule, MatMenuTrigger } from "@angular/material/menu"
-import { BackButtonService } from "../../services/back-button.service"
 import { MARK_COLORS } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NotesService } from "../../services/notes.service"
@@ -23,7 +20,7 @@ import { VerseSelectionService } from "../../services/verse-selection.service"
 
 /**
  * The website's bar for the verses chosen in the text: how many,
- * Sublinhar (a menu of colours), Nota, Copiar, Partilhar and ✕. The apps
+ * the colours (Sem cor first), Nota, Copiar, Partilhar and ✕. The apps
  * show the same in their native bars (ReaderChrome.selection). From the
  * keyboard: the Tab right after a verse is chosen comes here, Shift+Tab goes
  * back to it, Escape lets the choice go, and Cmd/Ctrl+C with no text selected
@@ -31,7 +28,7 @@ import { VerseSelectionService } from "../../services/verse-selection.service"
  */
 @Component({
   selector: "verse-selection-bar",
-  imports: [MatButtonModule, MatIconModule, MatMenuModule],
+  imports: [MatButtonModule, MatIconModule],
   templateUrl: "./verse-selection-bar.component.html",
   styleUrls: ["./verse-selection-bar.component.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -41,12 +38,11 @@ export class VerseSelectionBarComponent {
   readonly notes = inject(NotesService)
   readonly native = inject(NativeChromeService).enabled
   readonly colors = MARK_COLORS
-  protected readonly backButton = inject(BackButtonService)
-  private readonly menu = viewChild(MatMenuTrigger)
   private readonly toast = inject(ToastService)
   private readonly document = inject(DOCUMENT)
   private readonly injector = inject(Injector)
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
+  private readonly bar = viewChild<ElementRef<HTMLElement>>("bar")
   readonly canShare =
     typeof navigator !== "undefined" && typeof navigator.share === "function"
   /** The last verse chosen, whose number takes the focus the bar leaves. */
@@ -55,17 +51,31 @@ export class VerseSelectionBarComponent {
   private origin?: HTMLElement
 
   constructor() {
-    // Back closes the colours first, and only then lets the verses go.
-    const unregister = this.backButton.register(
-      () => {
-        const menu = this.menu()
-        if (!menu?.menuOpen) return false
-        menu.closeMenu()
-        return true
-      },
-      () => !!this.menu()?.menuOpen,
-    )
-    inject(DestroyRef).onDestroy(unregister)
+    // The offsets that clear the bar (src/styles.css) read its height from
+    // --selection-bar-height, whose CSS values are for the bar across the
+    // page: in study mode's narrow column it wraps to more rows. Those values
+    // stay as the first guess, and for the prerender.
+    effect((onCleanup) => {
+      const bar = this.bar()?.nativeElement
+      if (!bar || typeof ResizeObserver === "undefined") return
+      const root = this.document.documentElement
+      const observer = new ResizeObserver(() => {
+        const style = getComputedStyle(bar)
+        // The inset beneath the bar is padding too, and the offsets add it.
+        const inset =
+          Number.parseFloat(style.paddingBottom) -
+          Number.parseFloat(style.paddingTop)
+        root.style.setProperty(
+          "--selection-bar-height",
+          `${bar.offsetHeight - inset}px`,
+        )
+      })
+      observer.observe(bar)
+      onCleanup(() => {
+        observer.disconnect()
+        root.style.removeProperty("--selection-bar-height")
+      })
+    })
     effect(() => {
       const verses = this.selection.verses()
       if (verses.length) {
@@ -75,9 +85,8 @@ export class VerseSelectionBarComponent {
       const was = this.lastChosen
       const origin = this.origin
       this.lastChosen = this.origin = undefined
-      // Only focus the bar takes with it (✕, Escape, a colour): a new
-      // chapter letting the pick go leaves the focus where it was.
-      // A colour's menu has given the focus back to Sublinhar by then.
+      // Only focus the bar takes with it (✕, Escape): a new chapter letting
+      // the pick go leaves the focus where it was.
       if (
         !was ||
         !this.host.nativeElement.contains(this.document.activeElement)

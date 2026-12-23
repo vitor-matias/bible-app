@@ -10,7 +10,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 18px 16px 32px;
-  font-family: "PT Serif", serif;
+  font-family: var(--font-reading);
 }
 
 .group-label,
@@ -50,12 +50,12 @@
   display: block;
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid var(--study-rule);
+  border: 1px solid var(--study-control-border);
   border-radius: 6px;
   background: none;
   color: var(--text-color);
-  font-family: "PT Serif", serif;
-  font-size: 16px;
+  font-family: var(--font-reading);
+  font-size: max(16px, var(--study-type-reading));
   line-height: 1.5;
 }
 
@@ -81,7 +81,7 @@ a:focus-visible {
 .warning {
   margin: 12px 0 0;
   padding: 8px 10px;
-  border: 1px solid var(--study-rule);
+  border: 1px solid var(--study-control-border);
   border-radius: 6px;
   line-height: 1.5;
 }

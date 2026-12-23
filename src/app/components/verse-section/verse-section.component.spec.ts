@@ -5,6 +5,7 @@ import {
   type BibleReference,
   BibleReferenceService,
 } from "../../services/bible-reference.service"
+import { BookService } from "../../services/book.service"
 import { currentSectionHeading } from "../../services/native-chrome.helpers"
 import { ToastService } from "../../services/toast.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
@@ -65,6 +66,46 @@ describe("VerseSectionComponent", () => {
 
     fixture = TestBed.createComponent(VerseSectionComponent)
     component = fixture.componentInstance
+  })
+
+  // A link is built from the book's address, not from the text as printed,
+  // which production answers with a 404 ("/gen/2", "/2%20sm/21").
+  it("links a reference to its book's own address", () => {
+    vi.spyOn(TestBed.inject(BookService), "getBooks").mockReturnValue([
+      { id: "gen", abrv: "Gn", shortName: "Génesis", chapterCount: 50 },
+      { id: "2sa", abrv: "2 Sm", shortName: "2 Samuel", chapterCount: 24 },
+      {
+        id: "luk",
+        abrv: "Lc",
+        shortName: "Lucas",
+        name: "Evangelho de São Lucas",
+        chapterCount: 24,
+      },
+    ] as Book[])
+    mockBibleRef.extract.mockReturnValue([
+      { match: "2,4", index: 0, book: "gen", chapter: 2 },
+      { match: "2 Sm 21", index: 5, book: "2 Sm", chapter: 21 },
+      // By its full name, which chapter 1 would answer with the About page.
+      { match: "Lc 1", index: 14, book: "Evangelho de São Lucas", chapter: 1 },
+    ])
+    fixture.componentRef.setInput("changeLine", false)
+    setData(
+      fixture,
+      makeVerse({
+        bookId: "gen",
+        text: [{ type: "references", text: "2,4; 2 Sm 21" }],
+      }),
+    )
+    fixture.detectChanges()
+
+    const links = fixture.nativeElement.querySelectorAll(
+      "a.references, .references a",
+    ) as NodeListOf<HTMLAnchorElement>
+    expect(Array.from(links, (a) => a.getAttribute("href"))).toEqual([
+      "/gn/2",
+      "/2sm/21",
+      "/lc/1",
+    ])
   })
 
   it("should create", () => {

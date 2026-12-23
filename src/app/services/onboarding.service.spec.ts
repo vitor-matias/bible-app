@@ -1,7 +1,12 @@
 import { signal } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { MatDialog, type MatDialogRef } from "@angular/material/dialog"
-import { type Event, NavigationEnd, Router } from "@angular/router"
+import {
+  type Event,
+  NavigationEnd,
+  NavigationStart,
+  Router,
+} from "@angular/router"
 import { Capacitor } from "@capacitor/core"
 import { Subject } from "rxjs"
 import type { Mock } from "vitest"
@@ -13,7 +18,11 @@ import type { NativeOnboardingStep } from "../components/onboarding/onboarding-c
 import { createSpyObj, lastCall, type SpyObj } from "../testing/spy-obj"
 import { AnalyticsService } from "./analytics.service"
 import { NativeChromeService } from "./native-chrome.service"
-import { FIRST_LAUNCH_DELAY_MS, OnboardingService } from "./onboarding.service"
+import {
+  FIRST_LAUNCH_DELAY_MS,
+  HOME_REDIRECT_WAIT_MS,
+  OnboardingService,
+} from "./onboarding.service"
 import { PodcastPlayerService } from "./podcast-player.service"
 import { PreferencesService } from "./preferences.service"
 
@@ -38,6 +47,8 @@ describe("OnboardingService", () => {
       "setOnboardingSeen",
       "getNativeBarsOnboardingSeen",
       "setNativeBarsOnboardingSeen",
+      "getTourOffered",
+      "setTourOffered",
     ])
     preferencesSpy.getOnboardingSeen.mockReturnValue(false)
     preferencesSpy.getNativeBarsOnboardingSeen.mockReturnValue(false)
@@ -58,7 +69,7 @@ describe("OnboardingService", () => {
   describe("showOnFirstLaunch", () => {
     it("opens the wizard on a first visit once the reader has had time to paint", async () => {
       vi.useFakeTimers()
-      expect(service.showOnFirstLaunch("")).toBe(true)
+      expect(service.showOnFirstLaunch("", "/livros")).toBe(true)
       expect(dialogSpy.open).not.toHaveBeenCalled()
 
       await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
@@ -84,7 +95,7 @@ describe("OnboardingService", () => {
 
     it("does not reopen once the timer fires after the wizard was already seen", async () => {
       vi.useFakeTimers()
-      expect(service.showOnFirstLaunch("")).toBe(true)
+      expect(service.showOnFirstLaunch("", "/livros")).toBe(true)
 
       // The user opens the wizard from the menu and dismisses it before the
       // first-launch timer fires, which marks it seen — the stale timer must
@@ -122,7 +133,132 @@ describe("OnboardingService", () => {
       await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
       expect(dialogSpy.open).not.toHaveBeenCalled()
 
-      expect(service.showOnFirstLaunch("", "/apocalipse/1")).toBe(true)
+      expect(service.showOnFirstLaunch("", "/")).toBe(true)
+    })
+
+    // A shared verse opens to the verse; the tour is offered by a toast.
+    it("owes a toast, not the wizard, to a first visit at a passage", async () => {
+      vi.useFakeTimers()
+      expect(service.showOnFirstLaunch("?verseStart=16", "/jo/3")).toBe(false)
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+
+      expect(dialogSpy.open).not.toHaveBeenCalled()
+      expect(service.firstVisitOfferOwed).toBe(true)
+      service.settleFirstVisitOffer()
+      expect(service.firstVisitOfferOwed).toBe(false)
+    })
+
+    // Let time out, the toast came back on every passage link opened.
+    it("owes the toast no more once it was shown, on later visits too", () => {
+      service.showOnFirstLaunch("", "/jo/3")
+      service.settleFirstVisitOffer(true)
+      expect(preferencesSpy.setTourOffered).toHaveBeenCalled()
+
+      preferencesSpy.getTourOffered.mockReturnValue(true)
+      expect(service.showOnFirstLaunch("", "/jo/3")).toBe(false)
+      expect(service.firstVisitOfferOwed).toBe(false)
+      // The welcome elsewhere is still to come.
+      expect(service.showOnFirstLaunch("", "/livros")).toBe(true)
+    })
+
+    it("owes it again on the next visit when it was let go unseen", () => {
+      service.showOnFirstLaunch("", "/jo/3")
+      service.settleFirstVisitOffer()
+      expect(preferencesSpy.setTourOffered).not.toHaveBeenCalled()
+    })
+
+    // «/jo/999» looks like a passage but ends on the not-found page, which
+    // nothing else would settle the owed toast for.
+    it("opens the wizard after all when the passage is not found", async () => {
+      vi.useFakeTimers()
+      service.showOnFirstLaunch("", "/jo/999")
+      expect(service.firstVisitOfferOwed).toBe(true)
+
+      service.welcomeInstead()
+      expect(service.firstVisitOfferOwed).toBe(false)
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+      expect(dialogSpy.open).toHaveBeenCalledTimes(1)
+    })
+
+    it("opens nothing for a not-found page when no toast is owed", async () => {
+      vi.useFakeTimers()
+      service.welcomeInstead()
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+      expect(dialogSpy.open).not.toHaveBeenCalled()
+    })
+
+    it("owes no toast once the tour has been opened", () => {
+      service.showOnFirstLaunch("", "/jo/3")
+      expect(service.firstVisitOfferOwed).toBe(true)
+
+      service.open("menu")
+      expect(service.firstVisitOfferOwed).toBe(false)
+    })
+
+    it("still opens the wizard at the About page", async () => {
+      vi.useFakeTimers()
+      expect(service.showOnFirstLaunch("", "/sobre/1")).toBe(true)
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+
+      expect(dialogSpy.open).toHaveBeenCalledTimes(1)
+      expect(service.firstVisitOfferOwed).toBe(false)
+    })
+
+    // «/» is passed on to «Sobre» once the books load: on a slow first visit
+    // the wizard opened first, the redirect closed it, and it counted as seen.
+    it("waits at «/» for the redirect before opening", async () => {
+      vi.useFakeTimers()
+      expect(service.showOnFirstLaunch("", "/")).toBe(true)
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS * 2)
+      expect(dialogSpy.open).not.toHaveBeenCalled()
+
+      routerEvents$.next(new NavigationEnd(1, "/", "/"))
+      routerEvents$.next(new NavigationEnd(1, "/?x=1", "/?x=1"))
+      routerEvents$.next(new NavigationEnd(1, "/#f", "/#f"))
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+      expect(dialogSpy.open).not.toHaveBeenCalled()
+
+      routerEvents$.next(new NavigationEnd(2, "/", "/sobre/1"))
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+      expect(dialogSpy.open).toHaveBeenCalledTimes(1)
+    })
+
+    // The books loaded after the wait: the redirect closed the open welcome
+    // (DepthLocationStrategy closes the panels), and it counted as seen.
+    it("brings the welcome back when a late redirect closes it", async () => {
+      vi.useFakeTimers()
+      service.showOnFirstLaunch("", "/")
+      await vi.advanceTimersByTimeAsync(
+        HOME_REDIRECT_WAIT_MS + FIRST_LAUNCH_DELAY_MS,
+      )
+      expect(dialogSpy.open).toHaveBeenCalledTimes(1)
+
+      routerEvents$.next(new NavigationStart(2, "/sobre/1"))
+      routerEvents$.next(new NavigationEnd(2, "/", "/sobre/1"))
+      // Closed after its exit animation, once the navigation is over.
+      afterClosed$.next(undefined)
+      expect(preferencesSpy.setOnboardingSeen).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+      expect(dialogSpy.open).toHaveBeenCalledTimes(2)
+    })
+
+    it("opens at «/» anyway when no redirect comes", async () => {
+      vi.useFakeTimers()
+      service.showOnFirstLaunch("", "/")
+      await vi.advanceTimersByTimeAsync(
+        HOME_REDIRECT_WAIT_MS + FIRST_LAUNCH_DELAY_MS,
+      )
+      expect(dialogSpy.open).toHaveBeenCalledTimes(1)
+    })
+
+    // A theme of the index is no passage: it got only the toast.
+    it("welcomes a first visit at a theme of the index", async () => {
+      vi.useFakeTimers()
+      expect(service.showOnFirstLaunch("", "/indice/amor")).toBe(true)
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+      expect(dialogSpy.open).toHaveBeenCalledTimes(1)
+      expect(service.firstVisitOfferOwed).toBe(false)
     })
 
     // /app is where new visitors arrive: skipping the wizard there left them

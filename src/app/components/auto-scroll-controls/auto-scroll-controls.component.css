@@ -6,19 +6,17 @@
   --glass: color-mix(in srgb, var(--highlight-color) 90%, transparent);
   --muted: color-mix(in srgb, var(--ink) 65%, transparent);
   position: fixed;
-  bottom: calc(24px + var(--app-inset-bottom));
+  bottom: calc(16px + var(--app-inset-bottom));
   z-index: 100;
   display: flex;
   align-items: center;
   gap: 8px;
-  /* A touch see-through, ▶ and the pill alike (the card is solid). */
-  opacity: 0.9;
   font-family: "Roboto", sans-serif;
 }
 
-/* The frosted pill (the card's glass): auto-scroll's speed, «Ouvir» tucked.
+/* The frosted pill (the card's glass): «Ouvir» tucked.
    Over dark text it was too see-through at 60% and 85%. */
-:is(.auto-scroll-speed, .audio-mini) {
+.audio-mini {
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
   background-color: var(--glass);
@@ -32,22 +30,31 @@
   align-items: center;
   gap: 4px;
   padding: 4px 8px;
+  border-radius: 999px;
+  background-color: var(--accent);
+  color: var(--on-accent);
   font-size: 13px;
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px var(--accent-ring);
 }
 
-.auto-scroll-speed .mat-icon {
-  color: var(--ink);
+.auto-scroll-speed button {
+  --mat-icon-button-icon-color: var(--on-accent);
+  --mat-icon-button-state-layer-color: var(--on-accent);
+  --mat-icon-button-disabled-icon-color: color-mix(in srgb, var(--on-accent) 40%, transparent);
 }
 
-.floating-nav-button {
-  color: var(--cap-brown);
-  background-color: var(--highlight-color);
+.auto-scroll-speed span {
+  color: inherit;
+  min-width: 60px;
+  text-align: center;
+  font-weight: 400;
 }
 
 @media (max-width: 768px) {
   .auto-scroll-controls {
     left: 50%;
-    bottom: calc(16px + var(--app-inset-bottom));
     transform: translateX(-50%);
   }
 }
@@ -248,7 +255,7 @@
   --glass: color-mix(in srgb, var(--card-background) 94%, transparent);
 }
 
-:host-context(.dark-theme) :is(.audio-player, .audio-mini, .auto-scroll-speed) {
+:host-context(.dark-theme) :is(.audio-player, .audio-mini) {
   border-color: color-mix(in srgb, var(--ink) 14%, transparent);
   box-shadow:
     0 10px 30px rgba(0, 0, 0, 0.45),

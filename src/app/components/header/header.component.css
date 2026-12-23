@@ -10,6 +10,7 @@
   overflow: hidden;
   padding-top: env(safe-area-inset-top);
   height: calc(56px + env(safe-area-inset-top));
+  padding-inline: 0;
   box-sizing: border-box;
   z-index: 1000;
 }
@@ -20,6 +21,10 @@
   align-items: center;
   justify-content: center;
   width: 100%;
+  box-sizing: border-box;
+  /* Clear of the menu and search, on both sides alike: centred. */
+  padding: 0 calc(56px + var(--app-inset-right)) 0
+    calc(56px + var(--app-inset-left));
 }
 
 /* The h1 is semantic only: it must not change the toolbar's layout. */
@@ -45,19 +50,52 @@
   height: calc(56px + env(safe-area-inset-top));
 }
 
-.bookSelectorButton:not(disabled) {
-  background-color: antiquewhite;
+/* Cream on the brown, with no shadows. The icon buttons' outline
+   is in styles.css, with the other bars'. */
+.bookSelectorButton,
+.menuButton {
+  color: antiquewhite;
   font-size: large;
+  --mat-button-toggle-background-color: transparent;
+  --mat-button-toggle-selected-state-background-color: transparent;
+  --mat-button-toggle-divider-color: transparent;
+  --mat-button-toggle-state-layer-color: antiquewhite;
+  --mat-button-toggle-hover-state-layer-opacity: 0.1;
+  --mat-button-toggle-shape: 9999px;
+  --mat-button-filled-container-color: transparent;
+  --mat-button-filled-label-text-color: antiquewhite;
+  --mat-button-filled-state-layer-color: antiquewhite;
+  --mat-icon-button-icon-color: antiquewhite;
+  --mat-icon-button-state-layer-color: antiquewhite;
 }
 
-.mat-button-toggle-checked .mat-button-toggle-focus-overlay {
-  border-bottom: 0;
-  background-color: antiquewhite;
+/* Outlined, so the passage reads as a control. Slimmer than its buttons, whose
+   44px targets overhang it, unseen. */
+mat-button-toggle-group.bookSelectorButton {
+  box-sizing: border-box;
+  height: 36px;
+  border: 1px solid var(--bar-ring);
+  background: var(--bar-tint);
+  box-shadow: none;
+  min-width: 0;
+  overflow: visible;
 }
 
-.bookSelectorButtonContent {
-  color: #543d27;
-  font-size: large;
+/* The book's name alone gives way. */
+mat-button-toggle {
+  flex: 0 0 auto;
+}
+
+mat-button-toggle:first-child {
+  flex-shrink: 1;
+  min-width: 0;
+  border-start-start-radius: 9999px;
+  border-end-start-radius: 9999px;
+}
+
+mat-button-toggle:last-child {
+  border-start-end-radius: 9999px;
+  border-end-end-radius: 9999px;
 }
 
 /* A halo that swells off the button and fades, twice, then rests a while and
@@ -101,10 +139,6 @@
   }
 }
 
-.bookSelectorButton:hover {
-  background-color: antiquewhite;
-}
-
 mat-icon {
   padding: 0px;
 }
@@ -130,42 +164,24 @@ mat-icon {
 
 .searchButton,
 .actionButton {
-  background-color: antiquewhite;
-  color: #543d27;
-  width: 18px;
-  font-size: large;
-  padding-left: 0px;
-  padding-right: 0px;
+  width: 48px;
+  height: 48px;
+  padding: 0;
 }
 
 .actionButton.mdc-button {
   min-width: 48px;
 }
 
-.actionButton mat-icon {
-  color: var(--cap-brown, #543d27);
-}
-
-/* On (its chapter playing): the filled icon on a warmer pill. The bar is the
-   cap's brown, so a brown pill vanished into it (owner). */
-.actionButton.listening {
-  background-color: #f3c48b;
-}
-
-.actionButton.listening mat-icon {
-  font-variation-settings: "FILL" 1;
-}
-
 .searchButton.mdc-button {
   min-width: 48px;
 }
 
-.search-icon {
-  color: var(--cap-brown, #543d27);
-}
-
-::ng-deep .mat-button-toggle-label-content {
-  color: #543d27;
+/* As large as the menu's, not a text button's 18px. */
+.searchButton > .mat-icon {
+  width: 24px;
+  height: 24px;
+  font-size: 24px;
 }
 
 /* Both round buttons are pinned in the toolbar, mid-row under the notch: as
@@ -176,28 +192,58 @@ mat-icon {
   top: calc(env(safe-area-inset-top) + 28px);
   translate: 0 -50%;
   left: calc(8px + var(--app-inset-left));
-  background-color: antiquewhite;
-  color: #543d27;
-  width: 18px;
-  font-size: large;
-  margin-right: auto;
-  padding-left: 0px;
-  padding-right: 0px;
+  width: 48px;
+  height: 48px;
+  padding: 12px;
 }
 
-.menuButton.mat-mdc-icon-button {
-  min-width: 48px;
+/* Within the header: unscoped, it reached every toggle in the app. */
+:host ::ng-deep .bookSelectorButton .mat-button-toggle-label-content {
+  color: antiquewhite;
+  min-width: 0;
+  padding: 0 5px 0 10px;
+  font-size: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:host ::ng-deep .bookSelectorButton .mat-button-toggle-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:host ::ng-deep .bookSelectorButton .mat-button-toggle:first-child .mat-button-toggle-label-content {
+  padding-left: 16px;
+}
+
+/* A short hairline between the book and the chapter. */
+:host ::ng-deep .bookSelectorButton .mat-button-toggle + .mat-button-toggle {
+  border: 0;
+  background: linear-gradient(var(--bar-ring) 0 0) 0 50% / 1px 18px no-repeat;
+}
+
+/* A ▾ on each: the book opens a list as the chapter does. Drawn, so no name
+   or heading reads it. */
+:host ::ng-deep .bookSelectorButton .mat-button-toggle-button::after {
+  content: "";
+  flex: none;
+  margin-right: 12px;
+  border: 4px solid transparent;
+  border-top-color: antiquewhite;
+  border-bottom: 0;
 }
 
 .cycle-wrapper {
   display: inline-block;
   min-width: 110px; /* keep width stable */
+  vertical-align: top;
 }
 
 .cycle-text {
   display: inline-block;
   font-weight: 500;
-  color: #543d27;
+  color: antiquewhite;
   opacity: 1;
   transform: none;
   transition:
@@ -237,10 +283,15 @@ mat-icon {
    bar's overflow does not clip it, and 44 px targets. */
 .menuButton:focus-visible,
 .searchButton:focus-visible,
-.actionButton:focus-visible,
-:host ::ng-deep .bookSelectorButton .mat-button-toggle-button:focus-visible {
-  outline: 2px solid #543d27;
+.actionButton:focus-visible {
+  outline: 2px solid antiquewhite;
   outline-offset: -4px;
+}
+
+/* On the half of the outline the button fills, following its curve. */
+mat-button-toggle:has(:focus-visible) {
+  outline: 2px solid antiquewhite;
+  outline-offset: -1px;
 }
 
 :host ::ng-deep .bookSelectorButton .mat-button-toggle {
@@ -249,22 +300,7 @@ mat-icon {
 
 :host ::ng-deep .bookSelectorButton .mat-button-toggle-button {
   min-height: 44px;
-}
-
-/* The +365 button's dot: today's episode is still to read. */
-.podcastButton {
-  position: relative;
-}
-
-.badge-dot {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--text-secondary, #8b3a2e);
-  border: 1.5px solid antiquewhite;
+  margin-block: -5px;
 }
 
 /* ---------------------------------------------------------------------------
@@ -281,17 +317,62 @@ mat-icon {
     minmax(0, 1fr)
     var(--study-panel-width);
   align-items: center;
-  background-color: var(--study-surface);
-  border-bottom: 1px solid var(--study-rule);
+  /* The header's brown in both themes: its text, the trail's and the focus
+     ring are cream here, whatever the columns below use. */
+  --text-color: antiquewhite;
+  --study-muted: rgb(250 235 215 / 0.85);
+  --study-focus: antiquewhite;
+  background-color: var(--cap-brown);
 }
 
+/* Over the rail's head, which laps the bar's last pixel, and took it. */
 .chrome-lead {
+  position: relative;
+  z-index: 2;
   display: flex;
-  padding-left: 4px;
+  padding-left: 2px;
 }
 
 .chrome-middle {
+  display: flex;
+  align-items: center;
   min-width: 0;
+}
+
+/* 44px targets, quiet as the menu button beside them; the hover fills their
+   36px outline. */
+.chrome-step {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: none content-box;
+  color: var(--study-muted);
+  cursor: pointer;
+}
+
+/* 3.4:1: an alpha colour, which the contrast check can read. */
+.chrome-step:disabled {
+  color: rgb(250 235 215 / 0.5);
+  cursor: default;
+}
+
+.chrome-step:focus-visible {
+  outline: 2px solid var(--study-focus);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .chrome-step:hover:not(:disabled) {
+    color: var(--text-color);
+    background-color: rgb(250 235 215 / 0.1);
+  }
 }
 
 /* The toolbar's menu button is fixed to its corner and filled; here it is a
@@ -299,22 +380,24 @@ mat-icon {
    the page as its containing block. */
 .study-chrome .menuButton.mat-mdc-icon-button {
   position: relative;
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  padding: 8px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 10px;
   border-radius: 50%;
   background: none;
   color: var(--study-muted);
+  --mat-icon-button-icon-color: currentColor;
+  --mat-icon-button-state-layer-color: currentColor;
+}
+
+.study-chrome .menuButton:focus-visible {
+  outline-color: var(--study-focus);
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {
   .study-chrome .menuButton:hover {
     color: var(--text-color);
-    background-color: color-mix(in srgb, var(--cap-brown) 11%, transparent);
   }
-}
-
-:host-context(.dark-theme) .study-chrome .menuButton:hover {
-  background-color: rgba(255, 255, 255, 0.1);
 }

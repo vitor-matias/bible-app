@@ -69,7 +69,9 @@ describe("ONBOARDING_STEPS", () => {
   // A screen reader says the name; the glyph only helps those who see it.
   // The web's header has no text button: the menu has it.
   it("names each button before its glyph", () => {
-    expect(step("customize")?.intro).toContain("Toque em «Menu» (☰)")
+    expect(step("customize")?.intro).toContain(
+      "Toque em «Menu» (☰) e em «Texto e tema» para aumentar a letra",
+    )
   })
 
   it("keeps the offline note with the install, where it applies", () => {

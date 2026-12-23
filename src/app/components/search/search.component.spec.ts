@@ -36,6 +36,7 @@ import { SearchMemoryService } from "../../services/search-memory.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { contrastRatio } from "../../testing/contrast"
+import { cssColor } from "../../testing/selected-state"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
 import { NowPlayingComponent } from "../now-playing/now-playing.component"
 import { firstLine, SearchComponent, TYPING_PAUSE_MS } from "./search.component"
@@ -141,7 +142,11 @@ describe("SearchComponent", () => {
       "getChapter",
       "search",
     ])
-    referenceService = createSpyObj("BibleReferenceService", ["extract"])
+    referenceService = createSpyObj("BibleReferenceService", [
+      "extract",
+      "asTyped",
+    ])
+    referenceService.asTyped.mockImplementation((query: string) => query)
     bookService = createSpyObj("BookService", [
       "findBook",
       "findBookById",
@@ -218,7 +223,7 @@ describe("SearchComponent", () => {
       })
       .compileComponents()
 
-    fixture = TestBed.createComponent(SearchComponent)
+    fixture = TestBed.createComponent(SearchComponent, { inferTagName: true })
     component = fixture.componentInstance
   })
 
@@ -1146,11 +1151,8 @@ describe("SearchComponent", () => {
     await component.onSearchSubmit("John 3:99")
 
     expect(console.error).toHaveBeenCalled()
-    expect(snackBar.open).toHaveBeenCalledWith(
-      "Este capítulo ou versículo não existe.",
-      "Fechar",
-      { duration: 3000 },
-    )
+    expect(snackBar.open).not.toHaveBeenCalled()
+    expect(component.noSuchPassage).toBe(true)
     expect(router.navigate).not.toHaveBeenCalled()
   })
 
@@ -1201,11 +1203,8 @@ describe("SearchComponent", () => {
     vi.spyOn(console, "error").mockReturnValue(undefined)
     await component.onSearchSubmit("Sir 1,35")
 
-    expect(snackBar.open).toHaveBeenCalledWith(
-      "Este capítulo ou versículo não existe.",
-      "Fechar",
-      { duration: 3000 },
-    )
+    expect(snackBar.open).not.toHaveBeenCalled()
+    expect(component.noSuchPassage).toBe(true)
     expect(router.navigate).not.toHaveBeenCalled()
   })
 
@@ -1585,6 +1584,97 @@ describe("SearchComponent", () => {
       })
     })
 
+    // The status region (role=status) went on saying it after the field was
+    // cleared, though the notice on the page was gone.
+    it("takes the notice out of the status region when the field is cleared", async () => {
+      referenceService.extract.mockReturnValue([reference("Jo", 99)])
+      bookService.findBook.mockReturnValue(john)
+      const status = () =>
+        fixture.nativeElement
+          .querySelector("[role=status]")
+          ?.textContent?.trim()
+      component.statusMessage = "12 resultados"
+
+      await component.onSearchSubmit("Jo 99")
+      fixture.detectChanges()
+      expect(status()).toBe("Este capítulo ou versículo não existe.")
+
+      component.onTyping("")
+      fixture.detectChanges()
+      expect(component.noSuchPassage).toBe(false)
+      expect(fixture.nativeElement.textContent).not.toContain(
+        "Este capítulo ou versículo não existe.",
+      )
+      expect(status()).toBe("12 resultados")
+    })
+
+    // Submitted twice, the notice was kept as the status to go back to.
+    it("goes back to the earlier status after the same reference is submitted twice", async () => {
+      referenceService.extract.mockReturnValue([reference("Jo", 99)])
+      bookService.findBook.mockReturnValue(john)
+      component.statusMessage = "12 resultados"
+
+      await component.onSearchSubmit("Jo 99")
+      await component.onSearchSubmit("Jo 99")
+      component.onTyping("")
+      fixture.detectChanges()
+
+      expect(
+        fixture.nativeElement
+          .querySelector("[role=status]")
+          ?.textContent?.trim(),
+      ).toBe("12 resultados")
+    })
+
+    // A slow answer for a reference the reader has since erased.
+    // Submitted again, then cleared while the second lookup was under way.
+    it("takes the notice out of the status region when the field is cleared during a repeated lookup", async () => {
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      referenceService.extract.mockReturnValue([reference("Jo", 3, 99)])
+      bookService.findBook.mockReturnValue(john)
+      component.statusMessage = "12 resultados"
+      apiService.getVerse.mockReturnValue(throwError(() => ({ status: 404 })))
+      await component.onSearchSubmit("Jo 3,99")
+      expect(component.statusMessage).toBe(
+        "Este capítulo ou versículo não existe.",
+      )
+
+      const probe = new Subject<never>()
+      apiService.getVerse.mockReturnValue(probe.asObservable())
+      const again = component.onSearchSubmit("Jo 3,99")
+      await Promise.resolve()
+      component.onTyping("")
+      probe.error({ status: 404 })
+      await again
+      fixture.detectChanges()
+
+      expect(
+        fixture.nativeElement
+          .querySelector("[role=status]")
+          ?.textContent?.trim(),
+      ).toBe("12 resultados")
+    })
+
+    it("shows no notice for a reference edited away while it was checked", async () => {
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      referenceService.extract.mockReturnValue([reference("Jo", 3, 99)])
+      bookService.findBook.mockReturnValue(john)
+      const probe = new Subject<never>()
+      apiService.getVerse.mockReturnValue(probe.asObservable())
+
+      const submitted = component.onSearchSubmit("Jo 3,99")
+      await Promise.resolve()
+      component.onTyping("")
+      probe.error({ status: 404 })
+      await submitted
+      fixture.detectChanges()
+
+      expect(component.noSuchPassage).toBe(false)
+      expect(fixture.nativeElement.textContent).not.toContain(
+        "Este capítulo ou versículo não existe.",
+      )
+    })
+
     it("offers no chapter past the book's last, and says so at once", async () => {
       referenceService.extract.mockReturnValue([reference("Jo", 99)])
       bookService.findBook.mockReturnValue(john)
@@ -1595,11 +1685,15 @@ describe("SearchComponent", () => {
 
       await component.onSearchSubmit("Jo 99")
       expect(apiService.getVerse).not.toHaveBeenCalled()
-      expect(snackBar.open).toHaveBeenCalledWith(
-        "Este capítulo ou versículo não existe.",
-        "Fechar",
-        { duration: 3000 },
-      )
+      expect(snackBar.open).not.toHaveBeenCalled()
+      // On the page, where results go, until the query changes.
+      expect(component.noSuchPassage).toBe(true)
+      fixture.detectChanges()
+      expect(
+        fixture.nativeElement.querySelector(".empty-state")?.textContent,
+      ).toContain("Este capítulo ou versículo não existe.")
+      component.onTyping("Jo 9")
+      expect(component.noSuchPassage).toBe(false)
       expect(router.navigate).not.toHaveBeenCalled()
     })
   })
@@ -1655,7 +1749,9 @@ describe("SearchComponent", () => {
 
       navigationTrigger = "popstate"
       queryParamMapSubject.next(convertToParamMap({ q: "bom pastor" }))
-      const back = TestBed.createComponent(SearchComponent)
+      const back = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
       // As in the app, the router is done navigating by ngOnInit.
       navigationTrigger = null
       back.detectChanges()
@@ -1682,7 +1778,9 @@ describe("SearchComponent", () => {
 
       navigationTrigger = "imperative"
       queryParamMapSubject.next(convertToParamMap({ q: "bom pastor" }))
-      const shared = TestBed.createComponent(SearchComponent)
+      const shared = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
       shared.detectChanges()
       await booksSettled()
       await shared.whenStable()
@@ -1734,7 +1832,9 @@ describe("SearchComponent", () => {
       fixture.destroy()
 
       queryParamMapSubject.next(convertToParamMap({ q: "luz" }))
-      const other = TestBed.createComponent(SearchComponent)
+      const other = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
       other.detectChanges()
       await booksSettled()
       await other.whenStable()
@@ -1846,7 +1946,9 @@ describe("SearchComponent", () => {
       // Back to the results on screen, which are still those for "luz".
       expect(component.searching).toBe(false)
       expect(component.resultsHeading).toBe("1 resultado")
-      expect(component.statusMessage).toBe("1 resultado")
+      expect(component.statusMessage).toBe(
+        "Este capítulo ou versículo não existe.",
+      )
       expect(component.searchTerm).toBe("luz")
     })
 
@@ -1863,7 +1965,9 @@ describe("SearchComponent", () => {
       const text = fixture.nativeElement.textContent as string
       expect(text).not.toContain("Nenhum resultado")
       expect(text).not.toContain("A procurar")
-      expect(component.statusMessage).toBe("")
+      expect(component.statusMessage).toBe(
+        "Este capítulo ou versículo não existe.",
+      )
     })
 
     it("ignores the stored Bible's answer to a superseded search", async () => {
@@ -2406,7 +2510,7 @@ describe("SearchComponent", () => {
       ).books$ = books
       const about = { id: "about", shortName: "Sobre a Bíblia" } as Book
       bookService.findBook.mockReturnValue(about)
-      fixture = TestBed.createComponent(SearchComponent)
+      fixture = TestBed.createComponent(SearchComponent, { inferTagName: true })
       component = fixture.componentInstance
       await component.onSearchSubmit("luz")
       fixture.detectChanges()
@@ -2523,28 +2627,39 @@ describe("SearchComponent", () => {
           ) as HTMLElement,
         )
 
-      // Read from a probe: the card's own background is still transitioning.
-      const cardBackground = () => {
-        const probe = document.createElement("span")
-        probe.style.backgroundColor = "var(--card-background)"
-        document.body.appendChild(probe)
-        const color = getComputedStyle(probe).backgroundColor
-        probe.remove()
-        return color
+      // Antiquewhite on the cream card was 1.00:1.
+      for (const dark of [false, true]) {
+        it(`show on the page in the ${dark ? "dark" : "light"} theme, and read on them`, () => {
+          root.classList.toggle("dark-theme", dark)
+          const { color, backgroundColor } = match()
+          const page = cssColor("var(--background-color)")
+
+          expect(backgroundColor).toBe(
+            dark ? "rgb(90, 68, 38)" : "rgb(236, 217, 189)",
+          )
+          expect(contrastRatio(color, backgroundColor)).toBeGreaterThanOrEqual(
+            4.5,
+          )
+          expect(contrastRatio(backgroundColor, page)).toBeGreaterThan(1.25)
+        })
       }
 
-      it("keep the light theme's antiquewhite", () => {
-        expect(match().backgroundColor).toBe("rgb(250, 235, 215)")
-      })
+      it("are rows on a hairline on the website, cards no more", () => {
+        const card = (fixture.nativeElement as HTMLElement).querySelector(
+          "a.result-card",
+        ) as HTMLElement
+        card.style.transition = "none"
+        const style = getComputedStyle(card)
 
-      // White on darkgrey, 2.3:1, was hard to read at night.
-      it("stay readable in the dark theme (WCAG AA)", () => {
-        root.classList.add("dark-theme")
-        const { color, backgroundColor } = match()
+        expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)")
+        expect(style.borderTopWidth).toBe("0px")
+        expect(style.borderBottomWidth).toBe("1px")
+        expect(style.paddingLeft).toBe("0px")
 
-        expect(
-          contrastRatio(color, backgroundColor, cardBackground()),
-        ).toBeGreaterThanOrEqual(4.5)
+        card.focus({ focusVisible: true } as FocusOptions)
+        expect(getComputedStyle(card).backgroundColor).not.toBe(
+          "rgba(0, 0, 0, 0)",
+        )
       })
 
       it("stay bold on no fill in the iOS app's dark theme", () => {
@@ -2840,7 +2955,11 @@ describe("SearchComponent in the iOS app", () => {
     apiService.search.mockReturnValue(
       of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
     )
-    const referenceService = createSpyObj("BibleReferenceService", ["extract"])
+    const referenceService = createSpyObj("BibleReferenceService", [
+      "extract",
+      "asTyped",
+    ])
+    referenceService.asTyped.mockImplementation((query: string) => query)
     referenceService.extract.mockReturnValue([])
     bookService = Object.assign(
       createSpyObj<BookService>("BookService", [
@@ -2903,7 +3022,7 @@ describe("SearchComponent in the iOS app", () => {
       })
       .compileComponents()
 
-    fixture = TestBed.createComponent(SearchComponent)
+    fixture = TestBed.createComponent(SearchComponent, { inferTagName: true })
     fixture.detectChanges()
   })
 
@@ -2926,7 +3045,9 @@ describe("SearchComponent in the iOS app", () => {
     nativeChrome.show.mockClear()
     route.queryParamMap = of(convertToParamMap({ q: "amai-vos" }))
     bookService.initializeBooks.mockReturnValue(new Promise(() => {}))
-    TestBed.createComponent(SearchComponent).detectChanges()
+    TestBed.createComponent(SearchComponent, {
+      inferTagName: true,
+    }).detectChanges()
 
     expect(nativeChrome.show.mock.calls[0][0]).toEqual(
       expect.objectContaining({ mode: "search", query: "amai-vos" }),
@@ -2982,7 +3103,7 @@ describe("SearchComponent in the iOS app", () => {
   // lines and the first result. It now takes its place under the bars.
   it("starts the page under the +365 pill in the apps", async () => {
     document.body.classList.add("native-chrome")
-    document.documentElement.style.setProperty("--app-chrome-top", "100px")
+    document.documentElement.style.setProperty("--native-chrome-top", "100px")
     const player = TestBed.inject(PodcastPlayerService)
     try {
       player.current.set({
@@ -3009,7 +3130,7 @@ describe("SearchComponent in the iOS app", () => {
       player.playing.set(false)
       player.current.set(null)
       document.body.classList.remove("native-chrome")
-      document.documentElement.style.removeProperty("--app-chrome-top")
+      document.documentElement.style.removeProperty("--native-chrome-top")
     }
   })
 

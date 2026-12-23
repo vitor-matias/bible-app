@@ -1,34 +1,12 @@
 <mat-menu>
-  <!-- Menu items, so the arrow keys reach them; a click here stops short
-       of the menu panel, so the menu stays open as the text changes. -->
-  <div class="menu-controls" (click)="$event.stopPropagation()">
-    <button type="button" mat-menu-item class="menu-control labelled" (click)="onToggleTheme()" [matTooltip]="getThemeTooltip()" matTooltipPosition="above" [attr.aria-label]="getThemeTooltip()">
-      <mat-icon>{{ getThemeIcon() }}</mat-icon>
-      <span class="menu-control-label">{{ getThemeLabel() }}</span>
-    </button>
-    @if (viewMode() !== null && !(studyMode() === 'on' && studyShown())) {
-    <!-- Study mode never pages: the switch would change only what is saved. -->
-    <button type="button" mat-menu-item class="menu-control labelled" (click)="toggleViewMode.emit()" [matTooltip]="getViewModeTooltip()" matTooltipPosition="above" [attr.aria-label]="getViewModeTooltip()">
-      <mat-icon>{{ getViewModeIcon() }}</mat-icon>
-      <span class="menu-control-label">{{ getViewModeLabel() }}</span>
-    </button>
-    }
-    @if (viewMode() !== null || alignText()) {
-    <button type="button" mat-menu-item class="menu-control labelled" (click)="onToggleTextAlign()" [matTooltip]="getTextAlignTooltip()" matTooltipPosition="above" [attr.aria-label]="getTextAlignTooltip()">
-      <mat-icon>{{ getTextAlignIcon() }}</mat-icon>
-      <span class="menu-control-label">{{ getTextAlignLabel() }}</span>
-    </button>
-    }
-    <!-- At a limit the size's button does nothing: disabled, though still a
-         stop for the arrow keys, as focus is on it when it reaches the limit. -->
-    <button type="button" mat-menu-item class="menu-control" (click)="!atMinSize() && decreaseFontSize.emit()" [disabled]="atMinSize()" disabledInteractive matTooltip="Diminuir texto" matTooltipPosition="above" aria-label="Diminuir texto">
-      <mat-icon>text_decrease</mat-icon>
-    </button>
-    <button type="button" mat-menu-item class="menu-control" (click)="!atMaxSize() && increaseFontSize.emit()" [disabled]="atMaxSize()" disabledInteractive matTooltip="Aumentar texto" matTooltipPosition="above" aria-label="Aumentar texto">
-      <mat-icon>text_increase</mat-icon>
-    </button>
-  </div>
-  <mat-divider></mat-divider>
+  <!-- The look of the text and the theme: one entry, a sheet with every choice in view. -->
+  <button type="button" mat-menu-item class="two-lines" (click)="openTextAndTheme()">
+    <mat-icon>text_fields</mat-icon>
+    <span>
+      Texto e tema
+      <small class="menu-item-note">{{ textThemeSummary }}</small>
+    </span>
+  </button>
   @if (inHeader() && !inHeader()!.has('search')) {
   <button type="button" mat-menu-item (click)="openSearch()">
     <mat-icon>search</mat-icon>
@@ -90,6 +68,9 @@
     </span>
   </button>
   }
+  @if (canShare() || canCopyLink || (canInstall() && !appStore)) {
+  <mat-divider></mat-divider>
+  }
   @if (canShare()) {
   <button type="button" mat-menu-item (click)="share.emit()">
     <mat-icon>share</mat-icon>
@@ -108,6 +89,7 @@
     <span>Instalar a app</span>
   </button>
   }
+  <mat-divider></mat-divider>
   <button type="button" mat-menu-item (click)="openHelp()">
     <mat-icon>help</mat-icon>
     <span>Como usar a app</span>

@@ -20,8 +20,10 @@
 
 <main class="book-index-container">
   <p class="intro-text">
-    Os 73 livros da Bíblia Sagrada na tradução da Difusora Bíblica. Escolha um
-    livro para o ler desde o primeiro capítulo.
+    <!-- One text: in two, WebKit's text autosizing enlarges it on a tablet. -->
+    Os 73 livros da Bíblia Sagrada na tradução da Difusora Bíblica. {{ native
+    ? 'Escolha um livro para o ler desde o primeiro capítulo.'
+    : 'Escolha um livro e um capítulo.' }}
   </p>
 
   @if (testaments$ | async; as testaments) {
@@ -43,7 +45,7 @@
         }
         <ul>
           @for (book of group.books; track book.name) {
-          <li><a [routerLink]="book.link">{{ book.name }}</a></li>
+          <li><a [routerLink]="book.link" [info]="book.info">{{ book.name }}</a></li>
           }
         </ul>
       </section>

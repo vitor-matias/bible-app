@@ -4,6 +4,7 @@ import {
   ReadingTrailService,
   type TrailEntry,
 } from "../../services/reading-trail.service"
+import { inLook } from "../../testing/selected-state"
 import { lastCall } from "../../testing/spy-obj"
 import { StudyTrailComponent } from "./study-trail.component"
 
@@ -44,6 +45,33 @@ describe("StudyTrailComponent", () => {
     expect(current.textContent.trim()).toBe("Mateus 22")
     expect(fixture.nativeElement.querySelector(".trail-link")).toBeNull()
     expect(fixture.nativeElement.querySelector(".trail-clear")).toBeNull()
+  })
+
+  it("keeps to the room left in a row, however long the trail", () => {
+    const row = document.createElement("div")
+    row.style.cssText = "display:flex;width:300px"
+    fixture.nativeElement.before(row)
+    row.append(fixture.nativeElement)
+    setEntries(
+      Array.from({ length: 12 }, (_, i) => entry(`Mateus ${i + 1}`, `${i}`)),
+    )
+
+    expect(fixture.nativeElement.getBoundingClientRect().width).toBeLessThan(
+      301,
+    )
+    row.remove()
+  })
+
+  // The ‹ › after it in the header's row moved right with every chapter read.
+  it("fills the row however short it is", () => {
+    const row = document.createElement("div")
+    row.style.cssText = "display:flex;width:300px"
+    fixture.nativeElement.before(row)
+    row.append(fixture.nativeElement)
+    setEntries([entry("Mateus 22")])
+
+    expect(fixture.nativeElement.getBoundingClientRect().width).toBe(300)
+    row.remove()
   })
 
   it("shows nothing at all before the reader has arrived anywhere", () => {
@@ -123,6 +151,30 @@ describe("StudyTrailComponent", () => {
     expect(options.left).toBe(list.scrollWidth)
   })
 
+  // A divider dragged after a long way: the name of the passage was cut off.
+  it("keeps the step the reader is on in view as the row narrows", async () => {
+    const row = document.createElement("div")
+    row.style.cssText = "display:flex;width:600px"
+    fixture.nativeElement.before(row)
+    row.append(fixture.nativeElement)
+    setEntries(
+      Array.from({ length: 6 }, (_, i) => entry(`Mateus ${i + 1}`, `${i}`)),
+    )
+    const right = (selector: string) =>
+      fixture.nativeElement.querySelector(selector).getBoundingClientRect()
+        .right
+    // The first measure, on being watched, is not the change.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+
+    row.style.width = "300px"
+    await vi.waitFor(() =>
+      expect(right(".trail-current")).toBeLessThanOrEqual(
+        right(".trail-list") + 1,
+      ),
+    )
+    row.remove()
+  })
+
   it("leaves the list alone where the DOM cannot scroll", () => {
     setEntries([entry("Mateus 22")])
     const list = fixture.nativeElement.querySelector(".trail-list")
@@ -144,5 +196,24 @@ describe("StudyTrailComponent", () => {
     expect(
       fixture.nativeElement.querySelector(".trail-link").getAttribute("href"),
     ).toBe("/mt/22?verseStart=39")
+  })
+
+  // It sits in the header's brown bar: a brown wash did not show there.
+  it("washes a focused link and the clear button with cream", () => {
+    setEntries([entry("Mateus 22"), entry("Lucas 14")])
+
+    // The light theme: the dark one had a cream wash already.
+    inLook({}, () => {
+      for (const selector of [".trail-link", ".trail-clear"]) {
+        const control = fixture.nativeElement.querySelector(
+          selector,
+        ) as HTMLElement
+        control.style.transition = "none"
+        control.focus()
+        expect(getComputedStyle(control).backgroundColor, selector).toBe(
+          "rgba(250, 235, 215, 0.1)",
+        )
+      }
+    })
   })
 })

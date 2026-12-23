@@ -1,66 +1,7 @@
-.menu-controls {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 2px;
-  padding: 12px 8px;
-  min-width: 264px;
-}
-
-/* Round icon buttons. They are menu items underneath, so the menu's arrow
-   keys reach them. */
-.menu-control.mat-mdc-menu-item {
-  flex: none;
-  justify-content: center;
-  width: 40px;
-  min-width: 0;
-  height: 40px;
-  min-height: 0;
-  padding: 0;
-  border-radius: 50%;
-  transform: scale(1.2);
-}
-
-/* An icon alone: the menu item's empty label would take the room and push
-   the icon to the side. */
-.menu-control ::ng-deep .mat-mdc-menu-item-text {
-  display: none;
-}
-
-/* The three that choose how the text looks carry their words under the icon:
-   a tooltip is out of reach on a touch screen. Square-ish, not round, so the
-   words fit; two lines at most. */
-.menu-control.labelled.mat-mdc-menu-item {
-  flex: 1 1 0;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  width: auto;
-  height: auto;
-  min-height: 56px;
-  padding: 4px 0;
-  border-radius: 12px;
-  transform: none;
-}
-
-.menu-control.labelled ::ng-deep .mat-mdc-menu-item-text {
+/* The reason an item is disabled, under its label. */
+.menu-item-note {
   display: block;
-  flex: none;
-  min-width: 0;
-  text-align: center;
-}
-
-.menu-control-label {
-  display: block;
-  /* 11px: at 12 «Automático» didn't fit its button. */
-  font-size: 0.6875rem;
-  line-height: 1.15;
-  text-align: center;
-}
-
-.menu-control mat-icon {
-  margin: 0;
-  color: inherit;
+  font-size: 0.75rem;
 }
 
 /* Small print under the last item, level with the items' icons, on one line. */
