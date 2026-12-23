@@ -1601,6 +1601,18 @@ body:not(.native-chrome, .platform-ios, .platform-android) .paged-view {
 /* Android's narrow measure (about 38 characters) hyphenated six lines in
    fifteen, three in a row, down to two-letter fragments ("so-bre"). Words
    of seven letters or more only, three on either side; balanced endings. */
+/* Search results are verses too: a word wider than the card breaks in it,
+   with a hyphen where it can, rather than being cut at its edge. */
+.search-container .result-card {
+  overflow-wrap: anywhere;
+}
+
+/* At the large sizes alone: at ordinary ones nothing was cut. */
+.search-container.large-text .verse-text {
+  hyphens: auto;
+}
+
+.platform-android .search-container .verse-text,
 .platform-android .bookBlock {
   hyphenate-limit-chars: 7 3 3;
   text-wrap: pretty;
@@ -1616,6 +1628,7 @@ body:not(.native-chrome, .platform-ios, .platform-android) .paged-view {
 /* The reader's choice over the default (TextAlignService): ragged-right,
    unhyphenated, with balanced endings; or justified, the phone default's
    ragged-right included. */
+html.ragged-text .search-container .verse-text,
 html.ragged-text .bookBlock {
   text-align: start;
   hyphens: manual;
