@@ -244,6 +244,8 @@ export class SearchComponent {
   /** What the field last said or submitted, and the words last searched. */
   private fieldText = ""
   private searchedWords = ""
+  /** A passage is being looked up, to open it. */
+  private opening = false
   readonly noSuchPassageMessage = NO_SUCH_PASSAGE
   /** Why it failed: no connection, or too many searches (HTTP 429). */
   searchFailedMessage = SEARCH_FAILED
@@ -461,6 +463,8 @@ export class SearchComponent {
           | HTMLElement
           | undefined
         if (list) list.scrollTop = kept.scrollTop
+        // The connection may have come back while the result was read.
+        this.catchUp()
       },
       { injector: this.injector },
     )
@@ -753,6 +757,7 @@ export class SearchComponent {
     const isStale = () => generation !== this.searchGeneration
     const revision = this.inputRevision
     this.fieldText = query.trim()
+    this.opening = false
     if (this.psalmChoice) this.dropPsalmChoice()
     // Back to what the status said before the notice: cleared here, the flag
     // no longer told an edit during this lookup to put it back.
@@ -800,6 +805,7 @@ export class SearchComponent {
       // only page is /intro.
       const isIntro = !!targetBook.introSlug
       let noSuchPassage = false
+      this.opening = true
       try {
         if (!isIntro) {
           const probe = await firstValueFrom(
@@ -865,6 +871,7 @@ export class SearchComponent {
         }
       }
       // Still here: the previous results stay on screen.
+      this.opening = false
       this.abandonSearch()
       // Not if the field was edited meanwhile: the notice would be for text
       // no longer there.
@@ -872,6 +879,7 @@ export class SearchComponent {
         this.showNoSuchPassage()
       }
       this.cdr.detectChanges()
+      this.catchUp()
       return
     }
 
@@ -928,6 +936,7 @@ export class SearchComponent {
         this.isLoading = false
         this.searching = false
         this.cdr.detectChanges()
+        this.catchUp()
       }
     }
   }
@@ -967,6 +976,7 @@ export class SearchComponent {
       offlineResults &&
       this.hasSearched &&
       !this.searching &&
+      !this.opening &&
       !this.pendingSearch &&
       !this.psalmChoice &&
       !this.noSuchPassage &&
@@ -974,6 +984,11 @@ export class SearchComponent {
         this.fieldText === this.searchTerm.trim()) &&
       !this.resultsContainer?.nativeElement.scrollTop
     )
+  }
+
+  /** The connection came back while the page was busy, or was another's. */
+  private catchUp(): void {
+    if (!this.network.isOffline) void this.searchAgain()
   }
 
   /**

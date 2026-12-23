@@ -2248,6 +2248,118 @@ describe("SearchComponent", () => {
         expect(component.searchResults[0].bookId).toBe("gen")
       })
 
+      it("searches again once the stored Bible has answered, back online meanwhile", async () => {
+        let give: (matches: Verse[]) => void = () => {}
+        offlineSearch.search.mockReturnValue(
+          new Promise<Verse[]>((resolve) => {
+            give = resolve
+          }),
+        )
+        fixture.detectChanges()
+        const submitted = component.onSearchSubmit("luz")
+        reconnect()
+        expect(apiService.search).not.toHaveBeenCalled()
+
+        give(matches())
+        await submitted
+
+        expect(apiService.search).toHaveBeenCalledTimes(1)
+        answer.next(found)
+        answer.complete()
+        await fixture.whenStable()
+        expect(text()).toContain("O Senhor é meu pastor.")
+      })
+
+      describe("with a result read meanwhile", () => {
+        const comeBack = async () => {
+          fixture.destroy()
+          reconnect()
+          navigationTrigger = "popstate"
+          queryParamMapSubject.next(convertToParamMap({ q: "luz" }))
+          const back = TestBed.createComponent(SearchComponent, {
+            inferTagName: true,
+          })
+          navigationTrigger = null
+          back.detectChanges()
+          await back.whenStable()
+          TestBed.inject(ApplicationRef).tick()
+          return back
+        }
+
+        it("searches again on the way back", async () => {
+          await search(matches())
+          const back = await comeBack()
+
+          expect(apiService.search).toHaveBeenCalledTimes(1)
+          expect(back.nativeElement.textContent).toContain("Faça-se a luz.")
+          answer.next(found)
+          answer.complete()
+          await back.whenStable()
+          expect(back.nativeElement.textContent).toContain(
+            "O Senhor é meu pastor.",
+          )
+        })
+
+        it("leaves the list where it was scrolled to", async () => {
+          document.documentElement.style.setProperty(
+            "--app-inset-bottom",
+            "0px",
+          )
+          await search(
+            Array.from({ length: 40 }, (_, i) => stored("psa", i + 1, "luz")),
+          )
+          const list = fixture.nativeElement.querySelector(
+            ".results-section",
+          ) as HTMLElement
+          list.scrollTop = 300
+          const result = list.querySelector(".result-item") as HTMLElement
+          result.click()
+          await comeBack()
+
+          expect(apiService.search).not.toHaveBeenCalled()
+          document.documentElement.style.removeProperty("--app-inset-bottom")
+        })
+      })
+
+      describe("with a passage being opened", () => {
+        let verse: Subject<Verse>
+        beforeEach(async () => {
+          await search(null)
+          verse = new Subject<Verse>()
+          apiService.getVerse.mockReturnValue(verse)
+          referenceService.extract.mockReturnValue([
+            { match: "luz", index: 0, book: "Jo", chapter: 3 },
+          ])
+          bookService.findBook.mockReturnValue({
+            id: "jhn",
+            chapterCount: 21,
+          } as Book)
+        })
+
+        it("opens it, rather than search over it", async () => {
+          router.navigate.mockResolvedValue(true)
+          const submitted = component.onSearchSubmit("luz")
+          reconnect()
+          expect(apiService.search).not.toHaveBeenCalled()
+
+          verse.next({ number: 1 } as Verse)
+          verse.complete()
+          await submitted
+
+          expect(router.navigate).toHaveBeenCalledWith(["/", "jhn", 3], {})
+          expect(apiService.search).not.toHaveBeenCalled()
+        })
+
+        it("searches again if it can't be opened", async () => {
+          const submitted = component.onSearchSubmit("luz")
+          reconnect()
+          verse.error({ status: 500 })
+          await submitted
+
+          expect(apiService.search).toHaveBeenCalledTimes(1)
+        })
+      })
+
       it("leaves what a failing server left to the stored Bible", async () => {
         network.isOffline = false
         network.isOffline$.next(false)
