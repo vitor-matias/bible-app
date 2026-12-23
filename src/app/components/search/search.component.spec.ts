@@ -2218,6 +2218,50 @@ describe("SearchComponent", () => {
         expect(text()).toContain(failedNote)
       })
 
+      it("says the search failed if nothing is stored and the server fails", async () => {
+        await search(null)
+        reconnect()
+        answer.error({ status: 500 })
+        await fixture.whenStable()
+
+        expect(component.searchFailed).toBe(true)
+        expect(text()).toContain(component.searchFailedMessage)
+        expect(text()).not.toContain("ainda não está guardada")
+      })
+
+      it("searches again what was cut off by going offline, with nothing stored", async () => {
+        reconnect()
+        const cut = new Subject<VersePage>()
+        apiService.search.mockReturnValueOnce(cut)
+        offlineSearch.search.mockResolvedValue(null)
+        fixture.detectChanges()
+        const submitted = component.onSearchSubmit("luz")
+        network.isOffline = true
+        network.isOffline$.next(true)
+        cut.error({ status: 0 })
+        await submitted
+        fixture.detectChanges()
+        expect(text()).toContain("ainda não está guardada")
+
+        reconnect()
+        answer.next(found)
+        answer.complete()
+        await fixture.whenStable()
+
+        expect(text()).toContain("O Senhor é meu pastor.")
+      })
+
+      it("searches again once the field is back at the words searched", async () => {
+        await search(matches())
+        component.onTyping("luz a")
+        reconnect()
+        expect(apiService.search).not.toHaveBeenCalled()
+
+        component.onTyping("luz")
+
+        expect(apiService.search).toHaveBeenCalledTimes(1)
+      })
+
       it("searches what nothing was stored to search", async () => {
         await search(null)
         reconnect()
@@ -2335,11 +2379,11 @@ describe("SearchComponent", () => {
       })
 
       describe("with a result read meanwhile", () => {
-        const comeBack = async () => {
+        const comeBack = async (q = "luz") => {
           fixture.destroy()
           reconnect()
           navigationTrigger = "popstate"
-          queryParamMapSubject.next(convertToParamMap({ q: "luz" }))
+          queryParamMapSubject.next(convertToParamMap({ q }))
           const back = TestBed.createComponent(SearchComponent, {
             inferTagName: true,
           })
@@ -2362,6 +2406,17 @@ describe("SearchComponent", () => {
           expect(back.nativeElement.textContent).toContain(
             "O Senhor é meu pastor.",
           )
+        })
+
+        it("searches again words submitted with a space after them", async () => {
+          offlineSearch.search.mockResolvedValue(matches())
+          fixture.detectChanges()
+          await component.onSearchSubmit("luz ")
+          await comeBack(
+            TestBed.inject(SearchMemoryService).last?.term ?? "luz ",
+          )
+
+          expect(apiService.search).toHaveBeenCalledTimes(1)
         })
 
         it("leaves the list where it was scrolled to", async () => {

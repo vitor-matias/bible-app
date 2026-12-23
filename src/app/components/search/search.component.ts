@@ -451,7 +451,7 @@ export class SearchComponent {
     if (kept?.term !== term) return false
     this.searchTerm = kept.term
     this.fieldValue = kept.term
-    this.fieldText = kept.term
+    this.fieldText = kept.term.trim()
     this.themes = themesNamed(kept.term)
     this.hasSearched = true
     this.searchResults = kept.results
@@ -503,6 +503,8 @@ export class SearchComponent {
     this.pendingSearch = this.searchesOnPause(query)
     this.cdr.detectChanges()
     this.typed.next({ text, generation: this.searchGeneration })
+    // Back to the words searched, the connection returned meanwhile.
+    this.catchUp()
   }
 
   /** Back to nothing searched: the psalm question replaced what was there. */
@@ -929,9 +931,11 @@ export class SearchComponent {
     } catch (error) {
       if (isStale()) return
       // The server couldn't answer: the stored Bible still can.
-      const stored = await this.searchStoredBible(text, this.network.isOffline)
+      const offline = this.network.isOffline
+      const stored = await this.searchStoredBible(text, offline)
       if (isStale()) return
-      if (stored) {
+      if (stored || offline) {
+        this.nothingStored = !stored
         this.showResults(text, typed)
         return
       }
