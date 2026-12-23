@@ -620,6 +620,30 @@ describe("NativeChromeService", () => {
       Reflect.deleteProperty(page(), "scrollHeight")
     })
 
+    // The card's ▶ hides the bars, and a tap on the text then did nothing.
+    it("lets a tap choose a verse while Android reads +365 aloud", () => {
+      const service = create("android")
+      service.show(READER)
+      const stop = service.trackScroll(page(), document)
+      page().dispatchEvent(new Event("touchstart"))
+      Object.defineProperty(page(), "scrollTop", {
+        value: 400,
+        configurable: true,
+      })
+      Object.defineProperty(page(), "scrollHeight", {
+        value: 5000,
+        configurable: true,
+      })
+      document.dispatchEvent(new Event("scroll"))
+      expect(service.barsHidden).toBe(true)
+
+      service.setPodcast({ playing: true } as never)
+      expect(service.barsHidden).toBe(false)
+      stop()
+      Reflect.deleteProperty(page(), "scrollTop")
+      Reflect.deleteProperty(page(), "scrollHeight")
+    })
+
     it("keeps the bars up while verses are chosen", () => {
       const service = create("ios")
       service.show({

@@ -565,15 +565,11 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
 
   /**
    * What the menu offers of study mode: nothing below 1024 px, in the apps
-   * (the service is never available there), or on the About page and the
-   * index, which have no study layout.
+   * (the service is never available there), or on the hosted pages (About,
+   * the index, +365), which have no study layout.
    */
   get studyModeItem(): StudyModeItem | null {
-    if (
-      !this.studyModeService.available() ||
-      this.book().id === "about" ||
-      this.isIndex
-    ) {
+    if (!this.studyModeService.available() || this.isPage) {
       return null
     }
     return this.studyModeService.enabled() ? "on" : "off"

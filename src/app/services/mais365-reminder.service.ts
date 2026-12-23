@@ -3,7 +3,7 @@ import { computed, effect, Injectable, inject, signal } from "@angular/core"
 import { Router } from "@angular/router"
 import { SwPush } from "@angular/service-worker"
 import { Capacitor } from "@capacitor/core"
-import { firstValueFrom } from "rxjs"
+import { firstValueFrom, timeout } from "rxjs"
 import { apiBaseUrl } from "../config"
 import { APP_PLUGIN, LOCAL_NOTIFICATIONS_PLUGIN } from "../tokens"
 import { localDay, Mais365Service } from "./mais365.service"
@@ -262,20 +262,27 @@ export class Mais365ReminderService {
     }
     clearTimeout(this.putTimer)
     this.lastPut = ""
+    // Held until unsubscribed: turned on again meanwhile, the same
+    // subscription was put and then dropped, the switch left on.
+    this.busy.set(true)
     try {
       const subscription = await (await this.pushManager())?.getSubscription()
       if (!subscription) return
       await firstValueFrom(
-        this.http.delete(`${apiBaseUrl}/mais365/reminders`, {
-          body: { endpoint: subscription.endpoint },
-        }),
+        this.http
+          .delete(`${apiBaseUrl}/mais365/reminders`, {
+            body: { endpoint: subscription.endpoint },
+          })
+          .pipe(timeout(10_000)),
       ).catch(() => {
-        // Offline or refused: unsubscribed, the server's next push is
+        // Offline, stalled or refused: unsubscribed, the server's next push is
         // refused as gone, and it forgets the endpoint then.
       })
       await subscription.unsubscribe()
     } catch {
       // Already unsubscribed.
+    } finally {
+      this.busy.set(false)
     }
   }
 

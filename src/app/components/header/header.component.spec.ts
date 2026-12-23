@@ -833,13 +833,16 @@ describe("HeaderComponent", () => {
     })
 
     // The About page and the index have no study layout.
-    it("is not offered on the About page or the index", () => {
+    it("is not offered on the About page, the index or +365", () => {
       setWindow(true)
 
       setBook("about")
       expect(component.studyModeItem).toBeNull()
 
       setBook("indice/amor")
+      expect(component.studyModeItem).toBeNull()
+
+      setBook("mais365")
       expect(component.studyModeItem).toBeNull()
     })
 

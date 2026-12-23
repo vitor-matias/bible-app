@@ -69,7 +69,7 @@
       @for (reading of day.readings; track reading.bookId + reading.chapter; let i = $index) {
       <li [class.passed]="passed(day, i)" [class.extra]="i >= shownReadings">
         <!-- Off to the chapter, with the way back to the plan. -->
-        <a [routerLink]="plan.link(reading)" [queryParams]="plan.query(reading)" (click)="toast.showReturnToPlan()">
+        <a [routerLink]="plan.link(reading)" [queryParams]="plan.query(reading)" (click)="followReading($event)">
           <span>{{ readingLabel(reading) }}</span>
           @if (passed(day, i)) { <span class="check" aria-label="ouvido">✓</span> }
           <mat-icon aria-hidden="true">chevron_right</mat-icon>

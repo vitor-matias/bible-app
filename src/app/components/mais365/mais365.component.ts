@@ -40,6 +40,7 @@ import { NativeChromeService } from "../../services/native-chrome.service"
 import { PodcastPlayerService } from "../../services/podcast-player.service"
 import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
+import { leftToTheBrowser } from "../../utils/platform"
 /**
  * +365 as a reading plan: today's readings, played through with the
  * podcast or read alone, the days done so far, and the reflection that
@@ -552,6 +553,11 @@ export class Mais365Component implements OnInit, OnDestroy {
       .filter((day) => day.readings.length && !this.isDone(day)).length
     return Math.max(0, Math.min(unread, due - this.read()))
   })
+
+  protected followReading(event: MouseEvent): void {
+    // A new tab or window: the plan stays here, with nothing to go back to.
+    if (!leftToTheBrowser(event)) this.toast.showReturnToPlan()
+  }
 
   protected select(day: PlanDay): void {
     // The card stays in sight, on a phone too: it changes where it is.

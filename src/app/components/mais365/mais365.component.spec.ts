@@ -747,6 +747,24 @@ describe("Mais365Component", () => {
     expect(back).toHaveBeenCalled()
   })
 
+  // A new tab: the plan stays, and offered a way back to itself.
+  it("offers no way back for a reading opened in a new tab", () => {
+    const back = vi
+      .spyOn(TestBed.inject(ToastService), "showReturnToPlan")
+      .mockImplementation(() => {})
+    button("No princípio")?.click()
+    fixture.detectChanges()
+    const link = (fixture.nativeElement as HTMLElement).querySelector(
+      ".card.today .readings a",
+    ) as HTMLAnchorElement
+    // The browser's own action, not wanted in the test's page.
+    link.addEventListener("click", (event) => event.preventDefault())
+    link.dispatchEvent(
+      new MouseEvent("click", { metaKey: true, cancelable: true }),
+    )
+    expect(back).not.toHaveBeenCalled()
+  })
+
   // Read alone from its rows: «Ler sem áudio» said what the first did.
   it("lists a picked day's readings, to hear and read or read alone", () => {
     button("No princípio")?.click()

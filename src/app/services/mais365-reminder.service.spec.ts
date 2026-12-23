@@ -675,6 +675,21 @@ describe("Mais365ReminderService", () => {
       expect(service.enabled()).toBe(false)
     })
 
+    // Turned on again meanwhile, the same subscription was put and then dropped.
+    it("cannot be turned on again while it is being turned off", async () => {
+      localStorage.setItem("mais365Reminder", "true")
+      current = subscription
+      const service = web()
+      const disabling = service.disable()
+      const del = await vi.waitFor(() => http.expectOne("v1/mais365/reminders"))
+      await service.enable()
+      expect(push.subscribe).not.toHaveBeenCalled()
+      del.flush(null, { status: 204, statusText: "No Content" })
+      await disabling
+      expect(service.busy()).toBe(false)
+      expect(service.enabled()).toBe(false)
+    })
+
     it("turns itself off once the browser drops the subscription", async () => {
       vi.useFakeTimers()
       localStorage.setItem("mais365Reminder", "true")

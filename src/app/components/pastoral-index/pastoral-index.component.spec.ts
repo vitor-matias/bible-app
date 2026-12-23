@@ -738,11 +738,21 @@ describe("PastoralIndexComponent", () => {
     fixture.componentInstance.followCitation(new MouseEvent("click"), "abba")
 
     const scroll = vi.spyOn(window, "scrollTo")
+    const arrival = vi
+      .spyOn(TestBed.inject(Router), "currentNavigation")
+      .mockReturnValue({ trigger: "popstate", extras: {} } as never)
     await again()
     expect(fixture.componentInstance.query()).toBe("ab")
     expect(scroll).toHaveBeenCalledWith({ top: 321, behavior: "instant" })
 
     // Once: the next visit opens the theme afresh.
+    await again()
+    expect(fixture.componentInstance.query()).toBe("")
+
+    // Reached some other way (the book list), it opens afresh too.
+    fixture.componentInstance.filter("ab")
+    fixture.componentInstance.followCitation(new MouseEvent("click"), "abba")
+    arrival.mockReturnValue({ trigger: "imperative", extras: {} } as never)
     await again()
     expect(fixture.componentInstance.query()).toBe("")
   })

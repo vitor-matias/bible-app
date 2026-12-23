@@ -201,7 +201,9 @@ describe("ToastService", () => {
       }
       expect(data.message).toBe("Voltar para o Índice")
       data.returnUrl()
-      expect(navigate).toHaveBeenCalledWith(["/indice", "amor"], {})
+      expect(navigate).toHaveBeenCalledWith(["/indice", "amor"], {
+        info: "return-to-index",
+      })
     })
 
     it("is a button on the glass toast in the native apps", () => {

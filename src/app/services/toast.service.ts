@@ -60,6 +60,9 @@ interface WayBack {
 /** How long an undo is offered: the longest Material allows, for a slow hand. */
 export const UNDO_MS = 10_000
 
+/** The navigation «Voltar para o Índice» makes: the list comes back as left. */
+export const RETURN_TO_INDEX = "return-to-index"
+
 @Injectable({
   providedIn: "root",
 })
@@ -223,7 +226,10 @@ export class ToastService {
       "Voltar para o Índice",
       // `replaceUrl` after a step back to an /indice with every theme open.
       (extras: NavigationExtras = {}) =>
-        this.router.navigate(["/indice", slug], extras),
+        this.router.navigate(["/indice", slug], {
+          ...extras,
+          info: RETURN_TO_INDEX,
+        }),
       (url) => this.isIndex(url),
     )
   }

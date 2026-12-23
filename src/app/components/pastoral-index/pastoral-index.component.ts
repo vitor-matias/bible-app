@@ -73,7 +73,7 @@ import { PassagePickerHintService } from "../../services/passage-picker-hint.ser
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { SeoService } from "../../services/seo.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
-import { ToastService } from "../../services/toast.service"
+import { RETURN_TO_INDEX, ToastService } from "../../services/toast.service"
 import { buildPassagePicker } from "../../utils/passage-picker"
 import { leftToTheBrowser } from "../../utils/platform"
 import { foldText } from "../../utils/text-search"
@@ -844,7 +844,14 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
       void this.router.navigate(["/indice"], { replaceUrl: true })
       return
     }
-    const kept = leftFor
+    // Only for Back or the toast: from the book list it opens afresh. Read off
+    // the last navigation where this page was built after it ended.
+    const arrival =
+      this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation()
+    const returned =
+      arrival?.trigger === "popstate" ||
+      arrival?.extras.info === RETURN_TO_INDEX
+    const kept = returned ? leftFor : undefined
     leftFor = undefined
     // Back to /indice itself too: on a wide screen every theme is open there.
     if (kept && (slug ?? kept.slug) === kept.slug) {
