@@ -29,6 +29,7 @@ import { MatIconModule } from "@angular/material/icon"
 import { MatMenuModule } from "@angular/material/menu"
 import { MatSliderModule } from "@angular/material/slider"
 import { Router } from "@angular/router"
+import { Capacitor } from "@capacitor/core"
 import { forkJoin } from "rxjs"
 import { AnalyticsService } from "../../services/analytics.service"
 import { AutoScrollService } from "../../services/auto-scroll.service"
@@ -53,7 +54,7 @@ import {
   SCROLL_KEYS,
 } from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
-import { ToastService } from "../../services/toast.service"
+import { CHAPTER_STEP, ToastService } from "../../services/toast.service"
 import { STICKY_AUDIO_SHOWN } from "../../tokens"
 import { type CoverArt, chapterArt, speakingNow } from "../../utils/cover-art"
 import { renderCoverArt } from "../../utils/cover-art-canvas"
@@ -300,11 +301,19 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     if (!book) return
     // Where am I: said as the page turns by itself.
     void this.announcer.announce(`A ouvir ${this.chapterTitle(chapter)}`)
-    void this.router.navigate([
-      "/",
-      this.books.getUrlAbrv(book),
-      this.books.getChapterUrlSegment(chapter),
-    ])
+    // Reading on, as the reader's own steps: the way back stays, and in the
+    // apps Back doesn't walk every chapter heard.
+    void this.router.navigate(
+      [
+        "/",
+        this.books.getUrlAbrv(book),
+        this.books.getChapterUrlSegment(chapter),
+      ],
+      {
+        info: CHAPTER_STEP,
+        ...(Capacitor.isNativePlatform() && { replaceUrl: true }),
+      },
+    )
   }
 
   /** Where and when ⏮ ⏭ left while playing: the next chapter plays once found. */
@@ -947,6 +956,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
           // The timer ran out in the breath: the sound is already stopped.
           (timed && this.player.sleepAt() === null) ||
           !this.player.continuous() ||
+          // Closed in the breath: nothing left to show what would play.
+          !this.audioMode() ||
           this.player.playing() ||
           `${this.bookId()}/${this.chapter()}` !== from
         )
@@ -969,7 +980,9 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         if (Date.now() - left.at > ARRIVAL_MS) return
         // From its top: the page still held the last chapter's scroll, and
         // "the verse on screen" began it as far in (owner).
-        if (entry && !this.playingThis()) this.toggleAudio(true)
+        // Closed while the chapter was looked up: it doesn't start.
+        if (entry && this.audioMode() && !this.playingThis())
+          this.toggleAudio(true)
       })
     })
     // «Ouvir este capítulo»: the card plays as it opens, once its episode is

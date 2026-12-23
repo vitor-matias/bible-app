@@ -1020,6 +1020,8 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(navigate).not.toHaveBeenCalled()
       await new Promise((resolve) => setTimeout(resolve, 1600))
       expect(lastCall(navigate)[0]).toEqual(["/", "ex", 6])
+      // Reading on, not leaving: the way back stays.
+      expect(lastCall(navigate)[1]).toEqual({ info: "chapter-step" })
       expect(announce).toHaveBeenCalledWith("A ouvir Êxodo 6")
 
       // There: it plays as it opens.
@@ -1028,6 +1030,38 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       noneAhead()
       expect(player.playing()).toBe(true)
       expect(player.current()?.start).toBe(genesis6.start)
+    })
+
+    // It went on to the next chapter with no player on screen.
+    it("stays where it is when closed in the breath between chapters", async () => {
+      const navigate = turning()
+      const player = TestBed.inject(PodcastPlayerService)
+      await listen()
+      tap(find(".audio-continuous button"))
+      tap(toggle())
+      noneAhead()
+      toTheEnd()
+      player.mode.set("scroll")
+      TestBed.tick()
+      await new Promise((resolve) => setTimeout(resolve, 1600))
+      expect(navigate).not.toHaveBeenCalled()
+    })
+
+    it("doesn't start a chapter closed while it was looked up", async () => {
+      turning()
+      const player = TestBed.inject(PodcastPlayerService)
+      await listen()
+      tap(find(".audio-continuous button"))
+      tap(toggle())
+      noneAhead()
+      toTheEnd()
+      await new Promise((resolve) => setTimeout(resolve, 1600))
+      render("exo", 6)
+      player.mode.set("scroll")
+      const toggled = vi.spyOn(fixture.componentInstance, "toggleAudio")
+      await answer([genesis6], 6)
+      noneAhead()
+      expect(toggled).not.toHaveBeenCalled()
     })
 
     // Owner: the 🌙 timer set for the chapter's end stops it there, not on.
