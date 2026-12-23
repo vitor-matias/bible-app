@@ -89,8 +89,7 @@ h3:not(:first-child) {
 .chapterNumber {
   float: left;
   /* Makes the chapter number float to the left */
-  font-size: 315%;
-  /* Adjust the font size as needed */
+  /* Its size is in styles.css: this file is at its budget. */
   line-height: 1;
   /* Adjusted for better alignment, might need tweaking */
 

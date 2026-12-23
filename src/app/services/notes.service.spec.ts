@@ -238,6 +238,27 @@ describe("NotesService", () => {
         )
       })
 
+      const noteFirst = () => {
+        const [, config] = lastCall(bottomSheet.open) as [unknown, never]
+        return (config as { data: { noteFirst?: boolean } }).data.noteFirst
+      }
+
+      // Testers who tapped the pencil saw only footnotes: the note looked lost.
+      it("puts the note first from the pencil", () => {
+        existing = { text: "Antes", cite, updated: 1 }
+        notes.openAt(withNotes(3))
+
+        expect(noteFirst()).toBe(true)
+      })
+
+      it("keeps the footnotes first from their marker, though there is a note", () => {
+        existing = { text: "Antes", cite, updated: 1 }
+        const v = withNotes(3)
+        notes.openForFootnotes(v, v.text.slice(1) as _Footnote[])
+
+        expect(noteFirst()).toBeFalsy()
+      })
+
       it("keeps the plain editor, with the keyboard, for a verse with none", () => {
         existing = { text: "Antes", cite, updated: 1 }
         notes.openAt(verse(3))
@@ -676,6 +697,27 @@ describe("NotesService", () => {
       expect(follow).toHaveBeenCalledWith(0)
       // +365 paused under the sheet, and stays so: the reader went elsewhere.
       expect(release.mock.calls[0]).toEqual([false])
+    })
+
+    it("says which symbol's part comes first, and nothing for the footnote marker", async () => {
+      nativeFootnotes.forNoteSheet.mockReturnValue({
+        block: { notes: [] },
+        follow: vi.fn(),
+      })
+      existing = { text: "Antes", cite, updated: 1 }
+      const v = {
+        ...verse(3),
+        text: [{ type: "footnote", reference: "a", text: "Ver Jo 3,16" }],
+      } as Verse
+
+      notes.openAt(v)
+      expect(lastCall(nativeChrome.showNote)[0]).toHaveProperty(
+        "noteFirst",
+        true,
+      )
+
+      notes.openForFootnotes(v, v.text as _Footnote[])
+      expect(lastCall(nativeChrome.showNote)[0]).not.toHaveProperty("noteFirst")
     })
 
     it("sends no footnotes for a verse with none", async () => {

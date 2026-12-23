@@ -111,8 +111,8 @@ export class NotesService {
   openAt(verse: Verse): void {
     const note = this.marks.noteOf(verse)
     if (!note) return
-    // The verse's footnotes come in the same sheet, whichever of the two
-    // symbols was tapped.
+    // The verse's footnotes come in the same sheet, under the note: the pencil
+    // was tapped to read that.
     const footnotes = verse.text.filter(
       (part): part is _Footnote => part.type === "footnote",
     )
@@ -134,7 +134,7 @@ export class NotesService {
       this.studyMode.showInPanel("notes")
       return
     }
-    this.open(verse, note.cite, note.to, false, footnotes)
+    this.open(verse, note.cite, note.to, false, footnotes, true)
   }
 
   /** `widened`: the range is new, to be saved though nothing is typed. */
@@ -144,7 +144,9 @@ export class NotesService {
     to?: number,
     widened = false,
     footnotes: _Footnote[] = [],
+    fromPencil = false,
   ): { dismiss: () => void } {
+    const noteFirst = fromPencil && footnotes.length > 0
     const { text = "", title } = this.marks.noteOf(from) ?? {}
     // The stored title stays (another tab may have changed it since the sheet
     // opened); the one it opened with is for a note that has gone: emptied,
@@ -189,6 +191,7 @@ export class NotesService {
         footnotes.length
           ? this.nativeFootnotes.forNoteSheet(footnotes, from)
           : undefined,
+        noteFirst,
       )
       return { dismiss: () => {} }
     }
@@ -213,6 +216,7 @@ export class NotesService {
         remove,
         unsaved: widened,
         footnotes: footnotes.length ? { footnotes, verse: from } : undefined,
+        noteFirst,
       },
       ariaLabel: `A sua nota: ${cite.label}`,
       // Straight into the field, as the apps' sheets open; with footnotes to
@@ -265,6 +269,7 @@ export class NotesService {
     remove?: (typed: string) => void,
     widened = false,
     footnotes?: { block: NoteFootnotes; follow: (index: number) => void },
+    noteFirst = false,
   ): void {
     // The sheet before keeps its listener until this one is up: refused (a
     // second tap on the pencil), this one must not leave it with none.
@@ -336,6 +341,7 @@ export class NotesService {
         footnote: noteKept(this.nativeChrome),
         canDelete: !!remove,
         footnotes: footnotes?.block ?? null,
+        ...(noteFirst && { noteFirst }),
       })
       .then((up) => {
         presented = up

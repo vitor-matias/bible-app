@@ -30,6 +30,7 @@ import {
   ActivatedRoute,
   NavigationEnd,
   NavigationSkipped,
+  NavigationStart,
   type Params,
   Router,
   RouterLink,
@@ -486,6 +487,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     this.router.events
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => {
+        if (event instanceof NavigationStart) this.leaving(event)
         if (
           !(event instanceof NavigationSkipped) &&
           !(event instanceof NavigationEnd)
@@ -589,7 +591,23 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    if (this.native) this.nativeChrome.hide()
+    if (!this.native) return
+    this.nativeChrome.hide()
+    // The next page's entry, which took this one's mode.
+    history.scrollRestoration = "auto"
+  }
+
+  /**
+   * On iOS, back on a theme the page scrolls to it itself. WebKit also
+   * restoring where the entry was left (the top, from a filtered list) won on
+   * screen only: blank rows until a touch.
+   */
+  private leaving({ url, navigationTrigger }: NavigationStart): void {
+    // Imperative: on a step through history the entry is already another's.
+    if (!this.native || this.android) return
+    if (navigationTrigger !== "imperative") return
+    if (/^\/indice(?:[/?#]|$)/.test(url)) return
+    history.scrollRestoration = this.slug() ? "manual" : "auto"
   }
 
   /** A book chosen in the picker, as the reader goes to one: the index itself opens at its top. */
@@ -803,7 +821,9 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     // Far off, as often as not: a long smooth scroll would only disorient.
     this.scrollSmoothly = false
     // A step of its own, unlike opening a theme: Back returns to the one that
-    // sent the reader here.
+    // sent the reader here. Nothing scrolls there but the browser's own
+    // restoring, which an earlier visit to the reader may have turned off.
+    if (this.native) history.scrollRestoration = "auto"
     this.expand(slug, true)
     afterNextRender(
       () =>

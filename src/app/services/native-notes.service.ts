@@ -1,8 +1,24 @@
-import { effect, Injectable, Injector, inject, untracked } from "@angular/core"
+import {
+  effect,
+  Injectable,
+  Injector,
+  inject,
+  signal,
+  untracked,
+} from "@angular/core"
 import { toSignal } from "@angular/core/rxjs-interop"
 import { Router } from "@angular/router"
-import { Subscription } from "rxjs"
-import { entriesOf, type MyNotesEntry } from "../utils/notes-entries"
+import { auditTime, Subject, Subscription } from "rxjs"
+import {
+  type ChapterVerses,
+  chapterVerses,
+  entriesOf,
+  excerpt,
+  type MyNotesEntry,
+  mergedRows,
+  textOf,
+} from "../utils/notes-entries"
+import { BibleApiService } from "./bible-api.service"
 import { BookService } from "./book.service"
 import { MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
@@ -10,29 +26,41 @@ import type { NotesSheetEntry, NotesSheetState } from "./native-chrome.types"
 import { noteKept } from "./notes.service"
 import { NotesBackupService } from "./notes-backup.service"
 
+/** Chapters that arrive this close together redraw the sheet once. */
+const TEXTS_EVERY_MS = 250
+
 const WARNING = "As suas notas só ficam guardadas até fechar esta página."
 /** As the page says it: with something to keep, a copy is the way. */
 const WARNING_ADVICE = " Use «Guardar uma cópia» já, para as não perder."
 
 /** The sheet's row for an entry of the list. */
-export function notesSheetEntry(entry: MyNotesEntry): NotesSheetEntry {
+export function notesSheetEntry(
+  entry: MyNotesEntry,
+  chapters: ChapterVerses,
+): NotesSheetEntry {
   const color = entry.color ?? null
+  const text = textOf(entry, chapters)
   return {
     key: entry.key,
     label: entry.label,
     title: entry.title ?? null,
     note: entry.note ?? null,
     color,
-    spoken: color
-      ? `Sublinhado a ${color.name.toLocaleLowerCase("pt")}: ${entry.label}`
-      : `Nota: ${entry.label}`,
+    text: text ? excerpt(text) : null,
+    spoken: [
+      entry.label,
+      color && `sublinhado a ${color.name.toLocaleLowerCase("pt")}`,
+      entry.note !== undefined && "nota",
+    ]
+      .filter(Boolean)
+      .join(", "),
   }
 }
 
 /**
  * «As minhas notas» as a native sheet in the iOS and Android apps. The sheet
- * only draws the list and reports taps: the order and the wording are the
- * web's (entriesOf), and «Guardar uma cópia» and «Restaurar» are the page's
+ * only draws the list and reports taps: the rows, their order and the wording
+ * are the web's (entriesOf, mergedRows), and «Guardar uma cópia» and «Restaurar» are the page's
  * own (NotesBackupService). The sheet follows the marks while it is open.
  */
 @Injectable({ providedIn: "root" })
@@ -41,6 +69,7 @@ export class NativeNotesService {
   private readonly marks = inject(MarksService)
   private readonly bookService = inject(BookService)
   private readonly backup = inject(NotesBackupService)
+  private readonly api = inject(BibleApiService)
   private readonly router = inject(Router)
   private readonly injector = inject(Injector)
   private readonly books = toSignal(this.bookService.books$, {
@@ -62,6 +91,23 @@ export class NativeNotesService {
     let entries: MyNotesEntry[] = []
     let shown = false
     let presented = false
+    // Per session: a chapter that failed is asked for again on the next open.
+    const chapters = signal<ChapterVerses>(new Map())
+    const wanted = new Subject<MyNotesEntry>()
+    session.add(
+      wanted
+        .pipe(
+          chapterVerses((book, chapter) => this.api.getChapter(book, chapter)),
+          auditTime(TEXTS_EVERY_MS),
+        )
+        .subscribe((all) => chapters.set(all)),
+    )
+    const rows = () =>
+      mergedRows(
+        entriesOf(this.marks.all(), this.books(), (book) =>
+          this.bookService.getUrlAbrv(book),
+        ),
+      )
 
     const state = (): NotesSheetState => ({
       title: "As minhas notas",
@@ -72,16 +118,15 @@ export class NativeNotesService {
       canSave: entries.length > 0,
       empty:
         "Ainda não há notas nem sublinhados. Toque num versículo para o sublinhar ou escrever uma nota.",
-      entries: entries.map(notesSheetEntry),
+      entries: entries.map((entry) => notesSheetEntry(entry, chapters())),
     })
 
     const follow = effect(
       () => {
-        entries = entriesOf(this.marks.all(), this.books(), (book) =>
-          this.bookService.getUrlAbrv(book),
-        )
+        entries = rows()
         const next = state()
         untracked(() => {
+          for (const entry of entries) wanted.next(entry)
           if (shown) this.nativeChrome.updateNotes(next)
         })
       },
@@ -116,9 +161,7 @@ export class NativeNotesService {
     )
 
     // The list as it is, for the first state.
-    entries = entriesOf(this.marks.all(), this.books(), (book) =>
-      this.bookService.getUrlAbrv(book),
-    )
+    entries = rows()
     shown = true
     return this.nativeChrome.showNotes(state()).then((up) => {
       // Replaced while it waited: another request has the say now.

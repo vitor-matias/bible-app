@@ -1,5 +1,6 @@
 package org.capuchinhos.biblia.chrome
 
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -73,6 +74,30 @@ class LargeTextTest {
         assertEquals(FittedPassage(0, 1f, caret = false, fits = true), fitPassage(listOf(255, 230), withCaret = 200, bare = 260, minScale = 1f))
         // At large text, shrinking the shortest with its ▾ still comes first.
         assertEquals(FittedPassage(1, 0.86f, caret = true, fits = true), fitPassage(listOf(255, 230), withCaret = 200, bare = 260, minScale = 0.5f))
+    }
+
+    @Test
+    fun aPassageShrinksPastTheSmallestSizeRatherThanLoseItsNumber() {
+        // "Sl 104" at font scale 2.0 on a narrow bar: cut, or wrapped, it read "Sl".
+        assertEquals(FittedPassage(0, 0.4f, caret = false, fits = true), fitPassage(listOf(900), withCaret = 280, bare = 362, minScale = 0.5f, numbered = true))
+        assertEquals(FittedPassage(1, 0.93f, caret = true, fits = true), fitPassage(listOf(600, 300), withCaret = 280, bare = 362, minScale = 0.5f, numbered = true))
+    }
+
+    @Test
+    fun theBookBadgeGrowsWithItsText() {
+        assertEquals(40.dp, leadingBadgeSize(1f))
+        assertEquals(50.dp, leadingBadgeSize(1.25f))
+        assertEquals(56.dp, leadingBadgeSize(1.8f))
+        assertEquals(40.dp, leadingBadgeSize(0.85f))
+    }
+
+    @Test
+    fun theChapterGridsTilesAndColumnsGrowWithTheirNumbers() {
+        assertEquals(56.dp, chapterTileHeight(1f))
+        assertEquals(64.dp, chapterColumnWidth(1f))
+        assertEquals(84.dp, chapterTileHeight(1.5f))
+        assertEquals(84.dp, chapterColumnWidth(1.5f))
+        assertEquals(56.dp, chapterTileHeight(0.85f))
     }
 
     @Test

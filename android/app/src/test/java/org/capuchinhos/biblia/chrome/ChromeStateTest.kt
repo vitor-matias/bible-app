@@ -240,7 +240,7 @@ class ChromeStateTest {
                  "entries":[{"key":"n:mt-5-3","label":"Mateus 5,3","title":"Pobres","note":"Felizes","color":null,
                    "spoken":"Nota: Mateus 5,3"},
                   {"key":"h:jo-3-16","label":"João 3,16","title":null,"note":null,
-                   "color":{"id":"blue","name":"Azul","swatch":"#3d8bfd"},"spoken":"Sublinhado a azul: João 3,16"}]}
+                   "color":{"id":"blue","name":"Azul","swatch":"#3d8bfd"},"text":"Tanto amou Deus","spoken":"João 3,16, sublinhado a azul"}]}
                 """,
             ),
         )
@@ -256,6 +256,9 @@ class ChromeStateTest {
         // JSON null is no title or note, not the word "null".
         assertNull(sheet.entries[1].title)
         assertNull(sheet.entries[1].note)
+        // No text yet, or none to be had.
+        assertNull(sheet.entries[0].text)
+        assertEquals("Tanto amou Deus", sheet.entries[1].text)
         assertEquals(MarkColor("blue", "Azul", 0xFF3D8BFD.toInt()), sheet.entries[1].color)
     }
 
@@ -267,6 +270,16 @@ class ChromeStateTest {
         assertEquals("Só até fechar.", sheet.warning)
         assertFalse(sheet.canSave)
         assertTrue(sheet.entries.isEmpty())
+    }
+
+    // Passage, colour, note, then the verses: each once.
+    @Test
+    fun saysANotesRowInOrder() {
+        val entry = NotesSheetState.Entry(
+            "k", "Mt 5,3", "Pobres", "Voltar", color = null, spoken = "Mt 5,3, nota", text = "Felizes",
+        )
+        assertEquals("Mt 5,3, nota. Pobres. Voltar. Felizes", noteRowSpoken(entry))
+        assertEquals("Mt 5,3, nota", noteRowSpoken(entry.copy(title = null, note = "", text = null)))
     }
 
     // The list is keyed by them: a repeat would crash it.
@@ -352,6 +365,15 @@ class ChromeStateTest {
             listOf(FootnotesSheetState.Part("Ver ", null), FootnotesSheetState.Part("Sl 1,1", 0)),
             footnotes.notes.single().parts,
         )
+    }
+
+    // An older web app sends no order: footnotes first.
+    @Test
+    fun readsWhichPartOfTheNoteSheetComesFirst() {
+        val footnotes = """"footnotes":{"fontScale":1,"notes":[{"reference":"1.","parts":[{"text":"Ver"}]}]}"""
+        assertTrue(NoteSheetState.from(call("""{"title":"t","noteFirst":true,$footnotes}""")).noteFirst)
+        assertFalse(NoteSheetState.from(call("""{"title":"t",$footnotes}""")).noteFirst)
+        assertFalse(NoteSheetState.from(call("""{"title":"t","noteFirst":true}""")).noteFirst)
     }
 
     // Null, absent or empty: the plain editor, as before.

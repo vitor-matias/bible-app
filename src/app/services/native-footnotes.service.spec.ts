@@ -210,6 +210,16 @@ describe("NativeFootnotesService", () => {
     expect(shown().fontScale).toBe(1.25)
   })
 
+  // Android's sheet is zoomed by the system's text size, as the page is.
+  it("holds the size to 235% with Android's text zoom", () => {
+    const root = document.documentElement
+    root.style.setProperty("--text-zoom", "2")
+    fontSizes = { reader: 220 }
+    service.open([footnote], verse)
+    root.style.removeProperty("--text-zoom")
+    expect(shown().fontScale).toBe(1.17)
+  })
+
   // The native sheets stayed justified, with rivers on a phone, beside the
   // reader's ragged-right verses.
   it("sets the notes as the reader's text is set", () => {

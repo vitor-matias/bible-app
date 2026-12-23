@@ -73,12 +73,14 @@
 
 /* At the largest sizes a long word is wider than the line and was cut
    anywhere ("Consternaç/ão"): there a hyphen is the lesser evil, in long words
-   alone where the browser can tell (not Safari). As the text's, not for a
-   reader who chose it unhyphenated. */
+   alone. iOS ignores hyphenate-limit-chars, hence the -webkit- limits. As the
+   text's, not for a reader who chose it unhyphenated. */
 .large-text .bookBlock :is(h1, h2, h3, h4, h5, h6),
 .large-text .bookBlock verse-section .section {
   hyphens: inherit;
   hyphenate-limit-chars: 10;
+  -webkit-hyphenate-limit-before: 5;
+  -webkit-hyphenate-limit-after: 4;
 }
 
 /* outlined.css only styles .material-symbols-outlined, but Angular Material
@@ -683,8 +685,13 @@ span {
   color: inherit;
 }
 
+/* The chapter's drop number (VerseComponent) is never wider than the line:
+   three digits at the largest sizes broke into "10/4". vw is zoomed by
+   Android's WebView too, hence the division. */
 .chapterNumber {
   color: dimgray;
+  font-size: min(315%, 45vw / var(--text-zoom, 1));
+  white-space: nowrap;
 }
 
 a:not(.floating-nav-button) {
@@ -2192,9 +2199,21 @@ body:not(.native-chrome, .platform-ios, .platform-android) .paged-view {
   overflow-wrap: anywhere;
 }
 
+/* Search results are verses too: a word wider than the card breaks in it,
+   with a hyphen where it can, rather than being cut at its edge. */
+.search-container .result-card {
+  overflow-wrap: anywhere;
+}
+
+/* At the large sizes alone: at ordinary ones nothing was cut. */
+.search-container.large-text .verse-text {
+  hyphens: auto;
+}
+
 /* Android's narrow measure (about 38 characters) hyphenated six lines in
    fifteen, three in a row, down to two-letter fragments ("so-bre"). Words
    of seven letters or more only, three on either side; balanced endings. */
+.platform-android .search-container .verse-text,
 .platform-android .bookBlock {
   hyphenate-limit-chars: 7 3 3;
   text-wrap: pretty;
@@ -2233,6 +2252,7 @@ body:not(.native-chrome, .platform-ios, .platform-android) .paged-view {
    hyphenated as the ragged defaults are (unhyphenated, a verse number was
    left alone at a line's end), with balanced endings; or justified, the phone default's
    ragged-right included. */
+html.ragged-text .search-container .verse-text,
 html.ragged-text .bookBlock {
   text-align: start;
   hyphens: auto;

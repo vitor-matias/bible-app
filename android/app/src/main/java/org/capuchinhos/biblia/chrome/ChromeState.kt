@@ -794,10 +794,12 @@ data class NotesSheetState(
         val title: String?,
         /** The note's text; null for a highlight. */
         val note: String?,
-        /** The highlight's colour; null for a note. */
+        /** The highlight's colour; null for a note on its own. */
         val color: MarkColor?,
-        /** What TalkBack says first: "Nota: Mateus 5,3". */
+        /** What TalkBack says first: "Mateus 5,3, sublinhado a azul, nota". */
         val spoken: String,
+        /** The start of the verses' text; null until loaded, or without it. */
+        val text: String? = null,
     )
 
     companion object {
@@ -815,6 +817,7 @@ data class NotesSheetState(
                     note = entry.optNullableString("note"),
                     color = entry.optJSONObject("color")?.let(MarkColor::from),
                     spoken = entry.optString("spoken"),
+                    text = entry.optNullableString("text"),
                 )
             }
                 // The list is keyed by them: a repeat would crash it.
@@ -878,8 +881,10 @@ data class NoteSheetState(
     /** Under the field: where the note is kept. */
     val footnote: String,
     val canDelete: Boolean,
-    /** The verse's footnotes, shown above the field (the one sheet for both); null for none. */
+    /** The verse's footnotes, in the one sheet for both symbols; null for none. */
     val footnotes: FootnotesSheetState? = null,
+    /** Opened from the pencil: the note comes before the footnotes. */
+    val noteFirst: Boolean = false,
 ) {
     companion object {
         fun from(call: PluginCall) = NoteSheetState(
@@ -890,7 +895,7 @@ data class NoteSheetState(
             canDelete = call.getBoolean("canDelete", false)!!,
             // None to show is no block: the plain editor, keyboard up.
             footnotes = call.data.optJSONObject("footnotes")?.let(FootnotesSheetState::from)?.takeIf { it.notes.isNotEmpty() },
-        )
+        ).let { it.copy(noteFirst = it.footnotes != null && call.getBoolean("noteFirst", false)!!) }
     }
 }
 

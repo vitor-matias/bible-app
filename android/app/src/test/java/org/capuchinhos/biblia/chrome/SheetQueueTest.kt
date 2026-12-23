@@ -162,4 +162,22 @@ class SheetQueueTest {
         assertEquals(null, noteSheetWayBack(shared, Toast(2, "Copiado", button = false)))
         assertEquals(null, noteSheetWayBack(shared.copy(footnotes = null), back))
     }
+
+    // Testers who tapped the pencil saw only footnotes: the note looked lost.
+    @Test
+    fun theTappedPartOfTheNoteSheetComesFirst() {
+        val footnotes = FootnotesSheetState(title = "", fontScale = 1f, notes = listOf(FootnotesSheetState.Note("1.", emptyList())))
+        val marker = NoteSheetState("Sl 23,1", "x", "p", "f", canDelete = true, footnotes = footnotes)
+        assertEquals(listOf(NotePart.Footnotes, NotePart.Note), noteSheetParts(marker))
+        assertEquals(listOf(NotePart.Note, NotePart.Footnotes), noteSheetParts(marker.copy(noteFirst = true)))
+        assertEquals(listOf(NotePart.Note), noteSheetParts(marker.copy(footnotes = null)))
+        // A third of the screen at most, and never under the field's four lines.
+        assertEquals(11, noteMaxLines(900, 24f))
+        assertEquals(4, noteMaxLines(400, 48f))
+        // Typing, four lines: at large text a taller field left «Apagar nota» under the keyboard.
+        assertEquals(4, noteMaxLines(900, 24f, keyboard = true))
+        // Longer than the field, it opens at its first line, which the cursor at the end scrolled away.
+        assertEquals(0, noteField("Uma nota", toRead = true).selection.start)
+        assertEquals(8, noteField("Uma nota").selection.start)
+    }
 }

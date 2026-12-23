@@ -1,3 +1,4 @@
+import { DOCUMENT } from "@angular/common"
 import { Injectable, inject } from "@angular/core"
 import { Router } from "@angular/router"
 import type { Subscription } from "rxjs"
@@ -5,7 +6,10 @@ import {
   getVerseQueryParams,
   parseReferences,
 } from "../components/verse/verse.utils"
-import { startingFontSize } from "../directives/unified-gesture.directive"
+import {
+  startingFontSize,
+  textZoom,
+} from "../directives/unified-gesture.directive"
 import { passageLabel } from "../utils/passage-label"
 import { AnalyticsService } from "./analytics.service"
 import { BibleReferenceService } from "./bible-reference.service"
@@ -41,6 +45,7 @@ export class NativeFootnotesService {
   private readonly bookService = inject(BookService)
   private readonly preferences = inject(PreferencesService)
   private readonly systemTextSize = inject(SystemTextSizeService)
+  private readonly document = inject(DOCUMENT)
   private readonly textAlign = inject(TextAlignService)
   private readonly router = inject(Router)
   private readonly analytics = inject(AnalyticsService)
@@ -98,8 +103,10 @@ export class NativeFootnotesService {
       // The reader's size, as AA leaves it: the web sheet's own (pinched
       // in that sheet) has no way to change here.
       fontScale:
-        (startingFontSize(this.preferences.getFontSize("reader"), () =>
-          this.systemTextSize.percent(),
+        (startingFontSize(
+          this.preferences.getFontSize("reader"),
+          () => this.systemTextSize.percent(),
+          textZoom(this.document),
         ) ?? 100) / 100,
       // As the reader's text: justified notes beside ragged verses opened
       // rivers on a phone.
