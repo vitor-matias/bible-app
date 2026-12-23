@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +53,7 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomAppBarDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -88,6 +91,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -325,6 +329,48 @@ internal val SELECTION_ACTIONS = listOf(
     Triple(R.drawable.ic_share, "Partilhar", "selection-share"),
 )
 
+/** A touch target, which an icon button takes, and the air the row keeps to spare for each pair of neighbours. */
+private const val ICON_BUTTON_DP = 48f
+private const val BUTTON_GAP_DP = 8f
+
+/**
+ * Which of the selection bar's buttons say their name: all four on a wide
+ * screen; else Sublinhar and Nota, the two whose icons read as two pencils,
+ * beside Copiar and Partilhar's icons, where their [words] buttons fit [room];
+ * else none. Widths in dp.
+ */
+internal fun selectionWords(screenWidthDp: Int, fontScale: Float, room: Float, words: List<Float>): Set<String> {
+    if (screenWidthDp >= 480 && fontScale <= 1.3f) return setOf("Sublinhar", "Nota", "Copiar", "Partilhar")
+    val width = words.sum() + 2 * ICON_BUTTON_DP + (words.size + 1) * BUTTON_GAP_DP
+    return if (width <= room) setOf("Sublinhar", "Nota") else emptySet()
+}
+
+/** A Material text button with a leading icon, its label on one line. */
+@Composable
+private fun WordButton(@DrawableRes icon: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
+        Icon(painterResource(icon), contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        Text(label, maxLines = 1, softWrap = false)
+    }
+}
+
+/** How wide a [WordButton] saying each of [labels] is, in dp. */
+@Composable
+private fun wordButtonWidths(labels: List<String>): List<Float> {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = MaterialTheme.typography.labelLarge
+    val padding = ButtonDefaults.TextButtonWithIconContentPadding
+    val direction = LocalLayoutDirection.current
+    val around = padding.calculateStartPadding(direction) + padding.calculateEndPadding(direction) +
+        ButtonDefaults.IconSize + ButtonDefaults.IconSpacing
+    return labels.map { label ->
+        val text = with(density) { measurer.measure(label, style, maxLines = 1).size.width.toDp() }
+        maxOf(ButtonDefaults.MinWidth, around + text).value
+    }
+}
+
 /**
  * The contextual top bar's title: "Sl 119,103-105", which TalkBack says in
  * full. Not a live region: the page announces each verse chosen.
@@ -343,7 +389,7 @@ private fun SelectionTitle(title: String, label: String?) {
 
 /**
  * Material 3's bottom app bar for chosen verses, actions only: highlight (a
- * menu of colours), note, copy and share. Labels where they fit.
+ * menu of colours), note, copy and share. Words where they fit ([selectionWords]).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -356,63 +402,62 @@ private fun SelectionBar(chrome: ChromeController, colors: List<MarkColor>, curr
         horizontalArrangement = Arrangement.Start,
         expandedHeight = BarMetrics.selectionBar.dp,
     ) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-            val wide = LocalConfiguration.current.screenWidthDp >= 480 && LocalDensity.current.fontScale <= 1.3f
-            if (colors.isNotEmpty()) {
-                var open by remember { mutableStateOf(false) }
-                Box {
-                    if (wide) {
-                        TextButton(onClick = { open = true }, enabled = enabled) {
-                            Icon(painterResource(R.drawable.ic_ink_highlighter), contentDescription = null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Sublinhar")
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val words = selectionWords(
+                LocalConfiguration.current.screenWidthDp,
+                LocalDensity.current.fontScale,
+                maxWidth.value,
+                wordButtonWidths(if (colors.isEmpty()) listOf("Nota") else listOf("Sublinhar", "Nota")),
+            )
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+                if (colors.isNotEmpty()) {
+                    var open by remember { mutableStateOf(false) }
+                    Box {
+                        if ("Sublinhar" in words) {
+                            WordButton(R.drawable.ic_ink_highlighter, "Sublinhar", enabled) { open = true }
+                        } else {
+                            BarButton(R.drawable.ic_ink_highlighter, "Sublinhar", enabled) { open = true }
                         }
-                    } else {
-                        BarButton(R.drawable.ic_ink_highlighter, "Sublinhar", enabled) { open = true }
-                    }
-                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                        fun mark(id: String) {
-                            open = false
-                            chrome.sendWithColor("selection-mark", id)
-                        }
-                        DropdownMenuItem(
-                            text = { Text("Sem cor") },
-                            onClick = { mark("none") },
-                            modifier = if (current == "none") Modifier.semantics { selected = true } else Modifier,
-                            trailingIcon = if (current == "none") {
-                                { Icon(painterResource(R.drawable.ic_check), contentDescription = "Selecionado") }
-                            } else {
-                                null
-                            },
-                            leadingIcon = {
-                                Box(Modifier.size(20.dp).border(2.dp, MaterialTheme.colorScheme.outline, CircleShape))
-                            },
-                        )
-                        for (color in colors) {
+                        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                            fun mark(id: String) {
+                                open = false
+                                chrome.sendWithColor("selection-mark", id)
+                            }
                             DropdownMenuItem(
-                                text = { Text(color.name) },
-                                onClick = { mark(color.id) },
-                                modifier = if (color.id == current) Modifier.semantics { selected = true } else Modifier,
-                                leadingIcon = { Box(Modifier.size(20.dp).background(Color(color.swatch), CircleShape)) },
-                                trailingIcon = if (color.id == current) {
+                                text = { Text("Sem cor") },
+                                onClick = { mark("none") },
+                                modifier = if (current == "none") Modifier.semantics { selected = true } else Modifier,
+                                trailingIcon = if (current == "none") {
                                     { Icon(painterResource(R.drawable.ic_check), contentDescription = "Selecionado") }
                                 } else {
                                     null
                                 },
+                                leadingIcon = {
+                                    Box(Modifier.size(20.dp).border(2.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                                },
                             )
+                            for (color in colors) {
+                                DropdownMenuItem(
+                                    text = { Text(color.name) },
+                                    onClick = { mark(color.id) },
+                                    modifier = if (color.id == current) Modifier.semantics { selected = true } else Modifier,
+                                    leadingIcon = { Box(Modifier.size(20.dp).background(Color(color.swatch), CircleShape)) },
+                                    trailingIcon = if (color.id == current) {
+                                        { Icon(painterResource(R.drawable.ic_check), contentDescription = "Selecionado") }
+                                    } else {
+                                        null
+                                    },
+                                )
+                            }
                         }
                     }
                 }
-            }
-            for ((icon, label, action) in SELECTION_ACTIONS) {
-                if (wide) {
-                    TextButton(onClick = { chrome.send(action) }, enabled = enabled) {
-                        Icon(painterResource(icon), contentDescription = null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(label)
+                for ((icon, label, action) in SELECTION_ACTIONS) {
+                    if (label in words) {
+                        WordButton(icon, label, enabled) { chrome.send(action) }
+                    } else {
+                        BarButton(icon, label, enabled) { chrome.send(action) }
                     }
-                } else {
-                    BarButton(icon, label, enabled) { chrome.send(action) }
                 }
             }
         }
