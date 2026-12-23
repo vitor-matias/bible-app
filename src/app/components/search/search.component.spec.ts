@@ -2118,6 +2118,153 @@ describe("SearchComponent", () => {
       )
     })
 
+    describe("when the connection returns", () => {
+      const offlineNote = "Sem ligação: procura as palavras no texto guardado."
+      const failedNote = "A pesquisa pelo sentido não respondeu"
+      const found = {
+        verses: [stored("psa", 23, "O Senhor é meu pastor.")],
+        total: 1,
+        currentPage: 1,
+        totalPages: 1,
+      } as VersePage
+      let answer: Subject<VersePage>
+      const text = () => fixture.nativeElement.textContent as string
+      const reconnect = () => {
+        network.isOffline = false
+        network.isOffline$.next(false)
+      }
+      const search = async (matches: Verse[] | null) => {
+        offlineSearch.search.mockResolvedValue(matches)
+        fixture.detectChanges()
+        await component.onSearchSubmit("luz")
+        fixture.detectChanges()
+      }
+      const matches = () => [stored("gen", 3, "Faça-se a luz.")]
+
+      beforeEach(() => {
+        answer = new Subject<VersePage>()
+        apiService.search.mockReturnValue(answer)
+        vi.spyOn(console, "error").mockReturnValue(undefined)
+      })
+
+      it("searches again, the stored results staying until it answers", async () => {
+        await search(matches())
+        const field = document.createElement("input")
+        document.body.appendChild(field)
+        field.focus()
+
+        reconnect()
+        reconnect()
+
+        expect(apiService.search).toHaveBeenCalledTimes(1)
+        expect(apiService.search).toHaveBeenCalledWith("luz", 1)
+        expect(text()).toContain("Faça-se a luz.")
+        expect(text()).toContain(offlineNote)
+
+        answer.next(found)
+        answer.complete()
+        await fixture.whenStable()
+
+        expect(text()).toContain("O Senhor é meu pastor.")
+        expect(text()).not.toContain("Faça-se")
+        expect(component.statusMessage).toBe("1 resultado")
+        expect(analyticsService.track).toHaveBeenCalledTimes(1)
+        expect(router.navigate).not.toHaveBeenCalled()
+        expect(document.activeElement).toBe(field)
+        field.remove()
+      })
+
+      // It blamed the server, which was never asked.
+      it("still says there was no connection until the server answers", async () => {
+        await search(matches())
+        reconnect()
+        fixture.detectChanges()
+
+        expect(text()).toContain(offlineNote)
+        expect(text()).not.toContain(failedNote)
+      })
+
+      it("keeps the stored results, and says why, if the server fails", async () => {
+        await search(matches())
+        reconnect()
+        answer.error({ status: 500 })
+        await fixture.whenStable()
+
+        expect(text()).toContain("Faça-se a luz.")
+        expect(text()).toContain(failedNote)
+      })
+
+      it("searches what nothing was stored to search", async () => {
+        await search(null)
+        reconnect()
+        expect(text()).toContain("ainda não está guardada")
+
+        answer.next(found)
+        answer.complete()
+        await fixture.whenStable()
+
+        expect(text()).toContain("O Senhor é meu pastor.")
+      })
+
+      it("leaves a list that was scrolled", async () => {
+        document.documentElement.style.setProperty("--app-inset-bottom", "0px")
+        await search(
+          Array.from({ length: 40 }, (_, i) => stored("psa", i + 1, "luz")),
+        )
+        const list = fixture.nativeElement.querySelector(
+          ".results-section",
+        ) as HTMLElement
+        list.scrollTop = 300
+        expect(list.scrollTop).toBeGreaterThan(0)
+
+        reconnect()
+        fixture.detectChanges()
+
+        expect(apiService.search).not.toHaveBeenCalled()
+        expect(text()).toContain(offlineNote)
+        document.documentElement.style.removeProperty("--app-inset-bottom")
+      })
+
+      it.each(["Jo 1", "lu", ""])(
+        "leaves the page once the field says «%s»",
+        async (typed) => {
+          await search(matches())
+          component.onTyping(typed)
+
+          reconnect()
+
+          expect(apiService.search).not.toHaveBeenCalled()
+        },
+      )
+
+      it("drops an answer for a field edited meanwhile", async () => {
+        await search(matches())
+        reconnect()
+        component.onTyping("Jo 1")
+
+        answer.next(found)
+        await fixture.whenStable()
+
+        expect(component.searchResults[0].bookId).toBe("gen")
+      })
+
+      it("leaves what a failing server left to the stored Bible", async () => {
+        network.isOffline = false
+        network.isOffline$.next(false)
+        apiService.search.mockReturnValue(throwError(() => ({ status: 500 })))
+        await search(matches())
+        expect(text()).toContain(failedNote)
+
+        network.isOffline = true
+        network.isOffline$.next(true)
+        reconnect()
+        fixture.detectChanges()
+
+        expect(apiService.search).toHaveBeenCalledTimes(1)
+        expect(text()).toContain(failedNote)
+      })
+    })
+
     it("says when a passage isn't stored yet", async () => {
       referenceService.extract.mockReturnValue([
         { match: "Jo 3,16", index: 0, book: "Jo", chapter: 3 },

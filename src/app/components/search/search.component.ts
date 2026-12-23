@@ -103,6 +103,12 @@ const STORED_PAGE_SIZE = 50
  */
 const MAX_PASSAGES = 20
 
+/**
+ * Stored matches searched because there was no connection, not because the
+ * server failed. Kept with the list, so also through Back (restore).
+ */
+const searchedOffline = new WeakSet<Verse[]>()
+
 /** Index themes offered at a time: each takes the room of a result or two. */
 const MAX_THEMES = 3
 
@@ -235,6 +241,9 @@ export class SearchComponent {
   private statusBeforeNoSuchPassage = ""
   /** Advanced by each edit of the field: a late 404 may have been edited away. */
   private inputRevision = 0
+  /** What the field last said or submitted, and the words last searched. */
+  private fieldText = ""
+  private searchedWords = ""
   readonly noSuchPassageMessage = NO_SUCH_PASSAGE
   /** Why it failed: no connection, or too many searches (HTTP 429). */
   searchFailedMessage = SEARCH_FAILED
@@ -319,8 +328,10 @@ export class SearchComponent {
     this.network.isOffline$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((offline) => {
+        const back = this.offline && !offline
         this.offline = offline
         this.cdr.markForCheck()
+        if (back) void this.searchAgain()
       })
 
     this.typed
@@ -434,6 +445,7 @@ export class SearchComponent {
     if (kept?.term !== term) return false
     this.searchTerm = kept.term
     this.fieldValue = kept.term
+    this.fieldText = kept.term
     this.themes = themesNamed(kept.term)
     this.hasSearched = true
     this.searchResults = kept.results
@@ -470,6 +482,7 @@ export class SearchComponent {
     // The field changed: a notice from an earlier reference no longer holds,
     // for the eye or for the status region (which returns to what it said).
     this.inputRevision++
+    this.fieldText = query
     if (this.noSuchPassage) this.statusMessage = this.statusBeforeNoSuchPassage
     this.noSuchPassage = false
     // Typing a reference submits nothing: the question would stay under it.
@@ -739,6 +752,7 @@ export class SearchComponent {
     const generation = ++this.searchGeneration
     const isStale = () => generation !== this.searchGeneration
     const revision = this.inputRevision
+    this.fieldText = query.trim()
     if (this.psalmChoice) this.dropPsalmChoice()
     // Back to what the status said before the notice: cleared here, the flag
     // no longer told an edit during this lookup to put it back.
@@ -876,6 +890,7 @@ export class SearchComponent {
     // Set only for text searches: a failed reference lookup leaves the
     // previous results on screen, and paging and highlighting read this.
     this.searchTerm = text
+    this.searchedWords = query.trim()
     if (!typed) this.fieldValue = text
     this.syncNativeChrome()
     this.hasSearched = true
@@ -889,40 +904,25 @@ export class SearchComponent {
       if (this.network.isOffline) {
         // The search by meaning runs on the server; the stored Bible can
         // still be searched for words.
-        const stored = await this.searchStoredBible(text)
+        const stored = await this.searchStoredBible(text, true)
         if (isStale()) return
         this.nothingStored = !stored
       } else {
         const results = await firstValueFrom(this.apiService.search(text, 1))
         if (isStale()) return
-        this.searchResults = results.verses.map((v) => this.toDisplayVerse(v))
-        this.totalResults = results.total
-        this.currentPage = 1
-        void this.analyticsService.track("search")
+        this.takeServerResults(results)
       }
       this.showResults(text, typed)
     } catch (error) {
       if (isStale()) return
       // The server couldn't answer: the stored Bible still can.
-      const stored = await this.searchStoredBible(text)
+      const stored = await this.searchStoredBible(text, this.network.isOffline)
       if (isStale()) return
       if (stored) {
         this.showResults(text, typed)
         return
       }
-      // Not "no results": the page says the search itself failed, and why.
-      console.error("Error loading search results:", error)
-      this.searchFailed = true
-      const status = httpStatus(error)
-      this.searchFailedMessage =
-        status === 429
-          ? SEARCH_RATE_LIMITED
-          : status === 400
-            ? SEARCH_TOO_LONG
-            : SEARCH_FAILED
-      this.searchResults = []
-      this.totalResults = 0
-      this.statusMessage = this.searchFailedMessage
+      this.showSearchFailed(error)
     } finally {
       if (!isStale()) {
         this.isLoading = false
@@ -930,6 +930,82 @@ export class SearchComponent {
         this.cdr.detectChanges()
       }
     }
+  }
+
+  private takeServerResults(results: VersePage): void {
+    this.searchResults = results.verses.map((v) => this.toDisplayVerse(v))
+    this.totalResults = results.total
+    this.currentPage = 1
+    void this.analyticsService.track("search")
+  }
+
+  /** Not "no results": the page says the search itself failed, and why. */
+  private showSearchFailed(error: unknown): void {
+    console.error("Error loading search results:", error)
+    this.searchFailed = true
+    const status = httpStatus(error)
+    this.searchFailedMessage =
+      status === 429
+        ? SEARCH_RATE_LIMITED
+        : status === 400
+          ? SEARCH_TOO_LONG
+          : SEARCH_FAILED
+    this.searchResults = []
+    this.totalResults = 0
+    this.statusMessage = this.searchFailedMessage
+  }
+
+  /**
+   * Whether the page still shows what a search without a connection found,
+   * untouched: not scrolled, the field as it was, nothing newer under way.
+   */
+  private awaitsConnection(): boolean {
+    const offlineResults =
+      this.nothingStored ||
+      (!!this.storedMatches && searchedOffline.has(this.storedMatches))
+    return (
+      offlineResults &&
+      this.hasSearched &&
+      !this.searching &&
+      !this.pendingSearch &&
+      !this.psalmChoice &&
+      !this.noSuchPassage &&
+      (this.fieldText === this.searchedWords ||
+        this.fieldText === this.searchTerm.trim()) &&
+      !this.resultsContainer?.nativeElement.scrollTop
+    )
+  }
+
+  /**
+   * The connection is back: the same words, searched by meaning. Not through
+   * onSearchSubmit, which could open a passage, and with what is on screen
+   * left until the answer.
+   */
+  private async searchAgain(): Promise<void> {
+    if (!this.awaitsConnection()) return
+    const generation = ++this.searchGeneration
+    const text = this.searchTerm
+    // Asked again once it answers: the reader may have moved on meanwhile.
+    const unwanted = () =>
+      generation !== this.searchGeneration || !this.awaitsConnection()
+    try {
+      const results = await firstValueFrom(this.apiService.search(text, 1))
+      if (unwanted()) return
+      this.storedMatches = null
+      this.nothingStored = false
+      this.takeServerResults(results)
+      this.showResults(text, true)
+    } catch (error) {
+      // Offline again: the note on screen still says why.
+      if (unwanted() || this.network.isOffline) return
+      if (this.storedMatches) {
+        searchedOffline.delete(this.storedMatches)
+      } else {
+        this.nothingStored = false
+        this.showSearchFailed(error)
+      }
+    }
+    this.cdr.detectChanges()
   }
 
   /**
@@ -960,7 +1036,10 @@ export class SearchComponent {
    * none is stored, as before the app has once been online, or when a newer
    * submit superseded the search meanwhile (its caller checks for that).
    */
-  private async searchStoredBible(text: string): Promise<boolean> {
+  private async searchStoredBible(
+    text: string,
+    offline: boolean,
+  ): Promise<boolean> {
     const generation = this.searchGeneration
     const matches = await this.offlineSearch.search(text)
     // Superseded: the page belongs to the newer submit.
@@ -970,6 +1049,8 @@ export class SearchComponent {
       this.totalResults = 0
       return false
     }
+    if (offline) searchedOffline.add(matches)
+    else searchedOffline.delete(matches)
     this.storedMatches = matches
     this.searchResults = matches
       .slice(0, STORED_PAGE_SIZE)
@@ -1029,7 +1110,7 @@ export class SearchComponent {
 
   /** Why the results are a word search, under their heading. */
   get storedResultsHint(): string {
-    return this.offline
+    return this.storedMatches && searchedOffline.has(this.storedMatches)
       ? "Sem ligação: procura as palavras no texto guardado. A pesquisa pelo sentido volta com a ligação."
       : "A pesquisa pelo sentido não respondeu: procura as palavras no texto guardado."
   }
