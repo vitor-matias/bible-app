@@ -723,6 +723,41 @@ describe("VerseSectionComponent", () => {
       }
     })
 
+    // Ex 12: «par.» after a link starts with its space, boxed alone.
+    it("starts no line with the space that follows a reference's link", () => {
+      const host = fixture.nativeElement as HTMLElement
+      const text = "(Mt 26,17 par.; Lc 8,4)"
+      mockBibleRef.extract.mockReturnValue([
+        { match: "Mt 26,17", index: 1, book: "mat", chapter: 26, verses: [] },
+        { match: "Lc 8,4", index: 16, book: "luk", chapter: 8, verses: [] },
+      ])
+      fixture.componentRef.setInput("changeLine", false)
+      fixture.componentRef.setInput("besideChapterNumber", true)
+      setData(
+        fixture,
+        makeVerse({
+          text: [
+            { type: "section", tag: "s2", text: "A Páscoa" },
+            { type: "references", text },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+
+      const spaces = [...host.querySelectorAll(".kept-space > .ref-space")]
+      expect(spaces.length).toBe(4)
+      for (let width = 90; width <= 260; width++) {
+        host.style.cssText = `display: block; width: ${width}px`
+        const start = host.getBoundingClientRect().left
+        for (const space of spaces) {
+          expect(
+            space.getBoundingClientRect().left,
+            `at ${width}px`,
+          ).toBeGreaterThan(start + 1)
+        }
+      }
+    })
+
     // «Diálogo      com      Nicodemos      —»: a justified line the verse text
     // can't join stretched the heading's spaces (styles.css; Chromium, Firefox).
     describe("a run-in heading beside the chapter number in justified text", () => {
