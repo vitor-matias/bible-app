@@ -1058,8 +1058,9 @@ private fun Footnotes(state: FootnotesSheetState, modifier: Modifier = Modifier,
  * A verse's note: a field, ✕, and Apagar nota for a note that exists.
  * What is typed goes to the web app as it changes; the controller sends it
  * once more as the sheet goes. Alone, the field is focused with the keyboard
- * up. With the verse's footnotes (the one sheet for both symbols) they come
- * first, to be read: the keyboard waits for a tap in the field.
+ * up. With the verse's footnotes (the one sheet for both symbols) what was
+ * tapped comes first, the pencil's note or the footnotes, to be read: the
+ * keyboard waits for a tap in the field.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -1079,6 +1080,11 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
     // Typing under the footnotes: the field and its buttons come into view
     // above the keyboard, which pads the sheet as it rises.
     val writing = remember { BringIntoViewRequester() }
+    // Above the footnotes the note is shown whole, so far as leaves them in sight.
+    val wholeLines = noteMaxLines(
+        LocalConfiguration.current.screenHeightDp,
+        with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp().value },
+    )
     var focused by remember { mutableStateOf(false) }
     val keyboard = WindowInsets.isImeVisible
     LaunchedEffect(focused, keyboard) { if (focused && footnotes != null) writing.bringIntoView() }
@@ -1100,6 +1106,7 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
             maxLines = when {
                 short -> 2
                 landscape -> 3
+                state.noteFirst -> wholeLines
                 else -> Int.MAX_VALUE
             },
             supportingText = if (short) null else { { Text(state.footnote) } },
@@ -1145,39 +1152,61 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
                 }
                 // Opened from a footnote marker, as the footnotes sheet was: its way back with it.
                 SheetWayBack(chrome, closer, noteSheetWayBack(state, chrome.toast))
-                footnotes?.let {
-                    Footnotes(it, Modifier.padding(end = 12.dp, bottom = 16.dp)) { link ->
-                        closer.close { chrome.footnoteLink(link) }
+                for (part in noteSheetParts(state)) {
+                    // Named when the note comes first: the footnotes follow «Apagar nota».
+                    if (state.noteFirst) {
+                        Caption(if (part == NotePart.Note) "Notas pessoais" else "Notas de rodapé")
+                        Spacer(Modifier.height(8.dp))
                     }
-                }
-                if (landscape) {
-                    // On its side, the buttons beside the field, as without
-                    // footnotes: above the keyboard there is room for that row only.
-                    Row(
-                        Modifier.bringIntoViewRequester(writing),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        noteInput(Modifier.weight(1f))
-                        // Level with the field's first line, not with the line under it.
-                        Row(
-                            Modifier.heightIn(min = OutlinedTextFieldDefaults.MinHeight),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (state.canDelete) delete()
-                            close()
+                    when (part) {
+                        NotePart.Footnotes -> footnotes?.let {
+                            Footnotes(it, Modifier.padding(end = 12.dp, bottom = 16.dp)) { link ->
+                                closer.close { chrome.footnoteLink(link) }
+                            }
                         }
-                    }
-                } else {
-                    Column(Modifier.bringIntoViewRequester(writing)) {
-                        noteInput(Modifier.fillMaxWidth().padding(end = 12.dp))
-                        if (state.canDelete) Box(Modifier.padding(top = 8.dp)) { delete() }
+                        NotePart.Note -> if (landscape) {
+                            // On its side, the buttons beside the field, as without
+                            // footnotes: above the keyboard there is room for that row only.
+                            Row(
+                                Modifier.bringIntoViewRequester(writing),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                noteInput(Modifier.weight(1f))
+                                // Level with the field's first line, not with the line under it.
+                                Row(
+                                    Modifier.heightIn(min = OutlinedTextFieldDefaults.MinHeight),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (state.canDelete) delete()
+                                    close()
+                                }
+                            }
+                        } else {
+                            Column(Modifier.bringIntoViewRequester(writing)) {
+                                noteInput(Modifier.fillMaxWidth().padding(end = 12.dp))
+                                if (state.canDelete) Box(Modifier.padding(top = 8.dp)) { delete() }
+                            }
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/** The note sheet's parts, in the order they're read. */
+internal enum class NotePart { Footnotes, Note }
+
+internal fun noteSheetParts(state: NoteSheetState): List<NotePart> =
+    when {
+        state.footnotes == null -> listOf(NotePart.Note)
+        state.noteFirst -> listOf(NotePart.Note, NotePart.Footnotes)
+        else -> listOf(NotePart.Footnotes, NotePart.Note)
+    }
+
+/** The field's lines above the footnotes: under a third of the screen, however large the text. */
+internal fun noteMaxLines(screenHeightDp: Int, lineDp: Float): Int = (screenHeightDp * 0.3f / lineDp).toInt().coerceAtLeast(4)
 
 /** A note with the cursor after it, to write on, as iOS opens it. */
 internal fun noteField(text: String) = TextFieldValue(text, TextRange(text.length))
