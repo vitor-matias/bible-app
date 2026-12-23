@@ -319,6 +319,21 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertNotNil(item.image)
     }
 
+    // In page view the arrows turn pages, and VoiceOver must say so.
+    func testTheArrowsAreNamedForWhatTheyTurn() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        let chapters = ["Capítulo anterior", "Capítulo seguinte"]
+        let pages = ["Página anterior", "Página seguinte"]
+        // The same chapter open throughout, its view switched in place.
+        for (viewMode, names) in [("paged", pages), ("scrolling", chapters), ("paged", pages), (nil, chapters)] {
+            var options: [String: Any] = ["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true]
+            options["viewMode"] = viewMode
+            chrome.apply(state(options))
+            XCTAssertEqual([chrome.previousItem.title, chrome.nextItem.title], names, viewMode ?? "no view mode")
+        }
+    }
+
     // MARK: Verse selection
 
     func testReadsTheSelectionTitleOrNone() {

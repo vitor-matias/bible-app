@@ -70,6 +70,10 @@ extension ChromeViewController {
         filterItem.isEnabled = enabled
         previousItem.isEnabled = enabled && state.canGoPrevious
         nextItem.isEnabled = enabled && state.canGoNext
+        // In page view they turn pages, and are named for it, as Android's are.
+        let unit = state.viewMode == "paged" ? "Página" : "Capítulo"
+        previousItem.title = "\(unit) anterior"
+        nextItem.title = "\(unit) seguinte"
         fittedToolbarWidth = toolbarWidth
         // A list's filter takes the arrows' place, on a page without them.
         let arrows = state.chapterNavigation ? [previousItem, nextItem]
