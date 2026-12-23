@@ -76,6 +76,13 @@ class LargeTextTest {
     }
 
     @Test
+    fun aPassageShrinksPastTheSmallestSizeRatherThanLoseItsNumber() {
+        // "Sl 104" at font scale 2.0 on a narrow bar: cut, or wrapped, it read "Sl".
+        assertEquals(FittedPassage(0, 0.4f, caret = false, fits = true), fitPassage(listOf(900), withCaret = 280, bare = 362, minScale = 0.5f, numbered = true))
+        assertEquals(FittedPassage(1, 0.93f, caret = true, fits = true), fitPassage(listOf(600, 300), withCaret = 280, bare = 362, minScale = 0.5f, numbered = true))
+    }
+
+    @Test
     fun theViewButtonSaysItsNameFirst() {
         assertEquals("Vista: lista", bookViewButtonLabel(BookView.List))
         assertEquals("Vista: grelha com abreviaturas", bookViewButtonLabel(BookView.Abbreviations))

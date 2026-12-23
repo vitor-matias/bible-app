@@ -503,6 +503,8 @@ internal fun PassageTitle(chrome: ChromeController, state: ChromeState, enabled:
                         // enlarges a smaller size by more, and it overflowed.
                         style = style.copy(fontSize = with(LocalDensity.current) { (style.fontSize.toPx() * fitted.scale).toSp() }),
                         maxLines = 1,
+                        // Wrapping at its space, "Sl 104" showed "Sl".
+                        softWrap = false,
                         // Cut only as a last resort: a passage from the front, as
                         // the chapter's number is what matters; a name ("Índice")
                         // at its end.
@@ -551,12 +553,13 @@ internal data class FittedPassage(val index: Int, val scale: Float, val caret: B
  * forms that does ("Dt 3"). Without room even then (large system text), the
  * shortest shrinks, down to [minScale], keeping the ▾ that says it opens the
  * picker; then the ▾ makes way for the longest label that fits whole, then
- * for the shortest shrunk, and only after that is the label cut. At the
+ * for the shortest shrunk, and only after that is the label cut, unless it
+ * ends in a number ([numbered]): then it shrinks as far as it must. At the
  * default text size nothing shrinks ([minScale] 1), so that is the longest
  * label with the ▾, else the longest without it, else cut.
  * [widths] at full size and the room [withCaret] and [bare], in px.
  */
-internal fun fitPassage(widths: List<Int>, withCaret: Int, bare: Int, minScale: Float): FittedPassage {
+internal fun fitPassage(widths: List<Int>, withCaret: Int, bare: Int, minScale: Float, numbered: Boolean = false): FittedPassage {
     val full = widths.indexOfFirst { it <= withCaret }
     if (full >= 0) return FittedPassage(full, scale = 1f, caret = true, fits = true)
     val shortest = widths.lastIndex
@@ -569,6 +572,7 @@ internal fun fitPassage(widths: List<Int>, withCaret: Int, bare: Int, minScale: 
     val whole = widths.indexOfFirst { it <= bare }
     if (whole >= 0) return FittedPassage(whole, scale = 1f, caret = false, fits = true)
     shrunk(bare)?.let { return FittedPassage(shortest, it, caret = false, fits = true) }
+    if (numbered) return FittedPassage(shortest, floor(bare * 100f / widths[shortest]) / 100f, caret = false, fits = true)
     return FittedPassage(shortest, minScale, caret = false, fits = false)
 }
 
@@ -576,15 +580,16 @@ internal fun fitPassage(widths: List<Int>, withCaret: Int, bare: Int, minScale: 
 private fun fittedPassage(labels: List<String>, style: TextStyle, width: Dp): FittedPassage {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    // The button's padding, and with the ▾ its 24 dp.
-    val bare = with(density) { (width - 16.dp).roundToPx() }
-    val withCaret = with(density) { (width - 16.dp - 24.dp).roundToPx() }
+    // The button's padding, and with the ▾ its 24 dp, each rounded to pixels
+    // as the layout rounds them: rounded together, they promised 2 px more.
+    val bare = with(density) { width.roundToPx() - 2 * 8.dp.roundToPx() }
+    val withCaret = with(density) { bare - 24.dp.roundToPx() }
     return remember(labels, bare, style, density) {
         val widths = labels.map { measurer.measure(it, style, maxLines = 1).size.width }
         // Never smaller than the title at the system's default text size.
         val unscaled = with(Density(density.density)) { style.fontSize.toPx() }
         val minScale = minOf(1f, unscaled / with(density) { style.fontSize.toPx() })
-        fitPassage(widths, withCaret, bare, minScale)
+        fitPassage(widths, withCaret, bare, minScale, numbered = labels.last().any { it.isDigit() })
     }
 }
 
