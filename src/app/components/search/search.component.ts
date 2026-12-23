@@ -269,6 +269,8 @@ export class SearchComponent {
   private sentinelElement: Element | null = null
   /** How far the list was scrolled when a result was opened (notePlace). */
   private scrolledTo = 0
+  /** And the page itself, which scrolls under offers. */
+  private pageScrolledTo = 0
   private queryParamSubscription?: Subscription
   /** Guards against re-running the same shared query on unrelated emissions. */
   private lastSharedQuery: string | null = null
@@ -429,12 +431,14 @@ export class SearchComponent {
       page: this.currentPage,
       storedMatches: this.storedMatches,
       scrollTop: this.scrolledTo,
+      pageScrollTop: this.pageScrolledTo,
     }
   }
 
   /** Notes how far the list is scrolled as a result is opened (ngOnInit). */
   private notePlace(): void {
     this.scrolledTo = this.resultsContainer?.nativeElement?.scrollTop ?? 0
+    this.pageScrolledTo = this.page?.nativeElement.scrollTop ?? 0
   }
 
   /**
@@ -463,6 +467,7 @@ export class SearchComponent {
           | HTMLElement
           | undefined
         if (list) list.scrollTop = kept.scrollTop
+        if (this.page) this.page.nativeElement.scrollTop = kept.pageScrollTop
         // The connection may have come back while the result was read.
         this.catchUp()
       },
@@ -982,7 +987,8 @@ export class SearchComponent {
       !this.noSuchPassage &&
       (this.fieldText === this.searchedWords ||
         this.fieldText === this.searchTerm.trim()) &&
-      !this.resultsContainer?.nativeElement.scrollTop
+      !this.resultsContainer?.nativeElement.scrollTop &&
+      !this.page?.nativeElement.scrollTop
     )
   }
 
@@ -1101,6 +1107,7 @@ export class SearchComponent {
     this.scrollToTop()
     // New results start at the top: a place noted in the last ones isn't theirs.
     this.scrolledTo = 0
+    this.pageScrolledTo = 0
     this.keepQueryInUrl(text)
   }
 
@@ -1209,6 +1216,8 @@ export class SearchComponent {
       highlightedSegments: highlightWords(verseText(verse), this.searchTerm),
     }
   }
+
+  @ViewChild("container") private page?: ElementRef<HTMLElement>
 
   @ViewChild("resultsContainer", { static: false })
   resultsContainer!: ElementRef

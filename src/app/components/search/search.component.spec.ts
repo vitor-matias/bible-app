@@ -1336,6 +1336,30 @@ describe("SearchComponent", () => {
       expect(getComputedStyle(page).overflowY).toBe("auto")
     })
 
+    it("scrolls the last offer clear of the app's bottom bar", () => {
+      const root = document.documentElement.style
+      document.body.classList.add("native-chrome")
+      root.setProperty("--native-chrome-bottom", "90px")
+      root.setProperty("--app-chrome-bottom", "90px")
+      component.passageSuggestions = Array.from({ length: 20 }, (_, i) => ({
+        label: `Abrir João 3,${i + 1}`,
+        query: `Jo 3,${i + 1}`,
+      }))
+      fixture.detectChanges()
+      const el = fixture.nativeElement as HTMLElement
+      const page = el.querySelector(".search-container") as HTMLElement
+      page.scrollTop = page.scrollHeight
+      const last = [...el.querySelectorAll(".passage-suggestion")].at(-1)
+
+      const under =
+        page.getBoundingClientRect().bottom -
+        (last as Element).getBoundingClientRect().bottom
+      document.body.classList.remove("native-chrome")
+      root.removeProperty("--native-chrome-bottom")
+      root.removeProperty("--app-chrome-bottom")
+      expect(under).toBeGreaterThanOrEqual(90)
+    })
+
     describe("among several", () => {
       const matthew: Book = {
         id: "mat",
@@ -2223,6 +2247,46 @@ describe("SearchComponent", () => {
         expect(apiService.search).not.toHaveBeenCalled()
         expect(text()).toContain(offlineNote)
         document.documentElement.style.removeProperty("--app-inset-bottom")
+      })
+
+      // Under offers taller than it the page scrolls, not only the list.
+      it("leaves a page that was scrolled, and finds it there on the way back", async () => {
+        await search(matches())
+        const page = (host: HTMLElement) =>
+          host.querySelector(".search-container") as HTMLElement
+        const tall = (host: HTMLElement) => {
+          page(host).style.cssText = "height: 100px; overflow-y: auto"
+          const filler = document.createElement("div")
+          filler.style.cssText = "flex: none; height: 400px"
+          page(host).prepend(filler)
+        }
+        tall(fixture.nativeElement)
+        page(fixture.nativeElement).scrollTop = 120
+
+        reconnect()
+        expect(apiService.search).not.toHaveBeenCalled()
+
+        ;(
+          fixture.nativeElement.querySelector(".result-item") as HTMLElement
+        ).click()
+        fixture.destroy()
+        expect(TestBed.inject(SearchMemoryService).last?.pageScrollTop).toBe(
+          120,
+        )
+
+        navigationTrigger = "popstate"
+        queryParamMapSubject.next(convertToParamMap({ q: "luz" }))
+        const back = TestBed.createComponent(SearchComponent, {
+          inferTagName: true,
+        })
+        navigationTrigger = null
+        tall(back.nativeElement)
+        back.detectChanges()
+        await back.whenStable()
+        TestBed.inject(ApplicationRef).tick()
+
+        expect(page(back.nativeElement).scrollTop).toBe(120)
+        expect(apiService.search).not.toHaveBeenCalled()
       })
 
       it.each(["Jo 1", "lu", ""])(

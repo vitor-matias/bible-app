@@ -584,14 +584,15 @@ describe("PastoralIndexComponent", () => {
 
     describe("with the real router", () => {
       /** The page at its two routes, as the app has them. */
-      async function route(url: string, desktop = false) {
+      async function route(url: string, desktop = false, native = false) {
         TestBed.configureTestingModule({
           providers: [provideLocationMocks()],
         })
-        ;(await open(undefined, false, false, desktop)).destroy()
+        ;(await open(undefined, native, false, desktop)).destroy()
         TestBed.inject(Router).resetConfig([
           { path: "indice", component: PastoralIndexComponent },
           { path: "indice/:slug", component: PastoralIndexComponent },
+          { path: "search", children: [] },
         ])
         const harness = await RouterTestingHarness.create(url)
         return {
@@ -645,6 +646,27 @@ describe("PastoralIndexComponent", () => {
         await vi.waitFor(() => expect(skipped).toHaveBeenCalledWith("/indice"))
         expect(page.entry()).toBeUndefined()
         expect(location.path()).toBe("/indice")
+      })
+
+      it("shows the open theme on Back from another page, in the iOS app", async () => {
+        const { harness, router, location } = await route(
+          "/indice",
+          false,
+          true,
+        )
+        router.setUpLocationChangeListener()
+        await tap(harness.fixture, "amor")
+        await router.navigateByUrl("/search")
+        const scrolled = vi.spyOn(Element.prototype, "scrollIntoView")
+
+        location.back()
+
+        const theme = await vi.waitUntil(() =>
+          document.getElementById("tema-amor"),
+        )
+        await harness.fixture.whenStable()
+        expect(location.path()).toBe("/indice/amor")
+        expect(scrolled.mock.contexts).toContain(theme)
       })
 
       it("leaves a change of theme to the route", async () => {
