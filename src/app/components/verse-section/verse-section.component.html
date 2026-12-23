@@ -17,10 +17,11 @@
   @if (text.type === 'section') {
   <!-- The space before the reference belongs to the heading's last word.
        role="text": VoiceOver would stop at each boxed word. -->
-  @let spaced = boxed && data().text[i + 1]?.type === 'references';
+  @let runs = headingRuns.get(i) ?? [];
+  @let spaced = boxed && data().text[i + runs.length + 1]?.type === 'references';
   <!-- A heading names the section in the Android bar (NativeChromeService), so
        the runs after it, the divine name among them, go inside it. -->
-  <span class="section headingMark" [class.supplementHeading]="text.supplement" data-section-heading [attr.role]="boxed ? 'text' : null"><ng-container [ngTemplateOutlet]="run" [ngTemplateOutletContext]="{ $implicit: spaced ? text.text + ' ' : text.text }" />@for (part of headingRuns.get(i); track $index) {<span [class.allCaps]="part.allCaps" [class.italic]="part.italic"><ng-container [ngTemplateOutlet]="run" [ngTemplateOutletContext]="{ $implicit: part.text }" /></span>}</span>
+  <span class="section headingMark" [class.supplementHeading]="text.supplement" data-section-heading [attr.role]="boxed ? 'text' : null"><ng-container [ngTemplateOutlet]="run" [ngTemplateOutletContext]="{ $implicit: spaced && !runs.length ? text.text + ' ' : text.text }" />@for (part of runs; track $index) {<span [class.allCaps]="part.allCaps" [class.italic]="part.italic"><ng-container [ngTemplateOutlet]="run" [ngTemplateOutletContext]="{ $implicit: spaced && $last ? part.text + ' ' : part.text }" /></span>}</span>
   } @else if (text.type === 'text' && !runIndexes.has(i)) {
   <span class="section" [class.allCaps]="text.allCaps" [class.italic]="text.italic">{{text.text}}</span>
   }
@@ -29,7 +30,7 @@
   <br>
   }
   <span class="references">
-    @if (!boxed || data().text[i - 1]?.type !== 'section') {
+    @if (!boxed || (data().text[i - 1]?.type !== 'section' && !runIndexes.has(i - 1))) {
     <span>{{ " " }}</span>
     }
     @for(part of parsedReferences.get(i); track $index){
