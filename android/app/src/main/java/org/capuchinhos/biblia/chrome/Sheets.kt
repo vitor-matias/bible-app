@@ -1080,13 +1080,14 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
     // Typing under the footnotes: the field and its buttons come into view
     // above the keyboard, which pads the sheet as it rises.
     val writing = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val keyboard = WindowInsets.isImeVisible
     // Above the footnotes the note is shown whole, so far as leaves them in sight.
     val wholeLines = noteMaxLines(
         LocalConfiguration.current.screenHeightDp,
         with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp().value },
+        keyboard,
     )
-    var focused by remember { mutableStateOf(false) }
-    val keyboard = WindowInsets.isImeVisible
     LaunchedEffect(focused, keyboard) { if (focused && footnotes != null) writing.bringIntoView() }
     val noteInput: @Composable (Modifier) -> Unit = { modifier ->
         OutlinedTextField(
@@ -1205,8 +1206,12 @@ internal fun noteSheetParts(state: NoteSheetState): List<NotePart> =
         else -> listOf(NotePart.Footnotes, NotePart.Note)
     }
 
-/** The field's lines above the footnotes: under a third of the screen, however large the text. */
-internal fun noteMaxLines(screenHeightDp: Int, lineDp: Float): Int = (screenHeightDp * 0.3f / lineDp).toInt().coerceAtLeast(4)
+/**
+ * The field's lines above the footnotes: under a third of the screen, however
+ * large the text; four while typing, to leave «Apagar nota» over the keyboard.
+ */
+internal fun noteMaxLines(screenHeightDp: Int, lineDp: Float, keyboard: Boolean = false): Int =
+    if (keyboard) 4 else (screenHeightDp * 0.3f / lineDp).toInt().coerceAtLeast(4)
 
 /**
  * A note with the cursor after it, to write on, as iOS opens it. One opened to

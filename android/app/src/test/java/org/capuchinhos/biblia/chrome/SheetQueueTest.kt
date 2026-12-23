@@ -174,6 +174,8 @@ class SheetQueueTest {
         // A third of the screen at most, and never under the field's four lines.
         assertEquals(11, noteMaxLines(900, 24f))
         assertEquals(4, noteMaxLines(400, 48f))
+        // Typing, four lines: at large text a taller field left «Apagar nota» under the keyboard.
+        assertEquals(4, noteMaxLines(900, 24f, keyboard = true))
         // Longer than the field, it opens at its first line, which the cursor at the end scrolled away.
         assertEquals(0, noteField("Uma nota", toRead = true).selection.start)
         assertEquals(8, noteField("Uma nota").selection.start)
