@@ -366,6 +366,15 @@ class ChromeStateTest {
         )
     }
 
+    // An older web app sends no order: footnotes first.
+    @Test
+    fun readsWhichPartOfTheNoteSheetComesFirst() {
+        val footnotes = """"footnotes":{"fontScale":1,"notes":[{"reference":"1.","parts":[{"text":"Ver"}]}]}"""
+        assertTrue(NoteSheetState.from(call("""{"title":"t","noteFirst":true,$footnotes}""")).noteFirst)
+        assertFalse(NoteSheetState.from(call("""{"title":"t",$footnotes}""")).noteFirst)
+        assertFalse(NoteSheetState.from(call("""{"title":"t","noteFirst":true}""")).noteFirst)
+    }
+
     // Null, absent or empty: the plain editor, as before.
     @Test
     fun readsANoteSheetWithoutFootnotes() {
