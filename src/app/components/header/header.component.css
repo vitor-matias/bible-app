@@ -50,7 +50,7 @@
   height: calc(56px + env(safe-area-inset-top));
 }
 
-/* Cream straight on the brown: no pills or shadows. The icon buttons' outline
+/* Cream on the brown, with no shadows. The icon buttons' outline
    is in styles.css, with the other bars'. */
 .bookSelectorButton,
 .menuButton {
@@ -74,7 +74,8 @@
 mat-button-toggle-group.bookSelectorButton {
   box-sizing: border-box;
   height: 36px;
-  border: 1px solid rgb(250 235 215 / 0.5);
+  border: 1px solid var(--bar-ring);
+  background: var(--bar-tint);
   box-shadow: none;
   min-width: 0;
   overflow: visible;
@@ -199,7 +200,7 @@ mat-icon {
 /* A short hairline between the book and the chapter. */
 :host ::ng-deep .bookSelectorButton .mat-button-toggle + .mat-button-toggle {
   border: 0;
-  background: linear-gradient(rgb(250 235 215 / 0.5) 0 0) 0 50% / 1px 18px no-repeat;
+  background: linear-gradient(var(--bar-ring) 0 0) 0 50% / 1px 18px no-repeat;
 }
 
 /* A ▾ on each: the book opens a list as the chapter does. Drawn, so no name
@@ -303,9 +304,12 @@ mat-button-toggle:has(:focus-visible) {
   background-color: var(--cap-brown);
 }
 
+/* Over the rail's head, which laps the bar's last pixel, and took it. */
 .chrome-lead {
+  position: relative;
+  z-index: 2;
   display: flex;
-  padding-left: 4px;
+  padding-left: 2px;
 }
 
 .chrome-middle {
@@ -355,10 +359,10 @@ mat-button-toggle:has(:focus-visible) {
    the page as its containing block. */
 .study-chrome .menuButton.mat-mdc-icon-button {
   position: relative;
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  padding: 8px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 10px;
   border-radius: 50%;
   background: none;
   color: var(--study-muted);
@@ -368,7 +372,7 @@ mat-button-toggle:has(:focus-visible) {
 
 .study-chrome .menuButton:focus-visible {
   outline-color: var(--study-focus);
-  outline-offset: 0;
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {

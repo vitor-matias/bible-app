@@ -204,6 +204,10 @@ body {
      12:1 on it alone and 9.7:1 over the worst of the colours. */
   --verse-chosen-color: rgb(150 95 40 / 0.24);
   --cap-brown: #543d27;
+  /* The buttons on the brown bars: a faint cream inside a ring that is seen in
+     sunlight too (5:1 on the brown). */
+  --bar-tint: rgb(250 235 215 / 0.12);
+  --bar-ring: rgb(250 235 215 / 0.7);
   /* The website's one fill for buttons and for what is chosen or current:
      cream with the Capuchin brown on it, and the reverse in the dark theme.
      Either is too near its page to stand alone, so it takes a ring. */
@@ -1845,13 +1849,15 @@ html:has(.mat-bottom-sheet-container:not([mat-exit]) note-sheet)
     height: 36px;
     margin: auto;
     box-sizing: border-box;
-    border: 1px solid rgb(250 235 215 / 0.5);
+    border: 1px solid var(--bar-ring);
+    background: var(--bar-tint);
     border-radius: 50%;
     pointer-events: none;
   }
 
   &:disabled::after {
     border-color: rgb(250 235 215 / 0.25);
+    background: none;
   }
 
   /* Hover, press and ripple fill the outline, not the target. */
