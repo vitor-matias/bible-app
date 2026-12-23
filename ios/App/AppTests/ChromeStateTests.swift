@@ -1139,6 +1139,7 @@ final class MarksCloudTests: XCTestCase {
     }
 }
 
+@MainActor
 final class NotesSheetTests: XCTestCase {
     private func state(_ options: [String: Any]) -> NotesSheetState {
         NotesSheetState(CAPPluginCall(
@@ -1175,6 +1176,84 @@ final class NotesSheetTests: XCTestCase {
         XCTAssertNil(highlight.note)
         XCTAssertEqual(highlight.color?.id, "blue")
         XCTAssertEqual(highlight.spoken, "Sublinhado a azul: João 3,16")
+        XCTAssertNil(highlight.text)
+    }
+
+    /// The full state with each row's verses, as they are once the chapters load.
+    private func loaded(_ text: String = "Felizes os pobres", canSave: Bool = true) -> [String: Any] {
+        var options = full
+        options["canSave"] = canSave
+        options["entries"] = (full["entries"] as! [[String: Any]]).map { entry in
+            entry.merging(["text": text]) { $1 }
+        }
+        return options
+    }
+
+    private func row(_ sheet: NotesController, _ index: Int) throws -> NoteEntryCell {
+        try XCTUnwrap(sheet.tableView(sheet.tableView, cellForRowAt: IndexPath(row: index, section: 1)) as? NoteEntryCell)
+    }
+
+    private func shownText(_ cell: NoteEntryCell) throws -> UIListContentConfiguration {
+        try XCTUnwrap(cell.list.configuration as? UIListContentConfiguration)
+    }
+
+    func testARowShowsItsVerseThenTheNoteAndNamesItsColour() throws {
+        let sheet = NotesController(state: state(loaded()), send: { _, _ in }, onClose: {})
+        sheet.loadViewIfNeeded()
+
+        let note = try row(sheet, 0)
+        XCTAssertEqual(try shownText(note).secondaryText, "Felizes os pobres")
+        XCTAssertEqual(try shownText(note).secondaryTextProperties.numberOfLines, 2)
+        XCTAssertEqual(note.noteLabel.text, "Bem-aventuranças\nOs pobres em espírito")
+        XCTAssertFalse(note.noteLabel.isHidden)
+        XCTAssertEqual(note.accessibilityLabel,
+                       "Nota: Mateus 5,3, Bem-aventuranças, Os pobres em espírito, Felizes os pobres")
+
+        let highlight = try row(sheet, 1)
+        XCTAssertEqual(try shownText(highlight).attributedText?.string, "João 3,16 · Azul")
+        XCTAssertTrue(highlight.noteLabel.isHidden)
+    }
+
+    // No chapter (offline): the row as it was, the note in the system's secondary text.
+    func testARowWithoutTextIsAsBefore() throws {
+        let sheet = NotesController(state: state(full), send: { _, _ in }, onClose: {})
+        sheet.loadViewIfNeeded()
+        let note = try row(sheet, 0)
+
+        XCTAssertEqual(try shownText(note).secondaryText, "Bem-aventuranças\nOs pobres em espírito")
+        XCTAssertTrue(note.noteLabel.isHidden)
+    }
+
+    // The verses arrive while the list is read: same cells, same ⋯, same place.
+    func testVersesArrivingKeepTheCellsTheMenuAndTheScroll() throws {
+        var options = full
+        options["entries"] = (0..<40).map { index in
+            ["key": "k\(index)", "label": "Mateus 5,\(index)", "note": "Nota \(index)", "spoken": "Mateus 5,\(index), nota"]
+        }
+        let sheet = NotesController(state: state(options), send: { _, _ in }, onClose: {})
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
+        window.rootViewController = UINavigationController(rootViewController: sheet)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        let table: UITableView = sheet.tableView
+        table.scrollToRow(at: IndexPath(row: 20, section: 1), at: .top, animated: false)
+        table.layoutIfNeeded()
+        let first = try XCTUnwrap(table.indexPathsForVisibleRows?.first)
+        let cell = try XCTUnwrap(table.cellForRow(at: first) as? NoteEntryCell)
+        let place = table.rectForRow(at: first).minY - table.contentOffset.y
+        let menu = try XCTUnwrap(sheet.moreItem.menu)
+
+        options["entries"] = (options["entries"] as! [[String: Any]]).map { entry in
+            entry.merging(["text": String(repeating: "Felizes os pobres ", count: 8)]) { $1 }
+        }
+        sheet.update(state(options))
+        table.layoutIfNeeded()
+
+        XCTAssertTrue(table.cellForRow(at: first) === cell)
+        XCTAssertTrue(sheet.moreItem.menu === menu)
+        XCTAssertNotNil(try shownText(cell).secondaryText)
+        XCTAssertEqual(table.rectForRow(at: first).minY - table.contentOffset.y, place, accuracy: 1)
     }
 
     func testANullWarningAndNoEntriesReadAsNone() {
