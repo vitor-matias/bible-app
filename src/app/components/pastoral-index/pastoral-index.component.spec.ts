@@ -8,6 +8,7 @@ import {
   convertToParamMap,
   NavigationEnd,
   NavigationSkipped,
+  NavigationStart,
   provideRouter,
   Router,
 } from "@angular/router"
@@ -656,6 +657,63 @@ describe("PastoralIndexComponent", () => {
         expect(page.entry()?.slug).toBe("amor")
         expect(replaceState).not.toHaveBeenCalled()
       })
+    })
+  })
+
+  describe("in the iOS app, leaving for another page", () => {
+    afterEach(() => {
+      history.scrollRestoration = "auto"
+    })
+
+    const leave = (
+      url = "/rm/5",
+      trigger: "imperative" | "popstate" = "imperative",
+    ) =>
+      (TestBed.inject(Router).events as unknown as Subject<unknown>).next(
+        new NavigationStart(1, url, trigger),
+      )
+
+    it("keeps WebKit from restoring the offset over the open theme", async () => {
+      const fixture = await open("amor", true)
+      leave()
+      expect(history.scrollRestoration).toBe("manual")
+
+      // The next page's entry is left as any other.
+      fixture.destroy()
+      expect(history.scrollRestoration).toBe("auto")
+    })
+
+    it("restores the list's place with no theme open", async () => {
+      await open(undefined, true)
+      history.scrollRestoration = "manual"
+      leave()
+      expect(history.scrollRestoration).toBe("auto")
+    })
+
+    it("restores a theme left by a cross-reference, after a visit to the reader", async () => {
+      const fixture = await open("amor", true)
+      history.scrollRestoration = "manual"
+      fixture.componentInstance.follow(new MouseEvent("click"), "abel")
+      expect(history.scrollRestoration).toBe("auto")
+    })
+
+    it("leaves the entry alone within the index, and on a step through history", async () => {
+      await open("amor", true)
+      leave("/indice/abel")
+      leave("/rm/5", "popstate")
+      expect(history.scrollRestoration).toBe("auto")
+    })
+
+    it("leaves Android's history as it is", async () => {
+      await open("amor", true, false, false, false, true)
+      leave()
+      expect(history.scrollRestoration).toBe("auto")
+    })
+
+    it("leaves the web's history as it is", async () => {
+      await open("amor")
+      leave()
+      expect(history.scrollRestoration).toBe("auto")
     })
   })
 
