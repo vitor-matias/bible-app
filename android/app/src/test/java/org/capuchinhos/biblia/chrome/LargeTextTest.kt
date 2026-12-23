@@ -85,10 +85,19 @@ class LargeTextTest {
 
     @Test
     fun theBookBadgeGrowsWithItsText() {
-        assertEquals(40.dp, bookBadgeSize(1f))
-        assertEquals(50.dp, bookBadgeSize(1.25f))
-        assertEquals(56.dp, bookBadgeSize(1.8f))
-        assertEquals(40.dp, bookBadgeSize(0.85f))
+        assertEquals(40.dp, leadingBadgeSize(1f))
+        assertEquals(50.dp, leadingBadgeSize(1.25f))
+        assertEquals(56.dp, leadingBadgeSize(1.8f))
+        assertEquals(40.dp, leadingBadgeSize(0.85f))
+    }
+
+    @Test
+    fun theChapterGridsTilesAndColumnsGrowWithTheirNumbers() {
+        assertEquals(56.dp, chapterTileHeight(1f))
+        assertEquals(64.dp, chapterColumnWidth(1f))
+        assertEquals(84.dp, chapterTileHeight(1.5f))
+        assertEquals(84.dp, chapterColumnWidth(1.5f))
+        assertEquals(56.dp, chapterTileHeight(0.85f))
     }
 
     @Test

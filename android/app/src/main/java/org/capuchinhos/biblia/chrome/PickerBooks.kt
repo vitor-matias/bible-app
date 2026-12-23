@@ -404,10 +404,10 @@ private fun FilterField(value: String, books: Int, onValueChange: (String) -> Un
 }
 
 /**
- * The badge's side: 40 dp, growing with its text up to a ListItem's leading
- * image (56 dp). Past that the book's name broke mid-word beside it.
+ * A list row's badge (a book's, a chapter's): 40 dp, growing with its text up to a ListItem's leading
+ * image (56 dp). Past that the name broke mid-word beside it.
  */
-internal fun bookBadgeSize(textScale: Float): Dp = (40.dp * textScale).coerceIn(40.dp, 56.dp)
+internal fun leadingBadgeSize(textScale: Float): Dp = (40.dp * textScale).coerceIn(40.dp, 56.dp)
 
 /**
  * A book: its abbreviation in a badge ("Gn"), its name, and how many
@@ -425,7 +425,7 @@ private fun BookRow(book: PassagePickerData.Book, current: Boolean, onClick: () 
                 shape = MaterialTheme.shapes.medium,
                 color = if (current) colors.primary else colors.secondaryContainer,
                 contentColor = if (current) colors.onPrimary else colors.onSecondaryContainer,
-                modifier = Modifier.size(bookBadgeSize(textScale)),
+                modifier = Modifier.size(leadingBadgeSize(textScale)),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (book.abbreviation.isEmpty() || book.chapters.isEmpty()) {

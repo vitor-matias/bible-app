@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -111,6 +113,15 @@ private fun BackToBooks(onClick: () -> Unit) {
         Text("Livros", maxLines = 1)
     }
 }
+
+/**
+ * A chapter tile's height, and its current badge's side: 56 dp, growing with
+ * the number so it and the liturgical one stay inside.
+ */
+internal fun chapterTileHeight(textScale: Float): Dp = 56.dp * maxOf(1f, textScale)
+
+/** The grid's narrowest column: wide enough for that badge. */
+internal fun chapterColumnWidth(textScale: Float): Dp = maxOf(64.dp, chapterTileHeight(textScale))
 
 /** A grid of chapter numbers, the introduction first across the full width. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -176,8 +187,11 @@ internal fun ChapterGrid(
             return@Scaffold
         }
         val direction = LocalLayoutDirection.current
+        val numberStyle = MaterialTheme.typography.titleMedium
+        // Android scales large text by less than the font scale (nonlinear).
+        val textScale = with(LocalDensity.current) { numberStyle.fontSize.toDp().value / numberStyle.fontSize.value }
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(64.dp),
+            columns = GridCells.Adaptive(chapterColumnWidth(textScale)),
             state = gridState,
             contentPadding = PaddingValues(
                 start = padding.calculateStartPadding(direction) + 16.dp,
@@ -200,7 +214,8 @@ internal fun ChapterGrid(
                     current = chapter.number == current,
                     ribbon = ribbonColor(chapter.bookmark),
                     spoken = spokenLabel(chapter),
-                    textStyle = if (intro) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+                    textStyle = if (intro) MaterialTheme.typography.labelLarge else numberStyle,
+                    minHeight = chapterTileHeight(textScale),
                     // A long press shows the chapter's section title, which the cell has no room for.
                     longPressTitle = chapter.title?.takeIf { !intro && it.isNotEmpty() }?.let { "${chapter.label} · $it" },
                     markCurrent = !intro,
@@ -229,6 +244,8 @@ private fun ChapterList(
         items(book.chapters, key = { it.number }) { chapter ->
             val intro = chapter.label.isEmpty()
             val selected = chapter.number == current
+            val numberStyle = MaterialTheme.typography.titleSmall
+            val textScale = with(LocalDensity.current) { numberStyle.fontSize.toDp().value / numberStyle.fontSize.value }
             ListItem(
                 supportingContent = chapter.detail?.let { { Text("Na liturgia, ${it}") } },
                 leadingContent = {
@@ -237,13 +254,14 @@ private fun ChapterList(
                         shape = if (selected) MaterialShapes.Cookie9Sided.toShape() else MaterialTheme.shapes.medium,
                         color = if (selected) colors.primary else colors.surfaceContainerHigh,
                         contentColor = if (selected) colors.onPrimary else colors.onSurface,
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(leadingBadgeSize(textScale)),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             if (intro) {
                                 Icon(painterResource(R.drawable.ic_article), contentDescription = null, Modifier.size(20.dp))
                             } else {
-                                Text(chapter.label, style = MaterialTheme.typography.titleSmall)
+                                // Wrapped, "102" showed "10".
+                                Text(chapter.label, style = numberStyle, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -348,11 +366,26 @@ internal fun Tile(
                         text,
                         style = textStyle,
                         maxLines = lines,
+                        // A one-line number never breaks to lose a digit.
+                        softWrap = shrink || lines > 1,
                         textAlign = TextAlign.Center,
                         autoSize = if (shrink) WholeWordsAutoSize(min = 9.sp, max = textStyle.fontSize) else null,
                     )
                     if (detail != null) {
-                        Text(detail, style = MaterialTheme.typography.labelSmall, modifier = Modifier.alpha(0.7f))
+                        val detailStyle = MaterialTheme.typography.labelSmall
+                        // "(114-115)" on one line, inside the badge.
+                        Text(
+                            detail,
+                            style = detailStyle,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = TextAlign.Center,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = detailStyle.fontSize),
+                            // In a grown badge it keeps clear of the scalloped edge,
+                            // where the page's colour swallowed its brackets.
+                            modifier = Modifier.alpha(0.7f)
+                                .then(if (badge && minHeight > 56.dp) Modifier.widthIn(max = minHeight * 0.7f) else Modifier),
+                        )
                     }
                 }
                 // Ringed in the page's colour, so it shows on the current
