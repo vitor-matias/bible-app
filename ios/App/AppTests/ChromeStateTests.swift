@@ -370,8 +370,8 @@ final class ChromeStateTests: XCTestCase {
         let items = chrome.toolbar.items ?? []
         let at = { (item: UIBarButtonItem) in items.firstIndex(of: item) ?? -1 }
         XCTAssertFalse(items.contains(chrome.selectionDoneItem))
-        XCTAssertEqual(at(chrome.selectionHighlightItem) + 1, at(chrome.selectionNoteItem))
-        XCTAssertEqual(at(chrome.selectionNoteItem) + 1, at(chrome.selectionCopyItem))
+        XCTAssertLessThan(at(chrome.selectionHighlightItem), at(chrome.selectionNoteItem))
+        XCTAssertLessThan(at(chrome.selectionNoteItem), at(chrome.selectionCopyItem))
         XCTAssertEqual(chrome.selectionHighlightItem.title, "Sublinhar")
         let menu = chrome.selectionHighlightItem.menu?.children.compactMap { $0 as? UIAction }
         XCTAssertEqual(menu?.map(\.title), ["Sem cor", "Amarelo", "Azul", "Laranja", "Roxo"])
@@ -422,8 +422,9 @@ final class ChromeStateTests: XCTestCase {
 
         chrome.configureReader(chosen)
         let items = chrome.toolbar.items ?? []
-        XCTAssertEqual(items.dropFirst().dropLast(), [chrome.selectionHighlightItem, chrome.selectionNoteItem,
-                                                      chrome.selectionCopyItem, chrome.selectionShareItem])
+        XCTAssertEqual(items.dropFirst().dropLast().filter { !chrome.selectionWordSpaces.contains($0) },
+                       [chrome.selectionHighlightItem, chrome.selectionNoteItem,
+                        chrome.selectionCopyItem, chrome.selectionShareItem])
         // The top bar has only ✕ and the reference, as in Photos' select mode.
         XCTAssertEqual(chrome.readerItem.leftBarButtonItems, [chrome.selectionDoneItem])
         XCTAssertEqual(chrome.readerItem.rightBarButtonItems ?? [], [])
@@ -467,6 +468,83 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(chrome.toolbar.items?.first, chrome.passageSpaces[0])
         XCTAssertEqual(chrome.toolbar.items?.last, chrome.trailingInsetSpace)
         XCTAssertEqual(chrome.trailingInsetSpace.width, 84)
+    }
+
+    // Highlighter and pencil read as two pencils: Sublinhar and Nota are words,
+    // apart from each other and from Copiar and Partilhar's symbols (HIG, Toolbars).
+    func testSublinharAndNotaAreWordsWhereTheyFit() {
+        for width in [375.0, 390, 440, 834] {
+            let chrome = selecting(width: width)
+            let items = chrome.toolbar.items ?? []
+            XCTAssertEqual(items, [chrome.passageSpaces[0], chrome.selectionHighlightItem, chrome.selectionWordSpaces[0],
+                                   chrome.selectionNoteItem, chrome.selectionWordSpaces[1],
+                                   chrome.selectionCopyItem, chrome.selectionShareItem, chrome.passageSpaces[1]], "\(width)")
+            XCTAssertNil(chrome.selectionHighlightItem.image, "\(width)")
+            XCTAssertNil(chrome.selectionNoteItem.image, "\(width)")
+            XCTAssertNotNil(chrome.selectionCopyItem.image)
+            XCTAssertNotNil(chrome.selectionShareItem.image)
+            XCTAssertEqual(chrome.selectionHighlightItem.title, "Sublinhar")
+            XCTAssertEqual(chrome.selectionNoteItem.title, "Nota")
+            XCTAssertNotNil(chrome.selectionHighlightItem.menu)
+        }
+    }
+
+    // Words are never cut short, nor sent to a ⋯ menu: without room, the
+    // same items show their symbols again.
+    func testWithoutRoomForTheWordsAllFourAreSymbols() {
+        let chrome = selecting(width: 390)
+        let note = chrome.selectionNoteItem
+        chrome.toolbarTrailingInset = 100
+        chrome.configureReader(selectionState)
+        assertSymbols(chrome)
+        XCTAssertFalse((chrome.toolbar.items ?? []).contains(chrome.selectionWordSpaces[0]))
+        XCTAssertTrue((chrome.toolbar.items ?? []).contains(note))
+
+        chrome.toolbarTrailingInset = 0
+        chrome.configureReader(selectionState)
+        XCTAssertNil(note.image)
+    }
+
+    func testATextSizeChangeFitsTheWordsAgain() {
+        let chrome = selecting(width: 390)
+        XCTAssertNil(chrome.selectionNoteItem.image)
+        chrome.toolbarTrailingInset = 100
+        NotificationCenter.default.post(name: UIContentSizeCategory.didChangeNotification, object: nil)
+        assertSymbols(chrome)
+    }
+
+    // The Duo's vertical bar is a narrow column.
+    func testTheVerticalBarKeepsTheSymbols() {
+        let chrome = selecting(width: 390)
+        XCTAssertNil(chrome.selectionNoteItem.image)
+        chrome.usesVerticalBar = true
+        chrome.configureReader(selectionState)
+        assertSymbols(chrome)
+        XCTAssertFalse((chrome.toolbarItems ?? []).contains(chrome.selectionWordSpaces[0]))
+    }
+
+    private var selectionState: ChromeState {
+        state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true,
+               "selection": ["title": "1 versículo"]])
+    }
+
+    private func selecting(width: CGFloat) -> ChromeViewController {
+        let chrome = ChromeViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 844))
+        window.rootViewController = chrome
+        window.makeKeyAndVisible()
+        chrome.view.layoutIfNeeded()
+        chrome.apply(selectionState)
+        chrome.view.layoutIfNeeded()
+        addTeardownBlock { @MainActor in window.isHidden = true }
+        return chrome
+    }
+
+    private func assertSymbols(_ chrome: ChromeViewController, line: UInt = #line) {
+        for item in [chrome.selectionHighlightItem, chrome.selectionNoteItem,
+                     chrome.selectionCopyItem, chrome.selectionShareItem] {
+            XCTAssertNotNil(item.image, item.title ?? "", line: line)
+        }
     }
 
     // MARK: Onboarding
