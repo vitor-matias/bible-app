@@ -1152,9 +1152,9 @@ final class NotesSheetTests: XCTestCase {
         "canSave": true, "empty": "Ainda não há notas nem sublinhados. Toque num versículo.",
         "entries": [
             ["key": "mt:5:3", "label": "Mateus 5,3", "title": "Bem-aventuranças", "note": "Os pobres\nem espírito",
-             "color": NSNull(), "spoken": "Nota: Mateus 5,3"],
+             "color": NSNull(), "spoken": "Mateus 5,3, nota"],
             ["key": "jo:3:16", "label": "João 3,16", "title": NSNull(), "note": NSNull(),
-             "color": ["id": "blue", "name": "Azul", "swatch": "#3d8bfd"], "spoken": "Sublinhado a azul: João 3,16"],
+             "color": ["id": "blue", "name": "Azul", "swatch": "#3d8bfd"], "spoken": "João 3,16, sublinhado a azul"],
         ],
     ]
 
@@ -1175,7 +1175,7 @@ final class NotesSheetTests: XCTestCase {
         XCTAssertNil(highlight.title)
         XCTAssertNil(highlight.note)
         XCTAssertEqual(highlight.color?.id, "blue")
-        XCTAssertEqual(highlight.spoken, "Sublinhado a azul: João 3,16")
+        XCTAssertEqual(highlight.spoken, "João 3,16, sublinhado a azul")
         XCTAssertNil(highlight.text)
     }
 
@@ -1207,7 +1207,7 @@ final class NotesSheetTests: XCTestCase {
         XCTAssertEqual(note.noteLabel.text, "Bem-aventuranças\nOs pobres em espírito")
         XCTAssertFalse(note.noteLabel.isHidden)
         XCTAssertEqual(note.accessibilityLabel,
-                       "Nota: Mateus 5,3, Bem-aventuranças, Os pobres em espírito, Felizes os pobres")
+                       "Mateus 5,3, nota, Bem-aventuranças, Os pobres em espírito, Felizes os pobres")
 
         let highlight = try row(sheet, 1)
         XCTAssertEqual(try shownText(highlight).attributedText?.string, "João 3,16 · Azul")
@@ -1287,7 +1287,7 @@ final class NotesSheetTests: XCTestCase {
         sheet.loadViewIfNeeded()
         XCTAssertEqual(sheet.tableView(sheet.tableView, numberOfRowsInSection: 0), 1)
         let row = sheet.tableView(sheet.tableView, cellForRowAt: IndexPath(row: 0, section: 1))
-        XCTAssertEqual(row.accessibilityLabel, "Nota: Mateus 5,3, Bem-aventuranças, Os pobres em espírito")
+        XCTAssertEqual(row.accessibilityLabel, "Mateus 5,3, nota, Bem-aventuranças, Os pobres em espírito")
         sheet.tableView(sheet.tableView, didSelectRowAt: IndexPath(row: 1, section: 1))
         XCTAssertEqual(sent, ["notes-open jo:3:16"])
     }
