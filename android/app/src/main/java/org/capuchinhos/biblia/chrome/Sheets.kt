@@ -1100,7 +1100,12 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
                     chrome.noteInput(it.text)
                 }
             },
-            modifier = modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused },
+            modifier = modifier.focusRequester(focus).onFocusChanged {
+                // Reached without a tap (TalkBack, a keyboard): on after the note, not
+                // before it. A tap places the cursor itself, after this.
+                if (it.isFocused && !focused && field.selection == TextRange.Zero) field = noteField(field.text)
+                focused = it.isFocused
+            },
             label = if (short) { { Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis) } } else null,
             placeholder = { Text(state.placeholder) },
             minLines = if (landscape) 1 else 4,
