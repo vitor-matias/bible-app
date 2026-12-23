@@ -116,9 +116,11 @@ extension ChromeViewController {
         // The passage alone, as Safari's address pill: a tap shows the bars,
         // the player's card among them (owner: a ▶ here made the same pill
         // resume audio sometimes and show the bars other times).
-        if var config = compactPassage.configuration {
+        // Once a second while playing: written only for a new passage.
+        if var config = compactPassage.configuration, config.title != state.passageLabel {
             config.title = state.passageLabel
             config.image = nil
+            config.titleTextAttributesTransformer = Self.compactPassageText
             compactPassage.configuration = config
         }
         compactPassage.accessibilityLabel = state.passageAccessibilityLabel

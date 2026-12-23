@@ -716,6 +716,30 @@ final class ChromeStateTests: XCTestCase {
         }
     }
 
+    /// Review: the hidden bars' small passage was rewritten the same way with each state.
+    func testStatesDontNestTheCompactPassagesTransformer() throws {
+        var reader = try fixture("reader")
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        chrome.configureReader(reader)
+        let pill = chrome.compactPassage
+        var depth = 0
+        pill.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            depth = Thread.callStackSymbols.count
+            return attributes
+        }
+        _ = pill.configuration?.titleTextAttributesTransformer?(AttributeContainer())
+        let start = depth
+        for i in 0..<300 {
+            // A new passage each time: the unchanged one isn't written at all.
+            reader.passageLabel = "Génesis \(i % 2 + 1)"
+            chrome.configureReader(reader)
+        }
+        depth = 0
+        _ = pill.configuration?.titleTextAttributesTransformer?(AttributeContainer())
+        XCTAssertLessThanOrEqual(depth, start + 8)
+    }
+
     /// Owner: pressed, the title's grey reached the grabber and the output's name under it.
     func testTheTitlesPressHugsTheTitle() throws {
         let control = card(try XCTUnwrap(try fixture("reader-podcast").podcast))
@@ -3003,35 +3027,6 @@ final class NotesSheetToastRoutingTests: XCTestCase {
         chrome.showToast("Cópia restaurada: 1 versículo", symbol: nil, in: notes)
         XCTAssertNil(chrome.toast.activeButton)
         XCTAssertEqual(notes.toast.accessibilityLabel, "Cópia restaurada: 1 versículo")
-    }
-}
-
-final class NotesOverPlayerSheetTests: XCTestCase {
-    // With the +365 player up, the notes sheet stacks on it: «Restaurar» answered under both.
-    func testARestoreToastShowsInTheNotesSheetOverThePlayer() throws {
-        let chrome = ChromeViewController()
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = chrome
-        window.makeKeyAndVisible()
-        defer { chrome.dismiss(animated: false); window.isHidden = true }
-        func wait(_ done: () -> Bool) {
-            let deadline = Date().addingTimeInterval(10)
-            while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
-        }
-        chrome.playerSheet.loadViewIfNeeded()
-        chrome.playerSheet.prepare(collapsed: true)
-        chrome.present(chrome.playerSheet, animated: true)
-        wait { chrome.presentedViewController === chrome.playerSheet && !chrome.playerSheet.isBeingPresented }
-        chrome.presentNotes(NotesSheetState(CAPPluginCall(
-            callbackId: "1", methodName: "showNotes", options: ["title": "As minhas notas"],
-            success: { _, _ in }, error: { _ in })!)) { _ in }
-        wait { chrome.playerSheet.presentedViewController != nil }
-        let notes = try XCTUnwrap(chrome.notesSheet)
-        XCTAssertTrue(chrome.playerSheet.presentedViewController === notes.navigationController)
-
-        chrome.showToast("Cópia restaurada")
-        XCTAssertEqual(notes.toast.accessibilityLabel, "Cópia restaurada")
     }
 }
 

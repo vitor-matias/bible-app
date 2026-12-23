@@ -771,6 +771,14 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
 
     lazy var passageItem = UIBarButtonItem(customView: passageButton)
 
+    /// Shared, and set afresh with each title: copied back from a configuration, UIKit wraps it anew
+    /// every time, until the main thread's stack runs out (see PodcastControl.pillText).
+    static let compactPassageText = UIConfigurationTextAttributesTransformer { attributes in
+        var attributes = attributes
+        attributes.font = limitedFont(.systemFont(ofSize: 13, weight: .medium), .footnote, limit: barTextScaleLimit)
+        return attributes
+    }
+
     /// While the bars are hidden for reading, the passage stays at the bottom,
     /// small, as Safari keeps the site's name: a tap brings the bars back.
     lazy var compactPassage: UIButton = {
@@ -786,11 +794,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         config.titleLineBreakMode = .byTruncatingTail
         // Snug around the passage: the bar visibly shrinks into it (owner chose this over Safari's size).
         config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16)
-        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = limitedFont(.systemFont(ofSize: 13, weight: .medium), .footnote, limit: barTextScaleLimit)
-            return attributes
-        }
+        config.titleTextAttributesTransformer = Self.compactPassageText
         let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
             self?.plugin.send("show-bars")
         })
