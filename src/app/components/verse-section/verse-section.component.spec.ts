@@ -637,8 +637,8 @@ describe("VerseSectionComponent", () => {
         }
         // «As Bem-» beside the number, the rest under it.
         const range = document.createRange()
-        const long = [...words.childNodes].find((n) =>
-          n.textContent?.startsWith("Bem-"),
+        const long = [...(words.firstElementChild?.childNodes ?? [])].find(
+          (n) => n.textContent?.startsWith("Bem-"),
         ) as Text
         range.setStart(long, 0)
         range.setEnd(long, 1)
@@ -684,6 +684,43 @@ describe("VerseSectionComponent", () => {
         "(Ez 34,11)",
       )
       expect(host.querySelector(".references")?.textContent).not.toMatch(/^\s/)
+    })
+
+    // «Senhor| é o Bom Pastor»: the run's first space, boxed, indented a line.
+    it("starts no line with the space a heading's run begins with", () => {
+      const host = fixture.nativeElement as HTMLElement
+      fixture.componentRef.setInput("changeLine", false)
+      fixture.componentRef.setInput("besideChapterNumber", true)
+      setData(
+        fixture,
+        makeVerse({
+          text: [
+            { type: "section", tag: "s2", text: "O " },
+            { type: "text", text: "Senhor", allCaps: true },
+            { type: "text", text: " é o Bom Pastor " },
+            { type: "text", text: "" },
+            { type: "references", text: "(Ez 34,11)" },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+
+      const heading = host.querySelector(
+        "[data-section-heading]",
+      ) as HTMLElement
+      expect(heading.textContent).toBe("O Senhor é o Bom Pastor ")
+      const spaces = [...heading.querySelectorAll(".ref-space")]
+      expect(spaces.length).toBe(6)
+      for (let width = 60; width <= 260; width++) {
+        host.style.cssText = `display: block; width: ${width}px`
+        const start = host.getBoundingClientRect().left
+        for (const space of spaces) {
+          expect(
+            space.getBoundingClientRect().left,
+            `at ${width}px`,
+          ).toBeGreaterThan(start + 1)
+        }
+      }
     })
 
     // «Diálogo      com      Nicodemos      —»: a justified line the verse text
