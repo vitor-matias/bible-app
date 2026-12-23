@@ -623,9 +623,9 @@ export class SearchComponent {
       )
       // Typed on, or taken up, meanwhile.
       if (offers !== this.passageSuggestions) return
-      if (psalms.length > 1) continue
+      if (psalms.length !== 1) continue
       const settled = this.suggestPassage(
-        { ...target, chapter: psalms[0] ?? target.chapter, pairedPsalm: true },
+        { ...target, chapter: psalms[0], pairedPsalm: true },
         offer.query,
       )
       if (settled) offer.label = settled.label
@@ -640,6 +640,9 @@ export class SearchComponent {
   ): Promise<number[]> {
     const liturgical = psalmFromLiturgical(psalm)
     const psalms = liturgical ? [psalm, liturgical.psalm] : [psalm]
+    // The liturgy's 113 goes on in this edition's 115, printed "(113,9-26)":
+    // these two lacking a verse doesn't mean there is none.
+    if (psalm === 113) return psalms
     const has = await Promise.all(
       psalms.map((number) =>
         firstValueFrom(
@@ -886,10 +889,13 @@ export class SearchComponent {
       )
       if (isStale()) return
       this.opening = false
-      if (psalms.length === 0) {
+      // Edited meanwhile, or in neither psalm: nothing to open or to ask.
+      const edited = revision !== this.inputRevision
+      if (edited || psalms.length === 0) {
         this.abandonSearch()
-        if (revision === this.inputRevision) this.showNoSuchPassage()
+        if (!edited) this.showNoSuchPassage()
         this.cdr.detectChanges()
+        this.catchUp()
         return
       }
       if (psalms.length === 1) {

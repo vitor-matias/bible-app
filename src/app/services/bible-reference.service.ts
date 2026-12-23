@@ -54,12 +54,12 @@ const stripDiacritics = (value: string) =>
 const TYPED_NAME_RE = /^(?:[1-3]\D+|\D+)(?=\d)/
 /** What may stand between the references of a list; not the dot of "1.ª". */
 const JOINT_RE = /([;,]|\.(?!\s*[ªº])|\se\s)/i
-/** A piece that opens with a book's name, not with numbers ("16,18"). */
+/** A piece that opens with a book's name, not with numbers ("16,18", "2ab"). */
 const WORDS_FIRST_RE =
-  /^\s*(?:(?:[1-3]|I{1,3}(?=\s))\s*(?:\.?\s*[ªº])?\s*)?\p{L}{2}/u
+  /^\s*(?!\d+[a-c]{1,2}(?!\p{L}))(?:(?:[1-3]|I{1,3}(?=\s))\s*(?:\.?\s*[ªº])?\s*)?\p{L}{2}/iu
 /** A word or two and a chapter number: meant as a reference. */
 const LOOKS_LIKE_REFERENCE_RE =
-  /^\s*(?:(?:[1-3]|I{1,3}(?=\s))\s*(?:\.?\s*[ªº])?\s*)?\p{L}{2,}\.?(?:\s+\p{L}{2,}\.?)?\s*\d/u
+  /^\s*(?:(?:[1-3]|I{1,3}(?=\s))\s*(?:\.?\s*[ªº])?\s*)?\p{L}{2,}\.?(?:\s+\p{L}{2,}\.?)?\s*\d/iu
 /** "I ", "II", "1ª", "1.ª" before the name of a numbered book. */
 const TYPED_ORDINAL_RE = /^(III|II|I|[1-3])\s*(?:\.?\s*[ªº])?\s*(?=\p{L})/iu
 

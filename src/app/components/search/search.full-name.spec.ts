@@ -29,6 +29,8 @@ describe("SearchComponent, a book's full name in a reference", () => {
       5,
     ],
     ["luk", "Lc", "Lucas", "Evangelho de São Lucas", 24],
+    ["1jn", "1 Jo", "1 João", "Primeira Carta de São João", 5],
+    ["isa", "Is", "Isaías", "Livro do Profeta Isaías", 66],
   ].map(([id, abrv, shortName, name, chapterCount]) => ({
     id,
     abrv,
@@ -241,6 +243,10 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Jo 3,16, 1Cor13,4", ["João 3,16", "1 Coríntios 13,4"]],
     ["Jo 3,16; 1Sam3,1", ["João 3,16", "1 Samuel 3,1"]],
     ["1Sam3,1", ["1 Samuel 3,1"]],
+    // A verse's parts are no book's name, and a book's number may be small.
+    ["Is 12,2ab.3-4", ["Isaías 12,2-4"]],
+    ["jo 3,16; i jo 4,8", ["João 3,16", "1 João 4,8"]],
+    ["jo 3,16; i cor 13,4", ["João 3,16", "1 Coríntios 13,4"]],
   ])("still reads «%s»", (query, labels) => {
     component.onTyping(query)
 

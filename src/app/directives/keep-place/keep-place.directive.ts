@@ -41,6 +41,9 @@ export class KeepPlaceDirective implements OnDestroy {
   private scroller?: Element
   /** "top" stays at the very top, whatever is above the first line there. */
   private place?: Place | "top"
+  /** Where the page was when the place was noted, and where it is since. */
+  private notedAt = 0
+  private scrolledTo = 0
   /** The width the place was noted in. */
   private width?: number
   /** Where the last restore left the page: no new place until it moves. */
@@ -85,6 +88,10 @@ export class KeepPlaceDirective implements OnDestroy {
   /** The text has reflowed: back to the reader's place. */
   restore(): void {
     this.settleUntil = performance.now() + LAYOUT_SETTLE_MS
+    this.applyOnceLifted()
+  }
+
+  private applyOnceLifted(): void {
     if (this.touching) {
       this.heldAt ??= this.scroller?.scrollTop
     } else {
@@ -104,7 +111,7 @@ export class KeepPlaceDirective implements OnDestroy {
       performance.now() < this.settleUntil &&
       this.scroller?.scrollTop === this.restored
     ) {
-      this.apply()
+      this.applyOnceLifted()
     }
   }
 
@@ -112,6 +119,10 @@ export class KeepPlaceDirective implements OnDestroy {
     if (!(target instanceof Element) || target === this.host) return
     if (!target.contains(this.host)) return
     this.scroller = target
+    // Not the browser's clamping scroll in another width, nor a held one.
+    if (this.heldAt === undefined && this.host.clientWidth === this.width) {
+      this.scrolledTo = target.scrollTop
+    }
     this.noteSoon()
   }
 
@@ -148,6 +159,7 @@ export class KeepPlaceDirective implements OnDestroy {
       return
     }
     this.restored = undefined
+    this.notedAt = this.scrolledTo = scroller.scrollTop
     this.place =
       scroller.scrollTop <= 1 ? "top" : lineBelow(this.host, viewTop(scroller))
   }
@@ -155,16 +167,21 @@ export class KeepPlaceDirective implements OnDestroy {
   private apply(): void {
     const { scroller, place } = this
     if (!this.enabled() || !scroller || !place) return
+    // Scrolled on since the place was noted: its line has moved up with it.
+    const since = this.scrolledTo - this.notedAt
     if (place === "top") {
+      if (since > 1) return
       scroller.scrollTop = 0
     } else {
       // Another chapter's text.
       if (!place.node.isConnected) return
       const line = charRect(place.node, place.at)
       if (!line) return
-      scroller.scrollTop += line.top - viewTop(scroller) - place.top
+      const top = place.top - since
+      scroller.scrollTop += line.top - viewTop(scroller) - top
+      this.place = { ...place, top }
     }
-    this.restored = scroller.scrollTop
+    this.restored = this.notedAt = this.scrolledTo = scroller.scrollTop
     this.autoScroll.resync()
   }
 }

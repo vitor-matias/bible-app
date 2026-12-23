@@ -3348,6 +3348,106 @@ describe("SearchComponent", () => {
         expect(component.psalmChoice?.length).toBe(2)
       })
 
+      it("doesn't offer to open one that neither numbering has", async () => {
+        asks(200)
+        component.onTyping("Sl 118,200")
+        await vi.waitFor(() =>
+          expect(apiService.getChapter).toHaveBeenCalledTimes(2),
+        )
+        await new Promise((resolve) => setTimeout(resolve))
+
+        expect(component.passageSuggestions[0].label).toBe(
+          "Escolher o Salmo 118",
+        )
+      })
+
+      it("counts a last verse stored joined to the one before", async () => {
+        apiService.getChapter.mockImplementation((_book, chapter) =>
+          of({
+            bookId: "psa",
+            number: chapter,
+            verses: [
+              chapter === 119
+                ? ({ number: 144, numberLabel: "144-145" } as Verse)
+                : ({ number: 29 } as Verse),
+            ],
+          }),
+        )
+        asks(145)
+        await component.onSearchSubmit("Sl 118,145")
+
+        expect(router.navigate).toHaveBeenCalledWith(["/", "psa", 119], {
+          queryParams: { verseStart: 145 },
+        })
+      })
+
+      it("leaves the field alone when it was edited meanwhile", async () => {
+        const psalms = new Subject<Chapter>()
+        apiService.getChapter.mockReturnValue(psalms)
+        asks(5)
+        const submitted = component.onSearchSubmit("Sl 118,5")
+        referenceService.extract.mockReturnValue([])
+        component.onTyping("pastor")
+        psalms.next({
+          bookId: "psa",
+          number: 118,
+          verses: [{ number: 29 } as Verse],
+        })
+        psalms.complete()
+        await submitted
+
+        expect(component.psalmChoice).toBeNull()
+        expect(component.fieldValue).not.toBe("Sl 118,5")
+      })
+
+      it("doesn't open the one that has it over newer text", async () => {
+        const psalms = new Map(
+          [118, 119].map((n) => [n, new Subject<Chapter>()]),
+        )
+        apiService.getChapter.mockImplementation(
+          (_book, chapter) => psalms.get(chapter) as Subject<Chapter>,
+        )
+        asks(145)
+        const submitted = component.onSearchSubmit("Sl 118,145")
+        referenceService.extract.mockReturnValue([])
+        component.onTyping("pastor")
+        for (const [number, chapter] of psalms) {
+          chapter.next({
+            bookId: "psa",
+            number,
+            verses: [{ number: number === 119 ? 176 : 29 } as Verse],
+          })
+          chapter.complete()
+        }
+        await submitted
+
+        expect(router.navigate).not.toHaveBeenCalled()
+      })
+
+      // The liturgy's 113 goes on, from verse 9, in this edition's 115.
+      it("asks for Psalm 113 whatever the verse", async () => {
+        apiService.getChapter.mockReturnValue(
+          of({
+            bookId: "psa",
+            number: 113,
+            verses: [{ number: 9 } as Verse],
+          }),
+        )
+        referenceService.extract.mockReturnValue([
+          {
+            match: "Sl 113,16",
+            index: 0,
+            book: "Sl",
+            chapter: 113,
+            verses: [{ type: "single", verse: 16 }],
+          },
+        ])
+        await component.onSearchSubmit("Sl 113,16")
+
+        expect(component.noSuchPassage).toBe(false)
+        expect(component.psalmChoice?.length).toBe(2)
+      })
+
       it("still asks when the psalms can't be read", async () => {
         apiService.getChapter.mockReturnValue(throwError(() => ({ status: 0 })))
         asks(145)

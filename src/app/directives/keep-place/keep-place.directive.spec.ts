@@ -175,6 +175,42 @@ describe("KeepPlaceDirective", () => {
     expect(Math.abs(fromTop(word))).toBeLessThan(10)
   })
 
+  it("leaves the page to the finger when the text settles late too", async () => {
+    await readAt(14)
+    await resize(400)
+    const touch = new Touch({ identifier: 1, target: text })
+    text.dispatchEvent(
+      new TouchEvent("touchstart", { bubbles: true, touches: [touch] }),
+    )
+    const before = scroller.scrollTop
+
+    text.style.width = "250px"
+    await wait(50)
+    // Only its height changes: a font swapped in, say.
+    text.style.lineHeight = "40px"
+    await wait()
+
+    expect(scroller.scrollTop).toBe(before)
+    text.dispatchEvent(
+      new TouchEvent("touchend", { bubbles: true, touches: [] }),
+    )
+  })
+
+  it("counts what was scrolled since the place was noted", async () => {
+    await readAt(14)
+    const line = text.querySelectorAll("sup")[14].getBoundingClientRect()
+    scroller.scrollTop += line.top - scroller.getBoundingClientRect().top - 40
+    const word = topWord()
+    // The scroll is told, but the next noting is some way off.
+    await new Promise(requestAnimationFrame)
+    await new Promise(requestAnimationFrame)
+
+    text.style.font = "22px/33px serif"
+    fixture.componentInstance.keeper.restore()
+
+    expect(Math.abs(fromTop(word))).toBeLessThan(40)
+  })
+
   it("tells auto-scroll the move was not the reader's", async () => {
     const resync = vi.spyOn(TestBed.inject(AutoScrollService), "resync")
     await readAt(14)
