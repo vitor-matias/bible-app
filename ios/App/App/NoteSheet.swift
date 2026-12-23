@@ -10,12 +10,15 @@ struct NoteSheetState {
     /// Under the field: where the note is kept.
     let footnote: String
     let canDelete: Bool
-    /// The verse's footnotes, shown above the note: the sheet that both the
-    /// pencil and the footnote marker open. Nil for the plain editor.
+    /// The verse's footnotes, in the one sheet that both the pencil and the
+    /// footnote marker open. Nil for the plain editor.
     let footnotes: FootnotesSheetState?
+    /// Opened from the pencil: the note comes before the footnotes.
+    let noteFirst: Bool
 
     init(_ call: CAPPluginCall) {
         footnotes = call.getObject("footnotes").map { FootnotesSheetState(title: "", object: $0) }
+        noteFirst = footnotes != nil && call.getBool("noteFirst", false)
         title = call.getString("title", "")
         text = call.getString("text", "")
         placeholder = call.getString("placeholder", "")
@@ -26,7 +29,8 @@ struct NoteSheetState {
 
 /// A verse note as an iOS form: an inset grouped list with the text field,
 /// the note's whereabouts under it and, for a note that exists, «Apagar nota».
-/// With the verse's footnotes, they come first, their references links.
+/// With the verse's footnotes, their references links, what was tapped comes
+/// first: from the pencil the note and «Apagar nota», else the footnotes.
 /// ✕ closes it; so does swiping down. The web app saves from what it
 /// is sent: `onInput` as the text changes, `onClose` once, however it closed.
 final class NoteController: UITableViewController, UITextViewDelegate {
@@ -35,7 +39,9 @@ final class NoteController: UITableViewController, UITextViewDelegate {
     }
 
     private var sections: [Section] {
-        (state.footnotes == nil ? [] : [.footnotes]) + [.text] + (state.canDelete ? [.delete] : [])
+        let note: [Section] = [.text] + (state.canDelete ? [.delete] : [])
+        if state.footnotes == nil { return note }
+        return state.noteFirst ? note + [.footnotes] : [.footnotes] + note
     }
 
     private let state: NoteSheetState
@@ -71,7 +77,7 @@ final class NoteController: UITableViewController, UITextViewDelegate {
         return height
     }()
     static let minimumFieldHeight: CGFloat = 140
-    /// Under footnotes the field gives way, so «Apagar nota» stays above the keyboard.
+    /// With footnotes the field gives way, so «Apagar nota» stays above the keyboard.
     static let minimumFieldHeightUnderFootnotes: CGFloat = 96
     var minimumFieldHeight: CGFloat {
         state.footnotes == nil ? Self.minimumFieldHeight : Self.minimumFieldHeightUnderFootnotes
@@ -194,6 +200,7 @@ final class NoteController: UITableViewController, UITextViewDelegate {
         onInput(textView.text)
         // The cell grows with the text.
         tableView.performBatchUpdates(nil)
+        if state.noteFirst { fitField() }
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
@@ -203,12 +210,21 @@ final class NoteController: UITableViewController, UITextViewDelegate {
 
     /// The field takes the height the bar, the footnote, «Apagar nota» and the
     /// keyboard leave, so the form has no dead space; it scrolls its own text.
+    /// Above the footnotes (from the pencil) it shows the whole note, up to a
+    /// quarter of the screen, so that they show under it.
     private func fitField() {
         let visible = tableView.bounds.height - tableView.adjustedContentInset.top - tableView.adjustedContentInset.bottom
         let field = tableView.rectForRow(at: textPath).height
         // The table's own rows, not contentSize, which lags a resize.
-        let others = tableView.rect(forSection: tableView.numberOfSections - 1).maxY - field
-        let height = max(minimumFieldHeight, (visible - others).rounded(.down))
+        let noteEnd = state.noteFirst ? (sections.firstIndex(of: .footnotes) ?? 1) - 1 : sections.count - 1
+        let others = tableView.rect(forSection: noteEnd).maxY - field
+        var height = (visible - others).rounded(.down)
+        if state.noteFirst, textView.bounds.width > 0 {
+            let whole = textView.sizeThatFits(CGSize(width: textView.bounds.width, height: .greatestFiniteMagnitude)).height
+            let cap = ((view.window?.bounds.height ?? visible) / 4).rounded(.down)
+            height = min(whole.rounded(.up), textView.isFirstResponder ? min(cap, height) : cap)
+        }
+        height = max(minimumFieldHeight, height)
         guard abs(height - field) > 0.5, field > 0 else { return }
         fieldHeight.constant = height
         UIView.performWithoutAnimation { tableView.performBatchUpdates(nil) }
@@ -229,9 +245,13 @@ final class NoteController: UITableViewController, UITextViewDelegate {
             self.keyboardCovers = covers
             self.tableView.contentInset.bottom = self.keyboardCovers ? 0 : self.wayBackRoom
             self.fitField()
-            // Under footnotes the field can sit below the keyboard: it comes up.
+            // With footnotes the field or «Apagar nota» can sit below the keyboard: they come up.
             if self.textView.isFirstResponder, self.state.footnotes != nil {
-                self.tableView.scrollToRow(at: self.textPath, at: .none, animated: true)
+                var note = self.tableView.rectForRow(at: self.textPath)
+                if let delete = self.sections.firstIndex(of: .delete) {
+                    note = note.union(self.tableView.rectForRow(at: IndexPath(row: 0, section: delete)))
+                }
+                self.tableView.scrollRectToVisible(note, animated: true)
             }
         }
     }
