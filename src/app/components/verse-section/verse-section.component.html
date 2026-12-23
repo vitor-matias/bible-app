@@ -2,8 +2,10 @@
 @let boxed = besideChapterNumber() && !centred;
 <!-- Beside the chapter number, each space is boxed with the letter before it
      (.kept-space), so that a justified line doesn't stretch it. The dash's is
-     U+202F: not stretched either, and it keeps the dash off a line's start. -->
-<ng-template #run let-text>@if (boxed) {@for (word of text.split(" "); track $index) {@if ($last) {{{ word }}} @else {{{ word.slice(0, -1) }}<span class="kept-space">{{ word.slice(-1) }}<span class="ref-space">{{ " " }}</span></span>}}} @else {{{ text }}}</ng-template>
+     U+202F: not stretched either, and it keeps the dash off a line's start.
+     A space with no letter before it («Mt 26,17 par.», after the link) has a
+     word joiner, which lets no line break there. -->
+<ng-template #run let-text>@if (boxed) {@for (word of text.split(" "); track $index) {@if ($last) {{{ word }}} @else {{{ word.slice(0, -1) }}<span class="kept-space">{{ word.slice(-1) || "\u2060" }}<span class="ref-space">{{ " " }}</span></span>}}} @else {{{ text }}}</ng-template>
 <!-- A centred heading has lines of its own: this break ends the line of text
      before it, which would otherwise be justified like any wrapped line. -->
 @if (centred && changeLine()) {
