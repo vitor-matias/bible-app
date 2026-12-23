@@ -238,6 +238,7 @@ final class NoteController: UITableViewController, UITextViewDelegate, UISheetPr
     /// Half height or whole, the sheet shows more or less of the note.
     func sheetPresentationControllerDidChangeSelectedDetentIdentifier(_ sheet: UISheetPresentationController) {
         // After the sheet's own layout, at its new height.
+        guard state.noteFirst else { return }
         DispatchQueue.main.async { [weak self] in self?.fitField() }
     }
 
@@ -256,13 +257,16 @@ final class NoteController: UITableViewController, UITextViewDelegate, UISheetPr
             self.keyboardCovers = covers
             self.tableView.contentInset.bottom = self.keyboardCovers ? 0 : self.wayBackRoom
             self.fitField()
-            // With footnotes the field or «Apagar nota» can sit below the keyboard: they come up.
+            // Under footnotes the field can sit below the keyboard: it comes up,
+            // and above them «Apagar nota» with it.
             if self.textView.isFirstResponder, self.state.footnotes != nil {
-                var note = self.tableView.rectForRow(at: self.textPath)
-                if let delete = self.sections.firstIndex(of: .delete) {
-                    note = note.union(self.tableView.rectForRow(at: IndexPath(row: 0, section: delete)))
+                if self.state.noteFirst, let delete = self.sections.firstIndex(of: .delete) {
+                    let note = self.tableView.rectForRow(at: self.textPath)
+                        .union(self.tableView.rectForRow(at: IndexPath(row: 0, section: delete)))
+                    self.tableView.scrollRectToVisible(note, animated: true)
+                } else {
+                    self.tableView.scrollToRow(at: self.textPath, at: .none, animated: true)
                 }
-                self.tableView.scrollRectToVisible(note, animated: true)
             }
         }
     }
