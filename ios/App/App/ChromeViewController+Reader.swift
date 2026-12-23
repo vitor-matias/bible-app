@@ -105,13 +105,20 @@ extension ChromeViewController {
         if state.selectionTitle != nil {
             for item in [selectionDoneItem, selectionHighlightItem, selectionNoteItem, selectionCopyItem, selectionShareItem] { item.isEnabled = enabled }
             selectionHighlightItem.menu = highlightMenu(state)
+            // Words where they fit, as two pencils don't say which is which.
+            // The titles stay either way: VoiceOver's and the large viewer's.
+            let words = !usesVerticalBar
+                && selectionWordsFit(room: toolbarWidth - toolbarLeadingInset - toolbarTrailingInset)
+            selectionHighlightItem.image = words ? nil : UIImage(systemName: "highlighter")
+            selectionNoteItem.image = words ? nil : UIImage(systemName: "square.and.pencil")
+            let apart = { (space: Int) in words ? [self.selectionWordSpaces[space]] : [] }
             if usesVerticalBar {
                 system = [selectionDoneItem, selectionSpace, selectionHighlightItem, selectionNoteItem, selectionCopyItem, selectionShareItem]
             } else {
                 // Centred clear of a wider side inset the bar reaches into.
                 floating = (toolbarLeadingInset > 0 ? [leadingInsetSpace] : [])
-                    + [passageSpaces[0], selectionHighlightItem, selectionNoteItem,
-                       selectionCopyItem, selectionShareItem, passageSpaces[1]]
+                    + [passageSpaces[0], selectionHighlightItem] + apart(0) + [selectionNoteItem] + apart(1)
+                    + [selectionCopyItem, selectionShareItem, passageSpaces[1]]
                     + (toolbarTrailingInset > 0 ? [trailingInsetSpace] : [])
             }
         }
@@ -154,6 +161,18 @@ extension ChromeViewController {
                 self?.plugin.send("passage")
             }
         }
+    }
+
+    /// Whether «Sublinhar» and «Nota», each in a capsule of its own, fit
+    /// beside Copiar and Partilhar's: too wide a bar moves items into ⋯.
+    private func selectionWordsFit(room: CGFloat) -> Bool {
+        // As large as the bar's text gets, or larger: err towards symbols.
+        let font = limitedFont(.systemFont(ofSize: 17, weight: .medium), .body, limit: barTextScaleLimit)
+        let words = [selectionHighlightItem, selectionNoteItem].reduce(0) { width, item in
+            let text = (item.title ?? "") as NSString
+            return width + ceil(text.size(withAttributes: [.font: font]).width) + 2 * Glass.textPadding
+        }
+        return words + Glass.symbolPair + 2 * (Glass.gap + Glass.barMargin) <= room
     }
 
     /// VoiceOver stays on what was tapped, an arrow or +, whose label doesn't
@@ -224,5 +243,9 @@ extension ChromeViewController {
         static let pair: CGFloat = 100
         static let gap: CGFloat = 12
         static let padding: CGFloat = 5
+        /// A text item's room either side of its word, in its capsule.
+        static let textPadding: CGFloat = 16
+        /// Copiar and Partilhar's capsule, at the largest text the bar draws.
+        static let symbolPair: CGFloat = 121
     }
 }

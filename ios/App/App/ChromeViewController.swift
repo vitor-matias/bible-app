@@ -8,7 +8,7 @@ import Capacitor
 /// Text in the bars grows to the largest standard text size, XXXL (23 pt body
 /// text against 17), as in Apple's own bars; larger shows in the Large Content
 /// Viewer on a long press.
-private let barTextScaleLimit: CGFloat = 23 / 17
+let barTextScaleLimit: CGFloat = 23 / 17
 
 final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIToolbarDelegate,
     UIGestureRecognizerDelegate, UIPopoverPresentationControllerDelegate {
@@ -115,6 +115,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         NotificationCenter.default.addObserver(self, selector: #selector(voiceOverChanged),
                                                name: UIAccessibility.voiceOverStatusDidChangeNotification,
                                                object: nil)
+        // The selection's words may no longer fit: the bars are applied again.
+        NotificationCenter.default.addObserver(self, selector: #selector(voiceOverChanged),
+                                               name: UIContentSizeCategory.didChangeNotification, object: nil)
 
         let safeArea = view.safeAreaLayoutGuide
         view.addLayoutGuide(bottomBars)
@@ -393,6 +396,14 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         label.accessibilityTraits = .staticText
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return label
+    }()
+    /// Keep the two words in capsules of their own, apart from each other and
+    /// from the symbols: side by side they read as one.
+    let selectionWordSpaces: [UIBarButtonItem] = {
+        // Liquid Glass keeps its own gap between capsules: any width added to it.
+        var width = ChromeViewController.Glass.gap
+        if #available(iOS 26.0, *) { width = 0 }
+        return [.fixedSpace(width), .fixedSpace(width)]
     }()
     /// The system toolbar's own space: an item shows in one bar at a time.
     let selectionSpace = UIBarButtonItem.flexibleSpace()
