@@ -227,10 +227,28 @@ export class BibleReferenceService {
     const readings = [{ joint: "", piece: first }]
     for (let i = 0; i < rest.length; i += 2) {
       const [joint, piece] = [rest[i], rest[i + 1]]
-      if (WORDS_FIRST_RE.test(piece)) readings.push({ joint, piece })
-      else readings[readings.length - 1].piece += joint + piece
+      const last = readings[readings.length - 1]
+      const verse = /[,.]/.test(joint) && this.verseBeforeBook(piece)
+      if (verse) {
+        last.piece += joint + verse
+        readings.push({ joint: "", piece: piece.slice(verse.length) })
+      } else if (WORDS_FIRST_RE.test(piece)) readings.push({ joint, piece })
+      else last.piece += joint + piece
     }
     return readings
+  }
+
+  /**
+   * The "1" of "Jo 3,1 Lc 4,5": a verse, as there is no "1 Lc". Not that of
+   * "Jo 3,16,1 Cor 13,4".
+   */
+  private verseBeforeBook(piece: string): string | undefined {
+    const verse = /^[1-3](?=\s+\p{L}{2})/u.exec(piece)?.[0]
+    return verse &&
+      this.asReference(piece) === undefined &&
+      this.asReference(piece.slice(verse.length)) !== undefined
+      ? verse
+      : undefined
   }
 
   /**

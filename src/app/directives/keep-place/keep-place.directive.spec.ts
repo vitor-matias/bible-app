@@ -230,6 +230,20 @@ describe("KeepPlaceDirective", () => {
     expect(Math.abs(fromTop(back))).toBeGreaterThan(400)
   })
 
+  it("doesn't count the browser's own anchoring as the reader's scroll", async () => {
+    // As in Chromium, while a pinch lays the text out at every move.
+    scroller.style.overflowAnchor = "auto"
+    await readAt(14)
+    const word = topWord()
+
+    text.style.font = "24px/36px serif"
+    await new Promise(requestAnimationFrame)
+    await new Promise(requestAnimationFrame)
+    fixture.componentInstance.keeper.restore()
+
+    expect(Math.abs(fromTop(word))).toBeLessThan(15)
+  })
+
   it("tells auto-scroll the move was not the reader's", async () => {
     const resync = vi.spyOn(TestBed.inject(AutoScrollService), "resync")
     await readAt(14)

@@ -247,6 +247,10 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Is 12,2ab.3-4", ["Isaías 12,2-4"]],
     ["jo 3,16; i jo 4,8", ["João 3,16", "1 João 4,8"]],
     ["jo 3,16; i cor 13,4", ["João 3,16", "1 Coríntios 13,4"]],
+    // A verse 1 to 3 is no number of the book after it, unless there is one.
+    ["Jo 3,1 Lc 4,5", ["João 3,1", "Lucas 4,5"]],
+    ["Jo 1,1 Gn 1,1", ["João 1,1", "Génesis 1,1"]],
+    ["Jo 3,16,1 Cor 13,4", ["João 3,16", "1 Coríntios 13,4"]],
   ])("still reads «%s»", (query, labels) => {
     component.onTyping(query)
 

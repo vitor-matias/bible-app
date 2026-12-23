@@ -44,6 +44,8 @@ export class KeepPlaceDirective implements OnDestroy {
   /** Where the page was when the place was noted, and where it is since. */
   private notedAt = 0
   private scrolledTo = 0
+  /** The page's height then: in another, the browser may move it on its own. */
+  private notedHeight = 0
   /** The width the place was noted in. */
   private width?: number
   /** Where the last restore left the page: no new place until it moves. */
@@ -119,8 +121,13 @@ export class KeepPlaceDirective implements OnDestroy {
     if (!(target instanceof Element) || target === this.host) return
     if (!target.contains(this.host)) return
     this.scroller = target
-    // Not the browser's clamping scroll in another width, nor a held one.
-    if (this.heldAt === undefined && this.host.clientWidth === this.width) {
+    // Not the browser's own, to a new width or height (Chromium's anchoring,
+    // all through a pinch), nor a held one.
+    if (
+      this.heldAt === undefined &&
+      this.host.clientWidth === this.width &&
+      target.scrollHeight === this.notedHeight
+    ) {
       this.scrolledTo = target.scrollTop
     }
     this.noteSoon()
@@ -160,6 +167,7 @@ export class KeepPlaceDirective implements OnDestroy {
     }
     this.restored = undefined
     this.notedAt = this.scrolledTo = scroller.scrollTop
+    this.notedHeight = scroller.scrollHeight
     this.place =
       scroller.scrollTop <= 1 ? "top" : lineBelow(this.host, viewTop(scroller))
   }
@@ -182,6 +190,7 @@ export class KeepPlaceDirective implements OnDestroy {
       this.place = { ...place, top }
     }
     this.restored = this.notedAt = this.scrolledTo = scroller.scrollTop
+    this.notedHeight = scroller.scrollHeight
     this.autoScroll.resync()
   }
 }
