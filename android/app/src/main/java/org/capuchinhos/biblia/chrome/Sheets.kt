@@ -1071,7 +1071,7 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
     val closer = rememberSheetCloser(chrome, sheet, sheetState)
     val focus = remember { FocusRequester() }
     if (footnotes == null) LaunchedEffect(Unit) { focus.requestFocus() }
-    var field by remember { mutableStateOf(noteField(sheet.text)) }
+    var field by remember { mutableStateOf(noteField(sheet.text, toRead = state.noteFirst)) }
     // A phone on its side, keyboard up, has room for one line: the field, named
     // after the passage, and the buttons beside it, with no drag handle. Not
     // with footnotes, which need the sheet's height to be read.
@@ -1208,8 +1208,12 @@ internal fun noteSheetParts(state: NoteSheetState): List<NotePart> =
 /** The field's lines above the footnotes: under a third of the screen, however large the text. */
 internal fun noteMaxLines(screenHeightDp: Int, lineDp: Float): Int = (screenHeightDp * 0.3f / lineDp).toInt().coerceAtLeast(4)
 
-/** A note with the cursor after it, to write on, as iOS opens it. */
-internal fun noteField(text: String) = TextFieldValue(text, TextRange(text.length))
+/**
+ * A note with the cursor after it, to write on, as iOS opens it. One opened to
+ * be read has it at the start: the field scrolls to the cursor, and a tap
+ * places it anyway.
+ */
+internal fun noteField(text: String, toRead: Boolean = false) = TextFieldValue(text, TextRange(if (toRead) 0 else text.length))
 
 /**
  * The notes sheet shows a plain toast itself (what «Restaurar» says, while it
