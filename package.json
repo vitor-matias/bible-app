@@ -55,7 +55,7 @@
     "@biomejs/biome": "^2.6.10",
     "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^9.1.1",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
