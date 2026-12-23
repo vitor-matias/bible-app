@@ -1603,9 +1603,6 @@ body:not(.native-chrome, .platform-ios, .platform-android) .paged-view {
   overflow-wrap: anywhere;
 }
 
-/* Android's narrow measure (about 38 characters) hyphenated six lines in
-   fifteen, three in a row, down to two-letter fragments ("so-bre"). Words
-   of seven letters or more only, three on either side; balanced endings. */
 /* Search results are verses too: a word wider than the card breaks in it,
    with a hyphen where it can, rather than being cut at its edge. */
 .search-container .result-card {
@@ -1617,6 +1614,9 @@ body:not(.native-chrome, .platform-ios, .platform-android) .paged-view {
   hyphens: auto;
 }
 
+/* Android's narrow measure (about 38 characters) hyphenated six lines in
+   fifteen, three in a row, down to two-letter fragments ("so-bre"). Words
+   of seven letters or more only, three on either side; balanced endings. */
 .platform-android .search-container .verse-text,
 .platform-android .bookBlock {
   hyphenate-limit-chars: 7 3 3;
