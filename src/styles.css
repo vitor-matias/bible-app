@@ -1055,7 +1055,7 @@ body:has(.auto-scroll-controls .audio-mini) {
 }
 
 body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
-  --audio-card-room: calc(var(--audio-card-height) + 32px + var(--app-inset-bottom));
+  --audio-card-room: calc(var(--audio-card-height) + 32px + var(--audio-bar-lift, 0px) + var(--app-inset-bottom));
 }
 
 /* Only where the card would cover text. On wider screens it sits in the
@@ -1088,20 +1088,20 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
   }
 
   body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) .fixed-footer {
-    bottom: calc(var(--audio-card-height) + 18px + var(--app-inset-bottom));
+    bottom: calc(var(--audio-card-height) + 18px + var(--audio-bar-lift, 0px) + var(--app-inset-bottom));
   }
 }
 
 @media (max-width: 768px) and (orientation: portrait) {
   body:has(.auto-scroll-controls :is(.audio-player, .audio-mini))
     .floating-nav-button:is(.prev-chapter, .next-chapter) {
-    bottom: calc(var(--audio-card-height) + 36px + var(--app-inset-bottom));
+    bottom: calc(var(--audio-card-height) + 36px + var(--audio-bar-lift, 0px) + var(--app-inset-bottom));
   }
 
   body:not(.native-chrome):has(.auto-scroll-controls :is(.audio-player, .audio-mini))
     .cdk-overlay-pane
     .mat-mdc-snack-bar-container {
-    margin-bottom: calc(var(--audio-card-height) + 92px + var(--app-inset-bottom));
+    margin-bottom: calc(var(--audio-card-height) + 92px + var(--audio-bar-lift, 0px) + var(--app-inset-bottom));
   }
 }
 
@@ -1115,7 +1115,7 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
     .fixed-footer {
     left: calc(88px + var(--app-inset-left));
     right: calc(88px + var(--app-inset-right));
-    bottom: calc(var(--audio-card-height) + 36px + var(--app-inset-bottom));
+    bottom: calc(var(--audio-card-height) + 36px + var(--audio-bar-lift, 0px) + var(--app-inset-bottom));
     height: 48px;
     display: flex;
     flex-direction: column;
@@ -1196,6 +1196,19 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
    foot, full width up to 640px, rounded on top with the handle above (the card
    is solid; the mini is as wide, narrow, 280px, only while it names nothing). The text keeps
    --audio-card-room clear under it. */
+/* Upright, the player docks to the foot, where the bar for verses chosen is:
+   it goes above it, and what keeps clear of the player goes up as far. */
+@media (orientation: portrait) {
+  body:not(.native-chrome):has(.verse-selection-bar) {
+    --audio-bar-lift: var(--selection-bar-height);
+  }
+
+  body:not(.native-chrome):has(.verse-selection-bar)
+    .auto-scroll-controls.audio:not(.in-column) {
+    bottom: calc(var(--selection-bar-height) + var(--app-inset-bottom));
+  }
+}
+
 @media (orientation: portrait) {
   body:not(.native-chrome) .auto-scroll-controls.audio {
     left: var(--app-inset-left);
@@ -1448,7 +1461,7 @@ body:has(.auto-scroll-controls .audio-mini) .mais365 {
 
 body:has(.auto-scroll-controls .audio-player) .mais365 .to-next {
   bottom: calc(
-    var(--audio-card-live-height, var(--audio-card-height)) + 40px +
+    var(--audio-card-live-height, var(--audio-card-height)) + 40px + var(--audio-bar-lift, 0px) +
       var(--app-inset-bottom)
   );
 }
@@ -1464,7 +1477,7 @@ body:has(.auto-scroll-controls .audio-mini) .mais365 .to-next {
     .cdk-overlay-pane
     .mat-mdc-snack-bar-container {
     margin-bottom: calc(
-      var(--audio-card-live-height, var(--audio-card-height)) + 40px +
+      var(--audio-card-live-height, var(--audio-card-height)) + 40px + var(--audio-bar-lift, 0px) +
         var(--app-inset-bottom)
     );
   }

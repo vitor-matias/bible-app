@@ -502,6 +502,26 @@ describe("global styles", () => {
         it("lifts a toast above the arrows", () => {
           expect(getComputedStyle(openToast()).marginBottom).toBe("329px")
         })
+
+        // Upright the player docks at bottom 0 by a stronger rule: it was
+        // drawn over Cancelar, the colours, Copiar and Partilhar.
+        it("lifts the open player above the bar", async () => {
+          await page.viewport(393, 600)
+          try {
+            controls.className = "auto-scroll-controls audio"
+            const card = document.createElement("div")
+            card.className = "audio-player"
+            controls.append(card)
+
+            expect(getComputedStyle(controls).bottom).toBe("205px")
+
+            // Study mode's player stands in its own column.
+            controls.classList.add("in-column")
+            expect(getComputedStyle(controls).bottom).not.toBe("205px")
+          } finally {
+            await page.viewport(800, 600)
+          }
+        })
       })
     })
   })
