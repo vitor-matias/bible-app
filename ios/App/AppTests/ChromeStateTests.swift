@@ -3006,6 +3006,35 @@ final class NotesSheetToastRoutingTests: XCTestCase {
     }
 }
 
+final class NotesOverPlayerSheetTests: XCTestCase {
+    // With the +365 player up, the notes sheet stacks on it: «Restaurar» answered under both.
+    func testARestoreToastShowsInTheNotesSheetOverThePlayer() throws {
+        let chrome = ChromeViewController()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = chrome
+        window.makeKeyAndVisible()
+        defer { chrome.dismiss(animated: false); window.isHidden = true }
+        func wait(_ done: () -> Bool) {
+            let deadline = Date().addingTimeInterval(10)
+            while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        }
+        chrome.playerSheet.loadViewIfNeeded()
+        chrome.playerSheet.prepare(collapsed: true)
+        chrome.present(chrome.playerSheet, animated: true)
+        wait { chrome.presentedViewController === chrome.playerSheet && !chrome.playerSheet.isBeingPresented }
+        chrome.presentNotes(NotesSheetState(CAPPluginCall(
+            callbackId: "1", methodName: "showNotes", options: ["title": "As minhas notas"],
+            success: { _, _ in }, error: { _ in })!)) { _ in }
+        wait { chrome.playerSheet.presentedViewController != nil }
+        let notes = try XCTUnwrap(chrome.notesSheet)
+        XCTAssertTrue(chrome.playerSheet.presentedViewController === notes.navigationController)
+
+        chrome.showToast("Cópia restaurada")
+        XCTAssertEqual(notes.toast.accessibilityLabel, "Cópia restaurada")
+    }
+}
+
 /// One sheet for a verse's footnotes and the reader's note (notes.service.ts).
 final class NoteWithFootnotesTests: XCTestCase {
     private func state(_ options: [String: Any]) -> NoteSheetState {

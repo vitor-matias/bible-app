@@ -311,7 +311,7 @@ extension ChromeViewController {
             done(completed)
         }
         // «Guardar uma cópia» from the notes sheet: over it, from its ⋯.
-        if let notes = notesSheet, let host = notes.navigationController, presentedViewController === host,
+        if let notes = notesSheet, let host = notes.navigationController, sheetHost.presentedViewController === host,
            !host.isBeingDismissed, host.presentedViewController == nil {
             sheet.popoverPresentationController?.sourceItem = notes.moreItem
             host.present(sheet, animated: true)

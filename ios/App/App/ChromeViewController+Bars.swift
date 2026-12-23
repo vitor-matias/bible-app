@@ -316,7 +316,7 @@ extension ChromeViewController {
         // What «Restaurar» says, while the notes sheet stays open: over it, as
         // the page's would be under it. A way back stays the page's.
         if !button, let notes = notesSheet, let host = notes.navigationController,
-           presentedViewController === host, !host.isBeingDismissed {
+           sheetHost.presentedViewController === host, !host.isBeingDismissed {
             showToast(message, symbol: symbol, in: notes)
             return
         }
