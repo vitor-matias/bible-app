@@ -93,7 +93,7 @@ export const NOTE_SAVE_MS = 600
         placeholder="Escreva aqui a sua nota…"
         rows="6"
         [cdkTextareaAutosize]="!!data.noteFirst"
-        cdkAutosizeMaxRows="8"
+        [class.grows]="data.noteFirst"
         [attr.maxlength]="maxNote"
         [value]="text()"
         (input)="onInput($any($event.target).value)"
@@ -145,6 +145,10 @@ export const NOTE_SAVE_MS = 600
         border: 1px solid var(--border-color);
         border-radius: 8px;
         resize: vertical;
+      }
+      /* CDK sizes it to the note; this stops it short of hiding the footnotes. */
+      .field.grows {
+        max-height: min(14em, 35dvh);
       }
       .field:focus-visible {
         outline: 2px solid var(--text-color);
