@@ -472,11 +472,26 @@ export class SearchComponent {
     this.inputRevision++
     if (this.noSuchPassage) this.statusMessage = this.statusBeforeNoSuchPassage
     this.noSuchPassage = false
+    // Typing a reference submits nothing: the question would stay under it.
+    if (this.psalmChoice && query !== this.searchTerm.trim()) {
+      this.dropPsalmChoice()
+    }
     this.passageSuggestions = query ? this.suggestPassages(query) : []
     this.themes = themesNamed(query)
     this.pendingSearch = this.searchesOnPause(query)
     this.cdr.detectChanges()
     this.typed.next({ text, generation: this.searchGeneration })
+  }
+
+  /** Back to nothing searched: the psalm question replaced what was there. */
+  private dropPsalmChoice(): void {
+    this.psalmChoice = null
+    this.hasSearched = false
+    this.searchTerm = ""
+    this.statusMessage = ""
+    this.storedMatches = null
+    this.nothingStored = false
+    this.searchFailed = false
   }
 
   /**
@@ -724,7 +739,7 @@ export class SearchComponent {
     const generation = ++this.searchGeneration
     const isStale = () => generation !== this.searchGeneration
     const revision = this.inputRevision
-    this.psalmChoice = null
+    if (this.psalmChoice) this.dropPsalmChoice()
     // Back to what the status said before the notice: cleared here, the flag
     // no longer told an edit during this lookup to put it back.
     if (this.noSuchPassage) this.statusMessage = this.statusBeforeNoSuchPassage

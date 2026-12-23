@@ -2743,6 +2743,81 @@ describe("SearchComponent", () => {
       expect(component.statusMessage).toBe("Qual salmo procura?")
     })
 
+    // Only a submit cleared it, and a typed reference submits nothing.
+    it("drops the question once the field says something else", async () => {
+      vi.useFakeTimers()
+      const matthew = {
+        id: "mat",
+        abrv: "Mt",
+        shortName: "Mateus",
+        name: "Evangelho segundo São Mateus",
+        chapterCount: 28,
+      } as Book
+      const books: Record<string, Book> = { Sl: psalms, Mt: matthew }
+      bookService.findBook.mockImplementation((name: string) => books[name])
+      const found: Record<string, BibleReference> = {
+        "Sl 94": { match: "Sl 94", index: 0, book: "Sl", chapter: 94 },
+        "Mt 5": { match: "Mt 5", index: 0, book: "Mt", chapter: 5 },
+      }
+      referenceService.extract.mockImplementation((text: string) =>
+        found[text.trim()] ? [found[text.trim()]] : [],
+      )
+      apiService.search.mockReturnValue(
+        of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
+      )
+      component.ngOnInit()
+      const text = () => fixture.nativeElement.textContent as string
+      const ask = async () => {
+        await component.onSearchSubmit("Sl 94")
+        expect(text()).toContain("Qual salmo procura?")
+      }
+
+      for (const next of ["Mt 5", ""]) {
+        await ask()
+        component.onTyping(next)
+
+        expect(component.psalmChoice).toBeNull()
+        expect(component.statusMessage).toBe("")
+        expect(text()).not.toContain("Qual salmo procura?")
+        expect(text()).not.toContain("Nenhum resultado")
+        expect(component.hasSearched).toBe(false)
+        expect(component.pendingSearch).toBe(false)
+        expect(
+          component.passageSuggestions.map((suggestion) => suggestion.label),
+        ).toEqual(next ? ["Abrir Mateus 5"] : [])
+      }
+      expect(text()).toContain("Procure versículos")
+
+      // The same text again, as the native field echoes it.
+      await ask()
+      component.onTyping("Sl 94 ")
+      expect(component.psalmChoice?.length).toBe(2)
+      expect(text()).toContain("Qual salmo procura?")
+
+      component.onTyping("amor")
+      expect(text()).not.toContain("Qual salmo procura?")
+      await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS)
+      expect(apiService.search).toHaveBeenCalledWith("amor", 1)
+      expect(text()).toContain("Nenhum resultado para")
+    })
+
+    // A submit with no typing, as a shared query is: nothing of it stays.
+    it("keeps nothing of the question when another search replaces it", async () => {
+      referenceService.extract.mockReturnValue([
+        { match: "Sl 94", index: 0, book: "Sl", chapter: 94 },
+      ])
+      await component.onSearchSubmit("Sl 94")
+      referenceService.extract.mockReturnValue([
+        { match: "Sl 151", index: 0, book: "Sl", chapter: 151 },
+      ])
+
+      await component.onSearchSubmit("Sl 151")
+      component.onTyping("Sl 15")
+
+      expect(component.statusMessage).not.toBe("Qual salmo procura?")
+      expect(component.hasSearched).toBe(false)
+    })
+
     it("opens directly where both numberings agree", async () => {
       referenceService.extract.mockReturnValue([
         { match: "Sl 150", index: 0, book: "Sl", chapter: 150 },
