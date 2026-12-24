@@ -56,7 +56,9 @@ const TYPED_NAME_RE = /^(?:[1-3]\D+|\D+)(?=\d)/
 const JOINT_RE = /([;,]|\.(?!\s*[ªº])|\se\s)/i
 /** A piece that opens with a book's name, not with numbers ("16,18", "2ab"). */
 const WORDS_FIRST_RE =
-  /^\s*(?!\d+[a-c]{1,2}(?!\p{L}))(?:(?:[1-3]|I{1,3}(?=\s))\s*(?:\.?\s*[ªº])?\s*)?\p{L}{2}/iu
+  /^\s*(?!\d+[a-f]+(?!\p{L}))(?:(?:[1-3]|I{1,3}(?=\s))\s*(?:\.?\s*[ªº])?\s*)?\p{L}{2}/iu
+/** A book and its chapter, and no verse yet: "Jo 3". */
+const CHAPTER_LAST_RE = /\p{L}\.?\s*\d+\s*$/u
 /** A word or two and a chapter number: meant as a reference. */
 const LOOKS_LIKE_REFERENCE_RE =
   /^\s*(?:(?:[1-3]|I{1,3}(?=\s))\s*(?:\.?\s*[ªº])?\s*)?\p{L}{2,}\.?(?:\s+\p{L}{2,}\.?)?\s*\d/iu
@@ -228,10 +230,20 @@ export class BibleReferenceService {
     for (let i = 0; i < rest.length; i += 2) {
       const [joint, piece] = [rest[i], rest[i + 1]]
       const last = readings[readings.length - 1]
-      const verse = /[,.]/.test(joint) && this.verseBeforeBook(piece)
-      if (verse) {
+      const verse = /[,.]/.test(joint) && this.verseBeforeWord(piece)
+      const words = verse ? piece.slice(verse.length) : ""
+      if (verse && this.asReference(words) !== undefined) {
         last.piece += joint + verse
-        readings.push({ joint: "", piece: piece.slice(verse.length) })
+        // Parted, or "3,1.3 Lc" would read as a book "3 Lc" all the same.
+        readings.push({ joint: ";", piece: words })
+      } else if (
+        verse &&
+        /^\d/.test(piece) &&
+        CHAPTER_LAST_RE.test(last.piece)
+      ) {
+        // "Jo 3,1 até 5": the chapter's verse, whatever the word. After a
+        // space, a book not known: "Ex 3, 1 Sem 3,1-10".
+        last.piece += joint + piece
       } else if (WORDS_FIRST_RE.test(piece)) readings.push({ joint, piece })
       else last.piece += joint + piece
     }
@@ -242,13 +254,9 @@ export class BibleReferenceService {
    * The "1" of "Jo 3,1 Lc 4,5": a verse, as there is no "1 Lc". Not that of
    * "Jo 3,16,1 Cor 13,4".
    */
-  private verseBeforeBook(piece: string): string | undefined {
-    const verse = /^[1-3](?=\s+\p{L}{2})/u.exec(piece)?.[0]
-    return verse &&
-      this.asReference(piece) === undefined &&
-      this.asReference(piece.slice(verse.length)) !== undefined
-      ? verse
-      : undefined
+  private verseBeforeWord(piece: string): string | undefined {
+    const verse = /^\s*[1-3](?=\s+\p{L}{2})/u.exec(piece)?.[0]
+    return this.asReference(piece) === undefined ? verse : undefined
   }
 
   /**

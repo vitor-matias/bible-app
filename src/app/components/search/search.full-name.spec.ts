@@ -196,6 +196,8 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Ex 3; Sam 3,1; 4,2; Lc 1", ["Êxodo 3", "Lucas 1"], "Sam 3,1; 4,2"],
     ["1 Sem. 3,1; 1 Sam 3", ["1 Samuel 3"], "1 Sem. 3,1"],
     ["Ex 3; Samuel 3", ["Êxodo 3"], "Samuel 3"],
+    ["Ex 3,1-15,1 Sem 3,1-10", ["Êxodo 3,1-15"], "1 Sem 3,1-10"],
+    ["Ex 3, 1 Sem 3,1-10", ["Êxodo 3"], "1 Sem 3,1-10"],
     ["Samuel 3; Lc 1", ["Lucas 1"], "Samuel 3"],
   ])("says what it can't read in «%s»", async (query, labels, unread) => {
     component.onTyping(query)
@@ -251,6 +253,11 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Jo 3,1 Lc 4,5", ["João 3,1", "Lucas 4,5"]],
     ["Jo 1,1 Gn 1,1", ["João 1,1", "Génesis 1,1"]],
     ["Jo 3,16,1 Cor 13,4", ["João 3,16", "1 Coríntios 13,4"]],
+    ["Jo 3, 1 Lc 4,5", ["João 3,1", "Lucas 4,5"]],
+    ["Jo 3,1.3 Lc 4,5", ["João 3,1-3", "Lucas 4,5"]],
+    ["Jo 3,1 até 5", ["João 3,1"]],
+    ["Gn 1,1 até 2,4", ["Génesis 1,1", "Génesis 2,4"]],
+    ["Is 12,1ab.2cd.3", ["Isaías 12,1-2"]],
   ])("still reads «%s»", (query, labels) => {
     component.onTyping(query)
 
