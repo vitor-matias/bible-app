@@ -172,10 +172,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   // Read as the reader is built: the navigation is over before the books load.
   private readonly chooseChapter =
     this.router.currentNavigation()?.extras.info === CHOOSE_CHAPTER
-  /** The app reopened, or its page reloaded (a tab or web view the system let go). */
+  /** The page loaded again, by the reader or the system (a tab or web view let go). */
+  private readonly reloaded = !this.router.navigated && pageReloaded()
+  /** Or the app reopened: "/" passed the reader on. */
   private readonly reopened =
-    this.router.currentNavigation()?.extras.info === RESUME_READING ||
-    (!this.router.navigated && pageReloaded())
+    this.reloaded ||
+    this.router.currentNavigation()?.extras.info === RESUME_READING
   /** At "/", which only passes the reader on to the passage last read. */
   private atHome = false
   /** Where the reader was, for the first chapter to open at; none for its top. */
@@ -584,6 +586,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck()
       })
 
+    // The first address read below is a reloaded one, whose verse is passed over.
+    let readOn = false
     // First book list only: loading an introduction body pushes a new list
     // mid-navigation, and re-running this would load the chapter twice.
     this.bookService.books$
@@ -632,7 +636,24 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             this.chapter = undefined
             this.rebuildChapterLinks()
 
-            const parsedVerseStart = parseVerseRef(queryParams["verseStart"])
+            this.linkedNotes = queryParams["notes"] ?? null
+            if (this.reopened && !this.linkedNotes) {
+              this.resume = {
+                bookId: this.preferencesService.getLastBookId(),
+                chapter: this.preferencesService.getLastChapterNumber(),
+                verse: this.preferencesService.getLastVerse(),
+              }
+            }
+            // The address keeps the verse a link led to, which the reader may
+            // have read on from before the page was loaded again.
+            readOn =
+              this.reloaded &&
+              this.resume?.bookId === this.book.id &&
+              this.resume.chapter === this.chapterNumber &&
+              this.resume.verse !== null
+            const parsedVerseStart = readOn
+              ? undefined
+              : parseVerseRef(queryParams["verseStart"])
             const parsedVerseEnd = parseVerseRef(queryParams["verseEnd"])
 
             // Browser-only: while prerendering, this navigation would make
@@ -652,14 +673,6 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
                 },
               )
             }
-            this.linkedNotes = queryParams["notes"] ?? null
-            if (this.reopened && !this.linkedNotes) {
-              this.resume = {
-                bookId: this.preferencesService.getLastBookId(),
-                chapter: this.preferencesService.getLastChapterNumber(),
-                verse: this.preferencesService.getLastVerse(),
-              }
-            }
             this.getChapter(
               this.chapterNumber,
               parsedVerseStart,
@@ -677,7 +690,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         const chapterParam = this.bookService.parseChapterUrlSegment(
           params.get("chapter"),
         )
-        const verseStartParam = parseVerseRef(queryParams.get("verseStart"))
+        const verseStartParam = readOn
+          ? undefined
+          : parseVerseRef(queryParams.get("verseStart"))
+        readOn = false
         const verseEndParam = parseVerseRef(queryParams.get("verseEnd"))
 
         const highlight =

@@ -152,9 +152,10 @@
             }
           </div>
           }
-          <!-- In the text's block, so that page view has it too, after the last verse. -->
+          <!-- In the text's block, so that page view has it too, after the last verse;
+               the id is what finds its page again (PagedNavigationDirective). -->
           @if (chapter && nextBook) {
-          <a class="chapter-card chapter-card-next" [routerLink]="nextBookLink" [replaceUrl]="replaceChapterHistory" [info]="chapterStep"
+          <a id="next-book" class="chapter-card chapter-card-next" [routerLink]="nextBookLink" [replaceUrl]="replaceChapterHistory" [info]="chapterStep"
             (click)="prepareBookNavigation($event)">
             <span class="chapter-card-text">
               <span class="chapter-card-kicker">Livro seguinte</span>

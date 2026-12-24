@@ -2359,6 +2359,35 @@ describe("BibleReaderComponent", () => {
         },
       )
 
+      // It ran to a phone's edges, and out past the text on a wide window.
+      it.each([390, 834, 1500, 1900])(
+        "keep the next book's card to the text's width at %ipx",
+        (px) => {
+          pagedAt(px)
+          component.nextBook = { id: "exo", shortName: "Êxodo" } as Book
+          ;(
+            component as unknown as { cdr: ChangeDetectorRef }
+          ).cdr.markForCheck()
+          fixture.detectChanges()
+          const at = (selector: string) =>
+            (fixture.nativeElement as HTMLElement).querySelector(
+              selector,
+            ) as HTMLElement
+          const block = at(".chapterBlock")
+          const { paddingLeft, paddingRight, width } = getComputedStyle(block)
+          const inner =
+            getComputedStyle(block).boxSizing === "border-box"
+              ? Number.parseFloat(width) -
+                Number.parseFloat(paddingLeft) -
+                Number.parseFloat(paddingRight)
+              : Number.parseFloat(width)
+
+          expect(at(".chapter-card-next").offsetWidth).toBeLessThanOrEqual(
+            Math.ceil(inner),
+          )
+        },
+      )
+
       // A phone opens ragged-right; the menus' Justificado has to win over it.
       it("set a phone's text ragged-right until justified is chosen", () => {
         expect(frame, "the specs run in a frame").toBeTruthy()
@@ -3577,6 +3606,61 @@ describe("BibleReaderComponent", () => {
       await open(RESUME_READING)
 
       expect(animationServiceSpy.scrollToVerseElement.mock.calls[0][2]).toBe(3)
+    })
+
+    // The address keeps the verse a link led to: a reload went back to it from
+    // wherever the reader had got to, and forgot that place.
+    it("opens a reloaded link where the reader had read on to", async () => {
+      Object.assign(routerSpy, { navigated: false })
+      vi.spyOn(performance, "getEntriesByType").mockReturnValue([
+        { type: "reload" } as unknown as PerformanceEntry,
+      ])
+      route().queryParams = { verseStart: "3" }
+      const queryParamMap = (
+        routeMock as { queryParamMap: BehaviorSubject<Map<string, string>> }
+      ).queryParamMap
+      queryParamMap.next(new Map([["verseStart", "3"]]))
+      await open()
+
+      const scrolledTo = () =>
+        animationServiceSpy.scrollToVerseElement.mock.calls.map(([, , v]) => v)
+      expect(scrolledTo()).toEqual([20])
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(20)
+
+      // Another link since is followed.
+      queryParamMap.next(new Map([["verseStart", "7"]]))
+      expect(scrolledTo()).toEqual([20, 7])
+    })
+
+    // Found again by the last verse, it went back to that verse's page.
+    it("stays on the page of the next book's card when pages are laid out anew", async () => {
+      preferencesServiceSpy.getViewMode.mockReturnValue("paged")
+      bookServiceSpy.findBook.mockReturnValue({
+        ...mockBooks[0],
+        chapterCount: 1,
+      } as unknown as Book)
+      bookServiceSpy.findBookById.mockReturnValue({
+        id: "exo",
+        shortName: "Êxodo",
+        chapterCount: 40,
+      } as Book)
+      await open()
+      const pages = host.querySelector(".paged-view-container") as HTMLElement
+      const card = host.querySelector(".chapter-card-next") as HTMLElement
+      card.style.breakBefore = "column"
+      component.pagedNav?.relayout()
+      pages.scrollTo({ left: pages.scrollWidth, behavior: "instant" })
+      pages.dispatchEvent(new Event("scroll"))
+      const inView = () => {
+        const page = pages.getBoundingClientRect()
+        const { left, right } = card.getBoundingClientRect()
+        return left >= page.left - 1 && right <= page.right + 1
+      }
+      expect(inView()).toBe(true)
+
+      component.pagedNav?.relayout()
+
+      expect(inView()).toBe(true)
     })
 
     // It is to those notes, not to where the reader was.
@@ -5254,19 +5338,6 @@ describe("BibleReaderComponent", () => {
         ])
       },
     )
-
-    // The page's margins are the text's: the card ran to the screen's edges.
-    it("keeps the text's margins in page view", async () => {
-      bookServiceSpy.findBookById.mockReturnValue({
-        id: "exo",
-        shortName: "Êxodo",
-        chapterCount: 40,
-      } as Book)
-      const [next] = cards(await readerAt(50, { viewMode: "paged" }))
-      const card = next.nativeElement as HTMLElement
-      const column = (card.parentElement as HTMLElement).clientWidth
-      expect(card.offsetWidth).toBeLessThanOrEqual(Math.min(column - 40, 560))
-    })
 
     // Pages turn back into the introduction at the first one.
     it("leaves the introduction's out of pages", async () => {
