@@ -72,8 +72,8 @@ class CoverLayoutTest {
         val runs = planRuns(
             CoverArtSpec.Plan(0, "intro", "Introdução à Criação do Mundo", "A Bíblia inteira, um dia de cada vez."), narrow,
         )
-        assertEquals(2, runs.count { it.face == Face.Bold && !it.text.startsWith("DIA") })
-        val tagline = runs.filter { it.face == Face.Italic }
+        assertEquals(2, runs.count { it.face == Face.Bold })
+        val tagline = runs.filter { it.face == Face.Italic && !it.text.startsWith("Dia ") }
         assertEquals(listOf("A Bíblia inteira, um dia de cada vez."), tagline.map { it.text })
         assertEquals(36f, tagline.single().size, 0f)
     }
@@ -82,12 +82,13 @@ class CoverLayoutTest {
     fun planReadingStacksUpFrom914AndDayHeadsTheCard() {
         val runs = plan("Génesis 30", "2.ª de 3 leituras")
         val day = runs.first()
-        assertEquals("DIA 15", day.text)
-        assertEquals(308f, day.baseline, 0f)
-        val sub = runs.first { it.face == Face.Italic }
+        assertEquals("Dia 15", day.text)
+        assertEquals(Face.Italic, day.face)
+        assertEquals(318f, day.baseline, 0f)
+        val sub = runs.first { it.face == Face.Italic && !it.text.startsWith("Dia ") }
         assertEquals(914f, sub.baseline, 0f)
         assertEquals(46f, sub.size, 0f)
-        val title = runs.first { it.face == Face.Bold && !it.text.startsWith("DIA") }
+        val title = runs.first { it.face == Face.Bold }
         assertEquals(64f, title.size, 0f)
         assertEquals(914f - 1.2f * 46f - 8f, title.baseline, 0.01f)
     }
@@ -102,24 +103,24 @@ class CoverLayoutTest {
     @Test
     fun introTaglineBreaksAfterTheComma() {
         val runs = plan("Introdução", "A Bíblia inteira, um dia de cada vez.", stage = "intro")
-        val lines = runs.filter { it.face == Face.Italic }.map { it.text }
+        val lines = runs.filter { it.face == Face.Italic && !it.text.startsWith("Dia ") }.map { it.text }
         assertEquals(listOf("um dia de cada vez.", "A Bíblia inteira,"), lines) // stacked upwards
     }
 
     @Test
     fun threeLinesCapAndShrinkAndEllipsize() {
         val runs = plan("Reflexão", "Gafanhotos trevas morte dos primogénitos com um tema ainda mais longo do que cabe aqui")
-        val subs = runs.filter { it.face == Face.Italic }
+        val subs = runs.filter { it.face == Face.Italic && !it.text.startsWith("Dia ") }
         assertEquals(2, subs.size)
         assertEquals(40f, subs[0].size, 0f)
         assertTrue(subs.first().text.endsWith("…"))
-        assertTrue(runs.first { it.face == Face.Bold && !it.text.startsWith("DIA") }.size <= 50f)
+        assertTrue(runs.first { it.face == Face.Bold }.size <= 50f)
     }
 
     @Test
     fun twoLineTitleThenSubtitleIsCutToOneLine() {
         val runs = plan("Cântico dos Cânticos 2 mais", "3.ª de 3 leituras que é longa demais para uma só linha", day = null)
-        assertEquals(2, runs.count { it.face == Face.Bold && !it.text.startsWith("DIA") })
+        assertEquals(2, runs.count { it.face == Face.Bold })
         assertEquals(1, runs.count { it.face == Face.Italic })
     }
 

@@ -54,7 +54,7 @@
        player (the reader's, at the foot) plays it. -->
   @if (selected(); as day) {
   <section class="card today" aria-labelledby="day-title">
-    <p class="kicker"><span>{{ label(day) }}@if (day.day === plan.today()?.day && !isDone(day)) { · {{ readToday() ? 'A seguir' : 'Hoje' }}}@if (isDone(day)) { · Lido ✓}</span>
+    <p class="kicker"><span><span class="kicker-day">{{ label(day) }}</span>@if (day.day === plan.today()?.day && !isDone(day)) { · {{ readToday() ? 'A seguir' : 'Hoje' }}}@if (isDone(day)) { · Lido <svg class="star-mark" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="star" /></svg>}</span>
       <span class="kicker-end">
         <!-- From two, as the progress line's: lit once today is read. -->
         @if (plan.streak() >= 2) {
@@ -129,9 +129,14 @@
           [attr.aria-label]="isDone(day) ? 'Marcar como não lido' : 'Marcar como lido'"
           [title]="isDone(day) ? 'Marcar como não lido' : 'Marcar como lido'"
           (click)="plan.markDone(day.day, !isDone(day))">
-          <!-- A check in a circle, outlined, filled once read: a bare circle
-               read as a loading spinner (blind playtest). -->
+          <!-- A check in a circle, the podcast's star once read (owner): a bare
+               circle read as a loading spinner (blind playtest), and an
+               outlined star would read as a favourite. -->
+          @if (isDone(day)) {
+          <mat-icon><svg class="star-mark" viewBox="0 0 24 24"><path [attr.d]="star" /></svg></mat-icon>
+          } @else {
           <mat-icon>check_circle</mat-icon>
+          }
         </button>
         @if (canShare) {
         <button type="button" mat-icon-button aria-label="Partilhar o dia" title="Partilhar o dia"
@@ -178,12 +183,12 @@
             @if (day.readings.length) { <span class="day-summary">{{ summary(day) }}</span> }
           </span>
           <!-- Said, not only drawn: mat-icon hides itself from screen readers.
-               At the end, a circle that fills as the day is heard; a circle
-               with its check once read (owner). -->
+               At the end, a circle that fills as the day is heard; the
+               podcast's star once read (owner). -->
           @if (plan.isActive(day)) {
           <mat-icon class="day-mark" aria-hidden="true">graphic_eq</mat-icon><span class="visually-hidden day-state">a ouvir</span>
           } @else if (isDone(day)) {
-          <mat-icon class="day-mark filled" aria-hidden="true">check_circle</mat-icon><span class="visually-hidden day-state">lido</span>
+          <svg class="day-mark star-mark" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="star" /></svg><span class="visually-hidden day-state">lido</span>
           } @else {
           @let heard = heardPercent(day);
           <svg class="day-mark ring" viewBox="0 0 18 18" aria-hidden="true">

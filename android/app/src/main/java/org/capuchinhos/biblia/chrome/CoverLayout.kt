@@ -230,7 +230,8 @@ internal fun ellipsize(lines: List<String>, max: Int, face: Face, size: Float, m
 /** SPEC §3.1: «DIA n» and the reading stacked up from baseline 914. */
 internal fun planRuns(spec: CoverArtSpec.Plan, m: Measurer): List<TextRun> {
     val out = ArrayList<TextRun>()
-    spec.day?.let { out.add(TextRun("DIA $it", Face.Bold, 96f, PLAN_X, 308f, spacing = 2f / 96f)) }
+    // «Dia 365» in the italic, as the website heads each day.
+    spec.day?.let { out.add(TextRun("Dia $it", Face.Italic, 120f, PLAN_X, 318f)) }
     val title = spec.title
     var tSize = 0f
     var tLines: List<String>? = null
@@ -282,11 +283,12 @@ internal fun planRuns(spec: CoverArtSpec.Plan, m: Measurer): List<TextRun> {
     }
     if (subs.isNotEmpty()) y -= 8f
     for (l in tLines.asReversed()) {
-        out.add(TextRun(l, Face.Bold, tSize, PLAN_X, y))
+        // Set tight, as the website's headings; measured without, so it always fits.
+        out.add(TextRun(l, Face.Bold, tSize, PLAN_X, y, spacing = -0.02f))
         y -= 1.12f * tSize
     }
-    // Over «DIA».
-    out += speakerRuns(spec.speakers, PLAN_X, 160f, PLAN_W + 10f, m)
+    // Over «Dia».
+    out += speakerRuns(spec.speakers, PLAN_X, 150f, PLAN_W + 10f, m)
     return out
 }
 

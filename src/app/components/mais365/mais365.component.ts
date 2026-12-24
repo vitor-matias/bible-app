@@ -83,6 +83,10 @@ async function sharedPictures(due: Milestone): Promise<Pictures | null> {
   }
 }
 
+/** The +365 star, from the podcast's logo, on a 24 × 24 box: the header's too. */
+const STAR =
+  "M10.5,1H13.5V5C13.5,8.5 15.5,10.5 19,10.5H23V13.5H19C15.5,13.5 13.5,15.5 13.5,19V23H10.5V19C10.5,15.5 8.5,13.5 5,13.5H1V10.5H5C8.5,10.5 10.5,8.5 10.5,5Z"
+
 /** For the posts a shared milestone ends up in. */
 const HASHTAGS = "#mais365 #Podcast365 #Bíblia"
 
@@ -647,7 +651,7 @@ export class Mais365Component implements OnInit, OnDestroy {
   /**
    * The day on the card: the one playing, else today's, until another is
    * picked. Marking a day read moves today on, but not the card, so its
-   * «Lido ✓» shows (and can be undone): only a day started or ended, or the
+   * «Lido» and its star show (and can be undone): only a day started or ended, or the
    * days loaded again, set it afresh.
    */
   protected readonly selected = linkedSignal<
@@ -677,6 +681,7 @@ export class Mais365Component implements OnInit, OnDestroy {
   })
   protected readonly readingLabel = readingLabel
   protected readonly flame = FLAME
+  protected readonly star = STAR
 
   /** "m:ss" of a span in seconds. */
   protected time(seconds: number): string {

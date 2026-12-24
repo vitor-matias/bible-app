@@ -10,7 +10,6 @@ import type { Colourway, CoverArt, Speaker } from "./cover-art"
 const SIDE = 1000
 /** Literata's cap height, of the em. */
 const CAP = 0.701
-const CREAM = "#FDF4D5"
 /** The +365 covers' cream, the podcast website's. */
 const PLAN_CREAM = "#FFF4D4"
 const SERIF = '"Literata Variable", Georgia, serif'
@@ -509,12 +508,17 @@ function drawPlan(
     ctx.fillStyle = fallback
     ctx.fillRect(0, 0, SIDE, SIDE)
   }
+  // The website's glow round the logo's star.
+  const halo = ctx.createRadialGradient(140.5, 556.6, 0, 140.5, 556.6, 190)
+  halo.addColorStop(0, `${PLAN_CREAM}73`)
+  halo.addColorStop(0.45, `${PLAN_CREAM}29`)
+  halo.addColorStop(1, `${PLAN_CREAM}00`)
+  ctx.fillStyle = halo
+  ctx.fillRect(0, 366, 331, 381)
   if (logo) ctx.drawImage(logo, 71.7, 371.7, 857.3, 354)
-  if (art.day != null) {
-    ctx.letterSpacing = "2px"
-    text(ctx, `DIA ${art.day}`, podcast(96, 700), PLAN_CREAM, 285, 308)
-    ctx.letterSpacing = "0px"
-  }
+  // «Dia 365» in the italic, as the website heads each day.
+  if (art.day != null)
+    text(ctx, `Dia ${art.day}`, podcast(120, 400, true), PLAN_CREAM, 285, 318)
   const layout = planLayout(
     art.title,
     art.subtitle,
@@ -536,6 +540,8 @@ function drawPlan(
   })
   const last = layout.subtitle.length ? first - (step + 8) : 914
   const lines = layout.title.lines
+  // Set tight, as the website's headings; measured without, so it always fits.
+  ctx.letterSpacing = `${-0.02 * layout.title.size}px`
   lines.forEach((line, i) => {
     const back = (lines.length - 1 - i) * 1.08 * layout.title.size
     text(
@@ -547,7 +553,8 @@ function drawPlan(
       last - back,
     )
   })
-  drawSpeakers(ctx, art, PLAN_CREAM, 285, 160, 635, podcast, 400)
+  ctx.letterSpacing = "0px"
+  drawSpeakers(ctx, art, PLAN_CREAM, 285, 150, 635, podcast, 400)
 }
 
 // Each src loaded once (a failure is tried again): a card is drawn per part.
@@ -583,9 +590,9 @@ export async function renderCoverArt(
     document.fonts?.load(serif(100, 700), "Ág"),
     ...(art.kind === "plan"
       ? [
-          document.fonts?.load(podcast(100), "DIA"),
+          document.fonts?.load(podcast(100), "Ág"),
           document.fonts?.load(podcast(100, 700), "Ág"),
-          document.fonts?.load(podcast(40, 400, true), "ª"),
+          document.fonts?.load(podcast(40, 400, true), "Dª"),
         ]
       : []),
     document.fonts?.load(serif(100, 500), "DIA"),

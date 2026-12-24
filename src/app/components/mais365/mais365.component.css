@@ -240,10 +240,9 @@ button:focus-visible {
   border: 0;
 }
 
-/* Read: the check filled, in the accent. */
+/* Read: the podcast's star, in the accent. */
 .mark.done .mat-icon {
   color: var(--accent);
-  font-variation-settings: "FILL" 1;
 }
 
 .days-title {
@@ -313,7 +312,8 @@ button:focus-visible {
 
 .day-number {
   min-width: 3.8rem;
-  font-size: 0.9em;
+  font-family: "PT Serif", serif;
+  font-style: italic;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }

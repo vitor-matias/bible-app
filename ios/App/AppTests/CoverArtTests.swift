@@ -330,6 +330,20 @@ final class CoverArtTests: XCTestCase {
         XCTAssertEqual(file?.lastPathComponent, "Satoshi-Bold.ttf")
     }
 
+    // The website's look (owner): the logo's star glows, lighter than the flat blue around it.
+    func testThePlanCardGlowsRoundTheStar() throws {
+        let image = try XCTUnwrap(CoverArtRenderer.render(.plan(day: 3, stage: "reading", title: "Génesis 3", subtitle: nil)).cgImage)
+        let green = { (x: CGFloat, y: CGFloat) -> UInt8 in
+            var pixel = [UInt8](repeating: 0, count: 4)
+            let context = CGContext(
+                data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.draw(image, in: CGRect(x: -x, y: y - 999, width: 1000, height: 1000))
+            return pixel[1]
+        }
+        XCTAssertGreaterThan(Int(green(141, 440)), Int(green(10, 10)) + 15)
+    }
+
     func testPlanReadingSizes() {
         XCTAssertEqual(CoverArtRenderer.planLayout(title: "Génesis 30", subtitle: "2.ª de 3 leituras", intro: false).title.size, 64)
         XCTAssertEqual(

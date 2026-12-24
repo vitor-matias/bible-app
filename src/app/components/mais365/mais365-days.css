@@ -4,7 +4,7 @@
 }
 
 /* At each row's end, a circle that fills as the day is heard (owner), the
-   size of the read day's check_circle that takes its place once read. */
+   size of the read day's star that takes its place once read. */
 .ring {
   width: 24px;
   height: 24px;

@@ -370,8 +370,8 @@ enum CoverArtRenderer {
                 UIImage(named: "CoverBackground")?.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
             }
             drawPlan(ctx, day: day, intro: stage == "intro", title: title, subtitle: subtitle, phase: phase)
-            // Over «DIA», whose capitals start at 240.
-            drawSpeakers(ctx, speakers, text: color(Self.cream), x: 285, centre: 160, width: 635, plan: true)
+            // Over «Dia», whose capital starts at 234.
+            drawSpeakers(ctx, speakers, text: color(Self.cream), x: 285, centre: 150, width: 635, plan: true)
         }
     }
 
@@ -536,7 +536,7 @@ enum CoverArtRenderer {
         _ ctx: CGContext, day: Int?, intro: Bool, title: String, subtitle: String?, phase: CGFloat
     ) {
         let cream = color(Self.cream)
-        ctx.interpolationQuality = .low  // bilinear, as the SPEC draws the 48 px background
+        ctx.interpolationQuality = .low
         if phase > 0 {
             // A soft light drifting over the background, and sparkles: none in the still.
             let light = Motion.glowCentre(phase, around: CGPoint(x: 700, y: 260))
@@ -548,6 +548,12 @@ enum CoverArtRenderer {
             ctx.drawRadialGradient(warm, startCenter: light, startRadius: 0, endCenter: light, endRadius: 620, options: [])
             drawDots(ctx, Self.cream, phase: phase, fadeIn: true)
         }
+        // The website's glow round the logo's star, in every frame.
+        let star = CGPoint(x: 140.5, y: 556.6)
+        let halo = CGGradient(
+            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            colors: [color(Self.cream, 0.45), color(Self.cream, 0.16), color(Self.cream, 0)] as CFArray, locations: [0, 0.45, 1])!
+        ctx.drawRadialGradient(halo, startCenter: star, startRadius: 0, endCenter: star, endRadius: 190, options: [])
         let logoRect = CGRect(x: 71.7, y: 371.7, width: 857.3, height: 354)
         let logo = UIImage(named: "CoverLogo")
         logo?.draw(in: logoRect)
@@ -556,7 +562,8 @@ enum CoverArtRenderer {
                 logo.draw(in: logoRect, blendMode: .destinationIn, alpha: 1)
             }
         }
-        if let day { draw("DIA \(day)", podcastFont(96, bold: true), cream, x: 285, baseline: 308, kern: 2, in: ctx) }
+        // «Dia 365» in the italic, as the website heads each day.
+        if let day { draw("Dia \(day)", podcastFont(120, italic: true), cream, x: 285, baseline: 318, in: ctx) }
 
         let layout = planLayout(title: title, subtitle: subtitle, intro: intro)
         let step = 1.2 * layout.subtitleSize
@@ -568,7 +575,10 @@ enum CoverArtRenderer {
         let lines = layout.title.lines
         for (i, lineText) in lines.enumerated() {
             let back = CGFloat(lines.count - 1 - i) * 1.08 * layout.title.size
-            draw(lineText, podcastFont(layout.title.size, bold: true), cream, x: 285, baseline: last - back, in: ctx)
+            // Set tight, as the website's headings; measured without, so it always fits.
+            draw(
+                lineText, podcastFont(layout.title.size, bold: true), cream, x: 285, baseline: last - back,
+                kern: -0.02 * layout.title.size, in: ctx)
         }
     }
 

@@ -202,7 +202,12 @@ describe("Mais365Component", () => {
     })
     button("Marcar como lido")?.click()
     fixture.detectChanges()
-    expect(text()).toContain("Lido ✓")
+    expect(text()).toContain("Lido")
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        ".kicker .star-mark path",
+      ),
+    ).not.toBeNull()
     expect(button("Marcar como não lido")).toBeDefined()
   })
 
@@ -904,16 +909,19 @@ describe("Mais365Component", () => {
     })
     afterEach(() => plan.resumeAt.mockImplementation(() => null))
 
-    it("is empty, filled as far as heard, or a check once read", () => {
+    it("is empty, filled as far as heard, or the podcast's star once read", () => {
       const pie = (title: string) =>
         row(title)?.querySelector(".pie")?.getAttribute("stroke-dasharray")
       expect(pie(day1.title)).toBe("0 100")
       expect(pie("Dia 2")).toBe("52 100")
       expect(row("Dia 2")?.textContent).toContain("52% ouvido")
       expect(row("Dia 3")?.querySelector(".ring")).toBeNull()
-      expect(row("Dia 3")?.querySelector(".day-mark")?.textContent).toContain(
-        "check_circle",
+      expect(row("Dia 3")?.querySelector(".day-mark.star-mark")).not.toBeNull()
+      expect(row("Dia 3")?.querySelector(".day-state")?.textContent).toBe(
+        "lido",
       )
+      // Part-heard is still a ring, never the star.
+      expect(row("Dia 2")?.querySelector(".star-mark")).toBeNull()
       // No play pill, and no minutes anywhere on the page.
       expect(
         (fixture.nativeElement as HTMLElement).querySelector(".day-play"),
@@ -1665,25 +1673,24 @@ describe("Mais365Component", () => {
       }
     })
 
-    it("tells read from unread, outlined or filled, on the card and in the list", () => {
-      const fill = () =>
-        getComputedStyle(mark().querySelector(".mat-icon") as Element)
-          .fontVariationSettings
+    it("tells read from unread, a check or the star, on the card and in the list", () => {
+      const star = () => mark().querySelector(".star-mark")
       pick("No princípio")
-      expect(fill()).not.toContain('"FILL" 1')
+      expect(star()).toBeNull()
       expect(mark().getAttribute("aria-pressed")).toBe("false")
       plan.done.set([1])
       fixture.detectChanges()
-      expect(fill()).toContain('"FILL" 1')
+      expect(star()?.getBoundingClientRect().width).toBe(24)
+      expect(mark().textContent?.trim()).toBe("")
       expect(mark().getAttribute("aria-pressed")).toBe("true")
       expect(
-        button("No princípio")?.querySelector(".day-mark.filled")?.textContent,
-      ).toContain("check_circle")
+        button("No princípio")?.querySelector(".day-mark.star-mark"),
+      ).not.toBeNull()
     })
 
     // «Lido» read as done already, «Marcar como lido» didn't fit a small
     // phone: an icon, said in words to readers. A bare circle read as a
-    // loading spinner (blind playtest): an outlined check, filled once read.
+    // loading spinner (blind playtest): an outlined check, the star once read.
     it("shows the mark as an icon alone, named for screen readers", () => {
       expect(mark().textContent?.trim()).toBe("check_circle")
       expect(

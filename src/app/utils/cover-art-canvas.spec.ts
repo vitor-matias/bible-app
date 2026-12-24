@@ -122,14 +122,31 @@ describe("cover art on the web", () => {
     expect(tg).toBeLessThan(90)
     const [, fg] = await pixel(plan as Blob, 505, 505)
     expect(fg).toBeGreaterThan(tg + 80)
+    // It stays under the text: 4.5:1 for the cream at the last line's far end.
+    const under = await pixel(plan as Blob, 465, 467)
+    const luminance = (rgb: number[]) => {
+      const [lr, lg, lb] = rgb.map((v) =>
+        v <= 10 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
+      )
+      return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb
+    }
+    expect(
+      (luminance([255, 244, 212]) + 0.05) /
+        (luminance([...under].slice(0, 3)) + 0.05),
+    ).toBeGreaterThan(4.5)
+    // The glow round the logo's star: lighter than the flat blue.
+    const [, hg] = await pixel(plan as Blob, 72, 225)
+    expect(hg).toBeGreaterThan(tg + 15)
   })
 
   it("sets the plan card in Satoshi, its italic in PT Serif", async () => {
     const fonts: string[] = []
+    const words: string[] = []
     const fill = CanvasRenderingContext2D.prototype.fillText
     vi.spyOn(CanvasRenderingContext2D.prototype, "fillText").mockImplementation(
       function (this: CanvasRenderingContext2D, ...args) {
         fonts.push(this.font)
+        words.push(args[0])
         fill.apply(this, args)
       },
     )
@@ -140,10 +157,15 @@ describe("cover art on the web", () => {
       title: "Génesis 3",
       subtitle: "2.ª de 3 leituras",
     })
-    expect(fonts.filter((font) => font.includes("Satoshi"))).toHaveLength(2)
+    expect(fonts.filter((font) => font.includes("Satoshi"))).toHaveLength(1)
     expect(fonts.filter((font) => font.startsWith("italic"))).toEqual([
       expect.stringContaining("PT Serif"),
+      expect.stringContaining("PT Serif"),
     ])
+    // The day in the italic, as the website heads it.
+    expect(words[fonts.findIndex((font) => font.includes("120px"))]).toBe(
+      "Dia 3",
+    )
   })
 
   // Battery: a card is drawn per part; its two images load once, not per card.

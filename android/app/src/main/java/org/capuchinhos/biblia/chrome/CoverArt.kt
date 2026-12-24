@@ -134,6 +134,14 @@ object CoverArt {
                     bg, null, RectF(0f, 0f, SIDE.toFloat(), SIDE.toFloat()),
                     Paint(Paint.FILTER_BITMAP_FLAG),
                 )
+                // The website's glow round the logo's star.
+                val halo = Paint().apply {
+                    shader = RadialGradient(
+                        140.5f, 556.6f, 190f, intArrayOf(0x73FFF4D4, 0x29FFF4D4, 0x00FFF4D4),
+                        floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP,
+                    )
+                }
+                canvas.drawCircle(140.5f, 556.6f, 190f, halo)
                 val logo = BitmapFactory.decodeResource(res, R.drawable.logo, noScale())
                 canvas.drawBitmap(
                     logo, null, RectF(71.7f, 371.7f, 71.7f + 857.3f, 371.7f + 354f),
