@@ -225,6 +225,16 @@ describe("SearchComponent, a book's full name in a reference", () => {
     expect(component.unreadNote).toBe("")
   })
 
+  // «1. Samuel 3» searched for "1".
+  it.each(["1. Sem 3", "1. amor"])(
+    "searches «%s», no reference, as typed",
+    async (query) => {
+      await component.onSearchSubmit(query)
+
+      expect(search).toHaveBeenCalledWith(query, 1)
+    },
+  )
+
   it("offers all four passages named among words", () => {
     component.onTyping(
       "le joao 14, 1-6, depois romanos 8:38-39, o salmo 23 e 1 tessalonicenses 4,13-18",
@@ -258,6 +268,18 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Jo 3,1 até 5", ["João 3,1"]],
     ["Gn 1,1 até 2,4", ["Génesis 1,1", "Génesis 2,4"]],
     ["Is 12,1ab.2cd.3", ["Isaías 12,1-2"]],
+    // A dot after a book's number, and one between two references.
+    ["1. Samuel 3", ["1 Samuel 3"]],
+    ["1. Sm 3", ["1 Samuel 3"]],
+    ["1. Cor 13,4", ["1 Coríntios 13,4"]],
+    ["1. Cor. 13,4", ["1 Coríntios 13,4"]],
+    ["Lc 1; 1. Cor. 13,4", ["Lucas 1", "1 Coríntios 13,4"]],
+    ["1. Sam 3; Lc 1", ["1 Samuel 3", "Lucas 1"]],
+    ["Jo 3,16; 1. Sam 3", ["João 3,16", "1 Samuel 3"]],
+    ["Jo 3,16, 1. Cor 13,4", ["João 3,16", "1 Coríntios 13,4"]],
+    ["Lc 1 e 1. Cor 13,4", ["Lucas 1", "1 Coríntios 13,4"]],
+    ["Lc 3,1. Jo 4,5", ["Lucas 3,1", "João 4,5"]],
+    ["Lc 1; i. cor 13,4", ["Lucas 1", "1 Coríntios 13,4"]],
   ])("still reads «%s»", (query, labels) => {
     component.onTyping(query)
 

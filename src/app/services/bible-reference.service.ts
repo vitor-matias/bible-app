@@ -56,14 +56,14 @@ const TYPED_NAME_RE = /^(?:[1-3]\D+|\D+)(?=\d)/
 const JOINT_RE = /([;,]|\.(?!\s*[ªº])|\se\s)/i
 /** A piece that opens with a book's name, not with numbers ("16,18", "2ab"). */
 const WORDS_FIRST_RE =
-  /^\s*(?!\d+[a-f]+(?!\p{L}))(?:(?:[1-3]|I{1,3}(?=\s))\s*(?:\.?\s*[ªº])?\s*)?\p{L}{2}/iu
+  /^\s*(?!\d+[a-f]+(?!\p{L}))(?:(?:[1-3]|I{1,3}(?=[\s.]))\s*(?:\.?\s*[ªº]|\.)?\s*)?\p{L}{2}/iu
 /** A book and its chapter, and no verse yet: "Jo 3". */
 const CHAPTER_LAST_RE = /\p{L}\.?\s*\d+\s*$/u
 /** A word or two and a chapter number: meant as a reference. */
 const LOOKS_LIKE_REFERENCE_RE =
-  /^\s*(?:(?:[1-3]|I{1,3}(?=\s))\s*(?:\.?\s*[ªº])?\s*)?\p{L}{2,}\.?(?:\s+\p{L}{2,}\.?)?\s*\d/iu
-/** "I ", "II", "1ª", "1.ª" before the name of a numbered book. */
-const TYPED_ORDINAL_RE = /^(III|II|I|[1-3])\s*(?:\.?\s*[ªº])?\s*(?=\p{L})/iu
+  /^\s*(?:(?:[1-3]|I{1,3}(?=[\s.]))\s*(?:\.?\s*[ªº]|\.)?\s*)?\p{L}{2,}\.?(?:\s+\p{L}{2,}\.?)?\s*\d/iu
+/** "I ", "II", "1.", "1ª", "1.ª" before the name of a numbered book. */
+const TYPED_ORDINAL_RE = /^(III|II|I|[1-3])\s*(?:\.?\s*[ªº]|\.)?\s*(?=\p{L})/iu
 
 const compactName = (name: string) =>
   stripDiacritics(name).replace(/\s+/g, "").toLocaleLowerCase()
@@ -225,7 +225,7 @@ export class BibleReferenceService {
    * piece before: the comma of "3,14" and the dot of "16.18" part nothing.
    */
   private readingsOf(query: string): { joint: string; piece: string }[] {
-    const [first, ...rest] = query.split(JOINT_RE)
+    const [first, ...rest] = this.partsOf(query)
     const readings = [{ joint: "", piece: first }]
     for (let i = 0; i < rest.length; i += 2) {
       const [joint, piece] = [rest[i], rest[i + 1]]
@@ -248,6 +248,27 @@ export class BibleReferenceService {
       else last.piece += joint + piece
     }
     return readings
+  }
+
+  /** Pieces and the joints between; the dot of "1. Samuel 3" is no joint. */
+  private partsOf(query: string): string[] {
+    const parts = query.split(JOINT_RE)
+    for (let i = 1; i < parts.length; i += 2) {
+      // After a comma or a dot, only past a space: "Lc 3,1. Jo 4,5" ends a verse.
+      const number = /[,.]/.test(parts[i - 2] ?? "")
+        ? /^\s+(?:[1-3]|I{1,3})$/i
+        : /^\s*(?:[1-3]|I{1,3})$/i
+      if (parts[i] !== "." || !number.test(parts[i - 1])) continue
+      // The second for a dot after the name too: "1. Cor. 13,4".
+      const length = [3, 5].find(
+        (length) =>
+          this.asReference(parts.slice(i - 1, i - 1 + length).join("")) !==
+          undefined,
+      )
+      if (!length) continue
+      parts.splice(i - 1, length, parts.slice(i - 1, i - 1 + length).join(""))
+    }
+    return parts
   }
 
   /**
@@ -290,6 +311,11 @@ export class BibleReferenceService {
       } else {
         text += joint + (known ?? piece)
       }
+    }
+    // Nothing read piece by piece: rather the whole than what is left of it.
+    if (!knows(text)) {
+      unread.length = 0
+      return whole
     }
     return text
   }
