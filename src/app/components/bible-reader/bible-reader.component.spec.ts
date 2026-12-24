@@ -3501,6 +3501,70 @@ describe("BibleReaderComponent", () => {
       expect(fromTop(20, pane)).toBeLessThan(40)
     })
 
+    // The columns' chunk may arrive just after the chapter, before the verse
+    // is scrolled to: the page, still at its top, gave verse 1.
+    it("keeps the verse when study mode comes up before its scroll", async () => {
+      // Its scroll has not run yet.
+      animationServiceSpy.scrollToVerseElement.mockReturnValue(undefined)
+      await open(RESUME_READING)
+      window.dispatchEvent(new Event("pagehide"))
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(20)
+
+      const study = TestBed.inject(StudyModeService)
+      ;(study as unknown as { widthQuery: unknown }).widthQuery = {
+        matches: true,
+      }
+      study.refreshAvailability()
+      study.setEnabled(true)
+      const layout = await vi.waitFor(() => {
+        TestBed.tick()
+        fixture.detectChanges()
+        const shown = fixture.debugElement.query(By.directive(StubLayout))
+        expect(shown).not.toBeNull()
+        return shown
+      })
+      layout.componentInstance.ready.emit()
+
+      const pane = host.querySelector(".study-pane") as HTMLElement
+      expect(pane.scrollTop).toBeGreaterThan(0)
+      expect(fromTop(20, pane)).toBeLessThan(40)
+    })
+
+    // A tab or a web view the system let go loads its own address again.
+    it.each([
+      ["reload", 1],
+      ["back_forward", 1],
+      ["navigate", 0],
+    ])("on a document's «%s» load, resumes %i times", async (type, times) => {
+      Object.assign(routerSpy, { navigated: false })
+      vi.spyOn(performance, "getEntriesByType").mockReturnValue([
+        { type } as unknown as PerformanceEntry,
+      ])
+      await open()
+
+      expect(animationServiceSpy.scrollToVerseElement).toHaveBeenCalledTimes(
+        times,
+      )
+    })
+
+    // Its last page may hold the next book's card alone: that read as the top.
+    it("notes the last verse from a page with only the card on it", async () => {
+      preferencesServiceSpy.getViewMode.mockReturnValue("paged")
+      await open()
+      const pages = host.querySelector(".paged-view-container") as HTMLElement
+      Object.assign(pages.style, { overflowX: "auto", width: "300px" })
+      const blank = document.createElement("div")
+      blank.style.cssText =
+        "position:absolute;left:99999px;width:1px;height:1px"
+      pages.append(blank)
+      pages.style.position = "relative"
+      pages.scrollLeft = 1e6
+      window.dispatchEvent(new Event("pagehide"))
+
+      expect(pages.scrollLeft).toBeGreaterThan(0)
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(40)
+    })
+
     it("opens a chapter gone to from its top", async () => {
       await open()
 

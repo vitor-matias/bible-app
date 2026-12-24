@@ -1357,6 +1357,77 @@ describe("SearchComponent", () => {
       expect(router.navigate).not.toHaveBeenCalled()
     })
 
+    // A reload, or a tab the system let go, is no step back in history: it
+    // sent the reader straight into the first passage.
+    it("offers the list again on a reload", async () => {
+      extracts({
+        "Jo 3,16; Jo 2,1": [
+          reference("Jo", 3, 16),
+          { ...reference("Jo", 2, 1), index: 9 },
+        ],
+        "Jo 2,1": [reference("Jo", 2, 1)],
+      })
+      bookService.findBook.mockReturnValue(john)
+      fixture.destroy()
+      vi.spyOn(performance, "getEntriesByType").mockReturnValue([
+        { type: "reload" } as unknown as PerformanceEntry,
+      ])
+      queryParamMapSubject.next(convertToParamMap({ q: "Jo 3,16; Jo 2,1" }))
+      const reloaded = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      reloaded.detectChanges()
+      await vi.waitFor(() =>
+        expect(reloaded.componentInstance.passageSuggestions.length).toBe(2),
+      )
+      expect(router.navigate).not.toHaveBeenCalled()
+    })
+
+    // The list kept its claim on Back after it had opened nothing.
+    it("leaves Back to the results when a passage of a list couldn't open", async () => {
+      apiService.search.mockReturnValue(
+        of({
+          verses: [
+            {
+              bookId: "jhn",
+              chapterNumber: 10,
+              number: 11,
+              verseLabel: "11",
+              text: [{ type: "text", text: "Eu sou o bom pastor." }],
+            },
+          ],
+          total: 1,
+          currentPage: 1,
+          totalPages: 1,
+        }),
+      )
+      extracts({
+        "Jo 3,16; Jo 2,1": [
+          reference("Jo", 3, 16),
+          { ...reference("Jo", 2, 1), index: 9 },
+        ],
+        "Jo 2,1": [reference("Jo", 2, 1)],
+      })
+      bookService.findBook.mockImplementation((text: string) =>
+        text === "Jo" ? john : (undefined as unknown as Book),
+      )
+      await component.onSearchSubmit("pastor")
+      apiService.getVerse.mockReturnValue(
+        throwError(() => new Error("Offline - verse not cached")),
+      )
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      component.onTyping("Jo 3,16; Jo 2,1")
+      await component.onSearchSubmit("Jo 3,16; Jo 2,1")
+      expect(router.navigate).not.toHaveBeenCalled()
+
+      component.openPassage(new MouseEvent("click"), "jhn", 10, 11)
+
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        "q=pastor",
+      )
+    })
+
     // Hidden overflow clipped the offers past the page's height.
     it("scrolls a long list of offers with the page", () => {
       component.passageSuggestions = Array.from({ length: 20 }, (_, i) => ({
@@ -3907,6 +3978,43 @@ describe("SearchComponent in the iOS app", () => {
 
     expect(wayBack).toHaveBeenCalledTimes(times)
     if (ios) expect(wayBack).toHaveBeenCalledWith("misericórdia")
+  })
+
+  // The results stay under a reference typed over them: Back leads there.
+  it("offers the way back to results a typed passage was opened over", async () => {
+    nativeChrome.ios = true
+    const wayBack = vi
+      .spyOn(TestBed.inject(ToastService), "showReturnToSearch")
+      .mockReturnValue(undefined)
+    apiService.search.mockReturnValue(
+      of({
+        verses: [
+          {
+            bookId: "mat",
+            chapterNumber: 5,
+            number: 7,
+            verseLabel: "7",
+            text: [{ type: "text", text: "misericordiosos" }],
+          },
+        ],
+        total: 1,
+        currentPage: 1,
+        totalPages: 1,
+      }),
+    )
+    await fixture.componentInstance.onSearchSubmit("misericórdia")
+    vi.mocked(TestBed.inject(BibleReferenceService).extract).mockReturnValue([
+      { match: "Mt 5,7", index: 0, book: "Mt", chapter: 5 },
+    ])
+    bookService.findTypedBook.mockReturnValue({
+      id: "mat",
+      abrv: "Mt",
+      chapterCount: 28,
+    } as Book)
+    apiService.getVerse.mockReturnValue(of({} as Verse))
+    await fixture.componentInstance.onSearchSubmit("Mt 5,7")
+
+    expect(wayBack).toHaveBeenCalledWith("misericórdia")
   })
 
   // The results heading has the count; a toast over the list hid a result.

@@ -38,6 +38,7 @@ import { SearchMemoryService } from "../../services/search-memory.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
+import { pageReloaded } from "../../utils/page-reloaded"
 import { passageLabel } from "../../utils/passage-label"
 import { leftToTheBrowser } from "../../utils/platform"
 import {
@@ -327,9 +328,12 @@ export class SearchComponent {
   /**
    * Back (or Forward) to this page: the browser's history, not a link or a
    * shared query to /search?q=…, which search again even for the term kept.
-   * Read while the router builds the page; by ngOnInit it is done navigating.
+   * Or the page reloaded, by the reader or the system. Read while the router
+   * builds the page; by ngOnInit it is done navigating.
    */
-  private cameBack = inject(Router).currentNavigation()?.trigger === "popstate"
+  private cameBack =
+    inject(Router).currentNavigation()?.trigger === "popstate" ||
+    (!inject(Router).navigated && pageReloaded())
   /** The native apps draw the search field and Back, not search-bar. */
   readonly native = this.nativeChrome.enabled
   /** Each keystroke, with the submit it followed (searchGeneration). */
@@ -1022,7 +1026,7 @@ export class SearchComponent {
         if (isStale()) return
         // Edited meanwhile: not opened over the newer text.
         const wanted = revision === this.inputRevision
-        if (wanted) this.keepWayBack()
+        if (wanted) this.keepWayBack(this.passageList)
         const navigated =
           wanted &&
           (await this.router.navigate(
@@ -1475,16 +1479,15 @@ export class SearchComponent {
   }
 
   /**
-   * A passage opens: Back finds the list it was on. The iPhone and iPad have no
-   * Back in the reader, so they get a button for it.
+   * A passage opens, from the typed `list` ("" for none): Back finds that, or
+   * the results on screen. The iPhone and iPad have no Back in the reader, so
+   * they get a button for it.
    */
-  private keepWayBack(): void {
-    if (this.passageList) this.keepQueryInUrl(this.passageList)
+  private keepWayBack(list: string): void {
+    if (list) this.keepQueryInUrl(list)
     const query =
-      this.passageList ||
-      (this.searchResults.length && !this.psalmChoice && !this.opening
-        ? this.searchTerm
-        : "")
+      list ||
+      (this.searchResults.length && !this.psalmChoice ? this.searchTerm : "")
     if (query && this.nativeChrome.ios) this.toast.showReturnToSearch(query)
   }
 
@@ -1501,7 +1504,8 @@ export class SearchComponent {
   ): void {
     if (leftToTheBrowser(event)) return
     event.preventDefault()
-    this.keepWayBack()
+    // A psalm chosen for a typed list, or a word search's own result.
+    this.keepWayBack(this.psalmChoice ? this.passageList : "")
     void this.router.navigate(
       ["/", ...this.passagePath(bookId, chapter)],
       verseStart

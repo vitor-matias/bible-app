@@ -93,6 +93,7 @@ import {
   UNDO_MS,
 } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
+import { pageReloaded } from "../../utils/page-reloaded"
 import { introductionTitle, passageLabel } from "../../utils/passage-label"
 import {
   isAddition,
@@ -179,6 +180,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private atHome = false
   /** The verse to open the first chapter at; undefined for its top. */
   private resumeVerse?: Verse["number"]
+  /** The verse being resumed at, until its scroll has run: the page is still at the top. */
+  private resuming?: Verse["number"]
   private route = inject(ActivatedRoute)
   private animationService = inject(BibleReaderAnimationService)
   private analyticsService = inject(AnalyticsService)
@@ -409,9 +412,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       untracked(() => {
         if (active === this.studyWas) return
         this.studyReading =
-          this.book && this.bookBlock
-            ? this.verseBeingRead(this.studyWas)?.id
-            : undefined
+          this.resuming !== undefined
+            ? `${this.resuming}`
+            : this.book && this.bookBlock
+              ? this.verseBeingRead(this.studyWas)?.id
+              : undefined
+        this.resuming = undefined
         this.studyWas = active
         // The drawer goes unclosed, and its chosen book would outlast it.
         this.pickedBook = undefined
@@ -1378,7 +1384,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       chapter === this.preferencesService.getLastChapterNumber()
         ? this.resumeVerse
         : undefined
-    this.resumeVerse = undefined
+    this.resumeVerse = this.resuming = undefined
     // Paged view lays the text out anew and a verse link moves it, so those
     // still reveal it. Otherwise it's in place, and the reader may have scrolled.
     // The index is never slid in: the transform would make its container, not
@@ -1564,6 +1570,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         ? undefined
         : resolveVerseEndKey(verses, end, start.addition)
     this.linkedVerse = verseStart
+    this.resuming = undefined
     this.holdArrows(USER_SCROLL_WINDOW_MS)
     const pagedNav = this.pagedNav
     this.animationService.scrollToVerseElement(
@@ -1589,6 +1596,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.studyReading = `${verse}`
       return
     }
+    if (this.chapter?.verses?.some(({ number }) => number === verse)) {
+      this.resuming = verse
+    }
     this.holdArrows(USER_SCROLL_WINDOW_MS)
     const pagedNav =
       this.effectiveViewMode === "paged" ? this.pagedNav : undefined
@@ -1600,6 +1610,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       false,
       false,
       (element) => {
+        this.resuming = undefined
         if (pagedNav) {
           pagedNav.scrollToPage(element, "instant")
           return
@@ -1648,7 +1659,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   }
 
   private notePlace(): void {
+    // Nor before the page has got to the verse it resumes at.
     if (this.atHome || !this.shown || this.isPage) return
+    if (this.resuming !== undefined || this.studyReading) return
     const scroller =
       this.effectiveViewMode === "paged"
         ? (this.bookContainer?.nativeElement as HTMLElement | undefined)
@@ -1766,7 +1779,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    * the first verse starting in view (on the page, or below the top of the
    * scroller's view), else the one filling it. Not the first with any line
    * showing: the previous verse's last line at the top moved the reader back
-   * a page at every switch.
+   * a page at every switch. On a page with none, only the next book's card,
+   * the last one before it.
    */
   private verseBeingRead(
     inStudy = this.studyModeActive,
@@ -1815,7 +1829,16 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     if (linked && startShowing(linked)) return linked
     return (
       verses.find(startShowing) ??
-      verses.find((verse) => Array.from(verse.getClientRects()).some(showing))
+      verses.find((verse) =>
+        Array.from(verse.getClientRects()).some(showing),
+      ) ??
+      verses
+        .filter((verse) =>
+          Array.from(verse.getClientRects()).some(
+            (line) => line.right <= view.left || line.bottom <= view.top,
+          ),
+        )
+        .at(-1)
     )
   }
 
@@ -1934,12 +1957,4 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
     return nextVerse.text[firstDisplayableIdx].type === "quote"
   }
-}
-
-/** The document was loaded again, by the reader or the system, not opened afresh. */
-function pageReloaded(): boolean {
-  if (typeof performance === "undefined") return false
-  const [entry] = performance.getEntriesByType?.("navigation") ?? []
-  const type = (entry as PerformanceNavigationTiming | undefined)?.type
-  return type === "reload" || type === "back_forward"
 }
