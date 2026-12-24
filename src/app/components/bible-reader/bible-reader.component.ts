@@ -1781,7 +1781,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     const now = performance.now()
     this.arrowsHeldUntil = Math.max(this.arrowsHeldUntil, now + ms)
     clearTimeout(this.arrowsHold)
-    if (!this.arrowWatch) return
+    if (!isPlatformBrowser(this.platformId)) return
     this.arrowsHold = setTimeout(() => {
       this.arrowsHeldUntil = 0
       this.arrowWatch?.appScrolled()

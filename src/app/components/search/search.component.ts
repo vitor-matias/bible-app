@@ -675,25 +675,35 @@ export class SearchComponent {
           : {}),
       })
     }
-    const has = await Promise.all(
-      psalms.map(({ chapter, verseStart = 1 }) =>
+    const last = await Promise.all(
+      psalms.map(({ chapter }) =>
         firstValueFrom(
           this.apiService.getChapter(PSALMS_BOOK_ID, chapter),
           // Offline and not saved: it can't be told, so it stays offered.
         ).then(
-          // Up to the last one: "20-21" may be stored as one, under 20.
+          // "20-21" may be stored as one, under 20.
           ({ verses }) =>
-            !verses?.length ||
-            verses.some(
-              ({ number, numberLabel }) =>
-                verseStart <=
-                Math.max(number, Number(numberLabel?.split(/\D+/).at(-1)) || 0),
-            ),
-          () => true,
+            verses?.length
+              ? Math.max(
+                  ...verses.map(({ number, numberLabel }) =>
+                    Math.max(
+                      number,
+                      Number(numberLabel?.split(/\D+/).at(-1)) || 0,
+                    ),
+                  ),
+                )
+              : Number.POSITIVE_INFINITY,
+          () => Number.POSITIVE_INFINITY,
         ),
       ),
     )
-    return psalms.filter((_, index) => has[index])
+    const having = (verse: (target: PassageTarget) => number) =>
+      psalms.filter((target, index) => verse(target) <= last[index])
+    // The last verse tells them apart where one has it; else it may be a slip.
+    const whole = having((t) => t.verseEnd ?? t.verseStart ?? 1)
+    return whole.length > 0 && last.every(Number.isFinite)
+      ? whole
+      : having((t) => t.verseStart ?? 1)
   }
 
   /**
@@ -907,6 +917,11 @@ export class SearchComponent {
     this.pendingSearch = false
     // Taken up (tapped, or Return): no second copy of it above what follows.
     // A pause leaves the offer to open a book whose name it searches.
+    // Return opens the first offer: the psalm it names, if settled.
+    const [first] = this.passageSuggestions
+    if (first?.psalm?.pairedPsalm && first.query.trim() === query.trim()) {
+      settled ??= first.psalm
+    }
     if (!typed) {
       this.passageSuggestions = []
       this.offered = false

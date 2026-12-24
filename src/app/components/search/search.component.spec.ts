@@ -3341,6 +3341,65 @@ describe("SearchComponent", () => {
         expect(router.navigate).not.toHaveBeenCalled()
       })
 
+      it("tells them apart by the last verse too", async () => {
+        referenceService.extract.mockReturnValue([
+          {
+            match: "Sl 118,25-40",
+            index: 0,
+            book: "Sl",
+            chapter: 118,
+            verses: [{ type: "range", start: 25, end: 40 }],
+          },
+        ])
+        await component.onSearchSubmit("Sl 118,25-40")
+
+        expect(router.navigate).toHaveBeenCalledWith(["/", "psa", 119], {
+          queryParams: { verseStart: 25, verseEnd: 40 },
+        })
+      })
+
+      it("goes by the first verse when neither has the last", async () => {
+        referenceService.extract.mockReturnValue([
+          {
+            match: "Sl 118,170-180",
+            index: 0,
+            book: "Sl",
+            chapter: 118,
+            verses: [{ type: "range", start: 170, end: 180 }],
+          },
+        ])
+        await component.onSearchSubmit("Sl 118,170-180")
+
+        expect(router.navigate).toHaveBeenCalledWith(
+          ["/", "psa", 119],
+          expect.anything(),
+        )
+      })
+
+      it("doesn't settle on a psalm it couldn't read", async () => {
+        apiService.getChapter.mockImplementation((_book, chapter) =>
+          chapter === 118
+            ? throwError(() => ({ status: 0 }))
+            : of({
+                bookId: "psa",
+                number: 119,
+                verses: [{ number: 176 } as Verse],
+              }),
+        )
+        referenceService.extract.mockReturnValue([
+          {
+            match: "Sl 118,170-180",
+            index: 0,
+            book: "Sl",
+            chapter: 118,
+            verses: [{ type: "range", start: 170, end: 180 }],
+          },
+        ])
+        await component.onSearchSubmit("Sl 118,170-180")
+
+        expect(component.psalmChoice?.length).toBe(2)
+      })
+
       it("still asks when both have it", async () => {
         asks(5)
         await component.onSearchSubmit("Sl 118,5")
@@ -3491,6 +3550,23 @@ describe("SearchComponent", () => {
               queryParams: { verseStart: 8, verseEnd: 10 },
             }),
           )
+        })
+
+        it("opens it with Return too, without the psalms read again", async () => {
+          asks113(16, 18)
+          component.onTyping("Sl 113,16-18")
+          await vi.waitFor(() =>
+            expect(component.passageSuggestions[0].label).toContain("Abrir"),
+          )
+          apiService.getChapter.mockReturnValue(
+            throwError(() => ({ status: 0 })),
+          )
+
+          await component.onSearchSubmit("Sl 113,16-18")
+
+          expect(router.navigate).toHaveBeenCalledWith(["/", "psa", 115], {
+            queryParams: { verseStart: 8, verseEnd: 10 },
+          })
         })
 
         it("offers it by its own verses", async () => {

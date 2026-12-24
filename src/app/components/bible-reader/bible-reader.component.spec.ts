@@ -1452,6 +1452,23 @@ describe("BibleReaderComponent", () => {
       f.nativeElement.remove()
     })
 
+    // Study mode has no arrows to watch, but may be left meanwhile.
+    it("ends a hold begun with no arrows watched", async () => {
+      const { f } = await readerWithScroller()
+      const reader = f.componentInstance
+      const watch = reader["arrowWatch"]
+      reader["arrowWatch"] = undefined
+      reader["holdArrows"](100)
+      reader["arrowWatch"] = watch
+      const told = vi.spyOn(watch as NonNullable<typeof watch>, "appScrolled")
+
+      await new Promise((resolve) => setTimeout(resolve, 200))
+
+      expect(told).toHaveBeenCalledTimes(1)
+      expect(reader["arrowsHeldUntil"]).toBe(0)
+      f.nativeElement.remove()
+    })
+
     it("holds the arrows until the later of two holds ends", async () => {
       const { f } = await readerWithScroller()
       const reader = f.componentInstance

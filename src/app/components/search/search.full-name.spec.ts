@@ -203,9 +203,9 @@ describe("SearchComponent, a book's full name in a reference", () => {
     // A book's title, however long.
     ["Lc 1; Carta aos Filipences 2,5", ["Lucas 1"], "Carta aos Filipences 2,5"],
     [
-      "Lc 1; 1ª Carta aos Coríntios 13,4",
+      "Lc 1; 1ª Carta aos Corintianos 13,4",
       ["Lucas 1"],
-      "1ª Carta aos Coríntios 13,4",
+      "1ª Carta aos Corintianos 13,4",
     ],
     ["Ex 3,1-15,1 Sem 3,1-10", ["Êxodo 3,1-15"], "1 Sem 3,1-10"],
     ["Ex 3, 1 Sem 3,1-10", ["Êxodo 3"], "1 Sem 3,1-10"],
@@ -310,6 +310,9 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Jo 3,16; cf 1 Sam 3,1", ["João 3,16", "1 Samuel 3,1"]],
     ["Jo 3,16 e ver 1 Sam 3,1", ["João 3,16", "1 Samuel 3,1"]],
     ["Jo 3,16; cf Rom 6,4", ["João 3,16", "Romanos 6,4"]],
+    ["1ª Carta aos Coríntios 13,4", ["1 Coríntios 13,4"]],
+    ["Lc 1; 1.ª carta aos coríntios 13,4", ["Lucas 1", "1 Coríntios 13,4"]],
+    ["1º Livro de Samuel 3; Lc 1", ["1 Samuel 3", "Lucas 1"]],
     ["Jo 3,16; cf 4,1", ["João 3,16", "João 4,1"]],
     ["Lc 3, 1. Cor 13,4", ["Lucas 3", "1 Coríntios 13,4"]],
     ["Gn 1; 2 ou 3", ["Génesis 1", "Génesis 2"]],

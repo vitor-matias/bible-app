@@ -73,6 +73,16 @@ const TYPED_ORDINAL_RE = /^(III|II|I|[1-3])\s*(?:\.?\s*[ªº]|\.)?\s*(?=\p{L})/i
 const looksLikeReference = (text: string) =>
   LOOKS_LIKE_REFERENCE_RE.test(text) || TITLE_RE.test(text)
 
+/** "1 Carta aos Coríntios", as the Bible names it: "Primeira Carta aos …". */
+const titled = (name: string) =>
+  name.replace(
+    /^([1-3]) (?=(carta|livro)(?!\p{L}))/iu,
+    (_, n: string, word: string) =>
+      `${["Primeir", "Segund", "Terceir"][Number(n) - 1]}${
+        word.toLocaleLowerCase() === "carta" ? "a" : "o"
+      } `,
+  )
+
 const compactName = (name: string) =>
   stripDiacritics(name).replace(/\s+/g, "").toLocaleLowerCase()
 
@@ -359,7 +369,11 @@ export class BibleReferenceService {
         shortForm: true,
       })
     const book =
-      bookOf(name) ?? bookOf(numbered) ?? shortOf(name) ?? shortOf(numbered)
+      bookOf(name) ??
+      bookOf(numbered) ??
+      bookOf(titled(numbered)) ??
+      shortOf(name) ??
+      shortOf(numbered)
     if (!book) return undefined
     const named =
       query.slice(0, start) + book.abrv.trim() + typed.slice(name.length)
