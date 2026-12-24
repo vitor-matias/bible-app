@@ -296,6 +296,12 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Mc 5,1.3 ou 5,10", ["Marcos 5,1-3", "Marcos 5,10"]],
     ["Lc 2,1.3 até 5", ["Lucas 2,1-3"]],
     ["Jo 2; 3 até 5", ["João 2", "João 3"]],
+    ["Jo 3,16, ou 4,1", ["João 3,16", "João 4,1"]],
+    ["Mc 14,1-15,47; ou 15,1-39", ["Marcos 14,1", "Marcos 15,1-39"]],
+    ["Jo 3,16; cf. 4,1", ["João 3,16", "João 4,1"]],
+    ["Jo 3,16; ver 4,1", ["João 3,16", "João 4,1"]],
+    ["Lc 3, 1. Jo 4,5", ["Lucas 3,1", "João 4,5"]],
+    ["Lc 3, 1. Cor 13,4", ["Lucas 3", "1 Coríntios 13,4"]],
     ["Gn 1; 2 ou 3", ["Génesis 1", "Génesis 2"]],
     [
       "Lc 1; Primeira Carta aos Coríntios 13,4",

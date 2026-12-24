@@ -59,8 +59,8 @@ const WORDS_FIRST_RE =
   /^\s*(?!\d+[a-f]+(?!\p{L}))(?:(?:[1-3]|I{1,3}(?=[\s.]))\s*(?:\.?\s*[ªº]|\.)?\s*)?\p{L}{2}/iu
 /** A book and its chapter, and no verse yet: "Jo 3". */
 const CHAPTER_LAST_RE = /\p{L}\.?\s*\d+\s*$/u
-/** The word that takes a verse on to another number: "3,1 até 6". */
-const GOES_ON_RE = /^\s+(?:até|ate|ao|ou)\s*\d/iu
+/** The word that goes on to another number: "3,1 até 6", "3,16; cf. 4,1". */
+const GOES_ON_RE = /^\s*(?:(?:até|ate|ao|ou|ver)\s*\d|cfr?\s*(?:\d|$))/iu
 /** A book's title, of any length, and a chapter: "1ª Carta aos Coríntios 13". */
 const TITLE_RE =
   /^\s*(?:(?:[1-3]\s*\.?\s*[ªº]?|primeir[ao]|segund[ao]|terceir[ao])\s*)?(?:carta|epístola|epistola|livro|evangelho)(?!\p{L})\D*\d/iu
@@ -247,7 +247,7 @@ export class BibleReferenceService {
         // Parted, or "3,1.3 Lc" would read as a book "3 Lc" all the same.
         readings.push({ joint: ";", piece: words })
       } else if (
-        GOES_ON_RE.test(words) ||
+        GOES_ON_RE.test(words || piece) ||
         (verse && /^\d/.test(piece) && CHAPTER_LAST_RE.test(last.piece))
       ) {
         // "Jo 3,1 até 5": the chapter's verse, whatever the word. After a
@@ -268,6 +268,15 @@ export class BibleReferenceService {
         ? /^\s+(?:[1-3]|I{1,3})$/i
         : /^\s*(?:[1-3]|I{1,3})$/i
       if (parts[i] !== "." || !number.test(parts[i - 1])) continue
+      // "Lc 3, 1. Jo 4,5": the verse of a chapter that has none yet, as
+      // "Jo" is a book without the number.
+      if (
+        parts[i - 2] === "," &&
+        CHAPTER_LAST_RE.test(parts[i - 3]) &&
+        this.asReference(parts[i + 1]) !== undefined
+      ) {
+        continue
+      }
       // The second for a dot after the name too: "1. Cor. 13,4".
       const length = [3, 5].find(
         (length) =>
