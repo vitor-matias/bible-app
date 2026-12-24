@@ -52,15 +52,26 @@ const stripDiacritics = (value: string) =>
 
 /** What comes before the chapter, at the start of what was typed. */
 const TYPED_NAME_RE = /^(?:[1-3]\D+|\D+)(?=\d)/
+/** The words that may join two references. */
+const JOINING = "e|ou|ver|veja|cfr?|até|ate|ao|também|tambem|depois|ainda"
 /** What may stand between the references of a list; not the dot of "1.ª". */
-const JOINT_RE = /([;,]|\.(?!\s*[ªº])|\s(?:(?:e|ou|ver|cfr?|até|ate|ao)\s)+)/i
+const JOINT_RE = new RegExp(
+  String.raw`([;,]|\.(?!\s*[ªº])|\s(?:(?:${JOINING})\s)+)`,
+  "i",
+)
 /** A piece that opens with a book's name, not with numbers ("16,18", "2ab"). */
 const WORDS_FIRST_RE =
   /^\s*(?!\d+(?:[a-f]+|ss?)(?!\p{L}))(?:(?:[1-3]|I{1,3}(?=[\s.]))\s*(?:\.?\s*[ªº]|\.)?\s*)?\p{L}{2}/iu
 /** A book and its chapter, and no verse yet: "Jo 3". */
 const CHAPTER_LAST_RE = /\p{L}\.?\s*\d+\s*$/u
-/** The word that goes on to another number: "3,1 até 6", "3,16; cf. 4,1". */
-const GOES_ON_RE = /^\s*(?:(?:até|ate|ao|ou|ver)\s*\d|cfr?\s*(?:\d|$))/iu
+/**
+ * The word that goes on to another number, of the same book: "3,1 até 6",
+ * "3,16; também 4,1", "5,3; cap. 6,1" (whose dot parts it from its number).
+ */
+const GOES_ON_RE = new RegExp(
+  String.raw`^\s*(?:(?:${JOINING})\s*\d|(?:cfr?|caps?|cap[íi]tulos?|vv|vers[íi]culos?)\s*(?:\d|$))`,
+  "iu",
+)
 /** A book's title, of any length, and a chapter: "1ª Carta aos Coríntios 13". */
 const TITLE_RE =
   /^\s*(?:(?:[1-3]\s*\.?\s*[ªº]?|primeir[ao]|segund[ao]|terceir[ao])\s*)?(?:carta|epístola|epistola|livro|evangelho)(?!\p{L})\D*\d/iu

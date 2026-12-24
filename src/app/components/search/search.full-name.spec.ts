@@ -201,6 +201,7 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["1 Sem. 3,1; 1 Sam 3", ["1 Samuel 3"], "1 Sem. 3,1"],
     ["Ex 3; Samuel 3", ["Êxodo 3"], "Samuel 3"],
     ["Ex 3 ou 1 Sem 3,1-10", ["Êxodo 3"], "1 Sem 3,1-10"],
+    ["Ex 3; também 1 Sem 3,1-10", ["Êxodo 3"], "1 Sem 3,1-10"],
     // A book's title, however long.
     ["Lc 1; Carta aos Filipences 2,5", ["Lucas 1"], "Carta aos Filipences 2,5"],
     [
@@ -230,6 +231,8 @@ describe("SearchComponent, a book's full name in a reference", () => {
     "Gn 15,20-21.29",
     "Jo 3,16.4,5",
     "Gn 1; ou 2 até 3",
+    "Jo 3; versículo 4",
+    "Jo 3,16 e depois 4",
     "le joao 14, 1-6, depois romanos 8:38-39, o salmo 23 e 1 tessalonicenses 4,13-18",
   ])("names nothing in «%s»", (query) => {
     component.onTyping(query)
@@ -318,6 +321,14 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["1ª Carta aos Coríntios 13,4", ["1 Coríntios 13,4"]],
     ["Cânt 3", ["Cântico dos Cânticos 3"]],
     ["1 Sam 3 até 5", ["1 Samuel 3"]],
+    // What may join two passages of a book, or name a chapter or a verse.
+    ["Jo 3,16; também 4,1", ["João 3,16", "João 4,1"]],
+    ["Jo 3,16; ver também 4,1", ["João 3,16", "João 4,1"]],
+    ["Jo 3,16, depois 4,1", ["João 3,16", "João 4,1"]],
+    ["Jo 3,16; veja ainda 4,1", ["João 3,16", "João 4,1"]],
+    ["Mc 5,3; cap. 6,1", ["Marcos 5,3", "Marcos 6,1"]],
+    ["Mc 5,3; capítulo 6,1", ["Marcos 5,3", "Marcos 6,1"]],
+    ["Jo 3,16; também 1 Sam 3,1", ["João 3,16", "1 Samuel 3,1"]],
     ["Gn 1; Rom 6 ou 7", ["Génesis 1", "Romanos 6"]],
     ["Mc 5,1ss.13", ["Marcos 5,1"]],
     ["Mc 5,3s.10; Lc 1", ["Marcos 5,3", "Lucas 1"]],
