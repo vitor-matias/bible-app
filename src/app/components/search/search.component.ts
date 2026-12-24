@@ -386,13 +386,13 @@ export class SearchComponent {
     this.queryParamSubscription = this.route.queryParamMap.subscribe(
       (params) => {
         const sharedQuery = params.get("q")
+        // Only the query the page came back to, if any; a later one is shared.
+        const back = this.cameBack
+        this.cameBack = false
         // Forget the last one once `q` goes away, so sharing it again re-runs.
         if (!sharedQuery) this.lastSharedQuery = null
         if (!sharedQuery || sharedQuery === this.lastSharedQuery) return
         this.lastSharedQuery = sharedQuery
-        // Only the query the page came back to; a later one is shared.
-        const back = this.cameBack
-        this.cameBack = false
         if (back && this.restore(sharedQuery)) return
         if (back) this.fieldValue = sharedQuery
         // In the native field from the start: Android raises the keyboard
@@ -408,13 +408,8 @@ export class SearchComponent {
               generation === this.searchGeneration &&
               sharedQuery === this.lastSharedQuery
             ) {
-              // Back to passages: offered again, not opened again. One that
-              // can't be opened ("Jo 99") is submitted, which says so.
-              if (
-                back &&
-                this.resolvePassage(sharedQuery).references.length &&
-                this.suggestPassages(sharedQuery, []).length
-              ) {
+              // Back to a list of passages: offered again, to open the next.
+              if (back && this.suggestPassages(sharedQuery, []).length > 1) {
                 this.onTyping(sharedQuery)
               } else {
                 void this.onSearchSubmit(sharedQuery)

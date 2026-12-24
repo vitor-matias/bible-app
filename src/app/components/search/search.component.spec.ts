@@ -1427,6 +1427,59 @@ describe("SearchComponent", () => {
       )
     })
 
+    // No psalm has the verse in either numbering: the offer made at first was
+    // taken back, and nothing said why.
+    it("says on Back too that no psalm has the verse", async () => {
+      const psalms: Book = {
+        id: "psa",
+        abrv: "Sl",
+        shortName: "Salmos",
+        name: "Livro dos Salmos",
+        chapterCount: 150,
+      }
+      extracts({ "Sl 118,200": [reference("Sl", 118, 200)] })
+      bookService.findBook.mockReturnValue(psalms)
+      apiService.getChapter.mockReturnValue(
+        of({ bookId: "psa", number: 118, verses: [{ number: 29 }] } as Chapter),
+      )
+      fixture.destroy()
+      navigationTrigger = "popstate"
+      queryParamMapSubject.next(convertToParamMap({ q: "Sl 118,200" }))
+      const back = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      navigationTrigger = null
+      back.detectChanges()
+
+      await vi.waitFor(() =>
+        expect(back.componentInstance.noSuchPassage).toBe(true),
+      )
+    })
+
+    // Back to a plain /search left the page taking the next share for a Back.
+    it("opens a list shared into a page come back to without a query", async () => {
+      extracts({
+        "Jo 3,16; Jo 2,1": [
+          reference("Jo", 3, 16),
+          { ...reference("Jo", 2, 1), index: 9 },
+        ],
+        "Jo 2,1": [reference("Jo", 2, 1)],
+      })
+      bookService.findBook.mockReturnValue(john)
+      apiService.getVerse.mockReturnValue(of({} as Verse))
+      fixture.destroy()
+      navigationTrigger = "popstate"
+      const back = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      navigationTrigger = null
+      back.detectChanges()
+
+      queryParamMapSubject.next(convertToParamMap({ q: "Jo 3,16; Jo 2,1" }))
+
+      await vi.waitFor(() => expect(router.navigate).toHaveBeenCalledTimes(1))
+    })
+
     // The list kept its claim on Back after it had opened nothing.
     it("leaves Back to the results when a passage of a list couldn't open", async () => {
       apiService.search.mockReturnValue(
