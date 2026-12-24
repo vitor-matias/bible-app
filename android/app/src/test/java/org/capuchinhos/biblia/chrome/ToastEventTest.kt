@@ -9,17 +9,23 @@ class ToastEventTest {
 
     @Test
     fun aTapIsTheToastsAction() {
-        assertEquals("toast-action", toastEvent(wayBack, tapped = true))
+        assertEquals("toast-action", toastEvent(wayBack, wayBack, tapped = true))
     }
 
     // Review: a way back closed by its ✕ stayed «showing» for the page.
     @Test
     fun itsCloseIsReported() {
-        assertEquals("toast-closed", toastEvent(wayBack, tapped = false))
+        assertEquals("toast-closed", toastEvent(wayBack, wayBack, tapped = false))
     }
 
     @Test
     fun aPlainToastTimingOutSaysNothing() {
-        assertNull(toastEvent(Toast(2, "Copiado", button = false), tapped = false))
+        assertNull(toastEvent(Toast(2, "Copiado", button = false), Toast(2, "Copiado", button = false), tapped = false))
+    }
+
+    @Test
+    fun aToastReplacedOrHiddenSaysNothing() {
+        assertNull(toastEvent(Toast(3, "Desfazer", button = true), wayBack, tapped = false))
+        assertNull(toastEvent(null, wayBack, tapped = false))
     }
 }

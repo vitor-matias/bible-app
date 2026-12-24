@@ -633,9 +633,9 @@ class ChromeController(
         toast = null
     }
 
-    /** The snackbar ended itself (the web's own hideToast or a newer toast cancels it before this). */
+    /** The snackbar ended, or was cut short by the web hiding or replacing it. */
     fun toastDone(done: Toast, tapped: Boolean) {
-        toastEvent(done, tapped)?.let(::send)
+        toastEvent(toast, done, tapped)?.let(::send)
         if (toast == done) toast = null
     }
 }
@@ -645,7 +645,9 @@ class ChromeController(
  * closed by its ✕ (the only way it ends by itself: it has no timeout), so a
  * way back doesn't stay «showing» there (review). A plain toast's timeout says nothing.
  */
-internal fun toastEvent(toast: Toast, tapped: Boolean): String? = when {
+internal fun toastEvent(current: Toast?, toast: Toast, tapped: Boolean): String? = when {
+    // Hidden or replaced by the web: the page's callbacks are the next toast's by then.
+    current != toast -> null
     tapped -> "toast-action"
     toast.button -> "toast-closed"
     else -> null

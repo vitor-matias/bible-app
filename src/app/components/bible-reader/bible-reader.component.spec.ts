@@ -3939,6 +3939,29 @@ describe("BibleReaderComponent", () => {
     }
   })
 
+  // Review: a day heard to its end left the hold, and with the control off
+  // auto-scroll buttons came up.
+  it.each([
+    ["lets the day's hold go once it is heard out", "scroll", false],
+    ["keeps the player when the day lets go still listening", "audio", true],
+  ] as const)("%s", (_, mode, held) => {
+    fixture.detectChanges()
+    const player = TestBed.inject(PodcastPlayerService)
+    const plan = TestBed.inject(Mais365Service)
+    const reader = component as unknown as { heldByPlan: () => boolean }
+    player.mode.set("audio")
+    plan.active.set({ day: 2 } as NonNullable<ReturnType<typeof plan.active>>)
+    try {
+      expect(reader.heldByPlan()).toBe(true)
+      plan.active.set(null)
+      player.mode.set(mode)
+      expect(reader.heldByPlan()).toBe(held)
+    } finally {
+      plan.active.set(null)
+      player.mode.set("scroll")
+    }
+  })
+
   describe("Drawer Actions", () => {
     beforeEach(() => {
       fixture.detectChanges()

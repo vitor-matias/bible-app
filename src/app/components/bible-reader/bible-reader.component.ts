@@ -448,11 +448,20 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   /**
    * A +365 day shows its player even with the control hidden, and keeps it
    * once the day lets go (another episode played, the stream failed): only
-   * the menu takes it away, so it never vanishes under what it plays.
+   * the menu takes it away, so it never vanishes under what it plays. A day
+   * heard out leaves «Ouvir», and the hold with it: else auto-scroll buttons
+   * nobody turned on came up.
    */
-  protected readonly heldByPlan = linkedSignal<boolean, boolean>({
-    source: () => !!this.plan.active(),
-    computation: (active, previous) => active || (previous?.value ?? false),
+  protected readonly heldByPlan = linkedSignal<
+    { active: boolean; listening: boolean },
+    boolean
+  >({
+    source: () => ({
+      active: !!this.plan.active(),
+      listening: this.listening(),
+    }),
+    computation: ({ active, listening }, previous) =>
+      active || (listening && (previous?.value ?? false)),
   })
   /** The verses a link asked to open the notes of, until the chapter is here. */
   private linkedNotes: string | null = null
