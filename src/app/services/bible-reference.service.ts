@@ -53,7 +53,7 @@ const stripDiacritics = (value: string) =>
 /** What comes before the chapter, at the start of what was typed. */
 const TYPED_NAME_RE = /^(?:[1-3]\D+|\D+)(?=\d)/
 /** What may stand between the references of a list; not the dot of "1.ª". */
-const JOINT_RE = /([;,]|\.(?!\s*[ªº])|\s(?:e|ou|ver|até|ate|ao)\s)/i
+const JOINT_RE = /([;,]|\.(?!\s*[ªº])|\s(?:(?:e|ou|ver|cfr?|até|ate|ao)\s)+)/i
 /** A piece that opens with a book's name, not with numbers ("16,18", "2ab"). */
 const WORDS_FIRST_RE =
   /^\s*(?!\d+[a-f]+(?!\p{L}))(?:(?:[1-3]|I{1,3}(?=[\s.]))\s*(?:\.?\s*[ªº]|\.)?\s*)?\p{L}{2}/iu
