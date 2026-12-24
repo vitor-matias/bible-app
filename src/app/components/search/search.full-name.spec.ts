@@ -199,6 +199,7 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Ex 3; Sam 3,1; 4,2; Lc 1", ["Êxodo 3", "Lucas 1"], "Sam 3,1; 4,2"],
     ["1 Sem. 3,1; 1 Sam 3", ["1 Samuel 3"], "1 Sem. 3,1"],
     ["Ex 3; Samuel 3", ["Êxodo 3"], "Samuel 3"],
+    ["Ex 3 ou 1 Sem 3,1-10", ["Êxodo 3"], "1 Sem 3,1-10"],
     // A book's title, however long.
     ["Lc 1; Carta aos Filipences 2,5", ["Lucas 1"], "Carta aos Filipences 2,5"],
     [
@@ -227,6 +228,7 @@ describe("SearchComponent, a book's full name in a reference", () => {
     "Sl 23; 24",
     "Gn 15,20-21.29",
     "Jo 3,16.4,5",
+    "Gn 1; ou 2 até 3",
     "le joao 14, 1-6, depois romanos 8:38-39, o salmo 23 e 1 tessalonicenses 4,13-18",
   ])("names nothing in «%s»", (query) => {
     component.onTyping(query)
@@ -301,6 +303,10 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Jo 3,16; cf. 4,1", ["João 3,16", "João 4,1"]],
     ["Jo 3,16; ver 4,1", ["João 3,16", "João 4,1"]],
     ["Lc 3, 1. Jo 4,5", ["Lucas 3,1", "João 4,5"]],
+    ["Gn 12,1-4; ou 1 Sam 3,1-10", ["Génesis 12,1-4", "1 Samuel 3,1-10"]],
+    ["Jo 3,16 ou 1 Sam 3,1", ["João 3,16", "1 Samuel 3,1"]],
+    ["Jo 3,16; ver 1. Sam 3,1", ["João 3,16", "1 Samuel 3,1"]],
+    ["Jo 3,16; cf. 1 Sam 3,1", ["João 3,16", "1 Samuel 3,1"]],
     ["Lc 3, 1. Cor 13,4", ["Lucas 3", "1 Coríntios 13,4"]],
     ["Gn 1; 2 ou 3", ["Génesis 1", "Génesis 2"]],
     [
