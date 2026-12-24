@@ -178,7 +178,6 @@ describe("BibleReaderComponent", () => {
     // from the plan's page, it turns the reader to the day's readings.
     Object.assign(routerSpy, { url: "/mais365", events: routerEvents })
     routerSpy.navigate.mockResolvedValue(true)
-    routerEvents = new Subject()
     Object.assign(routerSpy, { events: routerEvents, navigated: true })
     navigationInFlight = signal<Navigation | null>(null)
     ;(
@@ -438,6 +437,55 @@ describe("BibleReaderComponent", () => {
         undefined,
         undefined,
         true,
+      )
+    })
+
+    // Review: kept by its storage key, Back read it as a printed number.
+    it("returns to a verse by its printed number, not its storage key", () => {
+      const params = (
+        routerSpy as unknown as {
+          routerState: {
+            snapshot: { root: { firstChild: { params: object } } }
+          }
+        }
+      ).routerState.snapshot.root.firstChild
+      params.params = { book: "gen", chapter: "1" }
+      fixture = TestBed.createComponent(BibleReaderComponent)
+      fixture.detectChanges()
+      const open = fixture.componentInstance
+      // As in Zechariah 3: "8-9" is key 8, "10" is key 9.
+      open.chapter = {
+        bookId: "gen",
+        number: 1,
+        verses: [
+          { number: 8, numberLabel: "8-9", bookId: "gen", chapterNumber: 1 },
+          { number: 9, numberLabel: "10", bookId: "gen", chapterNumber: 1 },
+        ],
+      } as unknown as Chapter
+      vi.spyOn(
+        open as unknown as { verseBeingRead: () => HTMLElement | undefined },
+        "verseBeingRead",
+      ).mockReturnValue(
+        Object.assign(document.createElement("span"), { id: "9" }),
+      )
+      routerEvents.next(new NavigationStart(1, "/search"))
+      fixture.destroy()
+
+      navigationInFlight.set({ trigger: "popstate", extras: {} } as Navigation)
+      fixture = TestBed.createComponent(BibleReaderComponent)
+      navigationInFlight.set(null)
+      const getChapter = vi.spyOn(
+        fixture.componentInstance as unknown as {
+          getChapter: (...args: unknown[]) => void
+        },
+        "getChapter",
+      )
+      fixture.detectChanges()
+      expect(getChapter).toHaveBeenCalledWith(
+        1,
+        parseVerseRef("10"),
+        undefined,
+        false,
       )
     })
 
