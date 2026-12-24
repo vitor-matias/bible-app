@@ -1,6 +1,9 @@
 /** Navigation `info` of a book chosen on /livros: the reader lists its chapters. */
 export const CHOOSE_CHAPTER = "choose-chapter"
 
+/** Navigation `info` of "/" passing the reader on to the passage last read: it opens at the verse. */
+export const RESUME_READING = "resume-reading"
+
 /**
  * Canonical grouping of the 73 books (Difusora Bíblica canon) by testament,
  * keyed by book id. Stated once here for the picker, the crawlable book index

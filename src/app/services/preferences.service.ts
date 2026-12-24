@@ -52,7 +52,7 @@ export class PreferencesService {
     AUTO_SCROLL_CONTROLS: "autoScrollControlsVisible",
     BOOK_ID: "book",
     CHAPTER_NUMBER: "chapter",
-    LAST_VERSE: "lastVerse",
+    VERSE: "verse",
     THEME: "theme",
     FONT_SIZE_PREFIX: "fontSize",
     VIEW_MODE: "viewMode",
@@ -180,24 +180,16 @@ export class PreferencesService {
     this.write(this.KEYS.CHAPTER_NUMBER, chapter.toString())
   }
 
-  /** The verse read when the app went away ("gen/3/5"): reopened there. */
-  getLastVerse(): { bookId: string; chapter: number; verse: string } | null {
-    const [bookId, chapter, verse] = (
-      this.read(this.KEYS.LAST_VERSE) ?? ""
-    ).split("/")
-    const number = Number.parseInt(chapter, 10)
-    return bookId && verse && Number.isFinite(number)
-      ? { bookId, chapter: number, verse }
-      : null
+  /** The verse being read in the last chapter, by its element's id; null at its top. */
+  getLastVerse(): number | null {
+    const stored = this.read(this.KEYS.VERSE)
+    const parsed = stored ? Number.parseInt(stored, 10) : null
+    return Number.isFinite(parsed) ? parsed : null
   }
 
-  setLastVerse(bookId: string, chapter: number, verse: string): void {
-    this.write(this.KEYS.LAST_VERSE, `${bookId}/${chapter}/${verse}`)
-  }
-
-  /** Left at the chapter's top: reopened there, not at a verse read before. */
-  clearLastVerse(): void {
-    this.remove(this.KEYS.LAST_VERSE)
+  setLastVerse(verse: number | null): void {
+    if (verse === null) this.remove(this.KEYS.VERSE)
+    else this.write(this.KEYS.VERSE, verse.toString())
   }
 
   getViewMode(): "scrolling" | "paged" {

@@ -218,6 +218,23 @@ describe("ToastService", () => {
     })
   })
 
+  // The iPhone has no Back in the reader: a result was a one-way street.
+  it("offers the way back to a search", () => {
+    const service = create(true)
+    const navigate = vi
+      .spyOn(TestBed.inject(Router), "navigate")
+      .mockResolvedValue(true)
+
+    service.showReturnToSearch("bom pastor")
+
+    const [message, options] = nativeChrome.toast.mock.lastCall ?? []
+    expect(message).toBe("Voltar à pesquisa")
+    options.onTap()
+    expect(navigate).toHaveBeenCalledWith(["/search"], {
+      queryParams: { q: "bom pastor" },
+    })
+  })
+
   // «Sem cor» takes a highlight away in one tap: Desfazer brings it back.
   describe("an undo", () => {
     it("is the snackbar's action on the web, for a while", () => {
@@ -626,6 +643,16 @@ describe("ToastService", () => {
         await step("/jo/3")
 
         expect(snackRef.dismiss).not.toHaveBeenCalled()
+      })
+
+      it("keeps it while the page opened rewrites its own address", async () => {
+        start(true)
+        await router.navigateByUrl("/search")
+        toast.showReturnToSearch("Tt 2,11; Lc 2,1")
+        await router.navigateByUrl("/jhn/1?verseStart=1")
+        await router.navigateByUrl("/jo/1?verseStart=1", { replaceUrl: true })
+
+        expect(hideToast).not.toHaveBeenCalled()
       })
 
       it("takes it down once reading on brings them back to its chapter", async () => {

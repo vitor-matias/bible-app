@@ -294,6 +294,19 @@ export class ToastService {
   }
   private stepping = false
 
+  /** The way back to a search's results, or its list of passages, after opening one. */
+  showReturnToSearch(query: string): void {
+    this.showWayBack(
+      "Voltar à pesquisa",
+      (extras: NavigationExtras = {}) =>
+        this.router.navigate(["/search"], {
+          queryParams: { q: query },
+          ...extras,
+        }),
+      (url) => this.firstSegment(url) === "search",
+    )
+  }
+
   private showWayBack(
     message: string,
     goTo: (extras?: NavigationExtras) => void,
@@ -438,7 +451,10 @@ export class ToastService {
       let done = false
       if (event instanceof NavigationStart) {
         done = event.navigationTrigger === "popstate"
-        step = this.router.currentNavigation()?.extras.info === CHAPTER_STEP
+        const extras = this.router.currentNavigation()?.extras
+        // Or the page correcting its own address: search opens /tit/2, which
+        // the reader rewrites as /tt/2.
+        step = extras?.info === CHAPTER_STEP || !!extras?.replaceUrl
       } else if (event instanceof NavigationEnd) {
         const url = event.urlAfterRedirects
         const here = isOrigin(url)
@@ -471,9 +487,11 @@ export class ToastService {
   }
 
   private isIndex(url: string): boolean {
-    const [first] =
-      this.router.parseUrl(url).root.children["primary"]?.segments ?? []
-    return first?.path === "indice"
+    return this.firstSegment(url) === "indice"
+  }
+
+  private firstSegment(url: string): string | undefined {
+    return this.router.parseUrl(url).root.children["primary"]?.segments[0]?.path
   }
 
   private isChapter(url: string, urlAbrv: string, chapter: number): boolean {

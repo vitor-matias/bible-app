@@ -47,6 +47,15 @@ file holds what is easy to get wrong.
 - The persisted `Book` shape is schema-versioned: bump `cacheSchemaVersion` in
   `OfflineDataService` (stored as `booksCacheSchemaVersion`) when it changes.
 
+## Reopening at the verse
+
+- `PreferencesService` keeps the last book and chapter, and the verse being read as its element's
+  id (Ester's additions print other numbers). The reader notes it as it is left: the page hidden,
+  `pagehide`, or a navigation; and once scrolling rests, as an app closed in front may never say so.
+- Only `/`, which passes the reader on with `info: RESUME_READING`, and a reloaded page open at
+  it. A link, a pick and a typed address open where they say. `/` saves nothing itself: it shows
+  the About page for a moment.
+
 ## Reader layout variables
 
 `src/styles.css` defines the contract between the reader and whatever sits above and below

@@ -38,6 +38,7 @@ import { SearchMemoryService } from "../../services/search-memory.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
+import { pageReloaded } from "../../utils/page-reloaded"
 import { passageLabel } from "../../utils/passage-label"
 import { isStandaloneApp, leftToTheBrowser } from "../../utils/platform"
 import {
@@ -270,6 +271,8 @@ export class SearchComponent {
   /** What the field last said or submitted, and the words last searched. */
   private fieldText = ""
   private searchedWords = ""
+  /** The list of passages typed that one is opened from; "" for none. */
+  private passageList = ""
   /** A passage is being looked up, to open it. */
   private opening = false
   readonly noSuchPassageMessage = NO_SUCH_PASSAGE
@@ -338,9 +341,12 @@ export class SearchComponent {
   /**
    * Back (or Forward) to this page: the browser's history, not a link or a
    * shared query to /search?q=…, which search again even for the term kept.
-   * Read while the router builds the page; by ngOnInit it is done navigating.
+   * Or the page reloaded, by the reader or the system. Read while the router
+   * builds the page; by ngOnInit it is done navigating.
    */
-  private cameBack = inject(Router).currentNavigation()?.trigger === "popstate"
+  private cameBack =
+    inject(Router).currentNavigation()?.trigger === "popstate" ||
+    (!inject(Router).navigated && pageReloaded())
   /** The native apps draw the search field and Back, not search-bar. */
   readonly native = this.nativeChrome.enabled
   /** Each keystroke, with the submit it followed (searchGeneration). */
@@ -393,14 +399,15 @@ export class SearchComponent {
     this.queryParamSubscription = this.route.queryParamMap.subscribe(
       (params) => {
         const sharedQuery = params.get("q")
+        // Only the query the page came back to, if any; a later one is shared.
+        const back = this.cameBack
+        this.cameBack = false
         // Forget the last one once `q` goes away, so sharing it again re-runs.
         if (!sharedQuery) this.lastSharedQuery = null
         if (!sharedQuery || sharedQuery === this.lastSharedQuery) return
         this.lastSharedQuery = sharedQuery
-        // Only the query the page came back to; a later one is shared.
-        const back = this.cameBack
-        this.cameBack = false
         if (back && this.restore(sharedQuery)) return
+        if (back) this.fieldValue = sharedQuery
         // In the native field from the start: Android raises the keyboard
         // over an empty one, and this search may wait for the book list.
         this.syncNativeChrome(sharedQuery)
@@ -414,7 +421,13 @@ export class SearchComponent {
               generation === this.searchGeneration &&
               sharedQuery === this.lastSharedQuery
             ) {
-              void this.onSearchSubmit(sharedQuery)
+              if (back && this.suggestPassages(sharedQuery, []).length > 1) {
+                this.offerAgain(sharedQuery)
+              } else {
+                // What was typed before a share is no list of its passages.
+                this.passageSuggestions = []
+                void this.onSearchSubmit(sharedQuery)
+              }
             }
           })
       },
@@ -512,8 +525,28 @@ export class SearchComponent {
     this.location.replaceState("/search", `q=${encodeURIComponent(text)}`)
   }
 
-  /** Searches once typing pauses (TYPING_PAUSE_MS); Return still searches at once. */
-  onTyping(text: string): void {
+  /**
+   * Back to a typed list of passages: offered again, to open the next. Taken
+   * back, as no psalm has the first one's verse, it is submitted, which says so.
+   */
+  private offerAgain(list: string): void {
+    const generation = this.searchGeneration
+    void this.onTyping(list).then(() => {
+      if (
+        this.passageSuggestions.length === 0 &&
+        this.fieldText === list.trim() &&
+        generation === this.searchGeneration
+      ) {
+        void this.onSearchSubmit(list)
+      }
+    })
+  }
+
+  /**
+   * Searches once typing pauses (TYPING_PAUSE_MS); Return still searches at
+   * once. Resolves once the offers have settled.
+   */
+  onTyping(text: string): Promise<void> {
     const query = text.trim()
     this.typedQuery = query
     // The field changed: a notice from an earlier reference no longer holds,
@@ -531,13 +564,14 @@ export class SearchComponent {
       ? this.suggestPassages(query, this.unread)
       : []
     this.offered = this.passageSuggestions.length > 0
-    void this.settlePsalmOffers(this.passageSuggestions)
+    const settled = this.settlePsalmOffers(this.passageSuggestions)
     this.themes = themesNamed(query)
     this.pendingSearch = this.searchesOnPause(query)
     this.cdr.detectChanges()
     this.typed.next({ text, generation: this.searchGeneration })
     // Back to the words searched, the connection returned meanwhile.
     this.catchUp()
+    return settled
   }
 
   /** Back to nothing searched: the psalm question replaced what was there. */
@@ -925,6 +959,13 @@ export class SearchComponent {
     const generation = ++this.searchGeneration
     const isStale = () => generation !== this.searchGeneration
     const revision = this.inputRevision
+    // Submitted again unedited, the list has no offers left to tell it by.
+    if (this.passageSuggestions.length > 0) {
+      this.passageList =
+        this.passageSuggestions.length > 1 ? this.fieldText : ""
+    } else if (query.trim() !== this.passageList) {
+      this.passageList = ""
+    }
     this.fieldText = query.trim()
     this.opening = false
     if (this.psalmChoice) this.dropPsalmChoice()
@@ -1031,6 +1072,7 @@ export class SearchComponent {
         if (isStale()) return
         // Edited meanwhile: not opened over the newer text.
         const wanted = revision === this.inputRevision
+        if (wanted) this.keepWayBack(this.passageList)
         const navigated =
           wanted &&
           (await this.router.navigate(
@@ -1498,6 +1540,19 @@ export class SearchComponent {
   }
 
   /**
+   * A passage opens, from the typed `list` ("" for none): Back finds that, or
+   * the results on screen. The iPhone and iPad have no Back in the reader, so
+   * they get a button for it.
+   */
+  private keepWayBack(list: string): void {
+    if (list) this.keepQueryInUrl(list)
+    const query =
+      list ||
+      (this.searchResults.length && !this.psalmChoice ? this.searchTerm : "")
+    if (query && this.nativeChrome.ios) this.toast.showReturnToSearch(query)
+  }
+
+  /**
    * Opens a passage within the app. With a modifier the click is the
    * browser's (a new tab or window); a middle click never arrives as one.
    */
@@ -1510,6 +1565,8 @@ export class SearchComponent {
   ): void {
     if (leftToTheBrowser(event)) return
     event.preventDefault()
+    // A psalm chosen for a typed list, or a word search's own result.
+    this.keepWayBack(this.psalmChoice ? this.passageList : "")
     void this.router.navigate(
       ["/", ...this.passagePath(bookId, chapter)],
       verseStart

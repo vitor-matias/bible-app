@@ -211,23 +211,11 @@ describe("PreferencesService", () => {
     expect(service.getLastChapterNumber()).toBe(3)
   })
 
-  it("keeps the verse the app was left at, an addition's letter too", () => {
+  it("keeps the verse being read, verse 0 included, until there is none", () => {
     expect(service.getLastVerse()).toBeNull()
-    service.setLastVerse("est", 1, "A3")
-    expect(service.getLastVerse()).toEqual({
-      bookId: "est",
-      chapter: 1,
-      verse: "A3",
-    })
-    localStorage.setItem("lastVerse", "nonsense")
-    expect(service.getLastVerse()).toBeNull()
-    localStorage.removeItem("lastVerse")
-  })
-
-  // Review: left at the chapter's title, a verse kept earlier reopened.
-  it("forgets the verse kept when cleared", () => {
-    service.setLastVerse("gen", 3, "20")
-    service.clearLastVerse()
+    service.setLastVerse(0)
+    expect(service.getLastVerse()).toBe(0)
+    service.setLastVerse(null)
     expect(service.getLastVerse()).toBeNull()
   })
 

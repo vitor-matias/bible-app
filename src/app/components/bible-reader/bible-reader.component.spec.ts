@@ -33,7 +33,7 @@ import { Capacitor } from "@capacitor/core"
 import { BehaviorSubject, of, Subject, throwError } from "rxjs"
 import type { Mock } from "vitest"
 import { page } from "vitest/browser"
-import { CHOOSE_CHAPTER, MAIS365_BOOK } from "../../bible-canon"
+import { CHOOSE_CHAPTER, MAIS365_BOOK, RESUME_READING } from "../../bible-canon"
 import { KeepPlaceDirective } from "../../directives/keep-place/keep-place.directive"
 import { PagedNavigationDirective } from "../../directives/paged-navigation/paged-navigation.directive"
 import { indexBookmarkLabel } from "../../pastoral-index-bookmarks"
@@ -71,6 +71,7 @@ import { markLinked, shownLocation } from "../../utils/shown-location"
 import { parseVerseRef } from "../../utils/verse-ref"
 import {
   BibleReaderComponent,
+  PLACE_REST_MS,
   RETRY_FEEDBACK_MS,
 } from "./bible-reader.component"
 
@@ -157,7 +158,6 @@ describe("BibleReaderComponent", () => {
       "setLastChapterNumber",
       "getLastVerse",
       "setLastVerse",
-      "clearLastVerse",
       // TextAlignService reads it, for the notes' alignment (NativeFootnotesService).
       "getRaggedText",
       // VerseSelectionService's once-only hint: seen, so it stays out of the way.
@@ -178,6 +178,8 @@ describe("BibleReaderComponent", () => {
     // from the plan's page, it turns the reader to the day's readings.
     Object.assign(routerSpy, { url: "/mais365", events: routerEvents })
     routerSpy.navigate.mockResolvedValue(true)
+    routerEvents = new Subject()
+    Object.assign(routerSpy, { events: routerEvents, navigated: true })
     navigationInFlight = signal<Navigation | null>(null)
     ;(
       routerSpy as unknown as {
@@ -350,57 +352,6 @@ describe("BibleReaderComponent", () => {
       expect(bookServiceSpy.findUrlBook).toHaveBeenCalledWith("gen", 1)
       expect(apiServiceSpy.getChapter).toHaveBeenCalledWith("gen", 1)
       expect(routerSpy.navigate).toHaveBeenCalled()
-    })
-
-    // Blind playtest: a relaunch kept the chapter but not the verse. The
-    // redirect from "/" makes a new reader (another route), which reopens
-    // there; not in the address (Share and links read it), nor in the
-    // history's state, where Back or a reload came back to it (review).
-    it("reopens at the verse the app was left at, unmarked, once", () => {
-      const params = (
-        routerSpy as unknown as {
-          routerState: {
-            snapshot: { root: { firstChild: { params: object } } }
-          }
-        }
-      ).routerState.snapshot.root.firstChild
-      // At "/", Génesis 1 the last read, left at its verse 5.
-      params.params = {}
-      preferencesServiceSpy.getLastBookId.mockReturnValue("gen")
-      preferencesServiceSpy.getLastChapterNumber.mockReturnValue(1)
-      preferencesServiceSpy.getLastVerse.mockReturnValue({
-        bookId: "gen",
-        chapter: 1,
-        verse: "5",
-      })
-      fixture.detectChanges()
-      expect(routerSpy.navigate).toHaveBeenCalledWith(["1-genesis", "1"], {
-        queryParams: {},
-        replaceUrl: true,
-      })
-
-      // The reader the redirect makes, at /gen/1.
-      params.params = { book: "gen", chapter: "1" }
-      preferencesServiceSpy.getLastVerse.mockReturnValue(null)
-      const reader = () => {
-        fixture = TestBed.createComponent(BibleReaderComponent)
-        const getChapter = vi.spyOn(
-          fixture.componentInstance as unknown as {
-            getChapter: (...args: unknown[]) => void
-          },
-          "getChapter",
-        )
-        fixture.detectChanges()
-        return getChapter
-      }
-      expect(reader()).toHaveBeenCalledWith(
-        1,
-        parseVerseRef("5"),
-        undefined,
-        false,
-      )
-      // Back to it, or a reload: the chapter as it opens, not that verse.
-      expect(reader()).toHaveBeenCalledWith(1, undefined, undefined, true)
     })
 
     // Playtest (iPhone Duo): back from Pesquisar or +365 the chapter was at
@@ -2741,6 +2692,35 @@ describe("BibleReaderComponent", () => {
         },
       )
 
+      // It ran to a phone's edges, and out past the text on a wide window.
+      it.each([390, 834, 1500, 1900])(
+        "keep the next book's card to the text's width at %ipx",
+        (px) => {
+          pagedAt(px)
+          component.nextBook = { id: "exo", shortName: "Êxodo" } as Book
+          ;(
+            component as unknown as { cdr: ChangeDetectorRef }
+          ).cdr.markForCheck()
+          fixture.detectChanges()
+          const at = (selector: string) =>
+            (fixture.nativeElement as HTMLElement).querySelector(
+              selector,
+            ) as HTMLElement
+          const block = at(".chapterBlock")
+          const { paddingLeft, paddingRight, width } = getComputedStyle(block)
+          const inner =
+            getComputedStyle(block).boxSizing === "border-box"
+              ? Number.parseFloat(width) -
+                Number.parseFloat(paddingLeft) -
+                Number.parseFloat(paddingRight)
+              : Number.parseFloat(width)
+
+          expect(at(".chapter-card-next").offsetWidth).toBeLessThanOrEqual(
+            Math.ceil(inner),
+          )
+        },
+      )
+
       // A phone opens ragged-right; the menus' Justificado has to win over it.
       it("set a phone's text ragged-right until justified is chosen", () => {
         expect(frame, "the specs run in a frame").toBeTruthy()
@@ -3568,71 +3548,6 @@ describe("BibleReaderComponent", () => {
       expect(reader.nativePagedPlayer()).toBe(false)
       TestBed.inject(PodcastPlayerService).closedInPages.set(false)
       Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
-    })
-
-    // Review: relaunched on «/», the reader went back to the chapter, not the verse.
-    it("keeps the verse being read as the app goes to the background", () => {
-      fixture.detectChanges()
-      component.chapter = { bookId: "gen", number: 3, verses: [] } as Chapter
-      const verse = document.createElement("span")
-      verse.id = "5"
-      const reading = vi
-        .spyOn(
-          component as unknown as {
-            verseBeingRead: () => HTMLElement | undefined
-          },
-          "verseBeingRead",
-        )
-        .mockReturnValue(verse)
-      const state = vi.spyOn(document, "visibilityState", "get")
-      state.mockReturnValue("visible")
-      document.dispatchEvent(new Event("visibilitychange"))
-      expect(preferencesServiceSpy.setLastVerse).not.toHaveBeenCalled()
-      state.mockReturnValue("hidden")
-      document.dispatchEvent(new Event("visibilitychange"))
-      expect(preferencesServiceSpy.setLastVerse).toHaveBeenCalledWith(
-        "gen",
-        3,
-        "5",
-      )
-      // Back at the chapter's title: the verse kept before is forgotten,
-      // or a relaunch reopened at it (review).
-      vi.mocked(preferencesServiceSpy.setLastVerse).mockClear()
-      reading.mockReturnValue(
-        Object.assign(document.createElement("span"), { id: "0" }),
-      )
-      document.dispatchEvent(new Event("visibilitychange"))
-      expect(preferencesServiceSpy.setLastVerse).not.toHaveBeenCalled()
-      expect(preferencesServiceSpy.clearLastVerse).toHaveBeenCalledTimes(1)
-    })
-
-    // Review: kept by its storage key, a relaunch read it as a printed number.
-    it("keeps the verse as it is printed, not by its storage key", () => {
-      fixture.detectChanges()
-      // Zechariah 3: "8-9" is key 8, "10" is key 9.
-      component.chapter = {
-        bookId: "zec",
-        number: 3,
-        verses: [
-          { number: 8, numberLabel: "8-9", bookId: "zec", chapterNumber: 3 },
-          { number: 9, numberLabel: "10", bookId: "zec", chapterNumber: 3 },
-        ],
-      } as unknown as Chapter
-      vi.spyOn(
-        component as unknown as {
-          verseBeingRead: () => HTMLElement | undefined
-        },
-        "verseBeingRead",
-      ).mockReturnValue(
-        Object.assign(document.createElement("span"), { id: "9" }),
-      )
-      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
-      document.dispatchEvent(new Event("visibilitychange"))
-      expect(preferencesServiceSpy.setLastVerse).toHaveBeenCalledWith(
-        "zec",
-        3,
-        "10",
-      )
     })
 
     // Review: in the web's pages the control is only the player; ✕ left it up.
@@ -4914,6 +4829,392 @@ describe("BibleReaderComponent", () => {
       expect(drawer().scrollTop).toBeGreaterThan(0)
       expect(atTop(25, drawer())).toBe(true)
     })
+  })
+
+  // Reopened, the app showed the chapter from its top, wherever the reader was.
+  describe("reopening at the verse being read", () => {
+    @Component({
+      selector: "verse",
+      template: `{{ data().number }} {{ "Palavra ".repeat(60) }}`,
+      host: { style: "display: block" },
+    })
+    class StubVerse {
+      readonly data = input.required<{ number: number }>()
+      readonly nextVerseStartsWithQuote = input(false)
+    }
+    @Component({
+      selector: "study-layout",
+      template: `<div class="study-pane" style="height: 300px; overflow: auto"><ng-content /></div>`,
+    })
+    class StubLayout {
+      readonly ready = output<void>()
+    }
+
+    let host: HTMLElement
+    const route = () =>
+      (
+        routerSpy as unknown as {
+          routerState: {
+            snapshot: {
+              root: { firstChild: { params: object; queryParams: object } }
+            }
+          }
+        }
+      ).routerState.snapshot.root.firstChild
+    const verse = (id: number) =>
+      host.querySelector(`verse[id="${id}"]`) as HTMLElement
+    const drawer = () => host.querySelector("mat-drawer-content") as HTMLElement
+    const fromTop = (id: number, scroller: HTMLElement) =>
+      Math.abs(
+        verse(id).getClientRects()[0].top -
+          scroller.getBoundingClientRect().top,
+      )
+
+    /** The reader, built during a navigation with `info`, and drawn after it. */
+    async function open(
+      info?: unknown,
+      before?: () => Promise<void>,
+    ): Promise<void> {
+      TestBed.resetTestingModule()
+      await setUpTestBed({
+        imports: [
+          MatSidenavModule,
+          PagedNavigationDirective,
+          StubVerse,
+          StubLayout,
+        ],
+      })
+      TestBed.overrideProvider(STUDY_CHUNK, {
+        useValue: () => Promise.resolve(),
+      })
+      await before?.()
+      navigationInFlight.set({ extras: { info } } as Navigation)
+      fixture = TestBed.createComponent(BibleReaderComponent, {
+        inferTagName: true,
+      })
+      navigationInFlight.set(null)
+      component = fixture.componentInstance
+      fixture.detectChanges()
+      await fixture.whenStable()
+      host = fixture.nativeElement
+    }
+
+    beforeEach(() => {
+      preferencesServiceSpy.getLastBookId.mockReturnValue("gen")
+      preferencesServiceSpy.getLastChapterNumber.mockReturnValue(1)
+      preferencesServiceSpy.getLastVerse.mockReturnValue(20)
+      const verses = Array.from({ length: 40 }, (_, i) => ({
+        bookId: "gen",
+        chapterNumber: 1,
+        number: i + 1,
+        text: [],
+      }))
+      apiServiceSpy.getChapter.mockReturnValue(
+        of({ ...mockChapter, verses } as unknown as Chapter),
+      )
+      // The real one waits a moment, then brings the verse into view.
+      animationServiceSpy.scrollToVerseElement.mockImplementation(
+        (block, _container, id, _end, _highlight, _bottom, bring) => {
+          const element = block?.querySelector<HTMLElement>(`[id="${id}"]`)
+          if (element) bring?.(element)
+        },
+      )
+    })
+
+    it("opens at the verse, at the top and unmarked", async () => {
+      await open(RESUME_READING)
+
+      expect(fromTop(20, drawer())).toBeLessThan(40)
+      expect(animationServiceSpy.scrollToVerseElement.mock.lastCall?.[4]).toBe(
+        false,
+      )
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(20)
+    })
+
+    it("opens at the verse's page in page view", async () => {
+      preferencesServiceSpy.getViewMode.mockReturnValue("paged")
+      const toPage = vi.spyOn(
+        PagedNavigationDirective.prototype,
+        "scrollToPage",
+      )
+      await open(RESUME_READING)
+
+      expect(toPage).toHaveBeenCalledWith(verse(20), "instant")
+    })
+
+    it("waits for study mode's columns, then puts the verse back", async () => {
+      await open(RESUME_READING, async () => {
+        const study = TestBed.inject(StudyModeService)
+        ;(study as unknown as { widthQuery: unknown }).widthQuery = {
+          matches: true,
+        }
+        study.refreshAvailability()
+        study.setEnabled(true)
+        await vi.waitFor(() => {
+          TestBed.tick()
+          expect(study.shown()).toBe(true)
+        })
+      })
+      const layout = await vi.waitFor(() => {
+        fixture.detectChanges()
+        const shown = fixture.debugElement.query(By.directive(StubLayout))
+        expect(shown).not.toBeNull()
+        return shown
+      })
+      layout.componentInstance.ready.emit()
+
+      const pane = host.querySelector(".study-pane") as HTMLElement
+      expect(pane.scrollTop).toBeGreaterThan(0)
+      expect(fromTop(20, pane)).toBeLessThan(40)
+    })
+
+    // The columns' chunk may arrive just after the chapter, before the verse
+    // is scrolled to: the page, still at its top, gave verse 1.
+    it("keeps the verse when study mode comes up before its scroll", async () => {
+      // Its scroll has not run yet.
+      animationServiceSpy.scrollToVerseElement.mockReturnValue(undefined)
+      await open(RESUME_READING)
+      window.dispatchEvent(new Event("pagehide"))
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(20)
+
+      const study = TestBed.inject(StudyModeService)
+      ;(study as unknown as { widthQuery: unknown }).widthQuery = {
+        matches: true,
+      }
+      study.refreshAvailability()
+      study.setEnabled(true)
+      const layout = await vi.waitFor(() => {
+        TestBed.tick()
+        fixture.detectChanges()
+        const shown = fixture.debugElement.query(By.directive(StubLayout))
+        expect(shown).not.toBeNull()
+        return shown
+      })
+      layout.componentInstance.ready.emit()
+
+      const pane = host.querySelector(".study-pane") as HTMLElement
+      expect(pane.scrollTop).toBeGreaterThan(0)
+      expect(fromTop(20, pane)).toBeLessThan(40)
+    })
+
+    // A tab or a web view the system let go loads its own address again.
+    it.each([
+      ["reload", 1],
+      ["back_forward", 1],
+      ["navigate", 0],
+    ])("on a document's «%s» load, resumes %i times", async (type, times) => {
+      Object.assign(routerSpy, { navigated: false })
+      vi.spyOn(performance, "getEntriesByType").mockReturnValue([
+        { type } as unknown as PerformanceEntry,
+      ])
+      await open()
+
+      expect(animationServiceSpy.scrollToVerseElement).toHaveBeenCalledTimes(
+        times,
+      )
+    })
+
+    // Its last page may hold the next book's card alone: that read as the top.
+    it("notes the last verse from a page with only the card on it", async () => {
+      preferencesServiceSpy.getViewMode.mockReturnValue("paged")
+      await open()
+      const pages = host.querySelector(".paged-view-container") as HTMLElement
+      Object.assign(pages.style, { overflowX: "auto", width: "300px" })
+      const blank = document.createElement("div")
+      blank.style.cssText =
+        "position:absolute;left:99999px;width:1px;height:1px"
+      pages.append(blank)
+      pages.style.position = "relative"
+      pages.scrollLeft = 1e6
+      window.dispatchEvent(new Event("pagehide"))
+
+      expect(pages.scrollLeft).toBeGreaterThan(0)
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(40)
+    })
+
+    it("opens a chapter gone to from its top", async () => {
+      await open()
+
+      expect(animationServiceSpy.scrollToVerseElement).not.toHaveBeenCalled()
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenCalledWith(null)
+    })
+
+    it("opens a link at its own verse", async () => {
+      route().queryParams = { verseStart: "3" }
+      await open(RESUME_READING)
+
+      expect(animationServiceSpy.scrollToVerseElement.mock.calls[0][2]).toBe(3)
+    })
+
+    // The address keeps the verse a link led to: a reload went back to it from
+    // wherever the reader had got to, and forgot that place.
+    it("opens a reloaded link where the reader had read on to", async () => {
+      Object.assign(routerSpy, { navigated: false })
+      vi.spyOn(performance, "getEntriesByType").mockReturnValue([
+        { type: "reload" } as unknown as PerformanceEntry,
+      ])
+      route().queryParams = { verseStart: "3" }
+      const queryParamMap = (
+        routeMock as { queryParamMap: BehaviorSubject<Map<string, string>> }
+      ).queryParamMap
+      queryParamMap.next(new Map([["verseStart", "3"]]))
+      await open()
+
+      const scrolledTo = () =>
+        animationServiceSpy.scrollToVerseElement.mock.calls.map(([, , v]) => v)
+      expect(scrolledTo()).toEqual([20])
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(20)
+
+      // Another link since is followed.
+      queryParamMap.next(new Map([["verseStart", "7"]]))
+      expect(scrolledTo()).toEqual([20, 7])
+    })
+
+    // Found again by the last verse, it went back to that verse's page.
+    it("stays on the page of the next book's card when pages are laid out anew", async () => {
+      preferencesServiceSpy.getViewMode.mockReturnValue("paged")
+      bookServiceSpy.findBook.mockReturnValue({
+        ...mockBooks[0],
+        chapterCount: 1,
+      } as unknown as Book)
+      bookServiceSpy.findBookById.mockReturnValue({
+        id: "exo",
+        shortName: "Êxodo",
+        chapterCount: 40,
+      } as Book)
+      await open()
+      const pages = host.querySelector(".paged-view-container") as HTMLElement
+      const card = host.querySelector(".chapter-card-next") as HTMLElement
+      card.style.breakBefore = "column"
+      component.pagedNav?.relayout()
+      pages.scrollTo({ left: pages.scrollWidth, behavior: "instant" })
+      pages.dispatchEvent(new Event("scroll"))
+      const inView = () => {
+        const page = pages.getBoundingClientRect()
+        const { left, right } = card.getBoundingClientRect()
+        return left >= page.left - 1 && right <= page.right + 1
+      }
+      expect(inView()).toBe(true)
+
+      component.pagedNav?.relayout()
+
+      expect(inView()).toBe(true)
+    })
+
+    // It is to those notes, not to where the reader was.
+    it("leaves a link to a verse's notes alone", async () => {
+      route().queryParams = { notes: "3" }
+      await open(RESUME_READING)
+
+      expect(animationServiceSpy.scrollToVerseElement).not.toHaveBeenCalled()
+    })
+
+    it("leaves a verse of another chapter alone", async () => {
+      preferencesServiceSpy.getLastChapterNumber.mockReturnValue(2)
+      await open(RESUME_READING)
+
+      expect(animationServiceSpy.scrollToVerseElement).not.toHaveBeenCalled()
+    })
+
+    // Another tab saved Gn 2 while Gn 1 was still loading here: Gn 2, gone to
+    // from this one, took Gn 1's verse.
+    it("keeps the verse to the chapter it was read with", async () => {
+      apiServiceSpy.getChapter.mockReturnValueOnce(new Subject<Chapter>())
+      await open(RESUME_READING)
+      preferencesServiceSpy.getLastChapterNumber.mockReturnValue(2)
+      component.getChapter(2)
+
+      expect(component.chapterNumber).toBe(2)
+      expect(animationServiceSpy.scrollToVerseElement).not.toHaveBeenCalled()
+    })
+
+    // "/" showed the About page for a moment and saved it over the passage.
+    it("is passed on from «/», which saves nothing of its own", async () => {
+      route().params = {}
+      ;(
+        routeMock as { paramMap: BehaviorSubject<Map<string, string>> }
+      ).paramMap.next(new Map())
+      await open()
+
+      expect(routerSpy.navigate).toHaveBeenCalledWith(
+        ["1-genesis", "1"],
+        expect.objectContaining({ info: RESUME_READING }),
+      )
+      expect(preferencesServiceSpy.setLastBookId).not.toHaveBeenCalled()
+      expect(preferencesServiceSpy.setLastVerse).not.toHaveBeenCalled()
+    })
+
+    // Flicked away in front of the reader, an app may never be told.
+    it("notes the verse, with its chapter, once scrolling rests", async () => {
+      await open()
+      preferencesServiceSpy.setLastBookId.mockClear()
+      preferencesServiceSpy.setLastChapterNumber.mockClear()
+      vi.useFakeTimers()
+      verse(25).scrollIntoView({ block: "start" })
+      drawer().dispatchEvent(new Event("scroll"))
+      await vi.advanceTimersByTimeAsync(PLACE_REST_MS)
+
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(25)
+      // Another tab may have saved another chapter since.
+      expect(preferencesServiceSpy.setLastBookId).toHaveBeenCalledWith("gen")
+      expect(preferencesServiceSpy.setLastChapterNumber).toHaveBeenCalledWith(1)
+    })
+
+    // A link centres its verse: the one before it was saved, neither the
+    // linked one nor the one at the top.
+    it("notes the verse at the top, not the linked one below it", async () => {
+      route().queryParams = { verseStart: "20" }
+      await open()
+      verse(18).scrollIntoView({ block: "start" })
+      const view = drawer().getBoundingClientRect()
+      // Room for the linked verse's start under the two above it.
+      drawer().style.height = `${view.height + 2000}px`
+      window.dispatchEvent(new Event("pagehide"))
+
+      expect(verse(20).getClientRects()[0].top).toBeLessThan(
+        drawer().getBoundingClientRect().bottom,
+      )
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(18)
+    })
+
+    // Opened at the next verse, the reader would miss the end of this one.
+    it("notes the verse the reader is partway through", async () => {
+      await open()
+      verse(25).scrollIntoView({ block: "start" })
+      drawer().scrollTop += 45
+      window.dispatchEvent(new Event("pagehide"))
+
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(25)
+    })
+
+    it.each([
+      [
+        "the app goes to the background",
+        () => {
+          vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+          document.dispatchEvent(new Event("visibilitychange"))
+        },
+      ],
+      ["the page goes", () => window.dispatchEvent(new Event("pagehide"))],
+      [
+        "another page opens",
+        () => routerEvents.next(new NavigationStart(2, "/search")),
+      ],
+    ])(
+      "notes the verse as %s, and none at the chapter's top",
+      async (_, leave) => {
+        await open()
+        verse(25).scrollIntoView({ block: "start" })
+        leave()
+        expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(25)
+
+        drawer().scrollTop = 0
+        leave()
+        expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(
+          null,
+        )
+      },
+    )
   })
 
   // Switching views from the menu went to the chapter's top (/lc/15 at 20).
@@ -6378,7 +6679,7 @@ describe("BibleReaderComponent", () => {
     })
   })
 
-  describe("Android chapter cards", () => {
+  describe("chapter cards", () => {
     /** The reader at `chapter`, as the Android app (or not) shows it. */
     async function readerAt(
       chapter: number,
@@ -6476,37 +6777,47 @@ describe("BibleReaderComponent", () => {
     })
 
     // Génesis 50 was a dead end.
-    it("leads on to the next book from a book's last chapter", async () => {
-      bookServiceSpy.findBookById.mockImplementation((id: string) =>
-        id === "exo"
-          ? ({ id: "exo", shortName: "Êxodo", chapterCount: 40 } as Book)
-          : undefined,
-      )
-      bookServiceSpy.getUrlAbrv.mockImplementation((book: Book) =>
-        book.id === "exo" ? "2-exodo" : "1-genesis",
-      )
-      const cardFixture = await readerAt(50)
-      const [next, ...others] = cards(cardFixture)
+    // Only the Android app had a way on, and not in page view: elsewhere › was
+    // greyed out and nothing said where to go (three testers).
+    it.each([
+      ["on Android", { android: true }],
+      ["on the web and iOS", { android: false }],
+      ["in page view, after the last verse", { viewMode: "paged" as const }],
+    ])(
+      "leads on to the next book from a book's last chapter, %s",
+      async (_, options) => {
+        bookServiceSpy.findBookById.mockImplementation((id: string) =>
+          id === "exo"
+            ? ({ id: "exo", shortName: "Êxodo", chapterCount: 40 } as Book)
+            : undefined,
+        )
+        bookServiceSpy.getUrlAbrv.mockImplementation((book: Book) =>
+          book.id === "exo" ? "2-exodo" : "1-genesis",
+        )
+        const cardFixture = await readerAt(50, options)
+        const [next, ...others] = cards(cardFixture)
 
-      expect(others).toEqual([])
-      expect(next.nativeElement.textContent).toContain("Livro seguinte")
-      expect(next.nativeElement.textContent).toContain("Êxodo 1")
-      expect(cardFixture.componentInstance.nextBookLink).toEqual([
-        "/",
-        "2-exodo",
-        "1",
-      ])
-    })
+        expect(others).toEqual([])
+        expect(next.nativeElement.closest(".bookBlock")).not.toBeNull()
+        expect(next.nativeElement.textContent).toContain("Livro seguinte")
+        expect(next.nativeElement.textContent).toContain("Êxodo 1")
+        expect(cardFixture.componentInstance.nextBookLink).toEqual([
+          "/",
+          "2-exodo",
+          "1",
+        ])
+      },
+    )
 
-    // Pages turn into the next chapter at the last one.
-    it("leaves them out of pages", async () => {
+    // Pages turn back into the introduction at the first one.
+    it("leaves the introduction's out of pages", async () => {
       expect(
         cards(await readerAt(1, { viewMode: "paged", introduction: true }))
           .length,
       ).toBe(0)
     })
 
-    it("leaves them to the Android app", async () => {
+    it("leaves the introduction's to the Android app", async () => {
       expect(
         cards(await readerAt(1, { android: false, introduction: true })).length,
       ).toBe(0)

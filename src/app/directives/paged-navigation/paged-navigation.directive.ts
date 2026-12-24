@@ -40,7 +40,8 @@ const MUTATION_DEBOUNCE_MS = 150
 const TURN_SETTLE_MS = 1000
 // How long the pages must rest before the verse on screen is noted
 const ANCHOR_DEBOUNCE_MS = 150
-// The verses in the block: the reader gives each its number as id
+// The verses in the block: the reader gives each its number as id, and the
+// next book's card, which may have a page of its own, one too
 const VERSE_SELECTOR = "[id]"
 
 /**
