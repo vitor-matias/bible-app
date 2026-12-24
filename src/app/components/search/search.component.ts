@@ -408,10 +408,11 @@ export class SearchComponent {
               generation === this.searchGeneration &&
               sharedQuery === this.lastSharedQuery
             ) {
-              // Back to a list of passages: offered again, to open the next.
               if (back && this.suggestPassages(sharedQuery, []).length > 1) {
-                this.onTyping(sharedQuery)
+                this.offerAgain(sharedQuery)
               } else {
+                // What was typed before a share is no list of its passages.
+                this.passageSuggestions = []
                 void this.onSearchSubmit(sharedQuery)
               }
             }
@@ -510,8 +511,28 @@ export class SearchComponent {
     this.location.replaceState("/search", `q=${encodeURIComponent(text)}`)
   }
 
-  /** Searches once typing pauses (TYPING_PAUSE_MS); Return still searches at once. */
-  onTyping(text: string): void {
+  /**
+   * Back to a typed list of passages: offered again, to open the next. Taken
+   * back, as no psalm has the first one's verse, it is submitted, which says so.
+   */
+  private offerAgain(list: string): void {
+    const generation = this.searchGeneration
+    void this.onTyping(list).then(() => {
+      if (
+        this.passageSuggestions.length === 0 &&
+        this.fieldText === list.trim() &&
+        generation === this.searchGeneration
+      ) {
+        void this.onSearchSubmit(list)
+      }
+    })
+  }
+
+  /**
+   * Searches once typing pauses (TYPING_PAUSE_MS); Return still searches at
+   * once. Resolves once the offers have settled.
+   */
+  onTyping(text: string): Promise<void> {
     const query = text.trim()
     // The field changed: a notice from an earlier reference no longer holds,
     // for the eye or for the status region (which returns to what it said).
@@ -528,13 +549,14 @@ export class SearchComponent {
       ? this.suggestPassages(query, this.unread)
       : []
     this.offered = this.passageSuggestions.length > 0
-    void this.settlePsalmOffers(this.passageSuggestions)
+    const settled = this.settlePsalmOffers(this.passageSuggestions)
     this.themes = themesNamed(query)
     this.pendingSearch = this.searchesOnPause(query)
     this.cdr.detectChanges()
     this.typed.next({ text, generation: this.searchGeneration })
     // Back to the words searched, the connection returned meanwhile.
     this.catchUp()
+    return settled
   }
 
   /** Back to nothing searched: the psalm question replaced what was there. */

@@ -3579,6 +3579,14 @@ describe("BibleReaderComponent", () => {
       expect(animationServiceSpy.scrollToVerseElement.mock.calls[0][2]).toBe(3)
     })
 
+    // It is to those notes, not to where the reader was.
+    it("leaves a link to a verse's notes alone", async () => {
+      route().queryParams = { notes: "3" }
+      await open(RESUME_READING)
+
+      expect(animationServiceSpy.scrollToVerseElement).not.toHaveBeenCalled()
+    })
+
     it("leaves a verse of another chapter alone", async () => {
       preferencesServiceSpy.getLastChapterNumber.mockReturnValue(2)
       await open(RESUME_READING)

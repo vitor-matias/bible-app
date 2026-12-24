@@ -1209,6 +1209,13 @@ describe("SearchComponent", () => {
       name: "Evangelho segundo São João",
       chapterCount: 21,
     }
+    const psalms: Book = {
+      id: "psa",
+      abrv: "Sl",
+      shortName: "Salmos",
+      name: "Livro dos Salmos",
+      chapterCount: 150,
+    }
     const reference = (book: string, chapter: number, verse?: number) => ({
       match: `${book} ${chapter}`,
       index: 0,
@@ -1347,7 +1354,9 @@ describe("SearchComponent", () => {
       navigationTrigger = null
       back.detectChanges()
       // The field is filled from the start, which keeps the keyboard down.
-      expect(back.componentInstance.fieldValue).toBe("Jo 3,16; Jo 2,1")
+      const bar = back.nativeElement.querySelector("search-bar")
+      expect(bar.value).toBe("Jo 3,16; Jo 2,1")
+      expect(bar.focusOnOpen).toBe(false)
       await vi.waitFor(() =>
         expect(
           back.componentInstance.passageSuggestions.map(({ label }) => label),
@@ -1430,13 +1439,6 @@ describe("SearchComponent", () => {
     // No psalm has the verse in either numbering: the offer made at first was
     // taken back, and nothing said why.
     it("says on Back too that no psalm has the verse", async () => {
-      const psalms: Book = {
-        id: "psa",
-        abrv: "Sl",
-        shortName: "Salmos",
-        name: "Livro dos Salmos",
-        chapterCount: 150,
-      }
       extracts({ "Sl 118,200": [reference("Sl", 118, 200)] })
       bookService.findBook.mockReturnValue(psalms)
       apiService.getChapter.mockReturnValue(
@@ -1454,6 +1456,77 @@ describe("SearchComponent", () => {
       await vi.waitFor(() =>
         expect(back.componentInstance.noSuchPassage).toBe(true),
       )
+    })
+
+    // Offered before any verse is checked, the list was then taken back whole.
+    it("says on Back too that no psalm has a list's first verse", async () => {
+      const list = "Sl 118,200; Jo 3,16"
+      extracts({
+        [list]: [
+          reference("Sl", 118, 200),
+          { ...reference("Jo", 3, 16), index: 12 },
+        ],
+        "Jo 3,16": [reference("Jo", 3, 16)],
+      })
+      bookService.findBook.mockImplementation((text: string) =>
+        text === "Sl" ? psalms : john,
+      )
+      apiService.getChapter.mockReturnValue(
+        of({ bookId: "psa", number: 118, verses: [{ number: 29 }] } as Chapter),
+      )
+      fixture.destroy()
+      navigationTrigger = "popstate"
+      queryParamMapSubject.next(convertToParamMap({ q: list }))
+      const back = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      navigationTrigger = null
+      back.detectChanges()
+
+      await vi.waitFor(() =>
+        expect(back.componentInstance.noSuchPassage).toBe(true),
+      )
+    })
+
+    it("keeps the list for Back from a psalm chosen for it", async () => {
+      const list = "Sl 94; Jo 3,16"
+      extracts({
+        [list]: [reference("Sl", 94), { ...reference("Jo", 3, 16), index: 7 }],
+        "Jo 3,16": [reference("Jo", 3, 16)],
+      })
+      bookService.findBook.mockImplementation((text: string) =>
+        text === "Sl" ? psalms : john,
+      )
+      await component.onTyping(list)
+      await component.onSearchSubmit(list)
+      expect(component.psalmChoice?.length).toBe(2)
+
+      component.openPassage(new MouseEvent("click"), "psa", 95)
+
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        `q=${encodeURIComponent(list)}`,
+      )
+    })
+
+    // The list typed and left took the shared passage's address, and its Back.
+    it("keeps a list left in the field out of a passage shared since", async () => {
+      extracts({
+        "Jo 3,16; Jo 2,1": [
+          reference("Jo", 3, 16),
+          { ...reference("Jo", 2, 1), index: 9 },
+        ],
+        "Jo 2,1": [reference("Jo", 2, 1)],
+        "Jo 15,1": [reference("Jo", 15, 1)],
+      })
+      bookService.findBook.mockReturnValue(john)
+      apiService.getVerse.mockReturnValue(of({} as Verse))
+      await component.onTyping("Jo 3,16; Jo 2,1")
+
+      queryParamMapSubject.next(convertToParamMap({ q: "Jo 15,1" }))
+
+      await vi.waitFor(() => expect(router.navigate).toHaveBeenCalledTimes(1))
+      expect(location.replaceState).not.toHaveBeenCalled()
     })
 
     // Back to a plain /search left the page taking the next share for a Back.
