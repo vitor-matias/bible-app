@@ -114,7 +114,10 @@ import {
   verseRefValue,
 } from "../../utils/verse-ref"
 import { AboutComponent } from "../about/about.component"
-import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
+import {
+  AutoScrollControlsComponent,
+  chapterParts,
+} from "../auto-scroll-controls/auto-scroll-controls.component"
 import { BookIntroComponent } from "../book-intro/book-intro.component"
 import { BookSelectorComponent } from "../book-selector/book-selector.component"
 import { ChapterSelectorComponent } from "../chapter-selector/chapter-selector.component"
@@ -424,7 +427,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     }
     const last = this.player.lastHeard
     if (!last || this.player.current()) return
-    const left = episodes.some(
+    // A chapter read in parts saves the part's own start, not the API's.
+    const left = [...episodes, ...(chapterParts(episodes) ?? [])].some(
       (each) => each.url === last.url && each.start === last.start,
     )
     // The controls, mounted by the mode, take the place from here.
@@ -2449,12 +2453,6 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.arrowsHeldUntil = 0
       this.arrowWatch?.appScrolled()
     }, this.arrowsHeldUntil - now)
-  }
-
-  /** The verse after a front entry with no text: it carries the chapter's number (Is 9). */
-  opensChapter(index: number): boolean {
-    const front = this.chapter?.verses?.[index - 1]
-    return index === 1 && front?.number === 0 && front.text.length === 0
   }
 
   checkIfNextVerseStartsWithQuote(index: number): boolean {

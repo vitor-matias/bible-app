@@ -106,12 +106,6 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   readonly chapterNumber = input<number>()
 
   readonly nextVerseStartsWithQuote = input(false)
-  /**
-   * The chapter's first verse when its front entry has no text (Is 9: no
-   * heading, a poem's line first): the chapter's number is printed beside
-   * its first line, as the printed edition does, not alone above it.
-   */
-  readonly opensChapter = input(false)
 
   /**
    * Whether a tap or click chooses the verse (the selection bar's). Not for a
@@ -383,7 +377,6 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   private computeChapterNumberIndex(): number {
     const data = this.data()
-    if (this.opensChapter()) return this.firstLineIndex()
     if (data.chapterNumberStarts || data.supplementLetter) {
       // The heading that leads the last group: a later one in the same group
       // renders inside the first's section, with nothing of its own.

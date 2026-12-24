@@ -69,6 +69,7 @@ import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { markLinked, shownLocation } from "../../utils/shown-location"
 import { parseVerseRef } from "../../utils/verse-ref"
+import { VerseComponent } from "../verse/verse.component"
 import {
   BibleReaderComponent,
   PLACE_REST_MS,
@@ -2421,21 +2422,37 @@ describe("BibleReaderComponent", () => {
       expect(autoScrollServiceSpy.stop).toHaveBeenCalled()
     })
 
-    // Owner: Is 9's number, alone above the poem; the printed edition sets it
-    // beside the first line. Only after a front entry with no text.
-    it("has the verse after an empty front entry open the chapter", () => {
-      const front = (text: unknown[]) =>
-        ({
-          verses: [
-            { number: 0, text },
-            { number: 1, text: [{ type: "quote", text: "O povo" }] },
-          ],
-        }) as unknown as Chapter
-      component.chapter = front([])
-      expect(component.opensChapter(1)).toBe(true)
-      expect(component.opensChapter(0)).toBe(false)
-      component.chapter = front([{ type: "section", tag: "s2", text: "A luz" }])
-      expect(component.opensChapter(1)).toBe(false)
+    // Review: Is 9's number was drawn by the empty front entry and again by
+    // verse 1.
+    it("draws the number once for a chapter opening in poetry with no heading", async () => {
+      // The verses themselves: the other specs leave them as unknown elements.
+      TestBed.resetTestingModule()
+      await setUpTestBed({ imports: [VerseComponent] })
+      fixture = TestBed.createComponent(BibleReaderComponent)
+      component = fixture.componentInstance
+      fixture.detectChanges()
+      const verse = (number: number, text: unknown[]) => ({
+        bookId: "isa",
+        chapterNumber: 9,
+        number,
+        text,
+      })
+      component.book = mockBooks[0] as unknown as Book
+      component.viewMode = "scrolling"
+      component.chapter = {
+        bookId: "isa",
+        number: 9,
+        verses: [verse(0, []), verse(1, [{ type: "quote", text: "O povo" }])],
+      } as unknown as Chapter
+      component.chapterNumber = 9
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelectorAll(
+          ".chapterNumber",
+        ).length,
+      ).toBe(1)
     })
 
     describe("checkIfNextVerseStartsWithQuote", () => {
@@ -3498,6 +3515,36 @@ describe("BibleReaderComponent", () => {
         ).lookUpChapterAudio()
         expect(player.mode()).toBe(mode)
         expect(player.lastHeard !== null).toBe(mode === "audio")
+      } finally {
+        player.mode.set("scroll")
+        player.lastHeard = null
+      }
+    })
+
+    // Review: a part's own start (its first verse) is what is saved.
+    it("brings back a part of a chapter read over several days", () => {
+      fixture.detectChanges()
+      setAutoScrollPreference(component, false)
+      const player = TestBed.inject(PodcastPlayerService)
+      player.lastHeard = { url: "b", start: 1108, at: 1200 }
+      const part = (url: string, from: number, start: number) => ({
+        day: from,
+        title: "Dia",
+        url,
+        start,
+        end: start + 100,
+        range: [from, from + 7] as [number, number],
+        verses: [[from, start + 8.6] as [number, number]],
+      })
+      vi.spyOn(player, "episodesFor").mockReturnValue(
+        of([part("a", 1, 0), part("b", 9, 1100)]),
+      )
+      component.chapter = { bookId: "psa", number: 119, verses: [] } as Chapter
+      try {
+        ;(
+          component as unknown as { lookUpChapterAudio: () => void }
+        ).lookUpChapterAudio()
+        expect(player.mode()).toBe("audio")
       } finally {
         player.mode.set("scroll")
         player.lastHeard = null

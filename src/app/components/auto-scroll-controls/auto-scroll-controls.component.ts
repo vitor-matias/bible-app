@@ -168,6 +168,46 @@ import { SpeedMenuComponent } from "../speed-menu/speed-menu.component"
 /** How long a read-along scroll is the app's own, ms: its scroll event comes a frame later. */
 const READ_ALONG_HOLD_MS = 300
 
+/**
+ * A chapter's episodes as its parts, heard as one; null for one read whole.
+ * The reader matches a saved place against these too.
+ */
+export function chapterParts(
+  episodes: ChapterEpisode[],
+): ChapterEpisode[] | null {
+  if (episodes.length < 2 || episodes.some((e) => !e.range)) return null
+  return (
+    [...episodes]
+      .sort((a, b) => (a.range?.[0] ?? 0) - (b.range?.[0] ?? 0))
+      // Heard as one chapter: past each day's announcement ("Provérbios 3,
+      // 5 a 8"), straight to its first verse. The first part says the
+      // chapter's name, then skips the verses named ("1 a 4"), where the
+      // API says where that name ends.
+      .map((part, i) => {
+        const first = part.verses?.[0]?.[1]
+        if (first === undefined) return part
+        // To the hundredth, as the API gives times ("#t=1029.86").
+        const verse = Math.max(
+          part.start ?? 0,
+          Math.round((first - PART_LEAD) * 100) / 100,
+        )
+        // The API's end of the name still let the start of "1 a 4" through
+        // (heard as 0.15 s): cut a little sooner.
+        const named = i === 0 && part.titleEnd !== undefined
+        const nameEnd = (part.titleEnd ?? 0) - TITLE_CUT
+        if (!named || nameEnd >= verse) return { ...part, start: verse }
+        // From the name itself: the part's start can be the reading before
+        // (and its jingle), or past the name (heard as "1 a 7").
+        const name = part.titleStart
+        return {
+          ...part,
+          ...(name !== undefined && name < nameEnd && { start: name }),
+          skip: [nameEnd, verse] as [number, number],
+        }
+      })
+  )
+}
+
 @Component({
   selector: "app-auto-scroll-controls",
   standalone: true,
@@ -471,41 +511,11 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     this.partsOf(this.episodes.value() ?? []),
   )
 
-  /** A chapter's episodes as its parts, heard as one; null for one read whole. */
   private partsOf(episodes: ChapterEpisode[]): ChapterEpisode[] | null {
-    if (episodes.length < 2 || episodes.some((e) => !e.range)) return null
+    // A part a +365 day left in the player keeps the API's start, which the
+    // player matches parts by: that copy stands in for its own.
     return (
-      [...episodes]
-        .sort((a, b) => (a.range?.[0] ?? 0) - (b.range?.[0] ?? 0))
-        // Heard as one chapter: past each day's announcement ("Provérbios 3,
-        // 5 a 8"), straight to its first verse. The first part says the
-        // chapter's name, then skips the verses named ("1 a 4"), where the
-        // API says where that name ends.
-        .map((part, i) => {
-          const first = part.verses?.[0]?.[1]
-          if (first === undefined) return part
-          // To the hundredth, as the API gives times ("#t=1029.86").
-          const verse = Math.max(
-            part.start ?? 0,
-            Math.round((first - PART_LEAD) * 100) / 100,
-          )
-          // The API's end of the name still let the start of "1 a 4" through
-          // (heard as 0.15 s): cut a little sooner.
-          const named = i === 0 && part.titleEnd !== undefined
-          const nameEnd = (part.titleEnd ?? 0) - TITLE_CUT
-          if (!named || nameEnd >= verse) return { ...part, start: verse }
-          // From the name itself: the part's start can be the reading before
-          // (and its jingle), or past the name (heard as "1 a 7").
-          const name = part.titleStart
-          return {
-            ...part,
-            ...(name !== undefined && name < nameEnd && { start: name }),
-            skip: [nameEnd, verse] as [number, number],
-          }
-        })
-        // A part a +365 day left in the player keeps the API's start, which
-        // the player matches parts by: that copy stands in for its own.
-        .map((part) => this.leftBy(part) ?? part)
+      chapterParts(episodes)?.map((part) => this.leftBy(part) ?? part) ?? null
     )
   }
 
@@ -763,9 +773,14 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
         if (!last || !looked || !entry) return
         this.player.forgetLast()
         if (this.player.current()) return
-        const part = (parts.length ? parts : [this.named(entry)]).find(
-          (each) => each.url === last.url && each.start === last.start,
-        )
+        const left = (each: ChapterEpisode) =>
+          each.url === last.url && each.start === last.start
+        const offered = parts.length ? parts : [this.named(entry)]
+        // Or kept by the API's start, as a +365 day's copy of a part has it.
+        const raw = this.episodes.value()?.find(left)
+        const part =
+          offered.find(left) ??
+          offered.find((each) => raw?.range && each.range?.[0] === raw.range[0])
         if (!part) return
         this.player.mode.set("audio")
         this.player.openCollapsed()
