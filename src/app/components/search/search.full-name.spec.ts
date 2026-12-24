@@ -31,6 +31,7 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["luk", "Lc", "Lucas", "Evangelho de São Lucas", 24],
     ["1jn", "1 Jo", "1 João", "Primeira Carta de São João", 5],
     ["isa", "Is", "Isaías", "Livro do Profeta Isaías", 66],
+    ["sng", "Ct", "Cântico dos Cânticos", "Cântico dos Cânticos", 8],
   ].map(([id, abrv, shortName, name, chapterCount]) => ({
     id,
     abrv,
@@ -253,14 +254,18 @@ describe("SearchComponent, a book's full name in a reference", () => {
   })
 
   // «1. Samuel 3» searched for "1".
-  it.each(["1. Sem 3", "1. amor"])(
-    "searches «%s», no reference, as typed",
-    async (query) => {
-      await component.onSearchSubmit(query)
+  // Nor is a song of three young men the Song of Songs.
+  it.each([
+    "1. Sem 3",
+    "1. amor",
+    "cântico dos 3 jovens",
+    "cântico 3 jovens",
+    "Sam 3 dias",
+  ])("searches «%s», no reference, as typed", async (query) => {
+    await component.onSearchSubmit(query)
 
-      expect(search).toHaveBeenCalledWith(query, 1)
-    },
-  )
+    expect(search).toHaveBeenCalledWith(query, 1)
+  })
 
   it("offers all four passages named among words", () => {
     component.onTyping(
@@ -311,6 +316,8 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Jo 3,16 e ver 1 Sam 3,1", ["João 3,16", "1 Samuel 3,1"]],
     ["Jo 3,16; cf Rom 6,4", ["João 3,16", "Romanos 6,4"]],
     ["1ª Carta aos Coríntios 13,4", ["1 Coríntios 13,4"]],
+    ["Cânt 3", ["Cântico dos Cânticos 3"]],
+    ["1 Sam 3 Lc 4,5", ["1 Samuel 3", "Lucas 4,5"]],
     ["Lc 1; 1.ª carta aos coríntios 13,4", ["Lucas 1", "1 Coríntios 13,4"]],
     ["1º Livro de Samuel 3; Lc 1", ["1 Samuel 3", "Lucas 1"]],
     ["Jo 3,16; cf 4,1", ["João 3,16", "João 4,1"]],

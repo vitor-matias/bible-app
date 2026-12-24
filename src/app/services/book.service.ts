@@ -284,6 +284,9 @@ export class BookService {
         .normalize("NFD")
         .replace(/[\u0300-\u036f]|\s/g, "")
         .toLocaleLowerCase()
+    // One word: "cântico dos" 3 jovens is no beginning of a name.
+    if (/\S\s+\S/.test(typed.replace(/^\s*[1-3]\s*\.?\s*/, "")))
+      return undefined
     // "Sam." as it is often written.
     const start = compact(typed.replace(/\./g, ""))
     if (start.replace(/^[1-3]/, "").length < 3) return undefined

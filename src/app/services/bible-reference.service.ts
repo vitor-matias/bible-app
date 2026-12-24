@@ -363,11 +363,16 @@ export class BibleReferenceService {
       .replace(TYPED_ORDINAL_RE, (_, n: string) =>
         /\d/.test(n) ? `${n} ` : `${n.length} `,
       )
+    // Words go on after the number, and name no passage: "cântico 3 jovens".
+    const after = /^\s*\d+\s+(?=\p{L}{2})(.*)/su.exec(typed.slice(name.length))
+    const inWords = !!after && this.asReference(after[1]) === undefined
     const shortOf = (named: string) =>
-      this.bookService.findTypedBook(named, {
-        fullName: true,
-        shortForm: true,
-      })
+      inWords
+        ? undefined
+        : this.bookService.findTypedBook(named, {
+            fullName: true,
+            shortForm: true,
+          })
     const book =
       bookOf(name) ??
       bookOf(numbered) ??
