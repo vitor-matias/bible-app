@@ -367,7 +367,8 @@ h6 {
 
   /* 2vw a side: 4vw between the columns, 2vw at the edges, as before. */
   .paged-view .chapterBlock {
-    padding-inline: 2vw;
+    --reader-side-margin: 2vw;
+    padding-inline: var(--reader-side-margin);
   }
 }
 
@@ -393,7 +394,8 @@ h6 {
   }
 
   .paged-view .chapterBlock {
-    padding-inline: 3vw;
+    --reader-side-margin: 3vw;
+    padding-inline: var(--reader-side-margin);
   }
 }
 

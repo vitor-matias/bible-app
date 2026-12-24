@@ -269,6 +269,17 @@
   flex: 1;
 }
 
+.search-container .unread-note {
+  width: min(calc(100% - 40px), 40rem);
+  box-sizing: border-box;
+  margin: 8px auto 0;
+}
+
+/* An earlier search's outcome, under a reference typed since. */
+.reference-typed :is(.results-section, .empty-state) {
+  visibility: hidden;
+}
+
 /* More offers than fit scroll the page; results below keep half of it. */
 .search-container.has-suggestion {
   overflow-y: auto;

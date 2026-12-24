@@ -523,6 +523,31 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertFalse((chrome.toolbarItems ?? []).contains(chrome.selectionWordSpaces[0]))
     }
 
+    // A title in the Duo's vertical bar takes a strip over the text, which
+    // laid the pages out anew as a verse was chosen.
+    func testTheVerticalBarNamesTheVersesInThePassagePill() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        chrome.usesVerticalBar = true
+        let reader = state(["mode": "reader", "passageLabel": "Marcos 6", "passageAccessibilityLabel": "Marcos 6",
+                            "passageShortLabels": ["Mc 6"], "chapterNavigation": true])
+
+        chrome.configureReader(state(["mode": "reader", "passageLabel": "Marcos 6", "passageShortLabels": ["Mc 6"],
+                                      "selection": ["title": "Mc 6,40", "label": "Marcos 6, versículo 40"]]))
+
+        XCTAssertNil(chrome.navigationItem.title)
+        XCTAssertNil(chrome.navigationItem.titleView)
+        XCTAssertEqual(chrome.passageButton.configuration?.title, "Mc 6,40")
+        XCTAssertEqual(chrome.passageButton.accessibilityLabel, "Marcos 6, versículo 40")
+        XCTAssertFalse(chrome.passageButton.isUserInteractionEnabled)
+
+        chrome.configureReader(reader)
+
+        XCTAssertEqual(chrome.passageButton.configuration?.title, "Marcos 6")
+        XCTAssertEqual(chrome.passageButton.accessibilityLabel, "Marcos 6")
+        XCTAssertTrue(chrome.passageButton.isUserInteractionEnabled)
+    }
+
     private var selectionState: ChromeState {
         state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true,
                "selection": ["title": "1 versículo"]])
@@ -615,9 +640,14 @@ final class ChromeStateTests: XCTestCase {
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         }
 
-        let rings = ringed.subviews.filter { $0 !== bar }.map(\.frame)
-        XCTAssertFalse(rings.isEmpty)
-        for ring in rings {
+        func rings() -> [CGRect] { ringed.subviews.filter { $0 !== bar }.map(\.frame) }
+        // A slow machine may take longer over the late layout than the wait above.
+        let deadline = Date().addingTimeInterval(10)
+        while rings().contains(where: { $0.width > 61 }), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertFalse(rings().isEmpty)
+        for ring in rings() {
             XCTAssertEqual(ring.width, 60, accuracy: 1, "the ring went round the bar")
             XCTAssertEqual(ring.midX, 265, accuracy: 1)
         }

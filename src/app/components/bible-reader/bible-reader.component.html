@@ -29,7 +29,7 @@
     [autoScrollControls]="showAutoScrollControls" (ready)="onStudyReady()" (selectBook)="onBookSubmit($event)"
     (selectChapter)="onChapterSubmit($event)">
     <div #bookContainer role="main">
-      <div #bookBlock class="bookBlock study-text">
+      <div #bookBlock class="bookBlock study-text" [appKeepPlace]="true" (moves)="onPlaceKept()">
         @if (chapter) {
         <div class="chapterBlock" [appCopyReference]="{ book: book, chapter: chapterNumber }">
           @if (isIntroChapter) {
@@ -130,6 +130,7 @@
         }
         <!-- Not .bookBlock for the index: none of the running text's measure or type. -->
         <div #bookBlock [class.bookBlock]="!indexPage" [class.index-block]="indexPage"
+          [appKeepPlace]="effectiveViewMode === 'scrolling'" (moves)="onPlaceKept()"
           [class.largeBook]="book.id === 'about'"
           [class.paged-view]="effectiveViewMode === 'paged'">
           @if (chapter) {
