@@ -56,7 +56,7 @@ const TYPED_NAME_RE = /^(?:[1-3]\D+|\D+)(?=\d)/
 const JOINT_RE = /([;,]|\.(?!\s*[ªº])|\s(?:(?:e|ou|ver|cfr?|até|ate|ao)\s)+)/i
 /** A piece that opens with a book's name, not with numbers ("16,18", "2ab"). */
 const WORDS_FIRST_RE =
-  /^\s*(?!\d+[a-f]+(?!\p{L}))(?:(?:[1-3]|I{1,3}(?=[\s.]))\s*(?:\.?\s*[ªº]|\.)?\s*)?\p{L}{2}/iu
+  /^\s*(?!\d+(?:[a-f]+|ss?)(?!\p{L}))(?:(?:[1-3]|I{1,3}(?=[\s.]))\s*(?:\.?\s*[ªº]|\.)?\s*)?\p{L}{2}/iu
 /** A book and its chapter, and no verse yet: "Jo 3". */
 const CHAPTER_LAST_RE = /\p{L}\.?\s*\d+\s*$/u
 /** The word that goes on to another number: "3,1 até 6", "3,16; cf. 4,1". */
@@ -365,7 +365,10 @@ export class BibleReferenceService {
       )
     // Words go on after the number, and name no passage: "cântico 3 jovens".
     const after = /^\s*\d+\s+(?=\p{L}{2})(.*)/su.exec(typed.slice(name.length))
-    const inWords = !!after && this.asReference(after[1]) === undefined
+    const inWords =
+      !!after &&
+      !GOES_ON_RE.test(after[1]) &&
+      this.asReference(after[1]) === undefined
     const shortOf = (named: string) =>
       inWords
         ? undefined
