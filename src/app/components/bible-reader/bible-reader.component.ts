@@ -1529,14 +1529,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         ? undefined
         : resolveVerseEndKey(verses, end, start.addition)
     this.linkedVerse = verseStart
-    this.arrowsHeldUntil = performance.now() + USER_SCROLL_WINDOW_MS
-    clearTimeout(this.arrowsHold)
-    if (this.arrowWatch) {
-      this.arrowsHold = setTimeout(() => {
-        this.arrowsHeldUntil = 0
-        this.arrowWatch?.appScrolled()
-      }, USER_SCROLL_WINDOW_MS)
-    }
+    this.holdArrows(USER_SCROLL_WINDOW_MS)
     const pagedNav = this.pagedNav
     this.animationService.scrollToVerseElement(
       this.bookBlock?.nativeElement,
@@ -1780,10 +1773,19 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    */
   onPlaceKept(): void {
     this.nativeChrome.holdBars(LAYOUT_SETTLE_MS)
-    this.arrowsHeldUntil = Math.max(
-      this.arrowsHeldUntil,
-      performance.now() + LAYOUT_SETTLE_MS,
-    )
+    this.holdArrows(LAYOUT_SETTLE_MS)
+  }
+
+  /** Scrolling of the next `ms`, or of a longer hold under way, is the app's. */
+  private holdArrows(ms: number): void {
+    const now = performance.now()
+    this.arrowsHeldUntil = Math.max(this.arrowsHeldUntil, now + ms)
+    clearTimeout(this.arrowsHold)
+    if (!this.arrowWatch) return
+    this.arrowsHold = setTimeout(() => {
+      this.arrowsHeldUntil = 0
+      this.arrowWatch?.appScrolled()
+    }, this.arrowsHeldUntil - now)
   }
 
   checkIfNextVerseStartsWithQuote(index: number): boolean {

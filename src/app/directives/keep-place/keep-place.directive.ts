@@ -66,6 +66,8 @@ export class KeepPlaceDirective implements OnDestroy {
   private heldAt?: number
   private resizeObserver?: ResizeObserver
   private readonly listeners = new AbortController()
+  /** The listeners on what is touched, until the last finger lifts. */
+  private touched?: AbortController
 
   constructor() {
     if (
@@ -85,7 +87,7 @@ export class KeepPlaceDirective implements OnDestroy {
     }
     document.addEventListener("scroll", (e) => this.onScroll(e), options)
     for (const type of ["touchstart", "touchend", "touchcancel"] as const) {
-      document.addEventListener(type, (e) => this.onTouch(e), options)
+      document.addEventListener(type, this.onTouch, options)
     }
   }
 
@@ -93,6 +95,7 @@ export class KeepPlaceDirective implements OnDestroy {
     clearTimeout(this.noteTimer)
     this.resizeObserver?.disconnect()
     this.listeners.abort()
+    this.touched?.abort()
   }
 
   /** The text has reflowed: back to the reader's place. */
@@ -142,8 +145,20 @@ export class KeepPlaceDirective implements OnDestroy {
     this.noteSoon()
   }
 
-  private onTouch(event: Event): void {
+  private readonly onTouch = (event: Event): void => {
     const fingers = (event as TouchEvent).touches.length
+    if (!fingers) {
+      this.touched?.abort()
+      this.touched = undefined
+    } else if (event.type === "touchstart") {
+      // A verse taken away under the finger, with its chapter, is still told
+      // of the lift; the document isn't.
+      this.touched ??= new AbortController()
+      const { signal } = this.touched
+      const options = { capture: true, passive: true, signal }
+      event.target?.addEventListener("touchend", this.onTouch, options)
+      event.target?.addEventListener("touchcancel", this.onTouch, options)
+    }
     this.touching = fingers > 0
     if (fingers > 1 && !this.pinching) {
       // What was scrolled, while the text is still as it was read.
@@ -171,7 +186,7 @@ export class KeepPlaceDirective implements OnDestroy {
   private note(): void {
     const scroller = this.scroller
     if (!this.enabled()) {
-      this.place = undefined
+      this.place = this.restored = undefined
       return
     }
     // Another width: the browser's clamping scroll, ahead of the observer.

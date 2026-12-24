@@ -326,6 +326,45 @@ describe("KeepPlaceDirective", () => {
     expect(resync).toHaveBeenCalled()
   })
 
+  it("notes the place anew after page view, wherever it lands", async () => {
+    await readAt(14)
+    await resize(250)
+    const word = topWord()
+    const landed = scroller.scrollTop
+    fixture.componentInstance.enabled.set(false)
+    fixture.detectChanges()
+    scroller.scrollTop = landed + 100
+    await wait()
+    fixture.componentInstance.enabled.set(true)
+    fixture.detectChanges()
+    scroller.scrollTop = landed
+    await wait()
+
+    await resize(500)
+
+    expect(Math.abs(fromTop(word))).toBeLessThan(10)
+  })
+
+  it("hears a finger lift from a verse taken away under it", async () => {
+    await readAt(14)
+    const verse = text.querySelector(".verse") as HTMLElement
+    const touch = new Touch({ identifier: 1, target: verse })
+    verse.dispatchEvent(
+      new TouchEvent("touchstart", { bubbles: true, touches: [touch] }),
+    )
+    verse.remove()
+    await readAt(20)
+    const word = topWord()
+    // Only the verse itself still hears of it.
+    verse.dispatchEvent(
+      new TouchEvent("touchend", { bubbles: true, touches: [] }),
+    )
+
+    await resize(250)
+
+    expect(Math.abs(fromTop(word))).toBeLessThan(10)
+  })
+
   it("does nothing in page view", async () => {
     fixture.componentInstance.enabled.set(false)
     fixture.detectChanges()

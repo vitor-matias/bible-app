@@ -1437,6 +1437,37 @@ describe("BibleReaderComponent", () => {
       f.nativeElement.remove()
     })
 
+    // Held as the page's own move, the end told nothing.
+    it("brings the arrows when keeping the line ends at the chapter's end", async () => {
+      const { f, arrows, scrollTo, content } = await readerWithScroller()
+      scrollTo(200)
+      expect(away(arrows())).not.toContain(false)
+
+      f.componentInstance.onPlaceKept()
+      content.scrollTop = content.scrollHeight
+      await new Promise((resolve) => setTimeout(resolve, 750))
+      f.detectChanges()
+
+      expect(away(arrows())).not.toContain(true)
+      f.nativeElement.remove()
+    })
+
+    it("holds the arrows until the later of two holds ends", async () => {
+      const { f } = await readerWithScroller()
+      const reader = f.componentInstance
+      const heldFor = () => reader["arrowsHeldUntil"] - performance.now()
+      reader["holdArrows"](300)
+      await new Promise((resolve) => setTimeout(resolve, 200))
+
+      reader.onPlaceKept()
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      expect(heldFor()).toBeGreaterThan(0)
+
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      expect(reader["arrowsHeldUntil"]).toBe(0)
+      f.nativeElement.remove()
+    })
+
     it("brings the arrows with verses chosen", async () => {
       const { f, arrows } = await readerWithScroller()
 

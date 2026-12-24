@@ -3348,6 +3348,26 @@ describe("SearchComponent", () => {
         expect(component.psalmChoice?.length).toBe(2)
       })
 
+      it("keeps an earlier search hidden when its offer goes", async () => {
+        const psalms = bookService.findBook("Sl")
+        bookService.findBook.mockImplementation((name: string) =>
+          name === "Sl" ? psalms : (undefined as unknown as Book),
+        )
+        referenceService.extract.mockReturnValue([])
+        await component.onSearchSubmit("pastor")
+        asks(200)
+        component.onTyping("Sl 118,200")
+        await vi.waitFor(() =>
+          expect(component.passageSuggestions).toHaveLength(0),
+        )
+
+        expect(component.referenceTyped).toBe(true)
+
+        referenceService.extract.mockReturnValue([])
+        component.onTyping("pastor")
+        expect(component.referenceTyped).toBe(false)
+      })
+
       it("takes the offer back when neither has it", async () => {
         asks(200)
         component.onTyping("Sl 118,200")
@@ -3452,6 +3472,25 @@ describe("SearchComponent", () => {
           expect(router.navigate).toHaveBeenCalledWith(["/", "psa", 115], {
             queryParams: { verseStart: 8, verseEnd: 10 },
           })
+        })
+
+        it("opens what it offered, even if the psalms can't be read again", async () => {
+          asks113(16, 18)
+          component.onTyping("Sl 113,16-18")
+          await vi.waitFor(() =>
+            expect(component.passageSuggestions[0].label).toContain("Abrir"),
+          )
+          apiService.getChapter.mockReturnValue(
+            throwError(() => ({ status: 0 })),
+          )
+
+          component.openSuggestion(component.passageSuggestions[0])
+
+          await vi.waitFor(() =>
+            expect(router.navigate).toHaveBeenCalledWith(["/", "psa", 115], {
+              queryParams: { verseStart: 8, verseEnd: 10 },
+            }),
+          )
         })
 
         it("offers it by its own verses", async () => {

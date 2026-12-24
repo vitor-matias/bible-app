@@ -157,7 +157,7 @@ interface PassageTarget {
 interface Offer {
   label: string
   query: string
-  /** A psalm number with a verse: settled once the psalms are read. */
+  /** A psalm number with a verse; the one psalm that has it, once read. */
   psalm?: PassageTarget
 }
 
@@ -220,6 +220,8 @@ export class SearchComponent {
    * 3,16"; Return opens the first, a tap the one tapped.
    */
   passageSuggestions: Offer[] = []
+  /** What is typed was offered: "Sl 118,200" too, till no psalm had it. */
+  private offered = false
   /** Pieces of a typed list naming no book known, said under the offers. */
   unread: string[] = []
   /** The pastoral index's themes that what is typed names, offered with it. */
@@ -513,6 +515,7 @@ export class SearchComponent {
     this.passageSuggestions = query
       ? this.suggestPassages(query, this.unread)
       : []
+    this.offered = this.passageSuggestions.length > 0
     void this.settlePsalmOffers(this.passageSuggestions)
     this.themes = themesNamed(query)
     this.pendingSearch = this.searchesOnPause(query)
@@ -545,8 +548,10 @@ export class SearchComponent {
   }
 
   /** Opens a passage offered for what is typed. */
-  openSuggestion(suggestion: { query: string }): void {
-    void this.onSearchSubmit(suggestion.query)
+  openSuggestion({ query, psalm }: Pick<Offer, "query" | "psalm">): void {
+    // The psalm it names, not to be looked for again.
+    const settled = psalm?.pairedPsalm ? psalm : undefined
+    void this.onSearchSubmit(query, { settled })
   }
 
   /** Opens a theme in the index, as openPassage does a passage. */
@@ -627,7 +632,7 @@ export class SearchComponent {
       if (offers !== this.passageSuggestions) return
       if (psalms.length > 1) continue
       const settled = psalms[0] && this.suggestPassage(psalms[0], offer.query)
-      if (settled) offer.label = settled.label
+      if (settled) Object.assign(offer, settled, { psalm: psalms[0] })
       // Return opens the first: no other offer without it (suggestPassages).
       const kept =
         !settled && offer === offers[0]
@@ -783,8 +788,8 @@ export class SearchComponent {
    */
   get referenceTyped(): boolean {
     return (
-      // Offered, or taken up and being looked up.
-      (this.passageSuggestions.length > 0 || this.opening) &&
+      // Offered, even if taken back since, or being looked up.
+      (this.offered || this.opening) &&
       this.hasSearched &&
       // A book's name is also a word: its search is on the way.
       !this.pendingSearch &&
@@ -882,7 +887,10 @@ export class SearchComponent {
    */
   async onSearchSubmit(
     query: string,
-    { typed = false }: { typed?: boolean } = {},
+    {
+      typed = false,
+      settled,
+    }: { typed?: boolean; settled?: PassageTarget | undefined } = {},
   ): Promise<void> {
     // Nothing typed: nothing to look for, and no "no results for « »".
     if (!query.trim()) return
@@ -901,11 +909,12 @@ export class SearchComponent {
     // A pause leaves the offer to open a book whose name it searches.
     if (!typed) {
       this.passageSuggestions = []
+      this.offered = false
       this.unread = []
     }
     this.themes = themesNamed(query)
     const { text, target: named } = this.resolvePassage(query)
-    let target = typed && named?.bookOnly ? null : named
+    let target = settled ?? (typed && named?.bookOnly ? null : named)
 
     // Only a psalm that has the verse asked for can be meant.
     if (target && isAmbiguousPsalm(target) && target.verseStart !== undefined) {
