@@ -118,7 +118,7 @@
       <div #bookContainer role="main" [class.paged-view-container]="effectiveViewMode === 'paged'" [appPagedNavigation]="bookBlock"
         [viewMode]="effectiveViewMode" (nextChapter)="goToNextChapter()" (prevChapter)="goToPreviousChapter()"
         (pageStateChange)="onPageStateChange($event)">
-        @if (showChapterCards && introCard) {
+        @if (introCard) {
         <a class="chapter-card chapter-card-previous" [routerLink]="introLink" [replaceUrl]="replaceChapterHistory" [info]="chapterStep"
           (click)="prepareChapterNavigation(false, $event, 0)">
           <mat-icon aria-hidden="true">arrow_back</mat-icon>
@@ -152,17 +152,18 @@
             }
           </div>
           }
+          <!-- In the text's block, so that page view has it too, after the last verse. -->
+          @if (chapter && nextBook) {
+          <a class="chapter-card chapter-card-next" [routerLink]="nextBookLink" [replaceUrl]="replaceChapterHistory" [info]="chapterStep"
+            (click)="prepareBookNavigation($event)">
+            <span class="chapter-card-text">
+              <span class="chapter-card-kicker">Livro seguinte</span>
+              <span class="chapter-card-passage">{{ chapterCardLabel(1, nextBook) }}</span>
+            </span>
+            <mat-icon aria-hidden="true">arrow_forward</mat-icon>
+          </a>
+          }
         </div>
-        @if (showChapterCards && nextBook) {
-        <a class="chapter-card chapter-card-next" [routerLink]="nextBookLink" [replaceUrl]="replaceChapterHistory" [info]="chapterStep"
-          (click)="prepareBookNavigation($event)">
-          <span class="chapter-card-text">
-            <span class="chapter-card-kicker">Livro seguinte</span>
-            <span class="chapter-card-passage">{{ chapterCardLabel(1, nextBook) }}</span>
-          </span>
-          <mat-icon aria-hidden="true">arrow_forward</mat-icon>
-        </a>
-        }
       </div>
 
       @if (!isPage && chapter) {

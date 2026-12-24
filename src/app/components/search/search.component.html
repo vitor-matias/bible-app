@@ -2,7 +2,7 @@
        is noindex, so this is purely a landmark for screen readers. -->
   <h1 class="visually-hidden">Pesquisar</h1>
   @if (!native) {
-  <search-bar [value]="fieldValue" [focusOnOpen]="!hasSearched" (searchValue)="onSearchSubmit($event)" (typing)="onTyping($event)"></search-bar>
+  <search-bar [value]="fieldValue" [focusOnOpen]="!hasSearched && !fieldValue" (searchValue)="onSearchSubmit($event)" (typing)="onTyping($event)"></search-bar>
   }
   <main unifiedGestures fontSizeContext="reader" class="search-container" [class.has-suggestion]="passageSuggestions.length > 0 || themes.length > 0" [class.reference-typed]="referenceTyped" #container>
 

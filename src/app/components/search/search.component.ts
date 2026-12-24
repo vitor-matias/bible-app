@@ -257,6 +257,8 @@ export class SearchComponent {
   /** What the field last said or submitted, and the words last searched. */
   private fieldText = ""
   private searchedWords = ""
+  /** The list of passages typed that one is opened from; "" for none. */
+  private passageList = ""
   /** A passage is being looked up, to open it. */
   private opening = false
   readonly noSuchPassageMessage = NO_SUCH_PASSAGE
@@ -388,6 +390,7 @@ export class SearchComponent {
         const back = this.cameBack
         this.cameBack = false
         if (back && this.restore(sharedQuery)) return
+        if (back) this.fieldValue = sharedQuery
         // In the native field from the start: Android raises the keyboard
         // over an empty one, and this search may wait for the book list.
         this.syncNativeChrome(sharedQuery)
@@ -401,7 +404,12 @@ export class SearchComponent {
               generation === this.searchGeneration &&
               sharedQuery === this.lastSharedQuery
             ) {
-              void this.onSearchSubmit(sharedQuery)
+              // Back to passages: offered again, not opened again.
+              if (back && this.resolvePassage(sharedQuery).references.length) {
+                this.onTyping(sharedQuery)
+              } else {
+                void this.onSearchSubmit(sharedQuery)
+              }
             }
           })
       },
@@ -907,6 +915,7 @@ export class SearchComponent {
     const generation = ++this.searchGeneration
     const isStale = () => generation !== this.searchGeneration
     const revision = this.inputRevision
+    this.passageList = this.passageSuggestions.length > 1 ? this.fieldText : ""
     this.fieldText = query.trim()
     this.opening = false
     if (this.psalmChoice) this.dropPsalmChoice()
@@ -1013,6 +1022,7 @@ export class SearchComponent {
         if (isStale()) return
         // Edited meanwhile: not opened over the newer text.
         const wanted = revision === this.inputRevision
+        if (wanted) this.keepWayBack()
         const navigated =
           wanted &&
           (await this.router.navigate(
@@ -1465,6 +1475,20 @@ export class SearchComponent {
   }
 
   /**
+   * A passage opens: Back finds the list it was on. The iPhone and iPad have no
+   * Back in the reader, so they get a button for it.
+   */
+  private keepWayBack(): void {
+    if (this.passageList) this.keepQueryInUrl(this.passageList)
+    const query =
+      this.passageList ||
+      (this.searchResults.length && !this.psalmChoice && !this.opening
+        ? this.searchTerm
+        : "")
+    if (query && this.nativeChrome.ios) this.toast.showReturnToSearch(query)
+  }
+
+  /**
    * Opens a passage within the app. With a modifier the click is the
    * browser's (a new tab or window); a middle click never arrives as one.
    */
@@ -1477,6 +1501,7 @@ export class SearchComponent {
   ): void {
     if (leftToTheBrowser(event)) return
     event.preventDefault()
+    this.keepWayBack()
     void this.router.navigate(
       ["/", ...this.passagePath(bookId, chapter)],
       verseStart

@@ -34,6 +34,7 @@ import { OfflineSearchService } from "../../services/offline-search.service"
 import { SearchMemoryService } from "../../services/search-memory.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
+import { ToastService } from "../../services/toast.service"
 import { contrastRatio } from "../../testing/contrast"
 import { cssColor } from "../../testing/selected-state"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
@@ -1319,6 +1320,41 @@ describe("SearchComponent", () => {
           queryParams: { verseStart: 4 },
         }),
       )
+      // Back found the search before the list, and the list gone.
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        `q=${encodeURIComponent("Jo 3,16, 1Cor13,4; 4,1; Jo 2,1")}`,
+      )
+    })
+
+    // Opened again, the first one would have sent the reader straight off.
+    it("offers the list again on Back, opening none of it", async () => {
+      extracts({
+        "Jo 3,16; Jo 2,1": [
+          reference("Jo", 3, 16),
+          { ...reference("Jo", 2, 1), index: 9 },
+        ],
+        "Jo 2,1": [reference("Jo", 2, 1)],
+      })
+      bookService.findBook.mockReturnValue(john)
+      // The page left for the passage: only the one come back to listens.
+      fixture.destroy()
+      navigationTrigger = "popstate"
+      queryParamMapSubject.next(convertToParamMap({ q: "Jo 3,16; Jo 2,1" }))
+      const back = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      navigationTrigger = null
+      back.detectChanges()
+      // The field is filled from the start, which keeps the keyboard down.
+      expect(back.componentInstance.fieldValue).toBe("Jo 3,16; Jo 2,1")
+      await vi.waitFor(() =>
+        expect(
+          back.componentInstance.passageSuggestions.map(({ label }) => label),
+        ).toEqual(["Abrir João 3,16", "Abrir João 2,1"]),
+      )
+      expect(apiService.getVerse).not.toHaveBeenCalled()
+      expect(router.navigate).not.toHaveBeenCalled()
     })
 
     // Hidden overflow clipped the offers past the page's height.
@@ -3694,6 +3730,7 @@ describe("SearchComponent in the iOS app", () => {
   let actions: Subject<NativeChromeAction>
   let nativeChrome: {
     enabled: boolean
+    ios?: boolean
     actions$: Subject<NativeChromeAction>
     show: Mock
     hide: Mock
@@ -3836,6 +3873,40 @@ describe("SearchComponent in the iOS app", () => {
     await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS)
 
     expect(apiService.search).toHaveBeenCalledWith("pastor", 1)
+  })
+
+  // Five testers opened a result and could not get back to the others.
+  it.each([
+    ["offers the way back from a result on the iPhone and iPad", true, 1],
+    ["leaves it to Back on Android", false, 0],
+  ])("%s", async (_, ios, times) => {
+    nativeChrome.ios = ios
+    const wayBack = vi
+      .spyOn(TestBed.inject(ToastService), "showReturnToSearch")
+      .mockReturnValue(undefined)
+    apiService.search.mockReturnValue(
+      of({
+        verses: [
+          {
+            bookId: "mat",
+            chapterNumber: 5,
+            number: 7,
+            verseLabel: "7",
+            text: [{ type: "text", text: "misericordiosos" }],
+          },
+        ],
+        total: 1,
+        currentPage: 1,
+        totalPages: 1,
+      }),
+    )
+    actions.next({ id: "search-submit", text: "misericórdia" })
+    await fixture.whenStable()
+    fixture.detectChanges()
+    fixture.nativeElement.querySelector("a.result-card").click()
+
+    expect(wayBack).toHaveBeenCalledTimes(times)
+    if (ios) expect(wayBack).toHaveBeenCalledWith("misericórdia")
   })
 
   // The results heading has the count; a toast over the list hid a result.
