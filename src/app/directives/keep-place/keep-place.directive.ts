@@ -208,10 +208,11 @@ export class KeepPlaceDirective implements OnDestroy {
   private apply(): void {
     const { scroller } = this
     if (!this.enabled() || !scroller || !this.place) return
-    // Back at the top since the place was noted: there, whatever the line.
-    const place = this.scrolledTo <= 1 ? "top" : this.place
     // Scrolled on since the place was noted: its line has moved up with it.
     const since = this.scrolledTo - this.notedAt
+    // Back at the top since then: there, whatever the line. Not where a restore
+    // left it, in a layout with nothing to scroll.
+    const place = since < 0 && this.scrolledTo <= 1 ? "top" : this.place
     if (place === "top") {
       if (since > 1) return
       this.place = place

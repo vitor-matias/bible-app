@@ -101,6 +101,17 @@ describe("KeepPlaceDirective", () => {
     expect(scroller.scrollTop).toBe(before)
   })
 
+  it("comes back from a width where all the text fits", async () => {
+    await readAt(14)
+    const before = scroller.scrollTop
+
+    await resize(6000)
+    expect(scroller.scrollHeight).toBeLessThanOrEqual(scroller.clientHeight)
+    await resize(500)
+
+    expect(scroller.scrollTop).toBe(before)
+  })
+
   it("keeps how far into a verse the reader was", async () => {
     // One verse taller than the view, read from its middle.
     const long = text.querySelectorAll(".verse")[19].lastChild as Text
