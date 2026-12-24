@@ -211,6 +211,14 @@ describe("PreferencesService", () => {
     expect(service.getLastChapterNumber()).toBe(3)
   })
 
+  it("keeps the verse being read, verse 0 included, until there is none", () => {
+    expect(service.getLastVerse()).toBeNull()
+    service.setLastVerse(0)
+    expect(service.getLastVerse()).toBe(0)
+    service.setLastVerse(null)
+    expect(service.getLastVerse()).toBeNull()
+  })
+
   it("should return null for an invalid chapter number", () => {
     localStorage.setItem("chapter", "abc")
 

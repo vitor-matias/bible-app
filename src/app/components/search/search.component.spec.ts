@@ -34,6 +34,7 @@ import { OfflineSearchService } from "../../services/offline-search.service"
 import { SearchMemoryService } from "../../services/search-memory.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
+import { ToastService } from "../../services/toast.service"
 import { contrastRatio } from "../../testing/contrast"
 import { cssColor } from "../../testing/selected-state"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
@@ -1208,6 +1209,13 @@ describe("SearchComponent", () => {
       name: "Evangelho segundo São João",
       chapterCount: 21,
     }
+    const psalms: Book = {
+      id: "psa",
+      abrv: "Sl",
+      shortName: "Salmos",
+      name: "Livro dos Salmos",
+      chapterCount: 150,
+    }
     const reference = (book: string, chapter: number, verse?: number) => ({
       match: `${book} ${chapter}`,
       index: 0,
@@ -1318,6 +1326,275 @@ describe("SearchComponent", () => {
         expect(router.navigate).toHaveBeenCalledWith(["/", "1co", 13], {
           queryParams: { verseStart: 4 },
         }),
+      )
+      // Back found the search before the list, and the list gone.
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        `q=${encodeURIComponent("Jo 3,16, 1Cor13,4; 4,1; Jo 2,1")}`,
+      )
+    })
+
+    // Opened again, the first one would have sent the reader straight off.
+    it("offers the list again on Back, opening none of it", async () => {
+      extracts({
+        "Jo 3,16; Jo 2,1": [
+          reference("Jo", 3, 16),
+          { ...reference("Jo", 2, 1), index: 9 },
+        ],
+        "Jo 2,1": [reference("Jo", 2, 1)],
+      })
+      bookService.findBook.mockReturnValue(john)
+      // The page left for the passage: only the one come back to listens.
+      fixture.destroy()
+      navigationTrigger = "popstate"
+      queryParamMapSubject.next(convertToParamMap({ q: "Jo 3,16; Jo 2,1" }))
+      const back = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      navigationTrigger = null
+      back.detectChanges()
+      // The field is filled from the start, which keeps the keyboard down.
+      const bar = back.nativeElement.querySelector("search-bar")
+      expect(bar.value).toBe("Jo 3,16; Jo 2,1")
+      expect(bar.focusOnOpen).toBe(false)
+      await vi.waitFor(() =>
+        expect(
+          back.componentInstance.passageSuggestions.map(({ label }) => label),
+        ).toEqual(["Abrir João 3,16", "Abrir João 2,1"]),
+      )
+      expect(apiService.getVerse).not.toHaveBeenCalled()
+      expect(router.navigate).not.toHaveBeenCalled()
+    })
+
+    // A reload, or a tab the system let go, is no step back in history: it
+    // sent the reader straight into the first passage.
+    it("offers the list again on a reload", async () => {
+      extracts({
+        "Jo 3,16; Jo 2,1": [
+          reference("Jo", 3, 16),
+          { ...reference("Jo", 2, 1), index: 9 },
+        ],
+        "Jo 2,1": [reference("Jo", 2, 1)],
+      })
+      bookService.findBook.mockReturnValue(john)
+      fixture.destroy()
+      vi.spyOn(performance, "getEntriesByType").mockReturnValue([
+        { type: "reload" } as unknown as PerformanceEntry,
+      ])
+      queryParamMapSubject.next(convertToParamMap({ q: "Jo 3,16; Jo 2,1" }))
+      const reloaded = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      reloaded.detectChanges()
+      await vi.waitFor(() =>
+        expect(reloaded.componentInstance.passageSuggestions.length).toBe(2),
+      )
+      expect(router.navigate).not.toHaveBeenCalled()
+    })
+
+    // Without the offers, which the first submit clears, it was forgotten.
+    it("keeps the list for Back when it is submitted twice", async () => {
+      extracts({
+        "Jo 3,16; Jo 2,1": [
+          reference("Jo", 3, 16),
+          { ...reference("Jo", 2, 1), index: 9 },
+        ],
+        "Jo 2,1": [reference("Jo", 2, 1)],
+      })
+      bookService.findBook.mockReturnValue(john)
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      apiService.getVerse.mockReturnValueOnce(
+        throwError(() => new Error("Offline - verse not cached")),
+      )
+      component.onTyping("Jo 3,16; Jo 2,1")
+      await component.onSearchSubmit("Jo 3,16; Jo 2,1")
+      apiService.getVerse.mockReturnValue(of({} as Verse))
+      await component.onSearchSubmit("Jo 3,16; Jo 2,1")
+
+      expect(router.navigate).toHaveBeenCalledTimes(1)
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        `q=${encodeURIComponent("Jo 3,16; Jo 2,1")}`,
+      )
+    })
+
+    // Neither offered nor searched, it left the blank page's hint.
+    it("says on Back too that a passage does not exist", async () => {
+      extracts({ "Jo 99": [reference("Jo", 99)] })
+      bookService.findBook.mockReturnValue(john)
+      fixture.destroy()
+      navigationTrigger = "popstate"
+      queryParamMapSubject.next(convertToParamMap({ q: "Jo 99" }))
+      const back = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      navigationTrigger = null
+      back.detectChanges()
+
+      await vi.waitFor(() =>
+        expect(back.componentInstance.noSuchPassage).toBe(true),
+      )
+    })
+
+    // No psalm has the verse in either numbering: the offer made at first was
+    // taken back, and nothing said why.
+    it("says on Back too that no psalm has the verse", async () => {
+      extracts({ "Sl 118,200": [reference("Sl", 118, 200)] })
+      bookService.findBook.mockReturnValue(psalms)
+      apiService.getChapter.mockReturnValue(
+        of({ bookId: "psa", number: 118, verses: [{ number: 29 }] } as Chapter),
+      )
+      fixture.destroy()
+      navigationTrigger = "popstate"
+      queryParamMapSubject.next(convertToParamMap({ q: "Sl 118,200" }))
+      const back = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      navigationTrigger = null
+      back.detectChanges()
+
+      await vi.waitFor(() =>
+        expect(back.componentInstance.noSuchPassage).toBe(true),
+      )
+    })
+
+    // Offered before any verse is checked, the list was then taken back whole.
+    it("says on Back too that no psalm has a list's first verse", async () => {
+      const list = "Sl 118,200; Jo 3,16"
+      extracts({
+        [list]: [
+          reference("Sl", 118, 200),
+          { ...reference("Jo", 3, 16), index: 12 },
+        ],
+        "Jo 3,16": [reference("Jo", 3, 16)],
+      })
+      bookService.findBook.mockImplementation((text: string) =>
+        text === "Sl" ? psalms : john,
+      )
+      apiService.getChapter.mockReturnValue(
+        of({ bookId: "psa", number: 118, verses: [{ number: 29 }] } as Chapter),
+      )
+      fixture.destroy()
+      navigationTrigger = "popstate"
+      queryParamMapSubject.next(convertToParamMap({ q: list }))
+      const back = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      navigationTrigger = null
+      back.detectChanges()
+
+      await vi.waitFor(() =>
+        expect(back.componentInstance.noSuchPassage).toBe(true),
+      )
+    })
+
+    it("keeps the list for Back from a psalm chosen for it", async () => {
+      const list = "Sl 94; Jo 3,16"
+      extracts({
+        [list]: [reference("Sl", 94), { ...reference("Jo", 3, 16), index: 7 }],
+        "Jo 3,16": [reference("Jo", 3, 16)],
+      })
+      bookService.findBook.mockImplementation((text: string) =>
+        text === "Sl" ? psalms : john,
+      )
+      await component.onTyping(list)
+      await component.onSearchSubmit(list)
+      expect(component.psalmChoice?.length).toBe(2)
+
+      component.openPassage(new MouseEvent("click"), "psa", 95)
+
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        `q=${encodeURIComponent(list)}`,
+      )
+    })
+
+    // The list typed and left took the shared passage's address, and its Back.
+    it("keeps a list left in the field out of a passage shared since", async () => {
+      extracts({
+        "Jo 3,16; Jo 2,1": [
+          reference("Jo", 3, 16),
+          { ...reference("Jo", 2, 1), index: 9 },
+        ],
+        "Jo 2,1": [reference("Jo", 2, 1)],
+        "Jo 15,1": [reference("Jo", 15, 1)],
+      })
+      bookService.findBook.mockReturnValue(john)
+      apiService.getVerse.mockReturnValue(of({} as Verse))
+      await component.onTyping("Jo 3,16; Jo 2,1")
+
+      queryParamMapSubject.next(convertToParamMap({ q: "Jo 15,1" }))
+
+      await vi.waitFor(() => expect(router.navigate).toHaveBeenCalledTimes(1))
+      expect(location.replaceState).not.toHaveBeenCalled()
+    })
+
+    // Back to a plain /search left the page taking the next share for a Back.
+    it("opens a list shared into a page come back to without a query", async () => {
+      extracts({
+        "Jo 3,16; Jo 2,1": [
+          reference("Jo", 3, 16),
+          { ...reference("Jo", 2, 1), index: 9 },
+        ],
+        "Jo 2,1": [reference("Jo", 2, 1)],
+      })
+      bookService.findBook.mockReturnValue(john)
+      apiService.getVerse.mockReturnValue(of({} as Verse))
+      fixture.destroy()
+      navigationTrigger = "popstate"
+      const back = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      navigationTrigger = null
+      back.detectChanges()
+
+      queryParamMapSubject.next(convertToParamMap({ q: "Jo 3,16; Jo 2,1" }))
+
+      await vi.waitFor(() => expect(router.navigate).toHaveBeenCalledTimes(1))
+    })
+
+    // The list kept its claim on Back after it had opened nothing.
+    it("leaves Back to the results when a passage of a list couldn't open", async () => {
+      apiService.search.mockReturnValue(
+        of({
+          verses: [
+            {
+              bookId: "jhn",
+              chapterNumber: 10,
+              number: 11,
+              verseLabel: "11",
+              text: [{ type: "text", text: "Eu sou o bom pastor." }],
+            },
+          ],
+          total: 1,
+          currentPage: 1,
+          totalPages: 1,
+        }),
+      )
+      extracts({
+        "Jo 3,16; Jo 2,1": [
+          reference("Jo", 3, 16),
+          { ...reference("Jo", 2, 1), index: 9 },
+        ],
+        "Jo 2,1": [reference("Jo", 2, 1)],
+      })
+      bookService.findBook.mockImplementation((text: string) =>
+        text === "Jo" ? john : (undefined as unknown as Book),
+      )
+      await component.onSearchSubmit("pastor")
+      apiService.getVerse.mockReturnValue(
+        throwError(() => new Error("Offline - verse not cached")),
+      )
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      component.onTyping("Jo 3,16; Jo 2,1")
+      await component.onSearchSubmit("Jo 3,16; Jo 2,1")
+      expect(router.navigate).not.toHaveBeenCalled()
+
+      component.openPassage(new MouseEvent("click"), "jhn", 10, 11)
+
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        "q=pastor",
       )
     })
 
@@ -3694,6 +3971,7 @@ describe("SearchComponent in the iOS app", () => {
   let actions: Subject<NativeChromeAction>
   let nativeChrome: {
     enabled: boolean
+    ios?: boolean
     actions$: Subject<NativeChromeAction>
     show: Mock
     hide: Mock
@@ -3836,6 +4114,77 @@ describe("SearchComponent in the iOS app", () => {
     await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS)
 
     expect(apiService.search).toHaveBeenCalledWith("pastor", 1)
+  })
+
+  // Five testers opened a result and could not get back to the others.
+  it.each([
+    ["offers the way back from a result on the iPhone and iPad", true, 1],
+    ["leaves it to Back on Android", false, 0],
+  ])("%s", async (_, ios, times) => {
+    nativeChrome.ios = ios
+    const wayBack = vi
+      .spyOn(TestBed.inject(ToastService), "showReturnToSearch")
+      .mockReturnValue(undefined)
+    apiService.search.mockReturnValue(
+      of({
+        verses: [
+          {
+            bookId: "mat",
+            chapterNumber: 5,
+            number: 7,
+            verseLabel: "7",
+            text: [{ type: "text", text: "misericordiosos" }],
+          },
+        ],
+        total: 1,
+        currentPage: 1,
+        totalPages: 1,
+      }),
+    )
+    actions.next({ id: "search-submit", text: "misericórdia" })
+    await fixture.whenStable()
+    fixture.detectChanges()
+    fixture.nativeElement.querySelector("a.result-card").click()
+
+    expect(wayBack).toHaveBeenCalledTimes(times)
+    if (ios) expect(wayBack).toHaveBeenCalledWith("misericórdia")
+  })
+
+  // The results stay under a reference typed over them: Back leads there.
+  it("offers the way back to results a typed passage was opened over", async () => {
+    nativeChrome.ios = true
+    const wayBack = vi
+      .spyOn(TestBed.inject(ToastService), "showReturnToSearch")
+      .mockReturnValue(undefined)
+    apiService.search.mockReturnValue(
+      of({
+        verses: [
+          {
+            bookId: "mat",
+            chapterNumber: 5,
+            number: 7,
+            verseLabel: "7",
+            text: [{ type: "text", text: "misericordiosos" }],
+          },
+        ],
+        total: 1,
+        currentPage: 1,
+        totalPages: 1,
+      }),
+    )
+    await fixture.componentInstance.onSearchSubmit("misericórdia")
+    vi.mocked(TestBed.inject(BibleReferenceService).extract).mockReturnValue([
+      { match: "Mt 5,7", index: 0, book: "Mt", chapter: 5 },
+    ])
+    bookService.findTypedBook.mockReturnValue({
+      id: "mat",
+      abrv: "Mt",
+      chapterCount: 28,
+    } as Book)
+    apiService.getVerse.mockReturnValue(of({} as Verse))
+    await fixture.componentInstance.onSearchSubmit("Mt 5,7")
+
+    expect(wayBack).toHaveBeenCalledWith("misericórdia")
   })
 
   // The results heading has the count; a toast over the list hid a result.
