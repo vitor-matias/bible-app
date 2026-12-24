@@ -3439,6 +3439,9 @@ describe("BibleReaderComponent", () => {
           scroller.getBoundingClientRect().top,
       )
 
+    /** The app's own scroll to a verse is over: what follows is the reader's. */
+    const scrollLanded = () => Object.assign(component, { arrowsHeldUntil: 0 })
+
     /** The reader, built during a navigation with `info`, and drawn after it. */
     async function open(
       info?: unknown,
@@ -3680,6 +3683,61 @@ describe("BibleReaderComponent", () => {
       expect(scrolledTo()).toEqual([20, 7])
     })
 
+    it("opens a reloaded link at the chapter's top where the reader had gone there", async () => {
+      Object.assign(routerSpy, { navigated: false })
+      vi.spyOn(performance, "getEntriesByType").mockReturnValue([
+        { type: "reload" } as unknown as PerformanceEntry,
+      ])
+      preferencesServiceSpy.getLastVerse.mockReturnValue(null)
+      route().queryParams = { verseStart: "3" }
+      ;(
+        routeMock as { queryParamMap: BehaviorSubject<Map<string, string>> }
+      ).queryParamMap.next(new Map([["verseStart", "3"]]))
+      await open()
+
+      expect(animationServiceSpy.scrollToVerseElement).not.toHaveBeenCalled()
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(null)
+    })
+
+    // On its way to the verse, the page is still at the top.
+    it("keeps a link's verse while the page scrolls to it", async () => {
+      route().queryParams = { verseStart: "20" }
+      animationServiceSpy.scrollToVerseElement.mockReturnValue(undefined)
+      await open()
+      window.dispatchEvent(new Event("pagehide"))
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(20)
+
+      scrollLanded()
+      window.dispatchEvent(new Event("pagehide"))
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(null)
+    })
+
+    it("notes a place scrolled to right after a link opened, once it may", async () => {
+      await open()
+      vi.useFakeTimers()
+      const held = PLACE_REST_MS * 2
+      Object.assign(component, { arrowsHeldUntil: performance.now() + held })
+      preferencesServiceSpy.setLastVerse.mockClear()
+      verse(25).scrollIntoView({ block: "start" })
+      drawer().dispatchEvent(new Event("scroll"))
+      await vi.advanceTimersByTimeAsync(PLACE_REST_MS)
+      expect(preferencesServiceSpy.setLastVerse).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(held)
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(25)
+    })
+
+    // Or a reload before the reader had scrolled would read as the top.
+    it.each([
+      ["3", 3],
+      ["99", null],
+    ])("notes a link's verse as it opens (%s)", async (verseStart, noted) => {
+      route().queryParams = { verseStart }
+      await open()
+
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(noted)
+    })
+
     // Found again by the last verse, it went back to that verse's page.
     it("stays on the page of the next book's card when pages are laid out anew", async () => {
       preferencesServiceSpy.getViewMode.mockReturnValue("paged")
@@ -3775,6 +3833,7 @@ describe("BibleReaderComponent", () => {
     it("notes the verse at the top, not the linked one below it", async () => {
       route().queryParams = { verseStart: "20" }
       await open()
+      scrollLanded()
       verse(18).scrollIntoView({ block: "start" })
       const view = drawer().getBoundingClientRect()
       // Room for the linked verse's start under the two above it.

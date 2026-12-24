@@ -649,8 +649,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             readOn =
               this.reloaded &&
               this.resume?.bookId === this.book.id &&
-              this.resume.chapter === this.chapterNumber &&
-              this.resume.verse !== null
+              this.resume.chapter === this.chapterNumber
             const parsedVerseStart = readOn
               ? undefined
               : parseVerseRef(queryParams["verseStart"])
@@ -1491,7 +1490,13 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     if (!this.booksUnavailable && !this.indexPage && !this.atHome) {
       this.preferencesService.setLastBookId(this.book.id)
       this.preferencesService.setLastChapterNumber(this.chapterNumber)
-      this.preferencesService.setLastVerse(resumeVerse ?? null)
+      // A link's verse from the start: none noted says the chapter's top.
+      const linked = chapterData.verses?.find(
+        ({ number }) => number === this.linkedVerse,
+      )
+      this.preferencesService.setLastVerse(
+        resumeVerse ?? linked?.number ?? null,
+      )
     }
     this.releasePrerender()
     this.scheduleTourOffer()
@@ -1660,7 +1665,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     }
     const onScroll = () => {
       clearTimeout(rest)
-      rest = setTimeout(note, PLACE_REST_MS)
+      // After the app's own scroll to a verse, during which nothing is noted.
+      const held = this.arrowsHeldUntil - performance.now()
+      rest = setTimeout(note, Math.max(PLACE_REST_MS, held))
     }
     const onVisibility = () => {
       if (document.visibilityState === "hidden") note()
@@ -1688,6 +1695,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     // Nor before the page has got to the verse it resumes at.
     if (this.atHome || !this.shown || this.isPage) return
     if (this.resuming !== undefined || this.studyReading) return
+    // Nor on its own way to a link's verse, noted as it opened.
+    if (performance.now() < this.arrowsHeldUntil) return
     const scroller =
       this.effectiveViewMode === "paged"
         ? (this.bookContainer?.nativeElement as HTMLElement | undefined)
