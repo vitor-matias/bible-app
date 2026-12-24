@@ -199,6 +199,13 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Ex 3; Sam 3,1; 4,2; Lc 1", ["Êxodo 3", "Lucas 1"], "Sam 3,1; 4,2"],
     ["1 Sem. 3,1; 1 Sam 3", ["1 Samuel 3"], "1 Sem. 3,1"],
     ["Ex 3; Samuel 3", ["Êxodo 3"], "Samuel 3"],
+    // A book's title, however long.
+    ["Lc 1; Carta aos Filipences 2,5", ["Lucas 1"], "Carta aos Filipences 2,5"],
+    [
+      "Lc 1; 1ª Carta aos Coríntios 13,4",
+      ["Lucas 1"],
+      "1ª Carta aos Coríntios 13,4",
+    ],
     ["Ex 3,1-15,1 Sem 3,1-10", ["Êxodo 3,1-15"], "1 Sem 3,1-10"],
     ["Ex 3, 1 Sem 3,1-10", ["Êxodo 3"], "1 Sem 3,1-10"],
     ["Samuel 3; Lc 1", ["Lucas 1"], "Samuel 3"],
@@ -288,6 +295,12 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Gn 1, 1 até 2,4", ["Génesis 1,1", "Génesis 2,4"]],
     ["Mc 5,1.3 ou 5,10", ["Marcos 5,1-3", "Marcos 5,10"]],
     ["Lc 2,1.3 até 5", ["Lucas 2,1-3"]],
+    ["Jo 2; 3 até 5", ["João 2", "João 3"]],
+    ["Gn 1; 2 ou 3", ["Génesis 1", "Génesis 2"]],
+    [
+      "Lc 1; Primeira Carta aos Coríntios 13,4",
+      ["Lucas 1", "1 Coríntios 13,4"],
+    ],
     ["Gn 1,1 até 2,4", ["Génesis 1,1", "Génesis 2,4"]],
     ["Is 12,1ab.2cd.3", ["Isaías 12,1-2"]],
     // A dot after a book's number, and one between two references.

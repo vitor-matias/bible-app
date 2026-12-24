@@ -61,11 +61,17 @@ const WORDS_FIRST_RE =
 const CHAPTER_LAST_RE = /\p{L}\.?\s*\d+\s*$/u
 /** The word that takes a verse on to another number: "3,1 até 6". */
 const GOES_ON_RE = /^\s+(?:até|ate|ao|ou)\s*\d/iu
+/** A book's title, of any length, and a chapter: "1ª Carta aos Coríntios 13". */
+const TITLE_RE =
+  /^\s*(?:(?:[1-3]\s*\.?\s*[ªº]?|primeir[ao]|segund[ao]|terceir[ao])\s*)?(?:carta|epístola|epistola|livro|evangelho)(?!\p{L})\D*\d/iu
 /** A word or two and a chapter number: meant as a reference. */
 const LOOKS_LIKE_REFERENCE_RE =
   /^\s*(?:(?:[1-3]|I{1,3}(?=[\s.]))\s*(?:\.?\s*[ªº]|\.)?\s*)?\p{L}{2,}\.?(?:\s+\p{L}{2,}\.?)?\s*\d/iu
 /** "I ", "II", "1.", "1ª", "1.ª" before the name of a numbered book. */
 const TYPED_ORDINAL_RE = /^(III|II|I|[1-3])\s*(?:\.?\s*[ªº]|\.)?\s*(?=\p{L})/iu
+
+const looksLikeReference = (text: string) =>
+  LOOKS_LIKE_REFERENCE_RE.test(text) || TITLE_RE.test(text)
 
 const compactName = (name: string) =>
   stripDiacritics(name).replace(/\s+/g, "").toLocaleLowerCase()
@@ -232,16 +238,17 @@ export class BibleReferenceService {
     for (let i = 0; i < rest.length; i += 2) {
       const [joint, piece] = [rest[i], rest[i + 1]]
       const last = readings[readings.length - 1]
-      const verse = /[,.]/.test(joint) && this.verseBeforeWord(piece)
-      const words = verse ? piece.slice(verse.length) : ""
+      const number = this.verseBeforeWord(piece)
+      const words = number ? piece.slice(number.length) : ""
+      // After ";", "3 até 5" is chapters.
+      const verse = /[,.]/.test(joint) && number
       if (verse && this.asReference(words) !== undefined) {
         last.piece += joint + verse
         // Parted, or "3,1.3 Lc" would read as a book "3 Lc" all the same.
         readings.push({ joint: ";", piece: words })
       } else if (
-        verse &&
-        (GOES_ON_RE.test(words) ||
-          (/^\d/.test(piece) && CHAPTER_LAST_RE.test(last.piece)))
+        GOES_ON_RE.test(words) ||
+        (verse && /^\d/.test(piece) && CHAPTER_LAST_RE.test(last.piece))
       ) {
         // "Jo 3,1 até 5": the chapter's verse, whatever the word. After a
         // space, a book not known: "Ex 3, 1 Sem 3,1-10".
@@ -297,18 +304,14 @@ export class BibleReferenceService {
     const list =
       readings.length > 1 &&
       (knows(whole) ||
-        (LOOKS_LIKE_REFERENCE_RE.test(readings[0].piece) &&
+        (looksLikeReference(readings[0].piece) &&
           readings.some((r) => this.asReference(r.piece) !== undefined)))
     if (!list) return whole
 
     let text = ""
     for (const { joint, piece } of readings) {
       const known = this.asReference(piece)
-      if (
-        known === undefined &&
-        LOOKS_LIKE_REFERENCE_RE.test(piece) &&
-        !knows(piece)
-      ) {
+      if (known === undefined && looksLikeReference(piece) && !knows(piece)) {
         unread.push(piece.trim().replace(/[\s.,;:!?]+$/, ""))
       } else {
         text += joint + (known ?? piece)
