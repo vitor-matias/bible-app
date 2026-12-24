@@ -3397,11 +3397,18 @@ describe("BibleReaderComponent", () => {
   describe("reopening at the verse being read", () => {
     @Component({
       selector: "verse",
-      template: `{{ data().number }} {{ "Palavra ".repeat(60) }}`,
+      template: `
+        @if (data().lead) {
+          <div style="height: 90px"></div>
+        }
+        <span class="verseNumber">{{ data().number }}</span>
+        {{ "Palavra ".repeat(60) }}
+      `,
       host: { style: "display: block" },
     })
     class StubVerse {
-      readonly data = input.required<{ number: number }>()
+      /** `lead`: its box begins well above its number. */
+      readonly data = input.required<{ number: number; lead?: boolean }>()
       readonly nextVerseStartsWithQuote = input(false)
     }
     @Component({
@@ -3528,6 +3535,47 @@ describe("BibleReaderComponent", () => {
       const pane = host.querySelector(".study-pane") as HTMLElement
       expect(pane.scrollTop).toBeGreaterThan(0)
       expect(fromTop(20, pane)).toBeLessThan(40)
+    })
+
+    // Safari scrolled to the verse's box, which it took to begin at the
+    // chapter's top where the verse opens a paragraph.
+    it("puts the verse's number at the top of study mode's column, and keeps it", async () => {
+      apiServiceSpy.getChapter.mockReturnValue(
+        of({
+          ...mockChapter,
+          verses: Array.from({ length: 40 }, (_, i) => ({
+            number: i + 1,
+            lead: true,
+            text: [],
+          })),
+        } as unknown as Chapter),
+      )
+      animationServiceSpy.scrollToVerseElement.mockReturnValue(undefined)
+      await open(RESUME_READING)
+      const study = TestBed.inject(StudyModeService)
+      ;(study as unknown as { widthQuery: unknown }).widthQuery = {
+        matches: true,
+      }
+      study.refreshAvailability()
+      study.setEnabled(true)
+      const layout = await vi.waitFor(() => {
+        TestBed.tick()
+        fixture.detectChanges()
+        const shown = fixture.debugElement.query(By.directive(StubLayout))
+        expect(shown).not.toBeNull()
+        return shown
+      })
+      layout.componentInstance.ready.emit()
+
+      const pane = host.querySelector(".study-pane") as HTMLElement
+      const number = verse(20).querySelector(".verseNumber") as HTMLElement
+      expect(
+        Math.abs(
+          number.getBoundingClientRect().top - pane.getBoundingClientRect().top,
+        ),
+      ).toBeLessThan(10)
+      window.dispatchEvent(new Event("pagehide"))
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(20)
     })
 
     // The columns' chunk may arrive just after the chapter, before the verse

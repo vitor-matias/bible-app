@@ -456,7 +456,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     if (this.effectiveViewMode === "paged") {
       this.pagedNav?.scrollToPage(verse, "instant")
     } else {
-      verse.scrollIntoView({ block: "start" })
+      startOf(verse).scrollIntoView({ block: "start" })
     }
   }
 
@@ -1639,8 +1639,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
           pagedNav.scrollToPage(element, "instant")
           return
         }
-        const start = element.querySelector(".verseNumber") ?? element
-        start.scrollIntoView({ behavior: "instant", block: "start" })
+        startOf(element).scrollIntoView({
+          behavior: "instant",
+          block: "start",
+        })
       },
     )
   }
@@ -1703,9 +1705,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       const top =
         scroller.getBoundingClientRect().top +
         (Number.parseFloat(scrollPaddingTop) || 0)
-      const start = verse.querySelector(".verseNumber") ?? verse
       const line = Number.parseFloat(getComputedStyle(verse).fontSize) * 1.6
-      if (start.getClientRects()[0]?.top - top > line) {
+      if (startOf(verse).getClientRects()[0]?.top - top > line) {
         verse = verse.previousElementSibling
       }
     }
@@ -1791,8 +1792,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
           if (container) container.scrollLeft = 0
           if (reading) this.pagedNav?.scrollToPage(reading, "instant")
         } else {
-          const start = reading?.querySelector(".verseNumber") ?? reading
-          start?.scrollIntoView({ block: "start" })
+          if (reading) startOf(reading).scrollIntoView({ block: "start" })
         }
       },
       { injector: this.injector },
@@ -1839,9 +1839,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       line.left < view.right
     // Its number, which switching back scrolls to the top; else its first line.
     const startShowing = (verse: HTMLElement) => {
-      const start = (
-        verse.querySelector<HTMLElement>(".verseNumber") ?? verse
-      ).getClientRects()[0]
+      const start = startOf(verse).getClientRects()[0]
       return (
         !!start &&
         start.top >= view.top - 1 &&
@@ -1983,4 +1981,13 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
     return nextVerse.text[firstDisplayableIdx].type === "quote"
   }
+}
+
+/**
+ * Where a verse is read from: its number. Not its host, an inline box over
+ * several lines: WebKit scrolls to one that opens a paragraph as if it began at
+ * the top of the chapter.
+ */
+function startOf(verse: Element): Element {
+  return verse.querySelector(".verseNumber") ?? verse
 }
