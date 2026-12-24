@@ -72,7 +72,7 @@ class CoverLayoutTest {
         val runs = planRuns(
             CoverArtSpec.Plan(0, "intro", "Introdução à Criação do Mundo", "A Bíblia inteira, um dia de cada vez."), narrow,
         )
-        assertEquals(2, runs.count { it.face == Face.Bold })
+        assertEquals(2, runs.count { it.face == Face.Bold && !it.text.startsWith("DIA") })
         val tagline = runs.filter { it.face == Face.Italic }
         assertEquals(listOf("A Bíblia inteira, um dia de cada vez."), tagline.map { it.text })
         assertEquals(36f, tagline.single().size, 0f)
@@ -87,7 +87,7 @@ class CoverLayoutTest {
         val sub = runs.first { it.face == Face.Italic }
         assertEquals(914f, sub.baseline, 0f)
         assertEquals(46f, sub.size, 0f)
-        val title = runs.first { it.face == Face.Bold }
+        val title = runs.first { it.face == Face.Bold && !it.text.startsWith("DIA") }
         assertEquals(64f, title.size, 0f)
         assertEquals(914f - 1.2f * 46f - 8f, title.baseline, 0.01f)
     }
@@ -113,13 +113,13 @@ class CoverLayoutTest {
         assertEquals(2, subs.size)
         assertEquals(40f, subs[0].size, 0f)
         assertTrue(subs.first().text.endsWith("…"))
-        assertTrue(runs.first { it.face == Face.Bold }.size <= 50f)
+        assertTrue(runs.first { it.face == Face.Bold && !it.text.startsWith("DIA") }.size <= 50f)
     }
 
     @Test
     fun twoLineTitleThenSubtitleIsCutToOneLine() {
         val runs = plan("Cântico dos Cânticos 2 mais", "3.ª de 3 leituras que é longa demais para uma só linha", day = null)
-        assertEquals(2, runs.count { it.face == Face.Bold })
+        assertEquals(2, runs.count { it.face == Face.Bold && !it.text.startsWith("DIA") })
         assertEquals(1, runs.count { it.face == Face.Italic })
     }
 

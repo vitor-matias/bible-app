@@ -115,12 +115,35 @@ describe("cover art on the web", () => {
       stage: "reading",
       title: "Génesis 3",
     })
-    // The podcast's own cover (owner): its blue deep in one corner, its pale
-    // glow in the other, where the drawn card was blue all over.
-    const [pr, , pb] = await pixel(plan as Blob, 505, 505)
-    expect(pb).toBeGreaterThan(pr + 60)
-    const [cr] = await pixel(plan as Blob, 4, 4)
-    expect(cr).toBeGreaterThan(150)
+    // The podcast website's look (owner): flat royal blue, a light glow at
+    // the foot's right.
+    const [tr, tg, tb] = await pixel(plan as Blob, 4, 4)
+    expect(tb).toBeGreaterThan(tr + 150)
+    expect(tg).toBeLessThan(90)
+    const [, fg] = await pixel(plan as Blob, 505, 505)
+    expect(fg).toBeGreaterThan(tg + 80)
+  })
+
+  it("sets the plan card in Satoshi, its italic in PT Serif", async () => {
+    const fonts: string[] = []
+    const fill = CanvasRenderingContext2D.prototype.fillText
+    vi.spyOn(CanvasRenderingContext2D.prototype, "fillText").mockImplementation(
+      function (this: CanvasRenderingContext2D, ...args) {
+        fonts.push(this.font)
+        fill.apply(this, args)
+      },
+    )
+    await renderCoverArt({
+      kind: "plan",
+      day: 3,
+      stage: "reading",
+      title: "Génesis 3",
+      subtitle: "2.ª de 3 leituras",
+    })
+    expect(fonts.filter((font) => font.includes("Satoshi"))).toHaveLength(2)
+    expect(fonts.filter((font) => font.startsWith("italic"))).toEqual([
+      expect.stringContaining("PT Serif"),
+    ])
   })
 
   // Battery: a card is drawn per part; its two images load once, not per card.

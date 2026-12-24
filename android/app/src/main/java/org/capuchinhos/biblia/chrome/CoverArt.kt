@@ -87,12 +87,16 @@ object CoverArt {
         ).also { faces = it }
     }
 
-    /** PT Serif, the podcast's own face, for the +365 day covers (owner). */
+    /** Satoshi, as the podcast's website (owner), with PT Serif for the italic, and where Satoshi wasn't fetched. */
     private fun podcastFaces(context: Context): Map<Face, Typeface> = podcastFaces ?: run {
         fun face(name: String) = Typeface.createFromAsset(context.assets, "fonts/ptserif_$name.ttf")
-        val regular = face("regular")
+        fun satoshi(name: String, fallback: String) =
+            runCatching { Typeface.createFromAsset(context.assets, "public/fonts/satoshi/Satoshi-$name.ttf") }
+                .getOrElse { face(fallback) }
+        val regular = satoshi("Regular", "regular")
+        val bold = satoshi("Bold", "bold")
         mapOf(
-            Face.Bold to face("bold"),
+            Face.Bold to bold,
             Face.Medium to regular,
             Face.Regular to regular,
             Face.Italic to face("italic"),
@@ -123,7 +127,7 @@ object CoverArt {
                 runs = chapterRuns(spec, measurer)
             }
             is CoverArtSpec.Plan -> {
-                ink = 0xFFFDF4D5.toInt()
+                ink = 0xFFFFF4D4.toInt()
                 // The cover's gradient: a 48 px image stretched, filtered.
                 val bg = BitmapFactory.decodeResource(res, R.drawable.bg48, noScale())
                 canvas.drawBitmap(

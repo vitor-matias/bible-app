@@ -2,6 +2,7 @@
   "name": "bible-app",
   "version": "0.0.1",
   "scripts": {
+    "postinstall": "node scripts/fetch-satoshi.mjs",
     "ng": "ng",
     "start": "ng serve --host 0.0.0.0",
     "build": "node scripts/write-build-info.mjs && ng build --configuration=production && npm run build:post",

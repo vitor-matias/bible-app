@@ -230,7 +230,7 @@ internal fun ellipsize(lines: List<String>, max: Int, face: Face, size: Float, m
 /** SPEC §3.1: «DIA n» and the reading stacked up from baseline 914. */
 internal fun planRuns(spec: CoverArtSpec.Plan, m: Measurer): List<TextRun> {
     val out = ArrayList<TextRun>()
-    spec.day?.let { out.add(TextRun("DIA $it", Face.Medium, 96f, PLAN_X, 308f, spacing = 2f / 96f)) }
+    spec.day?.let { out.add(TextRun("DIA $it", Face.Bold, 96f, PLAN_X, 308f, spacing = 2f / 96f)) }
     val title = spec.title
     var tSize = 0f
     var tLines: List<String>? = null

@@ -319,10 +319,21 @@ final class CoverArtTests: XCTestCase {
 
     // MARK: +365 card (the lock screen's tall artwork; owner: «I never asked» to lose it)
 
+    // Satoshi's names are blank: loaded by its file from the web bundle, not by name.
+    func testThePlanHeadingsAreSatoshiAndTheItalicPTSerif() throws {
+        let bold = Bundle.main.url(forResource: "Satoshi-Bold", withExtension: "ttf", subdirectory: "public/fonts/satoshi")
+        try XCTSkipIf(bold == nil, "Satoshi was not fetched")
+        let name = { (font: CTFont) in CTFontCopyPostScriptName(font) as String }
+        XCTAssertFalse(name(CoverArtRenderer.podcastFont(96, bold: true)).hasPrefix("PTSerif"))
+        XCTAssertEqual(name(CoverArtRenderer.podcastFont(96, italic: true)), "PTSerif-Italic")
+        let file = CTFontCopyAttribute(CoverArtRenderer.podcastFont(96, bold: true), kCTFontURLAttribute) as? URL
+        XCTAssertEqual(file?.lastPathComponent, "Satoshi-Bold.ttf")
+    }
+
     func testPlanReadingSizes() {
         XCTAssertEqual(CoverArtRenderer.planLayout(title: "Génesis 30", subtitle: "2.ª de 3 leituras", intro: false).title.size, 64)
         XCTAssertEqual(
-            CoverArtRenderer.planLayout(title: "Cântico dos Cânticos 2", subtitle: "2.ª de 3 leituras", intro: false).title.size, 58)
+            CoverArtRenderer.planLayout(title: "Cântico dos Cânticos 2", subtitle: "2.ª de 3 leituras", intro: false).title.size, 52)  // Satoshi, wider
     }
 
     func testIntroBreaksAfterCommaAndDropsTo40() {

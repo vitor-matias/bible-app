@@ -11,6 +11,8 @@ const SIDE = 1000
 /** Literata's cap height, of the em. */
 const CAP = 0.701
 const CREAM = "#FDF4D5"
+/** The +365 covers' cream, the podcast website's. */
+const PLAN_CREAM = "#FFF4D4"
 const SERIF = '"Literata Variable", Georgia, serif'
 const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
 
@@ -361,9 +363,35 @@ function drawWatermark(
 const serif = (size: number, weight = 400, italic = false) =>
   `${italic ? "italic " : ""}${weight} ${size}px ${SERIF}`
 
-/** The +365 day covers' face, the podcast's own (owner); PT Serif has 400 and 700. */
+/**
+ * The +365 day covers' faces, as the podcast's website (owner): Satoshi, with
+ * PT Serif for the italic. PT Serif too where Satoshi wasn't fetched.
+ */
 const podcast = (size: number, weight = 400, italic = false) =>
-  `${italic ? "italic " : ""}${weight} ${size}px "PT Serif", serif`
+  italic
+    ? `italic ${weight} ${size}px "PT Serif", serif`
+    : `${weight} ${size}px "Satoshi", "PT Serif", serif`
+
+let satoshi: Promise<unknown> | undefined
+/** Declared here: a url() in the styles fails the build without the files. */
+const loadSatoshi = () => {
+  satoshi ??= Promise.all(
+    [
+      ["Regular", "400"],
+      ["Bold", "700"],
+    ].map(async ([name, weight]) => {
+      const face = new FontFace(
+        "Satoshi",
+        `url(/fonts/satoshi/Satoshi-${name}.ttf)`,
+        { weight },
+      )
+      document.fonts.add(await face.load())
+    }),
+  ).catch(() => {
+    satoshi = undefined
+  })
+  return satoshi
+}
 
 function measurer(
   ctx: CanvasRenderingContext2D,
@@ -476,15 +504,15 @@ function drawPlan(
   if (background) ctx.drawImage(background, 0, 0, SIDE, SIDE)
   else {
     const fallback = ctx.createLinearGradient(0, 0, SIDE, SIDE)
-    fallback.addColorStop(0, "#4E97C8")
-    fallback.addColorStop(1, "#0B3ECB")
+    fallback.addColorStop(0, "#073BCC")
+    fallback.addColorStop(1, "#4AA1CD")
     ctx.fillStyle = fallback
     ctx.fillRect(0, 0, SIDE, SIDE)
   }
   if (logo) ctx.drawImage(logo, 71.7, 371.7, 857.3, 354)
   if (art.day != null) {
     ctx.letterSpacing = "2px"
-    text(ctx, `DIA ${art.day}`, podcast(96), CREAM, 285, 308)
+    text(ctx, `DIA ${art.day}`, podcast(96, 700), PLAN_CREAM, 285, 308)
     ctx.letterSpacing = "0px"
   }
   const layout = planLayout(
@@ -501,7 +529,7 @@ function drawPlan(
       ctx,
       line,
       podcast(layout.subtitleSize, 400, true),
-      CREAM,
+      PLAN_CREAM,
       285,
       first + i * step,
     )
@@ -510,9 +538,16 @@ function drawPlan(
   const lines = layout.title.lines
   lines.forEach((line, i) => {
     const back = (lines.length - 1 - i) * 1.08 * layout.title.size
-    text(ctx, line, podcast(layout.title.size, 700), CREAM, 285, last - back)
+    text(
+      ctx,
+      line,
+      podcast(layout.title.size, 700),
+      PLAN_CREAM,
+      285,
+      last - back,
+    )
   })
-  drawSpeakers(ctx, art, CREAM, 285, 160, 635, podcast, 400)
+  drawSpeakers(ctx, art, PLAN_CREAM, 285, 160, 635, podcast, 400)
 }
 
 // Each src loaded once (a failure is tried again): a card is drawn per part.
@@ -542,6 +577,7 @@ export async function renderCoverArt(
   canvas.width = canvas.height = size
   const ctx = canvas.getContext("2d")
   if (!ctx) return null
+  if (art.kind === "plan" && document.fonts) await loadSatoshi()
   // Literata before measuring: a fallback font would set other line breaks.
   await Promise.all([
     document.fonts?.load(serif(100, 700), "Ág"),

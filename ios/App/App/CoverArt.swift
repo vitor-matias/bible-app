@@ -98,7 +98,7 @@ enum Motion {
 enum CoverArtRenderer {
     static let side: CGFloat = 1000
     static let cap: CGFloat = 0.701
-    static let cream = "#FDF4D5"
+    static let cream = "#FFF4D4"
 
     // MARK: Colourways (SPEC §2)
 
@@ -138,9 +138,19 @@ enum CoverArtRenderer {
         return CTFontCreateWithFontDescriptor(descriptor, size, nil)
     }
 
-    /// PT Serif, the podcast's own face, for the +365 day covers (owner).
+    /// Satoshi, as the podcast's website (owner), from the web bundle by its file: its internal names are blank.
+    private static let satoshi: [Bool: CTFontDescriptor] = Dictionary(uniqueKeysWithValues: [false, true].compactMap { bold in
+        guard let url = Bundle.main.url(
+                forResource: bold ? "Satoshi-Bold" : "Satoshi-Regular", withExtension: "ttf", subdirectory: "public/fonts/satoshi"),
+              let descriptor = (CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor])?.first
+        else { return nil }
+        return (bold, descriptor)
+    })
+
+    /// The +365 day covers' faces: Satoshi, with PT Serif for the italic, and where Satoshi wasn't fetched.
     static func podcastFont(_ size: CGFloat, bold: Bool = false, italic: Bool = false) -> CTFont {
-        CTFontCreateWithName((italic ? "PTSerif-Italic" : bold ? "PTSerif-Bold" : "PTSerif-Regular") as CFString, size, nil)
+        if !italic, let descriptor = satoshi[bold] { return CTFontCreateWithFontDescriptor(descriptor, size, nil) }
+        return CTFontCreateWithName((italic ? "PTSerif-Italic" : bold ? "PTSerif-Bold" : "PTSerif-Regular") as CFString, size, nil)
     }
 
     static func podcastWidth(_ text: String, _ size: CGFloat, bold: Bool = false, italic: Bool = false) -> CGFloat {
@@ -546,7 +556,7 @@ enum CoverArtRenderer {
                 logo.draw(in: logoRect, blendMode: .destinationIn, alpha: 1)
             }
         }
-        if let day { draw("DIA \(day)", podcastFont(96), cream, x: 285, baseline: 308, kern: 2, in: ctx) }
+        if let day { draw("DIA \(day)", podcastFont(96, bold: true), cream, x: 285, baseline: 308, kern: 2, in: ctx) }
 
         let layout = planLayout(title: title, subtitle: subtitle, intro: intro)
         let step = 1.2 * layout.subtitleSize
