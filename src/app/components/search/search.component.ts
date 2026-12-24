@@ -408,8 +408,13 @@ export class SearchComponent {
               generation === this.searchGeneration &&
               sharedQuery === this.lastSharedQuery
             ) {
-              // Back to passages: offered again, not opened again.
-              if (back && this.resolvePassage(sharedQuery).references.length) {
+              // Back to passages: offered again, not opened again. One that
+              // can't be opened ("Jo 99") is submitted, which says so.
+              if (
+                back &&
+                this.resolvePassage(sharedQuery).references.length &&
+                this.suggestPassages(sharedQuery, []).length
+              ) {
                 this.onTyping(sharedQuery)
               } else {
                 void this.onSearchSubmit(sharedQuery)
@@ -919,7 +924,13 @@ export class SearchComponent {
     const generation = ++this.searchGeneration
     const isStale = () => generation !== this.searchGeneration
     const revision = this.inputRevision
-    this.passageList = this.passageSuggestions.length > 1 ? this.fieldText : ""
+    // Submitted again unedited, the list has no offers left to tell it by.
+    if (this.passageSuggestions.length > 0) {
+      this.passageList =
+        this.passageSuggestions.length > 1 ? this.fieldText : ""
+    } else if (query.trim() !== this.passageList) {
+      this.passageList = ""
+    }
     this.fieldText = query.trim()
     this.opening = false
     if (this.psalmChoice) this.dropPsalmChoice()

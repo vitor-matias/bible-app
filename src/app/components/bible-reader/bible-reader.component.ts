@@ -1678,7 +1678,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     const atTop = scroller.scrollTop <= 1 && scroller.scrollLeft <= 1
     let verse: Element | null | undefined = atTop
       ? undefined
-      : this.verseBeingRead()
+      : // Not the linked one, mid-screen: the page reopens at its top.
+        this.verseBeingRead(undefined, false)
     // More than a line of the verse before it is still on screen: opened at the
     // next one, the reader would miss its end. A page opens whole.
     if (verse && this.effectiveViewMode === "scrolling") {
@@ -1788,10 +1789,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    * scroller's view), else the one filling it. Not the first with any line
    * showing: the previous verse's last line at the top moved the reader back
    * a page at every switch. On a page with none, only the next book's card,
-   * the last one before it.
+   * the last one before it. Without `preferLinked`, the first one alone.
    */
   private verseBeingRead(
     inStudy = this.studyModeActive,
+    preferLinked = true,
   ): HTMLElement | undefined {
     // What was on screen, not what is about to be: study mode scrolls its pane,
     // never pages, and the reading layout does whichever the reader chose.
@@ -1834,7 +1836,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     }
     const verses = Array.from(block.querySelectorAll<HTMLElement>("verse"))
     const linked = verses.find((verse) => verse.id === `${this.linkedVerse}`)
-    if (linked && startShowing(linked)) return linked
+    if (preferLinked && linked && startShowing(linked)) return linked
     return (
       verses.find(startShowing) ??
       verses.find((verse) =>

@@ -1383,6 +1383,50 @@ describe("SearchComponent", () => {
       expect(router.navigate).not.toHaveBeenCalled()
     })
 
+    // Without the offers, which the first submit clears, it was forgotten.
+    it("keeps the list for Back when it is submitted twice", async () => {
+      extracts({
+        "Jo 3,16; Jo 2,1": [
+          reference("Jo", 3, 16),
+          { ...reference("Jo", 2, 1), index: 9 },
+        ],
+        "Jo 2,1": [reference("Jo", 2, 1)],
+      })
+      bookService.findBook.mockReturnValue(john)
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      apiService.getVerse.mockReturnValueOnce(
+        throwError(() => new Error("Offline - verse not cached")),
+      )
+      component.onTyping("Jo 3,16; Jo 2,1")
+      await component.onSearchSubmit("Jo 3,16; Jo 2,1")
+      apiService.getVerse.mockReturnValue(of({} as Verse))
+      await component.onSearchSubmit("Jo 3,16; Jo 2,1")
+
+      expect(router.navigate).toHaveBeenCalledTimes(1)
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        `q=${encodeURIComponent("Jo 3,16; Jo 2,1")}`,
+      )
+    })
+
+    // Neither offered nor searched, it left the blank page's hint.
+    it("says on Back too that a passage does not exist", async () => {
+      extracts({ "Jo 99": [reference("Jo", 99)] })
+      bookService.findBook.mockReturnValue(john)
+      fixture.destroy()
+      navigationTrigger = "popstate"
+      queryParamMapSubject.next(convertToParamMap({ q: "Jo 99" }))
+      const back = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      navigationTrigger = null
+      back.detectChanges()
+
+      await vi.waitFor(() =>
+        expect(back.componentInstance.noSuchPassage).toBe(true),
+      )
+    })
+
     // The list kept its claim on Back after it had opened nothing.
     it("leaves Back to the results when a passage of a list couldn't open", async () => {
       apiService.search.mockReturnValue(

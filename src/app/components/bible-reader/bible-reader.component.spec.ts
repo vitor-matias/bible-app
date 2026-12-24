@@ -3630,6 +3630,23 @@ describe("BibleReaderComponent", () => {
       expect(preferencesServiceSpy.setLastChapterNumber).toHaveBeenCalledWith(1)
     })
 
+    // A link centres its verse: the one before it was saved, neither the
+    // linked one nor the one at the top.
+    it("notes the verse at the top, not the linked one below it", async () => {
+      route().queryParams = { verseStart: "20" }
+      await open()
+      verse(18).scrollIntoView({ block: "start" })
+      const view = drawer().getBoundingClientRect()
+      // Room for the linked verse's start under the two above it.
+      drawer().style.height = `${view.height + 2000}px`
+      window.dispatchEvent(new Event("pagehide"))
+
+      expect(verse(20).getClientRects()[0].top).toBeLessThan(
+        drawer().getBoundingClientRect().bottom,
+      )
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(18)
+    })
+
     // Opened at the next verse, the reader would miss the end of this one.
     it("notes the verse the reader is partway through", async () => {
       await open()
