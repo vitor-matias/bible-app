@@ -5,16 +5,21 @@ import {
 } from "@angular/common/http/testing"
 import { computed, signal } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
-import { Router } from "@angular/router"
+import {
+  NavigationEnd,
+  Router,
+  type Event as RouterEvent,
+} from "@angular/router"
 import { SwPush } from "@angular/service-worker"
 import { Capacitor } from "@capacitor/core"
-import { NEVER, type Observable } from "rxjs"
+import { NEVER, type Observable, Subject } from "rxjs"
 import type { Mock } from "vitest"
 import { lastCall } from "../testing/spy-obj"
 import { APP_PLUGIN, LOCAL_NOTIFICATIONS_PLUGIN } from "../tokens"
 import { localDay, Mais365Service, type PlanDay } from "./mais365.service"
 import {
   FALLBACK_BODY,
+  LAST_BODY,
   Mais365ReminderService,
   pendingAt,
   reminderSchedule,
@@ -36,19 +41,38 @@ describe("reminderSchedule", () => {
   const next = { day: 12, title: "A torre de Babel" }
   // 26 Nov 2026, 07:00 local.
   const morning = new Date(2026, 10, 26, 7, 0)
+  const activeOn = localDay(morning)
 
-  it("schedules the next 14 days at the time, today's included", () => {
+  it("schedules the week after the last activity, then a goodbye", () => {
     const reminders = reminderSchedule(morning, {
       time: "08:30",
       readOn: null,
       next,
+      activeOn,
     })
-    expect(reminders.length).toBe(14)
+    expect(reminders.length).toBe(9)
     expect(reminders[0].at).toEqual(new Date(2026, 10, 26, 8, 30))
-    expect(reminders[13].at).toEqual(new Date(2026, 11, 9, 8, 30))
+    expect(reminders[7].title).toBe("+365 · Dia 12")
+    expect(reminders[8]).toEqual({
+      id: 20261204,
+      at: new Date(2026, 11, 4, 8, 30),
+      title: "+365",
+      body: LAST_BODY,
+    })
     expect(reminders.map((r) => r.id).slice(0, 7)).toEqual([
       20261126, 20261127, 20261128, 20261129, 20261130, 20261201, 20261202,
     ])
+  })
+
+  it("counts the days already gone without activity, and stops after the 8th", () => {
+    const since = (activeOn: string) =>
+      reminderSchedule(morning, { time: "08:30", readOn: null, next, activeOn })
+    expect(since("2026-11-19").map(({ body }) => body)).toEqual([
+      "A torre de Babel",
+      LAST_BODY,
+    ])
+    expect(since("2026-11-18").map(({ body }) => body)).toEqual([LAST_BODY])
+    expect(since("2026-11-17")).toEqual([])
   })
 
   it("says the next day to read", () => {
@@ -56,6 +80,7 @@ describe("reminderSchedule", () => {
       time: "08:30",
       readOn: null,
       next,
+      activeOn,
     })
     expect(first.title).toBe("+365 · Dia 12")
     expect(first.body).toBe("A torre de Babel")
@@ -67,6 +92,7 @@ describe("reminderSchedule", () => {
       time: "08:30",
       readOn: null,
       next: { day: 6.5, title: "Introdução aos Patriarcas" },
+      activeOn,
     })
     expect(first.title).toBe("+365")
     expect(first.body).toBe("Introdução aos Patriarcas")
@@ -77,6 +103,7 @@ describe("reminderSchedule", () => {
       time: "08:30",
       readOn: null,
       next: null,
+      activeOn,
     })
     expect(first.title).toBe("+365")
     expect(first.body).toBe(FALLBACK_BODY)
@@ -87,8 +114,9 @@ describe("reminderSchedule", () => {
       time: "08:30",
       readOn: localDay(morning),
       next,
+      activeOn,
     })
-    expect(reminders.length).toBe(13)
+    expect(reminders.length).toBe(8)
     expect(reminders[0].id).toBe(20261127)
   })
 
@@ -97,6 +125,7 @@ describe("reminderSchedule", () => {
       time: "08:30",
       readOn: "2026-11-25",
       next,
+      activeOn,
     })
     expect(reminders[0].id).toBe(20261126)
   })
@@ -106,8 +135,9 @@ describe("reminderSchedule", () => {
       time: "08:30",
       readOn: null,
       next,
+      activeOn,
     })
-    expect(reminders.length).toBe(13)
+    expect(reminders.length).toBe(8)
     expect(reminders[0].id).toBe(20261127)
   })
 })
@@ -133,6 +163,7 @@ describe("Mais365ReminderService", () => {
     localStorage.removeItem("mais365Reminder")
     localStorage.removeItem("mais365ReminderTime")
     localStorage.removeItem("mais365ReminderOnlyUnread")
+    localStorage.removeItem("mais365ReminderActiveOn")
     days = signal([planDay(11, "Noé"), planDay(12, "A torre de Babel")])
     done = signal([11])
     doneOn = signal({ 11: "2026-11-20" })
@@ -171,6 +202,7 @@ describe("Mais365ReminderService", () => {
     localStorage.removeItem("mais365Reminder")
     localStorage.removeItem("mais365ReminderTime")
     localStorage.removeItem("mais365ReminderOnlyUnread")
+    localStorage.removeItem("mais365ReminderActiveOn")
   })
 
   function setup(providers: unknown[] = []) {
@@ -205,7 +237,7 @@ describe("Mais365ReminderService", () => {
       Mock
     > & { schedule: Mock; addListener: Mock }
     let app: { addListener: Mock }
-    let router: { navigate: Mock }
+    let router: { navigate: Mock; events: Subject<RouterEvent>; url: string }
 
     beforeEach(() => {
       vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true)
@@ -218,7 +250,11 @@ describe("Mais365ReminderService", () => {
         addListener: vi.fn().mockResolvedValue({ remove: vi.fn() }),
       }
       app = { addListener: vi.fn().mockResolvedValue({ remove: vi.fn() }) }
-      router = { navigate: vi.fn().mockResolvedValue(true) }
+      router = {
+        navigate: vi.fn().mockResolvedValue(true),
+        events: new Subject(),
+        url: "/",
+      }
     })
 
     const native = () =>
@@ -242,7 +278,7 @@ describe("Mais365ReminderService", () => {
       expect(service.enabled()).toBe(true)
       expect(plan.load).toHaveBeenCalled()
       const [{ notifications: scheduled }] = lastCall(notifications.schedule)
-      expect(scheduled.length).toBeGreaterThanOrEqual(13)
+      expect(scheduled.length).toBeGreaterThanOrEqual(8)
       expect(scheduled[0]).toEqual(
         expect.objectContaining({
           title: "+365 · Dia 12",
@@ -287,6 +323,21 @@ describe("Mais365ReminderService", () => {
     // Review: after a cold start offline nothing was scheduled by this
     // instance, and a new time or «only if unread» never reached the apps.
     it("applies a new time and «only if unread» after a cold start offline", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] })
+      vi.setSystemTime(new Date(2026, 10, 26, 7, 0))
+      notifications.getPending.mockResolvedValue({
+        notifications: reminderSchedule(new Date(), {
+          time: "08:00",
+          readOn: null,
+          next: { day: 12, title: "A torre de Babel" },
+          activeOn: "2026-11-26",
+        }).map(({ id, title, body, at }) => ({
+          id,
+          title,
+          body,
+          schedule: { at: at.toISOString() },
+        })),
+      })
       localStorage.setItem("mais365Reminder", "true")
       ;(plan["plan"] as { error: ReturnType<typeof signal> }).error.set(
         new Error("offline"),
@@ -296,22 +347,125 @@ describe("Mais365ReminderService", () => {
       await settle()
       // The first look changes nothing: the named reminders stay.
       expect(notifications.schedule).not.toHaveBeenCalled()
+      expect(notifications.cancel).not.toHaveBeenCalled()
       service.setTime("21:00")
       await settle()
       expect(notifications.schedule).toHaveBeenCalledTimes(1)
       const [{ notifications: first }] = lastCall(notifications.schedule)
       const at = first[0].schedule.at as Date
       expect([at.getHours(), at.getMinutes()]).toEqual([21, 0])
-      expect(first[0].title).toBe("+365")
-      expect(first[0].body).toBe(FALLBACK_BODY)
+      expect(first[0].title).toBe("+365 · Dia 12")
+      expect(first[0].body).toBe("A torre de Babel")
+      expect(first.at(-1).body).toBe(LAST_BODY)
+      // Nothing changed: no reschedule storm.
+      await settle()
+      expect(notifications.schedule).toHaveBeenCalledTimes(1)
       service.setOnlyUnread(false)
       await settle()
       expect(notifications.schedule).toHaveBeenCalledTimes(2)
       const [{ notifications: second }] = lastCall(notifications.schedule)
-      expect(second[0].body).toBe(FALLBACK_BODY)
-      // Nothing changed: no reschedule storm.
-      await settle()
-      expect(notifications.schedule).toHaveBeenCalledTimes(2)
+      expect(second[0].body).toBe("A torre de Babel")
+    })
+
+    describe("without activity", () => {
+      const bodies = () =>
+        lastCall(notifications.schedule)[0].notifications.map(
+          ({ body }: { body: string }) => body,
+        )
+      const open = (url: string) => {
+        router.url = url
+        router.events.next(new NavigationEnd(1, url, url))
+      }
+
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["Date"] })
+        vi.setSystemTime(new Date(2026, 10, 26, 7, 0))
+        localStorage.setItem("mais365Reminder", "true")
+        doneOn.set({ 11: "2026-11-10" })
+      })
+
+      it("stays silent past the goodbye, whatever else is opened, until +365 is", async () => {
+        localStorage.setItem("mais365ReminderActiveOn", "2026-11-17")
+        const service = native()
+        await settle()
+        open("/gn/1")
+        await settle()
+        expect(notifications.schedule).not.toHaveBeenCalled()
+        // The switch stays on.
+        expect(service.enabled()).toBe(true)
+        open("/mais365?dia=3")
+        await settle()
+        expect(bodies().length).toBe(9)
+        expect(bodies()[0]).toBe("A torre de Babel")
+        expect(localStorage.getItem("mais365ReminderActiveOn")).toBe(
+          "2026-11-26",
+        )
+      })
+
+      it("resumes when the app comes back with +365 still on screen", async () => {
+        localStorage.setItem("mais365ReminderActiveOn", "2026-11-17")
+        router.url = "/mais365"
+        native()
+        await settle()
+        expect(notifications.schedule).not.toHaveBeenCalled()
+        document.dispatchEvent(new Event("visibilitychange"))
+        await settle()
+        expect(bodies().length).toBe(9)
+      })
+
+      it("resumes from the goodbye's tap", async () => {
+        localStorage.setItem("mais365ReminderActiveOn", "2026-11-17")
+        native()
+        await settle()
+        notifications.addListener.mock.calls[0][1]({})
+        await settle()
+        expect(bodies().length).toBe(9)
+      })
+
+      // Read from the reader: +365 itself never opened.
+      it("resumes once a plan day is read, also when reminding every day", async () => {
+        localStorage.setItem("mais365ReminderActiveOn", "2026-11-17")
+        localStorage.setItem("mais365ReminderOnlyUnread", "false")
+        native()
+        await settle()
+        expect(notifications.schedule).not.toHaveBeenCalled()
+        done.set([11, 12])
+        doneOn.set({ 11: "2026-11-10", 12: "2026-11-26" })
+        await settle()
+        expect(bodies().length).toBe(9)
+      })
+
+      it("resumes offline too, where the plan fails to load", async () => {
+        localStorage.setItem("mais365ReminderActiveOn", "2026-11-17")
+        days.set([])
+        ;(plan["plan"] as { error: ReturnType<typeof signal> }).error.set(
+          new Error("offline"),
+        )
+        native()
+        await settle()
+        expect(notifications.schedule).not.toHaveBeenCalled()
+        open("/mais365")
+        await settle()
+        expect(bodies()).toEqual([...Array(8).fill(FALLBACK_BODY), LAST_BODY])
+      })
+
+      // Turned on before the day of activity was kept, and last read long ago.
+      it("counts from now for reminders on since before, once", async () => {
+        native()
+        await settle()
+        expect(bodies().length).toBe(9)
+        expect(localStorage.getItem("mais365ReminderActiveOn")).toBe(
+          "2026-11-26",
+        )
+      })
+
+      it("takes no day ahead (a clock set wrong) as activity", async () => {
+        localStorage.setItem("mais365ReminderActiveOn", "2099-01-01")
+        native()
+        await settle()
+        // The day read, 16 days ago, is the last.
+        expect(notifications.schedule).not.toHaveBeenCalled()
+      })
     })
 
     it("stays off when refused, and says why", async () => {
@@ -481,6 +635,7 @@ describe("Mais365ReminderService", () => {
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         readOn: "2026-11-20",
         next: { day: 12, title: "A torre de Babel" },
+        activeOn: localDay(new Date()),
       })
       put.flush(null, { status: 204, statusText: "No Content" })
       await enabling
@@ -564,6 +719,39 @@ describe("Mais365ReminderService", () => {
           next: null,
         }),
       )
+      put.flush(null, { status: 204, statusText: "No Content" })
+    })
+
+    it("counts from the day it is turned on", async () => {
+      localStorage.setItem("mais365ReminderActiveOn", "2026-11-21")
+      push.subscribe.mockResolvedValue(subscription)
+      const service = web()
+      const enabling = service.enable()
+      http.expectOne("v1/mais365/reminders/key").flush({ publicKey: "KEY" })
+      const put = await vi.waitFor(() => http.expectOne("v1/mais365/reminders"))
+      expect(put.request.body.activeOn).toBe(localDay(new Date()))
+      put.flush(null, { status: 204, statusText: "No Content" })
+      await enabling
+    })
+
+    it("tells the server +365 was opened", async () => {
+      vi.useFakeTimers()
+      localStorage.setItem("mais365Reminder", "true")
+      localStorage.setItem("mais365ReminderActiveOn", "2026-11-21")
+      current = subscription
+      web()
+      TestBed.tick()
+      await vi.advanceTimersByTimeAsync(1100)
+      const before = http.expectOne("v1/mais365/reminders")
+      expect(before.request.body.activeOn).toBe("2026-11-21")
+      before.flush(null, { status: 204, statusText: "No Content" })
+      const router = TestBed.inject(Router)
+      vi.spyOn(router, "url", "get").mockReturnValue("/mais365")
+      document.dispatchEvent(new Event("visibilitychange"))
+      TestBed.tick()
+      await vi.advanceTimersByTimeAsync(1100)
+      const put = http.expectOne("v1/mais365/reminders")
+      expect(put.request.body.activeOn).toBe(localDay(new Date()))
       put.flush(null, { status: 204, statusText: "No Content" })
     })
 

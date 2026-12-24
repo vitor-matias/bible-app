@@ -1,9 +1,16 @@
 import { HttpClient, HttpErrorResponse } from "@angular/common/http"
-import { computed, effect, Injectable, inject, signal } from "@angular/core"
-import { Router } from "@angular/router"
+import {
+  computed,
+  DestroyRef,
+  effect,
+  Injectable,
+  inject,
+  signal,
+} from "@angular/core"
+import { NavigationEnd, Router } from "@angular/router"
 import { SwPush } from "@angular/service-worker"
 import { Capacitor } from "@capacitor/core"
-import { firstValueFrom, timeout } from "rxjs"
+import { filter, firstValueFrom, timeout } from "rxjs"
 import { apiBaseUrl } from "../config"
 import { APP_PLUGIN, LOCAL_NOTIFICATIONS_PLUGIN } from "../tokens"
 import { localDay, Mais365Service } from "./mais365.service"
@@ -13,10 +20,16 @@ const ENABLED_KEY = "mais365Reminder"
 const TIME_KEY = "mais365ReminderTime"
 const ONLY_UNREAD_KEY = "mais365ReminderOnlyUnread"
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
-/** How many days ahead the apps schedule: the app opened once a fortnight keeps them coming. */
-const AHEAD = 14
+const ACTIVE_ON_KEY = "mais365ReminderActiveOn"
+/**
+ * Daily for a week without activity, a goodbye the day after, then silence
+ * until there is some. bible-api's reminders.ts does the same for the web.
+ */
+const LAST_DAY = 8
 
 export const FALLBACK_BODY = "A leitura de hoje espera por si."
+export const LAST_BODY =
+  "Vamos parar os lembretes. Abra o +365 quando quiser retomar."
 
 /** What a reminder says, and what the server is told. */
 export interface ReminderState {
@@ -25,6 +38,8 @@ export interface ReminderState {
   readOn: string | null
   /** The next day to read; none once the reader has caught up. */
   next: { day: number; title: string } | null
+  /** The latest local day with activity: a plan day read, or +365 opened. */
+  activeOn: string
 }
 
 export interface ScheduledReminder {
@@ -36,17 +51,19 @@ export interface ScheduledReminder {
 }
 
 /**
- * The apps' reminders for the next AHEAD days at `time`, but not today's once
- * a day was read today or its time has gone.
+ * The apps' reminders at `time` until LAST_DAY, but not today's once a day was
+ * read today or its time has gone.
  */
 export function reminderSchedule(
   now: Date,
-  { time, readOn, next }: ReminderState,
+  { time, readOn, next, activeOn }: ReminderState,
 ): ScheduledReminder[] {
   const [hours, minutes] = time.split(":").map(Number)
   const readToday = readOn === localDay(now)
   const reminders: ScheduledReminder[] = []
-  for (let i = 0; i < AHEAD; i++) {
+  const inactive =
+    (Date.parse(localDay(now)) - Date.parse(activeOn)) / 86_400_000
+  for (let i = 0; inactive + i <= LAST_DAY; i++) {
     // From the date, not +24 h: a change of clocks keeps the hour.
     const at = new Date(
       now.getFullYear(),
@@ -56,13 +73,16 @@ export function reminderSchedule(
       minutes,
     )
     if (i === 0 && (readToday || at <= now)) continue
+    const last = inactive + i === LAST_DAY
     reminders.push({
       id: Number(localDay(at).replaceAll("-", "")),
       at,
       // An introduction (Dia 6.5 in the data) is no «Dia»: its name says it.
       title:
-        next && Number.isInteger(next.day) ? `+365 · Dia ${next.day}` : "+365",
-      body: next?.title ?? FALLBACK_BODY,
+        !last && next && Number.isInteger(next.day)
+          ? `+365 · Dia ${next.day}`
+          : "+365",
+      body: last ? LAST_BODY : (next?.title ?? FALLBACK_BODY),
     })
   }
   return reminders
@@ -86,8 +106,8 @@ function store(key: string, value: string): void {
 
 /**
  * A daily +365 reminder, only on days not read yet. The apps schedule local
- * notifications a fortnight ahead; the web subscribes to push, and bible-api
- * sends it unless told the day was read.
+ * notifications up to the goodbye (LAST_DAY); the web subscribes to push, and
+ * bible-api sends it unless told the day was read.
  */
 /** How long turning it on waits for the service worker to be active. */
 export const WORKER_WAIT_MS = 10_000
@@ -126,6 +146,11 @@ export class Mais365ReminderService {
   readonly onlyUnread = signal(stored(ONLY_UNREAD_KEY) !== "false")
   /** Why turning it on failed: said under the switch. */
   readonly problem = signal<string | null>(null)
+  /**
+   * The day +365 was last opened, or this turned on. Reminders on since before
+   * it was kept: from now, so none stop without their goodbye.
+   */
+  private readonly openedOn = signal(stored(ACTIVE_ON_KEY))
   /** Asking for permission, or the server. */
   readonly busy = signal(false)
 
@@ -151,7 +176,44 @@ export class Mais365ReminderService {
         today && !this.plan.done().includes(today.day)
           ? { day: today.day, title: today.title }
           : null,
+      activeOn: this.lastActive(),
     }
+  }
+
+  private lastActive(): string {
+    const today = localDay(new Date())
+    return (
+      // Stored too: another tab may have opened +365 since.
+      [this.openedOn(), stored(ACTIVE_ON_KEY), this.plan.lastReadOn()]
+        // Not a day ahead (a clock set wrong): it would hold off the goodbye.
+        .filter((day): day is string => !!day && day <= today)
+        .sort()
+        .at(-1) ?? today
+    )
+  }
+
+  private keepActive(): void {
+    const today = localDay(new Date())
+    this.openedOn.set(today)
+    store(ACTIVE_ON_KEY, today)
+  }
+
+  /** +365 on screen: just opened, or come back to. */
+  private watchPlanPage(): void {
+    const check = () => {
+      if (
+        document.visibilityState === "visible" &&
+        this.router.url.split(/[?#]/)[0] === "/mais365"
+      )
+        this.keepActive()
+    }
+    this.router.events
+      .pipe(filter((event) => event instanceof NavigationEnd))
+      .subscribe(check)
+    document.addEventListener("visibilitychange", check)
+    inject(DestroyRef).onDestroy(() =>
+      document.removeEventListener("visibilitychange", check),
+    )
   }
 
   /** The native schedule's changes in order: a slow cancel can't undo a newer one. */
@@ -160,12 +222,12 @@ export class Mais365ReminderService {
   private firstSchedule = false
   /** What the apps' reminders were last set to: their names kept offline. */
   private lastScheduled?: ReminderState
-  /** The time and «only if unread» last seen, scheduled or not: a cold start's baseline. */
-  private lastSeen?: ReminderState
   private putTimer: ReturnType<typeof setTimeout> | undefined
   private lastPut = ""
 
   constructor() {
+    if (!this.openedOn()) this.keepActive()
+    this.watchPlanPage()
     effect(() => {
       if (this.enabled()) this.plan.load()
     })
@@ -176,28 +238,30 @@ export class Mais365ReminderService {
         if (!state) return
         // A plan that failed to load (offline) would swap the named reminders
         // for generic ones: they stay, but for the first turning on (review).
-        // A new time or «only if unread» still applies, to what they name (review).
-        // After a cold start there is no last: what the effect saw before
-        // stands in, and a change gets the generic text at the new time (review).
-        const last = this.lastScheduled ?? this.lastSeen
-        this.lastSeen = state
+        // A new time, «only if unread» or activity still applies, to what they
+        // name (review). After a cold start there is no last: the ones booked
+        // say it (reschedule).
+        const last = this.lastScheduled
         if (this.plan.plan.error() && !this.firstSchedule) {
           if (
-            !last ||
-            (last.time === state.time && last.readOn === state.readOn)
+            last?.time === state.time &&
+            last.readOn === state.readOn &&
+            last.activeOn === state.activeOn
           )
             return
-          state = { ...state, next: this.lastScheduled ? last.next : null }
+          state = { ...state, next: last?.next ?? null }
         }
         this.firstSchedule = false
         this.lastScheduled = state
-        this.reschedule(state)
+        this.reschedule(state, !!this.plan.plan.error())
       })
       void this.app
         .addListener("resume", () => this.resumed.update((n) => n + 1))
         .catch(() => {})
       void this.notifications
         .addListener("localNotificationActionPerformed", () => {
+          // Here too: with +365 already on screen nothing is navigated to.
+          this.keepActive()
           void this.router.navigate(["/mais365"])
         })
         .catch(() => {})
@@ -218,6 +282,7 @@ export class Mais365ReminderService {
     if (this.unsupported || this.busy()) return
     this.problem.set(null)
     this.busy.set(true)
+    this.keepActive()
     try {
       if (this.native) {
         let { display } = await this.notifications.checkPermissions()
@@ -416,15 +481,26 @@ export class Mais365ReminderService {
   }
 
   /**
-   * The apps: what's pending made the coming fortnight's, or nothing. Only
-   * what changed is cancelled and booked: done on every open, all fourteen
+   * The apps: what's pending made the coming days', or nothing. Only
+   * what changed is cancelled and booked: done on every open, all of them
    * cancelled and booked again, Android shed the repeated cancels (Pixel).
+   * `offline`, with no next day known, they keep the name the booked ones have.
    */
-  private reschedule(state: ReminderState | null): void {
+  private reschedule(state: ReminderState | null, offline = false): void {
     this.queue = this.queue
       .then(async () => {
         const { notifications: pending } = await this.notifications.getPending()
-        const reminders = state ? reminderSchedule(new Date(), state) : []
+        let reminders = state ? reminderSchedule(new Date(), state) : []
+        const named =
+          offline && !state?.next
+            ? pending.find(({ body }) => body !== LAST_BODY)
+            : undefined
+        if (named) {
+          const { title, body } = named
+          reminders = reminders.map((r) =>
+            r.body === LAST_BODY ? r : { ...r, title, body },
+          )
+        }
         const wanted = new Map(reminders.map((r) => [r.id, r]))
         const booked = (p: (typeof pending)[number]) => {
           const r = wanted.get(p.id)
