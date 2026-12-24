@@ -60,7 +60,10 @@ import { AnalyticsService } from "../../services/analytics.service"
 import { AutoScrollService } from "../../services/auto-scroll.service"
 import { BackButtonService } from "../../services/back-button.service"
 import { BibleApiService } from "../../services/bible-api.service"
-import { BibleReaderAnimationService } from "../../services/bible-reader-animation.service"
+import {
+  BibleReaderAnimationService,
+  LAYOUT_SETTLE_MS,
+} from "../../services/bible-reader-animation.service"
 import { BookService } from "../../services/book.service"
 import { REVERT_STATE } from "../../services/depth-location-strategy"
 import { HapticsService } from "../../services/haptics.service"
@@ -1768,6 +1771,19 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck()
     this.pagedNav?.relayout()
     this.keepPlace?.restore()
+  }
+
+  /**
+   * The page is about to be moved to keep the reader's line, often just after
+   * a pinch: no scrolling of theirs, to hide the bars or the arrows for. The
+   * scroll event may come late, behind the layout of a long chapter.
+   */
+  onPlaceKept(): void {
+    this.nativeChrome.holdBars(LAYOUT_SETTLE_MS)
+    this.arrowsHeldUntil = Math.max(
+      this.arrowsHeldUntil,
+      performance.now() + LAYOUT_SETTLE_MS,
+    )
   }
 
   checkIfNextVerseStartsWithQuote(index: number): boolean {

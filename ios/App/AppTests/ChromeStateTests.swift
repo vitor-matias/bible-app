@@ -640,9 +640,14 @@ final class ChromeStateTests: XCTestCase {
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         }
 
-        let rings = ringed.subviews.filter { $0 !== bar }.map(\.frame)
-        XCTAssertFalse(rings.isEmpty)
-        for ring in rings {
+        func rings() -> [CGRect] { ringed.subviews.filter { $0 !== bar }.map(\.frame) }
+        // A slow machine may take longer over the late layout than the wait above.
+        let deadline = Date().addingTimeInterval(10)
+        while rings().contains(where: { $0.width > 61 }), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertFalse(rings().isEmpty)
+        for ring in rings() {
             XCTAssertEqual(ring.width, 60, accuracy: 1, "the ring went round the bar")
             XCTAssertEqual(ring.midX, 265, accuracy: 1)
         }

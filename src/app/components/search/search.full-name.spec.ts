@@ -88,7 +88,10 @@ describe("SearchComponent, a book's full name in a reference", () => {
             getAvailableBooks: () => of(books),
             getIntros: () => of([]),
             getVerse: () => of({}),
-            getChapter: () => of({ verses: [{ number: 1 }, { number: 20 }] }),
+            getChapter: (_book: string, chapter: number) =>
+              of({
+                verses: [{ number: 1 }, { number: chapter === 119 ? 176 : 20 }],
+              }),
             search,
           },
         },
@@ -225,6 +228,21 @@ describe("SearchComponent, a book's full name in a reference", () => {
     expect(component.unreadNote).toBe("")
   })
 
+  // Each verse settles on its own psalm: none lost, and none twice.
+  it.each([
+    ["Jo 3,16; Sl 118,200; 118,145", ["João 3,16", "Salmo 119 (118),145"]],
+    ["Sl 118,145; 119,145", ["Salmo 119 (118),145"]],
+    ["Sl 118,145; 118,169", ["Salmo 119 (118),145", "Salmo 119 (118),169"]],
+  ])("settles the psalms of «%s»", async (query, labels) => {
+    component.onTyping(query)
+
+    await vi.waitFor(() =>
+      expect(component.passageSuggestions.map((s) => s.label)).toEqual(
+        labels.map((label) => `Abrir ${label}`),
+      ),
+    )
+  })
+
   // «1. Samuel 3» searched for "1".
   it.each(["1. Sem 3", "1. amor"])(
     "searches «%s», no reference, as typed",
@@ -266,6 +284,10 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Jo 3, 1 Lc 4,5", ["João 3,1", "Lucas 4,5"]],
     ["Jo 3,1.3 Lc 4,5", ["João 3,1-3", "Lucas 4,5"]],
     ["Jo 3,1 até 5", ["João 3,1"]],
+    ["Jo 14, 1 até 6", ["João 14,1"]],
+    ["Gn 1, 1 até 2,4", ["Génesis 1,1", "Génesis 2,4"]],
+    ["Mc 5,1.3 ou 5,10", ["Marcos 5,1-3", "Marcos 5,10"]],
+    ["Lc 2,1.3 até 5", ["Lucas 2,1-3"]],
     ["Gn 1,1 até 2,4", ["Génesis 1,1", "Génesis 2,4"]],
     ["Is 12,1ab.2cd.3", ["Isaías 12,1-2"]],
     // A dot after a book's number, and one between two references.

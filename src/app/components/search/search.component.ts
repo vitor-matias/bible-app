@@ -46,6 +46,7 @@ import {
   pairedReference,
   parsePsalmPair,
   psalmFromLiturgical,
+  psalmOfLiturgicalVerse,
 } from "../../utils/psalms"
 import {
   foldText,
@@ -596,19 +597,21 @@ export class SearchComponent {
     }
     // "Jo 99": nothing to open. Return says so (onSearchSubmit).
     if (beyondBook(target)) return null
-    if (isAmbiguousPsalm(target)) {
-      return {
-        label: `Escolher o Salmo ${chapter}`,
-        query,
-        ...(verseStart !== undefined ? { psalm: target } : {}),
-      }
-    }
     // The reader opens whole verses; the label keeps "9a" as typed.
     const verses =
       target.citedVerses ??
       (verseEnd && verseEnd !== verseStart
         ? `${verseStart}-${verseEnd}`
         : verseStart)
+    if (isAmbiguousPsalm(target)) {
+      return verses === undefined
+        ? { label: `Escolher o Salmo ${chapter}`, query }
+        : {
+            label: `Escolher o Salmo ${chapter},${verses}`,
+            query,
+            psalm: target,
+          }
+    }
     return { label: `Abrir ${passageLabel(book, chapter, verses)}`, query }
   }
 
@@ -618,45 +621,59 @@ export class SearchComponent {
    */
   private async settlePsalmOffers(offers: Offer[]): Promise<void> {
     for (const offer of [...offers]) {
-      const target = offer.psalm
-      if (target?.verseStart === undefined) continue
-      const psalms = await this.psalmsWithVerse(
-        target.chapter,
-        target.verseStart,
-      )
+      if (offer.psalm?.verseStart === undefined) continue
+      const psalms = await this.psalmsWithVerse(offer.psalm)
       // Typed on, or taken up, meanwhile.
       if (offers !== this.passageSuggestions) return
       if (psalms.length > 1) continue
-      if (psalms.length === 0) {
-        // Return opens the first: no other offer without it (suggestPassages).
-        const others =
-          offer === offers[0] ? [] : offers.filter((o) => o !== offer)
-        offers.splice(0, offers.length, ...others)
-      } else {
-        const settled = this.suggestPassage(
-          { ...target, chapter: psalms[0], pairedPsalm: true },
-          offer.query,
-        )
-        if (settled) offer.label = settled.label
-      }
+      const settled = psalms[0] && this.suggestPassage(psalms[0], offer.query)
+      if (settled) offer.label = settled.label
+      // Return opens the first: no other offer without it (suggestPassages).
+      const kept =
+        !settled && offer === offers[0]
+          ? []
+          : offers.filter(
+              (o, i) =>
+                (settled || o !== offer) &&
+                // "Sl 118,145; 119,145" may be the same, once settled.
+                offers.findIndex(({ label }) => label === o.label) === i,
+            )
+      offers.splice(0, offers.length, ...kept)
       this.cdr.detectChanges()
     }
   }
 
-  /** Which of the psalms a bare number may mean have the verse asked for. */
+  /**
+   * The passages a psalm number and verse may mean, here and as at Mass, each
+   * by its own verses, where the psalm has the verse.
+   */
   private async psalmsWithVerse(
-    psalm: number,
-    verse: number,
-  ): Promise<number[]> {
-    const liturgical = psalmFromLiturgical(psalm)
-    const psalms = liturgical ? [psalm, liturgical.psalm] : [psalm]
-    // The liturgy's 113 goes on in this edition's 115, printed "(113,9-26)":
-    // these two lacking a verse doesn't mean there is none.
-    if (psalm === 113) return psalms
+    target: PassageTarget,
+  ): Promise<PassageTarget[]> {
+    const { chapter, verseStart = 1, verseEnd, citedVerses } = target
+    const here = { ...target, pairedPsalm: true }
+    const liturgical = psalmOfLiturgicalVerse(chapter, verseStart)
+    const psalms = [here]
+    if (liturgical) {
+      const { psalm, shift } = liturgical
+      psalms.push({
+        ...here,
+        chapter: psalm,
+        verseStart: verseStart - shift,
+        ...(verseEnd ? { verseEnd: verseEnd - shift } : {}),
+        ...(citedVerses
+          ? {
+              citedVerses: citedVerses.replace(/\d+/g, (n) =>
+                String(Number(n) - shift),
+              ),
+            }
+          : {}),
+      })
+    }
     const has = await Promise.all(
-      psalms.map((number) =>
+      psalms.map(({ chapter, verseStart = 1 }) =>
         firstValueFrom(
-          this.apiService.getChapter(PSALMS_BOOK_ID, number),
+          this.apiService.getChapter(PSALMS_BOOK_ID, chapter),
           // Offline and not saved: it can't be told, so it stays offered.
         ).then(
           // Up to the last one: "20-21" may be stored as one, under 20.
@@ -664,7 +681,7 @@ export class SearchComponent {
             !verses?.length ||
             verses.some(
               ({ number, numberLabel }) =>
-                verse <=
+                verseStart <=
                 Math.max(number, Number(numberLabel?.split(/\D+/).at(-1)) || 0),
             ),
           () => true,
@@ -893,10 +910,7 @@ export class SearchComponent {
     // Only a psalm that has the verse asked for can be meant.
     if (target && isAmbiguousPsalm(target) && target.verseStart !== undefined) {
       this.opening = true
-      const psalms = await this.psalmsWithVerse(
-        target.chapter,
-        target.verseStart,
-      )
+      const psalms = await this.psalmsWithVerse(target)
       if (isStale()) return
       this.opening = false
       // Edited meanwhile, or in neither psalm: nothing to open or to ask.
@@ -908,9 +922,7 @@ export class SearchComponent {
         this.catchUp()
         return
       }
-      if (psalms.length === 1) {
-        target = { ...target, chapter: psalms[0], pairedPsalm: true }
-      }
+      if (psalms.length === 1) target = psalms[0]
     }
 
     if (target && isAmbiguousPsalm(target)) {
@@ -975,21 +987,25 @@ export class SearchComponent {
           }
         }
         if (isStale()) return
-        const navigated = await this.router.navigate(
-          [
-            "/",
-            targetBook.id,
-            isIntro ? BookService.INTRO_URL_SEGMENT : targetChapter,
-          ],
-          targetVerseStart !== undefined
-            ? {
-                queryParams: {
-                  verseStart: targetVerseStart,
-                  ...(targetVerseEnd ? { verseEnd: targetVerseEnd } : {}),
-                },
-              }
-            : {},
-        )
+        // Edited meanwhile: not opened over the newer text.
+        const wanted = revision === this.inputRevision
+        const navigated =
+          wanted &&
+          (await this.router.navigate(
+            [
+              "/",
+              targetBook.id,
+              isIntro ? BookService.INTRO_URL_SEGMENT : targetChapter,
+            ],
+            targetVerseStart !== undefined
+              ? {
+                  queryParams: {
+                    verseStart: targetVerseStart,
+                    ...(targetVerseEnd ? { verseEnd: targetVerseEnd } : {}),
+                  },
+                }
+              : {},
+          ))
         if (navigated || isStale()) return
       } catch (err) {
         if (isStale()) return
@@ -1299,12 +1315,21 @@ export class SearchComponent {
   ): void {
     const liturgical = psalmFromLiturgical(psalm)
     if (!liturgical) return
-    const option = (number: number, note: string, verse?: number) => ({
+    const cited =
+      verseStart === undefined
+        ? null
+        : psalmOfLiturgicalVerse(psalm, verseStart)
+    const option = (
+      number: number,
+      note: string,
+      verse: number | undefined,
+      shift = 0,
+    ) => ({
       psalm: number,
-      ...(verse !== undefined && (verse > 1 || verseEnd)
-        ? { verseStart: verse }
+      ...(verse !== undefined && (verse - shift > 1 || verseEnd)
+        ? { verseStart: verse - shift }
         : {}),
-      ...(verseEnd ? { verseEnd } : {}),
+      ...(verseEnd ? { verseEnd: verseEnd - shift } : {}),
       label: passageLabel(psalms, number),
       note,
       title:
@@ -1314,7 +1339,12 @@ export class SearchComponent {
     this.abandonSearch()
     this.psalmChoice = [
       option(psalm, "nesta Bíblia", verseStart),
-      option(liturgical.psalm, "como na Missa", verseStart ?? liturgical.verse),
+      option(
+        cited?.psalm ?? liturgical.psalm,
+        "como na Missa",
+        verseStart ?? liturgical.verse,
+        cited?.shift,
+      ),
     ]
     this.searchTerm = query
     this.fieldValue = query

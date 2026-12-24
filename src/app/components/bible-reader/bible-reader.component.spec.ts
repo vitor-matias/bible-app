@@ -2000,6 +2000,15 @@ describe("BibleReaderComponent", () => {
       expect(component.keepPlace?.restore).toHaveBeenCalledTimes(1)
     })
 
+    it("leaves the bars and arrows alone when the line is kept", () => {
+      const holdBars = vi.spyOn(TestBed.inject(NativeChromeService), "holdBars")
+
+      component.onPlaceKept()
+
+      expect(holdBars).toHaveBeenCalledTimes(1)
+      expect(component["arrowsHeldUntil"]).toBeGreaterThan(performance.now())
+    })
+
     // "Livro seguinte" is a link: auto-scroll stops when it is followed here,
     // not when it is opened in a new tab.
     it("stops auto-scroll for a plain click on the next book's card only", () => {

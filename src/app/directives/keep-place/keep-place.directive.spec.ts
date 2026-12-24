@@ -135,6 +135,77 @@ describe("KeepPlaceDirective", () => {
     expect(scroller.scrollTop).toBe(0)
   })
 
+  it("stays at the very top when just back there", async () => {
+    await readAt(14)
+    scroller.scrollTop = 0
+    await new Promise(requestAnimationFrame)
+    await new Promise(requestAnimationFrame)
+
+    text.style.font = "30px/45px serif"
+    fixture.componentInstance.keeper.restore()
+
+    expect(scroller.scrollTop).toBe(0)
+  })
+
+  it("notes the place before a pinch, not in the middle of it", async () => {
+    await readAt(8)
+    // Scrolled on, and two fingers down before the next noting.
+    scroller.scrollTop += 600
+    await new Promise(requestAnimationFrame)
+    await new Promise(requestAnimationFrame)
+    const word = topWord()
+    const touches = [1, 2].map(
+      (identifier) => new Touch({ identifier, target: text }),
+    )
+    text.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches }))
+    text.style.font = "30px/45px serif"
+    await wait()
+    text.dispatchEvent(
+      new TouchEvent("touchend", { bubbles: true, touches: [] }),
+    )
+    fixture.componentInstance.keeper.restore()
+
+    expect(Math.abs(fromTop(word))).toBeLessThan(15)
+  })
+
+  it("tells of its own move before making it", async () => {
+    await readAt(14)
+    const before = scroller.scrollTop
+    const told: number[] = []
+    fixture.componentInstance.keeper.moves.subscribe(() =>
+      told.push(scroller.scrollTop),
+    )
+
+    text.style.font = "30px/45px serif"
+    fixture.componentInstance.keeper.restore()
+
+    expect(told).toEqual([before])
+    expect(scroller.scrollTop).not.toBe(before)
+  })
+
+  it("tells of the browser's moves all through a pinch", async () => {
+    await readAt(14)
+    let told = 0
+    fixture.componentInstance.keeper.moves.subscribe(() => told++)
+    const touches = [1, 2].map(
+      (identifier) => new Touch({ identifier, target: text }),
+    )
+    text.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches }))
+    // Before the page's own listeners hear of it.
+    let first: number | undefined
+    scroller.addEventListener("scroll", () => {
+      first ??= told
+    })
+
+    scroller.scrollTop += 200
+    await wait(100)
+
+    expect(first).toBe(1)
+    text.dispatchEvent(
+      new TouchEvent("touchend", { bubbles: true, touches: [] }),
+    )
+  })
+
   it("leaves a change of height alone", async () => {
     await readAt(14)
     const before = scroller.scrollTop
@@ -235,10 +306,12 @@ describe("KeepPlaceDirective", () => {
     scroller.style.overflowAnchor = "auto"
     await readAt(14)
     const word = topWord()
+    const before = scroller.scrollTop
 
     text.style.font = "24px/36px serif"
     await new Promise(requestAnimationFrame)
     await new Promise(requestAnimationFrame)
+    expect(scroller.scrollTop).toBeGreaterThan(before + 100)
     fixture.componentInstance.keeper.restore()
 
     expect(Math.abs(fromTop(word))).toBeLessThan(15)

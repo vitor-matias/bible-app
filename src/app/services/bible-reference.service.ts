@@ -59,6 +59,8 @@ const WORDS_FIRST_RE =
   /^\s*(?!\d+[a-f]+(?!\p{L}))(?:(?:[1-3]|I{1,3}(?=[\s.]))\s*(?:\.?\s*[ªº]|\.)?\s*)?\p{L}{2}/iu
 /** A book and its chapter, and no verse yet: "Jo 3". */
 const CHAPTER_LAST_RE = /\p{L}\.?\s*\d+\s*$/u
+/** The word that takes a verse on to another number: "3,1 até 6". */
+const GOES_ON_RE = /^\s+(?:até|ate|ao|ou)\s*\d/iu
 /** A word or two and a chapter number: meant as a reference. */
 const LOOKS_LIKE_REFERENCE_RE =
   /^\s*(?:(?:[1-3]|I{1,3}(?=[\s.]))\s*(?:\.?\s*[ªº]|\.)?\s*)?\p{L}{2,}\.?(?:\s+\p{L}{2,}\.?)?\s*\d/iu
@@ -238,8 +240,8 @@ export class BibleReferenceService {
         readings.push({ joint: ";", piece: words })
       } else if (
         verse &&
-        /^\d/.test(piece) &&
-        CHAPTER_LAST_RE.test(last.piece)
+        (GOES_ON_RE.test(words) ||
+          (/^\d/.test(piece) && CHAPTER_LAST_RE.test(last.piece)))
       ) {
         // "Jo 3,1 até 5": the chapter's verse, whatever the word. After a
         // space, a book not known: "Ex 3, 1 Sem 3,1-10".

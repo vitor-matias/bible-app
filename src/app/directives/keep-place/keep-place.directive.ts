@@ -5,6 +5,7 @@ import {
   inject,
   input,
   OnDestroy,
+  output,
   PLATFORM_ID,
 } from "@angular/core"
 import { AutoScrollService } from "../../services/auto-scroll.service"
@@ -34,6 +35,11 @@ interface Place {
 export class KeepPlaceDirective implements OnDestroy {
   /** False in page view. */
   readonly enabled = input(true, { alias: "appKeepPlace" })
+  /**
+   * Before the page scrolls with no reader scrolling it: moved here, or by the
+   * browser as it keeps its own anchor through a pinch.
+   */
+  readonly moves = output<void>()
 
   private readonly host =
     inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
@@ -54,6 +60,8 @@ export class KeepPlaceDirective implements OnDestroy {
   private settleUntil = 0
   private noteTimer?: ReturnType<typeof setTimeout>
   private touching = false
+  /** Two fingers or more, resizing the text at every move: nothing to note. */
+  private pinching = false
   /** Where the page was when a finger held a restore back. */
   private heldAt?: number
   private resizeObserver?: ResizeObserver
@@ -121,6 +129,7 @@ export class KeepPlaceDirective implements OnDestroy {
     if (!(target instanceof Element) || target === this.host) return
     if (!target.contains(this.host)) return
     this.scroller = target
+    if (this.pinching) this.moves.emit()
     // Not the browser's own, to a new width or height (Chromium's anchoring,
     // all through a pinch), nor a held one.
     if (
@@ -134,7 +143,16 @@ export class KeepPlaceDirective implements OnDestroy {
   }
 
   private onTouch(event: Event): void {
-    this.touching = (event as TouchEvent).touches.length > 0
+    const fingers = (event as TouchEvent).touches.length
+    this.touching = fingers > 0
+    if (fingers > 1 && !this.pinching) {
+      // What was scrolled, while the text is still as it was read.
+      if (this.noteTimer !== undefined) this.note()
+      this.pinching = true
+    } else if (!fingers && this.pinching) {
+      this.pinching = false
+      this.noteSoon()
+    }
     if (this.touching || this.heldAt === undefined) return
     const still = this.scroller?.scrollTop === this.heldAt
     this.heldAt = undefined
@@ -157,7 +175,7 @@ export class KeepPlaceDirective implements OnDestroy {
       return
     }
     // Another width: the browser's clamping scroll, ahead of the observer.
-    if (!scroller || this.heldAt !== undefined) return
+    if (!scroller || this.heldAt !== undefined || this.pinching) return
     if (this.host.clientWidth !== this.width) return
     if (
       this.restored !== undefined &&
@@ -173,25 +191,36 @@ export class KeepPlaceDirective implements OnDestroy {
   }
 
   private apply(): void {
-    const { scroller, place } = this
-    if (!this.enabled() || !scroller || !place) return
+    const { scroller } = this
+    if (!this.enabled() || !scroller || !this.place) return
+    // Back at the top since the place was noted: there, whatever the line.
+    const place = this.scrolledTo <= 1 ? "top" : this.place
     // Scrolled on since the place was noted: its line has moved up with it.
     const since = this.scrolledTo - this.notedAt
     if (place === "top") {
       if (since > 1) return
-      scroller.scrollTop = 0
+      this.place = place
+      this.moveTo(scroller, 0)
     } else {
       // Another chapter's text.
       if (!place.node.isConnected) return
       const line = charRect(place.node, place.at)
       if (!line) return
       const top = place.top - since
-      scroller.scrollTop += line.top - viewTop(scroller) - top
+      this.moveTo(
+        scroller,
+        scroller.scrollTop + line.top - viewTop(scroller) - top,
+      )
       this.place = { ...place, top }
     }
     this.restored = this.notedAt = this.scrolledTo = scroller.scrollTop
     this.notedHeight = scroller.scrollHeight
     this.autoScroll.resync()
+  }
+
+  private moveTo(scroller: Element, top: number): void {
+    if (Math.abs(scroller.scrollTop - top) >= 1) this.moves.emit()
+    scroller.scrollTop = top
   }
 }
 

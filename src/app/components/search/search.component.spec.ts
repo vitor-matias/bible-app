@@ -3422,27 +3422,79 @@ describe("SearchComponent", () => {
       })
 
       // The liturgy's 113 goes on, from verse 9, in this edition's 115.
-      it("asks for Psalm 113 whatever the verse", async () => {
-        apiService.getChapter.mockReturnValue(
-          of({
-            bookId: "psa",
-            number: 113,
-            verses: [{ number: 9 } as Verse],
-          }),
-        )
-        referenceService.extract.mockReturnValue([
-          {
-            match: "Sl 113,16",
-            index: 0,
-            book: "Sl",
-            chapter: 113,
-            verses: [{ type: "single", verse: 16 }],
-          },
-        ])
-        await component.onSearchSubmit("Sl 113,16")
+      describe("in the liturgy's Psalm 113", () => {
+        beforeEach(() => {
+          const last: Record<number, number> = { 113: 9, 114: 8, 115: 18 }
+          apiService.getChapter.mockImplementation((_book, chapter) =>
+            of({
+              bookId: "psa",
+              number: chapter as number,
+              verses: [{ number: last[chapter as number] } as Verse],
+            }),
+          )
+        })
 
-        expect(component.noSuchPassage).toBe(false)
-        expect(component.psalmChoice?.length).toBe(2)
+        const asks113 = (start: number, end: number) =>
+          referenceService.extract.mockReturnValue([
+            {
+              match: `Sl 113,${start}-${end}`,
+              index: 0,
+              book: "Sl",
+              chapter: 113,
+              verses: [{ type: "range", start, end }],
+            },
+          ])
+
+        it("opens Psalm 115 where only it has the verses", async () => {
+          asks113(16, 18)
+          await component.onSearchSubmit("Sl 113,16-18")
+
+          expect(router.navigate).toHaveBeenCalledWith(["/", "psa", 115], {
+            queryParams: { verseStart: 8, verseEnd: 10 },
+          })
+        })
+
+        it("offers it by its own verses", async () => {
+          asks113(16, 18)
+          component.onTyping("Sl 113,16-18")
+
+          await vi.waitFor(() =>
+            expect(component.passageSuggestions[0].label).toBe(
+              "Abrir Salmo 115 (113),8-10",
+            ),
+          )
+        })
+
+        it("asks between it and Psalm 113 where both have them", async () => {
+          asks113(9, 9)
+          await component.onSearchSubmit("Sl 113,9")
+
+          expect(
+            component.psalmChoice?.map(({ psalm, verseStart }) => [
+              psalm,
+              verseStart ?? 1,
+            ]),
+          ).toEqual([
+            [113, 9],
+            [115, 1],
+          ])
+        })
+      })
+
+      it("doesn't open a passage found over newer text", async () => {
+        const found = new Subject<Verse>()
+        apiService.getVerse.mockReturnValue(found)
+        asks(145)
+        const submitted = component.onSearchSubmit("Sl 118,145")
+        await vi.waitFor(() => expect(apiService.getVerse).toHaveBeenCalled())
+        referenceService.extract.mockReturnValue([])
+        component.onTyping("pastor")
+        found.next({ number: 145 } as Verse)
+        found.complete()
+        await submitted
+
+        expect(router.navigate).not.toHaveBeenCalled()
+        expect(component.fieldValue).not.toBe("Sl 118,145")
       })
 
       it("still asks when the psalms can't be read", async () => {
