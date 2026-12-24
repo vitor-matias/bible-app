@@ -85,7 +85,10 @@ import { NotesService } from "../../services/notes.service"
 import { OfflineDataService } from "../../services/offline-data.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
-import { PodcastPlayerService } from "../../services/podcast-player.service"
+import {
+  type ChapterEpisode,
+  PodcastPlayerService,
+} from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
 import { StudyModeService } from "../../services/study-mode.service"
@@ -395,6 +398,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         if (this.chapter !== chapter) return
         this.chapterAudio.set(episodes.length > 0)
         this.chapterAudioFor = this.chapterKey()
+        this.restoreOrPause(episodes)
         // Still in pages: turned back to scrolling meanwhile, the control
         // there has the audio (review).
         if (this.pagesDecideAudio && this.effectiveViewMode === "paged") {
@@ -402,6 +406,28 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
           this.pauseUnlessPagesPlay()
         }
       })
+  }
+
+  /**
+   * The player's controls mount only once something asks for them, so the
+   * reader decides for them: the chapter left playing at the last close comes
+   * back (only in the chapter the app opens on), and audio playing over a
+   * chapter with no episode, so with no card to pause it, is paused (review).
+   */
+  private restoreOrPause(episodes: ChapterEpisode[]): void {
+    if (this.plan.active()) return
+    if (!episodes.length) {
+      if (!this.controlShown() && !this.heldByPlan()) this.player.pause()
+      return
+    }
+    const last = this.player.lastHeard
+    if (!last || this.player.current()) return
+    const left = episodes.some(
+      (each) => each.url === last.url && each.start === last.start,
+    )
+    // The controls, mounted by the mode, take the place from here.
+    if (left) this.player.mode.set("audio")
+    else this.player.forgetLast()
   }
 
   /** The chapter `chapterAudio` answers for ("gen/3"). */

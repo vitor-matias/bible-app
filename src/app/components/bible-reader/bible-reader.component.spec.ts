@@ -3451,6 +3451,52 @@ describe("BibleReaderComponent", () => {
       }
     })
 
+    // Review: with the control off nothing mounted to read the place kept.
+    it.each([
+      ["brings back the chapter left playing", "u", "audio"],
+      ["forgets a place left in another chapter", "other", "scroll"],
+    ])("%s", (_, url, mode) => {
+      fixture.detectChanges()
+      setAutoScrollPreference(component, false)
+      const player = TestBed.inject(PodcastPlayerService)
+      player.lastHeard = { url: "u", start: 0, at: 63 }
+      vi.spyOn(player, "episodesFor").mockReturnValue(
+        of([{ day: 3, title: "Dia 3", url, start: 0, end: 100 }]),
+      )
+      component.chapter = { bookId: "gen", number: 3, verses: [] } as Chapter
+      try {
+        ;(
+          component as unknown as { lookUpChapterAudio: () => void }
+        ).lookUpChapterAudio()
+        expect(player.mode()).toBe(mode)
+        expect(player.lastHeard !== null).toBe(mode === "audio")
+      } finally {
+        player.mode.set("scroll")
+        player.lastHeard = null
+      }
+    })
+
+    // Review: listening, a chapter with no episode mounts no card to pause by.
+    it("pauses audio left playing over a chapter with no episode", () => {
+      fixture.detectChanges()
+      setAutoScrollPreference(component, false)
+      const player = TestBed.inject(PodcastPlayerService)
+      player.mode.set("audio")
+      player.playing.set(true)
+      const pause = vi.spyOn(player, "pause").mockImplementation(() => {})
+      vi.spyOn(player, "episodesFor").mockReturnValue(of([]))
+      component.chapter = { bookId: "exo", number: 9, verses: [] } as Chapter
+      try {
+        ;(
+          component as unknown as { lookUpChapterAudio: () => void }
+        ).lookUpChapterAudio()
+        expect(pause).toHaveBeenCalled()
+      } finally {
+        player.playing.set(false)
+        player.mode.set("scroll")
+      }
+    })
+
     // Blind tests (iOS): turning to pages opened the player over page 1.
     it("offers the apps' pages player tucked when turning to pages", () => {
       fixture.detectChanges()
