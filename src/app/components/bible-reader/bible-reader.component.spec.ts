@@ -3586,6 +3586,18 @@ describe("BibleReaderComponent", () => {
       expect(animationServiceSpy.scrollToVerseElement).not.toHaveBeenCalled()
     })
 
+    // Another tab saved Gn 2 while Gn 1 was still loading here: Gn 2, gone to
+    // from this one, took Gn 1's verse.
+    it("keeps the verse to the chapter it was read with", async () => {
+      apiServiceSpy.getChapter.mockReturnValueOnce(new Subject<Chapter>())
+      await open(RESUME_READING)
+      preferencesServiceSpy.getLastChapterNumber.mockReturnValue(2)
+      component.getChapter(2)
+
+      expect(component.chapterNumber).toBe(2)
+      expect(animationServiceSpy.scrollToVerseElement).not.toHaveBeenCalled()
+    })
+
     // "/" showed the About page for a moment and saved it over the passage.
     it("is passed on from «/», which saves nothing of its own", async () => {
       route().params = {}

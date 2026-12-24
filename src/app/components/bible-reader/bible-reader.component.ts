@@ -178,8 +178,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     (!this.router.navigated && pageReloaded())
   /** At "/", which only passes the reader on to the passage last read. */
   private atHome = false
-  /** The verse to open the first chapter at; undefined for its top. */
-  private resumeVerse?: Verse["number"]
+  /** Where the reader was, for the first chapter to open at; none for its top. */
+  private resume?: {
+    bookId: string | null
+    chapter: number | null
+    verse: Verse["number"] | null
+  }
   /** The verse being resumed at, until its scroll has run: the page is still at the top. */
   private resuming?: Verse["number"]
   private route = inject(ActivatedRoute)
@@ -650,8 +654,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             }
             this.linkedNotes = queryParams["notes"] ?? null
             if (this.reopened && !this.linkedNotes) {
-              this.resumeVerse =
-                this.preferencesService.getLastVerse() ?? undefined
+              this.resume = {
+                bookId: this.preferencesService.getLastBookId(),
+                chapter: this.preferencesService.getLastChapterNumber(),
+                verse: this.preferencesService.getLastVerse(),
+              }
             }
             this.getChapter(
               this.chapterNumber,
@@ -1380,11 +1387,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     // the reader gone to another.
     const resumeVerse =
       !verseStart &&
-      this.book.id === this.preferencesService.getLastBookId() &&
-      chapter === this.preferencesService.getLastChapterNumber()
-        ? this.resumeVerse
+      this.book.id === this.resume?.bookId &&
+      chapter === this.resume.chapter
+        ? (this.resume.verse ?? undefined)
         : undefined
-    this.resumeVerse = this.resuming = undefined
+    this.resume = undefined
+    this.resuming = undefined
     // Paged view lays the text out anew and a verse link moves it, so those
     // still reveal it. Otherwise it's in place, and the reader may have scrolled.
     // The index is never slid in: the transform would make its container, not
