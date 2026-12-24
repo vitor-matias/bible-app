@@ -4,7 +4,7 @@
   @if (!native) {
   <search-bar [value]="fieldValue" [focusOnOpen]="!hasSearched" (searchValue)="onSearchSubmit($event)" (typing)="onTyping($event)"></search-bar>
   }
-  <main unifiedGestures fontSizeContext="reader" class="search-container" [class.has-suggestion]="passageSuggestions.length > 0 || themes.length > 0" #container>
+  <main unifiedGestures fontSizeContext="reader" class="search-container" [class.has-suggestion]="passageSuggestions.length > 0 || themes.length > 0" [class.reference-typed]="referenceTyped" #container>
   <!-- +365 playing: no reader's player here to pause it from. -->
   <now-playing></now-playing>
 
@@ -25,8 +25,12 @@
     </a>
   }
 
+  @if (unreadNote) {
+    <p class="results-hint unread-note">{{ unreadNote }}</p>
+  }
+
   <!-- The count and the outcome, read out once: no toast covers the list. -->
-  <p class="visually-hidden" role="status">{{ pendingSearch ? "A procurar…" : statusMessage }}</p>
+  <p class="visually-hidden" role="status">{{ announcement }}</p>
 
   @if (noSuchPassage) {
     <div class="empty-state">

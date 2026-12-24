@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,6 +58,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.capuchinhos.biblia.R
@@ -121,6 +123,9 @@ internal fun SearchView(chrome: ChromeController, state: ChromeState) {
                         textFieldState = field,
                         searchBarState = searchBar,
                         onSearch = { if (it.isNotBlank()) search(it) },
+                        // "Rm" is no word to correct. Google's keyboard makes it
+                        // "Em" all the same, whatever a field asks.
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
                         modifier = Modifier
                             .weight(1f)
                             .focusRequester(focus)

@@ -38,7 +38,7 @@
     </span>
   }
 
-  <ng-template #chapterNumberMark>
+  <ng-template #chapterMark>
     <div #chapterNumber class="chapterNumber" [class.supplementMark]="!!(data().chapterLabel || data().supplementLetter)">
       {{ data().chapterLabel || data().supplementLetter || data().chapterNumber }}
       @if (liturgicalNumber) {
@@ -54,7 +54,7 @@
       @if (text.type === 'section' && (data().chapterNumberStarts || data().supplementLetter)) {
         <br>
       }
-      <ng-container *ngTemplateOutlet="chapterNumberMark"></ng-container>
+      <ng-container *ngTemplateOutlet="chapterMark"></ng-container>
     }
 
     <!-- Regular Text and Quote Text Content -->
@@ -147,6 +147,12 @@
         }
     }
   </ng-template>
+
+  <!-- A chapter that opens in poetry with no heading: verse 0 has nothing
+       to draw the number beside. -->
+  @if (data().number === 0 && !displayGroups.length) {
+    <span class="verseText chapterAlone"><ng-container *ngTemplateOutlet="chapterMark"></ng-container></span>
+  }
 
   <!-- Text Content Loop -->
   @for (group of displayGroups; track $index; let groupIndex = $index; let isFirstGroup = $first; let isLastGroup = $last) {

@@ -2371,6 +2371,61 @@ describe("VerseComponent", () => {
     })
   })
 
+  // Jb 14, Sl 43, Pr 14: poetry with no heading, so verse 0 has no text.
+  describe("a chapter that opens in poetry with no heading", () => {
+    const front = makeVerse({
+      bookId: "psa",
+      chapterNumber: 43,
+      number: 0,
+      verseLabel: "front",
+      text: [],
+    })
+
+    it("draws the chapter number, a psalm's liturgical one under it", () => {
+      setData(fixture, front)
+      fixture.detectChanges()
+
+      const number = fixture.nativeElement.querySelector(
+        ".verseText > .chapterNumber",
+      ) as HTMLElement
+      expect(number.textContent?.replace(/\s+/g, " ").trim()).toBe(
+        "43 , (42) na liturgia",
+      )
+    })
+
+    it("starts the first line of poetry below the number", () => {
+      // The style rule is between sibling <verse> elements, as the reader's
+      // are; TestBed's own hosts are divs.
+      const block = document.body.appendChild(document.createElement("div"))
+      const show = (
+        data: Verse,
+        verse = TestBed.createComponent(VerseComponent),
+      ) => {
+        setData(verse, data)
+        verse.detectChanges()
+        const element = block.appendChild(document.createElement("verse"))
+        element.id = String(data.number)
+        element.append(...verse.nativeElement.childNodes)
+      }
+      show(front, fixture)
+      // Short enough to fit beside the number, where it must not sit.
+      show(
+        makeVerse({
+          bookId: "psa",
+          chapterNumber: 43,
+          text: [{ type: "quote", text: "Faz-me justiça", identLevel: 1 }],
+        }),
+      )
+      const line = block.querySelector(".quoteLineWrapper") as HTMLElement
+      const number = block.querySelector(".chapterNumber") as HTMLElement
+
+      expect(line.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        number.getBoundingClientRect().bottom,
+      )
+      block.remove()
+    })
+  })
+
   // Sl 23 at the largest text size on a phone: the indents grew with the
   // text and pushed "refrescantes" past the screen's right edge, and a
   // three-digit verse number hung past its left one.

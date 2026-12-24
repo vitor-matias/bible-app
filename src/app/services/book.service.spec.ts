@@ -603,3 +603,100 @@ describe("BookService", () => {
     })
   })
 })
+
+// Every book of the canon, as the API names them: "id,abrv,shortName".
+const CANON =
+  "gen,Gn,Génesis|exo,Ex,Êxodo|lev,Lv,Levítico|num,Nm,Números|deu,Dt,Deuteronómio|jos,Js,Josué|jdg,Jz,Juízes|rut,Rt,Rute|1sa,1 Sm,1 Samuel|2sa,2 Sm,2 Samuel|1ki,1 Rs,1 Reis|2ki,2 Rs,2 Reis|1ch,1 Cr,1 Crónicas|2ch,2 Cr,2 Crónicas|ezr,Esd,Esdras|neh,Ne,Neemias|est,Est,Ester|job,Jb,Job|psa,Sl,Salmos|pro,Pr,Provérbios|ecc,Ecl,Eclesiastes|sng,Ct,Cântico dos Cânticos|isa,Is,Isaías|jer,Jr,Jeremias|lam,Lm,Lamentações|ezk,Ez,Ezequiel|dan,Dn,Daniel|hos,Os,Oseias|jol,Jl,Joel|amo,Am,Amós|oba,Abd,Abdias|jon,Jn,Jonas|mic,Mq,Miqueias|nam,Na,Naum|hab,Hab,Habacuc|zep,Sf,Sofonias|hag,Ag,Ageu|mal,Ml,Malaquias|zec,Zc,Zacarias|mat,Mt,Mateus|mrk,Mc,Marcos|luk,Lc,Lucas|jhn,Jo,João|act,At,Atos dos Apóstolos|rom,Rm,Romanos|1co,1 Cor,1 Coríntios|2co,2 Cor,2 Coríntios|gal,Gl,Gálatas|eph,Ef,Efésios|php,Fl,Filipenses|col,Cl,Colossenses|1th,1 Ts,1 Tessalonicenses|2th,2 Ts,2 Tessalonicenses|1ti,1 Tm,1 Timóteo|2ti,2 Tm ,2 Timóteo|tit,Tt ,Tito|phm,Flm,Filémon|heb,Heb,Hebreus|jas,Tg ,Tiago|1pe,1 Pe,1 Pedro|2pe,2 Pe ,2 Pedro|1jn,1 Jo,1 João|2jn,2 Jo,2 João|3jn,3 Jo,3 João|jud,Jd ,Judas|rev,Ap,Apocalipse|tob,Tb ,Tobite|jdt,Jdt,Judite|wis,Sb,Sabedoria|sir,Sir,Ben Sira|bar,Br,Baruc|1ma,1 Mac,1 Macabeus|2ma,2 Mac,2 Macabeus"
+
+describe("BookService, a book by the beginning of its name", () => {
+  const books = CANON.split("|").map((row) => {
+    const [id, abrv, shortName] = row.split(",")
+    return { id, abrv, shortName, name: shortName, chapterCount: 1 }
+  }) as Book[]
+  const compact = (name: string) =>
+    name
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]|\s/g, "")
+      .toLowerCase()
+  let service: BookService
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: BibleApiService,
+          useValue: {
+            getAvailableBooks: () => of(books),
+            getIntros: () => of([]),
+          },
+        },
+      ],
+    })
+    service = TestBed.inject(BookService)
+    await service.initializeBooks()
+  })
+
+  const short = (text: string) =>
+    service.findTypedBook(text, { fullName: true, shortForm: true })?.id
+
+  it("takes every beginning of one name, and none that fits two", () => {
+    expect(books).toHaveLength(73)
+    for (const { shortName } of books) {
+      const whole = compact(shortName)
+      const digit = /^[1-3]/.test(whole) ? 1 : 0
+      for (let end = digit + 3; end <= whole.length; end++) {
+        const start = whole.slice(0, end)
+        // What was already understood keeps winning.
+        const known = service.findTypedBook(start, { fullName: true })
+        const fits = books.filter((b) => compact(b.shortName).startsWith(start))
+        expect(short(start), start).toBe(
+          known?.id ?? (fits.length === 1 ? fits[0].id : undefined),
+        )
+      }
+    }
+  })
+
+  it.each([
+    ["1 Sam", "1sa"],
+    ["2Sam", "2sa"],
+    ["Rom", "rom"],
+    ["Lev", "lev"],
+    ["Deut", "deu"],
+    ["1 Tess", "1th"],
+    ["Jo", "jhn"],
+    ["Job", "job"],
+    ["Joel", "jol"],
+    ["Jon", "jon"],
+    ["Jos", "jos"],
+    ["Joa", "jhn"],
+    ["Jud", "jud"],
+    ["Judi", "jdt"],
+    ["Juí", "jdg"],
+    ["Mal", "mal"],
+    ["Mat", "mat"],
+    ["1 Mac", "1ma"],
+    ["Ecl", "ecc"],
+    ["Eclo", "sir"],
+    ["Est", "est"],
+    ["Esd", "ezr"],
+    ["Flm", "phm"],
+    ["File", "phm"],
+    ["Fili", "php"],
+    ["Lam", "lam"],
+  ])("reads «%s» as %s", (text, id) => {
+    expect(short(text)).toBe(id)
+  })
+
+  it.each(["Tess", "Sam", "Cor", "Ped", "Tim", "Fil", "Ma", "1 Pa"])(
+    "leaves «%s» alone",
+    (text) => {
+      expect(short(text)).toBeUndefined()
+    },
+  )
+
+  it("is only for what a reader types", () => {
+    expect(service.findTypedBook("Rom", { fullName: true })?.id).toBe("rom")
+    expect(service.findTypedBook("1 Sam", { fullName: true })).toBeUndefined()
+    expect(service.referenceUrlAbrv("1 Sam", 3)).toBe("sobre")
+  })
+})

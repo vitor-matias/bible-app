@@ -546,12 +546,16 @@ export class NativeChromeService {
       lastTime = now
       const atEnd =
         top <= 0 || top + element.clientHeight >= element.scrollHeight - 1
-      if (now - lastTouch > USER_SCROLL_WINDOW_MS || now < this.barsHeldUntil) {
+      const held = now < this.barsHeldUntil
+      if (held || now - lastTouch > USER_SCROLL_WINDOW_MS) {
         // Not the reader's scroll: start measuring afresh from here. In the
         // Android app, a scroll up that is no finger's (a keyboard, Voice
-        // Access, a switch) brings the bars back, as scrolling up does.
+        // Access, a switch) brings the bars back, as scrolling up does. Not
+        // the app's own.
         anchor = top
-        if (atEnd || (this.android && step < 0)) this.setCollapsed(false)
+        if (atEnd || (this.android && !held && step < 0)) {
+          this.setCollapsed(false)
+        }
         return
       }
       if (

@@ -34,6 +34,7 @@ import { BehaviorSubject, of, Subject, throwError } from "rxjs"
 import type { Mock } from "vitest"
 import { page } from "vitest/browser"
 import { CHOOSE_CHAPTER, MAIS365_BOOK } from "../../bible-canon"
+import { KeepPlaceDirective } from "../../directives/keep-place/keep-place.directive"
 import { PagedNavigationDirective } from "../../directives/paged-navigation/paged-navigation.directive"
 import { indexBookmarkLabel } from "../../pastoral-index-bookmarks"
 import { AnalyticsService } from "../../services/analytics.service"
@@ -1749,6 +1750,54 @@ describe("BibleReaderComponent", () => {
       f.nativeElement.remove()
     })
 
+    // Held as the page's own move, the end told nothing.
+    it("brings the arrows when keeping the line ends at the chapter's end", async () => {
+      const { f, arrows, scrollTo, content } = await readerWithScroller()
+      scrollTo(200)
+      expect(away(arrows())).not.toContain(false)
+
+      f.componentInstance.onPlaceKept()
+      content.scrollTop = content.scrollHeight
+      await new Promise((resolve) => setTimeout(resolve, 750))
+      f.detectChanges()
+
+      expect(away(arrows())).not.toContain(true)
+      f.nativeElement.remove()
+    })
+
+    // Study mode has no arrows to watch, but may be left meanwhile.
+    it("ends a hold begun with no arrows watched", async () => {
+      const { f } = await readerWithScroller()
+      const reader = f.componentInstance
+      const watch = reader["arrowWatch"]
+      reader["arrowWatch"] = undefined
+      reader["holdArrows"](100)
+      reader["arrowWatch"] = watch
+      const told = vi.spyOn(watch as NonNullable<typeof watch>, "appScrolled")
+
+      await new Promise((resolve) => setTimeout(resolve, 200))
+
+      expect(told).toHaveBeenCalledTimes(1)
+      expect(reader["arrowsHeldUntil"]).toBe(0)
+      f.nativeElement.remove()
+    })
+
+    it("holds the arrows until the later of two holds ends", async () => {
+      const { f } = await readerWithScroller()
+      const reader = f.componentInstance
+      const heldFor = () => reader["arrowsHeldUntil"] - performance.now()
+      reader["holdArrows"](300)
+      await new Promise((resolve) => setTimeout(resolve, 200))
+
+      reader.onPlaceKept()
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      expect(heldFor()).toBeGreaterThan(0)
+
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      expect(reader["arrowsHeldUntil"]).toBe(0)
+      f.nativeElement.remove()
+    })
+
     it("brings the arrows with verses chosen", async () => {
       const { f, arrows } = await readerWithScroller()
 
@@ -2336,6 +2385,30 @@ describe("BibleReaderComponent", () => {
       expect(component.pagedNav?.relayout).toHaveBeenCalledTimes(1)
     })
 
+    it("keeps the reader's line when the text's size changes", () => {
+      component.keepPlace = createSpyObj("KeepPlaceDirective", [
+        "restore",
+      ]) as unknown as KeepPlaceDirective
+
+      component.onTextSizeChange({
+        percent: 120,
+        min: 70,
+        max: 235,
+        canReset: true,
+      })
+
+      expect(component.keepPlace?.restore).toHaveBeenCalledTimes(1)
+    })
+
+    it("leaves the bars and arrows alone when the line is kept", () => {
+      const holdBars = vi.spyOn(TestBed.inject(NativeChromeService), "holdBars")
+
+      component.onPlaceKept()
+
+      expect(holdBars).toHaveBeenCalledTimes(1)
+      expect(component["arrowsHeldUntil"]).toBeGreaterThan(performance.now())
+    })
+
     // "Livro seguinte" is a link: auto-scroll stops when it is followed here,
     // not when it is opened in a new tab.
     it("stops auto-scroll for a plain click on the next book's card only", () => {
@@ -2649,6 +2722,24 @@ describe("BibleReaderComponent", () => {
         expect(view.paddingLeft).toBe("0px")
         expect(view.columnGap).toBe("0px")
       })
+
+      // Poetry's verse numbers hang into that margin (verse.component.css):
+      // told 20px of a tablet's 2vw, three digits were cut at the column's edge.
+      it.each([390, 834, 1500])(
+        "tell poetry the side margin a %ipx page has",
+        (px) => {
+          pagedAt(px)
+          const block = (fixture.nativeElement as HTMLElement).querySelector(
+            ".chapterBlock",
+          ) as HTMLElement
+          const probe = block.appendChild(document.createElement("div"))
+          probe.style.marginLeft = "var(--reader-side-margin)"
+
+          expect(getComputedStyle(probe).marginLeft).toBe(
+            getComputedStyle(block).paddingLeft,
+          )
+        },
+      )
 
       // A phone opens ragged-right; the menus' Justificado has to win over it.
       it("set a phone's text ragged-right until justified is chosen", () => {

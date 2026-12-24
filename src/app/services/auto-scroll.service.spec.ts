@@ -285,6 +285,16 @@ describe("AutoScrollService", () => {
       expect(top).toBeGreaterThan(anchored)
     })
 
+    it("carries on after the app moves the page and says so", () => {
+      play(60)
+      top -= 300 // its place kept through a fold, the height unchanged
+
+      service.resync()
+      play(10, 60)
+
+      expect(service.autoScrollEnabled).toBe(true)
+    })
+
     it("still stops for the reader after a reflow", () => {
       play(30)
       height = 14000

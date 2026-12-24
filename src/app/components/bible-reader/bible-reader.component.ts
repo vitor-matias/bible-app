@@ -50,6 +50,7 @@ import {
   PASTORAL_INDEX_BOOK,
 } from "../../bible-canon"
 import { CopyReferenceDirective } from "../../directives/copy-reference.directive"
+import { KeepPlaceDirective } from "../../directives/keep-place/keep-place.directive"
 import {
   PagedNavigationDirective,
   PageState,
@@ -66,7 +67,10 @@ import { AnalyticsService } from "../../services/analytics.service"
 import { AutoScrollService } from "../../services/auto-scroll.service"
 import { BackButtonService } from "../../services/back-button.service"
 import { BibleApiService } from "../../services/bible-api.service"
-import { BibleReaderAnimationService } from "../../services/bible-reader-animation.service"
+import {
+  BibleReaderAnimationService,
+  LAYOUT_SETTLE_MS,
+} from "../../services/bible-reader-animation.service"
 import { BookService } from "../../services/book.service"
 import { REVERT_STATE } from "../../services/depth-location-strategy"
 import { HapticsService } from "../../services/haptics.service"
@@ -155,6 +159,7 @@ const TOUR_OFFER_DELAY_MS = 3000
     MatButtonModule,
     UnifiedGesturesDirective,
     PagedNavigationDirective,
+    KeepPlaceDirective,
     CopyReferenceDirective,
     AutoScrollControlsComponent,
     BookIntroComponent,
@@ -495,6 +500,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   @ViewChild(UnifiedGesturesDirective) gestures!: UnifiedGesturesDirective
   @ViewChild(PagedNavigationDirective) pagedNav?: PagedNavigationDirective
+  @ViewChild(KeepPlaceDirective) keepPlace?: KeepPlaceDirective
 
   @ViewChild("bookDrawerCloseButton") bookDrawerCloseButton!: ElementRef
   @ViewChild("chapterDrawerCloseButton") chapterDrawerCloseButton!: ElementRef
@@ -1963,14 +1969,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         ? undefined
         : resolveVerseEndKey(verses, end, start.addition)
     this.linkedVerse = verseStart
-    this.arrowsHeldUntil = performance.now() + USER_SCROLL_WINDOW_MS
-    clearTimeout(this.arrowsHold)
-    if (this.arrowWatch) {
-      this.arrowsHold = setTimeout(() => {
-        this.arrowsHeldUntil = 0
-        this.arrowWatch?.appScrolled()
-      }, USER_SCROLL_WINDOW_MS)
-    }
+    this.holdArrows(USER_SCROLL_WINDOW_MS)
     markLinked(resolved, verseEnd)
     const pagedNav = this.pagedNav
     this.animationService.scrollToVerseElement(
@@ -2274,6 +2273,29 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.textSize = size
     this.cdr.markForCheck()
     this.pagedNav?.relayout()
+    this.keepPlace?.restore()
+  }
+
+  /**
+   * The page is about to be moved to keep the reader's line, often just after
+   * a pinch: no scrolling of theirs, to hide the bars or the arrows for. The
+   * scroll event may come late, behind the layout of a long chapter.
+   */
+  onPlaceKept(): void {
+    this.nativeChrome.holdBars(LAYOUT_SETTLE_MS)
+    this.holdArrows(LAYOUT_SETTLE_MS)
+  }
+
+  /** Scrolling of the next `ms`, or of a longer hold under way, is the app's. */
+  private holdArrows(ms: number): void {
+    const now = performance.now()
+    this.arrowsHeldUntil = Math.max(this.arrowsHeldUntil, now + ms)
+    clearTimeout(this.arrowsHold)
+    if (!isPlatformBrowser(this.platformId)) return
+    this.arrowsHold = setTimeout(() => {
+      this.arrowsHeldUntil = 0
+      this.arrowWatch?.appScrolled()
+    }, this.arrowsHeldUntil - now)
   }
 
   /** The verse after a front entry with no text: it carries the chapter's number (Is 9). */

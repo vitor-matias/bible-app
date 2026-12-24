@@ -1697,6 +1697,23 @@ describe("NativeChromeService", () => {
         expect(collapsed()).toBe(false)
       })
 
+      // Nor any finger's, but the app's: the page moved to keep the line, when
+      // the text got shorter.
+      it("leaves them hidden on a scroll up of its own", () => {
+        service.trackScroll(scroller)
+        drag(100)
+        drag(400)
+        service.holdBars(600)
+        scroller.scrollTop = 200
+        scroller.dispatchEvent(new Event("scroll"))
+        expect(collapsed()).toBe(true)
+
+        now += 5000
+        scroller.scrollTop = 190
+        scroller.dispatchEvent(new Event("scroll"))
+        expect(collapsed()).toBe(false)
+      })
+
       it("shows them on a tap, which never hides them", () => {
         service.trackScroll(scroller)
         drag(100)
