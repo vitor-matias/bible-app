@@ -2614,6 +2614,11 @@ final class ChromeStateTests: XCTestCase {
         let ticks = ScrubberTicks(frame: CGRect(x: 0, y: 0, width: 200, height: 30))
         let slider = UISlider(frame: ticks.frame)
         ticks.slider = slider
+        // In a window: out of one, a view keeps the traits it was made with.
+        let window = UIWindow(frame: ticks.frame)
+        window.addSubview(ticks)
+        window.isHidden = false
+        defer { window.isHidden = true }
         for style in [UIUserInterfaceStyle.dark, .light] {
             ticks.overrideUserInterfaceStyle = style
             ticks.setNeedsLayout()
