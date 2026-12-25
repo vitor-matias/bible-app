@@ -1319,39 +1319,70 @@ describe("VerseComponent", () => {
     })
 
     // Two rounded corners met at each join, a notch beside «Senhor».
-    it.each(["text", "quote"] as const)(
-      "should square the joins around the divine name in %s",
-      (type) => {
-        const part = (text: string, allCaps = false) =>
-          ({ type: "text", text, allCaps }) as const
-        setData(
-          fixture,
-          makeVerse({
-            number: 22,
-            text: [
-              { type, text: "o ", identLevel: 1 },
-              part("Senhor", true),
-              part(" Deus"),
-            ],
-          }),
-        )
+    describe("the corners of the divine name and italics", () => {
+      const run = (text: string, extra: object = {}) =>
+        ({ type: "text", text, ...extra }) as const
+      const name = run("Senhor", { allCaps: true })
+      const aside = run("assim", { italic: true })
+      const quote = (text: string, extra: object = {}) =>
+        ({ type: "quote", text, identLevel: 1, ...extra }) as const
+      // [left, right]: whether each corner of a run is round.
+      const radii = (text: TextType[], words: string) => {
+        setData(fixture, makeVerse({ number: 22, text }))
         fixture.detectChanges()
-        const host = fixture.nativeElement as HTMLElement
-        const radii = (words: string) => {
-          const run = [...host.querySelectorAll(".verseRun")].find(
-            (el) => el.textContent === words,
-          ) as HTMLElement
-          const style = getComputedStyle(run)
-          return [style.borderTopLeftRadius, style.borderTopRightRadius].map(
-            (radius) => Number.parseFloat(radius) > 0,
+        const found = [
+          ...(fixture.nativeElement as HTMLElement).querySelectorAll(
+            ".verseRun",
+          ),
+        ].find((el) => el.textContent === words) as HTMLElement
+        const style = getComputedStyle(found)
+        return [style.borderTopLeftRadius, style.borderTopRightRadius].map(
+          (radius) => Number.parseFloat(radius) > 0,
+        )
+      }
+
+      it.each([
+        ["prose", run("o ")],
+        ["poetry", quote("o ")],
+      ])("should square the joins in %s", (_, first) => {
+        for (const special of [name, aside]) {
+          const text = [first, special, run(" Deus")]
+          expect(radii(text, "o ")).toEqual([true, false])
+          expect(radii(text, special.text)).toEqual([false, false])
+          expect(radii(text, " Deus")).toEqual([false, true])
+        }
+      })
+
+      it("should square the joins across a footnote", () => {
+        const note = {
+          type: "footnote",
+          text: "nota",
+          reference: "22",
+        } as const
+        for (const text of [
+          [run("o "), note, name],
+          [name, note, run(" Deus")],
+        ]) {
+          expect(radii(text, "Senhor")).toEqual(
+            text[0] === name ? [true, false] : [false, true],
           )
         }
+      })
 
-        expect(radii("o ")).toEqual([true, false])
-        expect(radii("Senhor")).toEqual([false, false])
-        expect(radii(" Deus")).toEqual([false, true])
-      },
-    )
+      it("should keep the ends of the highlight round", () => {
+        expect(
+          radii(
+            [quote("A minha alma glorifica o Senhor", { italic: true })],
+            "A minha alma glorifica o Senhor",
+          ),
+        ).toEqual([true, true])
+        // Ex 15,3: an empty line of poetry starts the line.
+        expect(
+          radii([quote(""), name, run(" é o seu nome.")], "Senhor"),
+        ).toEqual([true, false])
+        expect(radii([run("o "), name], "Senhor")).toEqual([false, true])
+      })
+    })
 
     it("should wrap the space after a line of poetry so the stroke does not break", () => {
       setData(

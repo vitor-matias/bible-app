@@ -158,9 +158,13 @@
   @for (group of displayGroups; track $index; let groupIndex = $index; let isFirstGroup = $first; let isLastGroup = $last) {
     @if (group.type === 'normal') {
       @for (element of group.elements; track element.originalIndex) {
-        <span class="verseText">
-          <ng-container *ngTemplateOutlet="elementContent; context: { $implicit: element.data, i: element.originalIndex, isFirst: element.originalIndex === 0, isLast: element.originalIndex === data().text.length - 1, isQuote: false }"></ng-container>
-        </span>
+        <!-- A footnote draws nothing here, and an empty span would part the
+             words around it from their neighbours in styles.css. -->
+        @if (element.data.type !== 'footnote' || chapterNumberDisplayIndex === element.originalIndex) {
+          <span class="verseText">
+            <ng-container *ngTemplateOutlet="elementContent; context: { $implicit: element.data, i: element.originalIndex, isFirst: element.originalIndex === 0, isLast: element.originalIndex === data().text.length - 1, isQuote: false }"></ng-container>
+          </span>
+        }
       }
     } @else {
       @let firstElement = group.elements[0];
