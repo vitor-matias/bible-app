@@ -58,7 +58,9 @@ extension ChromeViewController {
         sideExtent = balancedBar ? Self.barMargin + CGFloat(max(leftCount, rightCount)) * Self.buttonPitch : Self.sideButtonsRoom
         leftSpace.width = balancedBar ? CGFloat(max(rightCount - leftCount, 0)) * Self.buttonPitch : 0
         rightSpace.width = balancedBar ? CGFloat(max(leftCount - rightCount, 0)) * Self.buttonPitch : 0
-        if shown != menusShownFor || compact != menusCompact || barButtonsShown != menusOnBar {
+        // `shown` drops the player with its times; the menu disables auto-scroll while one is on.
+        if shown != menusShownFor || compact != menusCompact || barButtonsShown != menusOnBar || state.playerOn != menusPlayerOn {
+            menusPlayerOn = state.playerOn
             menusShownFor = shown
             menusCompact = compact
             menusOnBar = barButtonsShown

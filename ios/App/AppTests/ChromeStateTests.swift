@@ -159,6 +159,25 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(sent, ["passage"])
     }
 
+    // Review: closing with 🎧 ends `listening` first, the player after: the
+    // second update looked like the first, and the item stayed greyed out.
+    func testAutoScrollComesBackInTheMenuAsThePlayerCloses() throws {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        var reader = state(["mode": "reader", "passageLabel": "Mt 5", "autoScrollAvailable": true])
+        reader.listening = true
+        reader.podcast = try fixture("page-podcast").podcast
+        chrome.apply(reader)
+        reader.listening = false
+        chrome.apply(reader)
+        reader.podcast = nil
+        chrome.apply(reader)
+        let actions = try XCTUnwrap(chrome.moreItem.menu).children
+            .compactMap { $0 as? UIMenu }.flatMap(\.children).compactMap { $0 as? UIAction }
+        let autoScroll = try XCTUnwrap(actions.first { $0.title == "Deslocamento automático" })
+        XCTAssertFalse(autoScroll.attributes.contains(.disabled))
+    }
+
     /// The +365 page's bottom inset counts the player's sheet (there is no toolbar there).
     func testThePageCountsThePlayersSheetInItsBottomInset() throws {
         guard #available(iOS 16.0, *) else { throw XCTSkip("the sheet is iOS 16+") }

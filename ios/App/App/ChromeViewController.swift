@@ -108,6 +108,7 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// What the reader's menus were last built for (configureReader).
     var menusShownFor: ChromeState?
     var menusCompact = false
+    var menusPlayerOn = false
     var menusOnBar = Set<ReaderMenu.BarButton>()
     var barButtonsShown = Set<ReaderMenu.BarButton>()
     /// What each side of the sideways top bar takes, and the spacer that evens the left with the right.

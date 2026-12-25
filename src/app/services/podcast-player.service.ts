@@ -1827,6 +1827,10 @@ export class PodcastPlayerService {
     audio.addEventListener("playing", () => {
       if (audio !== this.audio && !audio.muted) audio.pause()
     })
+    // A failed preload lets go of its stream, so it is loaded again.
+    audio.addEventListener("error", () => {
+      if (audio === this.ahead) audio.removeAttribute("src")
+    })
     // Only the element playing speaks for the player: not the standby one,
     // loading the next part (or unlocked, muted, for it).
     const on = (type: string, listener: () => void) =>

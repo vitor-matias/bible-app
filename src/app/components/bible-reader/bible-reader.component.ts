@@ -2247,7 +2247,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       !this.player.playing()
     )
       this.player.collapsed.set(true)
-    this.lookUpChapterAudio()
+    // Known to have audio, it isn't asked again: a failed request reads as
+    // none, which took the player away and paused it (review).
+    if (!this.chapterAudio() || this.chapterAudioFor !== this.chapterKey())
+      this.lookUpChapterAudio()
 
     void this.analyticsService.track("view_mode_toggle", {
       mode: this.viewMode,

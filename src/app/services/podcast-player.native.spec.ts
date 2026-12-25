@@ -577,6 +577,27 @@ describe("PodcastPlayerService in the apps", () => {
       player.setSleep(0)
     })
 
+    // Review: the failed stream stayed named on it, never loaded again.
+    it("loads a failed preload again", async () => {
+      const player = TestBed.inject(PodcastPlayerService)
+      player.toggle(part(4, 60))
+      await settle()
+      player.preload(part(5, 57))
+      await settle()
+      const [, second] = ids()
+      listener(
+        event(second, "error", {
+          url: "https://x/5.m4a",
+          time: 57,
+          paused: true,
+        }),
+      )
+      await settle()
+      player.preload(part(5, 57))
+      await settle()
+      expect(loadsOf("https://x/5.m4a")).toHaveLength(2)
+    })
+
     it("keeps one player ready: another chapter replaces its stream", async () => {
       const player = TestBed.inject(PodcastPlayerService)
       player.toggle(part(4, 60))

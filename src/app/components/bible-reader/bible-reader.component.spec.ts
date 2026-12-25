@@ -3588,6 +3588,34 @@ describe("BibleReaderComponent", () => {
       }
     })
 
+    // Review: a request failing on a view toggle read as «no audio».
+    it("does not ask again for a chapter known to have audio when the view turns", () => {
+      fixture.detectChanges()
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
+      const player = TestBed.inject(PodcastPlayerService)
+      const episodes = vi
+        .spyOn(player, "episodesFor")
+        .mockReturnValue(
+          of([{ day: 3, title: "Dia 3", url: "u", start: 0, end: 10 }]),
+        )
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      const reader = component as unknown as {
+        lookUpChapterAudio: () => void
+        chapterAudio: () => boolean | null
+      }
+      try {
+        reader.lookUpChapterAudio()
+        episodes.mockClear()
+        episodes.mockReturnValue(of([]))
+        component.onToggleViewMode()
+        expect(episodes).not.toHaveBeenCalled()
+        expect(reader.chapterAudio()).toBe(true)
+      } finally {
+        player.collapsed.set(false)
+        Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
+      }
+    })
+
     it("offers a chapter's player in the apps' pages, until its ✕", () => {
       fixture.detectChanges()
       Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
