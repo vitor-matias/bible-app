@@ -718,6 +718,44 @@ describe("MarksService", () => {
       expect(track).not.toHaveBeenCalled()
     })
 
+    // The deletion reaches the change, and the store then refuses it.
+    it("counts a refused note whose deletion was refused too", async () => {
+      const track = vi.spyOn(TestBed.inject(AnalyticsService), "track")
+      db.update.mockRejectedValueOnce(new Error("quota"))
+      await marks.setNote(verse(3), "Paz", cite).catch(() => {})
+      db.update.mockImplementationOnce(async (_store, _key, change) => {
+        ;(change as (m: Mark[]) => Mark[])([...stored])
+        throw new Error("aborted")
+      })
+      await marks.setNote(verse(3), "", cite).catch(() => {})
+
+      await marks.setColor([verse(8)], "yellow")
+
+      expect(track.mock.calls).toEqual([["note_create"]])
+    })
+
+    // The list never loaded and the first write didn't reach the store: the
+    // note there was not seen, and is not a new one.
+    it("does not count a note the store already had", async () => {
+      TestBed.resetTestingModule()
+      const note = { text: "Antiga", cite, updated: 1 }
+      stored = [{ bookId: "mat", chapter: 5, verse: 3, note }]
+      db.getAll.mockRejectedValueOnce(new Error("closed"))
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      TestBed.configureTestingModule({
+        providers: [{ provide: DatabaseService, useValue: db }],
+      })
+      const fresh = TestBed.inject(MarksService)
+      const track = vi.spyOn(TestBed.inject(AnalyticsService), "track")
+      db.update.mockRejectedValueOnce(new Error("closed"))
+      await fresh.setNote(verse(3), "Nova", cite).catch(() => {})
+
+      await fresh.setNote(verse(3), "Nova", cite)
+
+      expect(noteOf(3)?.text).toBe("Nova")
+      expect(track).not.toHaveBeenCalled()
+    })
+
     // The list never loaded: the draft kept for the visit must come from the
     // store's records, which hold a later time than the clock.
     it("keeps a rejected note stamped past the stored one it replaces", async () => {

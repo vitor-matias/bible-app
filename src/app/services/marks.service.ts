@@ -303,8 +303,8 @@ function runsLeft(
 export class MarksService {
   private readonly db = inject(DatabaseService)
   private readonly analytics = inject(AnalyticsService)
-  /** Notes made but refused by the store: counted once a save keeps them. */
-  private readonly uncounted = new Set<string>()
+  /** Verses the reader wrote a note on, or took one from, not yet counted. */
+  private readonly touched = new Set<string>()
   private readonly marks = signal<readonly Mark[]>([])
   private readonly byVerse = computed(
     () =>
@@ -726,11 +726,9 @@ export class MarksService {
     k: string,
     onlyIfNone = false,
   ): Promise<boolean> {
-    // Counted as the note appears or goes, not at each save of the typing
-    // (nor for Desfazer's return), and with nothing of what it says or where.
-    // Set by the first run, the stored marks': a later one sees its own work.
-    let event: string | null | undefined
-    const written = this.save((marks) => {
+    return this.save((marks) => {
+      // Counted by the save that stores it (countNotes). Not Desfazer's return.
+      if (!onlyIfNone) this.touched.add(k)
       const current = marks.find((m) => markKey(m) === k) ?? {
         bookId: from.bookId,
         chapter: from.chapterNumber,
@@ -763,11 +761,6 @@ export class MarksService {
           }
         : undefined
       const { note: _n, noteCleared: _c, ...rest } = current
-      if (event === undefined && !onlyIfNone) {
-        event = !had && note ? "note_create" : null
-        // One never counted as made isn't counted as taken away either.
-        if (had && !note && !this.uncounted.delete(k)) event = "note_delete"
-      }
       const next: Mark = note
         ? { ...rest, note }
         : current.note
@@ -778,16 +771,6 @@ export class MarksService {
         ...(kept(next) ? [next] : []),
       ]
     }, body.trim() !== "")
-    void written.then(
-      () => {
-        if (event) void this.analytics.track(event)
-      },
-      () => {
-        // Kept for this visit (keepRejected): the next save may store it.
-        if (event === "note_create") this.uncounted.add(k)
-      },
-    )
-    return written
   }
 
   /**
@@ -890,11 +873,13 @@ export class MarksService {
         // What the store's own records made of the change, for a refusal
         // after it: they know times the list, if it never loaded, doesn't.
         let draft: Mark[] | undefined
+        let before: Mark[] = []
         const saved = await this.db
           .update<Mark>(
             "marks",
             (m) => [m.bookId, m.chapter, m.verse],
             (items) => {
+              before = items
               draft = change(pending ? mergeMarks(items, this.marks()) : items)
               return draft
             },
@@ -911,18 +896,28 @@ export class MarksService {
         if (saved) this.isLoaded.set(true)
         this.marks.set(saved ?? change([...this.marks()]))
         if (saved) this.channel?.postMessage("changed")
-        if (saved) this.countKept()
+        if (saved) this.countNotes(before, saved)
         return saved !== null
       })
     this.saving = saving
     return saving
   }
 
-  /** The refused notes a save has now stored. */
-  private countKept(): void {
-    for (const k of this.uncounted) {
-      this.uncounted.delete(k)
-      void this.analytics.track("note_create")
+  /**
+   * Counts the notes a save made or took away: those the store's own records
+   * lacked and now hold, or the other way round. Not each save of the typing,
+   * and right after a refused write or a list that never loaded. Nothing of
+   * what a note says or where goes with it.
+   */
+  private countNotes(before: readonly Mark[], after: readonly Mark[]): void {
+    const noted = (marks: readonly Mark[]) =>
+      new Set(marks.filter((m) => m.note).map(markKey))
+    const had = noted(before)
+    const has = noted(after)
+    for (const k of this.touched) {
+      this.touched.delete(k)
+      if (had.has(k) === has.has(k)) continue
+      void this.analytics.track(has.has(k) ? "note_create" : "note_delete")
     }
   }
 }
