@@ -1266,13 +1266,22 @@ describe("VerseComponent", () => {
 
     // Zc 1,6 carries the next section's title and its range, "(1,7-6,15)".
     it("should paint no reference: one always goes with a title, never the verse", () => {
+      const text = "(1,7-6,15; ver Ap 6,1-8)"
+      mockBibleRef.extract.mockReturnValue([
+        {
+          match: "Ap 6,1-8",
+          index: text.indexOf("Ap"),
+          book: "Ap",
+          chapter: 6,
+        },
+      ])
       setData(
         fixture,
         makeVerse({
           text: [
             { type: "text", text: "as nossas obras" },
             { type: "section", tag: "s1", text: "PRIMEIRA SECÇÃO" },
-            { type: "references", text: "(1,7-6,15; ver Ap 6,1-8)" },
+            { type: "references", text },
           ],
         }),
       )
@@ -1292,6 +1301,8 @@ describe("VerseComponent", () => {
       expect(host.querySelector(".references")?.textContent).toContain(
         "1,7-6,15",
       )
+      // The other book's is a link.
+      expect(host.querySelector("a.references")?.textContent).toBe("Ap 6,1-8")
 
       host.dataset["mark"] = "orange"
       const run = host.querySelector(".verseRun") as HTMLElement
