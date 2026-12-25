@@ -696,6 +696,28 @@ describe("MarksService", () => {
       expect(marks.unsaved()).toBe(false)
     })
 
+    // Counted when a save stores it: the same text again writes nothing.
+    it("counts a refused note once it is stored", async () => {
+      const track = vi.spyOn(TestBed.inject(AnalyticsService), "track")
+      db.update.mockRejectedValueOnce(new Error("quota"))
+      await marks.setNote(verse(3), "Paz", cite).catch(() => {})
+      expect(track).not.toHaveBeenCalled()
+
+      await marks.setNote(verse(3), "Paz", cite)
+
+      expect(track.mock.calls).toEqual([["note_create"]])
+    })
+
+    it("counts nothing for a refused note taken away unstored", async () => {
+      const track = vi.spyOn(TestBed.inject(AnalyticsService), "track")
+      db.update.mockRejectedValueOnce(new Error("quota"))
+      await marks.setNote(verse(3), "Paz", cite).catch(() => {})
+
+      await marks.setNote(verse(3), "", cite)
+
+      expect(track).not.toHaveBeenCalled()
+    })
+
     // The list never loaded: the draft kept for the visit must come from the
     // store's records, which hold a later time than the clock.
     it("keeps a rejected note stamped past the stored one it replaces", async () => {

@@ -441,6 +441,19 @@ describe("VerseSelectionService", () => {
       selection.tap(verses[1])
       await selection.mark(null)
       expect(analytics.track).not.toHaveBeenCalled()
+
+      marks.setColor.mockResolvedValue({
+        keys: ["psa 23 2"],
+        before: [
+          { bookId: "psa", chapter: 23, verse: 2, color: "blue", updated: 1 },
+        ],
+        after: [],
+      })
+      selection.tap(verses[1])
+      await selection.mark(null)
+      expect(analytics.track.mock.calls).toEqual([
+        ["highlight", { color: "none" }],
+      ])
     })
 
     // The pick goes, so the colour shows. It keeps where it is from, for

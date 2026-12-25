@@ -230,6 +230,7 @@ describe("NotesBackupService", () => {
     await backup.restoreText(backup.serialize())
     // A share sheet closed, a file that is not a copy: nothing to count.
     native.enabled = true
+    await backup.save()
     native.shareFile.mockResolvedValue(false)
     await backup.save()
     await backup.restoreText(null)
@@ -238,6 +239,7 @@ describe("NotesBackupService", () => {
       ["notes_backup", { action: "save" }],
       ["notes_backup", { action: "text" }],
       ["notes_backup", { action: "restore" }],
+      ["notes_backup", { action: "save" }],
     ])
   })
 

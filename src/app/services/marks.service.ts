@@ -303,6 +303,8 @@ function runsLeft(
 export class MarksService {
   private readonly db = inject(DatabaseService)
   private readonly analytics = inject(AnalyticsService)
+  /** Notes made but refused by the store: counted once a save keeps them. */
+  private readonly uncounted = new Set<string>()
   private readonly marks = signal<readonly Mark[]>([])
   private readonly byVerse = computed(
     () =>
@@ -762,8 +764,9 @@ export class MarksService {
         : undefined
       const { note: _n, noteCleared: _c, ...rest } = current
       if (event === undefined && !onlyIfNone) {
-        event =
-          !had && note ? "note_create" : had && !note ? "note_delete" : null
+        event = !had && note ? "note_create" : null
+        // One never counted as made isn't counted as taken away either.
+        if (had && !note && !this.uncounted.delete(k)) event = "note_delete"
       }
       const next: Mark = note
         ? { ...rest, note }
@@ -779,7 +782,10 @@ export class MarksService {
       () => {
         if (event) void this.analytics.track(event)
       },
-      () => {},
+      () => {
+        // Kept for this visit (keepRejected): the next save may store it.
+        if (event === "note_create") this.uncounted.add(k)
+      },
     )
     return written
   }
@@ -905,9 +911,18 @@ export class MarksService {
         if (saved) this.isLoaded.set(true)
         this.marks.set(saved ?? change([...this.marks()]))
         if (saved) this.channel?.postMessage("changed")
+        if (saved) this.countKept()
         return saved !== null
       })
     this.saving = saving
     return saving
+  }
+
+  /** The refused notes a save has now stored. */
+  private countKept(): void {
+    for (const k of this.uncounted) {
+      this.uncounted.delete(k)
+      void this.analytics.track("note_create")
+    }
   }
 }
