@@ -91,9 +91,6 @@ const STAR =
 const STAR_OUTLINE =
   "M11.1,1.6H12.9V5C12.9,8.83 15.17,11.1 19,11.1H22.4V12.9H19C15.17,12.9 12.9,15.17 12.9,19V22.4H11.1V19C11.1,15.17 8.83,12.9 5,12.9H1.6V11.1H5C8.83,11.1 11.1,8.83 11.1,5Z"
 
-/** A day read: the star alight, a ray in each corner. */
-const STAR_LIT = `${STAR}M18.6,17.4L20.6,19.4L19.4,20.6L17.4,18.6ZM6.6,18.6L4.6,20.6L3.4,19.4L5.4,17.4ZM17.4,5.4L19.4,3.4L20.6,4.6L18.6,6.6ZM5.4,6.6L3.4,4.6L4.6,3.4L6.6,5.4Z`
-
 /** For the posts a shared milestone ends up in. */
 const HASHTAGS = "#mais365 #Podcast365 #Bíblia"
 
@@ -690,7 +687,6 @@ export class Mais365Component implements OnInit, OnDestroy {
   protected readonly flame = FLAME
   protected readonly star = STAR
   protected readonly starOutline = STAR_OUTLINE
-  protected readonly starLit = STAR_LIT
 
   /** "m:ss" of a span in seconds. */
   protected time(seconds: number): string {

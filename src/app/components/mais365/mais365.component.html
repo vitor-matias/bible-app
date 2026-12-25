@@ -54,7 +54,7 @@
        player (the reader's, at the foot) plays it. -->
   @if (selected(); as day) {
   <section class="card today" aria-labelledby="day-title">
-    <p class="kicker"><span><span class="kicker-day">{{ label(day) }}</span>@if (day.day === plan.today()?.day && !isDone(day)) { · {{ readToday() ? 'A seguir' : 'Hoje' }}}@if (isDone(day)) { · Lido <svg class="star-mark" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="starLit" /></svg>}</span>
+    <p class="kicker"><span><span class="kicker-day">{{ label(day) }}</span>@if (day.day === plan.today()?.day && !isDone(day)) { · {{ readToday() ? 'A seguir' : 'Hoje' }}}@if (isDone(day)) { · Lido <svg class="star-mark lit" viewBox="-4 -4 32 32" aria-hidden="true"><path [attr.d]="star" /></svg>}</span>
       <span class="kicker-end">
         <!-- From two, as the progress line's: lit once today is read. -->
         @if (plan.streak() >= 2) {
@@ -131,9 +131,9 @@
           (click)="plan.markDone(day.day, !isDone(day))">
           <!-- The rows' star: lit once read (owner). Until then outlined, with a
                check: alone it would read as «add» or a favourite. -->
-          <mat-icon><svg class="star-mark" viewBox="0 0 24 24">
+          <mat-icon><svg class="star-mark" [class.lit]="isDone(day)" [attr.viewBox]="isDone(day) ? '-4 -4 32 32' : '0 0 24 24'">
             @if (isDone(day)) {
-            <path [attr.d]="starLit" />
+            <path [attr.d]="star" />
             } @else {
             <path class="outline" transform="scale(0.85)" [attr.d]="starOutline" />
             <path class="check" d="M15.3,18.9L17.8,21.4L22.5,16.4" />
@@ -186,11 +186,11 @@
           </span>
           <!-- Said, not only drawn: mat-icon hides itself from screen readers.
                At the end, the podcast's star: an outline that fills as the
-               day is heard, alight once read (owner). -->
+               day is heard, glowing once read (owner). -->
           @if (plan.isActive(day)) {
           <mat-icon class="day-mark" aria-hidden="true">graphic_eq</mat-icon><span class="visually-hidden day-state">a ouvir</span>
           } @else if (isDone(day)) {
-          <svg class="day-mark star-mark" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="starLit" /></svg><span class="visually-hidden day-state">lido</span>
+          <svg class="day-mark star-mark lit" viewBox="-4 -4 32 32" aria-hidden="true"><path [attr.d]="star" /></svg><span class="visually-hidden day-state">lido</span>
           } @else {
           @let heard = heardPercent(day);
           <svg class="day-mark star-mark" viewBox="0 0 24 24" aria-hidden="true">

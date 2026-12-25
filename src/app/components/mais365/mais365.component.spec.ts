@@ -888,7 +888,7 @@ describe("Mais365Component", () => {
   })
 
   // Owner: at each row's end, the podcast's star: it fills as the day is
-  // heard and is alight once read; no minutes on the page.
+  // heard and is glowing once read; no minutes on the page.
   describe("a day row's star", () => {
     const day2 = { ...day1, day: 2, title: "Dia 2", duration: 1500 }
     const day3 = { ...day1, day: 3, title: "Dia 3" }
@@ -928,7 +928,7 @@ describe("Mais365Component", () => {
       expect(row("Dia 2")?.textContent).toContain("100% ouvido")
     })
 
-    it("is an outline, filling as the day is heard, alight once read", () => {
+    it("is an outline, filling as the day is heard, glowing once read", () => {
       const part = (title: string, name: string) =>
         row(title)?.querySelector(`.day-mark .${name}`)
       expect(part(day1.title, "outline")).not.toBeNull()
@@ -1692,7 +1692,7 @@ describe("Mais365Component", () => {
       }
     })
 
-    it("tells read from unread, a check or the star alight, on the card and in the list", () => {
+    it("tells read from unread, a check or the star in its glow, on the card and in the list", () => {
       const check = () => mark().querySelector(".check")
       pick("No princípio")
       expect(check()).not.toBeNull()
