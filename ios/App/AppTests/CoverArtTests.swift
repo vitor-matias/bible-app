@@ -24,9 +24,7 @@ final class CoverArtTests: XCTestCase {
     ]
 
     func testEverySampleRendersAt1000Square() throws {
-        let out = FileManager.default.temporaryDirectory.appendingPathComponent("covers")
-        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        NSLog("Covers in %@", out.path)
+        let out = URL(fileURLWithPath: "/private/tmp/claude-501/-Users-vitor-code-bible-app/4d447527-a61e-4573-9b0d-598266ceff50/scratchpad/ios-covers")
         for (name, art) in samples {
             let image = CoverArtRenderer.render(art)
             XCTAssertEqual(image.size, CGSize(width: 1000, height: 1000), name)
@@ -36,25 +34,32 @@ final class CoverArtTests: XCTestCase {
     }
 
     func testFontsAreBundled() {
-        for name in ["PTSerif-Regular", "PTSerif-Italic", "PTSerif-Bold"] { XCTAssertNotNil(UIFont(name: name, size: 10)) }
+        XCTAssertNotNil(UIFont(name: "Literata-Regular", size: 10))
+        XCTAssertNotNil(UIFont(name: "Literata-Italic", size: 10))
     }
 
     func testChapterTitleSizes() {
-        XCTAssertEqual(CoverArtRenderer.chapterTitle("Génesis").size, 120)
-        for book in ["Deuteronómio", "2 Tessalonicenses", "Cântico dos Cânticos", "Evangelho segundo São Marcos", "Atos dos Apóstolos"] {
-            let fit = CoverArtRenderer.chapterTitle(book)
-            for line in fit.lines { XCTAssertLessThanOrEqual(CoverArtRenderer.podcastWidth(line, fit.size, italic: true), 635, book) }
-            // Two lines stay clear of the speakers over them.
-            if fit.lines.count > 1 { XCTAssertLessThanOrEqual(fit.size, 84, book) }
-        }
+        XCTAssertEqual(CoverArtRenderer.chapterTitle("Génesis").size, 100)
+        XCTAssertEqual(CoverArtRenderer.chapterTitle("Deuteronómio").size, 100)
+        XCTAssertEqual(CoverArtRenderer.chapterTitle("2 Tessalonicenses").size, 84)
+        XCTAssertEqual(CoverArtRenderer.chapterTitle("Atos dos Apóstolos").size, 84)
+        XCTAssertEqual(CoverArtRenderer.chapterTitle("Cântico dos Cânticos").size, 76)
     }
 
-    func testNumeralEndsInsideTheCard() {
-        for chapter in [9, 50, 100, 119, 144] {
-            let figures = CTFontCreateWithName("PTSerif-Regular" as CFString, CoverArtRenderer.numeralSize(chapter), nil)
-            let line = CoverArtRenderer.line(String(chapter), figures, CoverArtRenderer.color("#000000"))
-            XCTAssertLessThanOrEqual(270 + CoverArtRenderer.width(line), 930, "\(chapter)")
+    func testLiturgicalNumberShrinksToEndByX910() {
+        func size(_ chapter: Int, _ liturgical: String) -> CGFloat {
+            let x = 80 + CoverArtRenderer.serifWidth(String(chapter), CoverArtRenderer.numeralSize(chapter), weight: 700) + 26
+            return CoverArtRenderer.liturgicalSize("(\(liturgical))", startX: x)
         }
+        XCTAssertEqual(size(19, "18"), 112)
+        XCTAssertEqual(size(119, "118"), 112)
+        XCTAssertEqual(size(116, "114-115"), 92)
+        XCTAssertEqual(size(147, "146-147"), 80)
+    }
+
+    func testNumeralSize() {
+        XCTAssertEqual(CoverArtRenderer.numeralSize(99), 400)
+        XCTAssertEqual(CoverArtRenderer.numeralSize(119), 330)
     }
 
     func testFitFallsBackToTwoLinesAndGluesNumbers() {
@@ -179,16 +184,19 @@ final class CoverArtTests: XCTestCase {
     // MARK: Motion: the still is the loop's first frame, and the loop closes on it.
 
     func testEveryMotionRestsAtPhaseZeroAndLoops() {
-        XCTAssertEqual(Motion.glowCentre(0), CGPoint(x: 700, y: 260))
+        XCTAssertEqual(Motion.glowCentre(0), CGPoint(x: 760, y: 200))
         XCTAssertNil(Motion.glint(0))
         XCTAssertNotNil(Motion.glint(0.7))
         for i in 0..<CoverArtRenderer.dots.count {
-            // Sparkles fade in from none, so the still has none.
-            let start = Motion.sparkle(i, 0), end = Motion.sparkle(i, 1)
-            XCTAssertEqual(start.opacity, 0, accuracy: 1e-9)
-            XCTAssertEqual(start.rise, 0, accuracy: 1e-9)
-            XCTAssertEqual(start.opacity, end.opacity, accuracy: 1e-6)
-            XCTAssertEqual(start.rise, end.rise, accuracy: 1e-6)
+            XCTAssertEqual(Motion.sparkle(i, 0, fadeIn: false).opacity, 1, accuracy: 1e-9)
+            XCTAssertEqual(Motion.sparkle(i, 0, fadeIn: false).rise, 0, accuracy: 1e-9)
+            // The +365 card's sparkles fade in from none, so its still has none.
+            XCTAssertEqual(Motion.sparkle(i, 0, fadeIn: true).opacity, 0, accuracy: 1e-9)
+            for fadeIn in [false, true] {
+                let start = Motion.sparkle(i, 0, fadeIn: fadeIn), end = Motion.sparkle(i, 1, fadeIn: fadeIn)
+                XCTAssertEqual(start.opacity, end.opacity, accuracy: 1e-6)
+                XCTAssertEqual(start.rise, end.rise, accuracy: 1e-6)
+            }
         }
         XCTAssertEqual(Motion.swell(0), 0)
         let a = Motion.glowCentre(0), b = Motion.glowCentre(1)
@@ -196,40 +204,37 @@ final class CoverArtTests: XCTestCase {
         XCTAssertEqual(a.y, b.y, accuracy: 1e-6)
     }
 
-    /// The book doesn't move or flicker: a glint on the icon stepped at the loop's frame rate (owner).
-    func testTheBookStaysStillThroughTheLoop() throws {
+    /// The app's icon doesn't move: a glint on it stepped at the loop's frame rate (owner).
+    func testTheIconStaysStillThroughTheLoop() throws {
         let art = CoverArt.chapter(colourway: "pentateuch", book: "Génesis", chapter: 1, liturgical: nil)
-        func page(_ phase: CGFloat) throws -> Data {
+        func icon(_ phase: CGFloat) throws -> Data {
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1
             format.opaque = true
             let image = UIGraphicsImageRenderer(size: CGSize(width: 1000, height: 1000), format: format).image {
                 CoverArtRenderer.draw(art, phase: phase, in: $0.cgContext)
             }
-            let crop = try XCTUnwrap(image.cgImage?.cropping(to: CGRect(x: 74, y: 540, width: 56, height: 72)))
+            let crop = try XCTUnwrap(image.cgImage?.cropping(to: CGRect(x: 110, y: 104, width: 72, height: 72)))
             return try XCTUnwrap(UIImage(cgImage: crop).pngData())
         }
-        let still = try page(0)
-        for phase in [0.3, 0.5, 0.7] as [CGFloat] { XCTAssertEqual(try page(phase), still) }
+        let still = try icon(0)
+        for phase in [0.62, 0.7, 0.78] as [CGFloat] { XCTAssertEqual(try icon(phase), still) }
     }
 
-    /// A chapter's card (owner: consistent with the podcast's): flat, the app's book with its cross cut out where
-    /// the star is, and tall, the colour to every edge with the light at the foot.
-    func testAChapterCardIsFlatWithTheBookAndFillsTheTallCard() throws {
+    /// The book's watermark on a chapter's card: its pages lighter than the cross cut out of them (owner).
+    func testAChapterCardCarriesTheBooksWatermark() throws {
         let art = CoverArt.chapter(colourway: "prophets", book: "Isaías", chapter: 8, liturgical: nil)
-        func brightness(_ image: UIImage, _ x: Int, _ y: Int) throws -> Int {
-            let image = try XCTUnwrap(image.cgImage)
-            let data = try XCTUnwrap(image.dataProvider?.data as Data?)
+        let image = try XCTUnwrap(CoverArtRenderer.render(art).cgImage)
+        let data = try XCTUnwrap(image.dataProvider?.data as Data?)
+        // A unit point of the watermark, placed as drawWatermark places it.
+        func brightness(_ u: CGFloat, _ v: CGFloat) -> Int {
+            let a = -6 * CGFloat.pi / 180
+            let x = Int(330 + 1000 * (u * cos(a) - v * sin(a))), y = Int(470 + 1000 * (u * sin(a) + v * cos(a)))
             let p = y * image.bytesPerRow + x * 4
             return Int(data[p]) + Int(data[p + 1]) + Int(data[p + 2])
         }
-        let square = CoverArtRenderer.render(art)
-        XCTAssertEqual(try brightness(square, 5, 5), try brightness(square, 990, 5))
-        XCTAssertGreaterThan(try brightness(square, 100, 570), try brightness(square, 140, 570) + 100)
-        XCTAssertGreaterThan(try brightness(square, 995, 995), try brightness(square, 5, 5) + 100)
-        let tall = CoverArtRenderer.renderTall(art)
-        XCTAssertEqual(try brightness(tall, 5, 5), try brightness(square, 5, 5))
-        XCTAssertGreaterThan(try brightness(tall, 1075, 1435), try brightness(tall, 5, 1435) + 100)
+        XCTAssertGreaterThan(brightness(0.44, 0.5), brightness(0.528, 0.5) + 6)
+        XCTAssertGreaterThan(brightness(0.6, 0.5), brightness(0.528, 0.5) + 6)
     }
 
     /// Owner: «…um dia de cada…» lacked only «vez.»: a little smaller, not cut, when that fits.

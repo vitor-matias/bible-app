@@ -11,6 +11,8 @@
 		C0FE05022FEC00000072D4E8 /* PTSerif-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0FE05032FEC00000072D4E8 /* PTSerif-Regular.ttf */; };
 		C0FE05122FEC00000072D4E8 /* PTSerif-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0FE05132FEC00000072D4E8 /* PTSerif-Italic.ttf */; };
 		C0FE05222FEC00000072D4E8 /* PTSerif-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0FE05232FEC00000072D4E8 /* PTSerif-Bold.ttf */; };
+		C0FE00A22FEC00000072D4E8 /* Literata.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0FE00A32FEC00000072D4E8 /* Literata.ttf */; };
+		C0FE00A42FEC00000072D4E8 /* Literata-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0FE00A52FEC00000072D4E8 /* Literata-Italic.ttf */; };
 		C0FE00A62FEC00000072D4E8 /* CoverArtTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FE00A72FEC00000072D4E8 /* CoverArtTests.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
@@ -62,6 +64,8 @@
 		C0FE05032FEC00000072D4E8 /* PTSerif-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Fonts/PTSerif-Regular.ttf"; sourceTree = "<group>"; };
 		C0FE05132FEC00000072D4E8 /* PTSerif-Italic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Fonts/PTSerif-Italic.ttf"; sourceTree = "<group>"; };
 		C0FE05232FEC00000072D4E8 /* PTSerif-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Fonts/PTSerif-Bold.ttf"; sourceTree = "<group>"; };
+		C0FE00A32FEC00000072D4E8 /* Literata.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fonts/Literata.ttf; sourceTree = "<group>"; };
+		C0FE00A52FEC00000072D4E8 /* Literata-Italic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Fonts/Literata-Italic.ttf"; sourceTree = "<group>"; };
 		C0FE00A72FEC00000072D4E8 /* CoverArtTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverArtTests.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
@@ -147,6 +151,8 @@
 				C0FE05032FEC00000072D4E8 /* PTSerif-Regular.ttf */,
 				C0FE05132FEC00000072D4E8 /* PTSerif-Italic.ttf */,
 				C0FE05232FEC00000072D4E8 /* PTSerif-Bold.ttf */,
+				C0FE00A32FEC00000072D4E8 /* Literata.ttf */,
+				C0FE00A52FEC00000072D4E8 /* Literata-Italic.ttf */,
 				9582B8A22FEB00000072D4E8 /* NativeAudio.swift */,
 				9582B69C2FE9A0000072D4E8 /* Toast.swift */,
 				9582B6A22FE9A0000072D4E8 /* AutoScrollControl.swift */,
@@ -286,6 +292,8 @@
 				C0FE05022FEC00000072D4E8 /* PTSerif-Regular.ttf in Resources */,
 				C0FE05122FEC00000072D4E8 /* PTSerif-Italic.ttf in Resources */,
 				C0FE05222FEC00000072D4E8 /* PTSerif-Bold.ttf in Resources */,
+				C0FE00A22FEC00000072D4E8 /* Literata.ttf in Resources */,
+				C0FE00A42FEC00000072D4E8 /* Literata-Italic.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

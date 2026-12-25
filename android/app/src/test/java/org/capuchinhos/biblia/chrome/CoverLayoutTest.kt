@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The cards' layout decisions, with a fake measurer: every character is half the font size wide. */
+/** SPEC §2.1 and §3.1 decisions, with a fake measurer: every character is half the font size wide. */
 class CoverLayoutTest {
     private val m = Measurer { s, _, size -> s.length * size * 0.5f }
 
@@ -15,16 +15,16 @@ class CoverLayoutTest {
 
     @Test
     fun titleTakesTheFirstSizeThatFits() {
-        assertEquals(120f, fitTitle("Génesis", m).size, 0f) // 7 * 60 = 420
-        assertEquals(84f, fitTitle("a".repeat(15), m).size, 0f) // 15 * 42 = 630; at 96 it is 720
-        assertEquals(76f, fitTitle("a".repeat(16), m).size, 0f)
+        assertEquals(100f, fitTitle("Génesis", m).size, 0f) // 7 * 50 = 350
+        assertEquals(84f, fitTitle("a".repeat(19), m).size, 0f) // 19 * 42 = 798; at 92 it is 874
+        assertEquals(76f, fitTitle("a".repeat(21), m).size, 0f)
     }
 
     @Test
     fun longTitleBreaksKeepingNumbersGlued() {
         val t = fitTitle("Cântico dos Cânticos 2 e mais palavras ainda", m)
         assertEquals(2, t.lines.size)
-        assertTrue(t.lines.all { it.length * t.size * 0.5f <= 635f })
+        assertTrue(t.lines.all { it.length * t.size * 0.5f <= 820f })
         assertEquals(listOf("1 Crónicas", "Salmo 116 (114-115)"), glue("1 Crónicas") + glue("Salmo 116 (114-115)"))
         assertEquals(listOf("Cântico", "dos", "Cânticos 2"), glue("Cântico dos Cânticos 2"))
     }
@@ -33,36 +33,33 @@ class CoverLayoutTest {
     fun oneUnbreakableUnitIsScaledDown() {
         val t = fitTitle("x".repeat(60), m) // 60 * 30 = 1800 at 60
         assertEquals(1, t.lines.size)
-        assertEquals(21f, t.size, 0f) // floor(60 * 635 / 1800)
+        assertEquals(27f, t.size, 0f) // floor(60 * 820 / 1800)
     }
 
     @Test
-    fun numeralIsCentredOnTheBookThreeFiguresSmaller() {
+    fun numeralIs400OrThreeDigits330AtBaseline900() {
         val n = chapter("Salmo", 19).first { it.text == "19" }
-        assertEquals(460f, n.size, 0f)
-        assertEquals(MARK_Y, n.baseline - CAP * n.size / 2, 0.01f)
-        assertEquals(385f, chapter("Salmo", 119).first { it.text == "119" }.size, 0f)
+        assertEquals(400f, n.size, 0f)
+        assertEquals(80f, n.x, 0f)
+        assertEquals(900f, n.baseline, 0f)
+        assertEquals(330f, chapter("Salmo", 119).first { it.text == "119" }.size, 0f)
     }
 
     @Test
-    fun bookSitsOverItsNumberTwoLinesClearOfTheSpeakers() {
-        assertEquals(318f, chapter("Génesis", 15).first().baseline, 0f)
-        val lines = chapter("Evangelho segundo São Marcos", 6).filter { it.face == Face.Italic }
-        assertEquals(listOf("Evangelho segundo", "São Marcos"), lines.map { it.text })
-        assertEquals(318f, lines.last().baseline, 0f)
-        // Two lines of speakers end by 150.
-        assertTrue(lines.first().baseline - CAP * lines.first().size > 150f)
+    fun titleBaselineIsCapBelow282() {
+        val t = chapter("Génesis", 15).first()
+        assertEquals(282f + 0.701f * 100f, t.baseline, 0.001f)
     }
 
     @Test
-    fun liturgicalNumberSitsBetweenTheNumberAndTheBibleName() {
-        val runs = chapter("Salmo", 147, "146-147")
-        val number = runs.first { it.text == "147" }
-        val liturgical = runs.first { it.text == "(146-147)" }
-        val name = runs.first { it.text == "Bíblia Sagrada" }
-        assertTrue(liturgical.baseline - CAP * liturgical.size > number.baseline)
-        assertTrue(name.baseline - CAP * name.size > liturgical.baseline)
-        assertEquals(3, chapter("Génesis", 1).size)
+    fun liturgicalNumberShrinksToEndInsideTheMargin() {
+        val short = chapter("Salmo", 19, "18").last()
+        assertEquals(0.6f, short.alpha, 0f)
+        assertEquals(112f, short.size, 0f)
+        val long = chapter("Salmo", 147, "146-147").last()
+        assertTrue(long.size < 112f)
+        assertTrue(long.x + long.text.length * long.size * 0.5f <= 910f)
+        assertEquals(1, chapter("Génesis", 1).count { it.baseline == 900f })
     }
 
     private fun plan(title: String, sub: String? = null, day: Int? = 15, stage: String = "reading") =
@@ -188,7 +185,7 @@ class CoverLayoutTest {
     fun speakerRunsCentreTheBlockOnTheGivenY() {
         val one = speakerRuns(listOf(CoverSpeaker("Ana")), 90f, 532f, 820f, m).single()
         assertEquals(532f + CAP * 38f / 2, one.baseline, 0.01f)
-        assertEquals(Face.Regular, one.face)
+        assertEquals(Face.Medium, one.face)
         val two = speakerRuns(listOf(CoverSpeaker("a".repeat(10)), CoverSpeaker("b".repeat(10))), 285f, 160f, 200f, m)
         assertEquals(2, two.size)
         assertEquals(1.3f * 38f, two[1].baseline - two[0].baseline, 0.01f)
