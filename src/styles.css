@@ -2957,8 +2957,7 @@ html:not(.dark-theme)
 
 /* Not the space before its number, which justified text widens (the
    highlight's stroke does need it, to run on into the number). */
-/* Nor under a section's own reference («(1,7-6,15)»), not read aloud (owner). */
-.verse-reading .verseRun:not(a, .verseLead, .references, .references *) {
+.verse-reading .verseRun:not(a, .verseLead) {
   text-decoration-color: color-mix(in srgb, currentColor 28%, transparent);
 }
 

@@ -77,21 +77,21 @@
         <span class="verseRun" [ngClass]="{'allCaps': text.allCaps, 'italic': text.italic}">{{ text.text }}</span>
       }
 
-      <!-- References -->
+      <!-- References. No .verseRun: they go with the title before them, so a
+           highlight or a link's band on the verse leaves them out. -->
       @if(text.type === "references"){
         <span class="references">
-          <!-- Part of the run, like the inter-verse gap above. -->
-          <span class="verseRun">{{ " " }}</span>
+          <span>{{ " " }}</span>
           <span class="references-block" [class.besideChapterNumber]="chapterNumberDisplayIndex === i">
             @for(part of parsedReferences.get(i); track $index){
               @if(typeof part === "object" && part.book !== data().bookId){
-                <a class="references verseRun"
+                <a class="references"
                   [routerLink]="['/', getAbrv(part.book, part.chapter), part.chapter]"
                   [queryParams]="getVerseQueryParams(part.verses, part.crossChapter)"
                   >{{part.match}}</a
                   >
                 } @else {
-                  <span class="references verseRun">{{typeof part === "object" ? part.match : part}}</span>
+                  <span class="references">{{typeof part === "object" ? part.match : part}}</span>
                 }
               }
             </span>

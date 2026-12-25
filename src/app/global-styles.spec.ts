@@ -100,22 +100,6 @@ describe("global styles", () => {
     number.remove()
   })
 
-  // Owner: «(1,7-6,15)» under a section was underlined with the verse read.
-  it("underlines the verse being read, not a section's reference in it", () => {
-    const verse = document.createElement("div")
-    verse.className = "verse-reading"
-    verse.innerHTML =
-      '<span class="verseRun">palavra</span><span class="references"><span class="verseRun"> </span><span class="references verseRun">(1,7-6,15)</span></span>'
-    document.body.append(verse)
-    const colour = (element: Element) =>
-      getComputedStyle(element).textDecorationColor
-    const [word, space, reference] = verse.querySelectorAll(".verseRun")
-    expect(colour(word)).not.toBe("rgba(0, 0, 0, 0)")
-    expect(colour(space)).toBe("rgba(0, 0, 0, 0)")
-    expect(colour(reference)).toBe("rgba(0, 0, 0, 0)")
-    verse.remove()
-  })
-
   // At the largest sizes a result's long word ran out of its card and was cut.
   it("breaks a long word inside a search result, with a hyphen", () => {
     const screen = document.createElement("div")

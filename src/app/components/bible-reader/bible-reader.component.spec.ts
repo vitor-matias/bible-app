@@ -2817,6 +2817,9 @@ describe("BibleReaderComponent", () => {
       // The arrows are solid: over the text or the notice they would hide it.
       it("end above the notice, the arrows clear of both", async () => {
         document.body.classList.remove("native-chrome")
+        // With a mouse plugged in macOS draws permanent scrollbars, and theirs
+        // lifted the notice by 15px. CI's headless browser has none.
+        document.documentElement.style.scrollbarWidth = "none"
         try {
           for (const [w, h] of [
             [320, 640],
@@ -2888,12 +2891,15 @@ describe("BibleReaderComponent", () => {
             }
           }
         } finally {
+          document.documentElement.style.scrollbarWidth = ""
           await page.viewport(800, 600)
         }
       })
 
       it("keep only the footer's room in the apps, which draw no arrows", () => {
         document.body.classList.add("native-chrome")
+        // A Mac with a mouse draws scrollbars, which lift the footer.
+        document.documentElement.style.scrollbarWidth = "none"
         try {
           pagedAt(390)
           const host = fixture.nativeElement as HTMLElement
@@ -2913,6 +2919,7 @@ describe("BibleReaderComponent", () => {
             window.innerHeight - box(".copyright-footer").top,
           ).toBeLessThanOrEqual(64)
         } finally {
+          document.documentElement.style.scrollbarWidth = ""
           document.body.classList.remove("native-chrome")
         }
       })
@@ -2921,6 +2928,8 @@ describe("BibleReaderComponent", () => {
       // shorter than a phone's, and the page left two lines of blank above it.
       it("keep less room for the footer where its small print fits one line", () => {
         document.body.classList.add("native-chrome")
+        // A Mac with a mouse draws scrollbars, which lift the footer.
+        document.documentElement.style.scrollbarWidth = "none"
         try {
           pagedAt(669)
           const host = fixture.nativeElement as HTMLElement
@@ -2935,6 +2944,7 @@ describe("BibleReaderComponent", () => {
             window.innerHeight - box(".copyright-footer").top,
           ).toBeLessThanOrEqual(48)
         } finally {
+          document.documentElement.style.scrollbarWidth = ""
           document.body.classList.remove("native-chrome")
         }
       })
