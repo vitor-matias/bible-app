@@ -260,6 +260,14 @@ describe("PodcastPlayerService in the apps", () => {
       event(playerId(), "segment", { url: is3.url, segment: 2, time: 51.36 }),
     )
     expect(player.current()?.title).toBe("Isaías 3")
+    // Review: with the list never trimmed (the reader left), Is 2 was queued
+    // again after Is 3, and the two played in turn.
+    await settle()
+    expect(
+      plugin.setSchedule.mock.calls
+        .at(-1)?.[0]
+        .schedule?.segments.map((segment: { title: string }) => segment.title),
+    ).toEqual(["Isaías 3", "Isaías 4", "Isaías 5"])
     player.continuous.set(false)
   })
 

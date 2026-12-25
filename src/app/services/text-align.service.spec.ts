@@ -107,6 +107,29 @@ describe("TextAlignService", () => {
     }
   })
 
+  // Review: set ragged by rule alone, the menu showed «Justificado» and
+  // choosing it sent nothing.
+  for (const app of ["native-chrome", "platform-android"]) {
+    it(`is ragged-right on a phone on its side under ${app}`, async () => {
+      await page.viewport(800, 400)
+      document.body.classList.add(app)
+      expect(TestBed.inject(TextAlignService).ragged).toBe(true)
+    })
+
+    it(`is ragged-right in two narrow columns of pages under ${app}`, async () => {
+      await page.viewport(1100, 800)
+      document.body.classList.add(app)
+      const pages = document.createElement("div")
+      pages.className = "bookBlock paged-view"
+      document.body.append(pages)
+      try {
+        expect(TestBed.inject(TextAlignService).ragged).toBe(true)
+      } finally {
+        pages.remove()
+      }
+    })
+  }
+
   // The apps keep the phone's rule alone.
   for (const app of ["native-chrome", "platform-android"]) {
     it(`keeps a tablet justified under ${app}`, async () => {
