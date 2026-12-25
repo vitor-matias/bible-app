@@ -2232,9 +2232,8 @@ body:not(.native-chrome, .platform-ios, .platform-android) .paged-view {
    wide, 45 letters), so its text was justified into gaps ("esteve   três   dias").
    Ragged, hyphenated, as upright; the reader's explicit choices below still win. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .bookBlock {
-    text-align: start;
-    hyphens: auto;
+  body {
+    --reading-align: start;
   }
 }
 
@@ -2244,9 +2243,8 @@ body:not(.native-chrome, .platform-ios, .platform-android) .paged-view {
    follows these widths. */
 @media (min-width: 768px) and (max-width: 1222px),
   (min-width: 1400px) and (max-width: 1599px) {
-  .bookBlock.paged-view {
-    text-align: start;
-    hyphens: auto;
+  .paged-view {
+    --reading-align: start;
   }
 }
 

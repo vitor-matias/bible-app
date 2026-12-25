@@ -1738,9 +1738,13 @@ export class PodcastPlayerService {
     // Continuous play: the next chapters, each on the lock screen on its own
     // (its span), the page asleep or not. A chapter's parts after this one's
     // (the page playing one of them) are already in `parts`.
-    const queued = next.filter(
-      (part) => !parts.some((own) => samePart(own, part)),
+    // Those before it were heard: queued again, two chapters played in turn
+    // once nothing trimmed the list (/search).
+    const reached = next.reduce(
+      (last, part, i) => (parts.some((own) => samePart(own, part)) ? i : last),
+      -1,
     )
+    const queued = next.slice(reached + 1)
     const following = queued.map((part, i): NativeSegment => {
       const start = part.start ?? 0
       // As the current chain does: with no end of its own, where the next part of its stream
