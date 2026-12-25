@@ -1363,6 +1363,29 @@ describe("Mais365Service", () => {
     expect(rest.length).toBeGreaterThan(0)
   })
 
+  // Review: unlocked in the reflection, the stage was entered before the last
+  // reading counted, and the day stayed unread.
+  it("marks the day read when a wake counts its last reading in the reflection", async () => {
+    const plan = await create()
+    const day = find(plan, 1)
+    await start(plan, day)
+    const [first] = day.readings.map((r) => r.episode)
+    at(first.start as number)
+    at(day.reflection + 30)
+    expect(plan.done()).toEqual([])
+    player.woke.next({
+      played: [
+        {
+          url: day.url,
+          from: first.start as number,
+          to: day.reflection + 30,
+        },
+      ],
+      time: day.reflection + 30,
+    })
+    expect(plan.done()).toEqual([1])
+  })
+
   // Review: a wake in a day's first reading, «Terminar», then another day:
   // that day's first reading took the first's entry and never counted.
   it("enters the next day's first reading afresh after a wake in another's", async () => {

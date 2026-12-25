@@ -2609,6 +2609,22 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(try verseState(skipBy: nil).ticks, [])
     }
 
+    // Review: a layer's colour is fixed; the ticks kept the launch theme's.
+    func testTheScrubberTicksFollowTheTheme() throws {
+        let ticks = ScrubberTicks(frame: CGRect(x: 0, y: 0, width: 200, height: 30))
+        let slider = UISlider(frame: ticks.frame)
+        ticks.slider = slider
+        for style in [UIUserInterfaceStyle.dark, .light] {
+            ticks.overrideUserInterfaceStyle = style
+            ticks.setNeedsLayout()
+            ticks.layoutIfNeeded()
+            let marks = try XCTUnwrap(ticks.layer.sublayers?.compactMap { $0 as? CAShapeLayer }.first)
+            XCTAssertEqual(
+                marks.fillColor,
+                UIColor.tertiaryLabel.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).cgColor)
+        }
+    }
+
     func testTheTicksLayoutFollowsTheTimeAndSkipsOverlappingNumbers() {
         let ticks = [PodcastVerse(verse: 1, at: 0), PodcastVerse(verse: 2, at: 1),
                      PodcastVerse(verse: 6, at: 50), PodcastVerse(verse: 9, at: 100),

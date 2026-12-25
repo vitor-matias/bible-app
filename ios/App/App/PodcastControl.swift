@@ -1791,6 +1791,13 @@ final class ScrubberTicks: UIView {
             label.isHidden = false
         }
         marks.path = path.cgPath
+        // A layer takes a fixed colour: resolved again when the theme changes.
+        marks.fillColor = UIColor.tertiaryLabel.resolvedColor(with: traitCollection).cgColor
+    }
+
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        setNeedsLayout()
     }
 }
 

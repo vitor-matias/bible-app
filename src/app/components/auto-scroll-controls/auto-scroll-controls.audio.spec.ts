@@ -1006,6 +1006,37 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       ).toBe("true")
     })
 
+    // Review: a note opened in the breath didn't stop the page turning.
+    it("waits for a note open over the text before going on", async () => {
+      const navigate = turning()
+      const player = TestBed.inject(PodcastPlayerService)
+      await listen()
+      tap(find(".audio-continuous button"))
+      tap(toggle())
+      noneAhead()
+      toTheEnd()
+      const release = player.hold()
+      await new Promise((resolve) => setTimeout(resolve, 1600))
+      expect(navigate).not.toHaveBeenCalled()
+      release()
+      await new Promise((resolve) => setTimeout(resolve, 1600))
+      expect(lastCall(navigate)[0]).toEqual(["/", "ex", 6])
+    })
+
+    // Review: another tab started in the breath, and this one took over again.
+    it("doesn't go on once another tab starts playing", async () => {
+      const navigate = turning()
+      const player = TestBed.inject(PodcastPlayerService)
+      await listen()
+      tap(find(".audio-continuous button"))
+      tap(toggle())
+      noneAhead()
+      toTheEnd()
+      player.interrupted.next()
+      await new Promise((resolve) => setTimeout(resolve, 1600))
+      expect(navigate).not.toHaveBeenCalled()
+    })
+
     it("goes on to the next chapter, playing, at the end of one", async () => {
       const navigate = turning()
       const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), "announce")

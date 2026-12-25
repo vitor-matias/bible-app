@@ -719,6 +719,7 @@ export class PodcastPlayerService {
         // Nor does it resume once a footnote held over it closes.
         this.resumeAfterHolds = false
         this.pause()
+        this.interrupted.next()
       }
       inject(DestroyRef).onDestroy(() => tabs.close())
       effect(() => {
@@ -1245,7 +1246,11 @@ export class PodcastPlayerService {
     this.forget()
   }
 
-  private holds = 0
+  private readonly holds = signal(0)
+  /** Something is read over the text: nothing new starts meanwhile. */
+  readonly held = computed(() => this.holds() > 0)
+  /** Another tab started playing: nothing waiting here to start may. */
+  readonly interrupted = new Subject<void>()
   private resumeAfterHolds = false
   /** A footnote is held over what played: paused, but still the card's own. */
   readonly holdingPlayback = signal(false)
@@ -1256,7 +1261,9 @@ export class PodcastPlayerService {
    * with `resume` false (the reader went elsewhere), it stays paused.
    */
   hold(): (resume?: boolean) => void {
-    if (this.holds++ === 0) {
+    const first = untracked(this.holds) === 0
+    this.holds.update((n) => n + 1)
+    if (first) {
       this.resumeAfterHolds = this.playing()
       if (this.resumeAfterHolds) this.pause()
       this.holdingPlayback.set(this.resumeAfterHolds)
@@ -1266,7 +1273,8 @@ export class PodcastPlayerService {
       if (released) return
       released = true
       if (!resume) this.resumeAfterHolds = false
-      if (--this.holds > 0) return
+      this.holds.update((n) => n - 1)
+      if (untracked(this.holds) > 0) return
       this.holdingPlayback.set(false)
       if (!this.resumeAfterHolds) return
       this.resumeAfterHolds = false
@@ -1774,8 +1782,13 @@ export class PodcastPlayerService {
   private onSegment(audio: HTMLAudioElement): void {
     const at = audio.currentTime
     this.loadingAt = undefined
+    if (this.throughEpisode()) {
+      // What played asleep is taken up before the place moves on, or a
+      // reading that ended there went uncounted (review).
+      void this.wake().then(() => this.position.set(audio.currentTime))
+      return
+    }
     this.position.set(at)
-    if (this.throughEpisode()) return
     // By stream and place, not the player's index: that counts in the
     // schedule it held, maybe one re-sent since (owner: Is 5 shown, Is 3 heard).
     const url = audio.src.split("#")[0]

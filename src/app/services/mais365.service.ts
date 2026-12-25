@@ -849,6 +849,10 @@ export class Mais365Service {
           day.day,
           [...this.heard].sort((a, b) => a - b),
         )
+        // Woken in the reflection: its stage was entered before these counted.
+        if (this.stage() === "reflection" && this.allHeard(day)) {
+          this.markDone(day.day, true, "heard")
+        }
       })
     // The day's stages, for the apps' player to retitle asleep.
     effect(() => {

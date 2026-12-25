@@ -950,6 +950,10 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     this.player.slept
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.toast.show("Parado pelo temporizador"))
+    this.player.interrupted.pipe(takeUntilDestroyed()).subscribe(() => {
+      clearTimeout(this.chapterGap)
+      this.playOnArrival = null
+    })
     this.player.chapterDone.pipe(takeUntilDestroyed()).subscribe((part) => {
       const chapter = this.chapter() ?? 0
       if (
@@ -966,7 +970,12 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       const from = `${this.bookId()}/${chapter}`
       const timed = typeof this.player.sleepAt() === "number"
       clearTimeout(this.chapterGap)
-      this.chapterGap = setTimeout(() => {
+      const goOn = () => {
+        // A note open over the text: on once it is closed (review).
+        if (this.player.held()) {
+          this.chapterGap = setTimeout(goOn, CHAPTER_GAP * 1000)
+          return
+        }
         if (
           // The timer ran out in the breath: the sound is already stopped.
           (timed && this.player.sleepAt() === null) ||
@@ -979,7 +988,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
           return
         this.playOnArrival = { from, at: Date.now() }
         this.turnTo(chapter + 1)
-      }, CHAPTER_GAP * 1000)
+      }
+      this.chapterGap = setTimeout(goOn, CHAPTER_GAP * 1000)
     })
     // ⏮ ⏭ while playing: the chapter turned to plays on, once its episode
     // is found (none: nothing to play).
@@ -987,6 +997,8 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
       const chapter = `${this.bookId()}/${this.chapter()}`
       const left = this.playOnArrival
       if (!left || left.from === chapter || this.episodes.isLoading()) return
+      // Read again once the note over the text is closed.
+      if (this.player.held()) return
       const entry = this.entry()
       untracked(() => {
         this.playOnArrival = null

@@ -407,6 +407,31 @@ describe("PodcastPlayerService in the apps", () => {
     expect(player.position()).toBeCloseTo(202, 1)
   })
 
+  // Review: a segment moved the place first, and what had played asleep
+  // before it went uncounted.
+  it("takes up what played before a day moves to another segment", async () => {
+    const first = part(180, 60)
+    const player = TestBed.inject(PodcastPlayerService)
+    player.playThrough(true)
+    player.toggle(first)
+    await settle()
+    const played = [{ url: first.url, from: 60, to: 200 }]
+    plugin.snapshot.mockResolvedValue({
+      ...event(playerId(), "timeupdate", { url: first.url, time: 202 }),
+      seq: seq + 50,
+      played,
+    })
+    const seen: number[] = []
+    player.woke.subscribe(() => seen.push(player.position()))
+    listener(
+      event(playerId(), "segment", { url: first.url, segment: 1, time: 202 }),
+    )
+    await settle()
+    expect(seen[0]).toBeLessThan(202)
+    expect(player.position()).toBeCloseTo(202, 1)
+    player.playThrough(false)
+  })
+
   const asks = () =>
     Reflect.get(
       TestBed.inject(NativeChromeService),
