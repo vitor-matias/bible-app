@@ -1318,6 +1318,41 @@ describe("VerseComponent", () => {
       expect(painted()).toEqual([])
     })
 
+    // Two rounded corners met at each join, a notch beside «Senhor».
+    it.each(["text", "quote"] as const)(
+      "should square the joins around the divine name in %s",
+      (type) => {
+        const part = (text: string, allCaps = false) =>
+          ({ type: "text", text, allCaps }) as const
+        setData(
+          fixture,
+          makeVerse({
+            number: 22,
+            text: [
+              { type, text: "o ", identLevel: 1 },
+              part("Senhor", true),
+              part(" Deus"),
+            ],
+          }),
+        )
+        fixture.detectChanges()
+        const host = fixture.nativeElement as HTMLElement
+        const radii = (words: string) => {
+          const run = [...host.querySelectorAll(".verseRun")].find(
+            (el) => el.textContent === words,
+          ) as HTMLElement
+          const style = getComputedStyle(run)
+          return [style.borderTopLeftRadius, style.borderTopRightRadius].map(
+            (radius) => Number.parseFloat(radius) > 0,
+          )
+        }
+
+        expect(radii("o ")).toEqual([true, false])
+        expect(radii("Senhor")).toEqual([false, false])
+        expect(radii(" Deus")).toEqual([false, true])
+      },
+    )
+
     it("should wrap the space after a line of poetry so the stroke does not break", () => {
       setData(
         fixture,

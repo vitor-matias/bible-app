@@ -1897,3 +1897,22 @@ verse:has(> .chapterAlone)
   > br:first-child {
   clear: left;
 }
+
+/* A verse's band behind the divine name and italics, which are runs of their
+   own: square where they join the words beside them, or the two rounded
+   corners leave a notch. Here: verse.component.css is at its budget. */
+.verseText .verseRun:is(.allCaps, .italic) {
+  border-radius: 0;
+}
+
+.verseText .verseRun:has(+ :is(.allCaps, .italic)),
+.verseText:has(+ .verseText > :is(.allCaps, .italic)) > .verseRun {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.verseText :is(.allCaps, .italic) + .verseRun,
+.verseText:has(> :is(.allCaps, .italic)) + .verseText > .verseRun {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
