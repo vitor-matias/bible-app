@@ -1264,23 +1264,47 @@ describe("VerseComponent", () => {
       expect(getComputedStyle(marker).paddingBottom).toBe(restingPadding)
     })
 
-    it("should wrap the space before a references block so the stroke does not break", () => {
+    // Zc 1,6 carries the next section's title and its range, "(1,7-6,15)".
+    it("should paint no reference: one always goes with a title, never the verse", () => {
       setData(
         fixture,
         makeVerse({
           text: [
-            { type: "text", text: "plain" },
-            { type: "references", text: "Jo 1,1" },
+            { type: "text", text: "as nossas obras" },
+            { type: "section", tag: "s1", text: "PRIMEIRA SECÇÃO" },
+            { type: "references", text: "(1,7-6,15; ver Ap 6,1-8)" },
           ],
         }),
       )
-      highlightHost()
+      fixture.detectChanges()
+      const host = fixture.nativeElement as HTMLElement
+      const painted = () =>
+        [...host.querySelectorAll(".references, .references *")].filter(
+          (el) => {
+            const style = getComputedStyle(el)
+            return (
+              style.backgroundColor !== TRANSPARENT ||
+              style.backgroundImage !== "none" ||
+              style.textDecorationStyle === "dashed"
+            )
+          },
+        )
+      expect(host.querySelector(".references")?.textContent).toContain(
+        "1,7-6,15",
+      )
 
-      const gap = fixture.nativeElement.querySelector(
-        ".references > .verseRun",
-      ) as HTMLElement
-      expect(gap.textContent).toBe(" ")
-      expect(getComputedStyle(gap).backgroundColor).not.toBe(TRANSPARENT)
+      host.dataset["mark"] = "orange"
+      const run = host.querySelector(".verseRun") as HTMLElement
+      expect(getComputedStyle(run).textDecorationStyle).toBe("dashed")
+      expect(painted()).toEqual([])
+
+      host.classList.add("verse-selected")
+      expect(getComputedStyle(run).backgroundImage).not.toBe("none")
+      expect(painted()).toEqual([])
+
+      highlightHost()
+      expect(getComputedStyle(run).backgroundColor).not.toBe(TRANSPARENT)
+      expect(painted()).toEqual([])
     })
 
     it("should wrap the space after a line of poetry so the stroke does not break", () => {
