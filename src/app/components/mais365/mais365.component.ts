@@ -87,6 +87,13 @@ async function sharedPictures(due: Milestone): Promise<Pictures | null> {
 const STAR =
   "M10.5,1H13.5V5C13.5,8.5 15.5,10.5 19,10.5H23V13.5H19C15.5,13.5 13.5,15.5 13.5,19V23H10.5V19C10.5,15.5 8.5,13.5 5,13.5H1V10.5H5C8.5,10.5 10.5,8.5 10.5,5Z"
 
+/** The star with its outline's stroke (1.2) kept inside STAR's edge. */
+const STAR_OUTLINE =
+  "M11.1,1.6H12.9V5C12.9,8.83 15.17,11.1 19,11.1H22.4V12.9H19C15.17,12.9 12.9,15.17 12.9,19V22.4H11.1V19C11.1,15.17 8.83,12.9 5,12.9H1.6V11.1H5C8.83,11.1 11.1,8.83 11.1,5Z"
+
+/** A day read: the star alight, a ray in each corner. */
+const STAR_LIT = `${STAR}M18.6,17.4L20.6,19.4L19.4,20.6L17.4,18.6ZM6.6,18.6L4.6,20.6L3.4,19.4L5.4,17.4ZM17.4,5.4L19.4,3.4L20.6,4.6L18.6,6.6ZM5.4,6.6L3.4,4.6L4.6,3.4L6.6,5.4Z`
+
 /** For the posts a shared milestone ends up in. */
 const HASHTAGS = "#mais365 #Podcast365 #Bíblia"
 
@@ -682,6 +689,8 @@ export class Mais365Component implements OnInit, OnDestroy {
   protected readonly readingLabel = readingLabel
   protected readonly flame = FLAME
   protected readonly star = STAR
+  protected readonly starOutline = STAR_OUTLINE
+  protected readonly starLit = STAR_LIT
 
   /** "m:ss" of a span in seconds. */
   protected time(seconds: number): string {
@@ -846,7 +855,7 @@ export class Mais365Component implements OnInit, OnDestroy {
     return readingsSummary(day.readings)
   }
 
-  /** Seconds of the day heard when it was left, for the row's circle. */
+  /** Seconds of the day heard when it was left, for the row's star. */
   private heardTo(day: PlanDay): number {
     const resume = this.plan.resumeAt(day)
     return resume
@@ -857,7 +866,7 @@ export class Mais365Component implements OnInit, OnDestroy {
       : 0
   }
 
-  /** How much of a day left part-heard was heard, for its ring; 0 for one not begun. */
+  /** How much of a day left part-heard was heard, for its star; 0 for one not begun. */
   protected heardPercent(day: PlanDay): number {
     const heard = this.heardTo(day)
     return heard > 0 ? Math.max(1, Math.round((heard / day.duration) * 100)) : 0

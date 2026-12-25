@@ -373,7 +373,7 @@ button:focus-visible {
 }
 
 /* Back to the next day to read: over the foot of the page, at the left
-   edge so it doesn't cover the rows' circles. */
+   edge so it doesn't cover the rows' stars. */
 .to-next {
   position: fixed;
   left: 16px;

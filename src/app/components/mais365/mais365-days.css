@@ -3,25 +3,25 @@
   color: var(--muted);
 }
 
-/* At each row's end, a circle that fills as the day is heard (owner), the
-   size of the read day's star that takes its place once read. */
-.ring {
-  width: 24px;
-  height: 24px;
-}
-
-.ring circle {
+/* A day not read: the star's outline, quiet in the list until it is heard. */
+.star-mark .outline,
+.star-mark .check {
   fill: none;
   stroke: currentcolor;
+  stroke-width: 1.2;
 }
 
-.ring .edge {
-  stroke-width: 2;
+.day-mark .outline {
+  stroke: var(--muted);
 }
 
-/* The pie: a stroke as wide as its circle, from twelve o'clock. */
-.ring .pie {
-  stroke-width: 7.5;
-  transform: rotate(-90deg);
-  transform-origin: center;
+/* As heavy as the share icon beside it. */
+.mark .outline {
+  stroke-width: 1.5;
+}
+
+.star-mark .check {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
 }

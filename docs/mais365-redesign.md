@@ -23,9 +23,10 @@ the platforms differ in CSS only (`mais365.component.css` for the web,
    section were dropped: most people follow the plan a day at a time.)
 5. **What is in a day, without opening it?** Each row carries the day's readings in a line
    («Génesis 1–2 · Salmo 19»).
-6. **What have I read, where am I?** Read days dim and carry the
-   podcast's star (its logo's); the next day to read
-   has an accent edge and a bold number; the day being heard carries an equaliser mark.
+6. **What have I read, where am I?** Each row ends in the podcast's star (its
+   logo's): an outline, filling as the day is heard, alight once read. The card's button
+   marks a day with the same star, plus a check until it is read. Read days dim too; the
+   next day to read has an accent edge and a bold number; the day being heard carries an equaliser mark.
    The floating «Dia N» pill still brings the next day back when it is scrolled away.
 7. **Picking a day far down the list** now brings its card into view on one column (it used
    to change a card that was off screen).

@@ -887,9 +887,9 @@ describe("Mais365Component", () => {
     }
   })
 
-  // Owner: at each row's end, a circle that fills as the day is heard, a
-  // circle with its check once read; no minutes on the page.
-  describe("a day row's progress circle", () => {
+  // Owner: at each row's end, the podcast's star: it fills as the day is
+  // heard and is alight once read; no minutes on the page.
+  describe("a day row's star", () => {
     const day2 = { ...day1, day: 2, title: "Dia 2", duration: 1500 }
     const day3 = { ...day1, day: 3, title: "Dia 3" }
     const row = (title: string) =>
@@ -909,19 +909,38 @@ describe("Mais365Component", () => {
     })
     afterEach(() => plan.resumeAt.mockImplementation(() => null))
 
-    it("is empty, filled as far as heard, or the podcast's star once read", () => {
-      const pie = (title: string) =>
-        row(title)?.querySelector(".pie")?.getAttribute("stroke-dasharray")
-      expect(pie(day1.title)).toBe("0 100")
-      expect(pie("Dia 2")).toBe("52 100")
+    // At 90% the star looked read, at 1% not begun.
+    it("shows a day just begun, and never looks read before it is", () => {
+      const height = (seconds: number) => {
+        plan.resumeAt.mockImplementation((day) =>
+          day.day === 2 ? { at: 0, seconds } : null,
+        )
+        plan.days.set([day1, { ...day2 }, day3])
+        fixture.detectChanges()
+        return Number(
+          row("Dia 2")?.querySelector(".heard")?.getAttribute("height"),
+        )
+      }
+      // Of the star's 22 units; its top arm is the last 5.
+      expect(height(1)).toBeGreaterThanOrEqual(6)
+      expect(height(750)).toBeCloseTo(11)
+      expect(height(1499)).toBeLessThanOrEqual(17)
+      expect(row("Dia 2")?.textContent).toContain("100% ouvido")
+    })
+
+    it("is an outline, filling as the day is heard, alight once read", () => {
+      const part = (title: string, name: string) =>
+        row(title)?.querySelector(`.day-mark .${name}`)
+      expect(part(day1.title, "outline")).not.toBeNull()
+      expect(part(day1.title, "heard")).toBeNull()
+      expect(part("Dia 2", "outline")).not.toBeNull()
+      expect(part("Dia 2", "heard")).not.toBeNull()
       expect(row("Dia 2")?.textContent).toContain("52% ouvido")
-      expect(row("Dia 3")?.querySelector(".ring")).toBeNull()
       expect(row("Dia 3")?.querySelector(".day-mark.star-mark")).not.toBeNull()
+      expect(part("Dia 3", "outline")).toBeNull()
       expect(row("Dia 3")?.querySelector(".day-state")?.textContent).toBe(
         "lido",
       )
-      // Part-heard is still a ring, never the star.
-      expect(row("Dia 2")?.querySelector(".star-mark")).toBeNull()
       // No play pill, and no minutes anywhere on the page.
       expect(
         (fixture.nativeElement as HTMLElement).querySelector(".day-play"),
@@ -1385,15 +1404,15 @@ describe("Mais365Component", () => {
       }
     })
 
-    // Fairphone playtest: at the right it covered a row's circle.
-    it("docks at the left edge on a phone, clear of the rows' circles", async () => {
+    // Fairphone playtest: at the right it covered a row's mark.
+    it("docks at the left edge on a phone, clear of the rows' stars", async () => {
       await page.viewport(390, 844)
       try {
         await away()
         const box = (pill() as HTMLElement).getBoundingClientRect()
         expect(Math.abs(box.left - 16)).toBeLessThan(1)
-        const ring = host().querySelector(".days .ring") as Element
-        expect(box.right).toBeLessThan(ring.getBoundingClientRect().left)
+        const star = host().querySelector(".days .star-mark") as Element
+        expect(box.right).toBeLessThan(star.getBoundingClientRect().left)
       } finally {
         await page.viewport(800, 600)
       }
@@ -1673,30 +1692,28 @@ describe("Mais365Component", () => {
       }
     })
 
-    it("tells read from unread, a check or the star, on the card and in the list", () => {
-      const star = () => mark().querySelector(".star-mark")
+    it("tells read from unread, a check or the star alight, on the card and in the list", () => {
+      const check = () => mark().querySelector(".check")
       pick("No princípio")
-      expect(star()).toBeNull()
+      expect(check()).not.toBeNull()
       expect(mark().getAttribute("aria-pressed")).toBe("false")
       plan.done.set([1])
       fixture.detectChanges()
-      expect(star()?.getBoundingClientRect().width).toBe(24)
-      expect(mark().textContent?.trim()).toBe("")
+      expect(check()).toBeNull()
+      // The row's own glyph.
+      expect(mark().querySelector("path")?.getAttribute("d")).toBe(
+        host().querySelector(".day.done .day-mark path")?.getAttribute("d"),
+      )
       expect(mark().getAttribute("aria-pressed")).toBe("true")
-      expect(
-        button("No princípio")?.querySelector(".day-mark.star-mark"),
-      ).not.toBeNull()
     })
 
     // «Lido» read as done already, «Marcar como lido» didn't fit a small
-    // phone: an icon, said in words to readers. A bare circle read as a
-    // loading spinner (blind playtest): an outlined check, the star once read.
+    // phone: an icon, said in words to readers.
     it("shows the mark as an icon alone, named for screen readers", () => {
-      expect(mark().textContent?.trim()).toBe("check_circle")
+      expect(mark().textContent?.trim()).toBe("")
       expect(
-        getComputedStyle(mark().querySelector(".mat-icon") as Element)
-          .fontVariationSettings,
-      ).not.toContain('"FILL" 1')
+        mark().querySelector(".star-mark")?.getBoundingClientRect().width,
+      ).toBe(24)
       expect(mark().getAttribute("aria-label")).toBe("Marcar como lido")
       pick("No princípio")
     })
