@@ -46,8 +46,8 @@ describe("cover art on the web", () => {
   })
 
   it("sizes the numeral and a psalm's liturgical number", () => {
-    expect(numeralSize(9)).toBe(400)
-    expect(numeralSize(119)).toBe(330)
+    expect(numeralSize(9)).toBe(430)
+    expect(numeralSize(119)).toBe(345)
     expect(liturgicalSize("(18)", 300, half)).toBe(112)
     // Too wide at 112 from x 500: steps down by 4 until it ends by 910.
     expect(liturgicalSize("(114-115)", 500, half)).toBe(88)
@@ -105,10 +105,14 @@ describe("cover art on the web", () => {
       chapter: 6,
     })
     expect(gospels?.type).toBe("image/png")
-    // The sky: light and blue, top right (its glow), bottom right (its edge).
+    // The sky: blue at the top, its light at the foot, one dot glowing.
     const [r, g, b] = await pixel(gospels as Blob, 480, 60)
-    expect(b).toBeGreaterThan(r)
-    expect(g + b).toBeGreaterThan(400)
+    expect(b).toBeGreaterThan(r + 40)
+    const [fr] = await pixel(gospels as Blob, 500, 500)
+    expect(fr).toBeGreaterThan(r + 60)
+    const [gr] = await pixel(gospels as Blob, 463, 180)
+    expect(gr).toBeGreaterThan(r + 40)
+    expect(g).toBeGreaterThan(r)
     const plan = await renderCoverArt({
       kind: "plan",
       day: 3,
@@ -166,6 +170,27 @@ describe("cover art on the web", () => {
     expect(words[fonts.findIndex((font) => font.includes("120px"))]).toBe(
       "Dia 3",
     )
+  })
+
+  it("sets a chapter's card in Literata, only its label and speakers in Satoshi", async () => {
+    const satoshi: string[] = []
+    const serif: string[] = []
+    vi.spyOn(CanvasRenderingContext2D.prototype, "fillText").mockImplementation(
+      function (this: CanvasRenderingContext2D, words) {
+        const list = this.font.includes("Satoshi") ? satoshi : serif
+        list.push(`${words} ${this.letterSpacing}`)
+      },
+    )
+    await renderCoverArt({
+      kind: "chapter",
+      colourway: "wisdom",
+      book: "Salmo",
+      chapter: 19,
+      liturgical: "18",
+      speakers: [{ name: "Ana" }],
+    })
+    expect(satoshi).toEqual(["BÍBLIA SAGRADA 4.2px", "Ana 0px"])
+    expect(serif).toEqual(["Salmo -1.5px", "19 -6.45px", "(18) 0px"])
   })
 
   // Battery: a card is drawn per part; its two images load once, not per card.

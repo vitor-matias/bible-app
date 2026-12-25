@@ -292,6 +292,9 @@ line stays; the mini names the book and chapter, owner Dec 8). Sideways the card
   the square, the faint watermark); the Dynamic Island / live activity shows the chapter
   card. Covers are drawn natively (iOS `CoverArt.swift`, Android `CoverArt.kt`) and on
   the web (`cover-art-canvas.ts`); animated tall covers are cached by version.
+- A chapter's card (owner, Dec 25: option B): the light at the foot, through the watermark, one
+  dot glowing as the +365 logo's star, Satoshi only for «BÍBLIA SAGRADA» and the speakers. Not
+  the +365 look: that was tried and rejected as too like the podcast.
 - The web's media session gets the drawn cover for a chapter too, not only a +365 day (owner,
   Dec 7: "no cover reported to system player"); the app's logo only while it draws.
 - The intro and the prayer are Francisco's; a whole-episode day credits all its speakers.

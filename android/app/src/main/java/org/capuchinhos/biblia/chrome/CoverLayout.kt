@@ -89,6 +89,10 @@ data class TextRun(
 )
 
 internal const val CAP = 0.701f
+/** The podcast website's cream: the +365 cards' ink, and the dark chapter cards'. */
+internal const val CREAM = 0xFFFFF4D4.toInt()
+/** The chapter title's and numeral's letter-spacing, in em. */
+private const val TRACKING = -0.015f
 private const val MARGIN = 90f
 private const val MAXW = 820f
 private const val PLAN_X = 285f
@@ -97,27 +101,30 @@ private const val PLAN_W = 625f
 internal class Colours(
     val stops: IntArray,
     val mid: Float,
+    /** The light at the card's foot. */
+    val foot: Int,
     val text: Int,
     val accent: Int,
+    /** The dots, their glow and the icon's outline. */
     val dots: Int,
     val light: Boolean,
 )
 
-private fun deep(a: Long, b: Long, c: Long) =
-    Colours(longArrayOf(a, b, c).map { it.toInt() }.toIntArray(), 0.42f, 0xFFFFF6EA.toInt(), 0xFFFBC23A.toInt(), 0xFFFFE9D2.toInt(), false)
+private fun deep(a: Long, b: Long, c: Long, foot: Long) =
+    Colours(longArrayOf(a, b, c).map { it.toInt() }.toIntArray(), 0.42f, foot.toInt(), CREAM, 0xFFFBC23A.toInt(), CREAM, false)
 
-private fun light(a: Long, b: Long, c: Long, text: Long, accent: Long) =
-    Colours(longArrayOf(a, b, c).map { it.toInt() }.toIntArray(), 0.45f, text.toInt(), accent.toInt(), 0xFFFFFFFF.toInt(), true)
+private fun light(a: Long, b: Long, c: Long, foot: Long, text: Long, accent: Long) =
+    Colours(longArrayOf(a, b, c).map { it.toInt() }.toIntArray(), 0.45f, foot.toInt(), text.toInt(), accent.toInt(), 0xFFFFFFFF.toInt(), true)
 
 /** SPEC §2: one colourway per part of the Bible. */
 internal val PALETTES: Map<String, Colours> = mapOf(
-    "pentateuch" to deep(0xFF9E5435, 0xFF763A25, 0xFF431E10),
-    "historical" to deep(0xFF4A7346, 0xFF2E5132, 0xFF152C1D),
-    "wisdom" to light(0xFFF8DC83, 0xFFEBBB48, 0xFFC98F23, 0xFF2A1A0A, 0xFF6B3413),
-    "prophets" to deep(0xFF9A3B48, 0xFF6C2231, 0xFF380E19),
-    "gospels" to light(0xFFEAF3F9, 0xFFB4D0E3, 0xFF7FAACB, 0xFF15212C, 0xFF7A3A1E),
-    "letters" to deep(0xFF2F7A7C, 0xFF1C575C, 0xFF0B3238),
-    "apocalypse" to deep(0xFF7B4B88, 0xFF532D61, 0xFF2A1336),
+    "pentateuch" to deep(0xFF9E5435, 0xFF763A25, 0xFF431E10, 0xFFFFB777),
+    "historical" to deep(0xFF4A7346, 0xFF2E5132, 0xFF152C1D, 0xFFCFE08F),
+    "wisdom" to light(0xFFF8DC83, 0xFFEBBB48, 0xFFC98F23, 0xFFFFF4D4, 0xFF2A1A0A, 0xFF6B3413),
+    "prophets" to deep(0xFF9A3B48, 0xFF6C2231, 0xFF380E19, 0xFFFFA08E),
+    "gospels" to light(0xFFEAF3F9, 0xFFB4D0E3, 0xFF7FAACB, 0xFFFFF9E6, 0xFF15212C, 0xFF7A3A1E),
+    "letters" to deep(0xFF2F7A7C, 0xFF1C575C, 0xFF0B3238, 0xFF9BE3C8),
+    "apocalypse" to deep(0xFF7B4B88, 0xFF532D61, 0xFF2A1336, 0xFFF2AEDB),
 )
 
 val COLOURWAYS: Set<String> = PALETTES.keys
@@ -129,6 +136,8 @@ internal val DOTS = listOf(
     floatArrayOf(930f, 820f, 11f, .40f), floatArrayOf(505f, 935f, 6f, .45f), floatArrayOf(742f, 905f, 5f, .50f),
     floatArrayOf(395f, 610f, 5f, .35f),
 )
+/** The dot that glows softly, as the +365 logo's star. */
+internal const val STAR = 3
 
 /** "Salmo 19 (18)", "1 Crónicas": a number or a bracket sticks to the word before; a leading number to the word after. */
 internal fun glue(text: String): List<String> {
@@ -173,8 +182,8 @@ internal fun fitTitle(text: String, m: Measurer): Title {
     return Title(floor(60f * min(1f, MAXW / w)), lines)
 }
 
-/** SPEC §2.1 numeral sizes: 400, or 330 for three digits. */
-internal fun numeralSize(chapter: String) = if (chapter.length >= 3) 330f else 400f
+/** SPEC §2.1 numeral sizes: 430, or 345 for three digits. */
+internal fun numeralSize(chapter: String) = if (chapter.length >= 3) 345f else 430f
 
 internal fun chapterRuns(spec: CoverArtSpec.Chapter, m: Measurer): List<TextRun> {
     val out = ArrayList<TextRun>()
@@ -182,18 +191,19 @@ internal fun chapterRuns(spec: CoverArtSpec.Chapter, m: Measurer): List<TextRun>
     var y = 282f + CAP * t.size
     t.lines.forEachIndexed { i, line ->
         if (i > 0) y += 1.08f * t.size
-        out.add(TextRun(line, Face.Bold, t.size, MARGIN, y))
+        // Set a little tight; measured without, so it always fits.
+        out.add(TextRun(line, Face.Bold, t.size, MARGIN, y, spacing = TRACKING))
     }
     // Under the book's name, over the numeral.
     out += speakerRuns(spec.speakers, MARGIN, 532f, MAXW, m)
     val n = spec.chapter.toString()
     val size = numeralSize(n)
-    out.add(TextRun(n, Face.Bold, size, MARGIN - 10f, 900f))
+    out.add(TextRun(n, Face.Bold, size, MARGIN - 10f, 900f, spacing = TRACKING))
     spec.liturgical?.let { alt ->
-        val x = MARGIN - 10f + m.width(n, Face.Bold, size) + 26f
+        val x = MARGIN - 10f + m.width(n, Face.Bold, size) + n.length * TRACKING * size + 26f
         var s = 112f
         while (s > 56f && x + m.width("($alt)", Face.Regular, s) > 1000f - MARGIN) s -= 4f
-        out.add(TextRun("($alt)", Face.Regular, s, x, 900f, alpha = .6f))
+        out.add(TextRun("($alt)", Face.Regular, s, x, 900f, alpha = .7f))
     }
     return out
 }

@@ -48,18 +48,20 @@ final class CoverArtTests: XCTestCase {
 
     func testLiturgicalNumberShrinksToEndByX910() {
         func size(_ chapter: Int, _ liturgical: String) -> CGFloat {
-            let x = 80 + CoverArtRenderer.serifWidth(String(chapter), CoverArtRenderer.numeralSize(chapter), weight: 700) + 26
+            let numeral = CoverArtRenderer.numeralSize(chapter)
+            let x = 80 + CoverArtRenderer.serifWidth(
+                String(chapter), numeral, weight: 700, kern: CoverArtRenderer.tracking * numeral) + 26
             return CoverArtRenderer.liturgicalSize("(\(liturgical))", startX: x)
         }
         XCTAssertEqual(size(19, "18"), 112)
         XCTAssertEqual(size(119, "118"), 112)
-        XCTAssertEqual(size(116, "114-115"), 92)
-        XCTAssertEqual(size(147, "146-147"), 80)
+        XCTAssertEqual(size(116, "114-115"), 88)
+        XCTAssertEqual(size(147, "146-147"), 76)
     }
 
     func testNumeralSize() {
-        XCTAssertEqual(CoverArtRenderer.numeralSize(99), 400)
-        XCTAssertEqual(CoverArtRenderer.numeralSize(119), 330)
+        XCTAssertEqual(CoverArtRenderer.numeralSize(99), 430)
+        XCTAssertEqual(CoverArtRenderer.numeralSize(119), 345)
     }
 
     func testFitFallsBackToTwoLinesAndGluesNumbers() {
@@ -184,7 +186,7 @@ final class CoverArtTests: XCTestCase {
     // MARK: Motion: the still is the loop's first frame, and the loop closes on it.
 
     func testEveryMotionRestsAtPhaseZeroAndLoops() {
-        XCTAssertEqual(Motion.glowCentre(0), CGPoint(x: 760, y: 200))
+        XCTAssertEqual(Motion.glowCentre(0), CGPoint(x: 900, y: 1000))
         XCTAssertNil(Motion.glint(0))
         XCTAssertNotNil(Motion.glint(0.7))
         for i in 0..<CoverArtRenderer.dots.count {
@@ -233,8 +235,23 @@ final class CoverArtTests: XCTestCase {
             let p = y * image.bytesPerRow + x * 4
             return Int(data[p]) + Int(data[p + 1]) + Int(data[p + 2])
         }
-        XCTAssertGreaterThan(brightness(0.44, 0.5), brightness(0.528, 0.5) + 6)
-        XCTAssertGreaterThan(brightness(0.6, 0.5), brightness(0.528, 0.5) + 6)
+        // Against both sides at once: the light at the foot rises across them.
+        XCTAssertGreaterThan((brightness(0.45, 0.5) + brightness(0.606, 0.5)) / 2, brightness(0.528, 0.5) + 6)
+    }
+
+    /// Option B (owner): a chapter's light at the foot, one dot glowing above it.
+    func testAChapterCardIsLitFromTheFootAndOneDotGlows() throws {
+        for name in CoverArtRenderer.colourways.keys {
+            let art = CoverArt.chapter(colourway: name, book: "Ester", chapter: 1, liturgical: nil)
+            let image = try XCTUnwrap(CoverArtRenderer.render(art).cgImage)
+            let data = try XCTUnwrap(image.dataProvider?.data as Data?)
+            func brightness(_ x: Int, _ y: Int) -> Int {
+                let p = y * image.bytesPerRow + x * 4
+                return Int(data[p]) + Int(data[p + 1]) + Int(data[p + 2])
+            }
+            XCTAssertGreaterThan(brightness(980, 980), brightness(980, 20) + 100, name)
+            XCTAssertGreaterThan(brightness(905, 360), brightness(700, 360) + 40, name)
+        }
     }
 
     /// Owner: «…um dia de cada…» lacked only «vez.»: a little smaller, not cut, when that fits.

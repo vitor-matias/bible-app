@@ -37,24 +37,27 @@ class CoverLayoutTest {
     }
 
     @Test
-    fun numeralIs400OrThreeDigits330AtBaseline900() {
+    fun numeralIs430OrThreeDigits345AtBaseline900() {
         val n = chapter("Salmo", 19).first { it.text == "19" }
-        assertEquals(400f, n.size, 0f)
+        assertEquals(430f, n.size, 0f)
         assertEquals(80f, n.x, 0f)
         assertEquals(900f, n.baseline, 0f)
-        assertEquals(330f, chapter("Salmo", 119).first { it.text == "119" }.size, 0f)
+        assertEquals(345f, chapter("Salmo", 119).first { it.text == "119" }.size, 0f)
     }
 
     @Test
     fun titleBaselineIsCapBelow282() {
         val t = chapter("Génesis", 15).first()
         assertEquals(282f + 0.701f * 100f, t.baseline, 0.001f)
+        assertEquals(-0.015f, t.spacing, 0f)
     }
 
     @Test
     fun liturgicalNumberShrinksToEndInsideTheMargin() {
         val short = chapter("Salmo", 19, "18").last()
-        assertEquals(0.6f, short.alpha, 0f)
+        assertEquals(0.7f, short.alpha, 0f)
+        // After the numeral as it's drawn, a little tight: 2 characters of 215, less 1.5% of 430 each.
+        assertEquals(80f + 430f - 12.9f + 26f, short.x, 0.01f)
         assertEquals(112f, short.size, 0f)
         val long = chapter("Salmo", 147, "146-147").last()
         assertTrue(long.size < 112f)

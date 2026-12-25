@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
@@ -16,6 +15,7 @@ import android.graphics.Typeface
 import android.os.Build
 import android.util.LruCache
 import org.capuchinhos.biblia.R
+import kotlin.math.roundToInt
 
 /** A card at 1000 x 1000 for the session's metadata, and a smaller copy for the notification (which crosses binder). */
 class CoverBitmaps(val full: Bitmap, val small: Bitmap)
@@ -81,7 +81,8 @@ object CoverArt {
         }
         mapOf(
             Face.Bold to variable("fonts/literata_normal.ttf", 700, Typeface.BOLD),
-            Face.Medium to variable("fonts/literata_normal.ttf", 500, Typeface.NORMAL),
+            // The speakers, in Satoshi as on the +365 cards.
+            Face.Medium to podcastFaces(context).getValue(Face.Medium),
             Face.Regular to variable("fonts/literata_normal.ttf", 400, Typeface.NORMAL),
             Face.Italic to variable("fonts/literata_italic.ttf", 400, Typeface.NORMAL),
         ).also { faces = it }
@@ -127,7 +128,7 @@ object CoverArt {
                 runs = chapterRuns(spec, measurer)
             }
             is CoverArtSpec.Plan -> {
-                ink = 0xFFFFF4D4.toInt()
+                ink = CREAM
                 // The cover's gradient: a 48 px image stretched, filtered.
                 val bg = BitmapFactory.decodeResource(res, R.drawable.bg48, noScale())
                 canvas.drawBitmap(
@@ -165,25 +166,35 @@ object CoverArt {
 
     private fun background(canvas: Canvas, p: Colours) {
         val glow = Paint().apply {
-            shader = RadialGradient(760f, 200f, 1050f, p.stops, floatArrayOf(0f, p.mid, 1f), Shader.TileMode.CLAMP)
+            shader = RadialGradient(900f, 1000f, 1250f, p.stops, floatArrayOf(0f, p.mid, 1f), Shader.TileMode.CLAMP)
         }
         canvas.drawRect(0f, 0f, SIDE.toFloat(), SIDE.toFloat(), glow)
-        val dot = Paint(Paint.ANTI_ALIAS_FLAG)
-        val clear = p.dots and 0x00FFFFFF
-        for ((x, y, r, a) in DOTS.map { it.toList() }) {
-            dot.shader = RadialGradient(
-                x, y, r,
-                intArrayOf(p.dots, clear or (0x99 shl 24), clear),
-                floatArrayOf(0f, .35f, 1f), Shader.TileMode.CLAMP,
-            )
-            dot.alpha = (a * 255).toInt()
-            canvas.drawCircle(x, y, r, dot)
+        // At the foot, shining through the watermark; on the dark cards smaller, as the cream numeral needs
+        // 4.5:1 beside it.
+        light(canvas, 1000f, 1080f, if (p.light) 700f else 540f, p.foot, if (p.light) .95f else .7f, .45f, .35f)
+        DOTS.forEachIndexed { i, (x, y, r, a) ->
+            if (i == STAR) light(canvas, x, y, r * 17, p.dots, if (p.light) .634f else .396f, .45f, .36f)
+            light(canvas, x, y, r, p.dots, a * 1.4f, .4f, .8f)
         }
+    }
+
+    /** A soft round light: [alpha] at its centre, [midAlpha] of it at [mid], none at [r]. */
+    private fun light(canvas: Canvas, x: Float, y: Float, r: Float, colour: Int, alpha: Float, mid: Float, midAlpha: Float) {
+        fun at(a: Float) = (colour and 0x00FFFFFF) or ((a * 255).roundToInt() shl 24)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                x, y, r, intArrayOf(at(alpha), at(alpha * midAlpha), at(0f)), floatArrayOf(0f, mid, 1f), Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawCircle(x, y, r, paint)
     }
 
     /** The icon's book, its pages with the cross cut out, large and faint, tilted off the bottom-right corner. */
     private fun watermark(canvas: Canvas, p: Colours) {
-        val fill = Paint().apply { color = p.text; alpha = (if (p.light) .07f else .09f).times(255).toInt() }
+        val fill = Paint().apply {
+            color = if (p.light) p.dots else p.text
+            alpha = (if (p.light) .3f else .1f).times(255).roundToInt()
+        }
         val cut = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
         canvas.save()
         canvas.translate(330f, 470f)
@@ -207,7 +218,7 @@ object CoverArt {
         RectF(0.368f, 0.313f, 0.368f + 0.320f, 0.313f + 0.074f),
     )
 
-    /** The app icon upright, rounded 25 with a 3-wide outline, then the small tracked label. */
+    /** The app icon upright, rounded 25 with a 2-wide outline, then the small tracked label. */
     private fun topRow(canvas: Canvas, context: Context, p: Colours, text: Paint) {
         val icon = BitmapFactory.decodeResource(context.resources, R.drawable.cover_icon, noScale())
         val box = RectF(90f, 84f, 202f, 196f)
@@ -220,17 +231,14 @@ object CoverArt {
             box, 25f, 25f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 3f
-                color = Color.argb(if (p.light) 217 else 89, 255, 255, 255)
+                strokeWidth = 2f
+                color = p.dots
+                alpha = if (p.light) 217 else 102
             },
         )
-        text.typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            Typeface.create(Typeface.DEFAULT, 600, false)
-        } else {
-            Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        }
-        text.textSize = 30f
-        text.letterSpacing = 4.2f / 30f
+        text.typeface = podcastFaces(context).getValue(Face.Bold)
+        text.textSize = 31f
+        text.letterSpacing = 4.2f / 31f
         text.color = p.text
         text.alpha = 255
         canvas.drawText("BÍBLIA SAGRADA", 232f, 151f, text)

@@ -10,44 +10,55 @@ import type { Colourway, CoverArt, Speaker } from "./cover-art"
 const SIDE = 1000
 /** Literata's cap height, of the em. */
 const CAP = 0.701
-/** The +365 covers' cream, the podcast website's. */
+/** The +365 covers' cream, the podcast website's; on the dark chapter cards too. */
 const PLAN_CREAM = "#FFF4D4"
 const SERIF = '"Literata Variable", Georgia, serif'
-const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
 
 type Way = {
   stops: [string, string, string]
   mid: number
+  /** The light at the card's foot. */
+  foot: string
   text: string
+  /** The dots, their glow and the icon's outline. */
   dots: string
   light: boolean
 }
 
 const WAYS: Record<Colourway, Way> = {
-  pentateuch: way(["#9E5435", "#763A25", "#431E10"], 0.42),
-  historical: way(["#4A7346", "#2E5132", "#152C1D"], 0.42),
+  pentateuch: way(["#9E5435", "#763A25", "#431E10"], "#FFB777"),
+  historical: way(["#4A7346", "#2E5132", "#152C1D"], "#CFE08F"),
   wisdom: {
     stops: ["#F8DC83", "#EBBB48", "#C98F23"],
     mid: 0.45,
+    foot: "#FFF4D4",
     text: "#2A1A0A",
     dots: "#FFFFFF",
     light: true,
   },
-  prophets: way(["#9A3B48", "#6C2231", "#380E19"], 0.42),
+  prophets: way(["#9A3B48", "#6C2231", "#380E19"], "#FFA08E"),
   gospels: {
     stops: ["#EAF3F9", "#B4D0E3", "#7FAACB"],
     mid: 0.45,
+    foot: "#FFF9E6",
     text: "#15212C",
     dots: "#FFFFFF",
     light: true,
   },
-  letters: way(["#2F7A7C", "#1C575C", "#0B3238"], 0.42),
-  apocalypse: way(["#7B4B88", "#532D61", "#2A1336"], 0.42),
+  letters: way(["#2F7A7C", "#1C575C", "#0B3238"], "#9BE3C8"),
+  apocalypse: way(["#7B4B88", "#532D61", "#2A1336"], "#F2AEDB"),
 }
 
-/** A dark colourway: cream text, warm dots. */
-function way(stops: [string, string, string], mid: number): Way {
-  return { stops, mid, text: "#FFF6EA", dots: "#FFE9D2", light: false }
+/** A dark colourway: the podcast's cream for text and dots. */
+function way(stops: [string, string, string], foot: string): Way {
+  return {
+    stops,
+    mid: 0.42,
+    foot,
+    text: PLAN_CREAM,
+    dots: PLAN_CREAM,
+    light: false,
+  }
 }
 
 /** x, y, r, opacity */
@@ -63,6 +74,10 @@ const DOTS: [number, number, number, number][] = [
   [742, 905, 5, 0.5],
   [395, 610, 5, 0.35],
 ]
+/** The dot that glows softly, as the +365 logo's star. */
+const STAR = 3
+/** The title's and the numeral's letter-spacing, of the em. */
+const TRACKING = -0.015
 
 export type Measure = (text: string, size: number) => number
 export type TitleFit = { size: number; lines: string[] }
@@ -130,7 +145,7 @@ export const chapterTitle = (book: string, bold: Measure): TitleFit =>
   )
 
 export const numeralSize = (chapter: number): number =>
-  String(chapter).length >= 3 ? 330 : 400
+  String(chapter).length >= 3 ? 345 : 430
 
 /** The psalm's "(18)": 112, down in steps of 4 to 56 until it ends by x = 910. */
 export function liturgicalSize(
@@ -308,21 +323,19 @@ function drawSpeakers(
   x: number,
   centre: number,
   width: number,
-  face = serif,
-  weight = 500,
 ) {
   const layout = speakersLayout(
     art.speakers ?? [],
     art.credit,
     width,
-    measurer(ctx, weight, false, face),
+    measurer(ctx, 400, false, podcast),
   )
   if (!layout) return
   const step = 1.3 * layout.size
   const top =
     centre - ((layout.lines.length - 1) * step) / 2 + (CAP * layout.size) / 2
   layout.lines.forEach((line, i) => {
-    text(ctx, line, face(layout.size, weight), colour, x, top + i * step)
+    text(ctx, line, podcast(layout.size), colour, x, top + i * step)
   })
 }
 
@@ -364,7 +377,8 @@ const serif = (size: number, weight = 400, italic = false) =>
 
 /**
  * The +365 day covers' faces, as the podcast's website (owner): Satoshi, with
- * PT Serif for the italic. PT Serif too where Satoshi wasn't fetched.
+ * PT Serif for the italic. PT Serif too where Satoshi wasn't fetched. A
+ * chapter's card takes it for «BÍBLIA SAGRADA» and the speakers.
  */
 const podcast = (size: number, weight = 400, italic = false) =>
   italic
@@ -427,29 +441,59 @@ function image(src: string): Promise<HTMLImageElement> {
   })
 }
 
+/** A soft round light: `alpha` at its centre, `midAlpha` of it at `mid`, none at `r`. */
+function light(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  colour: string,
+  alpha: number,
+  mid: number,
+  midAlpha: number,
+) {
+  const hex = (a: number) =>
+    Math.round(a * 255)
+      .toString(16)
+      .padStart(2, "0")
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, r)
+  glow.addColorStop(0, colour + hex(alpha))
+  glow.addColorStop(mid, colour + hex(alpha * midAlpha))
+  glow.addColorStop(1, `${colour}00`)
+  ctx.fillStyle = glow
+  ctx.fillRect(x - r, y - r, 2 * r, 2 * r)
+}
+
 function drawChapter(
   ctx: CanvasRenderingContext2D,
   art: Extract<CoverArt, { kind: "chapter" }>,
   icon: HTMLImageElement | null,
 ) {
   const w = WAYS[art.colourway] ?? WAYS.pentateuch
-  const glow = ctx.createRadialGradient(760, 200, 0, 760, 200, 1050)
+  const glow = ctx.createRadialGradient(900, 1000, 0, 900, 1000, 1250)
   glow.addColorStop(0, w.stops[0])
   glow.addColorStop(w.mid, w.stops[1])
   glow.addColorStop(1, w.stops[2])
   ctx.fillStyle = glow
   ctx.fillRect(0, 0, SIDE, SIDE)
-  for (const [x, y, r, opacity] of DOTS) {
-    const dot = ctx.createRadialGradient(x, y, 0, x, y, r)
-    dot.addColorStop(0, w.dots)
-    dot.addColorStop(0.35, `${w.dots}99`)
-    dot.addColorStop(1, `${w.dots}00`)
-    ctx.globalAlpha = opacity
-    ctx.fillStyle = dot
-    ctx.fillRect(x - r, y - r, 2 * r, 2 * r)
-  }
-  ctx.globalAlpha = 1
-  drawWatermark(ctx, w.light ? 0.07 : 0.09, w.text)
+  // At the foot, shining through the watermark; on the dark cards smaller, as
+  // the cream numeral needs 4.5:1 beside it.
+  light(
+    ctx,
+    1000,
+    1080,
+    w.light ? 700 : 540,
+    w.foot,
+    w.light ? 0.95 : 0.7,
+    0.45,
+    0.35,
+  )
+  DOTS.forEach(([x, y, r, opacity], i) => {
+    if (i === STAR)
+      light(ctx, x, y, r * 17, w.dots, w.light ? 0.634 : 0.396, 0.45, 0.36)
+    light(ctx, x, y, r, w.dots, opacity * 1.4, 0.4, 0.8)
+  })
+  drawWatermark(ctx, w.light ? 0.3 : 0.1, w.light ? w.dots : w.text)
   // The top row: the app's icon and its name.
   ctx.save()
   ctx.beginPath()
@@ -458,17 +502,17 @@ function drawChapter(
   ctx.clip()
   if (icon) ctx.drawImage(icon, 90, 84, 112, 112)
   ctx.restore()
-  ctx.lineWidth = 3
-  ctx.strokeStyle = w.light
-    ? "rgba(255,255,255,0.85)"
-    : "rgba(255,255,255,0.35)"
+  ctx.lineWidth = 2
+  ctx.strokeStyle = w.dots + (w.light ? "d9" : "66")
   ctx.stroke()
   ctx.restore()
   ctx.letterSpacing = "4.2px"
-  text(ctx, "BÍBLIA SAGRADA", `600 30px ${SANS}`, w.text, 232, 151)
+  text(ctx, "BÍBLIA SAGRADA", podcast(31, 700), w.text, 232, 151)
   ctx.letterSpacing = "0px"
 
+  // Set a little tight; measured without, so it always fits.
   const title = chapterTitle(art.book, measurer(ctx, 700))
+  ctx.letterSpacing = `${TRACKING * title.size}px`
   title.lines.forEach((line, i) => {
     text(
       ctx,
@@ -481,12 +525,15 @@ function drawChapter(
   })
   const size = numeralSize(art.chapter)
   const numeral = String(art.chapter)
+  ctx.letterSpacing = `${TRACKING * size}px`
+  const width = measurer(ctx, 700)(numeral, size)
   text(ctx, numeral, serif(size, 700), w.text, 80, 900)
+  ctx.letterSpacing = "0px"
   if (art.liturgical) {
     const label = `(${art.liturgical})`
-    const x = 80 + measurer(ctx, 700)(numeral, size) + 26
+    const x = 80 + width + 26
     const small = liturgicalSize(label, x, measurer(ctx, 400))
-    ctx.globalAlpha = 0.6
+    ctx.globalAlpha = 0.7
     text(ctx, label, serif(small), w.text, x, 900)
     ctx.globalAlpha = 1
   }
@@ -554,7 +601,7 @@ function drawPlan(
     )
   })
   ctx.letterSpacing = "0px"
-  drawSpeakers(ctx, art, PLAN_CREAM, 285, 150, 635, podcast, 400)
+  drawSpeakers(ctx, art, PLAN_CREAM, 285, 150, 635)
 }
 
 // Each src loaded once (a failure is tried again): a card is drawn per part.
@@ -584,19 +631,16 @@ export async function renderCoverArt(
   canvas.width = canvas.height = size
   const ctx = canvas.getContext("2d")
   if (!ctx) return null
-  if (art.kind === "plan" && document.fonts) await loadSatoshi()
+  if (document.fonts) await loadSatoshi()
   // Literata before measuring: a fallback font would set other line breaks.
   await Promise.all([
     document.fonts?.load(serif(100, 700), "Ág"),
+    document.fonts?.load(serif(100), "(1)"),
+    document.fonts?.load(podcast(100), "Ág"),
+    document.fonts?.load(podcast(100, 700), "Ág"),
     ...(art.kind === "plan"
-      ? [
-          document.fonts?.load(podcast(100), "Ág"),
-          document.fonts?.load(podcast(100, 700), "Ág"),
-          document.fonts?.load(podcast(40, 400, true), "Dª"),
-        ]
+      ? [document.fonts?.load(podcast(40, 400, true), "Dª")]
       : []),
-    document.fonts?.load(serif(100, 500), "DIA"),
-    document.fonts?.load(serif(40, 400, true), "ª"),
   ]).catch(() => undefined)
   ctx.scale(size / SIDE, size / SIDE)
   if (art.kind === "chapter")

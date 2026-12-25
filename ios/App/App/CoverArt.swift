@@ -69,7 +69,7 @@ struct TitleFit: Equatable {
 /// The loop's movements, each periodic in phase (0 to 1) and at rest at phase 0, so the still is the first frame.
 enum Motion {
     /// The glow's centre: once round a small circle.
-    static func glowCentre(_ phase: CGFloat, around centre: CGPoint = CGPoint(x: 760, y: 200)) -> CGPoint {
+    static func glowCentre(_ phase: CGFloat, around centre: CGPoint = CGPoint(x: 900, y: 1000)) -> CGPoint {
         let angle = 2 * .pi * phase
         return CGPoint(x: centre.x + 70 * sin(angle), y: centre.y + 45 * (1 - cos(angle)))
     }
@@ -105,19 +105,22 @@ enum CoverArtRenderer {
     struct Colourway {
         var stops: [String]
         var mid: CGFloat
+        /// The light at the card's foot.
+        var foot: String
         var text: String
+        /// The dots, their glow and the icon's outline.
         var dots: String
         var light: Bool
     }
 
     static let colourways: [String: Colourway] = [
-        "pentateuch": Colourway(stops: ["#9E5435", "#763A25", "#431E10"], mid: 0.42, text: "#FFF6EA", dots: "#FFE9D2", light: false),
-        "historical": Colourway(stops: ["#4A7346", "#2E5132", "#152C1D"], mid: 0.42, text: "#FFF6EA", dots: "#FFE9D2", light: false),
-        "wisdom": Colourway(stops: ["#F8DC83", "#EBBB48", "#C98F23"], mid: 0.45, text: "#2A1A0A", dots: "#FFFFFF", light: true),
-        "prophets": Colourway(stops: ["#9A3B48", "#6C2231", "#380E19"], mid: 0.42, text: "#FFF6EA", dots: "#FFE9D2", light: false),
-        "gospels": Colourway(stops: ["#EAF3F9", "#B4D0E3", "#7FAACB"], mid: 0.45, text: "#15212C", dots: "#FFFFFF", light: true),
-        "letters": Colourway(stops: ["#2F7A7C", "#1C575C", "#0B3238"], mid: 0.42, text: "#FFF6EA", dots: "#FFE9D2", light: false),
-        "apocalypse": Colourway(stops: ["#7B4B88", "#532D61", "#2A1336"], mid: 0.42, text: "#FFF6EA", dots: "#FFE9D2", light: false),
+        "pentateuch": Colourway(stops: ["#9E5435", "#763A25", "#431E10"], mid: 0.42, foot: "#FFB777", text: cream, dots: cream, light: false),
+        "historical": Colourway(stops: ["#4A7346", "#2E5132", "#152C1D"], mid: 0.42, foot: "#CFE08F", text: cream, dots: cream, light: false),
+        "wisdom": Colourway(stops: ["#F8DC83", "#EBBB48", "#C98F23"], mid: 0.45, foot: "#FFF4D4", text: "#2A1A0A", dots: "#FFFFFF", light: true),
+        "prophets": Colourway(stops: ["#9A3B48", "#6C2231", "#380E19"], mid: 0.42, foot: "#FFA08E", text: cream, dots: cream, light: false),
+        "gospels": Colourway(stops: ["#EAF3F9", "#B4D0E3", "#7FAACB"], mid: 0.45, foot: "#FFF9E6", text: "#15212C", dots: "#FFFFFF", light: true),
+        "letters": Colourway(stops: ["#2F7A7C", "#1C575C", "#0B3238"], mid: 0.42, foot: "#9BE3C8", text: cream, dots: cream, light: false),
+        "apocalypse": Colourway(stops: ["#7B4B88", "#532D61", "#2A1336"], mid: 0.42, foot: "#F2AEDB", text: cream, dots: cream, light: false),
     ]
 
     /// x, y, r, opacity
@@ -125,6 +128,10 @@ enum CoverArtRenderer {
         (118, 470, 9, 0.55), (300, 232, 6, 0.45), (585, 150, 12, 0.35), (905, 392, 8, 0.60), (820, 575, 16, 0.28),
         (668, 742, 7, 0.50), (930, 820, 11, 0.40), (505, 935, 6, 0.45), (742, 905, 5, 0.50), (395, 610, 5, 0.35),
     ]
+    /// The dot that glows softly, as the +365 logo's star.
+    static let star = 3
+    /// The title's and the numeral's letter-spacing, of the em.
+    static let tracking: CGFloat = -0.015
 
     // MARK: Fonts and text
 
@@ -148,6 +155,7 @@ enum CoverArtRenderer {
     })
 
     /// The +365 day covers' faces: Satoshi, with PT Serif for the italic, and where Satoshi wasn't fetched.
+    /// A chapter's card takes it for «BÍBLIA SAGRADA» and the speakers.
     static func podcastFont(_ size: CGFloat, bold: Bool = false, italic: Bool = false) -> CTFont {
         if !italic, let descriptor = satoshi[bold] { return CTFontCreateWithFontDescriptor(descriptor, size, nil) }
         return CTFontCreateWithName((italic ? "PTSerif-Italic" : bold ? "PTSerif-Bold" : "PTSerif-Regular") as CFString, size, nil)
@@ -243,7 +251,7 @@ enum CoverArtRenderer {
             measure: measure)
     }
 
-    static func numeralSize(_ chapter: Int) -> CGFloat { String(chapter).count >= 3 ? 330 : 400 }
+    static func numeralSize(_ chapter: Int) -> CGFloat { String(chapter).count >= 3 ? 345 : 430 }
 
     /// The psalm's "(18)": 112, down in steps of 4 to 56 until it ends by x = 910.
     static func liturgicalSize(_ text: String, startX: CGFloat, measure: (String, CGFloat) -> CGFloat = { serifWidth($0, $1) })
@@ -359,7 +367,7 @@ enum CoverArtRenderer {
         switch art {
         case .chapter(let colourway, let book, let chapter, let liturgical, let speakers):
             drawChapter(ctx, colourway: colourway, book: book, chapter: chapter, liturgical: liturgical, phase: phase)
-            // Under the book's name, over the numeral: its two lines end by 445, the numeral starts at 620.
+            // Under the book's name, over the numeral: its two lines end by 445, the numeral starts at 593.
             drawSpeakers(
                 ctx, speakers, text: color((colourways[colourway] ?? colourways["pentateuch"]!).text), x: 90, centre: 532,
                 width: 820)
@@ -371,7 +379,7 @@ enum CoverArtRenderer {
             }
             drawPlan(ctx, day: day, intro: stage == "intro", title: title, subtitle: subtitle, phase: phase)
             // Over «Dia», whose capital starts at 234.
-            drawSpeakers(ctx, speakers, text: color(Self.cream), x: 285, centre: 150, width: 635, plan: true)
+            drawSpeakers(ctx, speakers, text: color(Self.cream), x: 285, centre: 150, width: 635)
         }
     }
 
@@ -386,7 +394,7 @@ enum CoverArtRenderer {
     /// smallest size, each line cut with "…". A lone speaker is one line, cut.
     static func speakersLayout(
         _ speakers: [CoverSpeaker], width speakerWidth: CGFloat = speakerWidth,
-        measure: (String, CGFloat) -> CGFloat = { serifWidth($0, $1, weight: 500) }
+        measure: (String, CGFloat) -> CGFloat = { podcastWidth($0, $1) }
     )
         -> TitleFit?
     {
@@ -417,12 +425,10 @@ enum CoverArtRenderer {
 
     /// From `x` (centred when nil), the lines' block centred on y `centre`; static, drawn in every frame.
     private static func drawSpeakers(
-        _ ctx: CGContext, _ speakers: [CoverSpeaker], text: CGColor, x: CGFloat?, centre: CGFloat, width: CGFloat,
-        plan: Bool = false
+        _ ctx: CGContext, _ speakers: [CoverSpeaker], text: CGColor, x: CGFloat?, centre: CGFloat, width: CGFloat
     ) {
-        let measure: (String, CGFloat) -> CGFloat = { plan ? podcastWidth($0, $1) : serifWidth($0, $1, weight: 500) }
-        guard let fit = speakersLayout(speakers, width: width, measure: measure) else { return }
-        let font = plan ? podcastFont(fit.size) : serif(fit.size, weight: 500)
+        guard let fit = speakersLayout(speakers, width: width) else { return }
+        let font = podcastFont(fit.size)
         let step = 1.3 * fit.size
         let top = centre - CGFloat(fit.lines.count - 1) * step / 2 + cap * fit.size / 2
         for (i, lineText) in fit.lines.enumerated() {
@@ -472,27 +478,55 @@ enum CoverArtRenderer {
         let glow = CGGradient(colorsSpace: space, colors: stops as CFArray, locations: [0, way.mid, 1])!
         let light = Motion.glowCentre(phase)
         ctx.drawRadialGradient(
-            glow, startCenter: light, startRadius: 0, endCenter: light, endRadius: 1050, options: [.drawsAfterEndLocation])
-        drawDots(ctx, way.dots, phase: phase)
-        drawWatermark(ctx, color(way.text, way.light ? 0.07 : 0.09))
-        drawTopRow(ctx, light: way.light, text: color(way.text))
+            glow, startCenter: light, startRadius: 0, endCenter: light, endRadius: 1250, options: [.drawsAfterEndLocation])
+        // At the foot, shining through the watermark; on the dark cards smaller, as the cream numeral needs
+        // 4.5:1 beside it, wherever the loop has the light.
+        drawLight(
+            ctx, at: CGPoint(x: light.x + 100, y: light.y + 80), r: way.light ? 700 : 540, way.foot, alpha: way.light ? 0.95 : 0.7,
+            mid: 0.45, midAlpha: 0.35)
+        drawChapterDots(ctx, way, phase: phase)
+        drawWatermark(ctx, way.light ? color(way.dots, 0.3) : color(way.text, 0.1))
+        drawTopRow(ctx, way)
         // The icon still: a glint on it stepped at the loop's 12 fps (owner).
         let text = color(way.text)
 
+        // Set a little tight; measured without, so it always fits.
         let title = chapterTitle(book)
         for (i, lineText) in title.lines.enumerated() {
             draw(
                 lineText, serif(title.size, weight: 700), text, x: 90,
-                baseline: 282 + cap * title.size + CGFloat(i) * 1.08 * title.size, in: ctx)
+                baseline: 282 + cap * title.size + CGFloat(i) * 1.08 * title.size, kern: tracking * title.size, in: ctx)
         }
         let size = numeralSize(chapter)
         let numeral = String(chapter)
-        draw(numeral, serif(size, weight: 700), text, x: 80, baseline: 900, in: ctx)
+        draw(numeral, serif(size, weight: 700), text, x: 80, baseline: 900, kern: tracking * size, in: ctx)
         if let liturgical {
             let label = "(\(liturgical))"
-            let x = 80 + serifWidth(numeral, size, weight: 700) + 26
+            let x = 80 + serifWidth(numeral, size, weight: 700, kern: tracking * size) + 26
             let small = liturgicalSize(label, startX: x)
-            draw(label, serif(small), color(way.text, 0.6), x: x, baseline: 900, in: ctx)
+            draw(label, serif(small), color(way.text, 0.7), x: x, baseline: 900, in: ctx)
+        }
+    }
+
+    /// A soft round light: `alpha` at its centre, `midAlpha` of it at `mid`, none at `r`.
+    private static func drawLight(
+        _ ctx: CGContext, at centre: CGPoint, r: CGFloat, _ hex: String, alpha: CGFloat, mid: CGFloat, midAlpha: CGFloat
+    ) {
+        let gradient = CGGradient(
+            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            colors: [color(hex, alpha), color(hex, alpha * midAlpha), color(hex, 0)] as CFArray, locations: [0, mid, 1])!
+        ctx.drawRadialGradient(gradient, startCenter: centre, startRadius: 0, endCenter: centre, endRadius: r, options: [])
+    }
+
+    /// A chapter's dots, one of them glowing as the +365 logo's star.
+    private static func drawChapterDots(_ ctx: CGContext, _ way: Colourway, phase: CGFloat) {
+        for (i, (x, y, r, base)) in dots.enumerated() {
+            let (opacity, rise) = Motion.sparkle(i, phase)
+            let centre = CGPoint(x: x, y: y - rise)
+            if i == star {
+                drawLight(ctx, at: centre, r: r * 17, way.dots, alpha: (way.light ? 0.634 : 0.396) * opacity, mid: 0.45, midAlpha: 0.36)
+            }
+            drawLight(ctx, at: centre, r: r, way.dots, alpha: base * 1.4 * opacity, mid: 0.4, midAlpha: 0.8)
         }
     }
 
@@ -510,7 +544,7 @@ enum CoverArtRenderer {
         }
     }
 
-    private static func drawTopRow(_ ctx: CGContext, light: Bool, text: CGColor) {
+    private static func drawTopRow(_ ctx: CGContext, _ way: Colourway) {
         let rect = CGRect(x: 90, y: 84, width: 112, height: 112)
         let path = UIBezierPath(roundedRect: rect, cornerRadius: 25)
         if let icon = appIcon {
@@ -519,12 +553,10 @@ enum CoverArtRenderer {
             icon.draw(in: rect)
             ctx.restoreGState()
         }
-        UIColor(cgColor: color("#FFFFFF", light ? 0.85 : 0.35)).setStroke()
-        path.lineWidth = 3
+        UIColor(cgColor: color(way.dots, way.light ? 0.85 : 0.4)).setStroke()
+        path.lineWidth = 2
         path.stroke()
-        let font = CTFontCreateWithFontDescriptor(
-            UIFont.systemFont(ofSize: 30, weight: .semibold).fontDescriptor as CTFontDescriptor, 30, nil)
-        draw("BÍBLIA SAGRADA", font, text, x: 232, baseline: 151, kern: 4.2, in: ctx)
+        draw("BÍBLIA SAGRADA", podcastFont(31, bold: true), color(way.text), x: 232, baseline: 151, kern: 4.2, in: ctx)
     }
 
     static let appIcon: UIImage? = Bundle.main.path(forResource: "maskable_icon_x512", ofType: "png", inDirectory: "public/icons")
@@ -694,8 +726,8 @@ enum CoverMotion {
     static let height = 1200
 
     /// Bumped with the loop's look; the file name and the lock screen's artworkID share it (review: one was still v2).
-    static let version = "v10"
-    // v4: the tall card names the speakers. v7: inside the square, clear of the lock screen's player and clock. v8: the icon still. v9: the book's watermark. v10: a tagline a little smaller before cut.
+    static let version = "v11"
+    // v4: the tall card names the speakers. v7: inside the square, clear of the lock screen's player and clock. v8: the icon still. v9: the book's watermark. v10: a tagline a little smaller before cut. v11: a chapter's light at the foot, one dot glowing.
 
     private static let folder: URL = {
         let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
