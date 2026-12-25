@@ -1901,24 +1901,24 @@ verse:has(> .chapterAlone)
 /* A verse's band behind the divine name and italics, which are runs of their
    own: square where they join words on the same line, or the two rounded
    corners leave a notch. Outer ends stay round. :first/:last-child keep a run
-   after a line break from counting. Here: verse.component.css is at its
-   budget. */
+   after a line break from counting, and .noInk one that paints no width.
+   Here: verse.component.css is at its budget. */
 .verseText .verseRun:has(+ :is(.allCaps, .italic)),
-.verseText :is(.allCaps, .italic):has(+ .verseRun:not(:empty)),
+.verseText :is(.allCaps, .italic):has(+ .verseRun:not(:empty, .noInk)),
 .verseText:has(+ .verseText > :is(.allCaps, .italic):first-child)
   > .verseRun:last-child,
-.verseText:has(+ .verseText > .verseRun:first-child:not(:empty))
+.verseText:has(+ .verseText > .verseRun:first-child:not(:empty, .noInk))
   > :is(.allCaps, .italic):last-child {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
 
 .verseText :is(.allCaps, .italic) + .verseRun,
-.verseText .verseRun:not(:empty) + :is(.allCaps, .italic),
+.verseText .verseRun:not(:empty, .noInk) + :is(.allCaps, .italic),
 .verseText:has(> :is(.allCaps, .italic):last-child)
   + .verseText
   > .verseRun:first-child,
-.verseText:has(> .verseRun:last-child:not(:empty))
+.verseText:has(> .verseRun:last-child:not(:empty, .noInk))
   + .verseText
   > :is(.allCaps, .italic):first-child {
   border-top-left-radius: 0;

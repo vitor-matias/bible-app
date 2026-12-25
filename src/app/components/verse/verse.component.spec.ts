@@ -1381,6 +1381,16 @@ describe("VerseComponent", () => {
           radii([quote(""), name, run(" é o seu nome.")], "Senhor"),
         ).toEqual([true, false])
         expect(radii([run("o "), name], "Senhor")).toEqual([false, true])
+        // Nothing is painted before the name: a new paragraph, a line's
+        // zero-width opener.
+        const paragraph = { type: "paragraph", text: "\n" } as const
+        expect(radii([run("o "), paragraph, name], "Senhor")).toEqual([
+          true,
+          true,
+        ])
+        expect(
+          radii([quote("um guerreiro:"), quote("\u200b"), name], "Senhor"),
+        ).toEqual([true, true])
       })
     })
 
