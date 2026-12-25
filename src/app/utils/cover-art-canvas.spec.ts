@@ -1,7 +1,6 @@
 import {
   chapterTitle,
   fit,
-  liturgicalSize,
   numeralSize,
   planLayout,
   renderCoverArt,
@@ -26,14 +25,15 @@ describe("cover art on the web", () => {
   })
 
   it("fits a title on one line, then two balanced lines, then scales it", () => {
+    // Seven characters at 120: 420 of the 635.
     expect(chapterTitle("Génesis", half)).toEqual({
-      size: 100,
+      size: 120,
       lines: ["Génesis"],
     })
-    // 27 characters: too wide for one line at 76 (1026), two lines at 92.
-    expect(chapterTitle("Evangelho de São Mateus 123", half)).toEqual({
-      size: 92,
-      lines: ["Evangelho de", "São Mateus 123"],
+    // Too wide for one line at 84: two, no larger, to clear the speakers.
+    expect(chapterTitle("Evangelho segundo São Marcos", half)).toEqual({
+      size: 68,
+      lines: ["Evangelho segundo", "São Marcos"],
     })
     const long = fit(
       "Palavraimensasemespaçosnenhuns",
@@ -45,12 +45,9 @@ describe("cover art on the web", () => {
     expect(half(long.lines[0], long.size)).toBeCloseTo(300)
   })
 
-  it("sizes the numeral and a psalm's liturgical number", () => {
-    expect(numeralSize(9)).toBe(400)
-    expect(numeralSize(119)).toBe(330)
-    expect(liturgicalSize("(18)", 300, half)).toBe(112)
-    // Too wide at 112 from x 500: steps down by 4 until it ends by 910.
-    expect(liturgicalSize("(114-115)", 500, half)).toBe(88)
+  it("sizes the numeral, three figures as wide as the +365 logo", () => {
+    expect(numeralSize(9)).toBe(460)
+    expect(numeralSize(119)).toBe(385)
   })
 
   it("keeps a plan card to three lines, the tagline broken after its comma", () => {
@@ -89,26 +86,70 @@ describe("cover art on the web", () => {
     expect(dayZero.subtitleSize).toBe(36)
   })
 
-  it("draws a chapter's card and a +365 card as square PNGs in their colours", async () => {
-    const pixel = async (blob: Blob, x: number, y: number) => {
-      const bitmap = await createImageBitmap(blob)
-      expect([bitmap.width, bitmap.height]).toEqual([512, 512])
-      const canvas = new OffscreenCanvas(512, 512)
-      const ctx = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D
-      ctx.drawImage(bitmap, 0, 0)
-      return Array.from(ctx.getImageData(x, y, 1, 1).data.slice(0, 3))
+  const pixel = async (blob: Blob, x: number, y: number) => {
+    const bitmap = await createImageBitmap(blob)
+    expect([bitmap.width, bitmap.height]).toEqual([512, 512])
+    const canvas = new OffscreenCanvas(512, 512)
+    const ctx = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D
+    ctx.drawImage(bitmap, 0, 0)
+    return Array.from(ctx.getImageData(x, y, 1, 1).data.slice(0, 3))
+  }
+  /** The cream's contrast on a pixel. */
+  const contrast = (rgb: number[]) => {
+    const luminance = (colour: number[]) => {
+      const [lr, lg, lb] = colour.map((v) =>
+        v <= 10 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
+      )
+      return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb
     }
-    const gospels = await renderCoverArt({
-      kind: "chapter",
-      colourway: "gospels",
-      book: "Evangelho de São Marcos",
-      chapter: 6,
-    })
-    expect(gospels?.type).toBe("image/png")
-    // The sky: light and blue, top right (its glow), bottom right (its edge).
-    const [r, g, b] = await pixel(gospels as Blob, 480, 60)
-    expect(b).toBeGreaterThan(r)
-    expect(g + b).toBeGreaterThan(400)
+    return (luminance([255, 244, 212]) + 0.05) / (luminance(rgb) + 0.05)
+  }
+
+  // Owner: chapters consistent with the podcast's covers.
+  it("draws a chapter flat in its part's colour, lit at the foot, its text readable", async () => {
+    const flats = new Set<string>()
+    for (const colourway of [
+      "pentateuch",
+      "historical",
+      "wisdom",
+      "prophets",
+      "gospels",
+      "letters",
+      "apocalypse",
+    ] as const) {
+      const card = (await renderCoverArt({
+        kind: "chapter",
+        colourway,
+        book: "Salmo",
+        chapter: 1,
+        liturgical: "1",
+      })) as Blob
+      expect(card.type).toBe("image/png")
+      const flat = await pixel(card, 4, 4)
+      flats.add(flat.join())
+      expect(await pixel(card, 500, 40)).toEqual(flat)
+      const foot = await pixel(card, 505, 505)
+      expect(foot[0] + foot[1] + foot[2]).toBeGreaterThan(
+        flat[0] + flat[1] + flat[2] + 80,
+      )
+      // The far ends of «Bíblia Sagrada», of the longest liturgical number
+      // and of three figures.
+      for (const [x, y] of [
+        [335, 467],
+        [325, 412],
+        [475, 355],
+      ])
+        expect(contrast(await pixel(card, x, y)), colourway).toBeGreaterThan(
+          4.5,
+        )
+      // The book where the star is, its cross cut out.
+      expect(await pixel(card, 50, 300)).toEqual([255, 244, 212])
+      expect(contrast(await pixel(card, 72, 300))).toBeGreaterThan(2)
+    }
+    expect(flats.size).toBe(7)
+  })
+
+  it("draws a +365 card in the website's blue", async () => {
     const plan = await renderCoverArt({
       kind: "plan",
       day: 3,
@@ -124,16 +165,7 @@ describe("cover art on the web", () => {
     expect(fg).toBeGreaterThan(tg + 80)
     // It stays under the text: 4.5:1 for the cream at the last line's far end.
     const under = await pixel(plan as Blob, 465, 467)
-    const luminance = (rgb: number[]) => {
-      const [lr, lg, lb] = rgb.map((v) =>
-        v <= 10 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
-      )
-      return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb
-    }
-    expect(
-      (luminance([255, 244, 212]) + 0.05) /
-        (luminance([...under].slice(0, 3)) + 0.05),
-    ).toBeGreaterThan(4.5)
+    expect(contrast(under)).toBeGreaterThan(4.5)
     // The glow round the logo's star: lighter than the flat blue.
     const [, hg] = await pixel(plan as Blob, 72, 225)
     expect(hg).toBeGreaterThan(tg + 15)
@@ -230,42 +262,30 @@ describe("cover art on the web", () => {
     expect(speakersLayout([], undefined, 100, half)).toBeNull()
   })
 
-  it("draws the watermark on chapter cards only, and the names when given", async () => {
-    const rotate = vi.spyOn(CanvasRenderingContext2D.prototype, "rotate")
+  it("says a chapter's book, number, liturgical number and reader", async () => {
     const fillText = vi.spyOn(CanvasRenderingContext2D.prototype, "fillText")
-    const tilted = () =>
-      rotate.mock.calls.filter(
-        ([a]) => Math.abs(a + (6 * Math.PI) / 180) < 1e-9,
-      )
-    const chapter = {
+    const words = () => fillText.mock.calls.map(([word]) => word)
+    const psalm = {
       kind: "chapter",
-      colourway: "gospels",
-      book: "Marcos",
-      chapter: 1,
+      colourway: "wisdom",
+      book: "Salmo",
+      chapter: 116,
     } as const
-    await renderCoverArt(chapter)
-    expect(tilted()).toHaveLength(1)
-    expect(fillText.mock.calls.some(([t]) => String(t).includes("Ana"))).toBe(
-      false,
-    )
+    await renderCoverArt(psalm)
+    expect(words()).toEqual(["Salmo", "116", "Bíblia Sagrada"])
+    fillText.mockClear()
     await renderCoverArt({
-      ...chapter,
+      ...psalm,
+      liturgical: "114-115",
       speakers: [{ name: "Ana" }],
       credit: "Leitura por",
     })
-    expect(fillText.mock.calls.some(([t]) => t === "Leitura por Ana")).toBe(
-      true,
-    )
-    rotate.mockClear()
-    fillText.mockClear()
-    await renderCoverArt({
-      kind: "plan",
-      day: 1,
-      stage: "reading",
-      title: "x",
-      speakers: [{ name: "Padre Ana" }],
-    })
-    expect(tilted()).toHaveLength(0)
-    expect(fillText.mock.calls.some(([t]) => t === "Pe. Ana")).toBe(true)
+    expect(words()).toEqual([
+      "Salmo",
+      "116",
+      "(114-115)",
+      "Bíblia Sagrada",
+      "Leitura por Ana",
+    ])
   })
 })

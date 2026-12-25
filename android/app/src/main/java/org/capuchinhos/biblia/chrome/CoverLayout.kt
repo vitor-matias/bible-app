@@ -5,7 +5,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** What the web says a card shows (CoverArt in cover-art.ts); cover-art/SPEC.md says how it looks. */
+/** What the web says a card shows (CoverArt in cover-art.ts); as cover-art-canvas.ts draws it on the web. */
 sealed interface CoverArtSpec {
     data class Chapter(
         val colourway: String,
@@ -70,7 +70,8 @@ internal fun speakersFrom(array: org.json.JSONArray?, credit: String?): List<Cov
     return if (list.isEmpty() || credit == null) list else listOf(list[0].copy(credit = credit)) + list.drop(1)
 }
 
-enum class Face { Bold, Medium, Regular, Italic }
+/** Satoshi, with PT Serif for the italic and a chapter's [Figures]. */
+enum class Face { Bold, Regular, Italic, Figures }
 
 /** Width of [text] in [face] at [size] (card units); the device's Paint, or a fake in tests. */
 fun interface Measurer {
@@ -84,51 +85,33 @@ data class TextRun(
     val size: Float,
     val x: Float,
     val baseline: Float,
-    val alpha: Float = 1f,
     val spacing: Float = 0f,
 )
 
-internal const val CAP = 0.701f
-private const val MARGIN = 90f
-private const val MAXW = 820f
+internal const val CAP = 0.7f
+private const val BOOK_W = 635f
 private const val PLAN_X = 285f
 private const val PLAN_W = 625f
 
-internal class Colours(
-    val stops: IntArray,
-    val mid: Float,
-    val text: Int,
-    val accent: Int,
-    val dots: Int,
-    val light: Boolean,
-)
+/** A part's flat colour and the light at its foot. */
+internal class Colours(val base: Int, val light: Int)
 
-private fun deep(a: Long, b: Long, c: Long) =
-    Colours(longArrayOf(a, b, c).map { it.toInt() }.toIntArray(), 0.42f, 0xFFFFF6EA.toInt(), 0xFFFBC23A.toInt(), 0xFFFFE9D2.toInt(), false)
-
-private fun light(a: Long, b: Long, c: Long, text: Long, accent: Long) =
-    Colours(longArrayOf(a, b, c).map { it.toInt() }.toIntArray(), 0.45f, text.toInt(), accent.toInt(), 0xFFFFFFFF.toInt(), true)
-
-/** SPEC §2: one colourway per part of the Bible. */
+/** One colour per part of the Bible: none the podcast's royal blue. */
 internal val PALETTES: Map<String, Colours> = mapOf(
-    "pentateuch" to deep(0xFF9E5435, 0xFF763A25, 0xFF431E10),
-    "historical" to deep(0xFF4A7346, 0xFF2E5132, 0xFF152C1D),
-    "wisdom" to light(0xFFF8DC83, 0xFFEBBB48, 0xFFC98F23, 0xFF2A1A0A, 0xFF6B3413),
-    "prophets" to deep(0xFF9A3B48, 0xFF6C2231, 0xFF380E19),
-    "gospels" to light(0xFFEAF3F9, 0xFFB4D0E3, 0xFF7FAACB, 0xFF15212C, 0xFF7A3A1E),
-    "letters" to deep(0xFF2F7A7C, 0xFF1C575C, 0xFF0B3238),
-    "apocalypse" to deep(0xFF7B4B88, 0xFF532D61, 0xFF2A1336),
+    "pentateuch" to Colours(0xFFA03A17.toInt(), 0xFFFFB36B.toInt()),
+    "historical" to Colours(0xFF456117.toInt(), 0xFFD6E08A.toInt()),
+    "wisdom" to Colours(0xFF7F5400.toInt(), 0xFFFFD766.toInt()),
+    "prophets" to Colours(0xFF9B1B3C.toInt(), 0xFFFF9C8A.toInt()),
+    "gospels" to Colours(0xFF085D85.toInt(), 0xFFBFE9EE.toInt()),
+    "letters" to Colours(0xFF0B6B5E.toInt(), 0xFF9BE3C0.toInt()),
+    "apocalypse" to Colours(0xFF5E2C91.toInt(), 0xFFF0A3D6.toInt()),
 )
 
 val COLOURWAYS: Set<String> = PALETTES.keys
 
-/** x, y, r, opacity: fixed, so every card has the same sky (SPEC §2). */
-internal val DOTS = listOf(
-    floatArrayOf(118f, 470f, 9f, .55f), floatArrayOf(300f, 232f, 6f, .45f), floatArrayOf(585f, 150f, 12f, .35f),
-    floatArrayOf(905f, 392f, 8f, .60f), floatArrayOf(820f, 575f, 16f, .28f), floatArrayOf(668f, 742f, 7f, .50f),
-    floatArrayOf(930f, 820f, 11f, .40f), floatArrayOf(505f, 935f, 6f, .45f), floatArrayOf(742f, 905f, 5f, .50f),
-    floatArrayOf(395f, 610f, 5f, .35f),
-)
+/** Where the +365 logo's star is, and a chapter's book. */
+internal const val MARK_X = 140.5f
+internal const val MARK_Y = 556.6f
 
 /** "Salmo 19 (18)", "1 Crónicas": a number or a bracket sticks to the word before; a leading number to the word after. */
 internal fun glue(text: String): List<String> {
@@ -158,43 +141,38 @@ private fun bestBreak(units: List<String>, face: Face, size: Float, m: Measurer)
     return best
 }
 
-/** SPEC §2.1: the book's title. */
+/** A chapter's book: one line as «Dia 15» is set, or two that clear the speakers. */
 internal fun fitTitle(text: String, m: Measurer): Title {
-    for (size in listOf(100f, 92f, 84f, 76f)) if (m.width(text, Face.Bold, size) <= MAXW) return Title(size, listOf(text))
+    for (size in listOf(120f, 108f, 96f, 84f)) if (m.width(text, Face.Italic, size) <= BOOK_W) return Title(size, listOf(text))
     val units = glue(text)
-    for (size in listOf(92f, 84f, 76f, 68f, 60f)) {
-        val best = bestBreak(units, Face.Bold, size, m)
-        if (best != null && best.first <= MAXW) return Title(size, best.second)
+    for (size in listOf(84f, 76f, 68f, 60f)) {
+        val best = bestBreak(units, Face.Italic, size, m)
+        if (best != null && best.first <= BOOK_W) return Title(size, best.second)
     }
-    for (size in listOf(68f, 60f)) if (m.width(text, Face.Bold, size) <= MAXW) return Title(size, listOf(text))
+    for (size in listOf(76f, 68f, 60f)) if (m.width(text, Face.Italic, size) <= BOOK_W) return Title(size, listOf(text))
     val i = (units.size + 1) / 2
     val lines = if (units.size > 1) listOf(units.take(i).joinToString(" "), units.drop(i).joinToString(" ")) else listOf(text)
-    val w = lines.maxOf { m.width(it, Face.Bold, 60f) }
-    return Title(floor(60f * min(1f, MAXW / w)), lines)
+    val w = lines.maxOf { m.width(it, Face.Italic, 60f) }
+    return Title(floor(60f * min(1f, BOOK_W / w)), lines)
 }
 
-/** SPEC §2.1 numeral sizes: 400, or 330 for three digits. */
-internal fun numeralSize(chapter: String) = if (chapter.length >= 3) 330f else 400f
+/** As tall as the +365 logo's figures; three only as wide as the logo. */
+internal fun numeralSize(chapter: String) = if (chapter.length >= 3) 385f else 460f
 
+/** The book over its number, as «Dia 15» is over the +365. */
 internal fun chapterRuns(spec: CoverArtSpec.Chapter, m: Measurer): List<TextRun> {
     val out = ArrayList<TextRun>()
     val t = fitTitle(spec.book, m)
-    var y = 282f + CAP * t.size
     t.lines.forEachIndexed { i, line ->
-        if (i > 0) y += 1.08f * t.size
-        out.add(TextRun(line, Face.Bold, t.size, MARGIN, y))
+        out.add(TextRun(line, Face.Italic, t.size, PLAN_X, 318f - (t.lines.size - 1 - i) * 1.05f * t.size))
     }
-    // Under the book's name, over the numeral.
-    out += speakerRuns(spec.speakers, MARGIN, 532f, MAXW, m)
     val n = spec.chapter.toString()
     val size = numeralSize(n)
-    out.add(TextRun(n, Face.Bold, size, MARGIN - 10f, 900f))
-    spec.liturgical?.let { alt ->
-        val x = MARGIN - 10f + m.width(n, Face.Bold, size) + 26f
-        var s = 112f
-        while (s > 56f && x + m.width("($alt)", Face.Regular, s) > 1000f - MARGIN) s -= 4f
-        out.add(TextRun("($alt)", Face.Regular, s, x, 900f, alpha = .6f))
-    }
+    out.add(TextRun(n, Face.Figures, size, 270f, MARK_Y + CAP * size / 2))
+    spec.liturgical?.let { out.add(TextRun("($it)", Face.Italic, 72f, PLAN_X, 806f)) }
+    out.add(TextRun("Bíblia Sagrada", Face.Bold, 52f, PLAN_X, 914f, spacing = -1f / 52f))
+    // Over the book, whose two lines start at 170.
+    out += speakerRuns(spec.speakers, PLAN_X, 110f, BOOK_W, m)
     return out
 }
 
@@ -302,7 +280,7 @@ private val SPEAKER_SIZES = listOf(38f, 36f, 34f, 32f, 30f, 28f)
 internal fun speakersLayout(speakers: List<CoverSpeaker>, width: Float, m: Measurer): Title? {
     val labels = speakers.map { it.label }
     if (labels.isEmpty()) return null
-    fun w(t: String, size: Float) = m.width(t, Face.Medium, size)
+    fun w(t: String, size: Float) = m.width(t, Face.Regular, size)
     val one = labels.joinToString(" · ")
     SPEAKER_SIZES.firstOrNull { w(one, it) <= width }?.let { return Title(it, listOf(one)) }
     val small = SPEAKER_SIZES.last()
@@ -325,5 +303,5 @@ internal fun speakerRuns(speakers: List<CoverSpeaker>, x: Float, centre: Float, 
     val fit = speakersLayout(speakers, width, m) ?: return emptyList()
     val step = 1.3f * fit.size
     val top = centre - (fit.lines.size - 1) * step / 2 + CAP * fit.size / 2
-    return fit.lines.mapIndexed { i, l -> TextRun(l, Face.Medium, fit.size, x, top + i * step) }
+    return fit.lines.mapIndexed { i, l -> TextRun(l, Face.Regular, fit.size, x, top + i * step) }
 }
