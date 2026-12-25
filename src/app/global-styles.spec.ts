@@ -418,13 +418,20 @@ describe("global styles", () => {
       expect(getComputedStyle(openToast()).marginBottom).toBe("176px")
     })
 
-    // The notice ends a chapter under the arrows: there is room to scroll it
-    // clear of them.
-    it("leaves room under the copyright notice", () => {
+    // On a phone the notice ends a chapter in the arrows' row, between them,
+    // as in the Android app; on a wider window, under them.
+    it("puts the copyright notice between the arrows", async () => {
       const notice = document.createElement("div")
       notice.className = "copyright-footer"
       document.body.append(notice)
-      expect(getComputedStyle(notice).marginBottom).toBe("176px")
+      const style = getComputedStyle(notice)
+      expect([style.paddingLeft, style.paddingRight]).toEqual(["72px", "72px"])
+      // The 100px inset, and 16px of its own.
+      expect(style.marginBottom).toBe("116px")
+
+      await page.viewport(1280, 800)
+      expect(style.marginBottom).toBe("176px")
+      expect(style.paddingLeft).toBe("0px")
       notice.remove()
     })
 

@@ -1024,6 +1024,30 @@ body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next
   margin-bottom: calc(76px + var(--app-inset-bottom));
 }
 
+/* On a phone it ends the chapter in the arrows' row instead, between them, as
+   in the Android app: no band of its own above them. */
+@media (max-width: 767px) {
+  body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+    .copyright-footer:not(.fixed-footer) {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: auto;
+    min-height: 56px;
+    margin-bottom: calc(16px + var(--app-inset-bottom));
+    padding: 0 72px;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+
+  body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+    .copyright-footer:not(.fixed-footer)
+    .copyright-details {
+    font-size: 11px;
+  }
+}
+
 /* The copyright notice ends a scrolling chapter under the bar: there is room
    to scroll it clear. A page's is fixed there, where raising it would cover
    the text and making room would move the text to other pages: it steps aside.
