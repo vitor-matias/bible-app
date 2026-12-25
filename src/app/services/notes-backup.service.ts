@@ -1,5 +1,6 @@
 import { DOCUMENT } from "@angular/common"
 import { Injectable, inject } from "@angular/core"
+import { AnalyticsService } from "./analytics.service"
 import { BookService } from "./book.service"
 import {
   type Citation,
@@ -42,6 +43,7 @@ export class NotesBackupService {
   private readonly nativeChrome = inject(NativeChromeService)
   private readonly toast = inject(ToastService)
   private readonly document = inject(DOCUMENT)
+  private readonly analytics = inject(AnalyticsService)
 
   /** The file's name, by the day: "biblia-notas-2026-12-15.json". */
   fileName(now = new Date()): string {
@@ -64,14 +66,16 @@ export class NotesBackupService {
     const name = this.fileName()
     const text = this.serialize()
     if (this.nativeChrome.enabled) {
-      await this.nativeChrome.shareFile({
+      const shared = await this.nativeChrome.shareFile({
         name,
         text,
         mime: "application/json",
       })
+      if (shared) void this.analytics.track("notes_backup", { action: "save" })
       return
     }
     this.download(name, text, "application/json")
+    void this.analytics.track("notes_backup", { action: "save" })
     this.toast.show("Cópia guardada nas transferências")
   }
 
@@ -82,6 +86,7 @@ export class NotesBackupService {
       text,
       "text/plain;charset=utf-8",
     )
+    void this.analytics.track("notes_backup", { action: "text" })
     this.toast.show("Texto guardado nas transferências")
   }
 
@@ -142,6 +147,7 @@ export class NotesBackupService {
     }
     try {
       const changed = await this.marks.restore(marks)
+      void this.analytics.track("notes_backup", { action: "restore" })
       this.toast.show(
         changed
           ? `Cópia restaurada: ${changed} ${changed === 1 ? "versículo" : "versículos"}`

@@ -2,6 +2,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { MatSnackBar } from "@angular/material/snack-bar"
 import { provideRouter } from "@angular/router"
 import { page } from "vitest/browser"
+import { AnalyticsService } from "../../services/analytics.service"
 import { BackButtonService } from "../../services/back-button.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NotesService } from "../../services/notes.service"
@@ -514,6 +515,7 @@ describe("VerseSelectionBarComponent", () => {
       document.getSelection()?.removeAllRanges()
       selection.tap(verses[0])
       fixture.detectChanges()
+      const track = vi.spyOn(TestBed.inject(AnalyticsService), "track")
       const data = new DataTransfer()
       const copy = new ClipboardEvent("copy", {
         clipboardData: data,
@@ -522,6 +524,7 @@ describe("VerseSelectionBarComponent", () => {
       })
       document.dispatchEvent(copy)
 
+      expect(track.mock.calls).toEqual([["verse_copy"]])
       expect(data.getData("text/plain")).toMatch(
         /^v1\n— Génesis 1,1\nContinue a ler na Bíblia Sagrada: https?:\/\/\S+verseStart=1$/,
       )

@@ -12,6 +12,7 @@ import {
 } from "@angular/core"
 import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
+import { AnalyticsService } from "../../services/analytics.service"
 import { MARK_COLORS } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NotesService } from "../../services/notes.service"
@@ -36,6 +37,7 @@ import { VerseSelectionService } from "../../services/verse-selection.service"
 export class VerseSelectionBarComponent {
   readonly selection = inject(VerseSelectionService)
   readonly notes = inject(NotesService)
+  private readonly analytics = inject(AnalyticsService)
   readonly native = inject(NativeChromeService).enabled
   readonly colors = MARK_COLORS
   private readonly toast = inject(ToastService)
@@ -151,6 +153,7 @@ export class VerseSelectionBarComponent {
     event.clipboardData.setData("text/plain", this.selection.text())
     event.preventDefault()
     this.toast.show("Copiado")
+    void this.analytics.track("verse_copy")
   }
 
   /** Shift+Tab from the bar's first button: back to the verse that sent it. */

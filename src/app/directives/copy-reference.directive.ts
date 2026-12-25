@@ -1,5 +1,6 @@
 import { DOCUMENT } from "@angular/common"
 import { Directive, HostListener, inject, input } from "@angular/core"
+import { AnalyticsService } from "../services/analytics.service"
 import {
   continueReading,
   VerseSelectionService,
@@ -21,6 +22,7 @@ export class CopyReferenceDirective {
   readonly appCopyReference = input.required<{ book: Book; chapter: number }>()
   private readonly document = inject(DOCUMENT)
   private readonly selection = inject(VerseSelectionService)
+  private readonly analytics = inject(AnalyticsService)
 
   @HostListener("copy", ["$event"])
   onCopy(event: ClipboardEvent): void {
@@ -52,5 +54,6 @@ export class CopyReferenceDirective {
         .join("\n"),
     )
     event.preventDefault()
+    void this.analytics.track("verse_copy")
   }
 }

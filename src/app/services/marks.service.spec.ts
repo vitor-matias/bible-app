@@ -1,6 +1,7 @@
 import { PLATFORM_ID } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { createSpyObj, type SpyObj } from "../testing/spy-obj"
+import { AnalyticsService } from "./analytics.service"
 import { DatabaseService } from "./database.service"
 import {
   hasNewer,
@@ -287,6 +288,17 @@ describe("MarksService", () => {
   describe("notes", () => {
     const cite = { label: "Mateus 5,9", link: { verseStart: 9 } }
     const noteOf = (n: number) => stored.find((m) => m.verse === n)?.note
+
+    it("counts a note made and one taken away, not each save", async () => {
+      const track = vi.spyOn(TestBed.inject(AnalyticsService), "track")
+      await marks.setNote(verse(3), "Pa", cite)
+      await marks.setNote(verse(3), "Paz", cite)
+      await marks.setNote(verse(3), "", cite)
+      // Desfazer's return is not a new note.
+      await marks.putNoteBack(verse(3), "Paz", cite)
+
+      expect(track.mock.calls).toEqual([["note_create"], ["note_delete"]])
+    })
 
     it("saves a note on a verse, over a range, and reads it back", async () => {
       expect(await marks.setNote(verse(3), "Paz", cite, 5)).toBe(true)
@@ -682,6 +694,66 @@ describe("MarksService", () => {
 
       expect(stored.filter((m) => m.note)).toHaveLength(1)
       expect(marks.unsaved()).toBe(false)
+    })
+
+    // Counted when a save stores it: the same text again writes nothing.
+    it("counts a refused note once it is stored", async () => {
+      const track = vi.spyOn(TestBed.inject(AnalyticsService), "track")
+      db.update.mockRejectedValueOnce(new Error("quota"))
+      await marks.setNote(verse(3), "Paz", cite).catch(() => {})
+      expect(track).not.toHaveBeenCalled()
+
+      await marks.setNote(verse(3), "Paz", cite)
+
+      expect(track.mock.calls).toEqual([["note_create"]])
+    })
+
+    it("counts nothing for a refused note taken away unstored", async () => {
+      const track = vi.spyOn(TestBed.inject(AnalyticsService), "track")
+      db.update.mockRejectedValueOnce(new Error("quota"))
+      await marks.setNote(verse(3), "Paz", cite).catch(() => {})
+
+      await marks.setNote(verse(3), "", cite)
+
+      expect(track).not.toHaveBeenCalled()
+    })
+
+    // The deletion reaches the change, and the store then refuses it.
+    it("counts a refused note whose deletion was refused too", async () => {
+      const track = vi.spyOn(TestBed.inject(AnalyticsService), "track")
+      db.update.mockRejectedValueOnce(new Error("quota"))
+      await marks.setNote(verse(3), "Paz", cite).catch(() => {})
+      db.update.mockImplementationOnce(async (_store, _key, change) => {
+        ;(change as (m: Mark[]) => Mark[])([...stored])
+        throw new Error("aborted")
+      })
+      await marks.setNote(verse(3), "", cite).catch(() => {})
+
+      await marks.setColor([verse(8)], "yellow")
+
+      expect(track.mock.calls).toEqual([["note_create"]])
+    })
+
+    // The list never loaded and the first write didn't reach the store: the
+    // note there was not seen, and is not a new one.
+    it("does not count a note the store already had", async () => {
+      TestBed.resetTestingModule()
+      const note = { text: "Antiga", cite, updated: 1 }
+      stored = [{ bookId: "mat", chapter: 5, verse: 3, note }]
+      db.getAll.mockRejectedValueOnce(new Error("closed"))
+      vi.spyOn(console, "error").mockReturnValue(undefined)
+      TestBed.configureTestingModule({
+        providers: [{ provide: DatabaseService, useValue: db }],
+      })
+      const fresh = TestBed.inject(MarksService)
+      const track = vi.spyOn(TestBed.inject(AnalyticsService), "track")
+      db.update.mockRejectedValueOnce(new Error("closed"))
+      await fresh.setNote(verse(3), "Nova", cite).catch(() => {})
+
+      await fresh.setNote(verse(3), "Nova", cite)
+
+      expect(noteOf(3)?.text).toBe("Nova")
+      expect(track).not.toHaveBeenCalled()
     })
 
     // The list never loaded: the draft kept for the visit must come from the

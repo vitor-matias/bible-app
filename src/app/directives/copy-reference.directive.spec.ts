@@ -3,6 +3,7 @@ import { TestBed } from "@angular/core/testing"
 import { MatBottomSheetModule } from "@angular/material/bottom-sheet"
 import { provideRouter } from "@angular/router"
 import { VerseComponent } from "../components/verse/verse.component"
+import { AnalyticsService } from "../services/analytics.service"
 import { BibleReferenceService } from "../services/bible-reference.service"
 import { VerseSelectionService } from "../services/verse-selection.service"
 import { CopyReferenceDirective } from "./copy-reference.directive"
@@ -75,6 +76,13 @@ describe("CopyReferenceDirective", () => {
       prevented: event.defaultPrevented,
     }
   }
+
+  it("counts a copy of verse text selected", () => {
+    const track = vi.spyOn(TestBed.inject(AnalyticsService), "track")
+    copy([textOf("3"), 1], [textOf("3"), 8])
+
+    expect(track.mock.calls).toEqual([["verse_copy"]])
+  })
 
   it("puts the link after the reference", () => {
     link.mockReturnValue("https://biblia.example/mt/5?verseStart=3")

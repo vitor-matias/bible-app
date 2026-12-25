@@ -1,4 +1,5 @@
 import { TestBed } from "@angular/core/testing"
+import { AnalyticsService } from "./analytics.service"
 import { BookService } from "./book.service"
 import { MAX_NOTE, type Mark, MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
@@ -36,11 +37,13 @@ describe("NotesBackupService", () => {
   let backup: NotesBackupService
   let books: { id: string }[]
   let loadBooks: ReturnType<typeof vi.fn>
+  let analytics: { track: ReturnType<typeof vi.fn> }
 
   beforeEach(() => {
     store = { all: () => marks, restore: vi.fn().mockResolvedValue(2) }
     native = { enabled: false, shareFile: vi.fn().mockResolvedValue(true) }
     toast = { show: vi.fn() }
+    analytics = { track: vi.fn().mockResolvedValue(undefined) }
     books = [{ id: "mat" }, { id: "est" }]
     loadBooks = vi.fn().mockResolvedValue(undefined)
     TestBed.configureTestingModule({
@@ -48,6 +51,7 @@ describe("NotesBackupService", () => {
         { provide: MarksService, useValue: store },
         { provide: NativeChromeService, useValue: native },
         { provide: ToastService, useValue: toast },
+        { provide: AnalyticsService, useValue: analytics },
         {
           provide: BookService,
           useValue: { getBooks: () => books, initializeBooks: loadBooks },
@@ -217,6 +221,26 @@ describe("NotesBackupService", () => {
     expect(link.download).toBe("biblia-notas-2026-12-15.txt")
     expect(link.href).toMatch(/^blob:/)
     expect(toast.show).toHaveBeenCalledWith("Texto guardado nas transferências")
+  })
+
+  it("counts a copy saved, as text or restored", async () => {
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
+    await backup.save()
+    backup.saveText("notas")
+    await backup.restoreText(backup.serialize())
+    // A share sheet closed, a file that is not a copy: nothing to count.
+    native.enabled = true
+    await backup.save()
+    native.shareFile.mockResolvedValue(false)
+    await backup.save()
+    await backup.restoreText(null)
+
+    expect(analytics.track.mock.calls).toEqual([
+      ["notes_backup", { action: "save" }],
+      ["notes_backup", { action: "text" }],
+      ["notes_backup", { action: "restore" }],
+      ["notes_backup", { action: "save" }],
+    ])
   })
 
   describe("restoring", () => {
