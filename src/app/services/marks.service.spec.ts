@@ -1,6 +1,7 @@
 import { PLATFORM_ID } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { createSpyObj, type SpyObj } from "../testing/spy-obj"
+import { AnalyticsService } from "./analytics.service"
 import { DatabaseService } from "./database.service"
 import {
   hasNewer,
@@ -287,6 +288,17 @@ describe("MarksService", () => {
   describe("notes", () => {
     const cite = { label: "Mateus 5,9", link: { verseStart: 9 } }
     const noteOf = (n: number) => stored.find((m) => m.verse === n)?.note
+
+    it("counts a note made and one taken away, not each save", async () => {
+      const track = vi.spyOn(TestBed.inject(AnalyticsService), "track")
+      await marks.setNote(verse(3), "Pa", cite)
+      await marks.setNote(verse(3), "Paz", cite)
+      await marks.setNote(verse(3), "", cite)
+      // Desfazer's return is not a new note.
+      await marks.putNoteBack(verse(3), "Paz", cite)
+
+      expect(track.mock.calls).toEqual([["note_create"], ["note_delete"]])
+    })
 
     it("saves a note on a verse, over a range, and reads it back", async () => {
       expect(await marks.setNote(verse(3), "Paz", cite, 5)).toBe(true)

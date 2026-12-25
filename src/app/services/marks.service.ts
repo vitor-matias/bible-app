@@ -8,6 +8,7 @@ import {
   signal,
 } from "@angular/core"
 import { foldText, indexOfWord, searchWords } from "../utils/text-search"
+import { AnalyticsService } from "./analytics.service"
 import { DatabaseService } from "./database.service"
 import { NativeChromeService } from "./native-chrome.service"
 
@@ -301,6 +302,7 @@ function runsLeft(
 @Injectable({ providedIn: "root" })
 export class MarksService {
   private readonly db = inject(DatabaseService)
+  private readonly analytics = inject(AnalyticsService)
   private readonly marks = signal<readonly Mark[]>([])
   private readonly byVerse = computed(
     () =>
@@ -722,7 +724,11 @@ export class MarksService {
     k: string,
     onlyIfNone = false,
   ): Promise<boolean> {
-    return this.save((marks) => {
+    // Counted as the note appears or goes, not at each save of the typing
+    // (nor for Desfazer's return), and with nothing of what it says or where.
+    // Set by the first run, the stored marks': a later one sees its own work.
+    let event: string | null | undefined
+    const written = this.save((marks) => {
       const current = marks.find((m) => markKey(m) === k) ?? {
         bookId: from.bookId,
         chapter: from.chapterNumber,
@@ -755,6 +761,10 @@ export class MarksService {
           }
         : undefined
       const { note: _n, noteCleared: _c, ...rest } = current
+      if (event === undefined && !onlyIfNone) {
+        event =
+          !had && note ? "note_create" : had && !note ? "note_delete" : null
+      }
       const next: Mark = note
         ? { ...rest, note }
         : current.note
@@ -765,6 +775,13 @@ export class MarksService {
         ...(kept(next) ? [next] : []),
       ]
     }, body.trim() !== "")
+    void written.then(
+      () => {
+        if (event) void this.analytics.track(event)
+      },
+      () => {},
+    )
+    return written
   }
 
   /**

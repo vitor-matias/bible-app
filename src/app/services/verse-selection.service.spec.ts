@@ -376,6 +376,23 @@ describe("VerseSelectionService", () => {
     )
   })
 
+  it("counts a copy made, not one that failed", async () => {
+    selection.tap(verses[2])
+    await selection.copy()
+    expect(analytics.track.mock.calls).toEqual([["verse_copy"]])
+
+    // Confirmed by the system, with no toast of ours: a copy all the same.
+    analytics.track.mockClear()
+    native.copy.mockResolvedValue("confirmed")
+    await selection.copy()
+    expect(analytics.track.mock.calls).toEqual([["verse_copy"]])
+
+    analytics.track.mockClear()
+    native.copy.mockResolvedValue("failed")
+    await selection.copy()
+    expect(analytics.track).not.toHaveBeenCalled()
+  })
+
   it("says when the copy failed", async () => {
     native.copy.mockResolvedValue("failed")
     selection.tap(verses[2])
@@ -411,6 +428,21 @@ describe("VerseSelectionService", () => {
   })
 
   describe("highlighting", () => {
+    // Never which verses: only that, and in what colour.
+    it("counts a highlight given or taken, by its colour alone", async () => {
+      selection.tap(verses[1])
+      await selection.mark("orange")
+      expect(analytics.track.mock.calls).toEqual([
+        ["highlight", { color: "orange" }],
+      ])
+
+      // Nothing changed, nothing counted.
+      analytics.track.mockClear()
+      selection.tap(verses[1])
+      await selection.mark(null)
+      expect(analytics.track).not.toHaveBeenCalled()
+    })
+
     // The pick goes, so the colour shows. It keeps where it is from, for
     // «As minhas notas».
     it("colours the verses chosen and lets them go", async () => {
