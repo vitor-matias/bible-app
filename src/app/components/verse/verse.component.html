@@ -74,7 +74,7 @@
         @if (i === unnumberedNotesAt) {
           <ng-container *ngTemplateOutlet="noteMark"></ng-container>
         }
-        <span class="verseRun" [ngClass]="{'allCaps': text.allCaps, 'italic': text.italic}">{{ text.text }}</span>
+        <span class="verseRun" [ngClass]="{'allCaps': text.allCaps, 'italic': text.italic, 'noInk': text.text === '\u200b'}">{{ text.text }}</span>
       }
 
       <!-- References. No .verseRun: they go with the title before them, so a
@@ -111,13 +111,13 @@
           @if (!isFirst && isLast && chapterNumberDisplayIndex !== i && !shouldShowParagraph(data(), text, i)) {
             <span>
               <br>
-              <span #indentable class="verseRun" [attr.data-index]="i" [class.indent]="indentStates[i] !== false">
+              <span #indentable class="verseRun" [attr.data-index]="i" [class.indent]="indentStates[i] !== false" [class.noInk]="!text.text.trim()">
                 {{ text.text }}
               </span>
             </span>
           }
           @if (shouldShowParagraph(data(), text, i)) {
-            <span #indentable class="verseRun" [attr.data-index]="i" [class.indent]="indentStates[i] !== false">
+            <span #indentable class="verseRun" [attr.data-index]="i" [class.indent]="indentStates[i] !== false" [class.noInk]="!text.text.trim()">
               {{ text.text }}
             </span>
           }
@@ -158,9 +158,13 @@
   @for (group of displayGroups; track $index; let groupIndex = $index; let isFirstGroup = $first; let isLastGroup = $last) {
     @if (group.type === 'normal') {
       @for (element of group.elements; track element.originalIndex) {
-        <span class="verseText">
-          <ng-container *ngTemplateOutlet="elementContent; context: { $implicit: element.data, i: element.originalIndex, isFirst: element.originalIndex === 0, isLast: element.originalIndex === data().text.length - 1, isQuote: false }"></ng-container>
-        </span>
+        <!-- A footnote draws nothing here, and an empty span would part the
+             words around it from their neighbours in styles.css. -->
+        @if (element.data.type !== 'footnote' || chapterNumberDisplayIndex === element.originalIndex) {
+          <span class="verseText">
+            <ng-container *ngTemplateOutlet="elementContent; context: { $implicit: element.data, i: element.originalIndex, isFirst: element.originalIndex === 0, isLast: element.originalIndex === data().text.length - 1, isQuote: false }"></ng-container>
+          </span>
+        }
       }
     } @else {
       @let firstElement = group.elements[0];

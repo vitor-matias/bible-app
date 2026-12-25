@@ -338,7 +338,7 @@ a.references::after {
   border-bottom-right-radius: 0;
 }
 
-/* The verse's first run: notes come before it as empty .verseText spans. */
+/* The verse's first run, past any empty .verseText spans before it. */
 :host(.verse-highlight) .verseRun + .verseMarker,
 :host(.verse-highlight)
   .verseMarker
