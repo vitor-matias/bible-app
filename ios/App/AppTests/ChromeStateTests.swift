@@ -543,6 +543,36 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertTrue(ChromeViewController.toolbarShows(reader, verticalBar: false, sideways: true), "the arrows stay with the strip up")
     }
 
+    // Review: turned with the bars hidden and +365 playing, the pill kept the
+    // other way up's alpha. Only an iPad goes sideways, which the simulator's
+    // traits are told it is.
+    func testThePassagePillFollowsATurnWithThePlayerUp() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("trait overrides are iOS 17+") }
+        let chrome = ChromeViewController()
+        chrome.traitOverrides.userInterfaceIdiom = .pad
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = chrome
+        window.frame = CGRect(x: 0, y: 0, width: 820, height: 1180)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        var reader = try fixture("reader")
+        reader.podcast = try fixture("page-podcast").podcast
+        reader.podcast?.collapsed = true
+        reader.collapsed = true
+        reader.inert = false
+        chrome.apply(reader)
+        XCTAssertFalse(chrome.sideways)
+        XCTAssertEqual(chrome.compactPassage.alpha, 0, "the player names the passage upright")
+        window.frame = CGRect(x: 0, y: 0, width: 1180, height: 820)
+        window.layoutIfNeeded()
+        // The bars are applied again on the next turn of the run loop.
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertTrue(chrome.sideways)
+        XCTAssertEqual(chrome.compactPassage.alpha, 1)
+    }
+
     /// The floating card has no ⌄: its grabber tucks it, and VoiceOver has the action.
     func testTheFloatingCardHasAGrabberNotAChevron() throws {
         var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)

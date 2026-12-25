@@ -109,6 +109,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     var menusShownFor: ChromeState?
     var menusCompact = false
     var menusPlayerOn = false
+    /// Which way up the bars' alphas were last set.
+    private var collapsedSideways = false
     var menusOnBar = Set<ReaderMenu.BarButton>()
     var barButtonsShown = Set<ReaderMenu.BarButton>()
     /// What each side of the sideways top bar takes, and the spacer that evens the left with the right.
@@ -600,10 +602,12 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         }
         // Playing or paused, auto-scroll's controls and the player stay or go
         // with the bars.
-        if collapseChanged || previous.inert != next.inert
+        // A turn too: the passage pill shows only sideways while the player is up.
+        if collapseChanged || sideways != collapsedSideways || previous.inert != next.inert
             || previous.autoScroll?.playing != next.autoScroll?.playing
             || previous.podcast?.playing != next.podcast?.playing
             || previous.podcast?.collapsed != next.podcast?.collapsed {
+            collapsedSideways = sideways
             animateCollapse(animated: animated)
         }
         // The insets depend on the collapse too, which no layout pass

@@ -15,6 +15,7 @@ import {
 } from "./native-chrome.service"
 import type {
   NativeChromeAction,
+  PodcastChrome,
   ReaderChrome,
   SearchChrome,
 } from "./native-chrome.types"
@@ -1292,6 +1293,18 @@ describe("NativeChromeService", () => {
       scrollTo(500 - COLLAPSE_DISTANCE)
       expect(collapsed()).toBe(false)
       expect(body.classList).not.toContain("native-chrome-collapsed")
+    })
+
+    // Review: ▶ on the +365 page hid bars it doesn't have, and the reading
+    // opened next arrived without them.
+    it("leaves the reader's bars up for audio started outside it", () => {
+      service.show({ mode: "none" } as unknown as typeof READER)
+      service.setPodcast({ playing: false } as PodcastChrome)
+      listener("action")({ id: "podcast-toggle" })
+      service.setPodcast({ playing: true } as PodcastChrome)
+      service.show({ ...READER })
+
+      expect(lastState().collapsed).toBe(false)
     })
 
     // Under VoiceOver the shell keeps its bars, and the text showed through

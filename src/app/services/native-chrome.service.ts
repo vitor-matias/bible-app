@@ -322,8 +322,9 @@ export class NativeChromeService {
       if (before) this.collapsed = false
     } else if (after.playing !== (before?.playing ?? false)) {
       // Reading hands-free, the bars make way and the control takes the
-      // toolbar's place; pausing brings them back.
-      this.collapsed = after.playing
+      // toolbar's place; pausing brings them back. Only in the reader: played
+      // on the +365 page, a reading opened next arrives with its bars.
+      this.collapsed = after.playing && this.requested?.mode === "reader"
     }
   }
 
