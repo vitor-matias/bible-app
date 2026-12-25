@@ -2419,6 +2419,9 @@ describe("BibleReaderComponent", () => {
       // The arrows are solid: over the text or the notice they would hide it.
       it("end above the notice, the arrows clear of both", async () => {
         document.body.classList.remove("native-chrome")
+        // With a mouse plugged in macOS draws permanent scrollbars, and theirs
+        // lifted the notice by 15px. CI's headless browser has none.
+        document.documentElement.style.scrollbarWidth = "none"
         try {
           for (const [w, h] of [
             [320, 640],
@@ -2490,6 +2493,7 @@ describe("BibleReaderComponent", () => {
             }
           }
         } finally {
+          document.documentElement.style.scrollbarWidth = ""
           await page.viewport(800, 600)
         }
       })
