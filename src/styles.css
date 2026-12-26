@@ -545,6 +545,11 @@ body:not(.native-chrome, .platform-ios, .platform-android) .mat-bottom-sheet-con
   scrollbar-width: thin;
 }
 
+/* It scrolls its own choices (text-theme-sheet.component.css). */
+.mat-bottom-sheet-container:has(> text-theme-sheet) {
+  max-height: none !important;
+}
+
 body:not(.native-chrome, .platform-ios, .platform-android, #_) {
   text-theme-sheet {
     --mat-button-toggle-selected-state-background-color: var(--accent);

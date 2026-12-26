@@ -1,3 +1,20 @@
+/* The choices scroll under the title, not the whole sheet: its scrollbar ran
+   into the round corner, and took the ✕ away. A short window gives the sheet
+   all but the bar, so that they seldom have to. */
+.text-theme-sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--app-header-height) - 16px - var(--app-inset-bottom));
+}
+
+/* The bar in the sheet's own margin, clear of the choices. */
+.choices {
+  overflow-y: auto;
+  margin-right: -14px;
+  padding-right: 14px;
+  scrollbar-width: thin;
+}
+
 .header-row {
   display: flex;
   align-items: center;
