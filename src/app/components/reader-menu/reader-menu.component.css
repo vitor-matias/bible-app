@@ -41,7 +41,12 @@
   box-sizing: content-box;
   padding: 4px;
   margin: -4px 8px -4px -4px;
-  background: var(--star-glow);
+  background: radial-gradient(
+    closest-side,
+    var(--star-glow-core),
+    var(--star-glow-mid) 55%,
+    transparent
+  );
 }
 
 .menu-badge {

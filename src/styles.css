@@ -3034,58 +3034,18 @@ mat-toolbar .podcastButton {
 }
 
 /* A lit +365 star, on the plan's page and in the menu: the podcast's blue on
-   light and its cream on dark (owner). Its light: on dark the logo's round
-   white glow; on light, where white wouldn't show and gold was too warm
-   (owner), a pale lemon glint with four rays. As in the apps:
-   Mais365StarLit.imageset, ChromeOverlay.kt (starGlow). */
+   light and its cream on dark (owner), in a bright glow: pale yellow on light, where
+   white wouldn't show, and white on dark. */
 :root {
   --star-lit: #073bcc;
-/* A quarter each, clear from its outer corner: a star is left between. */
-  --star-glow:
-    radial-gradient(
-        circle at 0 0,
-        transparent 68%,
-        rgb(255 224 92 / 85%) 73%,
-        rgb(255 224 92)
-      )
-      0 0 / 50% 50% no-repeat,
-    radial-gradient(
-        circle at 100% 0,
-        transparent 68%,
-        rgb(255 224 92 / 85%) 73%,
-        rgb(255 224 92)
-      )
-      100% 0 / 50% 50% no-repeat,
-    radial-gradient(
-        circle at 0 100%,
-        transparent 68%,
-        rgb(255 224 92 / 85%) 73%,
-        rgb(255 224 92)
-      )
-      0 100% / 50% 50% no-repeat,
-    radial-gradient(
-        circle at 100% 100%,
-        transparent 68%,
-        rgb(255 224 92 / 85%) 73%,
-        rgb(255 224 92)
-      )
-      100% 100% / 50% 50% no-repeat,
-    radial-gradient(
-      closest-side,
-      rgb(255 231 116 / 50%),
-      rgb(255 231 116 / 25%) 50%,
-      transparent 88%
-    );
+  --star-glow-core: rgb(255 225 77 / 95%);
+  --star-glow-mid: rgb(255 225 77 / 50%);
 }
 
 .dark-theme {
   --star-lit: #fff4d4;
-  --star-glow: radial-gradient(
-    closest-side,
-    rgb(255 255 255 / 55%),
-    rgb(255 244 212 / 20%) 55%,
-    transparent
-  );
+  --star-glow-core: rgb(255 255 255 / 55%);
+  --star-glow-mid: rgb(255 244 212 / 20%);
 }
 
 /* Up to date: its star in the glow a day read has on the plan's page. */

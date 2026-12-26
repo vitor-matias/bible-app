@@ -46,7 +46,12 @@ svg.star-mark.lit {
   height: 32px;
   margin: -4px;
   flex: none;
-  background: var(--star-glow);
+  background: radial-gradient(
+    closest-side,
+    var(--star-glow-core),
+    var(--star-glow-mid) 55%,
+    transparent
+  );
 }
 
 .kicker .star-mark.lit {
