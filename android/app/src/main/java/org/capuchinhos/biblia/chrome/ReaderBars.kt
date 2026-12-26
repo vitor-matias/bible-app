@@ -877,7 +877,7 @@ fun MenuItem(
                 painterResource(icon),
                 contentDescription = null,
                 modifier = if (glow) Modifier.starGlow() else Modifier,
-                tint = if (glow && LocalDarkTheme.current) starLitColor else LocalContentColor.current,
+                tint = if (glow) starLitColor else LocalContentColor.current,
             )
         },
         trailingIcon = if (checked) {

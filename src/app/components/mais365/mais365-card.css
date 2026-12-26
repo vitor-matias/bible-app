@@ -51,7 +51,9 @@ svg.star-mark.lit {
     var(--star-glow-core),
     var(--star-glow-mid) 55%,
     transparent
-  );
+  )
+    var(--star-ground);
+  border-radius: 50%;
 }
 
 .kicker .star-mark.lit {

@@ -3041,18 +3041,18 @@ mat-toolbar .podcastButton {
   position: relative;
 }
 
-/* A lit +365 star, on the plan's page and in the menu: black on light, as the
-   other buttons, and the podcast's cream on dark (owner), in a bright glow. */
+/* A lit +365 star, on the plan's page and in the menu: the podcast's cream in
+   a soft white light, the same in both themes (owner). On a light page it
+   brings its own dark ground, or the light has nothing to shine against. */
 :root {
-  --star-lit: #1f1b16;
-  --star-glow-core: rgb(255 225 77 / 95%);
-  --star-glow-mid: rgb(255 225 77 / 50%);
-}
-
-.dark-theme {
   --star-lit: #fff4d4;
   --star-glow-core: rgb(255 255 255 / 55%);
   --star-glow-mid: rgb(255 244 212 / 20%);
+  --star-ground: #231f1c;
+}
+
+.dark-theme {
+  --star-ground: transparent;
 }
 
 /* Up to date: its star in the glow a day read has on the plan's page. */

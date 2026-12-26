@@ -262,7 +262,7 @@ fun BarButton(
                     contentDescription = label,
                     modifier = if (glow) Modifier.starGlow() else Modifier,
                     tint = when {
-                        glow && enabled && LocalDarkTheme.current -> starLitColor
+                        glow && enabled -> starLitColor
                         tint != null && enabled -> tint
                         else -> LocalContentColor.current
                     },
@@ -377,18 +377,18 @@ internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp 
 internal fun pagedFooter(state: ChromeState): Float =
     if (state.mode == ChromeMode.Reader && state.viewMode == "paged" && state.podcast != null) 56f else 0f
 
-/** A lit +365 star's glow: bright, pale yellow on light, where white wouldn't show. */
+/** A lit +365 star's soft white light, on a dark ground of its own where the page is light. */
 @Composable
 internal fun Modifier.starGlow(): Modifier {
-    val dark = LocalDarkTheme.current
-    val color = starGlowColor(dark)
+    val ground = starGround(LocalDarkTheme.current)
     return drawBehind {
         val radius = size.minDimension * 2 / 3
+        if (ground != Color.Transparent) drawCircle(ground, radius)
         drawCircle(
             Brush.radialGradient(
-                0f to color.copy(alpha = if (dark) 0.55f else 0.95f),
-                0.55f to color.copy(alpha = if (dark) 0.2f else 0.5f),
-                1f to color.copy(alpha = 0f),
+                0f to Color.White.copy(alpha = 0.55f),
+                0.55f to Color.White.copy(alpha = 0.2f),
+                1f to Color.White.copy(alpha = 0f),
                 radius = radius,
             ),
             radius,
@@ -396,7 +396,7 @@ internal fun Modifier.starGlow(): Modifier {
     }
 }
 
-internal fun starGlowColor(dark: Boolean) = if (dark) Color.White else Color(0xFFFFE14D)
+internal fun starGround(dark: Boolean) = if (dark) Color.Transparent else Color(0xFF231F1C)
 
-/** The lit star itself on dark, the podcast's cream; on light it stays as the other buttons' icons. */
+/** The lit star itself: the podcast's cream. */
 internal val starLitColor = Color(0xFFFFF4D4)
