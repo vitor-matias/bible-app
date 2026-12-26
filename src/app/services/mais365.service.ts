@@ -1304,6 +1304,15 @@ export class Mais365Service {
     // What was heard of it before counts on: the day is read once all is.
     this.heard.clear()
     for (const index of this.heardOf(day)) this.heard.add(index)
+    // All heard yet not read: unmarked since. From the top it's a new pass.
+    if (
+      seconds === undefined &&
+      !this.done().includes(day.day) &&
+      this.allHeard(day)
+    ) {
+      this.heard.clear()
+      this.saveProgress(day.day, null)
+    }
     this.enteredAt.clear()
     // A wake's entry is the day it woke in: another day's first reading
     // entered there wasn't heard from its start (review).

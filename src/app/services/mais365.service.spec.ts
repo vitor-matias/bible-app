@@ -661,6 +661,23 @@ describe("Mais365Service", () => {
     expect(plan.previous()).toBeNull()
   })
 
+  it("counts an unmarked day played from the top as a new pass, not one heard", async () => {
+    player.seek = vi.fn((seconds: number) => at(seconds))
+    const plan = await create()
+    const day = find(plan, 1)
+    await start(plan, day)
+    play(day.readings[0].episode.start as number, day.reflection + 4)
+    expect(plan.done()).toEqual([1])
+    plan.markDone(1, false)
+    at(0)
+    await start(plan, day)
+    plan.skip()
+    plan.skip()
+    plan.skip()
+    expect(plan.stage()).toBe("reflection")
+    expect(plan.done()).toEqual([])
+  })
+
   // Replacing the reading's entry left two of the plan's page: Back did nothing.
   it("steps back to the plan's page entry the day's reading was pushed from", async () => {
     let depth = 3
