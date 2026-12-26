@@ -327,6 +327,10 @@ export class VerseSelectionService {
         (m) => !verses.some((v) => v.number === m.verse),
       )
       const mixed = highlights.size > 1 || cut
+      // The colour only: which verses a reader marks stays on the device.
+      if (changed) {
+        void this.analytics.track("highlight", { color: color ?? "none" })
+      }
       // An earlier change's Desfazer would do nothing for verses changed since.
       if (changed && !this.nativeChrome.enabled) this.hideUndo?.()
       if (changed && (this.nativeChrome.enabled || mixed)) {
@@ -362,6 +366,8 @@ export class VerseSelectionService {
       : await this.writeClipboard(text)
     if (result === "copied") this.toast.show("Copiado")
     else if (result === "failed") this.toast.show("Não foi possível copiar")
+    // "confirmed" too: the system said so in place of the toast.
+    if (result !== "failed") void this.analytics.track("verse_copy")
   }
 
   /**

@@ -11,6 +11,10 @@ import {
   ViewChild,
 } from "@angular/core"
 import { takeUntilDestroyed, toSignal } from "@angular/core/rxjs-interop"
+import {
+  MatBottomSheet,
+  type MatBottomSheetRef,
+} from "@angular/material/bottom-sheet"
 import { MatIconModule } from "@angular/material/icon"
 import { ActivatedRoute, Router } from "@angular/router"
 import {
@@ -24,6 +28,7 @@ import {
 import { UnifiedGesturesDirective } from "../../directives/unified-gesture.directive"
 import themeTitles from "../../pastoral-index-titles.json"
 import { AnalyticsService } from "../../services/analytics.service"
+import { BackButtonService } from "../../services/back-button.service"
 import { BibleApiService } from "../../services/bible-api.service"
 import {
   type BibleReference,
@@ -31,7 +36,9 @@ import {
   type VerseReference,
 } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
+import { isPanelEntry } from "../../services/depth-location-strategy"
 import { NativeChromeService } from "../../services/native-chrome.service"
+import type { SearchFilter } from "../../services/native-chrome.types"
 import { NetworkService } from "../../services/network.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
 import { SearchMemoryService } from "../../services/search-memory.service"
@@ -62,6 +69,13 @@ import {
 } from "../../utils/verse-ref"
 import { NowPlayingComponent } from "../now-playing/now-playing.component"
 import { SearchBarComponent } from "../search-bar/search-bar.component"
+import {
+  chosenBooks,
+  filterLabel,
+  filterSections,
+  filterValue,
+} from "../search-filter/search-filter"
+import { SearchFilterSheetComponent } from "../search-filter/search-filter-sheet.component"
 import { getVerseQueryParams } from "../verse/verse.utils"
 
 /**
@@ -211,6 +225,22 @@ export class SearchComponent {
   searchResults: Verse[] = []
 
   searchTerm = ""
+  /** The book filter: comma-separated ids, a group's or one book's; "" for all. */
+  books = ""
+  /** The filter the list on screen was found with, which `books` may be past. */
+  searchedBooks = ""
+  /** The text the native search field was last shown with. */
+  private chromeQuery: string | undefined
+  /** The `q` the address holds, which `searchTerm` may have moved on from. */
+  private urlQuery = ""
+  /**
+   * The filter kept in the history entry the page was built on: each search
+   * keeps its own there, so another search page can't change it.
+   */
+  private readonly entryBooks =
+    (inject(Location).getState() as { books?: string } | null)?.books ?? ""
+  /** The filter that goes with `urlQuery`. */
+  private urlBooks = ""
   /**
    * What the search field shows: set by Return and by shared queries, never
    * by a search that ran on a typing pause, which would rewrite what is still
@@ -313,6 +343,7 @@ export class SearchComponent {
   private beforeSearch: Pick<
     SearchComponent,
     | "searchTerm"
+    | "searchedBooks"
     | "hasSearched"
     | "storedMatches"
     | "nothingStored"
@@ -325,6 +356,14 @@ export class SearchComponent {
   private readonly offlineSearch = inject(OfflineSearchService)
   private readonly memory = inject(SearchMemoryService)
   private readonly toast = inject(ToastService)
+  private readonly bottomSheet = inject(MatBottomSheet)
+  private readonly backButton = inject(BackButtonService)
+  private openingFilter = false
+  /** The filter sheet is up, its history entry over the page's. */
+  private filterSheetOpen = false
+  private filterSheet?: MatBottomSheetRef<SearchFilterSheetComponent, string>
+  /** A search finished under the sheet: its address is yet to be written. */
+  private urlHeld = false
   private readonly themeService = inject(ThemeService)
   private readonly location = inject(Location)
   private readonly destroyRef = inject(DestroyRef)
@@ -383,12 +422,22 @@ export class SearchComponent {
       .subscribe((text) => void this.onSearchSubmit(text, { typed: true }))
 
     if (this.native) {
+      // The filter's book names, once there are books to name. Not before the
+      // field first shows: a shared query is what it must open with.
+      this.bookService.books$
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => {
+          if (this.chromeQuery !== undefined) {
+            this.syncNativeChrome(this.chromeQuery)
+          }
+        })
       this.nativeChrome.actions$
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe((action) => {
           if (action.id === "search-input") this.onTyping(action.text)
           if (action.id === "search-submit")
             void this.onSearchSubmit(action.text)
+          if (action.id === "search-filter") this.setBooks(action.value)
           if (action.id === "back") this.location.back()
         })
     }
@@ -406,6 +455,15 @@ export class SearchComponent {
         if (!sharedQuery) this.lastSharedQuery = null
         if (!sharedQuery || sharedQuery === this.lastSharedQuery) return
         this.lastSharedQuery = sharedQuery
+        this.urlQuery = sharedQuery
+        // A query shared into an open page is a new search: no old filter.
+        // Back or Forward within the open page: the filter of that entry.
+        const popped = this.router.currentNavigation()?.trigger === "popstate"
+        const entry = popped
+          ? (this.location.getState() as { books?: string } | null)
+          : null
+        this.books = back ? this.entryBooks : (entry?.books ?? "")
+        this.urlBooks = this.books
         if (back && this.restore(sharedQuery)) return
         if (back) this.fieldValue = sharedQuery
         // In the native field from the start: Android raises the keyboard
@@ -437,6 +495,8 @@ export class SearchComponent {
   }
 
   ngOnDestroy(): void {
+    // A lookup still pending may have left the page from under the sheet.
+    if (this.filterSheetOpen) this.filterSheet?.dismiss()
     this.remember()
     // A search still under way answers a page that is gone: it must not put
     // its query in the URL of the page that replaced it (keepQueryInUrl).
@@ -465,6 +525,7 @@ export class SearchComponent {
     }
     this.memory.last = {
       term: this.searchTerm,
+      books: this.searchedBooks,
       results: this.searchResults,
       total: this.totalResults,
       page: this.currentPage,
@@ -487,8 +548,9 @@ export class SearchComponent {
    */
   private restore(term: string): boolean {
     const kept = this.memory.last
-    if (kept?.term !== term) return false
+    if (kept?.term !== term || kept.books !== this.books) return false
     this.searchTerm = kept.term
+    this.searchedBooks = kept.books
     this.fieldValue = kept.term
     this.typedQuery = null
     this.fieldText = kept.term.trim()
@@ -521,8 +583,38 @@ export class SearchComponent {
    * (restore). Replaced, not pushed: each search is no step back of its own.
    * The router isn't asked, so the page isn't counted as a visit again.
    */
-  private keepQueryInUrl(text: string): void {
-    this.location.replaceState("/search", `q=${encodeURIComponent(text)}`)
+  private keepQueryInUrl(text: string, books = this.searchedBooks): void {
+    this.urlQuery = text
+    this.urlBooks = books
+    this.writeUrl()
+  }
+
+  /**
+   * Not onto a panel's entry, the filter sheet's: a new address beneath it
+   * reads as the page going and closes it, and what is kept on it is lost as
+   * it is left (DepthLocationStrategy). Written once back on the page's own.
+   */
+  private writeUrl(): void {
+    this.urlHeld = this.filterSheetOpen
+    if (this.urlHeld) return
+    if (isPanelEntry(window.history.state)) {
+      const write = () => {
+        if (!this.destroyRef.destroyed) this.writeUrl()
+      }
+      window.addEventListener("popstate", write, { once: true })
+      return
+    }
+    this.location.replaceState(
+      "/search",
+      `q=${encodeURIComponent(this.urlQuery)}`,
+      ...(this.urlBooks ? [{ books: this.urlBooks }] : []),
+    )
+  }
+
+  /** The sheet gone, writes the address held. */
+  private writeHeldUrl(): void {
+    this.filterSheetOpen = false
+    if (this.urlHeld) this.writeUrl()
   }
 
   /**
@@ -571,6 +663,9 @@ export class SearchComponent {
     this.typed.next({ text, generation: this.searchGeneration })
     // Back to the words searched, the connection returned meanwhile.
     this.catchUp()
+    // The earlier list is back, the field cleared or past a book's end: a
+    // filter picked over a reference or a notice has yet to be applied to it.
+    if (this.books !== this.searchedBooks) this.setBooks(this.books)
     return settled
   }
 
@@ -591,7 +686,9 @@ export class SearchComponent {
    * look up. Not a reference: "Jo 3" on the way to "Jo 3,16" is no search.
    */
   private searchesOnPause(query: string): boolean {
-    if (query.length < 2 || query === this.searchTerm.trim()) return false
+    const searched =
+      query === this.searchTerm.trim() && this.books === this.searchedBooks
+    if (query.length < 2 || searched) return false
     const { target } = this.resolvePassage(query)
     return !target || !!target.bookOnly
   }
@@ -871,11 +968,55 @@ export class SearchComponent {
   /** Shows the native search field, holding the current query. */
   private syncNativeChrome(query = this.searchTerm): void {
     if (!this.native) return
+    this.chromeQuery = query
     this.nativeChrome.show({
       mode: "search",
       themeMode: this.themeService.currentMode,
       query,
+      filter: this.filter,
     })
+  }
+
+  /** The book filter, as the page's button and sheet and the shells show it. */
+  get filter(): SearchFilter {
+    const sections = filterSections((book) => this.bookName(book))
+    return {
+      value: this.books,
+      label: filterLabel(this.books, sections),
+      sections,
+    }
+  }
+
+  /**
+   * The website's sheet; the apps draw their own. It takes the books' names as
+   * it opens, so not before they load; without them, their ids.
+   */
+  async openFilter(): Promise<void> {
+    // Once, however often it is tapped while the books load.
+    if (this.openingFilter) return
+    this.openingFilter = true
+    await this.bookService.initializeBooks().catch(() => {})
+    this.openingFilter = false
+    // The page left meanwhile: no sheet over another one.
+    if (this.destroyRef.destroyed) return
+    const sheet = this.bottomSheet.open<
+      SearchFilterSheetComponent,
+      SearchFilter,
+      string
+    >(SearchFilterSheetComponent, {
+      data: this.filter,
+      ariaLabel: "Onde pesquisar",
+    })
+    this.filterSheet = sheet
+    this.filterSheetOpen = true
+    this.backButton.closeOnBack(sheet)
+    sheet
+      .afterDismissed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((books) => {
+        this.writeHeldUrl()
+        if (books !== undefined) this.setBooks(books)
+      })
   }
 
   /**
@@ -921,7 +1062,7 @@ export class SearchComponent {
     this.isLoading = true
     try {
       const results = await firstValueFrom(
-        this.apiService.search(this.searchTerm, this.currentPage + 1),
+        this.searchServer(this.searchTerm, this.currentPage + 1),
       )
       if (isStale()) return
       this.searchResults.push(
@@ -952,21 +1093,30 @@ export class SearchComponent {
     {
       typed = false,
       settled,
-    }: { typed?: boolean; settled?: PassageTarget | undefined } = {},
+      words = false,
+    }: {
+      typed?: boolean
+      settled?: PassageTarget | undefined
+      words?: boolean
+    } = {},
   ): Promise<void> {
     // Nothing typed: nothing to look for, and no "no results for « »".
     if (!query.trim()) return
     const generation = ++this.searchGeneration
     const isStale = () => generation !== this.searchGeneration
     const revision = this.inputRevision
-    // Submitted again unedited, the list has no offers left to tell it by.
-    if (this.passageSuggestions.length > 0) {
-      this.passageList =
-        this.passageSuggestions.length > 1 ? this.fieldText : ""
-    } else if (query.trim() !== this.passageList) {
-      this.passageList = ""
+    // `words` (a filter's re-search) is of the list's words, not the field's:
+    // what goes with the field stays as it is.
+    if (!words) {
+      // Submitted again unedited, the list has no offers left to tell it by.
+      if (this.passageSuggestions.length > 0) {
+        this.passageList =
+          this.passageSuggestions.length > 1 ? this.fieldText : ""
+      } else if (query.trim() !== this.passageList) {
+        this.passageList = ""
+      }
+      this.fieldText = query.trim()
     }
-    this.fieldText = query.trim()
     this.opening = false
     if (this.psalmChoice) this.dropPsalmChoice()
     // Back to what the status said before the notice: cleared here, the flag
@@ -986,9 +1136,14 @@ export class SearchComponent {
       this.offered = false
       this.unread = []
     }
-    this.themes = themesNamed(query)
-    const { text, target: named } = this.resolvePassage(query)
-    let target = settled ?? (typed && named?.bookOnly ? null : named)
+    if (!words) this.themes = themesNamed(query)
+    const { text, target: named } = words
+      ? { text: query, target: null }
+      : this.resolvePassage(query)
+    // Words open nothing, not even a psalm settled for what the field offers.
+    let target = words
+      ? null
+      : (settled ?? (typed && named?.bookOnly ? null : named))
 
     // Only a psalm that has the verse asked for can be meant.
     if (target && isAmbiguousPsalm(target) && target.verseStart !== undefined) {
@@ -999,8 +1154,11 @@ export class SearchComponent {
       // Edited meanwhile, or in neither psalm: nothing to open or to ask.
       const edited = revision !== this.inputRevision
       if (edited || psalms.length === 0) {
+        const picked = this.books
         this.abandonSearch()
         if (!edited) this.showNoSuchPassage()
+        // The filter picked since is for the words typed since.
+        else this.setBooks(picked)
         this.cdr.detectChanges()
         this.catchUp()
         return
@@ -1110,12 +1268,16 @@ export class SearchComponent {
       }
       // Still here: the previous results stay on screen.
       this.opening = false
+      const picked = this.books
       this.abandonSearch()
       // Not if the field was edited meanwhile: the notice would be for text
       // no longer there.
       if (noSuchPassage && revision === this.inputRevision) {
         this.showNoSuchPassage()
       }
+      // After the notice, which a search mustn't take: the filter picked since
+      // is for the words typed since, or one still waiting.
+      this.setBooks(revision !== this.inputRevision ? picked : this.books)
       this.cdr.detectChanges()
       this.catchUp()
       return
@@ -1126,6 +1288,7 @@ export class SearchComponent {
     if (!this.searching) {
       this.beforeSearch = {
         searchTerm: this.searchTerm,
+        searchedBooks: this.searchedBooks,
         hasSearched: this.hasSearched,
         storedMatches: this.storedMatches,
         nothingStored: this.nothingStored,
@@ -1136,7 +1299,14 @@ export class SearchComponent {
     // Set only for text searches: a failed reference lookup leaves the
     // previous results on screen, and paging and highlighting read this.
     this.searchTerm = text
-    this.searchedWords = query.trim()
+    this.searchedBooks = this.books
+    // The address's own words under another filter: its entry's from now on,
+    // should they be left before they answer, or fail.
+    if (text === this.urlQuery && this.books !== this.urlBooks) {
+      this.urlBooks = this.books
+      this.writeUrl()
+    }
+    if (!words) this.searchedWords = query.trim()
     if (!typed) {
       this.fieldValue = text
       this.typedQuery = null
@@ -1157,7 +1327,7 @@ export class SearchComponent {
         if (isStale()) return
         this.nothingStored = !stored
       } else {
-        const results = await firstValueFrom(this.apiService.search(text, 1))
+        const results = await firstValueFrom(this.searchServer(text, 1))
         if (isStale()) return
         this.takeServerResults(results)
       }
@@ -1184,6 +1354,38 @@ export class SearchComponent {
     }
   }
 
+  private searchServer(text: string, page: number) {
+    return this.searchedBooks
+      ? this.apiService.search(text, page, undefined, this.searchedBooks)
+      : this.apiService.search(text, page)
+  }
+
+  /** Narrows or widens the words searched: the list is found again. */
+  setBooks(books: string): void {
+    this.books = filterValue(chosenBooks(books))
+    this.syncNativeChrome(this.chromeQuery)
+    // Back to the filter searched with, the pause may have nothing to search.
+    if (this.pendingSearch) {
+      this.pendingSearch = this.searchesOnPause(this.fieldText)
+    }
+    // Not over a reference typed or opening, or its notice, which a search
+    // would take from; words waiting for the pause are searched with it anyway.
+    const busy =
+      this.pendingSearch ||
+      this.referenceTyped ||
+      this.opening ||
+      this.noSuchPassage ||
+      // The filter has no bearing on which psalm is meant.
+      !!this.psalmChoice
+    const stale = this.books !== this.searchedBooks
+    if (stale && this.hasSearched && this.searchTerm && !busy) {
+      // As words: they may read as a passage now that the books have loaded.
+      void this.onSearchSubmit(this.searchTerm, { typed: true, words: true })
+    }
+    // The native field and menu mark nothing for checking (zoneless).
+    this.cdr.markForCheck()
+  }
+
   private takeServerResults(results: VersePage): void {
     this.searchResults = results.verses.map((v) => this.toDisplayVerse(v))
     this.totalResults = results.total
@@ -1199,7 +1401,7 @@ export class SearchComponent {
     this.searchFailedMessage =
       status === 429
         ? SEARCH_RATE_LIMITED
-        : status === 400
+        : status === 400 && this.searchTerm.length > 200
           ? SEARCH_TOO_LONG
           : SEARCH_FAILED
     this.searchResults = []
@@ -1248,7 +1450,7 @@ export class SearchComponent {
     const unwanted = () =>
       generation !== this.searchGeneration || !this.awaitsConnection()
     try {
-      const results = await firstValueFrom(this.apiService.search(text, 1))
+      const results = await firstValueFrom(this.searchServer(text, 1))
       if (unwanted()) return
       this.storedMatches = null
       this.nothingStored = false
@@ -1283,11 +1485,28 @@ export class SearchComponent {
   }
 
   private abandonSearch(): void {
+    // A pick not yet searched with (over a reference, say) is kept.
+    const waiting = this.books !== this.searchedBooks
     this.isLoading = false
-    if (!this.searching) return
-    this.searching = false
-    if (this.beforeSearch) Object.assign(this, this.beforeSearch)
-    this.beforeSearch = null
+    if (this.searching) {
+      this.searching = false
+      if (this.beforeSearch) Object.assign(this, this.beforeSearch)
+      this.beforeSearch = null
+      // The address took the abandoned search's filter as it began.
+      if (
+        this.hasSearched &&
+        this.searchTerm === this.urlQuery &&
+        this.urlBooks !== this.searchedBooks
+      ) {
+        this.urlBooks = this.searchedBooks
+        this.writeUrl()
+      }
+    }
+    // The picker names the filter of the list that stays.
+    if (this.hasSearched && !waiting) {
+      this.books = this.searchedBooks
+      this.syncNativeChrome(this.chromeQuery)
+    }
   }
 
   /**
@@ -1300,7 +1519,12 @@ export class SearchComponent {
     offline: boolean,
   ): Promise<boolean> {
     const generation = this.searchGeneration
-    const matches = await this.offlineSearch.search(text)
+    const found = await this.offlineSearch.search(text)
+    const ids = this.searchedBooks.split(",")
+    const matches =
+      found && this.searchedBooks
+        ? found.filter((verse) => ids.includes(verse.bookId))
+        : found
     // Superseded: the page belongs to the newer submit.
     if (generation !== this.searchGeneration) return false
     if (matches === null) {
@@ -1435,7 +1659,12 @@ export class SearchComponent {
         psalms.chapters?.find((chapter) => chapter.number === number)?.title ??
         "",
     })
+    // No list stays for the picker to name: it keeps what was picked.
+    const picked = this.books
     this.abandonSearch()
+    this.books = picked
+    this.searchedBooks = picked
+    this.syncNativeChrome(this.chromeQuery)
     this.psalmChoice = [
       option(psalm, "nesta Bíblia", verseStart),
       option(
@@ -1500,6 +1729,12 @@ export class SearchComponent {
     )
   }
 
+  bookName(bookId: string): string {
+    return (
+      (this.booksLoaded() && this.findBookById(bookId)?.shortName) || bookId
+    )
+  }
+
   findBookById(bookId: string): Book | undefined {
     return this.bookService.findBook(bookId)
   }
@@ -1545,7 +1780,7 @@ export class SearchComponent {
    * they get a button for it.
    */
   private keepWayBack(list: string): void {
-    if (list) this.keepQueryInUrl(list)
+    if (list) this.keepQueryInUrl(list, this.books)
     const query =
       list ||
       (this.searchResults.length && !this.psalmChoice ? this.searchTerm : "")

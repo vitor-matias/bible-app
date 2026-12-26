@@ -8,6 +8,7 @@ import {
   signal,
 } from "@angular/core"
 import { foldText, indexOfWord, searchWords } from "../utils/text-search"
+import { AnalyticsService } from "./analytics.service"
 import { DatabaseService } from "./database.service"
 import { NativeChromeService } from "./native-chrome.service"
 
@@ -301,6 +302,9 @@ function runsLeft(
 @Injectable({ providedIn: "root" })
 export class MarksService {
   private readonly db = inject(DatabaseService)
+  private readonly analytics = inject(AnalyticsService)
+  /** Verses the reader wrote a note on, or took one from, not yet counted. */
+  private readonly touched = new Set<string>()
   private readonly marks = signal<readonly Mark[]>([])
   private readonly byVerse = computed(
     () =>
@@ -723,6 +727,8 @@ export class MarksService {
     onlyIfNone = false,
   ): Promise<boolean> {
     return this.save((marks) => {
+      // Counted by the save that stores it (countNotes). Not Desfazer's return.
+      if (!onlyIfNone) this.touched.add(k)
       const current = marks.find((m) => markKey(m) === k) ?? {
         bookId: from.bookId,
         chapter: from.chapterNumber,
@@ -867,11 +873,13 @@ export class MarksService {
         // What the store's own records made of the change, for a refusal
         // after it: they know times the list, if it never loaded, doesn't.
         let draft: Mark[] | undefined
+        let before: Mark[] = []
         const saved = await this.db
           .update<Mark>(
             "marks",
             (m) => [m.bookId, m.chapter, m.verse],
             (items) => {
+              before = items
               draft = change(pending ? mergeMarks(items, this.marks()) : items)
               return draft
             },
@@ -888,9 +896,28 @@ export class MarksService {
         if (saved) this.isLoaded.set(true)
         this.marks.set(saved ?? change([...this.marks()]))
         if (saved) this.channel?.postMessage("changed")
+        if (saved) this.countNotes(before, saved)
         return saved !== null
       })
     this.saving = saving
     return saving
+  }
+
+  /**
+   * Counts the notes a save made or took away: those the store's own records
+   * lacked and now hold, or the other way round. Not each save of the typing,
+   * and right after a refused write or a list that never loaded. Nothing of
+   * what a note says or where goes with it.
+   */
+  private countNotes(before: readonly Mark[], after: readonly Mark[]): void {
+    const noted = (marks: readonly Mark[]) =>
+      new Set(marks.filter((m) => m.note).map(markKey))
+    const had = noted(before)
+    const has = noted(after)
+    for (const k of this.touched) {
+      this.touched.delete(k)
+      if (had.has(k) === has.has(k)) continue
+      void this.analytics.track(has.has(k) ? "note_create" : "note_delete")
+    }
   }
 }

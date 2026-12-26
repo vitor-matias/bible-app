@@ -1142,51 +1142,11 @@ body:has(.auto-scroll-controls :is(.audio-player, .audio-mini)) {
   }
 }
 
-/* A phone, scrolling, on the web: the copyright ends the chapter between
-   the ‹ › arrows, in their row, as in the apps, not in a band under them
-   (it ran behind them). Its sides clear the arrows (24px in, 48px wide, and
-   16px of air); its bottom is theirs: 84px up, or level with them over the
-   «Ouvir» card (whose room under the text is the card's and 32px, the
-   arrows' bottom 4px more). */
+/* A phone, scrolling, on the web, with the player: the copyright ends the
+   chapter between the ‹ › arrows, level with them over the «Ouvir» card
+   (whose room under the text is the card's and 32px, the arrows' bottom 4px
+   more). Without it, the rules above. */
 @media (max-width: 768px) {
-  /* Android's own sizes on a phone (14px over 11px, lines at 1.25), to keep
-     to three lines or so between the arrows; the box is the arrows' own
-     48px, its text centred on them and spilling evenly above and below,
-     with the room above for it. */
-  body:not(.native-chrome) bible-reader .mat-drawer-content > .copyright-footer:not(.fixed-footer) {
-    width: auto;
-    height: 48px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    /* The bottom inset off: the reader already stops above it, and the room
-       under the text (84px, or the card's) counts it again, which set the
-       copyright an inset (34px on an iPhone) above the arrows. */
-    margin: 24px calc(88px + var(--app-inset-right)) calc(-1 * var(--app-inset-bottom))
-      calc(88px + var(--app-inset-left));
-    padding: 0;
-    font-size: 14px;
-    line-height: 1.25;
-  }
-
-  body:not(.native-chrome) bible-reader .mat-drawer-content > .copyright-footer:not(.fixed-footer) .copyright-details {
-    font-size: 11px;
-  }
-
-  /* The arrows' own bottom: 52px up, or 84px over the auto-scroll button
-     (above). At 84px always, it sat 32px over the arrows without it. */
-  body:not(.native-chrome) bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
-    padding-bottom: calc(52px + var(--app-inset-bottom));
-  }
-
-  body:not(.native-chrome):has(.auto-scroll-controls):not(:has(:is(.audio-player, .audio-mini)))
-    bible-reader
-    .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
-    padding-bottom: calc(84px + var(--app-inset-bottom));
-  }
-
-  /* Over the player, its room: the 52px above won here, which set the
-     copyright 24px under the arrows and its last line under the mini. */
   body:not(.native-chrome):has(.auto-scroll-controls :is(.audio-player, .audio-mini))
     bible-reader
     .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
@@ -1499,11 +1459,59 @@ body:has(.verse-selection-bar) .auto-scroll-controls {
   bottom: calc(var(--selection-bar-height) + 12px + var(--app-inset-bottom));
 }
 
-/* The copyright notice ends a scrolling chapter under the arrows: room to
-   scroll it, and the last lines, clear of them. */
+/* The website ends a scrolling chapter with the copyright notice in the
+   arrows' row, between them, as the Android app does: no band of its own above
+   them. The reader is a column, so a chapter shorter than the screen ends
+   there too. */
+body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+  bible-reader
+  .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
+  display: flex;
+  flex-direction: column;
+}
+
+body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+  bible-reader
+  .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer))
+  > * {
+  flex-shrink: 0;
+}
+
 body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
   .copyright-footer:not(.fixed-footer) {
-  margin-bottom: calc(76px + var(--app-inset-bottom));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 56px;
+  /* The scroller ends above the inset already (.bookSelectorContainer). */
+  margin: auto auto 16px;
+}
+
+/* A phone's arrows are in the corners: smaller, between them. */
+@media (max-width: 767px) {
+  body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+    .copyright-footer:not(.fixed-footer) {
+    width: auto;
+    margin-inline: 0;
+    padding: 0 72px;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+
+  body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+    .copyright-footer:not(.fixed-footer)
+    .copyright-details {
+    font-size: 11px;
+  }
+}
+
+/* Wider, they stand just outside the text column: as wide as it. */
+@media (min-width: 768px) {
+  body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+    .copyright-footer:not(.fixed-footer) {
+    width: min(55vw, 48rem);
+  }
 }
 
 /* The copyright notice ends a scrolling chapter under the bar: there is room
@@ -3115,4 +3123,55 @@ verse:has(> .chapterAlone)
   > :is(.allCaps, .italic):first-child {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
+}
+
+/* The search is under way: rows where the results will be. Hidden for the
+   first 150 ms, so a fast answer shows no flash. */
+app-search .skeleton {
+  overflow: hidden;
+  animation: skeleton-in 0.2s 150ms both;
+}
+
+app-search .skeleton .result-item {
+  cursor: default;
+}
+
+app-search .skeleton-bar {
+  display: block;
+  height: 0.9em;
+  border-radius: 4px;
+  background-color: color-mix(in srgb, var(--text-color) 12%, transparent);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+app-search .skeleton-ref {
+  width: 35%;
+  margin-bottom: 10px;
+}
+
+app-search .skeleton-line + .skeleton-line {
+  margin-top: 6px;
+}
+
+app-search .skeleton-short {
+  width: 60%;
+}
+
+@keyframes skeleton-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  app-search .skeleton,
+  app-search .skeleton-bar {
+    animation: none;
+  }
 }

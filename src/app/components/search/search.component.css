@@ -10,11 +10,6 @@
   -webkit-overflow-scrolling: touch;
 }
 
-.results-header {
-  color: var(--text-color);
-  margin-bottom: 15px;
-}
-
 .results-list {
   list-style: none;
   padding: 0;
@@ -134,10 +129,37 @@
   display: flex;
   flex-direction: column;
   /* Ends at the top of the Android navigation bar, like the reader. */
-  height: calc(100vh - 56px - env(safe-area-inset-top) - var(--app-inset-bottom));
+  height: calc(100vh - var(--app-header-height) - var(--app-inset-bottom));
+  /* A phone browser's toolbar covered the last results: vh ignores it. */
+  height: calc(100dvh - var(--app-header-height) - var(--app-inset-bottom));
   overflow: hidden;
   overscroll-behavior: none; /* Prevents rubber banding in this container */
   touch-action: pan-y;
+}
+
+.search-filter,
+.search-everywhere {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background-color: var(--background-color);
+  color: var(--text-color);
+  font: inherit;
+  font-size: 16px;
+}
+
+.search-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(calc(100% - 40px), 40rem);
+  margin: 12px auto 0;
+  flex-shrink: 0;
+}
+
+.search-everywhere {
+  margin-top: 12px;
 }
 
 ::ng-deep .mat-mdc-button .mdc-button__label {
@@ -314,15 +336,12 @@
 
 .has-suggestion .results-section {
   flex: 1 0 50%;
+  /* What follows the offers needs no space of its own above. */
+  padding-top: 12px;
 }
 
 .has-suggestion:not(:has(.results-section)) {
   padding-bottom: 20px;
-}
-
-/* What follows it needs no space of its own above. */
-.has-suggestion .results-section {
-  padding-top: 12px;
 }
 
 :host-context(.native-chrome) .passage-suggestion {
@@ -344,55 +363,4 @@
 
 :host-context(.native-chrome) .has-suggestion:not(:has(.results-section)) {
   padding-bottom: calc(20px + var(--app-chrome-bottom));
-}
-
-/* The search is under way: rows where the results will be. Hidden for the
-   first 150 ms, so a fast answer shows no flash. */
-.skeleton {
-  overflow: hidden;
-  animation: skeleton-in 0.2s 150ms both;
-}
-
-.skeleton .result-item {
-  cursor: default;
-}
-
-.skeleton-bar {
-  display: block;
-  height: 0.9em;
-  border-radius: 4px;
-  background-color: color-mix(in srgb, var(--text-color) 12%, transparent);
-  animation: skeleton-pulse 1.4s ease-in-out infinite;
-}
-
-.skeleton-ref {
-  width: 35%;
-  margin-bottom: 10px;
-}
-
-.skeleton-line + .skeleton-line {
-  margin-top: 6px;
-}
-
-.skeleton-short {
-  width: 60%;
-}
-
-@keyframes skeleton-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes skeleton-pulse {
-  50% {
-    opacity: 0.5;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skeleton,
-  .skeleton-bar {
-    animation: none;
-  }
 }

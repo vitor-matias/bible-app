@@ -902,6 +902,22 @@ class ChromeInsetsTest {
         val page = ChromeState(mode = ChromeMode.Page)
         assertEquals(ChromeInsets(88f, 48f), chromeInsets(page, collapsed = false, 24f, 48f))
     }
+
+    @Test
+    fun tapsPutABlocksBooksInAndOut() {
+        val block = toggledBooks(setOf("jhn"), "gen,exo")
+        assertEquals(setOf("jhn", "gen", "exo"), block)
+        assertEquals(setOf("jhn"), toggledBooks(block, "gen,exo"))
+        // Some of a block already in: the tap completes it.
+        assertEquals(setOf("gen", "exo"), toggledBooks(setOf("gen"), "gen,exo"))
+    }
+
+    @Test
+    fun givesTheSearchFilterItsOwnRow() {
+        val filter = SearchFilter("", "Toda a Bíblia", listOf(SearchFilter.Section("", emptyList())))
+        val search = ChromeState(mode = ChromeMode.Search, searchFilter = filter)
+        assertEquals(ChromeInsets(145f, 48f), chromeInsets(search, collapsed = false, 24f, 48f))
+    }
 }
 
 /** The ribbons' tones, the same on Android, iOS and the web. */

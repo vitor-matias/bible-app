@@ -47,6 +47,19 @@ describe("BackButtonService", () => {
   })
 
   describe("closeOnBack", () => {
+    it("passes on what the sheet is dismissed with", () => {
+      const dismiss = vi.fn().mockName("dismiss")
+      const ref = {
+        dismiss,
+        afterDismissed: () => new Subject<void>().asObservable(),
+      }
+      service.closeOnBack(ref)
+
+      ;(ref.dismiss as (result?: unknown) => void)("gen")
+
+      expect(dismiss).toHaveBeenCalledWith("gen")
+    })
+
     it("dismisses the sheet on back, and only until it is dismissed", () => {
       const dismissed = new Subject<void>()
       const dismiss = vi.fn().mockName("dismiss")

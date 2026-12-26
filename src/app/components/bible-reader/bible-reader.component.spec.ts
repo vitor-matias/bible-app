@@ -1653,7 +1653,7 @@ describe("BibleReaderComponent", () => {
     }
     // The component's own margin outranked the rule for it (styles.css), and
     // the arrows covered the notice at a chapter's end.
-    it("leaves room under the copyright notice for the arrows", async () => {
+    it("sets the copyright notice's margin for the arrows' row", async () => {
       TestBed.resetTestingModule()
       await setUpTestBed({ imports: [RouterLink] })
       const f = TestBed.createComponent(BibleReaderComponent)
@@ -1664,9 +1664,7 @@ describe("BibleReaderComponent", () => {
       f.detectChanges()
 
       const notice = f.nativeElement.querySelector(".copyright-footer")
-      expect(
-        Number.parseFloat(getComputedStyle(notice).marginBottom),
-      ).toBeGreaterThanOrEqual(76)
+      expect(getComputedStyle(notice).marginBottom).toBe("16px")
     })
 
     /** A reader whose scroller is a 100px box over 3000px of text. */
@@ -2815,6 +2813,85 @@ describe("BibleReaderComponent", () => {
 
       // The ‹ › arrows sat over each page's last line of text.
       // The arrows are solid: over the text or the notice they would hide it.
+      // Scrolling, the notice is between the arrows at a chapter's end,
+      // long or short, above an iPhone's home indicator too.
+      it("end a scrolling chapter with the notice between the arrows", async () => {
+        document.body.classList.remove("native-chrome")
+        const root = document.documentElement.style
+        root.scrollbarWidth = "none"
+        root.setProperty("--app-inset-bottom", "34px")
+        try {
+          for (const [w, h] of [
+            [320, 640],
+            [390, 844],
+            [768, 1024],
+            [1280, 800],
+          ]) {
+            await page.viewport(w, h)
+            await vi.waitFor(() =>
+              expect([innerWidth, innerHeight]).toEqual([w, h]),
+            )
+            TestBed.resetTestingModule()
+            // The real drawer: its classes are what the rules want.
+            await setUpTestBed({ imports: [MatSidenavModule] })
+            fixture = TestBed.createComponent(BibleReaderComponent, {
+              inferTagName: true,
+            })
+            component = fixture.componentInstance
+            const host = fixture.nativeElement as HTMLElement
+            host.style.cssText =
+              "display:block;padding-top:var(--app-header-height)"
+            render("scrolling")
+            vi.spyOn(component, "canGoPrevious", "get").mockReturnValue(true)
+            vi.spyOn(component, "canGoNext", "get").mockReturnValue(true)
+            ;(
+              component as unknown as { cdr: ChangeDetectorRef }
+            ).cdr.markForCheck()
+            fixture.detectChanges()
+            await document.fonts.ready
+
+            const at = (selector: string) =>
+              host.querySelector(selector) as HTMLElement
+            const scroller = at(".mat-drawer-content")
+            const check = (length: string) => {
+              scroller.scrollTop = scroller.scrollHeight
+              const notice = at(".copyright-footer").getBoundingClientRect()
+              const label = `${length} ${w}x${h}`
+              for (const side of ["prev", "next"]) {
+                const arrow = at(`a.${side}-chapter`).getBoundingClientRect()
+                // The arrow stands within the notice's height: in its row,
+                // which large text on a narrow phone makes taller.
+                const where = `${label} ${notice.top}-${notice.bottom} ${arrow.top}`
+                expect(arrow.top, where).toBeGreaterThanOrEqual(notice.top)
+                expect(arrow.bottom, where).toBeLessThanOrEqual(
+                  notice.bottom + 4,
+                )
+                // And clear of its words.
+                for (const line of at(".copyright-footer").children) {
+                  const words = document.createRange()
+                  words.selectNodeContents(line)
+                  const box = words.getBoundingClientRect()
+                  expect(
+                    arrow.right <= box.left || arrow.left >= box.right,
+                    where,
+                  ).toBe(true)
+                }
+              }
+            }
+            check("short")
+            const tall = at(".bookBlock").appendChild(
+              document.createElement("div"),
+            )
+            tall.style.height = "2000px"
+            check("long")
+          }
+        } finally {
+          root.scrollbarWidth = ""
+          root.removeProperty("--app-inset-bottom")
+          await page.viewport(800, 600)
+        }
+      })
+
       it("end above the notice, the arrows clear of both", async () => {
         document.body.classList.remove("native-chrome")
         // With a mouse plugged in macOS draws permanent scrollbars, and theirs
@@ -3014,45 +3091,6 @@ describe("BibleReaderComponent", () => {
           document.body.classList.remove("native-chrome", "platform-android")
           root.removeProperty("--app-inset-left")
           root.removeProperty("--app-inset-right")
-        }
-      })
-
-      // The reader stops above the home indicator, and the room under the
-      // text counted it again: the copyright sat an inset (34px) above the
-      // arrows. And that room was the auto-scroll button's (84px) without it.
-      it("put the web's copyright in the arrows' row on a phone, over the inset", async () => {
-        const root = document.documentElement.style
-        root.setProperty("--app-inset-bottom", "34px")
-        try {
-          expect(frame, "the specs run in a frame").toBeTruthy()
-          if (frame) frame.style.width = "390px"
-          TestBed.resetTestingModule()
-          await setUpTestBed({ imports: [MatSidenavModule] })
-          fixture = TestBed.createComponent(BibleReaderComponent, {
-            inferTagName: true,
-          })
-          component = fixture.componentInstance
-          fixture.detectChanges()
-          component.viewMode = "scrolling"
-          component.chapter = { bookId: "gen", number: 2 } as Chapter
-          component.chapterNumber = 2
-          ;(
-            component as unknown as { cdr: ChangeDetectorRef }
-          ).cdr.markForCheck()
-          fixture.detectChanges()
-          const host = fixture.nativeElement as HTMLElement
-          const footer = host.querySelector(
-            ".mat-drawer-content > .copyright-footer",
-          ) as HTMLElement
-          expect(getComputedStyle(footer).marginBottom).toBe("-34px")
-          // The arrows' own 52px up, and the inset.
-          expect(
-            getComputedStyle(
-              host.querySelector(".mat-drawer-content") as HTMLElement,
-            ).paddingBottom,
-          ).toBe("86px")
-        } finally {
-          root.removeProperty("--app-inset-bottom")
         }
       })
 

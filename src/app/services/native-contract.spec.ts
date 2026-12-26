@@ -86,6 +86,14 @@ const SEARCH: SearchChrome = {
   mode: "search",
   themeMode: "dark",
   query: "amor",
+  filter: {
+    value: "gen",
+    label: "Génesis",
+    sections: [
+      { title: "", options: [{ value: "", label: "Toda a Bíblia" }] },
+      { title: "Pentateuco", options: [{ value: "gen", label: "Génesis" }] },
+    ],
+  },
 }
 
 const PAGE: TitledPageChrome = {

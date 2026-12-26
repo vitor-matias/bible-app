@@ -130,6 +130,8 @@ export type NativeChromeAction =
   | { id: "media-skip"; seconds: number }
   | { id: "media-seek"; seconds: number }
   | { id: "search-submit"; text: string }
+  /** The search's book filter picked: a value of SearchChrome.filter's options. */
+  | { id: "search-filter"; value: string }
   | { id: "report-submit"; topic: string; details: string }
 
 /** The reader's bars: the menus and search on top; arrows and passage below. */
@@ -204,6 +206,21 @@ export interface SearchChrome {
   mode: "search"
   themeMode: ThemeMode
   query: string
+  filter?: SearchFilter
+}
+
+/**
+ * Where the words are searched: any mix of books. An option's value is its
+ * book ids (one, or a block's or testament's), ticked when all are chosen; a
+ * tap adds or removes them all. Each shell shows the list in a sheet and
+ * sends the chosen ids back once, in search-filter.
+ */
+export interface SearchFilter {
+  /** The chosen book ids, comma-separated; "" for the whole Bible. */
+  value: string
+  /** What is chosen, in a few words: "Toda a Bíblia", "4 livros". */
+  label: string
+  sections: { title: string; options: { value: string; label: string }[] }[]
 }
 
 /** A plain page's bars (e.g. the book index): Back, its title and search. */

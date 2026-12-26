@@ -197,6 +197,39 @@ fun podcastSkipLook(podcast: PodcastState): SkipLook =
     if (podcast.skipsByVerse) SkipLook("v.", "Versículo anterior", "Versículo seguinte")
     else SkipLook(null, "Recuar 15 segundos", "Avançar 15 segundos")
 
+/**
+ * Where the search looks: any mix of books, as comma-separated ids; "" for the
+ * whole Bible. An option's value is one book's id, or a block's.
+ */
+/** The book ids in [value]. */
+fun bookIds(value: String): List<String> = value.split(',').filter { it.isNotEmpty() }
+
+/** A tap on a book or a block: all its books go in, or come out. */
+fun toggledBooks(chosen: Set<String>, option: String): Set<String> {
+    val books = bookIds(option).toSet()
+    return if (chosen.containsAll(books)) chosen - books else chosen + books
+}
+
+data class SearchFilter(val value: String, val label: String, val sections: List<Section>) {
+    data class Option(val value: String, val label: String)
+
+    data class Section(val title: String, val options: List<Option>)
+
+    companion object {
+        fun from(json: JSONObject): SearchFilter? {
+            val sections = objects(json.optJSONArray("sections")).map { section ->
+                Section(
+                    title = section.optString("title"),
+                    options = objects(section.optJSONArray("options")).map {
+                        Option(value = it.optString("value"), label = it.optString("label"))
+                    },
+                )
+            }
+            return if (sections.isEmpty()) null else SearchFilter(json.optString("value"), json.optString("label"), sections)
+        }
+    }
+}
+
 data class ChromeState(
     val mode: ChromeMode = ChromeMode.None,
     /** A web dialog is open: the bars ignore taps, as behind a modal. */
@@ -264,6 +297,8 @@ data class ChromeState(
     val selectionColor: String? = null,
     // Search, or a list's filter
     val query: String = "",
+    /** The search page's book filter; null where the page sends none. */
+    val searchFilter: SearchFilter? = null,
     // Page
     val title: String = "",
 ) {
@@ -315,6 +350,7 @@ data class ChromeState(
                 selectionColors = objects(call.getObject("selection", null)?.optJSONArray("colors")).mapNotNull(MarkColor::from),
                 selectionColor = call.getObject("selection", null)?.optNullableString("color"),
                 query = call.getString("query", "")!!,
+                searchFilter = call.getObject("filter", null)?.let(SearchFilter::from),
                 title = call.getString("title", "")!!,
             )
         }
@@ -401,7 +437,8 @@ fun chromeInsets(
     }
     if (state.mode == ChromeMode.None) return ChromeInsets(top = systemTop, bottom = systemBottom)
     if (state.mode == ChromeMode.Search) {
-        return ChromeInsets(top = systemTop + BarMetrics.searchView + BarMetrics.divider, bottom = systemBottom)
+        val chips = if (state.searchFilter != null) BarMetrics.filterRow else 0f
+        return ChromeInsets(top = systemTop + BarMetrics.searchView + chips + BarMetrics.divider, bottom = systemBottom)
     }
     if (state.mode == ChromeMode.Page) {
         // A page keeps the +365 sheet's room too: the same resting heights as the reader's.
@@ -630,6 +667,9 @@ object BarMetrics {
 
     /** The full-screen search view's header, and the divider under it. */
     const val searchView = 72f
+
+    /** The search view's row of filter chips, under the field. */
+    const val filterRow = 48f
     const val divider = 1f
 
     /** The arrows' distance from the screen's bottom edge, a floating toolbar's. */
