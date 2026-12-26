@@ -495,7 +495,8 @@ final class ChromeStateTests: XCTestCase {
         _ = chrome.readerRightItems(state)
         let lit = try XCTUnwrap(UIImage(named: "Mais365StarLit"))
         XCTAssertEqual(chrome.podcastItem.image?.size, lit.size)
-        XCTAssertEqual(chrome.podcastItem.image?.renderingMode, .alwaysTemplate)
+        // Its own colours: tinted, the glow would be the star's, a shadow on light.
+        XCTAssertEqual(chrome.podcastItem.image?.renderingMode, .alwaysOriginal)
         XCTAssertTrue(chrome.podcastItem.accessibilityLabel?.contains("leituras em dia") == true)
         state.podcastUpToDate = false
         _ = chrome.readerRightItems(state)

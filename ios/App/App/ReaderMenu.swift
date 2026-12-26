@@ -37,7 +37,7 @@ enum ReaderMenu {
     }
 
     private static let star = UIImage(named: "Mais365Star")?.withRenderingMode(.alwaysTemplate)
-    private static let litStar = UIImage(named: "Mais365StarLit")?.withRenderingMode(.alwaysTemplate)
+    private static let litStar = UIImage(named: "Mais365StarLit")?.withRenderingMode(.alwaysOriginal)
 
     /// The +365 star, in its glow while the plan is up to date.
     static func podcastStar(_ state: ChromeState) -> UIImage? { state.podcastUpToDate ? litStar : star }

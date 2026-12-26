@@ -37,13 +37,14 @@
 /* Up to date: in its glow, as a day read is on the plan's page. The box
    grows by the glow alone. */
 .plan-star.lit {
+  color: var(--star-lit);
   box-sizing: content-box;
   padding: 4px;
   margin: -4px 8px -4px -4px;
   background: radial-gradient(
     closest-side,
-    color-mix(in srgb, currentcolor 40%, transparent),
-    color-mix(in srgb, currentcolor 15%, transparent) 55%,
+    var(--star-glow-core),
+    var(--star-glow-mid) 55%,
     transparent
   );
 }

@@ -1,5 +1,6 @@
 package org.capuchinhos.biblia.chrome
 
+import androidx.compose.material3.LocalContentColor
 import android.content.pm.PackageManager
 import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
@@ -232,7 +233,7 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                             }
                         }
                         if (BarAction.Podcast in shown) {
-                            BarButton(podcastStar(state.podcastUpToDate), podcastLabel(state.podcastBadge, state.podcastUpToDate), enabled, dot = state.podcastBadge) { chrome.send("plan") }
+                            BarButton(R.drawable.ic_mais365_star, podcastLabel(state.podcastBadge, state.podcastUpToDate), enabled, dot = state.podcastBadge, glow = state.podcastUpToDate) { chrome.send("plan") }
                         }
                         if (BarAction.Listen in shown) {
                             // Its chapter playing: filled in the accent, Material's selected icon button; a tap closes the player.
@@ -812,7 +813,7 @@ private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Bool
             }
             if (BarAction.Podcast !in shown) {
                 val standing = if (state.podcastUpToDate) "Leituras em dia" else "Por ler hoje".takeIf { state.podcastBadge }
-                MenuItem("+365: ler um pouco por dia", podcastStar(state.podcastUpToDate), supporting = standing) { choose("plan") }
+                MenuItem("+365: ler um pouco por dia", R.drawable.ic_mais365_star, supporting = standing, glow = state.podcastUpToDate) { choose("plan") }
             }
             if (BarAction.Appearance in wanted && BarAction.Appearance !in shown) {
                 MenuItem("Texto e aparência", R.drawable.ic_format_size) {
@@ -854,6 +855,8 @@ fun MenuItem(
     checked: Boolean = false,
     /** A second, smaller line under [label] («Por ler hoje», as iOS's menu says it). */
     supporting: String? = null,
+    /** The +365 star's glow behind the icon. */
+    glow: Boolean = false,
     onClick: () -> Unit,
 ) {
     DropdownMenuItem(
@@ -869,7 +872,14 @@ fun MenuItem(
         },
         onClick = onClick,
         enabled = enabled,
-        leadingIcon = { Icon(painterResource(icon), contentDescription = null) },
+        leadingIcon = {
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                modifier = if (glow) Modifier.starGlow() else Modifier,
+                tint = if (glow) starLitColor(LocalDarkTheme.current) else LocalContentColor.current,
+            )
+        },
         trailingIcon = if (checked) {
             { Icon(painterResource(R.drawable.ic_check), contentDescription = "Ativo") }
         } else {
@@ -943,9 +953,6 @@ internal fun podcastLabel(badge: Boolean, upToDate: Boolean = false) = "+365: le
     badge -> ", por ler hoje"
     else -> ""
 }
-
-/** The +365 star, in its glow while the plan is up to date. */
-internal fun podcastStar(upToDate: Boolean) = if (upToDate) R.drawable.ic_mais365_star_lit else R.drawable.ic_mais365_star
 
 /** ⋮ wears the +365 badge's dot while the +365 button, which would, is in its menu. */
 internal fun moreMenuDot(state: ChromeState, shown: Set<BarAction>): Boolean = state.podcastBadge && BarAction.Podcast !in shown

@@ -3033,6 +3033,21 @@ mat-toolbar .podcastButton {
   position: relative;
 }
 
+/* A lit +365 star, on the plan's page and in the menu: the podcast's blue on
+   light and its cream on dark (owner), in a bright glow: gold on light, where
+   white wouldn't show, and white on dark. */
+:root {
+  --star-lit: #073bcc;
+  --star-glow-core: rgb(245 170 0 / 85%);
+  --star-glow-mid: rgb(245 170 0 / 40%);
+}
+
+.dark-theme {
+  --star-lit: #fff4d4;
+  --star-glow-core: rgb(255 255 255 / 55%);
+  --star-glow-mid: rgb(255 244 212 / 20%);
+}
+
 /* Up to date: its star in the glow a day read has on the plan's page. */
 mat-toolbar .podcastButton.up-to-date {
   background: radial-gradient(

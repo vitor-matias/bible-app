@@ -1,5 +1,7 @@
 package org.capuchinhos.biblia.chrome
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.animation.animateColorAsState
@@ -234,6 +236,8 @@ fun BarButton(
     badge: String? = null,
     /** A small dot on the icon (M3 BadgedBox): something unread. */
     dot: Boolean = false,
+    /** The +365 star's glow behind the icon. */
+    glow: Boolean = false,
     onClick: () -> Unit,
 ) {
     TooltipBox(
@@ -256,7 +260,12 @@ fun BarButton(
                 Icon(
                     painterResource(icon),
                     contentDescription = label,
-                    tint = if (tint != null && enabled) tint else LocalContentColor.current,
+                    modifier = if (glow) Modifier.starGlow() else Modifier,
+                    tint = when {
+                        glow && enabled -> starLitColor(LocalDarkTheme.current)
+                        tint != null && enabled -> tint
+                        else -> LocalContentColor.current
+                    },
                 )
             }
             if (dot) {
@@ -367,3 +376,27 @@ internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp 
  */
 internal fun pagedFooter(state: ChromeState): Float =
     if (state.mode == ChromeMode.Reader && state.viewMode == "paged" && state.podcast != null) 56f else 0f
+
+/** A lit +365 star's glow: bright, gold on light, where white wouldn't show. */
+@Composable
+internal fun Modifier.starGlow(): Modifier {
+    val dark = LocalDarkTheme.current
+    val color = starGlowColor(dark)
+    return drawBehind {
+        val radius = size.minDimension * 2 / 3
+        drawCircle(
+            Brush.radialGradient(
+                0f to color.copy(alpha = if (dark) 0.55f else 0.85f),
+                0.55f to color.copy(alpha = if (dark) 0.2f else 0.4f),
+                1f to color.copy(alpha = 0f),
+                radius = radius,
+            ),
+            radius,
+        )
+    }
+}
+
+internal fun starGlowColor(dark: Boolean) = if (dark) Color.White else Color(0xFFF5AA00)
+
+/** The lit star itself: the podcast's blue on light, its cream on dark. */
+internal fun starLitColor(dark: Boolean) = if (dark) Color(0xFFFFF4D4) else Color(0xFF073BCC)

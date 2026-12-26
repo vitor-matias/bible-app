@@ -40,20 +40,22 @@
 
 /* Read: the star in its soft glow, as in the podcast's logo. The box grows by
    the glow alone, so the star keeps its size and place. */
-.star-mark.lit {
+svg.star-mark.lit {
+  color: var(--star-lit);
   width: 32px;
   height: 32px;
   margin: -4px;
   flex: none;
   background: radial-gradient(
     closest-side,
-    color-mix(in srgb, currentcolor 40%, transparent),
-    color-mix(in srgb, currentcolor 15%, transparent) 55%,
+    var(--star-glow-core),
+    var(--star-glow-mid) 55%,
     transparent
   );
 }
 
 .kicker .star-mark.lit {
+  color: var(--star-lit);
   width: 1.33em;
   height: 1.33em;
   margin: -0.17em;
