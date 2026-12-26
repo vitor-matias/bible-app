@@ -17,6 +17,7 @@ import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
 import { MAX_NOTE } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
+import { PodcastPlayerService } from "../../services/podcast-player.service"
 import { ToastService } from "../../services/toast.service"
 import { FootnotesListComponent } from "../footnotes-bottom-sheet/footnotes-list.component"
 
@@ -191,11 +192,18 @@ export class NoteSheetComponent implements OnDestroy {
   private dirty = !!this.data.unsaved
   private removed = false
   private closed = false
+  /** A reference in the footnotes was followed: +365 stays paused. */
+  private followed = false
 
   constructor() {
     // Opened over a way back, which stays within reach for the footnotes'
     // references; a field alone has no use for it, and it would cover the field.
-    if (this.data.footnotes) afterNextRender(() => this.toast.bringToFront())
+    if (this.data.footnotes) {
+      afterNextRender(() => this.toast.bringToFront())
+      // +365 pauses while the footnotes are read, as under their own sheet.
+      const release = inject(PodcastPlayerService).hold()
+      this.ref.afterDismissed().subscribe(() => release(!this.followed))
+    }
     // However it closes (Concluído, a tap outside, Back): what was typed
     // last is saved.
     this.ref.afterDismissed().subscribe(() => {
@@ -245,6 +253,7 @@ export class NoteSheetComponent implements OnDestroy {
 
   /** A reference in the footnotes was followed: the sheet goes, and the way back is offered. */
   followReference(): void {
+    this.followed = true
     this.ref.dismiss()
     const verse = this.data.footnotes?.verse
     if (verse) this.toast.showReturn(verse)

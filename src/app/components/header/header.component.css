@@ -148,14 +148,29 @@ mat-icon {
   margin-left: 0px;
 }
 
-.searchButton {
-  position: fixed;
+/* The right-hand buttons, most important at the edge (row-reverse), 48px wide
+   each; which of them show is the width's call (header-buttons.ts). */
+.header-actions {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 28px);
+  translate: 0 -50%;
   /* Clear of a navigation bar or notch at the side of a landscape screen
      (Android's 3-button bar covered this button). */
   right: calc(8px + var(--app-inset-right));
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 4px;
+}
+
+.searchButton,
+.actionButton {
   width: 48px;
   height: 48px;
   padding: 0;
+}
+
+.actionButton.mdc-button {
+  min-width: 48px;
 }
 
 .searchButton.mdc-button {
@@ -169,8 +184,13 @@ mat-icon {
   font-size: 24px;
 }
 
+/* Both round buttons are pinned in the toolbar, mid-row under the notch: as
+   position: fixed with no top, iOS Safari waking from sleep sometimes put
+   them up in the status bar. */
 .menuButton {
-  position: fixed;
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 28px);
+  translate: 0 -50%;
   left: calc(8px + var(--app-inset-left));
   width: 48px;
   height: 48px;
@@ -262,7 +282,8 @@ mat-icon {
 /* A visible focus ring on the toolbar's controls, inside the 56 px bar so the
    bar's overflow does not clip it, and 44 px targets. */
 .menuButton:focus-visible,
-.searchButton:focus-visible {
+.searchButton:focus-visible,
+.actionButton:focus-visible {
   outline: 2px solid antiquewhite;
   outline-offset: -4px;
 }

@@ -1,0 +1,43 @@
+/* Pinned over the list on a phone, the card folds its readings away once the
+   page has scrolled their height past where it pins (owner, Dec 8): they
+   fade, the actions slide up over them, and the card and its column are
+   clipped by as much, showing the rows behind. Transitions on opacity,
+   translate and clip-path only: the layout never changes. The classes,
+   --fold-h and --fold-r come from mais365.component.ts (fold). */
+@media not all and (min-width: 760px) and (min-height: 600px) {
+  :host(.card-folds) :is(.today-column, .today, .today .readings, .today .actions) {
+    transition: 220ms ease;
+    transition-property: clip-path, opacity, visibility, translate;
+  }
+
+  :host(.card-folds) .today-column {
+    clip-path: inset(0 -100vw -1px);
+  }
+
+  :host(.card-folds) .today {
+    clip-path: inset(0 round var(--fold-r));
+  }
+
+  :host(.card-folded) .today-column {
+    clip-path: inset(0 -100vw var(--fold-h));
+  }
+
+  :host(.card-folded) .today {
+    clip-path: inset(0 0 var(--fold-h) round var(--fold-r));
+  }
+
+  :host(.card-folded) .today .readings {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  :host(.card-folded) .today .actions {
+    translate: 0 calc(-1 * var(--fold-h));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host(.card-folds) :is(.today-column, .today, .today .readings, .today .actions) {
+    transition: none;
+  }
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's mark (ic_launcher_monochrome's path, without the launcher's padding): the notification's
+     icon while a chapter plays (owner). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="420"
+    android:viewportHeight="420">
+    <group
+        android:translateX="-42"
+        android:translateY="-70.5">
+        <path
+            android:fillColor="@android:color/white"
+            android:pathData="M67,90H239V154H185V193H239V422H206V471H185V422H67ZM291,90H437V422H291V193H357V154H291Z" />
+    </group>
+</vector>

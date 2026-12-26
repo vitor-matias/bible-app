@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material Symbols Rounded "replay_10"'s arrow alone: the verse skip writes «v.» over it (Text, in the font's own style). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <group android:translateY="960">
+        <path
+            android:fillColor="@android:color/black"
+            android:pathData="M120 -440Q120 -453 128.5 -461.5Q137 -470 150 -470Q163 -470 171.5 -461.5Q180 -453 180 -440Q180 -315 267.5 -227.5Q355 -140 480 -140Q605 -140 692.5 -227.5Q780 -315 780 -440Q780 -565 695 -652.5Q610 -740 485 -740H463L515 -688Q524 -679 524 -667Q524 -655 515 -646Q506 -637 494 -637Q482 -637 473 -646L368 -751Q359 -760 359 -772Q359 -784 368 -793L474 -899Q482 -907 494.5 -907Q507 -907 515 -899Q523 -891 523 -878.5Q523 -866 515 -858L457 -800H480Q555 -800 620.5 -772Q686 -744 735 -695Q784 -646 812 -580.5Q840 -515 840 -440Q840 -365 812 -299.5Q784 -234 735 -185Q686 -136 620.5 -108Q555 -80 480 -80Q405 -80 339.5 -108Q274 -136 225 -185Q176 -234 148 -299.5Q120 -365 120 -440Z" />
+    </group>
+</vector>

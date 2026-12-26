@@ -7,14 +7,15 @@
     aria-label="Menu" data-tour="text">
     <mat-icon>menu</mat-icon>
   </button>
-  <reader-menu #readerMenu="readerMenu" [canShare]="canShare" [shareText]="shareText()" [version]="version"
-    [viewMode]="book().id === 'about' || isIndex ? null : viewMode()"
-    [alignText]="isIndex" [autoScrollControlsVisible]="isIndex ? null : autoScrollControlsVisible()" [textSize]="textSize()"
+  <reader-menu #readerMenu="readerMenu" [canShare]="canShare" [inHeader]="studyModeService.layoutDrawn() ? studyButtons : shown()" [podcastBadge]="mais365.unreadToday()" [podcastUpToDate]="mais365.upToDate()" [shareText]="shareText()" [version]="version"
+    [viewMode]="isPage ? null : viewMode()"
+    [alignText]="isIndex" [autoScrollControlsVisible]="autoScrollState()" [textSize]="textSize()"
     [studyMode]="studyModeItem" [shortcuts]="studyModeItem === 'on'"
     (decreaseFontSize)="decreaseFontSize()" (increaseFontSize)="increaseFontSize()"
     (toggleViewMode)="toggleViewMode.emit()" (bookmarks)="openBookmarkSelector()" (myNotes)="openMyNotes()"
     (toggleAutoScrollControls)="toggleAutoScrollControls.emit()" (share)="sharePassage()"
     (toggleStudyMode)="onToggleStudyMode()" (openShortcuts)="openShortcuts()"
+    [listening]="isPage ? null : listening()" (listen)="listen.emit()"
     (about)="openAbout()" (reportProblem)="openReportProblem()" />
 </ng-template>
 
@@ -42,6 +43,13 @@
       matTooltip="Capítulo seguinte" [disabled]="!canGoNext()" (click)="next.emit()">
       <mat-icon>chevron_right</mat-icon>
     </button>
+    @if (!isPage && listening() !== null) {
+    <!-- The toolbar's 🎧: it opens the player under the text, and closes it. -->
+    <button type="button" class="chrome-step listenButton" [class.listening]="listening()" (click)="listen.emit()"
+      [attr.aria-label]="listening() ? 'Fechar o leitor' : 'Ouvir este capítulo'" [matTooltip]="listening() ? 'Fechar o leitor' : 'Ouvir este capítulo'">
+      <mat-icon aria-hidden="true">headphones</mat-icon>
+    </button>
+    }
   </div>
   <div class="chrome-tail"></div>
 </div>
@@ -73,7 +81,7 @@
         </mat-button-toggle>
 
         <!-- Standalone introductions have no chapters to pick. -->
-        @if(book().id !== 'about' && !book().introSlug && !isIndex){
+        @if(!isPage && !book().introSlug){
         <mat-button-toggle #chapterToggle mat-flat-button matTooltip="Escolher capítulo"
           class="bookSelectorButtonContent" [aria-label]="chapterButtonName"
           (click)="showChapterSelector(); chapterToggle.checked = false">
@@ -87,10 +95,35 @@
       </mat-button-toggle-group>
       </h1>
 
-      <button routerLink="/search" class="bookSelectorButton searchButton" mat-flat-button matTooltip="Pesquisar"
-        aria-label="Pesquisar" data-tour="search">
-        <mat-icon class="search-icon" aria-hidden="true">search</mat-icon>
-      </button>
+      <!-- What the width leaves room for, most important nearest the edge; the
+           menu lists the rest (see header-buttons.ts). -->
+      <div class="header-actions">
+        @if (shown().has('search')) {
+        <button routerLink="/search" class="bookSelectorButton searchButton" mat-flat-button matTooltip="Pesquisar"
+          aria-label="Pesquisar" data-tour="search">
+          <mat-icon class="search-icon" aria-hidden="true">search</mat-icon>
+        </button>
+        }
+        @if (shown().has('listen')) {
+        <!-- The menu's «Ouvir este capítulo», one tap away; the apps' bars have it too. -->
+        <button type="button" class="bookSelectorButton actionButton listenButton" mat-flat-button (click)="listen.emit()"
+          [class.listening]="listening()"
+          [attr.aria-label]="listening() ? 'Fechar o leitor' : 'Ouvir este capítulo'" [matTooltip]="listening() ? 'Fechar o leitor' : 'Ouvir este capítulo'">
+          <mat-icon aria-hidden="true">headphones</mat-icon>
+        </button>
+        }
+        @if (shown().has('podcast')) {
+        <button type="button" routerLink="/mais365" class="bookSelectorButton actionButton podcastButton" mat-flat-button [class.up-to-date]="mais365.upToDate()"
+          matTooltip="+365: ler um pouco por dia"
+          [attr.aria-label]="'+365: ler um pouco por dia' + (mais365.upToDate() ? ', leituras em dia' : mais365.unreadToday() ? ', por ler hoje' : '')">
+          <!-- The +365 star, the podcast's own mark (owner). -->
+          <mat-icon aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M10.87,1H13.13V5.08A5.69,5.69 0 0 0 18.81,10.77H20.27V13.23H18.81A5.69,5.69 0 0 0 13.13,18.92V23H10.87V18.92A5.69,5.69 0 0 0 5.19,13.23H3.73V10.77H5.19A5.69,5.69 0 0 0 10.87,5.08Z"/></svg></mat-icon>
+          @if (mais365.unreadToday()) {
+          <span class="badge-dot" aria-hidden="true"></span>
+          }
+        </button>
+        }
+      </div>
     </div>
   </mat-toolbar>
 </div>

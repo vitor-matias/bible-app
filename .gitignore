@@ -48,3 +48,6 @@ Thumbs.db
 # Capacitor
 
 test-results/
+
+# Fetched by scripts/fetch-satoshi.mjs; its licence keeps it out of the repository
+/public/fonts/satoshi/

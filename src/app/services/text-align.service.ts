@@ -39,11 +39,9 @@ export class TextAlignService {
     )
   }
 
-  /** Whether the text is hyphenated: always, unless the reader chose
-   *  ragged-right (`html.ragged-text`, styles.css); the defaults' ragged
-   *  text still hyphenates. */
+  /** Whether the text is hyphenated: always, ragged-right included (styles.css). */
   get hyphenated(): boolean {
-    return this.choice !== true
+    return true
   }
 
   toggle(): void {

@@ -20,7 +20,9 @@ describe("PassagePickerHintService", () => {
   afterEach(() => localStorage.clear())
 
   it("plays for a reader who has not opened the picker, every time, until they do", () => {
-    for (let i = 0; i < 10; i++) expect(service.claim()).toBe("play")
+    // Once a launch, not on every chapter (blind playtest: it kept covering text).
+    expect(service.claim()).toBe("play")
+    expect(service.claim()).toBe("done")
     service.markUsed()
     expect(service.claim()).toBe("done")
   })
@@ -65,5 +67,12 @@ describe("PassagePickerHintService", () => {
     })
     expect(TestBed.inject(PassagePickerHintService).claim()).toBe("done")
     vi.restoreAllMocks()
+  })
+
+  // The verse hint's check used it up, and it never played.
+  it("is not used up by one only asking", () => {
+    const asked = service.peek()
+    expect(service.peek()).toBe(asked)
+    expect(service.claim()).toBe(asked)
   })
 })

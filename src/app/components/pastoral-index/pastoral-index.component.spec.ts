@@ -82,6 +82,7 @@ describe("PastoralIndexComponent", () => {
     show: ReturnType<typeof vi.fn>
     hide: ReturnType<typeof vi.fn>
     share: ReturnType<typeof vi.fn>
+    setMedia: ReturnType<typeof vi.fn>
     holdBars: ReturnType<typeof vi.fn>
     showPicker: ReturnType<typeof vi.fn>
     trackScroll: ReturnType<typeof vi.fn>
@@ -119,6 +120,7 @@ describe("PastoralIndexComponent", () => {
       show: vi.fn(),
       hide: vi.fn(),
       share: vi.fn().mockResolvedValue(true),
+      setMedia: vi.fn(),
       holdBars: vi.fn(),
       showPicker: vi.fn(),
       trackScroll: vi.fn().mockReturnValue(() => {}),
@@ -421,6 +423,15 @@ describe("PastoralIndexComponent", () => {
     } finally {
       frame.style.width = width
     }
+  })
+
+  // Android's WebView drops the scroll-margin of a scroll container, which
+  // `hidden` makes: a theme opened from search sat under the bar.
+  it("keeps a theme from being a scroll container", async () => {
+    const fixture = await open()
+    const panel = fixture.nativeElement.querySelector("mat-expansion-panel")
+
+    expect(getComputedStyle(panel).overflow).toBe("clip")
   })
 
   // PT Serif stayed named here after the reader moved to Literata, and the
@@ -790,6 +801,61 @@ describe("PastoralIndexComponent", () => {
       expect(fixture.componentInstance.entry()?.slug).toBe("aarao")
     })
   }
+
+  // Playtest Dec 1: Back from a citation, or «Voltar para o Índice», lost
+  // the filter and the place in the list.
+  it("gives the list back as a citation left it, once", async () => {
+    let fixture = await open("abba")
+    // Made again by the next route, as the reader that hosts it is.
+    const again = async () => {
+      fixture.destroy()
+      fixture = TestBed.createComponent(PastoralIndexComponent)
+      fixture.detectChanges()
+      await fixture.whenStable()
+    }
+    fixture.componentInstance.filter("ab")
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(321)
+    fixture.componentInstance.followCitation(new MouseEvent("click"), "abba")
+
+    const scroll = vi.spyOn(window, "scrollTo")
+    const arrival = vi
+      .spyOn(TestBed.inject(Router), "currentNavigation")
+      .mockReturnValue({ trigger: "popstate", extras: {} } as never)
+    await again()
+    expect(fixture.componentInstance.query()).toBe("ab")
+    expect(scroll).toHaveBeenCalledWith({ top: 321, behavior: "instant" })
+
+    // Once: the next visit opens the theme afresh.
+    await again()
+    expect(fixture.componentInstance.query()).toBe("")
+
+    // Reached some other way (the book list), it opens afresh too.
+    fixture.componentInstance.filter("ab")
+    fixture.componentInstance.followCitation(new MouseEvent("click"), "abba")
+    arrival.mockReturnValue({ trigger: "imperative", extras: {} } as never)
+    await again()
+    expect(fixture.componentInstance.query()).toBe("")
+  })
+
+  // The filtered list's offset, in the full one the apps come back to.
+  it("opens the theme at its title in the apps, left from a filtered list", async () => {
+    const fixture = await open("abba", true)
+    fixture.componentInstance.query.set("ab")
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(321)
+    fixture.componentInstance.followCitation(new MouseEvent("click"), "abba")
+    fixture.destroy()
+    vi.spyOn(TestBed.inject(Router), "currentNavigation").mockReturnValue({
+      trigger: "popstate",
+      extras: {},
+    } as never)
+    const scroll = vi.spyOn(window, "scrollTo")
+
+    const again = TestBed.createComponent(PastoralIndexComponent)
+    again.detectChanges()
+    await again.whenStable()
+
+    expect(scroll).not.toHaveBeenCalledWith({ top: 321, behavior: "instant" })
+  })
 
   it("offers no way back for a cross-reference, which stays here", async () => {
     const fixture = await open("aarao")
@@ -1863,6 +1929,9 @@ describe("PastoralIndexComponent", () => {
     )
     actions.next({ id: "search" } as NativeChromeAction)
     expect(navigate).toHaveBeenCalledWith(["/search"])
+    // The menu's «+365», as the reader's header has it.
+    actions.next({ id: "plan" })
+    expect(navigate).toHaveBeenCalledWith(["/mais365"])
     // The ⋯ menu's «As minhas notas», which did nothing here: the apps' list.
     actions.next({ id: "my-notes" } as NativeChromeAction)
     await Promise.resolve()

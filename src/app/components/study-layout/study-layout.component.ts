@@ -27,7 +27,6 @@ import { PreferencesService } from "../../services/preferences.service"
 import { ReadingTrailService } from "../../services/reading-trail.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
-import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
 import {
   type BesidePassage,
   StudyBesideComponent,
@@ -76,12 +75,7 @@ const SCROLL_KEYS = new Set([
 @Component({
   selector: "study-layout",
   standalone: true,
-  imports: [
-    AutoScrollControlsComponent,
-    StudyBesideComponent,
-    StudyPanelComponent,
-    StudySidebarComponent,
-  ],
+  imports: [StudyBesideComponent, StudyPanelComponent, StudySidebarComponent],
   templateUrl: "./study-layout.component.html",
   styleUrl: "./study-layout.component.css",
   // The classes it shares with the header's chrome and the reader's own text
@@ -100,8 +94,6 @@ export class StudyLayoutComponent {
   /** The book's chapters, introduction included, for the rail. */
   readonly chapters = input<Chapter[]>([])
   readonly chapterNumber = input(1)
-  /** The reader asked for auto-scroll's controls. */
-  readonly autoScrollControls = input(false)
 
   readonly selectBook = output<{ bookId: Book["id"] }>()
   readonly selectChapter = output<{ chapterNumber: Chapter["number"] }>()

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, signal } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { MatMenuModule, MatMenuTrigger } from "@angular/material/menu"
 import { By } from "@angular/platform-browser"
+import { Router } from "@angular/router"
 import { userEvent } from "vitest/browser"
 import type { TextSize } from "../../directives/unified-gesture.directive"
 import { StudyModeService } from "../../services/study-mode.service"
@@ -17,6 +18,7 @@ import { ReaderMenuComponent } from "./reader-menu.component"
       (increaseFontSize)="increases.set(increases() + 1)"
       (decreaseFontSize)="decreases.set(decreases() + 1)" (toggleViewMode)="viewToggles.set(viewToggles() + 1)"
       (toggleAutoScrollControls)="toggles.set(toggles() + 1)"
+      [listening]="listening()" (listen)="listens.set(listens() + 1)"
       [studyMode]="studyMode()" [shortcuts]="shortcuts()" (openShortcuts)="shortcutsOpened.set(shortcutsOpened() + 1)" (toggleStudyMode)="studyToggles.set(studyToggles() + 1)"
       (myNotes)="myNotes.set(myNotes() + 1)" />
   `,
@@ -32,6 +34,8 @@ class HostComponent {
   readonly increases = signal(0)
   readonly decreases = signal(0)
   readonly toggles = signal(0)
+  readonly listening = signal<boolean | null>(null)
+  readonly listens = signal(0)
   readonly viewToggles = signal(0)
   readonly myNotes = signal(0)
   readonly studyMode = signal<"off" | "on" | null>(null)
@@ -173,6 +177,18 @@ describe("ReaderMenuComponent", () => {
   const alignGroup = () =>
     sheet()?.querySelector('[aria-labelledby="align-label"]') ?? null
 
+  it("opens the +365 reading plan", () => {
+    const navigate = vi
+      .spyOn(TestBed.inject(Router), "navigate")
+      .mockResolvedValue(true)
+    open("scrolling", false)
+    const entry = Array.from(
+      document.querySelectorAll<HTMLElement>(".mat-mdc-menu-item"),
+    ).find((item) => item.textContent?.includes("+365: ler um pouco por dia"))
+    entry?.click()
+    expect(navigate).toHaveBeenCalledWith(["/mais365"])
+  })
+
   it("offers the text alignment with a view mode, or when asked for", () => {
     open("scrolling", null)
     openSheet()
@@ -236,22 +252,46 @@ describe("ReaderMenuComponent", () => {
     ).find((item) => item.textContent?.includes(text)) as HTMLButtonElement
   }
 
-  it("says why auto-scroll is unavailable in the paged view", () => {
-    open("paged", true)
-    const item = menuItem("Esconder deslocamento automático")
-
-    expect(item.textContent).toContain("Indisponível na vista de páginas")
-    // Disabled, yet still a stop for the arrow keys: its note is the only
-    // explanation, and a skipped item is never read out.
-    expect(item.getAttribute("aria-disabled")).toBe("true")
-    expect(item.disabled).toBe(false)
-    expect(item.tabIndex).toBe(0)
+  // Owner: the podcast's own star, not a calendar.
+  it("marks «+365» with the podcast's star", () => {
+    const fixture = TestBed.createComponent(HostComponent)
+    fixture.detectChanges()
+    fixture.debugElement
+      .query(By.directive(MatMenuTrigger))
+      .injector.get(MatMenuTrigger)
+      .openMenu()
+    fixture.detectChanges()
+    const icon = menuItem("+365").querySelector("mat-icon")
+    expect(icon?.querySelector("svg path")).toBeTruthy()
+    expect(icon?.textContent?.trim()).toBe("")
   })
 
-  it("gives no reason while auto-scroll is available", () => {
-    open("scrolling", true)
+  // Owner: the chapter's audio on its own, not through auto-scroll.
+  it("offers «Ouvir este capítulo» where the chapter has audio, apart from auto-scroll", () => {
+    const fixture = TestBed.createComponent(HostComponent)
+    fixture.componentInstance.viewMode.set("paged")
+    fixture.componentInstance.autoScroll.set(false)
+    fixture.componentInstance.listening.set(false)
+    fixture.detectChanges()
+    fixture.debugElement
+      .query(By.directive(MatMenuTrigger))
+      .injector.get(MatMenuTrigger)
+      .openMenu()
+    fixture.detectChanges()
 
-    expect(document.body.textContent).not.toContain("Indisponível")
+    // Pages don't scroll: no auto-scroll there, only listening.
+    expect(document.body.textContent).not.toContain("deslocamento automático")
+    menuItem("Ouvir este capítulo").click()
+    expect(fixture.componentInstance.listens()).toBe(1)
+    fixture.componentInstance.listening.set(true)
+    fixture.detectChanges()
+    expect(menuItem("Fechar o leitor")).toBeTruthy()
+  })
+
+  it("leaves «Ouvir» out where the chapter has no audio", () => {
+    expect(open("scrolling", false).join("|")).not.toContain(
+      "Ouvir este capítulo",
+    )
   })
 
   // At 235% «Aumentar texto» looked as if it worked and did nothing.
@@ -291,9 +331,9 @@ describe("ReaderMenuComponent", () => {
     expect([host.increases(), host.decreases()]).toEqual([1, 1])
   })
 
-  it("toggles auto-scroll from its item, but not while the paged view disables it", () => {
+  it("toggles auto-scroll from its item while scrolling", () => {
     const fixture = TestBed.createComponent(HostComponent)
-    fixture.componentInstance.viewMode.set("paged")
+    fixture.componentInstance.viewMode.set("scrolling")
     fixture.componentInstance.autoScroll.set(true)
     fixture.detectChanges()
     fixture.debugElement
@@ -302,14 +342,28 @@ describe("ReaderMenuComponent", () => {
       .openMenu()
     fixture.detectChanges()
 
-    // Focusable to be read out, so the click reaches the handler.
-    menuItem("Esconder deslocamento automático").click()
-    expect(fixture.componentInstance.toggles()).toBe(0)
-
-    fixture.componentInstance.viewMode.set("scrolling")
-    fixture.detectChanges()
     menuItem("Esconder deslocamento automático").click()
     expect(fixture.componentInstance.toggles()).toBe(1)
+  })
+
+  // Review: disabledInteractive keeps the button's own click, which still flipped the preference
+  // (and ended a +365 day) while the player was up.
+  it("does not toggle auto-scroll from its greyed-out item while listening", () => {
+    const fixture = TestBed.createComponent(HostComponent)
+    fixture.componentInstance.viewMode.set("scrolling")
+    fixture.componentInstance.autoScroll.set(true)
+    fixture.componentInstance.listening.set(true)
+    fixture.detectChanges()
+    fixture.debugElement
+      .query(By.directive(MatMenuTrigger))
+      .injector.get(MatMenuTrigger)
+      .openMenu()
+    fixture.detectChanges()
+
+    const item = menuItem("Esconder deslocamento automático")
+    expect(item.getAttribute("aria-disabled")).toBe("true")
+    item.click()
+    expect(fixture.componentInstance.toggles()).toBe(0)
   })
 
   // Desktop browsers have no share sheet; the link is what a share would send.
@@ -500,7 +554,7 @@ describe("ReaderMenuComponent", () => {
         .join("~")
         .replace(/\s+Referências.*?texto/, "")
       expect(names).toMatch(
-        /^Texto e tema[^~]*~Marcadores~As minhas notas~Modo de estudo[^~]*~Mostrar deslocamento automático~\|~Partilhar~(Instalar a app~)?\|~Como usar a app~(.*~)?Sobre a Bíblia~(Reportar erro~)?Política de Privacidade/,
+        /^Texto e tema[^~]*~Marcadores~[^~]*\+365[^~]*~As minhas notas~Modo de estudo[^~]*~Mostrar deslocamento automático~\|~Partilhar~(Instalar a app~)?\|~Como usar a app~(.*~)?Sobre a Bíblia~(Reportar erro~)?Política de Privacidade/,
       )
     })
   })

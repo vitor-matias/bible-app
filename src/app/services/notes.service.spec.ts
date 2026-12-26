@@ -16,6 +16,7 @@ import { NativeChromeService } from "./native-chrome.service"
 import type { NativeChromeAction } from "./native-chrome.types"
 import { NativeFootnotesService } from "./native-footnotes.service"
 import { NOTE_KEPT_APP, NotesService } from "./notes.service"
+import { PodcastPlayerService } from "./podcast-player.service"
 import { StudyModeService } from "./study-mode.service"
 import { ToastService } from "./toast.service"
 import { VerseSelectionService } from "./verse-selection.service"
@@ -33,6 +34,7 @@ describe("NotesService", () => {
 
   let marks: SpyObj<MarksService>
   let nativeFootnotes: { forNoteSheet: Mock }
+  let release: Mock
   let analytics: { track: Mock }
   let selection: SpyObj<VerseSelectionService>
   let toast: SpyObj<ToastService>
@@ -78,6 +80,7 @@ describe("NotesService", () => {
           },
         },
         { provide: AnalyticsService, useValue: analytics },
+        { provide: PodcastPlayerService, useValue: { hold: () => release } },
       ],
     })
     notes = TestBed.inject(NotesService)
@@ -86,6 +89,7 @@ describe("NotesService", () => {
   beforeEach(() => {
     vi.useFakeTimers()
     nativeFootnotes = { forNoteSheet: vi.fn() }
+    release = vi.fn()
     analytics = { track: vi.fn().mockResolvedValue(undefined) }
     existing = undefined
     chosen = [verse(3), verse(4), verse(5)]
@@ -691,6 +695,8 @@ describe("NotesService", () => {
       )
       actions.next({ id: "footnote-link", index: 0 })
       expect(follow).toHaveBeenCalledWith(0)
+      // +365 paused under the sheet, and stays so: the reader went elsewhere.
+      expect(release.mock.calls[0]).toEqual([false])
     })
 
     it("says which symbol's part comes first, and nothing for the footnote marker", async () => {

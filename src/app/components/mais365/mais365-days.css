@@ -1,0 +1,58 @@
+/* How far behind the reader's own pace, beside how many days are read. */
+.behind {
+  color: var(--muted);
+}
+
+/* A day not read: the star's outline, quiet in the list until it is heard. */
+.star-mark .outline,
+.star-mark .check {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1;
+}
+
+.day-mark .outline {
+  stroke: var(--muted);
+}
+
+/* As heavy as the share icon beside it. */
+.mark .outline {
+  stroke-width: 1.2;
+}
+
+.star-mark .check {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+/* Just read: the star lights up, its glow flaring wide, then rests as .lit.
+   The glow is the svg's own background: the path shrinks back against it. */
+@media (prefers-reduced-motion: no-preference) {
+  .star-mark.lit.lighting {
+    animation: star-glow 0.9s ease-out;
+  }
+
+  .star-mark.lit.lighting path {
+    transform-origin: 12px 12px;
+    animation: star-pop 0.9s ease-out;
+  }
+}
+
+@keyframes star-glow {
+  from {
+    opacity: 0.3;
+    transform: scale(0.6);
+  }
+
+  40% {
+    opacity: 1;
+    transform: scale(1.7);
+  }
+}
+
+@keyframes star-pop {
+  40% {
+    transform: scale(0.72);
+  }
+}

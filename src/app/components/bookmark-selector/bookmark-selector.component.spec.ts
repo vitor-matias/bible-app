@@ -240,7 +240,7 @@ describe("BookmarkSelectorComponent", () => {
     expect(labels).toEqual([
       "Vermelho, livre",
       "Laranja, livre",
-      "Azul-petróleo, livre",
+      "Petróleo, livre",
       "Verde, livre",
       "Azul, Mc 2",
       "Índigo, livre",

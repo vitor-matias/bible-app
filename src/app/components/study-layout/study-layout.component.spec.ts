@@ -12,14 +12,17 @@ import { MatDialog } from "@angular/material/dialog"
 import { By } from "@angular/platform-browser"
 import { provideRouter, Router } from "@angular/router"
 import { of, Subject, throwError } from "rxjs"
+import { page } from "vitest/browser"
 import { BibleApiService } from "../../services/bible-api.service"
 import { BibleReferenceService } from "../../services/bible-reference.service"
 import { NotesService } from "../../services/notes.service"
+import { PodcastPlayerService } from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { ReadingTrailService } from "../../services/reading-trail.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { contrastRatio } from "../../testing/contrast"
+import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
 import { StudyBesideComponent } from "../study-beside/study-beside.component"
 import { StudyPanelComponent } from "../study-panel/study-panel.component"
 import { StudyShortcutsComponent } from "../study-shortcuts/study-shortcuts.component"
@@ -60,11 +63,11 @@ const REQUEST = {
 
 /** The reader's side of it: a container, and the text projected into the layout. */
 @Component({
-  imports: [StudyLayoutComponent, VerseComponent],
+  imports: [AutoScrollControlsComponent, StudyLayoutComponent, VerseComponent],
   template: `
     <div class="text-container">
       <study-layout [books]="books" [book]="books[0]" [chapter]="chapter()" [chapters]="chapters" [chapterNumber]="2"
-        [autoScrollControls]="autoScroll()" (ready)="readies.set(readies() + 1)"
+        (ready)="readies.set(readies() + 1)"
         (selectBook)="picked.set($event.bookId)" (selectChapter)="chapterPicked.set($event.chapterNumber)">
         <div #bookContainer>
           <div #bookBlock class="bookBlock study-text">
@@ -73,6 +76,9 @@ const REQUEST = {
             }
           </div>
         </div>
+        @if (player()) {
+        <app-auto-scroll-controls player [inColumn]="true" bookId="gen" [chapter]="2" />
+        }
       </study-layout>
     </div>
   `,
@@ -108,7 +114,7 @@ class HostComponent {
   readonly picked = signal("")
   readonly chapterPicked = signal(0)
   readonly verses = this.chapter().verses as Verse[]
-  readonly autoScroll = signal(false)
+  readonly player = signal(false)
   readonly readies = signal(0)
 }
 
@@ -1279,22 +1285,6 @@ describe("StudyLayoutComponent", () => {
     })
   })
 
-  it("shows auto-scroll's controls in the text's column when the reader asked", async () => {
-    await render()
-    expect(
-      fixture.nativeElement.querySelector("app-auto-scroll-controls"),
-    ).toBeNull()
-
-    fixture.componentInstance.autoScroll.set(true)
-    fixture.detectChanges()
-
-    expect(
-      fixture.nativeElement.querySelector(
-        ".study-pane app-auto-scroll-controls",
-      ),
-    ).not.toBeNull()
-  })
-
   // At the pane's end the controls lay over the chapter's last lines.
   it("leaves room under the text for auto-scroll's controls", async () => {
     await render()
@@ -1303,11 +1293,60 @@ describe("StudyLayoutComponent", () => {
     const text = host.querySelector(".bookBlock") as HTMLElement
     expect(getComputedStyle(text).marginBottom).toBe("24px")
 
-    fixture.componentInstance.autoScroll.set(true)
+    fixture.componentInstance.player.set(true)
     await fixture.whenStable()
 
     expect(getComputedStyle(text).marginBottom).toBe("72px")
   })
+
+  // Wider than tall, where the reading layout docks the player to the right
+  // edge, over what are the notes here.
+  it.each([false, true])(
+    "stands the player between the text and the notice, over neither (tucked: %s)",
+    async (tucked) => {
+      const { innerWidth, innerHeight } = window
+      await page.viewport(1024, 768)
+      try {
+        await render()
+        const player = TestBed.inject(PodcastPlayerService)
+        vi.spyOn(player, "episodesFor").mockReturnValue(
+          of([{ day: 1, title: "Dia 1", url: "u", start: 0, end: 10 }]),
+        )
+        player.mode.set("audio")
+        player.collapsed.set(tucked)
+        fixture.componentInstance.player.set(true)
+        const box = (selector: string) =>
+          (
+            fixture.nativeElement.querySelector(selector) as HTMLElement
+          ).getBoundingClientRect()
+        await vi.waitFor(() => {
+          fixture.detectChanges()
+          expect(
+            fixture.nativeElement.querySelector(".auto-scroll-controls.audio"),
+          ).not.toBeNull()
+        })
+
+        const sheet = box(tucked ? ".audio-mini" : ".audio-player")
+        const column = box(".study-column")
+        expect(sheet.top).toBeCloseTo(column.bottom, 0)
+        expect(sheet.bottom).toBeCloseTo(box(".study-footer").top, 0)
+        expect(sheet.left).toBeGreaterThanOrEqual(column.left)
+        expect(sheet.right).toBeLessThanOrEqual(column.right)
+        // The rail and the panel keep their whole height beside it.
+        expect(box(".study-aside").bottom).toBeCloseTo(sheet.bottom, 0)
+
+        // Verses chosen: their bar takes the foot, and the player goes above it.
+        const bar = document.createElement("div")
+        bar.className = "verse-selection-bar"
+        document.body.append(bar)
+        const raised = box(tucked ? ".audio-mini" : ".audio-player")
+        bar.remove()
+        expect(raised.bottom).toBeLessThan(sheet.bottom - 40)
+      } finally {
+        await page.viewport(innerWidth, innerHeight)
+      }
+    },
+  )
 
   // Choosing a verse is the reader's own, by a tap or click on its text, and it
   // must go on working with the text projected into the three columns.

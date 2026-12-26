@@ -1,4 +1,4 @@
-import { Location, NgComponentOutlet } from "@angular/common"
+import { Location, NgComponentOutlet, NgTemplateOutlet } from "@angular/common"
 import {
   ChangeDetectorRef,
   Component,
@@ -23,6 +23,7 @@ import { By } from "@angular/platform-browser"
 import { BrowserAnimationsModule } from "@angular/platform-browser/animations"
 import {
   ActivatedRoute,
+  type Event,
   type Navigation,
   NavigationStart,
   Router,
@@ -32,7 +33,7 @@ import { Capacitor } from "@capacitor/core"
 import { BehaviorSubject, of, Subject, throwError } from "rxjs"
 import type { Mock } from "vitest"
 import { page } from "vitest/browser"
-import { CHOOSE_CHAPTER, RESUME_READING } from "../../bible-canon"
+import { CHOOSE_CHAPTER, MAIS365_BOOK, RESUME_READING } from "../../bible-canon"
 import { KeepPlaceDirective } from "../../directives/keep-place/keep-place.directive"
 import { PagedNavigationDirective } from "../../directives/paged-navigation/paged-navigation.directive"
 import { indexBookmarkLabel } from "../../pastoral-index-bookmarks"
@@ -44,6 +45,7 @@ import { BibleReaderAnimationService } from "../../services/bible-reader-animati
 import { BookService } from "../../services/book.service"
 import { REVERT_STATE } from "../../services/depth-location-strategy"
 import { HapticsService } from "../../services/haptics.service"
+import { Mais365Service } from "../../services/mais365.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { NativeFootnotesService } from "../../services/native-footnotes.service"
 import { NetworkService } from "../../services/network.service"
@@ -51,6 +53,10 @@ import { NotesService } from "../../services/notes.service"
 import { OfflineDataService } from "../../services/offline-data.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
+import {
+  type ChapterEpisode,
+  PodcastPlayerService,
+} from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { SeoService } from "../../services/seo.service"
 import {
@@ -61,6 +67,9 @@ import { TextSelectionService } from "../../services/text-selection.service"
 import { CHAPTER_STEP, ToastService } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
+import { markLinked, shownLocation } from "../../utils/shown-location"
+import { parseVerseRef } from "../../utils/verse-ref"
+import { VerseComponent } from "../verse/verse.component"
 import {
   BibleReaderComponent,
   PLACE_REST_MS,
@@ -96,7 +105,7 @@ describe("BibleReaderComponent", () => {
   let preferencesServiceSpy: SpyObj<PreferencesService>
   let routerSpy: SpyObj<Router>
   /** Router.currentNavigation: set while a navigation is in flight. */
-  let routerEvents: Subject<unknown>
+  let routerEvents: Subject<Event>
   let navigationInFlight: ReturnType<typeof signal<Navigation | null>>
   let hapticsSpy: SpyObj<HapticsService>
   let routeMock: unknown
@@ -164,9 +173,12 @@ describe("BibleReaderComponent", () => {
     preferencesServiceSpy.getStudyMode.mockReturnValue(false)
     preferencesServiceSpy.getStudyShortcuts.mockReturnValue(true)
 
+    routerEvents = new Subject<Event>()
     routerSpy = createSpyObj("Router", ["navigate"])
+    // Where the reader is, as +365 asks before turning it to a reading: as
+    // from the plan's page, it turns the reader to the day's readings.
+    Object.assign(routerSpy, { url: "/mais365", events: routerEvents })
     routerSpy.navigate.mockResolvedValue(true)
-    routerEvents = new Subject()
     Object.assign(routerSpy, { events: routerEvents, navigated: true })
     navigationInFlight = signal<Navigation | null>(null)
     ;(
@@ -289,7 +301,7 @@ describe("BibleReaderComponent", () => {
         set: {
           schemas: [NO_ERRORS_SCHEMA],
           // Override standalone imports to avoid child dependency issues
-          imports: (options?.imports ?? []) as never[],
+          imports: [NgTemplateOutlet, ...(options?.imports ?? [])] as never[],
         },
       })
       .compileComponents()
@@ -342,6 +354,232 @@ describe("BibleReaderComponent", () => {
       expect(routerSpy.navigate).toHaveBeenCalled()
     })
 
+    // Playtest (iPhone Duo): back from Pesquisar or +365 the chapter was at
+    // verse 1 while the audio was at v.14-19. The reader is destroyed on leaving.
+    it("returns to the verse it was left at when Back comes to the chapter", () => {
+      const params = (
+        routerSpy as unknown as {
+          routerState: {
+            snapshot: { root: { firstChild: { params: object } } }
+          }
+        }
+      ).routerState.snapshot.root.firstChild
+      params.params = { book: "gen", chapter: "1" }
+      const reader = (trigger: Navigation["trigger"]) => {
+        navigationInFlight.set({ trigger, extras: {} } as Navigation)
+        fixture = TestBed.createComponent(BibleReaderComponent)
+        navigationInFlight.set(null)
+        const getChapter = vi.spyOn(
+          fixture.componentInstance as unknown as {
+            getChapter: (...args: unknown[]) => void
+          },
+          "getChapter",
+        )
+        fixture.detectChanges()
+        return getChapter
+      }
+      const leave = (verse: string) => {
+        const open = fixture.componentInstance
+        open.chapter = { bookId: "gen", number: 1, verses: [] } as Chapter
+        const reading = vi.spyOn(
+          open as unknown as { verseBeingRead: () => HTMLElement | undefined },
+          "verseBeingRead",
+        )
+        reading.mockReturnValue(
+          Object.assign(document.createElement("span"), { id: verse }),
+        )
+        // As the router does: the verse is read as the navigation starts, for
+        // the reader's DOM is gone by ngOnDestroy (real app: verse 1 on Back).
+        routerEvents.next(new NavigationStart(1, "/search"))
+        reading.mockReturnValue(undefined)
+        fixture.destroy()
+      }
+
+      reader("imperative")
+      leave("14")
+      expect(reader("popstate")).toHaveBeenCalledWith(
+        1,
+        parseVerseRef("14"),
+        undefined,
+        false,
+      )
+      // Once, and only by Back: a chapter opened by a link starts at the top.
+      leave("14")
+      expect(reader("imperative")).toHaveBeenCalledWith(
+        1,
+        undefined,
+        undefined,
+        true,
+      )
+      expect(reader("popstate")).toHaveBeenCalledWith(
+        1,
+        undefined,
+        undefined,
+        true,
+      )
+      // Review: a verse remembered on a chapter step, then left at the title
+      // (no verse): Back comes to the chapter as it opens, not that verse.
+      reader("imperative")
+      const open = fixture.componentInstance
+      open.chapter = { bookId: "gen", number: 1, verses: [] } as Chapter
+      const reading = vi.spyOn(
+        open as unknown as { verseBeingRead: () => HTMLElement | undefined },
+        "verseBeingRead",
+      )
+      reading.mockReturnValue(
+        Object.assign(document.createElement("span"), { id: "20" }),
+      )
+      routerEvents.next(new NavigationStart(1, "/gen/2"))
+      reading.mockReturnValue(undefined)
+      routerEvents.next(new NavigationStart(2, "/search"))
+      fixture.destroy()
+      expect(reader("popstate")).toHaveBeenCalledWith(
+        1,
+        undefined,
+        undefined,
+        true,
+      )
+    })
+
+    // Review: kept by its storage key, Back read it as a printed number.
+    it("returns to a verse by its printed number, not its storage key", () => {
+      const params = (
+        routerSpy as unknown as {
+          routerState: {
+            snapshot: { root: { firstChild: { params: object } } }
+          }
+        }
+      ).routerState.snapshot.root.firstChild
+      params.params = { book: "gen", chapter: "1" }
+      fixture = TestBed.createComponent(BibleReaderComponent)
+      fixture.detectChanges()
+      const open = fixture.componentInstance
+      // As in Zechariah 3: "8-9" is key 8, "10" is key 9.
+      open.chapter = {
+        bookId: "gen",
+        number: 1,
+        verses: [
+          { number: 8, numberLabel: "8-9", bookId: "gen", chapterNumber: 1 },
+          { number: 9, numberLabel: "10", bookId: "gen", chapterNumber: 1 },
+        ],
+      } as unknown as Chapter
+      vi.spyOn(
+        open as unknown as { verseBeingRead: () => HTMLElement | undefined },
+        "verseBeingRead",
+      ).mockReturnValue(
+        Object.assign(document.createElement("span"), { id: "9" }),
+      )
+      routerEvents.next(new NavigationStart(1, "/search"))
+      fixture.destroy()
+
+      navigationInFlight.set({ trigger: "popstate", extras: {} } as Navigation)
+      fixture = TestBed.createComponent(BibleReaderComponent)
+      navigationInFlight.set(null)
+      const getChapter = vi.spyOn(
+        fixture.componentInstance as unknown as {
+          getChapter: (...args: unknown[]) => void
+        },
+        "getChapter",
+      )
+      fixture.detectChanges()
+      expect(getChapter).toHaveBeenCalledWith(
+        1,
+        parseVerseRef("10"),
+        undefined,
+        false,
+      )
+    })
+
+    // Pixel: "jo 10,11" opened /jo/10?verseStart=11; read on to v18, +365,
+    // Back: the address still named v11 and the reader jumped (and marked) it.
+    it("Back to a verse link's chapter returns to where it was left, not the link's verse", () => {
+      const first = (
+        routerSpy as unknown as {
+          routerState: {
+            snapshot: {
+              root: { firstChild: { params: object; queryParams: object } }
+            }
+          }
+        }
+      ).routerState.snapshot.root.firstChild
+      first.params = { book: "gen", chapter: "1" }
+      first.queryParams = { verseStart: "11" }
+      navigationInFlight.set({
+        trigger: "imperative",
+        extras: {},
+      } as unknown as Navigation)
+      fixture = TestBed.createComponent(BibleReaderComponent)
+      navigationInFlight.set(null)
+      fixture.detectChanges()
+      const open = fixture.componentInstance
+      open.chapter = { bookId: "gen", number: 1, verses: [] } as Chapter
+      vi.spyOn(
+        open as unknown as { verseBeingRead: () => HTMLElement | undefined },
+        "verseBeingRead",
+      ).mockReturnValue(
+        Object.assign(document.createElement("span"), { id: "18" }),
+      )
+      routerEvents.next(new NavigationStart(1, "/mais365"))
+      fixture.destroy()
+
+      // Back's address still names the verse the reader left, by the route's abbreviation
+      // ("gn"), not the book's id ("gen"): the mark must match through the resolved book.
+      ;(
+        routeMock as { paramMap: BehaviorSubject<Map<string, string>> }
+      ).paramMap.next(
+        new Map([
+          ["book", "gn"],
+          ["chapter", "1"],
+        ]),
+      )
+      const query = (
+        routeMock as { queryParamMap: BehaviorSubject<Map<string, string>> }
+      ).queryParamMap
+      query.next(new Map([["verseStart", "11"]]))
+      navigationInFlight.set({
+        trigger: "popstate",
+        extras: {},
+      } as unknown as Navigation)
+      fixture = TestBed.createComponent(BibleReaderComponent)
+      navigationInFlight.set(null)
+      const getChapter = vi.spyOn(
+        fixture.componentInstance as unknown as {
+          getChapter: (...args: unknown[]) => void
+        },
+        "getChapter",
+      )
+      const scrollToVerse = vi.spyOn(
+        fixture.componentInstance as unknown as {
+          scrollToVerse: (...args: unknown[]) => void
+        },
+        "scrollToVerse",
+      )
+      fixture.detectChanges()
+      expect(getChapter).toHaveBeenCalledWith(
+        1,
+        parseVerseRef("18"),
+        undefined,
+        false,
+      )
+      expect(routerSpy.navigate).toHaveBeenCalledWith(
+        ["1-genesis", "1"],
+        expect.objectContaining({
+          queryParams: { verseStart: null, verseEnd: null },
+        }),
+      )
+      // The address's own emission (still ?verseStart=11) isn't a link again.
+      expect(
+        scrollToVerse.mock.calls.map((call) => call[0]),
+      ).not.toContainEqual(parseVerseRef("11"))
+
+      // Review: the mark covers one emission only. Its address's own emission (still ?verseStart=11)
+      // is not a link; a later link to the same verse number is.
+      scrollToVerse.mockClear()
+      query.next(new Map([["verseStart", "11"]]))
+      expect(scrollToVerse.mock.calls[0]?.[0]).toEqual(parseVerseRef("11"))
+      first.queryParams = {}
+    })
+
     it("watches the words selected in its text until it goes", () => {
       const watch = vi.spyOn(TestBed.inject(TextSelectionService), "watch")
       fixture.detectChanges()
@@ -376,7 +614,7 @@ describe("BibleReaderComponent", () => {
       paramMap.next(new Map())
       preferencesServiceSpy.getLastBookId.mockReturnValue("gen")
       preferencesServiceSpy.getLastChapterNumber.mockReturnValue(2)
-      navigationInFlight.set({} as Navigation)
+      navigationInFlight.set({ extras: {} } as Navigation)
       fixture.detectChanges()
 
       expect(routerSpy.navigate).not.toHaveBeenCalled()
@@ -853,6 +1091,34 @@ describe("BibleReaderComponent", () => {
       expect(emptyState()?.textContent).toContain("Tentar novamente")
     })
 
+    // Only the installed app downloads the Bible: a tab promised it.
+    it("tells a browser tab to install the app to read offline", () => {
+      expect(emptyState()?.textContent).toContain(
+        "Para ler sem ligação, instale a app.",
+      )
+      expect(emptyState()?.textContent).not.toContain("é descarregada")
+    })
+
+    // Review: the installed app's own wording was never rendered.
+    it("tells the installed app the Bible is downloaded once online", () => {
+      // As on an iPhone's home screen (navigator.standalone).
+      Object.defineProperty(window.navigator, "standalone", {
+        value: true,
+        configurable: true,
+      })
+      try {
+        const app = TestBed.createComponent(BibleReaderComponent)
+        app.detectChanges()
+        const text =
+          app.nativeElement.querySelector(".books-unavailable")?.textContent
+        expect(text).toContain("é descarregada")
+        expect(text).not.toContain("instale a app")
+        app.destroy()
+      } finally {
+        delete (window.navigator as { standalone?: boolean }).standalone
+      }
+    })
+
     // A first launch offline was a bare error page: no header, no menu.
     it("keeps the header and its menu, over the About page", () => {
       expect(component.book.id).toBe("about")
@@ -891,6 +1157,9 @@ describe("BibleReaderComponent", () => {
         throwError(() => new Error("offline")),
       )
       routerSpy.navigate.mockClear()
+      const pause = vi
+        .spyOn(TestBed.inject(PodcastPlayerService), "pause")
+        .mockImplementation(() => {})
 
       unavailable$.next(false)
       ;(bookServiceSpy.books$ as unknown as Subject<Book[]>).next(
@@ -905,6 +1174,12 @@ describe("BibleReaderComponent", () => {
         fixture.nativeElement.querySelector(".chapter-unavailable")
           ?.textContent,
       ).toContain("Não foi possível carregar o capítulo")
+      // Blind test: a chapter's audio played on behind it, nothing to pause it.
+      expect(pause).toHaveBeenCalled()
+      // Blind test: back online, tried again by itself.
+      const retry = vi.spyOn(component, "retryChapter")
+      window.dispatchEvent(new Event("online"))
+      expect(retry).toHaveBeenCalledTimes(1)
       expect(routerSpy.navigate).not.toHaveBeenCalledWith(
         expect.arrayContaining(["/"]),
         { replaceUrl: true },
@@ -1345,6 +1620,37 @@ describe("BibleReaderComponent", () => {
       })
     }
 
+    // In pages, ‹ › turn a page, not the chapter: named as such.
+    for (const [mode, tag, names] of [
+      ["scrolling", "A", ["Capítulo anterior", "Capítulo seguinte"]],
+      ["paged", "BUTTON", ["Página anterior", "Página seguinte"]],
+    ] as const) {
+      it(`names the ‹ › arrows for what they do (${mode})`, async () => {
+        TestBed.resetTestingModule()
+        await setUpTestBed({ imports: [RouterLink] })
+        const navFixture = TestBed.createComponent(BibleReaderComponent)
+        navFixture.detectChanges()
+        await navFixture.whenStable()
+        const reader = navFixture.componentInstance
+        reader.viewMode = mode
+        reader.chapter = { bookId: "gen", number: 2 } as Chapter
+        reader.chapterNumber = 2
+        // Past the first page, where ‹ turns back a page.
+        reader.isFirstPage = false
+        ;(reader as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+        navFixture.detectChanges()
+
+        const arrows = [
+          ...(navFixture.nativeElement as HTMLElement).querySelectorAll(
+            ".floating-nav-button:is(.prev-chapter, .next-chapter)",
+          ),
+        ]
+        expect(arrows.map((arrow) => arrow.tagName)).toEqual([tag, tag])
+        expect(arrows.map((arrow) => arrow.getAttribute("aria-label"))).toEqual(
+          names,
+        )
+      })
+    }
     // The component's own margin outranked the rule for it (styles.css), and
     // the arrows covered the notice at a chapter's end.
     it("sets the copyright notice's margin for the arrows' row", async () => {
@@ -1761,6 +2067,26 @@ describe("BibleReaderComponent", () => {
       introduction: [{ type: "introParagraph", text: "intro" }],
     })
 
+    // Review: the old link's numbers would be read in the chapter loading.
+    it("forgets the last link's verses as another chapter is asked for", () => {
+      const address = window.location.href
+      history.replaceState(history.state, "", "?verseStart=3")
+      const verse = document.createElement("verse")
+      verse.id = "3"
+      verse.style.cssText = "position:fixed;top:-500px"
+      verse.textContent = "Bem-aventurados"
+      document.body.append(verse)
+      try {
+        markLinked(3)
+        expect(shownLocation().search).toBe("")
+        component.getChapter(5)
+        expect(shownLocation().search).toBe("?verseStart=3")
+      } finally {
+        verse.remove()
+        history.replaceState(history.state, "", address)
+      }
+    })
+
     it("exposes router link arrays for the prev/next chapter anchors", async () => {
       vi.useFakeTimers()
       component.getChapter(5)
@@ -1894,6 +2220,25 @@ describe("BibleReaderComponent", () => {
 
       expect(element.querySelector("a.prev-chapter")).toBeTruthy()
       expect(element.querySelector("button.prev-chapter")).toBeFalsy()
+    })
+
+    // Owner, Dec 7: "arrows are missing" beside the mini; the open card
+    // hides them itself (styles.css), its ⏮ ⏭ in their place.
+    it("keeps the chapter arrows while the chapter's player is up", () => {
+      const element = fixture.nativeElement as HTMLElement
+      const internals = component as unknown as {
+        chapterAudio: { set(value: boolean | null): void }
+        cdr: ChangeDetectorRef
+      }
+      internals.chapterAudio.set(true)
+      TestBed.inject(PodcastPlayerService).mode.set("audio")
+      internals.cdr.markForCheck()
+      fixture.detectChanges()
+      expect(element.querySelector("a.next-chapter")).toBeTruthy()
+      TestBed.inject(PodcastPlayerService).mode.set("scroll")
+      internals.cdr.markForCheck()
+      fixture.detectChanges()
+      expect(element.querySelector("a.next-chapter")).toBeTruthy()
     })
 
     // Before, 40 px and 16 px from the edges, where Android's back gesture starts.
@@ -2073,6 +2418,39 @@ describe("BibleReaderComponent", () => {
 
       component.prepareBookNavigation(new MouseEvent("click", { button: 0 }))
       expect(autoScrollServiceSpy.stop).toHaveBeenCalled()
+    })
+
+    // Review: Is 9's number was drawn by the empty front entry and again by
+    // verse 1.
+    it("draws the number once for a chapter opening in poetry with no heading", async () => {
+      // The verses themselves: the other specs leave them as unknown elements.
+      TestBed.resetTestingModule()
+      await setUpTestBed({ imports: [VerseComponent] })
+      fixture = TestBed.createComponent(BibleReaderComponent)
+      component = fixture.componentInstance
+      fixture.detectChanges()
+      const verse = (number: number, text: unknown[]) => ({
+        bookId: "isa",
+        chapterNumber: 9,
+        number,
+        text,
+      })
+      component.book = mockBooks[0] as unknown as Book
+      component.viewMode = "scrolling"
+      component.chapter = {
+        bookId: "isa",
+        number: 9,
+        verses: [verse(0, []), verse(1, [{ type: "quote", text: "O povo" }])],
+      } as unknown as Chapter
+      component.chapterNumber = 9
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelectorAll(
+          ".chapterNumber",
+        ).length,
+      ).toBe(1)
     })
 
     describe("checkIfNextVerseStartsWithQuote", () => {
@@ -2355,6 +2733,26 @@ describe("BibleReaderComponent", () => {
         }
       }
 
+      // Blind playtest: an upright tablet's two columns broke the Psalms
+      // into one- or two-word lines. Two only where each holds ~40 letters.
+      it("give a tablet two columns only where each keeps a reading line", () => {
+        const columns = (px: number) => {
+          const { view } = pagedAt(px)
+          const room = Number.parseFloat(view.width)
+          const least = Number.parseFloat(view.columnWidth)
+          return Math.min(Number(view.columnCount), Math.floor(room / least))
+        }
+        expect(columns(800)).toBe(1)
+        expect(columns(1024)).toBe(2)
+      })
+
+      it("let a phone's page take a single line of a paragraph", () => {
+        const { view } = pagedAt(390)
+
+        expect(view.orphans).toBe("1")
+        expect(view.widows).toBe("1")
+      })
+
       it("keep a phone's side margin inside each page", () => {
         const { view, chapter } = pagedAt(390)
 
@@ -2603,6 +3001,8 @@ describe("BibleReaderComponent", () => {
 
       it("keep only the footer's room in the apps, which draw no arrows", () => {
         document.body.classList.add("native-chrome")
+        // A Mac with a mouse draws scrollbars, which lift the footer.
+        document.documentElement.style.scrollbarWidth = "none"
         try {
           pagedAt(390)
           const host = fixture.nativeElement as HTMLElement
@@ -2612,8 +3012,42 @@ describe("BibleReaderComponent", () => {
             ).getBoundingClientRect()
           expect(
             box(".paged-view-container").bottom - box(".paged-view").bottom,
-          ).toBeCloseTo(78, 0)
+          ).toBeCloseTo(64, 0)
+          // Within the text's side margins (owner), not to the screen's edges.
+          const footer = host.querySelector(".copyright-footer") as HTMLElement
+          expect(getComputedStyle(footer).paddingLeft).toBe("20px")
+          expect(getComputedStyle(footer).paddingRight).toBe("20px")
+          // Smaller (owner): the copyright fits that room, under the text.
+          expect(
+            window.innerHeight - box(".copyright-footer").top,
+          ).toBeLessThanOrEqual(64)
         } finally {
+          document.documentElement.style.scrollbarWidth = ""
+          document.body.classList.remove("native-chrome")
+        }
+      })
+
+      // The open iPhone Duo upright (669 pt): its copyright is one line
+      // shorter than a phone's, and the page left two lines of blank above it.
+      it("keep less room for the footer where its small print fits one line", () => {
+        document.body.classList.add("native-chrome")
+        // A Mac with a mouse draws scrollbars, which lift the footer.
+        document.documentElement.style.scrollbarWidth = "none"
+        try {
+          pagedAt(669)
+          const host = fixture.nativeElement as HTMLElement
+          const box = (selector: string) =>
+            (
+              host.querySelector(selector) as HTMLElement
+            ).getBoundingClientRect()
+          expect(
+            box(".paged-view-container").bottom - box(".paged-view").bottom,
+          ).toBeCloseTo(48, 0)
+          expect(
+            window.innerHeight - box(".copyright-footer").top,
+          ).toBeLessThanOrEqual(48)
+        } finally {
+          document.documentElement.style.scrollbarWidth = ""
           document.body.classList.remove("native-chrome")
         }
       })
@@ -2735,7 +3169,7 @@ describe("BibleReaderComponent", () => {
     })
 
     // The reader's choice in the menu (TextAlignService), over the default.
-    it("sets the text ragged-right and unhyphenated when chosen", () => {
+    it("sets the text ragged-right, still hyphenated, when chosen", () => {
       const block = render("scrolling").querySelector(
         ".bookBlock",
       ) as HTMLElement
@@ -2744,7 +3178,7 @@ describe("BibleReaderComponent", () => {
       document.documentElement.classList.add("ragged-text")
       try {
         expect(getComputedStyle(block).textAlign).toBe("start")
-        expect(getComputedStyle(block).hyphens).toBe("manual")
+        expect(getComputedStyle(block).hyphens).toBe("auto")
       } finally {
         document.documentElement.classList.remove("ragged-text")
       }
@@ -2829,6 +3263,805 @@ describe("BibleReaderComponent", () => {
 
     expect(main.length).toBe(1)
     expect(main[0].querySelector(".bookBlock")).not.toBeNull()
+  })
+
+  // The book changes as soon as the route does, the chapter only once it loads.
+  describe("the floating control", () => {
+    beforeEach(async () => {
+      TestBed.resetTestingModule()
+      await setUpTestBed({ imports: [MatSidenavModule] })
+      fixture = TestBed.createComponent(BibleReaderComponent)
+      component = fixture.componentInstance
+    })
+
+    // The control glides the text along; the reader only marks the verse.
+    it("marks the verse +365 reads, and only that one", () => {
+      fixture.detectChanges()
+      component.books = [component.book]
+      component.chapter = {
+        bookId: "gen",
+        number: 3,
+        verses: [1, 2, 3].map((number) => ({
+          bookId: "gen",
+          chapterNumber: 3,
+          number,
+          text: [],
+        })),
+      } as unknown as Chapter
+      component.chapterNumber = 3
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+      const verse = (number: number) =>
+        fixture.nativeElement.querySelector(`[id="${number}"]`) as HTMLElement
+      const content = fixture.nativeElement.querySelector(
+        "mat-drawer-content",
+      ) as HTMLElement
+      const scrollBy = vi.spyOn(content, "scrollBy")
+
+      component.onReadingVerse(2)
+      fixture.detectChanges()
+      expect(verse(2).classList).toContain("verse-reading")
+      component.onReadingVerse(3)
+      fixture.detectChanges()
+      expect(verse(3).classList).toContain("verse-reading")
+      expect(verse(2).classList).not.toContain("verse-reading")
+      component.onReadingVerse(null)
+      fixture.detectChanges()
+      expect(fixture.nativeElement.querySelector(".verse-reading")).toBeNull()
+      expect(scrollBy).not.toHaveBeenCalled()
+
+      // Hiding the control takes the mark with it.
+      setAutoScrollPreference(component, true)
+      component.onReadingVerse(2)
+      component.toggleAutoScrollControlsVisibility()
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+      expect(fixture.nativeElement.querySelector(".verse-reading")).toBeNull()
+    })
+
+    it("turns the pages read-along asks for, in pages only", () => {
+      const pagedNav = { nextPage: vi.fn(), scrollToPage: vi.fn() }
+      Object.defineProperty(component, "pagedNav", { value: pagedNav })
+      const verse = document.createElement("div")
+
+      component.onPageTurn("next")
+      expect(pagedNav.nextPage).not.toHaveBeenCalled()
+
+      component.viewMode = "paged"
+      component.onPageTurn("next")
+      component.onPageTurn(verse)
+      expect(pagedNav.nextPage).toHaveBeenCalledWith("smooth")
+      expect(pagedNav.scrollToPage).toHaveBeenCalledWith(verse, "smooth")
+
+      // Reduced motion: both turns jump.
+      vi.spyOn(window, "matchMedia").mockReturnValue({
+        matches: true,
+      } as MediaQueryList)
+      component.onPageTurn("next")
+      component.onPageTurn(verse)
+      expect(pagedNav.nextPage).toHaveBeenLastCalledWith("auto")
+      expect(pagedNav.scrollToPage).toHaveBeenLastCalledWith(verse, "auto")
+    })
+
+    it("gets the chapter on screen, not the book coming", () => {
+      fixture.detectChanges()
+      component.books = [component.book]
+      setAutoScrollPreference(component, true)
+      component.chapter = { bookId: "gen", number: 3, verses: [] } as Chapter
+      component.chapterNumber = 3
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+      component.book = { ...component.book, id: "exo" } as Book
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+
+      const controls = fixture.nativeElement.querySelector(
+        "app-auto-scroll-controls",
+      ) as { bookId?: string; chapter?: number } | null
+      expect(controls).not.toBeNull()
+      expect(controls?.bookId).toBe("gen")
+      expect(controls?.chapter).toBe(3)
+    })
+
+    // Owner: Lc 1's ticks read 4, 25, 38…: the data keeps a heading at the
+    // end of the verse before the section it opens.
+    it("hands the player the verses that open a section, the same array while the chapter stays", () => {
+      fixture.detectChanges()
+      component.books = [component.book]
+      setAutoScrollPreference(component, true)
+      const heading = { type: "section", tag: "s1", text: "Título" }
+      const plain = { type: "text", text: "..." }
+      component.chapter = {
+        bookId: "gen",
+        number: 3,
+        verses: [
+          { number: 1, text: [heading, plain] },
+          { number: 2, text: [plain] },
+          { number: 7, text: [plain, heading] },
+          { number: 8, text: [plain] },
+        ],
+      } as unknown as Chapter
+      component.chapterNumber = 3
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+
+      const controls = fixture.nativeElement.querySelector(
+        "app-auto-scroll-controls",
+      ) as { sectionStarts?: number[] } | null
+      expect(controls?.sectionStarts).toEqual([1, 8])
+      expect(component.sectionStarts).toBe(component.sectionStarts)
+      component.chapter = { bookId: "gen", number: 4, verses: [] } as Chapter
+      expect(component.sectionStarts).toEqual([])
+    })
+
+    // Review: a heading over poetry (quote parts) put its tick on the next
+    // verse, or dropped it on the chapter's last.
+    it("keeps a heading over poetry on its own verse", () => {
+      const heading = { type: "section", tag: "s1", text: "Título" }
+      const poetry = { type: "quote", text: "..." }
+      component.chapter = {
+        bookId: "job",
+        number: 3,
+        verses: [
+          { number: 1, text: [heading, poetry, poetry] },
+          { number: 2, text: [poetry] },
+          { number: 3, text: [heading, poetry] },
+        ],
+      } as unknown as Chapter
+      expect(component.sectionStarts).toEqual([1, 3])
+    })
+  })
+
+  describe("+365 day with the control hidden", () => {
+    beforeEach(async () => {
+      TestBed.resetTestingModule()
+      await setUpTestBed({ imports: [MatSidenavModule] })
+      fixture = TestBed.createComponent(BibleReaderComponent)
+      component = fixture.componentInstance
+    })
+
+    // It went with the +365 pages, though its menu item stayed and About's
+    // text scrolls as a chapter's.
+    it("keeps auto-scroll on the About page", () => {
+      fixture.detectChanges()
+      component.book = {
+        id: "about",
+        abrv: "Sobre",
+        shortName: "Sobre a Bíblia",
+        name: "Sobre a Bíblia",
+        chapterCount: 1,
+      } as Book
+      component.books = [component.book]
+      setAutoScrollPreference(component, true)
+      component.chapter = { bookId: "about", number: 1, verses: [] } as Chapter
+      component.chapterNumber = 1
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+      expect(component.isPage).toBe(true)
+      expect(
+        fixture.nativeElement.querySelector("app-auto-scroll-controls"),
+      ).not.toBeNull()
+    })
+
+    it("shows the player for the day, keeps it once the day lets go, and hides it from the menu", () => {
+      fixture.detectChanges()
+      component.books = [component.book]
+      setAutoScrollPreference(component, false)
+      component.chapter = { bookId: "gen", number: 3, verses: [] } as Chapter
+      component.chapterNumber = 3
+      const controls = () => {
+        ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+        fixture.detectChanges()
+        return fixture.nativeElement.querySelector("app-auto-scroll-controls")
+      }
+      expect(controls()).toBeNull()
+
+      const player = TestBed.inject(PodcastPlayerService)
+      const plan = TestBed.inject(Mais365Service)
+      const episode = {
+        day: 2,
+        title: "Dia 2",
+        url: "dia2",
+        start: 0,
+        end: 300,
+      }
+      player.current.set(episode)
+      plan.active.set({
+        day: 2,
+        title: "A queda",
+        theme: "A queda",
+        url: "dia2",
+        duration: 1466,
+        readings: [{ bookId: "gen", bookName: "Génesis", chapter: 3, episode }],
+        reflection: 900,
+      })
+      // As begin() does: a day listens (review: «Esconder» then did nothing).
+      player.mode.set("audio")
+      expect(controls()).not.toBeNull()
+
+      // Another day's chapter played: the day lets go, the card stays.
+      player.current.set({ ...episode, day: 4, url: "dia4" })
+      TestBed.tick()
+      expect(plan.active()).toBeNull()
+      expect(controls()).not.toBeNull()
+
+      component.toggleAutoScrollControlsVisibility()
+      expect(controls()).toBeNull()
+      expect(component["readingVerse"]()).toBeNull()
+      expect(player.mode()).toBe("scroll")
+    })
+
+    // Owner (Android tablet): the apps' pages had no way to open a chapter's
+    // player. A chapter +365 reads offers it; ✕ puts it away till another.
+    // Review: search, then a result, with the menu's control off and no day
+    // holding one: the chapter's audio played on with nothing to pause it.
+    it("pauses a chapter's audio a new chapter has no control for", () => {
+      fixture.detectChanges()
+      const player = TestBed.inject(PodcastPlayerService)
+      const pause = vi.spyOn(player, "pause").mockImplementation(() => {})
+      const reader = component as unknown as {
+        pauseUncontrolledAudio: () => void
+      }
+      player.playing.set(true)
+      try {
+        setAutoScrollPreference(component, true)
+        reader.pauseUncontrolledAudio()
+        expect(pause).not.toHaveBeenCalled()
+        setAutoScrollPreference(component, false)
+        reader.pauseUncontrolledAudio()
+        expect(pause).toHaveBeenCalledTimes(1)
+        // Review: the menu's «Ouvir» card is a control of its own.
+        player.mode.set("audio")
+        reader.pauseUncontrolledAudio()
+        expect(pause).toHaveBeenCalledTimes(1)
+      } finally {
+        player.playing.set(false)
+        player.mode.set("scroll")
+      }
+    })
+
+    // Owner: the apps' 🎧 goes while a player is open, their pages' own too.
+    it("counts the apps' pages player as open for the 🎧", () => {
+      fixture.detectChanges()
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      vi.spyOn(
+        TestBed.inject(PodcastPlayerService),
+        "episodesFor",
+      ).mockReturnValue(
+        of([{ day: 3, title: "Dia 3", url: "u", start: 0, end: 10 }]),
+      )
+      const reader = component as unknown as {
+        lookUpChapterAudio: () => void
+        menuListening: () => boolean | null
+      }
+      reader.lookUpChapterAudio()
+      expect(reader.menuListening()).toBe(false)
+      component.viewMode = "paged"
+      expect(reader.menuListening()).toBe(true)
+      component.onPlayerClosed()
+      expect(reader.menuListening()).toBe(false)
+      TestBed.inject(PodcastPlayerService).closedInPages.set(false)
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
+    })
+
+    // Review (web): ⏭ while listening unmounted the player mid-lookup and the
+    // next chapter came up paused.
+    it("keeps the chapter's audio answer while listening on the web", () => {
+      fixture.detectChanges()
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      const pending = new Subject<ChapterEpisode[]>()
+      vi.spyOn(
+        TestBed.inject(PodcastPlayerService),
+        "episodesFor",
+      ).mockReturnValue(pending)
+      const reader = component as unknown as {
+        lookUpChapterAudio: () => void
+        chapterAudio: { (): boolean | null; set(value: boolean): void }
+      }
+      reader.chapterAudio.set(true)
+      TestBed.inject(PodcastPlayerService).mode.set("audio")
+      try {
+        component.chapter = { bookId: "exo", number: 2, verses: [] } as Chapter
+        reader.lookUpChapterAudio()
+        expect(reader.chapterAudio()).toBe(true)
+      } finally {
+        TestBed.inject(PodcastPlayerService).mode.set("scroll")
+      }
+    })
+
+    // Review: with the control off nothing mounted to read the place kept.
+    it.each([
+      ["brings back the chapter left playing", "u", "audio"],
+      ["forgets a place left in another chapter", "other", "scroll"],
+    ])("%s", (_, url, mode) => {
+      fixture.detectChanges()
+      setAutoScrollPreference(component, false)
+      const player = TestBed.inject(PodcastPlayerService)
+      player.lastHeard = { url: "u", start: 0, at: 63 }
+      vi.spyOn(player, "episodesFor").mockReturnValue(
+        of([{ day: 3, title: "Dia 3", url, start: 0, end: 100 }]),
+      )
+      component.chapter = { bookId: "gen", number: 3, verses: [] } as Chapter
+      try {
+        ;(
+          component as unknown as { lookUpChapterAudio: () => void }
+        ).lookUpChapterAudio()
+        expect(player.mode()).toBe(mode)
+        expect(player.lastHeard !== null).toBe(mode === "audio")
+      } finally {
+        player.mode.set("scroll")
+        player.lastHeard = null
+      }
+    })
+
+    // Review: a part's own start (its first verse) is what is saved.
+    it("brings back a part of a chapter read over several days", () => {
+      fixture.detectChanges()
+      setAutoScrollPreference(component, false)
+      const player = TestBed.inject(PodcastPlayerService)
+      player.lastHeard = { url: "b", start: 1108, at: 1200 }
+      const part = (url: string, from: number, start: number) => ({
+        day: from,
+        title: "Dia",
+        url,
+        start,
+        end: start + 100,
+        range: [from, from + 7] as [number, number],
+        verses: [[from, start + 8.6] as [number, number]],
+      })
+      vi.spyOn(player, "episodesFor").mockReturnValue(
+        of([part("a", 1, 0), part("b", 9, 1100)]),
+      )
+      component.chapter = { bookId: "psa", number: 119, verses: [] } as Chapter
+      try {
+        ;(
+          component as unknown as { lookUpChapterAudio: () => void }
+        ).lookUpChapterAudio()
+        expect(player.mode()).toBe("audio")
+      } finally {
+        player.mode.set("scroll")
+        player.lastHeard = null
+      }
+    })
+
+    // Review: listening, a chapter with no episode mounts no card to pause by.
+    it("pauses audio left playing over a chapter with no episode", () => {
+      fixture.detectChanges()
+      setAutoScrollPreference(component, false)
+      const player = TestBed.inject(PodcastPlayerService)
+      player.mode.set("audio")
+      player.playing.set(true)
+      const pause = vi.spyOn(player, "pause").mockImplementation(() => {})
+      vi.spyOn(player, "episodesFor").mockReturnValue(of([]))
+      component.chapter = { bookId: "exo", number: 9, verses: [] } as Chapter
+      try {
+        ;(
+          component as unknown as { lookUpChapterAudio: () => void }
+        ).lookUpChapterAudio()
+        expect(pause).toHaveBeenCalled()
+      } finally {
+        player.playing.set(false)
+        player.mode.set("scroll")
+      }
+    })
+
+    // Blind tests (iOS): turning to pages opened the player over page 1.
+    it("offers the apps' pages player tucked when turning to pages", () => {
+      fixture.detectChanges()
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
+      const player = TestBed.inject(PodcastPlayerService)
+      player.collapsed.set(false)
+      try {
+        component.viewMode = "scrolling"
+        component.onToggleViewMode()
+        expect(player.collapsed()).toBe(true)
+      } finally {
+        player.collapsed.set(false)
+        Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
+      }
+    })
+
+    // Review: a request failing on a view toggle read as «no audio».
+    it("does not ask again for a chapter known to have audio when the view turns", () => {
+      fixture.detectChanges()
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
+      const player = TestBed.inject(PodcastPlayerService)
+      const episodes = vi
+        .spyOn(player, "episodesFor")
+        .mockReturnValue(
+          of([{ day: 3, title: "Dia 3", url: "u", start: 0, end: 10 }]),
+        )
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      const reader = component as unknown as {
+        lookUpChapterAudio: () => void
+        chapterAudio: () => boolean | null
+      }
+      try {
+        reader.lookUpChapterAudio()
+        episodes.mockClear()
+        episodes.mockReturnValue(of([]))
+        component.onToggleViewMode()
+        expect(episodes).not.toHaveBeenCalled()
+        expect(reader.chapterAudio()).toBe(true)
+      } finally {
+        player.collapsed.set(false)
+        Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
+      }
+    })
+
+    it("offers a chapter's player in the apps' pages, until its ✕", () => {
+      fixture.detectChanges()
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
+      setAutoScrollPreference(component, false)
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      component.chapterNumber = 1
+      vi.spyOn(
+        TestBed.inject(PodcastPlayerService),
+        "episodesFor",
+      ).mockReturnValue(
+        of([{ day: 3, title: "Dia 3", url: "u", start: 0, end: 10 }]),
+      )
+      const reader = component as unknown as {
+        lookUpChapterAudio: () => void
+        nativePagedPlayer: () => boolean
+      }
+      component.viewMode = "paged"
+      reader.lookUpChapterAudio()
+      expect(reader.nativePagedPlayer()).toBe(true)
+      component.onPlayerClosed()
+      expect(reader.nativePagedPlayer()).toBe(false)
+      // Looked up again (back from search, a new reader): still put away.
+      reader.lookUpChapterAudio()
+      expect(reader.nativePagedPlayer()).toBe(false)
+      // Another chapter: still put away (owner: it kept reopening), and so
+      // after a relaunch; the 🎧 opens it again.
+      component.chapter = { bookId: "exo", number: 2, verses: [] } as Chapter
+      component.chapterNumber = 2
+      reader.lookUpChapterAudio()
+      expect(reader.nativePagedPlayer()).toBe(false)
+      expect(localStorage.getItem("audioClosedInPages")).toBe("true")
+      component.toggleListening()
+      expect(reader.nativePagedPlayer()).toBe(true)
+      TestBed.inject(PodcastPlayerService).mode.set("scroll")
+      // Review: shown but not played yet, the menu's «Fechar o leitor» closes
+      // it at the first tap, not opening it again.
+      component.toggleListening()
+      expect(reader.nativePagedPlayer()).toBe(false)
+      component.toggleListening()
+      TestBed.inject(PodcastPlayerService).mode.set("scroll")
+      // Stepping on (⏭), the player stays while the next chapter is asked
+      // about: unmounted, it lost the step and paused (review).
+      const pending = new Subject<ChapterEpisode[]>()
+      vi.mocked(
+        TestBed.inject(PodcastPlayerService).episodesFor,
+      ).mockReturnValue(pending)
+      component.chapter = { bookId: "exo", number: 3, verses: [] } as Chapter
+      reader.lookUpChapterAudio()
+      expect(reader.nativePagedPlayer()).toBe(true)
+      pending.next([])
+      expect(reader.nativePagedPlayer()).toBe(false)
+      component.viewMode = "scrolling"
+      expect(reader.nativePagedPlayer()).toBe(false)
+      TestBed.inject(PodcastPlayerService).closedInPages.set(false)
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: false })
+    })
+
+    // Review: in the web's pages the control is only the player; ✕ left it up.
+    it("puts the web's pages player away for the chapter on its ✕", () => {
+      fixture.detectChanges()
+      setAutoScrollPreference(component, true)
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      component.viewMode = "paged"
+      const reader = component as unknown as { controlShown: () => boolean }
+      expect(reader.controlShown()).toBe(true)
+      component.onPlayerClosed()
+      expect(reader.controlShown()).toBe(false)
+      component.viewMode = "scrolling"
+      expect(reader.controlShown()).toBe(true)
+      // Another chapter in pages: still put away, until the 🎧 opens it.
+      component.viewMode = "paged"
+      component.chapter = { bookId: "exo", number: 2, verses: [] } as Chapter
+      expect(reader.controlShown()).toBe(false)
+      component.toggleListening()
+      expect(reader.controlShown()).toBe(true)
+      TestBed.inject(PodcastPlayerService).mode.set("scroll")
+    })
+
+    // Review: the web's pages card has no ✕; the first 🎧 tap started playback.
+    it("closes the web's pages card on the first 🎧 tap, not starting playback", () => {
+      fixture.detectChanges()
+      setAutoScrollPreference(component, true)
+      component.chapter = { bookId: "gen", number: 2, verses: [] } as Chapter
+      component.viewMode = "paged"
+      const player = TestBed.inject(PodcastPlayerService)
+      const reader = component as unknown as {
+        chapterAudio: { set(value: boolean): void }
+        controlShown: () => boolean
+        menuListening: () => boolean | null
+      }
+      reader.chapterAudio.set(true)
+      expect(reader.controlShown()).toBe(true)
+      expect(reader.menuListening()).toBe(true)
+
+      component.toggleListening()
+
+      expect(reader.controlShown()).toBe(false)
+      expect(player.playOnOpen()).not.toBe(true)
+      expect(reader.menuListening()).toBe(false)
+    })
+
+    // Owner: listening is its own, opened and closed from the menu.
+    it("opens and closes the chapter's player from the menu, apart from auto-scroll", () => {
+      fixture.detectChanges()
+      setAutoScrollPreference(component, false)
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      const player = TestBed.inject(PodcastPlayerService)
+      const reader = component as unknown as {
+        chapterAudio: { set(value: boolean): void }
+        menuListening: () => boolean | null
+      }
+      reader.chapterAudio.set(true)
+      expect(reader.menuListening()).toBe(false)
+      component.toggleListening()
+      expect(player.mode()).toBe("audio")
+      // Blind tests: it plays as it opens, not paused at 0:00.
+      expect(player.playOnOpen()).toBe(true)
+      player.playOnOpen.set(false)
+      expect(reader.menuListening()).toBe(true)
+      // Auto-scroll is untouched by it.
+      expect(component.showAutoScrollControls).toBe(false)
+      // Review: on a chapter with no episode, the hidden auto-scroll buttons
+      // didn't come back in its place.
+      reader.chapterAudio.set(false)
+      fixture.detectChanges()
+      expect(
+        fixture.nativeElement.querySelector("app-auto-scroll-controls"),
+      ).toBeNull()
+      reader.chapterAudio.set(true)
+      // Owner: open, the 🎧 closes it, and a sleep timer with it (nothing
+      // plays any more, so it must not carry into the next episode).
+      const stop = vi.spyOn(player, "stop")
+      player.setSleep(15)
+      component.toggleListening()
+      expect(stop).toHaveBeenCalled()
+      expect(player.mode()).toBe("scroll")
+      expect(player.sleepAt()).toBeNull()
+      reader.chapterAudio.set(false)
+      expect(reader.menuListening()).toBeNull()
+    })
+
+    it("leaves «Mostrar o leitor» out of the menu in pages +365 doesn't read", () => {
+      fixture.detectChanges()
+      setAutoScrollPreference(component, false)
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      component.chapterNumber = 1
+      const episodesFor = vi
+        .spyOn(TestBed.inject(PodcastPlayerService), "episodesFor")
+        .mockReturnValue(of([]))
+      const reader = component as unknown as {
+        lookUpChapterAudio: () => void
+        menuControlVisible: () => boolean | null
+      }
+      component.viewMode = "scrolling"
+      reader.lookUpChapterAudio()
+      // Asked in every view: the menu's «Ouvir este capítulo» needs it (owner).
+      expect(episodesFor).toHaveBeenCalledWith("exo", 1)
+      expect(reader.menuControlVisible()).toBe(false)
+      episodesFor.mockClear()
+
+      component.viewMode = "paged"
+      reader.lookUpChapterAudio()
+      expect(episodesFor).toHaveBeenCalledWith("exo", 1)
+      expect(reader.menuControlVisible()).toBeNull()
+
+      episodesFor.mockReturnValue(
+        of([{ day: 3, title: "Dia 3", url: "u", start: 0, end: 10 }]),
+      )
+      reader.lookUpChapterAudio()
+      expect(reader.menuControlVisible()).toBe(false)
+
+      // A day that let go still holds its card's place, but plays nothing
+      // in a chapter +365 doesn't read: no «Esconder» for a player not there.
+      episodesFor.mockReturnValue(of([]))
+      reader.lookUpChapterAudio()
+      ;(
+        component as unknown as { heldByPlan: { set(v: boolean): void } }
+      ).heldByPlan.set(true)
+      expect(reader.menuControlVisible()).toBeNull()
+    })
+
+    it("hides at the first «Esconder» with the preference on and a day holding it", () => {
+      fixture.detectChanges()
+      component.books = [component.book]
+      setAutoScrollPreference(component, true)
+      component.chapter = { bookId: "gen", number: 3, verses: [] } as Chapter
+      component.chapterNumber = 3
+      const controls = () => {
+        ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+        fixture.detectChanges()
+        return fixture.nativeElement.querySelector("app-auto-scroll-controls")
+      }
+      const player = TestBed.inject(PodcastPlayerService)
+      const episode = {
+        day: 2,
+        title: "Dia 2",
+        url: "dia2",
+        start: 0,
+        end: 300,
+      }
+      player.current.set(episode)
+      TestBed.inject(Mais365Service).active.set({
+        day: 2,
+        title: "A queda",
+        theme: "A queda",
+        url: "dia2",
+        duration: 1466,
+        readings: [{ bookId: "gen", bookName: "Génesis", chapter: 3, episode }],
+        reflection: 900,
+      })
+      expect(controls()).not.toBeNull()
+      component.onReadingVerse(4)
+
+      component.toggleAutoScrollControlsVisibility()
+      expect(controls()).toBeNull()
+      expect(component["readingVerse"]()).toBeNull()
+      expect(component.showAutoScrollControls).toBe(false)
+      // The day goes with the card: no unseen playing, no pages turned.
+      expect(TestBed.inject(Mais365Service).active()).toBeNull()
+      expect(player.throughEpisode()).toBe(false)
+
+      // «Mostrar» brings it back.
+      component.toggleAutoScrollControlsVisibility()
+      expect(controls()).not.toBeNull()
+    })
+
+    // «Esconder» outside a day: the chapter's audio let go, not left for the
+    // lock screen to resume with no player on screen.
+    it("lets a chapter's audio go when the control is hidden", () => {
+      fixture.detectChanges()
+      setAutoScrollPreference(component, true)
+      const player = TestBed.inject(PodcastPlayerService)
+      player.current.set({
+        day: 3,
+        title: "Génesis 3",
+        url: "u",
+        start: 0,
+        end: 10,
+      })
+      component.toggleAutoScrollControlsVisibility()
+      expect(player.current()).toBeNull()
+    })
+
+    // Owner: a day's player never vanishes and comes back. A new reader (the
+    // +365 page left for a reading) has no chapter for a moment: it keeps one.
+    it("keeps a day's player while the chapter loads", () => {
+      fixture.detectChanges()
+      component.chapter = undefined as unknown as Chapter
+      const controls = () => {
+        ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+        fixture.detectChanges()
+        return fixture.nativeElement.querySelectorAll(
+          "app-auto-scroll-controls",
+        )
+      }
+      expect(controls().length).toBe(0)
+      const episode = {
+        day: 2,
+        title: "Dia 2",
+        url: "dia2",
+        start: 0,
+        end: 300,
+      }
+      TestBed.inject(PodcastPlayerService).current.set(episode)
+      TestBed.inject(Mais365Service).active.set({
+        day: 2,
+        title: "A queda",
+        theme: "A queda",
+        url: "dia2",
+        duration: 1466,
+        readings: [{ bookId: "gen", bookName: "Génesis", chapter: 3, episode }],
+        reflection: 900,
+      })
+      try {
+        expect(controls().length).toBe(1)
+      } finally {
+        TestBed.inject(Mais365Service).active.set(null)
+      }
+    })
+
+    it("lets the apps' ✕ take away a control only a day held", () => {
+      fixture.detectChanges()
+      component.books = [component.book]
+      setAutoScrollPreference(component, false)
+      component.chapter = { bookId: "gen", number: 3, verses: [] } as Chapter
+      component.chapterNumber = 3
+      const controls = () => {
+        ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+        fixture.detectChanges()
+        return fixture.nativeElement.querySelector("app-auto-scroll-controls")
+      }
+      const episode = {
+        day: 2,
+        title: "Dia 2",
+        url: "dia2",
+        start: 0,
+        end: 300,
+      }
+      TestBed.inject(PodcastPlayerService).current.set(episode)
+      const plan = TestBed.inject(Mais365Service)
+      plan.active.set({
+        day: 2,
+        title: "A queda",
+        theme: "A queda",
+        url: "dia2",
+        duration: 1466,
+        readings: [{ bookId: "gen", bookName: "Génesis", chapter: 3, episode }],
+        reflection: 900,
+      })
+      expect(controls()).not.toBeNull()
+      plan.active.set(null)
+      // What the control's playerClosed output, the ✕, calls.
+      component.onPlayerClosed()
+      expect(controls()).toBeNull()
+      expect(component.showAutoScrollControls).toBe(false)
+    })
+  })
+
+  // Review: ✕ on the player shown while a chapter loads left the day's hold on
+  // the control, which came up on the chapter once it had loaded.
+  it("lets ✕ on the player shown while a chapter loads release the day's hold", () => {
+    fixture.detectChanges()
+    component.books = [component.book]
+    component.chapter = undefined
+    // A stream in the player, or the plan takes the day for over.
+    const episode = { day: 2, title: "Dia 2", url: "dia2", start: 0, end: 300 }
+    TestBed.inject(PodcastPlayerService).current.set(episode)
+    const plan = TestBed.inject(Mais365Service)
+    plan.active.set({
+      day: 2,
+      title: "A queda",
+      theme: "A queda",
+      url: "dia2",
+      duration: 1466,
+      readings: [{ bookId: "gen", bookName: "Génesis", chapter: 3, episode }],
+      reflection: 900,
+    })
+    ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+    fixture.detectChanges()
+    const held = component as unknown as { heldByPlan: () => boolean }
+    expect(held.heldByPlan()).toBe(true)
+    try {
+      fixture.debugElement
+        .query(By.css("app-auto-scroll-controls"))
+        .triggerEventHandler("playerClosed")
+      expect(held.heldByPlan()).toBe(false)
+    } finally {
+      plan.active.set(null)
+    }
+  })
+
+  // Review: a day heard to its end left the hold, and with the control off
+  // auto-scroll buttons came up.
+  it.each([
+    ["lets the day's hold go once it is heard out", "scroll", false],
+    ["keeps the player when the day lets go still listening", "audio", true],
+  ] as const)("%s", (_, mode, held) => {
+    fixture.detectChanges()
+    const player = TestBed.inject(PodcastPlayerService)
+    const plan = TestBed.inject(Mais365Service)
+    const reader = component as unknown as { heldByPlan: () => boolean }
+    player.mode.set("audio")
+    plan.active.set({ day: 2 } as NonNullable<ReturnType<typeof plan.active>>)
+    try {
+      expect(reader.heldByPlan()).toBe(true)
+      plan.active.set(null)
+      player.mode.set(mode)
+      expect(reader.heldByPlan()).toBe(held)
+    } finally {
+      plan.active.set(null)
+      player.mode.set("scroll")
+    }
   })
 
   describe("Drawer Actions", () => {
@@ -3200,6 +4433,152 @@ describe("BibleReaderComponent", () => {
       expect(main[0].querySelector(".chapterBlock")).not.toBeNull()
     })
 
+    describe("the player", () => {
+      const controls = () => {
+        ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+        fixture.detectChanges()
+        return fixture.debugElement.query(
+          By.css("study-layout > app-auto-scroll-controls"),
+        )
+      }
+      const player = () => TestBed.inject(PodcastPlayerService)
+
+      /** Study mode on screen, its columns drawn. */
+      async function drawColumns(): Promise<void> {
+        await turnStudyModeOn()
+        fixture.detectChanges()
+        const blocks = await fixture.getDeferBlocks()
+        await blocks[1].render(DeferBlockState.Complete)
+        // The layout is a bare element in these specs: it stands for its pane.
+        fixture.nativeElement
+          .querySelector("study-layout")
+          .classList.add("study-pane")
+        // The pass that finds it, as the layout's `ready` brings.
+        controls()
+      }
+
+      beforeEach(() => {
+        setAutoScrollPreference(component, false)
+        vi.spyOn(player(), "episodesFor").mockReturnValue(
+          of([{ day: 3, title: "Dia 3", url: "u", start: 0, end: 10 }]),
+        )
+      })
+
+      afterEach(() => {
+        TestBed.inject(Mais365Service).active.set(null)
+        player().mode.set("scroll")
+        player().playing.set(false)
+        player().closedInPages.set(false)
+      })
+
+      // «Ouvir este capítulo» played nothing there: no player was drawn.
+      it("opens under the text, told of the chapter it plays, and closes", async () => {
+        fixture.detectChanges()
+        await fixture.whenStable()
+        await drawColumns()
+        const reader = component as unknown as {
+          menuListening: () => boolean | null
+        }
+        expect(reader.menuListening()).toBe(false)
+        expect(controls()).toBeNull()
+
+        component.toggleListening()
+        fixture.detectChanges()
+
+        const chapter = component.chapter as Chapter
+        const opened = controls().nativeElement
+        expect(opened.inColumn).toBe(true)
+        expect(opened.scrollElement).toBe(
+          fixture.nativeElement.querySelector(".study-pane"),
+        )
+        expect(opened.bookId).toBe(chapter.bookId)
+        expect(opened.chapter).toBe(chapter.number)
+        expect(opened.chapterCount).toBe(component.book.chapterCount)
+        expect(reader.menuListening()).toBe(true)
+
+        component.toggleListening()
+        fixture.detectChanges()
+
+        expect(controls()).toBeNull()
+      })
+
+      it("marks the verse being read, and turns the chapter for ⏮ ⏭", async () => {
+        fixture.detectChanges()
+        await fixture.whenStable()
+        await drawColumns()
+        component.chapter = {
+          ...(component.chapter as Chapter),
+          verses: [{ number: 1, text: [] }],
+        } as unknown as Chapter
+        component.toggleListening()
+        controls()
+        const verse = fixture.nativeElement.querySelector(
+          "study-layout verse",
+        ) as HTMLElement
+
+        controls().triggerEventHandler("readingVerse", Number(verse.id))
+        controls()
+        expect(verse.classList).toContain("verse-reading")
+
+        const next = vi.spyOn(component, "goToNextChapter").mockReturnValue()
+        const previous = vi
+          .spyOn(component, "goToPreviousChapter")
+          .mockReturnValue()
+        controls().triggerEventHandler("chapterStep", 1)
+        controls().triggerEventHandler("chapterStep", -1)
+        expect(next).toHaveBeenCalledTimes(1)
+        expect(previous).toHaveBeenCalledWith(true)
+      })
+
+      it("carries a chapter already playing into the columns", async () => {
+        fixture.detectChanges()
+        await fixture.whenStable()
+        component.toggleListening()
+        player().playing.set(true)
+        const pause = vi.spyOn(player(), "pause")
+        const stop = vi.spyOn(player(), "stop")
+        fixture.detectChanges()
+
+        await drawColumns()
+
+        expect(controls()).not.toBeNull()
+        expect(pause).not.toHaveBeenCalled()
+        expect(stop).not.toHaveBeenCalled()
+      })
+
+      // A day under way had no player there, auto-scroll's preference being off.
+      it("keeps a +365 day's in the columns, and lets it go on ✕", async () => {
+        fixture.detectChanges()
+        await fixture.whenStable()
+        const episode = {
+          day: 2,
+          title: "Dia 2",
+          url: "d2",
+          start: 0,
+          end: 300,
+        }
+        player().current.set(episode)
+        TestBed.inject(Mais365Service).active.set({
+          day: 2,
+          title: "A queda",
+          theme: "A queda",
+          url: "d2",
+          duration: 1466,
+          readings: [
+            { bookId: "gen", bookName: "Génesis", chapter: 3, episode },
+          ],
+          reflection: 900,
+        })
+        await drawColumns()
+
+        expect(controls()).not.toBeNull()
+        controls().triggerEventHandler("playerClosed")
+
+        const held = component as unknown as { heldByPlan: () => boolean }
+        expect(held.heldByPlan()).toBe(false)
+      })
+    })
+
     // The columns were projected inside the @defer, so the page was empty while
     // the chunk came (a second on a slow link) and for good if it never did.
     it("keeps the one-column chapter until the chunk has arrived", async () => {
@@ -3290,13 +4669,15 @@ describe("BibleReaderComponent", () => {
       expect(component.effectiveViewMode).toBe("scrolling")
     })
 
-    // Auto-scroll's controls follow the text: where it pages they are away, and
-    // study mode scrolls whatever the stored view mode says.
+    // Auto-scroll's controls follow the text: where the apps page they are away
+    // (the website's pages keep the +365 player), and study mode scrolls
+    // whatever the stored view mode says.
     it("shows auto-scroll's controls where the text scrolls, study mode's included", async () => {
       fixture.detectChanges()
       await fixture.whenStable()
       setAutoScrollPreference(component, true)
       component.viewMode = "paged"
+      component["nativeChrome"] = { enabled: true } as never
       expect(component.showAutoScrollControls).toBe(false)
 
       await turnStudyModeOn()
@@ -3365,13 +4746,183 @@ describe("BibleReaderComponent", () => {
       expect(component.showAutoScrollControls).toBe(false)
     })
 
-    it("brings the auto-scroll controls back after the pages", () => {
+    // Pages don't scroll, but the control plays +365 there (its «Ouvir» only).
+    it("keeps the control through the pages, stopping the scroll", () => {
+      component.toggleAutoScrollControlsVisibility()
+
+      component.onToggleViewMode()
+      expect(component.showAutoScrollControls).toBe(true)
+      expect(autoScrollServiceSpy.stop).toHaveBeenCalled()
+      component.onToggleViewMode()
+      expect(component.showAutoScrollControls).toBe(true)
+    })
+
+    // Review: the menu's «Ouvir» lost its episode on a turn of the view.
+    it("keeps the menu's «Ouvir» playing through a change of view", () => {
+      const player = TestBed.inject(PodcastPlayerService)
+      const stop = vi.spyOn(player, "stop").mockImplementation(() => {})
+      const pause = vi.spyOn(player, "pause").mockImplementation(() => {})
+      setAutoScrollPreference(component, false)
+      player.mode.set("audio")
+      try {
+        component.onToggleViewMode()
+        component.onToggleViewMode()
+        expect(stop).not.toHaveBeenCalled()
+        expect(pause).not.toHaveBeenCalled()
+      } finally {
+        player.mode.set("scroll")
+      }
+    })
+
+    // «Texto contínuo» closed the pages' own player: scrolling shows it only
+    // in «audio» mode, which the pages' player never set.
+    for (const native of [true, false]) {
+      // The web's pages show no player with the control hidden.
+      for (const controls of native ? [true, false] : [true]) {
+        it(`keeps the pages' player through «Texto contínuo» (native ${native}, controls ${controls})`, () => {
+          Object.assign(TestBed.inject(NativeChromeService), {
+            enabled: native,
+          })
+          const player = TestBed.inject(PodcastPlayerService)
+          player.closedInPages.set(false)
+          const stop = vi.spyOn(player, "stop").mockImplementation(() => {})
+          const pause = vi.spyOn(player, "pause").mockImplementation(() => {})
+          component.chapter = {
+            bookId: "exo",
+            number: 1,
+            verses: [],
+          } as Chapter
+          component.viewMode = "paged"
+          setAutoScrollPreference(component, controls)
+          component["chapterAudio"].set(true)
+
+          component.onToggleViewMode()
+          expect(player.mode()).toBe("audio")
+          expect(stop).not.toHaveBeenCalled()
+          expect(pause).not.toHaveBeenCalled()
+
+          component.onToggleViewMode()
+          expect(player.mode()).toBe("audio")
+          expect(stop).not.toHaveBeenCalled()
+          player.mode.set("scroll")
+        })
+      }
+    }
+
+    // iOS Duo: closed in «Texto contínuo» (✕ or the 🎧), the player came back
+    // on switching to «Página a página». Closed stays closed until asked for.
+    it("keeps the player closed in scrolling shut when switching to pages", () => {
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
+      const player = TestBed.inject(PodcastPlayerService)
+      player.setClosedInPages(false)
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      component["chapterAudio"].set(true)
+      component.viewMode = "scrolling"
+
+      component.onPlayerClosed()
+      component.onToggleViewMode()
+
+      expect(component.viewMode).toBe("paged")
+      expect(component["nativePagedPlayer"]()).toBe(false)
+      player.setClosedInPages(false)
+    })
+
+    // The apps' native bar has no +365 mode: in pages it could only offer
+    // auto-scroll, and their menu can't hide it there.
+    it("keeps the apps' native bar out of the pages", () => {
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
       component.toggleAutoScrollControlsVisibility()
 
       component.onToggleViewMode()
       expect(component.showAutoScrollControls).toBe(false)
       component.onToggleViewMode()
       expect(component.showAutoScrollControls).toBe(true)
+    })
+
+    // The control unmounted with the audio playing on and no way to pause it.
+    // Review: stopped, the pages' own player came up with the chapter gone.
+    // Review: from scrolling the apps hadn't asked for the chapter's audio,
+    // and the toggle paused it before the pages' player could show.
+    const toPages = (answer: Subject<ChapterEpisode[]>) => {
+      Object.assign(TestBed.inject(NativeChromeService), { enabled: true })
+      component.toggleAutoScrollControlsVisibility()
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      const player = TestBed.inject(PodcastPlayerService)
+      player.closedInPages.set(false)
+      vi.spyOn(player, "episodesFor").mockReturnValue(answer)
+      const stop = vi.spyOn(player, "stop")
+      const pause = vi.spyOn(player, "pause")
+      component.onToggleViewMode()
+      return { stop, pause }
+    }
+
+    it("keeps a chapter's audio for the apps' pages' own player", () => {
+      const answer = new Subject<ChapterEpisode[]>()
+      const { stop, pause } = toPages(answer)
+      // Not known yet: nothing paused.
+      expect(pause).not.toHaveBeenCalled()
+      answer.next([{ day: 3, title: "Dia 3", url: "u", start: 0, end: 10 }])
+      expect(stop).not.toHaveBeenCalled()
+      expect(pause).not.toHaveBeenCalled()
+    })
+
+    // Review: answered after turning back to scrolling, it paused the audio
+    // under the control there.
+    it("leaves the audio alone when the answer comes back in scrolling", () => {
+      const answer = new Subject<ChapterEpisode[]>()
+      const { stop, pause } = toPages(answer)
+      component.onToggleViewMode()
+      answer.next([])
+      expect(pause).not.toHaveBeenCalled()
+      expect(stop).not.toHaveBeenCalled()
+    })
+
+    // Blind playtest: an opened chapter didn't scroll with the keyboard
+    // until a note was tabbed to; focus had dropped to the page.
+    it("gives the text focus the page lost on opening a chapter", () => {
+      const text = document.body.appendChild(document.createElement("div"))
+      component.drawerContent = new ElementRef(text)
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      component["focusTextIfLost"]()
+      expect(document.activeElement).toBe(text)
+      text.remove()
+    })
+
+    it("leaves focus for the player on a chapter a +365 day turned to", () => {
+      const text = document.body.appendChild(document.createElement("div"))
+      component.drawerContent = new ElementRef(text)
+      component.chapter = { bookId: "exo", number: 1, verses: [] } as Chapter
+      TestBed.inject(PodcastPlayerService).throughEpisode.set(true)
+      TestBed.inject(Mais365Service).active.set({
+        day: 3,
+        title: "T",
+        theme: "T",
+        url: "u",
+        duration: 100,
+        readings: [
+          {
+            bookId: "exo",
+            bookName: "Êxodo",
+            chapter: 1,
+            episode: { day: 3, title: "Dia 3", url: "u", start: 0, end: 10 },
+          },
+        ],
+        reflection: 90,
+      })
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      component["focusTextIfLost"]()
+      expect(document.activeElement).not.toBe(text)
+      text.remove()
+    })
+
+    it("pauses a chapter's audio in the apps' pages when their player won't show", () => {
+      const answer = new Subject<ChapterEpisode[]>()
+      const { stop, pause } = toPages(answer)
+      expect(pause).not.toHaveBeenCalled()
+      answer.next([])
+      expect(pause).toHaveBeenCalled()
+      expect(stop).not.toHaveBeenCalled()
     })
 
     it("onToggleViewMode should switch back to scrolling mode", async () => {
@@ -4664,6 +6215,38 @@ describe("BibleReaderComponent", () => {
       expect(component.pagedNav?.openAtStart).not.toHaveBeenCalled()
     })
 
+    // Owner: ‹ opens the chapter before at its end, the player's ⏮ at its start.
+    it("opens the chapter before at its start when the player's ⏮ stepped back", async () => {
+      vi.useFakeTimers()
+      component.viewMode = "paged"
+      component.chapterNumber = 2
+      component.pagedNav = createSpyObj("PagedNavigationDirective", [
+        "scrollToEnd",
+        "openAtStart",
+        "releaseDrag",
+      ]) as unknown as PagedNavigationDirective
+      apiServiceSpy.getChapter.mockReturnValue(
+        of(mockChapter as unknown as Chapter),
+      )
+      let capturedCallback: (() => void) | undefined
+      let capturedAtStart: boolean | undefined
+      animationServiceSpy.scrollToTop.mockImplementation(
+        (content, container, mode, startAtBottom, cb, atStart) => {
+          capturedCallback = cb
+          capturedAtStart = atStart
+        },
+      )
+
+      component.goToPreviousChapter(true)
+      component.getChapter(1)
+      await vi.advanceTimersByTimeAsync(0)
+
+      capturedCallback?.()
+      expect(component.pagedNav?.openAtStart).toHaveBeenCalled()
+      expect(component.pagedNav?.scrollToEnd).not.toHaveBeenCalled()
+      expect(capturedAtStart).toBe(true)
+    })
+
     it("should open at the start when navigating forwards in paged mode", async () => {
       vi.useFakeTimers()
       component.viewMode = "paged"
@@ -5480,6 +7063,32 @@ describe("BibleReaderComponent", () => {
       fixture.destroy()
       expect(stop).toHaveBeenCalledTimes(2)
     })
+  })
+
+  // On the web the reader hosts the +365 plan too: it had no header.
+  it("hosts the +365 plan under its header, named as it", async () => {
+    TestBed.resetTestingModule()
+    ;(routeMock as { snapshot: { data: object } }).snapshot.data = {
+      indexPage: IndexPageStub,
+      pageBook: MAIS365_BOOK,
+    }
+    await setUpTestBed({ imports: [NgComponentOutlet, MatSidenavModule] })
+    fixture = TestBed.createComponent(BibleReaderComponent, {
+      inferTagName: true,
+    })
+    fixture.detectChanges()
+    await fixture.whenStable()
+    const host = fixture.nativeElement as HTMLElement
+
+    expect(fixture.componentInstance.book).toBe(MAIS365_BOOK)
+    const header = host.querySelector("header") as unknown as {
+      book: Book
+      indexShareText: string | null
+    }
+    expect(header.book).toBe(MAIS365_BOOK)
+    expect(header.indexShareText).toBeNull()
+    expect(host.querySelector(".index-block index-page-stub")).not.toBeNull()
+    expect(preferencesServiceSpy.setLastBookId).not.toHaveBeenCalled()
   })
 
   // On the web the reader hosts the index, as it does the About page.

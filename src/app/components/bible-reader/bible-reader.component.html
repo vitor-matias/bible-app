@@ -1,10 +1,11 @@
 @if (book) {
 <div class="text-container" unifiedGestures fontSizeContext="reader" (swipeLeft)="onSwipeLeft()" (swipeRight)="onSwipeRight()"
   (swipeMove)="onSwipeMove($event)" (swipeCancel)="onSwipeCancel()" (textSizeChange)="onTextSizeChange($event)">
-  <header class="reader-header" [book]="indexPage ? indexBook() : book"
-    [indexShareText]="indexPage ? indexShareText() : null" [chapterNumber]="chapterNumber" [viewMode]="effectiveViewMode"
-    [autoScrollControlsVisible]="showAutoScrollControls" (openBookSelector)="openBookDrawer($event)"
+  <header class="reader-header" [book]="indexPage && !pageBook ? indexBook() : book"
+    [indexShareText]="indexPage && !pageBook ? indexShareText() : null" [chapterNumber]="chapterNumber" [viewMode]="effectiveViewMode"
+    [autoScrollControlsVisible]="menuControlVisible()" (openBookSelector)="openBookDrawer($event)"
     (openChapterSelector)="openChapterDrawer($event)" (toggleAutoScrollControls)="toggleAutoScrollControlsVisibility()"
+    [listening]="menuListening()" (listen)="toggleListening()"
     (toggleViewMode)="onToggleViewMode()" (increaseFontSizeEvent)="onIncreaseFontSize($event)"
     (decreaseFontSizeEvent)="onDecreaseFontSize($event)" (resetFontSizeEvent)="onResetFontSize()" [textSize]="textSize"
     [canGoPrevious]="canGoPrevious" [canGoNext]="canGoNext"
@@ -26,7 +27,7 @@
        scrolling work here without knowing which layout is on screen. -->
   @defer (on immediate) {
   <study-layout [books]="books" [book]="book" [chapter]="chapter ?? null" [chapters]="chaptersWithIntro" [chapterNumber]="chapterNumber"
-    [autoScrollControls]="showAutoScrollControls" (ready)="onStudyReady()" (selectBook)="onBookSubmit($event)"
+    (ready)="onStudyReady()" (selectBook)="onBookSubmit($event)"
     (selectChapter)="onChapterSubmit($event)">
     <div #bookContainer role="main">
       <div #bookBlock class="bookBlock study-text" [appKeepPlace]="true" (moves)="onPlaceKept()">
@@ -36,7 +37,7 @@
           <book-intro [introduction]="book.introduction || []"></book-intro>
           } @else {
           @for (verse of chapter.verses; track verse; let i = $index) {
-          <verse [id]="verse.number" class="verse" [data]="verse" [nextVerseStartsWithQuote]="checkIfNextVerseStartsWithQuote(i)"></verse>
+          <verse [id]="verse.number" class="verse" [class.verse-reading]="verse.number === readingVerse()" [data]="verse" [nextVerseStartsWithQuote]="checkIfNextVerseStartsWithQuote(i)"></verse>
           }
           }
         </div>
@@ -53,6 +54,7 @@
         }
       </div>
     </div>
+    <ng-container ngProjectAs="[player]" [ngTemplateOutlet]="chapterPlayer" />
   </study-layout>
   <verse-selection-bar></verse-selection-bar>
   }
@@ -99,8 +101,13 @@
       <div class="books-unavailable chapter-unavailable" role="alert">
         <mat-icon class="books-unavailable-icon" aria-hidden="true">cloud_off</mat-icon>
         <h2 class="books-unavailable-title">Não foi possível carregar a Bíblia</h2>
+        <!-- Only the installed app downloads the Bible: a tab promised it. -->
+        @if (installed) {
         <p>Verifique a ligação à internet. Na primeira utilização, a Bíblia é descarregada para depois poder ser lida sem
           ligação.</p>
+        } @else {
+        <p>Verifique a ligação à internet. Para ler sem ligação, instale a app.</p>
+        }
         <button type="button" mat-flat-button (click)="retryBooks()" [disabled]="retryingBooks">
           {{ retryingBooks ? "A tentar…" : "Tentar novamente" }}
         </button>
@@ -140,7 +147,7 @@
             <book-intro [introduction]="book.introduction || []"></book-intro>
             } @else {
             @for (verse of chapter.verses; track verse; let i = $index) {
-            <verse [id]="verse.number" class="verse" [data]="verse" [nextVerseStartsWithQuote]="checkIfNextVerseStartsWithQuote(i)"></verse>
+            <verse [id]="verse.number" class="verse" [class.verse-reading]="verse.number === readingVerse()" [data]="verse" [nextVerseStartsWithQuote]="checkIfNextVerseStartsWithQuote(i)"></verse>
             }
             }
             }
@@ -177,7 +184,9 @@
       }
 
       @if (!isPage && chapter) {
-      <!-- Floating navigation: real links in scrolling mode, for crawlers. -->
+      <!-- Floating navigation: real links in scrolling mode, for crawlers.
+           Beside the mini too (owner, Dec 7: "arrows are missing"); the open
+           card's ⏮ ⏭ stand in for them (styles.css). -->
       @if (canGoPrevious) {
       @if (effectiveViewMode === 'scrolling') {
       <a class="floating-nav-button prev-chapter" [class.arrows-away]="arrowsAway" mat-mini-fab aria-label="Capítulo anterior"
@@ -190,10 +199,6 @@
         <mat-icon>chevron_left</mat-icon>
       </button>
       }
-      }
-      @if (showAutoScrollControls && drawerContent && bookBlock) {
-      <app-auto-scroll-controls [scrollElement]="drawerContent.nativeElement" [lineHeightElement]="bookBlock">
-      </app-auto-scroll-controls>
       }
       @if (canGoNext) {
       @if (effectiveViewMode === 'scrolling') {
@@ -212,7 +217,27 @@
       <verse-selection-bar></verse-selection-bar>
     </mat-drawer-content>
   </mat-drawer-container>
+  <!-- Outside the scroller: iOS Safari clips a fixed element inside it to its
+       box, which cut the card's shadow and, shortened, the card itself. -->
+  <ng-container [ngTemplateOutlet]="chapterPlayer" />
   }
+  <!-- The chapter's player, the same in the reading layout and in study mode's
+       columns: written once, so neither falls behind the other. -->
+  <ng-template #chapterPlayer>
+  <!-- About's text scrolls as a chapter's; the hosted pages (the index, +365) have none. -->
+  @if (!indexPage && chapter && (controlShown() || heldByPlan() || nativePagedPlayer() || (listening() && chapterAudio())) && scrollHost && bookBlock) {
+  <app-auto-scroll-controls [scrollElement]="scrollHost" [lineHeightElement]="bookBlock.nativeElement"
+    [inColumn]="studyModeActive"
+    [bookId]="chapter.bookId" [chapter]="chapter.number" [sectionStarts]="sectionStarts"
+    [bookName]="bookName(chapter.bookId)" [chapterCount]="book.chapterCount" [paged]="effectiveViewMode === 'paged'"
+    (readingVerse)="onReadingVerse($event)" (pageTurn)="onPageTurn($event)" (playerClosed)="onPlayerClosed()"
+    (chapterStep)="$event < 0 ? goToPreviousChapter(true) : goToNextChapter()">
+  </app-auto-scroll-controls>
+  } @else if (pageBook?.id === 'mais365') {
+  <!-- The +365 plan's page, hosted here on the web: the same player, a day's. -->
+  <app-auto-scroll-controls [noText]="true" (playerClosed)="onPlayerClosed()" />
+  }
+  </ng-template>
 </div>
 } @else if (showLoading) {
 <!-- Shown after a moment (styles.css), so a quick load never flashes it. -->
@@ -225,4 +250,9 @@
   <p>Na primeira utilização, a Bíblia (cerca de 5 MB) é descarregada para depois poder ser lida sem ligação.</p>
   }
 </div>
+}
+<!-- A +365 day plays on while a chapter or the plan's page loads (a new
+     reader): its player stays, not gone for the load and back. -->
+@if (plan.active() && (!book || !chapter)) {
+<app-auto-scroll-controls [noText]="true" (playerClosed)="onPlayerClosed()" />
 }

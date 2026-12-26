@@ -1,7 +1,10 @@
 package org.capuchinhos.biblia.chrome
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,6 +26,8 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsEndWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsStartWidth
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -52,16 +57,21 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.capuchinhos.biblia.R
 
 /** The bars, the snackbar and the open sheet, over the web view. */
@@ -69,6 +79,7 @@ import org.capuchinhos.biblia.R
 fun ChromeOverlay(chrome: ChromeController) {
     val state = chrome.state
     BibleTheme(chrome.themeMode) {
+        chrome.speedSheet?.let { rate -> SpeedSheet(chrome, rate) { chrome.speedSheet = null } }
         val page = chrome.pageColor?.let(::Color) ?: pageBackground(isDarkTheme(chrome.themeMode))
         // The page's colour always: the bar doesn't change colour as text scrolls
         // under it, the progress line under it marks its edge.
@@ -81,11 +92,18 @@ fun ChromeOverlay(chrome: ChromeController) {
             ChromeMode.Page -> barColor
             ChromeMode.None -> null
         }
-        val statusArgb = statusColor?.toArgb()
+        // Under a web dialog's backdrop, the strips dim as the bars do.
+        val dim = if (state.inert) WEB_BACKDROP else Color.Transparent
+        val statusArgb = statusColor?.let { dim.compositeOver(it) }?.toArgb()
+        // Behind the navigation bar, the player's bottom sheet carries on (an old WebView's padded window,
+        // the Pixel Tablet's 133: a page-coloured band under it, where a phone's runs to the edge).
+        val sheetAtFoot = podcastSheetShows(state) && chrome.podcastSide == 0f
         val pageArgb = page.toArgb()
+        val footArgb = dim.compositeOver(if (sheetAtFoot) MaterialTheme.colorScheme.surfaceContainerHigh else page).toArgb()
         SideEffect {
-            chrome.setSystemBarsBackground(statusArgb, if (statusArgb != null) pageArgb else null)
+            chrome.setSystemBarsBackground(statusArgb, if (statusArgb != null) pageArgb else null, if (statusArgb != null) footArgb else null)
         }
+        val density = LocalDensity.current
         ReportSystemInsets(chrome)
         // The web's chapter cards and the index's list sit among the bars: they
         // take the same colours, wallpaper's or brown.
@@ -95,18 +113,31 @@ fun ChromeOverlay(chrome: ChromeController) {
             "surfaceContainerLow" to colors.surfaceContainerLow.toArgb(),
             "primary" to colors.primary.toArgb(),
             "onPrimary" to colors.onPrimary.toArgb(),
+            // The +365 page's slider, as the reader card's track.
+            "secondaryContainer" to colors.secondaryContainer.toArgb(),
             "onSurfaceVariant" to colors.onSurfaceVariant.toArgb(),
         )
         SideEffect { chrome.onPalette(palette) }
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().onSizeChanged { with(density) { chrome.onScreenSize(it.width.toDp().value, it.height.toDp().value) } }) {
             when (state.mode) {
                 ChromeMode.Reader -> ReaderBars(chrome, state, barColor, page)
                 ChromeMode.Search -> SearchView(chrome, state)
                 ChromeMode.Page -> PageBar(chrome, state, barColor)
                 ChromeMode.None -> {}
             }
+            // The +365 player, a sheet from the foot of the screen, on the reader and
+            // on the +365 page: here, not in either's bars, so it stays through a switch
+            // between them. The page counts it in its bottom inset (chromeInsets).
+            // In landscape, beside the text instead (PodcastSidePanel).
+            if (state.podcast != null && podcastSheetShows(state)) {
+                if (chrome.podcastSide > 0) PodcastSidePanel(chrome, state, state.podcast, !state.inert)
+                else PodcastSheet(chrome, state, state.podcast, !state.inert)
+            }
             // Over the page and the recent searches alike.
-            if (state.mode != ChromeMode.None) NavigationBarProtection(page)
+            // Not over the +365 sheet, which reaches the screen's foot in its own colour.
+            if (state.mode != ChromeMode.None) {
+                NavigationBarProtection(page, bottomBand = !podcastSheetShows(state) || chrome.podcastSide > 0, scrim = backdropScrim(state.inert))
+            }
             // Unless the notes sheet shows it itself: «Restaurar» answers while it stays open.
             if (!toastInSheet(chrome.sheet, chrome.toast)) ToastHost(chrome, Modifier.align(Alignment.BottomCenter))
         }
@@ -128,6 +159,22 @@ internal fun barColors(container: Color) = TopAppBarDefaults.topAppBarColors(
 internal fun Modifier.inert(inert: Boolean) = if (inert) clearAndSetSemantics {} else this
 
 /**
+ * The web's dialog backdrop (CDK's dark one, 32 % black) while one is up: `inert` is exactly that
+ * (NativeChromeService's modalOpen). The bars sit above the web view, so they take it themselves.
+ */
+@Composable
+internal fun backdropScrim(inert: Boolean): Color =
+    animateColorAsState(if (inert) WEB_BACKDROP else Color.Transparent, label = "backdrop").value
+
+internal val WEB_BACKDROP = Color.Black.copy(alpha = 0.32f)
+
+/** [color] laid over what this draws. */
+internal fun Modifier.scrim(color: Color) = drawWithContent {
+    drawContent()
+    if (color.alpha > 0f) drawRect(color)
+}
+
+/**
  * Behind the three-button navigation bar, the page's colour, nearly opaque:
  * the text scrolls on under it, as edge to edge, but not under the buttons,
  * which Android's guidance protects. Gesture navigation's handle is no
@@ -136,15 +183,15 @@ internal fun Modifier.inert(inert: Boolean) = if (inert) clearAndSetSemantics {}
  * (ChromeController), so the two don't stack.
  */
 @Composable
-internal fun NavigationBarProtection(page: Color) {
+internal fun NavigationBarProtection(page: Color, bottomBand: Boolean = true, scrim: Color = Color.Transparent) {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val buttons = WindowInsets.tappableElement
-    val bottom = buttons.getBottom(density) > 0
+    val bottom = bottomBand && buttons.getBottom(density) > 0
     val start = buttons.getLeft(density, direction) > 0
     val end = buttons.getRight(density, direction) > 0
     if (!bottom && !start && !end) return
-    val color = page.copy(alpha = 0.9f)
+    val color = scrim.compositeOver(page).copy(alpha = 0.9f)
     val bar = WindowInsets.navigationBars
     Box(Modifier.fillMaxSize()) {
         if (bottom) {
@@ -170,7 +217,8 @@ private fun ReportSystemInsets(chrome: ChromeController) {
     val bars = WindowInsets.statusBars.union(WindowInsets.navigationBars).union(WindowInsets.displayCutout)
     val top = bars.getTop(density) / density.density
     val bottom = bars.getBottom(density) / density.density
-    SideEffect { chrome.onSystemInsets(top, bottom) }
+    val right = bars.getRight(density, LocalLayoutDirection.current) / density.density
+    SideEffect { chrome.onSystemInsets(top, bottom, right) }
 }
 
 // MARK: - Shared
@@ -184,6 +232,12 @@ fun BarButton(
     enabled: Boolean = true,
     tint: Color? = null,
     stateDescription: String? = null,
+    /** Written over the icon, centred (the verse skip's «v.»). */
+    badge: String? = null,
+    /** A small dot on the icon (M3 BadgedBox): something unread. */
+    dot: Boolean = false,
+    /** The +365 star's glow behind the icon. */
+    glow: Boolean = false,
     onClick: () -> Unit,
 ) {
     TooltipBox(
@@ -202,14 +256,30 @@ fun BarButton(
                 Modifier
             },
         ) {
-            Icon(
-                painterResource(icon),
-                contentDescription = label,
-                tint = if (tint != null && enabled) tint else LocalContentColor.current,
-            )
+            val glyph: @Composable () -> Unit = {
+                Icon(
+                    painterResource(icon),
+                    contentDescription = label,
+                    modifier = if (glow) Modifier.starGlow() else Modifier,
+                    tint = when {
+                        glow && enabled -> starLitColor(LocalDarkTheme.current)
+                        tint != null && enabled -> tint
+                        else -> LocalContentColor.current
+                    },
+                )
+            }
+            if (dot) {
+                BadgedBox(badge = { Badge(containerColor = badgeRed(LocalDarkTheme.current)) }, content = { glyph() })
+            } else glyph()
+            if (badge != null) {
+                Text(badge, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
+            }
         }
     }
 }
+
+/** The badge's dot in the text's own red, not alert red, by the app's theme (not the system's): 3:1 on either bar. */
+internal fun badgeRed(dark: Boolean): Color = if (dark) Color(0xFFDC143C) else Color(0xFF8B3A2E)
 
 // MARK: - Snackbar
 
@@ -242,7 +312,7 @@ private class ToastVisuals(val toast: Toast) : SnackbarVisuals {
  * replaces it.
  */
 @Composable
-internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp = (chrome.insets.bottom + 12).dp) {
+internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp = (chrome.insets.bottom + 12 + pagedFooter(chrome.state)).dp) {
     val host = remember { SnackbarHostState() }
     val toast = chrome.toast
     LaunchedEffect(toast) {
@@ -299,3 +369,34 @@ internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp 
         }
     }
 }
+
+/**
+ * The pages' copyright sits just above the bottom inset while the +365 card or
+ * its pill shows: a toast goes over it, not on it (playtest).
+ */
+internal fun pagedFooter(state: ChromeState): Float =
+    if (state.mode == ChromeMode.Reader && state.viewMode == "paged" && state.podcast != null) 56f else 0f
+
+/** A lit +365 star's halo, as in the podcast's two logos: the same on both themes but for its colour (owner). */
+@Composable
+internal fun Modifier.starGlow(): Modifier {
+    val dark = LocalDarkTheme.current
+    val color = if (dark) Color.White else starLitColor(dark)
+    // Blue is heavier on light than white on dark: as strong beside the star as the logo's.
+    val strength = if (dark) 1f else 0.7f
+    return drawBehind {
+        val radius = size.minDimension * 2 / 3
+        drawCircle(
+            Brush.radialGradient(
+                0f to color.copy(alpha = 0.55f * strength),
+                0.55f to color.copy(alpha = 0.2f * strength),
+                1f to color.copy(alpha = 0f),
+                radius = radius,
+            ),
+            radius,
+        )
+    }
+}
+
+/** The lit star itself: the podcast's blue on light, its cream on dark. */
+internal fun starLitColor(dark: Boolean) = if (dark) Color(0xFFFFF4D4) else Color(0xFF073BCC)

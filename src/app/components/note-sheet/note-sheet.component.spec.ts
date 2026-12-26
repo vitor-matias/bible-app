@@ -8,6 +8,7 @@ import { BibleReferenceService } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
 import { MAX_NOTE } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
+import { PodcastPlayerService } from "../../services/podcast-player.service"
 import { ToastService } from "../../services/toast.service"
 import {
   NOTE_SAVE_MS,
@@ -171,6 +172,20 @@ describe("NoteSheetComponent", () => {
 
       expect(ref.dismiss).toHaveBeenCalledOnce()
       expect(toast.showReturn).toHaveBeenCalledWith(verse)
+    })
+
+    // A verse's footnotes open here: +365 played on under them.
+    it("holds +365 while they are read, and stays paused after a reference", () => {
+      const release = vi.fn()
+      TestBed.overrideProvider(PodcastPlayerService, {
+        useValue: { hold: () => release },
+      })
+      create({ footnotes })
+      expect(release).not.toHaveBeenCalled()
+
+      fixture.componentInstance.followReference()
+      dismissed.next()
+      expect(release).toHaveBeenCalledWith(false)
     })
 
     it("shows no list for a verse without footnotes", () => {

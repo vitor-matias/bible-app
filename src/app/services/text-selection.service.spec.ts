@@ -38,7 +38,13 @@ describe("TextSelectionService", () => {
       providers: [
         {
           provide: NativeChromeService,
-          useValue: { enabled: true, actions$: actions, setTextSelection },
+          useValue: {
+            enabled: true,
+            actions$: actions,
+            setTextSelection,
+            // The player, come with the selection, clears the lock screen.
+            setMedia: vi.fn(),
+          },
         },
         { provide: NotesService, useValue: { openForSelection } },
         {

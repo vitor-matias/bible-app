@@ -1,3 +1,5 @@
+import type { EnvironmentProviders } from "@angular/core"
+import { provideServiceWorker } from "@angular/service-worker"
 import { Capacitor } from "@capacitor/core"
 
 /**
@@ -19,6 +21,19 @@ export function isBrowser(): boolean {
  */
 export function isServiceWorkerEnabled(devMode: boolean): boolean {
   return !devMode && !Capacitor.isNativePlatform()
+}
+
+/**
+ * Angular's worker behind a wrapper that keeps it off other origins' and audio
+ * requests: see public/app-worker.js.
+ */
+export function appServiceWorker(enabled: boolean): EnvironmentProviders {
+  return provideServiceWorker("app-worker.js", {
+    // The wrapper imports ngsw-worker.js: check both for updates, uncached.
+    updateViaCache: "none",
+    enabled,
+    registrationStrategy: "registerWhenStable:30000",
+  })
 }
 
 /** Installed to the home screen, or running inside a native shell. */

@@ -155,6 +155,19 @@ describe("VerseComponent", () => {
     expect(component).toBeTruthy()
   })
 
+  // Read along (+365): the verse is underlined, not the space before its
+  // number, which justified text widens.
+  it("underlines the verse being read, not the space before its number", () => {
+    setData(fixture, makeVerse({ number: 2 }))
+    fixture.nativeElement.classList.add("verse-reading")
+    fixture.detectChanges()
+    const color = (selector: string) =>
+      getComputedStyle(fixture.nativeElement.querySelector(selector))
+        .textDecorationColor
+    expect(color(".verseLead")).toBe("rgba(0, 0, 0, 0)")
+    expect(color(".verseRun:not(.verseLead)")).not.toBe("rgba(0, 0, 0, 0)")
+  })
+
   // Ester's Greek additions are stored as verses after the one they trail, so
   // a verse's position is not what the page prints.
   describe("supplements", () => {
@@ -1264,6 +1277,30 @@ describe("VerseComponent", () => {
       expect(getComputedStyle(marker).paddingBottom).toBe(restingPadding)
     })
 
+    it("keeps a cross-reference link's own underline, read along or not", () => {
+      mockBibleRef.extract.mockReturnValue([
+        { book: "JHN", chapter: 1, verses: [], match: "Jo 1,1", index: 0 },
+      ] as never)
+      setData(
+        fixture,
+        makeVerse({
+          text: [
+            { type: "text", text: "plain" },
+            { type: "references", text: "Jo 1,1" },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+      const link = fixture.nativeElement.querySelector(
+        "a.references",
+      ) as HTMLElement
+      expect(link).not.toBeNull()
+      const underline = () => getComputedStyle(link).textDecorationColor
+      expect(underline()).toBe(getComputedStyle(link).color)
+      fixture.nativeElement.classList.add("verse-reading")
+      expect(underline()).toBe(getComputedStyle(link).color)
+    })
+
     // Zc 1,6 carries the next section's title and its range, "(1,7-6,15)".
     it("should paint no reference: one always goes with a title, never the verse", () => {
       const text = "(1,7-6,15; ver Ap 6,1-8)"
@@ -1303,6 +1340,10 @@ describe("VerseComponent", () => {
       )
       // The other book's is a link.
       expect(host.querySelector("a.references")?.textContent).toBe("Ap 6,1-8")
+      // No run at all, so the line under the verse +365 reads skips it too.
+      expect(
+        host.querySelector(".references.verseRun, .references .verseRun"),
+      ).toBeNull()
 
       host.dataset["mark"] = "orange"
       const run = host.querySelector(".verseRun") as HTMLElement
@@ -1787,7 +1828,9 @@ describe("VerseComponent", () => {
       setData(fixture, opening("psa", 23))
       fixture.detectChanges()
 
-      expect(liturgical().textContent?.trim()).toBe("na liturgia, (22)")
+      // Read in order: "23, (22) na liturgia" (blind playtest: it read
+      // "23 na liturgia, (22)", backwards).
+      expect(liturgical().textContent?.trim()).toBe(", (22) na liturgia")
       expect(liturgical().title).toContain("Numeração litúrgica")
     })
 
@@ -1799,7 +1842,7 @@ describe("VerseComponent", () => {
       })
       fixture.detectChanges()
 
-      expect(liturgical().textContent?.trim()).toBe("na liturgia, (113,9-26)")
+      expect(liturgical().textContent?.trim()).toBe(", (113,9-26) na liturgia")
     })
 
     it("carries none where the numberings agree, or outside the Psalms", () => {
@@ -1944,6 +1987,14 @@ describe("VerseComponent", () => {
     }
     const space = () =>
       fixture.nativeElement.querySelector(".copySpace") as HTMLElement
+
+    // An atomic inline there gave WebKit a break after the number.
+    it("keeps that space out of the line", () => {
+      copied(
+        makeVerse({ number: 4, text: [{ type: "text", text: "Deus viu" }] }),
+      )
+      expect(getComputedStyle(space()).position).toBe("absolute")
+    })
 
     it("parts a verse's number from its first word", () => {
       const text = copied(
@@ -2430,7 +2481,7 @@ describe("VerseComponent", () => {
         ".verseText > .chapterNumber",
       ) as HTMLElement
       expect(number.textContent?.replace(/\s+/g, " ").trim()).toBe(
-        "43 na liturgia, (42)",
+        "43 , (42) na liturgia",
       )
     })
 
@@ -2797,7 +2848,8 @@ describe("VerseComponent", () => {
 
       const chosen = getComputedStyle(run)
       expect(chosen.backgroundImage).toContain("linear-gradient")
-      expect(chosen.textDecorationLine).toBe("none")
+      // The read-along's line is there (styles.css), unpainted.
+      expect(chosen.textDecorationColor).toBe("rgba(0, 0, 0, 0)")
     })
 
     // Paint only: the line and the space before the number stay as they were.

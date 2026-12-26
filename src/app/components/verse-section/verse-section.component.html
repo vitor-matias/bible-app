@@ -23,7 +23,7 @@
   @let spaced = boxed && heading?.beforeReferences;
   <!-- A heading names the section in the Android bar (NativeChromeService), so
        the runs after it, the divine name among them, go inside it. -->
-  <span class="section headingMark" [class.supplementHeading]="text.supplement" data-section-heading [attr.role]="boxed ? 'text' : null">@for (part of heading?.parts; track $index) {<span [class.allCaps]="part.allCaps" [class.italic]="part.italic"><ng-container [ngTemplateOutlet]="run" [ngTemplateOutletContext]="{ $implicit: spaced && $last ? part.text.trimEnd() + ' ' : part.text }" /></span>}</span>
+  <span class="section headingMark" [class.supplementHeading]="text.supplement" data-section-heading [attr.role]="boxed ? 'text' : 'heading'" [attr.aria-level]="boxed ? null : 4">@for (part of heading?.parts; track $index) {<span [class.allCaps]="part.allCaps" [class.italic]="part.italic"><ng-container [ngTemplateOutlet]="run" [ngTemplateOutletContext]="{ $implicit: spaced && $last ? part.text.trimEnd() + ' ' : part.text }" /></span>}</span>
   } @else if (text.type === 'text' && !runIndexes.has(i)) {
   <span class="section" [class.allCaps]="text.allCaps" [class.italic]="text.italic">{{text.text}}</span>
   }

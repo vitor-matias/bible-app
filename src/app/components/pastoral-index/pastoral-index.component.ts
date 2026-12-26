@@ -63,6 +63,7 @@ import {
   type DisplayVersion,
 } from "../../services/build-version.service"
 import { HapticsService } from "../../services/haptics.service"
+import { Mais365Service } from "../../services/mais365.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
@@ -73,7 +74,7 @@ import { PassagePickerHintService } from "../../services/passage-picker-hint.ser
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { SeoService } from "../../services/seo.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
-import { ToastService } from "../../services/toast.service"
+import { RETURN_TO_INDEX, ToastService } from "../../services/toast.service"
 import { buildPassagePicker } from "../../utils/passage-picker"
 import { leftToTheBrowser } from "../../utils/platform"
 import { foldText } from "../../utils/text-search"
@@ -155,6 +156,12 @@ function notedVerses(ref: BibleReference, after?: string): string | null {
  * The Índice Bíblico-Pastoral: its themes at /indice, which expand in place. A
  * theme's address, /indice/:slug, is this page with that theme open.
  */
+/**
+ * The list as a citation left it: Back or «Voltar para o Índice» lost the
+ * filter and the place (playtest Dec 1). Given back once, to that theme.
+ */
+let leftFor: { slug: string; query: string; top?: number } | undefined
+
 @Component({
   selector: "pastoral-index",
   imports: [
@@ -186,6 +193,7 @@ function notedVerses(ref: BibleReference, after?: string): string | null {
 export class PastoralIndexComponent implements OnInit, OnDestroy {
   private bibleRef = inject(BibleReferenceService)
   private bookService = inject(BookService)
+  private mais365 = inject(Mais365Service)
   private seoService = inject(SeoService)
   private nativeChrome = inject(NativeChromeService)
   private pickerHint = inject(PassagePickerHintService)
@@ -406,8 +414,13 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
           raggedText: null,
           autoScrollVisible: false,
           autoScrollAvailable: false,
+          listenAvailable: false,
+          listening: false,
           canShare: true,
           canReport: this.analytics.areAnalyticsAvailable(),
+          podcastBadge: this.mais365.unreadToday(),
+          podcastUpToDate: this.mais365.upToDate(),
+          podcastButton: this.mais365.offered(),
           bookmarkColor: color,
           bookmarkName: null,
           buildVersion: this.version()?.build ?? null,
@@ -523,6 +536,9 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
       case "search":
         void this.router.navigate(["/search"])
         break
+      case "plan":
+        void this.router.navigate(["/mais365"])
+        break
       case "my-notes":
         // The apps' own list; the page is for where it can't come up.
         void this.nativeNotes.open().then((up) => {
@@ -619,6 +635,13 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     // Back to the address the reader was on: on a wide screen every theme is
     // open, and the citation may sit in another than the one there.
     this.toast.showReturnToIndex(this.slug() ?? slug)
+    leftFor = {
+      slug: this.slug() ?? slug,
+      // The apps' field is the shell's, which doesn't come back filled.
+      query: this.native ? "" : this.query(),
+      // Measured in the list filtered, which isn't the one coming back there.
+      top: this.native && this.query().trim() ? undefined : window.scrollY,
+    }
   }
 
   /** The phone's scroll bar measures itself, so never in a prerender. */
@@ -841,6 +864,28 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     this.indexState.slug.set(entry?.slug ?? null)
     if (slug && !entry) {
       void this.router.navigate(["/indice"], { replaceUrl: true })
+      return
+    }
+    // Only for Back or the toast: from the book list it opens afresh. Read off
+    // the last navigation where this page was built after it ended.
+    const arrival =
+      this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation()
+    const returned =
+      arrival?.trigger === "popstate" ||
+      arrival?.extras.info === RETURN_TO_INDEX
+    const kept = returned ? leftFor : undefined
+    leftFor = undefined
+    // Back to /indice itself too: on a wide screen every theme is open there.
+    if (kept && (slug ?? kept.slug) === kept.slug) {
+      this.query.set(kept.query)
+      const { top } = kept
+      afterNextRender(
+        () =>
+          top === undefined
+            ? this.scrollTo(kept.slug)
+            : window.scrollTo({ top, behavior: "instant" }),
+        { injector: this.injector },
+      )
       return
     }
     // A theme opens at its title. Back keeps where the reader was.

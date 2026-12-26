@@ -47,7 +47,7 @@ import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
 import { pageReloaded } from "../../utils/page-reloaded"
 import { passageLabel } from "../../utils/passage-label"
-import { leftToTheBrowser } from "../../utils/platform"
+import { isStandaloneApp, leftToTheBrowser } from "../../utils/platform"
 import {
   isAmbiguousPsalmNumber,
   PSALMS_BOOK_ID,
@@ -67,6 +67,7 @@ import {
   resolveVerseKey,
   verseRefValue,
 } from "../../utils/verse-ref"
+import { NowPlayingComponent } from "../now-playing/now-playing.component"
 import { SearchBarComponent } from "../search-bar/search-bar.component"
 import {
   chosenBooks,
@@ -90,9 +91,14 @@ export const TYPING_PAUSE_MS = 1500
  */
 export const SEARCH_RESULT_CAP = 100
 
-/** Offline, before the Bible was ever stored on the device. */
-const NOTHING_STORED =
-  "Sem ligação, e a Bíblia ainda não está guardada neste dispositivo. Abra a app uma vez com ligação para a guardar."
+/**
+ * Offline, before the Bible was ever stored on the device. Only the
+ * installed app stores it: a browser tab promised a download it never makes.
+ */
+const nothingStored = (): string =>
+  isStandaloneApp()
+    ? "Sem ligação, e a Bíblia ainda não está guardada neste dispositivo. Abra a app uma vez com ligação para a guardar."
+    : "Sem ligação. Para pesquisar sem ligação, instale a app."
 
 /** The server's search failed, and no Bible is stored to search instead. */
 const SEARCH_FAILED =
@@ -198,7 +204,12 @@ export interface PsalmOption {
   styleUrl: "./search.component.css",
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SearchBarComponent, UnifiedGesturesDirective, MatIconModule],
+  imports: [
+    SearchBarComponent,
+    UnifiedGesturesDirective,
+    MatIconModule,
+    NowPlayingComponent,
+  ],
 })
 export class SearchComponent {
   private apiService = inject(BibleApiService)
@@ -246,6 +257,8 @@ export class SearchComponent {
   searching = false
   /** Typed words wait for the pause before their search: "A procurar…". */
   pendingSearch = false
+  /** What the field holds since it was last typed in; null before that. */
+  private typedQuery: string | null = null
   /**
    * What is typed names passages: offered at once, first, as "Abrir João
    * 3,16"; Return opens the first, a tap the one tapped.
@@ -295,7 +308,7 @@ export class SearchComponent {
   readonly noSuchPassageMessage = NO_SUCH_PASSAGE
   /** Why it failed: no connection, or too many searches (HTTP 429). */
   searchFailedMessage = SEARCH_FAILED
-  readonly nothingStoredMessage = NOTHING_STORED
+  readonly nothingStoredMessage = nothingStored()
   private observer: IntersectionObserver | null = null
 
   /**
@@ -539,6 +552,7 @@ export class SearchComponent {
     this.searchTerm = kept.term
     this.searchedBooks = kept.books
     this.fieldValue = kept.term
+    this.typedQuery = null
     this.fieldText = kept.term.trim()
     this.themes = themesNamed(kept.term)
     this.hasSearched = true
@@ -626,6 +640,7 @@ export class SearchComponent {
    */
   onTyping(text: string): Promise<void> {
     const query = text.trim()
+    this.typedQuery = query
     // The field changed: a notice from an earlier reference no longer holds,
     // for the eye or for the status region (which returns to what it said).
     this.inputRevision++
@@ -906,11 +921,14 @@ export class SearchComponent {
       ? this.bookService.findTypedBook(ref.book, { fullName: true })
       : null
     if (!book) return null
+    // A list ("Ez 34,11.23") opens at its first part (owner): spanned, 11-23
+    // marked twelve verses never cited (playtest Dec 1).
+    const first = ref.verses?.slice(0, 1)
     return {
       book,
       chapter: ref.chapter || 1,
-      ...getVerseQueryParams(ref.verses, ref.crossChapter),
-      citedVerses: citedVerses(ref.verses),
+      ...getVerseQueryParams(first, ref.crossChapter),
+      citedVerses: citedVerses(first),
       pairedPsalm,
     }
   }
@@ -1289,7 +1307,10 @@ export class SearchComponent {
       this.writeUrl()
     }
     if (!words) this.searchedWords = query.trim()
-    if (!typed) this.fieldValue = text
+    if (!typed) {
+      this.fieldValue = text
+      this.typedQuery = null
+    }
     this.syncNativeChrome()
     this.hasSearched = true
     this.isLoading = true
@@ -1531,7 +1552,7 @@ export class SearchComponent {
     this.searching = false
     // The heading has the count; a toast over the list only hid a result.
     this.statusMessage = this.nothingStored
-      ? NOTHING_STORED
+      ? this.nothingStoredMessage
       : this.totalResults === 0
         ? `Nenhum resultado para «${text}»`
         : this.resultsHeading
@@ -1550,6 +1571,18 @@ export class SearchComponent {
     this.scrolledTo = 0
     this.pageScrolledTo = 0
     this.keepQueryInUrl(text)
+  }
+
+  /**
+   * The results answer an older query than the field's: new words not yet
+   * searched, a reference typed over them, or a search still under way.
+   * Dimmed rather than cleared, so no "Nenhum resultado" flashes meanwhile.
+   */
+  get resultsStale(): boolean {
+    return (
+      this.searching ||
+      (this.typedQuery !== null && this.typedQuery !== this.searchTerm.trim())
+    )
   }
 
   /**
