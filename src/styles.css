@@ -52,7 +52,8 @@
 }
 
 /* The reader's other typefaces (ReadingStyleService), set as Literata is; a
-   browser fetches only the one in use. OpenDyslexic is drawn large: at 87 %
+   browser fetches only the one in use, and the others once «Texto e
+   aparência» shows a sample of each. OpenDyslexic is drawn large: at 87 %
    its small letters are about as tall as Literata's, and its text no taller
    than the line, where highlighted lines would overlap. */
 @font-face {
@@ -560,6 +561,20 @@ html:not(.dark-theme):not(:has(> body:is(.native-chrome, .platform-ios, .platfor
 /* The website's one selected state and quiet lists. Here, not in the
    components, whose style budget it would pass; the id in :not() outranks
    their own rules. The apps keep what the components draw. */
+/* The browser's own were thick and grey, in a track that cut a sheet's corner. */
+html:not(:has(> body:is(.native-chrome, .platform-ios, .platform-android))) {
+  scrollbar-color: var(--control-border) transparent;
+}
+
+body:not(.native-chrome, .platform-ios, .platform-android) .mat-bottom-sheet-container {
+  scrollbar-width: thin;
+}
+
+/* It scrolls its own choices (text-theme-sheet.component.css). */
+.mat-bottom-sheet-container:has(> text-theme-sheet) {
+  max-height: none !important;
+}
+
 body:not(.native-chrome, .platform-ios, .platform-android, #_) {
   text-theme-sheet {
     --mat-button-toggle-selected-state-background-color: var(--accent);

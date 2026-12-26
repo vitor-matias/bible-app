@@ -111,6 +111,10 @@ The current book, chapter or letter, and the option in use: `--accent` fill, `--
 text, 1px `--accent-ring` inside. Add the selector to the website's list in `styles.css`
 rather than styling it in the component.
 
+### Scrollbars
+
+A `--control-border` thumb with no track, set once on `html`; thin in bottom sheets.
+
 ### Lists
 
 Books, notes and search results are rows with a hairline between them, not boxes. Hover and

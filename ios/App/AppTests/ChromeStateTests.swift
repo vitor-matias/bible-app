@@ -2417,7 +2417,16 @@ final class ChromeStateTests: XCTestCase {
         let menu = ReaderMenu.font(state(["mode": "reader", "readingFont": "atkinson", "textSpacing": "wider"])) { _ in }
         let marked = choices(menu).filter { $0.state == .on }.map(\.title)
         XCTAssertEqual(marked, ["Automático", "Atkinson", "Muito amplo"])
+        // Rows throughout: no menu within the menu.
+        XCTAssertTrue(menu.children.allSatisfy { ($0 as? UIMenu)?.options.contains(.displayInline) == true })
+        XCTAssertTrue(menu.children.allSatisfy { ($0 as? UIMenu)?.children.allSatisfy { $0 is UIAction } == true })
         XCTAssertFalse(choices(ReaderMenu.font(state(["mode": "reader"])) { _ in }).contains { $0.title == "Atkinson" })
+    }
+
+    // Found by name in the web build: a renamed file would leave the plain icon.
+    func testPreviewsEachTypeface() throws {
+        try XCTSkipIf(Bundle.main.url(forResource: "public/media", withExtension: nil) == nil, "No web build in the app")
+        XCTAssertEqual(Set(ReaderMenu.fontPreviews.keys), ["literata", "atkinson", "opendyslexic"])
     }
 
     // A wide item («Génesis 1», 160 pt) still covered the new middle where

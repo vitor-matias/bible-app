@@ -1448,8 +1448,10 @@ class TextSheetTest {
     fun compactOnShortScreens() {
         assertTrue(compactTextSheet(640f)) // Moto G5 Plus, 360 × 640
         assertTrue(compactTextSheet(411f)) // a phone on its side
-        assertFalse(compactTextSheet(851f)) // Pixel 4a
-        assertFalse(compactTextSheet(915f)) // Pixel 9
+        assertTrue(compactTextSheet(851f)) // Pixel 4a
+        assertTrue(compactTextSheet(915f)) // Pixel 9
+        assertTrue(compactTextSheet(800f)) // a 10-inch tablet on its side
+        assertFalse(compactTextSheet(1280f)) // and upright
     }
 
     // The label, the icon with its gap, and the padding on either side.

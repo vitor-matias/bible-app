@@ -1,3 +1,20 @@
+/* The choices scroll under the title, not the whole sheet: its scrollbar ran
+   into the round corner, and took the ✕ away. A short window gives the sheet
+   all but the bar, so that they seldom have to. */
+.text-theme-sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--app-header-height) - 16px - var(--app-inset-bottom));
+}
+
+/* The bar in the sheet's own margin, clear of the choices. */
+.choices {
+  overflow-y: auto;
+  margin-right: -14px;
+  padding-right: 14px;
+  scrollbar-width: thin;
+}
+
 .header-row {
   display: flex;
   align-items: center;
@@ -10,16 +27,14 @@ h2 {
   font-weight: 500;
 }
 
+/* No captions, but for a screen reader: the icons say what each row is of, and
+   the sheet has to leave the text above it in view, to be watched as it
+   changes. */
 .choice {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-top: 16px;
-}
-
-.choice-label {
-  font-size: 0.875rem;
-  opacity: 0.75;
+  margin-top: 12px;
 }
 
 /* In the text's own colours: the Material theme's brown, for the unchosen
@@ -55,8 +70,35 @@ mat-button-toggle {
 }
 
 .choice ::ng-deep .mat-button-toggle-label-content {
-  line-height: 44px;
-  padding: 0 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 18px;
+  padding: 6px 4px;
+}
+
+.choice mat-icon,
+.sample {
+  height: 24px;
+  line-height: 24px;
+  color: inherit;
+}
+
+/* "Aa" in each typeface, where the other choices have their icon. */
+.sample {
+  font-size: 1.25rem;
+}
+
+.in-literata {
+  font-family: "Literata Variable", serif;
+}
+
+.in-atkinson {
+  font-family: "Atkinson Hyperlegible Next Variable", sans-serif;
+}
+
+.in-opendyslexic {
+  font-family: "OpenDyslexic", sans-serif;
 }
 
 .close-button {

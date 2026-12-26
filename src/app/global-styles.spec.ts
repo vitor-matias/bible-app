@@ -35,6 +35,24 @@ describe("global styles", () => {
     document.documentElement.style.removeProperty("--app-inset-bottom")
   })
 
+  it("draws the website's scrollbars in its own colour, with no track", () => {
+    const sheet = document.createElement("div")
+    sheet.className = "mat-bottom-sheet-container"
+    document.body.append(sheet)
+    try {
+      const style = getComputedStyle(sheet)
+      expect(style.scrollbarColor).toBe(
+        `${cssColor("var(--control-border)")} rgba(0, 0, 0, 0)`,
+      )
+      expect(style.scrollbarWidth).toBe("thin")
+      inLook({ dark: false, native: true }, () =>
+        expect(getComputedStyle(sheet).scrollbarColor).toBe("auto"),
+      )
+    } finally {
+      sheet.remove()
+    }
+  })
+
   // Swapping in the reader's font (then PT Serif) rewrapped the prerendered
   // chapter once it was on screen, which alone made for a CLS of 0.75 on /gn/1.
   it("doesn't zoom on a double tap, while pinching still can", () => {
