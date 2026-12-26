@@ -69,7 +69,10 @@ final class SearchFilterController: UITableViewController {
         }
         tableView.deselectRow(at: indexPath, animated: true)
         // In place: reloadData swapped cells under the finger, and moved the list.
-        tableView.reconfigureRows(at: tableView.indexPathsForVisibleRows ?? [])
+        // Every row, as UIKit can keep ready cells that are off screen.
+        tableView.reconfigureRows(at: (0..<tableView.numberOfSections).flatMap { section in
+            (0..<tableView.numberOfRows(inSection: section)).map { IndexPath(row: $0, section: section) }
+        })
     }
 
     /// The book ids of a row: one, or a block's; none for «Toda a Bíblia».
