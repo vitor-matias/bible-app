@@ -158,6 +158,23 @@ describe("verse.utils", () => {
       expect(result).toEqual({ verseStart: 15, verses: "15-4,1" })
     })
 
+    // «Jo 3,16-3,18» marked to the end of the chapter.
+    it.each([
+      [3, 18, { verseStart: 16, verseEnd: 18 }],
+      [3, 14, { verseStart: 14, verseEnd: 16 }],
+      [2, 4, { verseStart: 16 }],
+    ])("doesn't run on from 3,16 to %i,%i", (endChapter, endVerse, params) => {
+      expect(
+        getVerseQueryParams(undefined, {
+          type: "crossChapterRange",
+          startChapter: 3,
+          startVerse: 16,
+          endChapter,
+          endVerse,
+        }),
+      ).toEqual(params)
+    })
+
     it("spans a list of verses, and names them", () => {
       const result = getVerseQueryParams([
         { type: "single", verse: 1 },

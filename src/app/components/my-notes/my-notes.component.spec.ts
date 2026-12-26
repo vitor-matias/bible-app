@@ -423,6 +423,44 @@ describe("MyNotesComponent", () => {
       ])
     })
 
+    // Saved or printed at once, the notes came without the verses' text.
+    it.each([true, false])(
+      "keeps both for when the verses have loaded, or failed to: %s",
+      async (loads) => {
+        const reply = new Subject<unknown>()
+        chapterReply = () => reply
+        create(false, [
+          {
+            bookId: "mat",
+            chapter: 5,
+            verse: 3,
+            color: "blue",
+            updated: 1,
+            colorCite: cite("Mateus 5,3", 3),
+          },
+        ])
+        await fixture.whenStable()
+        const items = openMenu()
+        const disabled = () => items.map((i) => i.disabled)
+        expect(disabled()).toEqual([false, false, true, true])
+
+        if (loads) {
+          reply.next({
+            bookId: "mat",
+            number: 5,
+            verses: chapterVerses("mat", 5),
+          })
+        } else reply.error(new Error("offline"))
+        await fixture.whenStable()
+        fixture.detectChanges()
+        expect(disabled()).toEqual([false, false, false, false])
+        items[3].click()
+        const text = backup.saveText.mock.lastCall?.[0]
+        expect(text.includes("— Mateus 5,3: mat 5,3")).toBe(loads)
+        expect(text.includes("© Difusora Bíblica")).toBe(loads)
+      },
+    )
+
     // The unsaved warning names «Guardar uma cópia»: a button for it is there.
     it("keeps a direct «Guardar uma cópia» in the warning", () => {
       create(false, [

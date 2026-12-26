@@ -72,7 +72,11 @@ import {
   LAYOUT_SETTLE_MS,
 } from "../../services/bible-reader-animation.service"
 import { BookService } from "../../services/book.service"
-import { REVERT_STATE } from "../../services/depth-location-strategy"
+import {
+  isPanelEntry,
+  pageDepth,
+  REVERT_STATE,
+} from "../../services/depth-location-strategy"
 import { HapticsService } from "../../services/haptics.service"
 import {
   NativeChromeService,
@@ -161,6 +165,12 @@ interface Place {
   chapter: number | null
   verse: Verse["number"] | null
 }
+
+/**
+ * Places noted with a panel open over the page, by the page's depth: the
+ * panel's entry is on top then, and goes to the next page opened.
+ */
+const placesUnderPanels = new Map<number, Place>()
 
 @Component({
   selector: "bible-reader",
@@ -700,11 +710,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             }
             // The address keeps the verse a link led to, which the reader may
             // have read on from before the page was loaded again.
+            // After a reload, no verse may also mean the link's own is shown.
             readOn =
-              (this.reloaded || !!this.cameBackTo) &&
               this.resume?.bookId === this.book.id &&
               this.resume.chapter === this.chapterNumber &&
-              this.resume.verse !== null
+              (this.resume === this.cameBackTo ||
+                (this.reloaded && this.resume.verse !== null))
             const parsedVerseStart = readOn
               ? undefined
               : parseVerseRef(queryParams["verseStart"])
@@ -752,10 +763,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         const place = this.placeOfEntry()
         const left =
           place?.bookId === tempBook.id && place.chapter === chapterParam
-            ? (place.verse ?? undefined)
+            ? place
             : undefined
         const verseStartParam =
-          readOn || left !== undefined
+          readOn || left
             ? undefined
             : parseVerseRef(queryParams.get("verseStart"))
         readOn = false
@@ -795,15 +806,15 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         ) {
           if (verseStartParam !== undefined) {
             this.scrollToVerse(verseStartParam, verseEndParam, highlight)
-          } else if (left !== undefined && this.chapter) {
-            this.resumeAt(left)
+          } else if (left && this.chapter) {
+            this.resumeAt(left.verse)
           }
           this.openLinkedNotes()
           return
         }
 
         this.book = tempBook
-        if (left !== undefined) this.resume = place
+        if (left) this.resume = left
         this.getChapter(chapterParam, verseStartParam, verseEndParam, highlight)
         this.bookDrawer?.close()
       })
@@ -1703,9 +1714,18 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   /**
    * Back where the reader left the chapter: that verse at the top, at once and
-   * unmarked, as switching between pages and scrolling leaves it.
+   * unmarked, as switching between pages and scrolling leaves it. Null for the
+   * chapter's own top.
    */
-  private resumeAt(verse: Verse["number"]): void {
+  private resumeAt(verse: Place["verse"]): void {
+    if (verse === null) {
+      this.resuming = undefined
+      this.animationService.cancelPendingRealign()
+      this.holdArrows(USER_SCROLL_WINDOW_MS)
+      this.pagedNav?.scrollToPage(this.bookBlock?.nativeElement, "instant")
+      this.scrollHost?.scrollTo({ top: 0, behavior: "instant" })
+      return
+    }
     // Study mode's columns come a moment later, and put it back then.
     if (this.studyModeActive && !this.bookBlock) {
       this.studyReading = `${verse}`
@@ -1778,9 +1798,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   /** The place noted in the history entry that Back or Forward is opening. */
   private placeOfEntry(): Place | undefined {
-    return this.router.currentNavigation()?.trigger === "popstate"
-      ? (history.state as { appPlace?: Place } | null)?.appPlace
-      : undefined
+    if (this.router.currentNavigation()?.trigger !== "popstate") return
+    const state = history.state as { appPlace?: Place } | null
+    return placesUnderPanels.get(pageDepth(state)) ?? state?.appPlace
   }
 
   /** `stepped`: on Back and Forward the entry is already another page's. */
@@ -1821,9 +1841,14 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.preferencesService.setLastChapterNumber(place.chapter)
     this.preferencesService.setLastVerse(place.verse)
     // For Back to open the chapter here again; the entry's own state stays.
-    if (!stepped) {
-      history.replaceState({ ...history.state, appPlace: place }, "")
+    if (stepped) return
+    const state: unknown = history.state
+    if (isPanelEntry(state)) {
+      placesUnderPanels.set(pageDepth(state), place)
+      return
     }
+    placesUnderPanels.delete(pageDepth(state))
+    history.replaceState({ ...history.state, appPlace: place }, "")
   }
 
   openBookDrawer(event: { open: boolean }) {

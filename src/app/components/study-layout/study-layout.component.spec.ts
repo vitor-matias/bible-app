@@ -762,11 +762,12 @@ describe("StudyLayoutComponent", () => {
       expect(trail.entries.map((e) => e.label)).toEqual(["Gn 2", "Gn 3"])
     })
 
-    it("keeps the verse the address names, for the way back", async () => {
+    it.each([
+      ["/gn/3?verseStart=12&q=x", { verseStart: "12" }],
+      ["/gn/3?verseStart=1&verses=1-3.5", { verseStart: "1", verses: "1-3.5" }],
+    ])("keeps the verses %s names, for the way back", async (url, params) => {
       await render()
-      vi.spyOn(TestBed.inject(Router), "url", "get").mockReturnValue(
-        "/gn/3?verseStart=12&q=x",
-      )
+      vi.spyOn(TestBed.inject(Router), "url", "get").mockReturnValue(url)
       fixture.componentInstance.chapter.set({
         bookId: "gen",
         number: 3,
@@ -775,7 +776,7 @@ describe("StudyLayoutComponent", () => {
       fixture.detectChanges()
 
       const trail = TestBed.inject(ReadingTrailService)
-      expect(trail.entries.at(-1)?.queryParams).toEqual({ verseStart: "12" })
+      expect(trail.entries.at(-1)?.queryParams).toEqual(params)
     })
 
     it("names an introduction as one", async () => {

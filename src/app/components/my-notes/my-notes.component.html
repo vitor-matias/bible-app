@@ -50,10 +50,10 @@
       <button type="button" mat-menu-item (click)="file.click()">
         <mat-icon>upload</mat-icon>Restaurar uma cópia
       </button>
-      <button type="button" mat-menu-item [disabled]="!shown().length" (click)="print()">
+      <button type="button" mat-menu-item [disabled]="!printable()" (click)="print()">
         <mat-icon>print</mat-icon>Imprimir
       </button>
-      <button type="button" mat-menu-item [disabled]="!shown().length" (click)="saveText()">
+      <button type="button" mat-menu-item [disabled]="!printable()" (click)="saveText()">
         <mat-icon>article</mat-icon>Guardar como texto
       </button>
     </mat-menu>

@@ -35,6 +35,7 @@ import {
   type MyNotesEntry,
   mergedRows,
   noteKey,
+  settled,
   textOf,
 } from "../../utils/notes-entries"
 import { BIBLE_RIGHTS, notesText } from "../../utils/notes-text"
@@ -185,6 +186,13 @@ export class MyNotesComponent implements OnInit, OnDestroy {
 
   /** The verses of the chapters the rows are in. */
   private readonly chapters = signal<ChapterVerses>(new Map())
+  /** What to print or save as text, with the verses' own text: not before it loads. */
+  protected readonly printable = computed(() => {
+    const shown = this.shown()
+    return (
+      shown.length > 0 && shown.every((row) => settled(row, this.chapters()))
+    )
+  })
   private readonly wanted = new Subject<
     Pick<MyNotesEntry, "bookId" | "chapter">
   >()

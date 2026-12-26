@@ -2826,43 +2826,69 @@ describe("SearchComponent", () => {
         )
       })
 
-      // It marked the first verse, with no word of the rest.
-      it("says where a passage into the next chapter goes on", async () => {
-        const toast = vi
-          .spyOn(TestBed.inject(ToastService), "show")
-          .mockReturnValue()
-        router.navigate.mockResolvedValue(true)
-        referenceService.extract.mockReturnValue([
-          {
-            match: "Lc 15,11-16,2",
-            index: 0,
-            book: "Lc",
-            chapter: 15,
-            crossChapter: {
-              type: "crossChapterRange",
-              startChapter: 15,
-              startVerse: 11,
-              endChapter: 16,
-              endVerse: 2,
+      describe("a passage past its chapter", () => {
+        const submit = async (endChapter: number, endVerse: number) => {
+          const toast = vi
+            .spyOn(TestBed.inject(ToastService), "show")
+            .mockReturnValue()
+          router.navigate.mockResolvedValue(true)
+          const query = `Lc 15,11-${endChapter},${endVerse}`
+          referenceService.extract.mockReturnValue([
+            {
+              match: query,
+              index: 0,
+              book: "Lc",
+              chapter: 15,
+              crossChapter: {
+                type: "crossChapterRange",
+                startChapter: 15,
+                startVerse: 11,
+                endChapter,
+                endVerse,
+              },
             },
-          },
-        ])
-        bookService.findBook.mockReturnValue(luke)
-        apiService.getVerse.mockReturnValue(of({} as Verse))
+          ])
+          bookService.findBook.mockReturnValue(luke)
+          apiService.getVerse.mockReturnValue(of({} as Verse))
+          component.onTyping(query)
+          const label = component.passageSuggestions[0]?.label
+          await component.onSearchSubmit(query)
+          return { label, toast }
+        }
 
-        component.onTyping("Lc 15,11-16,2")
-        expect(component.passageSuggestions[0]?.label).toBe(
-          "Abrir Lucas 15,11-16,2",
+        // It marked the first verse, with no word of the rest.
+        it.each([
+          [16, 2, "16,1-2", { verseStart: 1, verseEnd: 2 }],
+          // And from there on, past the next chapter too.
+          [17, 2, "16,1-17,2", { verseStart: 1, verses: "1-17,2" }],
+        ])(
+          "says where it goes on: to %i,%i",
+          async (chapter, verse, rest, queryParams) => {
+            const { label, toast } = await submit(chapter, verse)
+            expect(label).toBe(`Abrir Lucas 15,11-${chapter},${verse}`)
+            expect(router.navigate).toHaveBeenCalledWith(["/", "luk", 15], {
+              queryParams: {
+                verseStart: 11,
+                verses: `11-${chapter},${verse}`,
+              },
+            })
+            const [message, options] = toast.mock.lastCall ?? []
+            expect(message).toBe(`Continua em Lucas ${rest}`)
+            options?.onAction?.()
+            expect(router.navigate).toHaveBeenLastCalledWith(["/", "luk", 16], {
+              queryParams,
+            })
+          },
         )
-        await component.onSearchSubmit("Lc 15,11-16,2")
-        expect(router.navigate).toHaveBeenCalledWith(["/", "luk", 15], {
-          queryParams: { verseStart: 11, verses: "11-16,2" },
-        })
-        const [message, options] = toast.mock.lastCall ?? []
-        expect(message).toBe("Continua em Lucas 16,1-2")
-        options?.onAction?.()
-        expect(router.navigate).toHaveBeenLastCalledWith(["/", "luk", 16], {
-          queryParams: { verseStart: 1, verseEnd: 2 },
+
+        // «Lc 15,11-15,20» marked 11 to 32, and went on «em Lucas 16,1-20».
+        it("goes on nowhere if it ends in the same chapter", async () => {
+          const { label, toast } = await submit(15, 20)
+          expect(label).toBe("Abrir Lucas 15,11-20")
+          expect(router.navigate).toHaveBeenCalledWith(["/", "luk", 15], {
+            queryParams: { verseStart: 11, verseEnd: 20 },
+          })
+          expect(toast).not.toHaveBeenCalled()
         })
       })
 

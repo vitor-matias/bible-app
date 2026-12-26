@@ -40,7 +40,15 @@ export function getVerseQueryParams(
   crossChapter?: CrossChapterRange,
 ): { verseStart: number; verseEnd?: number; verses?: string } | null {
   if (crossChapter) {
-    const { startVerse, endChapter, endVerse } = crossChapter
+    const { startChapter, startVerse, endChapter, endVerse } = crossChapter
+    // "15,11-15,20" is 15,11-20, and "16,5-15,3" a slip: only its start holds.
+    if (endChapter === startChapter) {
+      return {
+        verseStart: Math.min(startVerse, endVerse),
+        verseEnd: Math.max(startVerse, endVerse),
+      }
+    }
+    if (endChapter < startChapter) return { verseStart: startVerse }
     return {
       verseStart: startVerse,
       verses: `${startVerse}-${endChapter},${endVerse}`,

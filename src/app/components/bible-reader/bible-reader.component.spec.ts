@@ -3989,6 +3989,80 @@ describe("BibleReaderComponent", () => {
         expect(scrolledTo()).toEqual([9])
       })
 
+      describe("to the chapter shown", () => {
+        const stepTo = (verse: number | null) => {
+          place(verse)
+          navigationInFlight.set({
+            extras: {},
+            trigger: "popstate",
+          } as Navigation)
+          ;(
+            routeMock as { queryParamMap: BehaviorSubject<Map<string, string>> }
+          ).queryParamMap.next(new Map([["verseStart", "3"]]))
+          navigationInFlight.set(null)
+        }
+
+        it("is to its verse", async () => {
+          await open()
+          stepTo(9)
+          expect(scrolledTo()).toEqual([9])
+          expect(fromTop(9, drawer())).toBeLessThan(40)
+        })
+
+        it("is to its top, if it was left there", async () => {
+          await open()
+          verse(25).scrollIntoView({ block: "start" })
+          expect(drawer().scrollTop).toBeGreaterThan(0)
+          stepTo(null)
+          expect(scrolledTo()).toEqual([])
+          expect(drawer().scrollTop).toBe(0)
+        })
+
+        it("is to its first page, in page view", async () => {
+          preferencesServiceSpy.getViewMode.mockReturnValue("paged")
+          await open()
+          const pages = host.querySelector(
+            ".paged-view-container",
+          ) as HTMLElement
+          pages.scrollTo({ left: pages.scrollWidth, behavior: "instant" })
+          expect(pages.scrollLeft).toBeGreaterThan(0)
+          stepTo(null)
+          expect(pages.scrollLeft).toBe(0)
+        })
+      })
+
+      it("is at its top past its link, if it was left there", async () => {
+        place(null)
+        route().queryParams = { verseStart: "3" }
+        ;(
+          routeMock as { queryParamMap: BehaviorSubject<Map<string, string>> }
+        ).queryParamMap.next(new Map([["verseStart", "3"]]))
+        await back()
+        expect(scrolledTo()).toEqual([])
+      })
+
+      // Under a panel (verses selected, the books): the next page takes the
+      // panel's entry, and the place noted there went with it.
+      it("is to the place noted while a panel was open over it", async () => {
+        history.replaceState({ appDepth: 6, appPanel: true }, "")
+        await open()
+        verse(25).scrollIntoView({ block: "start" })
+        window.dispatchEvent(new Event("pagehide"))
+        const entry = {
+          appDepth: 5,
+          appPlace: { bookId: "gen", chapter: 1, verse: 4 },
+        }
+        history.replaceState(entry, "")
+        await back()
+        expect(scrolledTo()).toEqual([25])
+
+        // The panel closed, its own entry says where.
+        verse(12).scrollIntoView({ block: "start" })
+        window.dispatchEvent(new Event("pagehide"))
+        await back()
+        expect(scrolledTo()).toEqual([25, 12])
+      })
+
       it("notes nothing in the entry a step back has come to", async () => {
         await open()
         verse(25).scrollIntoView({ block: "start" })

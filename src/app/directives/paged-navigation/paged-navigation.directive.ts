@@ -274,6 +274,7 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
   @HostListener("document:keydown.tab", ["$event"])
   @HostListener("document:keydown.shift.tab", ["$event"])
   @HostListener("document:keydown.alt.tab", ["$event"])
+  @HostListener("document:keydown.alt.shift.tab", ["$event"])
   onTab(event: Event): void {
     const block = this.bookBlock
     const from = event.target
@@ -284,9 +285,10 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     if (!(from instanceof HTMLElement) || !block.contains(from)) return
     const advanceWidth = this.getAdvanceWidth(block)
     if (advanceWidth <= 0 || this.onScreen(from, advanceWidth)) return
-    const next = [
+    const onPage = [
       ...block.querySelectorAll<HTMLElement>("a[href], button, [tabindex='0']"),
-    ].find((element) => this.onScreen(element, advanceWidth))
+    ].filter((element) => this.onScreen(element, advanceWidth))
+    const next = onPage.at((event as KeyboardEvent).shiftKey ? -1 : 0)
     if (!next) return
     event.preventDefault()
     next.focus({ preventScroll: true })
