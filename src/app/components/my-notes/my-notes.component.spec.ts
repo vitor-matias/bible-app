@@ -816,7 +816,7 @@ describe("MyNotesComponent", () => {
       item("Guardar como texto").click()
 
       expect(backup.saveText).toHaveBeenCalledWith(
-        "As minhas notas\n\n2 notas\n\nSó: João, notas\n\nAmor\n— João 3,16\n\nPrincípio\n— João 1,1\n",
+        "As minhas notas\n\n2 notas\n\nSó: João, notas\n\nAmor\n— João 3,16\n\nPrincípio\n— João 1,1: jhn 1,1\n\nTexto bíblico: © Difusora Bíblica\n",
       )
     })
 
@@ -1193,14 +1193,19 @@ describe("MyNotesComponent", () => {
       expect(rows()).toHaveLength(2)
     })
 
-    it("does not print the verses", async () => {
+    it("prints the verses whole, and whose text it is", async () => {
       create(false, [run(3)])
       await settle()
       try {
         await printMedia(true)
-        expect(
-          getComputedStyle(host().querySelector(".verses") as Element).display,
-        ).toBe("none")
+        const text = getComputedStyle(
+          host().querySelector(".verses") as Element,
+        )
+        expect(text.display).toBe("block")
+        expect(text.webkitLineClamp).toBe("none")
+        const rights = host().querySelector(".print-rights") as Element
+        expect(getComputedStyle(rights).display).toBe("block")
+        expect(rights.textContent).toBe("Texto bíblico: © Difusora Bíblica")
       } finally {
         await printMedia(false)
       }

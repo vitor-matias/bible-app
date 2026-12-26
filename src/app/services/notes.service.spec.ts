@@ -368,6 +368,14 @@ describe("NotesService", () => {
 
     // A tap on its first verse is how a note is read: the note is opened as
     // it is, not cut down to the verse chosen.
+    it("gives the sheet the note as stored, for what another tab writes", () => {
+      existing = { text: "Paz", cite, updated: 1 }
+      notes.openForSelection()
+      existing = { text: "Paz e bem", cite, updated: 2 }
+
+      expect(sheetData().stored?.()).toBe("Paz e bem")
+    })
+
     it("keeps a note's own range when fewer verses are chosen", async () => {
       const own = { label: "Mateus 5,3-5", link: { verseStart: 3 } }
       existing = { text: "Antes", to: 5, cite: own, updated: 1 }

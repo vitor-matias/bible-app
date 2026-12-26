@@ -133,6 +133,27 @@ describe("BookmarkService", () => {
     ).toBeTruthy()
   })
 
+  it("restores ribbons only where the colour and the chapter are free", async () => {
+    const ribbon = (bookId: string, chapter: number, color: string) => ({
+      bookId,
+      chapter,
+      color,
+      timestamp: 1,
+    })
+    const added = await service.restore([
+      ribbon("JHN", 3, "#F44336"), // the colour marks Génesis 1 here
+      ribbon("MRK", 2, "green"), // the chapter has a ribbon here
+      ribbon("JHN", 4, "violet"),
+      ribbon("JHN", 5, "violet"), // twice in a damaged file
+    ])
+
+    expect(added).toBe(1)
+    expect(service.all()).toEqual([
+      ...mockBookmarks,
+      ribbon("JHN", 4, "violet"),
+    ])
+  })
+
   it("should remove a bookmark", async () => {
     await service.removeBookmark("GEN", 1)
 

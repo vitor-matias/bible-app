@@ -37,7 +37,7 @@ import {
   noteKey,
   textOf,
 } from "../../utils/notes-entries"
-import { notesText } from "../../utils/notes-text"
+import { BIBLE_RIGHTS, notesText } from "../../utils/notes-text"
 import { clickIfMouse } from "../../utils/pointer-hint"
 import { foldText, indexOfWord, searchWords } from "../../utils/text-search"
 
@@ -253,6 +253,8 @@ export class MyNotesComponent implements OnInit, OnDestroy {
     })
   }
 
+  protected readonly bibleRights = BIBLE_RIGHTS
+
   textOf(row: MyNotesEntry): string {
     return textOf(row, this.chapters())
   }
@@ -285,6 +287,7 @@ export class MyNotesComponent implements OnInit, OnDestroy {
           title: e.title,
           note: e.note,
           colorName: e.color?.name,
+          verses: this.textOf(e),
         })),
         this.count(),
         this.filterLine(),

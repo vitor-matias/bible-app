@@ -1,3 +1,4 @@
+import { LiveAnnouncer } from "@angular/cdk/a11y"
 import { Location, NgComponentOutlet } from "@angular/common"
 import {
   ChangeDetectorRef,
@@ -741,6 +742,26 @@ describe("BibleReaderComponent", () => {
         expect([call?.[2], call?.[3]]).toEqual([4, 4])
       })
 
+      it("marks to the chapter's end a passage into the next one", () => {
+        queryTo([
+          ["verseStart", "1"],
+          ["verses", "1-4,6"],
+        ])
+        const call = animationServiceSpy.scrollToVerseElement.mock.lastCall
+        expect([call?.[2], call?.[3]]).toEqual([3, 4])
+      })
+
+      it("marks the verses of a list alone, by the numbers they are stored under", () => {
+        queryTo([
+          ["verseStart", "1"],
+          ["verseEnd", "9"],
+          ["verses", "1.7-9"],
+        ])
+        const call = animationServiceSpy.scrollToVerseElement.mock.lastCall
+        const named = call?.[7] as (verse: number) => boolean
+        expect([1, 2, 3, 4].filter(named)).toEqual([3])
+      })
+
       // The pass must still run: it ends the fade-in of a chapter opened from
       // a link, which would stay invisible otherwise.
       it("marks no verse for one the chapter lacks, but still runs the pass", () => {
@@ -807,7 +828,20 @@ describe("BibleReaderComponent", () => {
       expect(notice()?.textContent).toContain("A carregar a Bíblia…")
     })
 
-    it("says it is downloading only on the first launch", () => {
+    // A browser's tab never downloads it.
+    it("speaks of no download in a browser's tab", () => {
+      vi.spyOn(
+        TestBed.inject(OfflineDataService),
+        "isBibleDownloaded",
+      ).mockReturnValue(false)
+      fixture.detectChanges()
+
+      expect(notice()?.textContent).toContain("A carregar a Bíblia…")
+      expect(notice()?.textContent).not.toContain("descarregada")
+    })
+
+    it("says it is downloading only on the first launch of the installed app", () => {
+      Object.defineProperty(component, "installedApp", { value: true })
       vi.spyOn(
         TestBed.inject(OfflineDataService),
         "isBibleDownloaded",
@@ -859,6 +893,9 @@ describe("BibleReaderComponent", () => {
     it("shows an empty state with a retry instead of a blank page", () => {
       expect(emptyState()?.getAttribute("role")).toBe("alert")
       expect(emptyState()?.textContent).toContain("Tentar novamente")
+      // Only an installed app downloads the Bible.
+      expect(emptyState()?.textContent).toContain("instale a Bíblia")
+      expect(emptyState()?.textContent).not.toContain("descarregada")
     })
 
     // A first launch offline was a bare error page: no header, no menu.
@@ -1498,15 +1535,6 @@ describe("BibleReaderComponent", () => {
       f.nativeElement.remove()
     })
 
-    it("brings the arrows with verses chosen", async () => {
-      const { f, arrows } = await readerWithScroller()
-
-      TestBed.inject(VerseSelectionService).choose([1])
-      f.detectChanges()
-      expect(away(arrows())).not.toContain(true)
-      f.nativeElement.remove()
-    })
-
     // Tapping through the chapters: ‹ › stay until the reader reads on.
     it("keeps the arrows on a chapter stepped to, until a scroll down", async () => {
       const { f, arrows, scrollTo } = await readerWithScroller()
@@ -1841,6 +1869,20 @@ describe("BibleReaderComponent", () => {
       component.prepareChapterNavigation(true)
 
       expect(component.isNavigatingForwards).toBe(false)
+    })
+
+    it("stops auto-scroll once a verse is chosen", async () => {
+      const selection = TestBed.inject(VerseSelectionService)
+      selection.setChapter(component.book, 1, [
+        { number: 1, text: [] } as unknown as Verse,
+      ])
+      await fixture.whenStable()
+      autoScrollServiceSpy.stop.mockClear()
+
+      selection.choose([1])
+      await fixture.whenStable()
+
+      expect(autoScrollServiceSpy.stop).toHaveBeenCalled()
     })
 
     it("prepareChapterNavigation stops auto-scroll and sets the slide direction", () => {
@@ -2783,6 +2825,25 @@ describe("BibleReaderComponent", () => {
       }
     })
 
+    // «À esquerda» at the largest sizes broke «Multiplicaçã/o» with no hyphen.
+    it("breaks words with a hyphen at the largest sizes, ragged-right too", () => {
+      const block = render("scrolling").querySelector(
+        ".bookBlock",
+      ) as HTMLElement
+      block.closest(".text-container")?.classList.add("large-text")
+
+      document.documentElement.classList.add("ragged-text")
+      try {
+        const style = getComputedStyle(block)
+        expect(style.textAlign).toBe("start")
+        expect(style.hyphens).toBe("auto")
+        // Long words alone: the reader chose the text unhyphenated.
+        expect(style.getPropertyValue("hyphenate-limit-chars")).toMatch(/^10/)
+      } finally {
+        document.documentElement.classList.remove("ragged-text")
+      }
+    })
+
     function heightWithInset(element: HTMLElement, inset: string): number {
       ;(fixture.nativeElement as HTMLElement).style.setProperty(
         "--app-inset-bottom",
@@ -3576,6 +3637,7 @@ describe("BibleReaderComponent", () => {
     async function open(
       info?: unknown,
       before?: () => Promise<void>,
+      trigger?: Navigation["trigger"],
     ): Promise<void> {
       TestBed.resetTestingModule()
       await setUpTestBed({
@@ -3590,7 +3652,7 @@ describe("BibleReaderComponent", () => {
         useValue: () => Promise.resolve(),
       })
       await before?.()
-      navigationInFlight.set({ extras: { info } } as Navigation)
+      navigationInFlight.set({ extras: { info }, trigger } as Navigation)
       fixture = TestBed.createComponent(BibleReaderComponent, {
         inferTagName: true,
       })
@@ -3860,6 +3922,83 @@ describe("BibleReaderComponent", () => {
       // Another tab may have saved another chapter since.
       expect(preferencesServiceSpy.setLastBookId).toHaveBeenCalledWith("gen")
       expect(preferencesServiceSpy.setLastChapterNumber).toHaveBeenCalledWith(1)
+    })
+
+    describe("Back to a chapter", () => {
+      const place = (verse: number | null, chapter = 1) =>
+        history.replaceState(
+          { appDepth: 2, appPlace: { bookId: "gen", chapter, verse } },
+          "",
+        )
+      const back = () => open(undefined, undefined, "popstate")
+      const scrolledTo = () =>
+        animationServiceSpy.scrollToVerseElement.mock.calls.map(([, , v]) => v)
+
+      afterEach(() => history.replaceState(null, ""))
+
+      it("is to the place noted in its entry, not the last one read", async () => {
+        history.replaceState({ appDepth: 2 }, "")
+        await open()
+        verse(25).scrollIntoView({ block: "start" })
+        window.dispatchEvent(new Event("pagehide"))
+        expect(history.state).toEqual({
+          appDepth: 2,
+          appPlace: { bookId: "gen", chapter: 1, verse: 25 },
+        })
+
+        await back()
+        expect(scrolledTo()).toEqual([25])
+        expect(fromTop(25, drawer())).toBeLessThan(40)
+      })
+
+      it("is past the verse its link opened at", async () => {
+        place(12)
+        route().queryParams = { verseStart: "3" }
+        ;(
+          routeMock as { queryParamMap: BehaviorSubject<Map<string, string>> }
+        ).queryParamMap.next(new Map([["verseStart", "3"]]))
+        await back()
+        expect(scrolledTo()).toEqual([12])
+      })
+
+      it("is at its top if it was left there, or for another chapter's place", async () => {
+        place(null)
+        await back()
+        place(12, 2)
+        await back()
+        expect(scrolledTo()).toEqual([])
+      })
+
+      it("needs no new reader: from another chapter", async () => {
+        await open()
+        place(9, 2)
+        navigationInFlight.set({
+          extras: {},
+          trigger: "popstate",
+        } as Navigation)
+        ;(
+          routeMock as { paramMap: BehaviorSubject<Map<string, string>> }
+        ).paramMap.next(
+          new Map([
+            ["book", "gen"],
+            ["chapter", "2"],
+          ]),
+        )
+        navigationInFlight.set(null)
+        expect(component.chapterNumber).toBe(2)
+        expect(scrolledTo()).toEqual([9])
+      })
+
+      it("notes nothing in the entry a step back has come to", async () => {
+        await open()
+        verse(25).scrollIntoView({ block: "start" })
+        history.replaceState({ appDepth: 1 }, "")
+        ;(routerSpy.events as unknown as Subject<unknown>).next(
+          new NavigationStart(7, "/ex/1", "popstate"),
+        )
+        expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(25)
+        expect(history.state).toEqual({ appDepth: 1 })
+      })
     })
 
     // A link centres its verse: the one before it was saved, neither the
@@ -4547,6 +4686,21 @@ describe("BibleReaderComponent", () => {
       await vi.advanceTimersByTimeAsync(0)
 
       expect(offer).toHaveBeenCalled()
+    })
+
+    it("tells the screen reader which chapter it went on to", () => {
+      const announce = vi
+        .spyOn(TestBed.inject(LiveAnnouncer), "announce")
+        .mockResolvedValue(undefined)
+      component.getChapter(1)
+      announce.mockClear()
+      // The same one again is no change.
+      component.getChapter(1)
+      expect(announce).not.toHaveBeenCalled()
+
+      component.book = { ...component.book, shortName: "João" }
+      component.getChapter(2)
+      expect(announce).toHaveBeenCalledExactlyOnceWith("João 2")
     })
 
     describe("the tour offered to a first visit at a shared passage", () => {

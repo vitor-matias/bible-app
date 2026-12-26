@@ -2731,13 +2731,14 @@ describe("SearchComponent", () => {
             },
           ],
         })
+        vi.spyOn(TestBed.inject(ToastService), "show").mockReturnValue()
         component.onTyping("Mt 5,1; 6,1-7,3")
         expect(component.passageSuggestions[1]?.query).toBe("Mt 6,1-7,3")
 
         component.openSuggestion(component.passageSuggestions[1])
         await vi.waitFor(() =>
           expect(router.navigate).toHaveBeenCalledWith(["/", "mat", 6], {
-            queryParams: { verseStart: 1 },
+            queryParams: { verseStart: 1, verses: "1-7,3" },
           }),
         )
       })
@@ -2825,15 +2826,55 @@ describe("SearchComponent", () => {
         )
       })
 
-      it("opens a list of ranges from the first verse to the last", async () => {
+      // It marked the first verse, with no word of the rest.
+      it("says where a passage into the next chapter goes on", async () => {
+        const toast = vi
+          .spyOn(TestBed.inject(ToastService), "show")
+          .mockReturnValue()
+        router.navigate.mockResolvedValue(true)
+        referenceService.extract.mockReturnValue([
+          {
+            match: "Lc 15,11-16,2",
+            index: 0,
+            book: "Lc",
+            chapter: 15,
+            crossChapter: {
+              type: "crossChapterRange",
+              startChapter: 15,
+              startVerse: 11,
+              endChapter: 16,
+              endVerse: 2,
+            },
+          },
+        ])
+        bookService.findBook.mockReturnValue(luke)
+        apiService.getVerse.mockReturnValue(of({} as Verse))
+
+        component.onTyping("Lc 15,11-16,2")
+        expect(component.passageSuggestions[0]?.label).toBe(
+          "Abrir Lucas 15,11-16,2",
+        )
+        await component.onSearchSubmit("Lc 15,11-16,2")
+        expect(router.navigate).toHaveBeenCalledWith(["/", "luk", 15], {
+          queryParams: { verseStart: 11, verses: "11-16,2" },
+        })
+        const [message, options] = toast.mock.lastCall ?? []
+        expect(message).toBe("Continua em Lucas 16,1-2")
+        options?.onAction?.()
+        expect(router.navigate).toHaveBeenLastCalledWith(["/", "luk", 16], {
+          queryParams: { verseStart: 1, verseEnd: 2 },
+        })
+      })
+
+      it("opens a list of ranges, naming its verses", async () => {
         await opens(
           "Lc 15, 1-3. 11-32",
           [
             { type: "range", start: 1, end: 3 },
             { type: "range", start: 11, end: 32 },
           ],
-          "Abrir Lucas 15,1-32",
-          { verseStart: 1, verseEnd: 32 },
+          "Abrir Lucas 15,1-3.11-32",
+          { verseStart: 1, verseEnd: 32, verses: "1-3.11-32" },
         )
       })
     })

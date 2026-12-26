@@ -1,6 +1,7 @@
 import { TestBed } from "@angular/core/testing"
 import { AnalyticsService } from "./analytics.service"
 import { BookService } from "./book.service"
+import { BookmarkService } from "./bookmark.service"
 import { MAX_NOTE, type Mark, MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import {
@@ -38,8 +39,24 @@ describe("NotesBackupService", () => {
   let books: { id: string }[]
   let loadBooks: ReturnType<typeof vi.fn>
   let analytics: { track: ReturnType<typeof vi.fn> }
+  const ribbon = {
+    bookId: "mat",
+    chapter: 5,
+    color: "red",
+    timestamp: 1_790_000_000_000,
+  }
+  let ribbons: {
+    initialized: Promise<void>
+    all: () => Bookmark[]
+    restore: ReturnType<typeof vi.fn>
+  }
 
   beforeEach(() => {
+    ribbons = {
+      initialized: Promise.resolve(),
+      all: () => [ribbon],
+      restore: vi.fn().mockResolvedValue(0),
+    }
     store = { all: () => marks, restore: vi.fn().mockResolvedValue(2) }
     native = { enabled: false, shareFile: vi.fn().mockResolvedValue(true) }
     toast = { show: vi.fn() }
@@ -49,6 +66,7 @@ describe("NotesBackupService", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: MarksService, useValue: store },
+        { provide: BookmarkService, useValue: ribbons },
         { provide: NativeChromeService, useValue: native },
         { provide: ToastService, useValue: toast },
         { provide: AnalyticsService, useValue: analytics },
@@ -251,6 +269,39 @@ describe("NotesBackupService", () => {
     it("merges the copy and says how many verses changed", async () => {
       await backup.restore(picked(backup.serialize()))
       expect(store.restore).toHaveBeenCalledWith(marks)
+      expect(toast.show).toHaveBeenCalledWith("Cópia restaurada: 2 versículos")
+    })
+
+    it("brings the ribbons back too, each checked", async () => {
+      ribbons.restore.mockResolvedValue(1)
+      await backup.restore(picked(backup.serialize()))
+      expect(ribbons.restore).toHaveBeenCalledWith([ribbon])
+      expect(toast.show).toHaveBeenCalledWith(
+        "Cópia restaurada: 2 versículos e 1 marcador",
+      )
+
+      const theme = { ...ribbon, bookId: "indice/paciencia", chapter: 1 }
+      await backup.restoreText(
+        file({
+          marks: [],
+          bookmarks: [
+            theme,
+            null,
+            { ...ribbon, bookId: "xyz" },
+            { ...ribbon, color: "url(evil)" },
+            { ...ribbon, chapter: -1 },
+            { ...ribbon, timestamp: "ontem" },
+            { ...ribbon, extra: 1 },
+          ],
+        }),
+      )
+      expect(ribbons.restore).toHaveBeenLastCalledWith([theme, ribbon])
+    })
+
+    it("restores a copy from before the ribbons were in it", async () => {
+      await backup.restoreText(file({ marks }))
+      expect(store.restore).toHaveBeenCalledWith(marks)
+      expect(ribbons.restore).toHaveBeenCalledWith([])
       expect(toast.show).toHaveBeenCalledWith("Cópia restaurada: 2 versículos")
     })
 

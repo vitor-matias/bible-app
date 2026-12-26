@@ -537,10 +537,10 @@ describe("VerseSectionComponent", () => {
       expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe(
         `Parábola do bom semeador ${text} —`,
       )
-      // One stop for VoiceOver, not one a word.
-      expect(
-        host.querySelector("[data-section-heading]")?.getAttribute("role"),
-      ).toBe("text")
+      // One stop for VoiceOver, not one a word, and still a heading.
+      const heading = host.querySelector("[data-section-heading]")
+      expect(heading?.getAttribute("role")).toBe("text")
+      expect(heading?.parentElement?.getAttribute("role")).toBe("heading")
 
       // Every space's width, column by column.
       for (let width = 120; width <= 420; width += 10) {

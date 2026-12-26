@@ -129,8 +129,11 @@ describe("global styles", () => {
     screen.classList.add("large-text")
     expect(getComputedStyle(text).hyphens).toBe("auto")
 
-    // Unhyphenated where the reader chose that for the text.
+    // Unhyphenated where the reader chose that for the text, but for the
+    // largest sizes, where the word breaks all the same.
     document.documentElement.classList.add("ragged-text")
+    expect(getComputedStyle(text).hyphens).toBe("auto")
+    screen.classList.remove("large-text")
     expect(getComputedStyle(text).hyphens).toBe("manual")
     document.documentElement.classList.remove("ragged-text")
     screen.remove()
@@ -495,9 +498,16 @@ describe("global styles", () => {
 
       afterEach(() => bar.remove())
 
-      it("lifts the arrows and a toast above it", () => {
-        // The bar two rows tall on a phone; the arrows 16px up, the toast
-        // 56px above them.
+      it("hides the arrows on a phone, a toast 8px above the bar", () => {
+        // The bar two rows tall. Lifted above it, the arrows lay over the text.
+        expect(getComputedStyle(arrow).opacity).toBe("0")
+        expect(getComputedStyle(arrow).pointerEvents).toBe("none")
+        expect(getComputedStyle(openToast()).marginBottom).toBe("213px")
+      })
+
+      it("lifts the arrows and a toast above it on a wider screen", async () => {
+        await page.viewport(700, 800)
+        expect(getComputedStyle(arrow).opacity).toBe("1")
         expect(getComputedStyle(arrow).bottom).toBe("221px")
         expect(getComputedStyle(openToast()).marginBottom).toBe("277px")
       })
@@ -565,6 +575,27 @@ describe("global styles", () => {
         })
       })
     })
+  })
+
+  // Six lines on a small phone, up over the text and under the arrows.
+  it("sets a page's copyright notice in the site's type, not OpenDyslexic", () => {
+    const notice = document.createElement("div")
+    notice.className = "copyright-footer fixed-footer"
+    // As the reader's own rule sets it.
+    const scoped = document.createElement("style")
+    scoped.textContent =
+      ".copyright-footer[data-x] { font-family: var(--font-reading) }"
+    notice.setAttribute("data-x", "")
+    document.body.append(scoped, notice)
+    const root = document.documentElement
+    root.classList.add("font-opendyslexic")
+    try {
+      expect(getComputedStyle(notice).fontFamily).toMatch(/^Roboto/)
+    } finally {
+      root.classList.remove("font-opendyslexic")
+      scoped.remove()
+      notice.remove()
+    }
   })
 
   // The auto-scroll controls covered the copyright notice at a chapter's end.

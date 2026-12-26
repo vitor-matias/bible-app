@@ -38,6 +38,42 @@ export function parseVerseRef(raw: unknown): VerseRef | undefined {
   return match[1] ? { number, addition: true } : { number }
 }
 
+/** Where a linked passage ends, and which of its verses it names. */
+export interface VerseEnd extends VerseRef {
+  /** The runs of a list ("9-10.16"), where the passage is not one run. */
+  runs?: { start: number; end: number }[]
+}
+
+const VERSE_LIST_RE = /^\d{1,3}(?:-\d{1,3})?(?:\.\d{1,3}(?:-\d{1,3})?)+$/
+const INTO_CHAPTER_RE = /^\d{1,3}-\d{1,3},\d{1,3}$/
+
+/** A link's `verses`, if it is a list ("9-10.16") or runs on into another chapter ("23-9,6"). */
+export function linkedVerses(raw: unknown): string | undefined {
+  return typeof raw === "string" &&
+    (VERSE_LIST_RE.test(raw) || INTO_CHAPTER_RE.test(raw))
+    ? raw
+    : undefined
+}
+
+/**
+ * The end of a link's passage: its `verseEnd`, unless its `verses` says more.
+ * One that runs on into another chapter ends with this one, as the reader
+ * shows a chapter at a time.
+ */
+export function parseVerseEnd(
+  verseEnd: unknown,
+  verses: unknown,
+): VerseEnd | undefined {
+  const listed = linkedVerses(verses)
+  if (!listed) return parseVerseRef(verseEnd)
+  if (listed.includes(",")) return { number: Number.POSITIVE_INFINITY }
+  const runs = listed.split(".").map((run) => {
+    const [start, end = start] = run.split("-").map(Number)
+    return { start, end }
+  })
+  return { number: Math.max(...runs.map(({ end }) => end)), runs }
+}
+
 /** The number a verse is printed with ("16"; "1" for an addition's first). */
 export function printedNumber(
   verse: Pick<Verse, "number" | "numberLabel">,

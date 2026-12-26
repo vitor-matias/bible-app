@@ -51,6 +51,11 @@ export class BookmarkService {
     }
   }
 
+  /** The ribbons in use now. */
+  all(): readonly Bookmark[] {
+    return this.bookmarksSubject.value
+  }
+
   getBookmarksForBook(bookId: string): Observable<Bookmark[]> {
     return this.bookmarks$.pipe(
       map((bookmarks) => bookmarks.filter((b) => b.bookId === bookId)),
@@ -98,6 +103,28 @@ export class BookmarkService {
         (b) => !(b.bookId === bookId && b.chapter === chapter),
       ),
     )
+  }
+
+  /**
+   * A copy's ribbons, where their colour is free and their chapter has none:
+   * restoring takes nothing away. Resolves to how many came back.
+   */
+  async restore(copy: readonly Bookmark[]): Promise<number> {
+    let added = 0
+    await this.save((bookmarks) => {
+      const all = [...bookmarks]
+      for (const back of copy) {
+        const taken = all.some(
+          (b) =>
+            b.color === back.color ||
+            (b.bookId === back.bookId && b.chapter === back.chapter),
+        )
+        if (!taken) all.push(back)
+      }
+      added = all.length - bookmarks.length
+      return all
+    })
+    return added
   }
 
   /**

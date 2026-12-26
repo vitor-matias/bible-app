@@ -143,8 +143,9 @@ class NativeChromePlugin : Plugin() {
     fun showToast(call: PluginCall) {
         val message = call.getString("message", "")!!
         val button = call.getBoolean("button", false)!!
+        val undone = call.getString("undone")
         activity.runOnUiThread {
-            if (message.isNotEmpty()) chrome.showToast(message, button)
+            if (message.isNotEmpty()) chrome.showToast(message, button, undone)
             call.resolve()
         }
     }

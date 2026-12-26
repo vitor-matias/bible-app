@@ -1,7 +1,10 @@
 import { DOCUMENT } from "@angular/common"
 import { Injectable, inject } from "@angular/core"
+import { isIndexBookmark } from "../pastoral-index-bookmarks"
 import { AnalyticsService } from "./analytics.service"
 import { BookService } from "./book.service"
+import { BookmarkService } from "./bookmark.service"
+import { isRibbonColor } from "./bookmark-ribbons.service"
 import {
   type Citation,
   MARK_COLORS,
@@ -29,16 +32,19 @@ interface BackupFile {
   version: typeof BACKUP_VERSION
   saved: string
   marks: Mark[]
+  /** Absent in older copies; older apps pass over it. */
+  bookmarks?: Bookmark[]
 }
 
 /**
- * «Guardar uma cópia» and «Restaurar»: the notes and highlights as a file
+ * «Guardar uma cópia» and «Restaurar»: the notes, highlights and ribbons as a file
  * the reader keeps (Files, Drive, an e-mail to themselves), and back.
  * Restoring adds (MarksService.restore): nothing here is lost to a copy.
  */
 @Injectable({ providedIn: "root" })
 export class NotesBackupService {
   private readonly marks = inject(MarksService)
+  private readonly bookmarks = inject(BookmarkService)
   private readonly books = inject(BookService)
   private readonly nativeChrome = inject(NativeChromeService)
   private readonly toast = inject(ToastService)
@@ -57,12 +63,14 @@ export class NotesBackupService {
       version: BACKUP_VERSION,
       saved: now.toISOString(),
       marks: [...this.marks.all()],
+      bookmarks: [...this.bookmarks.all()],
     }
     return JSON.stringify(file)
   }
 
   /** «Guardar uma cópia»: the share sheet in the apps, a download here. */
   async save(): Promise<void> {
+    await this.bookmarks.initialized
     const name = this.fileName()
     const text = this.serialize()
     if (this.nativeChrome.enabled) {
@@ -137,26 +145,48 @@ export class NotesBackupService {
       this.toast.show(NOT_A_COPY)
       return
     }
+    const file = JSON.parse(text) as { marks: unknown[]; bookmarks?: unknown }
+    const ribbons = this.ribbonsIn(file.bookmarks)
     // Every one left out (a newer app's, a clock far ahead): not «já tinha».
-    if (
-      !marks.length &&
-      (JSON.parse(text) as { marks: unknown[] }).marks.length
-    ) {
+    if (!marks.length && !ribbons.length && file.marks.length) {
       this.toast.show("Não foi possível restaurar a cópia")
       return
     }
     try {
       const changed = await this.marks.restore(marks)
+      const added = await this.bookmarks.restore(ribbons)
+      const back = [
+        changed && `${changed} ${changed === 1 ? "versículo" : "versículos"}`,
+        added && `${added} ${added === 1 ? "marcador" : "marcadores"}`,
+      ].filter(Boolean)
       void this.analytics.track("notes_backup", { action: "restore" })
       this.toast.show(
-        changed
-          ? `Cópia restaurada: ${changed} ${changed === 1 ? "versículo" : "versículos"}`
+        back.length
+          ? `Cópia restaurada: ${back.join(" e ")}`
           : "Nada a restaurar: já tinha tudo desta cópia",
       )
     } catch (error) {
       console.error("Failed to restore the copy:", error)
       this.toast.show("Não foi possível restaurar a cópia")
     }
+  }
+
+  /** The ribbons in a copy, checked as its marks are; an older one has none. */
+  private ribbonsIn(raw: unknown): Bookmark[] {
+    if (!Array.isArray(raw)) return []
+    const known = new Set(this.books.getBooks().map((b) => b.id))
+    return raw.flatMap((v: unknown) => {
+      if (!isObject(v)) return []
+      const { bookId, chapter, color, timestamp } = v
+      return typeof bookId === "string" &&
+        (known.has(bookId) || isIndexBookmark(bookId)) &&
+        whole(chapter, 200) &&
+        typeof color === "string" &&
+        isRibbonColor(color) &&
+        time(timestamp)
+        ? [{ bookId, chapter, color, timestamp }]
+        : []
+    })
   }
 
   /**

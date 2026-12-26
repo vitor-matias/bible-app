@@ -35,8 +35,8 @@ import {
   Router,
   RouterLink,
 } from "@angular/router"
-import { animationFrameScheduler, fromEvent } from "rxjs"
-import { auditTime, map } from "rxjs/operators"
+import { animationFrameScheduler, fromEvent, merge } from "rxjs"
+import { auditTime, debounceTime, filter, map } from "rxjs/operators"
 import { PASTORAL_INDEX_BOOK } from "../../bible-canon"
 import { PRIVACY_POLICY_URL, shareableUrl } from "../../config"
 import {
@@ -360,6 +360,9 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     return [...groups].map(([letter, entries]) => ({ letter, entries }))
   })
 
+  /** What the filter found, for the screen reader: after typing pauses. */
+  readonly said = signal("")
+
   /** Each opened theme's text; its citations link once the books are known. */
   private paragraphsBySlug = computed(() => {
     // The count alone: books$ emits again as each introduction loads.
@@ -380,6 +383,22 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   }
 
   constructor() {
+    effect((onCleanup) => {
+      const query = this.query().trim()
+      const found = this.groups().reduce(
+        (n, group) => n + group.entries.length,
+        0,
+      )
+      const text = !query
+        ? ""
+        : found === 0
+          ? "Nenhum tema encontrado."
+          : found === 1
+            ? "1 tema encontrado."
+            : `${found} temas encontrados.`
+      const timer = setTimeout(() => this.said.set(text), query ? 600 : 0)
+      onCleanup(() => clearTimeout(timer))
+    })
     this.destroyRef.onDestroy(() => {
       this.stopGlide?.(false)
       this.indexState.slug.set(null)
@@ -495,6 +514,9 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
         else this.closeTheme()
       })
 
+    // After the address's theme, which it scrolls to: this goes past it.
+    if (this.isBrowser && !this.native) this.keepScroll()
+
     void this.buildVersion
       .getDisplayVersion()
       .then((version) => this.version.set(version))
@@ -585,6 +607,41 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     this.nativeChrome.hide()
     // The next page's entry, which took this one's mode.
     history.scrollRestoration = "auto"
+  }
+
+  /**
+   * Back from a citation or the search finds the list where it was. The
+   * browser puts a page's scroll back before this one is drawn again, and
+   * left it at the letter A.
+   */
+  private keepScroll(): void {
+    // Only an entry come back to has it: a new one starts without.
+    const { appScroll } = (history.state ?? {}) as { appScroll?: number }
+    if (appScroll !== undefined) {
+      afterNextRender(
+        () => window.scrollTo({ top: appScroll, behavior: "instant" }),
+        { injector: this.injector },
+      )
+    }
+    merge(
+      fromEvent(window, "scroll", { passive: true }).pipe(debounceTime(300)),
+      this.router.events.pipe(
+        filter(
+          (event) =>
+            event instanceof NavigationStart &&
+            event.navigationTrigger === "imperative",
+        ),
+      ),
+    )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        // Not in the entry of the page the reader is leaving for.
+        if (!/^\/indice(?:\/|$)/.test(window.location.pathname)) return
+        history.replaceState(
+          { ...history.state, appScroll: window.scrollY },
+          "",
+        )
+      })
   }
 
   /**

@@ -521,11 +521,15 @@ export class StudyLayoutComponent {
 
   /** The verses the address names, so the way back opens on them. */
   private linkedVerseParams(): Record<string, string> | null {
-    const { verseStart, verseEnd } = this.router.parseUrl(
+    const { verseStart, verseEnd, verses } = this.router.parseUrl(
       this.router.url,
     ).queryParams
     if (!verseStart) return null
-    return verseEnd ? { verseStart, verseEnd } : { verseStart }
+    return {
+      verseStart,
+      ...(verseEnd && { verseEnd }),
+      ...(verses && { verses }),
+    }
   }
 
   /**

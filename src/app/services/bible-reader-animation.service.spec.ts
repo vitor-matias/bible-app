@@ -360,6 +360,42 @@ describe("BibleReaderAnimationService", () => {
       expect(verse1.classList.contains(HIGHLIGHT_CLASS)).toBe(false)
     })
 
+    // A long scroll used the mark's time up before the verse was on screen.
+    it("keeps a verse marked until it comes on screen, then for the full time", async () => {
+      const scroller = document.createElement("div")
+      scroller.style.cssText = "position: fixed; inset: 0; overflow: auto"
+      const verse = document.createElement("div")
+      verse.id = "7"
+      verse.textContent = "Versículo"
+      verse.style.marginTop = "5000px"
+      scroller.appendChild(verse)
+      document.body.appendChild(scroller)
+      vi.spyOn(verse, "scrollIntoView").mockReturnValue(undefined)
+      try {
+        service.scrollToVerseElement(scroller, undefined, 7, 7)
+        await vi.advanceTimersByTimeAsync(100)
+        await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS * 2)
+        expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(true)
+
+        scroller.scrollTop = 5000
+        // The observer's own report comes in real time.
+        await new Promise<void>((resolve) => {
+          new IntersectionObserver((entries, observer) => {
+            if (!entries.some((entry) => entry.isIntersecting)) return
+            observer.disconnect()
+            resolve()
+          }).observe(verse)
+        })
+        await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS - 100)
+        expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(true)
+        await vi.advanceTimersByTimeAsync(200)
+        expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(false)
+        expect(service["highlightFades"].has(verse)).toBe(false)
+      } finally {
+        scroller.remove()
+      }
+    })
+
     // Its fade cancelled but its entry kept, a verse that joined a range
     // stayed in the map after its chapter went.
     it("keeps no fade entry for a verse that joins a range", async () => {
@@ -501,6 +537,24 @@ describe("BibleReaderAnimationService", () => {
         await router.navigateByUrl("/elsewhere")
 
         expect(marked()).toBe(0)
+      })
+
+      it("marks only the verses named of a list, «1.3»", async () => {
+        service.scrollToVerseElement(
+          bookBlock,
+          undefined,
+          1,
+          3,
+          true,
+          false,
+          undefined,
+          (verse) => verse !== 2,
+        )
+        await vi.advanceTimersByTimeAsync(100)
+
+        expect(
+          verses.map((el) => el.classList.contains(HIGHLIGHT_CLASS)),
+        ).toEqual([true, false, true])
       })
 
       it("is unmarked by the next verse linked to", async () => {

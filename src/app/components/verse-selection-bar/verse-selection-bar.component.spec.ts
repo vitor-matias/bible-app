@@ -315,11 +315,15 @@ describe("VerseSelectionBarComponent", () => {
       ).getBoundingClientRect().top
 
     // 320px is the narrowest phone: no sideways scroll, a finger's targets.
-    it("fits 320px in two rows, with targets a finger can hit", async () => {
+    it("fits 320px, the reference whole, with targets a finger can hit", async () => {
       vi.stubGlobal("navigator", { ...navigator, share: vi.fn() })
       create()
       await page.viewport(320, 600)
       const host = chosen()
+      // It read «Gn 1,…» beside the colours.
+      const title = host.querySelector(".title") as HTMLElement
+      title.textContent = "Gn 1,12-14.27"
+      expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth)
 
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320)
       const strip = bar() as HTMLElement
@@ -340,6 +344,38 @@ describe("VerseSelectionBarComponent", () => {
         expect(box.right).toBeLessThanOrEqual(320)
       }
       host.remove()
+    })
+
+    // It came up over the verse just tapped near the foot of the screen.
+    it("moves the text up past it when it covers the verse chosen", async () => {
+      create()
+      await page.viewport(390, 600)
+      const text = document.createElement("div")
+      text.className = "mat-drawer-content"
+      text.style.cssText = "position: fixed; inset: 0; overflow: auto"
+      text.innerHTML = `<div style="height: 500px"></div>
+        <verse id="1" style="display: block; height: 60px"></verse>
+        <verse id="2" style="display: block; height: 900px"></verse>`
+      document.body.append(text)
+      const verse = (id: number) =>
+        (
+          text.querySelector(`[id="${id}"]`) as HTMLElement
+        ).getBoundingClientRect()
+      chosen()
+      await fixture.whenStable()
+      const strip = () => bar()?.getBoundingClientRect().top ?? 0
+
+      expect(verse(1).bottom).toBeLessThanOrEqual(strip())
+      expect(text.scrollTop).toBeGreaterThan(0)
+
+      // Taller than the screen: its start stays in sight.
+      selection.clear()
+      selection.tap(verses[1])
+      fixture.detectChanges()
+      await fixture.whenStable()
+      expect(verse(2).top).toBeGreaterThanOrEqual(0)
+      expect(verse(2).top).toBeLessThan(50)
+      text.remove()
     })
 
     it("is one row wider than a phone", async () => {

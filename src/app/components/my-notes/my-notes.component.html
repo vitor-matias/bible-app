@@ -134,6 +134,9 @@
       </li>
       }
     </ul>
+    @if (!native) {
+    <p class="print-rights">{{ bibleRights }}</p>
+    }
   </div>
   } @else if (entries().length) {
   <p class="empty">Nada corresponde a esta pesquisa. Experimente outras palavras ou limpe os filtros.</p>

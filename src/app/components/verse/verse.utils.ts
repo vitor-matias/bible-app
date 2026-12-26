@@ -31,17 +31,25 @@ export function parseReferences(
   return parts
 }
 
+/** More than the longest chapter has (176). */
+const MAX_VERSES = 200
+
+/** What opens a citation's verses in the reader (see parseVerseEnd). */
 export function getVerseQueryParams(
   verses?: VerseReference[],
   crossChapter?: CrossChapterRange,
-): { verseStart: number; verseEnd?: number } | null {
+): { verseStart: number; verseEnd?: number; verses?: string } | null {
   if (crossChapter) {
-    return { verseStart: crossChapter.startVerse }
+    const { startVerse, endChapter, endVerse } = crossChapter
+    return {
+      verseStart: startVerse,
+      verses: `${startVerse}-${endChapter},${endVerse}`,
+    }
   }
 
   if (!verses?.length) return null
-  // "18,21-25.32-35": the reader takes one range, so the citation spans all
-  // its verses rather than dropping the ones after the first.
+  // "18,21-25.32-35": the range spans all its verses, and `verses` names
+  // those the citation does.
   const bounds = verses.flatMap((v) =>
     v.type === "single"
       ? [v.verse]
@@ -52,5 +60,20 @@ export function getVerseQueryParams(
   if (!bounds.length) return null
   const verseStart = Math.min(...bounds)
   if (verses.length === 1 && verses[0].type === "single") return { verseStart }
-  return { verseStart, verseEnd: Math.max(...bounds) }
+  const verseEnd = Math.max(...bounds)
+  const named = new Set(
+    verses.flatMap((v) => {
+      const start = v.type === "single" ? v.verse : v.start
+      const end = v.type === "single" ? v.verse : v.end
+      return Array.from(
+        { length: Math.min(end - start, MAX_VERSES) + 1 },
+        (_, i) => start + i,
+      )
+    }),
+  )
+  if (named.size > verseEnd - verseStart) return { verseStart, verseEnd }
+  const list = verses
+    .map((v) => (v.type === "single" ? v.verse : `${v.start}-${v.end}`))
+    .join(".")
+  return { verseStart, verseEnd, verses: list }
 }

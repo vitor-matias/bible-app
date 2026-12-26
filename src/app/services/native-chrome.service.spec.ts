@@ -702,6 +702,18 @@ describe("NativeChromeService", () => {
       })
     })
 
+    it("sends what an undo is of, for the button beside it", () => {
+      service.toast("Nota apagada. Toque para desfazer.", {
+        undone: "Nota apagada",
+        onTap: vi.fn(),
+      })
+      expect(plugin.showToast).toHaveBeenLastCalledWith({
+        message: "Nota apagada. Toque para desfazer.",
+        button: true,
+        undone: "Nota apagada",
+      })
+    })
+
     it("runs the action once, when it is tapped", () => {
       const actions: NativeChromeAction[] = []
       service.actions$.subscribe((action) => actions.push(action))

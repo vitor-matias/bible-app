@@ -89,6 +89,7 @@ export class ToastService {
     if (this.nativeChrome.enabled) {
       const hide = this.nativeChrome.toast(undoLabel, {
         symbol: "arrow.uturn.backward",
+        undone: message,
         onTap: undo,
       })
       this.hideOffText(hide)

@@ -367,6 +367,17 @@ describe("StudySidebarComponent", () => {
     })
   })
 
+  // Under 16px iOS Safari zooms in on focus, and stays zoomed.
+  it("writes the filter at a size iOS doesn't zoom to", () => {
+    setInputs({ books: BOOKS, book: BOOKS[1] })
+    fixture.nativeElement.style.setProperty("--study-type-ui", "14px")
+    fixture.nativeElement.style.fontSize = "14px"
+    const input = fixture.nativeElement.querySelector(".book-filter-input")
+    expect(
+      Number.parseFloat(getComputedStyle(input).fontSize),
+    ).toBeGreaterThanOrEqual(16)
+  })
+
   describe("filtering", () => {
     it("flattens the canon to the books that match", () => {
       setInputs({ books: BOOKS, book: BOOKS[1] })

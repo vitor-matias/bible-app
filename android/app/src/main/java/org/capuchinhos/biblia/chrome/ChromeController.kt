@@ -138,8 +138,12 @@ class SheetQueue(private val onGone: (Sheet) -> Unit = {}) {
     }
 }
 
-/** A snackbar; [id] tells one from the next with the same text. */
-data class Toast(val id: Long, val message: String, val button: Boolean)
+/**
+ * A snackbar; [id] tells one from the next with the same text. [undone]: what
+ * was done, said beside a «Desfazer» button instead of the whole [message]
+ * being the button.
+ */
+data class Toast(val id: Long, val message: String, val button: Boolean, val undone: String? = null)
 
 /**
  * The web view fills the screen and the bars float above it in a ComposeView,
@@ -556,8 +560,8 @@ class ChromeController(
     // MARK: Toast
 
     /** As a [button], tapping the snackbar's button sends toast-action. */
-    fun showToast(message: String, button: Boolean) {
-        toast = Toast(nextToastId++, message, button)
+    fun showToast(message: String, button: Boolean, undone: String? = null) {
+        toast = Toast(nextToastId++, message, button, undone)
     }
 
     /** The web app took it down: the way back it offered is gone. */

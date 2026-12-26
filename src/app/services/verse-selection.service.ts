@@ -12,6 +12,7 @@ import { citationFor, verseLink } from "../utils/citation"
 import { cleanAbbreviation, passageLabel } from "../utils/passage-label"
 import { clickIfMouse } from "../utils/pointer-hint"
 import { verseLines, verseText } from "../utils/text-search"
+import { linkedVerses } from "../utils/verse-ref"
 import {
   nextSelection,
   selectionTitle,
@@ -193,9 +194,18 @@ export class VerseSelectionService {
       return
     }
     this.hintOffered = true
+    this.waitToHint()
+  }
+
+  private waitToHint(): void {
     this.hintTimer = setTimeout(() => {
       this.hintTimer = undefined
       if (this.count() || this.preferences.getVerseHintSeen()) return
+      // It landed on top of an open menu or sheet: it waits for the text.
+      if (this.backButton.anyOpen()) {
+        this.waitToHint()
+        return
+      }
       this.preferences.setVerseHintSeen()
       // The apps are touch: only the website says «Clique» to a mouse.
       this.toast.show(
@@ -412,15 +422,17 @@ export class VerseSelectionService {
     }
   }
 
-  /** The public address of the passage: the reader opens one range. */
+  /** The public address of the passage, naming its runs where it has several. */
   private link(
-    passage: { book: Book; chapter: number },
+    passage: { book: Book; chapter: number; verses: Verse[] },
     verses: readonly Verse[],
   ): string {
     const params = verseLink(passage.book, passage.chapter, verses)
     const query = new URLSearchParams({ verseStart: String(params.verseStart) })
     if (params.verseEnd !== undefined) {
       query.set("verseEnd", String(params.verseEnd))
+      const runs = linkedVerses(selectionVerses(passage.verses, verses))
+      if (runs) query.set("verses", runs)
     }
     const path = `/${this.bookService.getUrlAbrv(passage.book)}/${passage.chapter}`
     const url = new URL(`${path}?${query}`, window.location.origin)

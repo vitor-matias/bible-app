@@ -52,6 +52,9 @@ const VERSE_SELECTOR = "[id]"
  * It manages horizontal scrolling in a CSS multi-column layout, computing page boundaries
  * (advanceWidth) to snap scrolling to nearest pages and fix off-center alignments.
  */
+/** Focus this soon after Tab is Tab's: WebKit moves it a while after the key. */
+const TAB_FOCUS_MS = 500
+
 @Directive({
   selector: "[appPagedNavigation]",
   standalone: true,
@@ -215,14 +218,17 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
 
   /**
    * Tab to a note or verse number on another page: the browser scrolls just
-   * far enough to show it, which left the columns cut between two pages.
+   * far enough to show it, which left the columns cut between two pages, or
+   * (WebKit) not at all, which left the focus out of sight.
    */
   @HostListener("focusin", ["$event"])
   onFocusIn(event: FocusEvent): void {
     const target = event.target
     if (this.viewMode() !== "paged" || !(target instanceof HTMLElement)) return
-    // After the browser's own scroll to it.
-    requestAnimationFrame(() => {
+    // Focus the app gives back (a sheet closed) leaves the page where it is.
+    const tabbed = performance.now() - this.tabbedAt < TAB_FOCUS_MS
+    this.following = true
+    const show = () => {
       const block = this.bookBlock
       if (!block?.contains(target) || this.drag) return
       // A turn under way is left to finish, unless the keyboard asks to go
@@ -234,14 +240,66 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
       if (advanceWidth <= 0) return
       const pages = this.container.scrollLeft / advanceWidth
       const off = Math.abs(pages - Math.round(pages)) * advanceWidth
-      if (off <= SCROLL_THRESHOLD) return
+      if (
+        off <= SCROLL_THRESHOLD &&
+        // Nor when a turn has begun since: the page is the turn's.
+        (!tabbed ||
+          this.targetPage !== undefined ||
+          this.onScreen(target, advanceWidth))
+      ) {
+        return
+      }
       this.setTarget(undefined)
       this.showPage(
         this.pagesOf(target, advanceWidth).first,
         advanceWidth,
         "instant",
       )
+    }
+    // After the browser's own scroll to it, which WebKit's can be a frame late
+    // in making, to the wrong page.
+    requestAnimationFrame(() => {
+      show()
+      requestAnimationFrame(() => {
+        this.following = false
+        if (this.targetPage === undefined) show()
+      })
     })
+  }
+
+  /**
+   * Tab from what a turn of the page left behind: on to the page on screen,
+   * not back to the one the focus was on.
+   */
+  @HostListener("document:keydown.tab", ["$event"])
+  @HostListener("document:keydown.shift.tab", ["$event"])
+  @HostListener("document:keydown.alt.tab", ["$event"])
+  onTab(event: Event): void {
+    const block = this.bookBlock
+    const from = event.target
+    if (this.viewMode() !== "paged" || !block || event.defaultPrevented) return
+    this.tabbedAt = performance.now()
+    // A quick second Tab: the page of the first is yet to be shown.
+    if (this.following) return
+    if (!(from instanceof HTMLElement) || !block.contains(from)) return
+    const advanceWidth = this.getAdvanceWidth(block)
+    if (advanceWidth <= 0 || this.onScreen(from, advanceWidth)) return
+    const next = [
+      ...block.querySelectorAll<HTMLElement>("a[href], button, [tabindex='0']"),
+    ].find((element) => this.onScreen(element, advanceWidth))
+    if (!next) return
+    event.preventDefault()
+    next.focus({ preventScroll: true })
+  }
+
+  private tabbedAt = Number.NEGATIVE_INFINITY
+  /** What took the focus is about to have its page shown. */
+  private following = false
+
+  private onScreen(element: HTMLElement, advanceWidth: number): boolean {
+    const page = this.currentPage(advanceWidth)
+    const { first, last } = this.pagesOf(element, advanceWidth)
+    return first <= page && page <= last
   }
 
   @HostListener("scroll")

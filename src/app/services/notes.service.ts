@@ -210,6 +210,7 @@ export class NotesService {
       data: {
         title: cite.label,
         text,
+        stored: () => this.marks.noteOf(from)?.text,
         save,
         remove,
         unsaved: widened,

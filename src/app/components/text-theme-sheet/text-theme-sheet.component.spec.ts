@@ -9,6 +9,7 @@ import { page } from "vitest/browser"
 import type { TextSize } from "../../directives/unified-gesture.directive"
 import { ReadingStyleService } from "../../services/reading-style.service"
 import { TextAlignService } from "../../services/text-align.service"
+import { forceColors, systemColor } from "../../testing/forced-colors"
 import { cssColor, expectSelected, inLook } from "../../testing/selected-state"
 import {
   TextThemeSheetComponent,
@@ -87,6 +88,26 @@ describe("TextThemeSheetComponent", () => {
     button.focus({ focusVisible: true } as FocusOptions)
     expect(getComputedStyle(button).outlineColor).toBe("rgb(250, 235, 215)")
     expect(getComputedStyle(button).outlineOffset).toBe("-3px")
+  })
+
+  // Material's mark, a thick border, was cut to a grey wedge by the corners.
+  it("fills the chosen choice with the system's selection in forced colours", async () => {
+    const chosen = create().querySelector(
+      ".mat-button-toggle-checked",
+    ) as HTMLElement
+    const style = (selector: string) =>
+      getComputedStyle(chosen.querySelector(selector) as Element)
+    await forceColors(true)
+    try {
+      const button = style(".mat-button-toggle-button")
+      expect(button.backgroundColor).toBe(systemColor("Highlight"))
+      expect(style(".mat-button-toggle-label-content").color).toBe(
+        systemColor("HighlightText"),
+      )
+      expect(style(".mat-button-toggle-focus-overlay").display).toBe("none")
+    } finally {
+      await forceColors(false)
+    }
   })
 
   it("keeps the apps' brown label on their own fill", () => {

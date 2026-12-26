@@ -218,7 +218,8 @@ export class BackButtonService {
     }
   }
 
-  private anyOpen(): boolean {
+  /** Whether a panel is open, over the page or in its place. */
+  anyOpen(): boolean {
     return (
       this.dialog.openDialogs.some(
         (ref) => ref.getState() === MatDialogState.OPEN,

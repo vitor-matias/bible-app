@@ -82,6 +82,9 @@ export class VerseSelectionBarComponent {
       const verses = this.selection.verses()
       if (verses.length) {
         this.lastChosen = verses.at(-1)
+        afterNextRender(() => this.uncover(this.lastChosen), {
+          injector: this.injector,
+        })
         return
       }
       const was = this.lastChosen
@@ -165,6 +168,25 @@ export class VerseSelectionBarComponent {
     if (!number) return
     event.preventDefault()
     number.focus()
+  }
+
+  /**
+   * The bar comes up over the verse just tapped near the foot of the screen:
+   * the text goes up past it, as far as the verse's start allows.
+   */
+  private uncover(verse?: Verse): void {
+    const bar = this.bar()?.nativeElement.getBoundingClientRect()
+    const element =
+      verse &&
+      this.document.querySelector<HTMLElement>(`verse[id="${verse.number}"]`)
+    const scroller = element?.closest<HTMLElement>(".mat-drawer-content")
+    if (!bar || !element || !scroller) return
+    const { top, bottom } = element.getBoundingClientRect()
+    // Below the screen: chosen from elsewhere, not covered.
+    if (top >= bar.bottom) return
+    const room = top - scroller.getBoundingClientRect().top - 8
+    const covered = Math.min(bottom - bar.top + 8, room)
+    if (covered > 0) scroller.scrollBy({ top: covered })
   }
 
   private numberOf(verse: Verse): HTMLElement | null {

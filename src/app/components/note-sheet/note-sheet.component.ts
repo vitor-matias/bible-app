@@ -4,10 +4,12 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
+  effect,
   HostListener,
   inject,
   type OnDestroy,
   signal,
+  untracked,
 } from "@angular/core"
 import {
   MAT_BOTTOM_SHEET_DATA,
@@ -25,6 +27,8 @@ export interface NoteSheetData {
   /** The passage, e.g. "Mateus 5,3-4". */
   title: string
   text: string
+  /** The note as stored now, for one another tab writes while the sheet is open. */
+  stored?: () => string | undefined
   /** Saves the text; resolves to whether it is kept on this device. */
   save: (text: string) => Promise<boolean>
   /**
@@ -191,8 +195,18 @@ export class NoteSheetComponent implements OnDestroy {
   private dirty = !!this.data.unsaved
   private removed = false
   private closed = false
+  /** Saves on their way: until they are in, the note stored is an older one. */
+  private saving = 0
 
   constructor() {
+    // Another tab wrote on this note: the field takes its text, or the next
+    // save here would silently replace it. What is being typed here stays.
+    effect(() => {
+      const stored = this.data.stored?.()
+      untracked(() => {
+        if (stored && !this.dirty && !this.saving) this.text.set(stored)
+      })
+    })
     // Opened over a way back, which stays within reach for the footnotes'
     // references; a field alone has no use for it, and it would cover the field.
     if (this.data.footnotes) afterNextRender(() => this.toast.bringToFront())
@@ -222,8 +236,10 @@ export class NoteSheetComponent implements OnDestroy {
     clearTimeout(this.timer)
     if (!this.dirty || this.removed) return
     this.dirty = false
+    this.saving++
     this.data.save(this.text()).then(
       (kept) => {
+        this.saving--
         if (!kept) this.sayIfClosed("A nota fica só até fechar a página")
         this.status.set(
           kept
@@ -232,6 +248,7 @@ export class NoteSheetComponent implements OnDestroy {
         )
       },
       () => {
+        this.saving--
         this.sayIfClosed("Não foi possível guardar a nota")
         this.dirty = true
         this.status.set("Não foi possível guardar a nota. Tente outra vez.")

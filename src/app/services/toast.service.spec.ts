@@ -225,11 +225,19 @@ describe("ToastService", () => {
       vi.useFakeTimers()
       const service = create(true)
       const undo = vi.fn()
-      service.showUndo("…", "Desfazer: o sublinhado volta a Gn 1,3", undo)
+      service.showUndo(
+        "Sublinhado tirado",
+        "Desfazer: o sublinhado volta a Gn 1,3",
+        undo,
+      )
 
       expect(nativeChrome.toast).toHaveBeenCalledWith(
         "Desfazer: o sublinhado volta a Gn 1,3",
-        { symbol: "arrow.uturn.backward", onTap: undo },
+        {
+          symbol: "arrow.uturn.backward",
+          undone: "Sublinhado tirado",
+          onTap: undo,
+        },
       )
       await vi.advanceTimersByTimeAsync(UNDO_MS)
       expect(hideToast).toHaveBeenCalled()
