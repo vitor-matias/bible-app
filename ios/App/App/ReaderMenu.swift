@@ -1,3 +1,4 @@
+import CoreText
 import UIKit
 
 /// The reader's two menus: the text button's and ⋯. Between them, what the
@@ -41,18 +42,53 @@ enum ReaderMenu {
         return row
     }
 
-    /// A menu of choices, saying the current one under its title.
-    private static func submenu(_ title: String, _ action: String, chosen: String,
-                                choices: [(id: String, title: String, use: String?)],
+    /// A row of choices, the current one marked.
+    private static func choices(_ actionID: String, chosen: String,
+                                _ all: [(id: String, title: String, image: UIImage?)],
                                 send: @escaping (String) -> Void) -> UIMenu {
-        let menu = UIMenu(title: title, children: choices.map { choice in
-            UIAction(title: choice.title, subtitle: choice.use, attributes: .keepsMenuPresented,
-                     state: choice.id == chosen ? .on : .off) { _ in
-                send("\(action)-\(choice.id)")
-            }
+        row(all.map { id, title, image in
+            UIAction(title: title, image: image, attributes: .keepsMenuPresented,
+                     state: id == chosen ? .on : .off) { _ in send("\(actionID)-\(id)") }
         })
-        menu.subtitle = choices.first { $0.id == chosen }?.title
-        return menu
+    }
+
+    /// "Aa" in each typeface, by the id the web app gives it. Kept: the menu is
+    /// built again at every change of state.
+    static let fontPreviews: [String: UIImage] = [
+        "literata": "literata-latin-wght-normal",
+        "atkinson": "atkinson-hyperlegible-next-latin-wght-normal",
+        "opendyslexic": "opendyslexic-latin-400-normal"
+    ].compactMapValues(fontPreview)
+
+    /// "Aa" in one of the web app's own font files, whose names end in a hash.
+    private static func fontPreview(_ file: String) -> UIImage? {
+        let files = Bundle.main.urls(forResourcesWithExtension: "woff2", subdirectory: "public/media") ?? []
+        guard let url = files.first(where: { $0.lastPathComponent.hasPrefix("\(file)-") }),
+              let data = try? Data(contentsOf: url),
+              let descriptor = CTFontManagerCreateFontDescriptorFromData(data as CFData) else { return nil }
+        let font = CTFontCreateWithFontDescriptor(descriptor, 19, nil) as UIFont
+        let text = NSAttributedString(string: "Aa", attributes: [.font: font])
+        // On one baseline: the typefaces' own line heights differ.
+        let size = CGSize(width: ceil(text.size().width), height: 20)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            text.draw(at: CGPoint(x: 0, y: 17 - font.ascender))
+        }.withRenderingMode(.alwaysTemplate)
+    }
+
+    /// This many lines in the same height: no symbol shows spacing by degrees.
+    private static func spacedLines(_ count: Int) -> UIImage {
+        let size = CGSize(width: 20, height: 18)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            let path = UIBezierPath()
+            path.lineWidth = 1.6
+            path.lineCapStyle = .round
+            for line in 0..<count {
+                let y = 1 + (size.height - 2) * CGFloat(line) / CGFloat(count - 1)
+                path.move(to: CGPoint(x: 1, y: y))
+                path.addLine(to: CGPoint(x: size.width - 1, y: y))
+            }
+            path.stroke()
+        }.withRenderingMode(.alwaysTemplate)
     }
 
     /// Text size, theme, pages or scrolling, typeface and spacing. Kept open throughout: the
@@ -106,24 +142,22 @@ enum ReaderMenu {
                 return choice
             }))
         }
-        // Menus within the menu, unlike the rows above: any more rows and it
-        // scrolls, and it goes back to its top at every choice.
-        var more: [UIMenu] = []
-        // Each typeface with who it is for: the names say nothing to most readers.
         if let readingFont = state.readingFont {
-            more.append(submenu("Tipo de letra", "reading-font", chosen: readingFont, choices: [
-                ("literata", "Literata", "Com serifas, como num livro"),
-                ("atkinson", "Atkinson", "Fácil de distinguir, para a baixa visão"),
-                ("opendyslexic", "OpenDyslexic", "Para leitores com dislexia")
+            func preview(_ id: String) -> UIImage? { fontPreviews[id] ?? UIImage(systemName: "textformat") }
+            sections.append(choices("reading-font", chosen: readingFont, [
+                ("literata", "Literata", preview("literata")),
+                ("atkinson", "Atkinson", preview("atkinson")),
+                // Its name, OpenDyslexic, takes two lines, and the menu then sets the
+                // other two off centre.
+                ("opendyslexic", "Dislexia", preview("opendyslexic"))
             ], send: send))
         }
         if let textSpacing = state.textSpacing {
-            more.append(submenu("Espaçamento", "text-spacing", chosen: textSpacing, choices: [
-                ("normal", "Normal", nil), ("wide", "Amplo", nil), ("wider", "Muito amplo", nil)
+            sections.append(choices("text-spacing", chosen: textSpacing, [
+                ("normal", "Normal", spacedLines(5)),
+                ("wide", "Amplo", spacedLines(4)),
+                ("wider", "Muito amplo", spacedLines(3))
             ], send: send))
-        }
-        if !more.isEmpty {
-            sections.append(UIMenu(options: .displayInline, children: more))
         }
         return UIMenu(title: compact ? "" : "Texto e aparência", children: sections)
     }

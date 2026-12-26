@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 4 lines in the height ic_format_align_justify sets five in: the spacing of the text. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <path
+        android:fillColor="@android:color/black"
+        android:pathData="M150,120h660a30,30 0 0 1 0,60h-660a30,30 0 0 1 0,-60zM150,340h660a30,30 0 0 1 0,60h-660a30,30 0 0 1 0,-60zM150,560h660a30,30 0 0 1 0,60h-660a30,30 0 0 1 0,-60zM150,780h660a30,30 0 0 1 0,60h-660a30,30 0 0 1 0,-60z" />
+</vector>
