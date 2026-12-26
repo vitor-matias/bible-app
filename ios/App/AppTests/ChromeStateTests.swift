@@ -818,15 +818,33 @@ final class ChromeStateTests: XCTestCase {
         }
         let before = attributes([:])
         let styled = attributes(["readingFont": "atkinson", "leading": 1.3, "tracking": 0.08])
-        XCTAssertEqual(before[.kern] as? CGFloat, 0)
-        XCTAssertGreaterThan(try XCTUnwrap(styled[.kern] as? CGFloat), 0)
+        XCTAssertEqual(before[.tracking] as? CGFloat, 0)
+        XCTAssertGreaterThan(try XCTUnwrap(styled[.tracking] as? CGFloat), 0)
         XCTAssertGreaterThan(try spacing(styled), try spacing(before))
         // Between words too: the space after «Ver».
         let space = attributes(["tracking": 0.08], at: 8)
-        XCTAssertGreaterThan(try XCTUnwrap(space[.kern] as? CGFloat), try XCTUnwrap(styled[.kern] as? CGFloat) * 4)
+        XCTAssertGreaterThan(try XCTUnwrap(space[.tracking] as? CGFloat), try XCTUnwrap(styled[.tracking] as? CGFloat) * 4)
         XCTAssertNotEqual((styled[.font] as? UIFont)?.familyName, (before[.font] as? UIFont)?.familyName)
         XCTAssertEqual((attributes(["readingFont": "literata"])[.font] as? UIFont)?.familyName,
                        (before[.font] as? UIFont)?.familyName)
+    }
+
+    // Spaced with a kern, the notes lost the font's own kerning at the normal
+    // spacing: a kern of 0 turns it off.
+    func testKeepsTheFontsKerningInTheNotes() throws {
+        let text = "ToTaVaTeAVAToVe"
+        for font in ["literata", "atkinson"] {
+            func notes(_ tracking: Double) -> NSAttributedString {
+                let notes = [["reference": "", "parts": [["text": text]]]]
+                let all = FootnotesSheetState(call(["title": "", "notes": notes, "readingFont": font, "tracking": tracking]))
+                    .attributedText
+                return all.attributedSubstring(from: (all.string as NSString).range(of: text))
+            }
+            let face = try XCTUnwrap(notes(0).attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+            let kerned = NSAttributedString(string: text, attributes: [.font: face]).size().width
+            XCTAssertEqual(notes(0).size().width, kerned, accuracy: 0.1)
+            XCTAssertEqual(notes(0.08).size().width, kerned + CGFloat(text.count) * face.pointSize * 0.08, accuracy: 0.5)
+        }
     }
 
     // The menu marks the typeface and spacing in use, and sends the one tapped.
