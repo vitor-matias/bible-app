@@ -1,4 +1,5 @@
 import { TestBed } from "@angular/core/testing"
+import { page } from "vitest/browser"
 import { PreferencesService } from "./preferences.service"
 
 describe("PreferencesService", () => {
@@ -225,11 +226,32 @@ describe("PreferencesService", () => {
     expect(service.getLastChapterNumber()).toBeNull()
   })
 
-  it("should default view mode to scrolling and accept paged", () => {
-    expect(service.getViewMode()).toBe("scrolling")
+  it.each([
+    ["a desktop", 1280, 800, "paged"],
+    ["a tablet on its side", 1024, 768, "paged"],
+    ["a tablet upright", 834, 1194, "scrolling"],
+    ["a phone", 390, 844, "scrolling"],
+    ["a phone on its side", 932, 430, "scrolling"],
+  ])("opens %s in its view until one is chosen", async (_, w, h, mode) => {
+    await page.viewport(w, h)
+    try {
+      await vi.waitFor(() => expect([innerWidth, innerHeight]).toEqual([w, h]))
+      // A service made in this window, as the app's is when it starts.
+      TestBed.resetTestingModule()
+      service = TestBed.inject(PreferencesService)
+      expect(service.getViewMode()).toBe(mode)
 
-    service.setViewMode("paged")
-    expect(service.getViewMode()).toBe("paged")
+      // The keyboard, or a turn, later: the answer stays.
+      await page.viewport(800, 400)
+      expect(service.getViewMode()).toBe(mode)
+
+      service.setViewMode("paged")
+      expect(service.getViewMode()).toBe("paged")
+      service.setViewMode("scrolling")
+      expect(service.getViewMode()).toBe("scrolling")
+    } finally {
+      await page.viewport(800, 600)
+    }
   })
 
   it("probes localStorage once instead of on every access", () => {

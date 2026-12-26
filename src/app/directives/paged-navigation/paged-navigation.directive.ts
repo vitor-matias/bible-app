@@ -40,6 +40,9 @@ const MUTATION_DEBOUNCE_MS = 150
 const TURN_SETTLE_MS = 1000
 // How long the pages must rest before the verse on screen is noted
 const ANCHOR_DEBOUNCE_MS = 150
+// A wheel or trackpad is quiet this long before it turns another page: one
+// swipe's momentum sends events for a second.
+export const WHEEL_REST_MS = 200
 // The verses in the block: the reader gives each its number as id, and the
 // next book's card, which may have a page of its own, one too
 const VERSE_SELECTOR = "[id]"
@@ -171,6 +174,7 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     clearTimeout(this.alignmentTimeout)
     clearTimeout(this.targetTimeout)
     clearTimeout(this.anchorTimeout)
+    clearTimeout(this.wheelTimeout)
     if (this.layoutFrame !== undefined) cancelAnimationFrame(this.layoutFrame)
     this.mutationObserver?.disconnect()
     this.resizeObserver?.disconnect()
@@ -183,6 +187,61 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
       this.renderer.removeChild(this.container, this.spacer)
       this.spacer = undefined
     }
+  }
+
+  private wheelTimeout?: number
+
+  /** A wheel or a two-finger swipe turns the page: the pages don't scroll. */
+  @HostListener("wheel", ["$event"])
+  onWheel(event: WheelEvent): void {
+    // With Ctrl (a pinch too) or ⌘ it zooms.
+    if (this.viewMode() !== "paged" || event.ctrlKey || event.metaKey) return
+    // Pinch-zoomed, the scroll pans the page.
+    if ((window.visualViewport?.scale ?? 1) > 1) return
+    // A sideways swipe would go Back in the browser.
+    event.preventDefault()
+    const { deltaX, deltaY } = event
+    const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY
+    if (!delta) return
+    const rested = this.wheelTimeout === undefined
+    clearTimeout(this.wheelTimeout)
+    this.wheelTimeout = window.setTimeout(() => {
+      this.wheelTimeout = undefined
+    }, WHEEL_REST_MS)
+    if (!rested) return
+    if (delta > 0) this.nextPage()
+    else this.prevPage()
+  }
+
+  /**
+   * Tab to a note or verse number on another page: the browser scrolls just
+   * far enough to show it, which left the columns cut between two pages.
+   */
+  @HostListener("focusin", ["$event"])
+  onFocusIn(event: FocusEvent): void {
+    const target = event.target
+    if (this.viewMode() !== "paged" || !(target instanceof HTMLElement)) return
+    // After the browser's own scroll to it.
+    requestAnimationFrame(() => {
+      const block = this.bookBlock
+      if (!block?.contains(target) || this.drag) return
+      // A turn under way is left to finish, unless the keyboard asks to go
+      // elsewhere: its focus scroll has stopped the turn part way.
+      if (this.targetPage !== undefined && !target.matches(":focus-visible")) {
+        return
+      }
+      const advanceWidth = this.getAdvanceWidth(block)
+      if (advanceWidth <= 0) return
+      const pages = this.container.scrollLeft / advanceWidth
+      const off = Math.abs(pages - Math.round(pages)) * advanceWidth
+      if (off <= SCROLL_THRESHOLD) return
+      this.setTarget(undefined)
+      this.showPage(
+        this.pagesOf(target, advanceWidth).first,
+        advanceWidth,
+        "instant",
+      )
+    })
   }
 
   @HostListener("scroll")
