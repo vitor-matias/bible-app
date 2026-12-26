@@ -262,7 +262,7 @@ fun BarButton(
                     contentDescription = label,
                     modifier = if (glow) Modifier.starGlow() else Modifier,
                     tint = when {
-                        glow && enabled -> starLitColor
+                        glow && enabled -> starLitColor(LocalDarkTheme.current)
                         tint != null && enabled -> tint
                         else -> LocalContentColor.current
                     },
@@ -377,18 +377,20 @@ internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp 
 internal fun pagedFooter(state: ChromeState): Float =
     if (state.mode == ChromeMode.Reader && state.viewMode == "paged" && state.podcast != null) 56f else 0f
 
-/** A lit +365 star's soft white light, on a dark ground of its own where the page is light. */
+/** A lit +365 star's halo, as in the podcast's two logos: the same on both themes but for its colour (owner). */
 @Composable
 internal fun Modifier.starGlow(): Modifier {
-    val ground = starGround(LocalDarkTheme.current)
+    val dark = LocalDarkTheme.current
+    val color = if (dark) Color.White else starLitColor(dark)
+    // Blue is heavier on light than white on dark: as strong beside the star as the logo's.
+    val strength = if (dark) 1f else 0.7f
     return drawBehind {
         val radius = size.minDimension * 2 / 3
-        if (ground != Color.Transparent) drawCircle(ground, radius)
         drawCircle(
             Brush.radialGradient(
-                0f to Color.White.copy(alpha = 0.55f),
-                0.55f to Color.White.copy(alpha = 0.2f),
-                1f to Color.White.copy(alpha = 0f),
+                0f to color.copy(alpha = 0.55f * strength),
+                0.55f to color.copy(alpha = 0.2f * strength),
+                1f to color.copy(alpha = 0f),
                 radius = radius,
             ),
             radius,
@@ -396,7 +398,5 @@ internal fun Modifier.starGlow(): Modifier {
     }
 }
 
-internal fun starGround(dark: Boolean) = if (dark) Color.Transparent else Color(0xFF231F1C)
-
-/** The lit star itself: the podcast's cream. */
-internal val starLitColor = Color(0xFFFFF4D4)
+/** The lit star itself: the podcast's blue on light, its cream on dark. */
+internal fun starLitColor(dark: Boolean) = if (dark) Color(0xFFFFF4D4) else Color(0xFF073BCC)

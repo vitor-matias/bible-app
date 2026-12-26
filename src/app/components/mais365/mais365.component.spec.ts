@@ -951,6 +951,39 @@ describe("Mais365Component", () => {
     })
   })
 
+  // Owner: as the podcast's logos, and one halo, only its colour differing.
+  it("lights a read day's star in blue on light and cream on dark, in the same halo", () => {
+    plan.done.set([1])
+    fixture.detectChanges()
+    const star = (fixture.nativeElement as HTMLElement).querySelector(
+      ".days .star-mark.lit",
+    ) as Element
+    const look = () => {
+      const { color, backgroundImage, backgroundColor } = getComputedStyle(star)
+      return {
+        color,
+        backgroundColor,
+        halo: backgroundImage.replace(/rgba?\([^)]*\)/g, "colour"),
+      }
+    }
+    const root = document.documentElement
+    const wasDark = root.classList.contains("dark-theme")
+    try {
+      root.classList.remove("dark-theme")
+      const light = look()
+      root.classList.add("dark-theme")
+      const dark = look()
+      expect(light.color).toBe("rgb(7, 59, 204)")
+      expect(dark.color).toBe("rgb(255, 244, 212)")
+      expect(light.halo).toContain("radial-gradient")
+      expect(light.halo).toBe(dark.halo)
+      // No disc under it.
+      expect(light.backgroundColor).toBe("rgba(0, 0, 0, 0)")
+    } finally {
+      root.classList.toggle("dark-theme", wasDark)
+    }
+  })
+
   describe("a star lighting up", () => {
     const day2 = { ...day1, day: 2, title: "Dia 2" }
     const host = () => fixture.nativeElement as HTMLElement

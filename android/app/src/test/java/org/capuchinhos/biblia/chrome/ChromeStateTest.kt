@@ -435,10 +435,9 @@ class ChromeInsetsTest {
     fun theStarShinesAndSaysSoWhileThePlanIsUpToDate() {
         assertFalse(ChromeState().podcastUpToDate)
         assertEquals("+365: ler um pouco por dia, leituras em dia", podcastLabel(badge = false, upToDate = true))
-        // Dark mode's star in both: on light it brings its dark ground.
-        assertEquals(androidx.compose.ui.graphics.Color.Transparent, starGround(dark = true))
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF231F1C), starGround(dark = false))
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFF4D4), starLitColor)
+        // As the podcast's logos: blue on light, cream on dark.
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF073BCC), starLitColor(dark = false))
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFF4D4), starLitColor(dark = true))
     }
 
     // Review (Pixel 9): with audio, +365 is in ⋮ at 411 dp, and its dot went unseen.

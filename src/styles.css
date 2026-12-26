@@ -3041,18 +3041,21 @@ mat-toolbar .podcastButton {
   position: relative;
 }
 
-/* A lit +365 star, on the plan's page and in the menu: the podcast's cream in
-   a soft white light, the same in both themes (owner). On a light page it
-   brings its own dark ground, or the light has nothing to shine against. */
+/* A lit +365 star, on the plan's page and in the menu, as the podcast's two
+   logos: blue in a blue halo on light, cream in a white one on dark. One halo,
+   only its colour differs (owner); the blue at 0.7 of the white's opacity, as
+   strong beside the star as the logo's. As in the apps:
+   Mais365StarLit.imageset, ChromeOverlay.kt (starGlow). */
 :root {
-  --star-lit: #fff4d4;
-  --star-glow-core: rgb(255 255 255 / 55%);
-  --star-glow-mid: rgb(255 244 212 / 20%);
-  --star-ground: #231f1c;
+  --star-lit: #073bcc;
+  --star-glow-core: rgb(7 59 204 / 38.5%);
+  --star-glow-mid: rgb(7 59 204 / 14%);
 }
 
 .dark-theme {
-  --star-ground: transparent;
+  --star-lit: #fff4d4;
+  --star-glow-core: rgb(255 255 255 / 55%);
+  --star-glow-mid: rgb(255 244 212 / 20%);
 }
 
 /* Up to date: its star in the glow a day read has on the plan's page. */
