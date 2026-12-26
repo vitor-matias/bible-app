@@ -257,6 +257,38 @@ describe("SearchComponent", () => {
     expect(withoutInset - withInset).toBeCloseTo(100, 0)
   })
 
+  it("starts the results' height below the header", () => {
+    fixture.detectChanges()
+    const host = fixture.nativeElement as HTMLElement
+    const container = host.querySelector(".search-container") as HTMLElement
+
+    host.style.setProperty("--app-header-height", "56px")
+    const below56 = container.getBoundingClientRect().height
+    host.style.setProperty("--app-header-height", "96px")
+    const below96 = container.getBoundingClientRect().height
+
+    expect(below56 - below96).toBeCloseTo(40, 0)
+  })
+
+  // In vh, a phone browser's toolbar covered the last results. Read from the
+  // rules: here, with no toolbar, vh and dvh measure the same.
+  it("sizes the results by the visible height, toolbar excluded", () => {
+    fixture.detectChanges()
+    const container = (fixture.nativeElement as HTMLElement).querySelector(
+      ".search-container",
+    ) as HTMLElement
+
+    const heights = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules))
+      .filter((rule) => rule instanceof CSSStyleRule)
+      .filter((rule) => container.matches(rule.selectorText))
+      .map((rule) => rule.style.height)
+      .filter(Boolean)
+
+    expect(heights.length).toBeGreaterThan(0)
+    for (const height of heights) expect(height).toContain("100dvh")
+  })
+
   describe("searching as people type", () => {
     beforeEach(() => {
       referenceService.extract.mockReturnValue([])
