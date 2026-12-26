@@ -1253,10 +1253,10 @@ describe("HeaderComponent", () => {
       fixture.detectChanges()
     }
 
-    /** What «Texto e tema» is given to offer. */
+    /** What «Texto e aparência» is given to offer. */
     const sheetData = () => {
       Array.from(document.querySelectorAll<HTMLElement>(".mat-mdc-menu-item"))
-        .find((item) => item.textContent?.includes("Texto e tema"))
+        .find((item) => item.textContent?.includes("Texto e aparência"))
         ?.click()
       return bottomSheetSpy.open.mock.lastCall?.[1]?.data as TextThemeSheetData
     }
@@ -1345,7 +1345,7 @@ describe("HeaderComponent", () => {
   })
 
   // The look of the text and the theme is one entry of the menu, opening a sheet.
-  describe("«Texto e tema» in the menu", () => {
+  describe("«Texto e aparência» in the menu", () => {
     const trigger = () =>
       fixture.debugElement
         .query(By.directive(MatMenuTrigger))
@@ -1355,7 +1355,7 @@ describe("HeaderComponent", () => {
       fixture.detectChanges()
       const entry = Array.from(
         document.querySelectorAll<HTMLButtonElement>(".mat-mdc-menu-item"),
-      ).find((item) => item.textContent?.includes("Texto e tema"))
+      ).find((item) => item.textContent?.includes("Texto e aparência"))
       entry?.click()
       return entry
     }

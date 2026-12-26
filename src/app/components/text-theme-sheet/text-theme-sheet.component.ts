@@ -42,7 +42,7 @@ export interface TextThemeSheetData {
 }
 
 /**
- * «Texto e tema»: every choice in view at once, applied as it is made, with
+ * «Texto e aparência»: every choice in view at once, applied as it is made, with
  * the sheet staying open so the text can be watched change behind it.
  */
 @Component({

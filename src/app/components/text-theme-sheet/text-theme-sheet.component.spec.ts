@@ -5,6 +5,7 @@ import {
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
 import { page } from "vitest/browser"
+import type { TextSize } from "../../directives/unified-gesture.directive"
 import { ReadingStyleService } from "../../services/reading-style.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { cssColor, expectSelected, inLook } from "../../testing/selected-state"
@@ -161,6 +162,40 @@ describe("TextThemeSheetComponent", () => {
       style.setFont("literata")
       style.setSpacing("normal")
     }
+  })
+
+  // As the apps' menus have them.
+  it("offers the choices in the apps' order, each typeface's name in it", () => {
+    const host = create()
+    ;(
+      TestBed.inject<TextThemeSheetData>(MAT_BOTTOM_SHEET_DATA)
+        .textSize as WritableSignal<TextSize | null>
+    ).set({ percent: 100, min: 50, max: 200 } as TextSize)
+    TestBed.tick()
+    const texts = (selector: string) =>
+      Array.from(host.querySelectorAll(selector), (e) => e.textContent?.trim())
+
+    expect(texts(".choice-label:not(#font-note)")).toEqual([
+      "Tamanho do texto",
+      "Tema",
+      "Leitura",
+      "Alinhamento",
+      "Tipo de letra",
+      "Espaçamento",
+    ])
+    expect(texts('[aria-labelledby="view-label"] mat-button-toggle')).toEqual([
+      "Página a página",
+      "Texto contínuo",
+    ])
+    const family = (name: string) =>
+      getComputedStyle(
+        host.querySelector(
+          `.in-${name} .mat-button-toggle-label-content`,
+        ) as Element,
+      ).fontFamily
+    expect(family("literata")).toContain("Literata")
+    expect(family("atkinson")).toContain("Atkinson")
+    expect(family("opendyslexic")).toContain("OpenDyslexic")
   })
 
   describe("the alignment choice", () => {

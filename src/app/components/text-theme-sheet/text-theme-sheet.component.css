@@ -59,6 +59,22 @@ mat-button-toggle {
   padding: 0 8px;
 }
 
+/* Each typeface's name in it. */
+.in-literata ::ng-deep .mat-button-toggle-label-content {
+  font-family: "Literata Variable", serif;
+}
+
+.in-atkinson ::ng-deep .mat-button-toggle-label-content {
+  font-family: "Atkinson Hyperlegible Next Variable", sans-serif;
+}
+
+.in-opendyslexic ::ng-deep .mat-button-toggle-label-content {
+  font-family: "OpenDyslexic", sans-serif;
+  /* Set wide: smaller, or its button takes the others' room. */
+  font-size: 0.75rem;
+  letter-spacing: normal;
+}
+
 .close-button {
   width: 44px;
   height: 44px;

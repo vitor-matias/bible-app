@@ -1,10 +1,25 @@
 <div class="text-theme-sheet">
   <div class="header-row">
-    <h2 id="text-theme-title">Texto e tema</h2>
+    <h2 id="text-theme-title">Texto e aparência</h2>
     <button type="button" mat-icon-button class="close-button" (click)="close()" aria-label="Fechar">
       <mat-icon>close</mat-icon>
     </button>
   </div>
+
+  @if (data.textSize(); as size) {
+  <div class="choice">
+    <span class="choice-label" id="size-label">Tamanho do texto</span>
+    <!-- Not a choice among options: a step either way. At a limit the button
+         does nothing but keeps the focus it had. -->
+    <div class="size-row" role="group" aria-labelledby="size-label">
+      <button type="button" mat-stroked-button disabledInteractive aria-label="Diminuir texto" [disabled]="atMin"
+        (click)="!atMin && data.decreaseFontSize()">A−</button>
+      <output class="size-value">{{ size.percent }}%</output>
+      <button type="button" mat-stroked-button disabledInteractive aria-label="Aumentar texto" [disabled]="atMax"
+        (click)="!atMax && data.increaseFontSize()">A+</button>
+    </div>
+  </div>
+  }
 
   <div class="choice">
     <span class="choice-label" id="theme-label">Tema</span>
@@ -18,11 +33,11 @@
 
   @if (data.viewMode(); as view) {
   <div class="choice">
-    <span class="choice-label" id="view-label">Vista</span>
+    <span class="choice-label" id="view-label">Leitura</span>
     <mat-button-toggle-group aria-labelledby="view-label" hideSingleSelectionIndicator [value]="view"
       (change)="setView($event.value)">
-      <mat-button-toggle value="scrolling">Texto contínuo</mat-button-toggle>
       <mat-button-toggle value="paged">Página a página</mat-button-toggle>
+      <mat-button-toggle value="scrolling">Texto contínuo</mat-button-toggle>
     </mat-button-toggle-group>
   </div>
   }
@@ -42,9 +57,9 @@
     <span class="choice-label" id="font-label">Tipo de letra</span>
     <mat-button-toggle-group aria-labelledby="font-label" aria-describedby="font-note" hideSingleSelectionIndicator
       [value]="style.font()" (change)="style.setFont($event.value)">
-      <mat-button-toggle value="literata">Literata</mat-button-toggle>
-      <mat-button-toggle value="atkinson">Atkinson</mat-button-toggle>
-      <mat-button-toggle value="opendyslexic">OpenDyslexic</mat-button-toggle>
+      <mat-button-toggle class="in-literata" value="literata">Literata</mat-button-toggle>
+      <mat-button-toggle class="in-atkinson" value="atkinson">Atkinson</mat-button-toggle>
+      <mat-button-toggle class="in-opendyslexic" value="opendyslexic">OpenDyslexic</mat-button-toggle>
     </mat-button-toggle-group>
     <span class="choice-label" id="font-note">{{ fontNote() }}</span>
   </div>
@@ -58,19 +73,4 @@
       <mat-button-toggle value="wider">Muito amplo</mat-button-toggle>
     </mat-button-toggle-group>
   </div>
-
-  @if (data.textSize(); as size) {
-  <div class="choice">
-    <span class="choice-label" id="size-label">Tamanho do texto</span>
-    <!-- Not a choice among options: a step either way. At a limit the button
-         does nothing but keeps the focus it had. -->
-    <div class="size-row" role="group" aria-labelledby="size-label">
-      <button type="button" mat-stroked-button disabledInteractive aria-label="Diminuir texto" [disabled]="atMin"
-        (click)="!atMin && data.decreaseFontSize()">A−</button>
-      <output class="size-value">{{ size.percent }}%</output>
-      <button type="button" mat-stroked-button disabledInteractive aria-label="Aumentar texto" [disabled]="atMax"
-        (click)="!atMax && data.increaseFontSize()">A+</button>
-    </div>
-  </div>
-  }
 </div>

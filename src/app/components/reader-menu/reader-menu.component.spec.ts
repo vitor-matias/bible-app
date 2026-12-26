@@ -49,9 +49,9 @@ function menuEntry(text: string): HTMLElement | undefined {
   ).find((item) => item.textContent?.includes(text))
 }
 
-/** «Texto e tema» from the open menu. */
+/** «Texto e aparência» from the open menu. */
 function openSheet(): void {
-  menuEntry("Texto e tema")?.click()
+  menuEntry("Texto e aparência")?.click()
 }
 
 describe("ReaderMenuComponent", () => {
@@ -366,7 +366,7 @@ describe("ReaderMenuComponent", () => {
     expect(items).not.toContain("Copiar ligação")
   })
 
-  describe("«Texto e tema»", () => {
+  describe("«Texto e aparência»", () => {
     function openMenu(setUp: (host: HostComponent) => void = () => {}) {
       const fixture = TestBed.createComponent(HostComponent)
       setUp(fixture.componentInstance)
@@ -410,7 +410,7 @@ describe("ReaderMenuComponent", () => {
       })
 
       expect(items()[0]).toMatch(
-        /^Texto e tema (Automático|Claro|Escuro) · Texto contínuo · 100%$/,
+        /^Texto e aparência (Automático|Claro|Escuro) · Texto contínuo · 100%$/,
       )
       // The old row of icon toggles is gone.
       expect(document.querySelector(".menu-controls")).toBeNull()
@@ -434,10 +434,12 @@ describe("ReaderMenuComponent", () => {
         "radiogroup",
       ])
       expect(sheet()?.textContent).toMatch(
-        /Tema.*Automático.*Claro.*Escuro.*Vista.*Texto contínuo.*Página a página.*Alinhamento.*Justificado.*À esquerda.*Tipo de letra.*Literata.*Atkinson.*OpenDyslexic.*Espaçamento.*Normal.*Amplo.*Muito amplo.*Tamanho do texto.*A−.*120%.*A\+/s,
+        /Tamanho do texto.*A−.*120%.*A\+.*Tema.*Automático.*Claro.*Escuro.*Leitura.*Página a página.*Texto contínuo.*Alinhamento.*Justificado.*À esquerda.*Tipo de letra.*Literata.*Atkinson.*OpenDyslexic.*Espaçamento.*Normal.*Amplo.*Muito amplo/s,
       )
       expect(sheet()?.querySelector('[role="radio"]')).not.toBeNull()
-      expect(sheet()?.querySelector("h2")?.textContent).toBe("Texto e tema")
+      expect(sheet()?.querySelector("h2")?.textContent).toBe(
+        "Texto e aparência",
+      )
     })
 
     it("applies a choice at once, with the sheet staying open", () => {
@@ -475,7 +477,7 @@ describe("ReaderMenuComponent", () => {
         fixture.nativeElement.querySelector("button"),
       )
 
-      menuEntry("Texto e tema")
+      menuEntry("Texto e aparência")
       fixture.debugElement
         .query(By.directive(MatMenuTrigger))
         .injector.get(MatMenuTrigger)
@@ -502,7 +504,7 @@ describe("ReaderMenuComponent", () => {
         .join("~")
         .replace(/\s+Referências.*?texto/, "")
       expect(names).toMatch(
-        /^Texto e tema[^~]*~Marcadores~As minhas notas~Modo de estudo[^~]*~Mostrar deslocamento automático~\|~Partilhar~(Instalar a app~)?\|~Como usar a app~(.*~)?Sobre a Bíblia~(Reportar erro~)?Política de Privacidade/,
+        /^Texto e aparência[^~]*~Marcadores~As minhas notas~Modo de estudo[^~]*~Mostrar deslocamento automático~\|~Partilhar~(Instalar a app~)?\|~Como usar a app~(.*~)?Sobre a Bíblia~(Reportar erro~)?Política de Privacidade/,
       )
     })
   })

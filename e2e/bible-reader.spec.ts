@@ -445,14 +445,14 @@ test.describe("Onboarding", () => {
     })
   })
 
-  test("«Texto e tema» in the menu opens a sheet that changes the theme at once", async ({
+  test("«Texto e aparência» in the menu opens a sheet that changes the theme at once", async ({
     page,
   }) => {
     await page.goto("/jo/1")
     await page.locator("verse").first().waitFor({ timeout: 15_000 })
 
     await page.locator(".menuButton").click()
-    await page.getByRole("menuitem", { name: /Texto e tema/ }).click()
+    await page.getByRole("menuitem", { name: /Texto e aparência/ }).click()
     const sheet = page.locator("text-theme-sheet")
     await sheet.getByRole("radio", { name: "Escuro" }).click()
     await expect(page.locator("html")).toHaveClass(/dark-theme/)

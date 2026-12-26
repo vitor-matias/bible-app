@@ -48,7 +48,8 @@
 }
 
 /* The reader's other typefaces (ReadingStyleService), set as Literata is; a
-   browser fetches only the one in use. OpenDyslexic is drawn large: at 87 %
+   browser fetches only the one in use, and the others once «Texto e
+   aparência» shows their names in them. OpenDyslexic is drawn large: at 87 %
    its small letters are about as tall as Literata's, and its text no taller
    than the line, where highlighted lines would overlap. */
 @font-face {

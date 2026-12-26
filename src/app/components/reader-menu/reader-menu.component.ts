@@ -191,7 +191,7 @@ export class ReaderMenuComponent implements OnDestroy {
         decreaseFontSize: () => this.decreaseFontSize.emit(),
         increaseFontSize: () => this.increaseFontSize.emit(),
       } satisfies TextThemeSheetData,
-      ariaLabel: "Texto e tema",
+      ariaLabel: "Texto e aparência",
       ariaModal: true,
       restoreFocus: MENU_BUTTON,
     })
