@@ -296,7 +296,7 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
                 ConnectedChoices(
                     options = listOf(
                         Choice("justified", "Justificado", R.drawable.ic_format_align_justify),
-                        Choice("ragged", "Alinhado à esquerda", R.drawable.ic_format_align_left),
+                        Choice("ragged", "À esquerda", R.drawable.ic_format_align_left),
                     ),
                     selected = current,
                     compact = compact,
@@ -306,9 +306,9 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
                 if (!compact) Caption("Tipo de letra")
                 ConnectedChoices(
                     options = listOf(
-                        Choice("literata", "Literata"),
-                        Choice("atkinson", "Atkinson"),
-                        Choice("opendyslexic", "OpenDyslexic"),
+                        Choice("literata", "Literata", R.drawable.ic_font_literata),
+                        Choice("atkinson", "Atkinson", R.drawable.ic_font_atkinson),
+                        Choice("opendyslexic", "OpenDyslexic", R.drawable.ic_font_opendyslexic),
                     ),
                     selected = font,
                     compact = compact,
@@ -325,13 +325,12 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
                 )
             }
             state.textSpacing?.let { spacing ->
-                // Kept when compact: «Normal» alone doesn't say of what.
-                Caption("Espaçamento")
+                if (!compact) Caption("Espaçamento")
                 ConnectedChoices(
                     options = listOf(
-                        Choice("normal", "Normal"),
-                        Choice("wide", "Amplo"),
-                        Choice("wider", "Muito amplo"),
+                        Choice("normal", "Normal", R.drawable.ic_format_align_justify),
+                        Choice("wide", "Amplo", R.drawable.ic_spacing_wide),
+                        Choice("wider", "Muito amplo", R.drawable.ic_spacing_wider),
                     ),
                     selected = spacing,
                     compact = compact,
@@ -435,8 +434,6 @@ private fun rememberChoiceLayout(options: List<Choice>, compact: Boolean, rowWid
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge
     val density = LocalDensity.current
-    // With no icons the label has the button to itself, as beside one.
-    val iconless = options.all { it.icon == null }
     val arrangement = remember(options, compact, rowWidth, style, density) {
         val gaps = ButtonGroupDefaults.ConnectedSpaceBetween * (options.size - 1)
         // At the smallest size autoSize may take: in sp, so with the system's text scale.
@@ -445,18 +442,17 @@ private fun rememberChoiceLayout(options: List<Choice>, compact: Boolean, rowWid
         }
         with(density) {
             choiceArrangement(
-                compact = compact || iconless,
+                compact = compact,
                 buttonWidth = ((rowWidth - gaps) / options.size).toPx(),
-                besideWidths = if (compact || iconless) widths(BESIDE_MIN_FONT) else emptyList(),
+                besideWidths = if (compact) widths(BESIDE_MIN_FONT) else emptyList(),
                 aboveWidths = widths(ABOVE_MIN_FONT),
-                icon = if (iconless) 0f else (BESIDE_ICON + BESIDE_GAP).toPx(),
+                icon = (BESIDE_ICON + BESIDE_GAP).toPx(),
                 padding = CHOICE_PADDING.toPx(),
             )
         }
     }
     return when {
-        arrangement == ChoiceArrangement.Above && !compact ->
-            ChoiceLayout(arrangement, minHeight = 72.dp, PaddingValues(horizontal = CHOICE_PADDING, vertical = 12.dp))
+        // No taller: six rows have to fit a phone, with some page above them.
         arrangement == ChoiceArrangement.Above ->
             ChoiceLayout(arrangement, minHeight = 56.dp, PaddingValues(horizontal = CHOICE_PADDING, vertical = 6.dp))
         arrangement == ChoiceArrangement.Beside ->
@@ -495,8 +491,7 @@ private fun Caption(text: String) {
 private data class Choice(
     val value: String,
     val label: String,
-    /** None: the label alone, in a lower button. */
-    @param:DrawableRes val icon: Int? = null,
+    @param:DrawableRes val icon: Int,
     val enabled: Boolean = true,
 )
 
@@ -570,10 +565,8 @@ private fun ConnectedButtons(options: List<Choice>, compact: Boolean, onPress: (
 private fun ChoiceLabel(choice: Choice, layout: ChoiceLayout) {
     if (layout.beside) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            choice.icon?.let {
-                Icon(painterResource(it), contentDescription = null, Modifier.size(if (layout.stacked) 24.dp else BESIDE_ICON))
-                Spacer(Modifier.width(BESIDE_GAP))
-            }
+            Icon(painterResource(choice.icon), contentDescription = null, Modifier.size(if (layout.stacked) 24.dp else BESIDE_ICON))
+            Spacer(Modifier.width(BESIDE_GAP))
             // Stacked, the label has the sheet's width, and wraps between
             // words rather than shrinking.
             Text(
@@ -586,10 +579,8 @@ private fun ChoiceLabel(choice: Choice, layout: ChoiceLayout) {
         return
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        choice.icon?.let {
-            Icon(painterResource(it), contentDescription = null)
-            Spacer(Modifier.height(4.dp))
-        }
+        Icon(painterResource(choice.icon), contentDescription = null)
+        Spacer(Modifier.height(4.dp))
         Text(
             choice.label,
             style = MaterialTheme.typography.labelLarge,
