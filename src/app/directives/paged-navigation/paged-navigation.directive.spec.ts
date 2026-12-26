@@ -159,8 +159,9 @@ describe("PagedNavigationDirective", () => {
     link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))
     await new Promise(requestAnimationFrame)
 
+    // The button's page, not the nearest to where the browser stopped.
     expect(container.scrollTo).toHaveBeenCalledWith(
-      expect.objectContaining({ behavior: "instant" }),
+      expect.objectContaining({ left: 300, behavior: "instant" }),
     )
   })
 
