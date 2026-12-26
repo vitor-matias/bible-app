@@ -131,7 +131,7 @@
           (click)="plan.markDone(day.day, !isDone(day))">
           <!-- The rows' star: lit once read (owner). Until then outlined, with a
                check: alone it would read as «add» or a favourite. -->
-          <mat-icon><svg class="star-mark" [class.lit]="isDone(day)" [attr.viewBox]="isDone(day) ? '-4 -4 32 32' : '0 0 24 24'">
+          <mat-icon><svg class="star-mark" [class.lit]="isDone(day)" [class.lighting]="cardLighting().includes(day.day)" [attr.viewBox]="isDone(day) ? '-4 -4 32 32' : '0 0 24 24'">
             @if (isDone(day)) {
             <path [attr.d]="star" />
             } @else {
@@ -190,7 +190,7 @@
           @if (plan.isActive(day)) {
           <mat-icon class="day-mark" aria-hidden="true">graphic_eq</mat-icon><span class="visually-hidden day-state">a ouvir</span>
           } @else if (isDone(day)) {
-          <svg class="day-mark star-mark lit" viewBox="-4 -4 32 32" aria-hidden="true"><path [attr.d]="star" /></svg><span class="visually-hidden day-state">lido</span>
+          <svg class="day-mark star-mark lit" [class.lighting]="rowLighting().includes(day.day)" viewBox="-4 -4 32 32" aria-hidden="true"><path [attr.d]="star" /></svg><span class="visually-hidden day-state">lido</span>
           } @else {
           @let heard = heardPercent(day);
           <svg class="day-mark star-mark" viewBox="0 0 24 24" aria-hidden="true">

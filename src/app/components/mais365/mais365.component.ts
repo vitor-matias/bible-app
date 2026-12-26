@@ -15,6 +15,7 @@ import {
   type OnInit,
   signal,
   untracked,
+  type WritableSignal,
 } from "@angular/core"
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { MatButtonModule } from "@angular/material/button"
@@ -168,8 +169,12 @@ export class Mais365Component implements OnInit, OnDestroy {
   /** The reader has scrolled or picked a day: the way back may show. */
   private engaged = false
   private readonly injector = inject(Injector)
+  /** Days just read, their stars lighting up: on the card, and in the list. */
+  protected readonly cardLighting = signal<number[]>([])
+  protected readonly rowLighting = signal<number[]>([])
 
   constructor() {
+    this.lightStars()
     // The bar's bell rings once the reminder is on (in the apps).
     effect(() => {
       this.reminder.enabled()
@@ -280,6 +285,37 @@ export class Mais365Component implements OnInit, OnDestroy {
         cancelAnimationFrame(this.checking)
       })
     }
+  }
+
+  /**
+   * A day read while the page shows lights its stars up, once: the card's
+   * then, the row's when it has one (a day playing shows its bars until it
+   * ends). Days read before, or out of sight, are simply lit.
+   */
+  private lightStars(): void {
+    let known = this.plan.done()
+    let waiting: number[] = []
+    effect(() => {
+      const done = this.plan.done()
+      const active = this.plan.active()?.day
+      const read = done.filter((day) => !known.includes(day))
+      known = done
+      waiting = [...waiting, ...read].filter((day) => done.includes(day))
+      const ended = waiting.filter((day) => day !== active)
+      waiting = waiting.filter((day) => day === active)
+      this.light(this.cardLighting, read)
+      this.light(this.rowLighting, ended)
+    })
+  }
+
+  private light(stars: WritableSignal<number[]>, days: number[]): void {
+    if (!days.length || document.hidden) return
+    stars.update((lit) => [...lit, ...days])
+    // Not on animationend: with reduced motion there is none.
+    setTimeout(
+      () => stars.update((lit) => lit.filter((day) => !days.includes(day))),
+      1000,
+    )
   }
 
   /**

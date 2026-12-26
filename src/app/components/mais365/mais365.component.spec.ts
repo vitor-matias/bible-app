@@ -951,6 +951,85 @@ describe("Mais365Component", () => {
     })
   })
 
+  describe("a star lighting up", () => {
+    const day2 = { ...day1, day: 2, title: "Dia 2" }
+    const host = () => fixture.nativeElement as HTMLElement
+    const card = () => host().querySelector(".mark .star-mark.lighting")
+    const rows = () =>
+      Array.from(host().querySelectorAll(".days .star-mark.lighting"), (star) =>
+        star.closest("li")?.getAttribute("data-day"),
+      )
+    const read = (...days: number[]) => {
+      plan.done.set(days)
+      fixture.detectChanges()
+    }
+    beforeEach(() => {
+      vi.useFakeTimers()
+      plan.days.set([day1, day2])
+      plan.today.set(day1)
+      fixture.detectChanges()
+    })
+
+    it("happens once, as a day is marked read, on the card and in its row", async () => {
+      read(1)
+      expect(card()).not.toBeNull()
+      expect(rows()).toEqual(["1"])
+      await vi.advanceTimersByTimeAsync(1000)
+      fixture.detectChanges()
+      expect(card()).toBeNull()
+      expect(rows()).toEqual([])
+      expect(host().querySelector(".mark .star-mark.lit")).not.toBeNull()
+      // Picked away and back, or unmarked: not again.
+      button("Dia 2")?.click()
+      fixture.detectChanges()
+      button(day1.title)?.click()
+      read(1)
+      expect(card()).toBeNull()
+      read()
+      expect(card()).toBeNull()
+      expect(rows()).toEqual([])
+    })
+
+    it("leaves days read before the page opened as they are", () => {
+      read(1)
+      fixture.destroy()
+      fixture = TestBed.createComponent(Mais365Component)
+      fixture.detectChanges()
+      expect(host().querySelector(".star-mark.lit")).not.toBeNull()
+      expect(host().querySelector(".lighting")).toBeNull()
+      read(1, 2)
+      expect(rows()).toEqual(["2"])
+    })
+
+    // Read once its readings are heard; its row shows its star at the end.
+    it("waits in the row for a day playing to end", async () => {
+      plan.active.set(day1)
+      fixture.detectChanges()
+      read(1)
+      expect(card()).not.toBeNull()
+      expect(rows()).toEqual([])
+      await vi.advanceTimersByTimeAsync(60_000)
+      plan.active.set(null)
+      fixture.detectChanges()
+      expect(card()).toBeNull()
+      expect(rows()).toEqual(["1"])
+      await vi.advanceTimersByTimeAsync(1000)
+      // Heard again: it was read already.
+      plan.active.set(day1)
+      fixture.detectChanges()
+      plan.active.set(null)
+      fixture.detectChanges()
+      expect(rows()).toEqual([])
+    })
+
+    it("doesn't happen out of sight: the star is simply lit", () => {
+      vi.spyOn(document, "hidden", "get").mockReturnValue(true)
+      read(1)
+      expect(host().querySelector(".mark .star-mark.lit")).not.toBeNull()
+      expect(host().querySelector(".lighting")).toBeNull()
+    })
+  })
+
   // Listening named, the rest as icons: the card's row never wraps.
   it("keeps the day's actions in one row on a phone, marked read in its icon", async () => {
     await page.viewport(390, 844)
