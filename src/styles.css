@@ -1807,6 +1807,26 @@ pastoral-index :is(.index-intro, .entry),
   overflow-wrap: anywhere;
 }
 
+/* Safari 16 has no size-adjust, so OpenDyslexic comes 1/0.87 larger there:
+   its lines, bands and number's room are that much larger too. Both came to
+   Safari in 17. e2e/opendyslexic-safari16.webkit.spec.ts. */
+@supports (hanging-punctuation: first) and
+  (not (font-size-adjust: from-font)) {
+  html.font-opendyslexic {
+    --band-above: 0.38em;
+    --band-below: 0.224em;
+    --band-line: 1.815em;
+  }
+
+  html.font-opendyslexic .bookBlock {
+    line-height: calc(1.84 * var(--reading-leading, 1));
+  }
+
+  html.font-opendyslexic .quoteLineWrapper {
+    --number-room: max(1em, 2.2em - var(--reader-side-margin, 0px));
+  }
+}
+
 /* Search results are verses too: a word wider than the card breaks in it,
    with a hyphen where it can, rather than being cut at its edge. */
 .search-container .result-card {
