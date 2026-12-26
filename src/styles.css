@@ -1025,8 +1025,23 @@ body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next
 }
 
 /* On a phone it ends the chapter in the arrows' row instead, between them, as
-   in the Android app: no band of its own above them. */
+   in the Android app: no band of its own above them. A chapter shorter than
+   the screen is a column, so the notice still ends it there. */
 @media (max-width: 767px) {
+  body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+    bible-reader
+    .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+    bible-reader
+    .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer))
+    > * {
+    flex-shrink: 0;
+  }
+
   body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
     .copyright-footer:not(.fixed-footer) {
     box-sizing: border-box;
@@ -1035,7 +1050,8 @@ body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next
     justify-content: center;
     width: auto;
     min-height: 56px;
-    margin-bottom: calc(16px + var(--app-inset-bottom));
+    /* The scroller ends above the inset already (.bookSelectorContainer). */
+    margin: auto 0 16px;
     padding: 0 72px;
     font-size: 14px;
     line-height: 1.25;

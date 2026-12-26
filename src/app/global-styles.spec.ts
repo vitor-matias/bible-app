@@ -426,8 +426,8 @@ describe("global styles", () => {
       document.body.append(notice)
       const style = getComputedStyle(notice)
       expect([style.paddingLeft, style.paddingRight]).toEqual(["72px", "72px"])
-      // The 100px inset, and 16px of its own.
-      expect(style.marginBottom).toBe("116px")
+      // Its own 16px alone: the reader's scroller ends above the inset.
+      expect(style.marginBottom).toBe("16px")
 
       await page.viewport(1280, 800)
       expect(style.marginBottom).toBe("176px")
