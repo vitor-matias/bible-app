@@ -1781,6 +1781,14 @@ pastoral-index :is(.index-intro, .entry),
   word-spacing: calc(var(--reading-tracking, 0em) * 3.5);
 }
 
+/* Not in a verse number's copied space, which takes no room, nor in a poetry
+   verse's number, whose room fits it unspaced (verse.component.css). */
+.copySpace,
+.quoteVerseNumber {
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+
 /* The reader's running text, from BibleReaderComponent (here rather than in
    its stylesheet, which is at its size budget). The rules after it vary it,
    as do the reader's own for tablets and the paged view. */

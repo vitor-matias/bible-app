@@ -2002,6 +2002,22 @@ describe("VerseComponent", () => {
       expect(space().getBoundingClientRect().width).toBe(0)
     })
 
+    // The reader's spacing is a length by the time it gets here, which the
+    // space's font size of nothing doesn't scale.
+    it("takes no room at the reader's widest spacing either", () => {
+      const host = fixture.nativeElement as HTMLElement
+      const reader = document.createElement("div")
+      reader.className = "bookBlock"
+      reader.style.setProperty("--reading-tracking", "0.08em")
+      host.before(reader)
+      reader.append(host)
+      copied(makeVerse({ number: 13, text: [{ type: "text", text: "Pois" }] }))
+      const { width } = space().getBoundingClientRect()
+      reader.replaceWith(host)
+
+      expect(width).toBe(0)
+    })
+
     // A justified line spread its extra room into the space too, and the
     // number drew away from its word.
     it("keeps the number against its word in justified text", () => {
@@ -2502,53 +2518,73 @@ describe("VerseComponent", () => {
   // Sl 23 at the largest text size on a phone: the indents grew with the
   // text and pushed "refrescantes" past the screen's right edge, and a
   // three-digit verse number hung past its left one.
-  it("keeps poetry and its verse numbers on a phone's screen at the largest text size", () => {
-    const screen = document.createElement("div")
-    screen.style.cssText =
-      "width: 320px; font-size: 235%; --reader-side-margin: 20px"
-    const block = document.createElement("div")
-    block.className = "bookBlock"
-    screen.appendChild(block)
-    document.body.appendChild(screen)
-    block.appendChild(fixture.nativeElement)
-    setData(
-      fixture,
-      makeVerse({
-        number: 119,
-        verseLabel: "119",
-        text: [
-          { type: "quote", text: "Em verdes prados me faz", identLevel: 1 },
-          {
-            type: "quote",
-            text: "e conduz-me às águas refrescantes.",
-            identLevel: 2,
-          },
-        ],
-      }),
-    )
-    fixture.detectChanges()
+  it.each(
+    ["", "font-atkinson", "font-opendyslexic"].flatMap((typeface) =>
+      ["100%", "235%"].flatMap((size) =>
+        ["0em", "0.08em"].map((tracking) => [typeface, size, tracking]),
+      ),
+    ),
+  )(
+    "keeps poetry and its verse numbers on a phone's screen (%s, text at %s, spaced %s)",
+    async (typeface, size, tracking) => {
+      if (typeface) document.documentElement.classList.add(typeface)
+      const screen = document.createElement("div")
+      screen.style.cssText = `width: 320px; font-size: ${size}; --reader-side-margin: 20px; --reading-tracking: ${tracking}`
+      const block = document.createElement("div")
+      block.className = "bookBlock"
+      screen.appendChild(block)
+      document.body.appendChild(screen)
+      block.appendChild(fixture.nativeElement)
+      setData(
+        fixture,
+        makeVerse({
+          number: 119,
+          verseLabel: "119",
+          text: [
+            { type: "quote", text: "Em verdes prados me faz", identLevel: 1 },
+            { type: "footnote", text: "uma nota", reference: "a" },
+            {
+              type: "quote",
+              text: "e conduz-me às águas refrescantes.",
+              identLevel: 2,
+            },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+      await document.fonts.ready
 
-    const bounds = screen.getBoundingClientRect()
-    const host = fixture.nativeElement as HTMLElement
-    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT)
-    const outside: string[] = []
-    let rects = 0
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const range = document.createRange()
-      range.selectNodeContents(node)
-      for (const rect of range.getClientRects()) {
-        if (!rect.width) continue
-        rects++
-        if (rect.left < bounds.left - 0.5 || rect.right > bounds.right + 0.5) {
-          outside.push(`${node.textContent?.trim()} ${rect.left}–${rect.right}`)
+      const bounds = screen.getBoundingClientRect()
+      const host = fixture.nativeElement as HTMLElement
+      const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT)
+      const outside: string[] = []
+      let rects = 0
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        for (const rect of range.getClientRects()) {
+          if (!rect.width) continue
+          rects++
+          if (
+            rect.left < bounds.left - 0.5 ||
+            rect.right > bounds.right + 0.5
+          ) {
+            outside.push(
+              `${node.textContent?.trim()} ${rect.left}–${rect.right}`,
+            )
+          }
         }
       }
-    }
-    screen.remove()
+      screen.remove()
+      document.documentElement.classList.remove(
+        "font-atkinson",
+        "font-opendyslexic",
+      )
 
-    expect(rects).toBeGreaterThan(3)
-    expect(outside).toEqual([])
-  })
+      expect(rects).toBeGreaterThan(3)
+      expect(outside).toEqual([])
+    },
+  )
 
   // In study mode the notes are a column on screen: the marker asks it for them.
   describe("a footnote marker in study mode", () => {
