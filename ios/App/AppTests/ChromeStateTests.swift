@@ -1580,6 +1580,76 @@ final class NotesSheetToastRoutingTests: XCTestCase {
         XCTAssertNil(chrome.toast.activeButton)
         XCTAssertEqual(notes.toast.accessibilityLabel, "Cópia restaurada: 1 versículo")
     }
+
+    private func onScreen() throws -> (ChromeViewController, UIWindow) {
+        let chrome = ChromeViewController()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = chrome
+        window.makeKeyAndVisible()
+        return (chrome, window)
+    }
+
+    private func openNotes(_ chrome: ChromeViewController) throws -> NotesController {
+        var up: Bool?
+        chrome.presentNotes(NotesSheetState(CAPPluginCall(
+            callbackId: "1", methodName: "showNotes", options: ["title": "As minhas notas"],
+            success: { _, _ in }, error: { _ in })!)) { up = $0 }
+        XCTAssertEqual(up, true)
+        let notes = try XCTUnwrap(chrome.notesSheet)
+        wait { !notes.isBeingPresented && notes.navigationController?.isBeingPresented == false && notes.view.window != nil }
+        return notes
+    }
+
+    private func wait(_ done: () -> Bool) {
+        let deadline = Date().addingTimeInterval(10)
+        while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        XCTAssertTrue(done())
+    }
+
+    // «Apagar nota», then «Editar nota» on another row and back: the Desfazer
+    // stayed on the page, under the list.
+    func testADesfazerGoesFromTheListToThePageAndBack() throws {
+        let (chrome, window) = try onScreen()
+        defer { window.isHidden = true }
+        let first = try openNotes(chrome)
+        chrome.showToast("Nota apagada", button: true)
+        XCTAssertEqual(first.toast.activeButton?.message, "Nota apagada")
+
+        chrome.dismiss(animated: true)
+        wait { chrome.presentedViewController == nil && chrome.toast.activeButton != nil }
+        XCTAssertEqual(chrome.toast.activeButton?.message, "Nota apagada")
+
+        let second = try openNotes(chrome)
+        XCTAssertEqual(second.toast.activeButton?.message, "Nota apagada")
+        XCTAssertNil(chrome.toast.activeButton)
+        chrome.dismiss(animated: false)
+    }
+
+    func testAWayBackStaysOnThePageAsTheListOpens() throws {
+        let (chrome, window) = try onScreen()
+        defer { window.isHidden = true }
+        chrome.undoFromNotes = true
+        chrome.showToast("Voltar para Mateus 5,3", button: true)
+        let notes = try openNotes(chrome)
+        XCTAssertNil(notes.toast.activeButton)
+        XCTAssertEqual(chrome.toast.activeButton?.message, "Voltar para Mateus 5,3")
+        chrome.dismiss(animated: false)
+    }
+
+    // The older Desfazer came back over the newer toast once the sheet was gone.
+    func testAToastWhileTheListClosesReplacesItsDesfazer() throws {
+        let (chrome, window) = try onScreen()
+        defer { window.isHidden = true }
+        let notes = try openNotes(chrome)
+        chrome.showToast("Nota apagada", button: true)
+        chrome.dismiss(animated: true)
+        XCTAssertEqual(notes.navigationController?.isBeingDismissed, true)
+        chrome.showToast("Sublinhado tirado", button: true)
+        wait { chrome.presentedViewController == nil }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(chrome.toast.activeButton?.message, "Sublinhado tirado")
+    }
 }
 
 /// One sheet for a verse's footnotes and the reader's note (notes.service.ts).

@@ -181,6 +181,7 @@ extension ChromeViewController {
     /// As a `button`, the toast is one (led by `symbol`), and tapping it
     /// sends toast-action.
     func showToast(_ message: String, button: Bool = false, symbol: String? = nil) {
+        undoFromNotes = false
         // What the notes sheet's own actions say, while it stays open: over it,
         // as the page's would be under it.
         let onTap: (() -> Void)? = button ? { [weak self] in self?.plugin.send("toast-action") } : nil
@@ -189,6 +190,8 @@ extension ChromeViewController {
             showToast(message, symbol: symbol, onTap: onTap, in: notes)
             return
         }
+        // A closing sheet's Desfazer is replaced too, or `onClose` would bring it back over this toast.
+        notesSheet?.toast.dismissNow()
         view.layoutIfNeeded()
         toast.onHide = { [weak self] in self?.setToastShowing(false) }
         placeToast()

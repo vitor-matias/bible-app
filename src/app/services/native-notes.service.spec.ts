@@ -378,6 +378,48 @@ describe("NativeNotesService", () => {
       expect(undo).toHaveBeenCalledWith("change")
     })
 
+    it("says when a copy fails", async () => {
+      vi.useFakeTimers()
+      nativeChrome.copy.mockResolvedValue("failed")
+      await service.open()
+      actions.next({ id: "notes-copy", key: keys()[0] })
+      await tick()
+
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Não foi possível copiar",
+      )
+    })
+
+    it("says when a highlight can't be taken away, and offers no Desfazer", async () => {
+      vi.useFakeTimers()
+      vi.spyOn(console, "error").mockImplementation(() => {})
+      setColor.mockRejectedValue(new Error("full"))
+      await service.open()
+      actions.next({ id: "notes-unmark", key: keys()[1] })
+      await tick()
+
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Não foi possível guardar o sublinhado",
+      )
+      expect(toast.showUndo).not.toHaveBeenCalled()
+    })
+
+    it("says when Desfazer can't put the highlight back", async () => {
+      vi.useFakeTimers()
+      vi.spyOn(console, "error").mockImplementation(() => {})
+      undo.mockRejectedValue(new Error("full"))
+      await service.open()
+      actions.next({ id: "notes-unmark", key: keys()[1] })
+      await vi.waitFor(() => expect(toast.showUndo).toHaveBeenCalledOnce())
+      expect(toast.show).not.toHaveBeenCalled()
+
+      lastCall(toast.showUndo)[2]()
+      await tick()
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Não foi possível guardar o sublinhado",
+      )
+    })
+
     // One row for both, whose verses are the colour's and key the newer's.
     it.each([
       ["note", 1],
