@@ -52,6 +52,7 @@ import { OfflineDataService } from "../../services/offline-data.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
+import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
 import {
   STUDY_CHUNK,
@@ -152,6 +153,11 @@ describe("BibleReaderComponent", () => {
       "setLastVerse",
       // TextAlignService reads it, for the notes' alignment (NativeFootnotesService).
       "getRaggedText",
+      // ReadingStyleService: the typeface and spacing.
+      "getReadingFont",
+      "setReadingFont",
+      "getTextSpacing",
+      "setTextSpacing",
       // VerseSelectionService's once-only hint: seen, so it stays out of the way.
       "getVerseHintSeen",
       "setVerseHintSeen",
@@ -161,6 +167,8 @@ describe("BibleReaderComponent", () => {
       "getStudyShortcuts",
     ])
     preferencesServiceSpy.getVerseHintSeen.mockReturnValue(true)
+    preferencesServiceSpy.getReadingFont.mockReturnValue("literata")
+    preferencesServiceSpy.getTextSpacing.mockReturnValue("normal")
     preferencesServiceSpy.getStudyMode.mockReturnValue(false)
     preferencesServiceSpy.getStudyShortcuts.mockReturnValue(true)
 
@@ -2051,6 +2059,31 @@ describe("BibleReaderComponent", () => {
       })
 
       expect(component.keepPlace?.restore).toHaveBeenCalledTimes(1)
+    })
+
+    // The typeface comes after the choice, and wraps the text once more.
+    it("keeps the reader's place when the typeface or the spacing changes", async () => {
+      const style = TestBed.inject(ReadingStyleService)
+      await fixture.whenStable()
+      component.pagedNav = createSpyObj("PagedNavigationDirective", [
+        "relayout",
+      ]) as unknown as PagedNavigationDirective
+      const restore = vi.fn()
+      component.keepPlace = { restore } as unknown as KeepPlaceDirective
+      try {
+        for (const change of [
+          () => style.setSpacing("wide"),
+          () => style.setFont("atkinson"),
+        ]) {
+          restore.mockClear()
+          change()
+          await vi.waitFor(() => expect(restore).toHaveBeenCalledTimes(2))
+        }
+        expect(component.pagedNav.relayout).toHaveBeenCalledTimes(4)
+      } finally {
+        style.setFont("literata")
+        style.setSpacing("normal")
+      }
     })
 
     it("leaves the bars and arrows alone when the line is kept", () => {

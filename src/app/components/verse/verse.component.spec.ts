@@ -1156,55 +1156,75 @@ describe("VerseComponent", () => {
       expect(Math.abs(wrapper.right - line.left)).toBeLessThan(0.5)
     })
 
+    // Each typeface reaches its own height above and below the line.
+    const FACES = [
+      ["", '20px "Literata Variable"'],
+      ["font-atkinson", '20px "Atkinson Hyperlegible Next Variable"'],
+      ["font-opendyslexic", "20px OpenDyslexic"],
+    ]
+    const setIn = async (name: string, face: string) => {
+      if (name) document.documentElement.classList.add(name)
+      expect(await document.fonts.load(face)).not.toHaveLength(0)
+    }
+    afterEach(() =>
+      document.documentElement.classList.remove(
+        "font-atkinson",
+        "font-opendyslexic",
+      ),
+    )
+
     // Sl 23,2: the line's band stood a pixel above and below the number's,
     // with a rounded notch between them, and a wrapped line's band overlapped
     // the next one's, darker where the translucent colour was laid twice.
-    it("should paint a poetry line's band level with its number's and its lines edge to edge", async () => {
-      const host = fixture.nativeElement as HTMLElement
-      const reader = document.createElement("div")
-      reader.className = "bookBlock"
-      reader.style.width = "200px"
-      host.before(reader)
-      reader.append(host)
-      setData(
-        fixture,
-        makeVerse({
-          number: 2,
-          // As the API serves it: an empty element left first.
-          text: [
-            { type: "quote", text: "\u200b", identLevel: 1 },
-            { type: "text", text: "Em verdes prados me faz descansar" },
-            {
-              type: "quote",
-              text: "e conduz-me às águas refrescantes.",
-              identLevel: 2,
-            },
-          ],
-        }),
-      )
-      await document.fonts.load('20px "Literata Variable"')
-      highlightHost()
+    it.each(FACES)(
+      "should paint a poetry line's band level with its number's and its lines edge to edge (%s)",
+      async (name, face) => {
+        const host = fixture.nativeElement as HTMLElement
+        const reader = document.createElement("div")
+        reader.className = "bookBlock"
+        reader.style.width = "200px"
+        host.before(reader)
+        reader.append(host)
+        setData(
+          fixture,
+          makeVerse({
+            number: 2,
+            // As the API serves it: an empty element left first.
+            text: [
+              { type: "quote", text: "\u200b", identLevel: 1 },
+              { type: "text", text: "Em verdes prados me faz descansar" },
+              {
+                type: "quote",
+                text: "e conduz-me às águas refrescantes.",
+                identLevel: 2,
+              },
+            ],
+          }),
+        )
+        await setIn(name, face)
+        highlightHost()
 
-      const number = (
-        host.querySelector(".quoteVerseNumber") as HTMLElement
-      ).getBoundingClientRect()
-      const run = Array.from(
-        host.querySelectorAll(".quoteLineWrapper .verseRun"),
-      ).find((r) => r.textContent?.startsWith("Em verdes")) as HTMLElement
-      const lines = Array.from(run.getClientRects())
-      const radius = getComputedStyle(run).borderTopLeftRadius
-      reader.replaceWith(host)
+        const number = (
+          host.querySelector(".quoteVerseNumber") as HTMLElement
+        ).getBoundingClientRect()
+        const run = Array.from(
+          host.querySelectorAll(".quoteLineWrapper .verseRun"),
+        ).find((r) => r.textContent?.startsWith("Em verdes")) as HTMLElement
+        const lines = Array.from(run.getClientRects())
+        const radius = getComputedStyle(run).borderTopLeftRadius
+        reader.replaceWith(host)
 
-      expect(lines.length).toBeGreaterThan(1)
-      // Within half a pixel (it was a whole one): the test page sets the text
-      // half a pixel shorter than the app does.
-      expect(Math.abs(lines[0].top - number.top)).toBeLessThan(0.6)
-      expect(Math.abs(lines[0].bottom - number.bottom)).toBeLessThan(0.6)
-      expect(radius).toBe("0px")
-      for (let i = 1; i < lines.length; i++) {
-        expect(Math.abs(lines[i].top - lines[i - 1].bottom)).toBeLessThan(0.6)
-      }
-    })
+        expect(lines.length).toBeGreaterThan(1)
+        // Within half a pixel (it was a whole one): the test page sets the text
+        // half a pixel shorter than the app does.
+        expect(Math.abs(lines[0].top - number.top)).toBeLessThan(0.6)
+        expect(Math.abs(lines[0].bottom - number.bottom)).toBeLessThan(0.6)
+        expect(radius).toBe("0px")
+        for (let i = 1; i < lines.length; i++) {
+          expect(Math.abs(lines[i].top - lines[i - 1].bottom)).toBeLessThan(0.6)
+        }
+      },
+    )
 
     function withFootnote(): HTMLElement {
       setData(
@@ -1235,22 +1255,26 @@ describe("VerseComponent", () => {
 
     // The number was padded down to the text's band but the notes marker, a
     // button, could not be: Lc 15,11 showed a white notch under its icon.
-    it("should paint the number and its notes marker as tall as the text beside them", async () => {
-      withFootnote()
-      await document.fonts.ready
-      highlightHost()
+    it.each(FACES)(
+      "should paint the number and its notes marker as tall as the text beside them (%s)",
+      async (name, face) => {
+        const host = fixture.nativeElement as HTMLElement
+        host.style.fontFamily = "var(--font-reading)"
+        withFootnote()
+        await setIn(name, face)
+        highlightHost()
 
-      const host = fixture.nativeElement as HTMLElement
-      const pair = (
-        host.querySelector(".verseMarker") as HTMLElement
-      ).getClientRects()[0]
-      const text = Array.from(host.querySelectorAll(".verseRun"))
-        .find((run) => run.textContent === "plain")
-        ?.getClientRects()[0] as DOMRect
-      expect(Math.abs(pair.top - text.top)).toBeLessThan(1)
-      expect(Math.abs(pair.bottom - text.bottom)).toBeLessThan(1)
-      expect(Math.abs(pair.right - text.left)).toBeLessThan(1)
-    })
+        const pair = (
+          host.querySelector(".verseMarker") as HTMLElement
+        ).getClientRects()[0]
+        const text = Array.from(host.querySelectorAll(".verseRun"))
+          .find((run) => run.textContent === "plain")
+          ?.getClientRects()[0] as DOMRect
+        expect(Math.abs(pair.top - text.top)).toBeLessThan(1)
+        expect(Math.abs(pair.bottom - text.bottom)).toBeLessThan(1)
+        expect(Math.abs(pair.right - text.left)).toBeLessThan(1)
+      },
+    )
 
     // Padding does not move an inline box but does enlarge the border box the
     // browser hit-tests, and the marker is a button: a taller one would cover

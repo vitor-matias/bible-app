@@ -84,6 +84,7 @@ import { OfflineDataService } from "../../services/offline-data.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
+import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { TextSelectionService } from "../../services/text-selection.service"
@@ -186,6 +187,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private apiService = inject(BibleApiService)
   private bookService = inject(BookService)
   private preferencesService = inject(PreferencesService)
+  private readingStyle = inject(ReadingStyleService)
   private cdr = inject(ChangeDetectorRef)
   private router = inject(Router)
   // Read as the reader is built: the navigation is over before the books load.
@@ -432,6 +434,19 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    * study mode (it comes up a moment after the swap), at once on the way out.
    */
   constructor() {
+    let styled = false
+    effect(() => {
+      this.readingStyle.font()
+      this.readingStyle.spacing()
+      // The first is the text as it opens: nothing has moved.
+      if (!styled) {
+        styled = true
+        return
+      }
+      this.onTextReflow()
+      // And once a typeface not used before has arrived.
+      void document.fonts.ready.then(() => this.onTextReflow())
+    })
     effect(() => {
       const active = this.studyMode.shown()
       untracked(() => {
@@ -1723,7 +1738,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         scroller.getBoundingClientRect().top +
         (Number.parseFloat(scrollPaddingTop) || 0)
       const start = verse.querySelector(".verseNumber") ?? verse
-      const line = Number.parseFloat(getComputedStyle(verse).fontSize) * 1.6
+      const line = Number.parseFloat(getComputedStyle(verse).lineHeight)
       if (start.getClientRects()[0]?.top - top > line) {
         verse = verse.previousElementSibling
       }
@@ -1962,6 +1977,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   onTextSizeChange(size: TextSize): void {
     this.textSize = size
     this.cdr.markForCheck()
+    this.onTextReflow()
+  }
+
+  /** The text has wrapped anew: back to the reader's place. */
+  private onTextReflow(): void {
     this.pagedNav?.relayout()
     this.keepPlace?.restore()
   }

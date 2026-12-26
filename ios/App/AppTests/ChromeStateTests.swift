@@ -41,6 +41,8 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertTrue(state.search)
         XCTAssertEqual(state.viewMode, "paged")
         XCTAssertEqual(state.raggedText, true)
+        XCTAssertEqual(state.readingFont, "atkinson")
+        XCTAssertEqual(state.textSpacing, "wide")
         XCTAssertTrue(state.autoScrollVisible)
         XCTAssertTrue(state.autoScrollAvailable)
         XCTAssertTrue(state.canShare)
@@ -70,6 +72,8 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertFalse(state.search)
         XCTAssertNil(state.viewMode)
         XCTAssertNil(state.raggedText)
+        XCTAssertNil(state.readingFont)
+        XCTAssertNil(state.textSpacing)
         XCTAssertNil(state.bookmarkColor)
         XCTAssertNil(state.bookmarkName)
         XCTAssertNil(state.buildVersion)
@@ -799,6 +803,38 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertGreaterThan(try style(["raggedText": true, "hyphenate": true]).hyphenationFactor, 0)
         XCTAssertEqual(try style(["raggedText": true, "hyphenate": false]).hyphenationFactor, 0)
         XCTAssertGreaterThan(try style(["fontScale": 2.2]).hyphenationFactor, 0)
+    }
+
+    // The reader's typeface and spacing reach the notes; a web app that
+    // doesn't say leaves them as before.
+    func testSetsTheNotesInTheReadersTypefaceAndSpacing() throws {
+        func attributes(_ options: [String: Any]) -> [NSAttributedString.Key: Any] {
+            let notes = [["reference": "16.", "parts": [["text": "Ver Gn 22,1-14."]]]]
+            let state = FootnotesSheetState(call(["title": "João 3,16", "notes": notes].merging(options) { $1 }))
+            return state.attributedText.attributes(at: 8, effectiveRange: nil)
+        }
+        func spacing(_ attributes: [NSAttributedString.Key: Any]) throws -> CGFloat {
+            try XCTUnwrap(attributes[.paragraphStyle] as? NSParagraphStyle).lineSpacing
+        }
+        let before = attributes([:])
+        let styled = attributes(["readingFont": "atkinson", "leading": 1.3, "tracking": 0.08])
+        XCTAssertEqual(before[.kern] as? CGFloat, 0)
+        XCTAssertGreaterThan(try XCTUnwrap(styled[.kern] as? CGFloat), 0)
+        XCTAssertGreaterThan(try spacing(styled), try spacing(before))
+        XCTAssertNotEqual((styled[.font] as? UIFont)?.familyName, (before[.font] as? UIFont)?.familyName)
+        XCTAssertEqual((attributes(["readingFont": "literata"])[.font] as? UIFont)?.familyName,
+                       (before[.font] as? UIFont)?.familyName)
+    }
+
+    // The menu marks the typeface and spacing in use, and sends the one tapped.
+    func testOffersTheTypefaceAndSpacing() throws {
+        func choices(_ menu: UIMenu) -> [UIAction] {
+            menu.children.flatMap { ($0 as? UIMenu).map(choices) ?? [$0 as? UIAction].compactMap { $0 } }
+        }
+        let menu = ReaderMenu.font(state(["mode": "reader", "readingFont": "atkinson", "textSpacing": "wider"])) { _ in }
+        let marked = choices(menu).filter { $0.state == .on }.map(\.title)
+        XCTAssertEqual(marked, ["Automático", "Atkinson", "Muito amplo"])
+        XCTAssertFalse(choices(ReaderMenu.font(state(["mode": "reader"])) { _ in }).contains { $0.title == "Atkinson" })
     }
 
     // A wide item («Génesis 1», 160 pt) still covered the new middle where

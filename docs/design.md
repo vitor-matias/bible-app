@@ -43,6 +43,12 @@ Defined in `src/styles.css`. Use the token, never its value.
 ## Type
 
 - **Literata** (`var(--font-reading)`) for what is read: the Bible, notes, introductions.
+- The reader can choose **Atkinson Hyperlegible Next** (low vision) or **OpenDyslexic**
+  instead, and wider spacing (`ReadingStyleService`). So reading text always takes
+  `var(--font-reading)`, multiplies its `line-height` by `var(--reading-leading, 1)`, and is
+  listed in the letter-spacing rule in `styles.css`. A new typeface also needs its
+  `--band-*` values there, which fit a verse's highlight to it.
+- The native notes sheets use the system's serif for Literata and its sans-serif for the others.
 - **Roboto** (the body's font) for the interface. Weights 300, 400 and 500 are shipped; the
   browser fakes anything bolder.
 - A plain `<button>`, `<input>` or `<textarea>` takes the browser's font: give it

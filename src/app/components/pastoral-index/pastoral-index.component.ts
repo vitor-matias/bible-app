@@ -71,6 +71,7 @@ import { NativeReportService } from "../../services/native-report.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PassagePickerHintService } from "../../services/passage-picker-hint.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
+import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
@@ -190,6 +191,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   private nativeChrome = inject(NativeChromeService)
   private pickerHint = inject(PassagePickerHintService)
   private themeService = inject(ThemeService)
+  private readonly readingStyle = inject(ReadingStyleService)
   private toast = inject(ToastService)
   private onboarding = inject(OnboardingService)
   private bookmarkService = inject(BookmarkService)
@@ -404,6 +406,8 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
           search: true,
           viewMode: null,
           raggedText: null,
+          readingFont: this.readingStyle.font(),
+          textSpacing: this.readingStyle.spacing(),
           autoScrollVisible: false,
           autoScrollAvailable: false,
           canShare: true,
@@ -507,6 +511,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   }
 
   private onNativeAction(action: NativeChromeAction): void {
+    if (this.readingStyle.onNativeAction(action.id)) return
     switch (action.id) {
       case "passage":
         this.pickerHint.markUsed()

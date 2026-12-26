@@ -676,6 +676,9 @@ describe("NotesService", () => {
         fontScale: 1,
         raggedText: false,
         hyphenate: false,
+        readingFont: "literata" as const,
+        leading: 1,
+        tracking: 0,
         notes: [],
       }
       nativeFootnotes.forNoteSheet.mockReturnValue({ block, follow })

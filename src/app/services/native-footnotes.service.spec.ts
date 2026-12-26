@@ -16,6 +16,7 @@ import type {
 } from "./native-chrome.types"
 import { NativeFootnotesService } from "./native-footnotes.service"
 import { PreferencesService } from "./preferences.service"
+import { ReadingStyleService } from "./reading-style.service"
 import { SystemTextSizeService } from "./system-text-size.service"
 import { TextAlignService } from "./text-align.service"
 import { ToastService } from "./toast.service"
@@ -90,6 +91,10 @@ describe("NativeFootnotesService", () => {
           provide: PreferencesService,
           useValue: {
             getFontSize: (context: string) => fontSizes[context] ?? null,
+            getReadingFont: () => "literata",
+            setReadingFont: () => {},
+            getTextSpacing: () => "normal",
+            setTextSpacing: () => {},
           },
         },
         {
@@ -145,6 +150,9 @@ describe("NativeFootnotesService", () => {
       fontScale: 1,
       raggedText: false,
       hyphenate: true,
+      readingFont: "literata",
+      leading: 1,
+      tracking: 0,
       notes: [
         {
           reference: "3.",
@@ -173,6 +181,9 @@ describe("NativeFootnotesService", () => {
       fontScale: 1,
       raggedText: false,
       hyphenate: true,
+      readingFont: "literata",
+      leading: 1,
+      tracking: 0,
       notes: shown_notes(),
     })
     expect(nativeChrome.showFootnotes).not.toHaveBeenCalled()
@@ -200,6 +211,28 @@ describe("NativeFootnotesService", () => {
     service.open([footnote], verse)
     root.style.removeProperty("--text-zoom")
     expect(shown().fontScale).toBe(1.17)
+  })
+
+  it("sets the notes in the reader's typeface and spacing", () => {
+    const style = TestBed.inject(ReadingStyleService)
+    try {
+      style.setFont("atkinson")
+      style.setSpacing("wide")
+      service.open([footnote], verse)
+
+      const expected = {
+        readingFont: "atkinson",
+        leading: 1.12,
+        tracking: 0.04,
+      }
+      expect(shown()).toEqual(expect.objectContaining(expected))
+      expect(service.forNoteSheet([footnote], verse).block).toEqual(
+        expect.objectContaining(expected),
+      )
+    } finally {
+      style.setFont("literata")
+      style.setSpacing("normal")
+    }
   })
 
   // The native sheets stayed justified, with rivers on a phone, beside the

@@ -10,6 +10,8 @@
   "search": false,
   "viewMode": null,
   "raggedText": null,
+  "readingFont": null,
+  "textSpacing": null,
   "autoScrollVisible": false,
   "autoScrollAvailable": false,
   "canShare": false,

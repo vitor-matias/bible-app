@@ -204,6 +204,23 @@ class ChromeStateTest {
         assertNull(notes("""{"title":"Jo 3,16","fontScale":2.2,"notes":[]}""").hyphenate)
     }
 
+    // The reader's typeface and spacing reach the notes; a web app that
+    // doesn't say leaves them as before.
+    @Test
+    fun setsTheNotesInTheReadersTypefaceAndSpacing() {
+        fun notes(json: String) = FootnotesSheetState.from(call(json))
+        val styled = notes(
+            """{"title":"Jo 3,16","fontScale":1,"readingFont":"atkinson","leading":1.12,"tracking":0.04,"notes":[]}""",
+        )
+        assertFalse(styled.serif)
+        assertEquals(1.12f, styled.leading)
+        assertEquals(0.04f, styled.tracking)
+        val before = notes("""{"title":"Jo 3,16","fontScale":1,"notes":[]}""")
+        assertTrue(before.serif)
+        assertEquals(1f, before.leading)
+        assertEquals(0f, before.tracking)
+    }
+
     @Test
     fun readsTheRibbonsAndTheMove() {
         val sheet = BookmarksSheetState.from(

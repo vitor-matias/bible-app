@@ -317,10 +317,10 @@ a.references::after {
 /* Prose: the stroke goes on the number and its notes marker together, as
    tall as the runs beside it, so it doesn't stop short under the marker. The
    pair is set at the verse's size, the runs at 120%: the padding makes up the
-   difference in Literata's ascent and descent. */
+   difference in the typeface's ascent and descent. */
 :host(.verse-highlight) .verseMarker {
   background-color: var(--verse-highlight-color);
-  padding-block: 0.355em 0.18em;
+  padding-block: var(--band-above) var(--band-below);
 }
 
 /* Square where the pair meets the runs beside it, or the band dips there. */
@@ -359,10 +359,10 @@ a.references::after {
 
 /* A poetry line's band is its line, as the number's box is: the prose
    padding ran past it, so the band stood out above the number's and the
-   lines of a wrapped verse overlapped, darker where they did. Literata's
-   text is 1.488em tall; a hair under it, a rounding leaves no gap. */
+   lines of a wrapped verse overlapped, darker where they did. A hair
+   more than the line less the text's height: a rounding leaves no gap. */
 :host(.verse-highlight) .quoteLineWrapper .verseRun {
-  padding-block: calc((1lh - 1.48em) / 2);
+  padding-block: calc((1lh - var(--band-line)) / 2);
 }
 
 /* Square where it meets the number's box, or a notch shows between them.

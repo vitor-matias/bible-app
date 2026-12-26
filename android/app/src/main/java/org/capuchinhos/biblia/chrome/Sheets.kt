@@ -302,6 +302,41 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
                     compact = compact,
                 ) { if (it != current) chrome.send("text-align") }
             }
+            state.readingFont?.let { font ->
+                if (!compact) Caption("Tipo de letra")
+                ConnectedChoices(
+                    options = listOf(
+                        Choice("literata", "Literata"),
+                        Choice("atkinson", "Atkinson"),
+                        Choice("opendyslexic", "OpenDyslexic"),
+                    ),
+                    selected = font,
+                    compact = compact,
+                ) { chrome.send("reading-font-$it") }
+                // Who each is for: the names say nothing to most readers.
+                Text(
+                    when (font) {
+                        "atkinson" -> "Letras fáceis de distinguir, pensada para a baixa visão."
+                        "opendyslexic" -> "Pensada para leitores com dislexia."
+                        else -> "Com serifas, como num livro impresso."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            state.textSpacing?.let { spacing ->
+                // Kept when compact: «Normal» alone doesn't say of what.
+                Caption("Espaçamento")
+                ConnectedChoices(
+                    options = listOf(
+                        Choice("normal", "Normal"),
+                        Choice("wide", "Amplo"),
+                        Choice("wider", "Muito amplo"),
+                    ),
+                    selected = spacing,
+                    compact = compact,
+                ) { chrome.send("text-spacing-$it") }
+            }
             }
         }
     }
@@ -400,6 +435,8 @@ private fun rememberChoiceLayout(options: List<Choice>, compact: Boolean, rowWid
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge
     val density = LocalDensity.current
+    // With no icons the label has the button to itself, as beside one.
+    val iconless = options.all { it.icon == null }
     val arrangement = remember(options, compact, rowWidth, style, density) {
         val gaps = ButtonGroupDefaults.ConnectedSpaceBetween * (options.size - 1)
         // At the smallest size autoSize may take: in sp, so with the system's text scale.
@@ -408,11 +445,11 @@ private fun rememberChoiceLayout(options: List<Choice>, compact: Boolean, rowWid
         }
         with(density) {
             choiceArrangement(
-                compact,
+                compact = compact || iconless,
                 buttonWidth = ((rowWidth - gaps) / options.size).toPx(),
-                besideWidths = if (compact) widths(BESIDE_MIN_FONT) else emptyList(),
+                besideWidths = if (compact || iconless) widths(BESIDE_MIN_FONT) else emptyList(),
                 aboveWidths = widths(ABOVE_MIN_FONT),
-                icon = (BESIDE_ICON + BESIDE_GAP).toPx(),
+                icon = if (iconless) 0f else (BESIDE_ICON + BESIDE_GAP).toPx(),
                 padding = CHOICE_PADDING.toPx(),
             )
         }
@@ -458,7 +495,8 @@ private fun Caption(text: String) {
 private data class Choice(
     val value: String,
     val label: String,
-    @param:DrawableRes val icon: Int,
+    /** None: the label alone, in a lower button. */
+    @param:DrawableRes val icon: Int? = null,
     val enabled: Boolean = true,
 )
 
@@ -532,8 +570,10 @@ private fun ConnectedButtons(options: List<Choice>, compact: Boolean, onPress: (
 private fun ChoiceLabel(choice: Choice, layout: ChoiceLayout) {
     if (layout.beside) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(choice.icon), contentDescription = null, Modifier.size(if (layout.stacked) 24.dp else BESIDE_ICON))
-            Spacer(Modifier.width(BESIDE_GAP))
+            choice.icon?.let {
+                Icon(painterResource(it), contentDescription = null, Modifier.size(if (layout.stacked) 24.dp else BESIDE_ICON))
+                Spacer(Modifier.width(BESIDE_GAP))
+            }
             // Stacked, the label has the sheet's width, and wraps between
             // words rather than shrinking.
             Text(
@@ -546,8 +586,10 @@ private fun ChoiceLabel(choice: Choice, layout: ChoiceLayout) {
         return
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(painterResource(choice.icon), contentDescription = null)
-        Spacer(Modifier.height(4.dp))
+        choice.icon?.let {
+            Icon(painterResource(it), contentDescription = null)
+            Spacer(Modifier.height(4.dp))
+        }
         Text(
             choice.label,
             style = MaterialTheme.typography.labelLarge,
@@ -1025,7 +1067,7 @@ private fun FootnotesSheet(chrome: ChromeController, sheet: Sheet.Footnotes) {
 }
 
 /**
- * A verse's notes as reading text: serif, justified and hyphenated like the
+ * A verse's notes as reading text: serif or not, spaced, justified and hyphenated like the
  * reader, at the reader's footnote size, a paragraph each as in the edition.
  * References are links ([onLink] with their index); the text can be selected
  * and copied. The footnotes sheet's, and the note sheet's above its field.
@@ -1034,9 +1076,10 @@ private fun FootnotesSheet(chrome: ChromeController, sheet: Sheet.Footnotes) {
 private fun Footnotes(state: FootnotesSheetState, modifier: Modifier = Modifier, onLink: (Int) -> Unit) {
     val size = 17f * 1.06f * state.fontScale
     val style = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = if (state.serif) FontFamily.Serif else FontFamily.SansSerif,
         fontSize = size.sp,
-        lineHeight = 1.4.em,
+        lineHeight = (1.4f * state.leading).em,
+        letterSpacing = state.tracking.em,
         color = MaterialTheme.colorScheme.onSurface,
         textAlign = if (state.ragged) TextAlign.Start else TextAlign.Justify,
         // Portuguese hyphenation, whatever the phone's language; none when the

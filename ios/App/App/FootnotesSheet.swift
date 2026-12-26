@@ -25,6 +25,12 @@ struct FootnotesSheetState {
     /// Hyphenated as the reader's text: unless the reader chose ragged-right.
     /// Nil from a web app that doesn't say: hyphenated, as before.
     let hyphenate: Bool?
+    /// The reader's typeface: Literata's notes are set in the system serif,
+    /// the others' in the system's own sans-serif.
+    let readingFont: String
+    /// The reader's spacing: a factor on the line height, and em between letters.
+    let leading: CGFloat
+    let tracking: CGFloat
     let notes: [Note]
 
     /// Ragged-right: as the reader's text, else past 180%, where a justified
@@ -41,6 +47,9 @@ struct FootnotesSheetState {
         fontScale = CGFloat((object["fontScale"] as? NSNumber)?.doubleValue ?? 1)
         raggedText = object["raggedText"] as? Bool
         hyphenate = object["hyphenate"] as? Bool
+        readingFont = object["readingFont"] as? String ?? "literata"
+        leading = CGFloat((object["leading"] as? NSNumber)?.doubleValue ?? 1)
+        tracking = CGFloat((object["tracking"] as? NSNumber)?.doubleValue ?? 0)
         notes = ((object["notes"] as? JSArray) ?? []).compactMap { $0 as? JSObject }.map { note in
             Note(reference: note["reference"] as? String ?? "",
                  parts: ((note["parts"] as? JSArray) ?? []).compactMap { $0 as? JSObject }.map { part in
@@ -52,27 +61,28 @@ struct FootnotesSheetState {
 
     static let linkScheme = "nota"
 
-    /// The notes as reading text: the system serif, justified and hyphenated
-    /// like the reader, at the reader's footnote size; references are links.
+    /// The notes as reading text: the system serif or sans-serif, spaced,
+    /// justified and hyphenated like the reader, at the reader's footnote size; references are links.
     var attributedText: NSAttributedString {
         // From the standard body size: the reader's scale already counts the
         // iPhone's text size, and Dynamic Type on top would count it twice.
         let body = UIFont.preferredFont(forTextStyle: .body,
                                         compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
         let size = body.pointSize * 1.06 * fontScale
-        let serif = body.fontDescriptor.withDesign(.serif) ?? body.fontDescriptor
-        let regular = UIFont(descriptor: serif, size: size)
-        let bold = UIFont(descriptor: serif.withSymbolicTraits(.traitBold) ?? serif, size: size * 1.04)
+        let face = body.fontDescriptor.withDesign(readingFont == "literata" ? .serif : .default) ?? body.fontDescriptor
+        let regular = UIFont(descriptor: face, size: size)
+        let bold = UIFont(descriptor: face.withSymbolicTraits(.traitBold) ?? face, size: size * 1.04)
 
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = ragged ? .natural : .justified
         paragraph.hyphenationFactor = hyphenate ?? true ? 0.9 : 0
-        paragraph.lineSpacing = size * 0.28
+        paragraph.lineSpacing = size * 0.28 + (regular.lineHeight + size * 0.28) * (leading - 1)
         paragraph.paragraphSpacing = size * 0.9
         let base: [NSAttributedString.Key: Any] = [
             .font: regular,
             .foregroundColor: UIColor.label,
             .paragraphStyle: paragraph,
+            .kern: size * tracking,
             // Portuguese hyphenation.
             NSAttributedString.Key(kCTLanguageAttributeName as String): "pt-PT",
         ]
