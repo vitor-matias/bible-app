@@ -423,11 +423,17 @@ describe("global styles", () => {
     it("puts the copyright notice between the arrows", async () => {
       const notice = document.createElement("div")
       notice.className = "copyright-footer"
+      const details = notice.appendChild(document.createElement("span"))
+      details.className = "copyright-details"
       document.body.append(notice)
       const style = getComputedStyle(notice)
       expect([style.paddingLeft, style.paddingRight]).toEqual(["72px", "72px"])
       // Its own 16px alone: the reader's scroller ends above the inset.
       expect(style.marginBottom).toBe("16px")
+      // Smaller, to fit the row.
+      expect([style.fontSize, style.lineHeight]).toEqual(["14px", "17.5px"])
+      expect([style.display, style.minHeight]).toEqual(["flex", "56px"])
+      expect(getComputedStyle(details).fontSize).toBe("11px")
 
       await page.viewport(1280, 800)
       expect(style.marginBottom).toBe("176px")
