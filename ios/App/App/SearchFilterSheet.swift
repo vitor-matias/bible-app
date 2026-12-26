@@ -19,6 +19,7 @@ final class SearchFilterController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Onde pesquisar"
+        tableView.backgroundColor = formBackground
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "option")
         navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
@@ -48,6 +49,9 @@ final class SearchFilterController: UITableViewController {
         var content = cell.defaultContentConfiguration()
         content.text = books.isEmpty ? "Toda a Bíblia" : filter.sections[indexPath.section - 1].options[indexPath.row].label
         cell.contentConfiguration = content
+        // As the other sheets: the system's row colour changes with the sheet's
+        // elevation, and some rows kept the darker one on a phone.
+        cell.backgroundColor = formRowBackground
         let ticked = books.isEmpty ? chosen.isEmpty : chosen.isSuperset(of: books)
         cell.accessoryType = ticked ? .checkmark : .none
         cell.accessibilityTraits = ticked ? [.button, .selected] : .button
@@ -63,7 +67,12 @@ final class SearchFilterController: UITableViewController {
         } else {
             chosen.formUnion(books)
         }
-        tableView.reloadData()
+        tableView.deselectRow(at: indexPath, animated: true)
+        // In place: reloadData swapped cells under the finger, and moved the list.
+        // Every row, as UIKit can keep ready cells that are off screen.
+        tableView.reconfigureRows(at: (0..<tableView.numberOfSections).flatMap { section in
+            (0..<tableView.numberOfRows(inSection: section)).map { IndexPath(row: $0, section: section) }
+        })
     }
 
     /// The book ids of a row: one, or a block's; none for «Toda a Bíblia».
