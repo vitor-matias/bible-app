@@ -1474,6 +1474,25 @@ final class NotesSheetTests: XCTestCase {
         XCTAssertEqual(sent, ["notes-open jo:3:16"])
     }
 
+    // Only what the row has, what destroys last.
+    func testALongPressOffersWhatTheRowHas() throws {
+        var options = full
+        options["entries"] = (full["entries"] as! [[String: Any]]) + [
+            ["key": "both", "label": "Mateus 5,4", "note": "Os que choram", "spoken": "",
+             "color": ["id": "blue", "name": "Azul", "swatch": "#3d8bfd"]],
+        ]
+        let sheet = NotesController(state: state(options), send: { _, _ in }, onClose: {})
+        func titles(_ index: Int) throws -> [[String]] {
+            let children = sheet.menu(for: state(options).entries[index]).children
+            let removals = try XCTUnwrap(children.last as? UIMenu).children.compactMap { $0 as? UIAction }
+            XCTAssertTrue(removals.allSatisfy { $0.attributes.contains(.destructive) })
+            return [children.compactMap { ($0 as? UIAction)?.title }, removals.map(\.title)]
+        }
+        XCTAssertEqual(try titles(0), [["Editar nota", "Copiar", "Partilhar"], ["Apagar nota"]])
+        XCTAssertEqual(try titles(1), [["Copiar", "Partilhar"], ["Tirar sublinhado"]])
+        XCTAssertEqual(try titles(2), [["Editar nota", "Copiar", "Partilhar"], ["Tirar sublinhado", "Apagar nota"]])
+    }
+
     func testGuardarUmaCopiaFollowsCanSave() throws {
         let sheet = NotesController(state: state(full), send: { _, _ in }, onClose: {})
         sheet.loadViewIfNeeded()

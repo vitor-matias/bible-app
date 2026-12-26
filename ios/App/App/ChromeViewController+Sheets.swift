@@ -189,6 +189,11 @@ extension ChromeViewController {
             self?.plugin.send(action, extra)
         }, onClose: { [weak self] in
             self?.plugin.send("notes-closed")
+            // Closed with a Desfazer still offered: the page offers it on.
+            if let undo = self?.notesSheet?.toast.activeButton {
+                self?.notesSheet = nil
+                self?.showToast(undo.message, button: true, symbol: undo.symbol)
+            }
         })
         let sheet = UINavigationController(rootViewController: notes)
         sheet.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
