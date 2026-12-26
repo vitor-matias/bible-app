@@ -602,8 +602,9 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(chrome.compactPassage.alpha, 0, "the player names the passage upright")
         window.frame = CGRect(x: 0, y: 0, width: 1180, height: 820)
         window.layoutIfNeeded()
-        // The bars are applied again on the next turn of the run loop.
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        // The bars are applied again on a later turn of the run loop: a slow runner outran a fixed wait.
+        let deadline = Date().addingTimeInterval(5)
+        while chrome.compactPassage.alpha != 1, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         XCTAssertTrue(chrome.sideways)
         XCTAssertEqual(chrome.compactPassage.alpha, 1)
     }
