@@ -297,6 +297,25 @@ describe("OnboardingService", () => {
     expect(dialogSpy.open).toHaveBeenCalledTimes(1)
   })
 
+  it("holds back when a +365 day starts during the delay", async () => {
+    vi.useFakeTimers()
+    const player = TestBed.inject(PodcastPlayerService)
+    expect(service.showOnFirstLaunch("", "/livros")).toBe(true)
+    player.throughEpisode.set(true)
+    await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+    expect(dialogSpy.open).not.toHaveBeenCalled()
+
+    player.throughEpisode.set(false)
+    routerEvents$.next(new NavigationEnd(1, "/gn/1", "/gn/1"))
+    await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+    expect(dialogSpy.open).toHaveBeenCalledTimes(1)
+  })
+
+  it("schedules nothing while a +365 day plays", () => {
+    TestBed.inject(PodcastPlayerService).throughEpisode.set(true)
+    expect(service.showOnFirstLaunch("", "/livros")).toBe(false)
+  })
+
   it("waits out a shared +365 link, then shows the wizard once the visitor moves on", async () => {
     vi.useFakeTimers()
     expect(service.showOnFirstLaunch("?dia=5", "/mais365")).toBe(false)
