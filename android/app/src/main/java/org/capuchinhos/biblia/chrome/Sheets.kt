@@ -1091,7 +1091,7 @@ private fun Footnotes(state: FootnotesSheetState, modifier: Modifier = Modifier,
     SelectionContainer(modifier) {
         Column(verticalArrangement = Arrangement.spacedBy((size * 0.9f).dp)) {
             for (note in state.notes) {
-                Text(noteText(note, size, onLink), style = style)
+                Text(noteText(note, size, state.tracking, onLink), style = style)
             }
         }
     }
@@ -1304,7 +1304,7 @@ private fun SheetWayBack(chrome: ChromeController, closer: SheetCloser, toast: T
  * links. One en space after the marker, which justification doesn't stretch
  * as it would two spaces.
  */
-private fun noteText(note: FootnotesSheetState.Note, size: Float, onLink: (Int) -> Unit) = buildAnnotatedString {
+internal fun noteText(note: FootnotesSheetState.Note, size: Float, tracking: Float, onLink: (Int) -> Unit) = buildAnnotatedString {
     // The marker carries its own full stop ("3.").
     withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = (size * 1.04f).sp)) { append(note.reference) }
     append("\u2002")
@@ -1319,6 +1319,13 @@ private fun noteText(note: FootnotesSheetState.Note, size: Float, onLink: (Int) 
                     styles = TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline)),
                 ) { onLink(link) },
             ) { append(part.text) }
+        }
+    }
+    // Between words, 3.5 times what is between letters, as the reader's text
+    // (styles.css): Compose spaces letters only, so the spaces take it.
+    if (tracking > 0) {
+        for ((index, char) in toAnnotatedString().text.withIndex()) {
+            if (char == ' ' || char == '\u00A0') addStyle(SpanStyle(letterSpacing = (tracking * 4.5f).em), index, index + 1)
         }
     }
 }

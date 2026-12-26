@@ -102,6 +102,12 @@ struct FootnotesSheetState {
                 text.append(NSAttributedString(string: part.text, attributes: attributes))
             }
         }
+        // Between words, 3.5 times what is between letters, as the reader's text (styles.css).
+        if tracking > 0 {
+            for (index, unit) in text.string.utf16.enumerated() where unit == 0x20 || unit == 0xA0 {
+                text.addAttribute(.kern, value: size * tracking * 4.5, range: NSRange(location: index, length: 1))
+            }
+        }
         return text
     }
 }

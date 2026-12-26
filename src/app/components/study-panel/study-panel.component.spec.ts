@@ -19,6 +19,7 @@ import {
 } from "../../services/reverse-references.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
+import { widestSpacing } from "../../testing/widest-spacing"
 import {
   type PanelSelection,
   type ParallelRequest,
@@ -2743,6 +2744,14 @@ describe("StudyPanelComponent", () => {
       incomingFor.mockClear()
       setInputs({ selection: { verse: { ...target, supplement: true } } })
       expect(incomingFor).not.toHaveBeenCalled()
+    })
+
+    it("spaces the citing verse as the reader chose", () => {
+      const spacing = widestSpacing(
+        fixture.nativeElement.querySelector(".incoming .reference-excerpt"),
+      )
+      expect(spacing.leading).toBeCloseTo(1.4 * 1.3, 2)
+      expect(spacing.tracking).toBeCloseTo(0.08, 2)
     })
 
     it("says where each citation is printed, and quotes the citing verse", () => {

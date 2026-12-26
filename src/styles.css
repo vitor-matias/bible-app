@@ -1772,7 +1772,10 @@ html.font-opendyslexic {
 .search-container .verse-text,
 .footnotes-container,
 pastoral-index :is(.index-intro, .entry),
+.verses,
+.note-text,
 .reference-text,
+.reference-excerpt,
 .footnote-text {
   letter-spacing: var(--reading-tracking, normal);
   word-spacing: calc(var(--reading-tracking, 0em) * 3.5);

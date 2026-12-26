@@ -808,10 +808,10 @@ final class ChromeStateTests: XCTestCase {
     // The reader's typeface and spacing reach the notes; a web app that
     // doesn't say leaves them as before.
     func testSetsTheNotesInTheReadersTypefaceAndSpacing() throws {
-        func attributes(_ options: [String: Any]) -> [NSAttributedString.Key: Any] {
+        func attributes(_ options: [String: Any], at index: Int = 5) -> [NSAttributedString.Key: Any] {
             let notes = [["reference": "16.", "parts": [["text": "Ver Gn 22,1-14."]]]]
             let state = FootnotesSheetState(call(["title": "João 3,16", "notes": notes].merging(options) { $1 }))
-            return state.attributedText.attributes(at: 8, effectiveRange: nil)
+            return state.attributedText.attributes(at: index, effectiveRange: nil)
         }
         func spacing(_ attributes: [NSAttributedString.Key: Any]) throws -> CGFloat {
             try XCTUnwrap(attributes[.paragraphStyle] as? NSParagraphStyle).lineSpacing
@@ -821,6 +821,9 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(before[.kern] as? CGFloat, 0)
         XCTAssertGreaterThan(try XCTUnwrap(styled[.kern] as? CGFloat), 0)
         XCTAssertGreaterThan(try spacing(styled), try spacing(before))
+        // Between words too: the space after «Ver».
+        let space = attributes(["tracking": 0.08], at: 8)
+        XCTAssertGreaterThan(try XCTUnwrap(space[.kern] as? CGFloat), try XCTUnwrap(styled[.kern] as? CGFloat) * 4)
         XCTAssertNotEqual((styled[.font] as? UIFont)?.familyName, (before[.font] as? UIFont)?.familyName)
         XCTAssertEqual((attributes(["readingFont": "literata"])[.font] as? UIFont)?.familyName,
                        (before[.font] as? UIFont)?.familyName)

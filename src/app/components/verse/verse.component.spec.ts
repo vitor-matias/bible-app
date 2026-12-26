@@ -1161,24 +1161,29 @@ describe("VerseComponent", () => {
       ["", '20px "Literata Variable"'],
       ["font-atkinson", '20px "Atkinson Hyperlegible Next Variable"'],
       ["font-opendyslexic", "20px OpenDyslexic"],
-    ]
-    const setIn = async (name: string, face: string) => {
+    ].flatMap((face) => [
+      [...face, "1"],
+      [...face, "1.3"],
+    ])
+    const setIn = async (name: string, face: string, leading: string) => {
+      document.documentElement.style.setProperty("--reading-leading", leading)
       if (name) document.documentElement.classList.add(name)
       expect(await document.fonts.load(face)).not.toHaveLength(0)
     }
-    afterEach(() =>
+    afterEach(() => {
+      document.documentElement.style.removeProperty("--reading-leading")
       document.documentElement.classList.remove(
         "font-atkinson",
         "font-opendyslexic",
-      ),
-    )
+      )
+    })
 
     // Sl 23,2: the line's band stood a pixel above and below the number's,
     // with a rounded notch between them, and a wrapped line's band overlapped
     // the next one's, darker where the translucent colour was laid twice.
     it.each(FACES)(
-      "should paint a poetry line's band level with its number's and its lines edge to edge (%s)",
-      async (name, face) => {
+      "should paint a poetry line's band level with its number's and its lines edge to edge (%s, %s, spaced %s)",
+      async (name, face, leading) => {
         const host = fixture.nativeElement as HTMLElement
         const reader = document.createElement("div")
         reader.className = "bookBlock"
@@ -1201,7 +1206,7 @@ describe("VerseComponent", () => {
             ],
           }),
         )
-        await setIn(name, face)
+        await setIn(name, face, leading)
         highlightHost()
 
         const number = (
@@ -1217,8 +1222,10 @@ describe("VerseComponent", () => {
         expect(lines.length).toBeGreaterThan(1)
         // Within half a pixel (it was a whole one): the test page sets the text
         // half a pixel shorter than the app does.
-        expect(Math.abs(lines[0].top - number.top)).toBeLessThan(0.6)
-        expect(Math.abs(lines[0].bottom - number.bottom)).toBeLessThan(0.6)
+        // Spaced wider, Chromium drops therest of a pixel above the line.
+        const near = leading === "1" ? 0.6 : 1.1
+        expect(Math.abs(lines[0].top - number.top)).toBeLessThan(near)
+        expect(Math.abs(lines[0].bottom - number.bottom)).toBeLessThan(near)
         expect(radius).toBe("0px")
         for (let i = 1; i < lines.length; i++) {
           expect(Math.abs(lines[i].top - lines[i - 1].bottom)).toBeLessThan(0.6)
@@ -1256,12 +1263,13 @@ describe("VerseComponent", () => {
     // The number was padded down to the text's band but the notes marker, a
     // button, could not be: Lc 15,11 showed a white notch under its icon.
     it.each(FACES)(
-      "should paint the number and its notes marker as tall as the text beside them (%s)",
-      async (name, face) => {
+      "should paint the number and its notes marker as tall as the text beside them (%s, %s, spaced %s)",
+      async (name, face, leading) => {
         const host = fixture.nativeElement as HTMLElement
         host.style.fontFamily = "var(--font-reading)"
+        host.style.lineHeight = "calc(1.6 * var(--reading-leading))"
         withFootnote()
-        await setIn(name, face)
+        await setIn(name, face, leading)
         highlightHost()
 
         const pair = (

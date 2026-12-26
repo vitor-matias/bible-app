@@ -3889,6 +3889,26 @@ describe("BibleReaderComponent", () => {
       expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(25)
     })
 
+    // Less than a line of the verse before is in sight, by the line's height
+    // as the reader spaced it.
+    it("measures that line by the reader's spacing", async () => {
+      await open()
+      document.documentElement.style.setProperty("--reading-leading", "1.3")
+      try {
+        const line = Number.parseFloat(getComputedStyle(verse(25)).lineHeight)
+        const top =
+          drawer().getBoundingClientRect().top +
+          (Number.parseFloat(getComputedStyle(drawer()).scrollPaddingTop) || 0)
+        const number = verse(25).querySelector(".verseNumber") ?? verse(25)
+        drawer().scrollTop += number.getClientRects()[0].top - top - line * 0.9
+        window.dispatchEvent(new Event("pagehide"))
+
+        expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(25)
+      } finally {
+        document.documentElement.style.removeProperty("--reading-leading")
+      }
+    })
+
     it.each([
       [
         "the app goes to the background",

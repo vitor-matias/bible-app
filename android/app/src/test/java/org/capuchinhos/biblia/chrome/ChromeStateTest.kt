@@ -221,6 +221,19 @@ class ChromeStateTest {
         assertEquals(0f, before.tracking)
     }
 
+    // Between words too, not only between letters.
+    @Test
+    fun widensTheNotesWordSpacing() {
+        val state = FootnotesSheetState.from(
+            call("""{"title":"Jo 3,16","fontScale":1,"notes":[{"reference":"16.","parts":[{"text":"Ver Gn 22"}]}]}"""),
+        )
+        fun spaced(tracking: Float) = noteText(state.notes[0], 17f, tracking) {}.spanStyles
+            .filter { it.item.letterSpacing.isEm }
+        assertEquals(2, spaced(0.08f).size)
+        assertEquals(0.36f, spaced(0.08f)[0].item.letterSpacing.value, 0.001f)
+        assertTrue(spaced(0f).isEmpty())
+    }
+
     @Test
     fun readsTheRibbonsAndTheMove() {
         val sheet = BookmarksSheetState.from(

@@ -149,7 +149,7 @@
 .reference-excerpt {
   margin: 2px 0 0;
   color: var(--study-muted);
-  line-height: 1.4;
+  line-height: calc(1.4 * var(--reading-leading, 1));
 }
 
 .reference-list,
