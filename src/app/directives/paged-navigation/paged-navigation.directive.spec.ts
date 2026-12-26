@@ -142,9 +142,9 @@ describe("PagedNavigationDirective", () => {
   })
 
   // Tab to a note off the page left the columns cut between two pages.
-  it.each([false, true])(
-    "goes to the page of what takes the focus (a turn under way: %s)",
-    async (turning) => {
+  it.each(["no turn", "keyboard", "mouse"] as const)(
+    "goes to the page of what takes the focus (%s)",
+    async (during) => {
       const block = hostComponent.block.nativeElement
       const link = block.appendChild(document.createElement("button"))
       stubWidth(block, 100)
@@ -171,15 +171,24 @@ describe("PagedNavigationDirective", () => {
         get: () => 500,
       })
 
-      if (turning) {
+      // The frame that snaps to a page on entering columns is past: it would
+      // end the turn begun here.
+      await new Promise(requestAnimationFrame)
+      if (during !== "no turn") {
         // The keyboard's focus takes over from a turn still on its way.
         hostComponent.directive.nextPage()
-        vi.spyOn(link, "matches").mockReturnValue(true)
+        // :focus-visible: the keyboard's focus, not a click's.
+        vi.spyOn(link, "matches").mockReturnValue(during === "keyboard")
         vi.mocked(container.scrollTo).mockClear()
       }
       link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))
       await new Promise(requestAnimationFrame)
 
+      // A click leaves the turn to finish.
+      if (during === "mouse") {
+        expect(container.scrollTo).not.toHaveBeenCalled()
+        return
+      }
       // The button's page, not the nearest to where the browser stopped.
       expect(container.scrollTo).toHaveBeenCalledWith(
         expect.objectContaining({ left: 300, behavior: "instant" }),
