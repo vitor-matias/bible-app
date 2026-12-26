@@ -656,7 +656,7 @@ final class AudioSlot {
     }
 
     /// A stream there to play: loaded, or held (offline) to load again.
-    var canPlay: Bool { player.currentItem != nil && (player.currentItem?.status != .failed || held) }
+    var canPlay: Bool { held || (player.currentItem != nil && player.currentItem?.status != .failed) }
 
     /// Plays on from where it is, the page told ("play"); its own caller checks `canPlay`.
     func resume() {

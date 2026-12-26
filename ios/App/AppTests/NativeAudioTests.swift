@@ -185,6 +185,16 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertEqual(MPNowPlayingInfoCenter.default().playbackState, .playing)
     }
 
+    /// Review: the failed item dropped from the queue, ▶ said "Nothing to play" and the session was lost.
+    func testAHeldSlotWithNothingQueuedCanStillPlay() {
+        let slot = AudioSlot(id: "ze")
+        defer { slot.destroy() }
+        slot.load(url: "https://example.com/a.mp3", at: 0)
+        slot.held = true
+        slot.player.removeAllItems()
+        XCTAssertTrue(slot.canPlay)
+    }
+
     func testNowPlayingPerSegment() throws {
         let media = try XCTUnwrap(NowPlaying.segment(schedule, index: 1, time: 22.3, playing: true, rate: 1.5))
         XCTAssertEqual(media.title, "Two")
