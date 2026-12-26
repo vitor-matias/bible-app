@@ -27,7 +27,7 @@ export type BackCloser = (all?: boolean) => boolean
 
 /** Anything dismissable with an "after dismissed" stream, e.g. a bottom sheet. */
 export interface DismissableRef {
-  dismiss(): void
+  dismiss(result?: unknown): void
   afterDismissed(): Observable<unknown>
 }
 
@@ -72,9 +72,9 @@ export class BackButtonService {
     // Closed from inside too (a reference followed, a ribbon chosen): its
     // entry mustn't come back while the sheet slides away.
     const dismiss = ref.dismiss.bind(ref)
-    ref.dismiss = () => {
+    ref.dismiss = (result?: unknown) => {
       dismissing = true
-      dismiss()
+      dismiss(result)
       this.changed()
     }
     const unregister = this.register(

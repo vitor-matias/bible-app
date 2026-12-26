@@ -488,6 +488,8 @@ class ChromeController(
 
     fun footnoteLink(index: Int) = send("footnote-link", JSObject().put("index", index))
 
+    fun searchFilter(value: String) = send("search-filter", JSObject().put("value", value))
+
     fun searchInput(text: String) = send("search-input", JSObject().put("text", text))
 
     fun searchSubmit(text: String) {

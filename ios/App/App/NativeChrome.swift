@@ -122,6 +122,9 @@ struct ChromeState: Equatable {
     var filterPlaceholder: String?
     var filterOpen = false
 
+    /// The search page's book filter; nil where the page sends none.
+    var searchFilter: SearchFilter?
+
     /// The search page's query, or the filter's.
     var query = ""
 
@@ -180,8 +183,49 @@ struct ChromeState: Equatable {
         filterPlaceholder = call.getString("filterPlaceholder")
         filterOpen = call.getBool("filterOpen", false)
         query = call.getString("query", "")
+        searchFilter = call.getObject("filter").flatMap(SearchFilter.init)
         title = call.getString("title", "")
         autoScroll = call.getObject("autoScroll").map(AutoScrollState.init)
+    }
+}
+
+/// Where the search looks: the whole Bible (""), a group or a book.
+struct SearchFilter: Equatable {
+    struct Option: Equatable {
+        let value: String
+        let label: String
+    }
+
+    struct Section: Equatable {
+        let title: String
+        let options: [Option]
+    }
+
+    var value: String
+    /// What is chosen, in a few words, from the page.
+    var label: String
+    var sections: [Section]
+
+    /// What is chosen, in words; nil for the whole Bible.
+    var chosenLabel: String? { value.isEmpty ? nil : label }
+
+    static func books(_ value: String) -> [String] {
+        value.split(separator: ",").map(String.init)
+    }
+
+    init?(_ object: JSObject) {
+        value = object["value"] as? String ?? ""
+        label = object["label"] as? String ?? ""
+        sections = (object["sections"] as? [Any] ?? []).compactMap { item in
+            guard let section = item as? [String: Any] else { return nil }
+            let options = (section["options"] as? [Any] ?? []).compactMap { entry -> Option? in
+                guard let option = entry as? [String: Any], let value = option["value"] as? String,
+                      let label = option["label"] as? String else { return nil }
+                return Option(value: value, label: label)
+            }
+            return Section(title: section["title"] as? String ?? "", options: options)
+        }
+        if sections.isEmpty { return nil }
     }
 }
 

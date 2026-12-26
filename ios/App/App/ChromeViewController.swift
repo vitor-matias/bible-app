@@ -25,6 +25,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     /// where the reader drags them.
     let autoScrollControl = AutoScrollControl()
     let searchField = SearchFieldView()
+    /// The search's filter list, while it is up.
+    weak var searchFilterSheet: UIViewController?
     let toast = ToastView()
     var toastBottom: NSLayoutConstraint!
     private var topBarTop: NSLayoutConstraint!
@@ -261,6 +263,12 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         } else {
             setSystemBarItems(title: nil, left: [], right: [])
         }
+        // Left from under its list, as a pending reference opens the reader.
+        if next.mode != .search { searchFilterSheet?.dismiss(animated: true) }
+        // The vertical bar shows the navigation item's own.
+        if #available(iOS 26.0, *) {
+            navigationItem.subtitle = next.mode == .search && usesVerticalBar ? next.searchFilter?.chosenLabel : nil
+        }
         switch next.mode {
         case .reader:
             configureReader(next)
@@ -280,8 +288,13 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             searchField.placeholder = "Procurar na Bíblia"
             searchField.onClose = nil
             setTopBarItems([searchBackItem, searchItem], animated: previous.mode == .reader)
+            configureSearchFilter(next)
+            let filter = next.searchFilter == nil ? nil : searchFilterItem
+            if searchItem.rightBarButtonItem !== (usesVerticalBar ? nil : filter) {
+                searchItem.rightBarButtonItem = usesVerticalBar ? nil : filter
+            }
             if usesVerticalBar {
-                setSystemBarItems(title: searchItem.title, left: [systemBackItem], right: [])
+                setSystemBarItems(title: searchItem.title, left: [systemBackItem], right: filter.map { [$0] } ?? [])
             }
             if previous.mode != .search {
                 searchField.text = next.query
@@ -369,6 +382,22 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
 
     /// Filters a list, in the chapter arrows' place on a page without them.
     lazy var filterItem = barButton("line.3.horizontal.decrease", "Filtrar", "filter")
+
+    /// The search's book filter, as Mail's filter button: it opens the list.
+    private lazy var searchFilterItem = UIBarButtonItem(primaryAction: UIAction(image: UIImage(systemName: "line.3.horizontal.decrease")) { [weak self] _ in
+        guard let self, let filter = state.searchFilter else { return }
+        presentSearchFilter(filter)
+    })
+
+    private func configureSearchFilter(_ state: ChromeState) {
+        searchFilterItem.isEnabled = !state.inert
+        let chosen = state.searchFilter?.chosenLabel
+        // What is chosen is read under the title, not only in the sheet.
+        if #available(iOS 26.0, *) { searchItem.subtitle = chosen }
+        searchFilterItem.image = UIImage(systemName: chosen == nil ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+        searchFilterItem.accessibilityLabel = "Filtrar"
+        searchFilterItem.accessibilityValue = chosen ?? "Toda a Bíblia"
+    }
 
     /// Pesquisar, on a plain page.
     private lazy var pageSearchItem = barButton("magnifyingglass", "Pesquisar", "search")

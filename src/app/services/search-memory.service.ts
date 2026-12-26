@@ -3,6 +3,8 @@ import { Injectable } from "@angular/core"
 /** A word search's results as the page left them (SearchComponent). */
 export interface SearchSnapshot {
   term: string
+  /** The book filter the results were found with; "" for none. */
+  books: string
   results: Verse[]
   total: number
   page: number

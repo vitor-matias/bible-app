@@ -81,6 +81,10 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(state.mode, .search)
         XCTAssertEqual(state.themeMode, "dark")
         XCTAssertEqual(state.query, "amor")
+        XCTAssertEqual(state.searchFilter?.value, "gen")
+        XCTAssertEqual(state.searchFilter?.sections.map(\.title), ["", "Pentateuco"])
+        XCTAssertEqual(state.searchFilter?.chosenLabel, "Génesis")
+        XCTAssertEqual(SearchFilter.books("gen,exo"), ["gen", "exo"])
         XCTAssertTrue(state.inert)
     }
 
