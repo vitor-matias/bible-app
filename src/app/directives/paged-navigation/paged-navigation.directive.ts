@@ -196,6 +196,8 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
   onWheel(event: WheelEvent): void {
     // With Ctrl (a pinch too) or ⌘ it zooms.
     if (this.viewMode() !== "paged" || event.ctrlKey || event.metaKey) return
+    // Pinch-zoomed, the scroll pans the page.
+    if ((window.visualViewport?.scale ?? 1) > 1) return
     // A sideways swipe would go Back in the browser.
     event.preventDefault()
     const { deltaX, deltaY } = event
@@ -223,12 +225,17 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     requestAnimationFrame(() => {
       const block = this.bookBlock
       if (!block?.contains(target) || this.drag) return
-      if (this.targetPage !== undefined) return
+      // A turn under way is left to finish, unless the keyboard asks to go
+      // elsewhere: its focus scroll has stopped the turn part way.
+      if (this.targetPage !== undefined && !target.matches(":focus-visible")) {
+        return
+      }
       const advanceWidth = this.getAdvanceWidth(block)
       if (advanceWidth <= 0) return
       const pages = this.container.scrollLeft / advanceWidth
       const off = Math.abs(pages - Math.round(pages)) * advanceWidth
       if (off <= SCROLL_THRESHOLD) return
+      this.setTarget(undefined)
       this.showPage(
         this.pagesOf(target, advanceWidth).first,
         advanceWidth,

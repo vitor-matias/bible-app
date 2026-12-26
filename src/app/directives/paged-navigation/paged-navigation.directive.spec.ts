@@ -117,6 +117,19 @@ describe("PagedNavigationDirective", () => {
       expect(prev).toHaveBeenCalledTimes(1)
     })
 
+    // Pinch-zoomed, two fingers move around the page.
+    it("leaves a zoomed page to pan", () => {
+      const next = vi.spyOn(hostComponent.directive, "nextPage")
+      vi.spyOn(
+        window.visualViewport as VisualViewport,
+        "scale",
+        "get",
+      ).mockReturnValue(2)
+
+      expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(false)
+      expect(next).not.toHaveBeenCalled()
+    })
+
     it("leaves a zoom, and the scrolling view, alone", () => {
       const next = vi.spyOn(hostComponent.directive, "nextPage")
 
@@ -129,41 +142,50 @@ describe("PagedNavigationDirective", () => {
   })
 
   // Tab to a note off the page left the columns cut between two pages.
-  it("goes to the page of what takes the focus", async () => {
-    const block = hostComponent.block.nativeElement
-    const link = block.appendChild(document.createElement("button"))
-    stubWidth(block, 100)
-    vi.spyOn(link, "getClientRects").mockReturnValue([
-      { width: 10, left: 220 },
-    ] as unknown as DOMRectList)
-    vi.spyOn(link, "getBoundingClientRect").mockReturnValue({
-      left: 220,
-    } as DOMRect)
-    vi.spyOn(container, "getBoundingClientRect").mockReturnValue({
-      left: 0,
-    } as DOMRect)
-    // As the browser leaves it: just far enough to show the button.
-    let left = 130
-    Object.defineProperty(container, "scrollLeft", {
-      configurable: true,
-      get: () => left,
-      set: (value: number) => {
-        left = value
-      },
-    })
-    Object.defineProperty(container, "scrollWidth", {
-      configurable: true,
-      get: () => 500,
-    })
+  it.each([false, true])(
+    "goes to the page of what takes the focus (a turn under way: %s)",
+    async (turning) => {
+      const block = hostComponent.block.nativeElement
+      const link = block.appendChild(document.createElement("button"))
+      stubWidth(block, 100)
+      vi.spyOn(link, "getClientRects").mockReturnValue([
+        { width: 10, left: 220 },
+      ] as unknown as DOMRectList)
+      vi.spyOn(link, "getBoundingClientRect").mockReturnValue({
+        left: 220,
+      } as DOMRect)
+      vi.spyOn(container, "getBoundingClientRect").mockReturnValue({
+        left: 0,
+      } as DOMRect)
+      // As the browser leaves it: just far enough to show the button.
+      let left = 130
+      Object.defineProperty(container, "scrollLeft", {
+        configurable: true,
+        get: () => left,
+        set: (value: number) => {
+          left = value
+        },
+      })
+      Object.defineProperty(container, "scrollWidth", {
+        configurable: true,
+        get: () => 500,
+      })
 
-    link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))
-    await new Promise(requestAnimationFrame)
+      if (turning) {
+        // The keyboard's focus takes over from a turn still on its way.
+        hostComponent.directive.nextPage()
+        vi.spyOn(link, "matches").mockReturnValue(true)
+        vi.mocked(container.scrollTo).mockClear()
+      }
+      link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))
+      await new Promise(requestAnimationFrame)
 
-    // The button's page, not the nearest to where the browser stopped.
-    expect(container.scrollTo).toHaveBeenCalledWith(
-      expect.objectContaining({ left: 300, behavior: "instant" }),
-    )
-  })
+      // The button's page, not the nearest to where the browser stopped.
+      expect(container.scrollTo).toHaveBeenCalledWith(
+        expect.objectContaining({ left: 300, behavior: "instant" }),
+      )
+    },
+  )
 
   describe("switching into paged mode", () => {
     it("measures after the class that creates the columns is applied", async () => {
