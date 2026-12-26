@@ -1197,18 +1197,6 @@ body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
   vertical-align: -0.2em;
 }
 
-/* Out of the line, in room of its own, as the notes icon is: WebKit would
-   break after it and part the number from its verse (.verseMarker). */
-.verseMarker .personalNote {
-  padding-left: 1.3em;
-}
-
-.verseMarker .personalNote svg {
-  position: absolute;
-  left: 0;
-  top: calc(50% - 0.65em);
-}
-
 /* Drawn as the notes icon beside it: solid, it was the heavier of the two. */
 body:not(.native-chrome, .platform-ios, .platform-android) .personalNote svg {
   fill: none;
@@ -1887,6 +1875,37 @@ html:has(.mat-bottom-sheet-container:not([mat-exit]) note-sheet)
 @supports (hanging-punctuation: first) {
   verse br {
     visibility: hidden;
+  }
+}
+
+/* WebKit breaks a line after a box in it (an <svg>, an inline-block), nowrap
+   and word joiner or not, and left verse numbers at the end of a line, their
+   verses on the next. So the boxes beside a number are out of the line, the
+   icons in padding of their own width. For WebKit alone: Firefox copies a line
+   break around an icon so placed. e2e/verse-number.webkit.spec.ts. */
+@supports (hanging-punctuation: first) {
+  verse .copySpace {
+    position: absolute;
+  }
+
+  verse .footnoteIndicator {
+    padding-left: 1.2em;
+  }
+
+  verse .footnoteIndicator .noteIcon {
+    position: absolute;
+    left: 0;
+    top: calc(50% - 0.6em);
+  }
+
+  verse .verseMarker .personalNote {
+    padding-left: 1.3em;
+  }
+
+  verse .verseMarker .personalNote svg {
+    position: absolute;
+    left: 0;
+    top: calc(50% - 0.65em);
   }
 }
 

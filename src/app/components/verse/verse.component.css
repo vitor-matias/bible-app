@@ -133,10 +133,7 @@ h3:not(:first-child) {
    line ("4" | "＊" | "«Qual" broke apart). A word joiner after the pair
    forbids a break before the word; it is generated, so it isn't copied with
    the text, and it is the pair's ::after, since the marker's own is its
-   target. WebKit still breaks after a box in the line (an <svg>, an
-   inline-block), nowrap and word joiner or not, so the pair holds none: its
-   icons and .copySpace are out of the flow.
-   e2e/verse-number.webkit.spec.ts. */
+   target. WebKit needs more: styles.css, "verse .copySpace". */
 .verseMarker {
   white-space: nowrap;
 }
@@ -146,11 +143,11 @@ h3:not(:first-child) {
 }
 
 /* The space after a verse number, for copied text only: it is drawn at no
-   width, and out of the flow, where WebKit doesn't break the line after it
-   (.verseMarker) and justified text doesn't widen it. Kept (pre) where it
-   ends a line, as beside a poetry line. */
+   width, and inside the nowrap pair, before its word joiner, it allows no
+   break. A box of its own, or justified text would widen it, and kept
+   (pre) where it ends a line, as beside a poetry line. */
 .copySpace {
-  position: absolute;
+  display: inline-block;
   font-size: 0;
   white-space: pre;
 }
@@ -198,15 +195,15 @@ h3:not(:first-child) {
 /* The marker is an icon, not the edition's asterisk: a note with lines of text,
    in the text's own colour. Its box is 1.2em and the drawing fills most of it,
    so it is a visibly bigger thing to aim at than the glyph it replaced (about
-   12 x 10 pt, against 8 x 6). It is centred on the verse number's digits
-   rather than riding above them, in the room .footnoteIndicator's padding
-   leaves: in the line itself, WebKit would break after it (.verseMarker). */
+   12 x 10 pt, against 8 x 6). It is centred on
+   the verse number's digits rather than riding above them. The offset is a
+   relative one: vertical-align had no effect on this inline SVG in WebKit.
+   Measured in the iOS simulator. */
 .noteIcon {
   width: 1.2em;
   height: 1.2em;
-  position: absolute;
-  left: 0;
-  top: calc(50% - 0.6em);
+  position: relative;
+  top: 0.22em;
   color: var(--text-color);
   fill: none;
   stroke: currentColor;
@@ -221,7 +218,6 @@ h3:not(:first-child) {
    one, Apple's 44 pt minimum, as touch screens on the web do. */
 .footnoteIndicator {
   position: relative;
-  padding-left: 1.2em; /* .noteIcon's width. */
 }
 
 .footnoteIndicator::after {

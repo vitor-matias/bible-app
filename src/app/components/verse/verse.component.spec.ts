@@ -1970,6 +1970,24 @@ describe("VerseComponent", () => {
       expect(space().getBoundingClientRect().width).toBe(0)
     })
 
+    // Firefox copies a line break around a block, which an icon taken out of
+    // the line is: "13", then "Pois ninguém" below. Only WebKit's are.
+    it("keeps the icons beside a number in the line", () => {
+      copied(
+        makeVerse({
+          number: 13,
+          text: [
+            { type: "text", text: "Pois ninguém" },
+            { type: "footnote", text: "uma nota", reference: "a" },
+          ],
+        }),
+      )
+      const icon = fixture.nativeElement.querySelector(
+        ".verseMarker .noteIcon",
+      ) as SVGElement
+      expect(getComputedStyle(icon).display).toBe("inline")
+    })
+
     // A justified line spread its extra room into the space too, and the
     // number drew away from its word.
     it("keeps the number against its word in justified text", () => {
