@@ -1347,7 +1347,7 @@ describe("BibleReaderComponent", () => {
 
     // The component's own margin outranked the rule for it (styles.css), and
     // the arrows covered the notice at a chapter's end.
-    it("leaves room under the copyright notice for the arrows", async () => {
+    it("sets the copyright notice's margin for the arrows' row", async () => {
       TestBed.resetTestingModule()
       await setUpTestBed({ imports: [RouterLink] })
       const f = TestBed.createComponent(BibleReaderComponent)
@@ -1358,9 +1358,7 @@ describe("BibleReaderComponent", () => {
       f.detectChanges()
 
       const notice = f.nativeElement.querySelector(".copyright-footer")
-      expect(
-        Number.parseFloat(getComputedStyle(notice).marginBottom),
-      ).toBeGreaterThanOrEqual(76)
+      expect(getComputedStyle(notice).marginBottom).toBe("16px")
     })
 
     /** A reader whose scroller is a 100px box over 3000px of text. */
@@ -2417,9 +2415,9 @@ describe("BibleReaderComponent", () => {
 
       // The ‹ › arrows sat over each page's last line of text.
       // The arrows are solid: over the text or the notice they would hide it.
-      // Scrolling, a phone's notice is between the arrows at a chapter's end,
+      // Scrolling, the notice is between the arrows at a chapter's end,
       // long or short, above an iPhone's home indicator too.
-      it("end a phone's scrolling chapter with the notice between the arrows", async () => {
+      it("end a scrolling chapter with the notice between the arrows", async () => {
         document.body.classList.remove("native-chrome")
         const root = document.documentElement.style
         root.scrollbarWidth = "none"
@@ -2428,6 +2426,8 @@ describe("BibleReaderComponent", () => {
           for (const [w, h] of [
             [320, 640],
             [390, 844],
+            [768, 1024],
+            [1280, 800],
           ]) {
             await page.viewport(w, h)
             await vi.waitFor(() =>
@@ -2468,6 +2468,16 @@ describe("BibleReaderComponent", () => {
                 expect(arrow.bottom, where).toBeLessThanOrEqual(
                   notice.bottom + 4,
                 )
+                // And clear of its words.
+                for (const line of at(".copyright-footer").children) {
+                  const words = document.createRange()
+                  words.selectNodeContents(line)
+                  const box = words.getBoundingClientRect()
+                  expect(
+                    arrow.right <= box.left || arrow.left >= box.right,
+                    where,
+                  ).toBe(true)
+                }
               }
             }
             check("short")

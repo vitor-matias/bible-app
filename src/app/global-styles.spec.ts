@@ -419,7 +419,7 @@ describe("global styles", () => {
     })
 
     // On a phone the notice ends a chapter in the arrows' row, between them,
-    // as in the Android app; on a wider window, under them.
+    // as in the Android app.
     it("puts the copyright notice between the arrows", async () => {
       const notice = document.createElement("div")
       notice.className = "copyright-footer"
@@ -435,9 +435,10 @@ describe("global styles", () => {
       expect([style.display, style.minHeight]).toEqual(["flex", "56px"])
       expect(getComputedStyle(details).fontSize).toBe("11px")
 
+      // Wider, as wide as the text column, the arrows just outside it.
       await page.viewport(1280, 800)
-      expect(style.marginBottom).toBe("176px")
-      expect(style.paddingLeft).toBe("0px")
+      expect(style.marginBottom).toBe("16px")
+      expect([style.width, style.paddingLeft]).toEqual(["704px", "0px"])
       notice.remove()
     })
 
