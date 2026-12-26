@@ -120,6 +120,15 @@ describe("BibleApiService", () => {
       req.flush({ verses: [], total: 0 })
     })
 
+    it("asks for the books a search is narrowed to", () => {
+      service.search("amor", 1, 50, "gen,exo").subscribe()
+      httpMock
+        .expectOne(
+          "v1/search?text=amor&page=1&limit=50&semantic=true&books=gen,exo",
+        )
+        .flush({ verses: [], total: 0 })
+    })
+
     // A custom header forces a CORS preflight there, and there's no worker.
     it("sends a search with no custom header from the native apps", () => {
       vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true)

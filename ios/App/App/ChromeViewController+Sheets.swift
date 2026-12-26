@@ -12,6 +12,17 @@ extension ChromeViewController {
         presentSheet(picker) { _ in }
     }
 
+    func presentSearchFilter(_ filter: SearchFilter) {
+        let list = SearchFilterController(filter: filter) { [weak self] value in
+            self?.plugin.send("search-filter", ["value": value])
+        }
+        let sheet = UINavigationController(rootViewController: list)
+        sheet.sheetPresentationController?.detents = [.medium(), .large()]
+        sheet.sheetPresentationController?.prefersGrabberVisible = true
+        searchFilterSheet = sheet
+        presentSheet(sheet) { _ in }
+    }
+
     // MARK: - Sheets
 
     /// Presents `sheet` now or, while the last one is still on its way out,

@@ -10,11 +10,6 @@
   -webkit-overflow-scrolling: touch;
 }
 
-.results-header {
-  color: var(--text-color);
-  margin-bottom: 15px;
-}
-
 .results-list {
   list-style: none;
   padding: 0;
@@ -135,6 +130,31 @@
   overflow: hidden;
   overscroll-behavior: none; /* Prevents rubber banding in this container */
   touch-action: pan-y;
+}
+
+.search-filter,
+.search-everywhere {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background-color: var(--background-color);
+  color: var(--text-color);
+  font: inherit;
+  font-size: 16px;
+}
+
+.search-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(calc(100% - 40px), 40rem);
+  margin: 12px auto 0;
+  flex-shrink: 0;
+}
+
+.search-everywhere {
+  margin-top: 12px;
 }
 
 ::ng-deep .mat-mdc-button .mdc-button__label {
@@ -289,15 +309,12 @@
 
 .has-suggestion .results-section {
   flex: 1 0 50%;
+  /* What follows the offers needs no space of its own above. */
+  padding-top: 12px;
 }
 
 .has-suggestion:not(:has(.results-section)) {
   padding-bottom: 20px;
-}
-
-/* What follows it needs no space of its own above. */
-.has-suggestion .results-section {
-  padding-top: 12px;
 }
 
 :host-context(.native-chrome) .passage-suggestion {
