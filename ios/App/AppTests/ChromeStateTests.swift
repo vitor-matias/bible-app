@@ -333,6 +333,22 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertFalse(ChromeViewController.toolbarShows(reader, verticalBar: false))
     }
 
+    func testThePlanPageGivesThePillTheArrowsRoomBack() throws {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        var reader = try fixture("reader-podcast")
+        reader.chapterNavigation = true
+        reader.inert = false
+        chrome.apply(reader)
+        XCTAssertGreaterThan(chrome.podcastArrowsRoom, 0, "beside the reader's arrows")
+        var page = try fixture("page-podcast")
+        page.podcast?.collapsed = true
+        chrome.apply(page)
+        XCTAssertEqual(chrome.podcastArrowsRoom, 0)
+        XCTAssertEqual(chrome.podcastPillCenter.constant, 0)
+        XCTAssertEqual(chrome.podcastPillWidth.constant, -32, "the screen less the bar margins")
+    }
+
     /// The folded Duo: the player covers the column's foot, and its ⏮ ⏭ stand in for ‹ ›.
     func testTheVerticalBarsToolbarGivesWayToThePlayer() throws {
         var reader = try fixture("reader-podcast")

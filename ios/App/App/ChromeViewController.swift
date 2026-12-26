@@ -525,6 +525,9 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
                 searchField.text = next.query
             }
         case .page:
+            // No arrows here: the pill takes the width, not the room the reader left them.
+            podcastArrowsRoom = 0
+            placePodcastPill()
             pageItem.title = next.title
             // A page with a large title of its own: the bar's fades in as
             // that one goes under it, and out as it comes back.
