@@ -139,10 +139,9 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
       },
       {
         icon: "swipe",
-        text: "Para ler o capítulo seguinte, deslize o texto para o lado. No computador, use as setas ← e → do teclado.",
-        iosText: "Para ler o capítulo seguinte, deslize o texto para o lado.",
-        androidText:
-          "Para ler o capítulo seguinte, deslize o texto para o lado.",
+        text: "Para avançar na leitura, deslize o texto para o lado. No computador, use as setas ← e → do teclado.",
+        iosText: "Para avançar na leitura, deslize o texto para o lado.",
+        androidText: "Para avançar na leitura, deslize o texto para o lado.",
       },
       {
         icon: "search",
