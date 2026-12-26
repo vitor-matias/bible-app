@@ -1017,11 +1017,59 @@ body:has(.verse-selection-bar) .auto-scroll-controls {
   bottom: calc(var(--selection-bar-height) + 12px + var(--app-inset-bottom));
 }
 
-/* The copyright notice ends a scrolling chapter under the arrows: room to
-   scroll it, and the last lines, clear of them. */
+/* The website ends a scrolling chapter with the copyright notice in the
+   arrows' row, between them, as the Android app does: no band of its own above
+   them. The reader is a column, so a chapter shorter than the screen ends
+   there too. */
+body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+  bible-reader
+  .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
+  display: flex;
+  flex-direction: column;
+}
+
+body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+  bible-reader
+  .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer))
+  > * {
+  flex-shrink: 0;
+}
+
 body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
   .copyright-footer:not(.fixed-footer) {
-  margin-bottom: calc(76px + var(--app-inset-bottom));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 56px;
+  /* The scroller ends above the inset already (.bookSelectorContainer). */
+  margin: auto auto 16px;
+}
+
+/* A phone's arrows are in the corners: smaller, between them. */
+@media (max-width: 767px) {
+  body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+    .copyright-footer:not(.fixed-footer) {
+    width: auto;
+    margin-inline: 0;
+    padding: 0 72px;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+
+  body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+    .copyright-footer:not(.fixed-footer)
+    .copyright-details {
+    font-size: 11px;
+  }
+}
+
+/* Wider, they stand just outside the text column: as wide as it. */
+@media (min-width: 768px) {
+  body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+    .copyright-footer:not(.fixed-footer) {
+    width: min(55vw, 48rem);
+  }
 }
 
 /* The copyright notice ends a scrolling chapter under the bar: there is room
