@@ -2032,6 +2032,37 @@ html:has(.mat-bottom-sheet-container:not([mat-exit]) note-sheet)
   }
 }
 
+/* WebKit breaks a line after a box in it (an <svg>, an inline-block), nowrap
+   and word joiner or not, and left verse numbers at the end of a line, their
+   verses on the next. So the boxes beside a number are out of the line, the
+   icons in padding of their own width. For WebKit alone: Firefox copies a line
+   break around an icon so placed. e2e/verse-number.webkit.spec.ts. */
+@supports (hanging-punctuation: first) {
+  verse .copySpace {
+    position: absolute;
+  }
+
+  verse .footnoteIndicator {
+    padding-left: 1.2em;
+  }
+
+  verse .footnoteIndicator .noteIcon {
+    position: absolute;
+    left: 0;
+    top: calc(50% - 0.6em);
+  }
+
+  verse .verseMarker .personalNote {
+    padding-left: 1.3em;
+  }
+
+  verse .verseMarker .personalNote svg {
+    position: absolute;
+    left: 0;
+    top: calc(50% - 0.65em);
+  }
+}
+
 /* A run-in heading beside the chapter number, dash included, is not stretched:
    justified, its line (always one the verse text can't join) spread
    "Diálogo      com      Nicodemos      —" across the column. Chromium and
