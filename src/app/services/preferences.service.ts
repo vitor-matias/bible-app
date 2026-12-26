@@ -192,9 +192,19 @@ export class PreferencesService {
     else this.write(this.KEYS.VERSE, verse.toString())
   }
 
+  /**
+   * The reader's choice of view. Until they make one, two pages where the
+   * window suits them: wide, landscape and tall enough (a desktop, a tablet on
+   * its side), not a phone either way up. Scrolling on the server.
+   */
   getViewMode(): "scrolling" | "paged" {
     const stored = this.read(this.KEYS.VIEW_MODE)
-    return stored === "paged" ? "paged" : "scrolling"
+    if (stored === "paged" || stored === "scrolling") return stored
+    return globalThis.matchMedia?.(
+      "(min-width: 1024px) and (min-height: 600px) and (orientation: landscape)",
+    ).matches
+      ? "paged"
+      : "scrolling"
   }
 
   setViewMode(mode: "scrolling" | "paged"): void {
