@@ -2,6 +2,7 @@ import { signal, type WritableSignal } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import {
   MAT_BOTTOM_SHEET_DATA,
+  MatBottomSheet,
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
 import { page } from "vitest/browser"
@@ -220,21 +221,32 @@ describe("TextThemeSheetComponent", () => {
   // The whole sheet scrolled: its bar ran into the round corner, and the ✕ left.
   it("scrolls the choices, not the title, in a short window", async () => {
     await page.viewport(800, 400)
+    create()
+    const sheet = TestBed.inject(MatBottomSheet)
     try {
-      const host = create()
-      ;(
-        TestBed.inject<TextThemeSheetData>(MAT_BOTTOM_SHEET_DATA)
-          .textSize as WritableSignal<TextSize | null>
-      ).set({ percent: 100, min: 50, max: 200, canReset: false })
+      sheet.open(TextThemeSheetComponent, {
+        data: {
+          ...TestBed.inject<TextThemeSheetData>(MAT_BOTTOM_SHEET_DATA),
+          textSize: signal({
+            percent: 100,
+            min: 50,
+            max: 200,
+            canReset: false,
+          }),
+        },
+      })
       TestBed.tick()
 
-      const choices = host.querySelector(".choices") as HTMLElement
+      const container = document.querySelector(
+        ".mat-bottom-sheet-container",
+      ) as HTMLElement
+      expect(container.scrollHeight).toBe(container.clientHeight)
+      expect(container.offsetHeight).toBeLessThanOrEqual(400 - 56)
+      const choices = container.querySelector(".choices") as HTMLElement
       expect(choices.scrollHeight).toBeGreaterThan(choices.clientHeight)
       expect(choices.querySelector("h2, .close-button")).toBeNull()
-      expect(
-        (host.firstElementChild as HTMLElement).offsetHeight,
-      ).toBeLessThanOrEqual(400 - 56)
     } finally {
+      sheet.dismiss()
       await page.viewport(800, 600)
     }
   })

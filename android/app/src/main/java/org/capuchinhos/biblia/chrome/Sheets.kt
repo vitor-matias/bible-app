@@ -268,9 +268,8 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
             TextSizeControls(chrome, state.textSize, compact)
-            // Compact, the choices say what they are without a caption.
-            if (!compact) Caption("Tema")
             ConnectedChoices(
+                name = "Tema",
                 options = listOf(
                     Choice("system", "Automático", R.drawable.ic_brightness_auto),
                     Choice("light", "Claro", R.drawable.ic_light_mode),
@@ -280,8 +279,8 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
                 compact = compact,
             ) { chrome.send("theme-$it") }
             state.viewMode?.let { viewMode ->
-                if (!compact) Caption("Leitura")
                 ConnectedChoices(
+                    name = "Leitura",
                     options = listOf(
                         Choice("paged", "Página a página", R.drawable.ic_auto_stories),
                         Choice("scrolling", "Texto contínuo", R.drawable.ic_article),
@@ -291,9 +290,9 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
                 ) { if (it != viewMode) chrome.send("view-mode") }
             }
             state.raggedText?.let { ragged ->
-                if (!compact) Caption("Alinhamento")
                 val current = if (ragged) "ragged" else "justified"
                 ConnectedChoices(
+                    name = "Alinhamento",
                     options = listOf(
                         Choice("justified", "Justificado", R.drawable.ic_format_align_justify),
                         Choice("ragged", "À esquerda", R.drawable.ic_format_align_left),
@@ -303,8 +302,8 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
                 ) { if (it != current) chrome.send("text-align") }
             }
             state.readingFont?.let { font ->
-                if (!compact) Caption("Tipo de letra")
                 ConnectedChoices(
+                    name = "Tipo de letra",
                     options = listOf(
                         Choice("literata", "Literata", R.drawable.ic_font_literata),
                         Choice("atkinson", "Atkinson", R.drawable.ic_font_atkinson),
@@ -315,8 +314,8 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
                 ) { chrome.send("reading-font-$it") }
             }
             state.textSpacing?.let { spacing ->
-                if (!compact) Caption("Espaçamento")
                 ConnectedChoices(
+                    name = "Espaçamento",
                     options = listOf(
                         Choice("normal", "Normal", R.drawable.ic_format_align_justify),
                         Choice("wide", "Amplo", R.drawable.ic_spacing_wide),
@@ -366,8 +365,9 @@ private fun TextSizeControls(chrome: ChromeController, size: TextSize?, compact:
 }
 
 /**
- * Below this height (dp, the whole window) the text sheet, at full size,
- * leaves no text above it to watch change: any phone, but not a tablet.
+ * Below this height (dp, the whole window) the full text sheet leaves no text
+ * above it to watch change: any phone. A tablet on its side is under it too:
+ * at 1280 × 800 the full sheet's last row was cut off.
  */
 private const val COMPACT_TEXT_SHEET_BELOW = 1000f
 
@@ -489,14 +489,17 @@ private data class Choice(
  * Choices side by side in a connected group, the icon above the label (or
  * beside it, [rememberChoiceLayout]): one is checked, as radio buttons.
  * Unchecked ones are drawn on the brightest container, so they still read
- * as buttons on the sheet.
+ * as buttons on the sheet. Compact, [name] is only said (TalkBack): on
+ * screen the icons say what the row is of.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ConnectedChoices(options: List<Choice>, selected: String, compact: Boolean, onChoose: (String) -> Unit) {
+private fun ConnectedChoices(name: String, options: List<Choice>, selected: String, compact: Boolean, onChoose: (String) -> Unit) {
+    if (!compact) Caption(name)
+    val spoken = if (compact) Modifier.semantics { contentDescription = name; heading() } else Modifier
     BoxWithConstraints {
         val layout = rememberChoiceLayout(options, compact, maxWidth)
-        ChoiceGroup(layout.stacked, Modifier.selectableGroup()) { item ->
+        ChoiceGroup(layout.stacked, spoken.selectableGroup()) { item ->
             options.forEachIndexed { index, choice ->
                 ToggleButton(
                     checked = choice.value == selected,

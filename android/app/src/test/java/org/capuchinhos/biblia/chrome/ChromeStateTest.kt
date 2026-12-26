@@ -1015,7 +1015,8 @@ class TextSheetTest {
         assertTrue(compactTextSheet(411f)) // a phone on its side
         assertTrue(compactTextSheet(851f)) // Pixel 4a
         assertTrue(compactTextSheet(915f)) // Pixel 9
-        assertFalse(compactTextSheet(1280f)) // a 10-inch tablet
+        assertTrue(compactTextSheet(800f)) // a 10-inch tablet on its side
+        assertFalse(compactTextSheet(1280f)) // and upright
     }
 
     // The label, the icon with its gap, and the padding on either side.
