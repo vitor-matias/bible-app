@@ -48,7 +48,7 @@ mat-expansion-panel:focus {
   max-width: 45rem;
   margin: 0.75rem 0 1rem;
   font-family: var(--font-reading);
-  line-height: 1.35;
+  line-height: calc(1.35 * var(--reading-leading, 1));
   text-align: var(--reading-align, justify);
   hyphens: auto;
 }
@@ -212,7 +212,7 @@ mat-panel-title {
 
 .entry {
   font-family: var(--font-reading);
-  line-height: 1.35;
+  line-height: calc(1.35 * var(--reading-leading, 1));
   text-align: var(--reading-align, justify);
   hyphens: auto;
 }

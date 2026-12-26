@@ -136,6 +136,21 @@ describe("FootnotesBottomSheetComponent", () => {
     }
   })
 
+  it("spaces the notes' lines as the reader chose", () => {
+    const root = document.documentElement
+    const notes = fixture.nativeElement.querySelector(
+      ".footnotes-container",
+    ) as HTMLElement
+    notes.style.fontSize = "20px"
+    try {
+      expect(getComputedStyle(notes).lineHeight).toBe("30px")
+      root.style.setProperty("--reading-leading", "1.3")
+      expect(getComputedStyle(notes).lineHeight).toBe("39px")
+    } finally {
+      root.style.removeProperty("--reading-leading")
+    }
+  })
+
   it("puts a toast's way back above itself on opening", async () => {
     bibleRefSpy.extract.mockReturnValue([])
     await fixture.whenStable()

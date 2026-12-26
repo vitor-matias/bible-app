@@ -95,6 +95,10 @@ struct ChromeState: Equatable {
     var viewMode: String?
     /// Whether the text is ragged-right rather than justified; nil hides the choice.
     var raggedText: Bool?
+    /// "literata", "atkinson" or "opendyslexic"; nil hides the choice.
+    var readingFont: String?
+    /// "normal", "wide" or "wider"; nil hides the choice.
+    var textSpacing: String?
     var autoScrollVisible = false
     var autoScrollAvailable = false
     var canShare = false
@@ -168,6 +172,8 @@ struct ChromeState: Equatable {
         search = call.getBool("search", false)
         viewMode = call.getString("viewMode")
         raggedText = call.getBool("raggedText")
+        readingFont = call.getString("readingFont")
+        textSpacing = call.getString("textSpacing")
         autoScrollVisible = call.getBool("autoScrollVisible", false)
         autoScrollAvailable = call.getBool("autoScrollAvailable", false)
         canShare = call.getBool("canShare", false)

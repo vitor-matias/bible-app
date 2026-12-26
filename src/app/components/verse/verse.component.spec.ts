@@ -1156,55 +1156,82 @@ describe("VerseComponent", () => {
       expect(Math.abs(wrapper.right - line.left)).toBeLessThan(0.5)
     })
 
+    // Each typeface reaches its own height above and below the line.
+    const FACES = [
+      ["", '20px "Literata Variable"'],
+      ["font-atkinson", '20px "Atkinson Hyperlegible Next Variable"'],
+      ["font-opendyslexic", "20px OpenDyslexic"],
+    ].flatMap((face) => [
+      [...face, "1"],
+      [...face, "1.3"],
+    ])
+    const setIn = async (name: string, face: string, leading: string) => {
+      document.documentElement.style.setProperty("--reading-leading", leading)
+      if (name) document.documentElement.classList.add(name)
+      expect(await document.fonts.load(face)).not.toHaveLength(0)
+    }
+    afterEach(() => {
+      document.documentElement.style.removeProperty("--reading-leading")
+      document.documentElement.classList.remove(
+        "font-atkinson",
+        "font-opendyslexic",
+      )
+    })
+
     // Sl 23,2: the line's band stood a pixel above and below the number's,
     // with a rounded notch between them, and a wrapped line's band overlapped
     // the next one's, darker where the translucent colour was laid twice.
-    it("should paint a poetry line's band level with its number's and its lines edge to edge", async () => {
-      const host = fixture.nativeElement as HTMLElement
-      const reader = document.createElement("div")
-      reader.className = "bookBlock"
-      reader.style.width = "200px"
-      host.before(reader)
-      reader.append(host)
-      setData(
-        fixture,
-        makeVerse({
-          number: 2,
-          // As the API serves it: an empty element left first.
-          text: [
-            { type: "quote", text: "\u200b", identLevel: 1 },
-            { type: "text", text: "Em verdes prados me faz descansar" },
-            {
-              type: "quote",
-              text: "e conduz-me às águas refrescantes.",
-              identLevel: 2,
-            },
-          ],
-        }),
-      )
-      await document.fonts.load('20px "Literata Variable"')
-      highlightHost()
+    it.each(FACES)(
+      "should paint a poetry line's band level with its number's and its lines edge to edge (%s, %s, spaced %s)",
+      async (name, face, leading) => {
+        const host = fixture.nativeElement as HTMLElement
+        const reader = document.createElement("div")
+        reader.className = "bookBlock"
+        reader.style.width = "200px"
+        host.before(reader)
+        reader.append(host)
+        setData(
+          fixture,
+          makeVerse({
+            number: 2,
+            // As the API serves it: an empty element left first.
+            text: [
+              { type: "quote", text: "\u200b", identLevel: 1 },
+              { type: "text", text: "Em verdes prados me faz descansar" },
+              {
+                type: "quote",
+                text: "e conduz-me às águas refrescantes.",
+                identLevel: 2,
+              },
+            ],
+          }),
+        )
+        await setIn(name, face, leading)
+        highlightHost()
 
-      const number = (
-        host.querySelector(".quoteVerseNumber") as HTMLElement
-      ).getBoundingClientRect()
-      const run = Array.from(
-        host.querySelectorAll(".quoteLineWrapper .verseRun"),
-      ).find((r) => r.textContent?.startsWith("Em verdes")) as HTMLElement
-      const lines = Array.from(run.getClientRects())
-      const radius = getComputedStyle(run).borderTopLeftRadius
-      reader.replaceWith(host)
+        const number = (
+          host.querySelector(".quoteVerseNumber") as HTMLElement
+        ).getBoundingClientRect()
+        const run = Array.from(
+          host.querySelectorAll(".quoteLineWrapper .verseRun"),
+        ).find((r) => r.textContent?.startsWith("Em verdes")) as HTMLElement
+        const lines = Array.from(run.getClientRects())
+        const radius = getComputedStyle(run).borderTopLeftRadius
+        reader.replaceWith(host)
 
-      expect(lines.length).toBeGreaterThan(1)
-      // Within half a pixel (it was a whole one): the test page sets the text
-      // half a pixel shorter than the app does.
-      expect(Math.abs(lines[0].top - number.top)).toBeLessThan(0.6)
-      expect(Math.abs(lines[0].bottom - number.bottom)).toBeLessThan(0.6)
-      expect(radius).toBe("0px")
-      for (let i = 1; i < lines.length; i++) {
-        expect(Math.abs(lines[i].top - lines[i - 1].bottom)).toBeLessThan(0.6)
-      }
-    })
+        expect(lines.length).toBeGreaterThan(1)
+        // Within half a pixel (it was a whole one): the test page sets the text
+        // half a pixel shorter than the app does.
+        // Spaced wider, Chromium drops therest of a pixel above the line.
+        const near = leading === "1" ? 0.6 : 1.1
+        expect(Math.abs(lines[0].top - number.top)).toBeLessThan(near)
+        expect(Math.abs(lines[0].bottom - number.bottom)).toBeLessThan(near)
+        expect(radius).toBe("0px")
+        for (let i = 1; i < lines.length; i++) {
+          expect(Math.abs(lines[i].top - lines[i - 1].bottom)).toBeLessThan(0.6)
+        }
+      },
+    )
 
     function withFootnote(): HTMLElement {
       setData(
@@ -1235,22 +1262,27 @@ describe("VerseComponent", () => {
 
     // The number was padded down to the text's band but the notes marker, a
     // button, could not be: Lc 15,11 showed a white notch under its icon.
-    it("should paint the number and its notes marker as tall as the text beside them", async () => {
-      withFootnote()
-      await document.fonts.ready
-      highlightHost()
+    it.each(FACES)(
+      "should paint the number and its notes marker as tall as the text beside them (%s, %s, spaced %s)",
+      async (name, face, leading) => {
+        const host = fixture.nativeElement as HTMLElement
+        host.style.fontFamily = "var(--font-reading)"
+        host.style.lineHeight = "calc(1.6 * var(--reading-leading))"
+        withFootnote()
+        await setIn(name, face, leading)
+        highlightHost()
 
-      const host = fixture.nativeElement as HTMLElement
-      const pair = (
-        host.querySelector(".verseMarker") as HTMLElement
-      ).getClientRects()[0]
-      const text = Array.from(host.querySelectorAll(".verseRun"))
-        .find((run) => run.textContent === "plain")
-        ?.getClientRects()[0] as DOMRect
-      expect(Math.abs(pair.top - text.top)).toBeLessThan(1)
-      expect(Math.abs(pair.bottom - text.bottom)).toBeLessThan(1)
-      expect(Math.abs(pair.right - text.left)).toBeLessThan(1)
-    })
+        const pair = (
+          host.querySelector(".verseMarker") as HTMLElement
+        ).getClientRects()[0]
+        const text = Array.from(host.querySelectorAll(".verseRun"))
+          .find((run) => run.textContent === "plain")
+          ?.getClientRects()[0] as DOMRect
+        expect(Math.abs(pair.top - text.top)).toBeLessThan(1)
+        expect(Math.abs(pair.bottom - text.bottom)).toBeLessThan(1)
+        expect(Math.abs(pair.right - text.left)).toBeLessThan(1)
+      },
+    )
 
     // Padding does not move an inline box but does enlarge the border box the
     // browser hit-tests, and the marker is a button: a taller one would cover
@@ -1970,6 +2002,22 @@ describe("VerseComponent", () => {
       expect(space().getBoundingClientRect().width).toBe(0)
     })
 
+    // The reader's spacing is a length by the time it gets here, which the
+    // space's font size of nothing doesn't scale.
+    it("takes no room at the reader's widest spacing either", () => {
+      const host = fixture.nativeElement as HTMLElement
+      const reader = document.createElement("div")
+      reader.className = "bookBlock"
+      reader.style.setProperty("--reading-tracking", "0.08em")
+      host.before(reader)
+      reader.append(host)
+      copied(makeVerse({ number: 13, text: [{ type: "text", text: "Pois" }] }))
+      const { width } = space().getBoundingClientRect()
+      reader.replaceWith(host)
+
+      expect(width).toBe(0)
+    })
+
     // Firefox copies a line break around a block, which an icon taken out of
     // the line is: "13", then "Pois ninguém" below. Only WebKit's are.
     it("keeps the icons beside a number in the line", () => {
@@ -2488,53 +2536,73 @@ describe("VerseComponent", () => {
   // Sl 23 at the largest text size on a phone: the indents grew with the
   // text and pushed "refrescantes" past the screen's right edge, and a
   // three-digit verse number hung past its left one.
-  it("keeps poetry and its verse numbers on a phone's screen at the largest text size", () => {
-    const screen = document.createElement("div")
-    screen.style.cssText =
-      "width: 320px; font-size: 235%; --reader-side-margin: 20px"
-    const block = document.createElement("div")
-    block.className = "bookBlock"
-    screen.appendChild(block)
-    document.body.appendChild(screen)
-    block.appendChild(fixture.nativeElement)
-    setData(
-      fixture,
-      makeVerse({
-        number: 119,
-        verseLabel: "119",
-        text: [
-          { type: "quote", text: "Em verdes prados me faz", identLevel: 1 },
-          {
-            type: "quote",
-            text: "e conduz-me às águas refrescantes.",
-            identLevel: 2,
-          },
-        ],
-      }),
-    )
-    fixture.detectChanges()
+  it.each(
+    ["", "font-atkinson", "font-opendyslexic"].flatMap((typeface) =>
+      ["100%", "235%"].flatMap((size) =>
+        ["0em", "0.08em"].map((tracking) => [typeface, size, tracking]),
+      ),
+    ),
+  )(
+    "keeps poetry and its verse numbers on a phone's screen (%s, text at %s, spaced %s)",
+    async (typeface, size, tracking) => {
+      if (typeface) document.documentElement.classList.add(typeface)
+      const screen = document.createElement("div")
+      screen.style.cssText = `width: 320px; font-size: ${size}; --reader-side-margin: 20px; --reading-tracking: ${tracking}`
+      const block = document.createElement("div")
+      block.className = "bookBlock"
+      screen.appendChild(block)
+      document.body.appendChild(screen)
+      block.appendChild(fixture.nativeElement)
+      setData(
+        fixture,
+        makeVerse({
+          number: 119,
+          verseLabel: "119",
+          text: [
+            { type: "quote", text: "Em verdes prados me faz", identLevel: 1 },
+            { type: "footnote", text: "uma nota", reference: "a" },
+            {
+              type: "quote",
+              text: "e conduz-me às águas refrescantes.",
+              identLevel: 2,
+            },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+      await document.fonts.ready
 
-    const bounds = screen.getBoundingClientRect()
-    const host = fixture.nativeElement as HTMLElement
-    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT)
-    const outside: string[] = []
-    let rects = 0
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const range = document.createRange()
-      range.selectNodeContents(node)
-      for (const rect of range.getClientRects()) {
-        if (!rect.width) continue
-        rects++
-        if (rect.left < bounds.left - 0.5 || rect.right > bounds.right + 0.5) {
-          outside.push(`${node.textContent?.trim()} ${rect.left}–${rect.right}`)
+      const bounds = screen.getBoundingClientRect()
+      const host = fixture.nativeElement as HTMLElement
+      const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT)
+      const outside: string[] = []
+      let rects = 0
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        for (const rect of range.getClientRects()) {
+          if (!rect.width) continue
+          rects++
+          if (
+            rect.left < bounds.left - 0.5 ||
+            rect.right > bounds.right + 0.5
+          ) {
+            outside.push(
+              `${node.textContent?.trim()} ${rect.left}–${rect.right}`,
+            )
+          }
         }
       }
-    }
-    screen.remove()
+      screen.remove()
+      document.documentElement.classList.remove(
+        "font-atkinson",
+        "font-opendyslexic",
+      )
 
-    expect(rects).toBeGreaterThan(3)
-    expect(outside).toEqual([])
-  })
+      expect(rects).toBeGreaterThan(3)
+      expect(outside).toEqual([])
+    },
+  )
 
   // In study mode the notes are a column on screen: the marker asks it for them.
   describe("a footnote marker in study mode", () => {

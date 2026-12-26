@@ -204,6 +204,36 @@ class ChromeStateTest {
         assertNull(notes("""{"title":"Jo 3,16","fontScale":2.2,"notes":[]}""").hyphenate)
     }
 
+    // The reader's typeface and spacing reach the notes; a web app that
+    // doesn't say leaves them as before.
+    @Test
+    fun setsTheNotesInTheReadersTypefaceAndSpacing() {
+        fun notes(json: String) = FootnotesSheetState.from(call(json))
+        val styled = notes(
+            """{"title":"Jo 3,16","fontScale":1,"readingFont":"atkinson","leading":1.12,"tracking":0.04,"notes":[]}""",
+        )
+        assertFalse(styled.serif)
+        assertEquals(1.12f, styled.leading)
+        assertEquals(0.04f, styled.tracking)
+        val before = notes("""{"title":"Jo 3,16","fontScale":1,"notes":[]}""")
+        assertTrue(before.serif)
+        assertEquals(1f, before.leading)
+        assertEquals(0f, before.tracking)
+    }
+
+    // Between words too, not only between letters.
+    @Test
+    fun widensTheNotesWordSpacing() {
+        val state = FootnotesSheetState.from(
+            call("""{"title":"Jo 3,16","fontScale":1,"notes":[{"reference":"16.","parts":[{"text":"Ver Gn 22"}]}]}"""),
+        )
+        fun spaced(tracking: Float) = noteText(state.notes[0], 17f, tracking) {}.spanStyles
+            .filter { it.item.letterSpacing.isEm }
+        assertEquals(2, spaced(0.08f).size)
+        assertEquals(0.36f, spaced(0.08f)[0].item.letterSpacing.value, 0.001f)
+        assertTrue(spaced(0f).isEmpty())
+    }
+
     @Test
     fun readsTheRibbonsAndTheMove() {
         val sheet = BookmarksSheetState.from(

@@ -2276,6 +2276,20 @@ describe("PastoralIndexComponent", () => {
       expect(lastChrome().themeMode).toBe("dark")
     })
 
+    it("follows the menu's typeface and spacing, and shows the choice", async () => {
+      const fixture = await open(undefined, true)
+      try {
+        actions.next({ id: "reading-font-atkinson" })
+        actions.next({ id: "text-spacing-wider" })
+        await fixture.whenStable()
+        expect(lastChrome().readingFont).toBe("atkinson")
+        expect(lastChrome().textSpacing).toBe("wider")
+      } finally {
+        actions.next({ id: "reading-font-literata" })
+        actions.next({ id: "text-spacing-normal" })
+      }
+    })
+
     it("changes the text size from the menu, and tells the bars", async () => {
       const fixture = await open(undefined, true)
       const before = lastChrome().textSize.percent

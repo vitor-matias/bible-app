@@ -41,7 +41,21 @@ enum ReaderMenu {
         return row
     }
 
-    /// Text size, theme, and pages or scrolling. Kept open throughout: the
+    /// A menu of choices, saying the current one under its title.
+    private static func submenu(_ title: String, _ action: String, chosen: String,
+                                choices: [(id: String, title: String, use: String?)],
+                                send: @escaping (String) -> Void) -> UIMenu {
+        let menu = UIMenu(title: title, children: choices.map { choice in
+            UIAction(title: choice.title, subtitle: choice.use, attributes: .keepsMenuPresented,
+                     state: choice.id == chosen ? .on : .off) { _ in
+                send("\(action)-\(choice.id)")
+            }
+        })
+        menu.subtitle = choices.first { $0.id == chosen }?.title
+        return menu
+    }
+
+    /// Text size, theme, pages or scrolling, typeface and spacing. Kept open throughout: the
     /// page changes behind it as people tap.
     /// `compact`: a landscape iPhone, where the title's line is what the last
     /// row would scroll for.
@@ -91,6 +105,25 @@ enum ReaderMenu {
                 choice.state = ragged == raggedText ? .on : .off
                 return choice
             }))
+        }
+        // Menus within the menu, unlike the rows above: any more rows and it
+        // scrolls, and it goes back to its top at every choice.
+        var more: [UIMenu] = []
+        // Each typeface with who it is for: the names say nothing to most readers.
+        if let readingFont = state.readingFont {
+            more.append(submenu("Tipo de letra", "reading-font", chosen: readingFont, choices: [
+                ("literata", "Literata", "Com serifas, como num livro"),
+                ("atkinson", "Atkinson", "Fácil de distinguir, para a baixa visão"),
+                ("opendyslexic", "OpenDyslexic", "Para leitores com dislexia")
+            ], send: send))
+        }
+        if let textSpacing = state.textSpacing {
+            more.append(submenu("Espaçamento", "text-spacing", chosen: textSpacing, choices: [
+                ("normal", "Normal", nil), ("wide", "Amplo", nil), ("wider", "Muito amplo", nil)
+            ], send: send))
+        }
+        if !more.isEmpty {
+            sections.append(UIMenu(options: .displayInline, children: more))
         }
         return UIMenu(title: compact ? "" : "Texto e aparência", children: sections)
     }

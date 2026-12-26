@@ -1,6 +1,12 @@
 import { Injectable } from "@angular/core"
 import { safeLocalStorage } from "../utils/web-storage"
 
+export const READING_FONTS = ["literata", "atkinson", "opendyslexic"] as const
+export type ReadingFont = (typeof READING_FONTS)[number]
+
+export const TEXT_SPACINGS = ["normal", "wide", "wider"] as const
+export type TextSpacing = (typeof TEXT_SPACINGS)[number]
+
 @Injectable({
   providedIn: "root",
 })
@@ -75,6 +81,8 @@ export class PreferencesService {
     APP_PROMO_SEEN: "appPromoSeen",
     NATIVE_BARS_ONBOARDING_SEEN: "nativeBarsOnboardingSeen",
     RAGGED_TEXT: "raggedText",
+    READING_FONT: "readingFont",
+    TEXT_SPACING: "textSpacing",
     PASSAGE_PICKER_USED: "passagePickerUsed",
     VERSE_HINT_SEEN: "verseHintSeen",
     TOUR_OFFERED: "tourOffered",
@@ -121,6 +129,24 @@ export class PreferencesService {
 
   setRaggedText(ragged: boolean): void {
     this.write(this.KEYS.RAGGED_TEXT, ragged.toString())
+  }
+
+  getReadingFont(): ReadingFont {
+    const stored = this.read(this.KEYS.READING_FONT)
+    return READING_FONTS.find((font) => font === stored) ?? "literata"
+  }
+
+  setReadingFont(font: ReadingFont): void {
+    this.write(this.KEYS.READING_FONT, font)
+  }
+
+  getTextSpacing(): TextSpacing {
+    const stored = this.read(this.KEYS.TEXT_SPACING)
+    return TEXT_SPACINGS.find((spacing) => spacing === stored) ?? "normal"
+  }
+
+  setTextSpacing(spacing: TextSpacing): void {
+    this.write(this.KEYS.TEXT_SPACING, spacing)
   }
 
   getTheme(): "light" | "dark" | "system" | null {

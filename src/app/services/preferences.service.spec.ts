@@ -96,6 +96,20 @@ describe("PreferencesService", () => {
     expect(service.getRaggedText()).toBe(false)
   })
 
+  it("should keep the typeface and spacing, and ignore a stored value it doesn't know", () => {
+    expect(service.getReadingFont()).toBe("literata")
+    expect(service.getTextSpacing()).toBe("normal")
+    service.setReadingFont("opendyslexic")
+    service.setTextSpacing("wider")
+    expect(service.getReadingFont()).toBe("opendyslexic")
+    expect(service.getTextSpacing()).toBe("wider")
+
+    localStorage.setItem("readingFont", "comic")
+    localStorage.setItem("textSpacing", "huge")
+    expect(service.getReadingFont()).toBe("literata")
+    expect(service.getTextSpacing()).toBe("normal")
+  })
+
   it("should treat the onboarding wizard as unseen by default", () => {
     expect(service.getOnboardingSeen()).toBe(false)
   })

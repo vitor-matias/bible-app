@@ -17,6 +17,7 @@ import { BookService } from "./book.service"
 import { NativeChromeService } from "./native-chrome.service"
 import type { FootnotesSheetState, NoteFootnotes } from "./native-chrome.types"
 import { PreferencesService } from "./preferences.service"
+import { ReadingStyleService } from "./reading-style.service"
 import { SystemTextSizeService } from "./system-text-size.service"
 import { TextAlignService } from "./text-align.service"
 import { ToastService } from "./toast.service"
@@ -46,6 +47,7 @@ export class NativeFootnotesService {
   private readonly systemTextSize = inject(SystemTextSizeService)
   private readonly document = inject(DOCUMENT)
   private readonly textAlign = inject(TextAlignService)
+  private readonly readingStyle = inject(ReadingStyleService)
   private readonly router = inject(Router)
   private readonly analytics = inject(AnalyticsService)
   private readonly toast = inject(ToastService)
@@ -108,6 +110,8 @@ export class NativeFootnotesService {
       // rivers on a phone.
       raggedText: this.textAlign.ragged,
       hyphenate: this.textAlign.hyphenated,
+      readingFont: this.readingStyle.font(),
+      ...this.readingStyle.metrics(),
       notes,
     }
     return {
@@ -135,8 +139,8 @@ export class NativeFootnotesService {
       verse: verse.number,
     })
     const { notes, follow } = this.build([{ footnotes, verse }])
-    const { fontScale, raggedText, hyphenate, notes: list } = notes
-    return { block: { fontScale, raggedText, hyphenate, notes: list }, follow }
+    const { title: _, ...block } = notes
+    return { block, follow }
   }
 
   private present(
