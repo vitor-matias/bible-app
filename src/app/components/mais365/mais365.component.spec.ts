@@ -951,6 +951,28 @@ describe("Mais365Component", () => {
     })
   })
 
+  // Owner: gold was too warm and not starlike on light; dark has the logo's.
+  it("lights a read day's star with a rayed glint on light, a round glow on dark", () => {
+    plan.done.set([1])
+    fixture.detectChanges()
+    const star = (fixture.nativeElement as HTMLElement).querySelector(
+      ".days .star-mark.lit",
+    ) as Element
+    // Four quarters make the rays, over the halo.
+    const layers = () =>
+      getComputedStyle(star).backgroundImage.split("radial-gradient").length - 1
+    const root = document.documentElement
+    const wasDark = root.classList.contains("dark-theme")
+    try {
+      root.classList.remove("dark-theme")
+      expect(layers()).toBe(5)
+      root.classList.add("dark-theme")
+      expect(layers()).toBe(1)
+    } finally {
+      root.classList.toggle("dark-theme", wasDark)
+    }
+  })
+
   describe("a star lighting up", () => {
     const day2 = { ...day1, day: 2, title: "Dia 2" }
     const host = () => fixture.nativeElement as HTMLElement

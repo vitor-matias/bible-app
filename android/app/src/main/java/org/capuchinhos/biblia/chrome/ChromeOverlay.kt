@@ -1,6 +1,9 @@
 package org.capuchinhos.biblia.chrome
 
 import androidx.compose.ui.graphics.Brush
+import kotlin.math.sqrt
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
@@ -377,26 +380,47 @@ internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp 
 internal fun pagedFooter(state: ChromeState): Float =
     if (state.mode == ChromeMode.Reader && state.viewMode == "paged" && state.podcast != null) 56f else 0f
 
-/** A lit +365 star's glow: bright, gold on light, where white wouldn't show. */
+/**
+ * A lit +365 star's light: on dark, the podcast logo's round white glow; on light, where white wouldn't
+ * show and gold was too warm (owner), a pale lemon glint with four rays. As the web's --star-glow.
+ */
 @Composable
 internal fun Modifier.starGlow(): Modifier {
     val dark = LocalDarkTheme.current
     val color = starGlowColor(dark)
     return drawBehind {
-        val radius = size.minDimension * 2 / 3
+        // The icon is 24 units across; its light reaches 16 from the centre.
+        val reach = size.minDimension * 2 / 3
         drawCircle(
             Brush.radialGradient(
-                0f to color.copy(alpha = if (dark) 0.55f else 0.85f),
-                0.55f to color.copy(alpha = if (dark) 0.2f else 0.4f),
-                1f to color.copy(alpha = 0f),
-                radius = radius,
+                0f to color.copy(alpha = if (dark) 0.55f else 0.5f),
+                (if (dark) 0.55f else 0.5f) to color.copy(alpha = if (dark) 0.2f else 0.25f),
+                (if (dark) 1f else 0.88f) to color.copy(alpha = 0f),
+                radius = reach,
             ),
-            radius,
+            reach,
         )
+        if (!dark) {
+            // A quarter each, clear from its outer corner: a star is left between.
+            val ray = Color(0xFFFFE05C)
+            for (x in listOf(-reach, reach)) for (y in listOf(-reach, reach)) {
+                drawRect(
+                    Brush.radialGradient(
+                        0.68f to ray.copy(alpha = 0f),
+                        0.73f to ray.copy(alpha = 0.85f),
+                        1f to ray,
+                        center = center + Offset(x, y),
+                        radius = reach * sqrt(2f),
+                    ),
+                    topLeft = center + Offset(minOf(x, 0f), minOf(y, 0f)),
+                    size = Size(reach, reach),
+                )
+            }
+        }
     }
 }
 
-internal fun starGlowColor(dark: Boolean) = if (dark) Color.White else Color(0xFFF5AA00)
+internal fun starGlowColor(dark: Boolean) = if (dark) Color.White else Color(0xFFFFE774)
 
 /** The lit star itself: the podcast's blue on light, its cream on dark. */
 internal fun starLitColor(dark: Boolean) = if (dark) Color(0xFFFFF4D4) else Color(0xFF073BCC)

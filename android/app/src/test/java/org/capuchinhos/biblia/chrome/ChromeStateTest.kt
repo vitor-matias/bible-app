@@ -435,8 +435,8 @@ class ChromeInsetsTest {
     fun theStarShinesAndSaysSoWhileThePlanIsUpToDate() {
         assertFalse(ChromeState().podcastUpToDate)
         assertEquals("+365: ler um pouco por dia, leituras em dia", podcastLabel(badge = false, upToDate = true))
-        // Bright in both: gold on light, where white wouldn't show.
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFF5AA00), starGlowColor(dark = false))
+        // Bright in both: pale lemon on light, where white wouldn't show.
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFE774), starGlowColor(dark = false))
         assertEquals(androidx.compose.ui.graphics.Color.White, starGlowColor(dark = true))
         // The podcast's blue and cream.
         assertEquals(androidx.compose.ui.graphics.Color(0xFF073BCC), starLitColor(dark = false))
