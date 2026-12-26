@@ -51,7 +51,7 @@
 
 .plan-star.lit path {
   stroke: var(--star-edge);
-  stroke-width: 1.2;
+  stroke-width: 0.6;
 }
 
 .menu-badge {

@@ -210,5 +210,5 @@ svg.star-mark.lit {
 
 svg.star-mark.lit path {
   stroke: var(--star-edge);
-  stroke-width: 1.2;
+  stroke-width: 0.6;
 }
