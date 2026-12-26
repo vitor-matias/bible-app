@@ -12,6 +12,7 @@ dependencies {
     implementation project(':capacitor-haptics')
     implementation project(':capacitor-network')
     implementation project(':capacitor-splash-screen')
+    implementation project(':capawesome-capacitor-live-update')
 
 }
 
