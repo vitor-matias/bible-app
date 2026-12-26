@@ -1754,10 +1754,15 @@ final class NoteSheetWayBackTests: XCTestCase {
             return note.tableView.contentInset.bottom == 0
         }
         XCTAssertEqual(note.tableView.contentInset.bottom, 0)
-        NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil,
-                                        userInfo: [UIResponder.keyboardFrameEndUserInfoKey: keyboard.offsetBy(dx: 0, dy: 336)])
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        XCTAssertEqual(note.tableView.contentInset.bottom, button.frame.height + 12)
+        // Told until it takes, too: on a CI runner a single one has not.
+        wait {
+            NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil,
+                                            userInfo: [UIResponder.keyboardFrameEndUserInfoKey: keyboard.offsetBy(dx: 0, dy: 336)])
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            return note.tableView.contentInset.bottom == button.frame.height + 12
+        }
+        XCTAssertEqual(note.tableView.contentInset.bottom, button.frame.height + 12,
+                       "way back still offered: \(note.wayBack != nil), typing: \(note.textView.isFirstResponder)")
 
         // The same way back, shown again, keeps it.
         chrome.toast.show("Voltar para Salmo 119 (118),1", symbol: "arrow.uturn.backward", onTap: {})

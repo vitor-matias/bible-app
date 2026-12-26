@@ -21,6 +21,7 @@ import {
 import { BookService } from "./book.service"
 import { isPanelEntry, pageDepth } from "./depth-location-strategy"
 import { NativeChromeService } from "./native-chrome.service"
+import { RETURN_TO_SEARCH } from "./search-memory.service"
 
 /**
  * Navigation `info` of a step to the next or previous chapter (the reader's
@@ -194,6 +195,7 @@ export class ToastService {
       (extras: NavigationExtras = {}) =>
         this.router.navigate(["/search"], {
           queryParams: { q: query },
+          info: RETURN_TO_SEARCH,
           ...extras,
         }),
       (url) => this.firstSegment(url) === "search",

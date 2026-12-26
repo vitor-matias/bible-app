@@ -87,7 +87,7 @@ fun toggledBooks(chosen: Set<String>, option: String): Set<String> {
     return if (chosen.containsAll(books)) chosen - books else chosen + books
 }
 
-data class SearchFilter(val value: String, val label: String, val sections: List<Section>) {
+data class SearchFilter(val value: String, val label: String, val sections: List<Section>, val offer: Option? = null) {
     data class Option(val value: String, val label: String)
 
     data class Section(val title: String, val options: List<Option>)
@@ -102,7 +102,8 @@ data class SearchFilter(val value: String, val label: String, val sections: List
                     },
                 )
             }
-            return if (sections.isEmpty()) null else SearchFilter(json.optString("value"), json.optString("label"), sections)
+            val offer = json.optJSONObject("offer")?.let { Option(value = it.optString("value"), label = it.optString("label")) }
+            return if (sections.isEmpty()) null else SearchFilter(json.optString("value"), json.optString("label"), sections, offer)
         }
     }
 }

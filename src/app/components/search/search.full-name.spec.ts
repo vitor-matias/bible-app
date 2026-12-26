@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from "@angular/common"
 import { NO_ERRORS_SCHEMA } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { ActivatedRoute, convertToParamMap, Router } from "@angular/router"
@@ -106,11 +107,14 @@ describe("SearchComponent, a book's full name in a reference", () => {
         },
         {
           provide: ActivatedRoute,
-          useValue: { queryParamMap: of(convertToParamMap({})) },
+          useValue: {
+            queryParamMap: of(convertToParamMap({})),
+            snapshot: { queryParamMap: convertToParamMap({}) },
+          },
         },
       ],
     }).overrideComponent(SearchComponent, {
-      set: { schemas: [NO_ERRORS_SCHEMA], imports: [] },
+      set: { schemas: [NO_ERRORS_SCHEMA], imports: [NgTemplateOutlet] },
     })
     await TestBed.inject(BookService).initializeBooks()
     const fixture = TestBed.createComponent(SearchComponent)

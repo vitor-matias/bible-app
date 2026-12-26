@@ -172,6 +172,8 @@ export interface SearchFilter {
   /** What is chosen, in a few words: "Toda a Bíblia", "4 livros". */
   label: string
   sections: { title: string; options: { value: string; label: string }[] }[]
+  /** One tap from the book search was opened from, sent as its value. */
+  offer?: { value: string; label: string }
 }
 
 /** A plain page's bars (e.g. the book index): Back, its title and search. */
