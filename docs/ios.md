@@ -273,6 +273,10 @@ TestFlight build, on two devices with the same Apple account.
   `.bookBlock` height measuring heading-versus-text overlaps, POST the results to a tiny
   local server, and open it with `xcrun simctl openurl <udid> http://localhost:<port>/page.html`.
   Driving the real app UI is slower and flakier.
+- WebKit breaks a line after an inline `<svg>` or `inline-block` even inside `nowrap` and
+  before a word joiner. What must stay with the next word is positioned out of the line,
+  in padding of its own (`.verseMarker`). Playwright's WebKit does show this one
+  (`e2e/verse-number.webkit.spec.ts`).
 - WebKit ignored `vertical-align` on an inline `<svg>` in a verse marker (any value,
   no change); `position: relative; top: Xem` worked. Tune such offsets in the
   simulator, not Chrome.

@@ -1197,6 +1197,18 @@ body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
   vertical-align: -0.2em;
 }
 
+/* Out of the line, in room of its own, as the notes icon is: WebKit would
+   break after it and part the number from its verse (.verseMarker). */
+.verseMarker .personalNote {
+  padding-left: 1.3em;
+}
+
+.verseMarker .personalNote svg {
+  position: absolute;
+  left: 0;
+  top: calc(50% - 0.65em);
+}
+
 /* Drawn as the notes icon beside it: solid, it was the heavier of the two. */
 body:not(.native-chrome, .platform-ios, .platform-android) .personalNote svg {
   fill: none;
