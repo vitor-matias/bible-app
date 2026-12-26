@@ -87,6 +87,7 @@ class ChromeContractTest {
         val state = fixture("search")
         assertEquals("gen", state.searchFilter?.value)
         assertEquals("Génesis", state.searchFilter?.label)
+        assertEquals("Procurar em toda a Bíblia", state.searchFilter?.offer?.label)
         assertEquals(ChromeMode.Search, state.mode)
         assertEquals("dark", state.themeMode)
         assertEquals("amor", state.query)

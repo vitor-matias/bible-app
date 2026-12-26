@@ -1,4 +1,4 @@
-import { Location } from "@angular/common"
+import { Location, NgTemplateOutlet } from "@angular/common"
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -41,7 +41,10 @@ import { NativeChromeService } from "../../services/native-chrome.service"
 import type { SearchFilter } from "../../services/native-chrome.types"
 import { NetworkService } from "../../services/network.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
-import { SearchMemoryService } from "../../services/search-memory.service"
+import {
+  RETURN_TO_SEARCH,
+  SearchMemoryService,
+} from "../../services/search-memory.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
@@ -198,7 +201,12 @@ export interface PsalmOption {
   styleUrl: "./search.component.css",
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SearchBarComponent, UnifiedGesturesDirective, MatIconModule],
+  imports: [
+    NgTemplateOutlet,
+    SearchBarComponent,
+    UnifiedGesturesDirective,
+    MatIconModule,
+  ],
 })
 export class SearchComponent {
   private apiService = inject(BibleApiService)
@@ -264,6 +272,9 @@ export class SearchComponent {
   psalmChoice: PsalmOption[] | null = null
   /** For screen readers, which no longer get the count from a toast. */
   statusMessage = ""
+  /** The scope takeOffer chose, said over the status until something changes:
+   *  kept apart, so that the count there comes back. */
+  private scopeSaid = ""
   /** No connection: the hints say what search can still do. */
   offline = false
   /**
@@ -373,10 +384,36 @@ export class SearchComponent {
   private cameBack =
     inject(Router).currentNavigation()?.trigger === "popstate" ||
     (!inject(Router).navigated && pageReloaded())
+  /** The book part of the page search was opened from: "gn" of /gn/3. */
+  private cameFrom = this.originBook()
+  /** Past the address the page opened with: a `q` from now on is another. */
+  private opened = false
   /** The native apps draw the search field and Back, not search-bar. */
   readonly native = this.nativeChrome.enabled
   /** Each keystroke, with the submit it followed (searchGeneration). */
   private readonly typed = new Subject<{ text: string; generation: number }>()
+
+  /**
+   * Back and a reload read it off the history entry, and "Voltar à pesquisa",
+   * a new entry, off the memory: there the page just left is a result's.
+   */
+  private originBook(): string {
+    if (this.cameBack) {
+      const entry = inject(Location).getState() as { from?: string } | null
+      return entry?.from ?? ""
+    }
+    const navigation = inject(Router).currentNavigation()
+    // A share or a link for the same words is opened from where it is.
+    if (navigation?.extras?.info === RETURN_TO_SEARCH) {
+      const q = inject(ActivatedRoute).snapshot.queryParamMap.get("q")
+      const kept = inject(SearchMemoryService).origin
+      return kept && kept.term === q ? kept.from : ""
+    }
+    const previous = navigation?.previousNavigation?.finalUrl
+    const [, book = "", chapter] = previous?.toString().split(/[/?#]/) ?? []
+    // Kept for originOffer: an alias names no book over an introduction.
+    return chapter === "intro" ? `${book}/intro` : book
+  }
 
   ngOnInit(): void {
     this.seoService.updateForSearch()
@@ -429,6 +466,17 @@ export class SearchComponent {
         })
     }
 
+    // On the entry as the page opens: a passage typed and opened writes no
+    // address, and Back or a reload must still offer the book (originBook).
+    if (!this.cameBack && this.cameFrom) {
+      const q = this.route.snapshot.queryParamMap.get("q")
+      this.location.replaceState(
+        "/search",
+        q ? `q=${encodeURIComponent(q)}` : "",
+        { from: this.cameFrom },
+      )
+    }
+
     // Share-target launches arrive as /search?q=, and so does Back from a
     // result (showResults keeps the query in the URL). Subscribe, not
     // snapshot: Angular reuses this component between /search URLs.
@@ -440,15 +488,35 @@ export class SearchComponent {
         this.cameBack = false
         // Forget the last one once `q` goes away, so sharing it again re-runs.
         if (!sharedQuery) this.lastSharedQuery = null
+        const popped = this.router.currentNavigation()?.trigger === "popstate"
+        const entry = popped
+          ? (this.location.getState() as {
+              books?: string
+              from?: string
+            } | null)
+          : null
+        // Shared into the open page: opened from no book. Back or Forward
+        // within it: the book of that entry, with a query or without one.
+        if (this.opened && (popped || sharedQuery)) {
+          // «Voltar à pesquisa» is no share: the book kept for its words,
+          // or else the one already here.
+          const navigation = this.router.currentNavigation()
+          if (navigation?.extras?.info === RETURN_TO_SEARCH) {
+            const kept = this.memory.origin
+            if (kept?.term === sharedQuery) this.cameFrom = kept.from
+          } else {
+            this.cameFrom = entry?.from ?? ""
+          }
+          if (!sharedQuery) {
+            this.syncNativeChrome(this.chromeQuery)
+            this.cdr.markForCheck()
+          }
+        }
         if (!sharedQuery || sharedQuery === this.lastSharedQuery) return
         this.lastSharedQuery = sharedQuery
         this.urlQuery = sharedQuery
         // A query shared into an open page is a new search: no old filter.
         // Back or Forward within the open page: the filter of that entry.
-        const popped = this.router.currentNavigation()?.trigger === "popstate"
-        const entry = popped
-          ? (this.location.getState() as { books?: string } | null)
-          : null
         this.books = back ? this.entryBooks : (entry?.books ?? "")
         this.urlBooks = this.books
         if (back && this.restore(sharedQuery)) return
@@ -477,6 +545,7 @@ export class SearchComponent {
           })
       },
     )
+    this.opened = true
     // A query in the URL has shown the native field already.
     if (!this.lastSharedQuery) this.syncNativeChrome()
   }
@@ -590,10 +659,15 @@ export class SearchComponent {
       window.addEventListener("popstate", write, { once: true })
       return
     }
+    this.memory.origin = { term: this.urlQuery, from: this.cameFrom }
+    const state = {
+      ...(this.urlBooks && { books: this.urlBooks }),
+      ...(this.cameFrom && { from: this.cameFrom }),
+    }
     this.location.replaceState(
       "/search",
       `q=${encodeURIComponent(this.urlQuery)}`,
-      ...(this.urlBooks ? [{ books: this.urlBooks }] : []),
+      ...(Object.keys(state).length ? [state] : []),
     )
   }
 
@@ -630,6 +704,7 @@ export class SearchComponent {
     // for the eye or for the status region (which returns to what it said).
     this.inputRevision++
     this.fieldText = query
+    this.scopeSaid = ""
     if (this.noSuchPassage) this.statusMessage = this.statusBeforeNoSuchPassage
     this.noSuchPassage = false
     // Typing a reference submits nothing: the question would stay under it.
@@ -944,7 +1019,11 @@ export class SearchComponent {
   get announcement(): string {
     if (this.pendingSearch) return "A procurar…"
     if (this.noSuchPassage) return this.statusMessage
-    return this.unreadNote || (this.referenceTyped ? "" : this.statusMessage)
+    return (
+      this.unreadNote ||
+      this.scopeSaid ||
+      (this.referenceTyped ? "" : this.statusMessage)
+    )
   }
 
   /** Shows the native search field, holding the current query. */
@@ -966,6 +1045,8 @@ export class SearchComponent {
       value: this.books,
       label: filterLabel(this.books, sections),
       sections,
+      // Android's recent searches cover the page's row, and show this one.
+      ...(this.originOffer && { offer: this.originOffer }),
     }
   }
 
@@ -1084,6 +1165,7 @@ export class SearchComponent {
   ): Promise<void> {
     // Nothing typed: nothing to look for, and no "no results for « »".
     if (!query.trim()) return
+    this.scopeSaid = ""
     const generation = ++this.searchGeneration
     const isStale = () => generation !== this.searchGeneration
     const revision = this.inputRevision
@@ -1340,8 +1422,10 @@ export class SearchComponent {
   }
 
   /** Narrows or widens the words searched: the list is found again. */
-  setBooks(books: string): void {
+  setBooks(books: string): boolean {
+    const before = this.books
     this.books = filterValue(chosenBooks(books))
+    if (this.books !== before) this.scopeSaid = ""
     this.syncNativeChrome(this.chromeQuery)
     // Back to the filter searched with, the pause may have nothing to search.
     if (this.pendingSearch) {
@@ -1357,12 +1441,14 @@ export class SearchComponent {
       // The filter has no bearing on which psalm is meant.
       !!this.psalmChoice
     const stale = this.books !== this.searchedBooks
-    if (stale && this.hasSearched && this.searchTerm && !busy) {
+    const searches = stale && this.hasSearched && !!this.searchTerm && !busy
+    if (searches) {
       // As words: they may read as a passage now that the books have loaded.
       void this.onSearchSubmit(this.searchTerm, { typed: true, words: true })
     }
     // The native field and menu mark nothing for checking (zoneless).
     this.cdr.markForCheck()
+    return searches
   }
 
   private takeServerResults(results: VersePage): void {
@@ -1696,6 +1782,62 @@ export class SearchComponent {
     )
   }
 
+  /**
+   * One tap to the book being read as search was opened, or back from any
+   * filter to the whole Bible. None over a search that found nothing.
+   */
+  get bookOffer(): SearchFilter["offer"] | null {
+    const foundNothing =
+      this.hasSearched &&
+      !this.isLoading &&
+      !this.searching &&
+      !this.pendingSearch &&
+      !this.psalmChoice &&
+      !this.searchFailed &&
+      !this.nothingStored &&
+      this.searchResults.length === 0
+    return foundNothing ? null : this.originOffer
+  }
+
+  private get originOffer(): SearchFilter["offer"] | null {
+    if (!this.cameFrom || !this.booksLoaded()) return null
+    const [segment, intro] = decodeURIComponent(this.cameFrom).split("/")
+    // The reader takes other names too (/sal/23); "joao/intro" is another book.
+    const book =
+      this.bookService.findBookByUrlAbrv(segment) ??
+      (intro ? undefined : this.bookService.findUrlBook(segment, 1))
+    // A book of the canon only, not the About page or an introduction.
+    if (!book || !filterValue([book.id])) return null
+    if (this.books) return { value: "", label: "Procurar em toda a Bíblia" }
+    // "1 Tessalonicenses" never breaks after its number.
+    const name = book.shortName.replace(/^(\d) /, "$1\u00a0")
+    return { value: book.id, label: `Procurar só em ${name}` }
+  }
+
+  /** Whether the results' list is what the page shows. */
+  get listShown(): boolean {
+    return (
+      !this.noSuchPassage &&
+      (this.hasSearched || this.pendingSearch) &&
+      !this.psalmChoice &&
+      !this.searchFailed &&
+      !this.nothingStored &&
+      // A reference being typed hides the list; the offer stays outside it.
+      !this.referenceTyped &&
+      this.searchResults.length > 0
+    )
+  }
+
+  takeOffer(books: string): void {
+    const searches = this.setBooks(books)
+    // With no search to say it, the new scope is said.
+    if (!searches) {
+      this.scopeSaid = this.books
+        ? `A procurar só em ${this.filter.label}`
+        : "A procurar em toda a Bíblia"
+    }
+  }
+
   bookName(bookId: string): string {
     return (
       (this.booksLoaded() && this.findBookById(bookId)?.shortName) || bookId
@@ -1751,6 +1893,8 @@ export class SearchComponent {
     const query =
       list ||
       (this.searchResults.length && !this.psalmChoice ? this.searchTerm : "")
+    // The way back returns to these words, which may not have answered yet.
+    if (query) this.memory.origin = { term: query, from: this.cameFrom }
     if (query && this.nativeChrome.ios) this.toast.showReturnToSearch(query)
   }
 
