@@ -984,6 +984,20 @@ describe("Mais365Component", () => {
     }
   })
 
+  // Owner: as tall as the podcast's logo has it, 154 × 205, read or not.
+  it("draws the star in the logo's proportions, lit and outlined", () => {
+    plan.done.set([1])
+    fixture.detectChanges()
+    const host = fixture.nativeElement as HTMLElement
+    for (const path of [".star-mark.lit path", ".star-mark .outline"]) {
+      const { width, height } = (
+        host.querySelector(`.days ${path}`) as SVGGraphicsElement
+      ).getBBox()
+      expect(width / height).toBeCloseTo(154 / 205, 1)
+      expect(height).toBeGreaterThan(21)
+    }
+  })
+
   describe("a star lighting up", () => {
     const day2 = { ...day1, day: 2, title: "Dia 2" }
     const host = () => fixture.nativeElement as HTMLElement

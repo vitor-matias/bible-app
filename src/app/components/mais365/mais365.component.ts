@@ -87,11 +87,11 @@ async function sharedPictures(due: Milestone): Promise<Pictures | null> {
 
 /** The +365 star, from the podcast's logo, on a 24 × 24 box: the header's too. */
 const STAR =
-  "M10.5,1H13.5V5C13.5,8.5 15.5,10.5 19,10.5H23V13.5H19C15.5,13.5 13.5,15.5 13.5,19V23H10.5V19C10.5,15.5 8.5,13.5 5,13.5H1V10.5H5C8.5,10.5 10.5,8.5 10.5,5Z"
+  "M10.87,1H13.13V5.08A5.69,5.69 0 0 0 18.81,10.77H20.27V13.23H18.81A5.69,5.69 0 0 0 13.13,18.92V23H10.87V18.92A5.69,5.69 0 0 0 5.19,13.23H3.73V10.77H5.19A5.69,5.69 0 0 0 10.87,5.08Z"
 
-/** The star with its outline's stroke (1.2) kept inside STAR's edge. */
+/** The star's outline, for a stroke of 1: just past STAR's edge, or its thin arms would fill. */
 const STAR_OUTLINE =
-  "M11.1,1.6H12.9V5C12.9,8.83 15.17,11.1 19,11.1H22.4V12.9H19C15.17,12.9 12.9,15.17 12.9,19V22.4H11.1V19C11.1,15.17 8.83,12.9 5,12.9H1.6V11.1H5C8.83,11.1 11.1,8.83 11.1,5Z"
+  "M11.17,1.3H12.83V5.08A5.99,5.99 0 0 0 18.81,11.07H19.97V12.93H18.81A5.99,5.99 0 0 0 12.83,18.92V22.7H11.17V18.92A5.99,5.99 0 0 0 5.19,12.93H4.03V11.07H5.19A5.99,5.99 0 0 0 11.17,5.08Z"
 
 /** For the posts a shared milestone ends up in. */
 const HASHTAGS = "#mais365 #Podcast365 #Bíblia"

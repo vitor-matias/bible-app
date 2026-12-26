@@ -8,7 +8,7 @@
 .star-mark .check {
   fill: none;
   stroke: currentcolor;
-  stroke-width: 1.2;
+  stroke-width: 1;
 }
 
 .day-mark .outline {
@@ -17,7 +17,7 @@
 
 /* As heavy as the share icon beside it. */
 .mark .outline {
-  stroke-width: 1.5;
+  stroke-width: 1.2;
 }
 
 .star-mark .check {
