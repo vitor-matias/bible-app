@@ -99,7 +99,7 @@ describe("ReaderMenuComponent", () => {
       expect(entry()?.textContent).toContain("Voltar ao modo de leitura")
       openSheet()
       expect(sheet()?.textContent).not.toContain("Texto contínuo")
-      expect(sheet()?.textContent).toContain("Alinhamento")
+      expect(sheet()?.textContent).toContain("Justificado")
     })
 
     // Asked for, and its chunk never came: the page is still the reader's.
@@ -171,7 +171,7 @@ describe("ReaderMenuComponent", () => {
   }
 
   const alignGroup = () =>
-    sheet()?.querySelector('[aria-labelledby="align-label"]') ?? null
+    sheet()?.querySelector('[aria-label="Alinhamento"]') ?? null
 
   it("offers the text alignment with a view mode, or when asked for", () => {
     open("scrolling", null)
@@ -434,7 +434,7 @@ describe("ReaderMenuComponent", () => {
         "radiogroup",
       ])
       expect(sheet()?.textContent).toMatch(
-        /Tamanho do texto.*A−.*120%.*A\+.*Tema.*Automático.*Claro.*Escuro.*Leitura.*Página a página.*Texto contínuo.*Alinhamento.*Justificado.*À esquerda.*Tipo de letra.*Literata.*Atkinson.*OpenDyslexic.*Espaçamento.*Normal.*Amplo.*Muito amplo/s,
+        /A−.*120%.*A\+.*Automático.*Claro.*Escuro.*Página a página.*Texto contínuo.*Justificado.*À esquerda.*Literata.*Atkinson.*OpenDyslexic.*Normal.*Amplo.*Muito amplo/s,
       )
       expect(sheet()?.querySelector('[role="radio"]')).not.toBeNull()
       expect(sheet()?.querySelector("h2")?.textContent).toBe(

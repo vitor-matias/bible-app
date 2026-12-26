@@ -57,7 +57,7 @@ describe("TextThemeSheetComponent", () => {
     const host = create(false, align)
     const chosen = () =>
       host.querySelector(
-        '[aria-labelledby="align-label"] .mat-button-toggle-checked',
+        '[aria-label="Alinhamento"] .mat-button-toggle-checked',
       )?.textContent
     expect(chosen()).toContain("Justificado")
 
@@ -138,13 +138,13 @@ describe("TextThemeSheetComponent", () => {
     }
   })
 
-  it("sets the typeface and the spacing, and says who the typeface is for", async () => {
+  it("sets the typeface and the spacing", () => {
     const root = document.documentElement
     const host = create()
     const style = TestBed.inject(ReadingStyleService)
     const choose = (name: string) =>
       Array.from(host.querySelectorAll<HTMLElement>("mat-button-toggle button"))
-        .find((b) => b.textContent?.trim() === name)
+        .find((b) => b.textContent?.trim().endsWith(name))
         ?.click()
     try {
       choose("OpenDyslexic")
@@ -153,11 +153,6 @@ describe("TextThemeSheetComponent", () => {
       expect(style.font()).toBe("opendyslexic")
       expect(style.spacing()).toBe("wide")
       expect(root.classList).toContain("font-opendyslexic")
-      await vi.waitFor(() =>
-        expect(host.querySelector("#font-note")?.textContent).toContain(
-          "dislexia",
-        ),
-      )
     } finally {
       style.setFont("literata")
       style.setSpacing("normal")
@@ -165,7 +160,7 @@ describe("TextThemeSheetComponent", () => {
   })
 
   // As the apps' menus have them.
-  it("offers the choices in the apps' order, each typeface's name in it", () => {
+  it("offers the choices in the apps' order, an icon to each", () => {
     const host = create()
     ;(
       TestBed.inject<TextThemeSheetData>(MAT_BOTTOM_SHEET_DATA)
@@ -175,7 +170,11 @@ describe("TextThemeSheetComponent", () => {
     const texts = (selector: string) =>
       Array.from(host.querySelectorAll(selector), (e) => e.textContent?.trim())
 
-    expect(texts(".choice-label:not(#font-note)")).toEqual([
+    expect(
+      Array.from(host.querySelectorAll(".choice > [aria-label]"), (e) =>
+        e.getAttribute("aria-label"),
+      ),
+    ).toEqual([
       "Tamanho do texto",
       "Tema",
       "Leitura",
@@ -183,16 +182,16 @@ describe("TextThemeSheetComponent", () => {
       "Tipo de letra",
       "Espaçamento",
     ])
-    expect(texts('[aria-labelledby="view-label"] mat-button-toggle')).toEqual([
-      "Página a página",
-      "Texto contínuo",
+    expect(texts('[aria-label="Leitura"] mat-button-toggle')).toEqual([
+      expect.stringContaining("Página a página"),
+      expect.stringContaining("Texto contínuo"),
     ])
+    // Every choice has its icon, or its typeface's "Aa".
+    expect(
+      host.querySelectorAll("mat-button-toggle :is(mat-icon, .sample)").length,
+    ).toBe(host.querySelectorAll("mat-button-toggle").length)
     const family = (name: string) =>
-      getComputedStyle(
-        host.querySelector(
-          `.in-${name} .mat-button-toggle-label-content`,
-        ) as Element,
-      ).fontFamily
+      getComputedStyle(host.querySelector(`.in-${name}`) as Element).fontFamily
     expect(family("literata")).toContain("Literata")
     expect(family("atkinson")).toContain("Atkinson")
     expect(family("opendyslexic")).toContain("OpenDyslexic")
@@ -213,10 +212,6 @@ describe("TextThemeSheetComponent", () => {
       expect((host.firstElementChild as HTMLElement).offsetHeight).toBeLessThan(
         812 * 0.6,
       )
-      // Hidden, the labels still name their choices.
-      const theme = host.querySelector("#theme-label") as HTMLElement
-      expect(theme.offsetHeight).toBe(0)
-      expect(theme.textContent).toBe("Tema")
     } finally {
       await page.viewport(800, 600)
     }
@@ -235,7 +230,7 @@ describe("TextThemeSheetComponent", () => {
         const pressed = () =>
           host
             .querySelector(
-              '[aria-labelledby="align-label"] [aria-pressed="true"], [aria-labelledby="align-label"] [aria-checked="true"]',
+              '[aria-label="Alinhamento"] [aria-pressed="true"], [aria-label="Alinhamento"] [aria-checked="true"]',
             )
             ?.textContent?.trim()
         const data = TestBed.inject<TextThemeSheetData>(MAT_BOTTOM_SHEET_DATA)
@@ -243,13 +238,13 @@ describe("TextThemeSheetComponent", () => {
           document.body.append(pages)
           ;(data.viewMode as WritableSignal<"scrolling" | "paged">).set("paged")
         })
-        await vi.waitFor(() => expect(pressed()).toBe("Justificado"))
+        await vi.waitFor(() => expect(pressed()).toContain("Justificado"))
 
         Array.from(host.querySelectorAll<HTMLElement>("button"))
           .find((b) => b.textContent?.includes("Página a página"))
           ?.click()
 
-        await vi.waitFor(() => expect(pressed()).toBe("À esquerda"))
+        await vi.waitFor(() => expect(pressed()).toContain("À esquerda"))
       } finally {
         pages.remove()
         await page.viewport(800, 600)

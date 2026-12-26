@@ -313,16 +313,6 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
                     selected = font,
                     compact = compact,
                 ) { chrome.send("reading-font-$it") }
-                // Who each is for: the names say nothing to most readers.
-                Text(
-                    when (font) {
-                        "atkinson" -> "Letras fáceis de distinguir, pensada para a baixa visão."
-                        "opendyslexic" -> "Pensada para leitores com dislexia."
-                        else -> "Com serifas, como num livro impresso."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             state.textSpacing?.let { spacing ->
                 if (!compact) Caption("Espaçamento")

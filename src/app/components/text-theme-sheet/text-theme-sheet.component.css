@@ -10,16 +10,14 @@ h2 {
   font-weight: 500;
 }
 
+/* No captions, but for a screen reader: the icons say what each row is of, and
+   the sheet has to leave the text above it in view, to be watched as it
+   changes. */
 .choice {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-top: 16px;
-}
-
-.choice-label {
-  font-size: 0.875rem;
-  opacity: 0.75;
+  margin-top: 12px;
 }
 
 /* In the text's own colours: the Material theme's brown, for the unchosen
@@ -55,24 +53,35 @@ mat-button-toggle {
 }
 
 .choice ::ng-deep .mat-button-toggle-label-content {
-  line-height: 44px;
-  padding: 0 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 18px;
+  padding: 6px 4px;
 }
 
-/* Each typeface's name in it. */
-.in-literata ::ng-deep .mat-button-toggle-label-content {
+.choice mat-icon,
+.sample {
+  height: 24px;
+  line-height: 24px;
+  color: inherit;
+}
+
+/* "Aa" in each typeface, where the other choices have their icon. */
+.sample {
+  font-size: 1.25rem;
+}
+
+.in-literata {
   font-family: "Literata Variable", serif;
 }
 
-.in-atkinson ::ng-deep .mat-button-toggle-label-content {
+.in-atkinson {
   font-family: "Atkinson Hyperlegible Next Variable", sans-serif;
 }
 
-.in-opendyslexic ::ng-deep .mat-button-toggle-label-content {
+.in-opendyslexic {
   font-family: "OpenDyslexic", sans-serif;
-  /* Set wide: smaller, or its button takes the others' room. */
-  font-size: 0.75rem;
-  letter-spacing: normal;
 }
 
 .close-button {
@@ -102,27 +111,4 @@ mat-button-toggle {
   flex: 1 1 0;
   text-align: center;
   font-variant-numeric: tabular-nums;
-}
-
-/* A phone: no taller than it must be, so the text above can be watched as it
-   changes. What the choices say themselves goes unsaid, but to a screen
-   reader (aria-labelledby reads a hidden label). */
-@media (max-width: 767px), (max-height: 600px) {
-  .choice {
-    margin-top: 12px;
-  }
-
-  .self-evident {
-    display: none;
-  }
-
-  .size-choice {
-    flex-direction: row;
-    align-items: center;
-    margin-top: 4px;
-  }
-
-  .size-row {
-    flex: 1;
-  }
 }
