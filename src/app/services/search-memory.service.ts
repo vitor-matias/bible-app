@@ -15,6 +15,9 @@ export interface SearchSnapshot {
   pageScrollTop: number
 }
 
+/** Marks the navigation of «Voltar à pesquisa» (ToastService). */
+export const RETURN_TO_SEARCH = "return-to-search"
+
 /**
  * The last search, kept while the app runs: Back from a result returns to
  * /search?q=… and finds the list where it was, without asking the server
@@ -24,4 +27,6 @@ export interface SearchSnapshot {
 @Injectable({ providedIn: "root" })
 export class SearchMemoryService {
   last: SearchSnapshot | null = null
+  /** The book page the search for `term` was opened from. */
+  origin: { term: string; from: string } | null = null
 }

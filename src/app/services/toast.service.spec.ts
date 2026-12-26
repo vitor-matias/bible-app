@@ -232,6 +232,7 @@ describe("ToastService", () => {
     options.onTap()
     expect(navigate).toHaveBeenCalledWith(["/search"], {
       queryParams: { q: "bom pastor" },
+      info: "return-to-search",
     })
   })
 
