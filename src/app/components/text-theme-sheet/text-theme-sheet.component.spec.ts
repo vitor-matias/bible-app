@@ -198,6 +198,30 @@ describe("TextThemeSheetComponent", () => {
     expect(family("opendyslexic")).toContain("OpenDyslexic")
   })
 
+  // The sheet hid the text whose size it changes.
+  it("leaves a phone's text in view above it", async () => {
+    await page.viewport(375, 812)
+    try {
+      const host = create()
+      ;(
+        TestBed.inject<TextThemeSheetData>(MAT_BOTTOM_SHEET_DATA)
+          .textSize as WritableSignal<TextSize | null>
+      ).set({ percent: 100, min: 50, max: 200, canReset: false })
+      TestBed.tick()
+
+      expect(host.querySelector(".size-row")).not.toBeNull()
+      expect((host.firstElementChild as HTMLElement).offsetHeight).toBeLessThan(
+        812 * 0.6,
+      )
+      // Hidden, the labels still name their choices.
+      const theme = host.querySelector("#theme-label") as HTMLElement
+      expect(theme.offsetHeight).toBe(0)
+      expect(theme.textContent).toBe("Tema")
+    } finally {
+      await page.viewport(800, 600)
+    }
+  })
+
   describe("the alignment choice", () => {
     // With no choice made, two columns of pages are left-aligned where one
     // wide column is justified: the sheet shows what is on screen.

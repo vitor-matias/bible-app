@@ -377,9 +377,9 @@ private fun TextSizeControls(chrome: ChromeController, size: TextSize?, compact:
 
 /**
  * Below this height (dp, the whole window) the text sheet, at full size,
- * leaves no page above it to watch the text change: a 360 × 640 phone.
+ * leaves no text above it to watch change: any phone, but not a tablet.
  */
-private const val COMPACT_TEXT_SHEET_BELOW = 760f
+private const val COMPACT_TEXT_SHEET_BELOW = 1000f
 
 /** Whether a window this tall (dp) gets the compact text sheet. */
 internal fun compactTextSheet(windowHeight: Float): Boolean = windowHeight < COMPACT_TEXT_SHEET_BELOW

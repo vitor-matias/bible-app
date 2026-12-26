@@ -103,3 +103,26 @@ mat-button-toggle {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+
+/* A phone: no taller than it must be, so the text above can be watched as it
+   changes. What the choices say themselves goes unsaid, but to a screen
+   reader (aria-labelledby reads a hidden label). */
+@media (max-width: 767px), (max-height: 600px) {
+  .choice {
+    margin-top: 12px;
+  }
+
+  .self-evident {
+    display: none;
+  }
+
+  .size-choice {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 4px;
+  }
+
+  .size-row {
+    flex: 1;
+  }
+}

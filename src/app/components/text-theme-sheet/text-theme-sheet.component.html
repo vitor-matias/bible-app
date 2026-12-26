@@ -7,7 +7,7 @@
   </div>
 
   @if (data.textSize(); as size) {
-  <div class="choice">
+  <div class="choice size-choice">
     <span class="choice-label" id="size-label">Tamanho do texto</span>
     <!-- Not a choice among options: a step either way. At a limit the button
          does nothing but keeps the focus it had. -->
@@ -22,7 +22,7 @@
   }
 
   <div class="choice">
-    <span class="choice-label" id="theme-label">Tema</span>
+    <span class="choice-label self-evident" id="theme-label">Tema</span>
     <mat-button-toggle-group aria-labelledby="theme-label" hideSingleSelectionIndicator [value]="mode()"
       (change)="setTheme($event.value)">
       <mat-button-toggle value="system">Automático</mat-button-toggle>
@@ -33,7 +33,7 @@
 
   @if (data.viewMode(); as view) {
   <div class="choice">
-    <span class="choice-label" id="view-label">Leitura</span>
+    <span class="choice-label self-evident" id="view-label">Leitura</span>
     <mat-button-toggle-group aria-labelledby="view-label" hideSingleSelectionIndicator [value]="view"
       (change)="setView($event.value)">
       <mat-button-toggle value="paged">Página a página</mat-button-toggle>
@@ -44,7 +44,7 @@
 
   @if (data.alignment) {
   <div class="choice">
-    <span class="choice-label" id="align-label">Alinhamento</span>
+    <span class="choice-label self-evident" id="align-label">Alinhamento</span>
     <mat-button-toggle-group aria-labelledby="align-label" hideSingleSelectionIndicator [value]="ragged ? 'left' : 'justified'"
       (change)="setRagged($event.value === 'left')">
       <mat-button-toggle value="justified">Justificado</mat-button-toggle>
