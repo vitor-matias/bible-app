@@ -1919,6 +1919,8 @@ export class SearchComponent {
     const end = /-(\d+),(\d+)$/.exec(verses ?? "")
     if (!end) return
     const [endChapter, endVerse] = end.slice(1).map(Number)
+    // «Mt 28,16-29,5»: there is no chapter 29 to go on to.
+    if (endChapter > book.chapterCount) return
     const next = chapter + 1
     const rest = next < endChapter ? `1-${endChapter},${endVerse}` : undefined
     const label = passageLabel(

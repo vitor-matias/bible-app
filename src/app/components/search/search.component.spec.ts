@@ -2881,6 +2881,13 @@ describe("SearchComponent", () => {
           },
         )
 
+        // «Mt 28,16-29,5» went on «em Mateus 29», which there is none of.
+        it("goes on nowhere past the book's last chapter", async () => {
+          const { toast } = await submit(luke.chapterCount + 1, 5)
+          expect(router.navigate).toHaveBeenCalled()
+          expect(toast).not.toHaveBeenCalled()
+        })
+
         // «Lc 15,11-15,20» marked 11 to 32, and went on «em Lucas 16,1-20».
         it("goes on nowhere if it ends in the same chapter", async () => {
           const { label, toast } = await submit(15, 20)
@@ -4521,6 +4528,62 @@ describe("SearchComponent", () => {
       links[1].click()
       expect(router.navigate).toHaveBeenCalledWith(["/", "sl", "95"], {
         queryParams: { verseStart: 6, verseEnd: 7 },
+      })
+    })
+
+    // The liturgy's 113 is 115 here from verse 9 on: a list moves with it.
+    describe("with a list of verses", () => {
+      const submit = async (length: (chapter: number) => number) => {
+        apiService.getChapter.mockImplementation((_book, chapter) =>
+          of({
+            bookId: "psa",
+            number: chapter,
+            verses: Array.from({ length: length(chapter) }, (_, i) => ({
+              number: i + 1,
+            })),
+          } as Chapter),
+        )
+        referenceService.extract.mockReturnValue([
+          {
+            match: "Sl 113,9-10.12",
+            index: 0,
+            book: "Sl",
+            chapter: 113,
+            verses: [
+              { type: "range", start: 9, end: 10 },
+              { type: "single", verse: 12 },
+            ],
+          },
+        ])
+        await component.onSearchSubmit("Sl 113,9-10.12")
+        fixture.detectChanges()
+      }
+
+      it("numbers them on each choice as that psalm has them", async () => {
+        await submit(() => 19)
+
+        expect(component.psalmChoice).toEqual([
+          expect.objectContaining({ psalm: 113, verses: "9-10.12" }),
+          expect.objectContaining({ psalm: 115, verses: "1-2.4" }),
+        ])
+        const link = (
+          fixture.nativeElement as HTMLElement
+        ).querySelectorAll<HTMLAnchorElement>("a.result-card")[1]
+        expect(link.getAttribute("href")).toContain("verses=1-2.4")
+        link.click()
+        expect(router.navigate).toHaveBeenCalledWith(["/", "sl", "115"], {
+          queryParams: expect.objectContaining({ verses: "1-2.4" }),
+        })
+      })
+
+      it("renumbers them when only one psalm has the verses", async () => {
+        router.navigate.mockResolvedValue(true)
+        await submit((chapter) => (chapter === 113 ? 9 : 19))
+
+        expect(component.psalmChoice).toBeNull()
+        expect(router.navigate).toHaveBeenCalledWith(["/", "psa", 115], {
+          queryParams: expect.objectContaining({ verses: "1-2.4" }),
+        })
       })
     })
 
