@@ -19,6 +19,7 @@ final class SearchFilterController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Onde pesquisar"
+        tableView.backgroundColor = formBackground
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "option")
         navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
@@ -48,6 +49,9 @@ final class SearchFilterController: UITableViewController {
         var content = cell.defaultContentConfiguration()
         content.text = books.isEmpty ? "Toda a Bíblia" : filter.sections[indexPath.section - 1].options[indexPath.row].label
         cell.contentConfiguration = content
+        // As the other sheets: the system's row colour changes with the sheet's
+        // elevation, and some rows kept the darker one on a phone.
+        cell.backgroundColor = formRowBackground
         let ticked = books.isEmpty ? chosen.isEmpty : chosen.isSuperset(of: books)
         cell.accessoryType = ticked ? .checkmark : .none
         cell.accessibilityTraits = ticked ? [.button, .selected] : .button
