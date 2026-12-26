@@ -232,7 +232,9 @@ data class ChromeState(
     val canShare: Boolean = false,
     /** Today's +365 episode is not read yet: a dot on its button. */
     val podcastBadge: Boolean = false,
-    /** +365 has a bar button: not once today's reading is done. ⋮ offers it either way. */
+    /** Read up to today, none behind: the +365 star shines. */
+    val podcastUpToDate: Boolean = false,
+    /** +365 has a bar button: not once today's reading is done, unless all is up to date. ⋮ offers it either way. */
     val podcastButton: Boolean = true,
     val canReport: Boolean = false,
     /** The colour name of the ribbon on this chapter ("red"), if any. */
@@ -296,6 +298,7 @@ data class ChromeState(
                 listening = call.getBoolean("listening", false)!!,
                 canShare = call.getBoolean("canShare", false)!!,
                 podcastBadge = call.getBoolean("podcastBadge", false)!!,
+                podcastUpToDate = call.getBoolean("podcastUpToDate", false)!!,
                 podcastButton = call.getBoolean("podcastButton", true)!!,
                 canReport = call.getBoolean("canReport", false)!!,
                 bookmarkColor = call.getString("bookmarkColor"),

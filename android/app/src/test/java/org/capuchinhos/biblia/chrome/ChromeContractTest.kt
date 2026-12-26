@@ -98,6 +98,7 @@ class ChromeContractTest {
     @Test
     fun readsThePodcast() {
         val state = fixture("reader-podcast")
+        assertTrue(state.podcastUpToDate)
         assertNull(state.autoScroll)
         assertEquals(
             PodcastState(

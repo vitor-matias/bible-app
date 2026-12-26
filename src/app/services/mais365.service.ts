@@ -351,6 +351,39 @@ export const streakRun = (
   return { length, start }
 }
 
+/** Whole days from one local "YYYY-MM-DD" to another. */
+const daysBetween = (from: string, to: string): number => {
+  const utc = (day: string) => {
+    const [y, m, d] = day.split("-").map(Number)
+    return Date.UTC(y, m - 1, d)
+  }
+  return Math.round((utc(to) - utc(from)) / 86_400_000)
+}
+
+/**
+ * How far behind the reader's own pace: a day a day since the first day
+ * they read (today's isn't due before tomorrow), less the days read; never
+ * more than the days out and unread. Counted from the newest day out, a
+ * late starter was "278 dias em atraso" after their first.
+ */
+export const daysBehind = (
+  days: PlanDay[],
+  done: number[],
+  doneOn: Record<number, string>,
+  today: string,
+): number => {
+  // An introduction (Dia 0) has no readings: heard first, it would start a
+  // pace the days read never meet.
+  const due = days.filter((day) => day.readings.length)
+  const read = due.filter((day) => done.includes(day.day))
+  // The earliest of the days read now ("YYYY-MM-DD" sorts as dates do): a
+  // day unmarked keeps its date, but isn't read.
+  const [first] = read.flatMap((day) => doneOn[day.day] ?? []).sort()
+  if (!first) return 0
+  const pace = Math.max(1, daysBetween(first, today))
+  return Math.max(0, Math.min(due.length - read.length, pace - read.length))
+}
+
 /** The runs celebrated: a week, a month, a hundred days, a year. */
 export const STREAK_MILESTONES = [
   3, 7, 14, 30, 50, 100, 150, 200, 250, 300, 365,
@@ -516,14 +549,17 @@ export class Mais365Service {
     this.open(reading, path !== "/mais365")
   }
 
-  /** Asked for by the plan's page: every reader page has this service. */
+  /**
+   * Asked for by the plan's page, and once today's reading is done, to tell
+   * whether the plan is up to date: every reader page has this service.
+   */
   private readonly wanted = signal(false)
   /**
    * The days from bible-api (the introductions after the day they came out
    * with), light: without verse timings, which start() fetches for its day.
    */
   readonly plan = rxResource({
-    params: () => (this.wanted() ? true : undefined),
+    params: () => (this.wanted() || this.readToday() ? true : undefined),
     stream: () =>
       this.http
         .get<{ days: PlanDay[] }>(`${apiBaseUrl}/mais365`)
@@ -571,11 +607,24 @@ export class Mais365Service {
         .sort()
         .at(-1) ?? null,
   )
+  private readonly readToday = computed(
+    () => this.lastReadOn() === this.clockDay(),
+  )
   /**
-   * Whether the bar gives +365 a button of its own: not once today's reading is done (owner), and
-   * always for someone who never used it. The menu offers it either way.
+   * Today's reading done and none behind, by the page's own «em atraso»: the
+   * +365 button's star shines, until the next day. Not before the days load.
    */
-  readonly offered = computed(() => this.lastReadOn() !== this.clockDay())
+  readonly upToDate = computed(
+    () =>
+      this.readToday() &&
+      this.days().length > 0 &&
+      !daysBehind(this.days(), this.done(), this.doneOn(), this.clockDay()),
+  )
+  /**
+   * Whether the bar gives +365 a button of its own: not once today's reading is done (owner), unless
+   * its star shines (owner), and always for someone who never used it. The menu offers it either way.
+   */
+  readonly offered = computed(() => !this.readToday() || this.upToDate())
 
   /** The header's dot on the +365 button; see `unreadToday`. */
   readonly unreadToday = computed(

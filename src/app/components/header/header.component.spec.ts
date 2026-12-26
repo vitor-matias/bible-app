@@ -24,7 +24,7 @@ import {
   BuildVersionService,
   type DisplayVersion,
 } from "../../services/build-version.service"
-import { Mais365Service } from "../../services/mais365.service"
+import { Mais365Service, type PlanDay } from "../../services/mais365.service"
 import { MARK_COLORS } from "../../services/marks.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
@@ -57,6 +57,30 @@ import {
   type TextThemeSheetData,
 } from "../text-theme-sheet/text-theme-sheet.component"
 import { HeaderComponent } from "./header.component"
+
+/** A day of +365 with a reading, which counts toward its pace. */
+const planDay = (day: number): PlanDay => ({
+  day,
+  title: `Dia ${day}`,
+  theme: `Dia ${day}`,
+  url: `dia${day}`,
+  duration: 100,
+  reflection: 90,
+  readings: [
+    {
+      bookId: "gen",
+      bookName: "Génesis",
+      chapter: day,
+      episode: {
+        day,
+        title: `Dia ${day}`,
+        url: `dia${day}`,
+        start: 0,
+        end: 90,
+      },
+    },
+  ],
+})
 
 describe("HeaderComponent", () => {
   let component: HeaderComponent
@@ -621,6 +645,42 @@ describe("HeaderComponent", () => {
       )
     })
 
+    // Owner: a shining star on the button while the plan is up to date.
+    it("lights the +365 star, and says so, with the days read up to today", () => {
+      setWidths(1200, 200)
+      const button = () =>
+        fixture.nativeElement.querySelector(".podcastButton") as HTMLElement
+      expect(button().classList).not.toContain("up-to-date")
+
+      const plan = TestBed.inject(Mais365Service)
+      plan.days.set([planDay(1), planDay(2)])
+      plan.done.set([1])
+      plan.doneOn.set({ 1: plan.clockDay() })
+      fixture.detectChanges()
+
+      expect(button().classList).toContain("up-to-date")
+      expect(button().querySelector(".badge-dot")).toBeNull()
+      expect(button().getAttribute("aria-label")).toBe(
+        "+365: ler um pouco por dia, leituras em dia",
+      )
+
+      // The next day, its episode is due.
+      plan.clockDay.set("2999-01-01")
+      fixture.detectChanges()
+      expect(button().classList).not.toContain("up-to-date")
+    })
+
+    it("lights the menu's +365 star when the button has no room", () => {
+      const plan = TestBed.inject(Mais365Service)
+      plan.days.set([planDay(1)])
+      plan.done.set([1])
+      plan.doneOn.set({ 1: plan.clockDay() })
+      setWidths(1200, 1190)
+
+      expect(menuEntries()).toContain("leituras em dia")
+      expect(document.querySelector(".plan-star.lit")).toBeTruthy()
+    })
+
     it("shows no dot when the reader turned it off", () => {
       const plan = TestBed.inject(Mais365Service)
       plan.done.set([1])
@@ -633,7 +693,7 @@ describe("HeaderComponent", () => {
     })
 
     // Owner: the button only while there is something to do; the menu keeps the way in.
-    it("moves +365 into the menu once today's reading is done", () => {
+    it("moves +365 into the menu once today's reading is done, others behind", () => {
       setWidths(1200, 200)
       const plan = TestBed.inject(Mais365Service)
       plan.done.set([1])
@@ -2498,13 +2558,19 @@ describe("HeaderComponent with the iOS native bars", () => {
     expect(lastState().podcastBadge).toBe(true)
   })
 
-  it("asks for no +365 button once today's reading is done", () => {
+  it("asks for no +365 button once today's reading is done, unless up to date", () => {
     expect(lastState().podcastButton).toBe(true)
     const plan = TestBed.inject(Mais365Service)
     plan.done.set([1])
     plan.doneOn.set({ 1: plan.clockDay() })
     TestBed.tick()
     expect(lastState().podcastButton).toBe(false)
+    expect(lastState().podcastUpToDate).toBe(false)
+
+    plan.days.set([planDay(1)])
+    TestBed.tick()
+    expect(lastState().podcastButton).toBe(true)
+    expect(lastState().podcastUpToDate).toBe(true)
   })
 
   it("sends no dot once the reader turned it off", () => {
@@ -2570,6 +2636,7 @@ describe("HeaderComponent with the iOS native bars", () => {
       canShare: true,
       canReport: true,
       podcastBadge: false,
+      podcastUpToDate: false,
       podcastButton: true,
       bookmarkColor: null,
       bookmarkName: null,

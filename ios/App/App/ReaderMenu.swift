@@ -36,6 +36,12 @@ enum ReaderMenu {
         return (left, rightOrder.filter { shown.contains($0) && !left.contains($0) })
     }
 
+    private static let star = UIImage(named: "Mais365Star")?.withRenderingMode(.alwaysTemplate)
+    private static let litStar = UIImage(named: "Mais365StarLit")?.withRenderingMode(.alwaysTemplate)
+
+    /// The +365 star, in its glow while the plan is up to date.
+    static func podcastStar(_ state: ChromeState) -> UIImage? { state.podcastUpToDate ? litStar : star }
+
     private static func action(_ title: String, _ symbol: String, _ id: String, keepsOpen: Bool = false,
                                send: @escaping (String) -> Void) -> UIAction {
         let action = UIAction(title: title, image: UIImage(systemName: symbol)) { _ in send(id) }
@@ -155,8 +161,10 @@ enum ReaderMenu {
         // The +365 star, the podcast's own mark (owner), as a template like the symbols around it.
         if !onBar.contains(.podcast) {
             let plan = action("+365: ler um pouco por dia", "calendar", "plan", send: send)
-            plan.image = UIImage(named: "Mais365Star") ?? plan.image
-            if state.podcastBadge, #available(iOS 16.0, *) { plan.subtitle = "Por ler hoje" }
+            plan.image = podcastStar(state) ?? plan.image
+            if #available(iOS 16.0, *) {
+                plan.subtitle = state.podcastUpToDate ? "Leituras em dia" : state.podcastBadge ? "Por ler hoje" : nil
+            }
             reading.append(plan)
         }
         if state.canShare, !onBar.contains(.share) {

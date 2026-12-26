@@ -39,6 +39,7 @@ const READER: ReaderChrome = {
   canShare: true,
   canReport: true,
   podcastBadge: false,
+  podcastUpToDate: false,
   podcastButton: true,
   bookmarkColor: null,
   bookmarkName: null,

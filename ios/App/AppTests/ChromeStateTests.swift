@@ -487,6 +487,22 @@ final class ChromeStateTests: XCTestCase {
         if #available(iOS 26.0, *) { XCTAssertNil(chrome.podcastItem.badge) }
     }
 
+    func testPodcastStarShinesWhileUpToDate() throws {
+        var state = try fixture("reader-podcast")
+        XCTAssertTrue(state.podcastUpToDate)
+        let chrome = ChromeViewController()
+        chrome.barButtonsShown = Set(ReaderMenu.BarButton.allCases)
+        _ = chrome.readerRightItems(state)
+        let lit = try XCTUnwrap(UIImage(named: "Mais365StarLit"))
+        XCTAssertEqual(chrome.podcastItem.image?.size, lit.size)
+        XCTAssertEqual(chrome.podcastItem.image?.renderingMode, .alwaysTemplate)
+        XCTAssertTrue(chrome.podcastItem.accessibilityLabel?.contains("leituras em dia") == true)
+        state.podcastUpToDate = false
+        _ = chrome.readerRightItems(state)
+        XCTAssertNotEqual(chrome.podcastItem.image?.size, lit.size)
+        XCTAssertEqual(chrome.podcastItem.accessibilityLabel, "+365: ler um pouco por dia")
+    }
+
     func testSidewaysButtonsAreSharedEvenly() {
         let all = Set(ReaderMenu.BarButton.allCases)
         // 852 pt: ⋯ and all seven fit; at 600 pt, Share and Auto-scroll go first.

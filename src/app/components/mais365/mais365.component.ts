@@ -29,6 +29,7 @@ import { appConfig, shareableUrl } from "../../config"
 import { AnalyticsService } from "../../services/analytics.service"
 import { historyDepth } from "../../services/depth-location-strategy"
 import {
+  daysBehind,
   Mais365Service,
   type PlanDay,
   type PlanSection,
@@ -574,29 +575,15 @@ export class Mais365Component implements OnInit, OnDestroy {
     )
   }
 
-  /**
-   * How far behind the reader's own pace: a day a day since the first day
-   * they read (today's isn't due before tomorrow), less the days read; never
-   * more than the days out and unread. Counted from the newest day out, a
-   * late starter was "278 dias em atraso" after their first.
-   */
-  protected readonly behind = computed(() => {
-    // The earliest of the days read now ("YYYY-MM-DD" sorts as dates do):
-    // a day unmarked keeps its date, but isn't read. An introduction (Dia 0)
-    // has no readings: heard first, it would start a pace read() never meets.
-    const dates = this.plan.doneOn()
-    const [first] = this.plan
-      .days()
-      .filter((day) => day.readings.length && this.isDone(day))
-      .flatMap((day) => dates[day.day] ?? [])
-      .sort()
-    if (!first) return 0
-    const due = Math.max(1, daysBetween(first, this.plan.clockDay()))
-    const unread = this.plan
-      .days()
-      .filter((day) => day.readings.length && !this.isDone(day)).length
-    return Math.max(0, Math.min(unread, due - this.read()))
-  })
+  /** How far behind the reader's own pace; see `daysBehind`. */
+  protected readonly behind = computed(() =>
+    daysBehind(
+      this.plan.days(),
+      this.plan.done(),
+      this.plan.doneOn(),
+      this.plan.clockDay(),
+    ),
+  )
 
   protected followReading(event: MouseEvent, day: PlanDay): void {
     // A new tab or window: the plan stays here, with nothing to go back to.
@@ -919,13 +906,4 @@ export class Mais365Component implements OnInit, OnDestroy {
   protected playingDay(day: PlanDay): boolean {
     return this.plan.isActive(day) && this.player.playing()
   }
-}
-
-/** Whole days from one local "YYYY-MM-DD" to another. */
-const daysBetween = (from: string, to: string): number => {
-  const utc = (day: string) => {
-    const [y, m, d] = day.split("-").map(Number)
-    return Date.UTC(y, m - 1, d)
-  }
-  return Math.round((utc(to) - utc(from)) / 86_400_000)
 }

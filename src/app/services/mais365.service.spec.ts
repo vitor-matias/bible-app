@@ -236,6 +236,55 @@ describe("Mais365Service", () => {
   }
   const find = (plan: Mais365Service, n: number) =>
     plan.days().find(({ day }) => day === n) as PlanDay
+  // Owner: the +365 button's star shines while the plan is up to date.
+  it("is up to date with today's reading done and none behind, until the next day", async () => {
+    const plan = await create()
+    plan.clockDay.set("2026-12-02")
+    expect(plan.upToDate()).toBe(false)
+    plan.done.set([1])
+    plan.doneOn.set({ 1: "2026-12-02" })
+    expect(plan.upToDate()).toBe(true)
+    // The bar keeps its button for the star to show on.
+    expect(plan.offered()).toBe(true)
+    plan.clockDay.set("2026-12-03")
+    expect(plan.upToDate()).toBe(false)
+
+    // Begun three days before, one read since: Dia 3 is still behind.
+    plan.done.set([0, 1])
+    plan.doneOn.set({ 0: "2026-12-05", 1: "2026-12-02" })
+    plan.clockDay.set("2026-12-05")
+    expect(plan.upToDate()).toBe(false)
+    expect(plan.offered()).toBe(false)
+  })
+
+  it("loads the days by itself once today's reading is done, to tell", async () => {
+    const plan = await create()
+    TestBed.resetTestingModule()
+    localStorage.setItem("mais365Done", "[1]")
+    localStorage.setItem(
+      "mais365DoneOn",
+      JSON.stringify({ 1: plan.clockDay() }),
+    )
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: PodcastPlayerService, useValue: player },
+        { provide: Router, useValue: router },
+        { provide: ToastService, useValue: toast },
+        { provide: BookService, useValue: { findBookById: () => undefined } },
+        { provide: AnalyticsService, useValue: { track } },
+      ],
+    })
+    http = TestBed.inject(HttpTestingController)
+    const relaunched = TestBed.inject(Mais365Service)
+    TestBed.tick()
+    expect(relaunched.upToDate()).toBe(false)
+    http.expectOne(`${apiBaseUrl}/mais365`).flush({ days: PLAN })
+    await TestBed.inject(ApplicationRef).whenStable()
+    expect(relaunched.upToDate()).toBe(true)
+  })
+
   /** start(), its full copy answered. */
   const start = async (plan: Mais365Service, day: PlanDay) => {
     const started = plan.start(day)

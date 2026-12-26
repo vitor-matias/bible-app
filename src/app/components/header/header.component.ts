@@ -298,6 +298,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     // The native bars show the dot too: a change of day or of reading re-sends.
     effect(() => {
       this.mais365.unreadToday()
+      this.mais365.upToDate()
       this.mais365.offered()
       untracked(() => this.syncNativeChrome())
     })
@@ -747,6 +748,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       canShare: this.canShare,
       canReport: this.analyticsService.areAnalyticsAvailable(),
       podcastBadge: this.mais365.unreadToday(),
+      podcastUpToDate: this.mais365.upToDate(),
       podcastButton: this.mais365.offered(),
       buildVersion: this.version?.build ?? null,
       textSize: isAbout ? null : this.textSize(),

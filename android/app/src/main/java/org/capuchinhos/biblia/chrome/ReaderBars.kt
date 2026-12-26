@@ -232,7 +232,7 @@ internal fun ReaderBars(chrome: ChromeController, state: ChromeState, barColor: 
                             }
                         }
                         if (BarAction.Podcast in shown) {
-                            BarButton(R.drawable.ic_mais365_star, podcastLabel(state.podcastBadge), enabled, dot = state.podcastBadge) { chrome.send("plan") }
+                            BarButton(podcastStar(state.podcastUpToDate), podcastLabel(state.podcastBadge, state.podcastUpToDate), enabled, dot = state.podcastBadge) { chrome.send("plan") }
                         }
                         if (BarAction.Listen in shown) {
                             // Its chapter playing: filled in the accent, Material's selected icon button; a tap closes the player.
@@ -811,7 +811,8 @@ private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Bool
                 MenuItem(listenLabel(state.listening), R.drawable.ic_headphones) { choose("listen") }
             }
             if (BarAction.Podcast !in shown) {
-                MenuItem("+365: ler um pouco por dia", R.drawable.ic_mais365_star, supporting = "Por ler hoje".takeIf { state.podcastBadge }) { choose("plan") }
+                val standing = if (state.podcastUpToDate) "Leituras em dia" else "Por ler hoje".takeIf { state.podcastBadge }
+                MenuItem("+365: ler um pouco por dia", podcastStar(state.podcastUpToDate), supporting = standing) { choose("plan") }
             }
             if (BarAction.Appearance in wanted && BarAction.Appearance !in shown) {
                 MenuItem("Texto e aparência", R.drawable.ic_format_size) {
@@ -936,8 +937,15 @@ internal enum class BarAction { Search, Bookmarks, Listen, Podcast, Appearance }
 private const val TITLE_MIN_DP = 200
 private const val ACTION_DP = 48
 
-/** The +365 button's spoken label; unread today's episode is said too. */
-internal fun podcastLabel(badge: Boolean) = if (badge) "+365: ler um pouco por dia, por ler hoje" else "+365: ler um pouco por dia"
+/** The +365 button's spoken label; today's episode unread, or all read up to it, is said too. */
+internal fun podcastLabel(badge: Boolean, upToDate: Boolean = false) = "+365: ler um pouco por dia" + when {
+    upToDate -> ", leituras em dia"
+    badge -> ", por ler hoje"
+    else -> ""
+}
+
+/** The +365 star, in its glow while the plan is up to date. */
+internal fun podcastStar(upToDate: Boolean) = if (upToDate) R.drawable.ic_mais365_star_lit else R.drawable.ic_mais365_star
 
 /** ⋮ wears the +365 badge's dot while the +365 button, which would, is in its menu. */
 internal fun moreMenuDot(state: ChromeState, shown: Set<BarAction>): Boolean = state.podcastBadge && BarAction.Podcast !in shown

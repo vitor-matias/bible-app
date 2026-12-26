@@ -3033,6 +3033,16 @@ mat-toolbar .podcastButton {
   position: relative;
 }
 
+/* Up to date: its star in the glow a day read has on the plan's page. */
+mat-toolbar .podcastButton.up-to-date {
+  background: radial-gradient(
+    circle 16px,
+    color-mix(in srgb, antiquewhite 40%, transparent),
+    color-mix(in srgb, antiquewhite 15%, transparent) 55%,
+    transparent
+  );
+}
+
 mat-toolbar .badge-dot {
   position: absolute;
   top: 8px;

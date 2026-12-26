@@ -327,7 +327,10 @@ extension ChromeViewController {
         if #available(iOS 26.0, *) {
             if state.podcastBadge != (podcastItem.badge != nil) { podcastItem.badge = state.podcastBadge ? Self.unreadBadge : nil }
         }
-        podcastItem.accessibilityLabel = state.podcastBadge ? "+365: ler um pouco por dia, por ler hoje" : "+365: ler um pouco por dia"
+        let star = ReaderMenu.podcastStar(state)
+        if podcastItem.image !== star { podcastItem.image = star }
+        podcastItem.accessibilityLabel = "+365: ler um pouco por dia"
+            + (state.podcastUpToDate ? ", leituras em dia" : state.podcastBadge ? ", por ler hoje" : "")
         var items = barSplit.right.flatMap(barItems)
         if rightSpace.width > 0 { items.append(rightSpace) }
         return items

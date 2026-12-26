@@ -431,6 +431,14 @@ class ChromeInsetsTest {
         assertEquals("+365: ler um pouco por dia, por ler hoje", podcastLabel(true))
     }
 
+    @org.junit.Test
+    fun theStarShinesAndSaysSoWhileThePlanIsUpToDate() {
+        assertFalse(ChromeState().podcastUpToDate)
+        assertEquals("+365: ler um pouco por dia, leituras em dia", podcastLabel(badge = false, upToDate = true))
+        assertEquals(org.capuchinhos.biblia.R.drawable.ic_mais365_star_lit, podcastStar(true))
+        assertEquals(org.capuchinhos.biblia.R.drawable.ic_mais365_star, podcastStar(false))
+    }
+
     // Review (Pixel 9): with audio, +365 is in ⋮ at 411 dp, and its dot went unseen.
     @org.junit.Test
     fun theMoreButtonWearsTheBadgeOnlyWhileThePlusButtonIsInItsMenu() {

@@ -158,7 +158,9 @@ export interface ReaderChrome {
   canReport: boolean
   /** A dot on the +365 button: the plan was started and today's episode is unread. */
   podcastBadge: boolean
-  /** +365 has a button on the bar (today's reading isn't done); the menu offers it either way. */
+  /** The +365 button's star shines: today's episode is read, and none is behind. */
+  podcastUpToDate: boolean
+  /** +365 has a button on the bar (today's reading isn't done, or all is up to date); the menu offers it either way. */
   podcastButton: boolean
   /** The colour of the ribbon on this chapter, shown on the bookmark button. */
   bookmarkColor: string | null

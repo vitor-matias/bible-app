@@ -97,6 +97,8 @@ export class ReaderMenuComponent implements OnDestroy {
 
   /** Today's +365 episode is unread: a dot on its entry. */
   readonly podcastBadge = input(false)
+  /** Its days read up to today: the entry's star shines. */
+  readonly podcastUpToDate = input(false)
 
   readonly canShare = input(false)
   /** The passage a copied link names before it, as a share does; none, the link alone. */
