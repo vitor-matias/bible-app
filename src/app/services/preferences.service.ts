@@ -7,6 +7,16 @@ import { safeLocalStorage } from "../utils/web-storage"
 export class PreferencesService {
   private storageRef: Storage | null = null
 
+  /**
+   * Whether the window suits two pages (getViewMode). Looked at once, as the
+   * app starts: later the soft keyboard shortens an Android tablet's window,
+   * and a reader made then (a search result) would open the other way.
+   */
+  private readonly wideWindow =
+    globalThis.matchMedia?.(
+      "(min-width: 1024px) and (min-height: 600px) and (orientation: landscape)",
+    ).matches === true
+
   /** localStorage is absent or non-functional while server-rendering; degrade to defaults. */
   private get storage(): Storage | null {
     // The probe behind safeLocalStorage() costs a real write, and every
@@ -200,11 +210,7 @@ export class PreferencesService {
   getViewMode(): "scrolling" | "paged" {
     const stored = this.read(this.KEYS.VIEW_MODE)
     if (stored === "paged" || stored === "scrolling") return stored
-    return globalThis.matchMedia?.(
-      "(min-width: 1024px) and (min-height: 600px) and (orientation: landscape)",
-    ).matches
-      ? "paged"
-      : "scrolling"
+    return this.wideWindow ? "paged" : "scrolling"
   }
 
   setViewMode(mode: "scrolling" | "paged"): void {

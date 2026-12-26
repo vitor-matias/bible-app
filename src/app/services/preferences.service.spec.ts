@@ -236,6 +236,13 @@ describe("PreferencesService", () => {
     await page.viewport(w, h)
     try {
       await vi.waitFor(() => expect([innerWidth, innerHeight]).toEqual([w, h]))
+      // A service made in this window, as the app's is when it starts.
+      TestBed.resetTestingModule()
+      service = TestBed.inject(PreferencesService)
+      expect(service.getViewMode()).toBe(mode)
+
+      // The keyboard, or a turn, later: the answer stays.
+      await page.viewport(800, 400)
       expect(service.getViewMode()).toBe(mode)
 
       service.setViewMode("paged")
