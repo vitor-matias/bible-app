@@ -10,6 +10,7 @@ import { ComponentFixture, TestBed } from "@angular/core/testing"
 import {
   PagedNavigationDirective,
   PageState,
+  WHEEL_REST_MS,
 } from "./paged-navigation.directive"
 
 @Component({
@@ -93,6 +94,74 @@ describe("PagedNavigationDirective", () => {
 
   it("should create", () => {
     expect(hostComponent.directive).toBeTruthy()
+  })
+
+  describe("the wheel", () => {
+    const wheel = (init: WheelEventInit) => {
+      const event = new WheelEvent("wheel", { cancelable: true, ...init })
+      container.dispatchEvent(event)
+      return event
+    }
+
+    it("turns one page a swipe, momentum and all, either way", async () => {
+      vi.useFakeTimers()
+      const next = vi.spyOn(hostComponent.directive, "nextPage")
+      const prev = vi.spyOn(hostComponent.directive, "prevPage")
+
+      expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(true)
+      wheel({ deltaY: 20 })
+      expect(next).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(WHEEL_REST_MS)
+      wheel({ deltaX: -30, deltaY: 4 })
+      expect(prev).toHaveBeenCalledTimes(1)
+    })
+
+    it("leaves a zoom, and the scrolling view, alone", () => {
+      const next = vi.spyOn(hostComponent.directive, "nextPage")
+
+      expect(wheel({ deltaY: 40, ctrlKey: true }).defaultPrevented).toBe(false)
+      hostComponent.viewMode.set("scrolling")
+      fixture.detectChanges()
+      expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(false)
+      expect(next).not.toHaveBeenCalled()
+    })
+  })
+
+  // Tab to a note off the page left the columns cut between two pages.
+  it("goes to the page of what takes the focus", async () => {
+    const block = hostComponent.block.nativeElement
+    const link = block.appendChild(document.createElement("button"))
+    stubWidth(block, 100)
+    vi.spyOn(link, "getClientRects").mockReturnValue([
+      { width: 10, left: 220 },
+    ] as unknown as DOMRectList)
+    vi.spyOn(link, "getBoundingClientRect").mockReturnValue({
+      left: 220,
+    } as DOMRect)
+    vi.spyOn(container, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+    } as DOMRect)
+    // As the browser leaves it: just far enough to show the button.
+    let left = 130
+    Object.defineProperty(container, "scrollLeft", {
+      configurable: true,
+      get: () => left,
+      set: (value: number) => {
+        left = value
+      },
+    })
+    Object.defineProperty(container, "scrollWidth", {
+      configurable: true,
+      get: () => 500,
+    })
+
+    link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))
+    await new Promise(requestAnimationFrame)
+
+    expect(container.scrollTo).toHaveBeenCalledWith(
+      expect.objectContaining({ behavior: "instant" }),
+    )
   })
 
   describe("switching into paged mode", () => {

@@ -2166,6 +2166,32 @@ describe("BibleReaderComponent", () => {
 
     // The shortcut fired from anywhere: ← in the book filter changed the
     // chapter, and so did the arrows under an open sheet or with Alt held.
+    // Pages don't scroll: the keys that would have scrolled turn them.
+    it("turns pages on the scroll keys, and Space except on a button", () => {
+      component.viewMode = "paged"
+      const nav = { nextPage: vi.fn(), prevPage: vi.fn() }
+      component.pagedNav = nav as never
+      const press = (key: string, shiftKey = false, on?: Element) => {
+        const event = new KeyboardEvent("keydown", {
+          key,
+          shiftKey,
+          bubbles: true,
+          cancelable: true,
+        })
+        ;(on ?? document.body).dispatchEvent(event)
+        return event
+      }
+      for (const key of ["PageDown", "ArrowDown", " "]) press(key)
+      for (const key of ["PageUp", "ArrowUp"]) press(key)
+      expect(press(" ", true).defaultPrevented).toBe(true)
+      const button = document.body.appendChild(document.createElement("button"))
+      expect(press(" ", false, button).defaultPrevented).toBe(false)
+      button.remove()
+
+      expect(nav.nextPage).toHaveBeenCalledTimes(3)
+      expect(nav.prevPage).toHaveBeenCalledTimes(3)
+    })
+
     describe("arrow keys", () => {
       const press = (init: KeyboardEventInit, target: EventTarget = window) => {
         const event = new KeyboardEvent("keydown", {
