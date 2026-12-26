@@ -63,7 +63,9 @@ final class SearchFilterController: UITableViewController {
         } else {
             chosen.formUnion(books)
         }
-        tableView.reloadData()
+        tableView.deselectRow(at: indexPath, animated: true)
+        // In place: reloadData swapped cells under the finger, and moved the list.
+        tableView.reconfigureRows(at: tableView.indexPathsForVisibleRows ?? [])
     }
 
     /// The book ids of a row: one, or a block's; none for «Toda a Bíblia».
