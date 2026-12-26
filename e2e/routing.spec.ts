@@ -23,6 +23,8 @@ for (const url of ["/xx/1", "/jo/99", "/jo/abc", "/sobre/999"]) {
 test("the chapter arrows move between chapters, and a reload keeps the place", async ({
   page,
 }) => {
+  // This window is wide enough to open in pages, whose ‹ › turn pages.
+  await page.addInitScript(() => localStorage.setItem("viewMode", "scrolling"))
   await page.goto("/jo/3")
   await page.locator("verse").first().waitFor({ timeout: 15_000 })
 

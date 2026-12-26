@@ -149,7 +149,7 @@
 .reference-excerpt {
   margin: 2px 0 0;
   color: var(--study-muted);
-  line-height: 1.4;
+  line-height: calc(1.4 * var(--reading-leading, 1));
 }
 
 .reference-list,
@@ -249,7 +249,7 @@
    ragged-right, it is scripture still, and plainly the apparatus. */
 .reference-text {
   margin: 6px 0 0;
-  line-height: 1.55;
+  line-height: calc(1.55 * var(--reading-leading, 1));
   text-align: left;
   hyphens: manual;
 }
@@ -309,7 +309,7 @@
 }
 
 .footnote-text {
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--reading-leading, 1));
   hyphens: auto;
 }
 

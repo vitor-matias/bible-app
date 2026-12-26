@@ -5,6 +5,7 @@ import type { TextSize } from "../directives/unified-gesture.directive"
 import type { CoverArt } from "../utils/cover-art"
 import type { PassagePickerData } from "../utils/passage-picker"
 import type { Mark } from "./marks.service"
+import type { ReadingFont, TextSpacing } from "./preferences.service"
 import type { ThemeMode } from "./theme.service"
 
 /** A tap on a native bar, its menu, the passage picker or the search field. */
@@ -24,6 +25,9 @@ export type NativeChromeAction =
         | "view-mode"
         /** Justified or ragged-right; handled by TextAlignService. */
         | "text-align"
+        /** Handled by ReadingStyleService. */
+        | `reading-font-${ReadingFont}`
+        | `text-spacing-${TextSpacing}`
         | "font-reset"
         | "bookmarks"
         | "auto-scroll"
@@ -150,6 +154,9 @@ export interface ReaderChrome {
   viewMode: "scrolling" | "paged" | null
   /** Whether the text is set ragged-right rather than justified; null hides the choice. */
   raggedText: boolean | null
+  /** The text's typeface and spacing (ReadingStyleService); null hides the choice. */
+  readingFont: ReadingFont | null
+  textSpacing: TextSpacing | null
   autoScrollVisible: boolean
   autoScrollAvailable: boolean
   /** «Ouvir este capítulo» in the menu: the chapter has +365 audio. */
@@ -528,6 +535,12 @@ export interface FootnotesSheetState {
   raggedText: boolean
   /** Hyphenated as the reader's text: unless the reader chose ragged-right. */
   hyphenate: boolean
+  /** The reader's typeface: the notes are set in the system's serif for
+   *  Literata, else in its sans-serif. */
+  readingFont: ReadingFont
+  /** The reader's spacing: a factor on the line height, and em between letters. */
+  leading: number
+  tracking: number
   notes: {
     /** The note's marker, e.g. "3". */
     reference: string
@@ -579,7 +592,13 @@ export interface NoteSheetState {
 /** A verse's footnotes as the note sheet shows them: those of FootnotesSheetState. */
 export type NoteFootnotes = Pick<
   FootnotesSheetState,
-  "fontScale" | "raggedText" | "hyphenate" | "notes"
+  | "fontScale"
+  | "raggedText"
+  | "hyphenate"
+  | "readingFont"
+  | "leading"
+  | "tracking"
+  | "notes"
 >
 
 export interface NativeToastOptions {

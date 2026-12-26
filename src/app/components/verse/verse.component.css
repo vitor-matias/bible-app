@@ -130,11 +130,10 @@ h3:not(:first-child) {
 }
 
 /* A verse number, its notes marker and the verse's first word stay on one
-   line ("4" | "＊" | "«Qual" broke apart). Nothing breaks inside the pair,
-   whatever the marker: browsers break around the iOS app's <svg> icon even
-   between word joiners. A word joiner after the pair forbids a break before
-   the word; it is generated, so it isn't copied with the text, and it is the
-   pair's ::after, since the marker's own is its target. */
+   line ("4" | "＊" | "«Qual" broke apart). A word joiner after the pair
+   forbids a break before the word; it is generated, so it isn't copied with
+   the text, and it is the pair's ::after, since the marker's own is its
+   target. WebKit needs more: styles.css, "verse .copySpace". */
 .verseMarker {
   white-space: nowrap;
 }
@@ -171,16 +170,6 @@ h3:not(:first-child) {
    reader chose unhyphenated text, rather than cut anywhere. */
 :host-context(.large-text) .quoteLineWrapper {
   hyphens: inherit;
-}
-
-/* Beside a chapter number opening the line (Is 9), as printed: «9 ¹ O povo».
-   Hung left of the line, it was cut at the screen's edge. */
-.chapterNumber ~ .quoteVerseNumber {
-  position: static;
-  /* The line's hanging indent pulled it back onto the numeral (iPhone). Its
-     notes marker, or the spacer in its place, keeps the gap to the text the
-     other verses' numbers have (owner). */
-  margin-left: min(1em, 6vw);
 }
 
 .quoteVerseNumber {
@@ -325,10 +314,10 @@ a.references::after {
 /* Prose: the stroke goes on the number and its notes marker together, as
    tall as the runs beside it, so it doesn't stop short under the marker. The
    pair is set at the verse's size, the runs at 120%: the padding makes up the
-   difference in Literata's ascent and descent. */
+   difference in the typeface's ascent and descent. */
 :host(.verse-highlight) .verseMarker {
   background-color: var(--verse-highlight-color);
-  padding-block: 0.355em 0.18em;
+  padding-block: var(--band-above) var(--band-below);
 }
 
 /* Square where the pair meets the runs beside it, or the band dips there. */
@@ -367,10 +356,10 @@ a.references::after {
 
 /* A poetry line's band is its line, as the number's box is: the prose
    padding ran past it, so the band stood out above the number's and the
-   lines of a wrapped verse overlapped, darker where they did. Literata's
-   text is 1.488em tall; a hair under it, a rounding leaves no gap. */
+   lines of a wrapped verse overlapped, darker where they did. A hair
+   more than the line less the text's height: a rounding leaves no gap. */
 :host(.verse-highlight) .quoteLineWrapper .verseRun {
-  padding-block: calc((1lh - 1.48em) / 2);
+  padding-block: calc((1lh - var(--band-line)) / 2);
 }
 
 /* Square where it meets the number's box, or a notch shows between them.

@@ -58,6 +58,7 @@ import {
   PodcastPlayerService,
 } from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
+import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
 import {
   STUDY_CHUNK,
@@ -161,6 +162,11 @@ describe("BibleReaderComponent", () => {
       "setLastVerse",
       // TextAlignService reads it, for the notes' alignment (NativeFootnotesService).
       "getRaggedText",
+      // ReadingStyleService: the typeface and spacing.
+      "getReadingFont",
+      "setReadingFont",
+      "getTextSpacing",
+      "setTextSpacing",
       // VerseSelectionService's once-only hint: seen, so it stays out of the way.
       "getVerseHintSeen",
       "setVerseHintSeen",
@@ -170,6 +176,8 @@ describe("BibleReaderComponent", () => {
       "getStudyShortcuts",
     ])
     preferencesServiceSpy.getVerseHintSeen.mockReturnValue(true)
+    preferencesServiceSpy.getReadingFont.mockReturnValue("literata")
+    preferencesServiceSpy.getTextSpacing.mockReturnValue("normal")
     preferencesServiceSpy.getStudyMode.mockReturnValue(false)
     preferencesServiceSpy.getStudyShortcuts.mockReturnValue(true)
 
@@ -2398,6 +2406,31 @@ describe("BibleReaderComponent", () => {
       expect(component.keepPlace?.restore).toHaveBeenCalledTimes(1)
     })
 
+    // The typeface comes after the choice, and wraps the text once more.
+    it("keeps the reader's place when the typeface or the spacing changes", async () => {
+      const style = TestBed.inject(ReadingStyleService)
+      await fixture.whenStable()
+      component.pagedNav = createSpyObj("PagedNavigationDirective", [
+        "relayout",
+      ]) as unknown as PagedNavigationDirective
+      const restore = vi.fn()
+      component.keepPlace = { restore } as unknown as KeepPlaceDirective
+      try {
+        for (const change of [
+          () => style.setSpacing("wide"),
+          () => style.setFont("atkinson"),
+        ]) {
+          restore.mockClear()
+          change()
+          await vi.waitFor(() => expect(restore).toHaveBeenCalledTimes(2))
+        }
+        expect(component.pagedNav.relayout).toHaveBeenCalledTimes(4)
+      } finally {
+        style.setFont("literata")
+        style.setSpacing("normal")
+      }
+    })
+
     it("leaves the bars and arrows alone when the line is kept", () => {
       const holdBars = vi.spyOn(TestBed.inject(NativeChromeService), "holdBars")
 
@@ -2542,6 +2575,32 @@ describe("BibleReaderComponent", () => {
 
     // The shortcut fired from anywhere: ← in the book filter changed the
     // chapter, and so did the arrows under an open sheet or with Alt held.
+    // Pages don't scroll: the keys that would have scrolled turn them.
+    it("turns pages on the scroll keys, and Space except on a button", () => {
+      component.viewMode = "paged"
+      const nav = { nextPage: vi.fn(), prevPage: vi.fn() }
+      component.pagedNav = nav as never
+      const press = (key: string, shiftKey = false, on?: Element) => {
+        const event = new KeyboardEvent("keydown", {
+          key,
+          shiftKey,
+          bubbles: true,
+          cancelable: true,
+        })
+        ;(on ?? document.body).dispatchEvent(event)
+        return event
+      }
+      for (const key of ["PageDown", "ArrowDown", " "]) press(key)
+      for (const key of ["PageUp", "ArrowUp"]) press(key)
+      expect(press(" ", true).defaultPrevented).toBe(true)
+      const button = document.body.appendChild(document.createElement("button"))
+      expect(press(" ", false, button).defaultPrevented).toBe(false)
+      button.remove()
+
+      expect(nav.nextPage).toHaveBeenCalledTimes(3)
+      expect(nav.prevPage).toHaveBeenCalledTimes(3)
+    })
+
     describe("arrow keys", () => {
       const press = (init: KeyboardEventInit, target: EventTarget = window) => {
         const event = new KeyboardEvent("keydown", {
@@ -5379,6 +5438,26 @@ describe("BibleReaderComponent", () => {
       window.dispatchEvent(new Event("pagehide"))
 
       expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(25)
+    })
+
+    // Less than a line of the verse before is in sight, by the line's height
+    // as the reader spaced it.
+    it("measures that line by the reader's spacing", async () => {
+      await open()
+      document.documentElement.style.setProperty("--reading-leading", "1.3")
+      try {
+        const line = Number.parseFloat(getComputedStyle(verse(25)).lineHeight)
+        const top =
+          drawer().getBoundingClientRect().top +
+          (Number.parseFloat(getComputedStyle(drawer()).scrollPaddingTop) || 0)
+        const number = verse(25).querySelector(".verseNumber") ?? verse(25)
+        drawer().scrollTop += number.getClientRects()[0].top - top - line * 0.9
+        window.dispatchEvent(new Event("pagehide"))
+
+        expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(25)
+      } finally {
+        document.documentElement.style.removeProperty("--reading-leading")
+      }
     })
 
     it.each([

@@ -44,12 +44,14 @@ describe("global styles", () => {
   })
 
   it("does not swap the reader's font in after the text has painted", () => {
-    const faces = Array.from(document.fonts).filter((face) =>
-      face.family.includes("Literata"),
-    )
+    for (const family of ["Literata", "Atkinson", "OpenDyslexic"]) {
+      const faces = Array.from(document.fonts).filter((face) =>
+        face.family.includes(family),
+      )
 
-    expect(faces.length).toBeGreaterThan(0)
-    expect(faces.every((face) => face.display === "block")).toBe(true)
+      expect(faces.length).toBeGreaterThan(0)
+      expect(faces.every((face) => face.display === "block")).toBe(true)
+    }
   })
 
   // The search result counts appeared on top of the Android navigation bar.

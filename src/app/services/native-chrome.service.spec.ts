@@ -32,6 +32,8 @@ const READER: ReaderChrome = {
   search: true,
   viewMode: "scrolling",
   raggedText: false,
+  readingFont: "literata",
+  textSpacing: "normal",
   autoScrollVisible: false,
   autoScrollAvailable: true,
   listenAvailable: true,

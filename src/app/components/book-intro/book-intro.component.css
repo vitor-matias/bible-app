@@ -1,6 +1,6 @@
 .intro-container {
   padding: 0.5rem 0;
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--reading-leading, 1));
   color: var(--text-color);
   /* Same as .verseText, so the font-size control scales both together. */
   font-size: 120%;

@@ -24,6 +24,7 @@ import { NotesSyncService } from "./services/notes-sync.service"
 import { OfflineDataService } from "./services/offline-data.service"
 import { OnboardingService } from "./services/onboarding.service"
 import { PwaInstallService } from "./services/pwa-install.service"
+import { ReadingStyleService } from "./services/reading-style.service"
 import { TextAlignService } from "./services/text-align.service"
 import { ThemeService } from "./services/theme.service"
 import { ToastService } from "./services/toast.service"
@@ -67,8 +68,10 @@ export class AppComponent implements OnInit, OnDestroy {
     // Injected early so they capture what fires once: the theme's media-query
     // listener and the PWA's `beforeinstallprompt`.
     inject(ThemeService)
-    // Injected early so the reader's ragged-right choice applies on load.
+    // Injected early so the reader's ragged-right choice, typeface and
+    // spacing apply on load.
     inject(TextAlignService)
+    inject(ReadingStyleService)
     inject(PwaInstallService)
     // Early, for the apps' notification taps and resumes, and so a day read
     // anywhere reaches the reminder. Not in the prerender: no one to remind.

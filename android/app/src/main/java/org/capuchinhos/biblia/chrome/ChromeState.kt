@@ -257,6 +257,10 @@ data class ChromeState(
     val viewMode: String? = null,
     /** Whether the text is ragged-right rather than justified; null hides the choice. */
     val raggedText: Boolean? = null,
+    /** "literata", "atkinson" or "opendyslexic"; null hides the choice. */
+    val readingFont: String? = null,
+    /** "normal", "wide" or "wider"; null hides the choice. */
+    val textSpacing: String? = null,
     val autoScrollVisible: Boolean = false,
     val autoScrollAvailable: Boolean = false,
     /** «Ouvir este capítulo»: the chapter has +365 audio; [listening], its player is open. */
@@ -327,6 +331,8 @@ data class ChromeState(
                 reminder = call.getBoolean("reminder", null),
                 viewMode = call.getString("viewMode"),
                 raggedText = call.getBoolean("raggedText", null),
+                readingFont = call.getString("readingFont"),
+                textSpacing = call.getString("textSpacing"),
                 autoScrollVisible = call.getBoolean("autoScrollVisible", false)!!,
                 autoScrollAvailable = call.getBoolean("autoScrollAvailable", false)!!,
                 listenAvailable = call.getBoolean("listenAvailable", false)!!,
@@ -882,7 +888,15 @@ data class FootnotesSheetState(
     /** Hyphenated as the reader's text: unless the reader chose ragged-right.
      *  Null from a web app that doesn't say: hyphenated, as before. */
     val hyphenate: Boolean? = null,
+    /** The reader's typeface: Literata's notes are set in the system's serif,
+     *  the others' in its sans-serif. */
+    val readingFont: String = "literata",
+    /** The reader's spacing: a factor on the line height, and em between letters. */
+    val leading: Float = 1f,
+    val tracking: Float = 0f,
 ) {
+    val serif: Boolean get() = readingFont == "literata"
+
     /** Ragged-right: as the reader's text, else past 180%, where a justified
      *  line of a handful of words spreads them. */
     val ragged: Boolean get() = raggedText ?: (fontScale > 1.8f)
@@ -901,6 +915,9 @@ data class FootnotesSheetState(
             fontScale = json.optDouble("fontScale", 1.0).toFloat(),
             raggedText = if (json.has("raggedText")) json.optBoolean("raggedText") else null,
             hyphenate = if (json.has("hyphenate")) json.optBoolean("hyphenate") else null,
+            readingFont = json.optString("readingFont", "literata"),
+            leading = json.optDouble("leading", 1.0).toFloat(),
+            tracking = json.optDouble("tracking", 0.0).toFloat(),
             notes = objects(json.optJSONArray("notes")).map { note ->
                 Note(
                     reference = note.optString("reference"),

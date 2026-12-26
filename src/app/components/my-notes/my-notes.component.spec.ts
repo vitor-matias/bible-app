@@ -22,6 +22,7 @@ import { ThemeService } from "../../services/theme.service"
 import { printMedia } from "../../testing/forced-colors"
 import { inLook } from "../../testing/selected-state"
 import { createSpyObj, lastCall } from "../../testing/spy-obj"
+import { widestSpacing } from "../../testing/widest-spacing"
 import {
   CHAPTERS_AT_ONCE,
   entriesOf,
@@ -994,6 +995,15 @@ describe("MyNotesComponent", () => {
       expect(Number(getComputedStyle(kids[0]).fontWeight)).toBeGreaterThan(
         Number(getComputedStyle(kids[1]).fontWeight),
       )
+    })
+
+    it("spaces the verses as the reader chose", async () => {
+      create(false, [run(3)])
+      await settle()
+
+      const spacing = widestSpacing(verses(rows()[0]) as Element)
+      expect(spacing.leading).toBeCloseTo(1.5 * 1.3, 2)
+      expect(spacing.tracking).toBeCloseTo(0.08, 2)
     })
 
     // As in the reader: the colour's tint and the underline of its style.

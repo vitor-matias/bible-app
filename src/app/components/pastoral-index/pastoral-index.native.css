@@ -29,7 +29,7 @@
 
 /* Long text, narrow lines full of citations: neither platform justifies them. */
 :host(.native) .entry {
-  line-height: 1.45;
+  line-height: calc(1.45 * var(--reading-leading, 1));
   text-align: start;
   hyphens: manual;
 }

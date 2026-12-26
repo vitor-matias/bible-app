@@ -36,6 +36,7 @@ import { NetworkService } from "../../services/network.service"
 import { NotesService } from "../../services/notes.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PICKER_HINT_DELAY_MS } from "../../services/passage-picker-hint.service"
+import { ReadingStyleService } from "../../services/reading-style.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { ThemeService } from "../../services/theme.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
@@ -2647,6 +2648,8 @@ describe("HeaderComponent with the iOS native bars", () => {
       themeMode: "system",
       viewMode: "scrolling",
       raggedText: false,
+      readingFont: "literata",
+      textSpacing: "normal",
       autoScrollVisible: false,
       autoScrollAvailable: true,
       listenAvailable: false,
@@ -2700,6 +2703,8 @@ describe("HeaderComponent with the iOS native bars", () => {
         chapterNavigation: false,
         viewMode: null,
         raggedText: null,
+        readingFont: null,
+        textSpacing: null,
       }),
     )
     // The web header's prompt swap has no place on a native button.
@@ -2925,6 +2930,25 @@ describe("HeaderComponent with the iOS native bars", () => {
     } finally {
       localStorage.removeItem("raggedText")
       classes.remove("ragged-text")
+    }
+  })
+
+  it("sets the typeface and the spacing from the native menus", () => {
+    const style = TestBed.inject(ReadingStyleService)
+    try {
+      actions.next({ id: "reading-font-atkinson" })
+      actions.next({ id: "text-spacing-wide" })
+
+      expect(style.font()).toBe("atkinson")
+      expect(lastState()).toEqual(
+        expect.objectContaining({
+          readingFont: "atkinson",
+          textSpacing: "wide",
+        }),
+      )
+    } finally {
+      style.setFont("literata")
+      style.setSpacing("normal")
     }
   })
 

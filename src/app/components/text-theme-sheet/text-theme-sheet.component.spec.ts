@@ -5,6 +5,7 @@ import {
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
 import { page } from "vitest/browser"
+import { ReadingStyleService } from "../../services/reading-style.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { cssColor, expectSelected, inLook } from "../../testing/selected-state"
 import {
@@ -133,6 +134,32 @@ describe("TextThemeSheetComponent", () => {
       document.documentElement.style.removeProperty(
         "--mat-icon-button-icon-color",
       )
+    }
+  })
+
+  it("sets the typeface and the spacing, and says who the typeface is for", async () => {
+    const root = document.documentElement
+    const host = create()
+    const style = TestBed.inject(ReadingStyleService)
+    const choose = (name: string) =>
+      Array.from(host.querySelectorAll<HTMLElement>("mat-button-toggle button"))
+        .find((b) => b.textContent?.trim() === name)
+        ?.click()
+    try {
+      choose("OpenDyslexic")
+      choose("Amplo")
+
+      expect(style.font()).toBe("opendyslexic")
+      expect(style.spacing()).toBe("wide")
+      expect(root.classList).toContain("font-opendyslexic")
+      await vi.waitFor(() =>
+        expect(host.querySelector("#font-note")?.textContent).toContain(
+          "dislexia",
+        ),
+      )
+    } finally {
+      style.setFont("literata")
+      style.setSpacing("normal")
     }
   })
 

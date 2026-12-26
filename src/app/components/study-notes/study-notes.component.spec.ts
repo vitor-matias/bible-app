@@ -10,6 +10,7 @@ import {
 import { ToastService } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
+import { widestSpacing } from "../../testing/widest-spacing"
 import { NOTES_TAB_SAVE_MS, StudyNotesComponent } from "./study-notes.component"
 
 const BOOK: Book = {
@@ -726,6 +727,16 @@ describe("StudyNotesComponent", () => {
         "Título dois",
       )
       expect(items[0].querySelector(".note-text")?.textContent).toBe("Dois")
+    })
+
+    it("spaces a note's preview as the reader chose", async () => {
+      await start([note(2, "Dois")])
+
+      const spacing = widestSpacing(
+        fixture.nativeElement.querySelector(".note-text"),
+      )
+      expect(spacing.leading).toBeCloseTo(1.5 * 1.3, 2)
+      expect(spacing.tracking).toBeCloseTo(0.08, 2)
     })
 
     it("says there are none", async () => {

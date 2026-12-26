@@ -69,6 +69,7 @@ import {
   PassagePickerHintService,
   PICKER_HINT_DELAY_MS,
 } from "../../services/passage-picker-hint.service"
+import { ReadingStyleService } from "../../services/reading-style.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
@@ -279,6 +280,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   private readonly injector = inject(Injector)
   private readonly notes = inject(NotesService)
   private readonly textAlign = inject(TextAlignService)
+  private readonly readingStyle = inject(ReadingStyleService)
   private readonly bookService = inject(BookService)
   private readonly nativeBookmarks = inject(NativeBookmarksService)
   private readonly nativeNotes = inject(NativeNotesService)
@@ -741,6 +743,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       themeMode: this.themeService.currentMode,
       viewMode: isAbout ? null : this.viewMode(),
       raggedText: isAbout ? null : this.textAlign.ragged,
+      readingFont: isAbout ? null : this.readingStyle.font(),
+      textSpacing: isAbout ? null : this.readingStyle.spacing(),
       autoScrollVisible: this.autoScrollControlsVisible() ?? false,
       autoScrollAvailable: this.viewMode() !== "paged",
       listenAvailable: this.listening() !== null,
@@ -766,6 +770,10 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private onNativeAction(action: NativeChromeAction): void {
+    if (this.readingStyle.onNativeAction(action.id)) {
+      this.syncNativeChrome()
+      return
+    }
     switch (action.id) {
       case "passage":
         this.pickerHint.markUsed()

@@ -10,6 +10,7 @@ import { ComponentFixture, TestBed } from "@angular/core/testing"
 import {
   PagedNavigationDirective,
   PageState,
+  WHEEL_REST_MS,
 } from "./paged-navigation.directive"
 
 @Component({
@@ -94,6 +95,106 @@ describe("PagedNavigationDirective", () => {
   it("should create", () => {
     expect(hostComponent.directive).toBeTruthy()
   })
+
+  describe("the wheel", () => {
+    const wheel = (init: WheelEventInit) => {
+      const event = new WheelEvent("wheel", { cancelable: true, ...init })
+      container.dispatchEvent(event)
+      return event
+    }
+
+    it("turns one page a swipe, momentum and all, either way", async () => {
+      vi.useFakeTimers()
+      const next = vi.spyOn(hostComponent.directive, "nextPage")
+      const prev = vi.spyOn(hostComponent.directive, "prevPage")
+
+      expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(true)
+      wheel({ deltaY: 20 })
+      expect(next).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(WHEEL_REST_MS)
+      wheel({ deltaX: -30, deltaY: 4 })
+      expect(prev).toHaveBeenCalledTimes(1)
+    })
+
+    // Pinch-zoomed, two fingers move around the page.
+    it("leaves a zoomed page to pan", () => {
+      const next = vi.spyOn(hostComponent.directive, "nextPage")
+      vi.spyOn(
+        window.visualViewport as VisualViewport,
+        "scale",
+        "get",
+      ).mockReturnValue(2)
+
+      expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(false)
+      expect(next).not.toHaveBeenCalled()
+    })
+
+    it("leaves a zoom, and the scrolling view, alone", () => {
+      const next = vi.spyOn(hostComponent.directive, "nextPage")
+
+      expect(wheel({ deltaY: 40, ctrlKey: true }).defaultPrevented).toBe(false)
+      hostComponent.viewMode.set("scrolling")
+      fixture.detectChanges()
+      expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(false)
+      expect(next).not.toHaveBeenCalled()
+    })
+  })
+
+  // Tab to a note off the page left the columns cut between two pages.
+  it.each(["no turn", "keyboard", "mouse"] as const)(
+    "goes to the page of what takes the focus (%s)",
+    async (during) => {
+      const block = hostComponent.block.nativeElement
+      const link = block.appendChild(document.createElement("button"))
+      stubWidth(block, 100)
+      vi.spyOn(link, "getClientRects").mockReturnValue([
+        { width: 10, left: 220 },
+      ] as unknown as DOMRectList)
+      vi.spyOn(link, "getBoundingClientRect").mockReturnValue({
+        left: 220,
+      } as DOMRect)
+      vi.spyOn(container, "getBoundingClientRect").mockReturnValue({
+        left: 0,
+      } as DOMRect)
+      // As the browser leaves it: just far enough to show the button.
+      let left = 130
+      Object.defineProperty(container, "scrollLeft", {
+        configurable: true,
+        get: () => left,
+        set: (value: number) => {
+          left = value
+        },
+      })
+      Object.defineProperty(container, "scrollWidth", {
+        configurable: true,
+        get: () => 500,
+      })
+
+      // The frame that snaps to a page on entering columns is past: it would
+      // end the turn begun here.
+      await new Promise(requestAnimationFrame)
+      if (during !== "no turn") {
+        // The keyboard's focus takes over from a turn still on its way.
+        hostComponent.directive.nextPage()
+        // :focus-visible: the keyboard's focus, not a click's.
+        vi.spyOn(link, "matches").mockReturnValue(during === "keyboard")
+        vi.mocked(container.scrollTo).mockClear()
+      }
+      link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))
+      await new Promise(requestAnimationFrame)
+
+      // A click leaves the turn to finish.
+      if (during === "mouse") {
+        expect(container.scrollTo).not.toHaveBeenCalled()
+        return
+      }
+      // The button's page, not the nearest to where the browser stopped.
+      expect(container.scrollTo).toHaveBeenCalledWith(
+        expect.objectContaining({ left: 300, behavior: "instant" }),
+      )
+    },
+  )
 
   describe("switching into paged mode", () => {
     it("measures after the class that creates the columns is applied", async () => {

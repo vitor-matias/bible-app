@@ -1,11 +1,27 @@
 import { Injectable } from "@angular/core"
 import { safeLocalStorage } from "../utils/web-storage"
 
+export const READING_FONTS = ["literata", "atkinson", "opendyslexic"] as const
+export type ReadingFont = (typeof READING_FONTS)[number]
+
+export const TEXT_SPACINGS = ["normal", "wide", "wider"] as const
+export type TextSpacing = (typeof TEXT_SPACINGS)[number]
+
 @Injectable({
   providedIn: "root",
 })
 export class PreferencesService {
   private storageRef: Storage | null = null
+
+  /**
+   * Whether the window suits two pages (getViewMode). Looked at once, as the
+   * app starts: later the soft keyboard shortens an Android tablet's window,
+   * and a reader made then (a search result) would open the other way.
+   */
+  private readonly wideWindow =
+    globalThis.matchMedia?.(
+      "(min-width: 1024px) and (min-height: 600px) and (orientation: landscape)",
+    ).matches === true
 
   /** localStorage is absent or non-functional while server-rendering; degrade to defaults. */
   private get storage(): Storage | null {
@@ -65,6 +81,8 @@ export class PreferencesService {
     APP_PROMO_SEEN: "appPromoSeen",
     NATIVE_BARS_ONBOARDING_SEEN: "nativeBarsOnboardingSeen",
     RAGGED_TEXT: "raggedText",
+    READING_FONT: "readingFont",
+    TEXT_SPACING: "textSpacing",
     PASSAGE_PICKER_USED: "passagePickerUsed",
     VERSE_HINT_SEEN: "verseHintSeen",
     TOUR_OFFERED: "tourOffered",
@@ -111,6 +129,24 @@ export class PreferencesService {
 
   setRaggedText(ragged: boolean): void {
     this.write(this.KEYS.RAGGED_TEXT, ragged.toString())
+  }
+
+  getReadingFont(): ReadingFont {
+    const stored = this.read(this.KEYS.READING_FONT)
+    return READING_FONTS.find((font) => font === stored) ?? "literata"
+  }
+
+  setReadingFont(font: ReadingFont): void {
+    this.write(this.KEYS.READING_FONT, font)
+  }
+
+  getTextSpacing(): TextSpacing {
+    const stored = this.read(this.KEYS.TEXT_SPACING)
+    return TEXT_SPACINGS.find((spacing) => spacing === stored) ?? "normal"
+  }
+
+  setTextSpacing(spacing: TextSpacing): void {
+    this.write(this.KEYS.TEXT_SPACING, spacing)
   }
 
   getTheme(): "light" | "dark" | "system" | null {
@@ -192,9 +228,15 @@ export class PreferencesService {
     else this.write(this.KEYS.VERSE, verse.toString())
   }
 
+  /**
+   * The reader's choice of view. Until they make one, two pages where the
+   * window suits them: wide, landscape and tall enough (a desktop, a tablet on
+   * its side), not a phone either way up. Scrolling on the server.
+   */
   getViewMode(): "scrolling" | "paged" {
     const stored = this.read(this.KEYS.VIEW_MODE)
-    return stored === "paged" ? "paged" : "scrolling"
+    if (stored === "paged" || stored === "scrolling") return stored
+    return this.wideWindow ? "paged" : "scrolling"
   }
 
   setViewMode(mode: "scrolling" | "paged"): void {

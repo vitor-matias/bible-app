@@ -36,6 +36,16 @@ describe("ONBOARDING_STEPS", () => {
     expect(step("books")?.features[2].text).toContain("«Filtrar livros»")
   })
 
+  // In columns a swipe turns a page, not the chapter.
+  it("says a swipe reads on, not which way of reading", () => {
+    const swipe = step("books")?.features[1]
+    expect([swipe?.text, swipe?.iosText, swipe?.androidText]).toEqual([
+      expect.stringMatching(/^Para avançar na leitura, /),
+      expect.stringMatching(/^Para avançar na leitura, /),
+      expect.stringMatching(/^Para avançar na leitura, /),
+    ])
+  })
+
   it("opens a reference heard at Mass through search", () => {
     expect(step("tools")?.title).toBe("Encontrar uma passagem")
     expect(step("tools")?.intro).toContain("«Jo 3,16»")

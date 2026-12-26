@@ -54,6 +54,7 @@ import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
     `
       .footnotes-container {
         font-family: var(--font-reading);
+        line-height: calc(1.5 * var(--reading-leading, 1));
         /* As the reader's text (styles.css), and as the reader chose. */
         text-align: var(--reading-align, justify);
       }

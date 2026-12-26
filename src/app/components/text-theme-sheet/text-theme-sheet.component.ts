@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   HostListener,
   inject,
   type Signal,
@@ -15,8 +16,17 @@ import { MatButtonModule } from "@angular/material/button"
 import { MatButtonToggleModule } from "@angular/material/button-toggle"
 import { MatIconModule } from "@angular/material/icon"
 import type { TextSize } from "../../directives/unified-gesture.directive"
+import type { ReadingFont } from "../../services/preferences.service"
+import { ReadingStyleService } from "../../services/reading-style.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
+
+/** Who each typeface is for: its name says nothing to most readers. */
+const FONT_NOTES: Record<ReadingFont, string> = {
+  literata: "Com serifas, como num livro impresso.",
+  atkinson: "Letras fáceis de distinguir, pensada para a baixa visão.",
+  opendyslexic: "Pensada para leitores com dislexia.",
+}
 
 /** What the reader menu hands the sheet: the page's own state and handlers. */
 export interface TextThemeSheetData {
@@ -48,6 +58,8 @@ export class TextThemeSheetComponent {
   private readonly theme = inject(ThemeService)
   private readonly textAlign = inject(TextAlignService)
   private readonly cdr = inject(ChangeDetectorRef)
+  protected readonly style = inject(ReadingStyleService)
+  protected readonly fontNote = computed(() => FONT_NOTES[this.style.font()])
 
   protected readonly mode = toSignal(this.theme.themeMode$, {
     initialValue: this.theme.currentMode,

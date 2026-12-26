@@ -91,6 +91,7 @@ import {
   PodcastPlayerService,
 } from "../../services/podcast-player.service"
 import { PreferencesService } from "../../services/preferences.service"
+import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { TextSelectionService } from "../../services/text-selection.service"
@@ -148,6 +149,25 @@ const TOUR_OFFER = "É a primeira vez aqui? Veja como usar a app."
 /** Long enough for the verse to be read and marked first. */
 const TOUR_OFFER_DELAY_MS = 3000
 
+/**
+ * Which way a key turns: -1 back, 1 on, 0 neither. ← and → everywhere; in
+ * pages, which don't scroll, the keys that would scroll do too. Space on a
+ * button or a link is theirs.
+ */
+function keyStep(event: KeyboardEvent, paged: boolean): number {
+  const { key, target } = event
+  if (key === "ArrowLeft") return -1
+  if (key === "ArrowRight") return 1
+  if (!paged) return 0
+  if (key === "PageUp" || key === "ArrowUp") return -1
+  if (key === "PageDown" || key === "ArrowDown") return 1
+  const pressable = "a, button, summary, [role=button]"
+  if (key !== " " || (target instanceof Element && target.closest(pressable))) {
+    return 0
+  }
+  return event.shiftKey ? -1 : 1
+}
+
 @Component({
   selector: "bible-reader",
   templateUrl: "./bible-reader.component.html",
@@ -185,6 +205,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private apiService = inject(BibleApiService)
   private bookService = inject(BookService)
   private preferencesService = inject(PreferencesService)
+  private readingStyle = inject(ReadingStyleService)
   private cdr = inject(ChangeDetectorRef)
   private router = inject(Router)
   // Read as the reader is built: the navigation is over before the books load.
@@ -700,6 +721,19 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    * study mode (it comes up a moment after the swap), at once on the way out.
    */
   constructor() {
+    let styled = false
+    effect(() => {
+      this.readingStyle.font()
+      this.readingStyle.spacing()
+      // The first is the text as it opens: nothing has moved.
+      if (!styled) {
+        styled = true
+        return
+      }
+      this.onTextReflow()
+      // And once a typeface not used before has arrived.
+      void document.fonts.ready.then(() => this.onTextReflow())
+    })
     effect(() => {
       const active = this.studyMode.shown()
       untracked(() => {
@@ -2129,7 +2163,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         scroller.getBoundingClientRect().top +
         (Number.parseFloat(scrollPaddingTop) || 0)
       const start = verse.querySelector(".verseNumber") ?? verse
-      const line = Number.parseFloat(getComputedStyle(verse).fontSize) * 1.6
+      const line = Number.parseFloat(getComputedStyle(verse).lineHeight)
       if (start.getClientRects()[0]?.top - top > line) {
         verse = verse.previousElementSibling
       }
@@ -2367,22 +2401,20 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   @HostListener("window:keydown", ["$event"])
   onArrowPress(event: KeyboardEvent): void {
-    if (!this.arrowsTurnPages(event)) return
+    const paged = this.effectiveViewMode === "paged"
+    const step = keyStep(event, paged)
+    if (!step || !this.arrowsTurnPages(event)) return
     // A held key repeats: it may turn pages, not chapters, or it raced
     // through the book. The paged view's turn past the end comes back
     // through goTo*Chapter, within this call.
     this.keyRepeating = event.repeat
     try {
-      if (event.key === "ArrowLeft") {
-        this.effectiveViewMode === "paged"
-          ? this.pagedNav?.prevPage()
-          : this.goToPreviousChapter()
+      if (!paged) {
+        step < 0 ? this.goToPreviousChapter() : this.goToNextChapter()
+        return
       }
-      if (event.key === "ArrowRight") {
-        this.effectiveViewMode === "paged"
-          ? this.pagedNav?.nextPage()
-          : this.goToNextChapter()
-      }
+      event.preventDefault()
+      step < 0 ? this.pagedNav?.prevPage() : this.pagedNav?.nextPage()
     } finally {
       this.keyRepeating = false
     }
@@ -2402,7 +2434,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       event.altKey ||
       event.ctrlKey ||
       event.metaKey ||
-      event.shiftKey
+      // Shift+Space turns back.
+      (event.shiftKey && event.key !== " ")
     ) {
       return false
     }
@@ -2441,6 +2474,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   onTextSizeChange(size: TextSize): void {
     this.textSize = size
     this.cdr.markForCheck()
+    this.onTextReflow()
+  }
+
+  /** The text has wrapped anew: back to the reader's place. */
+  private onTextReflow(): void {
     this.pagedNav?.relayout()
     this.keepPlace?.restore()
   }
