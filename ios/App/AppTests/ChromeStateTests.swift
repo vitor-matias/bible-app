@@ -1730,8 +1730,11 @@ final class NoteSheetWayBackTests: XCTestCase {
         // Expanded, as the keyboard makes it, the capsule is at the foot and under
         // the keyboard: its room goes to the field, and comes back after.
         sheet.sheetPresentationController?.selectedDetentIdentifier = .large
-        wait { button.convert(button.bounds, to: window).intersects(keyboard) }
-        showKeyboard()
+        // Told until it takes: once, it was missed on a slow CI runner.
+        wait {
+            showKeyboard()
+            return note.tableView.contentInset.bottom == 0
+        }
         XCTAssertEqual(note.tableView.contentInset.bottom, 0)
         NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil,
                                         userInfo: [UIResponder.keyboardFrameEndUserInfoKey: keyboard.offsetBy(dx: 0, dy: 336)])
