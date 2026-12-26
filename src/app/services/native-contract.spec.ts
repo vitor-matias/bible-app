@@ -74,6 +74,7 @@ const SEARCH: SearchChrome = {
   filter: {
     value: "gen",
     label: "Génesis",
+    offer: { value: "", label: "Procurar em toda a Bíblia" },
     sections: [
       { title: "", options: [{ value: "", label: "Toda a Bíblia" }] },
       { title: "Pentateuco", options: [{ value: "gen", label: "Génesis" }] },

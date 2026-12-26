@@ -1,4 +1,4 @@
-import { Location } from "@angular/common"
+import { Location, NgTemplateOutlet } from "@angular/common"
 import { ApplicationRef, NO_ERRORS_SCHEMA } from "@angular/core"
 import { ComponentFixture, TestBed } from "@angular/core/testing"
 import {
@@ -39,7 +39,10 @@ import type {
 } from "../../services/native-chrome.types"
 import { NetworkService } from "../../services/network.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
-import { SearchMemoryService } from "../../services/search-memory.service"
+import {
+  RETURN_TO_SEARCH,
+  SearchMemoryService,
+} from "../../services/search-memory.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
@@ -226,7 +229,7 @@ describe("SearchComponent", () => {
       ],
     })
       .overrideComponent(SearchComponent, {
-        set: { schemas: [NO_ERRORS_SCHEMA], imports: [] },
+        set: { schemas: [NO_ERRORS_SCHEMA], imports: [NgTemplateOutlet] },
       })
       .compileComponents()
 
@@ -406,6 +409,419 @@ describe("SearchComponent", () => {
 
       expect(TestBed.inject(BackButtonService).closeTopmost()).toBe(true)
       expect(dismiss).toHaveBeenCalled()
+    })
+
+    it("offers the book search was opened from, one tap each way", async () => {
+      fixture.destroy()
+      Object.assign(router, {
+        currentNavigation: () => ({
+          previousNavigation: { finalUrl: "/gn/3?verseStart=2" },
+        }),
+      })
+      Object.assign(bookService, {
+        findBookByUrlAbrv: (abrv: string) =>
+          abrv === "gn" ? ({ id: "gen", shortName: "Génesis" } as Book) : null,
+      })
+      fixture = TestBed.createComponent(SearchComponent, { inferTagName: true })
+      component = fixture.componentInstance
+      fixture.detectChanges()
+      apiService.search.mockReturnValue(
+        of({
+          verses: [verse("gen")],
+          total: 1,
+          currentPage: 1,
+          totalPages: 1,
+        }),
+      )
+      await component.onSearchSubmit("luz")
+      fixture.detectChanges()
+      const offer = () =>
+        host().querySelector(".book-offer") as HTMLButtonElement
+      expect(offer().textContent).toContain("Procurar só em Génesis")
+
+      offer().click()
+      await fixture.whenStable()
+      fixture.detectChanges()
+      expect(lastCall(apiService.search)).toEqual(["luz", 1, undefined, "gen"])
+      expect(offer().textContent).toContain("Procurar em toda a Bíblia")
+
+      offer().click()
+      await fixture.whenStable()
+      expect(lastCall(apiService.search)).toEqual(["luz", 1])
+    })
+
+    const openedAfter = (previous: string, trigger?: string, info?: string) => {
+      fixture.destroy()
+      Object.assign(router, {
+        currentNavigation: () => ({
+          trigger,
+          extras: { info },
+          previousNavigation: { finalUrl: previous },
+        }),
+      })
+      Object.assign(bookService, {
+        findBookByUrlAbrv: (abrv: string) =>
+          ({
+            gn: { id: "gen", shortName: "Génesis" },
+            jo: { id: "jhn", shortName: "João" },
+            sobre: { id: "about", shortName: "Sobre" },
+          })[abrv] ?? null,
+      })
+      fixture = TestBed.createComponent(SearchComponent, { inferTagName: true })
+      component = fixture.componentInstance
+      fixture.detectChanges()
+    }
+    const offered = () =>
+      host().querySelector(".book-offer")?.textContent?.trim()
+
+    it("widens any other filter to the whole Bible, keeping none of it", () => {
+      openedAfter("/gn/3")
+      component.books = "gen,exo"
+
+      expect(component.bookOffer?.value).toBe("")
+    })
+
+    it("says the new scope when nothing is searched yet", () => {
+      openedAfter("/gn/3")
+      bookService.findBook.mockReturnValue({
+        id: "gen",
+        shortName: "Génesis",
+      } as Book)
+      component.takeOffer("gen")
+
+      expect(component.announcement).toBe("A procurar só em Génesis")
+      expect(component.filter.offer?.value).toBe("")
+    })
+
+    it("scrolls with the results, and goes when there are none", async () => {
+      openedAfter("/gn/3")
+      apiService.search.mockReturnValue(
+        of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
+      )
+      await component.onSearchSubmit("luz")
+      fixture.detectChanges()
+      expect(offered()).toBeUndefined()
+
+      component.searchResults = [{ bookId: "gen" } as never]
+      expect(component.listShown).toBe(true)
+      expect(component.bookOffer?.value).toBe("gen")
+    })
+
+    it("keeps the offer on screen while a typed reference hides the list", async () => {
+      openedAfter("/gn/3")
+      typeReference()
+      apiService.search.mockReturnValue(page(1))
+      await component.onSearchSubmit("luz")
+      fixture.detectChanges()
+      const inList = () => host().querySelector(".results-section .book-offer")
+      expect(inList()).not.toBeNull()
+
+      await component.onTyping("Jo 3")
+      fixture.detectChanges()
+
+      expect(component.referenceTyped).toBe(true)
+      expect(inList()).toBeNull()
+      expect(offered()).toContain("Procurar só em Génesis")
+    })
+
+    it("keeps offering the first book after Back from a result", () => {
+      location.getState.mockReturnValue({ from: "gn" })
+      openedAfter("/jo/8", "popstate")
+
+      expect(offered()).toContain("Génesis")
+    })
+
+    it("keeps offering it after «Voltar à pesquisa»", async () => {
+      openedAfter("/gn/3")
+      await component.onSearchSubmit("luz")
+      expect(location.replaceState.mock.calls.at(-1)?.[2]).toEqual({
+        from: "gn",
+      })
+      ;(routeMock.snapshot as { queryParamMap: unknown }).queryParamMap =
+        convertToParamMap({ q: "luz" })
+      openedAfter("/jo/8", undefined, "return-to-search")
+
+      expect(offered()).toContain("Génesis")
+    })
+
+    it("takes the page a share of the same words came over", () => {
+      TestBed.inject(SearchMemoryService).origin = { term: "luz", from: "gn" }
+      ;(routeMock.snapshot as { queryParamMap: unknown }).queryParamMap =
+        convertToParamMap({ q: "luz" })
+      openedAfter("/jo/8")
+
+      expect(offered()).toContain("João")
+    })
+
+    it("keeps the book on the entry before anything is searched", () => {
+      openedAfter("/gn/3")
+
+      expect(location.replaceState).toHaveBeenLastCalledWith("/search", "", {
+        from: "gn",
+      })
+    })
+
+    it("offers no book on a return to words it has no origin for", () => {
+      TestBed.inject(SearchMemoryService).origin = { term: "luz", from: "gn" }
+      ;(routeMock.snapshot as { queryParamMap: unknown }).queryParamMap =
+        convertToParamMap({ q: "paz" })
+      openedAfter("/jo/8", undefined, "return-to-search")
+
+      expect(host().querySelector(".book-offer")).toBeNull()
+    })
+
+    it("keeps a shared query in the address it writes as it opens", () => {
+      ;(routeMock.snapshot as { queryParamMap: unknown }).queryParamMap =
+        convertToParamMap({ q: "luz" })
+      openedAfter("/gn/3")
+
+      expect(location.replaceState).toHaveBeenCalledWith("/search", "q=luz", {
+        from: "gn",
+      })
+    })
+
+    it("forgets the scope it said once the filter changes elsewhere", async () => {
+      openedAfter("/gn/3")
+      component.takeOffer("gen")
+      component.setBooks("")
+
+      await component.onTyping("lu")
+      await component.onTyping("")
+
+      expect(component.announcement).toBe("")
+    })
+
+    it("forgets the scope said, behind a passage's notice too", async () => {
+      openedAfter("/gn/3")
+      typeReference()
+      referenceService.extract.mockReturnValue([
+        { book: "Jo", chapter: 99 } as BibleReference,
+      ])
+      component.takeOffer("gen")
+      await component.onSearchSubmit("Jo 99")
+      expect(component.noSuchPassage).toBe(true)
+
+      component.setBooks("")
+      // The notice stays through the filter change, until the field is edited.
+      expect(component.noSuchPassage).toBe(true)
+      expect(component.announcement).not.toBe("")
+      await component.onTyping("")
+
+      expect(component.announcement).toBe("")
+    })
+
+    it("restores no scope said before a first search left unanswered", async () => {
+      openedAfter("/gn/3")
+      typeReference()
+      referenceService.extract.mockImplementation((text: string) =>
+        text === "Jo 99" ? [{ book: "Jo", chapter: 99 } as BibleReference] : [],
+      )
+      apiService.search.mockReturnValue(new Subject())
+      component.takeOffer("gen")
+      void component.onSearchSubmit("luz")
+      component.setBooks("")
+
+      await component.onSearchSubmit("Jo 99")
+      await component.onTyping("")
+
+      expect(component.announcement).toBe("")
+    })
+
+    it("offers no book for a query shared into the open page", () => {
+      openedAfter("/gn/3")
+      expect(component.filter.offer).toBeDefined()
+
+      queryParamMapSubject.next(convertToParamMap({ q: "paz" }))
+
+      expect(component.filter.offer).toBeUndefined()
+    })
+
+    it("takes the book of the entry popped to within the open page", async () => {
+      openedAfter("/gn/3")
+      queryParamMapSubject.next(convertToParamMap({ q: "paz" }))
+      expect(component.filter.offer).toBeUndefined()
+      Object.assign(router, {
+        currentNavigation: () => ({ trigger: "popstate", extras: {} }),
+      })
+      location.getState.mockReturnValue({ from: "gn" })
+
+      const synced = vi.spyOn(
+        component as unknown as { syncNativeChrome(query?: string): void },
+        "syncNativeChrome",
+      )
+
+      // Back to the entry with no query, then Forward to one with another.
+      queryParamMapSubject.next(convertToParamMap({}))
+      expect(component.filter.offer?.value).toBe("gen")
+      expect(synced).toHaveBeenCalled()
+      await fixture.whenStable()
+      expect(offered()).toContain("Génesis")
+
+      location.getState.mockReturnValue({ from: "jo" })
+      queryParamMapSubject.next(convertToParamMap({ q: "luz" }))
+      expect(component.filter.offer?.value).toBe("jhn")
+    })
+
+    it("keeps the book when the way back reaches the open page", () => {
+      openedAfter("/gn/3")
+      const returning = () =>
+        Object.assign(router, {
+          currentNavigation: () => ({ extras: { info: RETURN_TO_SEARCH } }),
+        })
+      returning()
+
+      queryParamMapSubject.next(convertToParamMap({ q: "amor" }))
+      expect(component.filter.offer?.value).toBe("gen")
+
+      TestBed.inject(SearchMemoryService).origin = { term: "paz", from: "jo" }
+      queryParamMapSubject.next(convertToParamMap({ q: "paz" }))
+      expect(component.filter.offer?.value).toBe("jhn")
+    })
+
+    it("gives the count back after a scope said over a typed reference", async () => {
+      openedAfter("/gn/3")
+      apiService.search.mockReturnValue(page(1))
+      await component.onSearchSubmit("luz")
+      const count = component.announcement
+      typeReference()
+      await component.onTyping("Jo 3")
+
+      component.takeOffer("gen")
+      component.takeOffer("")
+      await component.onTyping("luz")
+
+      expect(component.announcement).toBe(count)
+    })
+
+    it("leaves a passage's notice in the status when the offer is taken", async () => {
+      openedAfter("/gn/3")
+      typeReference()
+      referenceService.extract.mockReturnValue([
+        { book: "Jo", chapter: 99 } as BibleReference,
+      ])
+      await component.onSearchSubmit("Jo 99")
+      const notice = component.announcement
+
+      component.takeOffer("gen")
+
+      expect(component.announcement).toBe(notice)
+    })
+
+    it("says the scope when the offer starts no search, until it changes", async () => {
+      openedAfter("/gn/3")
+      apiService.search.mockReturnValue(page(1))
+      await component.onSearchSubmit("luz")
+      typeReference()
+      await component.onTyping("Jo 3")
+
+      component.takeOffer("gen")
+      // The stubbed lookup names no book but «Jo».
+      expect(component.announcement).toContain("A procurar só em")
+
+      component.setBooks("")
+      expect(component.announcement).toBe("")
+    })
+
+    it("restores no scope said after a search, from a later one left", async () => {
+      openedAfter("/gn/3")
+      typeReference()
+      referenceService.extract.mockImplementation((text: string) =>
+        text === "Jo 99" ? [{ book: "Jo", chapter: 99 } as BibleReference] : [],
+      )
+      apiService.search.mockReturnValue(page(1))
+      await component.onSearchSubmit("luz")
+      void component.onTyping("paz")
+      component.takeOffer("gen")
+      apiService.search.mockReturnValue(new Subject())
+      void component.onSearchSubmit("paz")
+
+      await component.onSearchSubmit("Jo 99")
+      await component.onTyping("")
+
+      expect(component.announcement).toBe("1 resultado")
+    })
+
+    it.each<[string, Partial<SearchComponent>]>([
+      ["is waited for", { pendingSearch: true }],
+      ["is running", { isLoading: true }],
+      ["asks which psalm", { psalmChoice: {} as never }],
+      ["failed", { searchFailed: true }],
+      ["has nothing stored", { nothingStored: true }],
+    ])("keeps the offer while the search %s", (_, state) => {
+      openedAfter("/gn/3")
+      Object.assign(component, { hasSearched: true, searchResults: [] })
+      expect(component.bookOffer).toBeNull()
+
+      Object.assign(component, state)
+
+      expect(component.bookOffer?.value).toBe("gen")
+    })
+
+    it("never breaks a book's name after its number", () => {
+      openedAfter("/gn/3")
+      Object.assign(bookService, {
+        findBookByUrlAbrv: () =>
+          ({ id: "1th", shortName: "1 Tessalonicenses" }) as Book,
+      })
+
+      expect(component.bookOffer?.label).toBe(
+        "Procurar só em 1\u00a0Tessalonicenses",
+      )
+    })
+
+    it("makes room for the offer above an empty page", () => {
+      openedAfter("/gn/3")
+
+      expect(host().querySelector("main")?.classList).toContain(
+        "has-suggestion",
+      )
+    })
+
+    it("keeps the origin for the words the way back returns to", async () => {
+      openedAfter("/gn/3")
+      apiService.search.mockReturnValue(page(1))
+      await component.onSearchSubmit("luz")
+      component.searchTerm = "amor"
+
+      component.openPassage(
+        { button: 0, preventDefault: () => {} } as MouseEvent,
+        "gen",
+        1,
+      )
+
+      expect(TestBed.inject(SearchMemoryService).origin).toEqual({
+        term: "amor",
+        from: "gn",
+      })
+    })
+
+    it("knows the book by another of its names, not over an introduction", () => {
+      Object.assign(bookService, {
+        findUrlBook: () => ({ id: "gen", shortName: "Génesis" }) as Book,
+      })
+      openedAfter("/genesis/3")
+      expect(component.bookOffer?.value).toBe("gen")
+
+      openedAfter("/genesis/intro")
+      expect(component.bookOffer).toBeNull()
+    })
+
+    it("says the whole Bible is back when nothing is searched yet", () => {
+      openedAfter("/gn/3")
+      component.takeOffer("gen")
+      component.takeOffer("")
+
+      expect(component.announcement).toBe("A procurar em toda a Bíblia")
+    })
+
+    it("offers no book for a page outside the canon", () => {
+      openedAfter("/sobre")
+
+      expect(host().querySelector(".book-offer")).toBeNull()
+    })
+
+    it("offers no book when search was not opened from one", () => {
+      expect(host().querySelector(".book-offer")).toBeNull()
     })
 
     it("searches again within the group or book chosen", async () => {
@@ -4612,7 +5028,10 @@ describe("SearchComponent in the iOS app", () => {
   let location: SpyObj<Location>
   let apiService: SpyObj<BibleApiService>
   let bookService: SpyObj<BookService>
-  let route: { queryParamMap: Observable<ParamMap> }
+  let route: {
+    queryParamMap: Observable<ParamMap>
+    snapshot: { queryParamMap: ParamMap }
+  }
 
   beforeEach(async () => {
     actions = new Subject()
@@ -4649,7 +5068,10 @@ describe("SearchComponent in the iOS app", () => {
       ]),
       { books$: of([{ id: "mat" }]) },
     )
-    route = { queryParamMap: of(convertToParamMap({})) }
+    route = {
+      queryParamMap: of(convertToParamMap({})),
+      snapshot: { queryParamMap: convertToParamMap({}) },
+    }
     bookService.findBookById.mockReturnValue({
       abrv: "Mt",
       shortName: "Mateus",
@@ -4694,7 +5116,7 @@ describe("SearchComponent in the iOS app", () => {
       ],
     })
       .overrideComponent(SearchComponent, {
-        set: { schemas: [NO_ERRORS_SCHEMA], imports: [] },
+        set: { schemas: [NO_ERRORS_SCHEMA], imports: [NgTemplateOutlet] },
       })
       .compileComponents()
 
