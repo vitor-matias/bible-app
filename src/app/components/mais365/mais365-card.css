@@ -207,8 +207,3 @@ svg.star-mark.lit {
     min-height: 40px;
   }
 }
-
-svg.star-mark.lit path {
-  stroke: var(--star-edge);
-  stroke-width: 0.6;
-}

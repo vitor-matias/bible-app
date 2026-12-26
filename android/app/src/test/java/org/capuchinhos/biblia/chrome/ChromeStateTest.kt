@@ -438,10 +438,8 @@ class ChromeInsetsTest {
         // Bright in both: pale yellow on light, where white wouldn't show.
         assertEquals(androidx.compose.ui.graphics.Color(0xFFFFE14D), starGlowColor(dark = false))
         assertEquals(androidx.compose.ui.graphics.Color.White, starGlowColor(dark = true))
-        // White with a dark edge on light (untinted drawable), cream on dark.
-        assertEquals(androidx.compose.ui.graphics.Color.Unspecified, starLitColor(dark = false))
-        assertEquals(org.capuchinhos.biblia.R.drawable.ic_mais365_star_edged, starLitIcon(org.capuchinhos.biblia.R.drawable.ic_mais365_star, dark = false))
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFF4D4), starLitColor(dark = true))
+        // The podcast's cream, on dark only.
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFF4D4), starLitColor)
     }
 
     // Review (Pixel 9): with audio, +365 is in ⋮ at 411 dp, and its dot went unseen.

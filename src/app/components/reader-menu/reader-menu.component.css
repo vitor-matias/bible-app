@@ -49,10 +49,6 @@
   );
 }
 
-.plan-star.lit path {
-  stroke: var(--star-edge);
-  stroke-width: 0.6;
-}
 
 .menu-badge {
   display: inline-block;

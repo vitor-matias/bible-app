@@ -874,10 +874,10 @@ fun MenuItem(
         enabled = enabled,
         leadingIcon = {
             Icon(
-                painterResource(if (glow) starLitIcon(icon, LocalDarkTheme.current) else icon),
+                painterResource(icon),
                 contentDescription = null,
                 modifier = if (glow) Modifier.starGlow() else Modifier,
-                tint = if (glow) starLitColor(LocalDarkTheme.current) else LocalContentColor.current,
+                tint = if (glow && LocalDarkTheme.current) starLitColor else LocalContentColor.current,
             )
         },
         trailingIcon = if (checked) {
