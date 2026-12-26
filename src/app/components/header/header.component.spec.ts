@@ -1182,6 +1182,24 @@ describe("HeaderComponent", () => {
       expect(getComputedStyle(version).whiteSpace).toBe("nowrap")
     })
 
+    // Faded with opacity, it was 4.3:1 on the light menu.
+    it.each([false, true])(
+      "is readable small print (dark: %s)",
+      async (dark) => {
+        await openMenu()
+
+        inLook({ dark }, () => {
+          const version = document.querySelector(".menu-version") as HTMLElement
+          const panel = version.closest(".mat-mdc-menu-panel") as HTMLElement
+          const { color, opacity } = getComputedStyle(version)
+          expect(opacity).toBe("1")
+          expect(
+            contrastRatio(color, getComputedStyle(panel).backgroundColor),
+          ).toBeGreaterThanOrEqual(4.5)
+        })
+      },
+    )
+
     it("labels the bundle's id where there are no releases", async () => {
       buildVersionSpy.getDisplayVersion.mockResolvedValue({
         release: null,

@@ -8,7 +8,7 @@
 .menu-version {
   padding: 4px 16px 8px;
   font-size: 0.75rem;
-  opacity: 0.6;
+  color: color-mix(in srgb, var(--text-color) 72%, transparent);
   white-space: nowrap;
 }
 
