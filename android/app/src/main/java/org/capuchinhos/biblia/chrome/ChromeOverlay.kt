@@ -258,7 +258,7 @@ fun BarButton(
         ) {
             val glyph: @Composable () -> Unit = {
                 Icon(
-                    painterResource(icon),
+                    painterResource(if (glow && enabled) starLitIcon(icon, LocalDarkTheme.current) else icon),
                     contentDescription = label,
                     modifier = if (glow) Modifier.starGlow() else Modifier,
                     tint = when {
@@ -398,5 +398,8 @@ internal fun Modifier.starGlow(): Modifier {
 
 internal fun starGlowColor(dark: Boolean) = if (dark) Color.White else Color(0xFFFFE14D)
 
-/** The lit star itself: the podcast's blue on light, its cream on dark. */
-internal fun starLitColor(dark: Boolean) = if (dark) Color(0xFFFFF4D4) else Color(0xFF073BCC)
+/** The lit star itself: cream on dark; on light the edged drawable's own white and dark. */
+internal fun starLitColor(dark: Boolean) = if (dark) Color(0xFFFFF4D4) else Color.Unspecified
+
+@DrawableRes
+internal fun starLitIcon(@DrawableRes icon: Int, dark: Boolean) = if (dark) icon else R.drawable.ic_mais365_star_edged

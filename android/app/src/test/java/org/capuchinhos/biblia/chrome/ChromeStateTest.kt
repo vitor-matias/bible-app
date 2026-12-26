@@ -438,8 +438,9 @@ class ChromeInsetsTest {
         // Bright in both: pale yellow on light, where white wouldn't show.
         assertEquals(androidx.compose.ui.graphics.Color(0xFFFFE14D), starGlowColor(dark = false))
         assertEquals(androidx.compose.ui.graphics.Color.White, starGlowColor(dark = true))
-        // The podcast's blue and cream.
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF073BCC), starLitColor(dark = false))
+        // White with a dark edge on light (untinted drawable), cream on dark.
+        assertEquals(androidx.compose.ui.graphics.Color.Unspecified, starLitColor(dark = false))
+        assertEquals(org.capuchinhos.biblia.R.drawable.ic_mais365_star_edged, starLitIcon(org.capuchinhos.biblia.R.drawable.ic_mais365_star, dark = false))
         assertEquals(androidx.compose.ui.graphics.Color(0xFFFFF4D4), starLitColor(dark = true))
     }
 

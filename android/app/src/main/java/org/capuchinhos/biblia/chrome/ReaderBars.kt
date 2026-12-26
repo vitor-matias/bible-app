@@ -874,7 +874,7 @@ fun MenuItem(
         enabled = enabled,
         leadingIcon = {
             Icon(
-                painterResource(icon),
+                painterResource(if (glow) starLitIcon(icon, LocalDarkTheme.current) else icon),
                 contentDescription = null,
                 modifier = if (glow) Modifier.starGlow() else Modifier,
                 tint = if (glow) starLitColor(LocalDarkTheme.current) else LocalContentColor.current,

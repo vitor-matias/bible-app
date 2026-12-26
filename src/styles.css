@@ -3033,17 +3033,18 @@ mat-toolbar .podcastButton {
   position: relative;
 }
 
-/* A lit +365 star, on the plan's page and in the menu: the podcast's blue on
-   light and its cream on dark (owner), in a bright glow: pale yellow on light, where
-   white wouldn't show, and white on dark. */
+/* A lit +365 star, on the plan's page and in the menu: white with a dark edge
+   on light, the podcast's cream on dark (owner), in a bright glow. */
 :root {
-  --star-lit: #073bcc;
+  --star-lit: #fff;
+  --star-edge: #1f1b16;
   --star-glow-core: rgb(255 225 77 / 95%);
   --star-glow-mid: rgb(255 225 77 / 50%);
 }
 
 .dark-theme {
   --star-lit: #fff4d4;
+  --star-edge: transparent;
   --star-glow-core: rgb(255 255 255 / 55%);
   --star-glow-mid: rgb(255 244 212 / 20%);
 }
