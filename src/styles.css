@@ -47,6 +47,115 @@
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
+/* The reader's other typefaces (ReadingStyleService), set as Literata is; a
+   browser fetches only the one in use. OpenDyslexic is drawn large: at 87 %
+   its small letters are about as tall as Literata's, and its text no taller
+   than the line, where highlighted lines would overlap. */
+@font-face {
+  font-family: "Atkinson Hyperlegible Next Variable";
+  font-style: normal;
+  font-display: block;
+  font-weight: 200 800;
+  src: url("@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+20,U+A0,U+100-107,U+10A-113,U+116-11B,U+11E-123,U+126-127,U+12A-12B,U+12E-130,U+132-133,U+136-137,U+139-13E,U+141-148,U+150-151,U+154-155,U+158-15B,U+15E-165,U+16A-16B,U+16E-17E,U+192,U+218-21B,U+237,U+2C7,U+2C9,U+2DD,U+300-301,U+303-304,U+308,U+1E80-1E85,U+1E9E,U+1EF2-1EF3,U+2020,U+20B9,U+2113;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next Variable";
+  font-style: normal;
+  font-display: block;
+  font-weight: 200 800;
+  src: url("@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+20-7E,U+A0-AC,U+AE-B4,U+B6-FF,U+131,U+152-153,U+2C6,U+2DA,U+2DC,U+300-301,U+303-304,U+308,U+2009,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2039-203A,U+2044,U+20AC,U+2122,U+2212,U+2215;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next Variable";
+  font-style: italic;
+  font-display: block;
+  font-weight: 200 800;
+  src: url("@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-ext-wght-italic.woff2") format("woff2-variations");
+  unicode-range: U+20,U+A0,U+100-107,U+10A-113,U+116-11B,U+11E-123,U+126-127,U+12A-12B,U+12E-130,U+132-133,U+136-137,U+139-13E,U+141-148,U+150-151,U+154-155,U+158-15B,U+15E-165,U+16A-16B,U+16E-17E,U+192,U+218-21B,U+237,U+2C7,U+2C9,U+2DD,U+300-301,U+303-304,U+308,U+1E80-1E85,U+1E9E,U+1EF2-1EF3,U+2020,U+20B9,U+2113;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next Variable";
+  font-style: italic;
+  font-display: block;
+  font-weight: 200 800;
+  src: url("@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-italic.woff2") format("woff2-variations");
+  unicode-range: U+20-7E,U+A0-AC,U+AE-B4,U+B6-FF,U+131,U+152-153,U+2C6,U+2DA,U+2DC,U+300-301,U+303-304,U+308,U+2009,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2039-203A,U+2044,U+20AC,U+2122,U+2212,U+2215;
+}
+@font-face {
+  font-family: "OpenDyslexic";
+  font-style: normal;
+  font-display: block;
+  font-weight: 400;
+  size-adjust: 87%;
+  src: url("@fontsource/opendyslexic/files/opendyslexic-extra-400-normal.woff2") format("woff2");
+  unicode-range: U+100-12B,U+12E-130,U+132-151,U+154-17F,U+181,U+186-18A,U+18E-194,U+196-19A,U+19D,U+1A0-1A1,U+1A4-1A5,U+1A9,U+1AC-1B4,U+1B7,U+1C0-1E1,U+1E3-1EF,U+1F1-1F5,U+1F8-1FB,U+1FE-1FF,U+218-21B,U+21F,U+226-22B,U+237,U+23D,U+242-245,U+24B-24C,U+250-276,U+278-27B,U+27D-27E,U+280-284,U+288-292,U+294-295,U+298-299,U+29B-2AD,U+2B0,U+2B2,U+2B7,U+2B9-2BA,U+2C1,U+2C7-2C8,U+2CC,U+2D0-2D1,U+2D8-2D9,U+2DB,U+2DD-2DE,U+2E0-2E1,U+2E5-2E9,U+2EC-2ED,U+2F3,U+302,U+305-307,U+30A-30C,U+30F,U+312-314,U+318-320,U+324-328,U+32A,U+32C-32D,U+330-332,U+334-335,U+339-33D,U+342-344,U+346-34E,U+35C,U+361-362,U+462-463,U+46A-46B,U+472-475,U+486,U+492-4AF,U+4B2-4F9,U+4FC-4FD,U+510-513,U+51C-51D,U+524-527,U+E3F,U+1D6C-1D76,U+1DC4-1DC9,U+1E00,U+1E03-1E05,U+1E0A-1E0F,U+1E12-1E13,U+1E15,U+1E17,U+1E1A,U+1E1E-1E21,U+1E24-1E25,U+1E28-1E29,U+1E2E-1E2F,U+1E36-1E37,U+1E3C-1E42,U+1E44-1E47,U+1E4A-1E4D,U+1E4F-1E53,U+1E56-1E57,U+1E5A-1E5B,U+1E60-1E67,U+1E6A-1E72,U+1E74,U+1E7C-1E7D,U+1E80-1E85,U+1E90-1E93,U+1E9E,U+1EA0-1EF9,U+1F00-1F15,U+1F18-1F1D,U+1F20-1F45,U+1F48-1F4D,U+1F50-1F57,U+1F59,U+1F5B,U+1F5D,U+1F5F-1F7D,U+1F80-1FB4,U+1FB6-1FC4,U+1FC6-1FD3,U+1FD6-1FDB,U+1FDD-1FEF,U+1FF2-1FF4,U+1FF6-1FFE,U+2000-2001,U+2003-2008,U+200A,U+200C-2012,U+2015-2017,U+201B,U+201F-2021,U+2023-2025,U+2027,U+202F-2030,U+2034-2038,U+203B-203F,U+2042,U+2047-2049,U+2052,U+205F,U+2070,U+2074-2079,U+207F-2089,U+208D-208E,U+20A1-20A2,U+20A4,U+20A6-20AB,U+20AE,U+20B1-20B2,U+20B4-20B5,U+20B8-20BA,U+20BC-20BD,U+2100-2101,U+2103,U+2105-2106,U+2109,U+2113,U+211E,U+2121,U+212E,U+213B,U+2153-215E,U+2160-217F,U+2190,U+2192,U+2194-2199,U+21D0-21D5,U+2202,U+2205-2206,U+220F-2211,U+221A,U+221E,U+222B,U+2236,U+2248,U+2260,U+2264-2265,U+2549,U+25A0-25A1,U+25AA-25AF,U+25B2-25C5,U+25CA-25CC,U+25CF,U+25D8-25D9,U+25E6,U+25EF,U+25FE,U+2605-2606,U+263A-263C,U+2640,U+2642,U+2660-2667,U+2669-266F,U+2713,U+2720,U+272A,U+273D,U+274F,U+2759,U+2794,U+27A4,U+27B2,U+27E8-27E9,U+2C62,U+2C64,U+2C6D,U+2C72-2C73,U+2E32,U+3000,U+A71B-A71C,U+A78B-A78D,U+A7AA,U+AB53,U+FB00-FB04,U+FB06;
+}
+@font-face {
+  font-family: "OpenDyslexic";
+  font-style: normal;
+  font-display: block;
+  font-weight: 400;
+  size-adjust: 87%;
+  src: url("@fontsource/opendyslexic/files/opendyslexic-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+20-7E,U+A0-FF,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+300-301,U+303-304,U+308-309,U+323,U+329,U+2002,U+2009,U+200B,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2032-2033,U+2039-203A,U+2044,U+20AC,U+2122,U+2191,U+2193,U+2212;
+}
+@font-face {
+  font-family: "OpenDyslexic";
+  font-style: italic;
+  font-display: block;
+  font-weight: 400;
+  size-adjust: 87%;
+  src: url("@fontsource/opendyslexic/files/opendyslexic-extra-400-italic.woff2") format("woff2");
+  unicode-range: U+100-12B,U+12E-130,U+132-151,U+154-17F,U+181,U+186-18A,U+18E-194,U+196-19A,U+19D,U+1A0-1A1,U+1A4-1A5,U+1A9,U+1AC-1B4,U+1B7,U+1C0-1E1,U+1E3-1EF,U+1F1-1F5,U+1F8-1FB,U+1FE-1FF,U+218-21B,U+21F,U+226-22B,U+237,U+23D,U+242-245,U+24B-24C,U+250-276,U+278-27B,U+27D-27E,U+280-284,U+288-292,U+294-295,U+298-299,U+29B-2AD,U+2B0,U+2B2,U+2B7,U+2B9-2BA,U+2C1,U+2C7-2C8,U+2CC,U+2D0-2D1,U+2D8-2D9,U+2DB,U+2DD-2DE,U+2E0-2E1,U+2E5-2E9,U+2EC-2ED,U+2F3,U+302,U+305-307,U+30A-30C,U+30F,U+312-314,U+318-320,U+324-328,U+32A,U+32C-32D,U+330-332,U+334-335,U+339-33D,U+342-344,U+346-34E,U+35C,U+361-362,U+462-463,U+46A-46B,U+472-475,U+486,U+492-4AF,U+4B2-4F9,U+4FC-4FD,U+510-513,U+51C-51D,U+524-527,U+E3F,U+1D6C-1D76,U+1DC4-1DC9,U+1E00,U+1E03-1E05,U+1E0A-1E0F,U+1E12-1E13,U+1E15,U+1E17,U+1E1A,U+1E1E-1E21,U+1E24-1E25,U+1E28-1E29,U+1E2E-1E2F,U+1E36-1E37,U+1E3C-1E42,U+1E44-1E47,U+1E4A-1E4D,U+1E4F-1E53,U+1E56-1E57,U+1E5A-1E5B,U+1E60-1E67,U+1E6A-1E72,U+1E74,U+1E7C-1E7D,U+1E80-1E85,U+1E90-1E93,U+1E9E,U+1EA0-1EF9,U+1F00-1F15,U+1F18-1F1D,U+1F20-1F45,U+1F48-1F4D,U+1F50-1F57,U+1F59,U+1F5B,U+1F5D,U+1F5F-1F7D,U+1F80-1FB4,U+1FB6-1FC4,U+1FC6-1FD3,U+1FD6-1FDB,U+1FDD-1FEF,U+1FF2-1FF4,U+1FF6-1FFE,U+2000-2001,U+2003-2008,U+200A,U+200C-2012,U+2015-2017,U+201B,U+201F-2021,U+2023-2025,U+2027,U+202F-2030,U+2034-2038,U+203B-203F,U+2042,U+2047-2049,U+2052,U+205F,U+2070,U+2074-2079,U+207F-2089,U+208D-208E,U+20A1-20A2,U+20A4,U+20A6-20AB,U+20AE,U+20B1-20B2,U+20B4-20B5,U+20B8-20BA,U+20BC-20BD,U+2100-2101,U+2103,U+2105-2106,U+2109,U+2113,U+211E,U+2121,U+212E,U+213B,U+2153-215E,U+2160-217F,U+2190,U+2192,U+2194-2199,U+21D0-21D5,U+2202,U+2205-2206,U+220F-2211,U+221A,U+221E,U+222B,U+2236,U+2248,U+2260,U+2264-2265,U+2549,U+25A0-25A1,U+25AA-25AF,U+25B2-25C5,U+25CA-25CC,U+25CF,U+25D8-25D9,U+25E6,U+25EF,U+25FE,U+2605-2606,U+263A-263C,U+2640,U+2642,U+2660-2667,U+2669-266F,U+2713,U+2720,U+272A,U+273D,U+274F,U+2759,U+2794,U+27A4,U+27B2,U+27E8-27E9,U+2C62,U+2C64,U+2C6D,U+2C72-2C73,U+2E32,U+3000,U+A71B-A71C,U+A78B-A78D,U+A7AA,U+AB53,U+FB00-FB04,U+FB06;
+}
+@font-face {
+  font-family: "OpenDyslexic";
+  font-style: italic;
+  font-display: block;
+  font-weight: 400;
+  size-adjust: 87%;
+  src: url("@fontsource/opendyslexic/files/opendyslexic-latin-400-italic.woff2") format("woff2");
+  unicode-range: U+20-7E,U+A0-FF,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+300-301,U+303-304,U+308-309,U+323,U+329,U+2002,U+2009,U+200B,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2032-2033,U+2039-203A,U+2044,U+20AC,U+2122,U+2191,U+2193,U+2212;
+}
+@font-face {
+  font-family: "OpenDyslexic";
+  font-style: normal;
+  font-display: block;
+  font-weight: 700;
+  size-adjust: 87%;
+  src: url("@fontsource/opendyslexic/files/opendyslexic-extra-700-normal.woff2") format("woff2");
+  unicode-range: U+100-12B,U+12E-130,U+132-151,U+154-17F,U+181,U+186-18A,U+18E-194,U+196-19A,U+19D,U+1A0-1A1,U+1A4-1A5,U+1A9,U+1AC-1B4,U+1B7,U+1C0-1E1,U+1E3-1EF,U+1F1-1F5,U+1F8-1FB,U+1FE-1FF,U+218-21B,U+21F,U+226-22B,U+237,U+23D,U+242-245,U+24B-24C,U+250-276,U+278-27B,U+27D-27E,U+280-284,U+288-292,U+294-295,U+298-299,U+29B-2AD,U+2B0,U+2B2,U+2B7,U+2B9-2BA,U+2C1,U+2C7-2C8,U+2CC,U+2D0-2D1,U+2D8-2D9,U+2DB,U+2DD-2DE,U+2E0-2E1,U+2E5-2E9,U+2EC-2ED,U+2F3,U+302,U+305-307,U+30A-30C,U+30F,U+312-314,U+318-320,U+324-328,U+32A,U+32C-32D,U+330-332,U+334-335,U+339-33D,U+342-344,U+346-34E,U+35C,U+361-362,U+462-463,U+46A-46B,U+472-475,U+486,U+492-4AF,U+4B2-4F9,U+4FC-4FD,U+510-513,U+51C-51D,U+524-527,U+E3F,U+1D6C-1D76,U+1DC4-1DC9,U+1E00,U+1E03-1E05,U+1E0A-1E0F,U+1E12-1E13,U+1E15,U+1E17,U+1E1A,U+1E1E-1E21,U+1E24-1E25,U+1E28-1E29,U+1E2E-1E2F,U+1E36-1E37,U+1E3C-1E42,U+1E44-1E47,U+1E4A-1E4D,U+1E4F-1E53,U+1E56-1E57,U+1E5A-1E5B,U+1E60-1E67,U+1E6A-1E72,U+1E74,U+1E7C-1E7D,U+1E80-1E85,U+1E90-1E93,U+1E9E,U+1EA0-1EF9,U+1F00-1F15,U+1F18-1F1D,U+1F20-1F45,U+1F48-1F4D,U+1F50-1F57,U+1F59,U+1F5B,U+1F5D,U+1F5F-1F7D,U+1F80-1FB4,U+1FB6-1FC4,U+1FC6-1FD3,U+1FD6-1FDB,U+1FDD-1FEF,U+1FF2-1FF4,U+1FF6-1FFE,U+2000-2001,U+2003-2008,U+200A,U+200C-2012,U+2015-2017,U+201B,U+201F-2021,U+2023-2025,U+2027,U+202F-2030,U+2034-2038,U+203B-203F,U+2042,U+2047-2049,U+2052,U+205F,U+2070,U+2074-2079,U+207F-2089,U+208D-208E,U+20A1-20A2,U+20A4,U+20A6-20AB,U+20AE,U+20B1-20B2,U+20B4-20B5,U+20B8-20BA,U+20BC-20BD,U+2100-2101,U+2103,U+2105-2106,U+2109,U+2113,U+211E,U+2121,U+212E,U+213B,U+2153-215E,U+2160-217F,U+2190,U+2192,U+2194-2199,U+21D0-21D5,U+2202,U+2205-2206,U+220F-2211,U+221A,U+221E,U+222B,U+2236,U+2248,U+2260,U+2264-2265,U+2549,U+25A0-25A1,U+25AA-25AF,U+25B2-25C5,U+25CA-25CC,U+25CF,U+25D8-25D9,U+25E6,U+25EF,U+25FE,U+2605-2606,U+263A-263C,U+2640,U+2642,U+2660-2667,U+2669-266F,U+2713,U+2720,U+272A,U+273D,U+274F,U+2759,U+2794,U+27A4,U+27B2,U+27E8-27E9,U+2C62,U+2C64,U+2C6D,U+2C72-2C73,U+2E32,U+3000,U+A71B-A71C,U+A78B-A78D,U+A7AA,U+AB53,U+FB00-FB04,U+FB06;
+}
+@font-face {
+  font-family: "OpenDyslexic";
+  font-style: normal;
+  font-display: block;
+  font-weight: 700;
+  size-adjust: 87%;
+  src: url("@fontsource/opendyslexic/files/opendyslexic-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+20-7E,U+A0-FF,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+300-301,U+303-304,U+308-309,U+323,U+329,U+2002,U+2009,U+200B,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2032-2033,U+2039-203A,U+2044,U+20AC,U+2122,U+2191,U+2193,U+2212;
+}
+@font-face {
+  font-family: "OpenDyslexic";
+  font-style: italic;
+  font-display: block;
+  font-weight: 700;
+  size-adjust: 87%;
+  src: url("@fontsource/opendyslexic/files/opendyslexic-extra-700-italic.woff2") format("woff2");
+  unicode-range: U+100-12B,U+12E-130,U+132-151,U+154-17F,U+181,U+186-18A,U+18E-194,U+196-19A,U+19D,U+1A0-1A1,U+1A4-1A5,U+1A9,U+1AC-1B4,U+1B7,U+1C0-1E1,U+1E3-1EF,U+1F1-1F5,U+1F8-1FB,U+1FE-1FF,U+218-21B,U+21F,U+226-22B,U+237,U+23D,U+242-245,U+24B-24C,U+250-276,U+278-27B,U+27D-27E,U+280-284,U+288-292,U+294-295,U+298-299,U+29B-2AD,U+2B0,U+2B2,U+2B7,U+2B9-2BA,U+2C1,U+2C7-2C8,U+2CC,U+2D0-2D1,U+2D8-2D9,U+2DB,U+2DD-2DE,U+2E0-2E1,U+2E5-2E9,U+2EC-2ED,U+2F3,U+302,U+305-307,U+30A-30C,U+30F,U+312-314,U+318-320,U+324-328,U+32A,U+32C-32D,U+330-332,U+334-335,U+339-33D,U+342-344,U+346-34E,U+35C,U+361-362,U+462-463,U+46A-46B,U+472-475,U+486,U+492-4AF,U+4B2-4F9,U+4FC-4FD,U+510-513,U+51C-51D,U+524-527,U+E3F,U+1D6C-1D76,U+1DC4-1DC9,U+1E00,U+1E03-1E05,U+1E0A-1E0F,U+1E12-1E13,U+1E15,U+1E17,U+1E1A,U+1E1E-1E21,U+1E24-1E25,U+1E28-1E29,U+1E2E-1E2F,U+1E36-1E37,U+1E3C-1E42,U+1E44-1E47,U+1E4A-1E4D,U+1E4F-1E53,U+1E56-1E57,U+1E5A-1E5B,U+1E60-1E67,U+1E6A-1E72,U+1E74,U+1E7C-1E7D,U+1E80-1E85,U+1E90-1E93,U+1E9E,U+1EA0-1EF9,U+1F00-1F15,U+1F18-1F1D,U+1F20-1F45,U+1F48-1F4D,U+1F50-1F57,U+1F59,U+1F5B,U+1F5D,U+1F5F-1F7D,U+1F80-1FB4,U+1FB6-1FC4,U+1FC6-1FD3,U+1FD6-1FDB,U+1FDD-1FEF,U+1FF2-1FF4,U+1FF6-1FFE,U+2000-2001,U+2003-2008,U+200A,U+200C-2012,U+2015-2017,U+201B,U+201F-2021,U+2023-2025,U+2027,U+202F-2030,U+2034-2038,U+203B-203F,U+2042,U+2047-2049,U+2052,U+205F,U+2070,U+2074-2079,U+207F-2089,U+208D-208E,U+20A1-20A2,U+20A4,U+20A6-20AB,U+20AE,U+20B1-20B2,U+20B4-20B5,U+20B8-20BA,U+20BC-20BD,U+2100-2101,U+2103,U+2105-2106,U+2109,U+2113,U+211E,U+2121,U+212E,U+213B,U+2153-215E,U+2160-217F,U+2190,U+2192,U+2194-2199,U+21D0-21D5,U+2202,U+2205-2206,U+220F-2211,U+221A,U+221E,U+222B,U+2236,U+2248,U+2260,U+2264-2265,U+2549,U+25A0-25A1,U+25AA-25AF,U+25B2-25C5,U+25CA-25CC,U+25CF,U+25D8-25D9,U+25E6,U+25EF,U+25FE,U+2605-2606,U+263A-263C,U+2640,U+2642,U+2660-2667,U+2669-266F,U+2713,U+2720,U+272A,U+273D,U+274F,U+2759,U+2794,U+27A4,U+27B2,U+27E8-27E9,U+2C62,U+2C64,U+2C6D,U+2C72-2C73,U+2E32,U+3000,U+A71B-A71C,U+A78B-A78D,U+A7AA,U+AB53,U+FB00-FB04,U+FB06;
+}
+@font-face {
+  font-family: "OpenDyslexic";
+  font-style: italic;
+  font-display: block;
+  font-weight: 700;
+  size-adjust: 87%;
+  src: url("@fontsource/opendyslexic/files/opendyslexic-latin-700-italic.woff2") format("woff2");
+  unicode-range: U+20-7E,U+A0-FF,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+300-301,U+303-304,U+308-309,U+323,U+329,U+2002,U+2009,U+200B,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2032-2033,U+2039-203A,U+2044,U+20AC,U+2122,U+2191,U+2193,U+2212;
+}
+
 /* For assistive-tech headings only; never to feed crawlers hidden text. */
 .visually-hidden {
   position: absolute;
@@ -65,6 +174,18 @@
 .bookBlock :is(h1, h2, h3, h4, h5, h6),
 .bookBlock verse-section .section {
   hyphens: manual;
+}
+
+/* At the largest sizes a long word is wider than the line and was cut
+   anywhere ("Consternaç/ão"): there a hyphen is the lesser evil, in long words
+   alone. iOS ignores hyphenate-limit-chars, hence the -webkit- limits. As the
+   text's, not for a reader who chose it unhyphenated. */
+.large-text .bookBlock :is(h1, h2, h3, h4, h5, h6),
+.large-text .bookBlock verse-section .section {
+  hyphens: inherit;
+  hyphenate-limit-chars: 10;
+  -webkit-hyphenate-limit-before: 5;
+  -webkit-hyphenate-limit-after: 4;
 }
 
 /* outlined.css only styles .material-symbols-outlined, but Angular Material
@@ -108,6 +229,13 @@ body {
 :root {
   /* The face of the Bible text wherever it is set: reader, search, notes. */
   --font-reading: "Literata Variable", Georgia, serif;
+  /* The band on a highlighted verse, by the typeface's ascent and descent:
+     the padding that makes the verse number (set at 1/1.2 of the text) as tall
+     as the text's band, 0.2 of each and 0.12em; and the height of a line of
+     its text, a hair under (verse.component.css). */
+  --band-above: 0.355em;
+  --band-below: 0.18em;
+  --band-line: 1.48em;
   /* Bottom system inset (Android navigation bar, iOS home indicator). The app
      draws edge-to-edge, so anything pinned to the bottom must clear it. One
      variable keeps every use consistent and lets specs simulate an inset. */
@@ -121,6 +249,10 @@ body {
   --app-header-height: calc(56px + env(safe-area-inset-top));
   --app-chrome-top: 0px;
   --app-chrome-bottom: 0px;
+  /* The website's selection bar (verse-selection-bar.component.css): its two
+     rows on a phone, one row wider, with the border above them. Whatever
+     stands over it, or must clear it, reads this and the inset. */
+  --selection-bar-height: 57px;
   /* Declares that the page handles both schemes itself (.dark-theme below),
      so Android's forced dark theme doesn't repaint colours on top of ours. */
   color-scheme: light;
@@ -132,9 +264,16 @@ body {
   --text-color: #1f1b17;
   --text-secondary: #8b3a2e;
   --text-marker: #9c5549;
-  --card-background: #f5f5f5;
-  --border-color: #e0e0e0;
+  /* Cards, sheets and menus: a cream a step darker than the page, not the
+     cold grey that read as unstyled beside it (text 14.6:1). Borders and
+     hovers are warm greys; a control's own border (--control-border) keeps
+     3:1 on the page and on cards. */
+  --card-background: #f4ece1;
+  --border-color: #e0d5c6;
+  --control-border: #85766a;
   --highlight-color: antiquewhite;
+  /* Text on --highlight-color, as the current book or chapter in the lists. */
+  --on-highlight-color: var(--text-color);
   /* Bookmark ribbons (bookmark-ribbons.service.ts, ribbonColor): each colour
      a bookmark stores in a tone that keeps 3:1 against the tiles and cards
      it sits on, darker on light surfaces, lighter on dark ones. The same
@@ -165,9 +304,36 @@ body {
   --ribbon-grey: var(--ribbon-light-grey);
   /* Text on a ribbon: light on the dark tones, dark on the light ones. */
   --ribbon-text: antiquewhite;
-  /* Painted over body text, so translucent, unlike --highlight-color. */
-  --verse-highlight-color: rgba(238, 176, 46, 0.42);
+  /* The verses a link or a search opens, over body text, so translucent. A
+     neutral grey: gold read as a yellow or orange highlight of the reader's. */
+  --verse-highlight-color: rgb(60 55 50 / 0.15);
+  /* The verses' highlights (MarksService): translucent tints over the text,
+     each with an underline of its own colour and style (verse.component.css). */
+  --mark-yellow: rgb(242 194 0 / 0.3);
+  --mark-blue: rgb(61 139 253 / 0.2);
+  --mark-orange: rgb(240 140 0 / 0.24);
+  --mark-purple: rgb(156 106 222 / 0.22);
+  --mark-yellow-line: #b08c00;
+  --mark-blue-line: #2f6fd0;
+  --mark-orange-line: #c06a00;
+  --mark-purple-line: #7a4cc0;
+  /* The verses chosen for the selection bar: a warm brown tint over the text,
+     apart from the link's grey band and the four colours above. Text keeps
+     12:1 on it alone and 9.7:1 over the worst of the colours. */
+  --verse-chosen-color: rgb(150 95 40 / 0.24);
   --cap-brown: #543d27;
+  /* The buttons on the brown bars: a faint cream inside a ring that is seen in
+     sunlight too (5:1 on the brown). */
+  --bar-tint: rgb(250 235 215 / 0.12);
+  --bar-ring: rgb(250 235 215 / 0.7);
+  /* The website's one fill for buttons and for what is chosen or current:
+     cream with the Capuchin brown on it, and the reverse in the dark theme.
+     Either is too near its page to stand alone, so it takes a ring. */
+  --accent: #f6dfbb;
+  --on-accent: var(--cap-brown);
+  --accent-ring: var(--control-border);
+  /* The website's search matches and picker hovers. */
+  --tint-color: #ecd9bd;
   --mat-menu-item-label-text-size: 15px;
   --mat-menu-container-color: var(--card-background);
   --mat-menu-item-label-text-color: var(--text-color);
@@ -206,9 +372,15 @@ body {
   --mat-button-filled-container-color: var(--cap-brown);
   --mat-button-filled-label-text-color: antiquewhite;
   --mat-button-filled-disabled-container-color: var(--border-color);
-  /* 5:1 on --border-color; the antiquewhite highlight there was 1.1:1. */
+  /* 4.8:1 on --border-color; the antiquewhite highlight there was 1.1:1. */
   --mat-button-filled-disabled-label-text-color: #5a5a5a;
   --mat-button-text-label-text-color: var(--text-color);
+}
+
+@media (max-width: 768px) {
+  :root {
+    --selection-bar-height: 105px;
+  }
 }
 
 /* Dark theme variables */
@@ -225,14 +397,31 @@ body {
   --ribbon-grey: var(--ribbon-dark-grey);
   --ribbon-text: #121212;
   --text-color: #ffffff;
-  --text-secondary: #dc143c;
+  /* iOS's dark red: 5.5:1 on the page, 4.9:1 on cards, where crimson's
+     3.75:1 failed small text. */
+  --text-secondary: #ff453a;
   /* Markers take the accent (verse.component.css falls back to it), so the
      native apps' dark reds reach them too. */
   --text-marker: initial;
-  --card-background: #1e1e1e;
-  --border-color: #333333;
+  /* A warm dark a step above the page (text 16.9:1). */
+  --card-background: #221c17;
+  --border-color: #3a322b;
+  --control-border: #8a7d70;
   --highlight-color: darkgrey;
-  --verse-highlight-color: rgba(238, 176, 46, 0.3);
+  /* White on the dark grey was 2.3:1 for the current book and chapter. */
+  --on-highlight-color: #1f1b17;
+  --verse-highlight-color: rgb(255 255 255 / 0.18);
+  /* Fainter on the dark page, where the text is light. */
+  --mark-yellow: rgb(242 194 0 / 0.3);
+  --mark-blue: rgb(96 160 255 / 0.22);
+  --mark-orange: rgb(240 140 0 / 0.28);
+  --mark-purple: rgb(170 120 240 / 0.24);
+  --mark-yellow-line: #e0b400;
+  --mark-blue-line: #7fb0ff;
+  --mark-orange-line: #f0a040;
+  --mark-purple-line: #b994f0;
+  /* Amber on the dark page: 11.3:1 for the text alone, 6.1:1 over yellow. */
+  --verse-chosen-color: rgb(230 160 80 / 0.26);
   --mat-menu-container-color: var(--card-background);
   --mat-menu-item-label-text-color: var(--text-color);
   --mat-menu-item-icon-color: var(--text-color);
@@ -305,6 +494,237 @@ body {
   --mat-button-text-label-text-color: var(--text-color);
 }
 
+.dark-theme {
+  --accent: var(--cap-brown);
+  --on-accent: antiquewhite;
+  --accent-ring: var(--control-border);
+  --tint-color: #5a4426;
+}
+
+/* The website's dark page is warm, as its light one. The apps keep the
+   neutral one: their native bars are drawn to match it (Theme.kt). On html,
+   not body: the Material tokens above resolve these there. */
+html.dark-theme:not(:has(> body:is(.native-chrome, .platform-ios, .platform-android))) {
+  --background-color: #191512;
+  --card-background: #241e19;
+  --border-color: #3b322a;
+  --text-color: #ede4d8;
+  --text-secondary: #e29a86;
+  --verse-highlight-color: rgb(230 160 80 / 0.2);
+  /* The apps' darkgrey, warm: a book intro's rule, a disabled label. */
+  --highlight-color: #bcae9c;
+  /* A toast is a message, not a button: dark in both themes, cream on it. */
+  --mat-snack-bar-container-color: var(--cap-brown);
+  --mat-snack-bar-supporting-text-color: antiquewhite;
+  --mat-snack-bar-button-color: antiquewhite;
+  /* 4.3:1 under a chosen verse with the softer text; 4.7:1 so. */
+  --mark-yellow: rgb(242 194 0 / 0.26);
+}
+
+/* A shared or searched verse: warm on the website, not the apps' grey. */
+html:not(.dark-theme):not(:has(> body:is(.native-chrome, .platform-ios, .platform-android))) {
+  --verse-highlight-color: rgb(150 95 40 / 0.16);
+  --mat-button-filled-container-color: var(--accent);
+  --mat-button-filled-label-text-color: var(--on-accent);
+  --mat-button-filled-disabled-label-text-color: #5f544a;
+  --mat-snack-bar-container-color: #3a2c1f;
+  --mat-snack-bar-supporting-text-color: antiquewhite;
+  --mat-snack-bar-button-color: antiquewhite;
+}
+
+/* The website's one selected state and quiet lists. Here, not in the
+   components, whose style budget it would pass; the id in :not() outranks
+   their own rules. The apps keep what the components draw. */
+body:not(.native-chrome, .platform-ios, .platform-android, #_) {
+  text-theme-sheet {
+    --mat-button-toggle-selected-state-background-color: var(--accent);
+    --mat-button-toggle-selected-state-text-color: var(--on-accent);
+
+    .mat-button-toggle-checked {
+      box-shadow: inset 0 0 0 1px var(--accent-ring);
+    }
+
+    /* The ring would be cut at the group's rounded ends. */
+    .mat-button-toggle:first-of-type {
+      border-radius: 999px 0 0 999px;
+    }
+
+    .mat-button-toggle:last-of-type {
+      border-radius: 0 999px 999px 0;
+    }
+  }
+
+  :is(book-selector .bookSelectorButton, chapter-selector .chapterSelectorButton) {
+    font-weight: 400;
+
+    &:not(.highlight):hover {
+      background-color: var(--tint-color);
+    }
+  }
+
+  :is(
+    book-selector .highlight,
+    chapter-selector .highlight,
+    study-sidebar .current,
+    alphabetical-scroll-bar .current span,
+    pastoral-index .letters .current,
+    onboarding .platforms [aria-pressed="true"]
+  ) {
+    background-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent-ring);
+    color: var(--on-accent) !important;
+    --mat-button-text-label-text-color: var(--on-accent);
+
+    span:not(.on-ribbon) {
+      color: inherit;
+    }
+  }
+
+  /* Warm, not grey. */
+  .chapterNumber:not(.supplementMark) {
+    color: var(--control-border);
+  }
+
+  .copyright-footer,
+  .book-filter-input::placeholder {
+    color: color-mix(in srgb, var(--text-color) 72%, var(--background-color));
+  }
+
+  .copyright-footer span {
+    color: inherit;
+  }
+
+  /* A field takes the browser's font, not the page's. */
+  book-selector .book-filter-input {
+    font-family: inherit;
+
+    &:focus-visible {
+      outline: 2px solid var(--text-color);
+      outline-offset: -1px;
+    }
+  }
+
+  /* The lists' close button, quiet as the header's: the drawer focuses it as
+     it opens, which drew a grey disc. */
+  bible-reader .dismiss-button {
+    --mat-icon-button-icon-color: var(--text-color);
+    --mat-icon-button-state-layer-color: var(--cap-brown);
+    --mat-icon-button-focus-state-layer-opacity: 0;
+    color: var(--text-color);
+
+    &:focus-visible {
+      outline: 2px solid var(--text-color);
+      outline-offset: -4px;
+    }
+  }
+
+  .dark-theme & bible-reader .dismiss-button {
+    --mat-icon-button-state-layer-color: antiquewhite;
+  }
+
+  /* Inside the ring, in the fill's own text colour. */
+  :is(
+    text-theme-sheet .mat-button-toggle-checked button,
+    book-selector .highlight,
+    chapter-selector .highlight,
+    pastoral-index .letters .current
+  ):focus-visible {
+    outline: 2px solid var(--on-accent);
+    outline-offset: -3px;
+  }
+
+  /* The reader's ‹ ›, outlined as the header's buttons: filled and shadowed
+     they were the heaviest thing on the page. */
+  bible-reader .floating-nav-button:is(.prev-chapter, .next-chapter) {
+    --accent: var(--card-background);
+    --on-accent: var(--text-color);
+    --round-shadow: inset 0 0 0 1px var(--accent-ring);
+  }
+
+  .books-unavailable [mat-flat-button]:not(:disabled) {
+    box-shadow: inset 0 0 0 1px var(--accent-ring);
+  }
+
+  /* A ribbon on the brown takes the tone made for dark surfaces. */
+  .dark-theme & chapter-selector .highlight {
+    --ribbon-red: var(--ribbon-dark-red);
+    --ribbon-orange: var(--ribbon-dark-orange);
+    --ribbon-teal: var(--ribbon-dark-teal);
+    --ribbon-green: var(--ribbon-dark-green);
+    --ribbon-blue: var(--ribbon-dark-blue);
+    --ribbon-indigo: var(--ribbon-dark-indigo);
+    --ribbon-violet: var(--ribbon-dark-violet);
+    --ribbon-grey: var(--ribbon-dark-grey);
+    --ribbon-text: #121212;
+  }
+
+  /* Spacing between a chapter's number and title, not a dash. */
+  chapter-selector {
+    .chapter-dash {
+      display: none;
+    }
+
+    .number-wrapper + .chapter-title {
+      margin-inline-start: 6px;
+    }
+  }
+
+  onboarding :is(.install-now, .buttons [mat-flat-button]) {
+    background-color: var(--accent) !important;
+    box-shadow: inset 0 0 0 1px var(--accent-ring);
+
+    &,
+    .mdc-button__label {
+      color: var(--on-accent) !important;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--text-color);
+      outline-offset: 2px;
+    }
+  }
+
+  /* Lists, not boxes: a hairline between rows. */
+  @media screen {
+    app-search {
+      .result-item {
+        margin: 0;
+      }
+
+      .result-card {
+        border-width: 0 0 1px;
+        border-radius: 0;
+        padding: 14px 0;
+        background-color: transparent;
+      }
+    }
+
+    :is(book-index, my-notes) .group {
+      li {
+        margin: 0;
+      }
+
+      li a {
+        border-bottom: 1px solid var(--border-color);
+        border-radius: 0;
+        padding-inline: 0;
+        background-color: transparent;
+      }
+    }
+
+    :is(app-search .result-card, book-index .group li a, my-notes .group li a):is(:hover, :focus-visible) {
+      background-color: color-mix(in srgb, var(--text-color) 8%, transparent);
+    }
+  }
+
+  @media screen and (min-width: 900px) {
+    book-index .book-index-container {
+      max-width: 960px;
+      margin-inline: auto;
+    }
+  }
+}
+
 /* Force dialog title specifically to antiquewhite in dark mode using exact target class */
 .dark-theme .mat-mdc-dialog-title {
   color: var(--text-color) !important;
@@ -343,18 +763,32 @@ span {
   color: var(--text-color);
 }
 
+/* Outlined buttons, icon and label alike: the span rule above reached only the
+   label, so in the dark theme the icon kept the light theme's brown and a
+   disabled button a bright label with no outline. */
+.mat-mdc-outlined-button {
+  --mat-button-outlined-label-text-color: var(--text-color);
+  --mat-button-outlined-disabled-label-text-color: color-mix(in srgb, var(--text-color) 50%, transparent);
+  --mat-button-outlined-disabled-outline-color: color-mix(in srgb, var(--text-color) 24%, transparent);
+}
+
+.mat-mdc-outlined-button .mdc-button__label {
+  color: inherit;
+}
+
+/* The chapter's drop number (VerseComponent) is never wider than the line:
+   three digits at the largest sizes broke into "10/4". vw is zoomed by
+   Android's WebView too, hence the division. */
 .chapterNumber {
   color: dimgray;
+  font-size: min(315%, 45vw / var(--text-zoom, 1));
+  white-space: nowrap;
+  /* Safari sliced a float at the foot of a page in two. */
+  break-inside: avoid;
 }
 
 a:not(.floating-nav-button) {
   color: var(--text-color) !important;
-}
-
-/* Anchors only: the <button> variants of .floating-nav-button keep the
-   colour their own components set. */
-html.dark-theme a.floating-nav-button {
-  color: #2a1a0d;
 }
 
 /* Onboarding button text. Material's inner .mdc-button__label doesn't inherit
@@ -449,37 +883,497 @@ bible-reader .books-loading {
   margin-bottom: calc(8px + var(--app-inset-bottom));
 }
 
-/* On a phone the reader's ‹ › arrows sit 52px up, 48px tall
-   (bible-reader.component.css): a toast such as "Voltar para …" goes above
-   them, or it covers them. Only the toast takes taps: its pane spans the
-   margin too, and took the arrows' taps there. */
-@media (max-width: 768px) {
-  body:not(.native-chrome):has(.floating-nav-button)
-    .cdk-overlay-pane:has(> .mat-mdc-snack-bar-container) {
-    pointer-events: none;
-  }
+/* «Copiado» clears the selection bar at any width, 8px above it; in the reader
+   it goes above the arrows too (below). Its pane spans the margin too: only the
+   toast takes taps, so the bar's buttons under the margin keep theirs. */
+body:not(.native-chrome):has(.verse-selection-bar)
+  .cdk-overlay-pane:has(> .mat-mdc-snack-bar-container) {
+  pointer-events: none;
+}
 
-  body:not(.native-chrome):has(.floating-nav-button)
-    .cdk-overlay-pane
-    .mat-mdc-snack-bar-container {
-    margin-bottom: calc(108px + var(--app-inset-bottom));
-    pointer-events: auto;
-  }
+body:not(.native-chrome):has(.verse-selection-bar)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(var(--selection-bar-height) + 8px + var(--app-inset-bottom));
+  pointer-events: auto;
+}
 
-  /* The auto-scroll controls take the foot of the screen, centred, 16px up
-     and 48px tall (auto-scroll-controls.component.css): at 320 px they
-     covered the arrows' corners, at 393 px they ran beside them. The arrows,
-     and a toast above them, go 20px higher while they show. */
-  body:has(.auto-scroll-controls)
-    .floating-nav-button:is(.prev-chapter, .next-chapter) {
+/* Study mode's bar stands on the edition's notice, some 37px tall: a toast
+   covered the colours, which stay up after one is picked. */
+body:not(.native-chrome):has(.study-active):has(.verse-selection-bar)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(var(--selection-bar-height) + 48px + var(--app-inset-bottom));
+}
+
+/* The round buttons, in the site's one accent: the reader's ‹ › and
+   auto-scroll's play. Here for bible-reader.component.css's size budget. */
+:is(bible-reader, app-auto-scroll-controls) .floating-nav-button {
+  --round-shadow: 0 1px 4px rgb(0 0 0 / 0.35), inset 0 0 0 1px var(--accent-ring);
+  --mat-fab-small-container-elevation-shadow: var(--round-shadow);
+  --mat-fab-small-hover-container-elevation-shadow: var(--round-shadow);
+  --mat-fab-small-focus-container-elevation-shadow: var(--round-shadow);
+  --mat-fab-small-pressed-container-elevation-shadow: var(--round-shadow);
+  --mat-fab-small-state-layer-color: var(--on-accent);
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--on-accent);
+  box-shadow: var(--round-shadow);
+}
+
+:is(bible-reader, app-auto-scroll-controls) .floating-nav-button:not(:disabled) {
+  color: var(--on-accent);
+  background-color: var(--accent);
+}
+
+:is(bible-reader, app-auto-scroll-controls) .floating-nav-button:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  :is(bible-reader, app-auto-scroll-controls) .floating-nav-button:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--accent) 88%, var(--on-accent));
+  }
+}
+
+/* The reader's ‹ ›, at the foot near the corners. */
+bible-reader .floating-nav-button:is(.prev-chapter, .next-chapter) {
+  position: fixed;
+  z-index: 99;
+  bottom: calc(20px + var(--app-inset-bottom));
+  transition: opacity 0.3s;
+}
+
+bible-reader .floating-nav-button.prev-chapter {
+  left: calc(16px + var(--app-inset-left));
+}
+
+bible-reader .floating-nav-button.next-chapter {
+  right: calc(16px + var(--app-inset-right));
+}
+
+/* A phone's pages: the arrows stand beside «© DIFUSORA BÍBLICA», above the
+   rest of the notice. Padding the whole notice between them made it a quarter
+   of a 320px screen.
+   shortcut: room for three lines under them; a larger default font's fourth
+   would reach the arrows. */
+@media (max-width: 767px) {
+  bible-reader button.floating-nav-button:is(.prev-chapter, .next-chapter) {
     bottom: calc(72px + var(--app-inset-bottom));
   }
 
-  body:not(.native-chrome):has(.auto-scroll-controls)
-    .cdk-overlay-pane
-    .mat-mdc-snack-bar-container {
-    margin-bottom: calc(128px + var(--app-inset-bottom));
+  body:not(.native-chrome) bible-reader .fixed-footer > span:first-child {
+    height: 48px;
+    padding-inline: 68px;
   }
+}
+
+/* On a small tablet the text makes room for them: they lay over its ends. */
+@media (min-width: 600px) and (max-width: 767px) {
+  body:not(.native-chrome, .platform-ios, .platform-android) bible-reader {
+    .bookBlock:not(.paged-view) {
+      --reader-side-margin: 80px;
+    }
+
+    a.floating-nav-button.prev-chapter {
+      left: calc(8px + var(--app-inset-left));
+    }
+
+    a.floating-nav-button.next-chapter {
+      right: calc(8px + var(--app-inset-right));
+    }
+  }
+}
+
+/* Wider still they go just outside the text column (at most 48rem, 55% of the
+   width, bible-reader.component.css), 24px clear, for the verse numbers that
+   hang there ("119"), and no nearer the edge than 8px. Pages are wider (85%, 65% from 1400px) and their notice spans the
+   screen: outside those, and above it. */
+@media (min-width: 768px) {
+  bible-reader .floating-nav-button.prev-chapter {
+    left: max(8px + var(--app-inset-left), 50% - min(27.5vw, 24rem) - 72px);
+  }
+
+  bible-reader .floating-nav-button.next-chapter {
+    right: max(8px + var(--app-inset-right), 50% - min(27.5vw, 24rem) - 72px);
+  }
+
+  bible-reader button.floating-nav-button:is(.prev-chapter, .next-chapter) {
+    bottom: calc(76px + var(--app-inset-bottom));
+  }
+
+  bible-reader button.floating-nav-button.prev-chapter {
+    left: max(8px + var(--app-inset-left), 7.5% - 56px);
+  }
+
+  bible-reader button.floating-nav-button.next-chapter {
+    right: max(8px + var(--app-inset-right), 7.5% - 56px);
+  }
+}
+
+@media (min-width: 1400px) {
+  bible-reader button.floating-nav-button.prev-chapter {
+    left: calc(17.5% - 60px);
+  }
+
+  bible-reader button.floating-nav-button.next-chapter {
+    right: calc(17.5% - 60px);
+  }
+}
+
+/* A toast such as "Voltar para …" goes above the arrows, or it covers them.
+   Only the toast takes taps: its pane spans the margin too, and took the
+   arrows' taps there. */
+body:not(.native-chrome):has(:where(.floating-nav-button).prev-chapter, :where(.floating-nav-button).next-chapter)
+  .cdk-overlay-pane:has(> .mat-mdc-snack-bar-container) {
+  pointer-events: none;
+}
+
+body:not(.native-chrome):has(:where(.floating-nav-button).prev-chapter, :where(.floating-nav-button).next-chapter)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(76px + var(--app-inset-bottom));
+  pointer-events: auto;
+}
+
+/* A page's arrows stand higher, above the copyright notice. */
+body:not(.native-chrome):has(
+    :where(button.floating-nav-button).prev-chapter,
+    :where(button.floating-nav-button).next-chapter
+  )
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(132px + var(--app-inset-bottom));
+}
+
+/* The auto-scroll controls take the foot of the screen, 16px up and 48px tall
+   (auto-scroll-controls.component.css): the arrows, and a toast above them, go
+   above those. */
+body:has(.auto-scroll-controls)
+  .floating-nav-button:is(.prev-chapter, .next-chapter) {
+  bottom: calc(72px + var(--app-inset-bottom));
+}
+
+body:not(.native-chrome):has(.auto-scroll-controls)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(128px + var(--app-inset-bottom));
+}
+
+/* The selection bar takes the foot of the screen: the arrows go above it, 16px
+   up, and a toast 56px above them. */
+body:has(.verse-selection-bar)
+  .floating-nav-button:is(.prev-chapter, .next-chapter) {
+  bottom: calc(var(--selection-bar-height) + 16px + var(--app-inset-bottom));
+}
+
+body:not(.native-chrome):has(.verse-selection-bar):has(:where(.floating-nav-button).prev-chapter, :where(.floating-nav-button).next-chapter)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(var(--selection-bar-height) + 72px + var(--app-inset-bottom));
+}
+
+/* Verses chosen too: the controls go above the selection bar, 12px up
+   (below), and the arrows and a toast above them in turn. */
+body:has(.verse-selection-bar):has(.auto-scroll-controls)
+  .floating-nav-button:is(.prev-chapter, .next-chapter) {
+  bottom: calc(var(--selection-bar-height) + 68px + var(--app-inset-bottom));
+}
+
+body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
+  .cdk-overlay-pane
+  .mat-mdc-snack-bar-container {
+  margin-bottom: calc(var(--selection-bar-height) + 124px + var(--app-inset-bottom));
+}
+
+/* On a phone the chapter arrows lay over two or three lines of text. While the
+   reader scrolls down they fade out and let the taps through (the class is
+   the reader's; they stay in the page, and focus brings them back). Scrolling
+   view only: the paged view's buttons never get the class. From 600px they
+   stand clear of the text (above), and stay. */
+@media (max-width: 599px) {
+  bible-reader a.floating-nav-button.arrows-away:not(:focus-visible) {
+    opacity: 0 !important;
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  bible-reader a.floating-nav-button:is(.prev-chapter, .next-chapter) {
+    transition: none;
+  }
+}
+
+/* A phone on its side (852x393) cuts a menu off after five rows, and a
+   scrolling panel shows no sign of it on a touch screen. Shadows at its edges
+   say there is more: painted at the panel's edges, and covered (attached to
+   the content) while it is scrolled to that end. */
+@media (max-height: 560px) {
+  .mat-mdc-menu-panel {
+    background-image:
+      linear-gradient(var(--card-background), var(--card-background)),
+      linear-gradient(var(--card-background), var(--card-background)),
+      radial-gradient(farthest-side at 50% 0, color-mix(in srgb, var(--text-color) 45%, transparent), transparent),
+      radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--text-color) 45%, transparent), transparent);
+    background-position: top, bottom, top, bottom;
+    background-size: 100% 32px, 100% 32px, 100% 16px, 100% 16px;
+    background-repeat: no-repeat;
+    background-attachment: local, local, scroll, scroll;
+  }
+}
+
+/* The website's bar for verses chosen takes the foot of the screen
+   (verse-selection-bar.component.css): auto-scroll's controls, drawn over it,
+   took the taps meant for Copiar and Partilhar. They go above it. */
+body:has(.verse-selection-bar) .auto-scroll-controls {
+  bottom: calc(var(--selection-bar-height) + 12px + var(--app-inset-bottom));
+}
+
+/* The website ends a scrolling chapter with the copyright notice in the
+   arrows' row, between them, as the Android app does: no band of its own above
+   them. The reader is a column, so a chapter shorter than the screen ends
+   there too. */
+body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+  bible-reader
+  .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
+  display: flex;
+  flex-direction: column;
+}
+
+body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+  bible-reader
+  .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer))
+  > * {
+  flex-shrink: 0;
+}
+
+body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+  .copyright-footer:not(.fixed-footer) {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 56px;
+  /* The scroller ends above the inset already (.bookSelectorContainer). */
+  margin: auto auto 16px;
+}
+
+/* A phone's arrows are in the corners: smaller, between them. */
+@media (max-width: 767px) {
+  body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+    .copyright-footer:not(.fixed-footer) {
+    width: auto;
+    margin-inline: 0;
+    padding: 0 72px;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+
+  body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+    .copyright-footer:not(.fixed-footer)
+    .copyright-details {
+    font-size: 11px;
+  }
+}
+
+/* Wider, they stand just outside the text column: as wide as it. */
+@media (min-width: 768px) {
+  body:where(:not(.native-chrome):has(.floating-nav-button:is(.prev-chapter, .next-chapter)))
+    .copyright-footer:not(.fixed-footer) {
+    width: min(55vw, 48rem);
+  }
+}
+
+/* The copyright notice ends a scrolling chapter under the bar: there is room
+   to scroll it clear. A page's is fixed there, where raising it would cover
+   the text and making room would move the text to other pages: it steps aside.
+   The same room keeps a chapter's last lines reachable above the bar. */
+body:has(.verse-selection-bar) .copyright-footer:not(.fixed-footer) {
+  margin-bottom: calc(var(--selection-bar-height) + 72px + var(--app-inset-bottom));
+}
+
+body:has(.verse-selection-bar) .copyright-footer.fixed-footer {
+  visibility: hidden;
+}
+
+/* Auto-scroll's controls stand up to 24px above the inset and are 48px tall:
+   the notice needs that room to scroll clear of them, and the bar's height
+   less 4px more with the selection bar under them. The apps draw their own. */
+body:not(.native-chrome):has(.auto-scroll-controls)
+  .copyright-footer:not(.fixed-footer) {
+  margin-bottom: calc(128px + var(--app-inset-bottom));
+}
+
+body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
+  .copyright-footer:not(.fixed-footer) {
+  margin-bottom: calc(var(--selection-bar-height) + 124px + var(--app-inset-bottom));
+}
+
+/* Study mode's stand over the pane's last lines: room to scroll those clear.
+   Here for study-layout.component.css's 6 kB budget. */
+.text-container.study-active
+  .study-pane:has(.auto-scroll-controls)
+  .study-text {
+  margin-bottom: 72px;
+}
+
+/* Study mode's dark-theme feedback: a lit wash for a press, a hover or a
+   focus. Here for study-layout.component.css's 6 kB budget. */
+.dark-theme .study-quiet-button:hover,
+.dark-theme .study-quiet-button:focus-visible {
+  background-color: rgba(250, 235, 215, 0.1);
+}
+
+.dark-theme .tab-strip .tab:active,
+.dark-theme .group-toggle:active,
+.dark-theme .book-row:active {
+  background-color: rgba(250, 235, 215, 0.16);
+}
+
+/* A verse number's target, which chooses the verse: it was its 5-13 px
+   glyph, and in a verse with notes the notes icon's own target (centred on
+   the icon, verse.component.css) covered it whole. It reaches left from the
+   number's right edge, over the end of the verse before, and wins where the
+   two meet; the icon keeps what lies right of the number. Here rather than in
+   verse.component.css, whose 6 kB budget it would break (the role marks the
+   verse's own numbers, unscoped here). */
+.verseNumber[role="button"] {
+  position: relative;
+}
+
+.verseNumber[role="button"]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  transform: translateY(-50%);
+}
+
+@media (pointer: coarse) {
+  .verseNumber[role="button"]::after {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.native-chrome .verseNumber[role="button"]::after {
+  width: 44px;
+  height: 44px;
+}
+
+/* Forced colours drop the tint: a highlighted verse a link opens has only its
+   underline to show for it. Here for verse.component.css's 6 kB budget. */
+@media (forced-colors: active) {
+  .verse-highlight[data-mark]:not(.verse-selected) .verseRun:not(.verseText) {
+    text-decoration: underline 0.08em;
+    text-decoration-style: var(--mark-style, solid);
+    text-underline-offset: 0.25em;
+  }
+}
+
+/* A marked verse's number lets taps through (verse.component.css): its
+   target takes them still, centred on the glyph above the long bottom
+   padding ((1.45em - 0.05em) / 2 above the box's middle). */
+.verse-highlight .verseNumber[role="button"]::after {
+  top: calc(50% - 0.7em);
+  pointer-events: auto;
+}
+
+/* The number from the keyboard: a 2px ring, not the default hairline around
+   a 5 px glyph. */
+.verseNumber[role="button"]:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* The reader's own note (NotesService): a pencil after the verse number,
+   which opens it. Its target reaches right, over the notes icon, and wins
+   there; the number's reaches left. In the text's colour, not the
+   numbers' red: it is the reader's, not the edition's. */
+.personalNote {
+  position: relative;
+  vertical-align: top;
+  font-size: 65%;
+  color: var(--text-color);
+  cursor: pointer;
+}
+
+.personalNote svg {
+  width: 1.3em;
+  height: 1.3em;
+  fill: currentColor;
+  vertical-align: -0.2em;
+}
+
+/* Drawn as the notes icon beside it: solid, it was the heavier of the two. */
+body:not(.native-chrome, .platform-ios, .platform-android) .personalNote svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.personalNote::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  transform: translateY(-50%);
+}
+
+@media (pointer: coarse) {
+  .personalNote::after {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.native-chrome .personalNote::after {
+  width: 44px;
+  height: 44px;
+}
+
+/* Poetry: under the number, at the foot of the same row. Beside it, the number
+   hangs in the margin and the pencil pushed it off a phone's screen. Its
+   target goes down from there, clear of the number's own. */
+.quoteVerseNumber .personalNote {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  line-height: 1;
+}
+
+/* Clear of the notes icon above it. */
+.quoteVerseNumber .personalNote svg {
+  width: 1.1em;
+  height: 1.1em;
+  margin-bottom: -0.15em;
+}
+
+.quoteVerseNumber .personalNote::after {
+  right: 0;
+  left: auto;
+  top: 0;
+  height: 32px;
+  transform: none;
+}
+
+.personalNote:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 /* A toast under an overlay shown after it (a dialog, a menu, the bookmarks),
@@ -569,14 +1463,32 @@ html:has(bible-reader .index-page > .mat-drawer-opened) {
   }
 }
 
+/* «As minhas notas» prints black on white from the dark theme too, with no toast over it. */
+@media print {
+  html:has(my-notes),
+  html:has(my-notes) body {
+    background: #fff !important;
+  }
+
+  html:has(my-notes) .cdk-overlay-popover:has(.mat-mdc-snack-bar-container) {
+    display: none;
+  }
+
+  /* «Imprimir» runs while the menu panel is still open in the overlay. */
+  html:has(my-notes) .cdk-overlay-container {
+    display: none;
+  }
+}
+
 .bookSelector .mat-drawer-inner-container {
   scrollbar-gutter: stable;
   overscroll-behavior: none;
 }
 
-/* The drawer's close button (menu_open). The Material theme is light only:
-   its icon colour, a dark brown, was 1.8:1 on the dark drawer. */
-.dark-theme .bookSelector .dismiss-button {
+/* The drawer's icon buttons: close, back to the books, the groups' arrows. The
+   Material theme is light only: its icon colour, a dark brown, was 1.8:1 on
+   the dark drawer. */
+.dark-theme .bookSelector {
   --mat-icon-button-icon-color: var(--text-color);
 }
 
@@ -624,6 +1536,7 @@ body .mat-mdc-form-field {
 .platform-ios.native-chrome {
   --cap-brown: var(--text-color);
   --highlight-color: color-mix(in srgb, var(--text-color) 12%, transparent);
+  --on-highlight-color: var(--text-color);
   --mat-form-field-focus-color: var(--text-color);
   --mat-select-focused-arrow-color: var(--text-color);
   --mat-option-selected-state-label-text-color: var(--text-color);
@@ -664,16 +1577,16 @@ body .mat-mdc-form-field {
   --app-reader-gap: 8px;
 }
 
-/* The search page is a grouped list: on iOS, the system's grouped colours.
+/* The search page is a grouped list: on iOS, the system's grouped colours,
+   the whole page's (search's own box left the body's cream beside it, under
+   the iPhone Duo's column of buttons).
    Android keeps the theme's, as its Material bars do. */
-.platform-ios.native-chrome app-search,
-.platform-ios.native-chrome:has(pastoral-index) {
+.platform-ios.native-chrome:has(app-search, pastoral-index) {
   --background-color: #f2f2f7;
   --card-background: #ffffff;
 }
 
-html.dark-theme .platform-ios.native-chrome app-search,
-html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
+html.dark-theme .platform-ios.native-chrome:has(app-search, pastoral-index) {
   --background-color: #000000;
   --card-background: #1c1c1e;
 }
@@ -817,13 +1730,72 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
   }
 }
 
+/* The text's default alignment, one rule for the chapters, the book
+   introductions and the pastoral index; TextAlignService reads it back.
+   Justified lines of a few words open rivers: on a phone, and on the website
+   in any narrow column too (a window up to 1024px wide or 500px high, or one
+   of the two columns of pages). The reader's own choice wins (below). */
+@media (max-width: 480px) {
+  body {
+    --reading-align: start;
+  }
+}
+
+@media (max-width: 1024px), (max-height: 500px) {
+  body:not(.native-chrome, .platform-ios, .platform-android) {
+    --reading-align: start;
+  }
+}
+
+body:not(.native-chrome, .platform-ios, .platform-android) .paged-view {
+  --reading-align: start;
+}
+
+/* The reader's choice of typeface and spacing (ReadingStyleService, which sets
+   --reading-leading and --reading-tracking). Whatever sets reading text
+   multiplies its line height by the first. */
+html.font-atkinson {
+  --font-reading: "Atkinson Hyperlegible Next Variable", Roboto, sans-serif;
+  --band-above: 0.317em;
+  --band-below: 0.183em;
+  --band-line: 1.295em;
+}
+
+html.font-opendyslexic {
+  --font-reading: "OpenDyslexic", Roboto, sans-serif;
+  --band-above: 0.346em;
+  --band-below: 0.21em;
+  --band-line: 1.578em;
+}
+
+.bookBlock,
+.search-container .verse-text,
+.footnotes-container,
+pastoral-index :is(.index-intro, .entry),
+.verses,
+.note-text,
+.reference-text,
+.reference-excerpt,
+.footnote-text {
+  letter-spacing: var(--reading-tracking, normal);
+  word-spacing: calc(var(--reading-tracking, 0em) * 3.5);
+}
+
+/* Not in a verse number's copied space, which takes no room, nor in a poetry
+   verse's number, whose room fits it unspaced (verse.component.css). */
+.copySpace,
+.quoteVerseNumber {
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+
 /* The reader's running text, from BibleReaderComponent (here rather than in
    its stylesheet, which is at its size budget). The rules after it vary it,
    as do the reader's own for tablets and the paged view. */
 .bookBlock {
   font-family: var(--font-reading);
-  line-height: 1.6;
-  text-align: justify;
+  line-height: calc(1.6 * var(--reading-leading, 1));
+  text-align: var(--reading-align, justify);
   text-justify: inter-word;
   hyphens: auto;
   display: block;
@@ -835,9 +1807,41 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
   overflow-wrap: anywhere;
 }
 
+/* Safari 16 has no size-adjust, so OpenDyslexic comes 1/0.87 larger there:
+   its lines, bands and number's room are that much larger too. Both came to
+   Safari in 17. e2e/opendyslexic-safari16.webkit.spec.ts. */
+@supports (hanging-punctuation: first) and
+  (not (font-size-adjust: from-font)) {
+  html.font-opendyslexic {
+    --band-above: 0.38em;
+    --band-below: 0.224em;
+    --band-line: 1.815em;
+  }
+
+  html.font-opendyslexic .bookBlock {
+    line-height: calc(1.84 * var(--reading-leading, 1));
+  }
+
+  html.font-opendyslexic .quoteLineWrapper {
+    --number-room: max(1em, 2.2em - var(--reader-side-margin, 0px));
+  }
+}
+
+/* Search results are verses too: a word wider than the card breaks in it,
+   with a hyphen where it can, rather than being cut at its edge. */
+.search-container .result-card {
+  overflow-wrap: anywhere;
+}
+
+/* At the large sizes alone: at ordinary ones nothing was cut. */
+.search-container.large-text .verse-text {
+  hyphens: auto;
+}
+
 /* Android's narrow measure (about 38 characters) hyphenated six lines in
    fifteen, three in a row, down to two-letter fragments ("so-bre"). Words
    of seven letters or more only, three on either side; balanced endings. */
+.platform-android .search-container .verse-text,
 .platform-android .bookBlock {
   hyphenate-limit-chars: 7 3 3;
   text-wrap: pretty;
@@ -853,6 +1857,7 @@ html.dark-theme .platform-ios.native-chrome:has(pastoral-index) {
 /* The reader's choice over the default (TextAlignService): ragged-right,
    unhyphenated, with balanced endings; or justified, the phone default's
    ragged-right included. */
+html.ragged-text .search-container .verse-text,
 html.ragged-text .bookBlock {
   text-align: start;
   hyphens: manual;
@@ -871,11 +1876,9 @@ html.ragged-text .footnotes-container {
 }
 
 /* The Android app's dark theme: text off-white like its bars (onSurface
-   #E8E1DD, 14.5:1), which glares less than pure white at night, and the
-   accent in iOS's dark red, 5.5:1 where crimson's 3.75:1 fails small text. */
+   #E8E1DD, 14.5:1), which glares less than pure white at night. */
 .dark-theme .platform-android {
   --text-color: #e8e1dd;
-  --text-secondary: #ff453a;
   --android-surface-container-high: #2d2927;
   --android-surface-container-low: #1e1b19;
   --android-primary: #e2c0a3;
@@ -891,13 +1894,6 @@ html.ragged-text .footnotes-container {
   --android-primary: #543d27;
   --android-on-primary: #ffffff;
   --android-on-surface-variant: #4f453d;
-}
-
-/* Verse numbers are small text: the dark theme's crimson on #121212 is 3.8:1,
-   under the 4.5:1 small text needs. iOS's own dark red is 5.5:1, in the
-   apps and on the website. */
-.dark-theme verse .verseNumber {
-  color: #ff453a;
 }
 
 /* Fades the text out under the status bar and the iOS app's glass bars, as
@@ -970,6 +1966,27 @@ html:has(mat-snack-bar-container) .footnotes-container {
   padding-bottom: 72px;
 }
 
+/* Over the notes sheet with footnotes above its note field, the way back goes
+   to the top of the screen, over the dimmed text above the sheet: at the
+   foot it covered the field, and no room under it kept it clear. Not over a
+   sheet on its way out (Material's mat-exit): the toast would drop with it. */
+html:has(mat-snack-bar-container) note-sheet .footnotes-container {
+  padding-bottom: 0;
+}
+
+html:has(.mat-bottom-sheet-container:not([mat-exit]) note-sheet)
+  .cdk-global-overlay-wrapper:has(> .cdk-overlay-pane > .mat-mdc-snack-bar-container) {
+  /* Over the overlay's own inline flex-end. */
+  align-items: flex-start !important;
+}
+
+html:has(.mat-bottom-sheet-container:not([mat-exit]) note-sheet)
+  .cdk-overlay-pane
+  > .mat-mdc-snack-bar-container {
+  margin-top: calc(8px + var(--app-chrome-top));
+  margin-bottom: 0 !important;
+}
+
 /* More contrast asked for: iOS Increase Contrast, macOS Increase contrast,
    Windows contrast themes short of forced colours. Tiles that are only a tint
    away from their surface get an edge, and faint captions, hints and
@@ -994,21 +2011,29 @@ html:has(mat-snack-bar-container) .footnotes-container {
     box-shadow: inset 0 0 0 1px var(--text-color);
   }
 
+  /* The sheet's tiles are a tint of the surface too; a free one where nothing
+     can be marked stays readable, told by its dashed edge, not by fading. */
+  .bookmark-sheet :is(.tile, .move-row) {
+    box-shadow: inset 0 0 0 1px var(--text-color);
+  }
+
+  .bookmark-sheet .tile:disabled {
+    opacity: 1 !important;
+    box-shadow: none;
+    outline: 1px dashed var(--text-color);
+    outline-offset: -3px;
+  }
+
   :is(
       book-index .intro-text,
       pastoral-index .index-intro,
       pastoral-index .letter > h2,
       app-search :is(.empty-state, .empty-state-icon, .loading, .results-count, .results-hint, .psalm-note),
-      app-bookmark-selector .ribbon-hint,
+      .bookmark-sheet :is(.hint, .tile:not(.current) .tile-label, .move-detail),
       .mat-mdc-menu-panel :is(.menu-version, .open-in-new-icon),
       .onboarding-dialog .note
     ) {
     color: var(--text-color) !important;
-    opacity: 1 !important;
-  }
-
-  /* The chapter arrows rest at 60% until hovered. */
-  bible-reader .floating-nav-button {
     opacity: 1 !important;
   }
 }
@@ -1027,10 +2052,128 @@ html:has(mat-snack-bar-container) .footnotes-container {
   }
 }
 
+/* WebKit breaks a line after a box in it (an <svg>, an inline-block), nowrap
+   and word joiner or not, and left verse numbers at the end of a line, their
+   verses on the next. So the boxes beside a number are out of the line, the
+   icons in padding of their own width. For WebKit alone: Firefox copies a line
+   break around an icon so placed. e2e/verse-number.webkit.spec.ts. */
+@supports (hanging-punctuation: first) {
+  verse .copySpace {
+    position: absolute;
+  }
+
+  verse .footnoteIndicator {
+    padding-left: 1.2em;
+  }
+
+  verse .footnoteIndicator .noteIcon {
+    position: absolute;
+    left: 0;
+    top: calc(50% - 0.6em);
+  }
+
+  verse .verseMarker .personalNote {
+    padding-left: 1.3em;
+  }
+
+  verse .verseMarker .personalNote svg {
+    position: absolute;
+    left: 0;
+    top: calc(50% - 0.65em);
+  }
+}
+
 /* A run-in heading beside the chapter number, dash included, is not stretched:
    justified, its line (always one the verse text can't join) spread
    "Diálogo      com      Nicodemos      —" across the column. Chromium and
    Firefox; Safari has no text-justify. */
 .bookBlock verse-section .section.besideChapterNumber:not(.center) {
   text-justify: none;
+}
+
+/* The reader's drawer: a book chosen in the list shows its chapters under this
+   bar (back, name). Here, not in the reader's stylesheet, whose size is capped. */
+.picked-book-panel {
+  display: contents;
+}
+
+.picked-book {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  /* Clear of the drawer's close button on the right. */
+  padding: 4px 56px 4px 8px;
+}
+
+.picked-book-name {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+/* The website's brown bars: every icon button has the outline of the passage
+   beside it, as tall. Drawn inside the button, whose 44-48px target stays. */
+:is(mat-toolbar, .study-chrome)
+  :is(.menuButton, .backButton, .searchButton, .chrome-step) {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 36px;
+    height: 36px;
+    margin: auto;
+    box-sizing: border-box;
+    border: 1px solid var(--bar-ring);
+    background: var(--bar-tint);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  &:disabled::after {
+    border-color: rgb(250 235 215 / 0.25);
+    background: none;
+  }
+
+  /* Hover, press and ripple fill the outline, not the target. */
+  > :is(.mat-mdc-button-persistent-ripple, .mat-ripple) {
+    clip-path: circle(18px);
+  }
+}
+
+/* A chapter that opens in poetry with no heading: the number stands alone.
+   Its poetry goes below it, as under a heading: beside it, a long line dropped
+   under the number and left a gap after a short one. */
+verse:has(> .chapterAlone)
+  + verse
+  > .verseText:first-child
+  > br:first-child {
+  clear: left;
+}
+
+/* A verse's band behind the divine name and italics, which are runs of their
+   own: square where they join words on the same line, or the two rounded
+   corners leave a notch. Outer ends stay round. :first/:last-child keep a run
+   after a line break from counting, and .noInk one that paints no width.
+   Here: verse.component.css is at its budget. */
+.verseText .verseRun:has(+ :is(.allCaps, .italic)),
+.verseText :is(.allCaps, .italic):has(+ .verseRun:not(:empty, .noInk)),
+.verseText:has(+ .verseText > :is(.allCaps, .italic):first-child)
+  > .verseRun:last-child,
+.verseText:has(+ .verseText > .verseRun:first-child:not(:empty, .noInk))
+  > :is(.allCaps, .italic):last-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.verseText :is(.allCaps, .italic) + .verseRun,
+.verseText .verseRun:not(:empty, .noInk) + :is(.allCaps, .italic),
+.verseText:has(> :is(.allCaps, .italic):last-child)
+  + .verseText
+  > .verseRun:first-child,
+.verseText:has(> .verseRun:last-child:not(:empty, .noInk))
+  + .verseText
+  > :is(.allCaps, .italic):first-child {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }

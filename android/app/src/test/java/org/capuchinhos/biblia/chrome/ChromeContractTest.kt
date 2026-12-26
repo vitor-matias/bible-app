@@ -37,6 +37,8 @@ class ChromeContractTest {
         assertTrue(state.search)
         assertEquals("paged", state.viewMode)
         assertEquals(true, state.raggedText)
+        assertEquals("atkinson", state.readingFont)
+        assertEquals("wide", state.textSpacing)
         assertTrue(state.autoScrollVisible)
         assertTrue(state.autoScrollAvailable)
         assertTrue(state.canShare)
@@ -69,6 +71,8 @@ class ChromeContractTest {
         assertFalse(state.search)
         assertNull(state.viewMode)
         assertNull(state.raggedText)
+        assertNull(state.readingFont)
+        assertNull(state.textSpacing)
         assertNull(state.bookmarkColor)
         assertNull(state.bookmarkName)
         assertNull(state.buildVersion)
@@ -81,6 +85,8 @@ class ChromeContractTest {
     @Test
     fun readsTheSearchPage() {
         val state = fixture("search")
+        assertEquals("gen", state.searchFilter?.value)
+        assertEquals("Génesis", state.searchFilter?.label)
         assertEquals(ChromeMode.Search, state.mode)
         assertEquals("dark", state.themeMode)
         assertEquals("amor", state.query)

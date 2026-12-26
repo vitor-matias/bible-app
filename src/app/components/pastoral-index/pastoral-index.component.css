@@ -19,7 +19,7 @@
   --mat-form-field-outlined-container-shape: 22px;
   --mat-form-field-container-height: 44px;
   --mat-form-field-container-vertical-padding: 10px;
-  --mat-form-field-outlined-outline-color: var(--border-color);
+  --mat-form-field-outlined-outline-color: var(--control-border);
   --mat-form-field-outlined-input-text-color: var(--text-color);
   --mat-form-field-outlined-caret-color: var(--text-color);
   --mat-form-field-leading-icon-color: color-mix(in srgb, var(--text-color) 70%, transparent);
@@ -48,8 +48,8 @@ mat-expansion-panel:focus {
   max-width: 45rem;
   margin: 0.75rem 0 1rem;
   font-family: var(--font-reading);
-  line-height: 1.35;
-  text-align: justify;
+  line-height: calc(1.35 * var(--reading-leading, 1));
+  text-align: var(--reading-align, justify);
   hyphens: auto;
 }
 
@@ -212,13 +212,13 @@ mat-panel-title {
 
 .entry {
   font-family: var(--font-reading);
-  line-height: 1.35;
-  text-align: justify;
+  line-height: calc(1.35 * var(--reading-leading, 1));
+  text-align: var(--reading-align, justify);
   hyphens: auto;
 }
 
-/* As the reader does: justified lines gape once the text is this large, or
-   on a phone; the reader's own choice (TextAlignService) wins over both. The
+/* As the reader does (--reading-align, styles.css): justified lines gape once
+   the text is this large, or the column narrow; the reader's own choice (TextAlignService) wins over both. The
    page's own text size, or, hosted, the reader's around it. */
 .large-text .entry,
 :host-context(.large-text) .entry {
@@ -228,7 +228,6 @@ mat-panel-title {
 @media (max-width: 480px) {
   .index-intro,
   .entry {
-    text-align: start;
     hyphens: manual;
   }
 }

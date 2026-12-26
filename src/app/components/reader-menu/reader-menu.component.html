@@ -1,37 +1,39 @@
 <mat-menu>
-  <!-- Menu items, so the arrow keys reach them; a click here stops short
-       of the menu panel, so the menu stays open as the text changes. -->
-  <div class="menu-controls" (click)="$event.stopPropagation()">
-    <button type="button" mat-menu-item class="menu-control labelled" (click)="onToggleTheme()" [matTooltip]="getThemeTooltip()" matTooltipPosition="above" [attr.aria-label]="getThemeTooltip()">
-      <mat-icon>{{ getThemeIcon() }}</mat-icon>
-      <span class="menu-control-label">{{ getThemeLabel() }}</span>
-    </button>
-    @if (viewMode() !== null) {
-    <button type="button" mat-menu-item class="menu-control labelled" (click)="toggleViewMode.emit()" [matTooltip]="getViewModeTooltip()" matTooltipPosition="above" [attr.aria-label]="getViewModeTooltip()">
-      <mat-icon>{{ getViewModeIcon() }}</mat-icon>
-      <span class="menu-control-label">{{ getViewModeLabel() }}</span>
-    </button>
-    }
-    @if (viewMode() !== null || alignText()) {
-    <button type="button" mat-menu-item class="menu-control labelled" (click)="onToggleTextAlign()" [matTooltip]="getTextAlignTooltip()" matTooltipPosition="above" [attr.aria-label]="getTextAlignTooltip()">
-      <mat-icon>{{ getTextAlignIcon() }}</mat-icon>
-      <span class="menu-control-label">{{ getTextAlignLabel() }}</span>
-    </button>
-    }
-    <!-- At a limit the size's button does nothing: disabled, though still a
-         stop for the arrow keys, as focus is on it when it reaches the limit. -->
-    <button type="button" mat-menu-item class="menu-control" (click)="!atMinSize() && decreaseFontSize.emit()" [disabled]="atMinSize()" disabledInteractive matTooltip="Diminuir texto" matTooltipPosition="above" aria-label="Diminuir texto">
-      <mat-icon>text_decrease</mat-icon>
-    </button>
-    <button type="button" mat-menu-item class="menu-control" (click)="!atMaxSize() && increaseFontSize.emit()" [disabled]="atMaxSize()" disabledInteractive matTooltip="Aumentar texto" matTooltipPosition="above" aria-label="Aumentar texto">
-      <mat-icon>text_increase</mat-icon>
-    </button>
-  </div>
-  <mat-divider></mat-divider>
+  <!-- The look of the text and the theme: one entry, a sheet with every choice in view. -->
+  <button type="button" mat-menu-item class="two-lines" (click)="openTextAndTheme()">
+    <mat-icon>text_fields</mat-icon>
+    <span>
+      Texto e tema
+      <small class="menu-item-note">{{ textThemeSummary }}</small>
+    </span>
+  </button>
   <button type="button" mat-menu-item (click)="bookmarks.emit()">
     <mat-icon>bookmarks</mat-icon>
     <span>Marcadores</span>
   </button>
+  <button type="button" mat-menu-item (click)="myNotes.emit()">
+    <mat-icon>edit_note</mat-icon>
+    <span>As minhas notas</span>
+  </button>
+  @if (studyMode(); as study) {
+  <button type="button" mat-menu-item class="two-lines" (click)="toggleStudyMode.emit()">
+    <mat-icon>view_sidebar</mat-icon>
+    <span>
+      {{ study === 'on' ? 'Voltar ao modo de leitura' : 'Modo de estudo' }}
+      @if (study === 'off') {
+      <small class="menu-item-note">Referências, notas de rodapé e pesquisa ao lado do texto</small>
+      }
+    </span>
+  </button>
+  }
+  <!-- Only where they work; "?" opens it too, which a reader has to have been
+       told about to press. -->
+  @if (shortcuts()) {
+  <button type="button" mat-menu-item (click)="openShortcuts.emit()">
+    <mat-icon>keyboard</mat-icon>
+    <span>Atalhos de teclado</span>
+  </button>
+  }
   @if (autoScrollControlsVisible() !== null) {
   <button type="button" mat-menu-item (click)="viewMode() !== 'paged' && toggleAutoScrollControls.emit()" [disabled]="viewMode() === 'paged'" disabledInteractive>
     <mat-icon>arrow_circle_down</mat-icon>
@@ -44,6 +46,9 @@
       }
     </span>
   </button>
+  }
+  @if (canShare() || canCopyLink || (canInstall() && !appStore)) {
+  <mat-divider></mat-divider>
   }
   @if (canShare()) {
   <button type="button" mat-menu-item (click)="share.emit()">
@@ -63,6 +68,7 @@
     <span>Instalar a app</span>
   </button>
   }
+  <mat-divider></mat-divider>
   <button type="button" mat-menu-item (click)="openHelp()">
     <mat-icon>help</mat-icon>
     <span>Como usar a app</span>

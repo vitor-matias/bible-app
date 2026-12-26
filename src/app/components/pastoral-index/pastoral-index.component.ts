@@ -30,6 +30,7 @@ import {
   ActivatedRoute,
   NavigationEnd,
   NavigationSkipped,
+  NavigationStart,
   type Params,
   Router,
   RouterLink,
@@ -65,10 +66,12 @@ import { HapticsService } from "../../services/haptics.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
+import { NativeNotesService } from "../../services/native-notes.service"
 import { NativeReportService } from "../../services/native-report.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PassagePickerHintService } from "../../services/passage-picker-hint.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
+import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
@@ -188,10 +191,12 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   private nativeChrome = inject(NativeChromeService)
   private pickerHint = inject(PassagePickerHintService)
   private themeService = inject(ThemeService)
+  private readonly readingStyle = inject(ReadingStyleService)
   private toast = inject(ToastService)
   private onboarding = inject(OnboardingService)
   private bookmarkService = inject(BookmarkService)
   private nativeBookmarks = inject(NativeBookmarksService)
+  private nativeNotes = inject(NativeNotesService)
   private nativeReport = inject(NativeReportService)
   private haptics = inject(HapticsService)
   private indexState = inject(PastoralIndexState)
@@ -401,6 +406,8 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
           search: true,
           viewMode: null,
           raggedText: null,
+          readingFont: this.readingStyle.font(),
+          textSpacing: this.readingStyle.spacing(),
           autoScrollVisible: false,
           autoScrollAvailable: false,
           canShare: true,
@@ -472,6 +479,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     this.router.events
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => {
+        if (event instanceof NavigationStart) this.leaving(event)
         if (
           !(event instanceof NavigationSkipped) &&
           !(event instanceof NavigationEnd)
@@ -503,6 +511,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   }
 
   private onNativeAction(action: NativeChromeAction): void {
+    if (this.readingStyle.onNativeAction(action.id)) return
     switch (action.id) {
       case "passage":
         this.pickerHint.markUsed()
@@ -518,6 +527,12 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
         break
       case "search":
         void this.router.navigate(["/search"])
+        break
+      case "my-notes":
+        // The apps' own list; the page is for where it can't come up.
+        void this.nativeNotes.open().then((up) => {
+          if (!up) void this.router.navigate(["/notas"])
+        })
         break
       case "filter":
         this.filterOpen.set(true)
@@ -566,7 +581,23 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    if (this.native) this.nativeChrome.hide()
+    if (!this.native) return
+    this.nativeChrome.hide()
+    // The next page's entry, which took this one's mode.
+    history.scrollRestoration = "auto"
+  }
+
+  /**
+   * On iOS, back on a theme the page scrolls to it itself. WebKit also
+   * restoring where the entry was left (the top, from a filtered list) won on
+   * screen only: blank rows until a touch.
+   */
+  private leaving({ url, navigationTrigger }: NavigationStart): void {
+    // Imperative: on a step through history the entry is already another's.
+    if (!this.native || this.android) return
+    if (navigationTrigger !== "imperative") return
+    if (/^\/indice(?:[/?#]|$)/.test(url)) return
+    history.scrollRestoration = this.slug() ? "manual" : "auto"
   }
 
   /** A book chosen in the picker, as the reader goes to one: the index itself opens at its top. */
@@ -773,7 +804,9 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     // Far off, as often as not: a long smooth scroll would only disorient.
     this.scrollSmoothly = false
     // A step of its own, unlike opening a theme: Back returns to the one that
-    // sent the reader here.
+    // sent the reader here. Nothing scrolls there but the browser's own
+    // restoring, which an earlier visit to the reader may have turned off.
+    if (this.native) history.scrollRestoration = "auto"
     this.expand(slug, true)
     afterNextRender(
       () =>

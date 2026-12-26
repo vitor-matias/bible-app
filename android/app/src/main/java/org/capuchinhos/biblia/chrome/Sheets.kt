@@ -1,6 +1,18 @@
 package org.capuchinhos.biblia.chrome
 
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -35,6 +47,18 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -61,6 +85,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -73,11 +98,13 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.Hyphens
@@ -102,7 +129,9 @@ fun SheetHost(chrome: ChromeController, sheet: Sheet) {
         is Sheet.Appearance -> AppearanceSheet(chrome, sheet)
         is Sheet.Picker -> PassagePickerDialog(chrome, sheet)
         is Sheet.Bookmarks -> BookmarksSheet(chrome, sheet)
+        is Sheet.Notes -> NotesSheet(chrome, sheet)
         is Sheet.Footnotes -> FootnotesSheet(chrome, sheet)
+        is Sheet.Note -> NoteSheet(chrome, sheet)
         is Sheet.Report -> ReportDialog(chrome, sheet)
         is Sheet.Onboarding -> OnboardingDialog(chrome, sheet)
     }
@@ -150,6 +179,7 @@ private fun ChromeSheet(
     sheet: Sheet,
     state: SheetState,
     scrim: Color = BottomSheetDefaults.ScrimColor,
+    handle: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     // On its way out, however it was closed: a sheet asked for now waits for it.
@@ -162,6 +192,7 @@ private fun ChromeSheet(
         sheetState = state,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         scrimColor = scrim,
+        dragHandle = if (handle) { { BottomSheetDefaults.DragHandle() } } else null,
     ) {
         content()
     }
@@ -271,6 +302,41 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
                     compact = compact,
                 ) { if (it != current) chrome.send("text-align") }
             }
+            state.readingFont?.let { font ->
+                if (!compact) Caption("Tipo de letra")
+                ConnectedChoices(
+                    options = listOf(
+                        Choice("literata", "Literata"),
+                        Choice("atkinson", "Atkinson"),
+                        Choice("opendyslexic", "OpenDyslexic"),
+                    ),
+                    selected = font,
+                    compact = compact,
+                ) { chrome.send("reading-font-$it") }
+                // Who each is for: the names say nothing to most readers.
+                Text(
+                    when (font) {
+                        "atkinson" -> "Letras fáceis de distinguir, pensada para a baixa visão."
+                        "opendyslexic" -> "Pensada para leitores com dislexia."
+                        else -> "Com serifas, como num livro impresso."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            state.textSpacing?.let { spacing ->
+                // Kept when compact: «Normal» alone doesn't say of what.
+                Caption("Espaçamento")
+                ConnectedChoices(
+                    options = listOf(
+                        Choice("normal", "Normal"),
+                        Choice("wide", "Amplo"),
+                        Choice("wider", "Muito amplo"),
+                    ),
+                    selected = spacing,
+                    compact = compact,
+                ) { chrome.send("text-spacing-$it") }
+            }
             }
         }
     }
@@ -369,6 +435,8 @@ private fun rememberChoiceLayout(options: List<Choice>, compact: Boolean, rowWid
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge
     val density = LocalDensity.current
+    // With no icons the label has the button to itself, as beside one.
+    val iconless = options.all { it.icon == null }
     val arrangement = remember(options, compact, rowWidth, style, density) {
         val gaps = ButtonGroupDefaults.ConnectedSpaceBetween * (options.size - 1)
         // At the smallest size autoSize may take: in sp, so with the system's text scale.
@@ -377,11 +445,11 @@ private fun rememberChoiceLayout(options: List<Choice>, compact: Boolean, rowWid
         }
         with(density) {
             choiceArrangement(
-                compact,
+                compact = compact || iconless,
                 buttonWidth = ((rowWidth - gaps) / options.size).toPx(),
-                besideWidths = if (compact) widths(BESIDE_MIN_FONT) else emptyList(),
+                besideWidths = if (compact || iconless) widths(BESIDE_MIN_FONT) else emptyList(),
                 aboveWidths = widths(ABOVE_MIN_FONT),
-                icon = (BESIDE_ICON + BESIDE_GAP).toPx(),
+                icon = if (iconless) 0f else (BESIDE_ICON + BESIDE_GAP).toPx(),
                 padding = CHOICE_PADDING.toPx(),
             )
         }
@@ -427,7 +495,8 @@ private fun Caption(text: String) {
 private data class Choice(
     val value: String,
     val label: String,
-    @param:DrawableRes val icon: Int,
+    /** None: the label alone, in a lower button. */
+    @param:DrawableRes val icon: Int? = null,
     val enabled: Boolean = true,
 )
 
@@ -501,8 +570,10 @@ private fun ConnectedButtons(options: List<Choice>, compact: Boolean, onPress: (
 private fun ChoiceLabel(choice: Choice, layout: ChoiceLayout) {
     if (layout.beside) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(choice.icon), contentDescription = null, Modifier.size(if (layout.stacked) 24.dp else BESIDE_ICON))
-            Spacer(Modifier.width(BESIDE_GAP))
+            choice.icon?.let {
+                Icon(painterResource(it), contentDescription = null, Modifier.size(if (layout.stacked) 24.dp else BESIDE_ICON))
+                Spacer(Modifier.width(BESIDE_GAP))
+            }
             // Stacked, the label has the sheet's width, and wraps between
             // words rather than shrinking.
             Text(
@@ -515,8 +586,10 @@ private fun ChoiceLabel(choice: Choice, layout: ChoiceLayout) {
         return
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(painterResource(choice.icon), contentDescription = null)
-        Spacer(Modifier.height(4.dp))
+        choice.icon?.let {
+            Icon(painterResource(it), contentDescription = null)
+            Spacer(Modifier.height(4.dp))
+        }
         Text(
             choice.label,
             style = MaterialTheme.typography.labelLarge,
@@ -812,6 +885,163 @@ private fun RibbonMenuItem(label: String, @DrawableRes icon: Int, destructive: B
     )
 }
 
+// MARK: - As minhas notas
+
+/** What «Restaurar» offers to pick: a copy is JSON, which some providers call text or plain bytes. */
+private val RESTORE_TYPES = arrayOf("application/json", "text/plain", "application/octet-stream")
+
+/**
+ * The reader's notes and highlights, newest first, as a Material list; a row
+ * opens its passage and closes the sheet. ⋮ holds «Guardar uma cópia» and
+ * «Restaurar», which leave the sheet open: the web app refreshes it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NotesSheet(chrome: ChromeController, sheet: Sheet.Notes) {
+    val state = sheet.state
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+    val closer = rememberSheetCloser(chrome, sheet, sheetState)
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    // Here, not in the menu: the menu's content goes as it closes, and the picked file with it.
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        // Null: cancelled, which says nothing.
+        if (uri != null) {
+            scope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    try {
+                        context.contentResolver.openInputStream(uri)?.let { SharedFiles.readText(it) }
+                    } catch (_: Exception) {
+                        // Gone since it was picked, or its permission with it.
+                        null
+                    }
+                }
+                chrome.restoreNotes(text)
+            }
+        }
+    }
+
+    ChromeSheet(chrome, sheet, sheetState) {
+        Box {
+            Column {
+                // Not SheetTitleRow: ⋮ is small enough to stay on the line, and the title wraps.
+                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SheetTitle(state.title, Modifier.weight(1f))
+                    Box {
+                        BarButton(R.drawable.ic_more_vert, "Mais opções") { menu = true }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Guardar uma cópia") },
+                                enabled = state.canSave,
+                                onClick = {
+                                    menu = false
+                                    chrome.send("notes-save-copy")
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Restaurar") },
+                                onClick = {
+                                    menu = false
+                                    try {
+                                        restore.launch(RESTORE_TYPES)
+                                    } catch (_: ActivityNotFoundException) {
+                                        // No file picker on this device: nothing to pick from.
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    BarButton(R.drawable.ic_close, "Fechar") { closer.close() }
+                }
+                Column(Modifier.padding(horizontal = 24.dp)) {
+                    Text(state.kept, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    state.warning?.let { warning ->
+                        Surface(
+                            color = colors.errorContainer,
+                            contentColor = colors.onErrorContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        ) {
+                            Text(warning, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                if (state.entries.isEmpty()) {
+                    Text(
+                        state.empty,
+                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                } else {
+                    // Scrolls under the title, on a phone on its side too.
+                    LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
+                        items(state.entries, key = { it.key }) { entry ->
+                            NoteRow(entry) { closer.close { chrome.openNote(entry.key) } }
+                        }
+                    }
+                }
+            }
+            // Over the list: what «Restaurar» or «Guardar uma cópia» says, which the page's would be under the sheet.
+            if (toastInSheet(sheet, chrome.toast)) ToastHost(chrome, Modifier.align(Alignment.BottomCenter), bottom = 16.dp)
+        }
+    }
+}
+
+/** Passage, colour and note (`spoken`), then what was written and the verses: each once. */
+internal fun noteRowSpoken(entry: NotesSheetState.Entry) =
+    listOfNotNull(entry.spoken, entry.title, entry.note, entry.text).filter { it.isNotEmpty() }.joinToString(". ")
+
+@Composable
+private fun NoteRow(entry: NotesSheetState.Entry, onClick: () -> Unit) {
+    val title = entry.title
+    val note = entry.note
+    val text = entry.text
+    val colors = MaterialTheme.colorScheme
+    val quiet = SpanStyle(color = colors.onSurfaceVariant, fontSize = MaterialTheme.typography.bodyMedium.fontSize)
+    ListItem(
+        leadingContent = {
+            val color = entry.color
+            if (color != null) {
+                Box(Modifier.size(24.dp).background(Color(color.swatch), CircleShape))
+            } else {
+                Icon(painterResource(R.drawable.ic_edit_note), contentDescription = null)
+            }
+        },
+        supportingContent = if (text == null && title == null && note == null) null else {
+            {
+                Column {
+                    text?.let { Text(it, color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    title?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    note?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier
+            .clickable(role = Role.Button, onClickLabel = "Abrir a passagem", onClick = onClick)
+            .clearAndSetSemantics { contentDescription = noteRowSpoken(entry) },
+    ) {
+        Text(
+            buildAnnotatedString {
+                append(entry.label)
+                entry.color?.let { withStyle(quiet) { append(" · ${it.name}") } }
+            },
+        )
+    }
+}
+
 // MARK: - Footnotes
 
 /**
@@ -825,11 +1055,31 @@ private fun FootnotesSheet(chrome: ChromeController, sheet: Sheet.Footnotes) {
     val state = sheet.state
     val sheetState = rememberBottomSheetState(SheetValue.Hidden)
     val closer = rememberSheetCloser(chrome, sheet, sheetState)
+    ChromeSheet(chrome, sheet, sheetState) {
+        Column(Modifier.padding(start = 24.dp, end = 12.dp)) {
+            SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 12.dp))
+            SheetWayBack(chrome, closer)
+            Footnotes(state, Modifier.verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 32.dp)) { link ->
+                closer.close { chrome.footnoteLink(link) }
+            }
+        }
+    }
+}
+
+/**
+ * A verse's notes as reading text: serif or not, spaced, justified and hyphenated like the
+ * reader, at the reader's footnote size, a paragraph each as in the edition.
+ * References are links ([onLink] with their index); the text can be selected
+ * and copied. The footnotes sheet's, and the note sheet's above its field.
+ */
+@Composable
+private fun Footnotes(state: FootnotesSheetState, modifier: Modifier = Modifier, onLink: (Int) -> Unit) {
     val size = 17f * 1.06f * state.fontScale
     val style = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = if (state.serif) FontFamily.Serif else FontFamily.SansSerif,
         fontSize = size.sp,
-        lineHeight = 1.4.em,
+        lineHeight = (1.4f * state.leading).em,
+        letterSpacing = state.tracking.em,
         color = MaterialTheme.colorScheme.onSurface,
         textAlign = if (state.ragged) TextAlign.Start else TextAlign.Justify,
         // Portuguese hyphenation, whatever the phone's language; none when the
@@ -838,25 +1088,155 @@ private fun FootnotesSheet(chrome: ChromeController, sheet: Sheet.Footnotes) {
         localeList = LocaleList("pt-PT"),
         lineBreak = LineBreak.Paragraph,
     )
-    ChromeSheet(chrome, sheet, sheetState) {
-        Column(Modifier.padding(start = 24.dp, end = 12.dp)) {
-            SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 12.dp))
-            // The snackbar's way back is under this sheet: it is offered here,
-            // under the title, where the sheet's height can't hide it.
-            sheetWayBack(chrome.toast)?.let { back ->
-                TextButton(
-                    onClick = { closer.close { chrome.toastDone(back, tapped = true) } },
-                    modifier = Modifier.heightIn(min = 48.dp).offset(x = (-12).dp),
-                ) {
-                    Icon(painterResource(R.drawable.ic_undo), contentDescription = null)
-                    Text(back.message, Modifier.padding(start = 8.dp), maxLines = 2)
-                }
+    SelectionContainer(modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy((size * 0.9f).dp)) {
+            for (note in state.notes) {
+                Text(noteText(note, size, state.tracking, onLink), style = style)
             }
-            SelectionContainer(Modifier.verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 32.dp)) {
-                // A paragraph per note, set apart as in the edition.
-                Column(verticalArrangement = Arrangement.spacedBy((size * 0.9f).dp)) {
-                    for (note in state.notes) {
-                        Text(noteText(note, size) { link -> closer.close { chrome.footnoteLink(link) } }, style = style)
+        }
+    }
+}
+
+/**
+ * A verse's note: a field, ✕, and Apagar nota for a note that exists.
+ * What is typed goes to the web app as it changes; the controller sends it
+ * once more as the sheet goes. Alone, the field is focused with the keyboard
+ * up. With the verse's footnotes (the one sheet for both symbols) what was
+ * tapped comes first, the pencil's note or the footnotes, to be read: the
+ * keyboard waits for a tap in the field.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
+    val state = sheet.state
+    val footnotes = state.footnotes
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+    val closer = rememberSheetCloser(chrome, sheet, sheetState)
+    val focus = remember { FocusRequester() }
+    if (footnotes == null) LaunchedEffect(Unit) { focus.requestFocus() }
+    var field by remember { mutableStateOf(noteField(sheet.text, toRead = state.noteFirst)) }
+    // A phone on its side, keyboard up, has room for one line: the field, named
+    // after the passage, and the buttons beside it, with no drag handle. Not
+    // with footnotes, which need the sheet's height to be read.
+    val landscape = LocalConfiguration.current.screenHeightDp < 480
+    val short = landscape && footnotes == null
+    // Typing under the footnotes: the field and its buttons come into view
+    // above the keyboard, which pads the sheet as it rises.
+    val writing = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val keyboard = WindowInsets.isImeVisible
+    // Above the footnotes the note is shown whole, so far as leaves them in sight.
+    val wholeLines = noteMaxLines(
+        LocalConfiguration.current.screenHeightDp,
+        with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp().value },
+        keyboard,
+    )
+    LaunchedEffect(focused, keyboard) { if (focused && footnotes != null) writing.bringIntoView() }
+    val noteInput: @Composable (Modifier) -> Unit = { modifier ->
+        OutlinedTextField(
+            value = field,
+            onValueChange = {
+                field = it
+                // The cursor moving is a change here too.
+                if (it.text != sheet.text) {
+                    sheet.text = it.text
+                    chrome.noteInput(it.text)
+                }
+            },
+            modifier = modifier.focusRequester(focus).onFocusChanged {
+                // Reached without a tap (TalkBack, a keyboard): on after the note, not
+                // before it. A tap places the cursor itself, after this.
+                if (it.isFocused && !focused && field.selection == TextRange.Zero) field = noteField(field.text)
+                focused = it.isFocused
+            },
+            label = if (short) { { Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis) } } else null,
+            placeholder = { Text(state.placeholder) },
+            minLines = if (landscape) 1 else 4,
+            maxLines = when {
+                short -> 2
+                landscape -> 3
+                state.noteFirst -> wholeLines
+                else -> Int.MAX_VALUE
+            },
+            supportingText = if (short) null else { { Text(state.footnote) } },
+        )
+    }
+    val delete: @Composable () -> Unit = {
+        OutlinedButton(
+            onClick = { closer.close { chrome.send("note-delete") } },
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+        ) {
+            Icon(painterResource(R.drawable.ic_delete), contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+            Text("Apagar nota")
+        }
+    }
+    // ✕, as the other sheets close: what was typed is kept either way.
+    val close: @Composable () -> Unit = { BarButton(R.drawable.ic_close, "Fechar") { closer.close() } }
+    ChromeSheet(chrome, sheet, sheetState, handle = !landscape) {
+        if (short) {
+            Row(
+                Modifier.imePadding().fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                noteInput(Modifier.weight(1f))
+                if (state.canDelete) delete()
+                close()
+            }
+        } else {
+            Column(
+                Modifier
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 12.dp, top = if (landscape) 12.dp else 0.dp, bottom = 16.dp),
+            ) {
+                // On its side ✕ goes by the field, which stays above the keyboard.
+                if (landscape) {
+                    SheetTitle(state.title, Modifier.padding(top = 4.dp, bottom = 12.dp))
+                } else {
+                    SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
+                }
+                // Opened from a footnote marker, as the footnotes sheet was: its way back with it.
+                SheetWayBack(chrome, closer, noteSheetWayBack(state, chrome.toast))
+                for (part in noteSheetParts(state)) {
+                    // Named when the note comes first: the footnotes follow «Apagar nota».
+                    if (state.noteFirst) {
+                        Caption(if (part == NotePart.Note) "Notas pessoais" else "Notas de rodapé")
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    when (part) {
+                        NotePart.Footnotes -> footnotes?.let {
+                            Footnotes(it, Modifier.padding(end = 12.dp, bottom = 16.dp)) { link ->
+                                closer.close { chrome.footnoteLink(link) }
+                            }
+                        }
+                        NotePart.Note -> if (landscape) {
+                            // On its side, the buttons beside the field, as without
+                            // footnotes: above the keyboard there is room for that row only.
+                            Row(
+                                Modifier.bringIntoViewRequester(writing),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                noteInput(Modifier.weight(1f))
+                                // Level with the field's first line, not with the line under it.
+                                Row(
+                                    Modifier.heightIn(min = OutlinedTextFieldDefaults.MinHeight),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (state.canDelete) delete()
+                                    close()
+                                }
+                            }
+                        } else {
+                            Column(Modifier.bringIntoViewRequester(writing)) {
+                                noteInput(Modifier.fillMaxWidth().padding(end = 12.dp))
+                                if (state.canDelete) Box(Modifier.padding(top = 8.dp)) { delete() }
+                            }
+                        }
                     }
                 }
             }
@@ -864,15 +1244,67 @@ private fun FootnotesSheet(chrome: ChromeController, sheet: Sheet.Footnotes) {
     }
 }
 
+/** The note sheet's parts, in the order they're read. */
+internal enum class NotePart { Footnotes, Note }
+
+internal fun noteSheetParts(state: NoteSheetState): List<NotePart> =
+    when {
+        state.footnotes == null -> listOf(NotePart.Note)
+        state.noteFirst -> listOf(NotePart.Note, NotePart.Footnotes)
+        else -> listOf(NotePart.Footnotes, NotePart.Note)
+    }
+
+/**
+ * The field's lines above the footnotes: under a third of the screen, however
+ * large the text; four while typing, to leave «Apagar nota» over the keyboard.
+ */
+internal fun noteMaxLines(screenHeightDp: Int, lineDp: Float, keyboard: Boolean = false): Int =
+    if (keyboard) 4 else (screenHeightDp * 0.3f / lineDp).toInt().coerceAtLeast(4)
+
+/**
+ * A note with the cursor after it, to write on, as iOS opens it. One opened to
+ * be read has it at the start: the field scrolls to the cursor, and a tap
+ * places it anyway.
+ */
+internal fun noteField(text: String, toRead: Boolean = false) = TextFieldValue(text, TextRange(if (toRead) 0 else text.length))
+
+/**
+ * The notes sheet shows a plain toast itself (what «Restaurar» says, while it
+ * stays open), as the page's would be under it. A way back stays the page's:
+ * it would float over the list for good.
+ */
+internal fun toastInSheet(sheet: Sheet?, toast: Toast?): Boolean = sheet is Sheet.Notes && toast != null && !toast.button
+
 /** The toast a sheet offers in its place: one that's a button. */
 internal fun sheetWayBack(toast: Toast?): Toast? = toast?.takeIf { it.button }
+
+/** The note sheet offers it with the verse's footnotes, as the footnotes sheet did; the plain editor doesn't. */
+internal fun noteSheetWayBack(state: NoteSheetState, toast: Toast?): Toast? = if (state.footnotes != null) sheetWayBack(toast) else null
+
+/**
+ * The snackbar's way back, which is under the sheet: offered under its
+ * title, where the sheet's height can't hide it. A tap closes the sheet and
+ * goes back.
+ */
+@Composable
+private fun SheetWayBack(chrome: ChromeController, closer: SheetCloser, toast: Toast? = sheetWayBack(chrome.toast)) {
+    toast?.let { back ->
+        TextButton(
+            onClick = { closer.close { chrome.toastDone(back, tapped = true) } },
+            modifier = Modifier.heightIn(min = 48.dp).offset(x = (-12).dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_undo), contentDescription = null)
+            Text(back.message, Modifier.padding(start = 8.dp), maxLines = 2)
+        }
+    }
+}
 
 /**
  * A note: its marker in bold, a little larger, then its text, references as
  * links. One en space after the marker, which justification doesn't stretch
  * as it would two spaces.
  */
-private fun noteText(note: FootnotesSheetState.Note, size: Float, onLink: (Int) -> Unit) = buildAnnotatedString {
+internal fun noteText(note: FootnotesSheetState.Note, size: Float, tracking: Float, onLink: (Int) -> Unit) = buildAnnotatedString {
     // The marker carries its own full stop ("3.").
     withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = (size * 1.04f).sp)) { append(note.reference) }
     append("\u2002")
@@ -887,6 +1319,13 @@ private fun noteText(note: FootnotesSheetState.Note, size: Float, onLink: (Int) 
                     styles = TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline)),
                 ) { onLink(link) },
             ) { append(part.text) }
+        }
+    }
+    // Between words, 3.5 times what is between letters, as the reader's text
+    // (styles.css): Compose spaces letters only, so the spaces take it.
+    if (tracking > 0) {
+        for ((index, char) in toAnnotatedString().text.withIndex()) {
+            if (char == ' ' || char == '\u00A0') addStyle(SpanStyle(letterSpacing = (tracking * 4.5f).em), index, index + 1)
         }
     }
 }

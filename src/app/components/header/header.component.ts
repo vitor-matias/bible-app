@@ -1,10 +1,14 @@
 import { CommonModule, DOCUMENT, isPlatformBrowser } from "@angular/common"
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   DestroyRef,
+  ElementRef,
+  effect,
   HostListener,
+  Injector,
   inject,
   input,
   type OnChanges,
@@ -14,10 +18,14 @@ import {
   PLATFORM_ID,
   type QueryList,
   type SimpleChanges,
+  untracked,
   ViewChildren,
 } from "@angular/core"
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
-import { MatBottomSheet } from "@angular/material/bottom-sheet"
+import {
+  MatBottomSheet,
+  type MatBottomSheetRef,
+} from "@angular/material/bottom-sheet"
 import { MatButtonModule } from "@angular/material/button"
 import { MatButtonToggleModule } from "@angular/material/button-toggle"
 import { MatDialog } from "@angular/material/dialog"
@@ -45,17 +53,23 @@ import {
   BuildVersionService,
   type DisplayVersion,
 } from "../../services/build-version.service"
+import { MARK_COLORS } from "../../services/marks.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
+import { NativeNotesService } from "../../services/native-notes.service"
 import { NativeReportService } from "../../services/native-report.service"
+import { NotesService } from "../../services/notes.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import {
   PassagePickerHintService,
   PICKER_HINT_DELAY_MS,
 } from "../../services/passage-picker-hint.service"
+import { ReadingStyleService } from "../../services/reading-style.service"
+import { StudyModeService } from "../../services/study-mode.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
 import {
   passageLabel,
   passageShortLabels,
@@ -68,6 +82,7 @@ import { BookmarkSelectorComponent } from "../bookmark-selector/bookmark-selecto
 import {
   MENU_BUTTON,
   ReaderMenuComponent,
+  type StudyModeItem,
 } from "../reader-menu/reader-menu.component"
 import { ReportProblemComponent } from "../report-problem/report-problem.component"
 
@@ -182,7 +197,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   private labelSwapTimeout?: number
   canShare = false
   currentBookmark: Bookmark | undefined
-  /** The ribbon's tone; on the header's antique-white button in both themes. */
+  /** The ribbon's tone; on the header's brown in both themes. */
   readonly ribbonColor = ribbonColor
 
   readonly openBookSelector = output<{
@@ -207,12 +222,21 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   private readonly destroyRef = inject(DestroyRef)
   private readonly router = inject(Router)
   private readonly nativeChrome = inject(NativeChromeService)
+  private readonly verseSelection = inject(VerseSelectionService)
+  protected readonly studyModeService = inject(StudyModeService)
+  private readonly injector = inject(Injector)
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef)
+  private readonly notes = inject(NotesService)
   private readonly textAlign = inject(TextAlignService)
+  private readonly readingStyle = inject(ReadingStyleService)
   private readonly bookService = inject(BookService)
   private readonly nativeBookmarks = inject(NativeBookmarksService)
+  private readonly nativeNotes = inject(NativeNotesService)
   private readonly nativeReport = inject(NativeReportService)
   private readonly buildVersion = inject(BuildVersionService)
   private bookmarks: Bookmark[] = []
+  /** The website's «Marcadores», to follow a page turned under it. */
+  private bookmarksSheet?: MatBottomSheetRef<BookmarkSelectorComponent>
   /** The native shells draw this header; the template renders nothing. */
   readonly native = this.nativeChrome.enabled
   private readonly platformId = inject(PLATFORM_ID)
@@ -228,6 +252,58 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     },
     () => !!this.menuTriggers?.some((trigger) => trigger.menuOpen),
   )
+
+  constructor() {
+    // The bars follow the verses chosen in the text (ReaderChrome.selection).
+    effect(() => {
+      this.verseSelection.count()
+      this.verseSelection.color()
+      this.verseSelection.unmarked()
+      untracked(() => this.syncNativeChrome())
+    })
+    // The toolbar and the one-row chrome each draw their own menu button, so
+    // when the layout comes up or goes the button the reader was on is
+    // destroyed, and with it the focus. This runs before that swap is drawn.
+    let drawn = this.studyModeService.layoutDrawn()
+    effect(() => {
+      const now = this.studyModeService.layoutDrawn()
+      untracked(() => {
+        if (now === drawn) return
+        drawn = now
+        if (this.focusIsInMenu()) this.refocusMenuButton()
+      })
+    })
+  }
+
+  /** The reader chose study mode from the menu, or is in the menu or on its button. */
+  private focusIsInMenu(): boolean {
+    const toggled = this.toggledStudyMode
+    this.toggledStudyMode = false
+    const active = this.document.activeElement
+    return (
+      toggled ||
+      (active instanceof HTMLElement &&
+        (!!active.closest(".mat-mdc-menu-panel") ||
+          (active.matches(MENU_BUTTON) &&
+            this.host.nativeElement.contains(active))))
+    )
+  }
+
+  private toggledStudyMode = false
+
+  /** After the swap is drawn, unless the reader has put the focus elsewhere since. */
+  private refocusMenuButton(): void {
+    afterNextRender(
+      () => {
+        const active = this.document.activeElement
+        if (active && active !== this.document.body) return
+        this.host.nativeElement
+          .querySelector<HTMLElement>(MENU_BUTTON)
+          ?.focus({ preventScroll: true })
+      },
+      { injector: this.injector },
+    )
+  }
 
   /**
    * Initializes responsive and sharing state, follows bookmark changes, and
@@ -310,6 +386,14 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   ngOnChanges(changes: SimpleChanges): void {
     if (changes["book"] || changes["chapterNumber"]) {
       this.updateBookmarkState()
+      const book = this.book()
+      if (book) {
+        if (this.native) {
+          this.nativeBookmarks.turnTo(book.id, this.chapterNumber())
+        }
+        // A closed one only redraws itself, unseen.
+        this.bookmarksSheet?.instance?.turnTo(book.id, this.chapterNumber())
+      }
       // The wait is for a chapter that has sat: a new page starts it again.
       if (this.hintTimeout !== undefined) this.scheduleHint()
     }
@@ -335,6 +419,18 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
+  /** «As minhas notas», from the menu here or the app's. */
+  openMyNotes(): void {
+    if (this.native) {
+      // The apps' own list; the page is for where it can't come up.
+      void this.nativeNotes.open().then((up) => {
+        if (!up) void this.router.navigate(["/notas"])
+      })
+      return
+    }
+    void this.router.navigate(["/notas"])
+  }
+
   openBookmarkSelector() {
     const book = this.book()
     const chapterNumber = this.chapterNumber()
@@ -346,14 +442,14 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       return
     }
 
-    this.backButton.closeOnBack(
-      this.bottomSheet.open(BookmarkSelectorComponent, {
-        data: { bookId: book.id, chapter: chapterNumber },
-        ariaLabel: "Marcadores",
-        ariaModal: true,
-        restoreFocus: MENU_BUTTON,
-      }),
-    )
+    const sheet = this.bottomSheet.open(BookmarkSelectorComponent, {
+      data: { bookId: book.id, chapter: chapterNumber },
+      ariaLabel: "Marcadores",
+      ariaModal: true,
+      restoreFocus: MENU_BUTTON,
+    })
+    this.bookmarksSheet = sheet
+    this.backButton.closeOnBack(sheet)
   }
 
   openReportProblem() {
@@ -378,6 +474,41 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       width: "90%",
       maxWidth: "500px",
     })
+  }
+
+  /**
+   * What the menu offers of study mode: nothing below 1024 px, in the apps
+   * (the service is never available there), or on the About page and the
+   * index, which have no study layout.
+   */
+  get studyModeItem(): StudyModeItem | null {
+    if (
+      !this.studyModeService.available() ||
+      this.book().id === "about" ||
+      this.isIndex
+    ) {
+      return null
+    }
+    return this.studyModeService.enabled() ? "on" : "off"
+  }
+
+  /** The list of study mode's keys: its code loads with the first look at it. */
+  openShortcuts(): void {
+    void import("../study-shortcuts/study-shortcuts.component").then((m) =>
+      m.openStudyShortcuts(this.dialog),
+    )
+  }
+
+  onToggleStudyMode(): void {
+    this.studyModeService.toggle()
+    void this.analyticsService.track("study_mode_toggle", {
+      enabled: this.studyModeService.enabled(),
+      book: this.book().id,
+      chapter: this.chapterNumber(),
+    })
+    // The layout comes up (or goes) a moment later, and with it the other
+    // chrome's button: the constructor's effect puts the focus on that one.
+    this.toggledStudyMode = true
   }
 
   /** The About page, which the book pickers no longer list. */
@@ -513,16 +644,32 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
       themeMode: this.themeService.currentMode,
       viewMode: isAbout ? null : this.viewMode(),
       raggedText: isAbout ? null : this.textAlign.ragged,
+      readingFont: isAbout ? null : this.readingStyle.font(),
+      textSpacing: isAbout ? null : this.readingStyle.spacing(),
       autoScrollVisible: this.autoScrollControlsVisible(),
       autoScrollAvailable: this.viewMode() !== "paged",
       canShare: this.canShare,
       canReport: this.analyticsService.areAnalyticsAvailable(),
       buildVersion: this.version?.build ?? null,
       textSize: isAbout ? null : this.textSize(),
+      selection: this.verseSelection.count()
+        ? {
+            title: this.verseSelection.title(),
+            label: this.verseSelection.label(),
+            colors: [...MARK_COLORS],
+            color: this.verseSelection.unmarked()
+              ? "none"
+              : this.verseSelection.color(),
+          }
+        : null,
     })
   }
 
   private onNativeAction(action: NativeChromeAction): void {
+    if (this.readingStyle.onNativeAction(action.id)) {
+      this.syncNativeChrome()
+      return
+    }
     switch (action.id) {
       case "passage":
         this.pickerHint.markUsed()
@@ -580,6 +727,26 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
         break
       case "share":
         void this.sharePassage()
+        break
+      case "selection-note":
+        this.notes.openForSelection()
+        break
+      case "my-notes":
+        this.openMyNotes()
+        break
+      case "selection-copy":
+        void this.verseSelection.copy()
+        break
+      case "selection-share":
+        void this.verseSelection.share()
+        break
+      case "selection-done":
+        this.verseSelection.cancel()
+        break
+      case "selection-mark":
+        void this.verseSelection.mark(
+          MARK_COLORS.find((c) => c.id === action.color)?.id ?? null,
+        )
         break
       case "report":
         this.openReportProblem()

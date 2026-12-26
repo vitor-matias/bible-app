@@ -103,6 +103,8 @@ describe("text search", () => {
     ])
     expect(searchWords("é")).toEqual(["e"])
     expect(searchWords(" , ")).toEqual([])
+    expect(searchWords("Mateus 5")).toEqual(["mateus"])
+    expect(searchWords("Mateus 5", true)).toEqual(["mateus", "5"])
   })
 
   describe("marking matches", () => {

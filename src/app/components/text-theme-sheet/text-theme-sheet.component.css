@@ -1,0 +1,89 @@
+.header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.choice-label {
+  font-size: 0.875rem;
+  opacity: 0.75;
+}
+
+/* In the text's own colours: the Material theme's brown, for the unchosen
+   choices and the ✕, was lost on the dark sheet. */
+:host {
+  --mat-button-toggle-text-color: var(--text-color);
+  --mat-button-toggle-divider-color: var(--control-border);
+  --mat-icon-button-icon-color: var(--text-color);
+  /* The chosen one on its cream, in the header pills' brown, in either theme. */
+  --mat-button-toggle-selected-state-text-color: #543d27;
+}
+
+/* Each label in its toggle's colour, not the global span rule's text colour,
+   which left the chosen one white on cream in the dark theme. */
+.choice ::ng-deep .mat-button-toggle-label-content {
+  color: inherit;
+}
+
+mat-button-toggle-group {
+  width: 100%;
+  border-color: var(--control-border);
+}
+
+mat-button-toggle {
+  flex: 1 1 0;
+}
+
+/* 44px targets, whatever the toggles' own density. */
+.choice ::ng-deep .mat-button-toggle-button,
+.size-row button,
+.close-button {
+  min-height: 44px;
+}
+
+.choice ::ng-deep .mat-button-toggle-label-content {
+  line-height: 44px;
+  padding: 0 8px;
+}
+
+.close-button {
+  width: 44px;
+  height: 44px;
+}
+
+/* The focus ring the toggles' own overlay leaves too faint. */
+.choice ::ng-deep .mat-button-toggle-button:focus-visible,
+.size-row button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.size-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.size-row button {
+  flex: 1 1 0;
+  min-width: 44px;
+}
+
+.size-value {
+  flex: 1 1 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

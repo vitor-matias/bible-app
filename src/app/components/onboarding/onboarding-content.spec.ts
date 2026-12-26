@@ -36,6 +36,16 @@ describe("ONBOARDING_STEPS", () => {
     expect(step("books")?.features[2].text).toContain("«Filtrar livros»")
   })
 
+  // In columns a swipe turns a page, not the chapter.
+  it("says a swipe reads on, not which way of reading", () => {
+    const swipe = step("books")?.features[1]
+    expect([swipe?.text, swipe?.iosText, swipe?.androidText]).toEqual([
+      expect.stringMatching(/^Para avançar na leitura, /),
+      expect.stringMatching(/^Para avançar na leitura, /),
+      expect.stringMatching(/^Para avançar na leitura, /),
+    ])
+  })
+
   it("opens a reference heard at Mass through search", () => {
     expect(step("tools")?.title).toBe("Encontrar uma passagem")
     expect(step("tools")?.intro).toContain("«Jo 3,16»")
@@ -68,7 +78,9 @@ describe("ONBOARDING_STEPS", () => {
 
   // A screen reader says the name; the glyph only helps those who see it.
   it("names each button before its glyph", () => {
-    expect(step("customize")?.intro).toContain("«Menu» (☰)")
+    expect(step("customize")?.intro).toContain(
+      "Toque em «Menu» (☰) e em «Texto e tema» para aumentar a letra",
+    )
   })
 
   it("keeps the offline note with the install, where it applies", () => {

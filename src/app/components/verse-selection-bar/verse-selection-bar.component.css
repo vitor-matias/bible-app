@@ -1,0 +1,134 @@
+/* Two rows on a phone, one wider: the height is a property, for the controls
+   and the last lines of a chapter that clear the bar (src/styles.css). */
+.bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 6px 8px calc(6px + var(--app-inset-bottom));
+  background: var(--card-background);
+  color: var(--text-color);
+  border-top: 1px solid var(--border-color);
+  box-shadow: 0 -2px 8px rgb(0 0 0 / 0.12);
+}
+
+.head,
+.actions {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.head {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.actions {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.actions .mat-mdc-button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 4px;
+}
+
+@media (min-width: 769px) {
+  .head {
+    flex: 1 1 auto;
+  }
+
+  .actions {
+    flex: 0 1 auto;
+  }
+
+  .actions .mat-mdc-button {
+    flex: 0 0 auto;
+    padding-inline: 12px;
+  }
+}
+
+.title {
+  flex: 1 1 3em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.mat-mdc-button,
+.mat-mdc-icon-button {
+  color: var(--text-color);
+}
+
+/* Apple's 44 pt minimum, for a finger. */
+.mat-mdc-button,
+.mat-mdc-icon-button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Plain to see from the keyboard, in either theme. */
+button:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+/* The round swatch is 28px; the button around it is the finger's target. */
+.swatch-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: #1f1b17;
+}
+
+/* Forced colours override the inline background, and the four colours (which
+   the dark check still reads on) would look alike. «Sem cor» keeps adjusting:
+   its border is the text's colour. */
+.swatch:not(.none) {
+  forced-color-adjust: none;
+}
+
+.swatch.none {
+  border: 2px solid var(--text-color);
+  box-sizing: border-box;
+  color: var(--text-color);
+}
+
+/* The colour the verses share, as the apps' menus show it. */
+.swatch mat-icon {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  font-size: 20px;
+}

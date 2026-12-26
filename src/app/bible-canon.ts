@@ -1,3 +1,9 @@
+/** Navigation `info` of a book chosen on /livros: the reader lists its chapters. */
+export const CHOOSE_CHAPTER = "choose-chapter"
+
+/** Navigation `info` of "/" passing the reader on to the passage last read: it opens at the verse. */
+export const RESUME_READING = "resume-reading"
+
 /**
  * Canonical grouping of the 73 books (Difusora Bíblica canon) by testament,
  * keyed by book id. Stated once here for the picker, the crawlable book index
@@ -44,6 +50,42 @@ export const CLUSTER_INTROS: Readonly<Record<string, string>> = {
 /** A cluster's introduction, listed among its group's books (CLUSTER_INTROS). */
 export function isClusterIntro(bookId: string): boolean {
   return Object.values(CLUSTER_INTROS).includes(bookId)
+}
+
+/**
+ * The introductions that open each Testament in the book pickers, before its
+ * groups: the general introduction, and the New Testament's. The API's slugs.
+ */
+export const OLD_TESTAMENT_INTRO = "geral"
+export const NEW_TESTAMENT_INTRO = "novotestamento"
+
+/**
+ * What each testament's and group's introduction introduces, with the
+ * Portuguese contraction (ao, aos, à, às) its name takes. Keyed by the
+ * introduction's id, which is its slug; one not listed reads plain "Introdução".
+ */
+const INTRO_LABELS: Readonly<Record<string, string>> = {
+  // The whole Bible's, though it heads the Old Testament's list.
+  [OLD_TESTAMENT_INTRO]: "Introdução Geral",
+  [NEW_TESTAMENT_INTRO]: "Introdução ao Novo Testamento",
+  pentateuco: "Introdução ao Pentateuco",
+  historicos: "Introdução aos Livros Históricos",
+  sapienciais: "Introdução aos Livros Sapienciais",
+  profeticos: "Introdução aos Livros Proféticos",
+  evangelhosatos: "Introdução aos Evangelhos e Atos",
+  cartaspaulo: "Introdução às Cartas de São Paulo",
+  catolicas: "Introdução às Cartas Católicas",
+}
+
+/**
+ * What a book list says of an entry: an introduction to a testament or group
+ * by what it introduces (the same plain word would tell the lists' several
+ * ones apart from nothing); a cluster's by its own name, like a book.
+ */
+export function entryLabel(book: Book): string {
+  return book.introSlug && !isClusterIntro(book.id)
+    ? (INTRO_LABELS[book.id] ?? "Introdução")
+    : book.shortName
 }
 
 export const OLD_TESTAMENT_GROUPS: CanonGroup[] = [
@@ -163,13 +205,6 @@ export const PASTORAL_INDEX_GROUP: CanonGroup = {
   name: PASTORAL_INDEX_BOOK.id,
   books: [],
 }
-
-/**
- * The introductions that open each Testament in the book pickers, before its
- * groups: the general introduction, and the New Testament's. The API's slugs.
- */
-export const OLD_TESTAMENT_INTRO = "geral"
-export const NEW_TESTAMENT_INTRO = "novotestamento"
 
 /**
  * The book pickers' groups: each group's introduction first and each

@@ -35,6 +35,8 @@ const READER: ReaderChrome = {
   search: true,
   viewMode: "paged",
   raggedText: true,
+  readingFont: "atkinson",
+  textSpacing: "wide",
   autoScrollVisible: true,
   autoScrollAvailable: true,
   canShare: true,
@@ -57,6 +59,8 @@ const READER_MINIMAL: ReaderChrome = {
   search: false,
   viewMode: null,
   raggedText: null,
+  readingFont: null,
+  textSpacing: null,
   autoScrollVisible: false,
   autoScrollAvailable: false,
   canShare: false,
@@ -71,6 +75,14 @@ const SEARCH: SearchChrome = {
   mode: "search",
   themeMode: "dark",
   query: "amor",
+  filter: {
+    value: "gen",
+    label: "Génesis",
+    sections: [
+      { title: "", options: [{ value: "", label: "Toda a Bíblia" }] },
+      { title: "Pentateuco", options: [{ value: "gen", label: "Génesis" }] },
+    ],
+  },
 }
 
 const PAGE: TitledPageChrome = {
@@ -90,6 +102,8 @@ const READER_FILTER: ReaderChrome = {
   canGoNext: false,
   viewMode: null,
   raggedText: null,
+  readingFont: null,
+  textSpacing: null,
   autoScrollVisible: false,
   autoScrollAvailable: false,
   filterPlaceholder: "Filtrar temas",

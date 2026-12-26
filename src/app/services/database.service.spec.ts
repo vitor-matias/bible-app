@@ -312,7 +312,7 @@ describe("DatabaseService", () => {
       // Trigger getDB
       service.getAll("books") // fire and forget to trigger open
 
-      expect(mockIndexedDB.open).toHaveBeenCalledWith("offline-bible", 2)
+      expect(mockIndexedDB.open).toHaveBeenCalledWith("offline-bible", 3)
 
       const upgradeEvent = {}
 
@@ -331,6 +331,10 @@ describe("DatabaseService", () => {
         "bookmarks",
         { keyPath: ["bookId", "chapter"] },
       )
+      // Version 3: the verses' highlights, by the verse as stored.
+      expect(mockIDBDatabase.createObjectStore).toHaveBeenCalledWith("marks", {
+        keyPath: ["bookId", "chapter", "verse"],
+      })
     })
 
     it("should not create existing object stores", async () => {

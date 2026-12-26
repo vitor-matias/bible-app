@@ -1,0 +1,58 @@
+<study-sidebar class="study-rail" [books]="books()" [book]="book()" [chapters]="chapters()"
+  [selectedChapter]="chapterNumber()" [collapsed]="railFolded()" (selectBook)="selectBook.emit($event)"
+  (selectChapter)="selectChapter.emit($event)" (toggleCollapsed)="toggleRail()"></study-sidebar>
+
+<!-- Dividers: drag them, or focus one and use the arrows. Home hands the
+     column back to the width the layout chose for it. -->
+<div data-no-swipe class="study-resizer rail-divider" role="separator" aria-orientation="vertical" tabindex="0"
+  aria-label="Largura da lista de livros" [attr.aria-valuenow]="columns.values.rail"
+  [attr.aria-valuemin]="columns.limits.rail.min" [attr.aria-valuemax]="columns.limits.rail.max"
+  (focus)="columns.announce()" (pointerdown)="columns.start('rail', $event)"
+  (pointermove)="columns.move($event)" (pointerup)="columns.end($event)"
+  (pointercancel)="columns.end($event)" (keydown)="columns.key('rail', $event)"
+  (dblclick)="columns.reset('rail')"></div>
+
+<!-- The chapter, and beside it whatever the reader opens next to it. The text
+     is the reader's, projected in: its #bookContainer and #bookBlock are the
+     reader's own refs, so chapter transitions and deep-linked verse scrolling
+     work without knowing which layout is on screen. -->
+<div class="study-column">
+  <div class="study-pane" #pane tabindex="-1" (scroll)="onScroll()">
+    <ng-content />
+    @if (autoScrollControls() && pane) {
+    <app-auto-scroll-controls [scrollElement]="pane" [lineHeightElement]="pane.querySelector('.bookBlock') ?? pane">
+    </app-auto-scroll-controls>
+    }
+  </div>
+
+  <!-- A cross reference read beside the chapter rather than instead of it: it
+       scrolls on its own, so following it never moves the chapter. -->
+  @if (beside(); as passage) {
+  <div data-no-swipe class="study-resizer split-divider" role="separator" aria-orientation="vertical" tabindex="0"
+    aria-label="Largura da passagem ao lado" [attr.aria-valuenow]="columns.values.split"
+    [attr.aria-valuemin]="columns.limits.split.min" [attr.aria-valuemax]="columns.limits.split.max"
+    (focus)="columns.announce()" (pointerdown)="columns.start('split', $event)"
+    (pointermove)="columns.move($event)" (pointerup)="columns.end($event)"
+    (pointercancel)="columns.end($event)" (keydown)="columns.key('split', $event)"
+    (dblclick)="columns.reset('split')"></div>
+  <study-beside [passage]="passage" (closed)="closeBeside()" (retry)="retryBeside()"></study-beside>
+  }
+</div>
+
+<div data-no-swipe class="study-resizer panel-divider" role="separator" aria-orientation="vertical" tabindex="0"
+  aria-label="Largura do aparato" [attr.aria-valuenow]="columns.values.panel"
+  [attr.aria-valuemin]="columns.limits.panel.min" [attr.aria-valuemax]="columns.limits.panel.max"
+  (focus)="columns.announce()" (pointerdown)="columns.start('panel', $event)"
+  (pointermove)="columns.move($event)" (pointerup)="columns.end($event)"
+  (pointercancel)="columns.end($event)" (keydown)="columns.key('panel', $event)"
+  (dblclick)="columns.reset('panel')"></div>
+
+<study-panel class="study-aside" [book]="chapterBook()" [chapter]="chapter()" [selection]="selection()"
+  [visibleVerse]="visibleVerse()" [readerScroll]="readerScroll()" [collapsed]="panelFolded()" (toggleCollapsed)="togglePanel()" (openBeside)="openBeside($event)"></study-panel>
+
+<!-- Spans all three columns: the notice covers the edition, so it runs the
+     width of the page. -->
+<footer class="study-footer">
+  <b>© DIFUSORA BÍBLICA</b> — Reservados todos os direitos. É proibida a reprodução, total ou parcial, do texto,
+  sem autorização, por escrito, da Editora.
+</footer>

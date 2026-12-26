@@ -401,6 +401,33 @@ describe("prepareUmamiPayload", () => {
     website: "id",
   }
 
+  // The address and the title name the chapter and verse.
+  it("sends what the reader keeps without saying where", () => {
+    for (const name of [
+      "highlight",
+      "verse_copy",
+      "note_create",
+      "note_delete",
+      "notes_backup",
+    ]) {
+      const sent = prepareUmamiPayload("event", {
+        ...payload,
+        name,
+        url: "/mt/5?verseStart=9",
+        referrer: "/mt/4",
+        title: "Mateus 5",
+      })
+      expect([sent["url"], sent["referrer"], sent["title"]]).toEqual([
+        "/",
+        "",
+        "",
+      ])
+    }
+    expect(
+      prepareUmamiPayload("event", { ...payload, name: "share" })["url"],
+    ).toBe("/mc/7")
+  })
+
   it("labels native page views with the platform", () => {
     vi.spyOn(Capacitor, "getPlatform").mockReturnValue("android")
     expect(prepareUmamiPayload("event", payload)).toEqual({

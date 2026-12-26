@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,6 +53,33 @@ class ChromeStateTest {
             AutoScrollState(true, "1,5×", "1,5 linhas por segundo", canSlower = true, canFaster = false),
             state.autoScroll,
         )
+    }
+
+    @Test
+    fun readsTheHighlightColours() {
+        val json = """{"mode":"reader","selection":{"title":"2 versículos","color":"blue","colors":[
+            {"id":"yellow","name":"Amarelo","swatch":"#f2c200"},{"id":"blue","name":"Azul","swatch":"#3d8bfd"},{"id":"bad","name":"X","swatch":"red"}]}}"""
+        val state = ChromeState.from(call(json))
+        assertEquals(listOf(MarkColor("yellow", "Amarelo", 0xFFF2C200.toInt()), MarkColor("blue", "Azul", 0xFF3D8BFD.toInt())), state.selectionColors)
+        assertEquals("blue", state.selectionColor)
+        val none = ChromeState.from(call("""{"mode":"reader","selection":{"title":"1 versículo","colors":[],"color":null}}"""))
+        assertEquals(emptyList<MarkColor>(), none.selectionColors)
+        assertNull(none.selectionColor)
+        val old = ChromeState.from(call("""{"mode":"reader","selection":{"title":"1 versículo"}}"""))
+        assertEquals(emptyList<MarkColor>(), old.selectionColors)
+        assertNull(old.selectionColor)
+    }
+
+    @Test
+    fun readsTheChosenVerses() {
+        val chosen = ChromeState.from(call("""{"mode":"reader","selection":{"title":"3 versículos"}}"""))
+        assertEquals("3 versículos", chosen.selectionTitle)
+        // TalkBack says the reference in full, not "G n 1 1".
+        val cited = ChromeState.from(call("""{"mode":"reader","selection":{"title":"Gn 1,1","label":"Génesis 1,1"}}"""))
+        assertEquals("Gn 1,1", cited.selectionTitle)
+        assertEquals("Génesis 1,1", cited.selectionLabel)
+        assertNull(ChromeState.from(call("""{"mode":"reader","selection":null}""")).selectionTitle)
+        assertNull(ChromeState.from(call("""{"mode":"reader"}""")).selectionTitle)
     }
 
     // The web app sends null for what a page doesn't show.
@@ -176,6 +204,36 @@ class ChromeStateTest {
         assertNull(notes("""{"title":"Jo 3,16","fontScale":2.2,"notes":[]}""").hyphenate)
     }
 
+    // The reader's typeface and spacing reach the notes; a web app that
+    // doesn't say leaves them as before.
+    @Test
+    fun setsTheNotesInTheReadersTypefaceAndSpacing() {
+        fun notes(json: String) = FootnotesSheetState.from(call(json))
+        val styled = notes(
+            """{"title":"Jo 3,16","fontScale":1,"readingFont":"atkinson","leading":1.12,"tracking":0.04,"notes":[]}""",
+        )
+        assertFalse(styled.serif)
+        assertEquals(1.12f, styled.leading)
+        assertEquals(0.04f, styled.tracking)
+        val before = notes("""{"title":"Jo 3,16","fontScale":1,"notes":[]}""")
+        assertTrue(before.serif)
+        assertEquals(1f, before.leading)
+        assertEquals(0f, before.tracking)
+    }
+
+    // Between words too, not only between letters.
+    @Test
+    fun widensTheNotesWordSpacing() {
+        val state = FootnotesSheetState.from(
+            call("""{"title":"Jo 3,16","fontScale":1,"notes":[{"reference":"16.","parts":[{"text":"Ver Gn 22"}]}]}"""),
+        )
+        fun spaced(tracking: Float) = noteText(state.notes[0], 17f, tracking) {}.spanStyles
+            .filter { it.item.letterSpacing.isEm }
+        assertEquals(2, spaced(0.08f).size)
+        assertEquals(0.36f, spaced(0.08f)[0].item.letterSpacing.value, 0.001f)
+        assertTrue(spaced(0f).isEmpty())
+    }
+
     @Test
     fun readsTheRibbonsAndTheMove() {
         val sheet = BookmarksSheetState.from(
@@ -199,6 +257,81 @@ class ChromeStateTest {
         val about = BookmarksSheetState.from(call("""{"currentLabel":"Sobre a Bíblia","canMark":false,"ribbons":[]}"""))
         assertFalse(about.canMark)
         assertTrue(BookmarksSheetState.from(call("""{"currentLabel":"Mt 5","ribbons":[]}""")).canMark)
+    }
+
+    @Test
+    fun readsTheNotesSheet() {
+        val sheet = NotesSheetState.from(
+            call(
+                """
+                {"title":"As minhas notas","kept":"Guardadas neste telemóvel.","warning":null,"canSave":true,
+                 "empty":"Ainda não há notas.",
+                 "entries":[{"key":"n:mt-5-3","label":"Mateus 5,3","title":"Pobres","note":"Felizes","color":null,
+                   "spoken":"Nota: Mateus 5,3"},
+                  {"key":"h:jo-3-16","label":"João 3,16","title":null,"note":null,
+                   "color":{"id":"blue","name":"Azul","swatch":"#3d8bfd"},"text":"Tanto amou Deus","spoken":"João 3,16, sublinhado a azul"}]}
+                """,
+            ),
+        )
+        assertEquals("As minhas notas", sheet.title)
+        assertEquals("Guardadas neste telemóvel.", sheet.kept)
+        assertNull(sheet.warning)
+        assertTrue(sheet.canSave)
+        assertEquals("Ainda não há notas.", sheet.empty)
+        assertEquals(
+            NotesSheetState.Entry("n:mt-5-3", "Mateus 5,3", "Pobres", "Felizes", color = null, spoken = "Nota: Mateus 5,3"),
+            sheet.entries[0],
+        )
+        // JSON null is no title or note, not the word "null".
+        assertNull(sheet.entries[1].title)
+        assertNull(sheet.entries[1].note)
+        // No text yet, or none to be had.
+        assertNull(sheet.entries[0].text)
+        assertEquals("Tanto amou Deus", sheet.entries[1].text)
+        assertEquals(MarkColor("blue", "Azul", 0xFF3D8BFD.toInt()), sheet.entries[1].color)
+    }
+
+    @Test
+    fun readsTheNotesWarningAndAnEmptyList() {
+        val sheet = NotesSheetState.from(
+            call("""{"title":"As minhas notas","kept":"","warning":"Só até fechar.","canSave":false,"empty":"Nada.","entries":[]}"""),
+        )
+        assertEquals("Só até fechar.", sheet.warning)
+        assertFalse(sheet.canSave)
+        assertTrue(sheet.entries.isEmpty())
+    }
+
+    // Passage, colour, note, then the verses: each once.
+    @Test
+    fun saysANotesRowInOrder() {
+        val entry = NotesSheetState.Entry(
+            "k", "Mt 5,3", "Pobres", "Voltar", color = null, spoken = "Mt 5,3, nota", text = "Felizes",
+        )
+        assertEquals("Mt 5,3, nota. Pobres. Voltar. Felizes", noteRowSpoken(entry))
+        assertEquals("Mt 5,3, nota", noteRowSpoken(entry.copy(title = null, note = "", text = null)))
+    }
+
+    // The list is keyed by them: a repeat would crash it.
+    @Test
+    fun keepsOneNotesEntryPerKey() {
+        val sheet = NotesSheetState.from(
+            call(
+                """
+                {"title":"","kept":"","canSave":true,"empty":"","entries":[
+                  {"key":"a","label":"Gn 1,1","spoken":"Nota: Gn 1,1"},{"key":"a","label":"Gn 1,2","spoken":"Nota: Gn 1,2"}]}
+                """,
+            ),
+        )
+        assertEquals(listOf("Gn 1,1"), sheet.entries.map { it.label })
+    }
+
+    // A plain null would drop the key, and the web app read `undefined`.
+    @Test
+    fun sendsAnUnreadableRestoreAsNull() {
+        val refused = notesRestoreExtra(null)
+        assertTrue(refused.has("text"))
+        assertTrue(refused.isNull("text"))
+        assertEquals("{}", notesRestoreExtra("{}").getString("text"))
     }
 
     @Test
@@ -229,6 +362,64 @@ class ChromeStateTest {
         )
         assertEquals("passage", steps.single().highlight)
     }
+
+    @Test
+    fun readsTheNoteSheet() {
+        val state = NoteSheetState.from(
+            call("""{"title":"Mateus 5,3-4","text":"x","placeholder":"p","footnote":"f","canDelete":true}"""),
+        )
+        assertEquals(NoteSheetState("Mateus 5,3-4", "x", "p", "f", true), state)
+        assertFalse(NoteSheetState.from(call("""{"title":"t"}""")).canDelete)
+    }
+
+    // The one sheet for a verse's footnotes and its note.
+    @Test
+    fun readsTheNoteSheetsFootnotes() {
+        val state = NoteSheetState.from(
+            call(
+                """
+                {"title":"Salmo 119 (118),1","text":"","placeholder":"p","footnote":"f","canDelete":false,
+                 "footnotes":{"fontScale":1.2,"raggedText":true,"hyphenate":false,"notes":[{"reference":"1.","parts":[
+                   {"text":"Ver "},{"text":"Sl 1,1","link":0}]}]}}
+                """,
+            ),
+        )
+        val footnotes = state.footnotes!!
+        assertEquals("f", state.footnote)
+        assertEquals(1.2f, footnotes.fontScale)
+        assertTrue(footnotes.ragged)
+        assertEquals(false, footnotes.hyphenate)
+        assertEquals("1.", footnotes.notes.single().reference)
+        assertEquals(
+            listOf(FootnotesSheetState.Part("Ver ", null), FootnotesSheetState.Part("Sl 1,1", 0)),
+            footnotes.notes.single().parts,
+        )
+    }
+
+    // An older web app sends no order: footnotes first.
+    @Test
+    fun readsWhichPartOfTheNoteSheetComesFirst() {
+        val footnotes = """"footnotes":{"fontScale":1,"notes":[{"reference":"1.","parts":[{"text":"Ver"}]}]}"""
+        assertTrue(NoteSheetState.from(call("""{"title":"t","noteFirst":true,$footnotes}""")).noteFirst)
+        assertFalse(NoteSheetState.from(call("""{"title":"t",$footnotes}""")).noteFirst)
+        assertFalse(NoteSheetState.from(call("""{"title":"t","noteFirst":true}""")).noteFirst)
+    }
+
+    // Null, absent or empty: the plain editor, as before.
+    @Test
+    fun readsANoteSheetWithoutFootnotes() {
+        assertNull(NoteSheetState.from(call("""{"title":"t","footnotes":null}""")).footnotes)
+        assertNull(NoteSheetState.from(call("""{"title":"t"}""")).footnotes)
+        assertNull(NoteSheetState.from(call("""{"title":"t","footnotes":{"fontScale":1,"notes":[]}}""")).footnotes)
+    }
+
+    @Test
+    fun selectionBarOffersNoteBeforeCopyAndShare() {
+        assertEquals(
+            listOf("selection-note", "selection-copy", "selection-share"),
+            SELECTION_ACTIONS.map { it.third },
+        )
+    }
 }
 
 /** The space the bars cover, which the page pads its scrolling content by. */
@@ -249,6 +440,16 @@ class ChromeInsetsTest {
         assertEquals(ChromeInsets(88f, 48f + 16f + 56f), chromeInsets(arrows, collapsed = false, 24f, 48f))
         // Hidden for reading, they keep their row: the page doesn't change length.
         assertEquals(ChromeInsets(88f, 48f + 16f + 56f, collapsed = true), chromeInsets(arrows, collapsed = true, 24f, 48f))
+    }
+
+    // Verses chosen: their bar, flush with the navigation bar, takes the
+    // arrows' place and no more. 8 dp taller, it laid a paged view out again,
+    // and a verse on the last line went to the next page as it was chosen.
+    @Test
+    fun clearsTheSelectionBar() {
+        val chosen = reader.copy(chapterNavigation = true, selectionTitle = "2 versículos")
+        assertEquals(chromeInsets(chosen.copy(selectionTitle = null), collapsed = false, 24f, 48f), chromeInsets(chosen, collapsed = false, 24f, 48f))
+        assertEquals(ChromeInsets(88f, 48f + 72f), chromeInsets(reader.copy(selectionTitle = "1 versículo"), collapsed = false, 24f, 48f))
     }
 
     // The index has no arrows, but its filter's button takes their place.
@@ -293,6 +494,22 @@ class ChromeInsetsTest {
         assertEquals(ChromeInsets(97f, 48f), chromeInsets(search, collapsed = false, 24f, 48f))
         val page = ChromeState(mode = ChromeMode.Page)
         assertEquals(ChromeInsets(88f, 48f), chromeInsets(page, collapsed = false, 24f, 48f))
+    }
+
+    @Test
+    fun tapsPutABlocksBooksInAndOut() {
+        val block = toggledBooks(setOf("jhn"), "gen,exo")
+        assertEquals(setOf("jhn", "gen", "exo"), block)
+        assertEquals(setOf("jhn"), toggledBooks(block, "gen,exo"))
+        // Some of a block already in: the tap completes it.
+        assertEquals(setOf("gen", "exo"), toggledBooks(setOf("gen"), "gen,exo"))
+    }
+
+    @Test
+    fun givesTheSearchFilterItsOwnRow() {
+        val filter = SearchFilter("", "Toda a Bíblia", listOf(SearchFilter.Section("", emptyList())))
+        val search = ChromeState(mode = ChromeMode.Search, searchFilter = filter)
+        assertEquals(ChromeInsets(145f, 48f), chromeInsets(search, collapsed = false, 24f, 48f))
     }
 }
 
@@ -410,6 +627,16 @@ class FilterEchoTest {
         assertTrue(takesQuery("paz", sent = "amo", focused = false))
         // The page cleared the filter: cleared even while typing.
         assertTrue(takesQuery("", sent = "amo", focused = true))
+    }
+}
+
+/** A verse's note, opened again. */
+class NoteFieldTest {
+    @Test
+    fun putsTheCursorAfterTheNote() {
+        // At the start, what was typed went before the old text.
+        assertEquals(TextRange(5), noteField("Antes").selection)
+        assertEquals(TextRange.Zero, noteField("").selection)
     }
 }
 

@@ -11,6 +11,8 @@ export const serverRoutes: ServerRoute[] = [
   { path: "indice/:slug", renderMode: RenderMode.Client },
   // Search results are user-specific and noindexed.
   { path: "search", renderMode: RenderMode.Client },
+  // The reader's own, on this device: nothing to prerender.
+  { path: "notas", renderMode: RenderMode.Client },
   {
     path: ":book/:chapter",
     renderMode: RenderMode.Prerender,

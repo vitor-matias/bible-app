@@ -10,6 +10,8 @@
   "search": true,
   "viewMode": "paged",
   "raggedText": true,
+  "readingFont": "atkinson",
+  "textSpacing": "wide",
   "autoScrollVisible": true,
   "autoScrollAvailable": true,
   "canShare": true,

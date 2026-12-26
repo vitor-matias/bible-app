@@ -59,6 +59,103 @@ describe("UnifiedGesturesDirective", () => {
     Object.assign(directive, { fontSizeContext: () => "reader" })
   })
 
+  // Android's WebView multiplies every size by the system's: 220% at a
+  // system size of 200% was 440%.
+  describe("under Android's text zoom", () => {
+    const root = document.documentElement
+    let sizes: TextSize[]
+
+    beforeEach(() => {
+      root.style.setProperty("--text-zoom", "2")
+      sizes = []
+      directive.textSizeChange.subscribe((size) => sizes.push(size))
+    })
+    afterEach(() => root.style.removeProperty("--text-zoom"))
+
+    const shown = () => sizes[sizes.length - 1]
+
+    it("caps the two together at 235%, keeping the stored size", () => {
+      preferencesServiceSpy.getFontSize.mockReturnValue(220)
+      directive.ngOnInit()
+      expect(shown()).toEqual({
+        percent: 117,
+        min: 70,
+        max: 117,
+        canReset: true,
+      })
+      expect(rendererSpy.setStyle).toHaveBeenCalledWith(
+        element,
+        "font-size",
+        "117%",
+      )
+
+      directive.increaseFontSize()
+      expect(preferencesServiceSpy.setFontSize).not.toHaveBeenCalled()
+      directive.decreaseFontSize()
+      expect(shown().percent).toBe(110)
+      directive.increaseFontSize()
+      expect(shown().percent).toBe(117)
+    })
+
+    it("saves nothing when a pinch pushes against the cap", () => {
+      preferencesServiceSpy.getFontSize.mockReturnValue(220)
+      directive.ngOnInit()
+      const touch = (identifier: number, clientX: number) =>
+        new Touch({ identifier, target: element, clientX, clientY: 0 })
+      const fire = (type: string, touches: Touch[]) =>
+        element.dispatchEvent(
+          new TouchEvent(type, {
+            touches,
+            changedTouches: touches,
+            cancelable: true,
+          }),
+        )
+      fire("touchstart", [touch(1, 0), touch(2, 100)])
+      fire("touchmove", [touch(1, 0), touch(2, 300)])
+      fire("touchend", [touch(1, 0), touch(2, 300)])
+
+      expect(preferencesServiceSpy.setFontSize).not.toHaveBeenCalled()
+      expect(shown().percent).toBe(117)
+    })
+
+    it("resets to the standard size, still large-text", () => {
+      preferencesServiceSpy.getFontSize.mockReturnValue(220)
+      directive.ngOnInit()
+      preferencesServiceSpy.getFontSize.mockReturnValue(null)
+      directive.resetFontSize()
+      expect(shown().percent).toBe(100)
+      expect(rendererSpy.addClass).toHaveBeenLastCalledWith(
+        element,
+        "large-text",
+      )
+      expect(rendererSpy.removeClass).not.toHaveBeenCalled()
+    })
+
+    it("never caps below the standard size", () => {
+      root.style.setProperty("--text-zoom", "3")
+      directive.ngOnInit()
+      expect(shown().max).toBe(100)
+    })
+
+    // A small system font left room for 276% of the app's own.
+    it("offers no more than 235% under a zoom below 1", () => {
+      root.style.setProperty("--text-zoom", "0.85")
+      directive.ngOnInit()
+      expect(shown().max).toBe(235)
+    })
+
+    it("counts the zoom for large-text, at the standard size too", () => {
+      directive.ngOnInit()
+      expect(rendererSpy.addClass).toHaveBeenCalledWith(element, "large-text")
+
+      directive.decreaseFontSize()
+      expect(rendererSpy.removeClass).toHaveBeenCalledWith(
+        element,
+        "large-text",
+      )
+    })
+  })
+
   describe("the text size for the Android sheet", () => {
     let stored: number | null
     let sizes: TextSize[]
@@ -90,6 +187,16 @@ describe("UnifiedGesturesDirective", () => {
 
       directive.increaseFontSize()
       expect(last().percent).toBe(130)
+    })
+
+    // Pixel-sized text in the study columns follows by this number.
+    it("hands the size on as a scale, for what is set in pixels", () => {
+      stored = 120
+      directive.ngOnInit()
+      expect(element.style.getPropertyValue("--reader-text-scale")).toBe("1.2")
+
+      directive.increaseFontSize(10)
+      expect(element.style.getPropertyValue("--reader-text-scale")).toBe("1.3")
     })
 
     // Nothing to reset before the reader has chosen a size.
@@ -457,6 +564,21 @@ describe("UnifiedGesturesDirective", () => {
       return { swiped, moved, cancelled, preventDefault }
     }
 
+    // A divider's drag also reached the host: its release turned the chapter.
+    it("not when the finger came down on a control that keeps the drag", () => {
+      const divider = document.createElement("div")
+      divider.setAttribute("data-no-swipe", "")
+      const inside = divider.appendChild(document.createElement("span"))
+      const swiped = vi.fn().mockName("swiped")
+      directive.swipeLeft.subscribe(swiped)
+      vi.spyOn(Date, "now").mockReturnValueOnce(0).mockReturnValueOnce(100)
+
+      call("onTouchStart", { target: inside, touches: [touch([200, 10])] })
+      call("onTouchEnd", { changedTouches: [touch([0, 15])] })
+
+      expect(swiped).not.toHaveBeenCalled()
+    })
+
     it("never on a diagonal flick", () => {
       const { swiped } = gesture(
         [
@@ -740,6 +862,11 @@ describe("UnifiedGesturesDirective", () => {
 
 // The footnotes sheet opens at the reader's size through this rule.
 describe("startingFontSize", () => {
+  it("holds a size back to what the text zoom leaves room for", () => {
+    expect(startingFontSize(220, () => null, 2)).toBe(117)
+    expect(startingFontSize(220, () => null, 1)).toBe(220)
+  })
+
   it("takes the size chosen in the app, within the reader's range", () => {
     expect(startingFontSize(125, () => 200)).toBe(125)
     expect(startingFontSize(400, () => null)).toBe(235)

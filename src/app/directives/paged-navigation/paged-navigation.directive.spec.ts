@@ -10,6 +10,7 @@ import { ComponentFixture, TestBed } from "@angular/core/testing"
 import {
   PagedNavigationDirective,
   PageState,
+  WHEEL_REST_MS,
 } from "./paged-navigation.directive"
 
 @Component({
@@ -65,6 +66,12 @@ class TestHostComponent {
   }
 }
 
+function stubWidth(element: HTMLElement, width: number): void {
+  vi.spyOn(element, "getBoundingClientRect").mockReturnValue({
+    width,
+  } as DOMRect)
+}
+
 describe("PagedNavigationDirective", () => {
   let fixture: ComponentFixture<TestHostComponent>
   let hostComponent: TestHostComponent
@@ -88,6 +95,106 @@ describe("PagedNavigationDirective", () => {
   it("should create", () => {
     expect(hostComponent.directive).toBeTruthy()
   })
+
+  describe("the wheel", () => {
+    const wheel = (init: WheelEventInit) => {
+      const event = new WheelEvent("wheel", { cancelable: true, ...init })
+      container.dispatchEvent(event)
+      return event
+    }
+
+    it("turns one page a swipe, momentum and all, either way", async () => {
+      vi.useFakeTimers()
+      const next = vi.spyOn(hostComponent.directive, "nextPage")
+      const prev = vi.spyOn(hostComponent.directive, "prevPage")
+
+      expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(true)
+      wheel({ deltaY: 20 })
+      expect(next).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(WHEEL_REST_MS)
+      wheel({ deltaX: -30, deltaY: 4 })
+      expect(prev).toHaveBeenCalledTimes(1)
+    })
+
+    // Pinch-zoomed, two fingers move around the page.
+    it("leaves a zoomed page to pan", () => {
+      const next = vi.spyOn(hostComponent.directive, "nextPage")
+      vi.spyOn(
+        window.visualViewport as VisualViewport,
+        "scale",
+        "get",
+      ).mockReturnValue(2)
+
+      expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(false)
+      expect(next).not.toHaveBeenCalled()
+    })
+
+    it("leaves a zoom, and the scrolling view, alone", () => {
+      const next = vi.spyOn(hostComponent.directive, "nextPage")
+
+      expect(wheel({ deltaY: 40, ctrlKey: true }).defaultPrevented).toBe(false)
+      hostComponent.viewMode.set("scrolling")
+      fixture.detectChanges()
+      expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(false)
+      expect(next).not.toHaveBeenCalled()
+    })
+  })
+
+  // Tab to a note off the page left the columns cut between two pages.
+  it.each(["no turn", "keyboard", "mouse"] as const)(
+    "goes to the page of what takes the focus (%s)",
+    async (during) => {
+      const block = hostComponent.block.nativeElement
+      const link = block.appendChild(document.createElement("button"))
+      stubWidth(block, 100)
+      vi.spyOn(link, "getClientRects").mockReturnValue([
+        { width: 10, left: 220 },
+      ] as unknown as DOMRectList)
+      vi.spyOn(link, "getBoundingClientRect").mockReturnValue({
+        left: 220,
+      } as DOMRect)
+      vi.spyOn(container, "getBoundingClientRect").mockReturnValue({
+        left: 0,
+      } as DOMRect)
+      // As the browser leaves it: just far enough to show the button.
+      let left = 130
+      Object.defineProperty(container, "scrollLeft", {
+        configurable: true,
+        get: () => left,
+        set: (value: number) => {
+          left = value
+        },
+      })
+      Object.defineProperty(container, "scrollWidth", {
+        configurable: true,
+        get: () => 500,
+      })
+
+      // The frame that snaps to a page on entering columns is past: it would
+      // end the turn begun here.
+      await new Promise(requestAnimationFrame)
+      if (during !== "no turn") {
+        // The keyboard's focus takes over from a turn still on its way.
+        hostComponent.directive.nextPage()
+        // :focus-visible: the keyboard's focus, not a click's.
+        vi.spyOn(link, "matches").mockReturnValue(during === "keyboard")
+        vi.mocked(container.scrollTo).mockClear()
+      }
+      link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))
+      await new Promise(requestAnimationFrame)
+
+      // A click leaves the turn to finish.
+      if (during === "mouse") {
+        expect(container.scrollTo).not.toHaveBeenCalled()
+        return
+      }
+      // The button's page, not the nearest to where the browser stopped.
+      expect(container.scrollTo).toHaveBeenCalledWith(
+        expect.objectContaining({ left: 300, behavior: "instant" }),
+      )
+    },
+  )
 
   describe("switching into paged mode", () => {
     it("measures after the class that creates the columns is applied", async () => {
@@ -214,11 +321,7 @@ describe("PagedNavigationDirective", () => {
       vi.spyOn(container, "clientWidth", "get").mockReturnValue(100)
 
       // Advance width calc: 300 - (5+5) + 10 = 300?? Wait, block clientWidth is 300.
-      vi.spyOn(
-        hostComponent.block.nativeElement,
-        "clientWidth",
-        "get",
-      ).mockReturnValue(100)
+      stubWidth(hostComponent.block.nativeElement, 100)
       vi.spyOn(window, "getComputedStyle").mockReturnValue({
         columnGap: "10px",
         paddingLeft: "5px",
@@ -270,11 +373,7 @@ describe("PagedNavigationDirective", () => {
     it("should scroll to previous page if not on first page", () => {
       vi.spyOn(container, "scrollLeft", "get").mockReturnValue(100)
 
-      vi.spyOn(
-        hostComponent.block.nativeElement,
-        "clientWidth",
-        "get",
-      ).mockReturnValue(100)
+      stubWidth(hostComponent.block.nativeElement, 100)
       vi.spyOn(window, "getComputedStyle").mockReturnValue({
         columnGap: "10px",
         paddingLeft: "5px",
@@ -305,11 +404,7 @@ describe("PagedNavigationDirective", () => {
   describe("aligning the last page", () => {
     beforeEach(() => {
       // advanceWidth = 100 - (5+5) + 10 = 100
-      vi.spyOn(
-        hostComponent.block.nativeElement,
-        "clientWidth",
-        "get",
-      ).mockReturnValue(100)
+      stubWidth(hostComponent.block.nativeElement, 100)
       vi.spyOn(window, "getComputedStyle").mockReturnValue({
         columnGap: "10px",
         paddingLeft: "5px",
@@ -342,7 +437,7 @@ describe("PagedNavigationDirective", () => {
     beforeEach(() => {
       block = hostComponent.block.nativeElement
       // advanceWidth = 100 - (5+5) + 10 = 100; the content scrolls 200.
-      vi.spyOn(block, "clientWidth", "get").mockReturnValue(100)
+      stubWidth(block, 100)
       vi.spyOn(window, "getComputedStyle").mockReturnValue({
         columnGap: "10px",
         paddingLeft: "5px",
@@ -437,11 +532,7 @@ describe("PagedNavigationDirective", () => {
     function stubPageGrid(): void {
       vi.spyOn(container, "scrollWidth", "get").mockReturnValue(500)
       vi.spyOn(container, "clientWidth", "get").mockReturnValue(100)
-      vi.spyOn(
-        hostComponent.block.nativeElement,
-        "clientWidth",
-        "get",
-      ).mockReturnValue(100)
+      stubWidth(hostComponent.block.nativeElement, 100)
       vi.spyOn(window, "getComputedStyle").mockReturnValue({
         columnGap: "10px",
         paddingLeft: "5px",
@@ -573,11 +664,7 @@ describe("PagedNavigationDirective", () => {
       vi.useFakeTimers()
       vi.spyOn(container, "scrollLeft", "get").mockReturnValue(120) // partway
 
-      vi.spyOn(
-        hostComponent.block.nativeElement,
-        "clientWidth",
-        "get",
-      ).mockReturnValue(100)
+      stubWidth(hostComponent.block.nativeElement, 100)
       vi.spyOn(window, "getComputedStyle").mockReturnValue({
         columnGap: "10px",
         paddingLeft: "5px",
@@ -622,13 +709,49 @@ describe("PagedNavigationDirective", () => {
     })
   })
 
+  // A Pixel's page is 411.43px wide. Turned by the rounded 411, page 30 sat
+  // 13px off, and the drift read as a part page to be padded out.
+  describe("pages of a fractional width", () => {
+    function lay(width: number, columns: number, pages: number) {
+      // The real one, which the outer beforeEach stubs.
+      delete (container as Partial<HTMLElement>).scrollTo
+      container.style.cssText = `position: relative; overflow: hidden; width: ${width}px`
+      const block = hostComponent.block.nativeElement
+      block.style.cssText = `width: 100%; height: 40px; column-count: ${columns}; column-gap: 0; column-fill: auto`
+      block.innerHTML = Array.from(
+        { length: pages },
+        (_, i) => `<div id="${i + 1}" style="height: 40px">a</div>`,
+      ).join("")
+      return block
+    }
+
+    it("shows the first and the thirtieth page on their column, with none added", () => {
+      const block = lay(411.4286, 1, 30)
+      const offset = (verse: Element) =>
+        verse.getBoundingClientRect().left -
+        container.getBoundingClientRect().left
+      const [first, last] = [block.children[0], block.children[29]]
+
+      for (const verse of [first, last]) {
+        hostComponent.directive.scrollToPage(verse as HTMLElement, "instant")
+        expect(Math.abs(offset(verse))).toBeLessThan(1.5)
+      }
+      expect(container.children.length).toBe(1)
+    })
+
+    it("still pads two columns to a whole last page", () => {
+      lay(400.5, 2, 39)
+
+      hostComponent.directive.ensureAlignedScrollWidth()
+
+      expect(container.children.length).toBe(2)
+      expect(Math.abs(container.scrollWidth - 20 * 400.5)).toBeLessThan(2)
+    })
+  })
+
   describe("getAdvanceWidth", () => {
     it("should calculate correctly with fallback values", () => {
-      vi.spyOn(
-        hostComponent.block.nativeElement,
-        "clientWidth",
-        "get",
-      ).mockReturnValue(200)
+      stubWidth(hostComponent.block.nativeElement, 200)
       vi.spyOn(window, "getComputedStyle").mockReturnValue({
         columnGap: "", // falsy numeric parsing
         paddingLeft: "invalid",

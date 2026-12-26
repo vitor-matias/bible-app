@@ -23,26 +23,11 @@ h6 {
   touch-action: pan-y !important;
 }
 
-/* Justified lines of a few words open rivers on a phone. */
-@media (max-width: 480px) {
-  .bookBlock {
-    text-align: start;
-  }
-}
-
 @media (max-width: 768px) {
   .bookSelector {
     width: 100%;
     scrollbar-gutter: stable;
     overscroll-behavior: none;
-  }
-
-  .prev-chapter {
-    bottom: calc(52px + var(--app-inset-bottom));
-  }
-
-  .next-chapter {
-    bottom: calc(52px + var(--app-inset-bottom));
   }
 
   .search {
@@ -67,16 +52,6 @@ h6 {
     width: 515px;
     scrollbar-gutter: stable;
     overscroll-behavior: none;
-  }
-
-  .prev-chapter {
-    top: 50%;
-    transform: translateY(-50%);
-  }
-
-  .next-chapter {
-    top: 50%;
-    transform: translateY(-50%);
   }
 
 }
@@ -112,33 +87,13 @@ h6 {
   display: table;
 }
 
-/* 48 px, Android's minimum touch target (over the mini FAB's 40), and set in
-   from the screen's edges, where Android's back gesture starts. */
-.floating-nav-button {
-  position: fixed;
-  z-index: 99;
-  width: 48px;
-  height: 48px;
-  opacity: 0.6;
-  transition: opacity 0.3s;
-  color: var(--cap-brown);
-  background-color: var(--highlight-color);
-}
-
-@media (hover: hover) {
-  .floating-nav-button:hover {
-    opacity: 1;
-  }
-}
-
 /* The native apps draw their own arrows (HeaderComponent, native bars). */
 :host-context(.native-chrome) .floating-nav-button {
   display: none;
 }
 
-/* The Android app's way on and back, in the text: a tonal card after the
-   chapter, a smaller one before it. Tinted from the text's own colour, so
-   it suits either theme. */
+/* The way on to the next book after a book's last chapter, and on Android a
+   smaller card back to the introduction before chapter 1. */
 .chapter-card {
   display: flex;
   align-items: center;
@@ -150,7 +105,11 @@ h6 {
   border-radius: 16px;
   color: inherit;
   text-decoration: none;
-  background-color: color-mix(in srgb, currentColor 7%, transparent);
+  border: 1px solid var(--border-color);
+  background-color: var(--card-background);
+  /* Whole, on one page. */
+  break-inside: avoid;
+  hyphens: none;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -162,12 +121,20 @@ h6 {
    so the card belongs with the corner buttons and sheets rather than looking
    like the web's grey. */
 :host-context(.platform-android) .chapter-card {
+  border-color: transparent;
   background-color: var(--android-surface-container-high);
 }
 
 .chapter-card-next {
   justify-content: space-between;
+  /* In the text's block, which has the margins. */
+  width: min(100%, 560px);
   min-height: 72px;
+}
+
+/* There the margins are the chapter's own, inside its columns. */
+.paged-view .chapter-card-next {
+  width: min(100% - 2 * var(--reader-side-margin), 560px);
 }
 
 .chapter-card-previous {
@@ -197,7 +164,9 @@ h6 {
 .chapter-card-kicker {
   font-size: 14px;
   letter-spacing: 0.02em;
-  opacity: 0.75;
+  /* Not opacity: Android's WebView then drew Ester 1 with other verses over
+     its first lines. */
+  color: color-mix(in srgb, currentColor 75%, transparent);
 }
 
 .chapter-card-passage {
@@ -210,14 +179,6 @@ h6 {
 }
 
 
-
-.prev-chapter {
-  left: calc(24px + env(safe-area-inset-left));
-}
-
-.next-chapter {
-  right: calc(24px + env(safe-area-inset-right));
-}
 
 .search {
   left: 50%;
@@ -376,8 +337,8 @@ h6 {
     padding: 0 0 2vw;
     width: 100%;
     margin: 0 !important;
-    /* Clear of the copyright footer and the ‹ › arrows above it (100px up). */
-    height: calc(100% - 108px);
+    /* Clear of the copyright footer and the ‹ › arrows in it (120px up). */
+    height: calc(100% - 124px);
     max-width: 100%;
   }
 
@@ -416,8 +377,12 @@ h6 {
   }
 
   /* 2vw a side: 4vw between the columns, 2vw at the edges, as before. */
+  .paged-view :is(.chapterBlock, .chapter-card-next) {
+    --reader-side-margin: 2vw;
+  }
+
   .paged-view .chapterBlock {
-    padding-inline: 2vw;
+    padding-inline: var(--reader-side-margin);
   }
 }
 
@@ -442,8 +407,12 @@ h6 {
     widows: 1;
   }
 
+  .paged-view :is(.chapterBlock, .chapter-card-next) {
+    --reader-side-margin: 3vw;
+  }
+
   .paged-view .chapterBlock {
-    padding-inline: 3vw;
+    padding-inline: var(--reader-side-margin);
   }
 }
 

@@ -12,10 +12,13 @@ import { BookService } from "../../services/book.service"
 import { ToastService } from "../../services/toast.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { FootnotesBottomSheetComponent } from "./footnotes-bottom-sheet.component"
+import { FootnotesListComponent } from "./footnotes-list.component"
 
 describe("FootnotesBottomSheetComponent", () => {
   let component: FootnotesBottomSheetComponent
   let fixture: ComponentFixture<FootnotesBottomSheetComponent>
+  /** The list the sheet is made of, for what it parses. */
+  let list: FootnotesListComponent
   let bottomSheetRefSpy: SpyObj<
     MatBottomSheetRef<FootnotesBottomSheetComponent>
   >
@@ -60,6 +63,14 @@ describe("FootnotesBottomSheetComponent", () => {
     fixture = TestBed.createComponent(FootnotesBottomSheetComponent)
     component = fixture.componentInstance
   })
+
+  /** A second fixture takes the first off the page: made where it is needed. */
+  const makeList = () => {
+    const listFixture = TestBed.createComponent(FootnotesListComponent)
+    listFixture.componentRef.setInput("footnotes", mockData.footnotes)
+    listFixture.componentRef.setInput("verse", mockData.verse as Verse)
+    list = listFixture.componentInstance
+  }
 
   it("adds no space around a reference, between it and the punctuation", () => {
     bibleRefSpy.extract.mockImplementation((text: string) =>
@@ -112,6 +123,34 @@ describe("FootnotesBottomSheetComponent", () => {
     }
   })
 
+  // They stayed justified on a tablet, under text set ragged.
+  it("aligns the notes as the reader's text", () => {
+    bibleRefSpy.extract.mockReturnValue([])
+    fixture.detectChanges()
+    const container = fixture.nativeElement.querySelector(
+      ".footnotes-container",
+    ) as HTMLElement
+    for (const align of ["start", "justify"]) {
+      fixture.nativeElement.style.setProperty("--reading-align", align)
+      expect(getComputedStyle(container).textAlign).toBe(align)
+    }
+  })
+
+  it("spaces the notes' lines as the reader chose", () => {
+    const root = document.documentElement
+    const notes = fixture.nativeElement.querySelector(
+      ".footnotes-container",
+    ) as HTMLElement
+    notes.style.fontSize = "20px"
+    try {
+      expect(getComputedStyle(notes).lineHeight).toBe("30px")
+      root.style.setProperty("--reading-leading", "1.3")
+      expect(getComputedStyle(notes).lineHeight).toBe("39px")
+    } finally {
+      root.style.removeProperty("--reading-leading")
+    }
+  })
+
   it("puts a toast's way back above itself on opening", async () => {
     bibleRefSpy.extract.mockReturnValue([])
     await fixture.whenStable()
@@ -128,6 +167,8 @@ describe("FootnotesBottomSheetComponent", () => {
   // A reader who chose ragged-right text still got justified notes.
   it("sets the notes ragged-right when the reader chose it", () => {
     bibleRefSpy.extract.mockReturnValue([])
+    // A wide window's default; this one is narrow.
+    fixture.nativeElement.style.setProperty("--reading-align", "justify")
     fixture.detectChanges()
     const container = (fixture.nativeElement as HTMLElement).querySelector(
       ".footnotes-container",
@@ -191,9 +232,11 @@ describe("FootnotesBottomSheetComponent", () => {
   })
 
   describe("parseReferences", () => {
+    beforeEach(makeList)
+
     it("should return the entire string when no references are extracted", () => {
       bibleRefSpy.extract.mockReturnValue([])
-      const result = component.parseReferences("Just normal text.")
+      const result = list.parseReferences("Just normal text.")
       expect(result.parts).toEqual(["Just normal text."])
       expect(bibleRefSpy.extract).toHaveBeenCalledWith(
         "Just normal text.",
@@ -213,7 +256,7 @@ describe("FootnotesBottomSheetComponent", () => {
         },
       ])
 
-      const result = component.parseReferences("See Gen 1:1.")
+      const result = list.parseReferences("See Gen 1:1.")
       expect(result.parts.length).toBe(3)
       expect(result.parts[0]).toBe("See ")
       expect(result.parts[1]).toEqual(
@@ -256,31 +299,33 @@ describe("FootnotesBottomSheetComponent", () => {
   })
 
   describe("getVerseQueryParams", () => {
+    beforeEach(makeList)
+
     it("should return null for undefined or empty verses array", () => {
-      expect(component.getVerseQueryParams(undefined)).toBeNull()
-      expect(component.getVerseQueryParams([])).toBeNull()
+      expect(list.getVerseQueryParams(undefined)).toBeNull()
+      expect(list.getVerseQueryParams([])).toBeNull()
     })
 
     it("should format single verse correctly", () => {
-      const qp = component.getVerseQueryParams([{ type: "single", verse: 5 }])
+      const qp = list.getVerseQueryParams([{ type: "single", verse: 5 }])
       expect(qp).toEqual({ verseStart: 5 })
     })
 
     it("should format range verse correctly", () => {
-      const qp = component.getVerseQueryParams([
-        { type: "range", start: 3, end: 5 },
-      ])
+      const qp = list.getVerseQueryParams([{ type: "range", start: 3, end: 5 }])
       expect(qp).toEqual({ verseStart: 3, verseEnd: 5 })
     })
 
     it("should fallback to null for unknown types", () => {
       // @ts-expect-error Testing invalid runtime pass
-      const qp = component.getVerseQueryParams([{ type: "unknown" }])
+      const qp = list.getVerseQueryParams([{ type: "unknown" }])
       expect(qp).toBeNull()
     })
   })
 
   describe("getAbrv", () => {
+    beforeEach(makeList)
+
     it("should fetch book abbreviation correctly", () => {
       const mockBook = { abrv: "Gn" } as unknown as ReturnType<
         BookService["findBook"]
@@ -288,7 +333,7 @@ describe("FootnotesBottomSheetComponent", () => {
       bookServiceSpy.findBook.mockReturnValue(mockBook)
       bookServiceSpy.getUrlAbrv.mockReturnValue("gn")
 
-      const abrv = component.getAbrv("GEN")
+      const abrv = list.getAbrv("GEN")
 
       expect(abrv).toBe("gn")
       expect(bookServiceSpy.findBook).toHaveBeenCalledWith("GEN")
@@ -338,9 +383,10 @@ describe("FootnotesBottomSheetComponent", () => {
   })
 
   it("closes the gaps around brackets and before punctuation", () => {
+    makeList()
     bibleRefSpy.extract.mockReturnValue([])
-    expect(component.parseReferences("Cf. ( 7,50-52 ; 19,39 ).").parts).toEqual(
-      ["Cf. (7,50-52; 19,39)."],
-    )
+    expect(list.parseReferences("Cf. ( 7,50-52 ; 19,39 ).").parts).toEqual([
+      "Cf. (7,50-52; 19,39).",
+    ])
   })
 })

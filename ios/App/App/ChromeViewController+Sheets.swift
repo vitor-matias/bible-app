@@ -12,6 +12,17 @@ extension ChromeViewController {
         presentSheet(picker) { _ in }
     }
 
+    func presentSearchFilter(_ filter: SearchFilter) {
+        let list = SearchFilterController(filter: filter) { [weak self] value in
+            self?.plugin.send("search-filter", ["value": value])
+        }
+        let sheet = UINavigationController(rootViewController: list)
+        sheet.sheetPresentationController?.detents = [.medium(), .large()]
+        sheet.sheetPresentationController?.prefersGrabberVisible = true
+        searchFilterSheet = sheet
+        presentSheet(sheet) { _ in }
+    }
+
     // MARK: - Sheets
 
     /// Presents `sheet` now or, while the last one is still on its way out,
@@ -135,25 +146,92 @@ extension ChromeViewController {
         }
     }
 
+    // MARK: - Note
+
+    /// See `presentSheet`.
+    func presentNote(_ state: NoteSheetState, done: @escaping (Bool) -> Void) {
+        let note = NoteController(state: state, onInput: { [weak self] text in
+            self?.plugin.send("note-input", ["text": text])
+        }, onDelete: { [weak self] in
+            self?.plugin.send("note-delete")
+        }, onClose: { [weak self] text in
+            self?.plugin.send("note-closed", ["text": text])
+        }, onLink: { [weak self] index in
+            self?.plugin.send("footnote-link", ["index": index])
+        }, wayBack: state.footnotes == nil ? nil : toast.activeButton, onWayBack: { [weak self] in
+            // The sheet would cover a way back, as the footnotes sheet would: it offers it.
+            self?.toast.tapped()
+        })
+        let sheet = UINavigationController(rootViewController: note)
+        sheet.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
+        if let controller = sheet.sheetPresentationController {
+            controller.delegate = note
+            controller.detents = [.medium(), .large()]
+            controller.prefersGrabberVisible = true
+        }
+        // Once it is up: a refused one (a second tap) must not take the hook
+        // from the sheet that is already showing.
+        presentSheet(sheet) { [weak self, weak note] presented in
+            if presented {
+                self?.toast.onChange = { [weak self, weak note] in note?.toastChanged(to: self?.toast.activeButton) }
+                // The toast may have changed while the note waited behind the other sheet.
+                note?.toastChanged(to: self?.toast.activeButton)
+            }
+            done(presented)
+        }
+    }
+
+    // MARK: - Notes
+
+    /// See `presentSheet`.
+    func presentNotes(_ state: NotesSheetState, done: @escaping (Bool) -> Void) {
+        let notes = NotesController(state: state, send: { [weak self] action, extra in
+            self?.plugin.send(action, extra)
+        }, onClose: { [weak self] in
+            self?.plugin.send("notes-closed")
+        })
+        let sheet = UINavigationController(rootViewController: notes)
+        sheet.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
+        presentSheet(sheet) { [weak self] presented in
+            if presented { self?.notesSheet = notes }
+            done(presented)
+        }
+    }
+
     // MARK: - Share
 
+    /// The Partilhar the share sheet grows from, by the action it sent: the
+    /// selection's, or ⋯, whose menu keeps the chapter's while verses are chosen.
+    func shareSource(for action: String?) -> UIBarButtonItem {
+        action == "selection-share" ? selectionShareItem : moreItem
+    }
+
     /// See `presentSheet`; `done` says whether something was shared.
-    func presentShare(_ share: ShareSheetState, done: @escaping (Bool) -> Void) {
-        let sheet = UIActivityViewController(activityItems: share.activityItems, applicationActivities: nil)
+    func presentShare(_ items: [Any], done: @escaping (Bool) -> Void) {
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         sheet.completionWithItemsHandler = { activity, completed, _, error in
             // A cancelled target (Mail closed unsent) returns to the sheet, where
             // another can still share; a failed one answers at once.
             if !completed && activity != nil && error == nil { return }
             done(completed)
         }
-        // From ⋯, whose menu has Partilhar: a popover on iPad, and on iOS 26
-        // the iPhone's sheet grows out of it too.
+        // «Guardar uma cópia» from the notes sheet: over it, from its ⋯.
+        if let notes = notesSheet, let host = notes.navigationController, presentedViewController === host,
+           !host.isBeingDismissed, host.presentedViewController == nil {
+            sheet.popoverPresentationController?.sourceItem = notes.moreItem
+            host.present(sheet, animated: true)
+            return
+        }
+        // From the Partilhar tapped: the selection's, or ⋯, whose menu has the
+        // chapter's. A popover on iPad; on iOS 26 the iPhone's sheet grows out
+        // of it too.
         if let popover = sheet.popoverPresentationController {
             if state.mode == .reader {
+                let source = shareSource(for: shareTapped)
                 if #available(iOS 16.0, *) {
-                    popover.sourceItem = moreItem
+                    popover.sourceItem = source
                 } else {
-                    popover.barButtonItem = moreItem
+                    popover.barButtonItem = source
                 }
             } else {
                 popover.sourceView = view

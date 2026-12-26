@@ -4,9 +4,9 @@ import {
   type MatDialogConfig,
   type MatDialogRef,
 } from "@angular/material/dialog"
-import { NavigationEnd, Router } from "@angular/router"
+import { NavigationEnd, NavigationStart, Router } from "@angular/router"
 import { Capacitor } from "@capacitor/core"
-import { first } from "rxjs"
+import { first, race, take, timer } from "rxjs"
 import {
   OnboardingComponent,
   type OnboardingResult,
@@ -23,8 +23,24 @@ import { PreferencesService } from "./preferences.service"
 /** Let the reader paint before the wizard slides over it on a first visit. */
 export const FIRST_LAUNCH_DELAY_MS = 800
 
+/** «/» itself, whatever its query («/?utm_source=…») or fragment. */
+const isHome = (url: string) => /^\/?([?#]|$)/.test(url)
+
 /** The /app landing page, with or without a trailing slash or query. */
 const isLanding = (url: string) => /^\/app\/?([?#]|$)/.test(url)
+
+/**
+ * How long a first visit at «/» waits to be passed on to the last chapter read
+ * or «Sobre»: the books may never come (offline), and the wizard shows anyway.
+ */
+export const HOME_REDIRECT_WAIT_MS = 5000
+
+/**
+ * An address that is a passage, not «/», «/sobre/…», a theme of the index
+ * («/indice/amor», which is no passage either) or a single page.
+ */
+const isPassage = (path: string) =>
+  /^\/(?!sobre\/|indice\/)[^/]+\/[^/]+/.test(path)
 
 @Injectable({
   providedIn: "root",
@@ -39,6 +55,34 @@ export class OnboardingService {
     OnboardingResult
   > | null = null
   private nativeOpen = false
+  private offerOwed = false
+
+  /**
+   * A first visit arrived at a passage: it is owed a toast offering the
+   * tour, not the tour over the verse. The hints wait for it (see claim).
+   */
+  get firstVisitOfferOwed(): boolean {
+    return this.offerOwed
+  }
+
+  /**
+   * The toast was let go for this visit or, `shown`, for good: left to time
+   * out, it came back with every passage link opened.
+   */
+  settleFirstVisitOffer(shown = false): void {
+    this.offerOwed = false
+    if (shown) this.preferencesService.setTourOffered()
+  }
+
+  /**
+   * The address turned out not to be a passage (not-found page): the owed
+   * toast has no verse to sit beside, so the normal welcome shows instead.
+   */
+  welcomeInstead(): void {
+    if (!this.offerOwed) return
+    this.offerOwed = false
+    this.showOnFirstLaunch(defaultSearch(), "")
+  }
 
   /** Whether the wizard is up, in the web page or the native sheet. */
   get isOpen(): boolean {
@@ -73,12 +117,38 @@ export class OnboardingService {
       return false
     }
 
+    // The apps show their own welcome; the web's shared verse stays in view.
+    if (!this.nativeChrome.enabled && isPassage(path)) {
+      this.offerOwed = !this.preferencesService.getTourOffered()
+      return false
+    }
+
+    // «/» is passed on once the books load: a wizard opened before that was
+    // closed by the redirect, and counted as seen (a slow first visit).
+    if (!this.nativeChrome.enabled && path === "/") {
+      race(
+        this.router.events.pipe(
+          first(
+            (e) => e instanceof NavigationEnd && !isHome(e.urlAfterRedirects),
+          ),
+        ),
+        timer(HOME_REDIRECT_WAIT_MS),
+      )
+        .pipe(take(1))
+        .subscribe(() => this.scheduleFirstLaunch())
+      return true
+    }
+
+    this.scheduleFirstLaunch()
+    return true
+  }
+
+  private scheduleFirstLaunch(): void {
     setTimeout(() => {
       // Re-check: the menu can open and close the wizard during the delay.
       if (this.seen()) return
       this.open("first_launch")
     }, FIRST_LAUNCH_DELAY_MS)
-    return true
   }
 
   /**
@@ -89,6 +159,8 @@ export class OnboardingService {
     source: OnboardingSource = "menu",
     restoreFocus: MatDialogConfig["restoreFocus"] = true,
   ): MatDialogRef<OnboardingComponent, OnboardingResult> | null {
+    // The tour is up (from the menu, say): no toast offering it is owed.
+    this.offerOwed = false
     if (this.nativeChrome.enabled) {
       this.openNative(source)
       return null
@@ -115,8 +187,23 @@ export class OnboardingService {
 
     void this.analyticsService.track("onboarding_open", { source })
 
+    // A navigation while it is up is the app's (the wizard is modal): the late
+    // redirect from «/» closes the panels, and with them the welcome.
+    let navigated = false
+    const navigation = this.router.events
+      .pipe(first((e) => e instanceof NavigationStart))
+      .subscribe(() => {
+        navigated = true
+      })
     ref.afterClosed().subscribe((result) => {
       this.dialogRef = null
+      navigation.unsubscribe()
+      // A first visit's welcome closed that way was not dismissed: it opens
+      // again on the page the navigation led to.
+      if (source === "first_launch" && !result && navigated) {
+        this.scheduleFirstLaunch()
+        return
+      }
       this.closed(source, result)
     })
 

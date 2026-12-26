@@ -50,6 +50,50 @@ export type SearchDestination = {
 const stripDiacritics = (value: string) =>
   value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
 
+/** What comes before the chapter, at the start of what was typed. */
+const TYPED_NAME_RE = /^(?:[1-3]\D+|\D+)(?=\d)/
+/** The words that may join two references. */
+const JOINING = "e|ou|ver|veja|cfr?|até|ate|ao|também|tambem|depois|ainda"
+/** What may stand between the references of a list; not the dot of "1.ª". */
+const JOINT_RE = new RegExp(
+  String.raw`([;,]|\.(?!\s*[ªº])|\s(?:(?:${JOINING})\s)+)`,
+  "i",
+)
+/** A piece that opens with a book's name, not with numbers ("16,18", "2ab"). */
+const WORDS_FIRST_RE =
+  /^\s*(?!\d+(?:[a-f]+|ss?)(?!\p{L}))(?:(?:[1-3]|I{1,3}(?=[\s.]))\s*(?:\.?\s*[ªº]|\.)?\s*)?\p{L}{2}/iu
+/** A book and its chapter, and no verse yet: "Jo 3". */
+const CHAPTER_LAST_RE = /\p{L}\.?\s*\d+\s*$/u
+/**
+ * The word that goes on to another number, of the same book: "3,1 até 6",
+ * "3,16; também 4,1", "5,3; cap. 6,1" (whose dot parts it from its number).
+ */
+const GOES_ON_RE = new RegExp(
+  String.raw`^\s*(?:(?:${JOINING})\s*\d|(?:cfr?|caps?|cap[íi]tulos?|vv|vers[íi]culos?)\s*(?:\d|$))`,
+  "iu",
+)
+/** A book's title, of any length, and a chapter: "1ª Carta aos Coríntios 13". */
+const TITLE_RE =
+  /^\s*(?:(?:[1-3]\s*\.?\s*[ªº]?|primeir[ao]|segund[ao]|terceir[ao])\s*)?(?:carta|epístola|epistola|livro|evangelho)(?!\p{L})\D*\d/iu
+/** A word or two and a chapter number: meant as a reference. */
+const LOOKS_LIKE_REFERENCE_RE =
+  /^\s*(?:(?:[1-3]|I{1,3}(?=[\s.]))\s*(?:\.?\s*[ªº]|\.)?\s*)?\p{L}{2,}\.?(?:\s+\p{L}{2,}\.?)?\s*\d/iu
+/** "I ", "II", "1.", "1ª", "1.ª" before the name of a numbered book. */
+const TYPED_ORDINAL_RE = /^(III|II|I|[1-3])\s*(?:\.?\s*[ªº]|\.)?\s*(?=\p{L})/iu
+
+const looksLikeReference = (text: string) =>
+  LOOKS_LIKE_REFERENCE_RE.test(text) || TITLE_RE.test(text)
+
+/** "1 Carta aos Coríntios", as the Bible names it: "Primeira Carta aos …". */
+const titled = (name: string) =>
+  name.replace(
+    /^([1-3]) (?=(carta|livro)(?!\p{L}))/iu,
+    (_, n: string, word: string) =>
+      `${["Primeir", "Segund", "Terceir"][Number(n) - 1]}${
+        word.toLocaleLowerCase() === "carta" ? "a" : "o"
+      } `,
+  )
+
 const compactName = (name: string) =>
   stripDiacritics(name).replace(/\s+/g, "").toLocaleLowerCase()
 
@@ -167,11 +211,193 @@ export class BibleReferenceService {
 
     this.explicitRe = new RegExp(pattern(false), "gi")
     this.explicitRunsRe = new RegExp(pattern(true), "gi")
-    // Spaceless too, like explicitRe: else «Jo 3,16, 1Cor13,4» read «1» as a verse.
+    // Spaceless too, like explicitRe: else «Jo 3,16, 1Cor13,4» and «Jo
+    // 3,16.1 Cor 13,4» read «1» as a verse.
     this.nextBookRe = new RegExp(
-      String.raw`^(?:\s*\(n\))?(?:\s*,\s*|\.\s+)(?:${this.bookAlternation})\s*\d`,
+      String.raw`^(?:\s*\(n\))?(?:\s*,\s*|\.\s*)(?:${this.bookAlternation})\s*\d`,
       "i",
     )
+  }
+
+  /**
+   * What was typed in a search, its books under names `extract` knows: "Êxodo
+   * 3", "Atos 2; I Cor 13". For what a reader types only: in the Bible's own
+   * notes "Atos" and "I" are mostly words.
+   */
+  asTyped(query: string, unread?: string[]): string {
+    if (unread) return this.readList(query, unread)
+    // A joint parts two references only when one starts after it.
+    const [first, ...rest] = this.readingsOf(query)
+    const parts = [first.piece]
+    for (const { joint, piece } of rest) {
+      if (this.asReference(piece) === undefined) {
+        parts[parts.length - 1] += joint + piece
+      } else {
+        parts.push(joint, piece)
+      }
+    }
+    // Words, or words before a reference: searched as typed.
+    const known = this.asReference(parts[0])
+    if (known === undefined) return query
+    // Each of a list: `extract` gives a book it can't read to the one before.
+    return (
+      known +
+      parts
+        .slice(1)
+        .map((part) => this.asReference(part) ?? part)
+        .join("")
+    )
+  }
+
+  /**
+   * The pieces of a list and the joint before each. Numbers stay with the
+   * piece before: the comma of "3,14" and the dot of "16.18" part nothing.
+   */
+  private readingsOf(query: string): { joint: string; piece: string }[] {
+    const [first, ...rest] = this.partsOf(query)
+    const readings = [{ joint: "", piece: first }]
+    for (let i = 0; i < rest.length; i += 2) {
+      const [joint, piece] = [rest[i], rest[i + 1]]
+      const last = readings[readings.length - 1]
+      const number = this.verseBeforeWord(piece)
+      const words = number ? piece.slice(number.length) : ""
+      // After ";", "3 até 5" is chapters.
+      const verse = /[,.]/.test(joint) && number
+      if (verse && this.asReference(words) !== undefined) {
+        last.piece += joint + verse
+        // Parted, or "3,1.3 Lc" would read as a book "3 Lc" all the same.
+        readings.push({ joint: ";", piece: words })
+      } else if (
+        GOES_ON_RE.test(words || piece) ||
+        (verse && /^\d/.test(piece) && CHAPTER_LAST_RE.test(last.piece))
+      ) {
+        // "Jo 3,1 até 5": the chapter's verse, whatever the word. After a
+        // space, a book not known: "Ex 3, 1 Sem 3,1-10".
+        last.piece += joint + piece
+      } else if (WORDS_FIRST_RE.test(piece)) readings.push({ joint, piece })
+      else last.piece += joint + piece
+    }
+    return readings
+  }
+
+  /** Pieces and the joints between; the dot of "1. Samuel 3" is no joint. */
+  private partsOf(query: string): string[] {
+    const parts = query.split(JOINT_RE)
+    for (let i = 1; i < parts.length; i += 2) {
+      // After a comma or a dot, only past a space: "Lc 3,1. Jo 4,5" ends a verse.
+      const number = /[,.]/.test(parts[i - 2] ?? "")
+        ? /^\s+(?:[1-3]|I{1,3})$/i
+        : /^\s*(?:[1-3]|I{1,3})$/i
+      if (parts[i] !== "." || !number.test(parts[i - 1])) continue
+      // "Lc 3, 1. Jo 4,5": the verse of a chapter that has none yet, as
+      // "Jo" is a book without the number.
+      if (
+        parts[i - 2] === "," &&
+        CHAPTER_LAST_RE.test(parts[i - 3]) &&
+        this.asReference(parts[i + 1]) !== undefined
+      ) {
+        continue
+      }
+      // The second for a dot after the name too: "1. Cor. 13,4".
+      const length = [3, 5].find(
+        (length) =>
+          this.asReference(parts.slice(i - 1, i - 1 + length).join("")) !==
+          undefined,
+      )
+      if (!length) continue
+      parts.splice(i - 1, length, parts.slice(i - 1, i - 1 + length).join(""))
+    }
+    return parts
+  }
+
+  /**
+   * The "1" of "Jo 3,1 Lc 4,5": a verse, as there is no "1 Lc". Not that of
+   * "Jo 3,16,1 Cor 13,4".
+   */
+  private verseBeforeWord(piece: string): string | undefined {
+    const verse = /^\s*[1-3](?=\s+\p{L}{2})/u.exec(piece)?.[0]
+    return this.asReference(piece) === undefined ? verse : undefined
+  }
+
+  /**
+   * asTyped for a list of readings: one with a book that isn't known is taken
+   * out, numbers and all, and put in `unread`. Left in, `extract` gave its
+   * numbers to the book before.
+   */
+  private readList(query: string, unread: string[]): string {
+    const whole = this.asTyped(query)
+    const readings = this.readingsOf(query)
+    const knows = (text: string) =>
+      this.extract(text).some(
+        (ref) => !!this.bookService.findTypedBook(ref.book, { fullName: true }),
+      )
+    const list =
+      readings.length > 1 &&
+      (knows(whole) ||
+        (looksLikeReference(readings[0].piece) &&
+          readings.some((r) => this.asReference(r.piece) !== undefined)))
+    if (!list) return whole
+
+    let text = ""
+    for (const { joint, piece } of readings) {
+      const known = this.asReference(piece)
+      if (known === undefined && looksLikeReference(piece) && !knows(piece)) {
+        unread.push(piece.trim().replace(/[\s.,;:!?]+$/, ""))
+      } else {
+        text += joint + (known ?? piece)
+      }
+    }
+    // Nothing read piece by piece: rather the whole than what is left of it.
+    if (!knows(text)) {
+      unread.length = 0
+      return whole
+    }
+    return text
+  }
+
+  /** `query` with a book `extract` knows, if a reference is what it starts with. */
+  private asReference(query: string): string | undefined {
+    const typed = query.trimStart()
+    const name = TYPED_NAME_RE.exec(typed)?.[0].trimEnd()
+    if (!name) return undefined
+    const start = query.length - typed.length
+    const bookOf = (named: string) =>
+      this.bookService.findTypedBook(named, { fullName: true })
+    const startsWithReference = (text: string) => {
+      const [reference] = this.extract(text)
+      return reference?.index === start && !!bookOf(reference.book)
+    }
+    // Known as it is.
+    if (startsWithReference(query)) return query
+    const numbered = name
+      .replace(/\s+/g, " ")
+      .replace(TYPED_ORDINAL_RE, (_, n: string) =>
+        /\d/.test(n) ? `${n} ` : `${n.length} `,
+      )
+    // Words go on after the number, and name no passage: "cântico 3 jovens".
+    const after = /^\s*\d+\s+(?=\p{L}{2})(.*)/su.exec(typed.slice(name.length))
+    const inWords =
+      !!after &&
+      !GOES_ON_RE.test(after[1]) &&
+      this.asReference(after[1]) === undefined
+    const shortOf = (named: string) =>
+      inWords
+        ? undefined
+        : this.bookService.findTypedBook(named, {
+            fullName: true,
+            shortForm: true,
+          })
+    const book =
+      bookOf(name) ??
+      bookOf(numbered) ??
+      bookOf(titled(numbered)) ??
+      shortOf(name) ??
+      shortOf(numbered)
+    if (!book) return undefined
+    const named =
+      query.slice(0, start) + book.abrv.trim() + typed.slice(name.length)
+    // Not "Atos2" or "Tobias 3x", still no reference.
+    return startsWithReference(named) ? named : undefined
   }
 
   /**
@@ -181,7 +407,7 @@ export class BibleReferenceService {
    */
   destinationOf(text: string): SearchDestination | null {
     // As typed at the end of a sentence: "Mt 22,37." names the place too.
-    const query = text.trim().replace(/[.,;:!?]+$/, "")
+    const query = this.asTyped(text.trim().replace(/[.,;:!?]+$/, ""))
     const [reference] = this.extract(query, undefined, undefined, {
       chapterRuns: true,
     })
@@ -195,7 +421,9 @@ export class BibleReferenceService {
     if (reference && whole) {
       // The book of the Bible the text names: "joao 3,16" is the Gospel, not
       // the introduction to the Letters of John, which has the id "joao".
-      const book = this.bookService.findTypedBook(reference.book)
+      const book = this.bookService.findTypedBook(reference.book, {
+        fullName: true,
+      })
       if (!book) return null
       const first = reference.verses?.[0]
       return {

@@ -31,6 +31,8 @@ describe("BookIntroComponent", () => {
 
     beforeEach(() => {
       width = frame?.style.width ?? ""
+      // A wide window, justified by default.
+      if (frame) frame.style.width = "1280px"
       setIntroduction([{ type: "introParagraph", text: "João, o discípulo." }])
     })
 
@@ -57,6 +59,12 @@ describe("BookIntroComponent", () => {
       expect(align()).toBe("start")
       classes.add("justified-text")
       expect(align()).toBe("justify")
+    })
+
+    // As the chapters' text, in a tablet's column too.
+    it("is ragged-right on a tablet", () => {
+      if (frame) frame.style.width = "900px"
+      expect(align()).toBe("start")
     })
 
     it("is ragged-right on a phone until justified is chosen", () => {

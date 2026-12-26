@@ -7,6 +7,7 @@ import type { OnboardingResult } from "../components/onboarding/onboarding.compo
 import type { NativeOnboardingStep } from "../components/onboarding/onboarding-content"
 import { NATIVE_CHROME_PLUGIN } from "../tokens"
 import type { PassagePickerData } from "../utils/passage-picker"
+import type { Mark } from "./marks.service"
 import {
   currentSectionHeading,
   presented,
@@ -19,9 +20,12 @@ import type {
   FootnotesSheetState,
   NativeChromeAction,
   NativeChromeState,
+  NativeFileOptions,
   NativePalette,
   NativeShareOptions,
   NativeToastOptions,
+  NoteSheetState,
+  NotesSheetState,
   PageChrome,
   ReportSheetState,
 } from "./native-chrome.types"
@@ -102,6 +106,8 @@ export class NativeChromeService {
   private lastSent?: string
   /** The shell says whether its bars did hide (ChromeInsets.collapsed). */
   private collapseReported = false
+  /** Whether they did, as it last said. */
+  private reportedCollapsed = false
   /** Text under the top bar; followed in the Android app only (see scrolled). */
   private scrolled = false
   /** The section heading under the passage (Android); see currentSectionHeading. */
@@ -136,6 +142,9 @@ export class NativeChromeService {
    * where in the chapter the reader is, and leave chapter cards in the text.
    */
   readonly android = this.enabled && Capacitor.getPlatform() === "android"
+
+  /** The iOS app, the only one that keeps the marks in iCloud. */
+  readonly ios = this.enabled && Capacitor.getPlatform() === "ios"
 
   /**
    * Taps on the native bars. The app is zoneless: a handler re-renders what it
@@ -218,6 +227,9 @@ export class NativeChromeService {
     this.pendingHide = undefined
     // Another kind of page starts at its top.
     if (this.requested?.mode !== page.mode) this.scrolled = false
+    // Verses chosen bring the bars back, and they stay once the choice goes:
+    // they hid under the finger that had just closed it.
+    if (page.mode === "reader" && page.selection) this.collapsed = false
     this.requested = page
     this.push()
     // A chapter of its own: where it is read from may not scroll to tell.
@@ -277,6 +289,17 @@ export class NativeChromeService {
     this.plugin.updateBookmarks(state).catch(() => {})
   }
 
+  /** Whether the sheet came up; it doesn't over another one. */
+  showNotes(state: NotesSheetState): Promise<boolean> {
+    if (!this.enabled) return Promise.resolve(false)
+    return presented(this.plugin.showNotes(state))
+  }
+
+  updateNotes(state: NotesSheetState): void {
+    if (!this.enabled) return
+    this.plugin.updateNotes(state).catch(() => {})
+  }
+
   /**
    * A glass toast above the bottom bar; see ToastService. Returns what takes
    * it down early, which leaves a toast that has replaced it alone.
@@ -316,6 +339,18 @@ export class NativeChromeService {
     return presented(this.plugin.showReport(state))
   }
 
+  /** Whether the note sheet came up; it doesn't over another one. */
+  showNote(state: NoteSheetState): Promise<boolean> {
+    if (!this.enabled) return Promise.resolve(false)
+    return presented(this.plugin.showNote(state))
+  }
+
+  /** How many verses the words selected touch, for the system's menu. */
+  setTextSelection(verses: number): void {
+    if (!this.enabled) return
+    this.plugin.setTextSelection({ verses }).catch(() => {})
+  }
+
   finishReport(result: { sent: boolean; message?: string }): void {
     if (!this.enabled) return
     this.plugin.finishReport(result).catch(() => {})
@@ -332,11 +367,39 @@ export class NativeChromeService {
    * to itself, iOS fetches the website's, which has the WEB sash. Whether
    * something was shared.
    */
+  /** iOS: the marks for iCloud (NotesSyncService); a no-op elsewhere. */
+  syncMarks(marks: Mark[], first = false): Promise<void> {
+    if (!this.ios) return Promise.resolve()
+    return this.plugin.syncMarks({ marks, ...(first ? { first } : {}) })
+  }
+
+  /** The share sheet with a file; whether it went somewhere. */
+  shareFile(options: NativeFileOptions): Promise<boolean> {
+    if (!this.enabled) return Promise.resolve(false)
+    return this.plugin.shareFile(options).then(
+      (result) => result?.completed === true,
+      () => false,
+    )
+  }
+
   share(options: NativeShareOptions): Promise<boolean> {
     if (!this.enabled) return Promise.resolve(false)
     return this.plugin.share(options).then(
       (result) => result?.completed === true,
       () => false,
+    )
+  }
+
+  /**
+   * Copies through the shell: the page may write the clipboard only from a
+   * tap of its own, and a tap on a native bar isn't one (Android's WebView
+   * refused it). "confirmed" when the system shows the copy itself.
+   */
+  copy(text: string): Promise<"copied" | "confirmed" | "failed"> {
+    if (!this.enabled) return Promise.resolve("failed")
+    return this.plugin.copy({ text }).then(
+      (result) => (result?.confirmed ? "confirmed" : "copied"),
+      () => "failed" as const,
     )
   }
 
@@ -413,12 +476,16 @@ export class NativeChromeService {
       lastTime = now
       const atEnd =
         top <= 0 || top + element.clientHeight >= element.scrollHeight - 1
-      if (now - lastTouch > USER_SCROLL_WINDOW_MS || now < this.barsHeldUntil) {
+      const held = now < this.barsHeldUntil
+      if (held || now - lastTouch > USER_SCROLL_WINDOW_MS) {
         // Not the reader's scroll: start measuring afresh from here. In the
         // Android app, a scroll up that is no finger's (a keyboard, Voice
-        // Access, a switch) brings the bars back, as scrolling up does.
+        // Access, a switch) brings the bars back, as scrolling up does. Not
+        // the app's own.
         anchor = top
-        if (atEnd || (this.android && step < 0)) this.setCollapsed(false)
+        if (atEnd || (this.android && !held && step < 0)) {
+          this.setCollapsed(false)
+        }
         return
       }
       if (
@@ -627,7 +694,32 @@ export class NativeChromeService {
     )
   }
 
+  /**
+   * Whether the reader's bars are away, so that a tap on the text is for
+   * them (bringing them back) rather than for the verse under it.
+   */
+  get barsHidden(): boolean {
+    // Android's bars stay away while auto-scroll reads on: a tap doesn't
+    // bring them back (trackScroll), so it chooses the verse instead.
+    if (this.android && this.autoScroll?.playing) return false
+    // The shell's word, once it has given it: under VoiceOver, and in the
+    // Duo's vertical bar, the bars stay though the page asked them to hide.
+    const hidden = this.collapseReported
+      ? this.reportedCollapsed
+      : this.collapsed
+    return this.enabled && hidden && !this.holdingBars()
+  }
+
+  /** A filter's field or a verse selection is in the bars: they stay. */
+  private holdingBars(): boolean {
+    const page = this.requested
+    return (
+      page?.mode === "reader" && (page.filterOpen === true || !!page.selection)
+    )
+  }
+
   private setCollapsed(collapsed: boolean): void {
+    if (collapsed && this.holdingBars()) return
     if (collapsed === this.collapsed) return
     this.collapsed = collapsed
     this.push()
@@ -635,9 +727,9 @@ export class NativeChromeService {
 
   private push(): void {
     const reader = this.requested?.mode === "reader"
-    // The bars stay while a filter is open: its field is among them.
-    const filtering =
-      this.requested?.mode === "reader" && this.requested.filterOpen === true
+    // The bars stay while a filter is open, its field among them, or verses
+    // are chosen, their buttons among them.
+    const filtering = this.holdingBars()
     const state: NativeChromeState = this.requested
       ? {
           ...this.requested,
@@ -695,6 +787,7 @@ export class NativeChromeService {
     style.setProperty("--native-chrome-bottom", `${bottom}px`)
     if (collapsed !== undefined) {
       this.collapseReported = true
+      this.reportedCollapsed = collapsed
       this.document.body.classList.toggle("native-chrome-collapsed", collapsed)
     }
   }

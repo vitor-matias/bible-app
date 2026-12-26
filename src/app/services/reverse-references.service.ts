@@ -18,6 +18,8 @@ export type IncomingReference = {
   /** The citing passage's book and chapter, to open it beside the reader's. */
   bookId: Book["id"]
   chapterNumber: Chapter["number"]
+  /** The citing verse as stored, which the link does not name it by (Ester). */
+  verse: Verse["number"]
   link: (string | number)[]
   queryParams: { verseStart: string | number } | null
   /** The span of the target this citation covers, for matching a verse. */
@@ -171,7 +173,8 @@ export class ReverseReferencesService {
             if (
               placed.underMajorHeading &&
               position === 0 &&
-              this.bookService.findTypedBook(reference.book)?.id === book.id
+              this.bookService.findTypedBook(reference.book, { fullName: true })
+                ?.id === book.id
             ) {
               continue
             }
@@ -226,7 +229,9 @@ export class ReverseReferencesService {
   ): void {
     // The book of the Bible the text names: "joao 3,16" is the Gospel, not the
     // introduction with the id "joao". One of no book is a parse artefact.
-    const target = this.bookService.findTypedBook(reference.book)
+    const target = this.bookService.findTypedBook(reference.book, {
+      fullName: true,
+    })
     if (!target) return
 
     const source = `${book.id}:${chapter.number}:${citedFrom}`
@@ -250,6 +255,7 @@ export class ReverseReferencesService {
         label: `${book.shortName} ${chapter.number},${printed}`,
         bookId: book.id,
         chapterNumber: chapter.number,
+        verse: citedFrom,
         link: [
           "/",
           this.bookService.getUrlAbrv(book),

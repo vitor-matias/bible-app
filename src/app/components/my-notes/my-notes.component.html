@@ -1,0 +1,152 @@
+@if (native) {
+<h1 class="visually-hidden">As minhas notas</h1>
+} @else {
+<div class="toolbar-wrapper">
+  <mat-toolbar class="index-toolbar">
+    <div class="content">
+      <a mat-flat-button routerLink="/" aria-label="Voltar" class="button actionButton backButton">
+        <mat-icon>arrow_back</mat-icon>
+      </a>
+      <h1 class="toolbar-title">As minhas notas</h1>
+      <a mat-flat-button routerLink="/search" aria-label="Pesquisar" class="button actionButton searchButton">
+        <mat-icon>search</mat-icon>
+      </a>
+    </div>
+  </mat-toolbar>
+</div>
+}
+
+<main class="book-index-container">
+  <p class="intro-text">{{ kept }}</p>
+  @if (unsaved()) {
+  <p class="warning" role="alert">
+    <mat-icon aria-hidden="true">warning</mat-icon>
+    <span>As suas notas só ficam guardadas até fechar esta página. @if (entries().length) {Use
+      «Guardar uma cópia» já, para as não perder.}</span>
+    @if (!native && entries().length) {
+    <button type="button" mat-stroked-button (click)="backup.save()">
+      <mat-icon>download</mat-icon>Guardar uma cópia
+    </button>
+    }
+  </p>
+  }
+  @if (native || entries().length) {
+  <div class="backup">
+    @if (native) {
+    <button type="button" mat-stroked-button (click)="backup.save()" [disabled]="!entries().length">
+      <mat-icon>download</mat-icon>Guardar uma cópia
+    </button>
+    <button type="button" mat-stroked-button (click)="file.click()">
+      <mat-icon>upload</mat-icon>Restaurar
+    </button>
+    } @else if (entries().length) {
+    <button type="button" mat-stroked-button [matMenuTriggerFor]="saveMenu">
+      <mat-icon>save</mat-icon>Guardar ou imprimir<mat-icon iconPositionEnd>arrow_drop_down</mat-icon>
+    </button>
+    <mat-menu #saveMenu="matMenu" xPosition="before">
+      <button type="button" mat-menu-item (click)="backup.save()">
+        <mat-icon>download</mat-icon>Guardar uma cópia
+      </button>
+      <button type="button" mat-menu-item (click)="file.click()">
+        <mat-icon>upload</mat-icon>Restaurar uma cópia
+      </button>
+      <button type="button" mat-menu-item [disabled]="!shown().length" (click)="print()">
+        <mat-icon>print</mat-icon>Imprimir
+      </button>
+      <button type="button" mat-menu-item [disabled]="!shown().length" (click)="saveText()">
+        <mat-icon>article</mat-icon>Guardar como texto
+      </button>
+    </mat-menu>
+    }
+  </div>
+  }
+  <input #file type="file" accept="application/json,.json" hidden (change)="restore($event)" />
+  @if (filtering()) {
+  <div class="filters">
+    <label class="field search">
+      <span>Pesquisar nas notas</span>
+      <input #search type="search" [value]="query()" (input)="query.set($any($event.target).value)" />
+    </label>
+    <label class="field">
+      <span>Mostrar</span>
+      <select [value]="kindValue()" (change)="setKind($any($event.target).value)">
+        @for (option of kindOptions(); track option.value) {
+        <option [value]="option.value" [selected]="option.value === kindValue()">{{ option.label }} ({{ option.count }})</option>
+        }
+      </select>
+    </label>
+    <label class="field">
+      <span>Livro</span>
+      <select [value]="bookValue()" (change)="setBook($any($event.target).value)">
+        <option value="" [selected]="!bookValue()">Todos</option>
+        @for (book of bookOptions(); track book.id) {
+        <option [value]="book.id" [selected]="book.id === bookValue()">{{ book.name }}</option>
+        }
+      </select>
+    </label>
+  </div>
+  <div class="results">
+    <p class="count" aria-hidden="true">{{ count() }}</p>
+    <p class="visually-hidden" role="status">{{ said() }}</p>
+    @if (active()) {
+    <button type="button" mat-button (click)="clear()">Limpar filtros</button>
+    }
+  </div>
+  }
+  @if (shown().length) {
+  @if (!native) {
+  <div class="print-title">
+    <h2>As minhas notas</h2>
+    <p>{{ count() }}</p>
+    @if (filterLine()) {
+    <p>{{ filterLine() }}</p>
+    }
+  </div>
+  }
+  <div class="group">
+    <ul>
+      @for (entry of rows(); track entry.key) {
+      <li>
+        <a [routerLink]="entry.link" [queryParams]="entry.query">
+          <span class="entry" [class.web]="!native">
+            <span class="label">
+              @if (entry.color; as color) {
+              <span class="swatch" [style.background-color]="color.swatch" aria-hidden="true"></span>
+              <span class="visually-hidden">Sublinhado a {{ color.name.toLocaleLowerCase('pt') }}:</span>
+              }
+              @if (!entry.color || entry.note) {
+              <mat-icon class="note-icon" aria-hidden="true">edit_note</mat-icon>
+              <span class="visually-hidden">Nota:</span>
+              }
+              {{ entry.label }}
+            </span>
+            @if (textOf(entry); as text) {
+            <span class="verses" [attr.data-mark]="entry.color?.id"><span class="text">{{ text }}</span></span>
+            }
+            @if (entry.title) {
+            <span class="title">{{ entry.title }}</span>
+            }
+            @if (entry.note) {
+            <span class="note">{{ entry.note }}</span>
+            }
+          </span>
+        </a>
+      </li>
+      }
+    </ul>
+  </div>
+  } @else if (entries().length) {
+  <p class="empty">Nada corresponde a esta pesquisa. Experimente outras palavras ou limpe os filtros.</p>
+  } @else {
+  <p class="empty">
+    Ainda não há notas nem sublinhados. {{ emptyHint }}
+  </p>
+  @if (!native) {
+  <p class="empty-restore">
+    <button type="button" mat-stroked-button (click)="file.click()">
+      <mat-icon>upload</mat-icon>Restaurar uma cópia
+    </button>
+  </p>
+  }
+  }
+</main>

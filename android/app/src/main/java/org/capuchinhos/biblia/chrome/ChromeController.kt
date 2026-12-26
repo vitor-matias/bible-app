@@ -36,6 +36,11 @@ sealed interface Sheet {
         var state by mutableStateOf(state)
     }
 
+    /** «As minhas notas»; updated in place while open (updateNotes), as the marks change. */
+    class Notes(state: NotesSheetState) : Sheet {
+        var state by mutableStateOf(state)
+    }
+
     data class Footnotes(val state: FootnotesSheetState) : Sheet
 
     class Report(val state: ReportSheetState) : Sheet {
@@ -43,6 +48,11 @@ sealed interface Sheet {
 
         /** Why the last send failed, until dismissed. */
         var error by mutableStateOf<String?>(null)
+    }
+
+    /** The reader's note on a verse; [text] is what it says now, sent as it goes. */
+    class Note(val state: NoteSheetState) : Sheet {
+        var text by mutableStateOf(state.text)
     }
 
     class Onboarding(
@@ -150,8 +160,10 @@ class ChromeController(
         // Where the web app waits for it.
         when (gone) {
             is Sheet.Bookmarks -> send("bookmarks-closed")
+            is Sheet.Notes -> send("notes-closed")
             is Sheet.Footnotes -> send("footnotes-closed")
             is Sheet.Report -> send("report-closed")
+            is Sheet.Note -> send("note-closed", JSObject().put("text", gone.text))
             else -> {}
         }
     }
@@ -467,7 +479,16 @@ class ChromeController(
 
     fun sendWithColor(action: String, color: String) = send(action, JSObject().put("color", color))
 
+    fun noteInput(text: String) = send("note-input", JSObject().put("text", text))
+
+    fun openNote(key: String) = send("notes-open", JSObject().put("key", key))
+
+    /** The picked file's text, or null when it was too big or couldn't be read. */
+    fun restoreNotes(text: String?) = send("notes-restore", notesRestoreExtra(text))
+
     fun footnoteLink(index: Int) = send("footnote-link", JSObject().put("index", index))
+
+    fun searchFilter(value: String) = send("search-filter", JSObject().put("value", value))
 
     fun searchInput(text: String) = send("search-input", JSObject().put("text", text))
 
@@ -518,6 +539,10 @@ class ChromeController(
         (sheet as? Sheet.Bookmarks)?.state = next
     }
 
+    fun updateNotes(next: NotesSheetState) {
+        (sheet as? Sheet.Notes)?.state = next
+    }
+
     fun finishReport(sent: Boolean, message: String) {
         val report = sheet as? Sheet.Report ?: return
         report.sending = false
@@ -562,6 +587,9 @@ private const val AUTO_SCROLL_Y = "autoScroll.y"
 fun keepsBarsUp(serviceId: String): Boolean =
     serviceId.contains(".switchaccess.") ||
         serviceId.startsWith("com.google.android.apps.accessibility.voiceaccess/")
+
+/** notes-restore's payload: a null [text] is sent as JSON null, as a plain null would drop the key. */
+fun notesRestoreExtra(text: String?): JSObject = JSObject().put("text", text ?: org.json.JSONObject.NULL)
 
 /** An ARGB colour as CSS hex, without its alpha: "#EEE7E3". */
 fun cssHex(argb: Int): String = String.format("#%06X", argb and 0xFFFFFF)

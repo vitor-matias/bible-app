@@ -12,8 +12,11 @@ import {
   type BibleReference,
   BibleReferenceService,
 } from "../../services/bible-reference.service"
+import { BookService } from "../../services/book.service"
 import { ToastService } from "../../services/toast.service"
 import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
+
+type HeadingPart = { text: string; allCaps?: boolean; italic?: boolean }
 
 @Component({
   selector: "verse-section",
@@ -25,6 +28,7 @@ import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
 })
 export class VerseSectionComponent implements OnChanges {
   private bibleRef = inject(BibleReferenceService)
+  private bookService = inject(BookService)
 
   readonly data = input.required<Verse>()
 
@@ -42,10 +46,10 @@ export class VerseSectionComponent implements OnChanges {
   /** Pre-computed parsed references keyed by text index */
   parsedReferences: Map<number, (string | BibleReference)[]> = new Map()
 
-  /** The text runs a heading continues into, keyed by the heading's index. */
-  headingRuns = new Map<
+  /** Each heading's text and the runs it continues into, keyed by the heading's index. */
+  headings = new Map<
     number,
-    Extract<Verse["text"][number], { type: "text" }>[]
+    { parts: HeadingPart[]; beforeReferences: boolean }
   >()
 
   /** The indexes of those runs, which are not drawn on their own. */
@@ -61,23 +65,29 @@ export class VerseSectionComponent implements OnChanges {
   ngOnChanges(_changes: SimpleChanges): void {
     if (this.data()) {
       this.parsedReferences = this.computeParsedReferences()
-      this.collectHeadingRuns()
+      this.collectHeadings()
     }
   }
 
-  private collectHeadingRuns() {
-    this.headingRuns = new Map()
+  private collectHeadings() {
+    this.headings = new Map()
     this.runIndexes = new Set()
-    let runs: Extract<Verse["text"][number], { type: "text" }>[] | undefined
+    let heading: { parts: HeadingPart[]; beforeReferences: boolean } | undefined
     this.data().text.forEach((part, i) => {
       if (part.type === "section") {
-        runs = []
-        this.headingRuns.set(i, runs)
-      } else if (part.type === "text" && runs) {
-        runs.push(part)
+        heading = { parts: [{ text: part.text }], beforeReferences: false }
+        this.headings.set(i, heading)
+      } else if (part.type === "text" && heading) {
         this.runIndexes.add(i)
+        // A run's first space goes to the part before it, whose last letter
+        // keeps it off the start of a line.
+        const text = part.text.trimStart()
+        const last = heading.parts[heading.parts.length - 1]
+        if (text !== part.text && !last.text.endsWith(" ")) last.text += " "
+        if (text) heading.parts.push({ ...part, text })
       } else {
-        runs = undefined
+        if (heading) heading.beforeReferences = part.type === "references"
+        heading = undefined
       }
     })
   }
@@ -94,6 +104,10 @@ export class VerseSectionComponent implements OnChanges {
   }
 
   getVerseQueryParams = getVerseQueryParams
+
+  getAbrv(book: string, chapter: number): string {
+    return this.bookService.referenceUrlAbrv(book, chapter)
+  }
 
   showReturnSnackbar() {
     this.toast.showReturn(this.data())

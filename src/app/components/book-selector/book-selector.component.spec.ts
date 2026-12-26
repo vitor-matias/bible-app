@@ -8,6 +8,8 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { MATERIAL_ANIMATIONS } from "@angular/material/core"
 import { MatDrawer, MatSidenavModule } from "@angular/material/sidenav"
 import type { CanonGroup } from "../../bible-canon"
+import { contrastRatio } from "../../testing/contrast"
+import { expectSelected, inLook } from "../../testing/selected-state"
 import { BookSelectorComponent } from "./book-selector.component"
 
 describe("BookSelectorComponent", () => {
@@ -19,7 +21,9 @@ describe("BookSelectorComponent", () => {
       imports: [BookSelectorComponent],
     }).compileComponents()
 
-    fixture = TestBed.createComponent(BookSelectorComponent)
+    fixture = TestBed.createComponent(BookSelectorComponent, {
+      inferTagName: true,
+    })
     component = fixture.componentInstance
     fixture.detectChanges()
   })
@@ -111,6 +115,60 @@ describe("BookSelectorComponent", () => {
     // node rather than overflow it.
     expect(nodeStyle.minHeight).toBe("48px")
     expect(nodeStyle.marginTop).toBe("0px")
+  })
+
+  it("fills the selected book with the accent on the website, in both themes", () => {
+    fixture.componentRef.setInput("selectedBookId", "indice")
+    fixture.detectChanges()
+    const button = (fixture.nativeElement as HTMLElement).querySelector(
+      "button.highlight",
+    ) as HTMLElement
+
+    expectSelected(
+      button,
+      "var(--card-background)",
+      button.querySelector(".mdc-button__label") as HTMLElement,
+    )
+    expect(getComputedStyle(button).fontWeight).toBe("400")
+    button.focus({ focusVisible: true } as FocusOptions)
+    // In a set theme: ThemeService follows the machine's.
+    inLook({}, () => {
+      expect(getComputedStyle(button).outlineColor).toBe("rgb(84, 61, 39)")
+    })
+    expect(getComputedStyle(button).outlineOffset).toBe("-3px")
+  })
+
+  it("keeps the apps' selected book as it was", () => {
+    fixture.componentRef.setInput("selectedBookId", "indice")
+    fixture.detectChanges()
+    const button = (fixture.nativeElement as HTMLElement).querySelector(
+      "button.highlight",
+    ) as HTMLElement
+    button.style.transition = "none"
+
+    inLook({ native: true }, () => {
+      expect(getComputedStyle(button).backgroundColor).toBe(
+        "rgb(250, 235, 215)",
+      )
+    })
+    // White on the dark grey was 2.3:1.
+    inLook({ native: true, dark: true }, () => {
+      const style = getComputedStyle(button)
+      expect(
+        contrastRatio(style.color, style.backgroundColor),
+      ).toBeGreaterThanOrEqual(4.5)
+    })
+  })
+
+  // Two narrow columns on a phone: «Atos dos Após-tolos», «LIVROS HISTÓRI-COS».
+  it("never hyphenates a book's or a group's name", () => {
+    const nodes = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll("mat-tree-node"),
+    )
+    expect(nodes.length).toBeGreaterThan(0)
+    for (const node of nodes) {
+      expect(getComputedStyle(node).hyphens).toBe("none")
+    }
   })
 
   it("should still announce each testament as a labelled group", () => {
@@ -318,10 +376,32 @@ describe("BookSelectorComponent", () => {
   // The other half of the deferral: skipping the scroll on the server must not
   // mean skipping it in the browser. Without this the spec above would pass for
   // an implementation that never scrolls at all.
+  // Back from a book's chapters: the list opens there, not at the book read.
+  it("scrolls to the scroll target over the selected book", async () => {
+    const scrollSpy = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockReturnValue(undefined)
+    fixture.componentRef.setInput("scrollTarget", "gen")
+    fixture.componentRef.setInput("selectedBookId", "mal")
+    fixture.detectChanges()
+    await fixture.whenStable()
+    ;(
+      component as unknown as { scrollToSelectedBook(): void }
+    ).scrollToSelectedBook()
+
+    expect(
+      (scrollSpy.mock.contexts.at(-1) as HTMLElement).getAttribute(
+        "data-book-id",
+      ),
+    ).toBe("gen")
+  })
+
   it("should still scroll to the selected book once a render happens", async () => {
     // A fixture of its own: the shared one has already rendered, and
     // afterNextRender only fires for the render that follows registration.
-    const freshFixture = TestBed.createComponent(BookSelectorComponent)
+    const freshFixture = TestBed.createComponent(BookSelectorComponent, {
+      inferTagName: true,
+    })
     const target = document.createElement("div")
     target.setAttribute("data-book-id", "gen")
     ;(freshFixture.nativeElement as HTMLElement).appendChild(target)
@@ -511,6 +591,43 @@ describe("BookSelectorComponent", () => {
 
     host.style.setProperty("--app-inset-bottom", "100px")
     expect(getComputedStyle(list).paddingBottom).toBe("8px")
+  })
+
+  it("names each introduction by what it introduces, and filters on that", () => {
+    fixture.componentRef.setInput("books", [
+      {
+        id: "pentateuco",
+        name: "Introdução",
+        shortName: "Introdução",
+        abrv: "pentateuco",
+        chapterCount: 0,
+        introSlug: "pentateuco",
+      },
+      {
+        id: "gen",
+        name: "Livro do Génesis",
+        shortName: "Génesis",
+        abrv: "Gn",
+        chapterCount: 50,
+      },
+    ])
+    component.ngOnChanges({
+      books: new SimpleChange(undefined, component.books(), true),
+    })
+    fixture.detectChanges()
+
+    expect(component.entryLabel("pentateuco")).toBe("Introdução ao Pentateuco")
+    const buttons = Array.from(
+      fixture.nativeElement.querySelectorAll("[data-book-id]"),
+    ).map((button) => (button as HTMLElement).textContent?.trim())
+    expect(buttons).toContain("Introdução ao Pentateuco")
+
+    // The API's own name says nothing: the label is what the filter finds.
+    component.filterBooks("ao pentateuco")
+    const group = (component.otDataSource.data as CanonGroup[]).find(
+      (g) => g.name === "Pentateuco",
+    )
+    expect(group?.books).toEqual(["pentateuco"])
   })
 })
 

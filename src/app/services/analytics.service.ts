@@ -246,6 +246,18 @@ function withoutReaderText(value: unknown): unknown {
 }
 
 /**
+ * The events about what the reader keeps. The tracker adds the page's address
+ * to each event, which names the chapter and verse: these go without it.
+ */
+const PLACELESS_EVENTS = [
+  "highlight",
+  "verse_copy",
+  "note_create",
+  "note_delete",
+  "notes_backup",
+]
+
+/**
  * Umami's `data-before-send` hook (set by loadTracker). Keeps what the
  * reader searched or shared out of the URLs it reports. The native shells
  * serve the app from https://localhost, so their page views would all be
@@ -256,11 +268,13 @@ export function prepareUmamiPayload(
   _type: string,
   payload: UmamiPayload,
 ): UmamiPayload {
-  const cleaned = {
-    ...payload,
-    url: withoutReaderText(payload["url"]),
-    referrer: withoutReaderText(payload["referrer"]),
-  }
+  const cleaned = PLACELESS_EVENTS.includes(payload["name"] as string)
+    ? { ...payload, url: "/", referrer: "", title: "" }
+    : {
+        ...payload,
+        url: withoutReaderText(payload["url"]),
+        referrer: withoutReaderText(payload["referrer"]),
+      }
   const platform = Capacitor.getPlatform()
   if (platform === "web") return cleaned
   return { ...cleaned, hostname: `${platform}-app`, tag: platform }

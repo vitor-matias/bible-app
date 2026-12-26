@@ -1,0 +1,113 @@
+/* The passage beside the chapter. The reading column is a flex row of the
+   chapter's pane and this one; once there are two, the split is the reader's,
+   defaulting to halves. */
+/* The host stands in the column's flex row where the pane itself would: the
+   pane then takes the column's height, and its body, not the page, scrolls. */
+study-beside {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.study-parallel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--study-rule);
+}
+
+.study-column:has(.study-parallel) .study-pane {
+  flex: 0 0 var(--study-split, 50%);
+}
+
+/* A parallel puts a second measure inside the reading column, so the columns
+   either side give up what they can spare. Ordered before the folded widths,
+   which have the same weight and must still win. */
+.text-container:has(.study-parallel) {
+  --study-rail-width: clamp(180px, 14vw, 220px);
+  --study-panel-width: clamp(280px, 22vw, 340px);
+}
+
+/* A flex item between the two panes, so it needs no offsetting of its own. */
+.split-divider {
+  flex: 0 0 9px;
+  margin: 0 -4px;
+}
+
+@media (pointer: coarse) {
+  .split-divider {
+    flex-basis: 28px;
+    margin: 0 -14px;
+  }
+}
+
+/* Named and closable, and the name is the way to read it in full. Built to the
+   panel's own head next door (a 32px control with 4px of margin over a 1px
+   rule), so the close here and the fold arrow there sit on one line. */
+.parallel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+  /* The text's left padding, so the title heads its column. */
+  padding: 0 4px 0 28px;
+  border-bottom: 1px solid var(--study-rule);
+}
+
+.parallel-close {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  margin: 4px 0;
+  border-radius: 6px;
+  font-size: var(--study-type-reading);
+}
+
+/* position: relative, so a verse's offsetTop is measured against this body,
+   which is what opens the passage on the verses cited. */
+.parallel-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The verses the reference names are set apart by the verse's own highlight
+   (.verse-highlight, on the runs of text, so poetry's lines are marked too),
+   in a light wash of the brand brown: the grey the main text uses for a verse
+   chosen weighed more than the passage it was marking, which should read as
+   text. */
+.study-parallel {
+  --study-cited: rgba(84, 61, 39, 0.09);
+}
+
+.dark-theme .study-parallel {
+  --study-cited: rgba(238, 176, 46, 0.1);
+}
+
+/* One the reader highlighted keeps its own colour. */
+.study-parallel verse.cited:not([data-mark]) {
+  --verse-highlight-color: var(--study-cited);
+}
+
+/* Ragged right once the column is split: justification needs a measure, and at
+   half a column it opens rivers and hyphenates every other line. */
+.study-column:has(.study-parallel) .bookBlock {
+  text-align: left;
+  hyphens: manual;
+}
+
+.parallel-message {
+  margin: 24px 20px;
+}
+
+.parallel-retry {
+  margin: 0 auto;
+  padding: 6px 12px;
+  font-size: var(--study-type-ui);
+}

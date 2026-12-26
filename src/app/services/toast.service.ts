@@ -9,8 +9,8 @@ import {
   NavigationStart,
   Router,
 } from "@angular/router"
-import type { Observable, Subscription } from "rxjs"
-import { filter, take } from "rxjs/operators"
+import { type Observable, type Subscription, timer } from "rxjs"
+import { filter, take, takeUntil } from "rxjs/operators"
 import { TwoActionSnackComponent } from "../components/two-action-snackbar/two-action-snackbar.component"
 import { passageLabel } from "../utils/passage-label"
 import {
@@ -32,6 +32,8 @@ export interface ToastOptions {
   /** The snackbar's button on the web ("" for none); the native toast has none. */
   action?: string
   duration?: number
+  /** Runs when the snackbar's button is pressed (web only). */
+  onAction?: () => void
 }
 
 /**
@@ -39,6 +41,9 @@ export interface ToastOptions {
  * the iOS app, a native Material snackbar in the Android app
  * (NativeChromeService).
  */
+/** How long an undo is offered: the longest Material allows, for a slow hand. */
+export const UNDO_MS = 10_000
+
 @Injectable({
   providedIn: "root",
 })
@@ -59,21 +64,78 @@ export class ToastService {
       this.nativeChrome.toast(message)
       return
     }
-    this.snackBar.open(message, options.action ?? "Fechar", {
+    const snack = this.snackBar.open(message, options.action ?? "Fechar", {
       duration: options.duration ?? 3000,
     })
+    if (options.onAction) snack.onAction().subscribe(options.onAction)
+  }
+
+  /** Whether a snackbar is on screen, for what must not cover another. */
+  get showing(): boolean {
+    return !!this.document.querySelector("mat-snack-bar-container")
   }
 
   /**
-   * Puts the snackbar showing back on top of what opened after it, as the notes
-   * do over a way back. Overlays are popovers: the browser stacks them by the
-   * order they were shown, whatever their z-index, so this shows it anew.
+   * Undo for a change made in one tap: the snackbar's message with its
+   * «Desfazer» action, or in the apps the glass toast as a button saying so
+   * ("Mt 5,3 sublinhado a azul. Toque para desfazer."). It goes after a
+   * while, when another toast replaces it, or once the reader leaves the
+   * text it is about («As minhas notas», search). Returns what takes it away
+   * sooner.
+   */
+  showUndo(message: string, undoLabel: string, undo: () => void): () => void {
+    this.returnWatch?.unsubscribe()
+    if (this.nativeChrome.enabled) {
+      const hide = this.nativeChrome.toast(undoLabel, {
+        symbol: "arrow.uturn.backward",
+        onTap: undo,
+      })
+      this.hideOffText(hide)
+      setTimeout(hide, UNDO_MS)
+      return hide
+    }
+    const snack = this.snackBar.open(message, "Desfazer", {
+      duration: UNDO_MS,
+    })
+    this.hideOffText(() => snack.dismiss())
+    snack.onAction().subscribe(undo)
+    return () => snack.dismiss()
+  }
+
+  /** Hides once, on the first page within UNDO_MS that isn't the text. */
+  private hideOffText(hide: () => void): void {
+    this.router.events
+      .pipe(
+        filter(
+          (event) =>
+            event instanceof NavigationEnd &&
+            !this.isReader(event.urlAfterRedirects),
+        ),
+        take(1),
+        takeUntil(timer(UNDO_MS)),
+      )
+      .subscribe(hide)
+  }
+
+  /**
+   * Puts the way back, if it is the snackbar showing, on top of what opened
+   * after it, as the notes do. An undo or a message stays under, as under a
+   * dialog. Overlays are popovers: the browser stacks them by the order they
+   * were shown, whatever their z-index, so this shows it anew.
    */
   bringToFront(): void {
-    const popover = this.document
-      .querySelector("mat-snack-bar-container")
+    // The latest one: a way back that another toast replaced may still be
+    // leaving the DOM.
+    const popover = [
+      ...this.document.querySelectorAll("mat-snack-bar-container"),
+    ]
+      .at(-1)
       ?.closest<HTMLElement>("[popover]")
-    if (!popover?.matches(":popover-open")) return
+    if (
+      !popover?.querySelector("app-two-action-snack") ||
+      !popover.matches(":popover-open")
+    )
+      return
     popover.hidePopover()
     // Last among the overlays too, so that their order is the stacking order
     // that styles.css reads to fade a toast under another's backdrop.
@@ -122,6 +184,19 @@ export class ToastService {
       (extras: NavigationExtras = {}) =>
         this.router.navigate(["/indice", slug], extras),
       (url) => this.isIndex(url),
+    )
+  }
+
+  /** The way back to a search's results, or its list of passages, after opening one. */
+  showReturnToSearch(query: string): void {
+    this.showWayBack(
+      "Voltar à pesquisa",
+      (extras: NavigationExtras = {}) =>
+        this.router.navigate(["/search"], {
+          queryParams: { q: query },
+          ...extras,
+        }),
+      (url) => this.firstSegment(url) === "search",
     )
   }
 
@@ -206,7 +281,10 @@ export class ToastService {
       let done = false
       if (event instanceof NavigationStart) {
         done = event.navigationTrigger === "popstate"
-        step = this.router.currentNavigation()?.extras.info === CHAPTER_STEP
+        const extras = this.router.currentNavigation()?.extras
+        // Or the page correcting its own address: search opens /tit/2, which
+        // the reader rewrites as /tt/2.
+        step = extras?.info === CHAPTER_STEP || !!extras?.replaceUrl
       } else if (event instanceof NavigationEnd) {
         const url = event.urlAfterRedirects
         const here = isOrigin(url)
@@ -230,9 +308,11 @@ export class ToastService {
   }
 
   private isIndex(url: string): boolean {
-    const [first] =
-      this.router.parseUrl(url).root.children["primary"]?.segments ?? []
-    return first?.path === "indice"
+    return this.firstSegment(url) === "indice"
+  }
+
+  private firstSegment(url: string): string | undefined {
+    return this.router.parseUrl(url).root.children["primary"]?.segments[0]?.path
   }
 
   private isChapter(url: string, urlAbrv: string, chapter: number): boolean {

@@ -1,0 +1,338 @@
+/* A reading column, not the whole window: on a desktop the rows stretched
+   edge to edge with their text at one end. */
+.book-index-container {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+@media (min-width: 900px) {
+  .book-index-container {
+    padding-top: 24px;
+  }
+}
+
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.note-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+}
+
+/* A long note shows its start; the verse opens on a tap. */
+.note {
+  font-size: 90%;
+  color: color-mix(in srgb, var(--text-color) 75%, transparent);
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.empty {
+  margin: 2rem 0;
+  text-align: center;
+}
+
+/* The book index's hover is dark grey under white text on the dark theme. */
+.group li a:hover,
+.group li a:focus-visible {
+  background-color: color-mix(in srgb, var(--text-color) 10%, var(--card-background));
+}
+
+.backup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 1rem;
+}
+
+/* iOS: the system's filled capsules, with no outline (Material's, kept on
+   Android and the website). */
+:host-context(.platform-ios.native-chrome) .backup button {
+  --mat-button-outlined-outline-color: transparent;
+  --mat-button-outlined-container-shape: 9999px;
+  background-color: color-mix(in srgb, var(--text-color) 9%, transparent);
+  color: var(--text-color);
+  min-height: 44px;
+}
+
+:host-context(.platform-ios.native-chrome) .backup mat-icon {
+  color: inherit;
+}
+
+/* The reader's own heading for a note, above its text. */
+.title {
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+.warning {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0 0 1rem;
+  padding: 12px;
+  border: 2px solid var(--text-color);
+  border-radius: 4px;
+  background-color: var(--card-background);
+}
+
+.warning mat-icon {
+  flex: none;
+}
+
+/* The website's search and filters. */
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 12px;
+  margin: 0 0 8px;
+}
+
+/* Two selects side by side on a phone, until large text needs the width. */
+.filters .search {
+  grid-column: 1 / -1;
+}
+
+.field select {
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 768px) {
+  .filters {
+    grid-template-columns: 2fr 1.4fr 1fr;
+  }
+
+  .filters .search {
+    grid-column: auto;
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 90%;
+}
+
+.field input,
+.field select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background-color: var(--background-color);
+  color: var(--text-color);
+  font: inherit;
+  font-size: 16px;
+}
+
+.field :is(input, select):focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+}
+
+.results {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.count {
+  margin: 0;
+}
+
+.results button {
+  min-height: 44px;
+}
+
+.backup button,
+.warning button,
+.empty-restore button {
+  min-height: 44px;
+}
+
+.empty-restore {
+  margin: 0;
+  text-align: center;
+}
+
+/* The website's row: the reference first and strongest, then the verses as
+   the reader paints them (verse.component.css), two lines of them at most. */
+.entry.web .label {
+  font-weight: 600;
+}
+
+.verses {
+  --mark: transparent;
+  --mark-line: currentcolor;
+  --mark-style: solid;
+  font-family: var(--font-reading);
+  font-size: 90%;
+  line-height: calc(1.5 * var(--reading-leading, 1));
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.verses[data-mark] .text {
+  background-color: var(--mark);
+  text-decoration: underline 0.08em var(--mark-line);
+  text-decoration-style: var(--mark-style);
+  text-underline-offset: 0.25em;
+  text-decoration-skip-ink: none;
+}
+
+.verses[data-mark="yellow"] {
+  --mark: var(--mark-yellow);
+  --mark-line: var(--mark-yellow-line);
+}
+
+.verses[data-mark="blue"] {
+  --mark: var(--mark-blue);
+  --mark-line: var(--mark-blue-line);
+  --mark-style: dotted;
+}
+
+.verses[data-mark="orange"] {
+  --mark: var(--mark-orange);
+  --mark-line: var(--mark-orange-line);
+  --mark-style: dashed;
+}
+
+.verses[data-mark="purple"] {
+  --mark: var(--mark-purple);
+  --mark-line: var(--mark-purple-line);
+  --mark-style: double;
+}
+
+.print-title {
+  display: none;
+}
+
+/* A colour swatch is background only: forced colours would drop it. */
+.swatch {
+  forced-color-adjust: none;
+  border: 1px solid var(--text-color);
+  box-sizing: border-box;
+}
+
+@media (forced-colors: active) {
+  .group li a {
+    border: 1px solid CanvasText;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .field :is(input, select) {
+    border-color: var(--text-color);
+  }
+
+  .group li a {
+    box-shadow: inset 0 0 0 1px var(--text-color);
+  }
+
+  .note {
+    color: var(--text-color);
+  }
+}
+
+/* Printed: the list alone, black on white from either theme, notes whole. */
+@media print {
+  :host,
+  :host *:not(.swatch) {
+    color: #000 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+
+  /* Printers leave backgrounds out unless told: this one is the colour. */
+  .swatch {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .toolbar-wrapper,
+  .intro-text,
+  .warning,
+  .backup,
+  .filters,
+  .results,
+  .verses {
+    display: none !important;
+  }
+
+  .book-index-container {
+    padding: 0;
+  }
+
+  .print-title {
+    display: block;
+    margin: 0 0 12px;
+  }
+
+  .print-title h2 {
+    margin: 0 0 4px;
+    font-size: 18pt;
+  }
+
+  .print-title p {
+    margin: 0;
+    font-size: 11pt;
+  }
+
+  .group li {
+    break-inside: avoid;
+    margin: 0;
+    border-bottom: 1px solid #000;
+  }
+
+  .group li a {
+    padding: 8px 0;
+    font-size: 11pt;
+    text-decoration: none;
+  }
+
+  .note {
+    display: block;
+    line-clamp: unset;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+
+  .swatch {
+    border: 1px solid #000;
+  }
+}

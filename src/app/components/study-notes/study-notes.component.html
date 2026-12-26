@@ -1,0 +1,58 @@
+<div class="tab-body" role="tabpanel" id="study-tabpanel-notes" aria-labelledby="study-tab-notes">
+  @if (bound(); as note) {
+  <section class="editor" aria-labelledby="study-note-cite">
+    <h2 class="group-label" id="study-note-cite">{{ note.cite.label }}</h2>
+    <label class="field-label" for="study-note-title">Título (opcional)</label>
+    <input id="study-note-title" class="field title" type="text" autocomplete="off" [attr.maxlength]="maxTitle"
+      [value]="title()" (input)="onTitle($any($event.target).value)" (blur)="onBlur($event)" />
+    <label class="field-label" for="study-note-text">Nota</label>
+    <textarea id="study-note-text" class="field" rows="7" placeholder="Escreva aqui a sua nota…"
+      [attr.maxlength]="maxNote" [value]="text()" (input)="onText($any($event.target).value)" (blur)="onBlur($event)"></textarea>
+    <p class="status">
+      @switch (status()) {
+      @case ('saved') { Guardado }
+      @case ('visit') { Guardado só até fechar esta página }
+      @case ('failed') { Não foi possível guardar. O texto fica aqui; volte a tentar. }
+      }
+    </p>
+    @if (stored()) {
+    <button type="button" class="study-quiet-button delete" (click)="deleteNote()">Apagar nota</button>
+    }
+  </section>
+  } @else if (!marks.loaded()) {
+  <p class="panel-empty small">A carregar as notas…</p>
+  } @else {
+  <p class="panel-empty small how-to">{{ chooseHint }}</p>
+  }
+  <!-- Said once per note, not at every save; the field's own line is quiet. -->
+  <p class="visually-hidden" role="status">{{ spoken() }}</p>
+  @if (marks.unsaved()) {
+  <p class="warning" role="alert">
+    As suas notas só ficam guardadas até fechar esta página. Use «Guardar uma cópia» em
+    <a routerLink="/notas">As minhas notas</a>, já, para as não perder.
+  </p>
+  }
+
+  <section class="chapter-notes" aria-labelledby="study-notes-list">
+    <h2 class="group-label" id="study-notes-list">Notas deste capítulo</h2>
+    @if (entries().length) {
+    <ul class="note-list">
+      @for (entry of entries(); track entry.verse) {
+      <li>
+        <button type="button" class="note-item" [class.current]="current(entry)" [attr.aria-current]="current(entry) ? 'true' : null"
+          (click)="open(entry)">
+          <span class="note-ref">{{ entry.note?.cite?.label }}</span>
+          @if (entry.note?.title) {
+          <span class="note-title">{{ entry.note?.title }}</span>
+          }
+          <span class="note-text">{{ entry.note?.text }}</span>
+        </button>
+      </li>
+      }
+    </ul>
+    } @else {
+    <p class="panel-empty small">Ainda não há notas neste capítulo.</p>
+    }
+    <p class="all-notes"><a routerLink="/notas">As minhas notas</a></p>
+  </section>
+</div>

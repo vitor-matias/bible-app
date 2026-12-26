@@ -3,6 +3,8 @@ import type { OnboardingResult } from "../components/onboarding/onboarding.compo
 import type { NativeOnboardingStep } from "../components/onboarding/onboarding-content"
 import type { TextSize } from "../directives/unified-gesture.directive"
 import type { PassagePickerData } from "../utils/passage-picker"
+import type { Mark } from "./marks.service"
+import type { ReadingFont, TextSpacing } from "./preferences.service"
 import type { ThemeMode } from "./theme.service"
 
 /** A tap on a native bar, its menu, the passage picker or the search field. */
@@ -22,6 +24,9 @@ export type NativeChromeAction =
         | "view-mode"
         /** Justified or ragged-right; handled by TextAlignService. */
         | "text-align"
+        /** Handled by ReadingStyleService. */
+        | `reading-font-${ReadingFont}`
+        | `text-spacing-${TextSpacing}`
         | "font-reset"
         | "bookmarks"
         | "auto-scroll"
@@ -31,6 +36,8 @@ export type NativeChromeAction =
         | "share"
         | "report"
         | "about"
+        /** The menu's «As minhas notas». */
+        | "my-notes"
         | "help"
         | "privacy"
         | "report-closed"
@@ -40,6 +47,14 @@ export type NativeChromeAction =
         | "toast-action"
         /** A tap on the passage left while the bars hide; handled here. */
         | "show-bars"
+        /** The selection bar's buttons (ReaderChrome.selection). */
+        | "selection-note"
+        | "selection-copy"
+        | "selection-share"
+        | "selection-done"
+        /** «Sublinhar versículo» and «Nota» in the system's menu over words. */
+        | "text-highlight"
+        | "text-note"
     }
   /** A size down or up; the Android sheet asks for a `step` (percent) of its own. */
   | { id: "font-decrease" | "font-increase"; step?: number }
@@ -54,10 +69,27 @@ export type NativeChromeAction =
       color: string
     }
   | { id: "bookmarks-closed" }
+  /** «As minhas notas»: a row's key, «Guardar uma cópia», a file picked for «Restaurar», the sheet closed. */
+  | { id: "notes-open"; key: string }
+  | { id: "notes-save-copy" }
+  /** The text of the file picked; null when it was too big (BACKUP_MAX_BYTES) or couldn't be read. */
+  | { id: "notes-restore"; text: string | null }
+  | { id: "notes-closed" }
   | { id: "footnote-link"; index: number }
+  /** The note sheet's text, as it changes and when it closes; its delete. */
+  | { id: "note-input" | "note-closed"; text: string }
+  | { id: "note-delete" }
+  /** A colour from Sublinhar's menu, "none" for «Sem cor». */
+  | { id: "selection-mark"; color: string }
   | { id: "footnotes-closed" }
+  /** iOS: the marks iCloud holds (untrusted), at launch and when another device changes them. */
+  | { id: "marks-cloud"; marks: unknown[] }
+  /** iOS: iCloud refused the marks for lack of space. */
+  | { id: "marks-cloud-full" }
   | { id: "search-input"; text: string }
   | { id: "search-submit"; text: string }
+  /** The search's book filter picked: a value of SearchChrome.filter's options. */
+  | { id: "search-filter"; value: string }
   | { id: "report-submit"; topic: string; details: string }
 
 /** The reader's bars: the menus and search on top; arrows and passage below. */
@@ -76,6 +108,9 @@ export interface ReaderChrome {
   viewMode: "scrolling" | "paged" | null
   /** Whether the text is set ragged-right rather than justified; null hides the choice. */
   raggedText: boolean | null
+  /** The text's typeface and spacing (ReadingStyleService); null hides the choice. */
+  readingFont: ReadingFont | null
+  textSpacing: TextSpacing | null
   autoScrollVisible: boolean
   autoScrollAvailable: boolean
   canShare: boolean
@@ -99,6 +134,22 @@ export interface ReaderChrome {
   filterOpen?: boolean
   /** The filter's text, for the field to follow when the page clears it. */
   query?: string
+  /**
+   * Verses chosen in the text ("Gn 1,1-3"): the bottom bar swaps its
+   * items for Copiar and Partilhar (selection-copy, selection-share) and the
+   * top bar shows the title with ✕ (selection-done). The bars stay while it
+   * is set. Null or absent: nothing chosen. Sublinhar opens a menu of
+   * «Sem cor» and the colours, the one the verses share ticked; a choice
+   * sends selection-mark with its id ("none" for «Sem cor»).
+   */
+  selection?: {
+    /** "Gn 1,1-3": the bar's title. */
+    title: string
+    /** "Génesis 1,1-3": what a screen reader says for the title. */
+    label: string
+    colors: { id: string; name: string; swatch: string }[]
+    color: string | null
+  } | null
 }
 
 /** The search page's bars: Back on top, the search field at the bottom. */
@@ -106,6 +157,21 @@ export interface SearchChrome {
   mode: "search"
   themeMode: ThemeMode
   query: string
+  filter?: SearchFilter
+}
+
+/**
+ * Where the words are searched: any mix of books. An option's value is its
+ * book ids (one, or a block's or testament's), ticked when all are chosen; a
+ * tap adds or removes them all. Each shell shows the list in a sheet and
+ * sends the chosen ids back once, in search-filter.
+ */
+export interface SearchFilter {
+  /** The chosen book ids, comma-separated; "" for the whole Bible. */
+  value: string
+  /** What is chosen, in a few words: "Toda a Bíblia", "4 livros". */
+  label: string
+  sections: { title: string; options: { value: string; label: string }[] }[]
 }
 
 /** A plain page's bars (e.g. the book index): Back, its title and search. */
@@ -199,6 +265,46 @@ export interface BookmarksSheetState {
   } | null
 }
 
+/**
+ * «As minhas notas» in the apps: the reader's notes and highlights, newest
+ * first, in a native list. The web keeps the rules (the order, the wording,
+ * what opens); the shells only draw and report taps. Mirrors NotesSheetState
+ * in NotesSheet.swift and the notes sheet in Sheets.kt.
+ */
+export interface NotesSheetState {
+  /** The sheet's title: "As minhas notas". */
+  title: string
+  /** Under the title: where the notes are kept. */
+  kept: string
+  /** The warning that notes are kept for this visit only; null when they are stored. */
+  warning: string | null
+  /** «Guardar uma cópia» is enabled: there is something to keep. */
+  canSave: boolean
+  /** Shown instead of the list when it is empty. */
+  empty: string
+  entries: NotesSheetEntry[]
+}
+
+export interface NotesSheetEntry {
+  /** What notes-open reports. */
+  key: string
+  /** The passage: "Mateus 5,3-5". */
+  label: string
+  /** The note's title, when it has one. */
+  title: string | null
+  /** The note's text, which the row shows the start of; null for a highlight. */
+  note: string | null
+  /** The highlight's colour; null for a note on its own. */
+  color: { id: string; name: string; swatch: string } | null
+  /** The start of the verses' text; null until the chapter is loaded, or without it. */
+  text: string | null
+  /**
+   * The start of what a screen reader says: "Mateus 5,3, sublinhado a azul, nota".
+   * The shells add the title, the note and the verses' text after it.
+   */
+  spoken: string
+}
+
 /** A verse's footnotes. Mirrors FootnotesSheetState in FootnotesSheet.swift. */
 export interface FootnotesSheetState {
   /** The verse, e.g. "Mateus 11,3". */
@@ -209,6 +315,12 @@ export interface FootnotesSheetState {
   raggedText: boolean
   /** Hyphenated as the reader's text: unless the reader chose ragged-right. */
   hyphenate: boolean
+  /** The reader's typeface: the notes are set in the system's serif for
+   *  Literata, else in its sans-serif. */
+  readingFont: ReadingFont
+  /** The reader's spacing: a factor on the line height, and em between letters. */
+  leading: number
+  tracking: number
   notes: {
     /** The note's marker, e.g. "3". */
     reference: string
@@ -225,6 +337,49 @@ export interface ReportSheetState {
   placeholder: string
   maxLength: number
 }
+
+/**
+ * The reader's own note on a verse or range, in a native sheet: a text
+ * field, ✕ and, for a note that exists, «Apagar nota». What is
+ * typed comes as note-input (as it changes) and note-closed (when the sheet
+ * goes, however); «Apagar nota» sends note-delete and closes it.
+ */
+export interface NoteSheetState {
+  /** The passage, e.g. "Mateus 5,3-4". */
+  title: string
+  text: string
+  placeholder: string
+  /** Under the field: where the note is kept. */
+  footnote: string
+  canDelete: boolean
+  /**
+   * The verse's own footnotes, shown with its note in the one sheet (a tap on
+   * the pencil and on the footnote marker open the same). Their references
+   * are links: a tap sends footnote-link with the index, then the sheet goes
+   * (note-closed follows, with the text). Absent or null where the verse has
+   * none, or where the plain editor was asked for (the bar's Nota). With
+   * footnotes the field takes no focus on its own: the keyboard would cover
+   * what was tapped to be read.
+   */
+  footnotes?: NoteFootnotes | null
+  /**
+   * Which of the two parts comes first: what was tapped. Set from the pencil,
+   * with footnotes; absent from the footnote marker (footnotes first).
+   */
+  noteFirst?: boolean
+}
+
+/** A verse's footnotes as the note sheet shows them: those of FootnotesSheetState. */
+export type NoteFootnotes = Pick<
+  FootnotesSheetState,
+  | "fontScale"
+  | "raggedText"
+  | "hyphenate"
+  | "readingFont"
+  | "leading"
+  | "tracking"
+  | "notes"
+>
 
 export interface NativeToastOptions {
   /**
@@ -252,9 +407,18 @@ export interface NativeShareOptions {
   /** Mail's subject. */
   title: string
   text: string
-  url: string
+  /** Left out when the text already ends in it. */
+  url?: string
   /** Heads the link's preview, beside the app's icon. */
   linkTitle: string
+}
+
+/** A file for the share sheet: «Guardar uma cópia» of the notes. */
+export interface NativeFileOptions {
+  /** "biblia-notas-2026-12-15.json". */
+  name: string
+  text: string
+  mime: string
 }
 
 /** The space the bars cover, in CSS pixels. */
@@ -300,6 +464,10 @@ export interface NativeChromePlugin {
   showBookmarks(state: BookmarksSheetState): Promise<SheetPresented>
   /** Refreshes the bookmarks sheet if it is still open. */
   updateBookmarks(state: BookmarksSheetState): Promise<void>
+  /** «As minhas notas», over the page; the shell picks the file for «Restaurar». */
+  showNotes(state: NotesSheetState): Promise<SheetPresented>
+  /** Refreshes the notes sheet if it is still open. */
+  updateNotes(state: NotesSheetState): Promise<void>
   showFootnotes(state: FootnotesSheetState): Promise<SheetPresented>
   showToast(options: {
     message: string
@@ -309,6 +477,14 @@ export interface NativeChromePlugin {
   /** Takes the toast down, if one is showing. */
   hideToast(): Promise<void>
   showReport(state: ReportSheetState): Promise<SheetPresented>
+  showNote(state: NoteSheetState): Promise<SheetPresented>
+  /**
+   * How many verses the words selected in the text touch (0: none, or the
+   * words are elsewhere). While there are any, the system's menu over them
+   * has «Sublinhar versículo» («versículos» for more) and «Nota» first,
+   * sent as text-highlight and text-note.
+   */
+  setTextSelection(options: { verses: number }): Promise<void>
   /** The answer to report-submit: the sheet closes, or shows `message`. */
   finishReport(result: { sent: boolean; message?: string }): Promise<void>
   /**
@@ -323,6 +499,23 @@ export interface NativeChromePlugin {
    * when it didn't come up.
    */
   share(options: NativeShareOptions): Promise<{ completed: boolean }>
+  /**
+   * The share sheet with a file: «Guardar em Ficheiros», Drive, Mail.
+   * Resolves once it closes, with whether the file went somewhere.
+   */
+  shareFile(options: NativeFileOptions): Promise<{ completed: boolean }>
+  /**
+   * iOS only: hands the native side every mark (deletion records included)
+   * to keep in iCloud. Never called on Android or the website. `first`: the
+   * page's first push of this load, which only asks: the native side reads
+   * the store, writes nothing, and replies with `marks-cloud`.
+   */
+  syncMarks(options: { marks: Mark[]; first?: boolean }): Promise<void>
+  /**
+   * Puts the text on the clipboard. `confirmed`: the system shows that it
+   * did (Android 13 and later), so the page needn't.
+   */
+  copy(options: { text: string }): Promise<{ confirmed: boolean }>
   addListener(
     eventName: "action",
     listener: (action: NativeChromeAction) => void,

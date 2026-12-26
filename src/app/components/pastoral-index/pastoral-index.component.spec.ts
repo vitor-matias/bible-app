@@ -8,6 +8,7 @@ import {
   convertToParamMap,
   NavigationEnd,
   NavigationSkipped,
+  NavigationStart,
   provideRouter,
   Router,
 } from "@angular/router"
@@ -23,6 +24,7 @@ import { HapticsService } from "../../services/haptics.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
+import { NativeNotesService } from "../../services/native-notes.service"
 import { NativeReportService } from "../../services/native-report.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
@@ -31,6 +33,7 @@ import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { ToastService } from "../../services/toast.service"
 import { forceColors, systemColor } from "../../testing/forced-colors"
+import { expectSelected, inLook } from "../../testing/selected-state"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { PastoralIndexComponent } from "./pastoral-index.component"
 import entries from "./pastoral-index.data.json"
@@ -59,6 +62,7 @@ describe("PastoralIndexComponent", () => {
   let wide: BehaviorSubject<{ matches: boolean }>
   let seo: SpyObj<SeoService>
   let toast: SpyObj<ToastService>
+  let nativeNotes: SpyObj<NativeNotesService>
   let onboarding: SpyObj<OnboardingService>
   let bookmarks: BehaviorSubject<Bookmark[]>
   let nativeBookmarks: SpyObj<NativeBookmarksService>
@@ -119,6 +123,8 @@ describe("PastoralIndexComponent", () => {
       showPicker: vi.fn(),
       trackScroll: vi.fn().mockReturnValue(() => {}),
     }
+    nativeNotes = createSpyObj("NativeNotesService", ["open"])
+    nativeNotes.open.mockResolvedValue(true)
     TestBed.configureTestingModule({
       imports: [PastoralIndexComponent],
       providers: [
@@ -134,6 +140,7 @@ describe("PastoralIndexComponent", () => {
         { provide: SeoService, useValue: seo },
         { provide: ToastService, useValue: toast },
         { provide: NativeChromeService, useValue: chrome },
+        { provide: NativeNotesService, useValue: nativeNotes },
         { provide: ThemeService, useValue: themes },
         { provide: OnboardingService, useValue: onboarding },
         {
@@ -188,7 +195,9 @@ describe("PastoralIndexComponent", () => {
         trigger: "popstate",
       } as never)
     }
-    const fixture = TestBed.createComponent(PastoralIndexComponent)
+    const fixture = TestBed.createComponent(PastoralIndexComponent, {
+      inferTagName: true,
+    })
     fixture.detectChanges()
     await fixture.whenStable()
     return fixture
@@ -399,8 +408,19 @@ describe("PastoralIndexComponent", () => {
   it("sets the intro as the themes are, not centred", async () => {
     const fixture = await open()
     const intro = fixture.nativeElement.querySelector(".index-intro")
+    const align = () => getComputedStyle(intro).textAlign
 
-    expect(getComputedStyle(intro).textAlign).toBe("justify")
+    // A wide window, justified; a tablet's narrower column is not.
+    const frame = window.frameElement as HTMLElement
+    const width = frame.style.width
+    try {
+      frame.style.width = "1280px"
+      expect(align()).toBe("justify")
+      frame.style.width = "900px"
+      expect(align()).toBe("start")
+    } finally {
+      frame.style.width = width
+    }
   })
 
   // PT Serif stayed named here after the reader moved to Literata, and the
@@ -564,14 +584,15 @@ describe("PastoralIndexComponent", () => {
 
     describe("with the real router", () => {
       /** The page at its two routes, as the app has them. */
-      async function route(url: string, desktop = false) {
+      async function route(url: string, desktop = false, native = false) {
         TestBed.configureTestingModule({
           providers: [provideLocationMocks()],
         })
-        ;(await open(undefined, false, false, desktop)).destroy()
+        ;(await open(undefined, native, false, desktop)).destroy()
         TestBed.inject(Router).resetConfig([
           { path: "indice", component: PastoralIndexComponent },
           { path: "indice/:slug", component: PastoralIndexComponent },
+          { path: "search", children: [] },
         ])
         const harness = await RouterTestingHarness.create(url)
         return {
@@ -627,6 +648,27 @@ describe("PastoralIndexComponent", () => {
         expect(location.path()).toBe("/indice")
       })
 
+      it("shows the open theme on Back from another page, in the iOS app", async () => {
+        const { harness, router, location } = await route(
+          "/indice",
+          false,
+          true,
+        )
+        router.setUpLocationChangeListener()
+        await tap(harness.fixture, "amor")
+        await router.navigateByUrl("/search")
+        const scrolled = vi.spyOn(Element.prototype, "scrollIntoView")
+
+        location.back()
+
+        const theme = await vi.waitUntil(() =>
+          document.getElementById("tema-amor"),
+        )
+        await harness.fixture.whenStable()
+        expect(location.path()).toBe("/indice/amor")
+        expect(scrolled.mock.contexts).toContain(theme)
+      })
+
       it("leaves a change of theme to the route", async () => {
         const { harness, page, router, location } = await route("/indice/agua")
         const replaceState = vi.spyOn(location, "replaceState")
@@ -637,6 +679,63 @@ describe("PastoralIndexComponent", () => {
         expect(page.entry()?.slug).toBe("amor")
         expect(replaceState).not.toHaveBeenCalled()
       })
+    })
+  })
+
+  describe("in the iOS app, leaving for another page", () => {
+    afterEach(() => {
+      history.scrollRestoration = "auto"
+    })
+
+    const leave = (
+      url = "/rm/5",
+      trigger: "imperative" | "popstate" = "imperative",
+    ) =>
+      (TestBed.inject(Router).events as unknown as Subject<unknown>).next(
+        new NavigationStart(1, url, trigger),
+      )
+
+    it("keeps WebKit from restoring the offset over the open theme", async () => {
+      const fixture = await open("amor", true)
+      leave()
+      expect(history.scrollRestoration).toBe("manual")
+
+      // The next page's entry is left as any other.
+      fixture.destroy()
+      expect(history.scrollRestoration).toBe("auto")
+    })
+
+    it("restores the list's place with no theme open", async () => {
+      await open(undefined, true)
+      history.scrollRestoration = "manual"
+      leave()
+      expect(history.scrollRestoration).toBe("auto")
+    })
+
+    it("restores a theme left by a cross-reference, after a visit to the reader", async () => {
+      const fixture = await open("amor", true)
+      history.scrollRestoration = "manual"
+      fixture.componentInstance.follow(new MouseEvent("click"), "abel")
+      expect(history.scrollRestoration).toBe("auto")
+    })
+
+    it("leaves the entry alone within the index, and on a step through history", async () => {
+      await open("amor", true)
+      leave("/indice/abel")
+      leave("/rm/5", "popstate")
+      expect(history.scrollRestoration).toBe("auto")
+    })
+
+    it("leaves Android's history as it is", async () => {
+      await open("amor", true, false, false, false, true)
+      leave()
+      expect(history.scrollRestoration).toBe("auto")
+    })
+
+    it("leaves the web's history as it is", async () => {
+      await open("amor")
+      leave()
+      expect(history.scrollRestoration).toBe("auto")
     })
   })
 
@@ -858,15 +957,24 @@ describe("PastoralIndexComponent", () => {
           .querySelector(".letters button.current")
           ?.getAttribute("aria-current"),
       ).toBe("true")
-      // The colours of the toolbar's buttons, inner label too.
+      // As every selected item on the website, inner label too.
       const current = el.querySelector(".letters button.current") as HTMLElement
-      expect(getComputedStyle(current).backgroundColor).toBe(
-        "rgb(250, 235, 215)",
+      expectSelected(
+        current,
+        "var(--background-color)",
+        current.querySelector(".mdc-button__label") as HTMLElement,
       )
-      expect(
-        getComputedStyle(current.querySelector(".mdc-button__label") as Element)
-          .color,
-      ).toBe("rgb(84, 61, 39)")
+      expectSelected(
+        el.querySelector(
+          "alphabetical-scroll-bar .current span",
+        ) as HTMLElement,
+        "var(--background-color)",
+      )
+      inLook({ native: true }, () => {
+        expect(getComputedStyle(current).backgroundColor).toBe(
+          "rgb(250, 235, 215)",
+        )
+      })
       // Windows' contrast themes drop that background: a ring marks it.
       await forceColors(true)
       try {
@@ -1019,6 +1127,38 @@ describe("PastoralIndexComponent", () => {
     const field = el.querySelector(".theme-filter") as HTMLElement
     expect(field.getBoundingClientRect().right).toBeLessThanOrEqual(375)
     expect(field.scrollWidth).toBeLessThanOrEqual(field.clientWidth + 1)
+  })
+
+  // Material's own outline was lighter than the 3:1 a control's border needs.
+  it("outlines the filter in the control border colour, in both themes", async () => {
+    const fixture = await open()
+    const el: HTMLElement = fixture.nativeElement
+    const root = document.documentElement
+    const outline = el.querySelector(
+      ".theme-filter .mdc-notched-outline__leading",
+    ) as HTMLElement
+    const colorOf = (value: string) => {
+      const probe = document.createElement("span")
+      probe.style.color = value
+      el.appendChild(probe)
+      const color = getComputedStyle(probe).color
+      probe.remove()
+      return color
+    }
+    try {
+      for (const dark of [false, true]) {
+        root.classList.toggle("dark-theme", dark)
+        const expected = colorOf("var(--control-border)")
+        expect(getComputedStyle(outline).borderTopColor).toBe(expected)
+      }
+      // The two themes' borders differ, so the loop proved the variable.
+      root.classList.remove("dark-theme")
+      const light = colorOf("var(--control-border)")
+      root.classList.add("dark-theme")
+      expect(colorOf("var(--control-border)")).not.toBe(light)
+    } finally {
+      root.classList.remove("dark-theme")
+    }
   })
 
   it("expands a theme in place, without navigating", async () => {
@@ -1723,6 +1863,17 @@ describe("PastoralIndexComponent", () => {
     )
     actions.next({ id: "search" } as NativeChromeAction)
     expect(navigate).toHaveBeenCalledWith(["/search"])
+    // The ⋯ menu's «As minhas notas», which did nothing here: the apps' list.
+    actions.next({ id: "my-notes" } as NativeChromeAction)
+    await Promise.resolve()
+    expect(nativeNotes.open).toHaveBeenCalledOnce()
+    expect(navigate).not.toHaveBeenCalledWith(["/notas"])
+    // Over another sheet it doesn't come up: the page is the way.
+    nativeNotes.open.mockResolvedValue(false)
+    actions.next({ id: "my-notes" } as NativeChromeAction)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(navigate).toHaveBeenLastCalledWith(["/notas"])
 
     fixture.destroy()
     expect(chrome.hide).toHaveBeenCalled()
@@ -2123,6 +2274,20 @@ describe("PastoralIndexComponent", () => {
       await fixture.whenStable()
       expect(themes.setTheme).toHaveBeenCalledWith("dark")
       expect(lastChrome().themeMode).toBe("dark")
+    })
+
+    it("follows the menu's typeface and spacing, and shows the choice", async () => {
+      const fixture = await open(undefined, true)
+      try {
+        actions.next({ id: "reading-font-atkinson" })
+        actions.next({ id: "text-spacing-wider" })
+        await fixture.whenStable()
+        expect(lastChrome().readingFont).toBe("atkinson")
+        expect(lastChrome().textSpacing).toBe("wider")
+      } finally {
+        actions.next({ id: "reading-font-literata" })
+        actions.next({ id: "text-spacing-normal" })
+      }
     })
 
     it("changes the text size from the menu, and tells the bars", async () => {

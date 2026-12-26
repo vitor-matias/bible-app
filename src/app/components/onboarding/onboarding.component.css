@@ -63,6 +63,15 @@
   }
 }
 
+/* A step that scrolls inside the dialog's fixed height met its window's edge
+   mid-line («Instalar a partir do navegador» showing half). Its foot fades
+   out instead of being cut, and the room under the last line is the fade's,
+   so scrolled to the end every line is whole. */
+.body.install {
+  padding-bottom: 28px;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+
 /* Shorter still (a phone on its side, a page zoomed to 400%), the picture
    and the buttons left the text a line's window: the whole dialog scrolls. */
 @media (max-height: 500px) {

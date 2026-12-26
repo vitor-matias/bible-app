@@ -5,6 +5,7 @@ import {
   type BibleReference,
   BibleReferenceService,
 } from "../../services/bible-reference.service"
+import { BookService } from "../../services/book.service"
 import { currentSectionHeading } from "../../services/native-chrome.helpers"
 import { ToastService } from "../../services/toast.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
@@ -65,6 +66,46 @@ describe("VerseSectionComponent", () => {
 
     fixture = TestBed.createComponent(VerseSectionComponent)
     component = fixture.componentInstance
+  })
+
+  // A link is built from the book's address, not from the text as printed,
+  // which production answers with a 404 ("/gen/2", "/2%20sm/21").
+  it("links a reference to its book's own address", () => {
+    vi.spyOn(TestBed.inject(BookService), "getBooks").mockReturnValue([
+      { id: "gen", abrv: "Gn", shortName: "Génesis", chapterCount: 50 },
+      { id: "2sa", abrv: "2 Sm", shortName: "2 Samuel", chapterCount: 24 },
+      {
+        id: "luk",
+        abrv: "Lc",
+        shortName: "Lucas",
+        name: "Evangelho de São Lucas",
+        chapterCount: 24,
+      },
+    ] as Book[])
+    mockBibleRef.extract.mockReturnValue([
+      { match: "2,4", index: 0, book: "gen", chapter: 2 },
+      { match: "2 Sm 21", index: 5, book: "2 Sm", chapter: 21 },
+      // By its full name, which chapter 1 would answer with the About page.
+      { match: "Lc 1", index: 14, book: "Evangelho de São Lucas", chapter: 1 },
+    ])
+    fixture.componentRef.setInput("changeLine", false)
+    setData(
+      fixture,
+      makeVerse({
+        bookId: "gen",
+        text: [{ type: "references", text: "2,4; 2 Sm 21" }],
+      }),
+    )
+    fixture.detectChanges()
+
+    const links = fixture.nativeElement.querySelectorAll(
+      "a.references, .references a",
+    ) as NodeListOf<HTMLAnchorElement>
+    expect(Array.from(links, (a) => a.getAttribute("href"))).toEqual([
+      "/gn/2",
+      "/2sm/21",
+      "/lc/1",
+    ])
   })
 
   it("should create", () => {
@@ -471,6 +512,64 @@ describe("VerseSectionComponent", () => {
       expect(words.getBoundingClientRect().width).toBeCloseTo(natural, 0)
     })
 
+    // Beside the chapter number it can't be an inline-block, and Safari has no
+    // text-justify: «As      Bem-aventuranças» on the open iPhone Duo. Outside
+    // .bookBlock here, so without the rule that hides it in Chromium.
+    it("stretches no space of a justified heading beside the chapter number", () => {
+      const host = fixture.nativeElement as HTMLElement
+      const text = "(Mc 4,1-9; Lc 8,4-8)"
+      mockBibleRef.extract.mockReturnValue([
+        { match: "Mc 4,1-9", index: 1, book: "mrk", chapter: 4, verses: [] },
+        { match: "Lc 8,4-8", index: 11, book: "luk", chapter: 8, verses: [] },
+      ])
+      fixture.componentRef.setInput("changeLine", false)
+      fixture.componentRef.setInput("besideChapterNumber", true)
+      setData(
+        fixture,
+        makeVerse({
+          text: [
+            { type: "section", tag: "s2", text: "Parábola do bom semeador" },
+            { type: "references", text },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+      expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe(
+        `Parábola do bom semeador ${text} —`,
+      )
+      // One stop for VoiceOver, not one a word.
+      expect(
+        host.querySelector("[data-section-heading]")?.getAttribute("role"),
+      ).toBe("text")
+
+      // Every space's width, column by column.
+      for (let width = 120; width <= 420; width += 10) {
+        host.style.cssText = `display: block; width: ${width}px; text-align: justify`
+        const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT)
+        while (walker.nextNode()) {
+          const node = walker.currentNode as Text
+          for (const { index } of node.data.matchAll(/[ \u00a0]/g)) {
+            const range = document.createRange()
+            range.setStart(node, index)
+            range.setEnd(node, index + 1)
+            const space = range.getBoundingClientRect().width
+            expect(space, `«${node.data}» at ${width}px`).toBeLessThan(10)
+          }
+        }
+        // The dash stays with the reference's end, never starting a line.
+        const marks = host.querySelectorAll(".headingMark")
+        const reference = host.querySelector(".references") as HTMLElement
+        expect(
+          marks[marks.length - 1].getClientRects()[0].bottom,
+          `the dash at ${width}px`,
+        ).toBeGreaterThan([...reference.getClientRects()].at(-1)?.top ?? 0)
+        expect(
+          marks[marks.length - 1].getClientRects()[0].top,
+          `the dash at ${width}px`,
+        ).toBeLessThan([...reference.getClientRects()].at(-1)?.bottom ?? 0)
+      }
+    })
+
     // An inline-block takes the column's width, not what the floated chapter
     // number leaves: a long heading beside it dropped below the number.
     it("lets a run-in heading beside the chapter number wrap beside it", () => {
@@ -504,6 +603,158 @@ describe("VerseSectionComponent", () => {
         )
       } finally {
         number.remove()
+      }
+    })
+
+    // Its last word is kept with the space after it, but still has to break.
+    it("breaks a long word beside the chapter number before it overflows", () => {
+      const host = fixture.nativeElement as HTMLElement
+      host.style.cssText =
+        "display: block; width: 160px; overflow-wrap: anywhere"
+      const number = document.createElement("div")
+      number.style.cssText = "float: left; width: 60px; height: 40px"
+      host.before(number)
+      try {
+        fixture.componentRef.setInput("changeLine", false)
+        fixture.componentRef.setInput("besideChapterNumber", true)
+        setData(
+          fixture,
+          makeVerse({
+            text: [
+              { type: "section", tag: "s2", text: "As Bem-aventuranças" },
+              { type: "references", text: "(Lc 6,20-26)" },
+            ],
+          }),
+        )
+        fixture.detectChanges()
+
+        const words = host.querySelector(
+          "[data-section-heading]",
+        ) as HTMLElement
+        const edge = host.getBoundingClientRect().right
+        for (const letter of words.querySelectorAll(".kept-space")) {
+          expect(letter.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
+        }
+        // «As Bem-» beside the number, the rest under it.
+        const range = document.createRange()
+        const long = [...(words.firstElementChild?.childNodes ?? [])].find(
+          (n) => n.textContent?.startsWith("Bem-"),
+        ) as Text
+        range.setStart(long, 0)
+        range.setEnd(long, 1)
+        expect(range.getBoundingClientRect().top).toBeCloseTo(
+          words.getBoundingClientRect().top,
+          0,
+        )
+      } finally {
+        number.remove()
+      }
+    })
+
+    // «O SENHOR é o Bom Pastor (Ez 34,11)»: the heading goes on in runs of text.
+    it("keeps the colour and spaces of the runs a heading goes on in", () => {
+      const host = fixture.nativeElement as HTMLElement
+      fixture.componentRef.setInput("changeLine", false)
+      fixture.componentRef.setInput("besideChapterNumber", true)
+      setData(
+        fixture,
+        makeVerse({
+          text: [
+            { type: "section", tag: "s2", text: "O " },
+            { type: "text", text: "Senhor", allCaps: true },
+            { type: "text", text: " é o Bom Pastor" },
+            { type: "references", text: "(Ez 34,11)" },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+
+      const heading = host.querySelector(
+        "[data-section-heading]",
+      ) as HTMLElement
+      heading.style.color = "rgb(1, 2, 3)"
+      for (const span of heading.querySelectorAll(".kept-space")) {
+        expect(getComputedStyle(span).color, span.textContent ?? "").toBe(
+          "rgb(1, 2, 3)",
+        )
+      }
+      // The space before the reference is boxed with the last run's last letter.
+      expect(heading.textContent).toBe("O Senhor é o Bom Pastor ")
+      expect(host.querySelector(".references")?.textContent?.trim()).toBe(
+        "(Ez 34,11)",
+      )
+      expect(host.querySelector(".references")?.textContent).not.toMatch(/^\s/)
+    })
+
+    // «Senhor| é o Bom Pastor»: the run's first space, boxed, indented a line.
+    it("starts no line with the space a heading's run begins with", () => {
+      const host = fixture.nativeElement as HTMLElement
+      fixture.componentRef.setInput("changeLine", false)
+      fixture.componentRef.setInput("besideChapterNumber", true)
+      setData(
+        fixture,
+        makeVerse({
+          text: [
+            { type: "section", tag: "s2", text: "O " },
+            { type: "text", text: "Senhor", allCaps: true },
+            { type: "text", text: " é o Bom Pastor " },
+            { type: "text", text: "" },
+            { type: "references", text: "(Ez 34,11)" },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+
+      const heading = host.querySelector(
+        "[data-section-heading]",
+      ) as HTMLElement
+      expect(heading.textContent).toBe("O Senhor é o Bom Pastor ")
+      const spaces = [...heading.querySelectorAll(".ref-space")]
+      expect(spaces.length).toBe(6)
+      for (let width = 60; width <= 260; width++) {
+        host.style.cssText = `display: block; width: ${width}px`
+        const start = host.getBoundingClientRect().left
+        for (const space of spaces) {
+          expect(
+            space.getBoundingClientRect().left,
+            `at ${width}px`,
+          ).toBeGreaterThan(start + 1)
+        }
+      }
+    })
+
+    // Ex 12: «par.» after a link starts with its space, boxed alone.
+    it("starts no line with the space that follows a reference's link", () => {
+      const host = fixture.nativeElement as HTMLElement
+      const text = "(Mt 26,17 par.; Lc 8,4)"
+      mockBibleRef.extract.mockReturnValue([
+        { match: "Mt 26,17", index: 1, book: "mat", chapter: 26, verses: [] },
+        { match: "Lc 8,4", index: 16, book: "luk", chapter: 8, verses: [] },
+      ])
+      fixture.componentRef.setInput("changeLine", false)
+      fixture.componentRef.setInput("besideChapterNumber", true)
+      setData(
+        fixture,
+        makeVerse({
+          text: [
+            { type: "section", tag: "s2", text: "A Páscoa" },
+            { type: "references", text },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+
+      const spaces = [...host.querySelectorAll(".kept-space > .ref-space")]
+      expect(spaces.length).toBe(4)
+      for (let width = 90; width <= 260; width++) {
+        host.style.cssText = `display: block; width: ${width}px`
+        const start = host.getBoundingClientRect().left
+        for (const space of spaces) {
+          expect(
+            space.getBoundingClientRect().left,
+            `at ${width}px`,
+          ).toBeGreaterThan(start + 1)
+        }
       }
     })
 

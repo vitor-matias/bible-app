@@ -8,7 +8,16 @@
        ("13 Pois", not "13Pois"); on screen it takes no room (.copySpace). -->
   <ng-template #copySpace><span class="copySpace">{{ " " }}</span></ng-template>
   <ng-template #noteMark>
-    <span role="button" tabindex="0" (click)="toggleFootnotes($event)" (keydown.enter)="toggleFootnotes($event)" (keydown.space)="$event.preventDefault(); toggleFootnotes($event)" class="footnoteIndicator" [attr.aria-label]="notesLabel"><ng-container *ngTemplateOutlet="noteIcon"></ng-container></span>
+    <span role="button" tabindex="0" (click)="onFootnoteMarkerClick($event)" (keydown.enter)="onFootnoteMarkerClick($event)" (keydown.space)="$event.preventDefault(); onFootnoteMarkerClick($event)" class="footnoteIndicator" [attr.aria-label]="notesLabel"><ng-container *ngTemplateOutlet="noteIcon"></ng-container></span>
+  </ng-template>
+
+  <!-- A tap on it, as on the verse's text, chooses the verse (onClick); so
+       do Enter and Space, for it is a button, the one way from a keyboard. -->
+  <ng-template #verseNumber>
+    <span class="verseNumber" [attr.role]="selectable() ? 'button' : null" [attr.tabindex]="selectable() ? 0 : null" [attr.aria-label]="numberLabel()" [attr.aria-pressed]="selectable() ? selected() : null" (keydown.enter)="chooseFromKeyboard($event)" (keydown.space)="chooseFromKeyboard($event)" (keydown.tab)="toActions($event)">{{ data().numberLabel || data().number }}</span>
+      @if (note(); as n) {
+    <span class="personalNote" role="button" tabindex="0" [attr.aria-label]="'A sua nota: ' + n.cite.label" (click)="openNote($event)" (keydown.enter)="openNote($event)" (keydown.space)="openNote($event)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
+    }
   </ng-template>
 
   <!-- Verse Number -->
@@ -21,13 +30,22 @@
     <!-- The number and its notes marker, kept on one line together and on
          the line of the verse's first word (.verseMarker). -->
     <span class="verseMarker">
-      <span class="verseNumber">{{ data().numberLabel || data().number }}</span>
+      <ng-container *ngTemplateOutlet="verseNumber"></ng-container>
       @if(hasFootnotes){
         <ng-container *ngTemplateOutlet="noteMark"></ng-container>
       }
       <ng-container *ngTemplateOutlet="copySpace"></ng-container>
     </span>
   }
+
+  <ng-template #chapterMark>
+    <div #chapterNumber class="chapterNumber" [class.supplementMark]="!!(data().chapterLabel || data().supplementLetter)">
+      {{ data().chapterLabel || data().supplementLetter || data().chapterNumber }}
+      @if (liturgicalNumber) {
+        <span class="liturgicalNumber" title="Numeração litúrgica, a dos missais e das leituras da Missa"><span class="visually-hidden">na liturgia, </span>({{ liturgicalNumber }})</span>
+      }
+    </div>
+  </ng-template>
 
   <ng-template #elementContent let-text let-i="i" let-isFirst="isFirst" let-isLast="isLast" let-isQuote="isQuote">
     <!-- Chapter Number Display -->
@@ -36,12 +54,7 @@
       @if (text.type === 'section' && (data().chapterNumberStarts || data().supplementLetter)) {
         <br>
       }
-      <div #chapterNumber class="chapterNumber" [class.supplementMark]="!!(data().chapterLabel || data().supplementLetter)">
-        {{ data().chapterLabel || data().supplementLetter || data().chapterNumber }}
-        @if (liturgicalNumber) {
-          <span class="liturgicalNumber" title="Numeração litúrgica, a dos missais e das leituras da Missa"><span class="visually-hidden">na liturgia, </span>({{ liturgicalNumber }})</span>
-        }
-      </div>
+      <ng-container *ngTemplateOutlet="chapterMark"></ng-container>
     }
 
     <!-- Regular Text and Quote Text Content -->
@@ -49,7 +62,7 @@
       @if (text.type === 'text' || text.type === 'quote') {
         @if (text.type === 'quote' && isFirstDisplayableElement(i) && data().number > 0) {
           <span class="quoteVerseNumber">
-            <span class="verseNumber">{{ data().numberLabel || data().number }}</span>
+            <ng-container *ngTemplateOutlet="verseNumber"></ng-container>
             @if(hasFootnotes){
               <ng-container *ngTemplateOutlet="noteMark"></ng-container>
             } @else {
@@ -58,30 +71,27 @@
             <ng-container *ngTemplateOutlet="copySpace"></ng-container>
           </span>
         }
-        <!-- A tap on the text opens the notes too, a bigger target than the
-             marker; the marker alone is the tab stop and the button a screen
-             reader announces, so a chapter isn't two stops per note. -->
         @if (i === unnumberedNotesAt) {
           <ng-container *ngTemplateOutlet="noteMark"></ng-container>
         }
-        <span class="verseRun" [ngClass]="{'allCaps': text.allCaps, 'italic': text.italic}" [class.interactive]="notesOnText" (click)="onTextClick($event)">{{ text.text }}</span>
+        <span class="verseRun" [ngClass]="{'allCaps': text.allCaps, 'italic': text.italic, 'noInk': text.text === '\u200b'}">{{ text.text }}</span>
       }
 
-      <!-- References -->
+      <!-- References. No .verseRun: they go with the title before them, so a
+           highlight or a link's band on the verse leaves them out. -->
       @if(text.type === "references"){
         <span class="references">
-          <!-- Part of the run, like the inter-verse gap above. -->
-          <span class="verseRun">{{ " " }}</span>
+          <span>{{ " " }}</span>
           <span class="references-block" [class.besideChapterNumber]="chapterNumberDisplayIndex === i">
             @for(part of parsedReferences.get(i); track $index){
               @if(typeof part === "object" && part.book !== data().bookId){
-                <a class="references verseRun"
-                  [routerLink]="['/', (part.book | lowercase ), part.chapter]"
+                <a class="references"
+                  [routerLink]="['/', getAbrv(part.book, part.chapter), part.chapter]"
                   [queryParams]="getVerseQueryParams(part.verses, part.crossChapter)"
                   >{{part.match}}</a
                   >
                 } @else {
-                  <span class="references verseRun">{{typeof part === "object" ? part.match : part}}</span>
+                  <span class="references">{{typeof part === "object" ? part.match : part}}</span>
                 }
               }
             </span>
@@ -101,13 +111,13 @@
           @if (!isFirst && isLast && chapterNumberDisplayIndex !== i && !shouldShowParagraph(data(), text, i)) {
             <span>
               <br>
-              <span #indentable class="verseRun" [attr.data-index]="i" [class.indent]="indentStates[i] !== false">
+              <span #indentable class="verseRun" [attr.data-index]="i" [class.indent]="indentStates[i] !== false" [class.noInk]="!text.text.trim()">
                 {{ text.text }}
               </span>
             </span>
           }
           @if (shouldShowParagraph(data(), text, i)) {
-            <span #indentable class="verseRun" [attr.data-index]="i" [class.indent]="indentStates[i] !== false">
+            <span #indentable class="verseRun" [attr.data-index]="i" [class.indent]="indentStates[i] !== false" [class.noInk]="!text.text.trim()">
               {{ text.text }}
             </span>
           }
@@ -138,13 +148,23 @@
     }
   </ng-template>
 
+  <!-- A chapter that opens in poetry with no heading: verse 0 has nothing
+       to draw the number beside. -->
+  @if (data().number === 0 && !displayGroups.length) {
+    <span class="verseText chapterAlone"><ng-container *ngTemplateOutlet="chapterMark"></ng-container></span>
+  }
+
   <!-- Text Content Loop -->
   @for (group of displayGroups; track $index; let groupIndex = $index; let isFirstGroup = $first; let isLastGroup = $last) {
     @if (group.type === 'normal') {
       @for (element of group.elements; track element.originalIndex) {
-        <span class="verseText">
-          <ng-container *ngTemplateOutlet="elementContent; context: { $implicit: element.data, i: element.originalIndex, isFirst: element.originalIndex === 0, isLast: element.originalIndex === data().text.length - 1, isQuote: false }"></ng-container>
-        </span>
+        <!-- A footnote draws nothing here, and an empty span would part the
+             words around it from their neighbours in styles.css. -->
+        @if (element.data.type !== 'footnote' || chapterNumberDisplayIndex === element.originalIndex) {
+          <span class="verseText">
+            <ng-container *ngTemplateOutlet="elementContent; context: { $implicit: element.data, i: element.originalIndex, isFirst: element.originalIndex === 0, isLast: element.originalIndex === data().text.length - 1, isQuote: false }"></ng-container>
+          </span>
+        }
       }
     } @else {
       @let firstElement = group.elements[0];

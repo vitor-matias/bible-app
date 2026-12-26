@@ -1,14 +1,18 @@
+import { Component, inject } from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { provideRouter, Router } from "@angular/router"
+import { RouterTestingHarness } from "@angular/router/testing"
 import { of, Subject } from "rxjs"
 import type { Mock } from "vitest"
+import { page } from "vitest/browser"
 
-import { OLD_TESTAMENT_GROUPS } from "../../bible-canon"
+import { CHOOSE_CHAPTER, OLD_TESTAMENT_GROUPS } from "../../bible-canon"
 import { BookService } from "../../services/book.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
+import { cssColor, expectOutlined, inLook } from "../../testing/selected-state"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { BookIndexComponent } from "./book-index.component"
 
@@ -17,8 +21,14 @@ describe("BookIndexComponent", () => {
   let element: HTMLElement
   let seoSpy: SpyObj<SeoService>
 
-  function book(id: string, name: string, abrv: string): Book {
-    return { id, name, shortName: name, abrv, chapterCount: 1 } as Book
+  function book(
+    id: string,
+    name: string,
+    abrv: string,
+    chapterCount = 1,
+    shortName = name,
+  ): Book {
+    return { id, name, shortName, abrv, chapterCount } as Book
   }
 
   /**
@@ -27,7 +37,7 @@ describe("BookIndexComponent", () => {
    * and the synthetic entries BookService appends to books$.
    */
   const books: Book[] = [
-    book("gen", "Génesis", "Gn"),
+    book("gen", "Livro do Génesis", "Gn", 50, "Génesis"),
     book("exo", "Êxodo", "Ex"),
     // "lev", "num" and "deu" are deliberately absent from this stub.
     book("jos", "Josué", "Js"),
@@ -58,7 +68,9 @@ describe("BookIndexComponent", () => {
       ],
     }).compileComponents()
 
-    fixture = TestBed.createComponent(BookIndexComponent)
+    fixture = TestBed.createComponent(BookIndexComponent, {
+      inferTagName: true,
+    })
     fixture.detectChanges()
     element = fixture.nativeElement as HTMLElement
   }
@@ -88,6 +100,63 @@ describe("BookIndexComponent", () => {
     expect(hrefs()).toContain("/ap/1")
   })
 
+  it("names each book by its short name", () => {
+    const names = Array.from(element.querySelectorAll(".group li a"), (a) =>
+      a.textContent?.trim(),
+    )
+    expect(names[0]).toBe("Génesis")
+    expect(element.textContent).not.toContain("Livro do Génesis")
+  })
+
+  it("asks for a book and a chapter in the intro line", () => {
+    const intro = element.querySelector(".intro-text")?.textContent
+    expect(intro).toContain("Escolha um livro e um capítulo.")
+    expect(intro).not.toContain("primeiro capítulo")
+  })
+
+  // In two pieces, WebKit's text autosizing enlarged it on an iPad.
+  it("keeps the intro line in one piece of text", () => {
+    const pieces = [
+      ...(element.querySelector(".intro-text")?.childNodes ?? []),
+    ].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())
+    expect(pieces).toHaveLength(1)
+  })
+
+  // An ordinary click asks the reader for the chapter list; the address is
+  // the first chapter's, as before.
+  it.each([
+    ["a book of many chapters", "/gn/1", CHOOSE_CHAPTER],
+    ["a book of one chapter", "/ex/1", undefined],
+    ["the pastoral index", "/indice", undefined],
+  ])("opens %s with the right intent", async (_, href, info) => {
+    const navigate = vi
+      .spyOn(TestBed.inject(Router), "navigateByUrl")
+      .mockResolvedValue(true)
+
+    element.querySelector<HTMLElement>(`a[href="${href}"]`)?.click()
+
+    expect(navigate).toHaveBeenCalled()
+    expect(navigate.mock.lastCall?.[1]?.info).toBe(info)
+  })
+
+  // The reader reads it as it is built: the real router still has it then.
+  it("hands the intent to the page the click opens", async () => {
+    let seen: unknown
+    @Component({ template: "" })
+    class Probe {
+      constructor() {
+        seen = inject(Router).currentNavigation()?.extras.info
+      }
+    }
+    const router = TestBed.inject(Router)
+    router.resetConfig([{ path: ":book/:chapter", component: Probe }])
+    const outlet = await RouterTestingHarness.create()
+    element.querySelector<HTMLElement>('a[href="/gn/1"]')?.click()
+    await outlet.fixture.whenStable()
+
+    expect(seen).toBe(CHOOSE_CHAPTER)
+  })
+
   it("groups the books by testament and by canon group", () => {
     const testaments = Array.from(element.querySelectorAll("h2")).map(
       (heading) => heading.textContent?.trim(),
@@ -103,6 +172,48 @@ describe("BookIndexComponent", () => {
     expect(groups.at(-1)).toBe("Apocalipse")
     expect(hrefs().at(-1)).toBe("/indice")
     expect(hrefs().at(-2)).toBe("/ap/1")
+  })
+
+  it("lists the books as rows on a hairline on the website, boxes in the apps", async () => {
+    const row = element.querySelector(".group li a") as HTMLElement
+    const container = element.querySelector(
+      ".book-index-container",
+    ) as HTMLElement
+    const { innerWidth, innerHeight } = window
+
+    inLook({}, () => {
+      const style = getComputedStyle(row)
+      expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)")
+      expect(style.borderBottomWidth).toBe("1px")
+      expect(style.paddingLeft).toBe("0px")
+      expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    })
+    inLook({ native: true }, () => {
+      const style = getComputedStyle(row)
+      expect(style.backgroundColor).toBe(cssColor("var(--card-background)"))
+      expect(style.borderBottomWidth).toBe("0px")
+    })
+    await page.viewport(1200, 700)
+    try {
+      inLook({}, () =>
+        expect(getComputedStyle(container).maxWidth).toBe("960px"),
+      )
+      inLook({ native: true }, () =>
+        expect(getComputedStyle(container).maxWidth).toBe("none"),
+      )
+    } finally {
+      await page.viewport(innerWidth, innerHeight)
+    }
+  })
+
+  // sans-serif was Helvetica on an iPhone, where the rest of the app is Roboto.
+  it("is set in the app's interface font, as the body's", () => {
+    const page = element.querySelector(".book-index-container") as HTMLElement
+
+    expect(getComputedStyle(page).fontFamily).toBe(
+      getComputedStyle(document.body).fontFamily,
+    )
+    expect(getComputedStyle(page).fontFamily).toContain("Roboto")
   })
 
   it("gives the page a single h1 naming it", () => {
@@ -175,6 +286,28 @@ describe("BookIndexComponent", () => {
     // The chrome is still there, so the reader is not stranded.
     expect(hrefs()).toContain("/")
   })
+  it("has a brown bar with cream title and outlined icons, and no pills", async () => {
+    await setup()
+    const fixture = TestBed.createComponent(BookIndexComponent)
+    fixture.detectChanges()
+    const host = fixture.nativeElement as HTMLElement
+    const style = (selector: string) =>
+      getComputedStyle(host.querySelector(selector) as Element)
+    for (const selector of [".toolbar-title", ".backButton", ".searchButton"]) {
+      expect(style(selector).backgroundColor).toBe("rgba(0, 0, 0, 0)")
+    }
+    for (const selector of [".toolbar-title", ".backButton mat-icon"]) {
+      expect(style(selector).color).toBe("rgb(250, 235, 215)")
+    }
+    expectOutlined(host.querySelector(".backButton"))
+    expectOutlined(host.querySelector(".searchButton"))
+    const back = host.querySelector(".backButton") as HTMLElement
+    expect(style(".backButton").height).toBe("48px")
+    expect(style(".backButton mat-icon").fontSize).toBe("24px")
+    expect(style(".searchButton mat-icon").fontSize).toBe("24px")
+    back.focus()
+    expect(style(".backButton").outlineColor).toBe("rgb(250, 235, 215)")
+  })
 })
 
 describe("BookIndexComponent in the iOS app", () => {
@@ -213,8 +346,52 @@ describe("BookIndexComponent in the iOS app", () => {
         },
       ],
     }).compileComponents()
-    fixture = TestBed.createComponent(BookIndexComponent)
+    fixture = TestBed.createComponent(BookIndexComponent, {
+      inferTagName: true,
+    })
     fixture.detectChanges()
+  })
+
+  it("keeps the full names, the old line and plain links", async () => {
+    TestBed.resetTestingModule()
+    await TestBed.configureTestingModule({
+      imports: [BookIndexComponent],
+      providers: [
+        provideRouter([]),
+        { provide: NativeChromeService, useValue: nativeChrome },
+        { provide: ThemeService, useValue: { currentMode: "dark" } },
+        {
+          provide: BookService,
+          useValue: {
+            books$: of([
+              {
+                id: "gen",
+                name: "Livro do Génesis",
+                shortName: "Génesis",
+                chapterCount: 50,
+              },
+            ]),
+            getUrlAbrv: () => "gn",
+          },
+        },
+        { provide: SeoService, useValue: { updateForBookIndex: vi.fn() } },
+      ],
+    }).compileComponents()
+    const app = TestBed.createComponent(BookIndexComponent)
+    app.detectChanges()
+    const element = app.nativeElement as HTMLElement
+    const navigate = vi
+      .spyOn(TestBed.inject(Router), "navigateByUrl")
+      .mockResolvedValue(true)
+    const link = element.querySelector('a[href="/gn/1"]') as HTMLElement
+
+    link.click()
+
+    expect(link.textContent?.trim()).toBe("Livro do Génesis")
+    expect(element.querySelector(".intro-text")?.textContent).toContain(
+      "desde o primeiro capítulo",
+    )
+    expect(navigate.mock.lastCall?.[1]?.info).toBeUndefined()
   })
 
   it("shows the native bar instead of the brown web toolbar", () => {

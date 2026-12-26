@@ -45,6 +45,20 @@ export function psalmFromLiturgical(
 }
 
 /**
+ * The psalm that has a verse the liturgy cites, and how many verses lower it
+ * is there. Its Psalm 113 goes on, from verse 9, in this edition's 115,
+ * printed "(113,9-26)".
+ */
+export function psalmOfLiturgicalVerse(
+  liturgical: number,
+  verse: number,
+): { psalm: number; shift: number } | null {
+  if (liturgical === 113 && verse >= 9) return { psalm: 115, shift: 8 }
+  const start = psalmFromLiturgical(liturgical)
+  return start && { psalm: start.psalm, shift: 0 }
+}
+
+/**
  * Whether a bare psalm number could mean two different psalms: this edition's
  * psalm of that number, or the one the liturgy numbers so. Psalm 9 and 147
  * open in the same psalm either way.
@@ -67,8 +81,8 @@ export function parsePsalmPair(
 ): { psalm: number; book: string; rest: string; verse?: number } | null {
   const number = String.raw`\d{1,3}(?:\s*-\s*\d{1,3})?\s*[A-Za-z]?`
   const match = new RegExp(
-    String.raw`^\s*(?<book>\p{L}+\.?)\s*(?<first>${number})\s*\(\s*(?<second>${number})\s*\)\s*(?<rest>.*)$`,
-    "u",
+    String.raw`^\s*(?<book>(?:Livro\s+dos\s+)?\p{L}+\.?)\s*(?<first>${number})\s*\(\s*(?<second>${number})\s*\)\s*(?<rest>.*)$`,
+    "iu",
   ).exec(text)
   if (!match?.groups) return null
   const { book, first, second, rest } = match.groups

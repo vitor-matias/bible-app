@@ -9,6 +9,7 @@ import { ActivatedRoute, Router } from "@angular/router"
 import { Capacitor } from "@capacitor/core"
 import { BehaviorSubject, of, Subject } from "rxjs"
 import type { Mock } from "vitest"
+import { page } from "vitest/browser"
 import { PRIVACY_POLICY_URL } from "../../config"
 import { AnalyticsService } from "../../services/analytics.service"
 import {
@@ -22,20 +23,38 @@ import {
   BuildVersionService,
   type DisplayVersion,
 } from "../../services/build-version.service"
+import { MARK_COLORS } from "../../services/marks.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { NativeChromeAction } from "../../services/native-chrome.types"
+import { NativeFootnotesService } from "../../services/native-footnotes.service"
+import { NativeNotesService } from "../../services/native-notes.service"
 import { NativeReportService } from "../../services/native-report.service"
 import { NetworkService } from "../../services/network.service"
+import { NotesService } from "../../services/notes.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PICKER_HINT_DELAY_MS } from "../../services/passage-picker-hint.service"
+import { ReadingStyleService } from "../../services/reading-style.service"
+import { StudyModeService } from "../../services/study-mode.service"
 import { ThemeService } from "../../services/theme.service"
+import { VerseSelectionService } from "../../services/verse-selection.service"
+import { contrastRatio } from "../../testing/contrast"
+import {
+  expectBarRing,
+  expectOutlined,
+  inLook,
+} from "../../testing/selected-state"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
 import {
   MENU_BUTTON,
   ReaderMenuComponent,
 } from "../reader-menu/reader-menu.component"
 import { ReportProblemComponent } from "../report-problem/report-problem.component"
+import { StudyShortcutsComponent } from "../study-shortcuts/study-shortcuts.component"
+import {
+  TextThemeSheetComponent,
+  type TextThemeSheetData,
+} from "../text-theme-sheet/text-theme-sheet.component"
 import { HeaderComponent } from "./header.component"
 
 describe("HeaderComponent", () => {
@@ -48,6 +67,7 @@ describe("HeaderComponent", () => {
   let bottomSheetSpy: SpyObj<MatBottomSheet>
   let bookmarkSheetDismissed: Subject<void>
   let bookmarkSheetRef: {
+    instance?: { turnTo: Mock }
     dismiss: Mock
     afterDismissed: () => unknown
   }
@@ -124,6 +144,10 @@ describe("HeaderComponent", () => {
         { provide: MatBottomSheet, useValue: bottomSheetSpy },
         { provide: MatDialog, useValue: dialogSpy },
         { provide: AnalyticsService, useValue: analyticsServiceSpy },
+        {
+          provide: NativeFootnotesService,
+          useValue: { enabled: false, forNoteSheet: vi.fn() },
+        },
         { provide: OnboardingService, useValue: onboardingServiceSpy },
         { provide: BuildVersionService, useValue: buildVersionSpy },
         { provide: AppPromoService, useValue: appPromoSpy },
@@ -154,6 +178,23 @@ describe("HeaderComponent", () => {
         configurable: true,
         writable: true,
       })
+    }
+  })
+
+  // The header's colour, unscoped, reached every toggle in the app: the «Texto
+  // e tema» sheet's choices were brown on the dark theme.
+  it("keeps its toggles' cream to itself", () => {
+    const outside = document.createElement("span")
+    outside.className = "mat-button-toggle-label-content"
+    document.body.append(outside)
+    try {
+      const pill = fixture.nativeElement.querySelector(
+        ".mat-button-toggle-label-content",
+      ) as HTMLElement
+      expect(getComputedStyle(pill).color).toBe("rgb(250, 235, 215)")
+      expect(getComputedStyle(outside).color).not.toBe("rgb(250, 235, 215)")
+    } finally {
+      outside.remove()
     }
   })
 
@@ -262,10 +303,13 @@ describe("HeaderComponent", () => {
         for (const control of controls) {
           control?.focus()
           expect(control?.matches(":focus-visible")).toBe(true)
-          const style = getComputedStyle(control as HTMLElement)
+          // The passage's ring follows the outline's curve, on the toggle.
+          const style = getComputedStyle(
+            control?.closest("mat-button-toggle") ?? (control as HTMLElement),
+          )
           expect(style.outlineStyle).toBe("solid")
           expect(style.outlineWidth).toBe("2px")
-          expect(style.outlineColor).toBe("rgb(84, 61, 39)")
+          expect(style.outlineColor).toBe("rgb(250, 235, 215)")
         }
       }
     } finally {
@@ -278,6 +322,148 @@ describe("HeaderComponent", () => {
       const { width, height } = toggle.getBoundingClientRect()
       expect(width).toBeGreaterThanOrEqual(44)
       expect(height).toBeGreaterThanOrEqual(44)
+    }
+  })
+
+  it("puts cream text and icons straight on the brown, each control in a faint ring", () => {
+    const host = fixture.nativeElement as HTMLElement
+    const root = document.documentElement
+    const wasDark = root.classList.contains("dark-theme")
+    try {
+      for (const dark of [false, true]) {
+        root.classList.toggle("dark-theme", dark)
+        expect(
+          getComputedStyle(host.querySelector("mat-toolbar") as Element)
+            .backgroundColor,
+        ).toBe("rgb(84, 61, 39)")
+        for (const selector of [
+          ".menuButton",
+          ".searchButton",
+          ".bookSelectorButton mat-button-toggle",
+          ".bookSelectorButton",
+        ]) {
+          const style = getComputedStyle(
+            host.querySelector(selector) as Element,
+          )
+          if (selector === ".bookSelectorButton") expectBarRing(style)
+          else {
+            expect(style.backgroundColor, selector).toBe("rgba(0, 0, 0, 0)")
+          }
+          expect(style.boxShadow, selector).toBe("none")
+          expect(style.borderTopWidth, selector).toBe(
+            selector === ".bookSelectorButton" ? "1px" : "0px",
+          )
+        }
+        expectOutlined(host.querySelector(".menuButton"))
+        expectOutlined(host.querySelector(".searchButton"))
+        for (const selector of [
+          ".menuButton mat-icon",
+          ".search-icon",
+          ".mat-button-toggle-label-content",
+        ]) {
+          expect(
+            getComputedStyle(host.querySelector(selector) as Element).color,
+            selector,
+          ).toBe("rgb(250, 235, 215)")
+        }
+      }
+    } finally {
+      root.classList.toggle("dark-theme", wasDark)
+    }
+  })
+
+  it("draws a slim outline round the passage, its buttons' 44 px overhanging it", () => {
+    const host = fixture.nativeElement as HTMLElement
+    const group = host.querySelector(".bookSelectorButton") as HTMLElement
+    const box = group.getBoundingClientRect()
+    expect(box.height).toBe(36)
+    for (const button of group.querySelectorAll(".mat-button-toggle-button")) {
+      const { left, width } = button.getBoundingClientRect()
+      for (const y of [box.top - 3, box.bottom + 3]) {
+        const hit = document.elementFromPoint(left + width / 2, y)
+        expect(button.contains(hit)).toBe(true)
+      }
+    }
+  })
+
+  it("parts the book from the chapter with a hairline, each half rounded at its end", () => {
+    const [book, chapter] = (
+      fixture.nativeElement as HTMLElement
+    ).querySelectorAll(".bookSelectorButton mat-button-toggle")
+    expect(getComputedStyle(book).backgroundImage).toBe("none")
+    expect(getComputedStyle(chapter).backgroundImage).toContain(
+      "linear-gradient",
+    )
+    expect(getComputedStyle(book).borderTopLeftRadius).toBe("9999px")
+    expect(getComputedStyle(book).borderTopRightRadius).toBe("0px")
+    expect(getComputedStyle(chapter).borderTopLeftRadius).toBe("0px")
+    expect(getComputedStyle(chapter).borderTopRightRadius).toBe("9999px")
+  })
+
+  it("draws the menu and search icons at one size", () => {
+    for (const selector of [".menuButton mat-icon", ".search-icon"]) {
+      const style = getComputedStyle(
+        fixture.nativeElement.querySelector(selector),
+      )
+      expect(style.width, selector).toBe("24px")
+      expect(style.fontSize, selector).toBe("24px")
+    }
+  })
+
+  // After the chapter alone, only the chapter looked like it opened a list.
+  it("draws a ▾ on the book and on the chapter, outside their accessible names", () => {
+    const halves = (fixture.nativeElement as HTMLElement).querySelectorAll(
+      ".bookSelectorButton .mat-button-toggle-button",
+    )
+    expect(halves.length).toBe(2)
+    for (const half of halves) {
+      expect(getComputedStyle(half, "::after").borderTopWidth).toBe("4px")
+      expect(getComputedStyle(half, "::after").content).toBe('""')
+    }
+  })
+
+  // A long name pushed the chapter and the buttons into each other.
+  it("shortens the book name, never the rest, on narrow phones", async () => {
+    const host = fixture.nativeElement as HTMLElement
+    bookmarkServiceSpy.getBookmark.mockReturnValue({
+      bookId: "gen",
+      chapter: 119,
+      color: "red",
+      timestamp: 1,
+    })
+    try {
+      for (const width of [320, 360]) {
+        await page.viewport(width, 600)
+        component.updateMobile()
+        fixture.componentRef.setInput("book", {
+          ...component.book(),
+          shortName: "Segunda Carta aos Tessalonicenses",
+        })
+        fixture.componentRef.setInput("chapterNumber", 119)
+        fixture.detectChanges()
+
+        const box = (selector: string) =>
+          (host.querySelector(selector) as Element).getBoundingClientRect()
+        const [book, chapter] = host.querySelectorAll<HTMLElement>(
+          ".bookSelectorButton mat-button-toggle",
+        )
+        const name = book.querySelector(
+          ".mat-button-toggle-label-content",
+        ) as HTMLElement
+        expect(box(".menuButton").right).toBeLessThanOrEqual(
+          book.getBoundingClientRect().left,
+        )
+        expect(chapter.getBoundingClientRect().right).toBeLessThanOrEqual(
+          box(".searchButton").left,
+        )
+        expect(name.scrollWidth).toBeGreaterThan(name.clientWidth)
+        expect(getComputedStyle(name).textOverflow).toBe("ellipsis")
+        expect(chapter.scrollWidth).toBeLessThanOrEqual(chapter.clientWidth)
+        expect(box(".menuButton").width).toBeGreaterThanOrEqual(44)
+        expect(box(".searchButton").width).toBeGreaterThanOrEqual(44)
+      }
+    } finally {
+      await page.viewport(800, 600)
     }
   })
 
@@ -350,6 +536,293 @@ describe("HeaderComponent", () => {
     expect(dialogSpy.open).not.toHaveBeenCalled()
   })
 
+  // The menu's «As minhas notas».
+  it("goes to the reader's notes from the menu", () => {
+    component.openMyNotes()
+
+    expect(routerSpy.navigate).toHaveBeenCalledWith(["/notas"])
+  })
+
+  describe("study mode's entry in the menu", () => {
+    let study: StudyModeService
+
+    /** The window as wide as study mode needs, or not: the service measures a real one. */
+    const setWindow = (wide: boolean) =>
+      (study as unknown as { wide: { set: (wide: boolean) => void } }).wide.set(
+        wide,
+      )
+    const render = () => {
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+    }
+    const setBook = (id: string) => {
+      fixture.componentRef.setInput("book", {
+        id,
+        name: id,
+        shortName: id,
+        abrv: id,
+        chapterCount: 50,
+      })
+      render()
+    }
+
+    beforeEach(() => {
+      localStorage.removeItem("studyMode")
+      study = TestBed.inject(StudyModeService)
+    })
+
+    afterEach(() => {
+      localStorage.removeItem("studyMode")
+    })
+
+    // Nothing to offer below 1024 px, and in the apps the service never says it can.
+    it("is not offered where study mode cannot be shown", () => {
+      setWindow(false)
+      render()
+
+      expect(component.studyModeItem).toBeNull()
+    })
+
+    it("offers the way in, then the way back out", () => {
+      setWindow(true)
+      render()
+      expect(component.studyModeItem).toBe("off")
+
+      study.setEnabled(true)
+      render()
+      expect(component.studyModeItem).toBe("on")
+    })
+
+    // The About page and the index have no study layout.
+    it("is not offered on the About page or the index", () => {
+      setWindow(true)
+
+      setBook("about")
+      expect(component.studyModeItem).toBeNull()
+
+      setBook("indice/amor")
+      expect(component.studyModeItem).toBeNull()
+    })
+
+    // Its code loads with the first look at the list, not with the page.
+    it("opens the list of study mode's keys", async () => {
+      component.openShortcuts()
+
+      await vi.waitFor(() => expect(dialogSpy.open).toHaveBeenCalled())
+      expect(dialogSpy.open.mock.lastCall?.[0]).toBe(StudyShortcutsComponent)
+    })
+
+    it("turns study mode on from the menu and counts it", () => {
+      setWindow(true)
+
+      component.onToggleStudyMode()
+
+      expect(study.enabled()).toBe(true)
+      expect(analyticsServiceSpy.track).toHaveBeenCalledWith(
+        "study_mode_toggle",
+        expect.objectContaining({ enabled: true, book: "gen" }),
+      )
+    })
+
+    // The toolbar's own search and book chip give way to the one row.
+    it("swaps the toolbar for the one-row chrome once the layout is drawn", () => {
+      const toolbar = () => fixture.nativeElement.querySelector("mat-toolbar")
+      const chrome = () => fixture.nativeElement.querySelector(".study-chrome")
+      expect(toolbar()).not.toBeNull()
+
+      study.layoutDrawn.set(true)
+      render()
+
+      expect(toolbar()).toBeNull()
+      expect(chrome()).not.toBeNull()
+      expect(chrome().querySelector(".menuButton")).not.toBeNull()
+    })
+
+    // The reader's floating arrows are not in this layout: the chrome row has them.
+    describe("the chapter steps in the one-row chrome", () => {
+      const step = (which: "prev" | "next") =>
+        fixture.nativeElement.querySelector(
+          `.study-chrome .chrome-step.${which}-chapter`,
+        ) as HTMLButtonElement
+
+      beforeEach(() => {
+        study.layoutDrawn.set(true)
+        fixture.componentRef.setInput("canGoPrevious", true)
+        fixture.componentRef.setInput("canGoNext", true)
+        render()
+      })
+
+      it("names the steps and asks the reader for them", () => {
+        const previous = vi.fn()
+        const next = vi.fn()
+        component.previous.subscribe(previous)
+        component.next.subscribe(next)
+
+        expect(step("prev").getAttribute("aria-label")).toBe(
+          "Capítulo anterior",
+        )
+        expect(step("next").getAttribute("aria-label")).toBe(
+          "Capítulo seguinte",
+        )
+        step("prev").click()
+        step("next").click()
+
+        expect(previous).toHaveBeenCalledTimes(1)
+        expect(next).toHaveBeenCalledTimes(1)
+      })
+
+      it("is off at the Bible's ends", () => {
+        fixture.componentRef.setInput("canGoPrevious", false)
+        render()
+        expect(step("prev").disabled).toBe(true)
+        expect(step("next").disabled).toBe(false)
+
+        fixture.componentRef.setInput("canGoPrevious", true)
+        fixture.componentRef.setInput("canGoNext", false)
+        render()
+        expect(step("prev").disabled).toBe(false)
+        expect(step("next").disabled).toBe(true)
+      })
+
+      // The one page whose top bar was not the header's brown.
+      it.each([false, true])(
+        "is brown with cream, as the header (dark: %s)",
+        (dark) => {
+          const chrome = fixture.nativeElement.querySelector(
+            ".study-chrome",
+          ) as HTMLElement
+          const middle = chrome.querySelector(".chrome-middle") as HTMLElement
+          // What the trail puts there: a link and the page's heading.
+          const link = middle.appendChild(document.createElement("a"))
+          const heading = middle.appendChild(document.createElement("h1"))
+          link.href = "/"
+          step("next").style.transition = "none"
+
+          inLook({ dark }, () => {
+            const fill = getComputedStyle(chrome).backgroundColor
+            expect(fill).toBe("rgb(84, 61, 39)")
+            expect(getComputedStyle(chrome).borderBottomWidth).toBe("0px")
+            for (const element of [
+              link,
+              heading,
+              step("prev"),
+              chrome.querySelector(".menuButton") as HTMLElement,
+            ]) {
+              expect(
+                contrastRatio(getComputedStyle(element).color, fill),
+              ).toBeGreaterThanOrEqual(4.5)
+            }
+            step("next").focus()
+            expect(getComputedStyle(step("next")).outlineColor).toBe(
+              "rgb(250, 235, 215)",
+            )
+
+            fixture.componentRef.setInput("canGoNext", false)
+            render()
+            const off = getComputedStyle(step("next"))
+            expect(off.opacity).toBe("1")
+            expect(off.color).not.toBe(getComputedStyle(step("prev")).color)
+            expect(contrastRatio(off.color, fill, fill)).toBeGreaterThanOrEqual(
+              3,
+            )
+            fixture.componentRef.setInput("canGoNext", true)
+            render()
+          })
+        },
+      )
+
+      it("outlines the menu and the steps, a step that is off more faintly", () => {
+        expectOutlined(
+          fixture.nativeElement.querySelector(".study-chrome .menuButton"),
+        )
+        expectOutlined(step("prev"))
+        expectOutlined(step("next"))
+        fixture.componentRef.setInput("canGoNext", false)
+        render()
+        const colour = (button: HTMLElement) =>
+          getComputedStyle(button, "::after").borderTopColor
+        expect(colour(step("next"))).not.toBe(colour(step("prev")))
+      })
+
+      it("has 44px targets, the menu's too", () => {
+        for (const button of [
+          step("next"),
+          fixture.nativeElement.querySelector(".study-chrome .menuButton"),
+        ]) {
+          const box = button.getBoundingClientRect()
+          expect(box.width).toBeGreaterThanOrEqual(44)
+          expect(box.height).toBeGreaterThanOrEqual(44)
+        }
+      })
+    })
+  })
+
+  // The toolbar and the one-row chrome each draw their own menu button: the
+  // swap destroyed the one the reader was on, and the focus fell to the page.
+  describe("the focus across the swap of chrome", () => {
+    let study: StudyModeService
+    const menuButton = () =>
+      fixture.nativeElement.querySelector(MENU_BUTTON) as HTMLElement
+    const swapTo = async (drawn: boolean) => {
+      study.layoutDrawn.set(drawn)
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+      await fixture.whenStable()
+      TestBed.tick()
+    }
+
+    beforeEach(() => {
+      study = TestBed.inject(StudyModeService)
+    })
+
+    it("goes to the new menu button after Modo de estudo is chosen", async () => {
+      const toolbarButton = menuButton()
+      toolbarButton.focus()
+      component.onToggleStudyMode()
+      // The layout's chunk is still on its way: the toolbar is what is drawn.
+      await swapTo(false)
+      expect(document.activeElement).toBe(toolbarButton)
+
+      await swapTo(true)
+
+      expect(menuButton()).not.toBe(toolbarButton)
+      expect(menuButton().closest(".study-chrome")).not.toBeNull()
+      // Its chrome is brown, as the toolbar: the same cream ring.
+      expect(getComputedStyle(menuButton()).outlineColor).toBe(
+        "rgb(250, 235, 215)",
+      )
+      expect(document.activeElement).toBe(menuButton())
+    })
+
+    // The window narrowed with the menu open: it closed with its button.
+    it("goes to the new menu button when the layout goes with the menu open", async () => {
+      await swapTo(true)
+      // Inside the chrome, so that it goes with it, as the menu does with its button.
+      const panel = fixture.nativeElement
+        .querySelector(".study-chrome")
+        .appendChild(document.createElement("div"))
+      panel.className = "mat-mdc-menu-panel"
+      panel.appendChild(document.createElement("button")).focus()
+      expect(document.activeElement?.closest(".mat-mdc-menu-panel")).toBe(panel)
+
+      await swapTo(false)
+
+      expect(menuButton().closest("mat-toolbar")).not.toBeNull()
+      expect(document.activeElement).toBe(menuButton())
+    })
+
+    // A reader who is typing a search is not taken off it by a window resize.
+    it("leaves the focus where the reader has it, away from the menu", async () => {
+      const search = fixture.nativeElement.querySelector(
+        ".searchButton",
+      ) as HTMLElement
+      search.focus()
+
+      await swapTo(true)
+      expect(document.activeElement).not.toBe(menuButton())
+    })
+  })
+
   describe("Android back button", () => {
     const menuTrigger = () =>
       fixture.debugElement
@@ -373,6 +846,19 @@ describe("HeaderComponent", () => {
       expect(bottomSheetSpy.open.mock.lastCall?.[1]).toEqual(
         expect.objectContaining({ ariaLabel: "Marcadores", ariaModal: true }),
       )
+    })
+
+    it("tells the open bookmark sheet of a page turn", () => {
+      const turnTo = vi.fn()
+      bookmarkSheetRef.instance = { turnTo }
+      fixture.componentRef.setInput("chapterNumber", 1)
+      fixture.detectChanges()
+      component.openBookmarkSelector()
+
+      fixture.componentRef.setInput("chapterNumber", 2)
+      fixture.detectChanges()
+
+      expect(turnTo).toHaveBeenLastCalledWith(expect.any(String), 2)
     })
 
     it("dismisses the bookmark sheet it opened", () => {
@@ -697,6 +1183,24 @@ describe("HeaderComponent", () => {
       expect(getComputedStyle(version).whiteSpace).toBe("nowrap")
     })
 
+    // Faded with opacity, it was 4.3:1 on the light menu.
+    it.each([false, true])(
+      "is readable small print (dark: %s)",
+      async (dark) => {
+        await openMenu()
+
+        inLook({ dark }, () => {
+          const version = document.querySelector(".menu-version") as HTMLElement
+          const panel = version.closest(".mat-mdc-menu-panel") as HTMLElement
+          const { color, opacity } = getComputedStyle(version)
+          expect(opacity).toBe("1")
+          expect(
+            contrastRatio(color, getComputedStyle(panel).backgroundColor),
+          ).toBeGreaterThanOrEqual(4.5)
+        })
+      },
+    )
+
     it("labels the bundle's id where there are no releases", async () => {
       buildVersionSpy.getDisplayVersion.mockResolvedValue({
         release: null,
@@ -749,8 +1253,13 @@ describe("HeaderComponent", () => {
       fixture.detectChanges()
     }
 
-    const viewModeToggle = () =>
-      document.querySelector('[aria-label^="Texto contínuo"]')
+    /** What «Texto e tema» is given to offer. */
+    const sheetData = () => {
+      Array.from(document.querySelectorAll<HTMLElement>(".mat-mdc-menu-item"))
+        .find((item) => item.textContent?.includes("Texto e tema"))
+        ?.click()
+      return bottomSheetSpy.open.mock.lastCall?.[1]?.data as TextThemeSheetData
+    }
     const autoScrollItem = () =>
       Array.from(
         document.querySelectorAll(".mat-mdc-menu-panel .mat-mdc-menu-item"),
@@ -759,7 +1268,7 @@ describe("HeaderComponent", () => {
     it("offers neither the view mode nor auto-scroll on a theme", async () => {
       await openMenuOn("indice/amor")
 
-      expect(viewModeToggle()).toBeNull()
+      expect(sheetData().viewMode()).toBeNull()
       expect(autoScrollItem()).toBeUndefined()
     })
 
@@ -767,16 +1276,13 @@ describe("HeaderComponent", () => {
     it("still offers the justified/ragged choice on a theme", async () => {
       await openMenuOn("indice/amor")
 
-      expect(
-        document.querySelector('[aria-label^="Justificado"]') ??
-          document.querySelector('[aria-label^="Alinhado"]'),
-      ).not.toBeNull()
+      expect(sheetData().alignment).toBe(true)
     })
 
     it("offers both on a book", async () => {
       await openMenuOn("gen")
 
-      expect(viewModeToggle()).not.toBeNull()
+      expect(sheetData().viewMode()).not.toBeNull()
       expect(autoScrollItem()).toBeDefined()
     })
 
@@ -838,56 +1344,45 @@ describe("HeaderComponent", () => {
     })
   })
 
-  // One button in the menu's row of icons cycles through the three themes.
-  describe("the theme in the menu", () => {
+  // The look of the text and the theme is one entry of the menu, opening a sheet.
+  describe("«Texto e tema» in the menu", () => {
     const trigger = () =>
       fixture.debugElement
         .query(By.directive(MatMenuTrigger))
         .injector.get(MatMenuTrigger)
-    const themeButton = () => {
+    const openEntry = () => {
       trigger().openMenu()
       fixture.detectChanges()
-      return document.querySelector<HTMLButtonElement>(
-        ".menu-controls .menu-control",
-      ) as HTMLButtonElement
+      const entry = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(".mat-mdc-menu-item"),
+      ).find((item) => item.textContent?.includes("Texto e tema"))
+      entry?.click()
+      return entry
     }
 
-    it("shows the current theme", () => {
-      const button = themeButton()
-      expect(button.querySelector("mat-icon")?.textContent?.trim()).toBe(
-        "brightness_auto",
-      )
-      expect(button.getAttribute("aria-label")).toBe("Tema: Automático")
+    it("opens a sheet that gives the focus back to the Menu button", () => {
+      const entry = openEntry()
+
+      expect(entry?.textContent).toContain("Automático")
+      const [component, config] = bottomSheetSpy.open.mock.lastCall ?? []
+      expect(component).toBe(TextThemeSheetComponent)
+      expect(config?.restoreFocus).toBe(".menuButton")
     })
 
-    it("moves on to the next theme and keeps the menu open", () => {
-      const button = themeButton()
-      const currentMode = Object.getOwnPropertyDescriptor(
-        themeServiceSpy,
-        "currentMode",
-      )?.get as Mock | undefined
-      themeServiceSpy.toggleTheme.mockImplementation(() =>
-        currentMode?.mockReturnValue("dark"),
-      )
-      button.click()
+    it("hands the sheet's size choices to the header's own outputs", () => {
+      const increased = vi.fn()
+      const decreased = vi.fn()
+      fixture.componentInstance.increaseFontSizeEvent.subscribe(increased)
+      fixture.componentInstance.decreaseFontSizeEvent.subscribe(decreased)
+      openEntry()
+      const data = bottomSheetSpy.open.mock.lastCall?.[1]
+        ?.data as TextThemeSheetData
 
-      expect(themeServiceSpy.toggleTheme).toHaveBeenCalledTimes(1)
-      expect(trigger().menuOpen).toBe(true)
-      expect(button.querySelector("mat-icon")?.textContent?.trim()).toBe(
-        "dark_mode",
-      )
-      // It says which theme is on: the icon alone left people guessing.
-      expect(button.getAttribute("aria-label")).toBe("Tema: Escuro")
-    })
+      data.increaseFontSize()
+      data.decreaseFontSize()
 
-    it("names the reading modes in plain words", () => {
-      themeButton()
-      const viewMode = document.querySelectorAll<HTMLButtonElement>(
-        ".menu-controls .menu-control",
-      )[1]
-      expect(viewMode.getAttribute("aria-label")).toBe(
-        "Texto contínuo (clique para mudar para página a página)",
-      )
+      expect(increased).toHaveBeenCalledTimes(1)
+      expect(decreased).toHaveBeenCalledTimes(1)
     })
 
     describe("text alignment", () => {
@@ -909,48 +1404,6 @@ describe("HeaderComponent", () => {
 
         expect(component.mobile).toBe(true)
       })
-
-      it("switches the text between justified and ragged-right", () => {
-        themeButton()
-        const button = document.querySelectorAll<HTMLButtonElement>(
-          ".menu-controls .menu-control",
-        )[2]
-        expect(button.getAttribute("aria-label")).toBe(
-          "Justificado (clique para alinhar à esquerda)",
-        )
-
-        button.click()
-
-        expect(trigger().menuOpen).toBe(true)
-        expect(document.documentElement.classList.contains("ragged-text")).toBe(
-          true,
-        )
-        expect(button.querySelector("mat-icon")?.textContent?.trim()).toBe(
-          "format_align_left",
-        )
-        expect(button.getAttribute("aria-label")).toBe(
-          "Alinhado à esquerda (clique para justificar)",
-        )
-      })
-    })
-
-    // Plain buttons in a menu are skipped by its arrow keys.
-    it("can be reached with the menu's arrow keys", () => {
-      themeButton()
-      trigger().menu?.focusFirstItem("keyboard")
-      expect(document.activeElement?.getAttribute("aria-label")).toBe(
-        "Tema: Automático",
-      )
-      const panel = document.querySelector(".mat-mdc-menu-panel") as HTMLElement
-      const down = new KeyboardEvent("keydown", {
-        key: "ArrowDown",
-        bubbles: true,
-      })
-      Object.defineProperty(down, "keyCode", { get: () => 40 })
-      panel.dispatchEvent(down)
-      expect(document.activeElement).toBe(
-        document.querySelectorAll(".menu-controls .menu-control")[1],
-      )
     })
   })
 
@@ -968,9 +1421,8 @@ describe("HeaderComponent", () => {
     const ribbon = fixture.nativeElement.querySelector(
       ".chapter-ribbon",
     ) as HTMLElement
-    // The light surfaces' tone: the header's button is antique white in
-    // both themes.
-    expect(ribbon.style.color).toBe("var(--ribbon-light-red)")
+    // The dark surfaces' tone: the header is brown in both themes.
+    expect(ribbon.style.color).toBe("var(--ribbon-dark-red)")
     expect(chapterButtonName()).toBe(
       "Capítulo 3, marcador vermelho, escolher capítulo",
     )
@@ -1358,6 +1810,10 @@ describe("HeaderComponent", () => {
           { provide: MatBottomSheet, useValue: bottomSheetSpy },
           { provide: MatDialog, useValue: dialogSpy },
           { provide: AnalyticsService, useValue: analyticsServiceSpy },
+          {
+            provide: NativeFootnotesService,
+            useValue: { enabled: false, forNoteSheet: vi.fn() },
+          },
           { provide: PLATFORM_ID, useValue: "server" },
         ],
       }).compileComponents()
@@ -1518,6 +1974,10 @@ describe("HeaderComponent", () => {
           { provide: MatBottomSheet, useValue: bottomSheetSpy },
           { provide: MatDialog, useValue: dialogSpy },
           { provide: AnalyticsService, useValue: analyticsServiceSpy },
+          {
+            provide: NativeFootnotesService,
+            useValue: { enabled: false, forNoteSheet: vi.fn() },
+          },
           { provide: PLATFORM_ID, useValue: "server" },
         ],
       }).compileComponents()
@@ -1592,6 +2052,7 @@ describe("HeaderComponent with the iOS native bars", () => {
     showPicker: Mock
     showPassageHint: Mock
     share: Mock
+    copy: Mock
   }
   let router: SpyObj<Router>
   let theme: SpyObj<ThemeService>
@@ -1601,6 +2062,7 @@ describe("HeaderComponent with the iOS native bars", () => {
   let analytics: SpyObj<AnalyticsService>
   let isOffline: BehaviorSubject<boolean>
   let nativeBookmarks: SpyObj<NativeBookmarksService>
+  let nativeNotes: SpyObj<NativeNotesService>
   let nativeReport: SpyObj<NativeReportService>
   let buildVersion: SpyObj<BuildVersionService>
 
@@ -1612,6 +2074,10 @@ describe("HeaderComponent with the iOS native bars", () => {
     chapterCount: 50,
   }
 
+  // As NativeChromeService.init does: the text's defaults are the apps' own.
+  beforeEach(() => document.body.classList.add("native-chrome"))
+  afterEach(() => document.body.classList.remove("native-chrome"))
+
   beforeEach(async () => {
     actions = new Subject()
     nativeChrome = {
@@ -1622,6 +2088,7 @@ describe("HeaderComponent with the iOS native bars", () => {
       showPicker: vi.fn().mockName("showPicker"),
       showPassageHint: vi.fn().mockName("showPassageHint"),
       share: vi.fn().mockName("share").mockResolvedValue(true),
+      copy: vi.fn().mockName("copy").mockResolvedValue("confirmed"),
     }
     router = createSpyObj("Router", ["navigate"])
     router.navigate.mockResolvedValue(true)
@@ -1653,7 +2120,9 @@ describe("HeaderComponent with the iOS native bars", () => {
     analytics.track.mockResolvedValue(undefined)
     analytics.areAnalyticsAvailable.mockReturnValue(true)
     isOffline = new BehaviorSubject(false)
-    nativeBookmarks = createSpyObj("NativeBookmarksService", ["open"])
+    nativeBookmarks = createSpyObj("NativeBookmarksService", ["open", "turnTo"])
+    nativeNotes = createSpyObj("NativeNotesService", ["open"])
+    nativeNotes.open.mockResolvedValue(true)
     nativeReport = createSpyObj("NativeReportService", ["open"])
     buildVersion = createSpyObj("BuildVersionService", ["getDisplayVersion"])
     buildVersion.getDisplayVersion.mockResolvedValue({
@@ -1668,8 +2137,12 @@ describe("HeaderComponent with the iOS native bars", () => {
       providers: [
         { provide: NativeChromeService, useValue: nativeChrome },
         { provide: NativeBookmarksService, useValue: nativeBookmarks },
+        { provide: NativeNotesService, useValue: nativeNotes },
         { provide: NativeReportService, useValue: nativeReport },
-        { provide: BookService, useValue: { getBooks: () => [genesis] } },
+        {
+          provide: BookService,
+          useValue: { getBooks: () => [genesis], getUrlAbrv: () => "gn" },
+        },
         { provide: Router, useValue: router },
         { provide: ThemeService, useValue: theme },
         { provide: BookmarkService, useValue: bookmarks },
@@ -1677,6 +2150,10 @@ describe("HeaderComponent with the iOS native bars", () => {
         { provide: MatDialog, useValue: dialog },
         { provide: OnboardingService, useValue: onboarding },
         { provide: AnalyticsService, useValue: analytics },
+        {
+          provide: NativeFootnotesService,
+          useValue: { enabled: false, forNoteSheet: vi.fn() },
+        },
         { provide: BuildVersionService, useValue: buildVersion },
         {
           provide: NetworkService,
@@ -1738,6 +2215,8 @@ describe("HeaderComponent with the iOS native bars", () => {
       themeMode: "system",
       viewMode: "scrolling",
       raggedText: false,
+      readingFont: "literata",
+      textSpacing: "normal",
       autoScrollVisible: false,
       autoScrollAvailable: true,
       canShare: true,
@@ -1746,6 +2225,7 @@ describe("HeaderComponent with the iOS native bars", () => {
       bookmarkName: null,
       buildVersion: "20261016-120000Z",
       textSize: null,
+      selection: null,
     })
   })
 
@@ -1785,6 +2265,8 @@ describe("HeaderComponent with the iOS native bars", () => {
         chapterNavigation: false,
         viewMode: null,
         raggedText: null,
+        readingFont: null,
+        textSpacing: null,
       }),
     )
     // The web header's prompt swap has no place on a native button.
@@ -1894,6 +2376,35 @@ describe("HeaderComponent with the iOS native bars", () => {
     expect(router.navigate).toHaveBeenCalledWith(["/search"])
   })
 
+  // «As minhas notas» in the app's menu.
+  it("opens the reader's notes in the app's own list", async () => {
+    actions.next({ id: "my-notes" })
+    await Promise.resolve()
+
+    expect(nativeNotes.open).toHaveBeenCalledOnce()
+    expect(router.navigate).not.toHaveBeenCalled()
+  })
+
+  // Over another sheet the list doesn't come up: the page is the way.
+  it("falls back to the notes page when the app's list can't come up", async () => {
+    nativeNotes.open.mockResolvedValue(false)
+    actions.next({ id: "my-notes" })
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(router.navigate).toHaveBeenCalledWith(["/notas"])
+  })
+
+  // The bar's Nota: the note for the verses chosen, as the website's button.
+  it("opens a note for the verses chosen from the bar's Nota", () => {
+    const open = vi
+      .spyOn(TestBed.inject(NotesService), "openForSelection")
+      .mockReturnValue(undefined)
+    actions.next({ id: "selection-note" })
+
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+
   it("sets the chosen theme and shows it as chosen", () => {
     nativeChrome.show.mockClear()
     actions.next({ id: "theme-dark" })
@@ -1939,6 +2450,25 @@ describe("HeaderComponent with the iOS native bars", () => {
     }
   })
 
+  it("sets the typeface and the spacing from the native menus", () => {
+    const style = TestBed.inject(ReadingStyleService)
+    try {
+      actions.next({ id: "reading-font-atkinson" })
+      actions.next({ id: "text-spacing-wide" })
+
+      expect(style.font()).toBe("atkinson")
+      expect(lastState()).toEqual(
+        expect.objectContaining({
+          readingFont: "atkinson",
+          textSpacing: "wide",
+        }),
+      )
+    } finally {
+      style.setFont("literata")
+      style.setSpacing("normal")
+    }
+  })
+
   // The Android sheet steps by 10, and resets to the size the text opens at.
   it("passes the native sheet's step, and its reset, to the reader", () => {
     const steps: (number | undefined)[] = []
@@ -1979,6 +2509,13 @@ describe("HeaderComponent with the iOS native bars", () => {
     expect(selected).toEqual([{ bookId: "about" }])
   })
 
+  it("tells an open bookmarks sheet of a page turn", () => {
+    fixture.componentRef.setInput("chapterNumber", 4)
+    fixture.detectChanges()
+
+    expect(nativeBookmarks.turnTo).toHaveBeenLastCalledWith("gen", 4)
+  })
+
   it("opens the native bookmarks sheet, the native problem report and help", () => {
     actions.next({ id: "bookmarks" })
     actions.next({ id: "report" })
@@ -2011,6 +2548,66 @@ describe("HeaderComponent with the iOS native bars", () => {
       book: "gen",
       chapter: 3,
     })
+  })
+
+  // The bottom bar swaps to the selection's buttons, which act on it.
+  it("shows the verses chosen in the bars and acts on their buttons", async () => {
+    const selection = TestBed.inject(VerseSelectionService)
+    const verses = [1, 2, 3].map(
+      (number) =>
+        ({
+          bookId: "gen",
+          chapterNumber: 3,
+          number,
+          verseLabel: String(number),
+          text: [{ type: "text", text: `v${number}` }],
+        }) as Verse,
+    )
+    const lastSelection = () => nativeChrome.show.mock.lastCall?.[0].selection
+    selection.setChapter(genesis, 3, verses)
+    selection.tap(verses[0])
+    selection.tap(verses[2])
+    TestBed.tick()
+
+    // The reference, abbreviated so the bar keeps its buttons; said in full.
+    expect(lastSelection()).toEqual({
+      title: "Gn 3,1-3",
+      label: "Génesis 3,1-3",
+      colors: [...MARK_COLORS],
+      color: "none",
+    })
+
+    // A colour from Sublinhar's menu highlights the verses and lets them go.
+    const mark = vi.spyOn(selection, "mark").mockResolvedValue(undefined)
+    actions.next({ id: "selection-mark", color: "blue" })
+    expect(mark).toHaveBeenCalledWith("blue")
+    actions.next({ id: "selection-mark", color: "none" })
+    expect(mark).toHaveBeenLastCalledWith(null)
+
+    actions.next({ id: "selection-share" })
+    await fixture.whenStable()
+    expect(nativeChrome.share).toHaveBeenCalledWith({
+      title: "Bíblia Sagrada",
+      text: expect.stringMatching(
+        /^v1 v2 v3\n— Génesis 3,1-3\nContinue a ler na Bíblia Sagrada: https?:\/\/\S+verseStart=1&verseEnd=3$/,
+      ),
+      linkTitle: "Génesis 3,1-3: v1 v2 v3",
+    })
+
+    actions.next({ id: "selection-copy" })
+    await fixture.whenStable()
+    expect(nativeChrome.copy).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^v1 v2 v3\n— Génesis 3,1-3\nContinue a ler na Bíblia Sagrada: https?:/,
+      ),
+    )
+
+    const cancel = vi.spyOn(selection, "cancel")
+    actions.next({ id: "selection-done" })
+    TestBed.tick()
+    expect(cancel).toHaveBeenCalled()
+    expect(selection.count()).toBe(0)
+    expect(lastSelection()).toBeNull()
   })
 
   it("counts no share when the sheet is closed without one", async () => {

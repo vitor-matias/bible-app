@@ -6,20 +6,17 @@ import {
   startWith,
 } from "rxjs"
 import {
-  indexBookmarkLabel,
-  isIndexBookmark,
-} from "../pastoral-index-bookmarks"
-import { passageLabel } from "../utils/passage-label"
+  bookmarksSheetState,
+  canMark,
+  sheetPassageLabel,
+} from "../utils/bookmarks-sheet"
 import { BookService } from "./book.service"
 import { BookmarkService } from "./bookmark.service"
 import {
   BookmarkRibbonsService,
-  type RibbonMove,
   type RibbonState,
-  spokenRibbonName,
 } from "./bookmark-ribbons.service"
 import { NativeChromeService } from "./native-chrome.service"
-import type { BookmarksSheetState } from "./native-chrome.types"
 
 /**
  * The bookmarks panel as a native sheet in the iOS and Android apps. The sheet only draws
@@ -34,17 +31,43 @@ export class NativeBookmarksService {
   private readonly ribbonsService = inject(BookmarkRibbonsService)
   private readonly bookmarkService = inject(BookmarkService)
   private readonly bookService = inject(BookService)
+  private readonly books = (bookId: string) =>
+    this.bookService.findBookById(bookId)
   /** The session of the sheet on screen. */
   private session?: Subscription
   /** The last one asked for: only it answers taps, until it is refused. */
   private latest?: Subscription
+  /** Moves the latest sheet to the chapter now on screen. */
+  private follow?: (bookId: string, chapter: number) => void
+
+  /**
+   * The page turned under an open sheet: asked for while the next chapter was
+   * still loading, it came up for the one being left, and marked that one.
+   */
+  turnTo(bookId: string, chapter: number): void {
+    this.follow?.(bookId, chapter)
+  }
 
   /** Opens the sheet for the chapter being read. */
   open(bookId: string, chapter: number): void {
     const session = new Subscription()
     this.latest = session
     let ribbons: RibbonState[] = []
-    const mover = this.ribbonsService.moveTo(bookId, chapter)
+    let mover = this.ribbonsService.moveTo(bookId, chapter)
+    const state = () =>
+      bookmarksSheetState(ribbons, bookId, chapter, mover, (id, number) =>
+        sheetPassageLabel(this.books, id, number),
+      )
+    let turned = false
+    const previous = this.follow
+    this.follow = (toBook, toChapter) => {
+      if (session.closed || (toBook === bookId && toChapter === chapter)) return
+      bookId = toBook
+      chapter = toChapter
+      mover = this.ribbonsService.moveTo(bookId, chapter)
+      turned = true
+      if (shown) this.nativeChrome.updateBookmarks(state())
+    }
     let shown = false
     // Until this sheet is up, a bookmarks-closed is the last one's: the
     // shell waits for a sheet on its way out to go before presenting.
@@ -62,20 +85,23 @@ export class NativeBookmarksService {
         ),
       ]).subscribe(([bookmarks]) => {
         ribbons = this.ribbonsService.ribbons(bookmarks)
-        const state = this.sheetState(ribbons, bookId, chapter, mover)
         if (shown) {
-          this.nativeChrome.updateBookmarks(state)
+          this.nativeChrome.updateBookmarks(state())
         } else {
           shown = true
           // Over another sheet none comes up, and no bookmarks-closed would
           // end this; that sheet stays, and keeps its session.
-          void this.nativeChrome.showBookmarks(state).then((up) => {
+          turned = false
+          void this.nativeChrome.showBookmarks(state()).then((up) => {
             presented = up
             if (up) {
               this.session?.unsubscribe()
               this.session = session
+              // Turned before the sheet was there to hear of it.
+              if (turned) this.nativeChrome.updateBookmarks(state())
             } else {
               session.unsubscribe()
+              this.follow = previous
               if (this.latest === session) this.latest = this.session
             }
           })
@@ -112,52 +138,4 @@ export class NativeBookmarksService {
       }),
     )
   }
-
-  private sheetState(
-    ribbons: RibbonState[],
-    bookId: string,
-    chapter: number,
-    mover: RibbonMove,
-  ): BookmarksSheetState {
-    const offer = canMark(bookId) ? mover.offer(ribbons) : null
-    return {
-      currentLabel: this.label(bookId, chapter),
-      canMark: canMark(bookId),
-      ribbons: ribbons.map((ribbon) => ({
-        color: ribbon.value,
-        name: spokenRibbonName(ribbon.value) ?? ribbon.name,
-        label: ribbon.currentRef ?? null,
-        current:
-          ribbon.bookmark?.bookId === bookId &&
-          ribbon.bookmark?.chapter === chapter,
-      })),
-      move: offer
-        ? {
-            color: offer.from.color,
-            name: offer.name,
-            from: this.label(offer.from.bookId, offer.from.chapter),
-            done: offer.done,
-          }
-        : null,
-    }
-  }
-
-  /** As the passage button names it: "Mateus 11", "Salmo 96 (95)". */
-  private label(bookId: string, chapter: number): string {
-    if (isIndexBookmark(bookId)) return indexBookmarkLabel(bookId)
-    const book = this.bookService.findBookById(bookId) ?? {
-      id: bookId,
-      shortName: bookId,
-    }
-    // The About page has no chapters: "Sobre a Bíblia", not "… 1".
-    if (!canMark(bookId)) return book.shortName
-    return chapter === 0
-      ? `${book.shortName} Introdução`
-      : passageLabel(book, chapter)
-  }
-}
-
-/** The About page can't be marked: a ribbon there would lead nowhere to read. */
-function canMark(bookId: string): boolean {
-  return bookId !== "about"
 }

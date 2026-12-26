@@ -89,8 +89,7 @@ h3:not(:first-child) {
 .chapterNumber {
   float: left;
   /* Makes the chapter number float to the left */
-  font-size: 315%;
-  /* Adjust the font size as needed */
+  /* Its size is in styles.css: this file is at its budget. */
   line-height: 1;
   /* Adjusted for better alignment, might need tweaking */
 
@@ -131,11 +130,10 @@ h3:not(:first-child) {
 }
 
 /* A verse number, its notes marker and the verse's first word stay on one
-   line ("4" | "＊" | "«Qual" broke apart). Nothing breaks inside the pair,
-   whatever the marker: browsers break around the iOS app's <svg> icon even
-   between word joiners. A word joiner after the pair forbids a break before
-   the word; it is generated, so it isn't copied with the text, and it is the
-   pair's ::after, since the marker's own is its target. */
+   line ("4" | "＊" | "«Qual" broke apart). A word joiner after the pair
+   forbids a break before the word; it is generated, so it isn't copied with
+   the text, and it is the pair's ::after, since the marker's own is its
+   target. WebKit needs more: styles.css, "verse .copySpace". */
 .verseMarker {
   white-space: nowrap;
 }
@@ -182,10 +180,6 @@ h3:not(:first-child) {
   text-indent: 0;
   white-space: nowrap;
   margin-right: 2px;
-}
-
-.interactive {
-  cursor: pointer;
 }
 
 /* A psalm's liturgical number, small under its own, as the edition prints it
@@ -322,10 +316,10 @@ a.references::after {
 /* Prose: the stroke goes on the number and its notes marker together, as
    tall as the runs beside it, so it doesn't stop short under the marker. The
    pair is set at the verse's size, the runs at 120%: the padding makes up the
-   difference in Literata's ascent and descent. */
+   difference in the typeface's ascent and descent. */
 :host(.verse-highlight) .verseMarker {
   background-color: var(--verse-highlight-color);
-  padding-block: 0.355em 0.18em;
+  padding-block: var(--band-above) var(--band-below);
 }
 
 /* Square where the pair meets the runs beside it, or the band dips there. */
@@ -335,7 +329,7 @@ a.references::after {
   border-bottom-right-radius: 0;
 }
 
-/* The verse's first run: notes come before it as empty .verseText spans. */
+/* The verse's first run, past any empty .verseText spans before it. */
 :host(.verse-highlight) .verseRun + .verseMarker,
 :host(.verse-highlight)
   .verseMarker
@@ -364,10 +358,10 @@ a.references::after {
 
 /* A poetry line's band is its line, as the number's box is: the prose
    padding ran past it, so the band stood out above the number's and the
-   lines of a wrapped verse overlapped, darker where they did. Literata's
-   text is 1.488em tall; a hair under it, a rounding leaves no gap. */
+   lines of a wrapped verse overlapped, darker where they did. A hair
+   more than the line less the text's height: a rounding leaves no gap. */
 :host(.verse-highlight) .quoteLineWrapper .verseRun {
-  padding-block: calc((1lh - 1.48em) / 2);
+  padding-block: calc((1lh - var(--band-line)) / 2);
 }
 
 /* Square where it meets the number's box, or a notch shows between them.
@@ -407,4 +401,83 @@ a.references::after {
 .chapterNumber.supplementMark {
   color: var(--text-secondary);
   font-style: italic;
+}
+
+/* Highlighted (MarksService): the tint, and an underline whose style tells
+   the colours apart where colour doesn't (colour blindness, forced colours,
+   which drop the tint). Paint only, as the selection's. While a link or a
+   search marks the verse (.verse-highlight), the band is in this colour. */
+:host([data-mark]) {
+  --verse-highlight-color: var(--mark);
+  /* Chosen, a deeper shade of its own colour: the brown over blue was grey,
+     and the reader who had just picked blue saw it. */
+  --verse-chosen-color: color-mix(in srgb, var(--mark-line) 28%, transparent);
+}
+
+:host([data-mark="yellow"]) {
+  --mark: var(--mark-yellow);
+  --mark-line: var(--mark-yellow-line);
+}
+
+:host([data-mark="blue"]) {
+  --mark: var(--mark-blue);
+  --mark-line: var(--mark-blue-line);
+  --mark-style: dotted;
+}
+
+:host([data-mark="orange"]) {
+  --mark: var(--mark-orange);
+  --mark-line: var(--mark-orange-line);
+  --mark-style: dashed;
+}
+
+:host([data-mark="purple"]) {
+  --mark: var(--mark-purple);
+  --mark-line: var(--mark-purple-line);
+  --mark-style: double;
+}
+
+:host([data-mark]:not(.verse-highlight)) .verseRun {
+  text-decoration: underline 0.08em var(--mark-line);
+  text-decoration-style: var(--mark-style, solid);
+  text-underline-offset: 0.25em;
+  text-decoration-skip-ink: none;
+}
+
+/* Not on the space before the number, the verse before's. */
+:host([data-mark]:not(.verse-highlight)) .verseRun:not(.verseText) {
+  background-color: var(--mark);
+}
+
+/* Chosen for the selection bar: a tint laid over the run, whatever is under
+   it (a highlight's colour, a link's band), so a chosen highlighted verse
+   keeps its colour and its own underline and still differs from one not
+   chosen. Paint only, so neither the lines nor the paged columns move. Not on
+   the space before the number, the verse before's. The number keeps its red:
+   white among red ones it read as a fault (owner, Dec 14). */
+:host(.verse-selected) .verseRun:not(.verseText) {
+  background-image: linear-gradient(
+    var(--verse-chosen-color),
+    var(--verse-chosen-color)
+  );
+}
+
+/* Not the space before the number, which belongs to the verse before (a
+   link's gold band stays on it). */
+:host([data-mark]) .verseText.verseRun {
+  text-decoration: none;
+}
+
+/* Forced colours drop the tint: the choice is an underline in Highlight. */
+@media (forced-colors: active) {
+  :host(.verse-selected) .verseRun:not(.verseText) {
+    background-image: none;
+    text-decoration: underline 0.1em Highlight;
+    text-underline-offset: 0.25em;
+    text-decoration-skip-ink: none;
+  }
+
+  :host(.verse-selected) .verseNumber {
+    color: Highlight;
+  }
 }

@@ -1,4 +1,5 @@
 import { TestBed } from "@angular/core/testing"
+import { page } from "vitest/browser"
 import { PreferencesService } from "./preferences.service"
 
 describe("PreferencesService", () => {
@@ -9,6 +10,43 @@ describe("PreferencesService", () => {
     TestBed.resetTestingModule()
     TestBed.configureTestingModule({ providers: [PreferencesService] })
     service = TestBed.inject(PreferencesService)
+  })
+
+  // Nobody gets study mode unasked.
+  it("has study mode off until it is asked for, and keeps the choice", () => {
+    expect(service.getStudyMode()).toBe(false)
+
+    service.setStudyMode(true)
+
+    expect(service.getStudyMode()).toBe(true)
+  })
+
+  it("remembers each side column's fold separately", () => {
+    expect([
+      service.getStudySidebarCollapsed(),
+      service.getStudyPanelCollapsed(),
+    ]).toEqual([false, false])
+
+    service.setStudyPanelCollapsed(true)
+
+    expect(service.getStudySidebarCollapsed()).toBe(false)
+    expect(service.getStudyPanelCollapsed()).toBe(true)
+  })
+
+  it("remembers the dragged column widths, and ignores what is not numbers", () => {
+    service.setStudyColumnWidths({ rail: 240, split: 40 })
+    expect(service.getStudyColumnWidths()).toEqual({
+      rail: 240,
+      panel: undefined,
+      split: 40,
+    })
+
+    localStorage.setItem("studyColumnWidths", '{"rail":"wide","panel":300}')
+    expect(service.getStudyColumnWidths().rail).toBeUndefined()
+    expect(service.getStudyColumnWidths().panel).toBe(300)
+
+    localStorage.setItem("studyColumnWidths", "not json")
+    expect(service.getStudyColumnWidths()).toEqual({})
   })
 
   it("should store and read the theme", () => {
@@ -58,6 +96,20 @@ describe("PreferencesService", () => {
     expect(service.getRaggedText()).toBe(false)
   })
 
+  it("should keep the typeface and spacing, and ignore a stored value it doesn't know", () => {
+    expect(service.getReadingFont()).toBe("literata")
+    expect(service.getTextSpacing()).toBe("normal")
+    service.setReadingFont("opendyslexic")
+    service.setTextSpacing("wider")
+    expect(service.getReadingFont()).toBe("opendyslexic")
+    expect(service.getTextSpacing()).toBe("wider")
+
+    localStorage.setItem("readingFont", "comic")
+    localStorage.setItem("textSpacing", "huge")
+    expect(service.getReadingFont()).toBe("literata")
+    expect(service.getTextSpacing()).toBe("normal")
+  })
+
   it("should treat the onboarding wizard as unseen by default", () => {
     expect(service.getOnboardingSeen()).toBe(false)
   })
@@ -89,6 +141,29 @@ describe("PreferencesService", () => {
 
     expect(service.getOnboardingSeen()).toBe(true)
     expect(service.getNativeBarsOnboardingSeen()).toBe(true)
+  })
+
+  // The once-only hint that a verse is chosen by a tap.
+  it("should remember that the verse hint was shown", () => {
+    expect(service.getVerseHintSeen()).toBe(false)
+
+    service.setVerseHintSeen()
+    expect(service.getVerseHintSeen()).toBe(true)
+  })
+
+  it("should report the verse hint as shown when storage cannot record it", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked")
+    })
+
+    expect(service.getVerseHintSeen()).toBe(true)
+  })
+
+  it("should remember that the tour was offered", () => {
+    expect(service.getTourOffered()).toBe(false)
+
+    service.setTourOffered()
+    expect(service.getTourOffered()).toBe(true)
   })
 
   // Storage that passed the probe can still fail later: full, or revoked.
@@ -151,17 +226,46 @@ describe("PreferencesService", () => {
     expect(service.getLastChapterNumber()).toBe(3)
   })
 
+  it("keeps the verse being read, verse 0 included, until there is none", () => {
+    expect(service.getLastVerse()).toBeNull()
+    service.setLastVerse(0)
+    expect(service.getLastVerse()).toBe(0)
+    service.setLastVerse(null)
+    expect(service.getLastVerse()).toBeNull()
+  })
+
   it("should return null for an invalid chapter number", () => {
     localStorage.setItem("chapter", "abc")
 
     expect(service.getLastChapterNumber()).toBeNull()
   })
 
-  it("should default view mode to scrolling and accept paged", () => {
-    expect(service.getViewMode()).toBe("scrolling")
+  it.each([
+    ["a desktop", 1280, 800, "paged"],
+    ["a tablet on its side", 1024, 768, "paged"],
+    ["a tablet upright", 834, 1194, "scrolling"],
+    ["a phone", 390, 844, "scrolling"],
+    ["a phone on its side", 932, 430, "scrolling"],
+  ])("opens %s in its view until one is chosen", async (_, w, h, mode) => {
+    await page.viewport(w, h)
+    try {
+      await vi.waitFor(() => expect([innerWidth, innerHeight]).toEqual([w, h]))
+      // A service made in this window, as the app's is when it starts.
+      TestBed.resetTestingModule()
+      service = TestBed.inject(PreferencesService)
+      expect(service.getViewMode()).toBe(mode)
 
-    service.setViewMode("paged")
-    expect(service.getViewMode()).toBe("paged")
+      // The keyboard, or a turn, later: the answer stays.
+      await page.viewport(800, 400)
+      expect(service.getViewMode()).toBe(mode)
+
+      service.setViewMode("paged")
+      expect(service.getViewMode()).toBe("paged")
+      service.setViewMode("scrolling")
+      expect(service.getViewMode()).toBe("scrolling")
+    } finally {
+      await page.viewport(800, 600)
+    }
   })
 
   it("probes localStorage once instead of on every access", () => {

@@ -21,7 +21,7 @@ import { createSpyObj, lastCall, type SpyObj } from "../testing/spy-obj"
 import { BookService } from "./book.service"
 import { DepthLocationStrategy } from "./depth-location-strategy"
 import { NativeChromeService } from "./native-chrome.service"
-import { CHAPTER_STEP, ToastService } from "./toast.service"
+import { CHAPTER_STEP, ToastService, UNDO_MS } from "./toast.service"
 
 @Component({ template: "" })
 class PassagePage {}
@@ -96,13 +96,26 @@ describe("ToastService", () => {
     })
   })
 
+  it("runs the caller's action when its button is pressed", () => {
+    const action = new Subject<void>()
+    const toast = create(false)
+    snackBar.open.mockReturnValue({ onAction: () => action } as never)
+    const onAction = vi.fn()
+    toast.show("Veja", { action: "Ver", onAction })
+    expect(onAction).not.toHaveBeenCalled()
+    action.next()
+    expect(onAction).toHaveBeenCalledTimes(1)
+  })
+
   describe("over a sheet opened after it", () => {
-    function popover(child: string): HTMLElement {
+    function popover(child: string, inner?: string): HTMLElement {
       const element = document.createElement("div")
       element.popover = "manual"
       element.style.cssText =
         "position: fixed; inset: 0; margin: 0; width: 100vw; height: 100vh"
-      element.append(document.createElement(child))
+      const container = document.createElement(child)
+      if (inner) container.append(document.createElement(inner))
+      element.append(container)
       document.body.append(element)
       element.showPopover()
       return element
@@ -112,13 +125,25 @@ describe("ToastService", () => {
 
     it("goes back on top, for real", () => {
       const service = create(false)
-      const toast = popover("mat-snack-bar-container")
+      const toast = popover("mat-snack-bar-container", "app-two-action-snack")
       const sheet = popover("mat-bottom-sheet-container")
       expect(onTop()).toBe(sheet)
 
       service.bringToFront()
 
       expect(onTop()).toBe(toast)
+      toast.remove()
+      sheet.remove()
+    })
+
+    it("leaves an undo or a message under the sheet", () => {
+      const service = create(false)
+      const toast = popover("mat-snack-bar-container")
+      const sheet = popover("mat-bottom-sheet-container")
+
+      service.bringToFront()
+
+      expect(onTop()).toBe(sheet)
       toast.remove()
       sheet.remove()
     })
@@ -155,6 +180,58 @@ describe("ToastService", () => {
         "Voltar para o Índice",
         expect.objectContaining({ returnToPage: true }),
       )
+    })
+  })
+
+  // The iPhone has no Back in the reader: a result was a one-way street.
+  it("offers the way back to a search", () => {
+    const service = create(true)
+    const navigate = vi
+      .spyOn(TestBed.inject(Router), "navigate")
+      .mockResolvedValue(true)
+
+    service.showReturnToSearch("bom pastor")
+
+    const [message, options] = nativeChrome.toast.mock.lastCall ?? []
+    expect(message).toBe("Voltar à pesquisa")
+    options.onTap()
+    expect(navigate).toHaveBeenCalledWith(["/search"], {
+      queryParams: { q: "bom pastor" },
+    })
+  })
+
+  // «Sem cor» takes a highlight away in one tap: Desfazer brings it back.
+  describe("an undo", () => {
+    it("is the snackbar's action on the web, for a while", () => {
+      const service = create(false)
+      const action = new Subject<void>()
+      snackBar.open.mockReturnValue({
+        onAction: () => action,
+      } as unknown as ReturnType<MatSnackBar["open"]>)
+      const undo = vi.fn()
+      service.showUndo("Sublinhado tirado de Gn 1,3", "Desfazer: …", undo)
+
+      expect(snackBar.open).toHaveBeenCalledWith(
+        "Sublinhado tirado de Gn 1,3",
+        "Desfazer",
+        { duration: UNDO_MS },
+      )
+      action.next()
+      expect(undo).toHaveBeenCalled()
+    })
+
+    it("is the glass toast as a button in the apps, taken down in a while", async () => {
+      vi.useFakeTimers()
+      const service = create(true)
+      const undo = vi.fn()
+      service.showUndo("…", "Desfazer: o sublinhado volta a Gn 1,3", undo)
+
+      expect(nativeChrome.toast).toHaveBeenCalledWith(
+        "Desfazer: o sublinhado volta a Gn 1,3",
+        { symbol: "arrow.uturn.backward", onTap: undo },
+      )
+      await vi.advanceTimersByTimeAsync(UNDO_MS)
+      expect(hideToast).toHaveBeenCalled()
     })
   })
 
@@ -349,6 +426,16 @@ describe("ToastService", () => {
         expect(snackRef.dismiss).not.toHaveBeenCalled()
       })
 
+      it("keeps it while the page opened rewrites its own address", async () => {
+        start(true)
+        await router.navigateByUrl("/search")
+        toast.showReturnToSearch("Tt 2,11; Lc 2,1")
+        await router.navigateByUrl("/jhn/1?verseStart=1")
+        await router.navigateByUrl("/jo/1?verseStart=1", { replaceUrl: true })
+
+        expect(hideToast).not.toHaveBeenCalled()
+      })
+
       it("takes it down once reading on brings them back to its chapter", async () => {
         start(false)
         await router.navigateByUrl("/gn/1")
@@ -375,6 +462,46 @@ describe("ToastService", () => {
           else expect(snackRef.dismiss).toHaveBeenCalledTimes(1)
         })
       }
+
+      // The undo replaces the way back, whose watch must not take the undo
+      // down on the next passage.
+      it("leaves an undo shown after it to its own time", async () => {
+        await followReference(true)
+        toast.showUndo("…", "Desfazer: o sublinhado volta a Jo 5,2", () => {})
+        hideToast.mockClear()
+
+        await router.navigateByUrl("/jo/5?verseStart=2")
+
+        expect(hideToast).not.toHaveBeenCalled()
+      })
+
+      // "Gn 1,5 sublinhado a azul. Toque para desfazer." stayed over «As
+      // minhas notas», undoing a change on a page they had left.
+      it("takes an undo down when they leave the text", async () => {
+        await followReference(true)
+        toast.showUndo("…", "Toque para desfazer.", () => {})
+        hideToast.mockClear()
+
+        await router.navigateByUrl("/search?q=luz")
+
+        expect(hideToast).toHaveBeenCalled()
+      })
+
+      it("takes the website's undo down too, but not for another passage", async () => {
+        await followReference(false)
+        const dismiss = vi.fn()
+        snackBar.open.mockReturnValue({
+          onAction: () => new Subject<void>(),
+          dismiss,
+        } as unknown as ReturnType<MatSnackBar["open"]>)
+        toast.showUndo("Nota apagada", "…", () => {})
+
+        await router.navigateByUrl("/ex/3")
+        expect(dismiss).not.toHaveBeenCalled()
+
+        await router.navigateByUrl("/search?q=luz")
+        expect(dismiss).toHaveBeenCalledTimes(1)
+      })
 
       it("takes it down on a passage after a step", async () => {
         await followReference(false)
@@ -596,9 +723,15 @@ describe("a toast under an overlay shown after it", () => {
       ],
     })
     service = TestBed.inject(ToastService)
-    TestBed.inject(MatSnackBar).open("Voltar para Gn 1,1", "Fechar")
-    TestBed.tick()
+    openWayBack()
   })
+
+  const openWayBack = () => {
+    TestBed.inject(MatSnackBar).openFromComponent(TwoActionSnackComponent, {
+      data: { message: "Voltar para Gn 1,1", returnUrl: () => {} },
+    })
+    TestBed.tick()
+  }
 
   afterEach(() => {
     TestBed.inject(MatDialog).closeAll()
@@ -656,6 +789,18 @@ describe("a toast under an overlay shown after it", () => {
     await backdrops(2)
 
     expect(toast().contains(tapped())).toBe(false)
+    expect(faded()).toBe(true)
+  })
+
+  it("leaves an undo under the notes, and a way back replaced by it is not raised", async () => {
+    TestBed.inject(MatSnackBar).open("Sublinhado", "Desfazer")
+    TestBed.tick()
+    TestBed.inject(MatBottomSheet).open(PassagePage)
+    TestBed.tick()
+    await backdrops(1)
+    service.bringToFront()
+
+    expect(tapped()?.classList).toContain("cdk-overlay-backdrop")
     expect(faded()).toBe(true)
   })
 })

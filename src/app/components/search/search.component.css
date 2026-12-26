@@ -10,11 +10,6 @@
   -webkit-overflow-scrolling: touch;
 }
 
-.results-header {
-  color: var(--text-color);
-  margin-bottom: 15px;
-}
-
 .results-list {
   list-style: none;
   padding: 0;
@@ -51,7 +46,7 @@
   color: var(--text-color);
   font-family: var(--font-reading);
   font-size: 1.1875em;
-  line-height: 1.45;
+  line-height: calc(1.45 * var(--reading-leading, 1));
 }
 
 .sentinel {
@@ -117,17 +112,11 @@
 }
 
 .search-highlight {
-  background-color: var(--highlight-color);
+  background-color: var(--tint-color);
   color: var(--text-color);
   border-radius: 2px;
   padding: 0 1px;
   font-style: normal;
-}
-
-/* The theme's darkgrey under white text was 2.3:1. The reader's verse tint
-   keeps the light theme's warmth and the words at over 8:1. */
-:host-context(.dark-theme) .search-highlight {
-  background-color: var(--verse-highlight-color);
 }
 
 .search-container {
@@ -135,10 +124,37 @@
   display: flex;
   flex-direction: column;
   /* Ends at the top of the Android navigation bar, like the reader. */
-  height: calc(100vh - 56px - env(safe-area-inset-top) - var(--app-inset-bottom));
+  height: calc(100vh - var(--app-header-height) - var(--app-inset-bottom));
+  /* A phone browser's toolbar covered the last results: vh ignores it. */
+  height: calc(100dvh - var(--app-header-height) - var(--app-inset-bottom));
   overflow: hidden;
   overscroll-behavior: none; /* Prevents rubber banding in this container */
   touch-action: pan-y;
+}
+
+.search-filter,
+.search-everywhere {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background-color: var(--background-color);
+  color: var(--text-color);
+  font: inherit;
+  font-size: 16px;
+}
+
+.search-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(calc(100% - 40px), 40rem);
+  margin: 12px auto 0;
+  flex-shrink: 0;
+}
+
+.search-everywhere {
+  margin-top: 12px;
 }
 
 ::ng-deep .mat-mdc-button .mdc-button__label {
@@ -237,8 +253,7 @@
 
 /* The verse itself, set as in the reader. */
 :host-context(.native-chrome) .verse-text {
-  font-family: var(--font-reading);
-  line-height: 1.4;
+  line-height: calc(1.4 * var(--reading-leading, 1));
 }
 
 :host-context(.native-chrome) .search-highlight {
@@ -275,9 +290,30 @@
   flex: 1;
 }
 
-/* What follows it needs no space of its own above. */
+.search-container .unread-note {
+  width: min(calc(100% - 40px), 40rem);
+  box-sizing: border-box;
+  margin: 8px auto 0;
+}
+
+/* An earlier search's outcome, under a reference typed since. */
+.reference-typed :is(.results-section, .empty-state) {
+  visibility: hidden;
+}
+
+/* More offers than fit scroll the page; results below keep half of it. */
+.search-container.has-suggestion {
+  overflow-y: auto;
+}
+
 .has-suggestion .results-section {
+  flex: 1 0 50%;
+  /* What follows the offers needs no space of its own above. */
   padding-top: 12px;
+}
+
+.has-suggestion:not(:has(.results-section)) {
+  padding-bottom: 20px;
 }
 
 :host-context(.native-chrome) .passage-suggestion {
@@ -295,6 +331,10 @@
 
 :host-context(.native-chrome) .has-suggestion .empty-state {
   margin-top: 0;
+}
+
+:host-context(.native-chrome) .has-suggestion:not(:has(.results-section)) {
+  padding-bottom: calc(20px + var(--app-chrome-bottom));
 }
 
 /* The search is under way: rows where the results will be. Hidden for the

@@ -305,10 +305,16 @@ export class BibleApiService {
     )
   }
 
-  search(query: string, page = 1, limit = 50): Observable<VersePage> {
+  /** `books`: comma-separated ids to search within; "" for the whole Bible. */
+  search(
+    query: string,
+    page = 1,
+    limit = 50,
+    books = "",
+  ): Observable<VersePage> {
     return (
       this.http.get(
-        `${this.api}/search?text=${encodeURIComponent(query)}&page=${page}&limit=${limit}&semantic=true`,
+        `${this.api}/search?text=${encodeURIComponent(query)}&page=${page}&limit=${limit}&semantic=true${books ? `&books=${books}` : ""}`,
         // The service worker would keep what was searched on disk. Native has
         // no service worker, and a custom header forces a CORS preflight there.
         {

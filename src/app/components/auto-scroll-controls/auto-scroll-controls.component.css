@@ -1,11 +1,10 @@
 .auto-scroll-controls {
   position: fixed;
-  bottom: calc(24px + var(--app-inset-bottom));
+  bottom: calc(16px + var(--app-inset-bottom));
   z-index: 100;
   display: flex;
   align-items: center;
   gap: 8px;
-  opacity: 0.85;
   font-family: "Roboto", sans-serif;
 }
 
@@ -15,38 +14,30 @@
   gap: 4px;
   padding: 4px 8px;
   border-radius: 999px;
-  background-color: var(--card-background);
+  background-color: var(--accent);
+  color: var(--on-accent);
   font-size: 13px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px var(--accent-ring);
 }
 
-.auto-scroll-speed .mat-icon {
-  color: var(--text-color);
+.auto-scroll-speed button {
+  --mat-icon-button-icon-color: var(--on-accent);
+  --mat-icon-button-state-layer-color: var(--on-accent);
+  --mat-icon-button-disabled-icon-color: color-mix(in srgb, var(--on-accent) 40%, transparent);
 }
 
 .auto-scroll-speed span {
+  color: inherit;
   min-width: 60px;
   text-align: center;
   font-weight: 400;
 }
 
-.floating-nav-button {
-  opacity: 0.8;
-  transition: opacity 0.3s;
-  color: var(--cap-brown);
-  background-color: var(--highlight-color);
-}
-
-@media (hover: hover) {
-  .floating-nav-button:hover {
-    opacity: 1;
-  }
-}
-
 @media (max-width: 768px) {
   .auto-scroll-controls {
     left: 50%;
-    bottom: calc(16px + var(--app-inset-bottom));
     transform: translateX(-50%);
   }
 }

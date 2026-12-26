@@ -74,6 +74,39 @@ data class AutoScrollState(
     }
 }
 
+/**
+ * Where the search looks: any mix of books, as comma-separated ids; "" for the
+ * whole Bible. An option's value is one book's id, or a block's.
+ */
+/** The book ids in [value]. */
+fun bookIds(value: String): List<String> = value.split(',').filter { it.isNotEmpty() }
+
+/** A tap on a book or a block: all its books go in, or come out. */
+fun toggledBooks(chosen: Set<String>, option: String): Set<String> {
+    val books = bookIds(option).toSet()
+    return if (chosen.containsAll(books)) chosen - books else chosen + books
+}
+
+data class SearchFilter(val value: String, val label: String, val sections: List<Section>) {
+    data class Option(val value: String, val label: String)
+
+    data class Section(val title: String, val options: List<Option>)
+
+    companion object {
+        fun from(json: JSONObject): SearchFilter? {
+            val sections = objects(json.optJSONArray("sections")).map { section ->
+                Section(
+                    title = section.optString("title"),
+                    options = objects(section.optJSONArray("options")).map {
+                        Option(value = it.optString("value"), label = it.optString("label"))
+                    },
+                )
+            }
+            return if (sections.isEmpty()) null else SearchFilter(json.optString("value"), json.optString("label"), sections)
+        }
+    }
+}
+
 data class ChromeState(
     val mode: ChromeMode = ChromeMode.None,
     /** A web dialog is open: the bars ignore taps, as behind a modal. */
@@ -99,6 +132,10 @@ data class ChromeState(
     val viewMode: String? = null,
     /** Whether the text is ragged-right rather than justified; null hides the choice. */
     val raggedText: Boolean? = null,
+    /** "literata", "atkinson" or "opendyslexic"; null hides the choice. */
+    val readingFont: String? = null,
+    /** "normal", "wide" or "wider"; null hides the choice. */
+    val textSpacing: String? = null,
     val autoScrollVisible: Boolean = false,
     val autoScrollAvailable: Boolean = false,
     val canShare: Boolean = false,
@@ -118,8 +155,18 @@ data class ChromeState(
     val filterPlaceholder: String? = null,
     /** The filter's field has the top bar. */
     val filterOpen: Boolean = false,
+    /** The reader has verses chosen: the title ("3 versículos") for the contextual bar; null when none. */
+    val selectionTitle: String? = null,
+    /** The title as TalkBack says it: "Génesis 1,1", not "Gn 1,1". */
+    val selectionLabel: String? = null,
+    /** The highlight colours the chosen verses can take, in menu order. */
+    val selectionColors: List<MarkColor> = emptyList(),
+    /** The colour id all chosen verses share; null when they differ or have none. */
+    val selectionColor: String? = null,
     // Search, or a list's filter
     val query: String = "",
+    /** The search page's book filter; null where the page sends none. */
+    val searchFilter: SearchFilter? = null,
     // Page
     val title: String = "",
 ) {
@@ -147,6 +194,8 @@ data class ChromeState(
                 search = call.getBoolean("search", false)!!,
                 viewMode = call.getString("viewMode"),
                 raggedText = call.getBoolean("raggedText", null),
+                readingFont = call.getString("readingFont"),
+                textSpacing = call.getString("textSpacing"),
                 autoScrollVisible = call.getBoolean("autoScrollVisible", false)!!,
                 autoScrollAvailable = call.getBoolean("autoScrollAvailable", false)!!,
                 canShare = call.getBoolean("canShare", false)!!,
@@ -159,9 +208,25 @@ data class ChromeState(
                 autoScroll = call.getObject("autoScroll", null)?.let(AutoScrollState::from),
                 filterPlaceholder = call.getString("filterPlaceholder"),
                 filterOpen = call.getBoolean("filterOpen", false)!!,
+                selectionTitle = call.getObject("selection", null)?.optString("title")?.takeIf { it.isNotBlank() },
+                selectionLabel = call.getObject("selection", null)?.optString("label")?.takeIf { it.isNotBlank() },
+                selectionColors = objects(call.getObject("selection", null)?.optJSONArray("colors")).mapNotNull(MarkColor::from),
+                selectionColor = call.getObject("selection", null)?.optNullableString("color"),
                 query = call.getString("query", "")!!,
+                searchFilter = call.getObject("filter", null)?.let(SearchFilter::from),
                 title = call.getString("title", "")!!,
             )
+        }
+    }
+}
+
+/** A highlight colour: [id] is what comes back in `selection-mark`, [swatch] its ARGB colour. */
+data class MarkColor(val id: String, val name: String, val swatch: Int) {
+    companion object {
+        fun from(json: JSONObject): MarkColor? {
+            val id = json.optString("id").takeIf { it.isNotBlank() } ?: return null
+            val swatch = cssHexColor(json.optString("swatch")) ?: return null
+            return MarkColor(id, json.optString("name").ifBlank { id }, swatch)
         }
     }
 }
@@ -195,16 +260,19 @@ fun chromeInsets(
 ): ChromeInsets {
     if (state.mode == ChromeMode.None) return ChromeInsets(top = systemTop, bottom = systemBottom)
     if (state.mode == ChromeMode.Search) {
-        return ChromeInsets(top = systemTop + BarMetrics.searchView + BarMetrics.divider, bottom = systemBottom)
+        val chips = if (state.searchFilter != null) BarMetrics.filterRow else 0f
+        return ChromeInsets(top = systemTop + BarMetrics.searchView + chips + BarMetrics.divider, bottom = systemBottom)
     }
     if (state.mode != ChromeMode.Reader) return ChromeInsets(top = systemTop + BarMetrics.topBar, bottom = systemBottom)
     // The end of the text stays clear of the arrows' row even while they
     // hide, so the page doesn't grow and shrink with them. Auto-scroll's
-    // control floats over the text, as on iOS: it keeps no row.
+    // control floats over the text, as on iOS: it keeps no row. Verses
+    // chosen put a bar of the same height in their place.
     return ChromeInsets(
         top = systemTop + readerBar,
         bottom = systemBottom +
-            if (state.chapterNavigation || state.filterPlaceholder != null) BarMetrics.toolbarOffset + BarMetrics.chapterButton else 0f,
+            if (state.selectionTitle != null) BarMetrics.selectionBar
+            else if (state.chapterNavigation || state.filterPlaceholder != null) BarMetrics.toolbarOffset + BarMetrics.chapterButton else 0f,
         collapsed = collapsed,
     )
 }
@@ -253,6 +321,9 @@ object BarMetrics {
 
     /** The full-screen search view's header, and the divider under it. */
     const val searchView = 72f
+
+    /** The search view's row of filter chips, under the field. */
+    const val filterRow = 48f
     const val divider = 1f
 
     /** The arrows' distance from the screen's bottom edge, a floating toolbar's. */
@@ -260,6 +331,9 @@ object BarMetrics {
 
     /** The chapter arrows' buttons, at the bottom corners: Material's standard FAB. */
     const val chapterButton = 56f
+
+    /** The bar for verses chosen, as tall as the arrows' row: choosing one moves no line. */
+    const val selectionBar = toolbarOffset + chapterButton
 }
 
 /** The books and chapters the picker offers (utils/passage-picker.ts). */
@@ -391,6 +465,59 @@ data class BookmarksSheetState(
     }
 }
 
+/** «As minhas notas» (native-notes.service.ts), which keeps the order and the wording. */
+data class NotesSheetState(
+    val title: String,
+    /** Under the title: where the notes are kept. */
+    val kept: String,
+    /** That the notes last only this visit; null when they are stored. */
+    val warning: String?,
+    /** «Guardar uma cópia» is on: there is something to keep. */
+    val canSave: Boolean,
+    /** Shown in place of an empty list. */
+    val empty: String,
+    val entries: List<Entry>,
+) {
+    data class Entry(
+        /** What notes-open reports. */
+        val key: String,
+        /** The passage: "Mateus 5,3-5". */
+        val label: String,
+        val title: String?,
+        /** The note's text; null for a highlight. */
+        val note: String?,
+        /** The highlight's colour; null for a note on its own. */
+        val color: MarkColor?,
+        /** What TalkBack says first: "Mateus 5,3, sublinhado a azul, nota". */
+        val spoken: String,
+        /** The start of the verses' text; null until loaded, or without it. */
+        val text: String? = null,
+    )
+
+    companion object {
+        fun from(call: PluginCall) = NotesSheetState(
+            title = call.getString("title", "")!!,
+            kept = call.getString("kept", "")!!,
+            warning = call.data.optNullableString("warning"),
+            canSave = call.getBoolean("canSave", false)!!,
+            empty = call.getString("empty", "")!!,
+            entries = objects(call.getArray("entries")).map { entry ->
+                Entry(
+                    key = entry.optString("key"),
+                    label = entry.optString("label"),
+                    title = entry.optNullableString("title"),
+                    note = entry.optNullableString("note"),
+                    color = entry.optJSONObject("color")?.let(MarkColor::from),
+                    spoken = entry.optString("spoken"),
+                    text = entry.optNullableString("text"),
+                )
+            }
+                // The list is keyed by them: a repeat would crash it.
+                .distinctBy { it.key },
+        )
+    }
+}
+
 /** A verse's footnotes (native-footnotes.service.ts). */
 data class FootnotesSheetState(
     /** The verse, e.g. "Mateus 11,3". */
@@ -404,7 +531,15 @@ data class FootnotesSheetState(
     /** Hyphenated as the reader's text: unless the reader chose ragged-right.
      *  Null from a web app that doesn't say: hyphenated, as before. */
     val hyphenate: Boolean? = null,
+    /** The reader's typeface: Literata's notes are set in the system's serif,
+     *  the others' in its sans-serif. */
+    val readingFont: String = "literata",
+    /** The reader's spacing: a factor on the line height, and em between letters. */
+    val leading: Float = 1f,
+    val tracking: Float = 0f,
 ) {
+    val serif: Boolean get() = readingFont == "literata"
+
     /** Ragged-right: as the reader's text, else past 180%, where a justified
      *  line of a handful of words spreads them. */
     val ragged: Boolean get() = raggedText ?: (fontScale > 1.8f)
@@ -415,12 +550,18 @@ data class FootnotesSheetState(
     data class Note(val reference: String, val parts: List<Part>)
 
     companion object {
-        fun from(call: PluginCall) = FootnotesSheetState(
-            title = call.getString("title", "")!!,
-            fontScale = call.data.optDouble("fontScale", 1.0).toFloat(),
-            raggedText = if (call.data.has("raggedText")) call.data.optBoolean("raggedText") else null,
-            hyphenate = if (call.data.has("hyphenate")) call.data.optBoolean("hyphenate") else null,
-            notes = objects(call.getArray("notes")).map { note ->
+        fun from(call: PluginCall) = from(call.data)
+
+        /** Also the note sheet's footnotes block, which has no title of its own. */
+        fun from(json: JSONObject) = FootnotesSheetState(
+            title = json.optString("title", ""),
+            fontScale = json.optDouble("fontScale", 1.0).toFloat(),
+            raggedText = if (json.has("raggedText")) json.optBoolean("raggedText") else null,
+            hyphenate = if (json.has("hyphenate")) json.optBoolean("hyphenate") else null,
+            readingFont = json.optString("readingFont", "literata"),
+            leading = json.optDouble("leading", 1.0).toFloat(),
+            tracking = json.optDouble("tracking", 0.0).toFloat(),
+            notes = objects(json.optJSONArray("notes")).map { note ->
                 Note(
                     reference = note.optString("reference"),
                     parts = objects(note.optJSONArray("parts")).map { part ->
@@ -432,6 +573,32 @@ data class FootnotesSheetState(
                 )
             },
         )
+    }
+}
+
+/** The note sheet's content (NoteSheetState in native-chrome.types.ts). */
+data class NoteSheetState(
+    val title: String,
+    val text: String,
+    val placeholder: String,
+    /** Under the field: where the note is kept. */
+    val footnote: String,
+    val canDelete: Boolean,
+    /** The verse's footnotes, in the one sheet for both symbols; null for none. */
+    val footnotes: FootnotesSheetState? = null,
+    /** Opened from the pencil: the note comes before the footnotes. */
+    val noteFirst: Boolean = false,
+) {
+    companion object {
+        fun from(call: PluginCall) = NoteSheetState(
+            title = call.getString("title", "")!!,
+            text = call.getString("text", "")!!,
+            placeholder = call.getString("placeholder", "")!!,
+            footnote = call.getString("footnote", "")!!,
+            canDelete = call.getBoolean("canDelete", false)!!,
+            // None to show is no block: the plain editor, keyboard up.
+            footnotes = call.data.optJSONObject("footnotes")?.let(FootnotesSheetState::from)?.takeIf { it.notes.isNotEmpty() },
+        ).let { it.copy(noteFirst = it.footnotes != null && call.getBoolean("noteFirst", false)!!) }
     }
 }
 

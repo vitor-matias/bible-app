@@ -99,6 +99,36 @@ describe("NativeBookmarksService", () => {
   const updated = (): BookmarksSheetState =>
     lastCall(vi.mocked(nativeChrome.updateBookmarks))[0]
 
+  // «Marcadores» tapped right after turning the page: the next chapter was
+  // still loading, and the sheet stayed on the one left.
+  it("follows the page when it turns under the open sheet", async () => {
+    service.open("mat", 5)
+    await Promise.resolve()
+
+    service.turnTo("mat", 6)
+    expect(updated().currentLabel).toBe("Mateus 6")
+
+    actions.next({ id: "bookmark-set", color: "blue" })
+    expect(ribbons.assign).toHaveBeenCalledWith("blue", "mat", 6)
+  })
+
+  it("shows the new chapter when the page turns before the sheet is up", async () => {
+    let present: (up: boolean) => void = () => {}
+    nativeChrome.showBookmarks.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        present = resolve
+      }),
+    )
+    service.open("mat", 5)
+    service.turnTo("mat", 6)
+    nativeChrome.updateBookmarks.mockClear()
+
+    present(true)
+    await Promise.resolve()
+
+    expect(updated().currentLabel).toBe("Mateus 6")
+  })
+
   it("shows every ribbon, in Portuguese, with the passage it marks", () => {
     service.open("mat", 11)
 
@@ -377,5 +407,144 @@ describe("NativeBookmarksService", () => {
 
     expect(nativeChrome.updateBookmarks).toHaveBeenCalledTimes(1)
     expect(updated().currentLabel).toBe("Mateus 12")
+  })
+
+  // The payload the iOS and Android sheets get, pinned whole: the apps must
+  // not change when the sheet's state is built elsewhere.
+  describe("the payload sent to the native sheets", () => {
+    const pinned = {
+      names: [
+        ["red", "Vermelho"],
+        ["orange", "Laranja"],
+        ["teal", "Azul-petróleo"],
+        ["green", "Verde"],
+        ["blue", "Azul"],
+        ["indigo", "Índigo"],
+        ["violet", "Violeta"],
+        ["grey", "Cinzento"],
+      ],
+    }
+
+    it("sends every ribbon colour with its name, its passage and its place", () => {
+      const marks = RIBBON_COLORS.map(
+        ({ value }, i): Bookmark => ({
+          bookId: "mat",
+          chapter: i + 1,
+          color: value,
+          timestamp: i,
+        }),
+      )
+      bookmarks.next(marks)
+      service.open("mat", 3)
+
+      expect(shown()).toEqual({
+        currentLabel: "Mateus 3",
+        canMark: true,
+        ribbons: pinned.names.map(([color, name], i) => ({
+          color,
+          name,
+          label: `Mt ${i + 1}`,
+          current: i === 2,
+        })),
+        move: null,
+      })
+    })
+
+    it("sends all ribbons free for an empty list", () => {
+      bookmarks.next([])
+      service.open("mat", 11)
+
+      expect(shown()).toEqual({
+        currentLabel: "Mateus 11",
+        canMark: true,
+        ribbons: pinned.names.map(([color, name]) => ({
+          color,
+          name,
+          label: null,
+          current: false,
+        })),
+        move: null,
+      })
+    })
+
+    it("sends the book introduction under its own name", () => {
+      bookmarks.next([{ ...markedRed, chapter: 0 }])
+      service.open("mat", 0)
+
+      expect(shown()).toEqual({
+        currentLabel: "Mateus Introdução",
+        canMark: true,
+        ribbons: [
+          { color: "red", name: "Vermelho", label: "Mt 0", current: true },
+          ...pinned.names.slice(1).map(([color, name]) => ({
+            color,
+            name,
+            label: null,
+            current: false,
+          })),
+        ],
+        move: null,
+      })
+    })
+
+    it("sends the pastoral index and a theme under the theme's title", () => {
+      TestBed.inject(BookService).findBookById = () => undefined
+      bookmarks.next([{ ...markedRed, bookId: "indice", chapter: 1 }])
+      service.open("indice", 1)
+      expect(shown().currentLabel).toBe("Índice")
+      expect(shown().canMark).toBe(true)
+      expect(shown().move).toBeNull()
+
+      service.open("indice/no-such-theme", 1)
+      expect(shown().currentLabel).toBe("Índice")
+    })
+
+    it("sends the move to a chapter, then its undo, with the passages named", () => {
+      ribbons.move.mockReturnValue(markedRed)
+      service.open("mat", 7)
+      expect(shown().move).toEqual({
+        color: "red",
+        name: "vermelho",
+        from: "Mateus 5",
+        done: false,
+      })
+
+      actions.next({ id: "bookmark-move", color: "red" })
+      bookmarks.next([{ ...markedRed, chapter: 7, timestamp: 2 }])
+      expect(updated()).toEqual({
+        currentLabel: "Mateus 7",
+        canMark: true,
+        ribbons: [
+          { color: "red", name: "Vermelho", label: "Mt 7", current: true },
+          ...pinned.names.slice(1).map(([color, name]) => ({
+            color,
+            name,
+            label: null,
+            current: false,
+          })),
+        ],
+        move: { color: "red", name: "vermelho", from: "Mateus 5", done: true },
+      })
+
+      actions.next({ id: "bookmark-undo", color: "red" })
+      bookmarks.next([markedRed])
+      expect(updated().move).toEqual({
+        color: "red",
+        name: "vermelho",
+        from: "Mateus 5",
+        done: false,
+      })
+    })
+
+    it("sends the About page as a page that cannot be marked", () => {
+      TestBed.inject(BookService).findBookById = () =>
+        ({ id: "about", shortName: "Sobre a Bíblia" }) as Book
+      service.open("about", 1)
+      expect(shown()).toMatchObject({
+        currentLabel: "Sobre a Bíblia",
+        canMark: false,
+        move: null,
+      })
+    })
   })
 })

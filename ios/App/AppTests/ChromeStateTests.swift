@@ -41,6 +41,8 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertTrue(state.search)
         XCTAssertEqual(state.viewMode, "paged")
         XCTAssertEqual(state.raggedText, true)
+        XCTAssertEqual(state.readingFont, "atkinson")
+        XCTAssertEqual(state.textSpacing, "wide")
         XCTAssertTrue(state.autoScrollVisible)
         XCTAssertTrue(state.autoScrollAvailable)
         XCTAssertTrue(state.canShare)
@@ -70,6 +72,8 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertFalse(state.search)
         XCTAssertNil(state.viewMode)
         XCTAssertNil(state.raggedText)
+        XCTAssertNil(state.readingFont)
+        XCTAssertNil(state.textSpacing)
         XCTAssertNil(state.bookmarkColor)
         XCTAssertNil(state.bookmarkName)
         XCTAssertNil(state.buildVersion)
@@ -81,6 +85,10 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(state.mode, .search)
         XCTAssertEqual(state.themeMode, "dark")
         XCTAssertEqual(state.query, "amor")
+        XCTAssertEqual(state.searchFilter?.value, "gen")
+        XCTAssertEqual(state.searchFilter?.sections.map(\.title), ["", "Pentateuco"])
+        XCTAssertEqual(state.searchFilter?.chosenLabel, "Génesis")
+        XCTAssertEqual(SearchFilter.books("gen,exo"), ["gen", "exo"])
         XCTAssertTrue(state.inert)
     }
 
@@ -319,6 +327,259 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertNotNil(item.image)
     }
 
+    // In page view the arrows turn pages, and VoiceOver must say so.
+    func testTheArrowsAreNamedForWhatTheyTurn() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        let chapters = ["Capítulo anterior", "Capítulo seguinte"]
+        let pages = ["Página anterior", "Página seguinte"]
+        // The same chapter open throughout, its view switched in place.
+        for (viewMode, names) in [("paged", pages), ("scrolling", chapters), ("paged", pages), (nil, chapters)] {
+            var options: [String: Any] = ["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true]
+            options["viewMode"] = viewMode
+            chrome.apply(state(options))
+            XCTAssertEqual([chrome.previousItem.title, chrome.nextItem.title], names, viewMode ?? "no view mode")
+        }
+    }
+
+    // MARK: Verse selection
+
+    func testReadsTheSelectionTitleOrNone() {
+        XCTAssertEqual(state(["mode": "reader", "selection": ["title": "3 versículos"]]).selectionTitle, "3 versículos")
+        // VoiceOver says the reference in full, not "G n 1 1".
+        let cited = state(["mode": "reader", "selection": ["title": "Gn 1,1", "label": "Génesis 1,1"]])
+        XCTAssertEqual(cited.selectionTitle, "Gn 1,1")
+        XCTAssertEqual(cited.selectionLabel, "Génesis 1,1")
+        XCTAssertNil(state(["mode": "reader"]).selectionTitle)
+        XCTAssertNil(state(["mode": "reader", "selection": NSNull()]).selectionTitle)
+        XCTAssertNil(state(["mode": "reader", "selection": "3"]).selectionTitle)
+    }
+
+    private static let colors: [[String: String]] = [
+        ["id": "yellow", "name": "Amarelo", "swatch": "#f2c200"], ["id": "blue", "name": "Azul", "swatch": "#3d8bfd"],
+        ["id": "orange", "name": "Laranja", "swatch": "#f08c00"], ["id": "purple", "name": "Roxo", "swatch": "#9c6ade"],
+    ]
+
+    func testReadsTheSelectionColours() {
+        let chosen = state(["mode": "reader", "selection": ["title": "1 versículo", "colors": Self.colors, "color": "blue"]])
+        XCTAssertEqual(chosen.selectionColors.map(\.id), ["yellow", "blue", "orange", "purple"])
+        XCTAssertEqual(chosen.selectionColors[0].name, "Amarelo")
+        XCTAssertEqual(chosen.selectionColors[0].swatch, "#f2c200")
+        XCTAssertEqual(chosen.selectionColor, "blue")
+        let bare = state(["mode": "reader", "selection": ["title": "1 versículo", "colors": "x", "color": NSNull()]])
+        XCTAssertEqual(bare.selectionColors, [])
+        XCTAssertNil(bare.selectionColor)
+    }
+
+    func testSublinharComesFirstOfTheActionsWithItsMenu() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        chrome.configureReader(state(["mode": "reader", "selection": ["title": "1 versículo", "colors": Self.colors, "color": "blue"]]))
+        let items = chrome.toolbar.items ?? []
+        let at = { (item: UIBarButtonItem) in items.firstIndex(of: item) ?? -1 }
+        XCTAssertFalse(items.contains(chrome.selectionDoneItem))
+        XCTAssertLessThan(at(chrome.selectionHighlightItem), at(chrome.selectionNoteItem))
+        XCTAssertLessThan(at(chrome.selectionNoteItem), at(chrome.selectionCopyItem))
+        XCTAssertEqual(chrome.selectionHighlightItem.title, "Sublinhar")
+        let menu = chrome.selectionHighlightItem.menu?.children.compactMap { $0 as? UIAction }
+        XCTAssertEqual(menu?.map(\.title), ["Sem cor", "Amarelo", "Azul", "Laranja", "Roxo"])
+        XCTAssertEqual(chrome.selectionHighlightItem.menu?.title, "1 versículo")
+        XCTAssertEqual(menu?.map(\.state), [.off, .off, .on, .off, .off])
+    }
+
+    // On iPad the popover pointed at ⋯ in the top bar, not at the selection's
+    // Partilhar that was tapped.
+    func testTheShareSheetGrowsFromThePartilharTapped() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        let plugin = NativeChromePlugin()
+        plugin.chrome = chrome
+
+        plugin.send("selection-share")
+        XCTAssertEqual(chrome.shareSource(for: chrome.shareTapped), chrome.selectionShareItem)
+        // ⋯ keeps the chapter's Partilhar while verses are chosen.
+        plugin.send("share")
+        XCTAssertEqual(chrome.shareSource(for: chrome.shareTapped), chrome.moreItem)
+        XCTAssertEqual(chrome.shareSource(for: nil), chrome.moreItem)
+    }
+
+    // The swap is animated: the passage button was still on screen as the tip
+    // was asked for again, and it came back over the selection's bar.
+    func testNoPassageHintWhileVersesAreChosen() {
+        let chrome = ChromeViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = chrome
+        window.makeKeyAndVisible()
+        chrome.apply(state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true]))
+        chrome.view.layoutIfNeeded()
+        chrome.showPassageHint()
+        XCTAssertNotNil(chrome.passageHintView)
+
+        chrome.apply(state(["mode": "reader", "passageLabel": "Mt 5", "selection": ["title": "1 versículo"]]))
+        chrome.presentPassageHint()
+
+        XCTAssertNil(chrome.passageHintView)
+    }
+
+    func testTheToolbarSwapsItsItemsWhileVersesAreChosen() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        let reader = state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true])
+        let chosen = state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true,
+                            "selection": ["title": "3 versículos"]])
+
+        chrome.configureReader(chosen)
+        let items = chrome.toolbar.items ?? []
+        XCTAssertEqual(items.dropFirst().dropLast().filter { !chrome.selectionWordSpaces.contains($0) },
+                       [chrome.selectionHighlightItem, chrome.selectionNoteItem,
+                        chrome.selectionCopyItem, chrome.selectionShareItem])
+        // The top bar has only ✕ and the reference, as in Photos' select mode.
+        XCTAssertEqual(chrome.readerItem.leftBarButtonItems, [chrome.selectionDoneItem])
+        XCTAssertEqual(chrome.readerItem.rightBarButtonItems ?? [], [])
+        XCTAssertEqual(chrome.selectionNoteItem.title, "Nota")
+        // The reference is in the top bar: below, a long one pushed Copiar and
+        // Partilhar into a ⋯ menu.
+        XCTAssertFalse(items.contains { $0.customView != nil })
+        XCTAssertEqual(chrome.readerItem.titleView, chrome.selectionTitleLabel)
+        XCTAssertFalse(items.contains(chrome.passageItem))
+        XCTAssertEqual(chrome.selectionTitleLabel.text, "3 versículos")
+        XCTAssertEqual(chrome.selectionDoneItem.title, "Cancelar seleção")
+        XCTAssertEqual(chrome.selectionCopyItem.title, "Copiar")
+        XCTAssertEqual(chrome.selectionShareItem.title, "Partilhar")
+
+        chrome.configureReader(reader)
+        let normal = chrome.toolbar.items ?? []
+        XCTAssertNil(chrome.readerItem.titleView)
+        XCTAssertEqual(chrome.readerItem.leftBarButtonItems, [chrome.moreItem, chrome.fontItem])
+        XCTAssertEqual(chrome.readerItem.rightBarButtonItems?.contains(chrome.bookmarksItem), true)
+        XCTAssertTrue(normal.contains(chrome.passageItem))
+        XCTAssertFalse(normal.contains(chrome.selectionDoneItem))
+    }
+
+    // The bar reaches into a wider side inset (the open Duo's status bar on
+    // the right): Sublinhar or Partilhar sat in it, past the safe area.
+    func testTheSelectionKeepsItsButtonsOutOfAWiderSideInset() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        let chosen = state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true,
+                            "selection": ["title": "1 versículo"]])
+
+        chrome.toolbarLeadingInset = 30
+        chrome.configureReader(chosen)
+        XCTAssertEqual(chrome.toolbar.items?.first, chrome.leadingInsetSpace)
+        XCTAssertEqual(chrome.leadingInsetSpace.width, 30)
+        XCTAssertEqual(chrome.toolbar.items?.last, chrome.passageSpaces[1])
+
+        chrome.toolbarLeadingInset = 0
+        chrome.toolbarTrailingInset = 84
+        chrome.configureReader(chosen)
+        XCTAssertEqual(chrome.toolbar.items?.first, chrome.passageSpaces[0])
+        XCTAssertEqual(chrome.toolbar.items?.last, chrome.trailingInsetSpace)
+        XCTAssertEqual(chrome.trailingInsetSpace.width, 84)
+    }
+
+    // Highlighter and pencil read as two pencils: Sublinhar and Nota are words,
+    // apart from each other and from Copiar and Partilhar's symbols (HIG, Toolbars).
+    func testSublinharAndNotaAreWordsWhereTheyFit() {
+        for width in [375.0, 390, 440, 834] {
+            let chrome = selecting(width: width)
+            let items = chrome.toolbar.items ?? []
+            XCTAssertEqual(items, [chrome.passageSpaces[0], chrome.selectionHighlightItem, chrome.selectionWordSpaces[0],
+                                   chrome.selectionNoteItem, chrome.selectionWordSpaces[1],
+                                   chrome.selectionCopyItem, chrome.selectionShareItem, chrome.passageSpaces[1]], "\(width)")
+            XCTAssertNil(chrome.selectionHighlightItem.image, "\(width)")
+            XCTAssertNil(chrome.selectionNoteItem.image, "\(width)")
+            XCTAssertNotNil(chrome.selectionCopyItem.image)
+            XCTAssertNotNil(chrome.selectionShareItem.image)
+            XCTAssertEqual(chrome.selectionHighlightItem.title, "Sublinhar")
+            XCTAssertEqual(chrome.selectionNoteItem.title, "Nota")
+            XCTAssertNotNil(chrome.selectionHighlightItem.menu)
+        }
+    }
+
+    // Words are never cut short, nor sent to a ⋯ menu: without room, the
+    // same items show their symbols again.
+    func testWithoutRoomForTheWordsAllFourAreSymbols() {
+        let chrome = selecting(width: 390)
+        let note = chrome.selectionNoteItem
+        chrome.toolbarTrailingInset = 100
+        chrome.configureReader(selectionState)
+        assertSymbols(chrome)
+        XCTAssertFalse((chrome.toolbar.items ?? []).contains(chrome.selectionWordSpaces[0]))
+        XCTAssertTrue((chrome.toolbar.items ?? []).contains(note))
+
+        chrome.toolbarTrailingInset = 0
+        chrome.configureReader(selectionState)
+        XCTAssertNil(note.image)
+    }
+
+    func testATextSizeChangeFitsTheWordsAgain() {
+        let chrome = selecting(width: 390)
+        XCTAssertNil(chrome.selectionNoteItem.image)
+        chrome.toolbarTrailingInset = 100
+        NotificationCenter.default.post(name: UIContentSizeCategory.didChangeNotification, object: nil)
+        assertSymbols(chrome)
+    }
+
+    // The Duo's vertical bar is a narrow column.
+    func testTheVerticalBarKeepsTheSymbols() {
+        let chrome = selecting(width: 390)
+        XCTAssertNil(chrome.selectionNoteItem.image)
+        chrome.usesVerticalBar = true
+        chrome.configureReader(selectionState)
+        assertSymbols(chrome)
+        XCTAssertFalse((chrome.toolbarItems ?? []).contains(chrome.selectionWordSpaces[0]))
+    }
+
+    // A title in the Duo's vertical bar takes a strip over the text, which
+    // laid the pages out anew as a verse was chosen.
+    func testTheVerticalBarNamesTheVersesInThePassagePill() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        chrome.usesVerticalBar = true
+        let reader = state(["mode": "reader", "passageLabel": "Marcos 6", "passageAccessibilityLabel": "Marcos 6",
+                            "passageShortLabels": ["Mc 6"], "chapterNavigation": true])
+
+        chrome.configureReader(state(["mode": "reader", "passageLabel": "Marcos 6", "passageShortLabels": ["Mc 6"],
+                                      "selection": ["title": "Mc 6,40", "label": "Marcos 6, versículo 40"]]))
+
+        XCTAssertNil(chrome.navigationItem.title)
+        XCTAssertNil(chrome.navigationItem.titleView)
+        XCTAssertEqual(chrome.passageButton.configuration?.title, "Mc 6,40")
+        XCTAssertEqual(chrome.passageButton.accessibilityLabel, "Marcos 6, versículo 40")
+        XCTAssertFalse(chrome.passageButton.isUserInteractionEnabled)
+
+        chrome.configureReader(reader)
+
+        XCTAssertEqual(chrome.passageButton.configuration?.title, "Marcos 6")
+        XCTAssertEqual(chrome.passageButton.accessibilityLabel, "Marcos 6")
+        XCTAssertTrue(chrome.passageButton.isUserInteractionEnabled)
+    }
+
+    private var selectionState: ChromeState {
+        state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true,
+               "selection": ["title": "1 versículo"]])
+    }
+
+    private func selecting(width: CGFloat) -> ChromeViewController {
+        let chrome = ChromeViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 844))
+        window.rootViewController = chrome
+        window.makeKeyAndVisible()
+        chrome.view.layoutIfNeeded()
+        chrome.apply(selectionState)
+        chrome.view.layoutIfNeeded()
+        addTeardownBlock { @MainActor in window.isHidden = true }
+        return chrome
+    }
+
+    private func assertSymbols(_ chrome: ChromeViewController, line: UInt = #line) {
+        for item in [chrome.selectionHighlightItem, chrome.selectionNoteItem,
+                     chrome.selectionCopyItem, chrome.selectionShareItem] {
+            XCTAssertNotNil(item.image, item.title ?? "", line: line)
+        }
+    }
+
     // MARK: Onboarding
 
     // A page naming a bar button shows that button, ringed, instead of its symbol.
@@ -387,9 +648,14 @@ final class ChromeStateTests: XCTestCase {
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         }
 
-        let rings = ringed.subviews.filter { $0 !== bar }.map(\.frame)
-        XCTAssertFalse(rings.isEmpty)
-        for ring in rings {
+        func rings() -> [CGRect] { ringed.subviews.filter { $0 !== bar }.map(\.frame) }
+        // A slow machine may take longer over the late layout than the wait above.
+        let deadline = Date().addingTimeInterval(10)
+        while rings().contains(where: { $0.width > 61 }), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertFalse(rings().isEmpty)
+        for ring in rings() {
             XCTAssertEqual(ring.width, 60, accuracy: 1, "the ring went round the bar")
             XCTAssertEqual(ring.midX, 265, accuracy: 1)
         }
@@ -446,7 +712,11 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertTrue(swipe.delegate === picker)
 
         back.sendActions(for: .primaryActionTriggered)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        // Polled: on a busy machine the pop outlasts any fixed wait.
+        let deadline = Date().addingTimeInterval(10)
+        while picker.viewControllers.count > 1, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
         XCTAssertEqual(picker.viewControllers.count, 1)
         // Nothing to go back to from the books.
         XCTAssertFalse(picker.gestureRecognizerShouldBegin(swipe))
@@ -470,17 +740,25 @@ final class ChromeStateTests: XCTestCase {
         window.rootViewController = picker
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
+        // On screen before the push, or it doesn't animate: a slow CI runner
+        // pushed before then, with no transition to wait for.
+        let shown = Date().addingTimeInterval(5)
+        while picker.view.window == nil || picker.topViewController?.view.window == nil,
+              Date() < shown {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         let swipe = RightwardPan()
 
+        // Asked at once: a fixed wait could outlast a fast push, or a slow
+        // runner's start.
         picker.pushViewController(UIViewController(), animated: true)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(picker.viewControllers.count, 2)
         XCTAssertNotNil(picker.transitionCoordinator)
         XCTAssertFalse(picker.gestureRecognizerShouldBegin(swipe))
 
-        // Polled, not a fixed wait: a slow CI runner was still mid-push at 0.6 s.
-        let deadline = Date().addingTimeInterval(5)
+        // Polled, not a fixed wait: a slow CI runner was still mid-push at 5 s.
+        let deadline = Date().addingTimeInterval(30)
         while picker.transitionCoordinator != nil, Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         }
@@ -525,6 +803,59 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertGreaterThan(try style(["raggedText": true, "hyphenate": true]).hyphenationFactor, 0)
         XCTAssertEqual(try style(["raggedText": true, "hyphenate": false]).hyphenationFactor, 0)
         XCTAssertGreaterThan(try style(["fontScale": 2.2]).hyphenationFactor, 0)
+    }
+
+    // The reader's typeface and spacing reach the notes; a web app that
+    // doesn't say leaves them as before.
+    func testSetsTheNotesInTheReadersTypefaceAndSpacing() throws {
+        func attributes(_ options: [String: Any], at index: Int = 5) -> [NSAttributedString.Key: Any] {
+            let notes = [["reference": "16.", "parts": [["text": "Ver Gn 22,1-14."]]]]
+            let state = FootnotesSheetState(call(["title": "João 3,16", "notes": notes].merging(options) { $1 }))
+            return state.attributedText.attributes(at: index, effectiveRange: nil)
+        }
+        func spacing(_ attributes: [NSAttributedString.Key: Any]) throws -> CGFloat {
+            try XCTUnwrap(attributes[.paragraphStyle] as? NSParagraphStyle).lineSpacing
+        }
+        let before = attributes([:])
+        let styled = attributes(["readingFont": "atkinson", "leading": 1.3, "tracking": 0.08])
+        XCTAssertEqual(before[.tracking] as? CGFloat, 0)
+        XCTAssertGreaterThan(try XCTUnwrap(styled[.tracking] as? CGFloat), 0)
+        XCTAssertGreaterThan(try spacing(styled), try spacing(before))
+        // Between words too: the space after «Ver».
+        let space = attributes(["tracking": 0.08], at: 8)
+        XCTAssertGreaterThan(try XCTUnwrap(space[.tracking] as? CGFloat), try XCTUnwrap(styled[.tracking] as? CGFloat) * 4)
+        XCTAssertNotEqual((styled[.font] as? UIFont)?.familyName, (before[.font] as? UIFont)?.familyName)
+        XCTAssertEqual((attributes(["readingFont": "literata"])[.font] as? UIFont)?.familyName,
+                       (before[.font] as? UIFont)?.familyName)
+    }
+
+    // Spaced with a kern, the notes lost the font's own kerning at the normal
+    // spacing: a kern of 0 turns it off.
+    func testKeepsTheFontsKerningInTheNotes() throws {
+        let text = "ToTaVaTeAVAToVe"
+        for font in ["literata", "atkinson"] {
+            func notes(_ tracking: Double) -> NSAttributedString {
+                let notes = [["reference": "", "parts": [["text": text]]]]
+                let all = FootnotesSheetState(call(["title": "", "notes": notes, "readingFont": font, "tracking": tracking]))
+                    .attributedText
+                return all.attributedSubstring(from: (all.string as NSString).range(of: text))
+            }
+            let face = try XCTUnwrap(notes(0).attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+            let kerned = NSAttributedString(string: text, attributes: [.font: face]).size().width
+            XCTAssertEqual(notes(0).size().width, kerned, accuracy: 0.1)
+            XCTAssertEqual(notes(0.08).size().width, kerned + CGFloat(text.count) * face.pointSize * 0.08, accuracy: 0.5)
+        }
+    }
+
+    // The menu marks the typeface and spacing in use, and sends the one tapped.
+    func testOffersTheTypefaceAndSpacing() throws {
+        func choices(_ menu: UIMenu) -> [UIAction] {
+            menu.children.flatMap { ($0 as? UIMenu).map(choices) ?? [$0 as? UIAction].compactMap { $0 } }
+        }
+        let menu = ReaderMenu.font(state(["mode": "reader", "readingFont": "atkinson", "textSpacing": "wider"])) { _ in }
+        let marked = choices(menu).filter { $0.state == .on }.map(\.title)
+        XCTAssertEqual(marked, ["Automático", "Atkinson", "Muito amplo"])
+        XCTAssertFalse(choices(ReaderMenu.font(state(["mode": "reader"])) { _ in }).contains { $0.title == "Atkinson" })
     }
 
     // A wide item («Génesis 1», 160 pt) still covered the new middle where
@@ -667,6 +998,15 @@ final class ChromeStateTests: XCTestCase {
         while waiting() && Date() < deadline { wait(0.05) }
         XCTAssertFalse(waiting())
     }
+
+    // MARK: The text selection's menu items
+
+    func testTextSelectionMenu() {
+        XCTAssertTrue(TextSelectionMenu.items(verses: 0).isEmpty)
+        XCTAssertEqual(TextSelectionMenu.items(verses: 1).map(\.title), ["Sublinhar versículo", "Nota"])
+        XCTAssertEqual(TextSelectionMenu.items(verses: 3).map(\.title), ["Sublinhar versículos", "Nota"])
+        XCTAssertEqual(TextSelectionMenu.items(verses: 3).map(\.action), ["text-highlight", "text-note"])
+    }
 }
 
 /// The book picker's filter.
@@ -703,5 +1043,769 @@ final class PassagePickerFilterTests: XCTestCase {
     func testABookIsFoundWhereverItsOwnNameMatches() {
         XCTAssertTrue(finds("ute", book("rt", "Rute", "Rt")))
         XCTAssertTrue(finds("genesis", book("gn", "Génesis", "Gn")))
+    }
+}
+
+final class NoteTests: XCTestCase {
+    private func call(_ options: [String: Any]) -> CAPPluginCall {
+        CAPPluginCall(
+            callbackId: "1", methodName: "showNote",
+            options: JSTypes.coerceDictionaryToJSObject(options) ?? [:], success: { _, _ in }, error: { _ in })!
+    }
+
+    
+    func testReadsTheNoteSheetState() {
+        let note = NoteSheetState(CAPPluginCall(
+            callbackId: "1", methodName: "showNote",
+            options: JSTypes.coerceDictionaryToJSObject([
+                "title": "Mateus 5,3-4", "text": "olá", "placeholder": "Escreva…", "footnote": "Só aqui.", "canDelete": true,
+            ]) ?? [:], success: { _, _ in }, error: { _ in })!)
+        XCTAssertEqual(note.title, "Mateus 5,3-4")
+        XCTAssertEqual(note.text, "olá")
+        XCTAssertEqual(note.placeholder, "Escreva…")
+        XCTAssertEqual(note.footnote, "Só aqui.")
+        XCTAssertTrue(note.canDelete)
+    }
+
+    func testTheMenuOffersAsMinhasNotas() {
+        var sent: [String] = []
+        let menu = ReaderMenu.make(ChromeState(call(["mode": "reader"])), send: { sent.append($0) })
+        let actions = menu.children.compactMap { $0 as? UIMenu }.flatMap(\.children).compactMap { $0 as? UIAction }
+        let notes = actions.first { $0.title == "As minhas notas" }
+        XCTAssertNotNil(notes)
+        if #available(iOS 16.0, *) { notes?.performWithSender(nil, target: nil) }
+        XCTAssertEqual(sent, ["my-notes"])
+    }
+
+    func testTheNoteSheetSendsItsTextAndClosesOnce() {
+        var input: [String] = []
+        var closed: [String] = []
+        var deleted = 0
+        let note = NoteController(
+            state: NoteSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNote",
+                options: ["title": "Mt 5,3", "text": "a", "canDelete": true], success: { _, _ in }, error: { _ in })!),
+            onInput: { input.append($0) }, onDelete: { deleted += 1 }, onClose: { closed.append($0) })
+        note.loadViewIfNeeded()
+        XCTAssertEqual(note.text, "a")
+        XCTAssertEqual(note.numberOfSections(in: note.tableView), 2)
+        XCTAssertNil(note.tableView(note.tableView, titleForHeaderInSection: 0))
+        XCTAssertEqual(note.minimumFieldHeight, 140)
+        XCTAssertEqual(note.navigationItem.rightBarButtonItem?.accessibilityLabel, "Fechar")
+        let field = note.tableView(note.tableView, cellForRowAt: IndexPath(row: 0, section: 0)).contentView.subviews.compactMap { $0 as? UITextView }.first
+        field?.text = "ab"
+        field.map(note.textViewDidChange)
+        note.finish()
+        note.finish()
+        XCTAssertEqual(input, ["ab"])
+        XCTAssertEqual(closed, ["ab"])
+        XCTAssertEqual(deleted, 0)
+    }
+}
+
+final class SharedFileTests: XCTestCase {
+    func testWritesTheTextUnderTheName() throws {
+        let url = try SharedFile.write(name: "biblia-notas-2026-12-15.json", text: "{\"a\": \"ç\"}")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        XCTAssertEqual(url.lastPathComponent, "biblia-notas-2026-12-15.json")
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "{\"a\": \"ç\"}")
+    }
+
+    func testRefusesBadNames() {
+        for name in ["", "a/b.json", "a\\b.json", "..", "../x.json"] {
+            XCTAssertThrowsError(try SharedFile.write(name: name, text: "x"), name)
+        }
+    }
+}
+
+final class MarksCloudTests: XCTestCase {
+    final class MemoryStore: MarksStore {
+        var values: [String: Data] = [:]
+        var writes: [String] = []
+        func data(forKey key: String) -> Data? { values[key] }
+        func set(_ data: Data, forKey key: String) { values[key] = data; writes.append(key) }
+        func removeObject(forKey key: String) { values[key] = nil }
+        var keys: [String] { Array(values.keys) }
+        func synchronize() {}
+    }
+
+    private var store = MemoryStore()
+    private var sent: [(String, [String: Any])] = []
+    private lazy var cloud = MarksCloud(store: store) { self.sent.append(($0, $1)) }
+
+    private func mark(_ book: String, _ verse: Int) -> [String: Any] {
+        ["bookId": book, "chapter": 1, "verse": verse, "color": "yellow"]
+    }
+
+    private func stored(_ book: String, _ verse: Int) -> Data {
+        try! JSONSerialization.data(withJSONObject: [mark(book, verse)], options: [.sortedKeys])
+    }
+
+    func testFirstSyncOnlyReadsAndSendsTheStoredMarks() {
+        store.values["marks.lc"] = stored("lc", 9)
+        store.values["marks.bad"] = Data("{nope".utf8)
+        cloud.sync([])
+        XCTAssertEqual(Set(store.values.keys), ["marks.lc", "marks.bad"])
+        XCTAssertTrue(store.writes.isEmpty)
+        XCTAssertEqual(sent.map(\.0), ["marks-cloud"])
+        XCTAssertEqual((sent[0].1["marks"] as? [[String: Any]])?.compactMap { $0["bookId"] as? String }, ["lc"])
+    }
+
+    func testLaterSyncShardsByBookAndNeverRemovesAKey() {
+        store.values["other"] = Data("x".utf8)
+        cloud.sync([])
+        cloud.sync([mark("mt", 1), mark("mt", 2), mark("jo", 3)])
+        XCTAssertEqual(Set(store.values.keys), ["marks.mt", "marks.jo", "other"])
+        cloud.sync([mark("jo", 3)])
+        XCTAssertEqual(Set(store.values.keys), ["marks.mt", "marks.jo", "other"])
+        XCTAssertEqual(cloud.all().count, 3)
+    }
+
+    func testStoreRecordThePageDidNotSendSurvivesUntouched() {
+        var theirs = mark("mt", 2)
+        theirs["futureField"] = ["a": 1]
+        store.values["marks.mt"] = try! JSONSerialization.data(withJSONObject: [mark("mt", 1), theirs], options: [.sortedKeys])
+        cloud.sync([])
+        var changed = mark("mt", 1)
+        changed["color"] = "green"
+        cloud.sync([changed])
+        let list = try! JSONSerialization.jsonObject(with: store.values["marks.mt"]!) as! [[String: Any]]
+        XCTAssertEqual(list.count, 2)
+        XCTAssertEqual(list[0]["color"] as? String, "green")
+        XCTAssertEqual(list[1]["verse"] as? Int, 2)
+        XCTAssertEqual((list[1]["futureField"] as? [String: Int]), ["a": 1])
+    }
+
+    func testBookThePageSentNothingForKeepsItsKey() {
+        store.values["marks.lc"] = stored("lc", 9)
+        cloud.sync([])
+        cloud.sync([mark("mt", 1)])
+        XCTAssertEqual(store.values["marks.lc"], stored("lc", 9))
+    }
+
+    func testKeyHoldingNonArrayJSONIsLeftAlone() {
+        let odd = Data("{\"a\":1}".utf8)
+        store.values["marks.mt"] = odd
+        cloud.sync([])
+        store.writes = []
+        cloud.sync([mark("mt", 1)])
+        XCTAssertEqual(store.values["marks.mt"], odd)
+        XCTAssertTrue(store.writes.isEmpty)
+    }
+
+    func testFirstFlagMidRunWritesNothingAndSendsTheStore() {
+        store.values["marks.lc"] = stored("lc", 9)
+        cloud.sync([])
+        sent = []
+        cloud.sync([mark("mt", 1)], first: true)
+        XCTAssertTrue(store.writes.isEmpty)
+        XCTAssertNil(store.values["marks.mt"])
+        XCTAssertEqual(sent.map(\.0), ["marks-cloud"])
+    }
+
+    func testUnchangedKeysAreNotRewritten() {
+        cloud.sync([])
+        cloud.sync([mark("mt", 1), mark("jo", 3)])
+        store.writes = []
+        cloud.sync([mark("mt", 1), mark("jo", 4)])
+        XCTAssertEqual(store.writes, ["marks.jo"])
+    }
+
+    func testKeyChangedAfterTheLastReadIsNeitherWrittenNorRemoved() {
+        store.values["marks.mt"] = stored("mt", 1)
+        store.values["marks.jo"] = stored("jo", 1)
+        cloud.sync([])
+        sent = []
+        let theirs = stored("mt", 2)
+        store.values["marks.mt"] = theirs
+        store.values["marks.lc"] = stored("lc", 1) // created elsewhere, never read
+        cloud.sync([mark("mt", 1), mark("mt", 5)]) // jo is gone locally
+        XCTAssertEqual(store.values["marks.mt"], theirs)
+        XCTAssertNotNil(store.values["marks.lc"])
+        XCTAssertNotNil(store.values["marks.jo"])
+        XCTAssertEqual(sent.map(\.0), ["marks-cloud"])
+        let ids = (sent[0].1["marks"] as? [[String: Any]])?.compactMap { $0["verse"] as? Int }
+        XCTAssertEqual(ids, [1, 1, 2]) // jo (kept), mt 1 and 2
+        // The read refreshed the baseline, so the merged push now goes through.
+        store.writes = []
+        cloud.sync([mark("mt", 1), mark("mt", 2), mark("lc", 1)])
+        XCTAssertEqual(store.writes.sorted(), ["marks.mt"])
+    }
+
+    // Read, so the baseline matches, but not merged by the page yet.
+    func testAnOlderCopyNeverGoesOverANewerOne() throws {
+        func record(_ colour: Int, _ note: Int) -> [String: Any] {
+            var record = mark("mt", 1)
+            record["updated"] = colour
+            record["note"] = ["text": "n", "updated": note]
+            return record
+        }
+        let theirs = try JSONSerialization.data(withJSONObject: [record(20, 20)], options: [.sortedKeys])
+        store.values["marks.mt"] = theirs
+        cloud.sync([])
+        for older in [record(10, 20), record(20, 10)] {
+            sent = []
+            cloud.sync([older])
+            XCTAssertEqual(store.values["marks.mt"], theirs)
+            XCTAssertEqual(sent.map(\.0), ["marks-cloud"])
+        }
+        cloud.sync([record(30, 20)])
+        XCTAssertNotEqual(store.values["marks.mt"], theirs)
+    }
+
+    func testARecordDatedFarAheadDoesNotBlockAChange() throws {
+        var theirs = mark("mt", 1)
+        theirs["updated"] = (Date().timeIntervalSince1970 + 3 * 86_400) * 1000
+        var changed = mark("mt", 1)
+        changed["updated"] = Date().timeIntervalSince1970 * 1000
+        store.values["marks.mt"] = try JSONSerialization.data(withJSONObject: [theirs], options: [.sortedKeys])
+        cloud.sync([])
+        cloud.sync([changed])
+        let list = try JSONSerialization.jsonObject(with: store.values["marks.mt"]!) as! [[String: Any]]
+        XCTAssertEqual(list[0]["updated"] as? Double, changed["updated"] as? Double)
+    }
+
+    func testReadsBackAllMarksSkippingACorruptKey() {
+        store.values["marks.lc"] = stored("lc", 9)
+        store.values["marks.mt"] = stored("mt", 1)
+        store.values["marks.bad"] = Data("{nope".utf8)
+        XCTAssertEqual(cloud.all().compactMap { $0["bookId"] as? String }, ["lc", "mt"])
+    }
+
+    func testOversizedBookIsNotWrittenAndSignalsFull() {
+        var big = mark("mt", 1)
+        big["note"] = ["text": String(repeating: "a", count: MarksCloud.maxValueBytes)]
+        cloud.sync([])
+        sent = []
+        cloud.sync([big, mark("jo", 1)])
+        XCTAssertNil(store.values["marks.mt"])
+        XCTAssertNotNil(store.values["marks.jo"])
+        XCTAssertTrue(sent.map(\.0).contains("marks-cloud-full"))
+    }
+
+    func testExternalChangeWaitsForTheFirstSync() {
+        cloud.externalChange(reason: NSUbiquitousKeyValueStoreServerChange)
+        XCTAssertTrue(sent.isEmpty)
+        cloud.sync([])
+        sent = []
+        cloud.externalChange(reason: NSUbiquitousKeyValueStoreServerChange)
+        cloud.externalChange(reason: NSUbiquitousKeyValueStoreInitialSyncChange)
+        XCTAssertEqual(sent.map(\.0), ["marks-cloud", "marks-cloud"])
+    }
+
+    func testAnotherAccountsMarksAreReadBeforeAnyWrite() {
+        cloud.sync([])
+        cloud.sync([mark("mt", 1)])
+        sent = []
+        store.values = ["marks.jo": stored("jo", 3)]
+        cloud.externalChange(reason: NSUbiquitousKeyValueStoreAccountChange)
+        XCTAssertEqual(sent.map(\.0), ["marks-cloud"])
+        XCTAssertEqual((sent[0].1["marks"] as? [[String: Any]])?.compactMap { $0["bookId"] as? String }, ["jo"])
+        // The baseline is the new store's: the merged push goes through.
+        cloud.sync([mark("mt", 1), mark("jo", 3)])
+        XCTAssertEqual(store.values["marks.mt"], stored("mt", 1))
+    }
+
+    func testQuotaViolationSignalsFull() {
+        cloud.externalChange(reason: NSUbiquitousKeyValueStoreQuotaViolationChange)
+        XCTAssertEqual(sent.map(\.0), ["marks-cloud-full"])
+    }
+}
+
+@MainActor
+final class NotesSheetTests: XCTestCase {
+    private func state(_ options: [String: Any]) -> NotesSheetState {
+        NotesSheetState(CAPPluginCall(
+            callbackId: "1", methodName: "showNotes",
+            options: JSTypes.coerceDictionaryToJSObject(options) ?? [:], success: { _, _ in }, error: { _ in })!)
+    }
+
+    private let full: [String: Any] = [
+        "title": "As minhas notas", "kept": "Guardadas neste aparelho.", "warning": "Só até fechar.",
+        "canSave": true, "empty": "Ainda não há notas nem sublinhados. Toque num versículo.",
+        "entries": [
+            ["key": "mt:5:3", "label": "Mateus 5,3", "title": "Bem-aventuranças", "note": "Os pobres\nem espírito",
+             "color": NSNull(), "spoken": "Mateus 5,3, nota"],
+            ["key": "jo:3:16", "label": "João 3,16", "title": NSNull(), "note": NSNull(),
+             "color": ["id": "blue", "name": "Azul", "swatch": "#3d8bfd"], "spoken": "João 3,16, sublinhado a azul"],
+        ],
+    ]
+
+    func testReadsTheNotesSheetState() throws {
+        let notes = state(full)
+        XCTAssertEqual(notes.title, "As minhas notas")
+        XCTAssertEqual(notes.kept, "Guardadas neste aparelho.")
+        XCTAssertEqual(notes.warning, "Só até fechar.")
+        XCTAssertTrue(notes.canSave)
+        XCTAssertEqual(notes.entries.count, 2)
+        let note = notes.entries[0]
+        XCTAssertEqual(note.key, "mt:5:3")
+        XCTAssertEqual(note.label, "Mateus 5,3")
+        XCTAssertEqual(note.title, "Bem-aventuranças")
+        XCTAssertEqual(note.note, "Os pobres\nem espírito")
+        XCTAssertNil(note.color)
+        let highlight = notes.entries[1]
+        XCTAssertNil(highlight.title)
+        XCTAssertNil(highlight.note)
+        XCTAssertEqual(highlight.color?.id, "blue")
+        XCTAssertEqual(highlight.spoken, "João 3,16, sublinhado a azul")
+        XCTAssertNil(highlight.text)
+    }
+
+    /// The full state with each row's verses, as they are once the chapters load.
+    private func loaded(_ text: String = "Felizes os pobres", canSave: Bool = true) -> [String: Any] {
+        var options = full
+        options["canSave"] = canSave
+        options["entries"] = (full["entries"] as! [[String: Any]]).map { entry in
+            entry.merging(["text": text]) { $1 }
+        }
+        return options
+    }
+
+    private func row(_ sheet: NotesController, _ index: Int) throws -> NoteEntryCell {
+        try XCTUnwrap(sheet.tableView(sheet.tableView, cellForRowAt: IndexPath(row: index, section: 1)) as? NoteEntryCell)
+    }
+
+    private func shownText(_ cell: NoteEntryCell) throws -> UIListContentConfiguration {
+        try XCTUnwrap(cell.list.configuration as? UIListContentConfiguration)
+    }
+
+    func testARowShowsItsVerseThenTheNoteAndNamesItsColour() throws {
+        let sheet = NotesController(state: state(loaded()), send: { _, _ in }, onClose: {})
+        sheet.loadViewIfNeeded()
+
+        let note = try row(sheet, 0)
+        XCTAssertEqual(try shownText(note).secondaryText, "Felizes os pobres")
+        XCTAssertEqual(try shownText(note).secondaryTextProperties.numberOfLines, 2)
+        XCTAssertEqual(note.noteLabel.text, "Bem-aventuranças\nOs pobres em espírito")
+        XCTAssertFalse(note.noteLabel.isHidden)
+        XCTAssertEqual(note.accessibilityLabel,
+                       "Mateus 5,3, nota, Bem-aventuranças, Os pobres em espírito, Felizes os pobres")
+
+        let highlight = try row(sheet, 1)
+        XCTAssertEqual(try shownText(highlight).attributedText?.string, "João 3,16 · Azul")
+        XCTAssertTrue(highlight.noteLabel.isHidden)
+    }
+
+    // The largest sizes hold a few words a line: twice the lines, so less is cut.
+    func testAccessibilityTextSizesGiveARowTwiceTheLines() throws {
+        guard #available(iOS 17.0, *) else { return }
+        let cell = NoteEntryCell(style: .default, reuseIdentifier: nil)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
+        window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+        window.addSubview(cell)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        cell.updateTraitsIfNeeded()
+        cell.show(state(loaded()).entries[0])
+
+        XCTAssertEqual(try shownText(cell).secondaryTextProperties.numberOfLines, 4)
+        XCTAssertEqual(cell.noteLabel.numberOfLines, 6)
+    }
+
+    // No chapter (offline): the row as it was, the note in the system's secondary text.
+    func testARowWithoutTextIsAsBefore() throws {
+        let sheet = NotesController(state: state(full), send: { _, _ in }, onClose: {})
+        sheet.loadViewIfNeeded()
+        let note = try row(sheet, 0)
+
+        XCTAssertEqual(try shownText(note).secondaryText, "Bem-aventuranças\nOs pobres em espírito")
+        XCTAssertTrue(note.noteLabel.isHidden)
+    }
+
+    // The verses arrive while the list is read: same cells, same ⋯, same place.
+    func testVersesArrivingKeepTheCellsTheMenuAndTheScroll() throws {
+        var options = full
+        options["entries"] = (0..<40).map { index in
+            ["key": "k\(index)", "label": "Mateus 5,\(index)", "note": "Nota \(index)", "spoken": "Mateus 5,\(index), nota"]
+        }
+        let sheet = NotesController(state: state(options), send: { _, _ in }, onClose: {})
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
+        window.rootViewController = UINavigationController(rootViewController: sheet)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        let table: UITableView = sheet.tableView
+        table.scrollToRow(at: IndexPath(row: 20, section: 1), at: .top, animated: false)
+        table.layoutIfNeeded()
+        let first = try XCTUnwrap(table.indexPathsForVisibleRows?.first)
+        let cell = try XCTUnwrap(table.cellForRow(at: first) as? NoteEntryCell)
+        let place = table.rectForRow(at: first).minY - table.contentOffset.y
+        let menu = try XCTUnwrap(sheet.moreItem.menu)
+
+        options["entries"] = (options["entries"] as! [[String: Any]]).map { entry in
+            entry.merging(["text": String(repeating: "Felizes os pobres ", count: 8)]) { $1 }
+        }
+        sheet.update(state(options))
+        table.layoutIfNeeded()
+
+        XCTAssertTrue(table.cellForRow(at: first) === cell)
+        XCTAssertTrue(sheet.moreItem.menu === menu)
+        XCTAssertNotNil(try shownText(cell).secondaryText)
+        XCTAssertEqual(table.rectForRow(at: first).minY - table.contentOffset.y, place, accuracy: 1)
+    }
+
+    func testANullWarningAndNoEntriesReadAsNone() {
+        let notes = state(["title": "As minhas notas", "warning": NSNull(), "canSave": false, "entries": []])
+        XCTAssertNil(notes.warning)
+        XCTAssertFalse(notes.canSave)
+        XCTAssertTrue(notes.entries.isEmpty)
+    }
+
+    func testARowSaysItsPassageAndOpensItBeforeTheSheetCloses() throws {
+        var sent: [String] = []
+        let sheet = NotesController(state: state(full), send: { action, extra in
+            sent.append("\(action) \(extra["key"] as? String ?? "")")
+        }, onClose: { sent.append("closed") })
+        sheet.loadViewIfNeeded()
+        XCTAssertEqual(sheet.tableView(sheet.tableView, numberOfRowsInSection: 0), 1)
+        let row = sheet.tableView(sheet.tableView, cellForRowAt: IndexPath(row: 0, section: 1))
+        XCTAssertEqual(row.accessibilityLabel, "Mateus 5,3, nota, Bem-aventuranças, Os pobres em espírito")
+        sheet.tableView(sheet.tableView, didSelectRowAt: IndexPath(row: 1, section: 1))
+        XCTAssertEqual(sent, ["notes-open jo:3:16"])
+    }
+
+    func testGuardarUmaCopiaFollowsCanSave() throws {
+        let sheet = NotesController(state: state(full), send: { _, _ in }, onClose: {})
+        sheet.loadViewIfNeeded()
+        let save = { try XCTUnwrap(sheet.moreItem.menu?.children.first as? UIAction) }
+        XCTAssertEqual(try save().title, "Guardar uma cópia")
+        XCTAssertFalse(try save().attributes.contains(.disabled))
+
+        var empty = full
+        empty["canSave"] = false
+        empty["entries"] = []
+        sheet.update(state(empty))
+        XCTAssertTrue(try save().attributes.contains(.disabled))
+        // The warning and where the notes are kept stay above the empty state.
+        XCTAssertEqual(sheet.numberOfSections(in: sheet.tableView), 2)
+        XCTAssertEqual(sheet.tableView(sheet.tableView, numberOfRowsInSection: 0), 1)
+        XCTAssertEqual(sheet.tableView(sheet.tableView, titleForFooterInSection: 0), "Guardadas neste aparelho.")
+        XCTAssertEqual(sheet.tableView(sheet.tableView, numberOfRowsInSection: 1), 1)
+        XCTAssertFalse(sheet.tableView(sheet.tableView, shouldHighlightRowAt: IndexPath(row: 0, section: 1)))
+    }
+
+    func testRestoreRefusesABigOrMissingFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let small = folder.appendingPathComponent("copia.json")
+        try Data("{\"kind\":1}".utf8).write(to: small)
+        let big = folder.appendingPathComponent("grande.json")
+        try Data(count: NotesController.maxBackupBytes + 1).write(to: big)
+
+        XCTAssertEqual(NotesController.backupText(at: small), "{\"kind\":1}")
+        XCTAssertNil(NotesController.backupText(at: big))
+        XCTAssertNil(NotesController.backupText(at: folder.appendingPathComponent("nada.json")))
+    }
+}
+
+/// The owner: no dead space between the bar and the first section.
+final class SheetSpacingTests: XCTestCase {
+    func testTheNoteFieldAndTheNotesListStartRightUnderTheBar() {
+        let note = NoteController(
+            state: NoteSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNote", options: ["title": "Mt 5,3"], success: { _, _ in }, error: { _ in })!),
+            onInput: { _ in }, onDelete: {}, onClose: { _ in })
+        let notes = NotesController(
+            state: NotesSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNotes", options: ["title": "As minhas notas"], success: { _, _ in }, error: { _ in })!),
+            send: { _, _ in }, onClose: {})
+        for sheet in [note, notes] as [UITableViewController] {
+            sheet.loadViewIfNeeded()
+            XCTAssertEqual(sheet.tableView(sheet.tableView, heightForHeaderInSection: 0), 8)
+            XCTAssertLessThan(sheet.tableView.tableHeaderView?.frame.height ?? 35, 1)
+        }
+    }
+}
+
+final class NotesSheetToastTests: XCTestCase {
+    // «Restaurar» answers while the sheet stays open: the page's toast would be under it.
+    func testTheNotesSheetShowsAToastOverItsList() {
+        let notes = NotesController(
+            state: NotesSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNotes", options: ["title": "As minhas notas"], success: { _, _ in }, error: { _ in })!),
+            send: { _, _ in }, onClose: {})
+        let sheet = UINavigationController(rootViewController: notes)
+        notes.showToast("Cópia restaurada: 2 versículos")
+        XCTAssertTrue(notes.toast.superview === sheet.view)
+        XCTAssertFalse(notes.toast.isHidden)
+        XCTAssertEqual(notes.toast.accessibilityLabel, "Cópia restaurada: 2 versículos")
+    }
+}
+
+final class NotesSheetToastRoutingTests: XCTestCase {
+    // A way back left on the page after «Restaurar» answered in the sheet only
+    // closed when tapped: the web app had already let go of its action.
+    func testAToastInTheNotesSheetTakesThePagesToastDown() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        let notes = NotesController(
+            state: NotesSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNotes", options: ["title": "As minhas notas"], success: { _, _ in }, error: { _ in })!),
+            send: { _, _ in }, onClose: {})
+        _ = UINavigationController(rootViewController: notes)
+        chrome.showToast("Voltar para Mateus 5,3", button: true)
+        XCTAssertNotNil(chrome.toast.activeButton)
+
+        chrome.showToast("Cópia restaurada: 1 versículo", symbol: nil, in: notes)
+        XCTAssertNil(chrome.toast.activeButton)
+        XCTAssertEqual(notes.toast.accessibilityLabel, "Cópia restaurada: 1 versículo")
+    }
+}
+
+/// One sheet for a verse's footnotes and the reader's note (notes.service.ts).
+final class NoteWithFootnotesTests: XCTestCase {
+    private func state(_ options: [String: Any]) -> NoteSheetState {
+        NoteSheetState(CAPPluginCall(
+            callbackId: "1", methodName: "showNote",
+            options: JSTypes.coerceDictionaryToJSObject(options) ?? [:], success: { _, _ in }, error: { _ in })!)
+    }
+
+    private let footnotes: [String: Any] = [
+        "fontScale": 1.2, "raggedText": true, "hyphenate": false,
+        "notes": [["reference": "1.", "parts": [["text": "Ver "], ["text": "Sl 1,1", "link": 0], ["text": "."]]]],
+    ]
+
+    func testReadsTheFootnotesAndTheirAbsence() throws {
+        let with = try XCTUnwrap(state(["title": "Salmos 119,1", "footnotes": footnotes]).footnotes)
+        XCTAssertEqual(with.fontScale, 1.2, accuracy: 0.001)
+        XCTAssertEqual(with.raggedText, true)
+        XCTAssertEqual(with.hyphenate, false)
+        XCTAssertEqual(with.notes.first?.reference, "1.")
+        XCTAssertEqual(with.notes.first?.parts.map(\.link), [nil, 0, nil])
+        XCTAssertNil(state(["title": "Sl 119,1", "footnotes": NSNull()]).footnotes)
+        XCTAssertNil(state(["title": "Sl 119,1"]).footnotes)
+    }
+
+    private func sheet(_ options: [String: Any], onLink: @escaping (Int) -> Void = { _ in }) -> NoteController {
+        NoteController(state: state(options), onInput: { _ in }, onDelete: {}, onClose: { _ in }, onLink: onLink)
+    }
+
+    private func textViews(_ view: UIView) -> [UITextView] {
+        ((view as? UITextView).map { [$0] } ?? []) + view.subviews.flatMap(textViews)
+    }
+
+    func testReadsWhichPartComesFirst() {
+        XCTAssertTrue(state(["title": "Sl 119,1", "footnotes": footnotes, "noteFirst": true]).noteFirst)
+        // An older web app sends none: footnotes first.
+        XCTAssertFalse(state(["title": "Sl 119,1", "footnotes": footnotes]).noteFirst)
+        XCTAssertFalse(state(["title": "Sl 119,1", "noteFirst": true]).noteFirst)
+    }
+
+    // Testers who tapped the pencil saw only footnotes: the note looked lost.
+    func testFromThePencilTheNoteAndDeleteComeFirst() throws {
+        let note = sheet(["title": "Sl 119,1", "text": "A minha nota", "canDelete": true, "footnotes": footnotes, "noteFirst": true])
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = UINavigationController(rootViewController: note)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        note.viewDidAppear(false)
+        let table = note.tableView!
+        XCTAssertEqual(table.numberOfSections, 3)
+        XCTAssertEqual(note.tableView(table, titleForHeaderInSection: 0), "Notas pessoais")
+        XCTAssertNil(note.tableView(table, titleForHeaderInSection: 1))
+        XCTAssertEqual(note.tableView(table, titleForHeaderInSection: 2), "Notas de rodapé")
+        XCTAssertEqual(textViews(note.tableView(table, cellForRowAt: IndexPath(row: 0, section: 0)).contentView).first, note.textView)
+        XCTAssertFalse(note.textView.isFirstResponder)
+    }
+
+    // The whole of a long note, up to a height that leaves the footnotes in sight.
+    func testFromThePencilALongNoteGrowsUpToAQuarterOfTheScreen() {
+        func fieldHeight(_ text: String) -> CGFloat {
+            let note = sheet(["title": "Sl 119,1", "text": text, "canDelete": true, "footnotes": footnotes, "noteFirst": true])
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+            window.rootViewController = UINavigationController(rootViewController: note)
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            window.layoutIfNeeded()
+            note.viewDidAppear(false)
+            window.layoutIfNeeded()
+            return note.tableView.rectForRow(at: IndexPath(row: 0, section: 0)).height
+        }
+        XCTAssertEqual(fieldHeight("Curta"), 96, accuracy: 1)
+        XCTAssertEqual(fieldHeight(String(repeating: "Uma nota comprida. ", count: 200)), 211, accuracy: 1)
+    }
+
+    // A half-height sheet: a long note must not push «Notas de rodapé» out of sight.
+    func testFromThePencilALongNoteLeavesTheFootnotesInSightInAShortSheet() {
+        let note = sheet(["title": "Sl 119,1", "text": String(repeating: "Uma nota comprida. ", count: 200),
+                          "canDelete": true, "footnotes": footnotes, "noteFirst": true])
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = UINavigationController(rootViewController: note)
+        note.additionalSafeAreaInsets.bottom = 340
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        note.viewDidAppear(false)
+        window.layoutIfNeeded()
+        let table = note.tableView!
+        let visible = table.bounds.height - table.adjustedContentInset.top - table.adjustedContentInset.bottom
+        XCTAssertLessThan(table.rectForHeader(inSection: 2).maxY, visible)
+        XCTAssertGreaterThanOrEqual(table.rectForRow(at: IndexPath(row: 0, section: 0)).height, 96)
+    }
+
+    func testFootnotesComeFirstAndTheKeyboardWaitsForATap() throws {
+        let note = sheet(["title": "Sl 119,1", "canDelete": true, "footnotes": footnotes])
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = UINavigationController(rootViewController: note)
+        window.makeKeyAndVisible()
+        note.viewDidAppear(false)
+        XCTAssertEqual(note.numberOfSections(in: note.tableView), 3)
+        XCTAssertEqual(note.tableView(note.tableView, titleForHeaderInSection: 0), "Notas de rodapé")
+        XCTAssertEqual(note.tableView(note.tableView, titleForHeaderInSection: 1), "Notas pessoais")
+        XCTAssertNil(note.tableView(note.tableView, titleForHeaderInSection: 2))
+        XCTAssertEqual(note.minimumFieldHeight, 96)
+        let first = note.tableView(note.tableView, cellForRowAt: IndexPath(row: 0, section: 0))
+        let shown = try XCTUnwrap(textViews(first.contentView).first)
+        XCTAssertFalse(shown.isEditable)
+        XCTAssertTrue(shown.attributedText.string.contains("Sl 1,1"))
+        XCTAssertFalse(textViews(note.view).contains { $0.isFirstResponder })
+        window.isHidden = true
+    }
+
+    func testThePlainEditorIsAsBefore() {
+        let note = sheet(["title": "Sl 119,1", "canDelete": true])
+        note.loadViewIfNeeded()
+        XCTAssertEqual(note.numberOfSections(in: note.tableView), 2)
+        XCTAssertNil(note.tableView(note.tableView, titleForHeaderInSection: 0))
+        XCTAssertEqual(note.minimumFieldHeight, 140)
+        XCTAssertEqual(note.navigationItem.rightBarButtonItem?.accessibilityLabel, "Fechar")
+    }
+
+    func testATappedReferenceSendsItsIndex() throws {
+        var links: [Int] = []
+        let note = sheet(["title": "Sl 119,1", "footnotes": footnotes], onLink: { links.append($0) })
+        note.loadViewIfNeeded()
+        let cell = note.tableView(note.tableView, cellForRowAt: IndexPath(row: 0, section: 0))
+        let view = try XCTUnwrap(textViews(cell.contentView).first as? FootnotesTextView)
+        XCTAssertTrue(view.openLink(try XCTUnwrap(URL(string: "nota://0"))))
+        XCTAssertFalse(view.openLink(try XCTUnwrap(URL(string: "https://example.org"))))
+        XCTAssertEqual(links, [0])
+    }
+}
+
+final class NoteSheetWayBackTests: XCTestCase {
+    // A footnote's reference left «Voltar para …»; the next verse's marker
+    // opened the note sheet over it, and the way back could not be tapped.
+    func testTheSharedSheetOffersTheWayBackItCovers() throws {
+        var tapped = 0
+        let note = NoteController(
+            state: NoteSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNote",
+                options: JSTypes.coerceDictionaryToJSObject([
+                    "title": "Sl 1,1", "footnotes": ["fontScale": 1, "notes": [["reference": "1.", "parts": [["text": "Ver"]]]]],
+                ]) ?? [:], success: { _, _ in }, error: { _ in })!),
+            onInput: { _ in }, onDelete: {}, onClose: { _ in },
+            wayBack: ("Voltar para Salmo 119 (118),1", "arrow.uturn.backward"), onWayBack: { tapped += 1 })
+        let wayBack = try XCTUnwrap(note.wayBack)
+        note.loadViewIfNeeded()
+        note.viewWillAppear(false)
+        XCTAssertEqual(note.textView.accessibilityCustomActions?.first?.name, "Voltar para Salmo 119 (118),1")
+        wayBack.goBack()
+        XCTAssertEqual(tapped, 1)
+    }
+
+    // Expanded, the sheet had the capsule at its foot, over the last rows and
+    // «Apagar nota»; and once a failed save's toast replaced the way back,
+    // the copy stayed, and tapping it only closed the sheet.
+    func testTheCopyKeepsClearOfTheRowsAndGoesWithTheToast() throws {
+        let chrome = ChromeViewController()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = chrome
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        chrome.toast.show("Voltar para Salmo 119 (118),1", symbol: "arrow.uturn.backward", onTap: {})
+        chrome.presentNote(NoteSheetState(CAPPluginCall(
+            callbackId: "1", methodName: "showNote",
+            options: JSTypes.coerceDictionaryToJSObject([
+                "title": "Sl 1,1", "canDelete": true,
+                "footnotes": ["fontScale": 1, "notes": [["reference": "1.", "parts": [["text": "Ver"]]]]],
+            ]) ?? [:], success: { _, _ in }, error: { _ in })!)) { _ in }
+        let note = try XCTUnwrap((chrome.presentedViewController as? UINavigationController)?
+            .viewControllers.first as? NoteController)
+        let sheet = try XCTUnwrap(note.navigationController)
+        func wait(until done: () -> Bool) {
+            let deadline = Date().addingTimeInterval(10)
+            while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        }
+        // The capsule follows the sheet as it comes up, so its place counts only once it is up.
+        wait { note.wayBack?.button != nil && !sheet.isBeingPresented }
+        let button = try XCTUnwrap(note.wayBack?.button)
+        XCTAssertEqual(note.tableView.contentInset.bottom, button.frame.height + 12)
+
+        // Above a half-height sheet the capsule is clear of the keyboard: the room stays.
+        let keyboard = CGRect(x: 0, y: window.bounds.height - 336, width: window.bounds.width, height: 336)
+        func showKeyboard() {
+            NotificationCenter.default.post(name: UIResponder.keyboardDidShowNotification, object: nil,
+                                            userInfo: [UIResponder.keyboardFrameEndUserInfoKey: keyboard])
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        }
+        showKeyboard()
+        XCTAssertEqual(note.tableView.contentInset.bottom, button.frame.height + 12)
+
+        // Expanded, as the keyboard makes it, the capsule is at the foot and under
+        // the keyboard: its room goes to the field, and comes back after.
+        sheet.sheetPresentationController?.selectedDetentIdentifier = .large
+        // Told until it takes: once, it was missed on a slow CI runner.
+        wait {
+            showKeyboard()
+            return note.tableView.contentInset.bottom == 0
+        }
+        XCTAssertEqual(note.tableView.contentInset.bottom, 0)
+        NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil,
+                                        userInfo: [UIResponder.keyboardFrameEndUserInfoKey: keyboard.offsetBy(dx: 0, dy: 336)])
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(note.tableView.contentInset.bottom, button.frame.height + 12)
+
+        // The same way back, shown again, keeps it.
+        chrome.toast.show("Voltar para Salmo 119 (118),1", symbol: "arrow.uturn.backward", onTap: {})
+        XCTAssertNotNil(note.wayBack)
+
+        chrome.toast.show("Não foi possível guardar a nota")
+        XCTAssertNil(note.wayBack)
+        XCTAssertNil(button.superview)
+        XCTAssertEqual(note.textView.accessibilityCustomActions ?? [], [])
+        XCTAssertEqual(note.tableView.contentInset.bottom, 0)
+        chrome.dismiss(animated: false)
+    }
+
+    // A second tap on the pencil was refused, and its freed sheet had taken
+    // the toast's hook from the one still showing.
+    func testARefusedSecondSheetLeavesTheFirstHearingTheToast() throws {
+        let chrome = ChromeViewController()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = chrome
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        func state() -> NoteSheetState {
+            NoteSheetState(CAPPluginCall(
+                callbackId: "1", methodName: "showNote",
+                options: JSTypes.coerceDictionaryToJSObject([
+                    "title": "Sl 1,1",
+                    "footnotes": ["fontScale": 1, "notes": [["reference": "1.", "parts": [["text": "Ver"]]]]],
+                ]) ?? [:], success: { _, _ in }, error: { _ in })!)
+        }
+        chrome.toast.show("Voltar para Salmo 119 (118),1", symbol: "arrow.uturn.backward", onTap: {})
+        var first: Bool?
+        chrome.presentNote(state()) { first = $0 }
+        XCTAssertEqual(first, true)
+        let note = try XCTUnwrap((chrome.presentedViewController as? UINavigationController)?
+            .viewControllers.first as? NoteController)
+        let deadline = Date().addingTimeInterval(10)
+        while note.wayBack?.button == nil, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertNotNil(note.wayBack)
+
+        var second: Bool?
+        chrome.presentNote(state()) { second = $0 }
+        XCTAssertEqual(second, false)
+
+        chrome.toast.show("Não foi possível guardar a nota")
+        XCTAssertNil(note.wayBack)
+        chrome.dismiss(animated: false)
     }
 }

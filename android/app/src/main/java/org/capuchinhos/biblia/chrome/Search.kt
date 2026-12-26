@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -14,25 +15,35 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarValue
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,9 +64,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -121,6 +135,9 @@ internal fun SearchView(chrome: ChromeController, state: ChromeState) {
                         textFieldState = field,
                         searchBarState = searchBar,
                         onSearch = { if (it.isNotBlank()) search(it) },
+                        // "Rm" is no word to correct. Google's keyboard makes it
+                        // "Em" all the same, whatever a field asks.
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
                         modifier = Modifier
                             .weight(1f)
                             .focusRequester(focus)
@@ -148,6 +165,12 @@ internal fun SearchView(chrome: ChromeController, state: ChromeState) {
                         },
                     )
                 }
+                state.searchFilter?.let { filter ->
+                    FilterRow(filter, !state.inert) { value ->
+                        keyboard?.hide()
+                        chrome.searchFilter(value)
+                    }
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
@@ -156,6 +179,74 @@ internal fun SearchView(chrome: ChromeController, state: ChromeState) {
                 field.setTextAndPlaceCursorAtEnd(query)
                 focus.requestFocus()
             }
+        }
+    }
+}
+
+/**
+ * Material's filter chip under the search field, with what is chosen; a tap
+ * opens a bottom sheet, the books being too many for a menu.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterRow(filter: SearchFilter, enabled: Boolean, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().height(BarMetrics.filterRow.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilterChip(
+            selected = filter.value.isNotEmpty(),
+            onClick = { open = true },
+            enabled = enabled,
+            label = { Text(filter.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_filter_list), contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) },
+            trailingIcon = { Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) },
+            modifier = Modifier.semantics { onClick("Escolher onde pesquisar", null) },
+        )
+    }
+    if (!open) return
+    ModalBottomSheet(
+        onDismissRequest = { open = false },
+        // Whole, so «Aplicar» is on screen.
+        sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
+    ) {
+        // Ticked here, sent once: each search counts against the server's limit.
+        var chosen by remember { mutableStateOf(bookIds(filter.value).toSet()) }
+        val rows = remember(filter) {
+            filter.sections.flatMap { section ->
+                listOf(section.title to null) + section.options.map { null to it }
+            }
+        }
+        LazyColumn(Modifier.weight(1f, fill = false).semantics { paneTitle = "Onde pesquisar" }) {
+            items(rows) { (header, option) ->
+                if (option == null) {
+                    Text(
+                        header.orEmpty(),
+                        Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    val ticked = chosen.containsAll(bookIds(option.value))
+                    ListItem(
+                        leadingContent = { Checkbox(checked = ticked, onCheckedChange = null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.toggleable(value = ticked, role = Role.Checkbox) {
+                            chosen = toggledBooks(chosen, option.value)
+                        },
+                    ) { Text(option.label) }
+                }
+            }
+        }
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { chosen = emptySet() }, enabled = chosen.isNotEmpty()) { Text("Toda a Bíblia") }
+            Spacer(Modifier.weight(1f))
+            Button(onClick = {
+                open = false
+                onPick(chosen.joinToString(","))
+            }) { Text("Aplicar") }
         }
     }
 }

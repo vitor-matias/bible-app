@@ -16,6 +16,7 @@ import type {
 } from "./native-chrome.types"
 import { NativeFootnotesService } from "./native-footnotes.service"
 import { PreferencesService } from "./preferences.service"
+import { ReadingStyleService } from "./reading-style.service"
 import { SystemTextSizeService } from "./system-text-size.service"
 import { TextAlignService } from "./text-align.service"
 import { ToastService } from "./toast.service"
@@ -90,6 +91,10 @@ describe("NativeFootnotesService", () => {
           provide: PreferencesService,
           useValue: {
             getFontSize: (context: string) => fontSizes[context] ?? null,
+            getReadingFont: () => "literata",
+            setReadingFont: () => {},
+            getTextSpacing: () => "normal",
+            setTextSpacing: () => {},
           },
         },
         {
@@ -123,6 +128,18 @@ describe("NativeFootnotesService", () => {
   const footnote = { type: "footnote" as const, text, reference: "3." }
   const shown = (): FootnotesSheetState =>
     lastCall(vi.mocked(nativeChrome.showFootnotes))[0]
+  const shown_notes = () => [
+    {
+      reference: "3.",
+      parts: [
+        { text: "Com este título (" },
+        { text: "3,11", link: 0 },
+        { text: "; " },
+        { text: "Jo 1,15", link: 1 },
+        { text: ") João pretende (8-9)." },
+      ],
+    },
+  ]
 
   it("shows the notes with their references as links", () => {
     service.open([footnote], verse)
@@ -133,6 +150,9 @@ describe("NativeFootnotesService", () => {
       fontScale: 1,
       raggedText: false,
       hyphenate: true,
+      readingFont: "literata",
+      leading: 1,
+      tracking: 0,
       notes: [
         {
           reference: "3.",
@@ -153,11 +173,66 @@ describe("NativeFootnotesService", () => {
     })
   })
 
+  // The note sheet shows them too, when the verse has a note of the reader's.
+  it("gives the note sheet the notes and what a tapped reference does", () => {
+    const { block, follow } = service.forNoteSheet([footnote], verse)
+
+    expect(block).toEqual({
+      fontScale: 1,
+      raggedText: false,
+      hyphenate: true,
+      readingFont: "literata",
+      leading: 1,
+      tracking: 0,
+      notes: shown_notes(),
+    })
+    expect(nativeChrome.showFootnotes).not.toHaveBeenCalled()
+    follow(1)
+    expect(router.navigate).toHaveBeenCalledWith(["/", "url-jhn", 1], {
+      queryParams: { verseStart: 15, verseEnd: 18 },
+    })
+    expect(toast.showReturn).toHaveBeenCalledWith(verse)
+    follow(9)
+    expect(router.navigate).toHaveBeenCalledOnce()
+  })
+
   // The notes kept the standard size after AA made the reader's text larger.
   it("uses the reader's text size, as AA leaves it", () => {
     fontSizes = { reader: 125, footnotes: 90 }
     service.open([footnote], verse)
     expect(shown().fontScale).toBe(1.25)
+  })
+
+  // Android's sheet is zoomed by the system's text size, as the page is.
+  it("holds the size to 235% with Android's text zoom", () => {
+    const root = document.documentElement
+    root.style.setProperty("--text-zoom", "2")
+    fontSizes = { reader: 220 }
+    service.open([footnote], verse)
+    root.style.removeProperty("--text-zoom")
+    expect(shown().fontScale).toBe(1.17)
+  })
+
+  it("sets the notes in the reader's typeface and spacing", () => {
+    const style = TestBed.inject(ReadingStyleService)
+    try {
+      style.setFont("atkinson")
+      style.setSpacing("wide")
+      service.open([footnote], verse)
+
+      const expected = {
+        readingFont: "atkinson",
+        leading: 1.12,
+        tracking: 0.04,
+      }
+      expect(shown()).toEqual(expect.objectContaining(expected))
+      expect(service.forNoteSheet([footnote], verse).block).toEqual(
+        expect.objectContaining(expected),
+      )
+    } finally {
+      style.setFont("literata")
+      style.setSpacing("normal")
+    }
   })
 
   // The native sheets stayed justified, with rivers on a phone, beside the

@@ -48,8 +48,7 @@ export interface InstallGuide {
 
 /** A run of a step's text: words, or a browser button drawn as its icon. */
 export type TextSegment =
-  | { kind: "text"; text: string }
-  | { kind: "icon"; icon: string; label: string }
+  { kind: "text"; text: string } | { kind: "icon"; icon: string; label: string }
 
 /**
  * Browser buttons a step can show as their icon, written [[icon]] in its
@@ -140,10 +139,9 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
       },
       {
         icon: "swipe",
-        text: "Para ler o capítulo seguinte, deslize o texto para o lado. No computador, use as setas ← e → do teclado.",
-        iosText: "Para ler o capítulo seguinte, deslize o texto para o lado.",
-        androidText:
-          "Para ler o capítulo seguinte, deslize o texto para o lado.",
+        text: "Para avançar na leitura, deslize o texto para o lado. No computador, use as setas ← e → do teclado.",
+        iosText: "Para avançar na leitura, deslize o texto para o lado.",
+        androidText: "Para avançar na leitura, deslize o texto para o lado.",
       },
       {
         icon: "search",
@@ -190,7 +188,7 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     highlight: "text",
     title: "Letra maior",
     intro:
-      "Toque em «Menu» (☰), no canto superior esquerdo, para aumentar a letra e escolher o tema claro ou escuro.",
+      "Toque em «Menu» (☰) e em «Texto e tema» para aumentar a letra e escolher o tema claro ou escuro.",
     iosIntro:
       "Toque em «Texto e aparência» (AA), no topo, para aumentar a letra e escolher o tema claro ou escuro.",
     androidIntro:
