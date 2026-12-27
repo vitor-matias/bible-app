@@ -2259,3 +2259,9 @@ verse:has(> .chapterAlone)
 .bookBlock .quoteLineWrapper:not(.indent, .indent2) {
   margin-left: max(0px, 1.9em * var(--text-zoom, 1) - var(--reader-side-margin, 0px) - 16px);
 }
+
+/* Android's text zoom grew the glyph, not its 24px box: the icons of search's
+   one-tap offer showed as slivers. Held at the box's size. */
+app-search .passage-suggestion mat-icon {
+  font-size: calc(24px / var(--text-zoom, 1));
+}
