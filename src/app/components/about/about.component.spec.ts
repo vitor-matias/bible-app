@@ -133,8 +133,7 @@ describe("AboutComponent", () => {
     )
   })
 
-  // The iOS app has no accent colour: its main buttons are the text colour
-  // inverted, so the beige-and-brown pill would be the only brand colour left.
+  // The apps' main buttons are the website's cream, not black.
   describe("in the iOS app", () => {
     beforeEach(() => document.body.classList.add("native-chrome"))
     afterEach(() => document.body.classList.remove("native-chrome"))
@@ -149,14 +148,14 @@ describe("AboutComponent", () => {
       return color
     }
 
-    it("shows the book index link as a main button, without the brand colours", () => {
+    it("shows the book index link as a main button, in the accent", () => {
       const link = (fixture.nativeElement as HTMLElement).querySelector(
         ".read-online a",
       ) as HTMLElement
       const style = getComputedStyle(link)
 
-      expect(style.backgroundColor).toBe(themeColor("--text-color"))
-      expect(style.color).toBe(themeColor("--background-color"))
+      expect(style.backgroundColor).toBe(themeColor("--accent"))
+      expect(style.color).toBe(themeColor("--on-accent"))
     })
   })
 })

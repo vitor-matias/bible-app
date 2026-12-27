@@ -1699,7 +1699,6 @@ describe("NativeChromeService", () => {
       "--cap-brown",
       "--mat-form-field-focus-color",
       "--mat-form-field-filled-focus-active-indicator-color",
-      "--mat-button-filled-container-color",
     ]
     let host: HTMLElement
 
@@ -1731,6 +1730,19 @@ describe("NativeChromeService", () => {
           getComputedStyle(host).getPropertyValue("--text-color").trim(),
         )
       }
+    })
+
+    it("fill the iOS app's main buttons with the accent, not black", () => {
+      document.body.classList.add("native-chrome", "platform-ios")
+      const value = (token: string) =>
+        getComputedStyle(host).getPropertyValue(token).trim()
+
+      expect(value("--mat-button-filled-container-color")).toBe(
+        value("--accent"),
+      )
+      expect(value("--mat-button-filled-label-text-color")).toBe(
+        value("--on-accent"),
+      )
     })
 
     // Its Material bars are the website's brown too.

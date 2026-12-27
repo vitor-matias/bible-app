@@ -871,10 +871,8 @@ describe("global styles", () => {
               button.querySelector(".mdc-button__label") as HTMLElement,
             ).color
 
-          // The accent on the web, the text colour in the iOS app.
-          expect(fill(retry)).toBe(
-            ios ? resolve("var(--text-color)") : accent(dark).fill,
-          )
+          // The accent on the website and in the iOS app alike.
+          expect(fill(retry)).toBe(accent(dark).fill)
           expect(fill(retrying)).toBe(resolve("var(--border-color)"))
           for (const button of [retry, retrying]) {
             expect(
