@@ -2240,3 +2240,15 @@ verse:has(> .chapterAlone)
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
+
+/* A line of poetry with no indent too, once the text is large: «105» showed as
+   «05». Nothing at the standard size, where the side margin holds the number.
+   Here, not in verse.component.css, which is at its size budget. */
+.bookBlock .quoteLineWrapper:not(.indent, .indent2) {
+  margin-left: max(0px, 1.9em - var(--reader-side-margin, 0px) - 16px);
+}
+
+/* At the largest text the label squeezed the icons to a sliver. */
+app-search .passage-suggestion mat-icon {
+  flex-shrink: 0;
+}
