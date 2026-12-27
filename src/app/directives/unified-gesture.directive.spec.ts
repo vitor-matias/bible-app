@@ -97,6 +97,24 @@ describe("UnifiedGesturesDirective", () => {
       expect(shown().percent).toBe(117)
     })
 
+    // Android keeps the page: no new directive to read the new size.
+    it("follows a system size changed while the text is shown", () => {
+      preferencesServiceSpy.getFontSize.mockReturnValue(220)
+      root.style.removeProperty("--text-zoom")
+      directive.ngOnInit()
+      expect(shown().max).toBe(235)
+
+      root.style.setProperty("--text-zoom", "2")
+      root.dispatchEvent(new Event("app-text-zoom"))
+      expect(shown()).toEqual({
+        percent: 117,
+        min: 70,
+        max: 117,
+        canReset: true,
+      })
+      directive.ngOnDestroy()
+    })
+
     it("saves nothing when a pinch pushes against the cap", () => {
       preferencesServiceSpy.getFontSize.mockReturnValue(220)
       directive.ngOnInit()

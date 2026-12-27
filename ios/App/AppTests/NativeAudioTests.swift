@@ -865,6 +865,32 @@ final class NativeAudioTests: XCTestCase {
         wait(for: [released], timeout: 2)
     }
 
+    /// Review: ✕ only paused, and the app that played before was never told it may resume.
+    func testAPlayerClosedGivesTheSessionBack() throws {
+        let plugin = NativeAudioPlugin()
+        var released = 0
+        plugin.release = SessionRelease(delay: 0.05) { released += 1 }
+        func call(_ options: [String: Any]) -> CAPPluginCall {
+            CAPPluginCall(callbackId: "c", methodName: "m", options: options, success: { _, _ in }, error: { _ in })
+        }
+        func settle() {
+            let done = expectation(description: "settled")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { done.fulfill() }
+            wait(for: [done], timeout: 2)
+        }
+        plugin.create(call(["id": "a"]))
+        plugin.create(call(["id": "b"]))
+        plugin.load(call(["id": "a", "url": try silence("held").absoluteString]))
+        // A preload emptied next to a paused player: the session stays.
+        plugin.load(call(["id": "b", "url": ""]))
+        settle()
+        XCTAssertEqual(released, 0)
+        plugin.load(call(["id": "a", "url": ""]))
+        settle()
+        XCTAssertEqual(released, 1)
+        plugin.reset(call([:]))
+    }
+
     /// Owner: the car radio cut each chapter's end, told «paused» and the next title while still playing it.
     func testACarHearsOfAPartsEndOnlyOnceItHasPlayedIt() {
         XCTAssertTrue(LateOutput.lags([.bluetoothA2DP]))

@@ -69,7 +69,12 @@ class NativeChromePlugin : Plugin() {
         super.handleOnConfigurationChanged(newConfig)
         // The system's text size, taken in place: recreated for it, the page reloaded and the
         // audio and its player went (blind test). The web view's text follows it as at launch.
-        bridge.webView.settings.textZoom = Math.round(newConfig.fontScale * 100)
+        val zoom = Math.round(newConfig.fontScale * 100)
+        if (bridge.webView.settings.textZoom != zoom) {
+            bridge.webView.settings.textZoom = zoom
+            // The page measured it once, at launch: its size cap and large-text rules follow.
+            send("text-zoom", JSObject().put("zoom", zoom / 100.0))
+        }
         chrome.onConfigurationChanged()
     }
 

@@ -438,6 +438,16 @@ describe("NativeChromeService", () => {
     expect(root.style.getPropertyValue("--native-chrome-bottom")).toBe("380px")
   })
 
+  // Android keeps the page when the system's text size changes.
+  it("takes the system's new text zoom and says so", () => {
+    create("android")
+    const told = vi.fn()
+    root.addEventListener("app-text-zoom", told, { once: true })
+    listener("action")({ id: "text-zoom", zoom: 2 })
+    expect(root.style.getPropertyValue("--text-zoom")).toBe("2")
+    expect(told).toHaveBeenCalled()
+  })
+
   // Android landscape: the player sits beside the text, so the page leaves its right clear.
   it("keeps the page clear of the player's side panel", () => {
     create("android")

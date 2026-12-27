@@ -8,9 +8,14 @@ import type { Mark } from "./marks.service"
 import type { ReadingFont, TextSpacing } from "./preferences.service"
 import type { ThemeMode } from "./theme.service"
 
+/** On the root element once --text-zoom changed while the app runs (Android). */
+export const TEXT_ZOOM_EVENT = "app-text-zoom"
+
 /** A tap on a native bar, its menu, the passage picker or the search field. */
 export type NativeChromeAction =
   | {
+      /** "text-zoom": the web view's new zoom, 1 at the standard size. */
+      zoom?: number
       id:
         | "passage"
         | "previous"
@@ -66,6 +71,8 @@ export type NativeChromeAction =
         | "help"
         | "privacy"
         | "report-closed"
+        /** Android: the system's text size changed (--text-zoom); handled here. */
+        | "text-zoom"
         /** A tap on the status bar; handled here (scrollToTop). */
         | "scroll-top"
         /** A tap on the toast's button; handled here (toast). */

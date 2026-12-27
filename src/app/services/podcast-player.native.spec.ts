@@ -649,11 +649,10 @@ describe("PodcastPlayerService in the apps", () => {
       // ✕: listening over, its stream stops loading.
       player.stop()
       await settle()
-      expect(plugin.load).toHaveBeenLastCalledWith({
-        id: ids()[1],
-        url: "",
-        at: 0,
-      })
+      // Both emptied: the app then gives other apps their audio back.
+      for (const id of ids()) {
+        expect(plugin.load).toHaveBeenCalledWith({ id, url: "", at: 0 })
+      }
     })
 
     it("readies nothing for the same episode's chapter: ▶ only seeks", async () => {

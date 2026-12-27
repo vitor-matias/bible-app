@@ -244,7 +244,7 @@ class NativeAudioPlugin : Plugin() {
                 focusLost = true
                 heldSince = SystemClock.elapsedRealtime()
             }
-            when (focusAction(it, playing() || wantPlay, resumeOnGain)) {
+            when (focusAction(it, playing() || wantPlay || (resumeOnReturn && cur?.failed == true), resumeOnGain)) {
                 FocusAction.Stop -> pause()
                 FocusAction.Hold -> pause(transient = true)
                 FocusAction.Resume -> {
@@ -257,7 +257,8 @@ class NativeAudioPlugin : Plugin() {
                         cur?.let { slot ->
                             wantPlay = true
                             emit("play")
-                            resumeFrom(slot)
+                            // Held offline through the call: loaded again, not played unprepared.
+                            if (slot.failed) retry(false) else resumeFrom(slot)
                         }
                     }
                 }
@@ -713,7 +714,13 @@ class NativeAudioPlugin : Plugin() {
             // Never prepared, pos() reads 0: the part's own start, where the page finds it (review).
             val at = if (adopting || !slot.prepared) g.start else pos()
             cancelGap()
-            stopped()
+            // Still ours to resume: an unplug or another app's playback must reach pause().
+            stopped(keepFocus = resume || resumeOnGain)
+            if (resume) {
+                noisyListener.on()
+                // Refused (a call): played once it ends instead.
+                if (!focus()) resumeOnGain = focusLost
+            }
             slot.mp.pause()
             pendingSwitch = -1
             if (adopting) {
@@ -732,7 +739,7 @@ class NativeAudioPlugin : Plugin() {
                 jumping = jump
             }
             wantPlay = false
-            resumeOnReturn = resume
+            resumeOnReturn = resume && !resumeOnGain
             // At the part's place (its stream not loaded yet reads 0:00): the page finds the part by it.
             if (adopting) emit("segment", at)
             emit("pause", at)

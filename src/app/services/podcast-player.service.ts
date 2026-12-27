@@ -1240,8 +1240,11 @@ export class PodcastPlayerService {
    */
   stop(): void {
     this.audio?.pause()
+    // Let go: with no stream left, the iOS app gives other apps the audio back.
+    this.audio?.removeAttribute("src")
     // Nothing to swap in once listening ended: its stream stops loading.
     this.ahead?.removeAttribute("src")
+    this.preloaded = undefined
     this.clearEndTimer()
     this.forget()
   }

@@ -10,6 +10,7 @@ import {
   output,
   Renderer2,
 } from "@angular/core"
+import { TEXT_ZOOM_EVENT } from "../services/native-chrome.types"
 import { PreferencesService } from "../services/preferences.service"
 import { SystemTextSizeService } from "../services/system-text-size.service"
 
@@ -143,6 +144,7 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   private zoom = 1
   /** A pinch changing the size by less than this leaves the percent as shown. */
   private readonly PINCH_MIN_CHANGE = 0.5
+  private readonly boundSizeText = () => this.sizeText()
   private readonly boundTouchStart = this.onTouchStart.bind(this)
   private readonly boundTouchMove = this.onTouchMove.bind(this)
   private readonly boundTouchEnd = this.onTouchEnd.bind(this)
@@ -166,7 +168,32 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   ngOnInit() {
     if (!this.enabled()) return
     const element = this.el.nativeElement
-    // Noted before any route draws; a new system size restarts the activity.
+    this.sizeText()
+    this.document.documentElement.addEventListener(
+      TEXT_ZOOM_EVENT,
+      this.boundSizeText,
+    )
+
+    // Let the element keep its own scroll behavior while we take ownership of
+    // custom swipe and pinch gestures.
+    element.style.touchAction = "pan-y pinch-zoom"
+
+    element.addEventListener("touchstart", this.boundTouchStart, {
+      passive: false,
+    })
+    element.addEventListener("touchmove", this.boundTouchMove, {
+      passive: false,
+    })
+    element.addEventListener("touchend", this.boundTouchEnd, {
+      passive: false,
+    })
+    element.addEventListener("touchcancel", this.boundTouchCancel, {
+      passive: false,
+    })
+  }
+
+  /** At start, and again when the system's text size changes (Android). */
+  private sizeText(): void {
     this.zoom = textZoom(this.document)
     this.maxSize = maxFontSize(this.zoom)
     const size = startingFontSize(
@@ -188,26 +215,13 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
 
     this.lastScale = this.currentFontSize / this.BASE_FONT_SIZE
     this.emitTextSize()
-
-    // Let the element keep its own scroll behavior while we take ownership of
-    // custom swipe and pinch gestures.
-    element.style.touchAction = "pan-y pinch-zoom"
-
-    element.addEventListener("touchstart", this.boundTouchStart, {
-      passive: false,
-    })
-    element.addEventListener("touchmove", this.boundTouchMove, {
-      passive: false,
-    })
-    element.addEventListener("touchend", this.boundTouchEnd, {
-      passive: false,
-    })
-    element.addEventListener("touchcancel", this.boundTouchCancel, {
-      passive: false,
-    })
   }
 
   ngOnDestroy() {
+    this.document.documentElement.removeEventListener(
+      TEXT_ZOOM_EVENT,
+      this.boundSizeText,
+    )
     const element = this.el.nativeElement
     element.removeEventListener("touchstart", this.boundTouchStart)
     element.removeEventListener("touchmove", this.boundTouchMove)

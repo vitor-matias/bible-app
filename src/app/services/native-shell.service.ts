@@ -61,8 +61,8 @@ export class NativeShellService {
    * (textZoom), but not lengths in em: a box 1em tall in a 100px font stays
    * 100px when the font draws at 200. Their ratio, as --text-zoom on the
    * root, lets a rule hold some text's growth back (the paged copyright,
-   * styles.css). The system's font size restarts the activity when it
-   * changes, so once is enough.
+   * styles.css). Measured once: Android tells a later
+   * change of the system's font size itself (NativeChromeService).
    */
   private noteTextZoom(): void {
     const view = this.document.defaultView

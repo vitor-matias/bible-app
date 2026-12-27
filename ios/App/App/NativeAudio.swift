@@ -1151,6 +1151,10 @@ public class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         let at = call.getDouble("at") ?? 0
         with(call) { slot in
             slot.load(url: url, at: at)
+            // The player closed (✕): listening is over. A stream still held elsewhere (a preload
+            // emptied next to a paused player) keeps the session.
+            let holdsNone = { [weak self] in self?.slots.values.allSatisfy { $0.url.isEmpty } == true }
+            if url.isEmpty, holdsNone() { self.release.schedule(holdsNone) }
             call.resolve()
         }
     }
