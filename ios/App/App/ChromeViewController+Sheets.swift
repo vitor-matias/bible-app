@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 extension ChromeViewController {
@@ -22,6 +23,13 @@ extension ChromeViewController {
         searchFilterSheet = sheet
         presentSheet(sheet) { _ in }
     }
+
+    #if DEBUG
+    func presentAsceticMode() {
+        let sheet = UIHostingController(rootView: AsceticModeView())
+        presentSheet(sheet) { _ in }
+    }
+    #endif
 
     // MARK: - Sheets
 

@@ -12,6 +12,11 @@ final class MainViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(chromePlugin)
+        #if DEBUG
+        let ascetic = AsceticModePlugin()
+        ascetic.chromePlugin = chromePlugin
+        bridge?.registerPluginInstance(ascetic)
+        #endif
     }
 
     /// How many verses the words selected in the web view touch (0: none).

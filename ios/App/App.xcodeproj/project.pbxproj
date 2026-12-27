@@ -38,6 +38,7 @@
 		9582B6A12FE9A0000072D4E8 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9582B6A02FE9A0000072D4E8 /* PrivacyInfo.xcprivacy */; };
 		9582B7A52FEA00000072D4E8 /* ChromeStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B7A62FEA00000072D4E8 /* ChromeStateTests.swift */; };
 		9582B7A72FEA00000072D4E8 /* native-contract in Resources */ = {isa = PBXBuildFile; fileRef = 9582B7A82FEA00000072D4E8 /* native-contract */; };
+		A5CE71C12FEB00000072D4E8 /* AsceticMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE71C02FEB00000072D4E8 /* AsceticMode.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -84,6 +85,8 @@
 		9582B7A12FEA00000072D4E8 /* AppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9582B7A62FEA00000072D4E8 /* ChromeStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeStateTests.swift; sourceTree = "<group>"; };
 		9582B7A82FEA00000072D4E8 /* native-contract */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "native-contract"; path = "../../native-contract"; sourceTree = SOURCE_ROOT; };
+		A5CE71C02FEB00000072D4E8 /* AsceticMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsceticMode.swift; sourceTree = "<group>"; };
+		A5CE71C22FEB00000072D4E8 /* AppDebug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AppDebug.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -147,6 +150,8 @@
 				9582B7B32FEA00000072D4E8 /* ChromeViewController+Sheets.swift */,
 				9582B7B42FEA00000072D4E8 /* ReaderMenu.swift */,
 				9582B7B52FEA00000072D4E8 /* SearchFieldView.swift */,
+				A5CE71C02FEB00000072D4E8 /* AsceticMode.swift */,
+				A5CE71C22FEB00000072D4E8 /* AppDebug.entitlements */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -301,6 +306,7 @@
 				9582B7C32FEA00000072D4E8 /* ChromeViewController+Sheets.swift in Sources */,
 				9582B7C42FEA00000072D4E8 /* ReaderMenu.swift in Sources */,
 				9582B7C52FEA00000072D4E8 /* SearchFieldView.swift in Sources */,
+				A5CE71C12FEB00000072D4E8 /* AsceticMode.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -454,6 +460,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/AppDebug.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = B7XCFG2JS8;

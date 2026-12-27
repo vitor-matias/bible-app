@@ -1874,6 +1874,15 @@ final class NoteSheetWayBackTests: XCTestCase {
         chrome.dismiss(animated: false)
     }
 
+    func testAsceticModeLocksUntilAChapterIsReadThatDay() {
+        let now = Date()
+        XCTAssertFalse(AsceticMode.locks(enabled: false, readOn: nil, now: now))
+        XCTAssertTrue(AsceticMode.locks(enabled: true, readOn: nil, now: now))
+        XCTAssertFalse(AsceticMode.locks(enabled: true, readOn: now, now: now))
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now)
+        XCTAssertTrue(AsceticMode.locks(enabled: true, readOn: yesterday, now: now))
+    }
+
     // A second tap on the pencil was refused, and its freed sheet had taken
     // the toast's hook from the one still showing.
     func testARefusedSecondSheetLeavesTheFirstHearingTheToast() throws {

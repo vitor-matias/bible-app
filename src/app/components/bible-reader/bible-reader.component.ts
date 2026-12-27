@@ -67,6 +67,7 @@ import {
   indexBookmarkLabel,
 } from "../../pastoral-index-bookmarks"
 import { AnalyticsService } from "../../services/analytics.service"
+import { AsceticModeService } from "../../services/ascetic-mode.service"
 import { AutoScrollService } from "../../services/auto-scroll.service"
 import { BackButtonService } from "../../services/back-button.service"
 import { BibleApiService } from "../../services/bible-api.service"
@@ -240,6 +241,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute)
   private animationService = inject(BibleReaderAnimationService)
   private analyticsService = inject(AnalyticsService)
+  private asceticMode = inject(AsceticModeService)
   private networkService = inject(NetworkService)
   private offlineData = inject(OfflineDataService)
   private seoService = inject(SeoService)
@@ -862,7 +864,15 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.animationService.cancelPendingRealign()
     this.stopTrackingScroll?.()
     this.arrowWatch?.stop()
+    this.asceticMode.stop()
     // AutoScrollService handles its own cleanup now if we stop it, or the component stopping it
+  }
+
+  /** The chapter's last verse is on screen to its end, or scrolled past. */
+  private endInView(): boolean {
+    const last = [...this.host.querySelectorAll(".chapterBlock verse")].at(-1)
+    const box = last?.getBoundingClientRect()
+    return !!box?.height && box.bottom <= innerHeight && box.left < innerWidth
   }
 
   private releasePrerender(): void {
@@ -1611,6 +1621,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.preferencesService.setLastVerse(resumeVerse ?? null)
     }
     this.releasePrerender()
+    this.asceticMode.watch(chapterData.verses?.length ?? 0, () =>
+      this.endInView(),
+    )
     this.scheduleTourOffer()
     afterNextRender(() => this.openLinkedNotes(), { injector: this.injector })
   }

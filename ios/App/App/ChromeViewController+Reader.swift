@@ -5,7 +5,16 @@ extension ChromeViewController {
         let enabled = !state.inert
         // The same item throughout, its menu updated: replacing the item
         // would close the menu while a choice that keeps it open is applied.
-        let send: (String) -> Void = { [weak self] id in self?.plugin.send(id) }
+        let send: (String) -> Void = { [weak self] id in
+            #if DEBUG
+            // Native throughout: the page only says when a chapter was read.
+            if id == "ascetic" {
+                self?.presentAsceticMode()
+                return
+            }
+            #endif
+            self?.plugin.send(id)
+        }
         moreItem.menu = ReaderMenu.make(state, send: send)
         fontItem.menu = ReaderMenu.font(state, compact: traitCollection.verticalSizeClass == .compact, send: send)
         moreItem.isEnabled = enabled

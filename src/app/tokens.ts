@@ -76,6 +76,21 @@ export const NATIVE_CHROME_PLUGIN = new InjectionToken<NativeChromePlugin>(
   },
 )
 
+/** The iOS prototype's app blocking, in ios/App/App/AsceticMode.swift. */
+export interface AsceticModePlugin {
+  chapterRead(): Promise<void>
+}
+
+const AsceticMode = registerPlugin<AsceticModePlugin>("AsceticMode")
+
+export const ASCETIC_MODE_PLUGIN = new InjectionToken<AsceticModePlugin>(
+  "Ascetic Mode Plugin",
+  {
+    providedIn: "root",
+    factory: () => createNoopNgOnDestroyProxy(AsceticMode),
+  },
+)
+
 /** The store listings the website promotes; specs swap in their own. */
 export const STORE_APPS = new InjectionToken<StoreApps>("Store apps", {
   providedIn: "root",
