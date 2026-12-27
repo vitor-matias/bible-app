@@ -106,6 +106,7 @@ import { VerseSelectionService } from "../../services/verse-selection.service"
 import { pageReloaded } from "../../utils/page-reloaded"
 import { introductionTitle, passageLabel } from "../../utils/passage-label"
 import { isStandaloneApp } from "../../utils/platform"
+import { scrollsTheText } from "../../utils/scroll-key"
 import {
   isAddition,
   linkedVerses,
@@ -2085,7 +2086,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    */
   private scrollByKey(event: KeyboardEvent): void {
     const host = this.scrollHost
-    if (event.target !== document.body || !host) return
+    if (!scrollsTheText(event.target, event.key) || !host) return
     if (host.scrollHeight <= host.clientHeight) return
     // The apps' bars lie over the scroller, as its scroll padding.
     const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(host)

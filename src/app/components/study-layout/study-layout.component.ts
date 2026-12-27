@@ -27,6 +27,7 @@ import { PreferencesService } from "../../services/preferences.service"
 import { ReadingTrailService } from "../../services/reading-trail.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
+/** The reader's classes the layout puts on the container it sits in. */ import { scrollsTheText } from "../../utils/scroll-key"
 import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
 import {
   type BesidePassage,
@@ -42,7 +43,6 @@ import { openStudyShortcuts } from "../study-shortcuts/study-shortcuts.component
 import { StudySidebarComponent } from "../study-sidebar/study-sidebar.component"
 import { StudyColumns } from "./study-columns"
 
-/** The reader's classes the layout puts on the container it sits in. */
 const CONTAINER_CLASSES = {
   active: "study-active",
   rail: "rail-collapsed",
@@ -558,10 +558,7 @@ export class StudyLayoutComponent {
     }
     // With nothing focused the reader scrolls the text for them, and the
     // pane's own listener never hears the key.
-    if (
-      target === this.host.nativeElement.ownerDocument.body &&
-      SCROLL_KEYS.has(event.key)
-    ) {
+    if (SCROLL_KEYS.has(event.key) && scrollsTheText(target, event.key)) {
       this.lastReaderInput = performance.now()
     }
     if (!this.studyMode.shortcutsEnabled() || !this.pressIsThePage(event)) {

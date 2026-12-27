@@ -842,8 +842,13 @@ describe("BibleReaderComponent", () => {
         "goes on from a link only into a later chapter: %s",
         (verses, times) => {
           const show = vi
-            .spyOn(TestBed.inject(ToastService), "show")
-            .mockReturnValue(undefined)
+            .spyOn(
+              TestBed.inject(ToastService) as unknown as {
+                put: () => () => void
+              },
+              "put",
+            )
+            .mockReturnValue(() => {})
           navigationInFlight.set({ id: 1, extras: {} } as Navigation)
 
           queryTo([
@@ -2384,6 +2389,21 @@ describe("BibleReaderComponent", () => {
       expect(host.scrollTop).toBe(1800)
       press("Home")
       expect(host.scrollTop).toBe(0)
+      // A closed menu leaves focus on its button; Space is still the button's.
+      const header = document.body.appendChild(document.createElement("header"))
+      const button = header.appendChild(document.createElement("button"))
+      for (const key of [" ", "PageDown"]) {
+        button.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key,
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+      }
+      expect(host.scrollTop).toBe(175)
+      press("Home")
+      header.remove()
       // The apps' bars lie over the text.
       host.style.scrollPadding = "40px 0 40px"
       press("PageDown")

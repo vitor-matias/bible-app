@@ -45,7 +45,7 @@ import {
 } from "../../services/search-memory.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
-import { ToastService } from "../../services/toast.service"
+import { type ToastOptions, ToastService } from "../../services/toast.service"
 import { contrastRatio } from "../../testing/contrast"
 import { cssColor } from "../../testing/selected-state"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
@@ -186,6 +186,7 @@ describe("SearchComponent", () => {
     snackBar = createSpyObj("MatSnackBar", ["open"])
     router = createSpyObj("Router", ["navigate"])
     router.navigate.mockResolvedValue(true)
+    Object.assign(router, { events: new Subject() })
     navigationTrigger = null
     ;(
       router as {
@@ -2829,8 +2830,13 @@ describe("SearchComponent", () => {
       describe("a passage past its chapter", () => {
         const submit = async (endChapter: number, endVerse: number) => {
           const toast = vi
-            .spyOn(TestBed.inject(ToastService), "show")
-            .mockReturnValue()
+            .spyOn(
+              TestBed.inject(ToastService) as unknown as {
+                put: (message: string, options: ToastOptions) => () => void
+              },
+              "put",
+            )
+            .mockReturnValue(() => {})
           router.navigate.mockResolvedValue(true)
           const query = `Lc 15,11-${endChapter},${endVerse}`
           referenceService.extract.mockReturnValue([

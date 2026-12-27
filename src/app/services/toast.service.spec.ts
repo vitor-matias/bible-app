@@ -70,7 +70,9 @@ describe("ToastService", () => {
             findBook: (id: string) =>
               (id === "psa"
                 ? { id: "psa", shortName: "Salmos" }
-                : { id: "gen", shortName: "Gn" }) as Book,
+                : ["is", "isaias"].includes(id)
+                  ? { id: "isa", shortName: "Isaías" }
+                  : { id: "gen", shortName: "Gn" }) as Book,
             getUrlAbrv: () => "gn",
             parseChapterUrlSegment:
               BookService.prototype.parseChapterUrlSegment,
@@ -161,6 +163,25 @@ describe("ToastService", () => {
     lastCall(vi.mocked(nativeChrome.toast))[1].onTap()
     expect(service.showing).toBe(false)
     expect(action).toHaveBeenCalled()
+  })
+
+  it("takes «Continua em» down with its chapter, not with its address", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    Object.assign(snackRef, { onAction: () => new Subject() })
+    snackBar.open.mockReturnValue(snackRef as never)
+    await router.navigateByUrl("/is/8")
+
+    service.showContinuation(
+      { id: "isa", shortName: "Isaías", chapterCount: 66 },
+      8,
+      "23-9,6",
+    )
+    await router.navigateByUrl("/isaias/8?highlight=false")
+    expect(snackRef.dismiss).not.toHaveBeenCalled()
+
+    await router.navigateByUrl("/joao/3")
+    expect(snackRef.dismiss).toHaveBeenCalledTimes(1)
   })
 
   describe("over a sheet opened after it", () => {

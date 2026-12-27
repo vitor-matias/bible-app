@@ -62,15 +62,17 @@ export class ToastService {
   private returnWatch?: Subscription
 
   show(message: string, options: ToastOptions = {}): void {
+    this.put(message, options)
+  }
+
+  /** show, returning what takes the toast away sooner. */
+  private put(message: string, options: ToastOptions): () => void {
     // It replaces the way back, if that is showing.
     this.returnWatch?.unsubscribe()
     this.clearAction()
     if (this.nativeChrome.enabled) {
       const { onAction, duration = 3000 } = options
-      if (!onAction) {
-        this.nativeChrome.toast(message)
-        return
-      }
+      if (!onAction) return this.nativeChrome.toast(message)
       const hide = this.nativeChrome.toast(message, {
         symbol: "arrow.forward",
         onTap: () => {
@@ -78,16 +80,22 @@ export class ToastService {
           onAction()
         },
       })
-      this.actionTimer = setTimeout(() => {
+      const up = setTimeout(() => {
         this.actionTimer = undefined
         hide()
       }, duration)
-      return
+      this.actionTimer = up
+      return () => {
+        // Not the timer of a toast that took its place.
+        if (this.actionTimer === up) this.clearAction()
+        hide()
+      }
     }
     const snack = this.snackBar.open(message, options.action ?? "Fechar", {
       duration: options.duration ?? 3000,
     })
     if (options.onAction) snack.onAction().subscribe(options.onAction)
+    return () => snack.dismiss()
   }
 
   /**
@@ -131,31 +139,49 @@ export class ToastService {
         undone: message,
         onTap: undo,
       })
-      this.hideOffText(hide)
+      this.hideOn((url) => !this.isReader(url), hide)
       setTimeout(hide, UNDO_MS)
       return hide
     }
     const snack = this.snackBar.open(message, "Desfazer", {
       duration: UNDO_MS,
     })
-    this.hideOffText(() => snack.dismiss())
+    this.hideOn(
+      (url) => !this.isReader(url),
+      () => snack.dismiss(),
+    )
     snack.onAction().subscribe(undo)
     return () => snack.dismiss()
   }
 
-  /** Hides once, on the first page within UNDO_MS that isn't the text. */
-  private hideOffText(hide: () => void): void {
+  /** Hides once, on the first page within UNDO_MS that `leaves`. */
+  private hideOn(leaves: (url: string) => boolean, hide: () => void): void {
     this.router.events
       .pipe(
         filter(
           (event) =>
-            event instanceof NavigationEnd &&
-            !this.isReader(event.urlAfterRedirects),
+            event instanceof NavigationEnd && leaves(event.urlAfterRedirects),
         ),
         take(1),
         takeUntil(timer(UNDO_MS)),
       )
       .subscribe(hide)
+  }
+
+  /** The chapter's page, by any of its book's names ("/is/8", "/isaias/8"). */
+  private isPassage(
+    url: string,
+    book: Pick<Book, "id">,
+    chapter: number,
+  ): boolean {
+    const [name, segment, ...rest] =
+      this.router.parseUrl(url).root.children["primary"]?.segments ?? []
+    return (
+      segment !== undefined &&
+      rest.length === 0 &&
+      this.bookService.findBook(name.path).id === book.id &&
+      this.bookService.parseChapterUrlSegment(segment.path) === chapter
+    )
   }
 
   /**
@@ -249,7 +275,7 @@ export class ToastService {
       next,
       rest ?? (endVerse > 1 ? `1-${endVerse}` : 1),
     )
-    this.show(`Continua em ${label}`, {
+    const hide = this.put(`Continua em ${label}`, {
       action: "Abrir",
       duration: UNDO_MS,
       onAction: () =>
@@ -260,6 +286,9 @@ export class ToastService {
           },
         }),
     })
+    // It is about this chapter's text: gone with it, or «Abrir» led from
+    // another book to this one's next chapter.
+    this.hideOn((url) => !this.isPassage(url, book, chapter), hide)
   }
 
   /** The way back to a search's results, or its list of passages, after opening one. */
