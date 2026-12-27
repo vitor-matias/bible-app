@@ -858,7 +858,10 @@ export class MarksService {
     const at = Date.now()
     return this.take(copy, (mine, theirs) => {
       const here = new Map(mine.map((m) => [markKey(m), m]))
-      const next = restoreMarks(mine, keepBothNotes(here, theirs, at, leftOut))
+      // One mark a verse first: two of a file's notes, each joined to the one
+      // here, would be stamped alike, and the older could stay.
+      const copy = restoreMarks([], theirs)
+      const next = restoreMarks(mine, keepBothNotes(here, copy, at, leftOut))
       // Only what the copy brought: an older one leaves what is here, which a
       // deletion elsewhere may still take.
       for (const mark of next) {

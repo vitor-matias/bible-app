@@ -1227,6 +1227,22 @@ describe("MarksService", () => {
       expect(marks.noteOf(verse(3))?.to).toBe(5)
     })
 
+    // Each was joined to the note here and stamped alike: the older one stayed.
+    for (const order of ["older first", "newer first"]) {
+      it(`takes the newer of a file's two notes for a verse, ${order}`, async () => {
+        const now = Date.now()
+        await marks.merge([at({ note: note("Daqui", now - 3000) })])
+        const two = [
+          at({ note: note("Antiga", now - 2000) }),
+          at({ note: note("Nova", now - 1000) }),
+        ]
+
+        await marks.restore(order === "older first" ? two : two.reverse())
+
+        expect(marks.noteOf(verse(3))?.text).toBe("Nova\n\nDaqui")
+      })
+    }
+
     it("has nothing more to bring back the second time", async () => {
       const copy = [at({ note: note("Paz", 10) })]
       expect(await marks.restore(copy)).toBe(1)
