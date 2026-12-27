@@ -120,6 +120,26 @@ describe("PastoralIndexComponent", () => {
       expect(window.scrollY).toBe(0)
     })
 
+    // Back within a moment of scrolling lost it.
+    it("keeps a scroll not yet saved when Back leaves", async () => {
+      history.replaceState({ appDepth: 8 }, "")
+      await open()
+      window.scrollTo({ top: 900, behavior: "instant" })
+      await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+      // The page settles it a few pixels off as it lays out.
+      const left = window.scrollY
+      expect(left).toBeGreaterThan(800)
+      history.replaceState({ appDepth: 7 }, "")
+      window.dispatchEvent(new PopStateEvent("popstate"))
+
+      TestBed.resetTestingModule()
+      window.scrollTo({ top: 0, behavior: "instant" })
+      history.replaceState({ appDepth: 8 }, "")
+      await (await open(undefined, false, true)).whenStable()
+      expect(window.scrollY).toBe(left)
+    })
+
     it("is past the title of the theme left open", async () => {
       history.replaceState({ appScroll: 700 }, "", "/indice/amor")
       const fixture = await open("amor")

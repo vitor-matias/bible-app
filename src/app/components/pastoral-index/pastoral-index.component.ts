@@ -35,7 +35,7 @@ import {
   Router,
   RouterLink,
 } from "@angular/router"
-import { animationFrameScheduler, fromEvent, merge } from "rxjs"
+import { animationFrameScheduler, fromEvent, merge, tap } from "rxjs"
 import { auditTime, debounceTime, filter, map } from "rxjs/operators"
 import { PASTORAL_INDEX_BOOK } from "../../bible-canon"
 import { PRIVACY_POLICY_URL, shareableUrl } from "../../config"
@@ -634,8 +634,24 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
         { injector: this.injector },
       )
     }
+    // The page's depth while a scroll waits to be saved. Back or Forward then
+    // leaves before it is: popstate comes ahead of the browser's own scrolling.
+    let unsaved: number | undefined
+    fromEvent(window, "popstate")
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (unsaved !== undefined) {
+          scrollUnderPanels.set(unsaved, window.scrollY)
+          unsaved = undefined
+        }
+      })
     merge(
-      fromEvent(window, "scroll", { passive: true }).pipe(debounceTime(300)),
+      fromEvent(window, "scroll", { passive: true }).pipe(
+        tap(() => {
+          unsaved = pageDepth(history.state)
+        }),
+        debounceTime(300),
+      ),
       this.router.events.pipe(
         filter(
           (event) =>
@@ -648,6 +664,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
       .subscribe(() => {
         // Not in the entry of the page the reader is leaving for.
         if (!/^\/indice(?:\/|$)/.test(window.location.pathname)) return
+        unsaved = undefined
         const depth = pageDepth(history.state)
         if (isPanelEntry(history.state)) {
           scrollUnderPanels.set(depth, window.scrollY)
