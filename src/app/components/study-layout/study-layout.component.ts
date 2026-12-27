@@ -556,6 +556,14 @@ export class StudyLayoutComponent {
       }
       return
     }
+    // With nothing focused the reader scrolls the text for them, and the
+    // pane's own listener never hears the key.
+    if (
+      target === this.host.nativeElement.ownerDocument.body &&
+      SCROLL_KEYS.has(event.key)
+    ) {
+      this.lastReaderInput = performance.now()
+    }
     if (!this.studyMode.shortcutsEnabled() || !this.pressIsThePage(event)) {
       return
     }

@@ -1247,6 +1247,17 @@ describe("StudyLayoutComponent", () => {
       expect(layout()["lastReaderInput"]).toBeGreaterThan(0)
     })
 
+    // The reader scrolls the pane for them, and the panel stayed where it was.
+    it("counts a scrolling key pressed with nothing focused", async () => {
+      await render()
+
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }),
+      )
+
+      expect(layout()["lastReaderInput"]).toBeGreaterThan(0)
+    })
+
     // The panel unfolds for the footnotes a marker asked for, and the text
     // reflows under the reader's click.
     it("does not count the reflow of an unfolding panel as the reader's scroll", async () => {

@@ -815,6 +815,24 @@ describe("BibleReaderComponent", () => {
         navigationInFlight.set(null)
       })
 
+      // The query can come again in one navigation, as the reader reads it.
+      it("says a link goes on once for its navigation", () => {
+        const show = vi
+          .spyOn(TestBed.inject(ToastService), "showContinuation")
+          .mockReturnValue(undefined)
+        navigationInFlight.set({ id: 1, extras: {} } as Navigation)
+
+        for (const verses of ["1-4,6", "1-4,7"]) {
+          queryTo([
+            ["verseStart", "1"],
+            ["verses", verses],
+          ])
+        }
+
+        expect(show).toHaveBeenCalledTimes(1)
+        navigationInFlight.set(null)
+      })
+
       // «/lc/15?verseStart=11&verses=11-15,20» ends in its own chapter, and
       // went on into the next.
       it.each([
