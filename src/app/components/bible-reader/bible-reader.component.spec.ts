@@ -815,6 +815,29 @@ describe("BibleReaderComponent", () => {
         navigationInFlight.set(null)
       })
 
+      // «/lc/15?verseStart=11&verses=11-15,20» ends in its own chapter, and
+      // went on into the next.
+      it.each([
+        ["3-1,5", 0],
+        ["3-4,6", 1],
+      ])(
+        "goes on from a link only into a later chapter: %s",
+        (verses, times) => {
+          const show = vi
+            .spyOn(TestBed.inject(ToastService), "show")
+            .mockReturnValue(undefined)
+          navigationInFlight.set({ id: 1, extras: {} } as Navigation)
+
+          queryTo([
+            ["verseStart", "3"],
+            ["verses", verses],
+          ])
+
+          expect(show).toHaveBeenCalledTimes(times)
+          navigationInFlight.set(null)
+        },
+      )
+
       // The pass must still run: it ends the fade-in of a chapter opened from
       // a link, which would stay invisible otherwise.
       it("marks no verse for one the chapter lacks, but still runs the pass", () => {
