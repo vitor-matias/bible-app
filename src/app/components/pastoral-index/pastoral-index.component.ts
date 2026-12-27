@@ -624,10 +624,10 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   private keepScroll(): void {
     // Only an entry come back to has it: a new one starts without.
     const state = history.state as { appScroll?: number } | null
+    // A new page at a depth used before has nothing kept from the old one.
+    if (!this.cameBack()) scrollUnderPanels.delete(pageDepth(state))
     const appScroll =
-      (this.router.currentNavigation()?.trigger === "popstate"
-        ? scrollUnderPanels.get(pageDepth(state))
-        : undefined) ?? state?.appScroll
+      scrollUnderPanels.get(pageDepth(state)) ?? state?.appScroll
     if (appScroll !== undefined) {
       afterNextRender(
         () => window.scrollTo({ top: appScroll, behavior: "instant" }),
@@ -928,6 +928,13 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
         injector: this.injector,
       })
     }
+  }
+
+  /** On the web the reader hosts the index, built once Back has finished. */
+  private cameBack(): boolean {
+    const navigation =
+      this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation()
+    return navigation?.trigger === "popstate"
   }
 
   private scrollTo(slug: string): void {

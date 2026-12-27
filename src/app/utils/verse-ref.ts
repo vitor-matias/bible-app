@@ -47,12 +47,22 @@ export interface VerseEnd extends VerseRef {
 const VERSE_LIST_RE = /^\d{1,3}(?:-\d{1,3})?(?:\.\d{1,3}(?:-\d{1,3})?)+$/
 const INTO_CHAPTER_RE = /^\d{1,3}-\d{1,3},\d{1,3}$/
 
-/** A link's `verses`, if it is a list ("9-10.16") or runs on into another chapter ("23-9,6"). */
-export function linkedVerses(raw: unknown): string | undefined {
-  return typeof raw === "string" &&
-    (VERSE_LIST_RE.test(raw) || INTO_CHAPTER_RE.test(raw))
-    ? raw
-    : undefined
+/**
+ * A link's `verses`, if it is a list ("9-10.16") or runs on into another chapter
+ * ("23-9,6"), and starts where its `verseStart` says.
+ */
+export function linkedVerses(
+  raw: unknown,
+  verseStart?: unknown,
+): string | undefined {
+  if (typeof raw !== "string") return undefined
+  const list = VERSE_LIST_RE.test(raw)
+  if (!list && !INTO_CHAPTER_RE.test(raw)) return undefined
+  const start = parseVerseRef(verseStart)?.number
+  const starts = list
+    ? raw.split(".").map((run) => Number.parseInt(run, 10))
+    : [Number.parseInt(raw, 10)]
+  return start === undefined || Math.min(...starts) === start ? raw : undefined
 }
 
 /**
@@ -63,8 +73,9 @@ export function linkedVerses(raw: unknown): string | undefined {
 export function parseVerseEnd(
   verseEnd: unknown,
   verses: unknown,
+  verseStart?: unknown,
 ): VerseEnd | undefined {
-  const listed = linkedVerses(verses)
+  const listed = linkedVerses(verses, verseStart)
   if (!listed) return parseVerseRef(verseEnd)
   if (listed.includes(",")) return { number: Number.POSITIVE_INFINITY }
   const runs = listed.split(".").map((run) => {

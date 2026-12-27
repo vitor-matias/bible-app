@@ -111,7 +111,6 @@ describe("ToastService", () => {
   it("is a button for the caller's action in the apps, for as long", async () => {
     vi.useFakeTimers()
     const hide = vi.fn()
-    nativeChrome.toast.mockReturnValue(hide)
     const onAction = vi.fn()
     const service = create(true)
     nativeChrome.toast.mockReturnValue(hide)

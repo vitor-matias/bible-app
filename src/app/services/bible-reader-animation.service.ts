@@ -296,17 +296,12 @@ export class BibleReaderAnimationService {
    * used that time up. The next navigation takes a mark never seen.
    */
   private fadeOnceSeen(element: HTMLElement): void {
-    const { top, bottom, left, right } = element.getBoundingClientRect()
-    const onScreen =
-      bottom >= 0 &&
-      top <= window.innerHeight &&
-      // Page view's other pages lie beside the one shown.
-      right >= 0 &&
-      left <= window.innerWidth
-    if (!element.isConnected || onScreen) {
+    // No report ever comes for an element out of the document.
+    if (!element.isConnected) {
       this.fadeHighlight(element)
       return
     }
+    // The observer also sees what a scroller narrower than the window clips.
     const stop = () => {
       observer.disconnect()
       navigation.unsubscribe()

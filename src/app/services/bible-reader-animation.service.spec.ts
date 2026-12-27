@@ -397,14 +397,17 @@ describe("BibleReaderAnimationService", () => {
     })
 
     // In page view, the next pages lie beside the one on screen.
-    it.each(["left: 5000px", "left: -5000px"])(
+    it.each(["left: 5000px", "left: -5000px", "left: 200px"])(
       "keeps a verse marked on another page: %s",
       async (left) => {
+        // Narrower than the window, as the page is on a wide screen.
         const block = document.createElement("div")
+        block.style.cssText =
+          "position: relative; width: 100px; height: 100px; overflow: hidden"
         const verse = document.createElement("div")
         verse.id = "7"
         verse.textContent = "Versículo"
-        verse.style.cssText = `position: fixed; top: 0; width: 100px; ${left}`
+        verse.style.cssText = `position: absolute; top: 0; width: 100px; ${left}`
         block.appendChild(verse)
         document.body.appendChild(block)
         vi.spyOn(verse, "scrollIntoView").mockReturnValue(undefined)

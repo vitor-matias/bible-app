@@ -762,6 +762,16 @@ describe("BibleReaderComponent", () => {
         expect([1, 2, 3, 4].filter(named)).toEqual([3])
       })
 
+      it("leaves aside a list that does not start at the link's verse", () => {
+        queryTo([
+          ["verseStart", "2"],
+          ["verses", "1.7"],
+        ])
+        const call = animationServiceSpy.scrollToVerseElement.mock.lastCall
+        const named = call?.[7] as ((verse: number) => boolean) | undefined
+        expect([call?.[2], named?.(4) ?? true]).toEqual([4, true])
+      })
+
       // The pass must still run: it ends the fade-in of a chapter opened from
       // a link, which would stay invisible otherwise.
       it("marks no verse for one the chapter lacks, but still runs the pass", () => {

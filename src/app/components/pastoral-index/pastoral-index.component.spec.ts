@@ -84,6 +84,42 @@ describe("PastoralIndexComponent", () => {
       expect(window.scrollY).toBe(900)
     })
 
+    // The web builds the index after Back's navigation has ended.
+    it("knows Back once its navigation is over", async () => {
+      history.replaceState({ appDepth: 3, appPanel: true }, "")
+      await open()
+      window.scrollTo({ top: 900, behavior: "instant" })
+      leave("imperative")
+
+      TestBed.resetTestingModule()
+      window.scrollTo({ top: 0, behavior: "instant" })
+      history.replaceState({ appDepth: 2, appScroll: 400 }, "")
+      // A signal behind a getter, which spyOn's types take for a method.
+      vi.spyOn(
+        Router.prototype as unknown as { lastSuccessfulNavigation: object },
+        "lastSuccessfulNavigation",
+        "get",
+      ).mockReturnValue(() => ({ trigger: "popstate" }))
+      await (await open()).whenStable()
+      expect(window.scrollY).toBe(900)
+    })
+
+    it("forgets the place of an earlier page at the same depth", async () => {
+      history.replaceState({ appDepth: 4, appPanel: true }, "")
+      await open()
+      window.scrollTo({ top: 900, behavior: "instant" })
+      leave("imperative")
+
+      // A new index where that one was, left by Back and come forward to.
+      TestBed.resetTestingModule()
+      window.scrollTo({ top: 0, behavior: "instant" })
+      history.replaceState({ appDepth: 3 }, "")
+      await open()
+      TestBed.resetTestingModule()
+      await (await open(undefined, false, true)).whenStable()
+      expect(window.scrollY).toBe(0)
+    })
+
     it("is past the title of the theme left open", async () => {
       history.replaceState({ appScroll: 700 }, "", "/indice/amor")
       const fixture = await open("amor")
