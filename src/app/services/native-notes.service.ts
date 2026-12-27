@@ -9,6 +9,7 @@ import {
 import { toSignal } from "@angular/core/rxjs-interop"
 import { Router } from "@angular/router"
 import { auditTime, Subject, Subscription } from "rxjs"
+import { shareableUrl } from "../config"
 import {
   type ChapterVerses,
   chapterVerses,
@@ -18,13 +19,16 @@ import {
   mergedRows,
   textOf,
 } from "../utils/notes-entries"
+import { AnalyticsService } from "./analytics.service"
 import { BibleApiService } from "./bible-api.service"
 import { BookService } from "./book.service"
 import { MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import type { NotesSheetEntry, NotesSheetState } from "./native-chrome.types"
-import { noteKept } from "./notes.service"
+import { NotesService, noteKept } from "./notes.service"
 import { NotesBackupService } from "./notes-backup.service"
+import { ToastService } from "./toast.service"
+import { continueReading } from "./verse-selection.service"
 
 /** Chapters that arrive this close together redraw the sheet once. */
 const TEXTS_EVERY_MS = 250
@@ -57,6 +61,45 @@ export function notesSheetEntry(
   }
 }
 
+/** A verse as the marks know it: what is stored is found by these alone. */
+const verseAt = (entry: MyNotesEntry, number: number): Verse => ({
+  bookId: entry.bookId,
+  chapterNumber: entry.chapter,
+  number,
+  verseLabel: String(number),
+  text: [],
+})
+
+/**
+ * A row as copied or shared: the verses and where they are from, as the
+ * reader copies them, then the reader's note. Without the verses' text when
+ * the chapter isn't loaded.
+ */
+// shortcut: poetry runs on in one line (textOf); keep verseLines when its line breaks matter here.
+export function notesRowText(
+  entry: MyNotesEntry,
+  chapters: ChapterVerses,
+): string {
+  const query = new URLSearchParams(
+    Object.entries(entry.query ?? {})
+      .filter(([, value]) => value !== undefined)
+      .map(([name, value]) => [name, String(value)]),
+  ).toString()
+  const url = new URL(
+    `/${entry.link.slice(1).join("/")}${query && `?${query}`}`,
+    window.location.origin,
+  )
+  const lines = (...parts: (string | undefined)[]) =>
+    parts.filter(Boolean).join("\n")
+  return [
+    lines(textOf(entry, chapters), `— ${entry.label}`),
+    lines(entry.title, entry.note),
+    continueReading(shareableUrl(url)),
+  ]
+    .filter(Boolean)
+    .join("\n\n")
+}
+
 /**
  * «As minhas notas» as a native sheet in the iOS and Android apps. The sheet
  * only draws the list and reports taps: the rows, their order and the wording
@@ -70,6 +113,9 @@ export class NativeNotesService {
   private readonly bookService = inject(BookService)
   private readonly backup = inject(NotesBackupService)
   private readonly api = inject(BibleApiService)
+  private readonly notes = inject(NotesService)
+  private readonly toast = inject(ToastService)
+  private readonly analytics = inject(AnalyticsService)
   private readonly router = inject(Router)
   private readonly injector = inject(Injector)
   private readonly books = toSignal(this.bookService.books$, {
@@ -137,12 +183,15 @@ export class NativeNotesService {
     session.add(
       this.nativeChrome.actions$.subscribe((action) => {
         if (action.id !== "notes-closed" && this.latest !== session) return
+        const entry =
+          "key" in action
+            ? entries.find((e) => e.key === action.key)
+            : undefined
         switch (action.id) {
           case "notes-closed":
             if (presented) session.unsubscribe()
             break
           case "notes-open": {
-            const entry = entries.find((e) => e.key === action.key)
             if (entry) {
               void this.router.navigate(entry.link, {
                 queryParams: entry.query,
@@ -150,6 +199,33 @@ export class NativeNotesService {
             }
             break
           }
+          case "notes-copy":
+            if (entry) void this.copy(notesRowText(entry, chapters()))
+            break
+          case "notes-share":
+            if (entry) {
+              void this.nativeChrome.share({
+                title: "Bíblia Sagrada",
+                text: notesRowText(entry, chapters()),
+                linkTitle: entry.label,
+              })
+            }
+            break
+          case "notes-edit":
+            // Back to the list, where the reader was.
+            if (entry?.noteVerse !== undefined) {
+              this.notes.edit(
+                verseAt(entry, entry.noteVerse),
+                () => void this.open(),
+              )
+            }
+            break
+          case "notes-delete":
+            if (entry) this.deleteNote(entry)
+            break
+          case "notes-unmark":
+            if (entry) void this.unmark(entry)
+            break
           case "notes-save-copy":
             void this.backup.save()
             break
@@ -181,5 +257,43 @@ export class NativeNotesService {
       const staying = !!this.session && !this.session.closed
       return up || replaced || staying
     })
+  }
+
+  private async copy(text: string): Promise<void> {
+    const result = await this.nativeChrome.copy(text)
+    if (result === "copied") this.toast.show("Copiado")
+    else if (result === "failed") this.toast.show("Não foi possível copiar")
+  }
+
+  /** «Apagar nota»: the note as stored, which the row may not say whole. */
+  private deleteNote(entry: MyNotesEntry): void {
+    if (entry.noteVerse === undefined) return
+    const verse = verseAt(entry, entry.noteVerse)
+    const note = this.marks.noteOf(verse)
+    if (note) {
+      this.notes.remove(verse, note.text, note.cite, note.to, note.title)
+    }
+  }
+
+  /** «Tirar sublinhado», of all the row's verses, with Desfazer. */
+  private async unmark(entry: MyNotesEntry): Promise<void> {
+    if (!entry.color) return
+    const failed = (error: unknown) => {
+      console.error("Failed to change the highlight:", error)
+      this.toast.show("Não foi possível guardar o sublinhado")
+    }
+    try {
+      const change = await this.marks.setColor(
+        entry.verses.map((number) => verseAt(entry, number)),
+        null,
+      )
+      void this.analytics.track("highlight", { color: "none" })
+      const done = `Sublinhado tirado de ${entry.label}`
+      this.toast.showUndo(done, `${done}. Toque para desfazer.`, () => {
+        this.marks.undo(change).catch(failed)
+      })
+    } catch (error) {
+      failed(error)
+    }
   }
 }

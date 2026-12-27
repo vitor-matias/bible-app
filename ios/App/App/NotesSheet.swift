@@ -137,7 +137,8 @@ final class NoteEntryCell: UITableViewCell {
 }
 
 /// The reader's notes and highlights as an inset grouped list, newest first.
-/// A row opens its passage and closes the sheet; ⋯ has «Guardar uma cópia»
+/// A row opens its passage and closes the sheet; a long press has what else
+/// can be done with it. ⋯ has «Guardar uma cópia»
 /// and «Restaurar», which leave it open for the web app to refresh.
 final class NotesController: UITableViewController, UIDocumentPickerDelegate {
     private enum Section: Int {
@@ -244,7 +245,7 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
     /// The page's toasts while the sheet is up, over the list (ChromeViewController.showToast).
     let toast = ToastView()
 
-    func showToast(_ message: String, symbol: String? = nil) {
+    func showToast(_ message: String, symbol: String? = nil, onTap: (() -> Void)? = nil) {
         loadViewIfNeeded()
         let host: UIView = navigationController?.view ?? view
         if toast.superview !== host {
@@ -255,10 +256,11 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
             NSLayoutConstraint.activate([
                 toast.centerXAnchor.constraint(equalTo: safeArea.centerXAnchor),
                 toast.leadingAnchor.constraint(greaterThanOrEqualTo: safeArea.leadingAnchor, constant: 24),
+                toast.trailingAnchor.constraint(lessThanOrEqualTo: safeArea.trailingAnchor, constant: -24),
                 toast.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor, constant: -12),
             ])
         }
-        toast.show(message, symbol: symbol)
+        toast.show(message, symbol: symbol, onTap: onTap)
     }
 
     // MARK: - Restaurar
@@ -353,8 +355,57 @@ final class NotesController: UITableViewController, UIDocumentPickerDelegate {
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         guard Section(rawValue: indexPath.section) == .entries, !state.entries.isEmpty else { return }
-        // Sent before the sheet reports closed: the web app stops listening then.
-        send("notes-open", ["key": state.entries[indexPath.row].key])
+        sendAndClose("notes-open", state.entries[indexPath.row].key)
+    }
+
+    /// Sent before the sheet reports closed: the web app stops listening then.
+    private func sendAndClose(_ action: String, _ key: String) {
+        send(action, ["key": key])
         dismiss(animated: true)
+    }
+
+    // MARK: - Long press
+
+    override func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath,
+                            point: CGPoint) -> UIContextMenuConfiguration? {
+        guard Section(rawValue: indexPath.section) == .entries, !state.entries.isEmpty else { return nil }
+        let entry = state.entries[indexPath.row]
+        return UIContextMenuConfiguration(identifier: entry.key as NSString, actionProvider: { [weak self] _ in
+            self?.menu(for: entry)
+        })
+    }
+
+    /// A tap on the row lifted by the long press opens it, as in Notes.
+    override func tableView(_ tableView: UITableView,
+                            willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration,
+                            animator: UIContextMenuInteractionCommitAnimating) {
+        guard let key = configuration.identifier as? String else { return }
+        animator.addCompletion { [weak self] in self?.sendAndClose("notes-open", key) }
+    }
+
+    /// Only what the row has, what destroys last and apart (HIG, context menus).
+    func menu(for entry: NotesSheetState.Entry) -> UIMenu {
+        func action(_ title: String, _ symbol: String, _ id: String, destructive: Bool = false) -> UIAction {
+            UIAction(title: title, image: UIImage(systemName: symbol),
+                     attributes: destructive ? .destructive : []) { [weak self] _ in
+                self?.send(id, ["key": entry.key])
+            }
+        }
+        var actions: [UIMenuElement] = []
+        if entry.note != nil {
+            actions.append(UIAction(title: "Editar nota", image: UIImage(systemName: "pencil")) { [weak self] _ in
+                self?.sendAndClose("notes-edit", entry.key)
+            })
+        }
+        actions.append(action("Copiar", "doc.on.doc", "notes-copy"))
+        actions.append(action("Partilhar", "square.and.arrow.up", "notes-share"))
+        var removals: [UIMenuElement] = []
+        if entry.color != nil {
+            removals.append(action("Tirar sublinhado", "highlighter", "notes-unmark", destructive: true))
+        }
+        if entry.note != nil {
+            removals.append(action("Apagar nota", "trash", "notes-delete", destructive: true))
+        }
+        return UIMenu(children: actions + [UIMenu(options: .displayInline, children: removals)])
     }
 }
