@@ -1,4 +1,4 @@
-import { SimpleChange } from "@angular/core"
+import { ChangeDetectorRef, SimpleChange } from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import {
   MatBottomSheet,
@@ -2531,6 +2531,42 @@ describe("VerseComponent", () => {
       )
       block.remove()
     })
+  })
+
+  // Sl 119 with Android's own text at 200%: «105» showed as «05».
+  it("keeps the number of an unindented line of poetry on the screen", async () => {
+    const screen = document.createElement("div")
+    screen.style.cssText =
+      "width: 320px; font-size: 235%; margin-left: 40px; --reader-side-margin: 20px; padding-left: 20px"
+    const block = document.createElement("div")
+    block.className = "bookBlock"
+    screen.appendChild(block)
+    document.body.appendChild(screen)
+    block.appendChild(fixture.nativeElement)
+    setData(
+      fixture,
+      makeVerse({
+        number: 105,
+        verseLabel: "105",
+        text: [
+          { type: "quote", text: "A tua palavra é", identLevel: 0 },
+          { type: "footnote", text: "uma nota", reference: "a" },
+        ],
+      }),
+    )
+    fixture.detectChanges()
+    await document.fonts.ready
+    // As measured for a line that runs on from nothing above it: no indent.
+    fixture.componentInstance.indentStates = { 0: false }
+    fixture.componentRef.injector.get(ChangeDetectorRef).detectChanges()
+
+    const number = (fixture.nativeElement as HTMLElement).querySelector(
+      ".quoteVerseNumber",
+    ) as HTMLElement
+    expect(number.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+      screen.getBoundingClientRect().left,
+    )
+    screen.remove()
   })
 
   // Sl 23 at the largest text size on a phone: the indents grew with the

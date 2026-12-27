@@ -74,6 +74,12 @@ h3:not(:first-child) {
   --number-room: max(1em, 1.9em - var(--reader-side-margin, 0px));
 }
 
+/* A line with no indent too, once the text is large: «105» showed as «05».
+   Nothing at the standard size, where the side margin holds the number. */
+.quoteLineWrapper:not(.indent, .indent2) {
+  margin-left: max(0px, 1.9em - var(--reader-side-margin, 0px) - 16px);
+}
+
 .quoteLineWrapper.indent {
   margin-left: var(--number-room);
 }
