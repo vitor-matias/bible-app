@@ -9,7 +9,7 @@ import {
   NavigationStart,
   Router,
 } from "@angular/router"
-import { type Observable, of, Subscription, timer } from "rxjs"
+import { type Observable, of, Subject, Subscription, timer } from "rxjs"
 import { filter, switchMap, take, takeUntil } from "rxjs/operators"
 import { TwoActionSnackComponent } from "../components/two-action-snackbar/two-action-snackbar.component"
 import { passageLabel } from "../utils/passage-label"
@@ -245,15 +245,25 @@ export class ToastService {
     const covered = this.cover()
     this.clearAction()
     if (this.nativeChrome.enabled) {
+      // Closed, used or taken down, as the website's snackbar says itself.
+      const gone = new Subject<void>()
       const hide = this.nativeChrome.toast(undoLabel, {
         symbol: "arrow.uturn.backward",
         undone: message,
-        onTap: undo,
+        onTap: () => {
+          undo()
+          gone.next()
+        },
+        onClose: () => gone.next(),
       })
-      this.hideOn((url) => !this.isReader(url), hide)
-      setTimeout(hide, UNDO_MS)
-      covered(() => timer(UNDO_MS))
-      return hide
+      const dismiss = () => {
+        hide()
+        gone.next()
+      }
+      this.hideOn((url) => !this.isReader(url), dismiss)
+      setTimeout(dismiss, UNDO_MS)
+      covered(() => gone)
+      return dismiss
     }
     const snack = this.snackBar.open(message, "Desfazer", {
       duration: UNDO_MS,

@@ -286,6 +286,22 @@ describe("ToastService", () => {
     expect(nativeChrome.toast).toHaveBeenCalledTimes(3)
   })
 
+  // «Desfazer» closed or used after a second still hid the way back for ten.
+  for (const way of ["onTap", "onClose", "hidden"] as const) {
+    it(`brings the way back as soon as the apps' Desfazer goes (${way})`, () => {
+      const service = create(true)
+      service.showReturnToIndex("fe")
+      const hide = service.showUndo("Nota apagada", "Desfazer", () => {})
+      expect(nativeChrome.toast).toHaveBeenCalledTimes(2)
+
+      if (way === "hidden") hide()
+      else lastCall(nativeChrome.toast)[1]?.[way]?.()
+
+      expect(nativeChrome.toast).toHaveBeenCalledTimes(3)
+      expect(lastCall(nativeChrome.toast)[0]).toBe("Voltar para o Índice")
+    })
+  }
+
   it("corrects «Continua em» under a short toast, without replacing that", async () => {
     const service = create(false)
     const gone = new Subject<void>()
@@ -522,7 +538,8 @@ describe("ToastService", () => {
         {
           symbol: "arrow.uturn.backward",
           undone: "Sublinhado tirado",
-          onTap: undo,
+          onTap: expect.any(Function),
+          onClose: expect.any(Function),
         },
       )
       await vi.advanceTimersByTimeAsync(UNDO_MS)
