@@ -542,6 +542,8 @@ describe("ToastService", () => {
           onClose: expect.any(Function),
         },
       )
+      lastCall(nativeChrome.toast)[1]?.onTap?.()
+      expect(undo).toHaveBeenCalledOnce()
       await vi.advanceTimersByTimeAsync(UNDO_MS)
       expect(hideToast).toHaveBeenCalled()
     })
