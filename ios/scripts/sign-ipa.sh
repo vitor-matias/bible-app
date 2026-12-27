@@ -86,7 +86,9 @@ else
   echo "iCloud key-value storage: off, the profile doesn't allow it (docs/ios.md)."
 fi
 
+# Capacitor 9 is linked into the app: there may be no frameworks.
 for framework in "$WORK"/Payload/App.app/Frameworks/*.framework; do
+  [ -e "$framework" ] || continue
   codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" --generate-entitlement-der "$framework"
 done
 codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" \
@@ -102,6 +104,7 @@ mkdir "$WORK/Symbols"
 xcrun symbols -noTextInSOD -noDaemon -arch all -symbolsPackageDir "$WORK/Symbols" \
   "$ARCHIVE"/dSYMs/*.dSYM/Contents/Resources/DWARF/*
 for binary in "$WORK/Payload/App.app/App" "$WORK"/Payload/App.app/Frameworks/*.framework; do
+  [ -e "$binary" ] || continue
   if [ -d "$binary" ]; then
     binary="$binary/$(basename "$binary" .framework)"
   fi
