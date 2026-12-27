@@ -36,6 +36,7 @@ import {
 } from "@angular/material/sidenav"
 import {
   ActivatedRoute,
+  type Navigation,
   NavigationEnd,
   NavigationStart,
   type ParamMap,
@@ -226,6 +227,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private readonly reopened =
     this.reloaded ||
     this.router.currentNavigation()?.extras.info === RESUME_READING
+  /** Built by a link's own navigation, to say where its passage goes on. */
+  private readonly openedByLink = this.isLink(this.router.currentNavigation())
   /** At "/", which only passes the reader on to the passage last read. */
   private atHome = false
   /** Where the reader was, for the first chapter to open at; none for its top. */
@@ -743,6 +746,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
                     ? queryParams
                     : {},
                   replaceUrl: true,
+                  // The link's own, in another spelling of the book.
+                  ...(this.openedByLink && { info: OPENED_LINK }),
                   ...(this.atHome && { info: RESUME_READING }),
                 },
               )
@@ -2052,14 +2057,21 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     const navigation =
       this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation()
     if (!navigation || navigation.id === this.saidFor) return
-    const { id, trigger, extras } = navigation
-    // The app's first address is a link, unless it is being loaded again.
-    const opened = extras.info === OPENED_LINK || (id === 1 && !this.reloaded)
-    if (trigger === "popstate" || !opened) return
+    if (!this.isLink(navigation)) return
+    const { id } = navigation
     const verses = linkedVerses(query.get("verses"), query.get("verseStart"))
     if (!verses) return
     this.saidFor = id
     this.toast.showContinuation(book, chapter, verses)
+  }
+
+  /** The app's first address is a link, unless it is being loaded again. */
+  private isLink(navigation: Navigation | null): boolean {
+    if (!navigation || navigation.trigger === "popstate") return false
+    return (
+      navigation.extras.info === OPENED_LINK ||
+      (navigation.id === 1 && !this.reloaded)
+    )
   }
 
   /**
@@ -2070,7 +2082,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     const host = this.scrollHost
     if (event.target !== document.body || !host) return
     if (host.scrollHeight <= host.clientHeight) return
-    const page = host.clientHeight * 0.875
+    // The apps' bars lie over the scroller, as its scroll padding.
+    const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(host)
+    const covered =
+      (Number.parseFloat(scrollPaddingTop) || 0) +
+      (Number.parseFloat(scrollPaddingBottom) || 0)
+    const page = (host.clientHeight - covered) * 0.875
     const by: Record<string, number> = {
       ArrowDown: 40,
       ArrowUp: -40,

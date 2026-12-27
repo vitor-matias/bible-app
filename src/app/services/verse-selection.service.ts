@@ -201,8 +201,9 @@ export class VerseSelectionService {
     this.hintTimer = setTimeout(() => {
       this.hintTimer = undefined
       if (this.count() || this.preferences.getVerseHintSeen()) return
-      // It landed on top of an open menu or sheet: it waits for the text.
-      if (this.backButton.anyOpen()) {
+      // It landed on top of an open menu or sheet, or in place of «Continua
+      // em»: it waits for the text.
+      if (this.backButton.anyOpen() || this.toast.showing) {
         this.waitToHint()
         return
       }

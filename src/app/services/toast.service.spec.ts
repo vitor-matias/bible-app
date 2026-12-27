@@ -126,6 +126,28 @@ describe("ToastService", () => {
     expect(hide).toHaveBeenCalledTimes(1)
   })
 
+  // «/lc/15?verseStart=11&verses=11-15,20» went on «em Lucas 16».
+  it("goes on nowhere for a range ending in its own chapter", () => {
+    const service = create(false)
+    const show = vi.spyOn(service, "show")
+    const book = { id: "luk", shortName: "Lucas", chapterCount: 24 }
+
+    service.showContinuation(book, 15, "11-15,20")
+    service.showContinuation(book, 15, "11-14,20")
+
+    expect(show).not.toHaveBeenCalled()
+  })
+
+  it("counts the apps' button toast as showing, while it is up", async () => {
+    vi.useFakeTimers()
+    const service = create(true)
+
+    service.show("Continua", { onAction: vi.fn(), duration: 1000 })
+    expect(service.showing).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(service.showing).toBe(false)
+  })
+
   describe("over a sheet opened after it", () => {
     function popover(child: string, inner?: string): HTMLElement {
       const element = document.createElement("div")

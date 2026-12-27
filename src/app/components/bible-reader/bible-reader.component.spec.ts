@@ -60,7 +60,11 @@ import {
   StudyModeService,
 } from "../../services/study-mode.service"
 import { TextSelectionService } from "../../services/text-selection.service"
-import { CHAPTER_STEP, ToastService } from "../../services/toast.service"
+import {
+  CHAPTER_STEP,
+  OPENED_LINK,
+  ToastService,
+} from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import {
@@ -2339,6 +2343,10 @@ describe("BibleReaderComponent", () => {
       expect(host.scrollTop).toBe(1800)
       press("Home")
       expect(host.scrollTop).toBe(0)
+      // The apps' bars lie over the text.
+      host.style.scrollPadding = "40px 0 40px"
+      press("PageDown")
+      expect(host.scrollTop).toBe(105)
       host.remove()
     })
 
@@ -3760,6 +3768,16 @@ describe("BibleReaderComponent", () => {
           if (element) bring?.(element)
         },
       )
+    })
+
+    // «/isaias/8?…» is rewritten to «/is/8», which dropped what it was.
+    it("keeps a link a link when the address is rewritten", async () => {
+      await open(OPENED_LINK)
+
+      expect(routerSpy.navigate.mock.lastCall?.[1]).toMatchObject({
+        replaceUrl: true,
+        info: OPENED_LINK,
+      })
     })
 
     it("opens at the verse, at the top and unmarked", async () => {

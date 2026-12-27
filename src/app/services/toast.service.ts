@@ -74,7 +74,11 @@ export class ToastService {
         symbol: "arrow.forward",
         onTap: onAction,
       })
-      setTimeout(hide, duration)
+      clearTimeout(this.actionTimer)
+      this.actionTimer = setTimeout(() => {
+        this.actionTimer = undefined
+        hide()
+      }, duration)
       return
     }
     const snack = this.snackBar.open(message, options.action ?? "Fechar", {
@@ -83,9 +87,18 @@ export class ToastService {
     if (options.onAction) snack.onAction().subscribe(options.onAction)
   }
 
-  /** Whether a snackbar is on screen, for what must not cover another. */
+  /** Runs while the apps' toast with an action is up. */
+  private actionTimer?: ReturnType<typeof setTimeout>
+
+  /**
+   * Whether a snackbar is on screen, or a button toast of the apps, for what
+   * must not cover another.
+   */
   get showing(): boolean {
-    return !!this.document.querySelector("mat-snack-bar-container")
+    return (
+      this.actionTimer !== undefined ||
+      !!this.document.querySelector("mat-snack-bar-container")
+    )
   }
 
   /**
@@ -214,7 +227,7 @@ export class ToastService {
     if (!end) return
     const [endChapter, endVerse] = end.slice(1).map(Number)
     // «Mt 28,16-29,5»: there is no chapter 29 to go on to.
-    if (endChapter > book.chapterCount) return
+    if (endChapter <= chapter || endChapter > book.chapterCount) return
     const next = chapter + 1
     const rest = next < endChapter ? `1-${endChapter},${endVerse}` : undefined
     const label = passageLabel(
