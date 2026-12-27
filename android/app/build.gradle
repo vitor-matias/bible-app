@@ -42,6 +42,14 @@ android {
     sourceSets {
         // The payloads the web app sends, shared with the iOS and web tests.
         test.resources.srcDir rootProject.file('../native-contract')
+        // «Modo ascético»: releases have it only once Google Play has agreed to
+        // its permissions (docs/ascetic-mode.md).
+        def withAscetic = [debug]
+        if (project.findProperty('asceticMode') == 'true') withAscetic << release
+        withAscetic.each {
+            it.kotlin.srcDir 'src/ascetic/java'
+            it.manifest.srcFile 'src/ascetic/AndroidManifest.xml'
+        }
     }
     buildTypes {
         release {

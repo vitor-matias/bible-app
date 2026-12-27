@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- Prototype of «Modo ascético», in debug builds only: Google Play reviews
-     these permissions, so no release may ask for them yet. -->
+<!-- «Modo ascético», in debug builds and in releases made with
+     -PasceticMode=true: Google Play reviews these permissions, so no other
+     release may ask for them (docs/ascetic-mode.md). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />

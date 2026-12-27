@@ -24,7 +24,7 @@ extension ChromeViewController {
         presentSheet(sheet) { _ in }
     }
 
-    #if DEBUG
+    #if ASCETIC_MODE
     func presentAsceticMode() {
         let sheet = UIHostingController(rootView: AsceticModeView())
         presentSheet(sheet) { _ in }

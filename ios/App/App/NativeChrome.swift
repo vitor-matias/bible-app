@@ -12,7 +12,7 @@ final class MainViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(chromePlugin)
-        #if DEBUG
+        #if ASCETIC_MODE
         let ascetic = AsceticModePlugin()
         ascetic.chromePlugin = chromePlugin
         bridge?.registerPluginInstance(ascetic)

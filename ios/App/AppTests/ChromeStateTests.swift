@@ -1894,17 +1894,48 @@ final class NoteSheetWayBackTests: XCTestCase {
 
     func testAsceticReadingCountsForItsDayOnly() throws {
         let now = Date()
-        let chapter = AsceticMode.Reading(day: now, seconds: 30, chapter: true)
+        let chapter = AsceticState.Reading(day: now, seconds: 30, chapter: true)
         XCTAssertTrue(chapter.on(now).fulfils(minutes: 0))
         XCTAssertFalse(chapter.on(now).fulfils(minutes: 5))
         let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: now))
         XCTAssertFalse(chapter.on(tomorrow).fulfils(minutes: 0))
 
-        let timed = AsceticMode.Reading(day: now, seconds: 300)
+        let timed = AsceticState.Reading(day: now, seconds: 300)
         XCTAssertTrue(timed.on(now).fulfils(minutes: 5))
         XCTAssertFalse(timed.on(now).fulfils(minutes: 10))
         XCTAssertFalse(timed.on(now).fulfils(minutes: 0))
         XCTAssertFalse(timed.on(tomorrow).fulfils(minutes: 5))
+    }
+
+    /// What the app saves is what the extension reads on the new day.
+    func testAsceticStateBlocksAgainTheNextDay() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "ascetic-tests"))
+        defer { defaults.removePersistentDomain(forName: "ascetic-tests") }
+        XCTAssertFalse(AsceticState.load(from: defaults).enabled)
+
+        let now = Date()
+        var state = AsceticState(enabled: true, minutes: 5)
+        XCTAssertTrue(state.locked(on: now))
+        state.reading = AsceticState.Reading(day: now, seconds: 300)
+        state.save(to: defaults)
+
+        var saved = AsceticState.load(from: defaults)
+        XCTAssertFalse(saved.locked(on: now))
+        let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: now))
+        XCTAssertTrue(saved.locked(on: tomorrow))
+        saved.enabled = false
+        XCTAssertFalse(saved.locked(on: tomorrow))
+    }
+
+    func testAsceticMonitorShipsInsideTheAppAndSharesItsGroup() throws {
+        let app = try XCTUnwrap(Bundle.main.bundleIdentifier)
+        XCTAssertEqual(AsceticState.group, "group.\(app)")
+        let monitor = try XCTUnwrap(Bundle.main.builtInPlugInsURL.flatMap {
+            Bundle(url: $0.appendingPathComponent("AsceticMonitor.appex"))
+        })
+        XCTAssertEqual(monitor.bundleIdentifier, "\(app).ascetic")
+        XCTAssertEqual(monitor.infoDictionary?["CFBundleVersion"] as? String,
+                       Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
     }
 
     // A second tap on the pencil was refused, and its freed sheet had taken

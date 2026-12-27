@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -98,6 +99,7 @@ private fun AsceticSettings(
     var apps by remember { mutableStateOf(mode.apps) }
     val canSeeUsage = remember(resumes) { mode.canSeeUsage }
     val canCover = remember(resumes) { mode.canCover }
+    var asking by remember { mutableStateOf(false) }
     // Read again as any of what it speaks of changes.
     val status = remember(resumes, enabled, minutes, apps) {
         when {
@@ -106,6 +108,25 @@ private fun AsceticSettings(
             mode.locked -> "Bloqueadas. ${mode.toRead}"
             else -> "Já leu hoje. Estão desbloqueadas até amanhã."
         }
+    }
+    // Google Play asks for this to be said, and accepted, before the permission.
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("Acesso à utilização") },
+            text = {
+                Text(
+                    "Para bloquear as apps que escolher, a Bíblia vê que app está aberta, mesmo quando não está a usar a Bíblia. Isto fica neste dispositivo: não é guardado nem enviado a ninguém.",
+                )
+            },
+            confirmButton = {
+                TextButton({
+                    asking = false
+                    onOpen(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                }) { Text("Aceitar") }
+            },
+            dismissButton = { TextButton({ asking = false }) { Text("Agora não") } },
+        )
     }
     Scaffold(
         topBar = {
@@ -142,7 +163,7 @@ private fun AsceticSettings(
             }
             if (enabled) {
                 if (!canSeeUsage) {
-                    item { Permission("Acesso à utilização", "Para saber que app está aberta.") { onOpen(Settings.ACTION_USAGE_ACCESS_SETTINGS) } }
+                    item { Permission("Acesso à utilização", "Para saber que app está aberta.") { asking = true } }
                 }
                 if (!canCover) {
                     item { Permission("Mostrar sobre outras apps", "Para tapar as apps bloqueadas.") { onOpen(Settings.ACTION_MANAGE_OVERLAY_PERMISSION) } }

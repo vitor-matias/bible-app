@@ -38,12 +38,12 @@ public class MainActivity extends BridgeActivity {
         restoring = false;
     }
 
-    /** «Modo ascético», a prototype only debug builds have (src/debug). */
+    /** «Modo ascético», where the build has it (src/ascetic). */
     private void registerAsceticMode() {
         try {
             registerPlugin(Class.forName("org.capuchinhos.biblia.ascetic.AsceticModePlugin").asSubclass(Plugin.class));
         } catch (ClassNotFoundException e) {
-            // A release build.
+            // A build without it.
         }
     }
 

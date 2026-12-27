@@ -178,7 +178,7 @@ enum ReaderMenu {
             reading.append(action("Partilhar", "square.and.arrow.up", "share", send: send))
         }
         reading.append(action("As minhas notas", "note.text", "my-notes", send: send))
-        #if DEBUG
+        #if ASCETIC_MODE
         reading.append(action("Modo ascético", "lock", "ascetic", send: send))
         #endif
         var app: [UIMenuElement] = [

@@ -6,7 +6,7 @@ extension ChromeViewController {
         // The same item throughout, its menu updated: replacing the item
         // would close the menu while a choice that keeps it open is applied.
         let send: (String) -> Void = { [weak self] id in
-            #if DEBUG
+            #if ASCETIC_MODE
             // Native throughout: the page only says when a chapter was read.
             if id == "ascetic" {
                 self?.presentAsceticMode()

@@ -759,7 +759,7 @@ private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Bool
             }
             if (state.canShare) MenuItem("Partilhar", R.drawable.ic_share) { choose("share") }
             MenuItem("As minhas notas", R.drawable.ic_notes) { choose("my-notes") }
-            // «Modo ascético», a prototype only debug builds have (src/debug).
+            // «Modo ascético», where the build has it (src/ascetic).
             val context = LocalContext.current
             val ascetic = remember { Intent("org.capuchinhos.biblia.ASCETIC_MODE").setPackage(context.packageName) }
             if (remember { ascetic.resolveActivity(context.packageManager) != null }) {

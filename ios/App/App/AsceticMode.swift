@@ -1,9 +1,9 @@
-// Prototype, Debug builds only: the Release team has no Family Controls
-// approval, and signing with the entitlement would fail there.
-#if DEBUG
+// Debug builds, and the store's once ASCETIC_MODE is on (docs/ascetic-mode.md):
+// signing with Family Controls fails until Apple approves it for the team.
+#if ASCETIC_MODE
 import Capacitor
+import DeviceActivity
 import FamilyControls
-import ManagedSettings
 import SwiftUI
 
 /// «Modo ascético»: the apps the reader picks stay blocked each day until a
@@ -11,61 +11,45 @@ import SwiftUI
 final class AsceticMode: ObservableObject {
     static let shared = AsceticMode()
 
-    @Published private(set) var enabled: Bool
-    @Published private(set) var reading: Reading
-    /// The minutes to read each day; 0 for one chapter instead.
-    @Published var minutes: Int {
-        didSet { save() }
-    }
-    @Published var selection: FamilyActivitySelection {
-        didSet { save() }
-    }
-
-    /// What was read on the last day anything was.
-    struct Reading: Codable, Equatable {
-        var day = Date.distantPast
-        var seconds = 0
-        var chapter = false
-
-        func on(_ now: Date, calendar: Calendar = .current) -> Reading {
-            calendar.isDate(day, inSameDayAs: now) ? self : Reading(day: now)
-        }
-
-        func fulfils(minutes: Int) -> Bool {
-            minutes == 0 ? chapter : seconds >= minutes * 60
+    @Published private var state = AsceticState.load() {
+        didSet {
+            state.save()
+            state.apply()
         }
     }
 
     /// Told as the reader turns it on or off, for the page's statistics.
     var onToggle: ((Bool) -> Void)?
 
-    private let defaults = UserDefaults.standard
-    private let store = ManagedSettingsStore()
-
     private init() {
-        enabled = defaults.bool(forKey: "asceticEnabled")
-        minutes = defaults.integer(forKey: "asceticMinutes")
-        reading = defaults.data(forKey: "asceticReading")
-            .flatMap { try? JSONDecoder().decode(Reading.self, from: $0) } ?? Reading()
-        selection = defaults.data(forKey: "asceticSelection")
-            .flatMap { try? JSONDecoder().decode(FamilyActivitySelection.self, from: $0) }
-            ?? FamilyActivitySelection()
-        // shortcut: a new day blocks again only once the app is opened; a
-        // DeviceActivityMonitor extension does it at midnight, before release.
         for name in [UIApplication.didBecomeActiveNotification, .NSCalendarDayChanged] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 // `locked` depends on the date, which SwiftUI can't see change.
                 self?.objectWillChange.send()
-                self?.apply()
+                self?.state.apply()
             }
         }
-        apply()
+        state.apply()
+        watchDays()
     }
 
-    var locked: Bool { enabled && !reading.on(Date()).fulfils(minutes: minutes) }
+    var enabled: Bool { state.enabled }
+
+    /// The minutes to read each day; 0 for one chapter instead.
+    var minutes: Int {
+        get { state.minutes }
+        set { state.minutes = newValue }
+    }
+
+    var selection: FamilyActivitySelection {
+        get { state.selection }
+        set { state.selection = newValue }
+    }
+
+    var locked: Bool { state.locked(on: Date()) }
 
     var minutesLeft: Int {
-        Int((Double(minutes * 60 - reading.on(Date()).seconds) / 60).rounded(.up))
+        Int((Double(minutes * 60 - state.reading.on(Date()).seconds) / 60).rounded(.up))
     }
 
     var pickedCount: Int {
@@ -75,39 +59,40 @@ final class AsceticMode: ObservableObject {
     /// Asks for the Screen Time permission the first time.
     @MainActor func setEnabled(_ on: Bool) async throws {
         if on { try await AuthorizationCenter.shared.requestAuthorization(for: .individual) }
-        enabled = on
-        save()
+        state.enabled = on
+        watchDays()
         onToggle?(on)
     }
 
     /// Adds to the day's reading; whether that is what unblocked the apps.
     func read(seconds: Int = 0, chapter: Bool = false) -> Bool {
         let wasLocked = locked
-        var today = reading.on(Date())
+        var today = state.reading.on(Date())
         today.seconds += seconds
         today.chapter = today.chapter || chapter
-        reading = today
-        save()
+        state.reading = today
         return wasLocked && !locked && pickedCount > 0
     }
 
-    private func save() {
-        defaults.set(enabled, forKey: "asceticEnabled")
-        defaults.set(minutes, forKey: "asceticMinutes")
-        defaults.set(try? JSONEncoder().encode(reading), forKey: "asceticReading")
-        defaults.set(try? JSONEncoder().encode(selection), forKey: "asceticSelection")
-        apply()
-    }
-
-    private func apply() {
-        guard locked else {
-            store.clearAllSettings()
+    /// Has AsceticMonitor called each day. Tried again at every launch: until it
+    /// works, a new day still blocks once the Bible is opened.
+    private func watchDays() {
+        let center = DeviceActivityCenter()
+        let day = DeviceActivityName("day")
+        guard enabled else {
+            center.stopMonitoring([day])
             return
         }
-        store.shield.applications = selection.applicationTokens
-        store.shield.applicationCategories = .specific(selection.categoryTokens)
-        store.shield.webDomains = selection.webDomainTokens
-        store.shield.webDomainCategories = .specific(selection.categoryTokens)
+        guard !center.activities.contains(day) else { return }
+        do {
+            try center.startMonitoring(day, during: DeviceActivitySchedule(
+                intervalStart: DateComponents(hour: 0, minute: 0),
+                intervalEnd: DateComponents(hour: 23, minute: 59),
+                repeats: true
+            ))
+        } catch {
+            NSLog("Modo ascético: the days are not watched: %@", error.localizedDescription)
+        }
     }
 }
 

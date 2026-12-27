@@ -9,13 +9,16 @@
 # create certificates: Xcode's cloud signing is refused to everyone else, so
 # the build is signed with the certificate and App Store profile he made.
 #
-# Usage: sign-ipa.sh ARCHIVE PROFILE KEYCHAIN OUTPUT_IPA
+# Usage: sign-ipa.sh ARCHIVE PROFILE KEYCHAIN OUTPUT_IPA [ASCETIC_PROFILE]
+# ASCETIC_PROFILE is the App Store profile of «Modo ascético»'s extension, for
+# an archive that has it (docs/ascetic-mode.md).
 set -e
 
 ARCHIVE=$1
 PROFILE=$2
 KEYCHAIN=$3
 OUTPUT=$4
+ASCETIC_PROFILE=$5
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -86,7 +89,57 @@ else
   echo "iCloud key-value storage: off, the profile doesn't allow it (docs/ios.md)."
 fi
 
+# «Modo ascético», in the archives made with it: the app and its extension both
+# need Family Controls and the group they share, each from its own profile.
+MONITOR=$WORK/Payload/App.app/PlugIns/AsceticMonitor.appex
+if [ -d "$MONITOR" ]; then
+  if [ ! -s "$ASCETIC_PROFILE" ]; then
+    echo "The archive has «Modo ascético» but its extension's profile is missing: set IOS_ASCETIC_PROFILE_BASE64 (docs/ascetic-mode.md)." >&2
+    exit 1
+  fi
+  cp "$ASCETIC_PROFILE" "$MONITOR/embedded.mobileprovision"
+  security cms -D -i "$ASCETIC_PROFILE" > "$WORK/ascetic-profile.plist"
+  GROUP=group.$(plutil -extract CFBundleIdentifier raw -o - "$WORK/Payload/App.app/Info.plist")
+  MONITOR_ID=$TEAM_ID.$(plutil -extract CFBundleIdentifier raw -o - "$MONITOR/Info.plist")
+  if [ "$(plutil -extract Entitlements.application-identifier raw -o - "$WORK/ascetic-profile.plist")" != "$MONITOR_ID" ]; then
+    echo "The extension's profile is not for $MONITOR_ID." >&2
+    exit 1
+  fi
+  for profile in profile ascetic-profile; do
+    if [ "$(plutil -extract 'Entitlements.com\.apple\.developer\.family-controls' raw -o - "$WORK/$profile.plist" 2> /dev/null)" != true ] ||
+      ! plutil -extract 'Entitlements.com\.apple\.security\.application-groups' json -o - "$WORK/$profile.plist" 2> /dev/null | grep -qF "\"$GROUP\""; then
+      echo "$profile.plist doesn't allow Family Controls and $GROUP: enable both on its App ID and regenerate the profile (docs/ascetic-mode.md)." >&2
+      exit 1
+    fi
+  done
+  cat > "$WORK/ascetic.plist" << EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>application-identifier</key>
+	<string>$MONITOR_ID</string>
+	<key>beta-reports-active</key>
+	<true/>
+	<key>com.apple.developer.team-identifier</key>
+	<string>$TEAM_ID</string>
+	<key>get-task-allow</key>
+	<false/>
+</dict>
+</plist>
+EOF
+  for entitlements in entitlements ascetic; do
+    plutil -insert 'com\.apple\.developer\.family-controls' -bool true "$WORK/$entitlements.plist"
+    plutil -insert 'com\.apple\.security\.application-groups' -json "[\"$GROUP\"]" "$WORK/$entitlements.plist"
+  done
+  codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" \
+    --entitlements "$WORK/ascetic.plist" --generate-entitlement-der "$MONITOR"
+  echo "Modo ascético: on."
+fi
+
+# Capacitor 9 is linked into the app: there may be none.
 for framework in "$WORK"/Payload/App.app/Frameworks/*.framework; do
+  [ -e "$framework" ] || continue
   codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" --generate-entitlement-der "$framework"
 done
 codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" \
@@ -101,7 +154,8 @@ codesign --verify --deep --strict "$WORK/Payload/App.app"
 mkdir "$WORK/Symbols"
 xcrun symbols -noTextInSOD -noDaemon -arch all -symbolsPackageDir "$WORK/Symbols" \
   "$ARCHIVE"/dSYMs/*.dSYM/Contents/Resources/DWARF/*
-for binary in "$WORK/Payload/App.app/App" "$WORK"/Payload/App.app/Frameworks/*.framework; do
+for binary in "$WORK/Payload/App.app/App" "$MONITOR/AsceticMonitor" "$WORK"/Payload/App.app/Frameworks/*.framework; do
+  [ -e "$binary" ] || continue
   if [ -d "$binary" ]; then
     binary="$binary/$(basename "$binary" .framework)"
   fi

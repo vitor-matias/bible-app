@@ -63,6 +63,7 @@ Engineering notes for working on the app, by topic:
   server, the multi-device playtest.
 - [docs/ios.md](docs/ios.md): simulator recipes, bridge logs, UIKit and Safari quirks.
 - [docs/android.md](docs/android.md): build, emulator and TalkBack recipes, WebView quirks.
+- [docs/ascetic-mode.md](docs/ascetic-mode.md): «Modo ascético», what each store needs before it ships.
 - [docs/performance.md](docs/performance.md): Lighthouse, why critical CSS stays off, fonts.
 - [docs/build.md](docs/build.md): reproducing build failures, npm overrides, Angular
   lockstep pins, worktrees, PR hygiene.
