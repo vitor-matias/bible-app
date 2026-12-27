@@ -71,6 +71,16 @@ export type NativeChromeAction =
   | { id: "bookmarks-closed" }
   /** «As minhas notas»: a row's key, «Guardar uma cópia», a file picked for «Restaurar», the sheet closed. */
   | { id: "notes-open"; key: string }
+  /** A row's long-press menu. «Editar nota» closes the sheet; the others leave it open. */
+  | {
+      id:
+        | "notes-copy"
+        | "notes-share"
+        | "notes-edit"
+        | "notes-delete"
+        | "notes-unmark"
+      key: string
+    }
   | { id: "notes-save-copy" }
   /** The text of the file picked; null when it was too big (BACKUP_MAX_BYTES) or couldn't be read. */
   | { id: "notes-restore"; text: string | null }

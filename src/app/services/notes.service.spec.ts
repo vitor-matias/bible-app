@@ -880,6 +880,33 @@ describe("NotesService", () => {
 
     // «Apagar nota»: gone at once, with Desfazer, and the typing in the
     // pause is dropped, not written back over the deletion.
+    it("edits a note from the list, and says when the sheet closed", async () => {
+      existing = { text: "Antes", cite, updated: 1 }
+      const closed = vi.fn()
+      notes.edit(verse(3), closed)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(lastCall(nativeChrome.showNote)[0]).toEqual(
+        expect.objectContaining({ text: "Antes", footnotes: null }),
+      )
+      expect(closed).not.toHaveBeenCalled()
+
+      actions.next({ id: "note-closed", text: "Depois" })
+      expect(lastCall(marks.setNote)[1]).toBe("Depois")
+      expect(closed).toHaveBeenCalledOnce()
+    })
+
+    // Desfazer shows on the page: the list would cover it.
+    it("does not say a deleted note's sheet closed", async () => {
+      existing = { text: "Antes", cite, updated: 1 }
+      const closed = vi.fn()
+      notes.edit(verse(3), closed)
+      await vi.advanceTimersByTimeAsync(0)
+      actions.next({ id: "note-delete" })
+      actions.next({ id: "note-closed", text: "Antes" })
+
+      expect(closed).not.toHaveBeenCalled()
+    })
+
     it("deletes the note on note-delete, offers to undo it, and drops pending typing", async () => {
       existing = { text: "Antes", to: 5, cite, updated: 1 }
       notes.openAt(verse(3))

@@ -141,9 +141,16 @@ class SheetQueue(private val onGone: (Sheet) -> Unit = {}) {
 /**
  * A snackbar; [id] tells one from the next with the same text. [undone]: what
  * was done, said beside a «Desfazer» button instead of the whole [message]
- * being the button.
+ * being the button. [fromNotes]: shown while the notes sheet was up, so about
+ * something done there.
  */
-data class Toast(val id: Long, val message: String, val button: Boolean, val undone: String? = null)
+data class Toast(
+    val id: Long,
+    val message: String,
+    val button: Boolean,
+    val undone: String? = null,
+    val fromNotes: Boolean = false,
+)
 
 /**
  * The web view fills the screen and the bars float above it in a ComposeView,
@@ -485,7 +492,8 @@ class ChromeController(
 
     fun noteInput(text: String) = send("note-input", JSObject().put("text", text))
 
-    fun openNote(key: String) = send("notes-open", JSObject().put("key", key))
+    /** A tap on a row, or an item of its long-press menu. */
+    fun sendWithKey(action: String, key: String) = send(action, JSObject().put("key", key))
 
     /** The picked file's text, or null when it was too big or couldn't be read. */
     fun restoreNotes(text: String?) = send("notes-restore", notesRestoreExtra(text))
@@ -561,7 +569,7 @@ class ChromeController(
 
     /** As a [button], tapping the snackbar's button sends toast-action. */
     fun showToast(message: String, button: Boolean, undone: String? = null) {
-        toast = Toast(nextToastId++, message, button, undone)
+        toast = Toast(nextToastId++, message, button, undone, fromNotes = sheet is Sheet.Notes)
     }
 
     /** The web app took it down: the way back it offered is gone. */

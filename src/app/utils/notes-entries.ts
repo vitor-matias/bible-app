@@ -93,6 +93,8 @@ export interface MyNotesEntry {
   link: string[]
   query?: Citation["link"]
   updated: number
+  /** The verse the note is kept under: a merged row's `verses` are the colour's. */
+  noteVerse?: number
   note?: string
   title?: string
   color?: { id: MarkColorId; name: string; swatch: string }
@@ -126,6 +128,7 @@ export function entriesOf(
         link,
         query: mark.note.cite.link,
         updated: mark.note.updated,
+        noteVerse: mark.verse,
         note: mark.note.text,
         ...(mark.note.title ? { title: mark.note.title } : {}),
       })
@@ -181,6 +184,7 @@ export function mergedRows(entries: readonly MyNotesEntry[]): MyNotesEntry[] {
         ...row,
         color: color.color,
         note: note.note,
+        noteVerse: note.noteVerse,
         ...(note.title ? { title: note.title } : {}),
         verses: color.verses,
       }

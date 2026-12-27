@@ -121,9 +121,44 @@ class SheetQueueTest {
         val sheet = Sheet.Notes(NotesSheetState("As minhas notas", "", null, canSave = false, empty = "", entries = emptyList()))
         assertTrue(toastInSheet(sheet, Toast(1, "Cópia restaurada: 1 versículo", button = false)))
         assertFalse(toastInSheet(sheet, Toast(2, "Voltar para Mateus 5,3", button = true)))
+        assertTrue(toastInSheet(sheet, Toast(5, "Nota apagada. Toque para desfazer.", button = true, fromNotes = true)))
         assertFalse(toastInSheet(sheet, null))
         assertFalse(toastInSheet(notes("Jo 3,16"), Toast(3, "Copiado", button = false)))
         assertFalse(toastInSheet(null, Toast(4, "Copiado", button = false)))
+    }
+
+    // The notes sheet closing on a Desfazer: the page's host takes it over.
+    @Test
+    fun anUndoCutShortIsNotDone() = kotlinx.coroutines.runBlocking {
+        val toast = Toast(1, "Nota apagada. Toque para desfazer.", button = true, fromNotes = true)
+        val done = mutableListOf<Toast>()
+        val showing = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val job = launch {
+            showToastOnce(toast, {
+                showing.complete(Unit)
+                kotlinx.coroutines.awaitCancellation()
+            }) { t, _ -> done += t }
+        }
+        showing.await()
+        job.cancel()
+        job.join()
+        assertEquals(emptyList<Toast>(), done)
+    }
+
+    // Only what the row has, what destroys last.
+    @Test
+    fun aRowsLongPressOffersWhatItHas() {
+        val note = NotesSheetState.Entry("k", "Mt 5,3", null, "Felizes", color = null, spoken = "")
+        val color = MarkColor("blue", "Azul", 0)
+        assertEquals(
+            listOf(NoteAction.Edit, NoteAction.Copy, NoteAction.Share, NoteAction.Delete),
+            noteActions(note),
+        )
+        assertEquals(
+            listOf(NoteAction.Copy, NoteAction.Share, NoteAction.Unmark),
+            noteActions(note.copy(note = null, color = color)),
+        )
+        assertEquals(NoteAction.entries.toList(), noteActions(note.copy(color = color)))
     }
 
     // The notes sheet closing mid-toast: the page's host mustn't show it again.
