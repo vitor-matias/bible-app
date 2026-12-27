@@ -1256,6 +1256,38 @@ describe("SearchComponent", () => {
       expect(apiService.search).not.toHaveBeenCalled()
     })
 
+    // The header's search button: a new entry, not Back.
+    it("reopens the last search, filter and list, from the button", async () => {
+      apiService.search.mockReturnValue(page(1))
+      await choose("gen")
+      fixture.destroy()
+      Object.assign(router, {
+        currentNavigation: () => ({
+          extras: { info: "reopen-search" },
+        }),
+      })
+      apiService.search.mockClear()
+      location.replaceState.mockClear()
+      queryParamMapSubject.next(convertToParamMap({ q: "luz" }))
+      fixture = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      component = fixture.componentInstance
+      // As in the app, the navigation is over by ngOnInit.
+      Object.assign(router, { currentNavigation: () => null })
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      expect(component.books).toBe("gen")
+      expect(apiService.search).not.toHaveBeenCalled()
+      // On the new entry too, for Back from a result of it.
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        "q=luz",
+        expect.objectContaining({ books: "gen" }),
+      )
+    })
+
     it("keeps the filter on Back from a search still under way", async () => {
       apiService.search.mockReturnValue(new Subject())
       await choose("gen")

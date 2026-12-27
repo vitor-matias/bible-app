@@ -18,6 +18,9 @@ export interface SearchSnapshot {
 /** Marks the navigation of «Voltar à pesquisa» (ToastService). */
 export const RETURN_TO_SEARCH = "return-to-search"
 
+/** Marks the header's search button going back to the last search. */
+export const REOPEN_SEARCH = "reopen-search"
+
 /**
  * The last search, kept while the app runs: Back from a result returns to
  * /search?q=… and finds the list where it was, without asking the server
