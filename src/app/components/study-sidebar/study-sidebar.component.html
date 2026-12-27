@@ -1,4 +1,5 @@
-<nav class="study-sidebar" [class.collapsed]="collapsed" aria-label="Livros e capítulos">
+<nav class="study-sidebar" [class.collapsed]="collapsed" aria-label="Livros e capítulos"
+  (keydown)="onRailKey($event)" (focusin)="setTabStops()">
   <!-- The fold control shares the heading's line rather than taking one of
        its own. It is always rendered, so a folded rail keeps something to
        unfold it by. -->
@@ -84,7 +85,8 @@
 
   @if (chapters.length) {
   <section class="sidebar-section chapters">
-    <h2 class="sidebar-heading">Capítulos</h2>
+    <!-- Pinned: in a long book the rail scrolls the book's own row away. -->
+    <h2 class="sidebar-heading chapters-head">{{ book?.shortName }} · Capítulos</h2>
     <div class="chapter-grid">
       @for (chapter of chapters; track chapter.number) {
       <a class="chapter-cell" [attr.href]="chapterHref(chapter)" [class.current]="chapter.number === selectedChapter"

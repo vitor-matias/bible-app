@@ -583,6 +583,21 @@ body:not(.native-chrome, .platform-ios, .platform-android, #_) {
     }
   }
 
+  /* The rail's second pinned row, under its head (46px). */
+  study-sidebar .sidebar-section .chapters-head {
+    position: sticky;
+    top: 46px;
+    z-index: 1;
+    /* The whole row, or what scrolls under shows beside the name. */
+    margin: 0;
+    padding: 4px 0 10px 6px;
+    background-color: var(--study-surface);
+  }
+
+  study-sidebar .chapter-cell {
+    scroll-margin-top: 34px;
+  }
+
   :is(
     book-selector .highlight,
     chapter-selector .highlight,
