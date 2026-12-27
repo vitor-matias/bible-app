@@ -225,10 +225,12 @@ export function restoreMarks(
 
 /**
  * A newer note in a copy would replace the one here without a word: both are
- * kept, the newer first. Stamped as a fresh edit, so devices agree on it and
- * restoring the same copy again changes nothing. A different title here goes
- * above its text. Too long for one note, the one here stays, and the verse is
- * added to `leftOut`.
+ * kept, the newer first, or the one that holds the other. A different title
+ * here goes above its text; the same text with a new title is only renamed.
+ * Whatever keeps something the copy's note lacks is stamped past it, so a sync
+ * of that note doesn't take it away and restoring the same copy again changes
+ * nothing. Too long for one note, the one here stays, and the verse is added
+ * to `leftOut`.
  */
 function keepBothNotes(
   here: ReadonlyMap<string, Mark>,
@@ -240,22 +242,28 @@ function keepBothNotes(
     const mine = here.get(markKey(theirs))?.note
     const note = theirs.note
     if (!mine || !note || note.updated <= mine.updated) return theirs
-    // Only renamed there.
-    if (note.text === mine.text) return theirs
-    const lost = mine.title && note.title && mine.title !== note.title
-    const own = lost ? `${mine.title}\n${mine.text}` : mine.text
-    if (note.text.includes(own)) return theirs
-    const text = `${note.text}\n\n${own}`
-    if (mine.text.includes(note.text)) return { ...theirs, note: undefined }
+    const title = note.title ?? mine.title
+    const renamed = note.text === mine.text
+    const own =
+      mine.title && mine.title !== title && !renamed
+        ? `${mine.title}\n${mine.text}`
+        : mine.text
+    const text = note.text.includes(own)
+      ? note.text
+      : mine.text.includes(note.text)
+        ? own
+        : `${note.text}\n\n${own}`
+    if (text === note.text && title === note.title) return theirs
     if (text.length > MAX_NOTE) {
       leftOut?.add(markKey(theirs))
       return { ...theirs, note: undefined }
     }
-    const title = note.title ?? mine.title
-    const updated = Math.max(at, mine.updated + 1)
+    // The range is that of the note whose text stays.
+    const base = text === own ? mine : note
+    const updated = Math.max(at, note.updated + 1)
     return {
       ...theirs,
-      note: { ...note, ...(title && { title }), text, updated },
+      note: { ...base, ...(title && { title }), text, updated },
     }
   })
 }
