@@ -1132,6 +1132,22 @@ describe("Mais365Component", () => {
     ).toBe("Introdução à Criação do Mundo")
   })
 
+  // The URL says the picked day: the card's buttons must act on it.
+  it("keeps a day picked while another played, once that one ends", () => {
+    plan.active.set(day1)
+    plan.stage.set("reflection")
+    fixture.detectChanges()
+    button("Introdução à Criação do Mundo")?.click()
+    fixture.detectChanges()
+    plan.active.set(null)
+    plan.stage.set(null)
+    fixture.detectChanges()
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector("#day-title")
+        ?.textContent,
+    ).toBe("Introdução à Criação do Mundo")
+  })
+
   describe("a way back to the next day to read", () => {
     const days = Array.from({ length: 80 }, (_, i) => ({
       ...day1,

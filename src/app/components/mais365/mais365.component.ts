@@ -692,7 +692,9 @@ export class Mais365Component implements OnInit, OnDestroy {
       // earliest unread one.
       const left = previous?.source.active
       if (!active && left) {
-        return days.find((day) => day.day === left.day) ?? left
+        // A day picked meanwhile stays picked, as the address says.
+        const shown = kept ?? left
+        return days.find((day) => day.day === shown.day) ?? shown
       }
       if (active) {
         // The same day's full copy in place of its light one: a day picked
