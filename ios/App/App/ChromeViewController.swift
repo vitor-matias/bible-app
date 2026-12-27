@@ -49,6 +49,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     var passageHintView: PassageHintView?
     /// The web app asked for it and the reader hasn't yet used the passage.
     var passageHintPending = false
+    /// The tip had its time on screen: not again until the next launch.
+    var passageHintSpent = false
     /// Bars meant to be on screen; a fade-out may still be running for others.
     var shownBars = Set<ObjectIdentifier>()
     var reportedInsets = ChromeInsets()

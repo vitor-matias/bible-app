@@ -339,6 +339,9 @@ class ChromeController(
     var passageHint by mutableStateOf(false)
         private set
 
+    /** The tip had its time on screen: not again until the next launch. */
+    var passageTipSpent = false
+
     /** For a reader who has never opened the picker: it stays until they tap the title. */
     fun showPassageHint() {
         if (state.mode == ChromeMode.Reader) passageHint = true
