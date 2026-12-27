@@ -5414,6 +5414,49 @@ describe("SearchComponent in the iOS app", () => {
     if (ios) expect(wayBack).toHaveBeenCalledWith("misericórdia")
   })
 
+  // «Is», searched at a pause, took «Continua em»'s place with a way back to it.
+  it("offers no way back to the start of the reference itself", async () => {
+    nativeChrome.ios = true
+    const wayBack = vi
+      .spyOn(TestBed.inject(ToastService), "showReturnToSearch")
+      .mockReturnValue(undefined)
+    apiService.search.mockReturnValue(
+      of({
+        verses: [
+          {
+            bookId: "mat",
+            chapterNumber: 5,
+            number: 7,
+            verseLabel: "7",
+            text: [{ type: "text", text: "Mt" }],
+          },
+        ],
+        total: 1,
+        currentPage: 1,
+        totalPages: 1,
+      }),
+    )
+    await fixture.componentInstance.onSearchSubmit("Mt ")
+    vi.mocked(TestBed.inject(BibleReferenceService).extract).mockReturnValue([
+      { match: "Mt 5,7", index: 0, book: "Mt", chapter: 5 },
+    ])
+    bookService.findTypedBook.mockReturnValue({
+      id: "mat",
+      abrv: "Mt",
+      chapterCount: 28,
+    } as Book)
+    apiService.getVerse.mockReturnValue(of({} as Verse))
+    await fixture.componentInstance.onSearchSubmit("Mt 5,7")
+
+    expect(wayBack).not.toHaveBeenCalled()
+
+    // A result tapped with more typed over it still has its way back.
+    fixture.componentInstance.onTyping("Mt 8")
+    fixture.detectChanges()
+    fixture.nativeElement.querySelector("a.result-card").click()
+    expect(wayBack).toHaveBeenCalledWith("Mt ")
+  })
+
   // The results stay under a reference typed over them: Back leads there.
   it("offers the way back to results a typed passage was opened over", async () => {
     nativeChrome.ios = true

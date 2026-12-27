@@ -38,6 +38,7 @@ import {
   ActivatedRoute,
   NavigationEnd,
   NavigationStart,
+  type ParamMap,
   Router,
   RouterLink,
 } from "@angular/router"
@@ -96,6 +97,7 @@ import { StudyModeService } from "../../services/study-mode.service"
 import { TextSelectionService } from "../../services/text-selection.service"
 import {
   CHAPTER_STEP,
+  OPENED_LINK,
   ToastService,
   UNDO_MS,
 } from "../../services/toast.service"
@@ -105,6 +107,7 @@ import { introductionTitle, passageLabel } from "../../utils/passage-label"
 import { isStandaloneApp } from "../../utils/platform"
 import {
   isAddition,
+  linkedVerses,
   parseVerseEnd,
   parseVerseRef,
   printedNumber,
@@ -785,6 +788,15 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             : queryParams.get("highlight") === "true"
 
         this.linkedNotes = queryParams.get("notes")
+        // A new query comes before its params, paired with the chapter left.
+        const now = this.route.snapshot?.paramMap
+        const paired =
+          !now ||
+          (now.get("book") === params.get("book") &&
+            now.get("chapter") === params.get("chapter"))
+        if (paired && !left) {
+          this.sayWhereLinkGoesOn(tempBook, chapterParam, queryParams)
+        }
 
         // A step on its way goes with a route to another chapter than its own
         // (Back, a ribbon, a link, a pick), its direction and links with it.
@@ -2025,9 +2037,59 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     )
   }
 
+  /** The navigation whose link was last said to go on. */
+  private saidFor?: number
+
+  /**
+   * A link opened from outside, into a passage that runs on into another
+   * chapter. A search says so itself.
+   */
+  private sayWhereLinkGoesOn(
+    book: Book,
+    chapter: number,
+    query: ParamMap,
+  ): void {
+    const navigation =
+      this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation()
+    if (!navigation || navigation.id === this.saidFor) return
+    const { id, trigger, extras } = navigation
+    // The app's first address is a link, unless it is being loaded again.
+    const opened = extras.info === OPENED_LINK || (id === 1 && !this.reloaded)
+    if (trigger === "popstate" || !opened) return
+    const verses = linkedVerses(query.get("verses"), query.get("verseStart"))
+    if (!verses) return
+    this.saidFor = id
+    this.toast.showContinuation(book, chapter, verses)
+  }
+
+  /**
+   * PageDown and its like scroll the page a click or Tab has focused. Just
+   * loaded, the focus is on the body, and the text scrolls in a box of its own.
+   */
+  private scrollByKey(event: KeyboardEvent): void {
+    const host = this.scrollHost
+    if (event.target !== document.body || !host) return
+    if (host.scrollHeight <= host.clientHeight) return
+    const page = host.clientHeight * 0.875
+    const by: Record<string, number> = {
+      ArrowDown: 40,
+      ArrowUp: -40,
+      PageDown: page,
+      PageUp: -page,
+      " ": event.shiftKey ? -page : page,
+      End: host.scrollHeight,
+      Home: -host.scrollHeight,
+    }
+    const top = by[event.key]
+    if (top === undefined || !this.arrowsTurnPages(event)) return
+    event.preventDefault()
+    host.scrollBy({ top })
+  }
+
   @HostListener("window:keydown", ["$event"])
   onArrowPress(event: KeyboardEvent): void {
     const paged = this.effectiveViewMode === "paged"
+    if (!paged) this.scrollByKey(event)
     const step = keyStep(event, paged)
     if (!step || !this.arrowsTurnPages(event)) return
     // A held key repeats: it may turn pages, not chapters, or it raced

@@ -440,6 +440,42 @@ describe("VerseSelectionBarComponent", () => {
       fixture.nativeElement.remove()
     })
 
+    // The apps draw their own bar, over the bottom inset: nothing scrolled.
+    it("uncovers the verse from the apps' bar", async () => {
+      create(true)
+      document.documentElement.style.setProperty(
+        "--native-chrome-bottom",
+        "100px",
+      )
+      const text = document.createElement("div")
+      text.className = "mat-drawer-content"
+      text.style.cssText = "position: fixed; inset: 0; overflow: auto"
+      text.innerHTML = `<div style="height: 540px"></div>
+        <verse id="1" style="display: block; height: 50px"></verse>
+        <div style="height: 900px"></div>`
+      document.body.append(text, fixture.nativeElement)
+
+      selection.tap(verses[0])
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      const verse = text.querySelector('[id="1"]')?.getBoundingClientRect()
+      expect(verse?.bottom).toBeLessThanOrEqual(innerHeight - 100)
+
+      // No further than the top bar.
+      document.documentElement.style.setProperty("--native-chrome-top", "540px")
+      text.scrollTop = 0
+      selection.tap(verses[0])
+      selection.tap(verses[0])
+      fixture.detectChanges()
+      await fixture.whenStable()
+      expect(text.scrollTop).toBe(0)
+      document.documentElement.style.removeProperty("--native-chrome-top")
+      document.documentElement.style.removeProperty("--native-chrome-bottom")
+      text.remove()
+      fixture.nativeElement.remove()
+    })
+
     it("is one row wider than a phone", async () => {
       create()
       await page.viewport(1000, 600)

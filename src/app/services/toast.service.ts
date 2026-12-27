@@ -29,6 +29,9 @@ import { RETURN_TO_SEARCH } from "./search-memory.service"
  */
 export const CHAPTER_STEP = "chapter-step"
 
+/** Navigation `info` of a link opened from outside the app. */
+export const OPENED_LINK = "opened-link"
+
 export interface ToastOptions {
   /** The snackbar's button on the web ("" for none); the native toast has none. */
   action?: string
@@ -196,6 +199,40 @@ export class ToastService {
         this.router.navigate(["/indice", slug], extras),
       (url) => this.isIndex(url),
     )
+  }
+
+  /**
+   * The reader marks a passage in one chapter: of "Is 8,23-9,6", 8,23. The
+   * rest is said, and opened from there. `verses` is a link's ("23-9,6").
+   */
+  showContinuation(
+    book: Pick<Book, "id" | "shortName" | "chapterCount">,
+    chapter: number,
+    verses: string | undefined,
+  ): void {
+    const end = /-(\d+),(\d+)$/.exec(verses ?? "")
+    if (!end) return
+    const [endChapter, endVerse] = end.slice(1).map(Number)
+    // «Mt 28,16-29,5»: there is no chapter 29 to go on to.
+    if (endChapter > book.chapterCount) return
+    const next = chapter + 1
+    const rest = next < endChapter ? `1-${endChapter},${endVerse}` : undefined
+    const label = passageLabel(
+      book,
+      next,
+      rest ?? (endVerse > 1 ? `1-${endVerse}` : 1),
+    )
+    this.show(`Continua em ${label}`, {
+      action: "Abrir",
+      duration: UNDO_MS,
+      onAction: () =>
+        void this.router.navigate(["/", book.id, next], {
+          queryParams: {
+            verseStart: 1,
+            ...(rest ? { verses: rest } : { verseEnd: endVerse }),
+          },
+        }),
+    })
   }
 
   /** The way back to a search's results, or its list of passages, after opening one. */
