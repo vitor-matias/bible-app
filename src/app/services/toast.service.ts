@@ -358,12 +358,16 @@ export class ToastService {
   }
 
   /** The way back after following a citation in the Índice Bíblico-Pastoral. */
-  showReturnToIndex(slug: string): void {
+  showReturnToIndex(slug: string, indexFilter = ""): void {
     this.showWayBack(
       "Voltar para o Índice",
-      // `replaceUrl` after a step back to an /indice with every theme open.
+      // `replaceUrl` after a step back to an /indice with every theme open:
+      // that entry's state goes with it, so the filter is passed again.
       (extras: NavigationExtras = {}) =>
-        this.router.navigate(["/indice", slug], extras),
+        this.router.navigate(["/indice", slug], {
+          ...extras,
+          ...(indexFilter && { state: { indexFilter } }),
+        }),
       (url) => this.isIndex(url),
     )
   }

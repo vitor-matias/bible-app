@@ -906,7 +906,7 @@ describe("PastoralIndexComponent", () => {
       '#tema-abba article a[href^="/mc/14"]',
     )?.click()
 
-    expect(toast.showReturnToIndex).toHaveBeenCalledWith("abba")
+    expect(toast.showReturnToIndex).toHaveBeenCalledWith("abba", "")
   })
 
   // Every theme is open on a wide screen: «Voltar» went to the citation's
@@ -920,7 +920,16 @@ describe("PastoralIndexComponent", () => {
       '#tema-abba article a[href^="/mc/14"]',
     )?.click()
 
-    expect(toast.showReturnToIndex).toHaveBeenCalledWith("amor")
+    expect(toast.showReturnToIndex).toHaveBeenCalledWith("amor", "")
+  })
+
+  it("takes the filter along on the way back", async () => {
+    const fixture = await open("abba")
+    fixture.componentInstance.query.set("amor")
+
+    fixture.componentInstance.followCitation(new MouseEvent("click"), "abba")
+
+    expect(toast.showReturnToIndex).toHaveBeenCalledWith("abba", "amor")
   })
 
   for (const modifier of ["ctrlKey", "metaKey", "shiftKey", "altKey"]) {

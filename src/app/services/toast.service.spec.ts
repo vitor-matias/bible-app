@@ -447,6 +447,14 @@ describe("ToastService", () => {
       expect(data.message).toBe("Voltar para o Índice")
       data.returnUrl()
       expect(navigate).toHaveBeenCalledWith(["/indice", "amor"], {})
+
+      // The website's filter, lost as the entry was replaced.
+      service.showReturnToIndex("amor", "paz")
+      const again = snackBar.openFromComponent.mock.lastCall?.[1]?.data
+      ;(again as typeof data).returnUrl()
+      expect(navigate).toHaveBeenLastCalledWith(["/indice", "amor"], {
+        state: { indexFilter: "paz" },
+      })
     })
 
     it("is a button on the glass toast in the native apps", () => {

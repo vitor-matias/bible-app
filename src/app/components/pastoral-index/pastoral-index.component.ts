@@ -726,7 +726,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     if (leftToTheBrowser(event)) return
     // Back to the address the reader was on: on a wide screen every theme is
     // open, and the citation may sit in another than the one there.
-    this.toast.showReturnToIndex(this.slug() ?? slug)
+    this.toast.showReturnToIndex(this.slug() ?? slug, this.query())
   }
 
   /** The phone's scroll bar measures itself, so never in a prerender. */
