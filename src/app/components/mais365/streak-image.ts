@@ -27,7 +27,7 @@ const BLUE = "#0a3bc9"
 const CREAM = "#fdf4d5"
 const YELLOW = "#fcd040"
 /** Where the podcast itself is: its friars' page. */
-const PODCAST_PAGE = "ejns.pt/mais365"
+const PODCAST_PAGE = "mais365.ejns.pt"
 /** Its Instagram, as that page links it. */
 const PODCAST_HANDLE = "@mais365_pt"
 const APP_NAME = "Bíblia Sagrada"

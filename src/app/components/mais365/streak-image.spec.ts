@@ -9,7 +9,7 @@ import { milestoneWords } from "./streak-milestone.component"
 describe("milestoneImage", () => {
   const host = "biblia.capuchinhos.org"
   // The header's references: the podcast's, then this app's.
-  const header = ["ejns.pt/mais365", "@mais365_pt", "Bíblia Sagrada", host]
+  const header = ["mais365.ejns.pt", "@mais365_pt", "Bíblia Sagrada", host]
   const drawn = async (due: { days: number } | { section: string }) => {
     const fillText = vi.spyOn(CanvasRenderingContext2D.prototype, "fillText")
     const url = await milestoneImage(due, milestoneWords(due), host)

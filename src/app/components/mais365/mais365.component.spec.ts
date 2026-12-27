@@ -171,7 +171,7 @@ describe("Mais365Component", () => {
     expect(cover.alt).toContain("a Bíblia inteira, um dia de cada vez")
     expect(host.querySelector(".intro")?.textContent).toContain("73 livros")
     const credit = host.querySelector(".credit") as HTMLAnchorElement
-    expect(credit.href).toBe("https://ejns.pt/mais365/")
+    expect(credit.href).toBe("https://mais365.ejns.pt/")
     expect(credit.target).toBe("_blank")
   })
 
