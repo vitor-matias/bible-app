@@ -240,6 +240,8 @@ function keepBothNotes(
     const mine = here.get(markKey(theirs))?.note
     const note = theirs.note
     if (!mine || !note || note.updated <= mine.updated) return theirs
+    // Only renamed there.
+    if (note.text === mine.text) return theirs
     const lost = mine.title && note.title && mine.title !== note.title
     const own = lost ? `${mine.title}\n${mine.text}` : mine.text
     if (note.text.includes(own)) return theirs

@@ -1334,6 +1334,21 @@ describe("SearchComponent", () => {
       expect(TestBed.inject(SearchMemoryService).last?.books).toBe("")
     })
 
+    it("keeps what was remembered when left untouched", () => {
+      const memory = TestBed.inject(SearchMemoryService)
+      const kept = { term: "paz" } as NonNullable<typeof memory.last>
+      fixture.destroy()
+      fixture = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      fixture.detectChanges()
+      memory.last = kept
+
+      fixture.destroy()
+
+      expect(memory.last).toBe(kept)
+    })
+
     it("remembers nothing once the field was emptied", async () => {
       await choose("jhn")
       void component.onTyping("")

@@ -971,6 +971,7 @@ describe("global styles", () => {
         expect(size("20px")).toBe("26.25px")
         // A book introduction's sub-heading keeps its own size.
         const intro = container.querySelector(".intro-title") as HTMLElement
+        container.style.fontSize = "200px"
         const held = getComputedStyle(intro).fontSize
         container.classList.remove("large-text")
         expect(getComputedStyle(intro).fontSize).toBe(held)
