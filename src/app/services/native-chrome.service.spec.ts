@@ -452,12 +452,15 @@ describe("NativeChromeService", () => {
 
   // Owner: a comfortable measure; the player only tilts the text left, unchanged.
   it("moves the text left for the side panel without padding the page", () => {
-    create("android")
+    const service = create("android")
     listener("insets")({ top: 88, bottom: 0, right: 20, shift: 120 })
     expect(root.style.getPropertyValue("--player-shift")).toBe("120px")
     expect(body.classList.contains("player-shift")).toBe(true)
     expect(root.style.getPropertyValue("--native-chrome-right")).toBe("20px")
+    listener("insets")({ top: 88, bottom: 0, side: true })
+    expect(service.playerAtSide()).toBe(true)
     listener("insets")({ top: 88, bottom: 0, right: 300 })
+    expect(service.playerAtSide()).toBe(false)
     expect(root.style.getPropertyValue("--player-shift")).toBe("0px")
     expect(body.classList.contains("player-shift")).toBe(false)
     // Reflowing beside the player (not tilting, not just a system inset).

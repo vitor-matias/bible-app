@@ -3357,8 +3357,9 @@ verse:has(> .chapterAlone)
   clear: left;
 }
 
-/* The search page's (search.component.css is at its budget). */
-.search-container .unread-note {
+/* The search page's (search.component.css is at its budget). Repeated: it must
+   beat the hint's margins there, the apps' too. */
+.search-container .unread-note.unread-note.unread-note.results-hint {
   width: min(calc(100% - 40px), 40rem);
   box-sizing: border-box;
   margin: 8px auto 0;

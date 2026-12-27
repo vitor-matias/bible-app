@@ -687,6 +687,8 @@ export interface ChromeInsets {
    * clear the player's side panel (dp). The page then leaves nothing on its `right` for it.
    */
   shift?: number
+  /** The player stands at the side (strip or card), whatever room the text leaves it. */
+  side?: boolean
   /**
    * Whether the reader's bars did hide: under VoiceOver the shell keeps them.
    * Older shells don't say.

@@ -212,10 +212,11 @@ extension ChromeViewController {
             return ChromeInsets(top: safeArea.top, bottom: safeArea.bottom)
         case .reader where sideInsets != nil:
             let side = sideInsets!
-            return ChromeInsets(top: top, bottom: foot, collapsed: collapsed, right: side.right, shift: side.shift)
+            return ChromeInsets(top: top, bottom: foot, collapsed: collapsed, right: side.right, shift: side.shift,
+                                side: true)
         case .page where sideInsets != nil:
             let side = sideInsets!
-            return ChromeInsets(top: top, bottom: foot, right: side.right, shift: side.shift)
+            return ChromeInsets(top: top, bottom: foot, right: side.right, shift: side.shift, side: true)
         case .reader:
             // Auto-scroll's controls float over the text: the page leaves
             // them no room, and the reader moves them off what they cover. A

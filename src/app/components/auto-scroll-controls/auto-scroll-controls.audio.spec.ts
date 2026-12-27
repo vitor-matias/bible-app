@@ -2447,6 +2447,16 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     )
   })
 
+  // The apps draw the side card: the page hears of it from the shell alone.
+  it("leaves the apps' side card open on Android's back", async () => {
+    TestBed.inject(NativeChromeService).playerAtSide.set(true)
+    const player = TestBed.inject(PodcastPlayerService)
+    await listen()
+    player.collapsed.set(false)
+    expect(TestBed.inject(BackButtonService).closeTopmost()).toBe(false)
+    expect(player.collapsed()).toBe(false)
+  })
+
   it("tucks the open card on Android's back, once", async () => {
     const back = TestBed.inject(BackButtonService)
     const player = TestBed.inject(PodcastPlayerService)
@@ -3633,6 +3643,16 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(seek).not.toHaveBeenCalled()
       // Still the reader's scroll: the card gets out of the way.
       expect(TestBed.inject(PodcastPlayerService).collapsed()).toBe(true)
+    })
+
+    it("leaves the apps' side card open on the reader's scroll", async () => {
+      TestBed.inject(NativeChromeService).playerAtSide.set(true)
+      await listen([timed])
+      tap(toggle())
+      TestBed.inject(PodcastPlayerService).collapsed.set(false)
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+      await scrollAndRest()
+      expect(TestBed.inject(PodcastPlayerService).collapsed()).toBe(false)
     })
 
     // Only the reader's own scroll: not the text following the audio.

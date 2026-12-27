@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from "@angular/common"
 import { NO_ERRORS_SCHEMA } from "@angular/core"
-import { TestBed } from "@angular/core/testing"
+import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { ActivatedRoute, convertToParamMap, Router } from "@angular/router"
 import { of } from "rxjs"
 import { BibleApiService } from "../../services/bible-api.service"
@@ -78,6 +78,7 @@ describe("SearchComponent, a book's full name in a reference", () => {
     of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
   )
   let component: SearchComponent
+  let fixture: ComponentFixture<SearchComponent>
 
   beforeEach(async () => {
     navigate.mockClear()
@@ -117,7 +118,7 @@ describe("SearchComponent, a book's full name in a reference", () => {
       set: { schemas: [NO_ERRORS_SCHEMA], imports: [NgTemplateOutlet] },
     })
     await TestBed.inject(BookService).initializeBooks()
-    const fixture = TestBed.createComponent(SearchComponent)
+    fixture = TestBed.createComponent(SearchComponent)
     fixture.detectChanges()
     component = fixture.componentInstance
   })
@@ -228,6 +229,24 @@ describe("SearchComponent, a book's full name in a reference", () => {
     await component.onSearchSubmit(query)
     expect(component.unreadNote).toBe("")
   })
+
+  // The hint's own margins (the web's, the apps') pushed it left, over the offer.
+  it.each([false, true])(
+    "keeps that note centred under the offers (apps: %s)",
+    (native) => {
+      const host = fixture.nativeElement as HTMLElement
+      host.classList.toggle("native-chrome", native)
+      component.onTyping("Gn 12,1-4; Xyz 3,1")
+      fixture.detectChanges()
+
+      const note = host.querySelector(".unread-note") as HTMLElement
+      expect(getComputedStyle(note).marginTop).toBe("8px")
+      expect(getComputedStyle(note).marginLeft).toBe(
+        getComputedStyle(note).marginRight,
+      )
+      expect(getComputedStyle(note).marginLeft).not.toBe("0px")
+    },
+  )
 
   it.each([
     "Jo 3,16; 4,1",

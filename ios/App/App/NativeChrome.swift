@@ -747,9 +747,11 @@ struct ChromeInsets: Equatable {
     var right: CGFloat = 0
     /// How far the reader's text, unchanged, moves left to clear the side player; 0 where it reflows or needn't.
     var shift: CGFloat = 0
+    /// The player stands at the side, strip or card, even where the text needs no room for it.
+    var side = false
 
     var dictionary: [String: Any] {
-        ["top": top, "bottom": bottom, "right": right, "shift": shift, "collapsed": collapsed]
+        ["top": top, "bottom": bottom, "right": right, "shift": shift, "collapsed": collapsed, "side": side]
     }
 }
 

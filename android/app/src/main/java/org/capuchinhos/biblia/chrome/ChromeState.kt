@@ -385,6 +385,8 @@ data class ChromeInsets(
     val shift: Float = 0f,
     /** The reader's bars are hidden for reading. */
     val collapsed: Boolean = false,
+    /** The player stands at the side, strip or card, even where the text needs no room for it. */
+    val side: Boolean = false,
 ) {
     fun toJSObject() = JSObject().apply {
         put("top", top.toDouble())
@@ -392,6 +394,7 @@ data class ChromeInsets(
         put("right", right.toDouble())
         put("shift", shift.toDouble())
         put("collapsed", collapsed)
+        put("side", side)
     }
 }
 
@@ -440,6 +443,7 @@ fun chromeInsets(
             right = room + systemRight,
             shift = shift ?: 0f,
             collapsed = state.mode == ChromeMode.Reader && collapsed,
+            side = true,
         )
     }
     if (state.mode == ChromeMode.None) return ChromeInsets(top = systemTop, bottom = systemBottom)

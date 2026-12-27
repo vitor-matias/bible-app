@@ -762,13 +762,13 @@ class ChromeInsetsTest {
         val state = reader.copy(chapterNavigation = true, podcast = podcast)
         val side = podcastSideWidth(914f, 411f)
         assertEquals(300f, side)
-        assertEquals(ChromeInsets(88f, 48f, right = 300f + 20f), chromeInsets(state, collapsed = false, 24f, 48f, podcastCard = 250f, podcastSide = side, systemRight = 20f))
+        assertEquals(ChromeInsets(88f, 48f, right = 300f + 20f), chromeInsets(state, collapsed = false, 24f, 48f, podcastCard = 250f, podcastSide = side, systemRight = 20f).also { assertTrue(it.side) }.copy(side = false))
         // Tucked to the strip: its width on the right, no foot.
-        assertEquals(ChromeInsets(88f, 48f, right = 80f, collapsed = true), chromeInsets(state.copy(podcast = podcast.copy(collapsed = true)), collapsed = true, 24f, 48f, podcastSide = side))
+        assertEquals(ChromeInsets(88f, 48f, right = 80f, collapsed = true), chromeInsets(state.copy(podcast = podcast.copy(collapsed = true)), collapsed = true, 24f, 48f, podcastSide = side).also { assertTrue(it.side) }.copy(side = false))
         assertEquals(80f, podcastSideMini(300f))
         assertEquals(60f, podcastSideMini(120f))
         val page = ChromeState(mode = ChromeMode.Page, podcast = podcast)
-        assertEquals(ChromeInsets(88f, 48f, right = 300f), chromeInsets(page, collapsed = false, 24f, 48f, podcastSide = side))
+        assertEquals(ChromeInsets(88f, 48f, right = 300f), chromeInsets(page, collapsed = false, 24f, 48f, podcastSide = side).also { assertTrue(it.side) }.copy(side = false))
         // No player: the arrows' row and no right; portrait: no side.
         assertEquals(ChromeInsets(88f, 48f + 16f + 56f), chromeInsets(state.copy(podcast = null), collapsed = false, 24f, 48f, podcastSide = side))
         assertEquals(0f, podcastSideWidth(411f, 914f))

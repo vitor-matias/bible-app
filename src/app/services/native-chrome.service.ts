@@ -1,6 +1,6 @@
 import { OverlayContainer } from "@angular/cdk/overlay"
 import { DOCUMENT } from "@angular/common"
-import { Injectable, inject, NgZone } from "@angular/core"
+import { Injectable, inject, NgZone, signal } from "@angular/core"
 import { Capacitor } from "@capacitor/core"
 import { Subject } from "rxjs"
 import type { OnboardingResult } from "../components/onboarding/onboarding.component"
@@ -146,6 +146,8 @@ export class NativeChromeService {
   /** Where the top bar ends, in CSS pixels (--native-chrome-top). */
   private insetTop = 0
   private insetRight = 0
+  /** The shell stands the +365 player at the side (ChromeInsets.side). */
+  readonly playerAtSide = signal(false)
 
   /** True in the iOS and Android apps, whose shells provide the NativeChrome plugin. */
   readonly enabled =
@@ -910,7 +912,9 @@ export class NativeChromeService {
     right,
     shift,
     collapsed,
+    side,
   }: ChromeInsets): void {
+    this.playerAtSide.set(!!side)
     this.insetTop = top
     // The player's side panel opening or closing reflows the text: the verse at the top stays there.
     const reflows = (right ?? 0) !== this.insetRight

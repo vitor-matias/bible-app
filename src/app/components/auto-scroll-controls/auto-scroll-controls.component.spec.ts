@@ -327,6 +327,7 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     releasePodcast: Mock
     setMedia: Mock
     holdBars: Mock
+    playerAtSide: () => boolean
   }
   let autoScroll: SpyObj<AutoScrollService>
   let playing: boolean
@@ -362,6 +363,7 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
       releasePodcast: vi.fn().mockName("releasePodcast"),
       setMedia: vi.fn().mockName("setMedia"),
       holdBars: vi.fn().mockName("holdBars"),
+      playerAtSide: () => false,
     }
     playing = false
     speed = 1

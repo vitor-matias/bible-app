@@ -716,7 +716,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     // card covers no text and stays.
     this.destroyRef.onDestroy(
       inject(BackButtonService).registerBeneath(() => {
-        if (!this.audioMode() || this.side() || this.player.collapsed())
+        if (!this.audioMode() || this.atSide() || this.player.collapsed())
           return false
         this.tuck(true)
         return true
@@ -1647,6 +1647,11 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     )
   }
 
+  /** At the side, on the web or in the apps: it covers no text there. */
+  private atSide(): boolean {
+    return this.side() || this.nativeChrome.playerAtSide()
+  }
+
   /** Follows the window turning upright or sideways. */
   private watchOrientation(): void {
     const landscape = window.matchMedia?.("(orientation: landscape)")
@@ -1776,7 +1781,7 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     // covers none.
     if (
       this.audioMode() &&
-      !this.side() &&
+      !this.atSide() &&
       !this.inColumn() &&
       !this.player.collapsed()
     )
