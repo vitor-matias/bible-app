@@ -15,6 +15,7 @@ import { TwoActionSnackComponent } from "../components/two-action-snackbar/two-a
 import { passageLabel } from "../utils/passage-label"
 import {
   chapterFirstRef,
+  lastPrintedVerse,
   printedNumber,
   verseRefValue,
 } from "../utils/verse-ref"
@@ -164,6 +165,10 @@ export class ToastService {
       if (!onAction) return { hide: this.nativeChrome.toast(message), gone }
       const hide = this.nativeChrome.toast(message, {
         symbol: "arrow.forward",
+        onClose: () => {
+          this.clearAction()
+          left?.()
+        },
         onTap: () => {
           this.clearAction()
           onAction()
@@ -194,8 +199,6 @@ export class ToastService {
 
   /**
    * Runs while the apps' toast with an action is up.
-   * shortcut: a ✕ or swipe in the app isn't heard here, so it runs its full
-   * time; have the plugin say so if waiting that out ever matters.
    */
   private actionTimer?: ReturnType<typeof setTimeout>
 
@@ -413,11 +416,14 @@ export class ToastService {
     endVerse: number,
   ): void {
     const shown = this.puts
+    const standing = this.standing
     void this.offlineData
       .getCachedChapterAsync(book.id, endChapter)
       .then((end) => {
-        const last = end?.verses?.at(-1)?.number
-        if (!last || endVerse <= last || this.puts !== shown) return
+        const last = lastPrintedVerse(end?.verses ?? [])
+        // Used, closed or left behind while the chapter was read.
+        if (this.standing !== standing || this.puts !== shown) return
+        if (!last || endVerse <= last) return
         this.showContinuation(book, chapter, `1-${endChapter},${last}`)
       })
       .catch(() => {})
@@ -482,6 +488,7 @@ export class ToastService {
           onTap: goBack,
           returnToPage: true,
           onReadOn: gone,
+          onClose: gone,
         })
       }
       const snack = this.snackBar.openFromComponent(TwoActionSnackComponent, {

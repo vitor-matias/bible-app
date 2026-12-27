@@ -191,7 +191,7 @@
 
 /* A chapter's title at the largest sizes on a narrow screen: a word too short
    to hyphenate broke anywhere («Montanh/a»). Never under the text's size. */
-.large-text .bookBlock h3 {
+.large-text .bookBlock verse h3 {
   font-size: min(125%, max(100%, 12vw / var(--text-zoom, 1)));
 }
 

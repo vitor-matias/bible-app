@@ -588,7 +588,10 @@ export class SearchComponent {
    */
   private remember(): void {
     // The field emptied: nothing to come back to.
-    if (!this.fieldText) this.memory.last = null
+    if (!this.fieldText && this.inputRevision) {
+      this.memory.last = null
+      return
+    }
     if (
       !this.hasSearched ||
       this.searching ||

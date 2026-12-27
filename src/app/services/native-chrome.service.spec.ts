@@ -725,6 +725,19 @@ describe("NativeChromeService", () => {
       expect(actions).toEqual([])
     })
 
+    it("says when its ✕ closed it, but not for a toast it replaced", () => {
+      const onClose = vi.fn()
+      service.toast("Voltar para Gn 1,3", { onTap: vi.fn(), onClose })
+      listener("action")({ id: "toast-closed" })
+      listener("action")({ id: "toast-closed" })
+      expect(onClose).toHaveBeenCalledTimes(1)
+
+      service.toast("Voltar para Gn 1,3", { onTap: vi.fn(), onClose })
+      service.toast("Copiado")
+      listener("action")({ id: "toast-closed" })
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+
     it("forgets the action once another toast replaces it", () => {
       service.toast("Copiado")
       listener("action")({ id: "toast-action" })

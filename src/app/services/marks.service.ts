@@ -226,21 +226,27 @@ export function restoreMarks(
 /**
  * A newer note in a copy would replace the one here without a word: both are
  * kept, the newer first. Stamped as a fresh edit, so devices agree on it and
- * restoring the same copy again changes nothing. Too long for one note, the
- * one here stays.
+ * restoring the same copy again changes nothing. A different title here goes
+ * above its text. Too long for one note, the one here stays, and the verse is
+ * added to `leftOut`.
  */
 function keepBothNotes(
   here: ReadonlyMap<string, Mark>,
   copy: readonly Mark[],
   at: number,
+  leftOut?: Set<string>,
 ): Mark[] {
   return copy.map((theirs) => {
     const mine = here.get(markKey(theirs))?.note
     const note = theirs.note
     if (!mine || !note || note.updated <= mine.updated) return theirs
-    if (note.text.includes(mine.text)) return theirs
-    const text = `${note.text}\n\n${mine.text}`
-    if (mine.text.includes(note.text) || text.length > MAX_NOTE) {
+    const lost = mine.title && note.title && mine.title !== note.title
+    const own = lost ? `${mine.title}\n${mine.text}` : mine.text
+    if (note.text.includes(own)) return theirs
+    const text = `${note.text}\n\n${own}`
+    if (mine.text.includes(note.text)) return { ...theirs, note: undefined }
+    if (text.length > MAX_NOTE) {
+      leftOut?.add(markKey(theirs))
       return { ...theirs, note: undefined }
     }
     const title = note.title ?? mine.title
@@ -838,11 +844,11 @@ export class MarksService {
    * A copy's marks back into these (Restaurar), deleted ones too
    * (restoreMarks). Resolves to how many verses changed.
    */
-  restore(copy: readonly Mark[]): Promise<number> {
+  restore(copy: readonly Mark[], leftOut?: Set<string>): Promise<number> {
     const at = Date.now()
     return this.take(copy, (mine, theirs) => {
       const here = new Map(mine.map((m) => [markKey(m), m]))
-      const next = restoreMarks(mine, keepBothNotes(here, theirs, at))
+      const next = restoreMarks(mine, keepBothNotes(here, theirs, at, leftOut))
       // Only what the copy brought: an older one leaves what is here, which a
       // deletion elsewhere may still take.
       for (const mark of next) {

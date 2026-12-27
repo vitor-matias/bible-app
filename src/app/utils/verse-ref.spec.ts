@@ -1,6 +1,7 @@
 import {
   chapterFirstRef,
   isAddition,
+  lastPrintedVerse,
   parseVerseEnd,
   parseVerseRef,
   printedNumber,
@@ -47,6 +48,21 @@ const sirachOne: Pick<
 ]
 
 describe("verse-ref", () => {
+  describe("lastPrintedVerse", () => {
+    it("is the highest number printed, whatever it is stored under", () => {
+      // Zechariah 3: "8-9" under key 8, "10" under key 9.
+      expect(
+        lastPrintedVerse([
+          { number: 8, numberLabel: "8-9" },
+          { number: 9, numberLabel: "10" },
+        ]),
+      ).toBe(10)
+      expect(lastPrintedVerse([{ number: 20, numberLabel: "20-21" }])).toBe(21)
+      expect(lastPrintedVerse(esterOne)).toBe(22)
+      expect(lastPrintedVerse([])).toBe(0)
+    })
+  })
+
   describe("parseVerseRef", () => {
     it("reads a printed number and an addition's letter and number", () => {
       expect(parseVerseRef("16")).toEqual({ number: 16 })

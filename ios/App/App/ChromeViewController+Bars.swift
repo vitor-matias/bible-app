@@ -195,6 +195,7 @@ extension ChromeViewController {
         view.layoutIfNeeded()
         toast.onHide = { [weak self] in self?.setToastShowing(false) }
         placeToast()
+        toast.onClose = { [weak self] in self?.plugin.send("toast-closed") }
         toast.show(message, symbol: symbol, onTap: onTap)
         toast.layoutIfNeeded()
         setToastShowing(true)

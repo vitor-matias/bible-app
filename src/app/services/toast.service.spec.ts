@@ -125,6 +125,7 @@ describe("ToastService", () => {
 
     expect(nativeChrome.toast).toHaveBeenCalledExactlyOnceWith("Continua", {
       symbol: "arrow.forward",
+      onClose: expect.any(Function),
       onTap: expect.any(Function),
     })
     await vi.advanceTimersByTimeAsync(4999)
@@ -206,6 +207,67 @@ describe("ToastService", () => {
     await vi.waitFor(() => expect(snackBar.open).toHaveBeenCalledTimes(2))
     expect(snackBar.open.mock.calls[1][0]).toBe("Continua em Isaías 9,1-20")
   })
+
+  // Read on a cold start, the chapter arrives after «Abrir».
+  it("doesn't say «Continua em» again once it was used", async () => {
+    const service = create(false)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action })
+    snackBar.open.mockReturnValue(snackRef as never)
+    let read: (chapter: Chapter) => void = () => {}
+    vi.spyOn(
+      TestBed.inject(OfflineDataService),
+      "getCachedChapterAsync",
+    ).mockReturnValue(
+      new Promise((resolve) => {
+        read = resolve
+      }),
+    )
+
+    service.showContinuation(
+      { id: "isa", shortName: "Isaías", chapterCount: 66 },
+      8,
+      "23-9,60",
+    )
+    action.next()
+    read({ verses: [{ number: 20 }] } as Chapter)
+    await new Promise((resolve) => setTimeout(resolve))
+
+    expect(snackBar.open).toHaveBeenCalledTimes(1)
+  })
+
+  // The ✕ of the apps' toast was not heard, and a short toast brought it back.
+  for (const [name, put, label] of [
+    [
+      "the way back",
+      (s: ToastService) => s.showReturnToIndex("fe"),
+      "Voltar para o Índice",
+    ],
+    [
+      "«Continua em»",
+      (s: ToastService) =>
+        s.showContinuation(
+          { id: "isa", shortName: "Isaías", chapterCount: 66 },
+          8,
+          "23-9,6",
+        ),
+      "Continua em Isaías 9,1-6",
+    ],
+  ] as const) {
+    it(`leaves ${name} closed with ✕ in the apps closed`, async () => {
+      vi.useFakeTimers()
+      const service = create(true)
+      put(service)
+
+      lastCall(vi.mocked(nativeChrome.toast))[1].onClose()
+      service.show("Copiado")
+      await vi.advanceTimersByTimeAsync(UNDO_MS)
+
+      expect(
+        nativeChrome.toast.mock.calls.filter(([message]) => message === label),
+      ).toHaveLength(1)
+    })
+  }
 
   // «Copiado» took «Voltar para …» away for good.
   describe("a short toast over the way back", () => {
@@ -533,6 +595,7 @@ describe("ToastService", () => {
         // Android takes the way back down once the reader reads on.
         returnToPage: true,
         onReadOn: expect.any(Function),
+        onClose: expect.any(Function),
       })
       lastCall(vi.mocked(nativeChrome.toast))[1].onTap()
       expect(navigate).toHaveBeenCalledWith(["gn", 3], {

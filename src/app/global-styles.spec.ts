@@ -845,6 +845,22 @@ describe("global styles", () => {
       document.documentElement.classList.toggle("dark-theme", wasDark)
     })
 
+    it("rings the reader's cream button in the iOS app, not a disabled one", () => {
+      document.body.classList.add("native-chrome", "platform-ios")
+      const reader = document.createElement("bible-reader")
+      reader.innerHTML =
+        "<button mat-flat-button>A</button><button mat-flat-button disabled>B</button>"
+      document.body.append(reader)
+      const [on, off] = Array.from(
+        reader.children,
+        (button) => getComputedStyle(button).boxShadow,
+      )
+      reader.remove()
+
+      expect(on).toContain("inset")
+      expect(off).not.toContain("inset")
+    })
+
     for (const ios of [false, true]) {
       for (const dark of [false, true]) {
         it(`fills with the accent and stays legible ${
@@ -941,7 +957,8 @@ describe("global styles", () => {
     it("holds a chapter's title to the text's size on a narrow screen", () => {
       const container = document.createElement("div")
       container.className = "large-text"
-      container.innerHTML = '<div class="bookBlock"><h3>Montanha</h3></div>'
+      container.innerHTML =
+        '<div class="bookBlock"><verse><h3>Montanha</h3></verse><h3 class="intro-title">Intro</h3></div>'
       document.body.append(container)
       const size = (text: string) => {
         container.style.fontSize = text
@@ -952,6 +969,11 @@ describe("global styles", () => {
         // Text so large that the screen is narrow for it, and one it is wide for.
         expect(size("200px")).toBe("210px")
         expect(size("20px")).toBe("26.25px")
+        // A book introduction's sub-heading keeps its own size.
+        const intro = container.querySelector(".intro-title") as HTMLElement
+        const held = getComputedStyle(intro).fontSize
+        container.classList.remove("large-text")
+        expect(getComputedStyle(intro).fontSize).toBe(held)
       } finally {
         container.remove()
       }

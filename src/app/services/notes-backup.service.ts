@@ -169,8 +169,9 @@ export class NotesBackupService {
     }
     try {
       // Left out as they didn't check out: said, not lost without a word.
-      const unreadNotes = file.marks.length - marks.length
-      const changed = await this.marks.restore(marks)
+      const tooLong = new Set<string>()
+      const changed = await this.marks.restore(marks, tooLong)
+      const unreadNotes = file.marks.length - marks.length + tooLong.size
       let added = 0
       let skipped = 0
       if (ribbons.length) {

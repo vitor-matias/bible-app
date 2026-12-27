@@ -167,6 +167,20 @@ const covers = (verse: StoredVerse, number: number): boolean => {
 }
 
 /**
+ * The highest number a chapter prints for a verse of its own: "20-21" ends at
+ * 21, whatever it is stored under. 0 for none.
+ */
+export function lastPrintedVerse(verses: readonly StoredVerse[]): number {
+  return Math.max(
+    0,
+    ...ofKind(verses, false).map((verse) => {
+      const range = /[-\u2013]\s*(\d+)$/.exec(verse.numberLabel ?? "")
+      return range ? Number(range[1]) : printedNumber(verse)
+    }),
+  )
+}
+
+/**
  * The number the verse a link names is stored under; undefined for a verse the
  * chapter doesn't have. A chapter without displaced numbers stores its verses
  * under their printed numbers, as a chapter cached before the additions were

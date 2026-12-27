@@ -1334,6 +1334,15 @@ describe("SearchComponent", () => {
       expect(TestBed.inject(SearchMemoryService).last?.books).toBe("")
     })
 
+    it("remembers nothing once the field was emptied", async () => {
+      await choose("jhn")
+      void component.onTyping("")
+
+      fixture.destroy()
+
+      expect(TestBed.inject(SearchMemoryService).last).toBeNull()
+    })
+
     it("is kept with the results for Back", async () => {
       await choose("jhn")
 

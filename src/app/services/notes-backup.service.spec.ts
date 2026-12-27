@@ -284,8 +284,19 @@ describe("NotesBackupService", () => {
     // Restaurar merges: a newer note here is never lost to an old copy.
     it("merges the copy and says how many verses changed", async () => {
       await backup.restore(picked(backup.serialize()))
-      expect(store.restore).toHaveBeenCalledWith(marks)
+      expect(store.restore).toHaveBeenCalledWith(marks, expect.any(Set))
       expect(toast.show).toHaveBeenCalledWith("Cópia restaurada: 2 versículos")
+    })
+
+    it("says when a note was too long to join", async () => {
+      store.restore.mockImplementation((_, leftOut: Set<string>) => {
+        leftOut.add("gen.1.1")
+        return Promise.resolve(0)
+      })
+      await backup.restore(picked(backup.serialize()))
+      expect(toast.show).toHaveBeenCalledWith(
+        "1 versículo não pôde ser restaurado",
+      )
     })
 
     it("brings the ribbons back too, each checked", async () => {
@@ -316,7 +327,7 @@ describe("NotesBackupService", () => {
 
     it("restores a copy from before the ribbons were in it", async () => {
       await backup.restoreText(file({ marks }))
-      expect(store.restore).toHaveBeenCalledWith(marks)
+      expect(store.restore).toHaveBeenCalledWith(marks, expect.any(Set))
       expect(ribbons.restore).not.toHaveBeenCalled()
       expect(toast.show).toHaveBeenCalledWith("Cópia restaurada: 2 versículos")
     })
@@ -351,13 +362,13 @@ describe("NotesBackupService", () => {
         books = loaded
       })
       await backup.restore(picked(backup.serialize()))
-      expect(store.restore).toHaveBeenCalledWith(marks)
+      expect(store.restore).toHaveBeenCalledWith(marks, expect.any(Set))
     })
 
     // The apps' picker sends the text itself, or none when it was too big.
     it("restores the text a shell picked, and refuses none", async () => {
       await backup.restoreText(backup.serialize())
-      expect(store.restore).toHaveBeenCalledWith(marks)
+      expect(store.restore).toHaveBeenCalledWith(marks, expect.any(Set))
 
       store.restore.mockClear()
       toast.show.mockClear()

@@ -1075,6 +1075,34 @@ describe("MarksService", () => {
       })
     })
 
+    it("keeps this note's title above its text, under the newer one", async () => {
+      await marks.merge([
+        at({ note: { ...note("Daqui", 10), title: "Paz" }, updated: 10 }),
+      ])
+      await marks.restore([
+        at({ note: { ...note("De lá", 20), title: "Pobres" }, updated: 20 }),
+      ])
+
+      expect(marks.noteOf(verse(3))).toMatchObject({
+        title: "Pobres",
+        text: "De lá\n\nPaz\nDaqui",
+      })
+    })
+
+    it("names the verse whose note is too long to join", async () => {
+      const long = "x".repeat(MAX_NOTE - 1)
+      await marks.merge([at({ note: note(long, 10), updated: 10 })])
+      const leftOut = new Set<string>()
+
+      await marks.restore(
+        [at({ note: note("De lá", 20), updated: 20 })],
+        leftOut,
+      )
+
+      expect(leftOut.size).toBe(1)
+      expect(marks.noteOf(verse(3))?.text).toBe(long)
+    })
+
     it("has nothing more to bring back the second time", async () => {
       const copy = [at({ note: note("Paz", 10) })]
       expect(await marks.restore(copy)).toBe(1)

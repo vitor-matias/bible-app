@@ -581,6 +581,9 @@ class ChromeController(
         toast = null
     }
 
+    /** The reader closed the button toast. */
+    fun toastClosed() = send("toast-closed")
+
     fun toastDone(done: Toast, tapped: Boolean) {
         if (tapped) send("toast-action")
         if (toast == done) toast = null

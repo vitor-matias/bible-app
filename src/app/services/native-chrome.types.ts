@@ -45,6 +45,8 @@ export type NativeChromeAction =
         | "scroll-top"
         /** A tap on the toast's button; handled here (toast). */
         | "toast-action"
+        /** The ✕ of a button toast. */
+        | "toast-closed"
         /** A tap on the passage left while the bars hide; handled here. */
         | "show-bars"
         /** The selection bar's buttons (ReaderChrome.selection). */
@@ -418,6 +420,8 @@ export interface NativeToastOptions {
   returnToPage?: boolean
   /** The way back went by itself, the reader reading on (Android). */
   onReadOn?: () => void
+  /** The reader closed it with its ✕. */
+  onClose?: () => void
 }
 
 export interface SheetPresented {
