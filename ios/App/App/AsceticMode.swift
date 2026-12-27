@@ -2,6 +2,7 @@
 // signing with Family Controls fails until Apple approves it for the team.
 #if ASCETIC_MODE
 import Capacitor
+import Combine
 import DeviceActivity
 import FamilyControls
 import SwiftUI
@@ -11,17 +12,33 @@ import SwiftUI
 final class AsceticMode: ObservableObject {
     static let shared = AsceticMode()
 
-    @Published private var state = AsceticState.load() {
+    @Published private var state: AsceticState {
         didSet {
-            state.save()
+            state.save(to: defaults)
             state.apply()
         }
     }
+    private let defaults: UserDefaults?
+    private let status: () -> AuthorizationStatus
+    private var statusChanges: AnyCancellable?
 
     /// Told as the reader turns it on or off, for the page's statistics.
     var onToggle: ((Bool) -> Void)?
 
-    private init() {
+    init(
+        defaults: UserDefaults? = UserDefaults(suiteName: AsceticState.group),
+        status: @escaping () -> AuthorizationStatus = { AuthorizationCenter.shared.authorizationStatus }
+    ) {
+        self.defaults = defaults
+        self.status = status
+        state = AsceticState.load(from: defaults)
+        // On the next turn: the status is published before it changes.
+        statusChanges = AuthorizationCenter.shared.$authorizationStatus.dropFirst().receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+                self?.state.apply()
+                self?.watchDays()
+            }
         for name in [UIApplication.didBecomeActiveNotification, .NSCalendarDayChanged] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 // `locked` depends on the date, which SwiftUI can't see change.
@@ -34,6 +51,10 @@ final class AsceticMode: ObservableObject {
     }
 
     var enabled: Bool { state.enabled }
+
+    /// Whether iOS lets the app block others: the permission can be taken back in
+    /// Settings. Not «is approved», as iOS 26.4 has a second way of approving.
+    var allowed: Bool { ![.denied, .notDetermined].contains(status()) }
 
     /// The minutes to read each day; 0 for one chapter instead.
     var minutes: Int {
@@ -58,10 +79,14 @@ final class AsceticMode: ObservableObject {
 
     /// Asks for the Screen Time permission the first time.
     @MainActor func setEnabled(_ on: Bool) async throws {
-        if on { try await AuthorizationCenter.shared.requestAuthorization(for: .individual) }
+        if on { try await askPermission() }
         state.enabled = on
         watchDays()
         onToggle?(on)
+    }
+
+    @MainActor func askPermission() async throws {
+        try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
     }
 
     /// Adds to the day's reading; whether that is what unblocked the apps.
@@ -71,7 +96,7 @@ final class AsceticMode: ObservableObject {
         today.seconds += seconds
         today.chapter = today.chapter || chapter
         state.reading = today
-        return wasLocked && !locked && pickedCount > 0
+        return allowed && wasLocked && !locked && pickedCount > 0
     }
 
     /// Has AsceticMonitor called each day. Tried again at every launch: until it
@@ -169,6 +194,9 @@ struct AsceticModeView: View {
                 }
                 if mode.enabled {
                     Section {
+                        if !mode.allowed {
+                            Button("Permitir acesso a Tempo de ecrã") { attempt { try await mode.askPermission() } }
+                        }
                         Picker("Leitura diária", selection: $mode.minutes) {
                             Text("Um capítulo").tag(0)
                             ForEach([5, 10, 15, 30, 60], id: \.self) { Text("\($0) minutos").tag($0) }
@@ -207,6 +235,7 @@ struct AsceticModeView: View {
     }
 
     private var status: String {
+        if !mode.allowed { return "Falta dar permissão para bloquear apps." }
         if mode.pickedCount == 0 { return "Ainda não escolheu nenhuma app." }
         if !mode.locked { return "Já leu hoje. Estão desbloqueadas até amanhã." }
         if mode.minutes == 0 { return "Bloqueadas. Leia um capítulo com calma, até ao fim, para as desbloquear." }
@@ -216,8 +245,12 @@ struct AsceticModeView: View {
     }
 
     private func change(_ on: Bool) {
+        attempt { try await mode.setEnabled(on) }
+    }
+
+    private func attempt(_ action: @escaping @MainActor () async throws -> Void) {
         Task { @MainActor in
-            do { try await mode.setEnabled(on) } catch { failure = error.localizedDescription }
+            do { try await action() } catch { failure = error.localizedDescription }
         }
     }
 }

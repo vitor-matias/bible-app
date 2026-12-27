@@ -1,13 +1,17 @@
 package org.capuchinhos.biblia.ascetic
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -100,6 +104,8 @@ private fun AsceticSettings(
     val canSeeUsage = remember(resumes) { mode.canSeeUsage }
     val canCover = remember(resumes) { mode.canCover }
     var asking by remember { mutableStateOf(false) }
+    // The apps are blocked without it too. Coming back here shows the notification.
+    val askNotification = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     // Read again as any of what it speaks of changes.
     val status = remember(resumes, enabled, minutes, apps) {
         when {
@@ -158,6 +164,9 @@ private fun AsceticSettings(
                         enabled = it
                         mode.enabled = it
                         mode.update()
+                        if (it && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
                     },
                 )
             }
@@ -201,7 +210,7 @@ private fun AsceticSettings(
                 item { Step(R.drawable.ic_menu_book, "Depois de ler, ficam desbloqueadas até ao dia seguinte.") }
                 item {
                     Text(
-                        "Ao ativar, são pedidas duas permissões do Android. As apps que abre são vistas só neste dispositivo e não são guardadas. Pode desativar quando quiser.",
+                        "Ao ativar, são pedidas as permissões do Android de que precisa e a de mostrar uma notificação enquanto está ativo. As apps que abre são vistas só neste dispositivo e não são guardadas. Pode desativar quando quiser.",
                         Modifier.padding(16.dp),
                         style = MaterialTheme.typography.bodySmall,
                     )

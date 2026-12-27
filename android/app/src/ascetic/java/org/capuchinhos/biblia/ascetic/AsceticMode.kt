@@ -74,7 +74,7 @@ class AsceticMode(private val context: Context) {
         val wasLocked = locked
         val today = reading
         reading = today.copy(seconds = today.seconds + seconds, chapter = today.chapter || chapter)
-        return wasLocked && !locked && apps.isNotEmpty()
+        return canBlock && wasLocked && !locked && apps.isNotEmpty()
     }
 
     /** What is left to read, for the settings and the blocking screen. */
@@ -96,10 +96,12 @@ class AsceticMode(private val context: Context) {
     /** Also what lets the service open the blocking screen from the background. */
     val canCover: Boolean get() = Settings.canDrawOverlays(context)
 
+    val canBlock: Boolean get() = canSeeUsage && canCover
+
     /** Starts or stops the watching, as the settings now ask. */
     fun update() {
         val service = Intent(context, AsceticService::class.java)
-        if (enabled && apps.isNotEmpty() && canSeeUsage && canCover) {
+        if (enabled && apps.isNotEmpty() && canBlock) {
             ContextCompat.startForegroundService(context, service)
         } else {
             context.stopService(service)

@@ -1,4 +1,6 @@
 import Capacitor
+import FamilyControls
+import ManagedSettings
 import XCTest
 
 @testable import App
@@ -1925,6 +1927,24 @@ final class NoteSheetWayBackTests: XCTestCase {
         XCTAssertTrue(saved.locked(on: tomorrow))
         saved.enabled = false
         XCTAssertFalse(saved.locked(on: tomorrow))
+    }
+
+    func testAsceticReadingUnblocksNothingWithoutThePermission() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "ascetic-tests"))
+        defer { defaults.removePersistentDomain(forName: "ascetic-tests") }
+        var state = AsceticState(enabled: true)
+        state.selection.applicationTokens = [try JSONDecoder().decode(ApplicationToken.self, from: Data(#"{"data":"AAAA"}"#.utf8))]
+
+        for (status, unblocks) in [(AuthorizationStatus.approved, true), (.denied, false), (.notDetermined, false)] {
+            state.save(to: defaults)
+            let mode = AsceticMode(defaults: defaults, status: { status })
+            XCTAssertEqual(mode.allowed, unblocks)
+            XCTAssertEqual(mode.read(chapter: true), unblocks)
+            XCTAssertFalse(mode.locked, "the reading counts all the same")
+        }
+        if #available(iOS 26.4, *) {
+            XCTAssertTrue(AsceticMode(defaults: defaults, status: { .approvedWithDataAccess }).allowed)
+        }
     }
 
     func testAsceticMonitorShipsInsideTheAppAndSharesItsGroup() throws {

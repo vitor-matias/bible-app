@@ -98,12 +98,12 @@ description, the effect of an interruption, a video and a use case. Type: **spec
 - **What it does:** The user turns on "Modo ascético" and picks apps to block until they have
   done their daily Bible reading. While it is on, the service checks which app is in front and
   covers a blocked one with a screen that says how much is left to read. A notification shows
-  while it runs.
+  while it runs, if the user allows it as they turn the mode on; blocking doesn't depend on it.
 - **If deferred or interrupted:** Blocked apps would open freely, so the feature the user turned
   on would not work. It has to react the moment an app is opened, which WorkManager can't do.
 - **How the user stops it:** With the same switch, at any time.
 - **Video to record:** Mais opções ▸ Modo ascético ▸ turn on ▸ accept the usage access
-  explanation ▸ give both permissions ▸ pick an app ▸ open it (blocked) ▸ read ▸ open it again ▸ turn off.
+  explanation ▸ give the permissions ▸ pick an app ▸ open it (blocked) ▸ read ▸ open it again ▸ turn off.
 
 What Google's pages say, read on 27 December 2026:
 
