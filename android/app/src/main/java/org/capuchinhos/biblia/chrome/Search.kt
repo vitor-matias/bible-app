@@ -362,7 +362,8 @@ private fun RecentSearches(chrome: ChromeController, offer: SearchFilter.Option?
             offer?.let {
                 item(contentType = "offer") {
                     ListItem(
-                        leadingContent = { Icon(painterResource(R.drawable.ic_filter_list), contentDescription = null) },
+                        // Sized: at the largest text the label squeezed it to a sliver.
+                        leadingContent = { Icon(painterResource(R.drawable.ic_filter_list), contentDescription = null, Modifier.size(24.dp)) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         modifier = Modifier.clickable { chrome.searchFilter(it.value) },
                     ) { Text(it.label) }

@@ -2569,6 +2569,35 @@ describe("VerseComponent", () => {
     screen.remove()
   })
 
+  // Android's system font size zooms the glyphs, not lengths in em: «105»
+  // showed as «05» at 200%, its room half what it needed.
+  it("gives the verse number its room under Android's text zoom", () => {
+    const block = document.createElement("div")
+    block.style.cssText = "--reader-side-margin: 20px; font-size: 20px"
+    document.body.appendChild(block)
+    block.appendChild(fixture.nativeElement)
+    block.style.setProperty("--text-zoom", "2")
+    setData(
+      fixture,
+      makeVerse({
+        number: 105,
+        verseLabel: "105",
+        text: [{ type: "quote", text: "A tua palavra é", identLevel: 1 }],
+      }),
+    )
+    fixture.detectChanges()
+
+    const line = (fixture.nativeElement as HTMLElement).querySelector(
+      ".quoteLineWrapper",
+    ) as HTMLElement
+    const style = getComputedStyle(line)
+    expect(Number.parseFloat(style.marginLeft)).toBeCloseTo(
+      1.9 * 2 * Number.parseFloat(style.fontSize) - 20,
+      0,
+    )
+    block.remove()
+  })
+
   // Sl 23 at the largest text size on a phone: the indents grew with the
   // text and pushed "refrescantes" past the screen's right edge, and a
   // three-digit verse number hung past its left one.
