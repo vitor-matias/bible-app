@@ -1617,7 +1617,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   /**
    * A first visit that came to a passage is offered the tour, once, a few
-   * seconds after the verse is in view; never over a selection or a toast.
+   * seconds after the verse is in view; never over a selection, and only once
+   * a toast that is up («Continua em») has gone.
    */
   private scheduleTourOffer(): void {
     if (!this.onboarding.firstVisitOfferOwed || this.tourOfferTimer) return
@@ -1625,7 +1626,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.tourOfferTimer = undefined
       // The tour opened (and settled the offer) during the delay.
       if (!this.onboarding.firstVisitOfferOwed || this.onboarding.isOpen) return
-      const free = !this.verseSelection.count() && !this.toast.showing
+      const free = !this.verseSelection.count()
+      if (free && this.toast.showing) {
+        this.scheduleTourOffer()
+        return
+      }
       this.onboarding.settleFirstVisitOffer(free)
       if (!free) return
       this.toast.show(TOUR_OFFER, {

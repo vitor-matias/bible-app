@@ -5041,14 +5041,18 @@ describe("BibleReaderComponent", () => {
         expect(onboarding.settleFirstVisitOffer).not.toHaveBeenCalledWith(true)
       })
 
-      it("is let go, not shown, over another toast", async () => {
-        vi.spyOn(
-          TestBed.inject(ToastService),
-          "showing",
-          "get",
-        ).mockReturnValue(true)
+      // A link's «Continua em» took the new visitor's offer with it.
+      it("waits for another toast to go", async () => {
+        const showing = vi
+          .spyOn(TestBed.inject(ToastService), "showing", "get")
+          .mockReturnValue(true)
         await openChapter()
         expect(show).not.toHaveBeenCalled()
+        expect(onboarding.firstVisitOfferOwed).toBe(true)
+
+        showing.mockReturnValue(false)
+        await vi.advanceTimersByTimeAsync(3000)
+        expect(show).toHaveBeenCalledTimes(1)
         expect(onboarding.firstVisitOfferOwed).toBe(false)
       })
 
