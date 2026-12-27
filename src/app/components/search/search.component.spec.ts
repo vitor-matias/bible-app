@@ -5457,6 +5457,43 @@ describe("SearchComponent in the iOS app", () => {
     expect(wayBack).toHaveBeenCalledWith("Mt ")
   })
 
+  // «misericórdia Mt 5,7» begins with the words searched, not with «Mt».
+  it("keeps the way back to words a reference is typed after", async () => {
+    nativeChrome.ios = true
+    const wayBack = vi
+      .spyOn(TestBed.inject(ToastService), "showReturnToSearch")
+      .mockReturnValue(undefined)
+    apiService.search.mockReturnValue(
+      of({
+        verses: [
+          {
+            bookId: "mat",
+            chapterNumber: 5,
+            number: 7,
+            verseLabel: "7",
+            text: [{ type: "text", text: "misericordiosos" }],
+          },
+        ],
+        total: 1,
+        currentPage: 1,
+        totalPages: 1,
+      }),
+    )
+    await fixture.componentInstance.onSearchSubmit("misericórdia")
+    vi.mocked(TestBed.inject(BibleReferenceService).extract).mockReturnValue([
+      { match: "Mt 5,7", index: 13, book: "Mt", chapter: 5 },
+    ])
+    bookService.findTypedBook.mockReturnValue({
+      id: "mat",
+      abrv: "Mt",
+      chapterCount: 28,
+    } as Book)
+    apiService.getVerse.mockReturnValue(of({} as Verse))
+    await fixture.componentInstance.onSearchSubmit("misericórdia Mt 5,7")
+
+    expect(wayBack).toHaveBeenCalledWith("misericórdia")
+  })
+
   // The results stay under a reference typed over them: Back leads there.
   it("offers the way back to results a typed passage was opened over", async () => {
     nativeChrome.ios = true

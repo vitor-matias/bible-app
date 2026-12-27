@@ -1907,7 +1907,12 @@ export class SearchComponent {
     // «Is», searched at a pause on the way to «Is 8,23», is no search to go
     // back to.
     const term = this.searchTerm.trim()
-    const onTheWay = typed !== term && typed.startsWith(term)
+    // Words with a reference typed after them were searched for themselves.
+    const [reference] = this.referenceService.extract(
+      this.referenceService.asTyped(typed),
+    )
+    const onTheWay =
+      typed !== term && typed.startsWith(term) && !reference?.index
     const query =
       list ||
       (this.searchResults.length && !this.psalmChoice && !onTheWay
