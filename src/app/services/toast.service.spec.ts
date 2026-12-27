@@ -21,6 +21,7 @@ import { createSpyObj, lastCall, type SpyObj } from "../testing/spy-obj"
 import { BookService } from "./book.service"
 import { DepthLocationStrategy } from "./depth-location-strategy"
 import { NativeChromeService } from "./native-chrome.service"
+import { OfflineDataService } from "./offline-data.service"
 import { CHAPTER_STEP, ToastService, UNDO_MS } from "./toast.service"
 
 @Component({ template: "" })
@@ -186,6 +187,24 @@ describe("ToastService", () => {
 
     await router.navigateByUrl("/joao/3")
     expect(snackRef.dismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it("ends a range at the chapter's real last verse", async () => {
+    const service = create(false)
+    Object.assign(snackRef, { onAction: () => new Subject() })
+    snackBar.open.mockReturnValue(snackRef as never)
+    vi.spyOn(
+      TestBed.inject(OfflineDataService),
+      "getCachedChapterAsync",
+    ).mockResolvedValue({ verses: [{ number: 1 }, { number: 20 }] } as Chapter)
+
+    service.showContinuation(
+      { id: "isa", shortName: "Isaías", chapterCount: 66 },
+      8,
+      "23-9,60",
+    )
+    await vi.waitFor(() => expect(snackBar.open).toHaveBeenCalledTimes(2))
+    expect(snackBar.open.mock.calls[1][0]).toBe("Continua em Isaías 9,1-20")
   })
 
   describe("over a sheet opened after it", () => {

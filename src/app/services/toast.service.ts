@@ -21,6 +21,7 @@ import {
 import { BookService } from "./book.service"
 import { isPanelEntry, pageDepth } from "./depth-location-strategy"
 import { NativeChromeService } from "./native-chrome.service"
+import { OfflineDataService } from "./offline-data.service"
 import { RETURN_TO_SEARCH } from "./search-memory.service"
 
 /**
@@ -58,6 +59,7 @@ export class ToastService {
   private readonly router = inject(Router)
   private readonly document = inject(DOCUMENT)
   private readonly location = inject(Location)
+  private readonly offlineData = inject(OfflineDataService)
   /** Takes down the "Voltar para …" showing, if any; see showReturn. */
   private returnWatch?: Subscription
 
@@ -65,8 +67,12 @@ export class ToastService {
     this.put(message, options)
   }
 
+  /** How many toasts have been put up: whether one is still the last. */
+  private puts = 0
+
   /** show, returning what takes the toast away sooner. */
   private put(message: string, options: ToastOptions): () => void {
+    this.puts++
     // It replaces the way back, if that is showing.
     this.returnWatch?.unsubscribe()
     this.clearAction()
@@ -290,6 +296,28 @@ export class ToastService {
     // It is about this chapter's text: gone with it, or «Abrir» led from
     // another book to this one's next chapter.
     this.hideOn((url) => !this.isPassage(url, book, chapter), hide)
+    this.cutToLastVerse(book, chapter, endChapter, endVerse)
+  }
+
+  /**
+   * «Is 8,23-9,60», of a chapter of 20 verses: said again at its real last
+   * verse, when that chapter is stored (no request for a label).
+   */
+  private cutToLastVerse(
+    book: Pick<Book, "id" | "shortName" | "chapterCount">,
+    chapter: number,
+    endChapter: number,
+    endVerse: number,
+  ): void {
+    const shown = this.puts
+    void this.offlineData
+      .getCachedChapterAsync(book.id, endChapter)
+      .then((end) => {
+        const last = end?.verses?.at(-1)?.number
+        if (!last || endVerse <= last || this.puts !== shown) return
+        this.showContinuation(book, chapter, `1-${endChapter},${last}`)
+      })
+      .catch(() => {})
   }
 
   /** The way back to a search's results, or its list of passages, after opening one. */
