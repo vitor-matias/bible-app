@@ -1874,6 +1874,15 @@ final class NoteSheetWayBackTests: XCTestCase {
         chrome.dismiss(animated: false)
     }
 
+    func testAsceticTimeStopsUnderASheetButNotUnderFootnotes() {
+        let footnotes = FootnotesController(state: FootnotesSheetState(title: "", object: [:]),
+                                            onLink: { _ in }, onClose: {})
+        XCTAssertFalse(AsceticModePlugin.coversText(nil))
+        XCTAssertFalse(AsceticModePlugin.coversText(UINavigationController(rootViewController: footnotes)))
+        XCTAssertTrue(AsceticModePlugin.coversText(UINavigationController(rootViewController: UIViewController())))
+        XCTAssertTrue(AsceticModePlugin.coversText(UIViewController()))
+    }
+
     func testAsceticReadingCountsForItsDayOnly() throws {
         let now = Date()
         let chapter = AsceticMode.Reading(day: now, seconds: 30, chapter: true)

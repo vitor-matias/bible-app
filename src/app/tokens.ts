@@ -80,6 +80,8 @@ export const NATIVE_CHROME_PLUGIN = new InjectionToken<NativeChromePlugin>(
 export interface AsceticModePlugin {
   /** Seconds of reading to add to the day's, or a chapter read. */
   read(reading: { seconds: number } | { chapter: true }): Promise<void>
+  /** Whether a native sheet is over the text; footnotes are part of the reading. */
+  covered(): Promise<{ covered: boolean }>
 }
 
 const AsceticMode = registerPlugin<AsceticModePlugin>("AsceticMode")

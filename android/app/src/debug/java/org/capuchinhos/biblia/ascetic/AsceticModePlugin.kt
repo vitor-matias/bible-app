@@ -1,10 +1,12 @@
 package org.capuchinhos.biblia.ascetic
 
+import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import org.capuchinhos.biblia.chrome.NativeChromePlugin
+import org.capuchinhos.biblia.chrome.Sheet
 
 /** What the page reports as read (ascetic-mode.service.ts). */
 @CapacitorPlugin(name = "AsceticMode")
@@ -15,16 +17,25 @@ class AsceticModePlugin : Plugin() {
         AsceticMode(context).update()
     }
 
+    private val chrome get() = bridge.getPlugin("NativeChrome")?.instance as? NativeChromePlugin
+
+    @PluginMethod
+    fun covered(call: PluginCall) {
+        activity.runOnUiThread { call.resolve(JSObject().put("covered", coversText(chrome?.sheet))) }
+    }
+
     @PluginMethod
     fun read(call: PluginCall) {
         val seconds = maxOf(call.getInt("seconds", 0)!!, 0)
         val chapter = call.getBoolean("chapter", false)!!
         activity.runOnUiThread {
             if (AsceticMode(context).read(seconds, chapter)) {
-                (bridge.getPlugin("NativeChrome")?.instance as? NativeChromePlugin)
-                    ?.toast("Leitura feita. Apps desbloqueadas até amanhã.")
+                chrome?.toast("Leitura feita. Apps desbloqueadas até amanhã.")
             }
             call.resolve()
         }
     }
 }
+
+/** Time under [sheet] is not reading, but for the footnotes, a part of it. */
+internal fun coversText(sheet: Sheet?): Boolean = sheet != null && sheet !is Sheet.Footnotes

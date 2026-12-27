@@ -51,6 +51,8 @@ final class AsceticMode: ObservableObject {
         // DeviceActivityMonitor extension does it at midnight, before release.
         for name in [UIApplication.didBecomeActiveNotification, .NSCalendarDayChanged] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                // `locked` depends on the date, which SwiftUI can't see change.
+                self?.objectWillChange.send()
                 self?.apply()
             }
         }
@@ -111,6 +113,7 @@ final class AsceticModePlugin: CAPPlugin, CAPBridgedPlugin {
     let jsName = "AsceticMode"
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "read", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "covered", returnType: CAPPluginReturnPromise),
     ]
 
     weak var chromePlugin: NativeChromePlugin?
@@ -118,6 +121,18 @@ final class AsceticModePlugin: CAPPlugin, CAPBridgedPlugin {
     override func load() {
         // Blocks again at launch if the day has changed.
         DispatchQueue.main.async { _ = AsceticMode.shared }
+    }
+
+    /// Time under a sheet is not reading, but for the footnotes, a part of it.
+    static func coversText(_ presented: UIViewController?) -> Bool {
+        guard let presented else { return false }
+        return !((presented as? UINavigationController)?.viewControllers.first is FootnotesController)
+    }
+
+    @objc func covered(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            call.resolve(["covered": Self.coversText(self.chromePlugin?.chrome?.presentedViewController)])
+        }
     }
 
     @objc func read(_ call: CAPPluginCall) {

@@ -29,8 +29,11 @@ export class AsceticModeService implements OnDestroy {
     let reachedEnd = false
     let counted = false
     // Polled, as a chapter that fits the screen never scrolls.
-    this.timer = setInterval(() => {
+    const timer = setInterval(async () => {
       if (document.visibilityState !== "visible") return
+      // The page can't tell: it stays visible under the apps' own sheets.
+      const { covered } = await this.plugin.covered()
+      if (covered || timer !== this.timer) return
       const today = new Date().toDateString()
       if (today !== this.day) {
         this.day = today
@@ -50,10 +53,12 @@ export class AsceticModeService implements OnDestroy {
       counted = true
       void this.plugin.read({ chapter: true })
     }, 1000)
+    this.timer = timer
   }
 
   stop(): void {
     clearInterval(this.timer)
+    this.timer = undefined
   }
 
   ngOnDestroy(): void {

@@ -12,15 +12,22 @@ describe("AsceticModeService", () => {
       0,
     )
   let available: boolean
+  let covered: boolean
   let service: AsceticModeService
 
   beforeEach(() => {
     vi.useFakeTimers()
     read.mockClear()
     available = true
+    covered = false
     vi.spyOn(Capacitor, "isPluginAvailable").mockImplementation(() => available)
     TestBed.configureTestingModule({
-      providers: [{ provide: ASCETIC_MODE_PLUGIN, useValue: { read } }],
+      providers: [
+        {
+          provide: ASCETIC_MODE_PLUGIN,
+          useValue: { read, covered: async () => ({ covered }) },
+        },
+      ],
     })
     service = TestBed.inject(AsceticModeService)
   })
@@ -54,6 +61,17 @@ describe("AsceticModeService", () => {
     visibility.mockReturnValue("visible")
     await vi.advanceTimersByTimeAsync(10_000)
     expect(chapters()).toBe(1)
+  })
+
+  it("doesn't count time under a native sheet, and goes on once it closes", async () => {
+    covered = true
+    service.watch(5, () => true)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(read).not.toHaveBeenCalled()
+    covered = false
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(chapters()).toBe(1)
+    expect(seconds()).toBe(10)
   })
 
   it("starts again with the next chapter, and not for an introduction", async () => {
