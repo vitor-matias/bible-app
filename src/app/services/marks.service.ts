@@ -223,6 +223,35 @@ export function restoreMarks(
   return mergeMarks(mine, back)
 }
 
+/**
+ * A newer note in a copy would replace the one here without a word: both are
+ * kept, the newer first. Stamped as a fresh edit, so devices agree on it and
+ * restoring the same copy again changes nothing. Too long for one note, the
+ * one here stays.
+ */
+function keepBothNotes(
+  here: ReadonlyMap<string, Mark>,
+  copy: readonly Mark[],
+  at: number,
+): Mark[] {
+  return copy.map((theirs) => {
+    const mine = here.get(markKey(theirs))?.note
+    const note = theirs.note
+    if (!mine || !note || note.updated <= mine.updated) return theirs
+    if (note.text.includes(mine.text)) return theirs
+    const text = `${note.text}\n\n${mine.text}`
+    if (mine.text.includes(note.text) || text.length > MAX_NOTE) {
+      return { ...theirs, note: undefined }
+    }
+    const title = note.title ?? mine.title
+    const updated = Math.max(at, mine.updated + 1)
+    return {
+      ...theirs,
+      note: { ...note, ...(title && { title }), text, updated },
+    }
+  })
+}
+
 /** localStorage keys of the departure journal: one per page and verse. */
 const DRAFT_PREFIX = "offline-bible-note-draft:"
 
@@ -812,10 +841,10 @@ export class MarksService {
   restore(copy: readonly Mark[]): Promise<number> {
     const at = Date.now()
     return this.take(copy, (mine, theirs) => {
-      const next = restoreMarks(mine, theirs)
+      const here = new Map(mine.map((m) => [markKey(m), m]))
+      const next = restoreMarks(mine, keepBothNotes(here, theirs, at))
       // Only what the copy brought: an older one leaves what is here, which a
       // deletion elsewhere may still take.
-      const here = new Map(mine.map((m) => [markKey(m), m]))
       for (const mark of next) {
         const k = markKey(mark)
         const had = here.get(k)

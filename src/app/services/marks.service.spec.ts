@@ -950,6 +950,22 @@ describe("MarksService", () => {
       expect(merged.color).toBe("orange")
     })
 
+    it("keeps both notes when the copy's is the newer, once", async () => {
+      const mine = note("A minha", 10)
+      stored = [{ bookId: "mat", chapter: 5, verse: 3, note: mine }]
+      TestBed.resetTestingModule()
+      TestBed.configureTestingModule({
+        providers: [{ provide: DatabaseService, useValue: db }],
+      })
+      const marks = TestBed.inject(MarksService)
+      const copy = [at({ note: note("A da cópia", 20) })]
+
+      expect(await marks.restore(copy)).toBe(1)
+      expect(stored[0].note?.text).toBe("A da cópia\n\nA minha")
+      expect(await marks.restore(copy)).toBe(0)
+      expect(stored[0].note?.text).toBe("A da cópia\n\nA minha")
+    })
+
     // A copy from another device, where the note had been deleted later.
     it("never takes anything away, whatever the copy had deleted", () => {
       const mine = [at({ note: note("Paz", 10), color: "blue", updated: 10 })]
@@ -1013,7 +1029,8 @@ describe("MarksService", () => {
           at({ verse: 4, noteCleared: 20, updated: 20 }),
         ])
 
-        expect(marks.noteOf(verse(3))?.text).toBe("Paz")
+        // Both notes, as one written now: the older deletion leaves it.
+        expect(marks.noteOf(verse(3))?.text).toBe("Paz\n\nDaqui")
         expect(marks.colorOf(verse(3))).toBeUndefined()
         expect(marks.noteOf(verse(4))).toBeUndefined()
         expect(marks.colorOf(verse(4))).toBe("yellow")
