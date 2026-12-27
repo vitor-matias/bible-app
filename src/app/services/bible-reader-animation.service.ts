@@ -205,6 +205,8 @@ export class BibleReaderAnimationService {
     startAtBottom = false,
     /** Paged mode passes its own page-aligned scroll. */
     bringIntoView: (element: HTMLElement) => void = scrollVerseIntoView,
+    /** Which verses of the range to mark, for a list of them; else all. */
+    named: (verse: number) => boolean = () => true,
   ): void {
     if (!this.isBrowser) return
     // A newer deep link supersedes one still inside its 100ms window.
@@ -238,14 +240,14 @@ export class BibleReaderAnimationService {
             this.realignWhenLayoutSettles(element, bringIntoView)
             scrolled = true
           }
-          if (highlight) {
+          if (highlight && named(verseStart + offset)) {
             element.classList.add(HIGHLIGHT_CLASS)
             this.highlightFades.get(element)?.()
             // Joining a range, it has no fade: its entry would keep the
             // element after the chapter goes.
             this.highlightFades.delete(element)
             if (extraVerses > 0) range.push(element)
-            else this.fadeHighlight(element)
+            else this.fadeOnceSeen(element)
           }
         }
       }
@@ -287,6 +289,37 @@ export class BibleReaderAnimationService {
       .subscribe(unmark)
     document.addEventListener("click", onClick, true)
     this.unmarkRange = unmark
+  }
+
+  /**
+   * The mark's time starts as the verse comes on screen: a long scroll to it
+   * used that time up. The next navigation takes a mark never seen.
+   */
+  private fadeOnceSeen(element: HTMLElement): void {
+    // No report ever comes for an element out of the document.
+    if (!element.isConnected) {
+      this.fadeHighlight(element)
+      return
+    }
+    // The observer also sees what a scroller narrower than the window clips.
+    const stop = () => {
+      observer.disconnect()
+      navigation.unsubscribe()
+      this.highlightFades.delete(element)
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return
+      stop()
+      this.fadeHighlight(element)
+    })
+    const navigation = this.router.events
+      .pipe(filter((event) => event instanceof NavigationStart))
+      .subscribe(() => {
+        stop()
+        element.classList.remove(HIGHLIGHT_CLASS)
+      })
+    observer.observe(element)
+    this.highlightFades.set(element, stop)
   }
 
   /**

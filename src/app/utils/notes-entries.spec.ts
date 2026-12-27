@@ -66,7 +66,7 @@ describe("chapterVerses", () => {
     }
   }
 
-  it("asks once for each chapter, a few at a time, and leaves a failed one out", () => {
+  it("asks once for each chapter, a few at a time, and gives a failed one no verses", () => {
     const getChapter = vi.fn((_: string, n: number) =>
       n === 2 ? throwError(() => new Error("offline")) : chapter(n),
     )
@@ -74,7 +74,11 @@ describe("chapterVerses", () => {
     for (const n of [1, 2, 1, 2, 3]) ask(n)
 
     expect(getChapter).toHaveBeenCalledTimes(3)
-    expect([...loaded().keys()]).toEqual(["sir 1", "sir 3"])
+    expect([...loaded()].map(([key, { size }]) => [key, size])).toEqual([
+      ["sir 1", 2],
+      ["sir 2", 0],
+      ["sir 3", 2],
+    ])
 
     const waiting = vi.fn(() => new Subject<Chapter>())
     const held = load(waiting)

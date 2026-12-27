@@ -30,16 +30,16 @@
     }
   </p>
   }
-  @if (native || entries().length) {
+  @if (native || backup.canSave()) {
   <div class="backup">
     @if (native) {
-    <button type="button" mat-stroked-button (click)="backup.save()" [disabled]="!entries().length">
+    <button type="button" mat-stroked-button (click)="backup.save()" [disabled]="!backup.canSave()">
       <mat-icon>download</mat-icon>Guardar uma cópia
     </button>
     <button type="button" mat-stroked-button (click)="file.click()">
       <mat-icon>upload</mat-icon>Restaurar
     </button>
-    } @else if (entries().length) {
+    } @else {
     <button type="button" mat-stroked-button [matMenuTriggerFor]="saveMenu">
       <mat-icon>save</mat-icon>Guardar ou imprimir<mat-icon iconPositionEnd>arrow_drop_down</mat-icon>
     </button>
@@ -50,10 +50,10 @@
       <button type="button" mat-menu-item (click)="file.click()">
         <mat-icon>upload</mat-icon>Restaurar uma cópia
       </button>
-      <button type="button" mat-menu-item [disabled]="!shown().length" (click)="print()">
+      <button type="button" mat-menu-item [disabled]="!printable()" (click)="print()">
         <mat-icon>print</mat-icon>Imprimir
       </button>
-      <button type="button" mat-menu-item [disabled]="!shown().length" (click)="saveText()">
+      <button type="button" mat-menu-item [disabled]="!printable()" (click)="saveText()">
         <mat-icon>article</mat-icon>Guardar como texto
       </button>
     </mat-menu>
@@ -134,6 +134,9 @@
       </li>
       }
     </ul>
+    @if (!native) {
+    <p class="print-rights">{{ bibleRights }}</p>
+    }
   </div>
   } @else if (entries().length) {
   <p class="empty">Nada corresponde a esta pesquisa. Experimente outras palavras ou limpe os filtros.</p>

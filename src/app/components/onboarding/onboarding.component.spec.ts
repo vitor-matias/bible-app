@@ -152,6 +152,28 @@ describe("OnboardingComponent", () => {
     }
   })
 
+  // «Seguinte» and «Saltar» were below the fold of a phone on its side.
+  it("keeps its buttons in sight on a phone on its side", async () => {
+    await page.viewport(740, 360)
+    try {
+      create()
+      const actions = element.querySelector(".actions") as HTMLElement
+      const seen = () =>
+        element.getBoundingClientRect().bottom -
+        actions.getBoundingClientRect().bottom
+
+      expect(element.scrollHeight).toBeGreaterThan(element.clientHeight)
+      expect(seen()).toBeGreaterThanOrEqual(0)
+      element.scrollTop = element.scrollHeight
+      expect(seen()).toBeGreaterThanOrEqual(0)
+      expect(getComputedStyle(actions).backgroundColor).not.toBe(
+        "rgba(0, 0, 0, 0)",
+      )
+    } finally {
+      await page.viewport(800, 600)
+    }
+  })
+
   // On a desktop the dialog jumped taller on the install step, its guides
   // being longer than the other steps.
   it("keeps its height on the install step, which scrolls inside", async () => {
@@ -1070,6 +1092,8 @@ describe("getInstallGuide", () => {
     expect(firefox).toContain("barra de tarefas")
     expect(firefox).toContain("No macOS e no Linux")
     expect(firefox).not.toContain("Não suporta")
+    // Only an installed app keeps the Bible.
+    expect(firefox).not.toContain("sem ligação")
 
     // Firefox installs at once, so the shared confirmation is conditional.
     const steps = getInstallGuide("desktop", "firefox").steps

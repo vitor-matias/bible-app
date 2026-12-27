@@ -238,6 +238,23 @@ describe("VerseSelectionService", () => {
       expect(preferences.setVerseHintSeen).toHaveBeenCalled()
     })
 
+    // It landed on top of the menu or the sheet opened meanwhile.
+    it("waits for an open menu or sheet to close", async () => {
+      let open = true
+      TestBed.inject(BackButtonService).register(
+        () => false,
+        () => open,
+      )
+      selection.offerHint()
+      await vi.advanceTimersByTimeAsync(2 * VERSE_HINT_DELAY_MS)
+      expect(toast.show).not.toHaveBeenCalled()
+      expect(preferences.setVerseHintSeen).not.toHaveBeenCalled()
+
+      open = false
+      await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
+      expect(toast.show).toHaveBeenCalledTimes(1)
+    })
+
     // Leaving the reader within the delay: the hint showed over the next
     // page and was spent there.
     it("is withdrawn with the reader, for the next one to offer", async () => {
@@ -293,7 +310,10 @@ describe("VerseSelectionService", () => {
     selection.tap(verses[3])
 
     expect(selection.text()).toEqual(
-      linked("v1 v2 v4\n— Salmo 23 (22),1-2.4", "verseStart=1&verseEnd=4"),
+      linked(
+        "v1 v2 v4\n— Salmo 23 (22),1-2.4",
+        "verseStart=1&verseEnd=4&verses=1-2.4",
+      ),
     )
   })
 

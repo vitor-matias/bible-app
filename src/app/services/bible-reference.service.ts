@@ -54,6 +54,9 @@ const stripDiacritics = (value: string) =>
 const TYPED_NAME_RE = /^(?:[1-3]\D+|\D+)(?=\d)/
 /** The words that may join two references. */
 const JOINING = "e|ou|ver|veja|cfr?|até|ate|ao|também|tambem|depois|ainda"
+/** "joao 3 16", "1 Jo 4 9-10.16": the blank that stands for the comma. */
+const SPACED_VERSE_RE =
+  /^((?:\s*[1-3])?[^\d,;:]+\d+)\s+(?=\d+[a-c]{0,2}(?:\s*[-‐-―−.]\s*\d+[a-c]{0,2})*\s*$)/i
 /** What may stand between the references of a list; not the dot of "1.ª". */
 const JOINT_RE = new RegExp(
   String.raw`([;,]|\.(?!\s*[ªº])|\s(?:(?:${JOINING})\s)+)`,
@@ -96,6 +99,18 @@ const titled = (name: string) =>
 
 const compactName = (name: string) =>
   stripDiacritics(name).replace(/\s+/g, "").toLocaleLowerCase()
+
+/**
+ * What may stand between a book's reference and one that still means that
+ * book: marks, numbers, "nota", "par.", "e". Over the edition's notes, any
+ * other word or a bracket turns back to the note's own book: "At 2,27). O
+ * Reino de Deus (1,12-13" in João is João 1.
+ */
+const SAME_BOOK_GAP_RE =
+  /^(?:[^\p{L}()]|(?:notas?|par|e|ou|ss?|v|[a-c]{1,2})(?!\p{L})|\((?:notas?|n|par\.?|[\d\s-]+)\))*$/iu
+
+/** Words of the notes that are also books' names: "os 12", "na 1.ª", "o número 70". */
+const PLAIN_WORD_RE = /^(?:os?|na|número)$/
 
 /** The end of a one-chapter book's range, "-7" in "Jd 6-7"; not "-2,4", a chapter's. */
 const ONE_CHAPTER_RANGE_RE =
@@ -224,7 +239,9 @@ export class BibleReferenceService {
    * 3", "Atos 2; I Cor 13". For what a reader types only: in the Bible's own
    * notes "Atos" and "I" are mostly words.
    */
-  asTyped(query: string, unread?: string[]): string {
+  asTyped(typed: string, unread?: string[]): string {
+    const spaced = typed.replace(SPACED_VERSE_RE, "$1,")
+    const query = this.asReference(spaced) === undefined ? typed : spaced
     if (unread) return this.readList(query, unread)
     // A joint parts two references only when one starts after it.
     const [first, ...rest] = this.readingsOf(query)
@@ -472,8 +489,10 @@ export class BibleReferenceService {
       used.push([ref.index, ref.index + ref.match.length])
     }
 
+    const own = currentBook?.trim()
+
     // -------- 1) Explicit refs (book present) --------
-    const explicitAnchors: Array<{ index: number; book: string }> = []
+    const explicitAnchors: Array<{ end: number; book: string }> = []
     if (!this.explicitRe) this.rebuildPattern()
     // rebuildPattern guarantees explicitRe is set, but to be safe and satisfy linter:
     const explicitRe = chapterRuns ? this.explicitRunsRe : this.explicitRe
@@ -499,9 +518,10 @@ export class BibleReferenceService {
 
       const start = m.index ?? 0
       const book = gs.book.trim()
+      if (own && PLAIN_WORD_RE.test(book)) continue
       const startChapter = Number(gs.chapter)
 
-      explicitAnchors.push({ index: start, book })
+      explicitAnchors.push({ end: start + m[0].length, book })
       const oneChapter = this.oneChapterBooks.has(compactName(book))
 
       if (gs.endChapterOnly && !oneChapter) {
@@ -566,14 +586,14 @@ export class BibleReferenceService {
       }
     }
 
-    // helper: find nearest explicit book BEFORE a given index
-    const bookBefore = (i: number): string | undefined => {
-      let last: string | undefined
-      for (const a of explicitAnchors) {
-        if (a.index < i) last = a.book
-        else break
-      }
-      return last
+    // The book of a reference at `i` that names none: the last one named, if
+    // the text only lists on from it, else the reader's current one.
+    const bookAt = (i: number): string | undefined => {
+      const last = explicitAnchors.filter(({ end }) => end <= i).at(-1)
+      if (!last) return own
+      return own && !SAME_BOOK_GAP_RE.test(text.slice(last.end, i))
+        ? own
+        : last.book
     }
 
     // -------- 4) Verse-only shorthand: "v.12" / "v.12-13" --------
@@ -621,9 +641,7 @@ export class BibleReferenceService {
       // 24 of the book cited before it.
       if (/\bv\.?\s*$/i.test(text.slice(0, s))) continue
 
-      // Reuse the nearest explicit book in the same sentence before falling back
-      // to the reader's current book context.
-      const book = bookBefore(s) ?? currentBook?.trim()
+      const book = bookAt(s)
       if (!book) continue // no context: skip
 
       const startChapter = Number(gs.chapter)
@@ -676,7 +694,7 @@ export class BibleReferenceService {
       // marker, not a chapter; "(Sl 103; 104)" closes one.
       if (text[e] === ")" && !this.insideParens(text, s)) continue
 
-      const book = bookBefore(s) ?? currentBook?.trim()
+      const book = bookAt(s)
       if (!book) continue // no context: skip
 
       push({

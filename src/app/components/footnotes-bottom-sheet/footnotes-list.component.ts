@@ -26,6 +26,7 @@ import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
     <div
       unifiedGestures
       fontSizeContext="footnotes"
+      fontSizeFrom="reader"
       class="footnotes-container"
     >
       <div class="footnotes-list">

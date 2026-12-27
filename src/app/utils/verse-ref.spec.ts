@@ -1,6 +1,7 @@
 import {
   chapterFirstRef,
   isAddition,
+  parseVerseEnd,
   parseVerseRef,
   printedNumber,
   resolveVerseEndKey,
@@ -69,6 +70,15 @@ describe("verse-ref", () => {
         expect(parseVerseRef(raw)).toBeUndefined()
       },
     )
+  })
+
+  describe("parseVerseEnd", () => {
+    // ?verseStart=9&verses=3.5 marked nothing: the list ends before the start.
+    it("reads a list only where it starts at the link's verseStart", () => {
+      expect(parseVerseEnd(undefined, "3.5", "9")).toBeUndefined()
+      expect(parseVerseEnd("9", "3-5.9", "3")?.number).toBe(9)
+      expect(parseVerseEnd("9", "3-5.9", undefined)?.number).toBe(9)
+    })
   })
 
   describe("storedRange", () => {

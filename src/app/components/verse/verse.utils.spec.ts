@@ -143,7 +143,7 @@ describe("verse.utils", () => {
         [{ type: "single", verse: 1 }],
         crossChapter,
       )
-      expect(result).toEqual({ verseStart: 10 })
+      expect(result).toEqual({ verseStart: 10, verses: "10-2,5" })
     })
 
     it("should return crossChapter verseStart when only crossChapter provided", () => {
@@ -155,15 +155,32 @@ describe("verse.utils", () => {
         endVerse: 1,
       }
       const result = getVerseQueryParams(undefined, crossChapter)
-      expect(result).toEqual({ verseStart: 15 })
+      expect(result).toEqual({ verseStart: 15, verses: "15-4,1" })
     })
 
-    it("spans a list of verses, as the reader takes one range", () => {
+    // «Jo 3,16-3,18» marked to the end of the chapter.
+    it.each([
+      [3, 18, { verseStart: 16, verseEnd: 18 }],
+      [3, 14, { verseStart: 14, verseEnd: 16 }],
+      [2, 4, { verseStart: 16 }],
+    ])("doesn't run on from 3,16 to %i,%i", (endChapter, endVerse, params) => {
+      expect(
+        getVerseQueryParams(undefined, {
+          type: "crossChapterRange",
+          startChapter: 3,
+          startVerse: 16,
+          endChapter,
+          endVerse,
+        }),
+      ).toEqual(params)
+    })
+
+    it("spans a list of verses, and names them", () => {
       const result = getVerseQueryParams([
         { type: "single", verse: 1 },
         { type: "single", verse: 5 },
       ])
-      expect(result).toEqual({ verseStart: 1, verseEnd: 5 })
+      expect(result).toEqual({ verseStart: 1, verseEnd: 5, verses: "1.5" })
     })
 
     // "Mt 18,21-25.32-35" in the index linked 21-25 and dropped 32-35.
@@ -172,7 +189,11 @@ describe("verse.utils", () => {
         { type: "range", start: 21, end: 25 },
         { type: "range", start: 32, end: 35 },
       ])
-      expect(result).toEqual({ verseStart: 21, verseEnd: 35 })
+      expect(result).toEqual({
+        verseStart: 21,
+        verseEnd: 35,
+        verses: "21-25.32-35",
+      })
     })
 
     it("spans a list that names a verse again, as Jo 20,19-23.23", () => {

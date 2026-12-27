@@ -129,3 +129,17 @@ mat-button-toggle {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+
+/* Contrast themes: Material marks the chosen one with a thick border, which
+   the rounded ends cut to a grey wedge. The system's own selection instead. */
+@media (forced-colors: active) {
+  .choice ::ng-deep .mat-button-toggle-checked .mat-button-toggle-button {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .choice ::ng-deep .mat-button-toggle-checked .mat-button-toggle-focus-overlay {
+    display: none;
+  }
+}

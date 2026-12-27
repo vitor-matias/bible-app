@@ -33,7 +33,7 @@ export interface ToastOptions {
   /** The snackbar's button on the web ("" for none); the native toast has none. */
   action?: string
   duration?: number
-  /** Runs when the snackbar's button is pressed (web only). */
+  /** Runs when the snackbar's button, or the whole native toast, is pressed. */
   onAction?: () => void
 }
 
@@ -62,7 +62,16 @@ export class ToastService {
     // It replaces the way back, if that is showing.
     this.returnWatch?.unsubscribe()
     if (this.nativeChrome.enabled) {
-      this.nativeChrome.toast(message)
+      const { onAction, duration = 3000 } = options
+      if (!onAction) {
+        this.nativeChrome.toast(message)
+        return
+      }
+      const hide = this.nativeChrome.toast(message, {
+        symbol: "arrow.forward",
+        onTap: onAction,
+      })
+      setTimeout(hide, duration)
       return
     }
     const snack = this.snackBar.open(message, options.action ?? "Fechar", {
@@ -89,6 +98,7 @@ export class ToastService {
     if (this.nativeChrome.enabled) {
       const hide = this.nativeChrome.toast(undoLabel, {
         symbol: "arrow.uturn.backward",
+        undone: message,
         onTap: undo,
       })
       this.hideOffText(hide)

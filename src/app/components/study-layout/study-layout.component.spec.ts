@@ -762,11 +762,12 @@ describe("StudyLayoutComponent", () => {
       expect(trail.entries.map((e) => e.label)).toEqual(["Gn 2", "Gn 3"])
     })
 
-    it("keeps the verse the address names, for the way back", async () => {
+    it.each([
+      ["/gn/3?verseStart=12&q=x", { verseStart: "12" }],
+      ["/gn/3?verseStart=1&verses=1-3.5", { verseStart: "1", verses: "1-3.5" }],
+    ])("keeps the verses %s names, for the way back", async (url, params) => {
       await render()
-      vi.spyOn(TestBed.inject(Router), "url", "get").mockReturnValue(
-        "/gn/3?verseStart=12&q=x",
-      )
+      vi.spyOn(TestBed.inject(Router), "url", "get").mockReturnValue(url)
       fixture.componentInstance.chapter.set({
         bookId: "gen",
         number: 3,
@@ -775,7 +776,7 @@ describe("StudyLayoutComponent", () => {
       fixture.detectChanges()
 
       const trail = TestBed.inject(ReadingTrailService)
-      expect(trail.entries.at(-1)?.queryParams).toEqual({ verseStart: "12" })
+      expect(trail.entries.at(-1)?.queryParams).toEqual(params)
     })
 
     it("names an introduction as one", async () => {
@@ -1219,6 +1220,22 @@ describe("StudyLayoutComponent", () => {
       expect(layout()["pointerHeld"]).toBe(false)
     })
 
+    // The bar coming up moves the text past it, right after the reader's click.
+    it("does not count the scroll that uncovers the verse chosen", async () => {
+      await render()
+      layout()["lastReaderInput"] = performance.now()
+      const selection = TestBed.inject(VerseSelectionService)
+      selection.setChapter(
+        { id: "gen" } as Book,
+        2,
+        fixture.componentInstance.verses,
+      )
+      selection.tap(fixture.componentInstance.verses[0])
+      TestBed.tick()
+
+      expect(layout()["lastReaderInput"]).toBe(Number.NEGATIVE_INFINITY)
+    })
+
     it("counts a scroll after a scrolling key, and not one after j", async () => {
       await render()
       const pane = fixture.nativeElement.querySelector(
@@ -1307,6 +1324,31 @@ describe("StudyLayoutComponent", () => {
     await fixture.whenStable()
 
     expect(getComputedStyle(text).marginBottom).toBe("72px")
+  })
+
+  // The bar lay over the chapter's last verses, with no scrolling them clear.
+  it("leaves room under the text for the bar of verses chosen", async () => {
+    await render()
+    const host = fixture.nativeElement as HTMLElement
+    host.querySelector(".text-container")?.classList.add("study-active")
+    const text = host.querySelector(".bookBlock") as HTMLElement
+    const bar = document.createElement("div")
+    bar.className = "verse-selection-bar"
+    document.body.append(bar)
+    document.documentElement.style.setProperty(
+      "--selection-bar-height",
+      "100px",
+    )
+    try {
+      expect(getComputedStyle(text).marginBottom).toBe("124px")
+
+      fixture.componentInstance.autoScroll.set(true)
+      await fixture.whenStable()
+      expect(getComputedStyle(text).marginBottom).toBe("172px")
+    } finally {
+      document.documentElement.style.removeProperty("--selection-bar-height")
+      bar.remove()
+    }
   })
 
   // Choosing a verse is the reader's own, by a tap or click on its text, and it

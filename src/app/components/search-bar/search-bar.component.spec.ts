@@ -27,6 +27,14 @@ describe("SearchBarComponent", () => {
     expect(input.maxLength).toBe(200)
   })
 
+  // «Rm 8» became «Em 8» on the way.
+  it("leaves a reference as typed", () => {
+    const input = (fixture.nativeElement as HTMLElement).querySelector(
+      ".search-input",
+    ) as HTMLInputElement
+    expect(input.getAttribute("autocorrect")).toBe("off")
+  })
+
   // A side navigation bar or notch in landscape covered Back and the field.
   it("keeps its contents clear of side system bars", () => {
     const host = fixture.nativeElement as HTMLElement

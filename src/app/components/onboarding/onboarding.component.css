@@ -85,6 +85,16 @@
   }
 }
 
+/* On its side a phone has the width for the buttons in one row: they stay in
+   sight, as «Seguinte» and «Saltar» were below the fold. */
+@media (max-height: 500px) and (min-width: 480px) {
+  .actions {
+    position: sticky;
+    bottom: 0;
+    background: var(--card-background);
+  }
+}
+
 .title {
   margin: 0 0 8px;
   font-size: 22px;

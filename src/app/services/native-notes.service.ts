@@ -161,7 +161,7 @@ export class NativeNotesService {
       warning: this.marks.unsaved()
         ? WARNING + (entries.length ? WARNING_ADVICE : "")
         : null,
-      canSave: entries.length > 0,
+      canSave: this.backup.canSave(),
       empty:
         "Ainda não há notas nem sublinhados. Toque num versículo para o sublinhar ou escrever uma nota.",
       entries: entries.map((entry) => notesSheetEntry(entry, chapters())),
