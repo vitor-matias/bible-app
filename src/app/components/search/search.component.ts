@@ -587,11 +587,10 @@ export class SearchComponent {
    * still under way, nor the psalm choice or a failure: those search again.
    */
   private remember(): void {
-    // The field emptied: nothing to come back to.
-    if (!this.fieldText && this.inputRevision) {
-      this.memory.last = null
-      return
-    }
+    // The field emptied: nothing for the header to reopen, but the list is
+    // still there to open a result from, and come Back to.
+    const cleared = !this.fieldText && this.inputRevision > 0
+    if (cleared && this.memory.last) this.memory.last.cleared = true
     if (
       !this.hasSearched ||
       this.searching ||
@@ -611,6 +610,7 @@ export class SearchComponent {
       storedMatches: this.storedMatches,
       scrollTop: this.scrolledTo,
       pageScrollTop: this.pageScrolledTo,
+      cleared,
     }
   }
 

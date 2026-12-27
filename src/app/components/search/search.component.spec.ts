@@ -1355,7 +1355,8 @@ describe("SearchComponent", () => {
 
       fixture.destroy()
 
-      expect(TestBed.inject(SearchMemoryService).last).toBeNull()
+      // Kept for Back from a result, not for the header.
+      expect(TestBed.inject(SearchMemoryService).last?.cleared).toBe(true)
     })
 
     it("is kept with the results for Back", async () => {

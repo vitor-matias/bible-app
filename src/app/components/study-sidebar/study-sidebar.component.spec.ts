@@ -721,6 +721,28 @@ describe("StudySidebarComponent", () => {
       expect(inView()).toBe(true)
     })
 
+    it("keeps the book's name pinned over its chapters", async () => {
+      setInputs({
+        books: [psalms],
+        book: psalms,
+        chapters: chapters(150),
+        selectedChapter: 120,
+      })
+      await fixture.whenStable()
+
+      const name = nav().querySelector(".chapters-head") as HTMLElement
+      const head = nav().querySelector(".rail-head") as HTMLElement
+      expect(name.textContent).toContain("Salmos")
+      expect(nav().scrollTop).toBeGreaterThan(0)
+      const at = name.getBoundingClientRect()
+      expect(at.top).toBeGreaterThanOrEqual(
+        head.getBoundingClientRect().bottom - 1,
+      )
+      expect(at.bottom).toBeLessThanOrEqual(
+        nav().getBoundingClientRect().bottom,
+      )
+    })
+
     it("follows a new chapter, and moves nothing but the rail", async () => {
       setInputs({
         books: [psalms],

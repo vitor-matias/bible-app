@@ -476,6 +476,11 @@ describe("HeaderComponent", () => {
     const sought = () => fixture.componentInstance["lastSearch"]
     expect(sought()).toBeNull()
 
+    TestBed.inject(SearchMemoryService).last = {
+      term: "luz",
+      cleared: true,
+    } as SearchSnapshot
+    expect(sought()).toBeNull()
     TestBed.inject(SearchMemoryService).last = { term: "luz" } as SearchSnapshot
 
     expect(sought()).toEqual({ q: "luz" })

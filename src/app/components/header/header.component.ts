@@ -151,7 +151,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   /** The website's search button goes back to the last search, if any. */
   protected get lastSearch(): { q: string } | null {
     const kept = this.searchMemory.last
-    return kept ? { q: kept.term } : null
+    return kept && !kept.cleared ? { q: kept.term } : null
   }
 
   get isIndex(): boolean {

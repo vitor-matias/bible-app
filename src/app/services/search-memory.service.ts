@@ -13,6 +13,8 @@ export interface SearchSnapshot {
   scrollTop: number
   /** The page's own scroll, under offers taller than it. */
   pageScrollTop: number
+  /** The field was emptied: kept for Back, not for the header's search button. */
+  cleared?: boolean
 }
 
 /** Marks the navigation of «Voltar à pesquisa» (ToastService). */
