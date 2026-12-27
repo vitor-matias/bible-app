@@ -440,6 +440,32 @@ describe("VerseSelectionBarComponent", () => {
       fixture.nativeElement.remove()
     })
 
+    // Turned sideways, the text laid out anew left it off screen.
+    it("keeps the chosen verse on screen after a resize", async () => {
+      create()
+      const text = document.createElement("div")
+      text.className = "mat-drawer-content"
+      text.style.cssText = "position: fixed; inset: 0; overflow: auto"
+      text.innerHTML = `<div style="height: 900px"></div>
+        <verse id="1" style="display: block; height: 50px"></verse>
+        <div style="height: 900px"></div>`
+      document.body.append(text)
+      selection.tap(verses[0])
+      fixture.detectChanges()
+      await fixture.whenStable()
+      text.scrollTop = 1500
+
+      window.dispatchEvent(new Event("resize"))
+      await new Promise((resolve) => setTimeout(resolve, 350))
+
+      const { top, bottom } = (
+        text.querySelector("verse") as HTMLElement
+      ).getBoundingClientRect()
+      expect(top).toBeGreaterThanOrEqual(0)
+      expect(bottom).toBeLessThanOrEqual(innerHeight)
+      text.remove()
+    })
+
     // The apps draw their own bar, over the bottom inset: nothing scrolled.
     it("uncovers the verse from the apps' bar", async () => {
       create(true)

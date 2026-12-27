@@ -142,6 +142,39 @@ export class VerseSelectionBarComponent {
     this.selection.cancel()
   }
 
+  private resized?: ReturnType<typeof setTimeout>
+
+  /** A rotation or a fold lays the text out anew: the verse chosen stays on screen. */
+  @HostListener("window:resize")
+  onResize(): void {
+    clearTimeout(this.resized)
+    // After the reader has put its own place back.
+    this.resized = setTimeout(() => {
+      const [verse] = this.selection.verses()
+      if (verse) this.reveal(verse)
+    }, 300)
+  }
+
+  private reveal(verse: Verse): void {
+    const element = this.document.querySelector<HTMLElement>(
+      `verse[id="${verse.number}"]`,
+    )
+    const scroller = element?.closest<HTMLElement>(
+      ".mat-drawer-content, .study-pane",
+    )
+    if (!element || !scroller) return
+    const { top, bottom } = element.getBoundingClientRect()
+    const ceiling = Math.max(
+      scroller.getBoundingClientRect().top,
+      this.native ? this.inset("top") : 0,
+    )
+    const floor = this.document.defaultView?.innerHeight ?? 0
+    if (bottom <= ceiling || top >= floor) {
+      scroller.scrollBy({ top: top - ceiling - 8 })
+    }
+    this.uncover(verse)
+  }
+
   @HostListener("document:copy", ["$event"])
   onCopy(event: ClipboardEvent): void {
     if (this.native || !this.selection.count() || !event.clipboardData) return

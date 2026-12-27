@@ -229,7 +229,9 @@ final class NoteController: UITableViewController, UITextViewDelegate, UISheetPr
             let quarter = (view.window?.bounds.height ?? visible) / 4
             height = min(whole.rounded(.up), max(3 * line, min(quarter, height - peek)).rounded(.down))
         }
-        height = max(minimumFieldHeight, height)
+        // Sideways the keyboard can leave less than the floor: a field kept taller
+        // had the line being typed under it.
+        height = max(min(minimumFieldHeight, max(44, visible.rounded(.down) - 16)), height)
         guard abs(height - field) > 0.5, field > 0 else { return }
         fieldHeight.constant = height
         UIView.performWithoutAnimation { tableView.performBatchUpdates(nil) }
