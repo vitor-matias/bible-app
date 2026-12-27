@@ -189,6 +189,12 @@
   -webkit-hyphenate-limit-after: 4;
 }
 
+/* A chapter's title at the largest sizes on a narrow screen: a word too short
+   to hyphenate broke anywhere («Montanh/a»). Never under the text's size. */
+.large-text .bookBlock h3 {
+  font-size: min(125%, max(100%, 12vw / var(--text-zoom, 1)));
+}
+
 /* outlined.css only styles .material-symbols-outlined, but Angular Material
    tags icons with `material-icons`; both must resolve to the Symbols font. */
 .material-symbols-outlined, .material-icons {

@@ -939,6 +939,26 @@ describe("global styles", () => {
       container.remove()
     })
 
+    // «Montanh/a» at 320px and 220%: eight letters, too few to hyphenate.
+    it("holds a chapter's title to the text's size on a narrow screen", () => {
+      const container = document.createElement("div")
+      container.className = "large-text"
+      container.innerHTML = '<div class="bookBlock"><h3>Montanha</h3></div>'
+      document.body.append(container)
+      const size = (text: string) => {
+        container.style.fontSize = text
+        return getComputedStyle(container.querySelector("h3") as HTMLElement)
+          .fontSize
+      }
+      try {
+        // Text so large that the screen is narrow for it, and one it is wide for.
+        expect(size("200px")).toBe("210px")
+        expect(size("20px")).toBe("26.25px")
+      } finally {
+        container.remove()
+      }
+    })
+
     // «O BOM PAS-/TOR»: iOS ignores hyphenate-limit-chars. Chromium drops the
     // -webkit- limits from its parsed rules, so only the sheet's text has them.
     it("limits their hyphens to long words on iOS too", async () => {
