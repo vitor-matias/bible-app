@@ -4484,6 +4484,15 @@ describe("AutoScrollControlsComponent +365 mode", () => {
     )
   })
 
+  // Study mode makes the player on the 🎧 tap, its lookup still on the way.
+  it("doesn't flash the scroll buttons while the asked-for player loads", async () => {
+    startListening()
+    render("exo", 5)
+    expect(find(".auto-scroll-controls")).toBeNull()
+    await answer([day3])
+    expect(find(".audio-player, .audio-mini")).not.toBeNull()
+  })
+
   describe("in the paged view", () => {
     beforeEach(() => fixture.componentRef.setInput("paged", true))
 

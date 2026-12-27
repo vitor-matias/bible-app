@@ -380,6 +380,8 @@ mat-button-toggle:has(:focus-visible) {
    the page as its containing block. */
 .study-chrome .menuButton.mat-mdc-icon-button {
   position: relative;
+  top: auto;
+  translate: none;
   width: 44px;
   min-width: 44px;
   height: 44px;

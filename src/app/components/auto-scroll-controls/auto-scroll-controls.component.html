@@ -1,5 +1,5 @@
 <!-- No text to scroll (the +365 plan's page): the player alone. -->
-@if (!native && (audioMode() || !(paged() || noText()))) {
+@if (!native && (audioMode() || !(paged() || noText() || awaitingAudio()))) {
 <div class="auto-scroll-controls" [class.audio]="audioMode()" [class.in-column]="inColumn()">
   @if (audioMode() && player.collapsed()) {
   <!-- Tucked away: still playing, still reading along; the card a tap away. -->

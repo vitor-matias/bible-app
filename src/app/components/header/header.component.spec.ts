@@ -972,6 +972,17 @@ describe("HeaderComponent", () => {
       expect(chrome().querySelector(".menuButton")).not.toBeNull()
     })
 
+    // The toolbar's pinning offset still moved it, half out of the bar.
+    it("keeps the menu button where the one row puts it", () => {
+      study.layoutDrawn.set(true)
+      render()
+      const top = (selector: string) =>
+        fixture.nativeElement.querySelector(selector).getBoundingClientRect()
+          .top
+
+      expect(top(".study-chrome .menuButton")).toBe(top(".chrome-lead"))
+    })
+
     // The reader's floating arrows are not in this layout: the chrome row has them.
     describe("the chapter steps in the one-row chrome", () => {
       const step = (which: "prev" | "next") =>

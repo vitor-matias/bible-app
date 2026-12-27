@@ -572,6 +572,11 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     )
   })
 
+  /** The player asked for, its episode not yet here: no scroll buttons meanwhile. */
+  protected readonly awaitingAudio = computed(
+    () => this.player.mode() === "audio" && this.episodes.isLoading(),
+  )
+
   /**
    * 🎧 offered while scrolling: an episode, or the last chapter's while the
    * next one's is looked up, so turning chapters doesn't flash it away.
