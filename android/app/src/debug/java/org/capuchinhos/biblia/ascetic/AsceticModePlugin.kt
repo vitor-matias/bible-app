@@ -37,5 +37,12 @@ class AsceticModePlugin : Plugin() {
     }
 }
 
-/** Time under [sheet] is not reading, but for the footnotes, a part of it. */
-internal fun coversText(sheet: Sheet?): Boolean = sheet != null && sheet !is Sheet.Footnotes
+/**
+ * Time under [sheet] is not reading, but for the footnotes, a part of it: in
+ * their own sheet, or first in the note's (not opened to write, from the pencil).
+ */
+internal fun coversText(sheet: Sheet?): Boolean = when (sheet) {
+    null, is Sheet.Footnotes -> false
+    is Sheet.Note -> sheet.state.footnotes == null || sheet.state.noteFirst
+    else -> true
+}

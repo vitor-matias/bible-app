@@ -1680,6 +1680,15 @@ final class NoteWithFootnotesTests: XCTestCase {
         NoteController(state: state(options), onInput: { _ in }, onDelete: {}, onClose: { _ in }, onLink: onLink)
     }
 
+    func testAsceticTimeGoesOnOnlyWhenAFootnoteOpenedIt() {
+        func covers(_ options: [String: Any]) -> Bool {
+            AsceticModePlugin.coversText(UINavigationController(rootViewController: sheet(options)))
+        }
+        XCTAssertFalse(covers(["title": "Sl 119,1", "footnotes": footnotes]))
+        XCTAssertTrue(covers(["title": "Sl 119,1", "footnotes": footnotes, "noteFirst": true]))
+        XCTAssertTrue(covers(["title": "Sl 119,1"]))
+    }
+
     private func textViews(_ view: UIView) -> [UITextView] {
         ((view as? UITextView).map { [$0] } ?? []) + view.subviews.flatMap(textViews)
     }

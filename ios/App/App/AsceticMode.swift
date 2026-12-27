@@ -123,10 +123,15 @@ final class AsceticModePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { _ = AsceticMode.shared }
     }
 
-    /// Time under a sheet is not reading, but for the footnotes, a part of it.
+    /// Time under a sheet is not reading, but for the footnotes, a part of it: in
+    /// their own sheet, or first in the note's (not opened to write, from the pencil).
     static func coversText(_ presented: UIViewController?) -> Bool {
         guard let presented else { return false }
-        return !((presented as? UINavigationController)?.viewControllers.first is FootnotesController)
+        switch (presented as? UINavigationController)?.viewControllers.first {
+        case is FootnotesController: return false
+        case let note as NoteController: return note.state.footnotes == nil || note.state.noteFirst
+        default: return true
+        }
     }
 
     @objc func covered(_ call: CAPPluginCall) {
