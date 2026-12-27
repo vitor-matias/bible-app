@@ -1349,13 +1349,26 @@ describe("SearchComponent", () => {
       expect(memory.last).toBe(kept)
     })
 
-    it("remembers nothing once the field was emptied", async () => {
+    // The list stays up once the field is emptied: a result opens from it.
+    it("finds the list on Back after the field was emptied, not for the header", async () => {
+      apiService.search.mockReturnValue(page(1))
+      await choose("jhn")
+      void component.onTyping("")
+
+      comeBack()
+      await fixture.whenStable()
+
+      expect(apiService.search).not.toHaveBeenCalled()
+      expect(component.books).toBe("jhn")
+      expect(TestBed.inject(SearchMemoryService).last?.term).toBe("luz")
+    })
+
+    it("marks the search as emptied, for the header", async () => {
       await choose("jhn")
       void component.onTyping("")
 
       fixture.destroy()
 
-      // Kept for Back from a result, not for the header.
       expect(TestBed.inject(SearchMemoryService).last?.cleared).toBe(true)
     })
 
