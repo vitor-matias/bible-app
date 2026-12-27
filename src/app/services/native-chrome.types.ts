@@ -45,8 +45,6 @@ export type NativeChromeAction =
         | "scroll-top"
         /** A tap on the toast's button; handled here (toast). */
         | "toast-action"
-        /** The ✕ of a button toast. */
-        | "toast-closed"
         /** A tap on the passage left while the bars hide; handled here. */
         | "show-bars"
         /** The selection bar's buttons (ReaderChrome.selection). */
@@ -87,6 +85,8 @@ export type NativeChromeAction =
   /** The text of the file picked; null when it was too big (BACKUP_MAX_BYTES) or couldn't be read. */
   | { id: "notes-restore"; text: string | null }
   | { id: "notes-closed" }
+  /** The ✕ of a button toast: `seq` is the one it was shown with. */
+  | { id: "toast-closed"; seq?: number }
   | { id: "footnote-link"; index: number }
   /** The note sheet's text, as it changes and when it closes; its delete. */
   | { id: "note-input" | "note-closed"; text: string }
@@ -500,6 +500,7 @@ export interface NativeChromePlugin {
     button?: boolean
     symbol?: string
     undone?: string
+    seq?: number
   }): Promise<void>
   /** Takes the toast down, if one is showing. */
   hideToast(): Promise<void>

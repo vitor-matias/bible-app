@@ -9,8 +9,8 @@ import {
   NavigationStart,
   Router,
 } from "@angular/router"
-import { type Observable, Subscription, timer } from "rxjs"
-import { filter, take, takeUntil } from "rxjs/operators"
+import { type Observable, of, Subscription, timer } from "rxjs"
+import { filter, switchMap, take, takeUntil } from "rxjs/operators"
 import { TwoActionSnackComponent } from "../components/two-action-snackbar/two-action-snackbar.component"
 import { passageLabel } from "../utils/passage-label"
 import {
@@ -49,6 +49,13 @@ export interface ToastOptions {
  */
 /** How long an undo is offered: the longest Material allows, for a slow hand. */
 export const UNDO_MS = 10_000
+
+/**
+ * The longest a shell keeps a plain toast up (iOS's Toast.swift).
+ * shortcut: the shells don't say when one goes; have them say it if the wait
+ * after a short one bothers.
+ */
+const NATIVE_TOAST_MS = 5_000
 
 /** A toast that short ones only cover (ToastService.stand). */
 interface Standing {
@@ -142,7 +149,14 @@ export class ToastService {
     return (gone) => {
       if (!standing || standing !== this.standing) return
       standing.back = gone()
-        .pipe(take(1))
+        .pipe(
+          take(1),
+          switchMap(() =>
+            this.nativeChrome.enabled
+              ? this.nativeChrome.afterNotes()
+              : of(null),
+          ),
+        )
         .subscribe(() => {
           if (this.puts !== shown) return
           standing.back = undefined
@@ -160,8 +174,8 @@ export class ToastService {
     this.clearAction()
     if (this.nativeChrome.enabled) {
       const { onAction, duration = 3000 } = options
-      // The shell doesn't say when one goes: it has its time.
-      const gone = () => timer(duration)
+      // The shell doesn't say when one goes: the longest it may stay.
+      const gone = () => timer(Math.max(duration, NATIVE_TOAST_MS))
       if (!onAction) return { hide: this.nativeChrome.toast(message), gone }
       const hide = this.nativeChrome.toast(message, {
         symbol: "arrow.forward",
@@ -363,11 +377,37 @@ export class ToastService {
     chapter: number,
     verses: string | undefined,
   ): void {
+    const said = this.continuation(book, chapter, verses)
+    if (!said) return
+    // It is about this chapter's text: gone with it, or «Abrir» led from
+    // another book to this one's next chapter.
+    this.put(said.message, said.options, (end) =>
+      this.router.events
+        .pipe(
+          filter(
+            (event) =>
+              event instanceof NavigationEnd &&
+              !this.isPassage(event.urlAfterRedirects, book, chapter),
+          ),
+          take(1),
+        )
+        .subscribe(end),
+    )
+    this.cutToLastVerse(book, chapter, said.endChapter, said.endVerse)
+  }
+
+  /** What «Continua em» says and opens; undefined for a range that ends here. */
+  private continuation(
+    book: Pick<Book, "id" | "shortName" | "chapterCount">,
+    chapter: number,
+    verses: string | undefined,
+  ) {
     const end = /-(\d+),(\d+)$/.exec(verses ?? "")
-    if (!end) return
+    if (!end) return undefined
     const [endChapter, endVerse] = end.slice(1).map(Number)
     // «Mt 28,16-29,5»: there is no chapter 29 to go on to.
-    if (endChapter <= chapter || endChapter > book.chapterCount) return
+    if (endChapter <= chapter || endChapter > book.chapterCount)
+      return undefined
     const next = chapter + 1
     const rest = next < endChapter ? `1-${endChapter},${endVerse}` : undefined
     const label = passageLabel(
@@ -388,21 +428,7 @@ export class ToastService {
         })
       },
     }
-    // It is about this chapter's text: gone with it, or «Abrir» led from
-    // another book to this one's next chapter.
-    this.put(`Continua em ${label}`, options, (end) =>
-      this.router.events
-        .pipe(
-          filter(
-            (event) =>
-              event instanceof NavigationEnd &&
-              !this.isPassage(event.urlAfterRedirects, book, chapter),
-          ),
-          take(1),
-        )
-        .subscribe(end),
-    )
-    this.cutToLastVerse(book, chapter, endChapter, endVerse)
+    return { message: `Continua em ${label}`, options, endChapter, endVerse }
   }
 
   /**
@@ -415,16 +441,24 @@ export class ToastService {
     endChapter: number,
     endVerse: number,
   ): void {
-    const shown = this.puts
     const standing = this.standing
     void this.offlineData
       .getCachedChapterAsync(book.id, endChapter)
       .then((end) => {
         const last = lastPrintedVerse(end?.verses ?? [])
         // Used, closed or left behind while the chapter was read.
-        if (this.standing !== standing || this.puts !== shown) return
+        if (!standing || this.standing !== standing) return
         if (!last || endVerse <= last) return
-        this.showContinuation(book, chapter, `1-${endChapter},${last}`)
+        const verses = `1-${endChapter},${last}`
+        if (!standing.back) {
+          this.showContinuation(book, chapter, verses)
+          return
+        }
+        // Covered by a short toast: said so when it comes back.
+        const cut = this.continuation(book, chapter, verses)
+        if (!cut) return
+        standing.present = (gone) =>
+          this.open(cut.message, cut.options, gone).hide
       })
       .catch(() => {})
   }

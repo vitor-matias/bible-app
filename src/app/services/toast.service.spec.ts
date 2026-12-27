@@ -14,7 +14,7 @@ import {
   type MatSnackBarRef,
 } from "@angular/material/snack-bar"
 import { provideRouter, Router } from "@angular/router"
-import { Subject } from "rxjs"
+import { of, Subject } from "rxjs"
 import type { Mock } from "vitest"
 import { TwoActionSnackComponent } from "../components/two-action-snackbar/two-action-snackbar.component"
 import { createSpyObj, lastCall, type SpyObj } from "../testing/spy-obj"
@@ -34,6 +34,7 @@ describe("ToastService", () => {
   let nativeChrome: {
     enabled: boolean
     toast: Mock
+    afterNotes: Mock
   }
   /** What takes the glass toast down (NativeChromeService.toast). */
   let hideToast: Mock
@@ -48,6 +49,7 @@ describe("ToastService", () => {
     nativeChrome = {
       enabled: native,
       toast: vi.fn().mockName("toast").mockReturnValue(hideToast),
+      afterNotes: vi.fn(() => of(null)),
     }
     TestBed.configureTestingModule({
       providers: [
@@ -269,6 +271,53 @@ describe("ToastService", () => {
     })
   }
 
+  it("brings the way back only once the notes sheet closed", async () => {
+    vi.useFakeTimers()
+    const service = create(true)
+    const closed = new Subject<void>()
+    nativeChrome.afterNotes.mockReturnValue(closed)
+    service.showReturnToIndex("fe")
+
+    service.show("Copiado")
+    await vi.advanceTimersByTimeAsync(UNDO_MS)
+    expect(nativeChrome.toast).toHaveBeenCalledTimes(2)
+    closed.next()
+
+    expect(nativeChrome.toast).toHaveBeenCalledTimes(3)
+  })
+
+  it("corrects «Continua em» under a short toast, without replacing that", async () => {
+    const service = create(false)
+    const gone = new Subject<void>()
+    snackBar.open.mockReturnValue({
+      onAction: () => new Subject<void>(),
+      afterDismissed: () => gone,
+      dismiss: vi.fn(),
+    } as unknown as ReturnType<MatSnackBar["open"]>)
+    let read: (chapter: Chapter) => void = () => {}
+    vi.spyOn(
+      TestBed.inject(OfflineDataService),
+      "getCachedChapterAsync",
+    ).mockReturnValue(
+      new Promise((resolve) => {
+        read = resolve
+      }),
+    )
+    service.showContinuation(
+      { id: "isa", shortName: "Isaías", chapterCount: 66 },
+      8,
+      "23-9,60",
+    )
+
+    service.show("Copiado")
+    read({ verses: [{ number: 20 }] } as Chapter)
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(snackBar.open).toHaveBeenCalledTimes(2)
+    gone.next()
+
+    expect(lastCall(snackBar.open)[0]).toBe("Continua em Isaías 9,1-20")
+  })
+
   // «Copiado» took «Voltar para …» away for good.
   describe("a short toast over the way back", () => {
     const setUp = async (native: boolean) => {
@@ -327,7 +376,8 @@ describe("ToastService", () => {
       service.showReturnToIndex("fe")
 
       service.show("Copiado")
-      await vi.advanceTimersByTimeAsync(2999)
+      // iOS keeps a long one up for 5 s.
+      await vi.advanceTimersByTimeAsync(4999)
       expect(shown()).toBe(1)
       await vi.advanceTimersByTimeAsync(1)
 

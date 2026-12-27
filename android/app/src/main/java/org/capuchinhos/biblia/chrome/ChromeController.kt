@@ -151,6 +151,8 @@ data class Toast(
     val undone: String? = null,
     val fromNotes: Boolean = false,
     val forward: Boolean = false,
+    /** The web app's number for it, sent back when its ✕ closes it. */
+    val seq: Int? = null,
 )
 
 /**
@@ -572,8 +574,8 @@ class ChromeController(
     // MARK: Toast
 
     /** As a [button], tapping the snackbar's button sends toast-action. */
-    fun showToast(message: String, button: Boolean, undone: String? = null, forward: Boolean = false) {
-        toast = Toast(nextToastId++, message, button, undone, fromNotes = sheet is Sheet.Notes, forward = forward)
+    fun showToast(message: String, button: Boolean, undone: String? = null, forward: Boolean = false, seq: Int? = null) {
+        toast = Toast(nextToastId++, message, button, undone, fromNotes = sheet is Sheet.Notes, forward = forward, seq = seq)
     }
 
     /** The web app took it down: the way back it offered is gone. */
@@ -582,7 +584,7 @@ class ChromeController(
     }
 
     /** The reader closed the button toast. */
-    fun toastClosed() = send("toast-closed")
+    fun toastClosed(closed: Toast) = send("toast-closed", JSObject().apply { closed.seq?.let { put("seq", it) } })
 
     fun toastDone(done: Toast, tapped: Boolean) {
         if (tapped) send("toast-action")

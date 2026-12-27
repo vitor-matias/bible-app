@@ -2,7 +2,8 @@ import { OverlayContainer } from "@angular/cdk/overlay"
 import { DOCUMENT } from "@angular/common"
 import { Injectable, inject, NgZone } from "@angular/core"
 import { Capacitor } from "@capacitor/core"
-import { Subject } from "rxjs"
+import { type Observable, of, Subject } from "rxjs"
+import { filter, take } from "rxjs/operators"
 import type { OnboardingResult } from "../components/onboarding/onboarding.component"
 import type { NativeOnboardingStep } from "../components/onboarding/onboarding-content"
 import { NATIVE_CHROME_PLUGIN } from "../tokens"
@@ -165,6 +166,8 @@ export class NativeChromeService {
         } else if (action.id === "show-bars") {
           this.setCollapsed(false)
         } else if (action.id === "toast-closed") {
+          // Late, for a toast another has replaced: not that one's close.
+          if (action.seq !== this.toastCount) return
           const closed = this.toastClosed
           this.toastClosed = undefined
           this.toastAction = undefined
@@ -174,6 +177,7 @@ export class NativeChromeService {
           this.toastAction = undefined
           run?.()
         } else {
+          if (action.id === "notes-closed") this.notesUp = false
           this.actionSubject.next(action)
         }
       }),
@@ -298,7 +302,21 @@ export class NativeChromeService {
   /** Whether the sheet came up; it doesn't over another one. */
   showNotes(state: NotesSheetState): Promise<boolean> {
     if (!this.enabled) return Promise.resolve(false)
-    return presented(this.plugin.showNotes(state))
+    return presented(this.plugin.showNotes(state)).then((up) => {
+      if (up) this.notesUp = true
+      return up
+    })
+  }
+
+  private notesUp = false
+
+  /** Emits once «As minhas notas» isn't up: a toast raised now would show in it. */
+  afterNotes(): Observable<unknown> {
+    if (!this.notesUp) return of(null)
+    return this.actionSubject.pipe(
+      filter((action) => action.id === "notes-closed"),
+      take(1),
+    )
   }
 
   updateNotes(state: NotesSheetState): void {
@@ -325,6 +343,7 @@ export class NativeChromeService {
           ? {
               message,
               button: true,
+              seq: shown,
               ...(symbol && { symbol }),
               ...(undone && { undone }),
             }

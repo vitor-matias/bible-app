@@ -15,6 +15,7 @@ import {
 } from "./native-chrome.service"
 import type {
   NativeChromeAction,
+  NotesSheetState,
   ReaderChrome,
   SearchChrome,
 } from "./native-chrome.types"
@@ -698,6 +699,7 @@ describe("NativeChromeService", () => {
       expect(plugin.showToast).toHaveBeenCalledWith({
         message: "Voltar para Gn 1,3",
         button: true,
+        seq: expect.any(Number),
         symbol: "arrow.uturn.backward",
       })
     })
@@ -710,6 +712,7 @@ describe("NativeChromeService", () => {
       expect(plugin.showToast).toHaveBeenLastCalledWith({
         message: "Nota apagada. Toque para desfazer.",
         button: true,
+        seq: expect.any(Number),
         undone: "Nota apagada",
       })
     })
@@ -727,15 +730,33 @@ describe("NativeChromeService", () => {
 
     it("says when its ✕ closed it, but not for a toast it replaced", () => {
       const onClose = vi.fn()
+      const seq = () => lastCall(plugin.showToast)[0].seq as number
       service.toast("Voltar para Gn 1,3", { onTap: vi.fn(), onClose })
-      listener("action")({ id: "toast-closed" })
-      listener("action")({ id: "toast-closed" })
+      const first = seq()
+      listener("action")({ id: "toast-closed", seq: first })
+      listener("action")({ id: "toast-closed", seq: first })
       expect(onClose).toHaveBeenCalledTimes(1)
 
-      service.toast("Voltar para Gn 1,3", { onTap: vi.fn(), onClose })
-      service.toast("Copiado")
-      listener("action")({ id: "toast-closed" })
+      // The first one's close, late: not the second's.
+      service.toast("Voltar para Gn 1,4", { onTap: vi.fn(), onClose })
+      listener("action")({ id: "toast-closed", seq: first })
       expect(onClose).toHaveBeenCalledTimes(1)
+      listener("action")({ id: "toast-closed", seq: seq() })
+      expect(onClose).toHaveBeenCalledTimes(2)
+    })
+
+    it("waits for the notes sheet to close before saying so", async () => {
+      const after = vi.fn()
+      service.afterNotes().subscribe(after)
+      expect(after).toHaveBeenCalledTimes(1)
+
+      plugin.showNotes.mockResolvedValue({ presented: true })
+      await service.showNotes({} as NotesSheetState)
+      service.afterNotes().subscribe(after)
+      expect(after).toHaveBeenCalledTimes(1)
+      listener("action")({ id: "notes-closed" })
+
+      expect(after).toHaveBeenCalledTimes(2)
     })
 
     it("forgets the action once another toast replaces it", () => {
