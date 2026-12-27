@@ -886,6 +886,8 @@ final class NativeAudioTests: XCTestCase {
         settle()
         XCTAssertEqual(released, 0)
         plugin.load(call(["id": "a", "url": ""]))
+        // Readied again for the card at once: silent, so still given back.
+        plugin.load(call(["id": "a", "url": try silence("readied").absoluteString]))
         settle()
         XCTAssertEqual(released, 1)
         plugin.reset(call([:]))

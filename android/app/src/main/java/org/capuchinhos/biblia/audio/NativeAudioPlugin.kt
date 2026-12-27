@@ -253,12 +253,16 @@ class NativeAudioPlugin : Plugin() {
                     if (shouldStopForeground(heldSince, SystemClock.elapsedRealtime())) {
                         wantPlay = false
                         stopped()
+                    } else if (cur?.failed == true) {
+                        // Held offline through it: the network's return plays it; a retry now would
+                        // only fail again, and say "offline" at every notification.
+                        resumeOnReturn = true
+                        noisyListener.on()
                     } else {
                         cur?.let { slot ->
                             wantPlay = true
                             emit("play")
-                            // Held offline through the call: loaded again, not played unprepared.
-                            if (slot.failed) retry(false) else resumeFrom(slot)
+                            resumeFrom(slot)
                         }
                     }
                 }
