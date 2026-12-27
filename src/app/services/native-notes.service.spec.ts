@@ -4,6 +4,7 @@ import { Router } from "@angular/router"
 import { BehaviorSubject, type Observable, of, Subject, throwError } from "rxjs"
 import type { Mock } from "vitest"
 import { createSpyObj, lastCall, type SpyObj } from "../testing/spy-obj"
+import { AnalyticsService } from "./analytics.service"
 import { BibleApiService } from "./bible-api.service"
 import { BookService } from "./book.service"
 import type { Mark } from "./marks.service"
@@ -11,7 +12,9 @@ import { MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import type { NativeChromeAction, NotesSheetState } from "./native-chrome.types"
 import { NativeNotesService } from "./native-notes.service"
+import { NotesService } from "./notes.service"
 import { NotesBackupService } from "./notes-backup.service"
+import { ToastService } from "./toast.service"
 
 describe("NativeNotesService", () => {
   const mateus = {
@@ -30,7 +33,13 @@ describe("NativeNotesService", () => {
     actions$: Subject<NativeChromeAction>
     showNotes: Mock
     updateNotes: Mock
+    copy: Mock
+    share: Mock
   }
+  let notes: SpyObj<NotesService>
+  let toast: SpyObj<ToastService>
+  let setColor: Mock
+  let undo: Mock
   let backup: SpyObj<NotesBackupService>
   let router: SpyObj<Router>
   let service: NativeNotesService
@@ -68,13 +77,32 @@ describe("NativeNotesService", () => {
       actions$: actions,
       showNotes: vi.fn().mockResolvedValue(true),
       updateNotes: vi.fn(),
+      copy: vi.fn().mockResolvedValue("copied"),
+      share: vi.fn().mockResolvedValue(true),
     }
+    notes = createSpyObj("NotesService", ["edit", "remove"])
+    toast = createSpyObj("ToastService", ["show", "showUndo"])
+    setColor = vi.fn().mockResolvedValue("change")
+    undo = vi.fn().mockResolvedValue(undefined)
     backup = createSpyObj("NotesBackupService", ["save", "restoreText"])
     router = createSpyObj("Router", ["navigate"])
     TestBed.configureTestingModule({
       providers: [
         { provide: NativeChromeService, useValue: nativeChrome },
-        { provide: MarksService, useValue: { all: marks, unsaved } },
+        {
+          provide: MarksService,
+          useValue: {
+            all: marks,
+            unsaved,
+            setColor,
+            undo,
+            noteOf: (v: Verse) =>
+              marks().find((m) => m.verse === v.number)?.note,
+          },
+        },
+        { provide: NotesService, useValue: notes },
+        { provide: ToastService, useValue: toast },
+        { provide: AnalyticsService, useValue: { track: vi.fn() } },
         {
           provide: BookService,
           useValue: {
@@ -298,5 +326,137 @@ describe("NativeNotesService", () => {
     expect(router.navigate).toHaveBeenCalledWith(["/", "mt", "5"], {
       queryParams: { verseStart: 3 },
     })
+  })
+
+  describe("a row's long press", () => {
+    const keys = () => shown().entries.map((e) => e.key)
+    const verse = (number: number) =>
+      expect.objectContaining({ bookId: "mat", chapterNumber: 5, number })
+
+    it("copies the verses, where they are from, the note and the link", async () => {
+      vi.useFakeTimers()
+      await service.open()
+      await tick()
+      actions.next({ id: "notes-copy", key: keys()[0] })
+      await tick()
+
+      expect(lastCall(nativeChrome.copy)[0]).toMatch(
+        /^Felizes os pobres 5,3\n— Mateus 5,3\n\nPobres\nBem-aventurados\n\nContinue a ler.*\/mt\/5\?verseStart=3$/,
+      )
+      expect(toast.show).toHaveBeenCalledWith("Copiado")
+    })
+
+    it("shares a highlight without its chapter by its reference", async () => {
+      chapterReply = () => throwError(() => new Error("offline"))
+      await service.open()
+      actions.next({ id: "notes-share", key: keys()[1] })
+
+      expect(lastCall(nativeChrome.share)[0].text).toMatch(
+        /^— Mateus 5,4\n\nContinue a ler/,
+      )
+    })
+
+    it("edits the note, then comes back to the list", async () => {
+      await service.open()
+      actions.next({ id: "notes-edit", key: keys()[0] })
+      actions.next({ id: "notes-closed" })
+      expect(lastCall(notes.edit)[0]).toEqual(verse(3))
+      expect(nativeChrome.showNotes).toHaveBeenCalledOnce()
+
+      lastCall(notes.edit)[1]()
+      expect(nativeChrome.showNotes).toHaveBeenCalledTimes(2)
+    })
+
+    it("takes a highlight away, with Desfazer", async () => {
+      await service.open()
+      actions.next({ id: "notes-unmark", key: keys()[1] })
+      await vi.waitFor(() => expect(toast.showUndo).toHaveBeenCalledOnce())
+
+      expect(setColor).toHaveBeenCalledWith([verse(4)], null)
+      expect(notes.remove).not.toHaveBeenCalled()
+      lastCall(toast.showUndo)[2]()
+      expect(undo).toHaveBeenCalledWith("change")
+    })
+
+    it("says when a copy fails", async () => {
+      vi.useFakeTimers()
+      nativeChrome.copy.mockResolvedValue("failed")
+      await service.open()
+      actions.next({ id: "notes-copy", key: keys()[0] })
+      await tick()
+
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Não foi possível copiar",
+      )
+    })
+
+    it("says when a highlight can't be taken away, and offers no Desfazer", async () => {
+      vi.useFakeTimers()
+      vi.spyOn(console, "error").mockImplementation(() => {})
+      setColor.mockRejectedValue(new Error("full"))
+      await service.open()
+      actions.next({ id: "notes-unmark", key: keys()[1] })
+      await tick()
+
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Não foi possível guardar o sublinhado",
+      )
+      expect(toast.showUndo).not.toHaveBeenCalled()
+    })
+
+    it("says when Desfazer can't put the highlight back", async () => {
+      vi.useFakeTimers()
+      vi.spyOn(console, "error").mockImplementation(() => {})
+      undo.mockRejectedValue(new Error("full"))
+      await service.open()
+      actions.next({ id: "notes-unmark", key: keys()[1] })
+      await vi.waitFor(() => expect(toast.showUndo).toHaveBeenCalledOnce())
+      expect(toast.show).not.toHaveBeenCalled()
+
+      lastCall(toast.showUndo)[2]()
+      await tick()
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Não foi possível guardar o sublinhado",
+      )
+    })
+
+    // One row for both, whose verses are the colour's and key the newer's.
+    it.each([
+      ["note", 1],
+      ["colour", 9],
+    ])(
+      "tells the note from the highlight in a joined row, the %s newer",
+      async (_, updated) => {
+        const label = "Mateus 5,3-4"
+        const joined = { label, link: { verseStart: 3, verseEnd: 4 } }
+        const note = { text: "A minha", to: 4, cite: joined, updated: 5 }
+        marks.set([
+          // The colour's first verse listed is not the note's.
+          ...[4, 3].map((number) => ({
+            bookId: "mat",
+            chapter: 5,
+            verse: number,
+            color: "blue" as const,
+            colorCite: joined,
+            updated,
+            ...(number === 3 && { note }),
+          })),
+        ])
+        await service.open()
+        expect(keys()).toHaveLength(1)
+
+        actions.next({ id: "notes-delete", key: keys()[0] })
+        expect(notes.remove).toHaveBeenCalledWith(
+          verse(3),
+          "A minha",
+          joined,
+          4,
+          undefined,
+        )
+        expect(setColor).not.toHaveBeenCalled()
+        actions.next({ id: "notes-unmark", key: keys()[0] })
+        expect(setColor).toHaveBeenCalledWith([verse(4), verse(3)], null)
+      },
+    )
   })
 })

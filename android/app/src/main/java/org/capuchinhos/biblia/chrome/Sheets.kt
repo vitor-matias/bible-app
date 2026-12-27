@@ -5,7 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ListItem
@@ -50,6 +49,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -118,6 +118,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -868,19 +869,19 @@ private fun RibbonTile(
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            RibbonMenuItem("Abrir", R.drawable.ic_menu_book) {
+            IconMenuItem("Abrir", R.drawable.ic_menu_book) {
                 menu = false
                 onOpen()
             }
             // Not onto a chapter that has a ribbon (that one would come off),
             // nor onto a page that can't be marked.
             if (!marked && canMark) {
-                RibbonMenuItem("Mover para $currentLabel", R.drawable.ic_bookmark) {
+                IconMenuItem("Mover para $currentLabel", R.drawable.ic_bookmark) {
                     menu = false
                     onAction("bookmark-move")
                 }
             }
-            RibbonMenuItem("Remover marcador", R.drawable.ic_bookmark_remove, destructive = true) {
+            IconMenuItem("Remover marcador", R.drawable.ic_bookmark_remove, destructive = true) {
                 menu = false
                 onAction("bookmark-remove")
             }
@@ -889,7 +890,7 @@ private fun RibbonTile(
 }
 
 @Composable
-private fun RibbonMenuItem(label: String, @DrawableRes icon: Int, destructive: Boolean = false, onClick: () -> Unit) {
+private fun IconMenuItem(label: String, @DrawableRes icon: Int, destructive: Boolean = false, onClick: () -> Unit) {
     val color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     DropdownMenuItem(
         text = { Text(label, color = color) },
@@ -905,7 +906,8 @@ private val RESTORE_TYPES = arrayOf("application/json", "text/plain", "applicati
 
 /**
  * The reader's notes and highlights, newest first, as a Material list; a row
- * opens its passage and closes the sheet. ⋮ holds «Guardar uma cópia» and
+ * opens its passage and closes the sheet, and a long press has what else can
+ * be done with it. ⋮ holds «Guardar uma cópia» and
  * «Restaurar», which leave the sheet open: the web app refreshes it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -993,7 +995,12 @@ private fun NotesSheet(chrome: ChromeController, sheet: Sheet.Notes) {
                     // Scrolls under the title, on a phone on its side too.
                     LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
                         items(state.entries, key = { it.key }) { entry ->
-                            NoteRow(entry) { closer.close { chrome.openNote(entry.key) } }
+                            NoteRow(
+                                entry,
+                                onOpen = { closer.close { chrome.sendWithKey("notes-open", entry.key) } },
+                                onEdit = { closer.close { chrome.sendWithKey("notes-edit", entry.key) } },
+                                onAction = { chrome.sendWithKey(it, entry.key) },
+                            )
                         }
                     }
                 }
@@ -1008,8 +1015,55 @@ private fun NotesSheet(chrome: ChromeController, sheet: Sheet.Notes) {
 internal fun noteRowSpoken(entry: NotesSheetState.Entry) =
     listOfNotNull(entry.spoken, entry.title, entry.note, entry.text).filter { it.isNotEmpty() }.joinToString(". ")
 
+/** An item of a row's long-press menu; [action] is what the web app hears. */
+internal enum class NoteAction(val action: String, val label: String, @DrawableRes val icon: Int, val destructive: Boolean = false) {
+    Edit("notes-edit", "Editar nota", R.drawable.ic_edit_note),
+    Copy("notes-copy", "Copiar", R.drawable.ic_content_copy),
+    Share("notes-share", "Partilhar", R.drawable.ic_share),
+    Unmark("notes-unmark", "Tirar sublinhado", R.drawable.ic_ink_highlighter, destructive = true),
+    Delete("notes-delete", "Apagar nota", R.drawable.ic_delete, destructive = true),
+}
+
+/** Only what the row has: a highlight has no note to edit or delete. */
+internal fun noteActions(entry: NotesSheetState.Entry): List<NoteAction> = NoteAction.entries.filter {
+    when (it) {
+        NoteAction.Edit, NoteAction.Delete -> entry.note != null
+        NoteAction.Unmark -> entry.color != null
+        else -> true
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NoteRow(entry: NotesSheetState.Entry, onClick: () -> Unit) {
+private fun NoteRow(entry: NotesSheetState.Entry, onOpen: () -> Unit, onEdit: () -> Unit, onAction: (String) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        NoteRowContent(
+            entry,
+            Modifier.combinedClickable(
+                role = Role.Button,
+                onClickLabel = "Abrir a passagem",
+                onLongClickLabel = "Mais opções",
+                onLongClick = { menu = true },
+                onClick = onOpen,
+            ),
+        )
+        // In from the screen's edge, which the row touches.
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, offset = DpOffset(16.dp, 0.dp)) {
+            val actions = noteActions(entry)
+            for (item in actions) {
+                if (item == actions.firstOrNull { it.destructive }) HorizontalDivider()
+                IconMenuItem(item.label, item.icon, item.destructive) {
+                    menu = false
+                    if (item == NoteAction.Edit) onEdit() else onAction(item.action)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteRowContent(entry: NotesSheetState.Entry, modifier: Modifier) {
     val title = entry.title
     val note = entry.note
     val text = entry.text
@@ -1042,9 +1096,7 @@ private fun NoteRow(entry: NotesSheetState.Entry, onClick: () -> Unit) {
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier
-            .clickable(role = Role.Button, onClickLabel = "Abrir a passagem", onClick = onClick)
-            .clearAndSetSemantics { contentDescription = noteRowSpoken(entry) },
+        modifier = modifier.clearAndSetSemantics { contentDescription = noteRowSpoken(entry) },
     ) {
         Text(
             buildAnnotatedString {
@@ -1282,11 +1334,12 @@ internal fun noteMaxLines(screenHeightDp: Int, lineDp: Float, keyboard: Boolean 
 internal fun noteField(text: String, toRead: Boolean = false) = TextFieldValue(text, TextRange(if (toRead) 0 else text.length))
 
 /**
- * The notes sheet shows a plain toast itself (what «Restaurar» says, while it
- * stays open), as the page's would be under it. A way back stays the page's:
- * it would float over the list for good.
+ * The notes sheet shows what its own actions say («Restaurar», Desfazer), as
+ * the page's would be under it. A way back from before stays the page's: it
+ * would float over the list for good.
  */
-internal fun toastInSheet(sheet: Sheet?, toast: Toast?): Boolean = sheet is Sheet.Notes && toast != null && !toast.button
+internal fun toastInSheet(sheet: Sheet?, toast: Toast?): Boolean =
+    sheet is Sheet.Notes && toast != null && (toast.fromNotes || !toast.button)
 
 /** The toast a sheet offers in its place: one that's a button. */
 internal fun sheetWayBack(toast: Toast?): Toast? = toast?.takeIf { it.button }

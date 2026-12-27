@@ -286,14 +286,17 @@ internal fun badgeRed(dark: Boolean): Color = if (dark) Color(0xFFDC143C) else C
 /**
  * Shows [toast] with [show] (true when its button was tapped), then [done].
  * Cut short too, when its host goes (the notes sheet closing, or opening
- * over the page's): done then, or the other host would show it all again.
+ * over the page's): done then, or the other host would show it all again. A
+ * Desfazer is left for it to show: the note must not go with the sheet.
  */
 internal suspend fun showToastOnce(toast: Toast, show: suspend (Toast) -> Boolean, done: (Toast, Boolean) -> Unit) {
     var tapped = false
+    var shown = false
     try {
         tapped = show(toast)
+        shown = true
     } finally {
-        done(toast, tapped)
+        if (shown || !toast.fromNotes || !toast.button) done(toast, tapped)
     }
 }
 

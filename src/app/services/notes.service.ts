@@ -137,6 +137,15 @@ export class NotesService {
     this.open(verse, note.cite, note.to, false, footnotes, true)
   }
 
+  /**
+   * «Editar nota» on the apps' list: the plain editor. `onClosed` runs once
+   * it closes, but not after «Apagar nota», whose Desfazer is on the page.
+   */
+  edit(from: Verse, onClosed: () => void): void {
+    const note = this.marks.noteOf(from)
+    if (note) this.open(from, note.cite, note.to, false, [], false, onClosed)
+  }
+
   /** `widened`: the range is new, to be saved though nothing is typed. */
   private open(
     from: Verse,
@@ -145,6 +154,7 @@ export class NotesService {
     widened = false,
     footnotes: _Footnote[] = [],
     fromPencil = false,
+    onClosed?: () => void,
   ): { dismiss: () => void } {
     const noteFirst = fromPencil && footnotes.length > 0
     const { text = "", title } = this.marks.noteOf(from) ?? {}
@@ -192,6 +202,7 @@ export class NotesService {
           ? this.nativeFootnotes.forNoteSheet(footnotes, from)
           : undefined,
         noteFirst,
+        onClosed,
       )
       return { dismiss: () => {} }
     }
@@ -270,6 +281,7 @@ export class NotesService {
     widened = false,
     footnotes?: { block: NoteFootnotes; follow: (index: number) => void },
     noteFirst = false,
+    onClosed?: () => void,
   ): void {
     // The sheet before keeps its listener until this one is up: refused (a
     // second tap on the pencil), this one must not leave it with none.
@@ -310,6 +322,7 @@ export class NotesService {
         clearTimeout(timer)
         if (action.text !== saved) write(action.text)
         session.unsubscribe()
+        onClosed?.()
       } else if (action.id === "footnote-link") {
         // Elsewhere now: a +365 day going on would take the reader back.
         release?.(false)
