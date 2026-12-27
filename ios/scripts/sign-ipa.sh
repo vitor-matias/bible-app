@@ -155,7 +155,11 @@ mkdir "$WORK/Symbols"
 xcrun symbols -noTextInSOD -noDaemon -arch all -symbolsPackageDir "$WORK/Symbols" \
   "$ARCHIVE"/dSYMs/*.dSYM/Contents/Resources/DWARF/*
 for binary in "$WORK/Payload/App.app/App" "$MONITOR/AsceticMonitor" "$WORK"/Payload/App.app/Frameworks/*.framework; do
-  [ -e "$binary" ] || continue
+  # Only what this app never had may be missing: not a program it should hold.
+  case $binary in
+    "$MONITOR"/*) [ -d "$MONITOR" ] || continue ;;
+    *.framework) [ -e "$binary" ] || continue ;;
+  esac
   if [ -d "$binary" ]; then
     binary="$binary/$(basename "$binary" .framework)"
   fi
