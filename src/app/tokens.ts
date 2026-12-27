@@ -76,9 +76,10 @@ export const NATIVE_CHROME_PLUGIN = new InjectionToken<NativeChromePlugin>(
   },
 )
 
-/** The iOS prototype's app blocking, in ios/App/App/AsceticMode.swift. */
+/** The prototype's app blocking: AsceticMode.swift, and AsceticModePlugin.kt on Android. */
 export interface AsceticModePlugin {
-  chapterRead(): Promise<void>
+  /** Seconds of reading to add to the day's, or a chapter read. */
+  read(reading: { seconds: number } | { chapter: true }): Promise<void>
 }
 
 const AsceticMode = registerPlugin<AsceticModePlugin>("AsceticMode")

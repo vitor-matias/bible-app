@@ -1874,13 +1874,19 @@ final class NoteSheetWayBackTests: XCTestCase {
         chrome.dismiss(animated: false)
     }
 
-    func testAsceticModeLocksUntilAChapterIsReadThatDay() {
+    func testAsceticReadingCountsForItsDayOnly() throws {
         let now = Date()
-        XCTAssertFalse(AsceticMode.locks(enabled: false, readOn: nil, now: now))
-        XCTAssertTrue(AsceticMode.locks(enabled: true, readOn: nil, now: now))
-        XCTAssertFalse(AsceticMode.locks(enabled: true, readOn: now, now: now))
-        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now)
-        XCTAssertTrue(AsceticMode.locks(enabled: true, readOn: yesterday, now: now))
+        let chapter = AsceticMode.Reading(day: now, seconds: 30, chapter: true)
+        XCTAssertTrue(chapter.on(now).fulfils(minutes: 0))
+        XCTAssertFalse(chapter.on(now).fulfils(minutes: 5))
+        let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: now))
+        XCTAssertFalse(chapter.on(tomorrow).fulfils(minutes: 0))
+
+        let timed = AsceticMode.Reading(day: now, seconds: 300)
+        XCTAssertTrue(timed.on(now).fulfils(minutes: 5))
+        XCTAssertFalse(timed.on(now).fulfils(minutes: 10))
+        XCTAssertFalse(timed.on(now).fulfils(minutes: 0))
+        XCTAssertFalse(timed.on(tomorrow).fulfils(minutes: 5))
     }
 
     // A second tap on the pencil was refused, and its freed sheet had taken

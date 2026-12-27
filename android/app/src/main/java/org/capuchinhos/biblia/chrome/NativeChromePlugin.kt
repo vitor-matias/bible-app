@@ -151,6 +151,9 @@ class NativeChromePlugin : Plugin() {
         }
     }
 
+    /** The same snackbar, for the app's other plugins. */
+    internal fun toast(message: String) = chrome.showToast(message, button = false)
+
     /** Takes the snackbar down, if one is showing. */
     @PluginMethod
     fun hideToast(call: PluginCall) {

@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.Plugin;
 import org.capuchinhos.biblia.chrome.NativeChromePlugin;
 
 public class MainActivity extends BridgeActivity {
@@ -32,8 +33,18 @@ public class MainActivity extends BridgeActivity {
         }
         // The bars and sheets, drawn natively over the web view.
         registerPlugin(NativeChromePlugin.class);
+        registerAsceticMode();
         super.onCreate(savedInstanceState);
         restoring = false;
+    }
+
+    /** «Modo ascético», a prototype only debug builds have (src/debug). */
+    private void registerAsceticMode() {
+        try {
+            registerPlugin(Class.forName("org.capuchinhos.biblia.ascetic.AsceticModePlugin").asSubclass(Plugin.class));
+        } catch (ClassNotFoundException e) {
+            // A release build.
+        }
     }
 
     @Override

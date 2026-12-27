@@ -4,17 +4,23 @@ import { ASCETIC_MODE_PLUGIN } from "../tokens"
 import { AsceticModeService } from "./ascetic-mode.service"
 
 describe("AsceticModeService", () => {
-  const chapterRead = vi.fn(() => Promise.resolve())
+  const read = vi.fn((_: object) => Promise.resolve())
+  const chapters = () => read.mock.calls.filter(([r]) => "chapter" in r).length
+  const seconds = () =>
+    read.mock.calls.reduce(
+      (sum, [r]) => sum + ((r as { seconds?: number }).seconds ?? 0),
+      0,
+    )
   let available: boolean
   let service: AsceticModeService
 
   beforeEach(() => {
     vi.useFakeTimers()
-    chapterRead.mockClear()
+    read.mockClear()
     available = true
     vi.spyOn(Capacitor, "isPluginAvailable").mockImplementation(() => available)
     TestBed.configureTestingModule({
-      providers: [{ provide: ASCETIC_MODE_PLUGIN, useValue: { chapterRead } }],
+      providers: [{ provide: ASCETIC_MODE_PLUGIN, useValue: { read } }],
     })
     service = TestBed.inject(AsceticModeService)
   })
@@ -25,17 +31,17 @@ describe("AsceticModeService", () => {
     await vi.advanceTimersByTimeAsync(3000)
     atEnd = false
     await vi.advanceTimersByTimeAsync(6000)
-    expect(chapterRead).not.toHaveBeenCalled()
+    expect(chapters()).toBe(0)
     await vi.advanceTimersByTimeAsync(1000)
-    expect(chapterRead).toHaveBeenCalledTimes(1)
+    expect(chapters()).toBe(1)
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(chapterRead).toHaveBeenCalledTimes(1)
+    expect(chapters()).toBe(1)
   })
 
   it("doesn't count a chapter whose end was never seen", async () => {
     service.watch(5, () => false)
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(chapterRead).not.toHaveBeenCalled()
+    expect(chapters()).toBe(0)
   })
 
   it("doesn't count time with the app in the background", async () => {
@@ -44,10 +50,10 @@ describe("AsceticModeService", () => {
       .mockReturnValue("hidden")
     service.watch(5, () => true)
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(chapterRead).not.toHaveBeenCalled()
+    expect(chapters()).toBe(0)
     visibility.mockReturnValue("visible")
     await vi.advanceTimersByTimeAsync(10_000)
-    expect(chapterRead).toHaveBeenCalledTimes(1)
+    expect(chapters()).toBe(1)
   })
 
   it("starts again with the next chapter, and not for an introduction", async () => {
@@ -57,13 +63,24 @@ describe("AsceticModeService", () => {
     await vi.advanceTimersByTimeAsync(9000)
     service.watch(0, () => true)
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(chapterRead).not.toHaveBeenCalled()
+    expect(chapters()).toBe(0)
+  })
+
+  it("reports reading time, across chapters and past a chapter's end", async () => {
+    service.watch(2, () => true)
+    await vi.advanceTimersByTimeAsync(6000)
+    service.watch(2, () => true)
+    await vi.advanceTimersByTimeAsync(24_000)
+    expect(seconds()).toBe(30)
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(seconds()).toBe(30)
   })
 
   it("does nothing where the plugin is missing", async () => {
     available = false
     service.watch(5, () => true)
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(chapterRead).not.toHaveBeenCalled()
+    expect(read).not.toHaveBeenCalled()
   })
 })

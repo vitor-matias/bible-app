@@ -7,14 +7,33 @@ import ManagedSettings
 import SwiftUI
 
 /// «Modo ascético»: the apps the reader picks stay blocked each day until a
-/// chapter is read. iOS never says which apps they are, only opaque tokens.
+/// chapter is read, or for as many minutes as they choose. iOS never says which apps they are, only opaque tokens.
 final class AsceticMode: ObservableObject {
     static let shared = AsceticMode()
 
     @Published private(set) var enabled: Bool
-    @Published private(set) var readOn: Date?
+    @Published private(set) var reading: Reading
+    /// The minutes to read each day; 0 for one chapter instead.
+    @Published var minutes: Int {
+        didSet { save() }
+    }
     @Published var selection: FamilyActivitySelection {
         didSet { save() }
+    }
+
+    /// What was read on the last day anything was.
+    struct Reading: Codable, Equatable {
+        var day = Date.distantPast
+        var seconds = 0
+        var chapter = false
+
+        func on(_ now: Date, calendar: Calendar = .current) -> Reading {
+            calendar.isDate(day, inSameDayAs: now) ? self : Reading(day: now)
+        }
+
+        func fulfils(minutes: Int) -> Bool {
+            minutes == 0 ? chapter : seconds >= minutes * 60
+        }
     }
 
     private let defaults = UserDefaults.standard
@@ -22,7 +41,9 @@ final class AsceticMode: ObservableObject {
 
     private init() {
         enabled = defaults.bool(forKey: "asceticEnabled")
-        readOn = defaults.object(forKey: "asceticReadOn") as? Date
+        minutes = defaults.integer(forKey: "asceticMinutes")
+        reading = defaults.data(forKey: "asceticReading")
+            .flatMap { try? JSONDecoder().decode(Reading.self, from: $0) } ?? Reading()
         selection = defaults.data(forKey: "asceticSelection")
             .flatMap { try? JSONDecoder().decode(FamilyActivitySelection.self, from: $0) }
             ?? FamilyActivitySelection()
@@ -36,11 +57,11 @@ final class AsceticMode: ObservableObject {
         apply()
     }
 
-    static func locks(enabled: Bool, readOn: Date?, now: Date = Date(), calendar: Calendar = .current) -> Bool {
-        enabled && !(readOn.map { calendar.isDate($0, inSameDayAs: now) } ?? false)
-    }
+    var locked: Bool { enabled && !reading.on(Date()).fulfils(minutes: minutes) }
 
-    var locked: Bool { Self.locks(enabled: enabled, readOn: readOn) }
+    var minutesLeft: Int {
+        Int((Double(minutes * 60 - reading.on(Date()).seconds) / 60).rounded(.up))
+    }
 
     var pickedCount: Int {
         selection.applicationTokens.count + selection.categoryTokens.count + selection.webDomainTokens.count
@@ -53,17 +74,21 @@ final class AsceticMode: ObservableObject {
         save()
     }
 
-    /// Whether this chapter is what unblocked the apps.
-    func chapterRead() -> Bool {
-        let unlocks = locked && pickedCount > 0
-        readOn = Date()
+    /// Adds to the day's reading; whether that is what unblocked the apps.
+    func read(seconds: Int = 0, chapter: Bool = false) -> Bool {
+        let wasLocked = locked
+        var today = reading.on(Date())
+        today.seconds += seconds
+        today.chapter = today.chapter || chapter
+        reading = today
         save()
-        return unlocks
+        return wasLocked && !locked && pickedCount > 0
     }
 
     private func save() {
         defaults.set(enabled, forKey: "asceticEnabled")
-        defaults.set(readOn, forKey: "asceticReadOn")
+        defaults.set(minutes, forKey: "asceticMinutes")
+        defaults.set(try? JSONEncoder().encode(reading), forKey: "asceticReading")
         defaults.set(try? JSONEncoder().encode(selection), forKey: "asceticSelection")
         apply()
     }
@@ -85,7 +110,7 @@ final class AsceticModePlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "AsceticModePlugin"
     let jsName = "AsceticMode"
     let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "chapterRead", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "read", returnType: CAPPluginReturnPromise),
     ]
 
     weak var chromePlugin: NativeChromePlugin?
@@ -95,10 +120,12 @@ final class AsceticModePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { _ = AsceticMode.shared }
     }
 
-    @objc func chapterRead(_ call: CAPPluginCall) {
+    @objc func read(_ call: CAPPluginCall) {
+        let seconds = max(call.getInt("seconds") ?? 0, 0)
+        let chapter = call.getBool("chapter") ?? false
         DispatchQueue.main.async {
-            if AsceticMode.shared.chapterRead() {
-                self.chromePlugin?.chrome?.showToast("Capítulo lido. Apps desbloqueadas até amanhã.", symbol: "lock.open")
+            if AsceticMode.shared.read(seconds: seconds, chapter: chapter) {
+                self.chromePlugin?.chrome?.showToast("Leitura feita. Apps desbloqueadas até amanhã.", symbol: "lock.open")
             }
             call.resolve()
         }
@@ -130,6 +157,10 @@ struct AsceticModeView: View {
                 }
                 if mode.enabled {
                     Section {
+                        Picker("Leitura diária", selection: $mode.minutes) {
+                            Text("Um capítulo").tag(0)
+                            ForEach([5, 10, 15, 30, 60], id: \.self) { Text("\($0) minutos").tag($0) }
+                        }
                         Button { picking = true } label: {
                             LabeledContent("Apps a bloquear", value: mode.pickedCount == 0 ? "Escolher" : "\(mode.pickedCount)")
                         }
@@ -139,7 +170,7 @@ struct AsceticModeView: View {
                 }
                 Section {
                     Label("Escolha as apps que mais distraem, como as redes sociais.", systemImage: "hand.tap")
-                    Label("Todos os dias, ficam bloqueadas até ler um capítulo da Bíblia até ao fim.", systemImage: "lock")
+                    Label("Todos os dias, ficam bloqueadas até fazer a sua leitura da Bíblia: um capítulo ou o tempo que escolher.", systemImage: "lock")
                     Label("Depois de ler, ficam desbloqueadas até ao dia seguinte.", systemImage: "lock.open")
                 } header: {
                     Text("Como funciona")
@@ -165,9 +196,11 @@ struct AsceticModeView: View {
 
     private var status: String {
         if mode.pickedCount == 0 { return "Ainda não escolheu nenhuma app." }
-        return mode.locked
-            ? "Bloqueadas. Leia um capítulo com calma, até ao fim, para as desbloquear."
-            : "Já leu hoje. Estão desbloqueadas até amanhã."
+        if !mode.locked { return "Já leu hoje. Estão desbloqueadas até amanhã." }
+        if mode.minutes == 0 { return "Bloqueadas. Leia um capítulo com calma, até ao fim, para as desbloquear." }
+        return mode.minutesLeft == 1
+            ? "Bloqueadas. Falta 1 minuto de leitura."
+            : "Bloqueadas. Faltam \(mode.minutesLeft) minutos de leitura."
     }
 
     private func change(_ on: Bool) {
