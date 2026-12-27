@@ -743,6 +743,11 @@ describe("NativeChromeService", () => {
       expect(onClose).toHaveBeenCalledTimes(1)
       listener("action")({ id: "toast-closed", seq: seq() })
       expect(onClose).toHaveBeenCalledTimes(2)
+
+      // iOS raises a Desfazer again as the notes sheet closes, unnumbered.
+      service.toast("Voltar para Gn 1,5", { onTap: vi.fn(), onClose })
+      listener("action")({ id: "toast-closed" })
+      expect(onClose).toHaveBeenCalledTimes(3)
     })
 
     it("waits for the notes sheet to close before saying so", async () => {

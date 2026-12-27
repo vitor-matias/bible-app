@@ -166,8 +166,9 @@ export class NativeChromeService {
         } else if (action.id === "show-bars") {
           this.setCollapsed(false)
         } else if (action.id === "toast-closed") {
-          // Late, for a toast another has replaced: not that one's close.
-          if (action.seq !== this.toastCount) return
+          // Late, for a toast another has replaced: not that one's close. One
+          // the shell raised again itself has no number.
+          if ((action.seq ?? this.toastCount) !== this.toastCount) return
           const closed = this.toastClosed
           this.toastClosed = undefined
           this.toastAction = undefined
