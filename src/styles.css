@@ -1713,19 +1713,19 @@ html.dark-theme .platform-ios.native-chrome:has(app-search, pastoral-index) {
   flex-direction: column;
 }
 
-/* A chapter shorter than the screen: the copyright still ends the page, in
-   the arrows' row. */
-.platform-android.native-chrome bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
+/* A chapter shorter than the screen: the copyright still ends the page, at the
+   foot of it (both apps; Android's in the arrows' row). */
+.native-chrome bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
   display: flex;
   flex-direction: column;
 }
 
 /* The text scrolls: its blocks keep their size rather than shrink to fit. */
-.platform-android.native-chrome bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) > * {
+.native-chrome bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) > * {
   flex-shrink: 0;
 }
 
-.platform-android.native-chrome bible-reader .mat-drawer-content > .copyright-footer:not(.fixed-footer) {
+.native-chrome bible-reader .mat-drawer-content > .copyright-footer:not(.fixed-footer) {
   margin-top: auto;
 }
 

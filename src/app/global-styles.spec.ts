@@ -1018,6 +1018,29 @@ describe("global styles", () => {
     })
   })
 
+  // On the iPhone, Salmo 117's notice sat in mid-screen, right after the text.
+  it.each(["native-chrome", "platform-android native-chrome"])(
+    "ends a short chapter with the copyright at the foot (%s)",
+    (classes) => {
+      document.body.classList.add(...classes.split(" "))
+      const host = document.createElement("div")
+      document.body.append(host)
+      host.innerHTML = `<bible-reader><div class="mat-drawer-content"
+        style="height: 500px; overflow: auto">
+          <div class="bookBlock">Louvai o Senhor</div>
+          <div class="copyright-footer">©</div>
+        </div></bible-reader>`
+      const scroller = host.querySelector(".mat-drawer-content") as Element
+      const notice = host.querySelector(".copyright-footer") as Element
+
+      expect(notice.getBoundingClientRect().bottom).toBeGreaterThan(
+        scroller.getBoundingClientRect().bottom - 60,
+      )
+      document.body.classList.remove(...classes.split(" "))
+      host.remove()
+    },
+  )
+
   // On a tablet, the pages ended above the copyright, which sat in a band of
   // its own above the corner arrows: most of a column's worth of white.
   describe("the copyright in the Android app's pages", () => {
