@@ -4018,6 +4018,24 @@ describe("BibleReaderComponent", () => {
           expect(drawer().scrollTop).toBe(0)
         })
 
+        // A second Back within the 100 ms of the first's own scroll took the
+        // fade-in with it: the text stayed blank.
+        it("shows the text, if it was still to fade in", async () => {
+          await open()
+          const container = component.bookContainer.nativeElement
+          container.style.opacity = "0"
+          animationServiceSpy.triggerSlideAnimation.mockClear()
+          stepTo(null)
+          expect(
+            animationServiceSpy.triggerSlideAnimation,
+          ).toHaveBeenCalledExactlyOnceWith(undefined, container, false)
+          container.style.opacity = ""
+          stepTo(null)
+          expect(
+            animationServiceSpy.triggerSlideAnimation,
+          ).toHaveBeenCalledTimes(1)
+        })
+
         it("is to its first page, in page view", async () => {
           preferencesServiceSpy.getViewMode.mockReturnValue("paged")
           await open()

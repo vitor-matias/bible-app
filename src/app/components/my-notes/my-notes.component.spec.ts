@@ -248,9 +248,13 @@ describe("MyNotesComponent", () => {
     save: ReturnType<typeof vi.fn>
     restore: ReturnType<typeof vi.fn>
     saveText: ReturnType<typeof vi.fn>
+    canSave: () => boolean
   }
 
+  let ribbons = false
+
   beforeEach(() => {
+    ribbons = false
     chapterReply = (bookId, chapter) =>
       of({ bookId, number: chapter, verses: chapterVerses(bookId, chapter) })
   })
@@ -288,6 +292,7 @@ describe("MyNotesComponent", () => {
       save: vi.fn().mockResolvedValue(undefined),
       restore: vi.fn().mockResolvedValue(undefined),
       saveText: vi.fn(),
+      canSave: () => ribbons || all().some((m) => m.color || m.note),
     }
     TestBed.configureTestingModule({
       imports: [MyNotesComponent],
@@ -487,6 +492,23 @@ describe("MyNotesComponent", () => {
       ).toEqual(["Restaurar uma cópia"])
       expect(buttons[0].closest(".empty-restore")).toBeTruthy()
     })
+
+    it.each([false, true])(
+      "saves a copy of the ribbons alone; in the apps: %s",
+      (native) => {
+        ribbons = true
+        create(native)
+        const save = native
+          ? buttonNamed("Guardar uma cópia")
+          : item("Guardar uma cópia")
+        expect(save.disabled).toBe(false)
+        save.click()
+        expect(backup.save).toHaveBeenCalledOnce()
+        if (!native) {
+          expect(item("Imprimir").disabled).toBe(true)
+        }
+      },
+    )
 
     // The website, with a mouse and no touch: «Clique»; the apps stay «Toque».
     it("tells a mouse to click and a finger to tap, in the apps always", () => {

@@ -107,24 +107,36 @@ export class BookmarkService {
 
   /**
    * A copy's ribbons, where their colour is free and their chapter has none:
-   * restoring takes nothing away. Resolves to how many came back.
+   * restoring takes nothing away. Resolves to how many came back, and how many
+   * were left out; one that is here already is neither.
    */
-  async restore(copy: readonly Bookmark[]): Promise<number> {
+  async restore(
+    copy: readonly Bookmark[],
+  ): Promise<{ added: number; skipped: number }> {
     let added = 0
+    let skipped = 0
     await this.save((bookmarks) => {
       const all = [...bookmarks]
+      skipped = 0
       for (const back of copy) {
-        const taken = all.some(
+        const inTheWay = all.filter(
           (b) =>
             b.color === back.color ||
             (b.bookId === back.bookId && b.chapter === back.chapter),
         )
-        if (!taken) all.push(back)
+        const here = inTheWay.some(
+          (b) =>
+            b.color === back.color &&
+            b.bookId === back.bookId &&
+            b.chapter === back.chapter,
+        )
+        if (!inTheWay.length) all.push(back)
+        else if (!here) skipped++
       }
       added = all.length - bookmarks.length
       return all
     })
-    return added
+    return { added, skipped }
   }
 
   /**

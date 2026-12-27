@@ -5035,6 +5035,84 @@ describe("SearchComponent", () => {
           )
         })
 
+        // «Sl 113,20-114,3» was offered as «Salmo 115 (113),20-114,3».
+        it.each([
+          [
+            113,
+            20,
+            114,
+            3,
+            "115 (113),12-116,3",
+            115,
+            12,
+            { verses: "12-116,3" },
+          ],
+          [113, 5, 113, 8, "114 (113),5-8", 114, 5, { verseEnd: 8 }],
+          // Both of the liturgy's are this edition's 116.
+          [114, 3, 115, 12, "116 (114-115),3-12", 116, 3, { verseEnd: 12 }],
+        ])(
+          "numbers a passage into the next psalm: %i,%i-%i,%i",
+          async (chapter, start, endChapter, end, label, psalm, from, rest) => {
+            router.navigate.mockResolvedValue(true)
+            // Only the liturgy's has the verse.
+            apiService.getChapter.mockImplementation((_book, number) =>
+              of({
+                bookId: "psa",
+                number: number as number,
+                verses: [{ number: number === chapter ? 1 : 19 } as Verse],
+              }),
+            )
+            const query = `Sl ${chapter},${start}-${endChapter},${end}`
+            referenceService.extract.mockReturnValue([
+              {
+                match: query,
+                index: 0,
+                book: "Sl",
+                chapter,
+                crossChapter: {
+                  type: "crossChapterRange",
+                  startChapter: chapter,
+                  startVerse: start,
+                  endChapter,
+                  endVerse: end,
+                },
+              },
+            ])
+            component.onTyping(query)
+            await vi.waitFor(() =>
+              expect(component.passageSuggestions[0].label).toBe(
+                `Abrir Salmo ${label}`,
+              ),
+            )
+            await component.onSearchSubmit(query)
+            expect(router.navigate).toHaveBeenCalledWith(["/", "psa", psalm], {
+              queryParams: { verseStart: from, ...rest },
+            })
+
+            // Asked between the two, each has its own numbers.
+            router.navigate.mockClear()
+            apiService.getChapter.mockReturnValue(
+              throwError(() => ({ status: 0 })),
+            )
+            component.onTyping("")
+            await component.onSearchSubmit(query)
+            expect(component.psalmChoice?.[1]).toEqual(
+              expect.objectContaining({ psalm, verseStart: from, ...rest }),
+            )
+            expect(component.psalmChoice?.[1]).toHaveProperty(
+              Object.keys(rest)[0],
+            )
+            expect(component.psalmChoice?.[0]).toEqual(
+              expect.objectContaining({
+                psalm: chapter,
+                ...(chapter === endChapter
+                  ? { verseEnd: end }
+                  : { verses: `${start}-${endChapter},${end}` }),
+              }),
+            )
+          },
+        )
+
         it("asks between it and Psalm 113 where both have them", async () => {
           asks113(9, 9)
           await component.onSearchSubmit("Sl 113,9")

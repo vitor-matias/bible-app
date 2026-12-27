@@ -1220,6 +1220,22 @@ describe("StudyLayoutComponent", () => {
       expect(layout()["pointerHeld"]).toBe(false)
     })
 
+    // The bar coming up moves the text past it, right after the reader's click.
+    it("does not count the scroll that uncovers the verse chosen", async () => {
+      await render()
+      layout()["lastReaderInput"] = performance.now()
+      const selection = TestBed.inject(VerseSelectionService)
+      selection.setChapter(
+        { id: "gen" } as Book,
+        2,
+        fixture.componentInstance.verses,
+      )
+      selection.tap(fixture.componentInstance.verses[0])
+      TestBed.tick()
+
+      expect(layout()["lastReaderInput"]).toBe(Number.NEGATIVE_INFINITY)
+    })
+
     it("counts a scroll after a scrolling key, and not one after j", async () => {
       await render()
       const pane = fixture.nativeElement.querySelector(
@@ -1308,6 +1324,31 @@ describe("StudyLayoutComponent", () => {
     await fixture.whenStable()
 
     expect(getComputedStyle(text).marginBottom).toBe("72px")
+  })
+
+  // The bar lay over the chapter's last verses, with no scrolling them clear.
+  it("leaves room under the text for the bar of verses chosen", async () => {
+    await render()
+    const host = fixture.nativeElement as HTMLElement
+    host.querySelector(".text-container")?.classList.add("study-active")
+    const text = host.querySelector(".bookBlock") as HTMLElement
+    const bar = document.createElement("div")
+    bar.className = "verse-selection-bar"
+    document.body.append(bar)
+    document.documentElement.style.setProperty(
+      "--selection-bar-height",
+      "100px",
+    )
+    try {
+      expect(getComputedStyle(text).marginBottom).toBe("124px")
+
+      fixture.componentInstance.autoScroll.set(true)
+      await fixture.whenStable()
+      expect(getComputedStyle(text).marginBottom).toBe("172px")
+    } finally {
+      document.documentElement.style.removeProperty("--selection-bar-height")
+      bar.remove()
+    }
   })
 
   // Choosing a verse is the reader's own, by a tap or click on its text, and it

@@ -228,6 +228,12 @@ export class StudyLayoutComponent {
         this.recordTrail(chapter)
       })
     })
+    // The bar for a verse chosen may move the text past itself: that scroll is
+    // the page's own, though the reader's click came just before it.
+    effect(() => {
+      this.verseSelection.verses()
+      this.lastReaderInput = Number.NEGATIVE_INFINITY
+    })
     // The chapter followed into the reading column is no longer one to compare
     // with: the copy beside it has nothing left to say.
     effect(() => {

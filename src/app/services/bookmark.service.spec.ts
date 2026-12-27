@@ -140,14 +140,16 @@ describe("BookmarkService", () => {
       color,
       timestamp: 1,
     })
-    const added = await service.restore([
+    const { bookId, chapter, color } = mockBookmarks[0]
+    const restored = await service.restore([
+      ribbon(bookId, chapter, color), // here already: not one left out
       ribbon("JHN", 3, "#F44336"), // the colour marks Génesis 1 here
       ribbon("MRK", 2, "green"), // the chapter has a ribbon here
       ribbon("JHN", 4, "violet"),
       ribbon("JHN", 5, "violet"), // twice in a damaged file
     ])
 
-    expect(added).toBe(1)
+    expect(restored).toEqual({ added: 1, skipped: 3 })
     expect(service.all()).toEqual([
       ...mockBookmarks,
       ribbon("JHN", 4, "violet"),

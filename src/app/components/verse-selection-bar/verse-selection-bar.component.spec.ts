@@ -378,6 +378,68 @@ describe("VerseSelectionBarComponent", () => {
       text.remove()
     })
 
+    // Study mode's text scrolls in a pane of its own.
+    it("moves study mode's text up past it too", async () => {
+      create()
+      const pane = document.createElement("div")
+      pane.className = "study-pane"
+      pane.style.cssText = "position: fixed; inset: 0; overflow: auto"
+      pane.innerHTML = `<div style="height: 540px"></div>
+        <verse id="1" style="display: block; height: 50px"></verse>
+        <div style="height: 900px"></div>`
+      document.body.append(pane)
+      const host = chosen()
+      await fixture.whenStable()
+      const verse = pane.querySelector("verse") as HTMLElement
+
+      expect(pane.scrollTop).toBeGreaterThan(0)
+      expect(verse.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        bar()?.getBoundingClientRect().top ?? 0,
+      )
+      pane.remove()
+      host.remove()
+    })
+
+    // It went by the last verse of the range, not the one tapped.
+    it("uncovers the verse tapped, and none when one is let go", async () => {
+      create()
+      const text = document.createElement("div")
+      text.className = "mat-drawer-content"
+      text.style.cssText = "position: fixed; inset: 0; overflow: auto"
+      text.innerHTML = `<div style="height: 540px"></div>
+        <verse id="1" style="display: block; height: 50px"></verse>
+        <div style="height: 900px"></div>
+        <verse id="2" style="display: block; height: 50px"></verse>
+        <div style="height: 900px"></div>`
+      document.body.append(text)
+      document.body.append(fixture.nativeElement)
+      const tap = async (verse: Verse) => {
+        selection.tap(verse)
+        fixture.detectChanges()
+        await fixture.whenStable()
+      }
+      await tap(verses[1])
+      expect(text.scrollTop).toBe(0)
+      await tap(verses[0])
+      const uncovered = text.scrollTop
+      expect(uncovered).toBeGreaterThan(0)
+
+      // Verse 1 let go, with verse 2 under the bar: nobody tapped that one.
+      text.scrollTop = 950
+      const covered = text
+        .querySelector('[id="2"]')
+        ?.getBoundingClientRect() as DOMRect
+      expect(covered.bottom).toBeGreaterThan(
+        bar()?.getBoundingClientRect().top ?? 0,
+      )
+      expect(covered.top).toBeLessThan(innerHeight)
+      await tap(verses[0])
+      expect(selection.verses()).toEqual([verses[1]])
+      expect(text.scrollTop).toBe(950)
+      text.remove()
+      fixture.nativeElement.remove()
+    })
+
     it("is one row wider than a phone", async () => {
       create()
       await page.viewport(1000, 600)

@@ -1,5 +1,6 @@
 import { DOCUMENT } from "@angular/common"
-import { Injectable, inject } from "@angular/core"
+import { computed, Injectable, inject } from "@angular/core"
+import { toSignal } from "@angular/core/rxjs-interop"
 import { isIndexBookmark } from "../pastoral-index-bookmarks"
 import { AnalyticsService } from "./analytics.service"
 import { BookService } from "./book.service"
@@ -50,6 +51,16 @@ export class NotesBackupService {
   private readonly toast = inject(ToastService)
   private readonly document = inject(DOCUMENT)
   private readonly analytics = inject(AnalyticsService)
+
+  private readonly ribbons = toSignal(this.bookmarks.bookmarks$, {
+    initialValue: [] as Bookmark[],
+  })
+  /** Whether a copy would have anything in it: a note, a highlight or a ribbon. */
+  readonly canSave = computed(
+    () =>
+      this.ribbons().length > 0 ||
+      this.marks.all().some((mark) => mark.color || mark.note),
+  )
 
   /** The file's name, by the day: "biblia-notas-2026-12-15.json". */
   fileName(now = new Date()): string {
@@ -154,16 +165,19 @@ export class NotesBackupService {
     }
     try {
       const changed = await this.marks.restore(marks)
-      const added = await this.bookmarks.restore(ribbons)
+      const { added, skipped } = await this.bookmarks.restore(ribbons)
       const back = [
         changed && `${changed} ${changed === 1 ? "versículo" : "versículos"}`,
         added && `${added} ${added === 1 ? "marcador" : "marcadores"}`,
       ].filter(Boolean)
       void this.analytics.track("notes_backup", { action: "restore" })
+      const said = [
+        back.length && `Cópia restaurada: ${back.join(" e ")}`,
+        skipped &&
+          `${skipped} ${skipped === 1 ? "marcador ficou" : "marcadores ficaram"} de fora: a cor ou o capítulo já estava em uso`,
+      ].filter(Boolean)
       this.toast.show(
-        back.length
-          ? `Cópia restaurada: ${back.join(" e ")}`
-          : "Nada a restaurar: já tinha tudo desta cópia",
+        said.join(". ") || "Nada a restaurar: já tinha tudo desta cópia",
       )
     } catch (error) {
       console.error("Failed to restore the copy:", error)

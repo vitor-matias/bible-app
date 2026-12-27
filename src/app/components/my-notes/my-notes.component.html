@@ -30,16 +30,16 @@
     }
   </p>
   }
-  @if (native || entries().length) {
+  @if (native || backup.canSave()) {
   <div class="backup">
     @if (native) {
-    <button type="button" mat-stroked-button (click)="backup.save()" [disabled]="!entries().length">
+    <button type="button" mat-stroked-button (click)="backup.save()" [disabled]="!backup.canSave()">
       <mat-icon>download</mat-icon>Guardar uma cópia
     </button>
     <button type="button" mat-stroked-button (click)="file.click()">
       <mat-icon>upload</mat-icon>Restaurar
     </button>
-    } @else if (entries().length) {
+    } @else {
     <button type="button" mat-stroked-button [matMenuTriggerFor]="saveMenu">
       <mat-icon>save</mat-icon>Guardar ou imprimir<mat-icon iconPositionEnd>arrow_drop_down</mat-icon>
     </button>

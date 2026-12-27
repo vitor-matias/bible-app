@@ -32,6 +32,7 @@ describe("NativeNotesService", () => {
     updateNotes: Mock
   }
   let backup: SpyObj<NotesBackupService>
+  const canSave = signal(true)
   let router: SpyObj<Router>
   let service: NativeNotesService
   let chapterReply: (chapter: number) => Observable<unknown>
@@ -69,7 +70,12 @@ describe("NativeNotesService", () => {
       showNotes: vi.fn().mockResolvedValue(true),
       updateNotes: vi.fn(),
     }
-    backup = createSpyObj("NotesBackupService", ["save", "restoreText"])
+    canSave.set(true)
+    backup = createSpyObj<NotesBackupService>(
+      "NotesBackupService",
+      ["save", "restoreText"],
+      { canSave },
+    )
     router = createSpyObj("Router", ["navigate"])
     TestBed.configureTestingModule({
       providers: [
@@ -146,7 +152,11 @@ describe("NativeNotesService", () => {
     marks.set([])
     TestBed.tick()
 
+    // Ribbons may be left, which a copy has too.
     expect(lastCall(nativeChrome.updateNotes)[0].entries).toEqual([])
+    expect(lastCall(nativeChrome.updateNotes)[0].canSave).toBe(true)
+    canSave.set(false)
+    TestBed.tick()
     expect(lastCall(nativeChrome.updateNotes)[0].canSave).toBe(false)
   })
 

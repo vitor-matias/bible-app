@@ -1721,6 +1721,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     if (verse === null) {
       this.resuming = undefined
       this.animationService.cancelPendingRealign()
+      // The scroll just cancelled was to fade the chapter in, too.
+      const container = this.bookContainer?.nativeElement
+      if (container?.style.opacity === "0") {
+        this.animationService.triggerSlideAnimation(undefined, container, false)
+      }
       this.holdArrows(USER_SCROLL_WINDOW_MS)
       this.pagedNav?.scrollToPage(this.bookBlock?.nativeElement, "instant")
       this.scrollHost?.scrollTo({ top: 0, behavior: "instant" })

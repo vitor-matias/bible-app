@@ -231,6 +231,11 @@ export class VerseSelectionService {
     )
   }
 
+  /** The verse tapped last, chosen or let go; none once that is taken back. */
+  tapped(): Verse | undefined {
+    return this.lastTap?.verse
+  }
+
   /** A click that chose nothing: no double click may undo an older tap. */
   forgetTap(): void {
     this.lastTap = undefined

@@ -1,4 +1,5 @@
 import { TestBed } from "@angular/core/testing"
+import { BehaviorSubject } from "rxjs"
 import { AnalyticsService } from "./analytics.service"
 import { BookService } from "./book.service"
 import { BookmarkService } from "./bookmark.service"
@@ -48,6 +49,7 @@ describe("NotesBackupService", () => {
   let ribbons: {
     initialized: Promise<void>
     all: () => Bookmark[]
+    bookmarks$: BehaviorSubject<Bookmark[]>
     restore: ReturnType<typeof vi.fn>
   }
 
@@ -55,7 +57,8 @@ describe("NotesBackupService", () => {
     ribbons = {
       initialized: Promise.resolve(),
       all: () => [ribbon],
-      restore: vi.fn().mockResolvedValue(0),
+      bookmarks$: new BehaviorSubject<Bookmark[]>([ribbon]),
+      restore: vi.fn().mockResolvedValue({ added: 0, skipped: 0 }),
     }
     store = { all: () => marks, restore: vi.fn().mockResolvedValue(2) }
     native = { enabled: false, shareFile: vi.fn().mockResolvedValue(true) }
@@ -88,6 +91,19 @@ describe("NotesBackupService", () => {
 
   it("reads back exactly what it saved", () => {
     expect(backup.parse(backup.serialize())).toEqual(marks)
+  })
+
+  // A reader with ribbons and no notes had no way to save them.
+  it("has something to save with a ribbon, a note or a highlight", () => {
+    const all = vi.spyOn(store, "all").mockReturnValue([])
+    expect(backup.canSave()).toBe(true)
+    ribbons.bookmarks$.next([])
+    expect(backup.canSave()).toBe(false)
+    // Only what is left of a highlight taken away.
+    all.mockReturnValue([{ bookId: "mat", chapter: 5, verse: 3, updated: 1 }])
+    ribbons.bookmarks$.next([ribbon])
+    ribbons.bookmarks$.next([])
+    expect(backup.canSave()).toBe(false)
   })
 
   it("names the copy by the day", () => {
@@ -273,7 +289,7 @@ describe("NotesBackupService", () => {
     })
 
     it("brings the ribbons back too, each checked", async () => {
-      ribbons.restore.mockResolvedValue(1)
+      ribbons.restore.mockResolvedValue({ added: 1, skipped: 0 })
       await backup.restore(picked(backup.serialize()))
       expect(ribbons.restore).toHaveBeenCalledWith([ribbon])
       expect(toast.show).toHaveBeenCalledWith(
@@ -381,6 +397,30 @@ describe("NotesBackupService", () => {
         "Nada a restaurar: já tinha tudo desta cópia",
       )
     })
+
+    // «Já tinha tudo», though the copy's ribbon was nowhere here.
+    it.each([
+      [
+        0,
+        0,
+        1,
+        "1 marcador ficou de fora: a cor ou o capítulo já estava em uso",
+      ],
+      [
+        2,
+        1,
+        2,
+        "Cópia restaurada: 2 versículos e 1 marcador. 2 marcadores ficaram de fora: a cor ou o capítulo já estava em uso",
+      ],
+    ])(
+      "says which ribbons stayed out: %i, %i, %i",
+      async (verses, added, skipped, said) => {
+        store.restore.mockResolvedValue(verses)
+        ribbons.restore.mockResolvedValue({ added, skipped })
+        await backup.restore(picked(backup.serialize()))
+        expect(toast.show).toHaveBeenCalledExactlyOnceWith(said)
+      },
+    )
 
     it("refuses another file, or one far too big, without touching the notes", async () => {
       await backup.restore(picked('{"hello": 1}'))

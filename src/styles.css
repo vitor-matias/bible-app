@@ -1253,6 +1253,21 @@ body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
   margin-bottom: 72px;
 }
 
+/* And clear of the bar for verses chosen, with those controls or without. */
+body:has(.verse-selection-bar)
+  .text-container.study-active
+  .study-pane
+  .study-text {
+  margin-bottom: calc(var(--selection-bar-height) + 24px);
+}
+
+body:has(.verse-selection-bar)
+  .text-container.study-active
+  .study-pane:has(.auto-scroll-controls)
+  .study-text {
+  margin-bottom: calc(var(--selection-bar-height) + 72px);
+}
+
 /* Study mode's dark-theme feedback: a lit wash for a press, a hover or a
    focus. Here for study-layout.component.css's 6 kB budget. */
 .dark-theme .study-quiet-button:hover,

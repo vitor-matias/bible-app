@@ -82,9 +82,12 @@ export class VerseSelectionBarComponent {
       const verses = this.selection.verses()
       if (verses.length) {
         this.lastChosen = verses.at(-1)
-        afterNextRender(() => this.uncover(this.lastChosen), {
-          injector: this.injector,
-        })
+        const tapped = this.selection.tapped()
+        if (tapped && verses.includes(tapped)) {
+          afterNextRender(() => this.uncover(tapped), {
+            injector: this.injector,
+          })
+        }
         return
       }
       const was = this.lastChosen
@@ -174,12 +177,14 @@ export class VerseSelectionBarComponent {
    * The bar comes up over the verse just tapped near the foot of the screen:
    * the text goes up past it, as far as the verse's start allows.
    */
-  private uncover(verse?: Verse): void {
+  private uncover(verse: Verse): void {
     const bar = this.bar()?.nativeElement.getBoundingClientRect()
-    const element =
-      verse &&
-      this.document.querySelector<HTMLElement>(`verse[id="${verse.number}"]`)
-    const scroller = element?.closest<HTMLElement>(".mat-drawer-content")
+    const element = this.document.querySelector<HTMLElement>(
+      `verse[id="${verse.number}"]`,
+    )
+    const scroller = element?.closest<HTMLElement>(
+      ".mat-drawer-content, .study-pane",
+    )
     if (!bar || !element || !scroller) return
     const { top, bottom } = element.getBoundingClientRect()
     // Below the screen: chosen from elsewhere, not covered.

@@ -875,9 +875,7 @@ export class SearchComponent {
       psalms.push({
         ...here,
         chapter: psalm,
-        verseStart: verseStart - shift,
-        ...(verseEnd ? { verseEnd: verseEnd - shift } : {}),
-        ...(verses ? { verses: shiftVerses(verses, shift) } : {}),
+        ...inPsalm({ verseStart, verseEnd, verses }, liturgical),
         ...(citedVerses
           ? { citedVerses: shiftVerses(citedVerses, shift) }
           : {}),
@@ -1705,15 +1703,12 @@ export class SearchComponent {
     const option = (
       number: number,
       note: string,
-      verse: number | undefined,
-      shift = 0,
+      { verseStart: from = 1, verseEnd: to, verses: named }: CitedVerses,
     ) => ({
       psalm: number,
-      ...(verse !== undefined && (verse - shift > 1 || verseEnd || verses)
-        ? { verseStart: verse - shift }
-        : {}),
-      ...(verseEnd ? { verseEnd: verseEnd - shift } : {}),
-      ...(verses ? { verses: shiftVerses(verses, shift) } : {}),
+      ...(from > 1 || to || named ? { verseStart: from } : {}),
+      ...(to ? { verseEnd: to } : {}),
+      ...(named ? { verses: named } : {}),
       label: passageLabel(psalms, number),
       note,
       title:
@@ -1727,12 +1722,13 @@ export class SearchComponent {
     this.searchedBooks = picked
     this.syncNativeChrome(this.chromeQuery)
     this.psalmChoice = [
-      option(psalm, "nesta Bíblia", verseStart),
+      option(psalm, "nesta Bíblia", { verseStart, verseEnd, verses }),
       option(
         cited?.psalm ?? liturgical.psalm,
         "como na Missa",
-        verseStart ?? liturgical.verse,
-        cited?.shift,
+        cited
+          ? inPsalm({ verseStart, verseEnd, verses }, cited)
+          : { verseStart: liturgical.verse },
       ),
     ]
     this.searchTerm = query
@@ -1985,10 +1981,39 @@ function citedVerses(verses?: VerseReference[]): string | undefined {
     : `${start}-${verse.end}${endPart}`
 }
 
+type CitedVerses = Pick<PassageTarget, "verseStart" | "verseEnd" | "verses">
+
+/** Verses the liturgy cites, by the numbers of this edition's `psalm`. */
+function inPsalm(
+  { verseStart = 1, verseEnd, verses }: CitedVerses,
+  { psalm, shift }: { psalm: number; shift: number },
+): CitedVerses {
+  const into = /-(\d+),(\d+)$/.exec(verses ?? "")
+  if (into) {
+    // "113,20-114,3" ends in a psalm numbered the liturgy's way too: 116,3.
+    const [endChapter, endVerse] = into.slice(1).map(Number)
+    const end = psalmOfLiturgicalVerse(endChapter, endVerse)
+    return {
+      verseEnd: undefined,
+      verses: undefined,
+      ...getVerseQueryParams(undefined, {
+        type: "crossChapterRange",
+        startChapter: psalm,
+        startVerse: verseStart - shift,
+        endChapter: end?.psalm ?? endChapter,
+        endVerse: endVerse - (end?.shift ?? 0),
+      }),
+    }
+  }
+  return {
+    verseStart: verseStart - shift,
+    verseEnd: verseEnd && verseEnd - shift,
+    verses: verses && shiftVerses(verses, shift),
+  }
+}
+
 /** A psalm's verses as another numbering has them. */
 function shiftVerses(verses: string, shift: number): string {
-  // "9,20-10,3": the other psalm's own numbers are not these.
-  if (verses.includes(",")) return verses
   return verses.replace(/\d+/g, (n) => String(Number(n) - shift))
 }
 
