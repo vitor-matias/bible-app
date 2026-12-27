@@ -151,6 +151,17 @@ describe("NotesService", () => {
       )
     })
 
+    it("shows the verse's words on the sheet", () => {
+      existing = { text: "Antes", cite, updated: 1 }
+
+      notes.openAt({
+        ...verse(3),
+        text: [{ type: "text", text: "Felizes os pobres" }],
+      } as Verse)
+
+      expect(sheetData().quote).toBe("Felizes os pobres")
+    })
+
     // In study mode the notes are a tab beside the text: it edits the verses
     // chosen, which therefore stay chosen, and no sheet covers the page.
     it("asks study mode's notes tab for the verses chosen, and opens no sheet", () => {
