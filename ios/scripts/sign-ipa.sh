@@ -104,7 +104,8 @@ mkdir "$WORK/Symbols"
 xcrun symbols -noTextInSOD -noDaemon -arch all -symbolsPackageDir "$WORK/Symbols" \
   "$ARCHIVE"/dSYMs/*.dSYM/Contents/Resources/DWARF/*
 for binary in "$WORK/Payload/App.app/App" "$WORK"/Payload/App.app/Frameworks/*.framework; do
-  [ -e "$binary" ] || continue
+  # Only a framework may be missing, never the app's own binary.
+  [ -e "$binary" ] || [ "$binary" = "$WORK/Payload/App.app/App" ] || continue
   if [ -d "$binary" ]; then
     binary="$binary/$(basename "$binary" .framework)"
   fi
