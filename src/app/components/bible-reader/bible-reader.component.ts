@@ -1,3 +1,4 @@
+import { LiveAnnouncer } from "@angular/cdk/a11y"
 import { CommonModule, isPlatformBrowser, Location } from "@angular/common"
 import {
   afterNextRender,
@@ -36,7 +37,10 @@ import {
 } from "@angular/material/sidenav"
 import {
   ActivatedRoute,
+  type Navigation,
+  NavigationEnd,
   NavigationStart,
+  type ParamMap,
   type Params,
   Router,
   RouterLink,
@@ -73,7 +77,11 @@ import {
   LAYOUT_SETTLE_MS,
 } from "../../services/bible-reader-animation.service"
 import { BookService } from "../../services/book.service"
-import { REVERT_STATE } from "../../services/depth-location-strategy"
+import {
+  isPanelEntry,
+  pageDepth,
+  REVERT_STATE,
+} from "../../services/depth-location-strategy"
 import { HapticsService } from "../../services/haptics.service"
 import { Mais365Service } from "../../services/mais365.service"
 import {
@@ -97,6 +105,7 @@ import { StudyModeService } from "../../services/study-mode.service"
 import { TextSelectionService } from "../../services/text-selection.service"
 import {
   CHAPTER_STEP,
+  OPENED_LINK,
   ToastService,
   UNDO_MS,
 } from "../../services/toast.service"
@@ -107,10 +116,14 @@ import { isStandaloneApp } from "../../utils/platform"
 import { markLinked } from "../../utils/shown-location"
 import {
   isAddition,
+  linkedVerses,
+  parseVerseEnd,
   parseVerseRef,
   printedNumber,
   resolveVerseEndKey,
   resolveVerseKey,
+  storedRange,
+  type VerseEnd,
   type VerseRef,
   verseRefValue,
 } from "../../utils/verse-ref"
@@ -168,6 +181,20 @@ function keyStep(event: KeyboardEvent, paged: boolean): number {
   return event.shiftKey ? -1 : 1
 }
 
+/** A chapter and the verse being read in it; none for its top. */
+interface Place {
+  bookId: string | null
+  chapter: number | null
+  verse: Verse["number"] | null
+}
+
+/**
+ * Places the page's own history entry couldn't take, by the page's depth: with
+ * a panel open its entry is on top, and goes to the next page opened; after a
+ * step back the entry is already another page's.
+ */
+const notedPlaces = new Map<number, Place>()
+
 @Component({
   selector: "bible-reader",
   templateUrl: "./bible-reader.component.html",
@@ -217,14 +244,14 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private readonly reopened =
     this.reloaded ||
     this.router.currentNavigation()?.extras.info === RESUME_READING
+  /** Built by a link's own navigation, to say where its passage goes on. */
+  private readonly openedByLink = this.isLink(this.router.currentNavigation())
   /** At "/", which only passes the reader on to the passage last read. */
   private atHome = false
   /** Where the reader was, for the first chapter to open at; none for its top. */
-  private resume?: {
-    bookId: string | null
-    chapter: number | null
-    verse: Verse["number"] | null
-  }
+  private resume?: Place
+  /** Back to the reader from another page: where it was left. */
+  private readonly cameBackTo = this.placeOfEntry()
   /** The verse being resumed at, until its scroll has run: the page is still at the top. */
   private resuming?: Verse["number"]
   private route = inject(ActivatedRoute)
@@ -279,6 +306,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private textSelection = inject(TextSelectionService)
   private destroyRef = inject(DestroyRef)
   private toast = inject(ToastService)
+  private readonly announcer = inject(LiveAnnouncer)
   private onboarding = inject(OnboardingService)
   private tourOfferTimer?: ReturnType<typeof setTimeout>
   private bottomSheet = inject(MatBottomSheet)
@@ -497,12 +525,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private arrowsScrolledAway = signal(true)
   /** Too short to scroll: nothing to bring the arrows back with. */
   private chapterFits = signal(false)
-  /** Verses chosen or auto-scroll running have controls at the foot: the arrows stay up with them. */
+  /** Auto-scroll has controls at the foot: the arrows stay up with them. */
   protected get arrowsAway(): boolean {
     return (
       this.arrowsScrolledAway() &&
       !this.chapterFits() &&
-      !this.verseSelection.count() &&
       !this.showAutoScrollControls &&
       !this.autoScrollService.autoScrollEnabled
     )
@@ -604,10 +631,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   showLoading = false
   /** The loading is the Bible's first download, not a read of the copy kept. */
   firstDownload = false
-  retryingBooks = false
-  /** The installed app, which stores the Bible: a browser tab doesn't. */
-  protected readonly installed = isStandaloneApp()
-  /** The first chapter opened could not be loaded: there is none to stay on. */
+  /** Only an installed app downloads the Bible; a browser's tab never does. */
+  readonly installedApp = isStandaloneApp()
+  retryingBooks = false /** The first chapter opened could not be loaded: there is none to stay on. */
   chapterUnavailable = false
   retryingChapter = false
   /** Loads that chapter again, as it was asked for. */
@@ -733,6 +759,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.onTextReflow()
       // And once a typeface not used before has arrived.
       void document.fonts.ready.then(() => this.onTextReflow())
+    })
+    // The text moved on under the verse chosen, away from its actions.
+    effect(() => {
+      if (this.verseSelection.count()) this.autoScrollService.stop()
     })
     effect(() => {
       const active = this.studyMode.shown()
@@ -907,7 +937,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     // launch downloads the Bible.
     this.showLoading = isPlatformBrowser(this.platformId) && !prerendered
     this.firstDownload =
-      this.showLoading && !this.offlineData.isBibleDownloaded()
+      this.showLoading &&
+      this.installedApp &&
+      !this.offlineData.isBibleDownloaded()
 
     const storedSpeed = this.preferencesService.getAutoScrollSpeed()
     if (storedSpeed) {
@@ -1031,18 +1063,25 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
                 chapter: this.preferencesService.getLastChapterNumber(),
                 verse: this.preferencesService.getLastVerse(),
               }
+            } else if (this.cameBackTo) {
+              this.resume = this.cameBackTo
             }
             // The address keeps the verse a link led to, which the reader may
             // have read on from before the page was loaded again.
+            // After a reload, no verse may also mean the link's own is shown.
             readOn =
-              this.reloaded &&
               this.resume?.bookId === this.book.id &&
               this.resume.chapter === this.chapterNumber &&
-              this.resume.verse !== null
+              (this.resume === this.cameBackTo ||
+                (this.reloaded && this.resume.verse !== null))
             const parsedVerseStart = readOn
               ? undefined
               : parseVerseRef(restored ?? queryParams["verseStart"])
-            const parsedVerseEnd = parseVerseRef(queryParams["verseEnd"])
+            const parsedVerseEnd = parseVerseEnd(
+              queryParams["verseEnd"],
+              queryParams["verses"],
+              queryParams["verseStart"],
+            )
 
             // Browser-only: while prerendering, this navigation would make
             // Angular emit a "Redirecting" stub instead of the page content.
@@ -1059,6 +1098,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
                       ? queryParams
                       : {},
                   replaceUrl: true,
+                  // The link's own, in another spelling of the book.
+                  ...(this.openedByLink && { info: OPENED_LINK }),
                   ...(this.atHome && { info: RESUME_READING }),
                 },
               )
@@ -1081,9 +1122,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         const chapterParam = this.bookService.parseChapterUrlSegment(
           params.get("chapter"),
         )
+        const tempBook = this.bookService.findUrlBook(bookParam, chapterParam)
         // The address Back came to, still naming the verse the reader left: not
         // a link to scroll to again, until the redirect strips it.
-        const tempBook = this.bookService.findUrlBook(bookParam, chapterParam)
         const marked = this.staleLinkVerse
         // The route's segment is a book's abbreviation ("jo"), the mark holds its id ("jhn").
         const stale =
@@ -1093,14 +1134,24 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
           queryParams.get("verseStart") === marked.verse
         // Only this one emission: a later link to the same verse is a real link.
         this.staleLinkVerse = undefined
+        // Back or Forward to a chapter: where it was left, over a link's verse.
+        const place = this.placeOfEntry()
+        const left =
+          place?.bookId === tempBook.id && place.chapter === chapterParam
+            ? place
+            : undefined
         const verseStartParam =
-          stale || readOn
+          readOn || left || stale
             ? undefined
             : parseVerseRef(queryParams.get("verseStart"))
         readOn = false
         const verseEndParam = stale
           ? undefined
-          : parseVerseRef(queryParams.get("verseEnd"))
+          : parseVerseEnd(
+              queryParams.get("verseEnd"),
+              queryParams.get("verses"),
+              queryParams.get("verseStart"),
+            )
 
         const highlight =
           queryParams.get("highlight") === null
@@ -1108,6 +1159,15 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             : queryParams.get("highlight") === "true"
 
         this.linkedNotes = queryParams.get("notes")
+        // A new query comes before its params, paired with the chapter left.
+        const now = this.route.snapshot?.paramMap
+        const paired =
+          !now ||
+          (now.get("book") === params.get("book") &&
+            now.get("chapter") === params.get("chapter"))
+        if (paired && !left) {
+          this.sayWhereLinkGoesOn(tempBook, chapterParam, queryParams)
+        }
 
         // A step on its way goes with a route to another chapter than its own
         // (Back, a ribbon, a link, a pick), its direction and links with it.
@@ -1133,12 +1193,15 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         ) {
           if (verseStartParam !== undefined) {
             this.scrollToVerse(verseStartParam, verseEndParam, highlight)
+          } else if (left && this.chapter) {
+            this.resumeAt(left.verse)
           }
           this.openLinkedNotes()
           return
         }
 
         this.book = tempBook
+        if (left) this.resume = left
         this.getChapter(chapterParam, verseStartParam, verseEndParam, highlight)
         this.bookDrawer?.close()
       })
@@ -1563,7 +1626,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   getChapter(
     chapter: Chapter["number"],
     verseStart?: VerseRef,
-    verseEnd?: VerseRef,
+    verseEnd?: VerseEnd,
     highlight = true,
   ) {
     this.pendingChapter = chapter
@@ -1817,7 +1880,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     chapterData: Chapter,
     chapter: Chapter["number"],
     verseStart?: VerseRef,
-    verseEnd?: VerseRef,
+    verseEnd?: VerseEnd,
     highlight = true,
   ): void {
     // Only in the chapter it was noted in: the first load may have failed, and
@@ -1863,9 +1926,25 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     else this.verseSelection.withdrawHint()
     // Not the About page shown for want of the books: the passage asked for
     // (the address) is what a failed first load must keep.
+    const before = this.shown
     this.shown = this.booksUnavailable
       ? undefined
       : { book: this.book, chapter }
+    // The page a reader arrives at is read by itself; the next one is not.
+    if (
+      before &&
+      this.shown &&
+      !this.indexPage &&
+      (before.book.id !== this.book.id || before.chapter !== chapter)
+    ) {
+      void this.announcer.announce(
+        this.book.id === "about"
+          ? this.book.name
+          : chapter === 0
+            ? introductionTitle(this.book)
+            : passageLabel(this.book, chapter),
+      )
+    }
     this.chapterUnavailable = false
     this.retryingChapter = false
     this.retryChapterLoad = undefined
@@ -1958,7 +2037,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   /**
    * A first visit that came to a passage is offered the tour, once, a few
-   * seconds after the verse is in view; never over a selection or a toast.
+   * seconds after the verse is in view; never over a selection, and only once
+   * a toast that is up («Continua em») has gone.
    */
   private scheduleTourOffer(): void {
     if (!this.onboarding.firstVisitOfferOwed || this.tourOfferTimer) return
@@ -1966,7 +2046,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.tourOfferTimer = undefined
       // The tour opened (and settled the offer) during the delay.
       if (!this.onboarding.firstVisitOfferOwed || this.onboarding.isOpen) return
-      const free = !this.verseSelection.count() && !this.toast.showing
+      const free = !this.verseSelection.count()
+      if (free && this.toast.showing) {
+        this.scheduleTourOffer()
+        return
+      }
       this.onboarding.settleFirstVisitOffer(free)
       if (!free) return
       this.toast.show(TOUR_OFFER, {
@@ -2037,7 +2121,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   /** Paged mode scrolls in whole pages, so paged navigation does the scroll. */
   private scrollToVerse(
     start: VerseRef,
-    end?: VerseRef,
+    end?: VerseEnd,
     highlight = true,
   ): void {
     // A link names a verse by its printed number; the chapter's verses after
@@ -2051,6 +2135,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       resolved === undefined || !end
         ? undefined
         : resolveVerseEndKey(verses, end, start.addition)
+    const runs = end?.runs?.map((run) =>
+      storedRange(verses, run.start, run.end),
+    )
     this.linkedVerse = verseStart
     this.resuming = undefined
     this.holdArrows(USER_SCROLL_WINDOW_MS)
@@ -2066,14 +2153,31 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.effectiveViewMode === "paged" && pagedNav
         ? (element) => pagedNav.scrollToPage(element)
         : undefined,
+      runs &&
+        ((verse) =>
+          runs.some((run) => run && verse >= run.start && verse <= run.end)),
     )
   }
 
   /**
    * Back where the reader left the chapter: that verse at the top, at once and
-   * unmarked, as switching between pages and scrolling leaves it.
+   * unmarked, as switching between pages and scrolling leaves it. Null for the
+   * chapter's own top.
    */
-  private resumeAt(verse: Verse["number"]): void {
+  private resumeAt(verse: Place["verse"]): void {
+    if (verse === null) {
+      this.resuming = this.studyReading = undefined
+      this.animationService.cancelPendingRealign()
+      // The scroll just cancelled was to fade the chapter in, too.
+      const container = this.bookContainer?.nativeElement
+      if (container?.style.opacity === "0") {
+        this.animationService.triggerSlideAnimation(undefined, container, false)
+      }
+      this.holdArrows(USER_SCROLL_WINDOW_MS)
+      this.pagedNav?.scrollToPage(this.bookBlock?.nativeElement, "instant")
+      this.scrollHost?.scrollTo({ top: 0, behavior: "instant" })
+      return
+    }
     // Study mode's columns come a moment later, and put it back then.
     if (this.studyModeActive && !this.bookBlock) {
       this.studyReading = `${verse}`
@@ -2111,10 +2215,22 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private watchPlace(): void {
     if (!isPlatformBrowser(this.platformId)) return
     let rest: ReturnType<typeof setTimeout> | undefined
-    const note = () => {
+    let depth = pageDepth(history.state)
+    const note = (event?: unknown) => {
       clearTimeout(rest)
-      this.notePlace()
+      const stepped =
+        event instanceof NavigationStart &&
+        event.navigationTrigger === "popstate"
+      this.notePlace(stepped ? depth : undefined)
     }
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntil(this.destroy$),
+      )
+      .subscribe(() => {
+        depth = pageDepth(history.state)
+      })
     const onScroll = () => {
       clearTimeout(rest)
       rest = setTimeout(note, PLACE_REST_MS)
@@ -2141,7 +2257,15 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       .subscribe(note)
   }
 
-  private notePlace(): void {
+  /** The place noted in the history entry that Back or Forward is opening. */
+  private placeOfEntry(): Place | undefined {
+    if (this.router.currentNavigation()?.trigger !== "popstate") return
+    const state = history.state as { appPlace?: Place } | null
+    return notedPlaces.get(pageDepth(state)) ?? state?.appPlace
+  }
+
+  /** `steppedFrom`: on Back and Forward, the depth of the page being left. */
+  private notePlace(steppedFrom?: number): void {
     // Nor before the page has got to the verse it resumes at.
     if (this.atHome || !this.shown || this.isPage) return
     if (this.resuming !== undefined || this.studyReading) return
@@ -2168,10 +2292,27 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         verse = verse.previousElementSibling
       }
     }
+    const place = {
+      bookId: this.shown.book.id,
+      chapter: this.shown.chapter,
+      verse: verse ? Number(verse.id) : null,
+    }
     // Together: another tab may have opened another chapter since.
-    this.preferencesService.setLastBookId(this.shown.book.id)
-    this.preferencesService.setLastChapterNumber(this.shown.chapter)
-    this.preferencesService.setLastVerse(verse ? Number(verse.id) : null)
+    this.preferencesService.setLastBookId(place.bookId)
+    this.preferencesService.setLastChapterNumber(place.chapter)
+    this.preferencesService.setLastVerse(place.verse)
+    // For Back to open the chapter here again; the entry's own state stays.
+    if (steppedFrom !== undefined) {
+      notedPlaces.set(steppedFrom, place)
+      return
+    }
+    const state: unknown = history.state
+    if (isPanelEntry(state)) {
+      notedPlaces.set(pageDepth(state), place)
+      return
+    }
+    notedPlaces.delete(pageDepth(state))
+    history.replaceState({ ...history.state, appPlace: place }, "")
   }
 
   openBookDrawer(event: { open: boolean }) {
@@ -2399,9 +2540,71 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     )
   }
 
+  /** The navigation whose link was last said to go on. */
+  private saidFor?: number
+
+  /**
+   * A link opened from outside, into a passage that runs on into another
+   * chapter. A search says so itself.
+   */
+  private sayWhereLinkGoesOn(
+    book: Book,
+    chapter: number,
+    query: ParamMap,
+  ): void {
+    const navigation =
+      this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation()
+    if (!navigation || navigation.id === this.saidFor) return
+    if (!this.isLink(navigation)) return
+    const { id } = navigation
+    const verses = linkedVerses(query.get("verses"), query.get("verseStart"))
+    if (!verses) return
+    this.saidFor = id
+    this.toast.showContinuation(book, chapter, verses)
+  }
+
+  /** The app's first address is a link, unless it is being loaded again. */
+  private isLink(navigation: Navigation | null): boolean {
+    if (!navigation || navigation.trigger === "popstate") return false
+    return (
+      navigation.extras.info === OPENED_LINK ||
+      (navigation.id === 1 && !this.reloaded)
+    )
+  }
+
+  /**
+   * PageDown and its like scroll the page a click or Tab has focused. Just
+   * loaded, the focus is on the body, and the text scrolls in a box of its own.
+   */
+  private scrollByKey(event: KeyboardEvent): void {
+    const host = this.scrollHost
+    if (event.target !== document.body || !host) return
+    if (host.scrollHeight <= host.clientHeight) return
+    // The apps' bars lie over the scroller, as its scroll padding.
+    const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(host)
+    const covered =
+      (Number.parseFloat(scrollPaddingTop) || 0) +
+      (Number.parseFloat(scrollPaddingBottom) || 0)
+    const page = (host.clientHeight - covered) * 0.875
+    const by: Record<string, number> = {
+      ArrowDown: 40,
+      ArrowUp: -40,
+      PageDown: page,
+      PageUp: -page,
+      " ": event.shiftKey ? -page : page,
+      End: host.scrollHeight,
+      Home: -host.scrollHeight,
+    }
+    const top = by[event.key]
+    if (top === undefined || !this.arrowsTurnPages(event)) return
+    event.preventDefault()
+    host.scrollBy({ top })
+  }
+
   @HostListener("window:keydown", ["$event"])
   onArrowPress(event: KeyboardEvent): void {
     const paged = this.effectiveViewMode === "paged"
+    if (!paged) this.scrollByKey(event)
     const step = keyStep(event, paged)
     if (!step || !this.arrowsTurnPages(event)) return
     // A held key repeats: it may turn pages, not chapters, or it raced

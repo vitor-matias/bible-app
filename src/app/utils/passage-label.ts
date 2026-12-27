@@ -1,6 +1,6 @@
 import { isIndexBookmark } from "../pastoral-index-bookmarks"
 import { liturgicalPsalmNumber, PSALMS_BOOK_ID } from "./psalms"
-import { parseVerseRef } from "./verse-ref"
+import { linkedVerses, parseVerseRef } from "./verse-ref"
 
 type NamedBook = Pick<Book, "id" | "shortName">
 
@@ -39,7 +39,10 @@ export function sharedPassage(
   const start = parseVerseRef(params.get("verseStart"))?.number ?? 0
   const end = parseVerseRef(params.get("verseEnd"))?.number ?? 0
   const verses =
-    start > 0 ? (end > start ? `${start}-${end}` : `${start}`) : undefined
+    start > 0
+      ? (linkedVerses(params.get("verses"), params.get("verseStart")) ??
+        (end > start ? `${start}-${end}` : `${start}`))
+      : undefined
   return passageLabel(book, chapter, verses)
 }
 

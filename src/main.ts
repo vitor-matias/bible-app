@@ -11,6 +11,7 @@ import { provideHydration } from "./app/config"
 import { loadTracker } from "./app/services/analytics.service"
 import { DepthLocationStrategy } from "./app/services/depth-location-strategy"
 import { appServiceWorker, isServiceWorkerEnabled } from "./app/utils/platform"
+import { warmWorkerCache } from "./app/utils/warm-worker-cache"
 
 const app = bootstrapApplication(AppComponent, {
   providers: [
@@ -27,5 +28,6 @@ const app = bootstrapApplication(AppComponent, {
 // once the first page is drawn and titled.
 if (typeof window !== "undefined") {
   loadTracker(app.then((appRef) => appRef.whenStable()))
+  if (isServiceWorkerEnabled(isDevMode())) warmWorkerCache()
 }
 app.catch((err) => console.error(err))

@@ -220,6 +220,12 @@ export class StudyLayoutComponent {
         this.recordTrail(chapter)
       })
     })
+    // The bar for a verse chosen may move the text past itself: that scroll is
+    // the page's own, though the reader's click came just before it.
+    effect(() => {
+      this.verseSelection.verses()
+      this.lastReaderInput = Number.NEGATIVE_INFINITY
+    })
     // The chapter followed into the reading column is no longer one to compare
     // with: the copy beside it has nothing left to say.
     effect(() => {
@@ -513,11 +519,15 @@ export class StudyLayoutComponent {
 
   /** The verses the address names, so the way back opens on them. */
   private linkedVerseParams(): Record<string, string> | null {
-    const { verseStart, verseEnd } = this.router.parseUrl(
+    const { verseStart, verseEnd, verses } = this.router.parseUrl(
       this.router.url,
     ).queryParams
     if (!verseStart) return null
-    return verseEnd ? { verseStart, verseEnd } : { verseStart }
+    return {
+      verseStart,
+      ...(verseEnd && { verseEnd }),
+      ...(verses && { verses }),
+    }
   }
 
   /**
@@ -537,6 +547,14 @@ export class StudyLayoutComponent {
         ;(target as HTMLElement).blur()
       }
       return
+    }
+    // With nothing focused the reader scrolls the text for them, and the
+    // pane's own listener never hears the key.
+    if (
+      target === this.host.nativeElement.ownerDocument.body &&
+      SCROLL_KEYS.has(event.key)
+    ) {
+      this.lastReaderInput = performance.now()
     }
     if (!this.studyMode.shortcutsEnabled() || !this.pressIsThePage(event)) {
       return

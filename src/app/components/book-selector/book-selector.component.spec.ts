@@ -350,6 +350,14 @@ describe("BookSelectorComponent", () => {
     expect(pentateuco?.books).not.toContain("pentateuco")
   })
 
+  // Under 16px iOS Safari zooms in on focus, and stays zoomed.
+  it("writes the filter at a size iOS doesn't zoom to", () => {
+    const input = fixture.nativeElement.querySelector(".book-filter-input")
+    expect(
+      Number.parseFloat(getComputedStyle(input).fontSize),
+    ).toBeGreaterThanOrEqual(16)
+  })
+
   // A filter that matched nothing left the testament headings alone.
   it("says so when no book matches the filter", () => {
     const element = fixture.nativeElement as HTMLElement

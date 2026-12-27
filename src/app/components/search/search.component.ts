@@ -169,6 +169,8 @@ interface PassageTarget {
   verseStart?: number
   /** The last verse of a range or list ("Lc 15,1-3.11-32"). */
   verseEnd?: number
+  /** The verses of a list, or a passage into another chapter: "9-10.16", "23-9,6". */
+  verses?: string
   /** One verse or range as cited, with its parts: "5-9a" ("Is 50,5-9a"). */
   citedVerses?: string
   /** Cited with both numbers ("Sl 94 (95)"), so not to be asked which. */
@@ -192,6 +194,8 @@ export interface PsalmOption {
   verseStart?: number
   /** The end of a range asked for ("Sl 94,6-7"). */
   verseEnd?: number
+  /** The verses of a list ("Sl 94,1-2.6"). */
+  verses?: string
   label: string
   /** Which numbering names it so: "nesta Bíblia" or "como na Missa". */
   note: string
@@ -822,6 +826,7 @@ export class SearchComponent {
     // The reader opens whole verses; the label keeps "9a" as typed.
     const verses =
       target.citedVerses ??
+      target.verses ??
       (verseEnd && verseEnd !== verseStart
         ? `${verseStart}-${verseEnd}`
         : verseStart)
@@ -872,7 +877,7 @@ export class SearchComponent {
   private async psalmsWithVerse(
     target: PassageTarget,
   ): Promise<PassageTarget[]> {
-    const { chapter, verseStart = 1, verseEnd, citedVerses } = target
+    const { chapter, verseStart = 1, verseEnd, verses, citedVerses } = target
     const here = { ...target, pairedPsalm: true }
     const liturgical = psalmOfLiturgicalVerse(chapter, verseStart)
     const psalms = [here]
@@ -881,14 +886,9 @@ export class SearchComponent {
       psalms.push({
         ...here,
         chapter: psalm,
-        verseStart: verseStart - shift,
-        ...(verseEnd ? { verseEnd: verseEnd - shift } : {}),
+        ...inPsalm({ verseStart, verseEnd, verses }, liturgical),
         ...(citedVerses
-          ? {
-              citedVerses: citedVerses.replace(/\d+/g, (n) =>
-                String(Number(n) - shift),
-              ),
-            }
+          ? { citedVerses: shiftVerses(citedVerses, shift) }
           : {}),
       })
     }
@@ -992,14 +992,11 @@ export class SearchComponent {
       ? this.bookService.findTypedBook(ref.book, { fullName: true })
       : null
     if (!book) return null
-    // A list ("Ez 34,11.23") opens at its first part (owner): spanned, 11-23
-    // marked twelve verses never cited (playtest Dec 1).
-    const first = ref.verses?.slice(0, 1)
     return {
       book,
       chapter: ref.chapter || 1,
-      ...getVerseQueryParams(first, ref.crossChapter),
-      citedVerses: citedVerses(first),
+      ...getVerseQueryParams(ref.verses, ref.crossChapter),
+      citedVerses: citedVerses(ref.verses),
       pairedPsalm,
     }
   }
@@ -1251,6 +1248,7 @@ export class SearchComponent {
         target.chapter,
         target.verseStart,
         target.verseEnd,
+        target.verses,
       )
       return
     }
@@ -1269,6 +1267,7 @@ export class SearchComponent {
         chapter: targetChapter,
         verseStart: targetVerseStart,
         verseEnd: targetVerseEnd,
+        verses: targetVerses,
       } = target
       // A standalone introduction has no chapters: nothing to probe, and its
       // only page is /intro.
@@ -1308,7 +1307,8 @@ export class SearchComponent {
         if (isStale()) return
         // Edited meanwhile: not opened over the newer text.
         const wanted = revision === this.inputRevision
-        if (wanted) this.keepWayBack(this.passageList)
+        const wayBack =
+          wanted && this.keepWayBack(this.passageList, this.fieldText)
         const navigated =
           wanted &&
           (await this.router.navigate(
@@ -1322,10 +1322,18 @@ export class SearchComponent {
                   queryParams: {
                     verseStart: targetVerseStart,
                     ...(targetVerseEnd ? { verseEnd: targetVerseEnd } : {}),
+                    ...(targetVerses ? { verses: targetVerses } : {}),
                   },
                 }
               : {},
           ))
+        if (navigated && !wayBack) {
+          this.toast.showContinuation(
+            target.book,
+            target.chapter,
+            target.verses,
+          )
+        }
         if (navigated || isStale()) return
       } catch (err) {
         if (isStale()) return
@@ -1717,6 +1725,7 @@ export class SearchComponent {
     psalm: number,
     verseStart: number | undefined,
     verseEnd: number | undefined,
+    verses: string | undefined,
   ): void {
     const liturgical = psalmFromLiturgical(psalm)
     if (!liturgical) return
@@ -1727,14 +1736,12 @@ export class SearchComponent {
     const option = (
       number: number,
       note: string,
-      verse: number | undefined,
-      shift = 0,
+      { verseStart: from = 1, verseEnd: to, verses: named }: CitedVerses,
     ) => ({
       psalm: number,
-      ...(verse !== undefined && (verse - shift > 1 || verseEnd)
-        ? { verseStart: verse - shift }
-        : {}),
-      ...(verseEnd ? { verseEnd: verseEnd - shift } : {}),
+      ...(from > 1 || to || named ? { verseStart: from } : {}),
+      ...(to ? { verseEnd: to } : {}),
+      ...(named ? { verses: named } : {}),
       label: passageLabel(psalms, number),
       note,
       title:
@@ -1748,12 +1755,13 @@ export class SearchComponent {
     this.searchedBooks = picked
     this.syncNativeChrome(this.chromeQuery)
     this.psalmChoice = [
-      option(psalm, "nesta Bíblia", verseStart),
+      option(psalm, "nesta Bíblia", { verseStart, verseEnd, verses }),
       option(
         cited?.psalm ?? liturgical.psalm,
         "como na Missa",
-        verseStart ?? liturgical.verse,
-        cited?.shift,
+        cited
+          ? inPsalm({ verseStart, verseEnd, verses }, cited)
+          : { verseStart: liturgical.verse },
       ),
     ]
     this.searchTerm = query
@@ -1890,8 +1898,11 @@ export class SearchComponent {
     chapter: number,
     verseStart?: string | number,
     verseEnd?: number,
+    verses?: string,
   ): string {
-    const end = verseStart && verseEnd ? `&verseEnd=${verseEnd}` : ""
+    const end =
+      (verseEnd ? `&verseEnd=${verseEnd}` : "") +
+      (verses ? `&verses=${verses}` : "")
     const query = verseStart ? `?verseStart=${verseStart}${end}` : ""
     return `/${this.passagePath(bookId, chapter).join("/")}${query}`
   }
@@ -1917,14 +1928,27 @@ export class SearchComponent {
    * the results on screen. The iPhone and iPad have no Back in the reader, so
    * they get a button for it.
    */
-  private keepWayBack(list: string): void {
+  private keepWayBack(list: string, typed = ""): boolean {
     if (list) this.keepQueryInUrl(list, this.books)
+    // «Is», searched at a pause on the way to «Is 8,23», is no search to go
+    // back to.
+    const term = this.searchTerm.trim()
+    // Words with a reference typed after them were searched for themselves.
+    const [reference] = this.referenceService.extract(
+      this.referenceService.asTyped(typed),
+    )
+    const onTheWay =
+      typed !== term && typed.startsWith(term) && !reference?.index
     const query =
       list ||
-      (this.searchResults.length && !this.psalmChoice ? this.searchTerm : "")
+      (this.searchResults.length && !this.psalmChoice && !onTheWay
+        ? this.searchTerm
+        : "")
     // The way back returns to these words, which may not have answered yet.
     if (query) this.memory.origin = { term: query, from: this.cameFrom }
-    if (query && this.nativeChrome.ios) this.toast.showReturnToSearch(query)
+    const shown = !!query && this.nativeChrome.ios
+    if (shown) this.toast.showReturnToSearch(query)
+    return shown
   }
 
   /**
@@ -1937,6 +1961,7 @@ export class SearchComponent {
     chapter: number,
     verseStart?: string | number,
     verseEnd?: number,
+    verses?: string,
   ): void {
     if (leftToTheBrowser(event)) return
     event.preventDefault()
@@ -1945,7 +1970,13 @@ export class SearchComponent {
     void this.router.navigate(
       ["/", ...this.passagePath(bookId, chapter)],
       verseStart
-        ? { queryParams: { verseStart, ...(verseEnd ? { verseEnd } : {}) } }
+        ? {
+            queryParams: {
+              verseStart,
+              ...(verseEnd ? { verseEnd } : {}),
+              ...(verses ? { verses } : {}),
+            },
+          }
         : {},
     )
   }
@@ -1962,6 +1993,42 @@ function citedVerses(verses?: VerseReference[]): string | undefined {
   return verse.start === verse.end
     ? `${start}${endPart}`
     : `${start}-${verse.end}${endPart}`
+}
+
+type CitedVerses = Pick<PassageTarget, "verseStart" | "verseEnd" | "verses">
+
+/** Verses the liturgy cites, by the numbers of this edition's `psalm`. */
+function inPsalm(
+  { verseStart = 1, verseEnd, verses }: CitedVerses,
+  { psalm, shift }: { psalm: number; shift: number },
+): CitedVerses {
+  const into = /-(\d+),(\d+)$/.exec(verses ?? "")
+  if (into) {
+    // "113,20-114,3" ends in a psalm numbered the liturgy's way too: 116,3.
+    const [endChapter, endVerse] = into.slice(1).map(Number)
+    const end = psalmOfLiturgicalVerse(endChapter, endVerse)
+    return {
+      verseEnd: undefined,
+      verses: undefined,
+      ...getVerseQueryParams(undefined, {
+        type: "crossChapterRange",
+        startChapter: psalm,
+        startVerse: verseStart - shift,
+        endChapter: end?.psalm ?? endChapter,
+        endVerse: endVerse - (end?.shift ?? 0),
+      }),
+    }
+  }
+  return {
+    verseStart: verseStart - shift,
+    verseEnd: verseEnd && verseEnd - shift,
+    verses: verses && shiftVerses(verses, shift),
+  }
+}
+
+/** A psalm's verses as another numbering has them. */
+function shiftVerses(verses: string, shift: number): string {
+  return verses.replace(/\d+/g, (n) => String(Number(n) - shift))
 }
 
 /** A psalm number that names one psalm here and another in the liturgy. */

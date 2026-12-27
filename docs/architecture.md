@@ -55,6 +55,8 @@ file holds what is easy to get wrong.
 - Only `/`, which passes the reader on with `info: RESUME_READING`, and a reloaded page open at
   it. A link, a pick and a typed address open where they say. `/` saves nothing itself: it shows
   the About page for a moment.
+- The history entry keeps the place too: `appPlace` for a chapter and, on the website, `appScroll`
+  for the index. Back and Forward resume there; ‹ › and links make a new entry, which has none.
 
 ## Reader layout variables
 

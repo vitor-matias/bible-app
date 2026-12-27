@@ -1146,6 +1146,23 @@ body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
   }
 }
 
+/* Nor over the text beside the selection bar: there they stood well up the
+   page. They come back with the pick let go, or on focus, and a swipe still
+   turns the page. A toast has their place. */
+@media (max-width: 599px) {
+  body:has(.verse-selection-bar)
+    .floating-nav-button:is(.prev-chapter, .next-chapter):not(:focus-visible) {
+    opacity: 0 !important;
+    pointer-events: none;
+  }
+
+  body:not(.native-chrome, #_):has(.verse-selection-bar):not(:has(.auto-scroll-controls))
+    .cdk-overlay-pane
+    .mat-mdc-snack-bar-container {
+    margin-bottom: calc(var(--selection-bar-height) + 8px + var(--app-inset-bottom));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   bible-reader a.floating-nav-button:is(.prev-chapter, .next-chapter) {
     transition: none;
@@ -1729,6 +1746,21 @@ body:not(.native-chrome):has(.study-active):has(.verse-selection-bar):has(.auto-
   .cdk-overlay-pane
   .mat-mdc-snack-bar-container {
   margin-bottom: calc(var(--audio-card-height) + 80px + var(--selection-bar-height));
+}
+
+/* And clear of the bar for verses chosen, with those controls or without. */
+body:has(.verse-selection-bar)
+  .text-container.study-active:not(:has(.auto-scroll-controls.audio))
+  .study-pane
+  .study-text {
+  margin-bottom: calc(var(--selection-bar-height) + 24px);
+}
+
+body:has(.verse-selection-bar)
+  .text-container.study-active:not(:has(.auto-scroll-controls.audio))
+  .study-layout:has(.auto-scroll-controls:not(.audio))
+  .study-text {
+  margin-bottom: calc(var(--selection-bar-height) + 72px);
 }
 
 /* Study mode's dark-theme feedback: a lit wash for a press, a hover or a
@@ -2378,6 +2410,12 @@ pastoral-index :is(.index-intro, .entry),
   overflow-wrap: anywhere;
 }
 
+/* A page's copyright notice stays in the site's own type: in OpenDyslexic it
+   ran to six lines on a small phone, up over the text and under the arrows. */
+html.font-opendyslexic .copyright-footer.fixed-footer {
+  font-family: Roboto, sans-serif;
+}
+
 /* Safari 16 has no size-adjust, so OpenDyslexic comes 1/0.87 larger there:
    its lines, bands and number's room are that much larger too. Both came to
    Safari in 17. e2e/opendyslexic-safari16.webkit.spec.ts. */
@@ -2454,6 +2492,16 @@ html.ragged-text .bookBlock {
   text-align: start;
   hyphens: auto;
   text-wrap: pretty;
+}
+
+/* Except at the largest sizes, where long words break for want of room: with a
+   hyphen, not without one («Multiplicaçã/o»). Those alone, as in a heading. */
+html.ragged-text .search-container.large-text .verse-text,
+html.ragged-text .text-container.large-text .bookBlock {
+  hyphens: auto;
+  hyphenate-limit-chars: 10;
+  -webkit-hyphenate-limit-before: 5;
+  -webkit-hyphenate-limit-after: 4;
 }
 
 /* An explicit choice wins over the largest sizes' ragged default too. */

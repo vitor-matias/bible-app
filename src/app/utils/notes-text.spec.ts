@@ -27,6 +27,24 @@ describe("notesText", () => {
   })
 
   // What the filters left out is said once, under the count.
+  it("quotes the verses after the reference, and says whose text it is", () => {
+    expect(
+      notesText(
+        [
+          {
+            label: "João 11,35",
+            note: "Paz",
+            verses: "Jesus começou a chorar.",
+          },
+          { label: "Mateus 5,9", colorName: "Azul" },
+        ],
+        "1 nota e 1 sublinhado",
+      ),
+    ).toBe(
+      "As minhas notas\n\n1 nota e 1 sublinhado\n\nPaz\n— João 11,35: Jesus começou a chorar.\n\nSublinhado a azul\n— Mateus 5,9\n\nTexto bíblico: © Difusora Bíblica\n",
+    )
+  })
+
   it("says what the filters leave out under the count", () => {
     expect(
       notesText([{ label: "João 3,16", note: "Amor" }], "1 nota", "Só: João"),

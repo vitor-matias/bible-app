@@ -161,7 +161,7 @@ describe("SearchComponent, a book's full name in a reference", () => {
     )
 
     expect(component.passageSuggestions.map((s) => s.label)).toEqual([
-      "Abrir 2 Samuel 7,1-5",
+      "Abrir 2 Samuel 7,1-5.8-12.14.16",
       "Abrir Salmo 89 (88)",
       "Abrir Romanos 16,25-27",
       "Abrir Lucas 1,26-38",
@@ -295,7 +295,7 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Jo 3,16; 1Sam3,1", ["João 3,16", "1 Samuel 3,1"]],
     ["1Sam3,1", ["1 Samuel 3,1"]],
     // A verse's parts are no book's name, and a book's number may be small.
-    ["Is 12,2ab.3-4", ["Isaías 12,2ab"]],
+    ["Is 12,2ab.3-4", ["Isaías 12,2-4"]],
     ["jo 3,16; i jo 4,8", ["João 3,16", "1 João 4,8"]],
     ["jo 3,16; i cor 13,4", ["João 3,16", "1 Coríntios 13,4"]],
     // A verse 1 to 3 is no number of the book after it, unless there is one.
@@ -303,15 +303,15 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Jo 1,1 Gn 1,1", ["João 1,1", "Génesis 1,1"]],
     ["Jo 3,16,1 Cor 13,4", ["João 3,16", "1 Coríntios 13,4"]],
     ["Jo 3, 1 Lc 4,5", ["João 3,1", "Lucas 4,5"]],
-    ["Jo 3,1.3 Lc 4,5", ["João 3,1", "Lucas 4,5"]],
+    ["Jo 3,1.3 Lc 4,5", ["João 3,1.3", "Lucas 4,5"]],
     ["Jo 3,1 até 5", ["João 3,1"]],
     ["Jo 14, 1 até 6", ["João 14,1"]],
     ["Gn 1, 1 até 2,4", ["Génesis 1,1", "Génesis 2,4"]],
-    ["Mc 5,1.3 ou 5,10", ["Marcos 5,1", "Marcos 5,10"]],
-    ["Lc 2,1.3 até 5", ["Lucas 2,1"]],
+    ["Mc 5,1.3 ou 5,10", ["Marcos 5,1.3", "Marcos 5,10"]],
+    ["Lc 2,1.3 até 5", ["Lucas 2,1.3"]],
     ["Jo 2; 3 até 5", ["João 2", "João 3"]],
     ["Jo 3,16, ou 4,1", ["João 3,16", "João 4,1"]],
-    ["Mc 14,1-15,47; ou 15,1-39", ["Marcos 14,1", "Marcos 15,1-39"]],
+    ["Mc 14,1-15,47; ou 15,1-39", ["Marcos 14,1-15,47", "Marcos 15,1-39"]],
     ["Jo 3,16; cf. 4,1", ["João 3,16", "João 4,1"]],
     ["Jo 3,16; ver 4,1", ["João 3,16", "João 4,1"]],
     ["Lc 3, 1. Jo 4,5", ["Lucas 3,1", "João 4,5"]],
@@ -347,7 +347,7 @@ describe("SearchComponent, a book's full name in a reference", () => {
       ["Lucas 1", "1 Coríntios 13,4"],
     ],
     ["Gn 1,1 até 2,4", ["Génesis 1,1", "Génesis 2,4"]],
-    ["Is 12,1ab.2cd.3", ["Isaías 12,1ab"]],
+    ["Is 12,1ab.2cd.3", ["Isaías 12,1-2"]],
     // A dot after a book's number, and one between two references.
     ["1. Samuel 3", ["1 Samuel 3"]],
     ["1. Sm 3", ["1 Samuel 3"]],

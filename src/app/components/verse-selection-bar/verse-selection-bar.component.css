@@ -65,6 +65,13 @@
   font-weight: 500;
 }
 
+/* The narrowest phones: the reference whole, the colours beneath it. */
+@media (max-width: 359px) {
+  .title {
+    flex-basis: calc(100% - 52px);
+  }
+}
+
 .mat-mdc-button,
 .mat-mdc-icon-button {
   color: var(--text-color);

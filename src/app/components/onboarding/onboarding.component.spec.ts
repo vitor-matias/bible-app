@@ -185,6 +185,18 @@ describe("OnboardingComponent", () => {
     }
   })
 
+  // «Seguinte» and «Saltar» were below the fold of a phone on its side.
+  it("keeps its buttons in sight on a phone on its side", async () => {
+    await page.viewport(740, 360)
+    try {
+      createInPanel(520)
+
+      expect(footerOnScreen()).toBe(true)
+    } finally {
+      await page.viewport(800, 600)
+    }
+  })
+
   it("keeps the full layout where it fits", async () => {
     await page.viewport(1280, 800)
     try {
@@ -1121,6 +1133,8 @@ describe("getInstallGuide", () => {
     expect(firefox).toContain("barra de tarefas")
     expect(firefox).toContain("No macOS e no Linux")
     expect(firefox).not.toContain("Não suporta")
+    // Only an installed app keeps the Bible.
+    expect(firefox).not.toContain("sem ligação")
 
     // Firefox installs at once, so the shared confirmation is conditional.
     const steps = getInstallGuide("desktop", "firefox").steps

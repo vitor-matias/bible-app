@@ -2832,13 +2832,14 @@ describe("SearchComponent", () => {
             },
           ],
         })
+        vi.spyOn(TestBed.inject(ToastService), "show").mockReturnValue()
         component.onTyping("Mt 5,1; 6,1-7,3")
         expect(component.passageSuggestions[1]?.query).toBe("Mt 6,1-7,3")
 
         component.openSuggestion(component.passageSuggestions[1])
         await vi.waitFor(() =>
           expect(router.navigate).toHaveBeenCalledWith(["/", "mat", 6], {
-            queryParams: { verseStart: 1 },
+            queryParams: { verseStart: 1, verses: "1-7,3" },
           }),
         )
       })
@@ -2926,26 +2927,88 @@ describe("SearchComponent", () => {
         )
       })
 
-      // Owner, after «Ez 34,11.23» marked 11-23 (playtest Dec 1): a list
-      // opens at its first part, named as it opens.
-      it("opens a list of verses at its first part", async () => {
+      describe("a passage past its chapter", () => {
+        const submit = async (endChapter: number, endVerse: number) => {
+          const toast = vi
+            .spyOn(TestBed.inject(ToastService), "show")
+            .mockReturnValue()
+          router.navigate.mockResolvedValue(true)
+          const query = `Lc 15,11-${endChapter},${endVerse}`
+          referenceService.extract.mockReturnValue([
+            {
+              match: query,
+              index: 0,
+              book: "Lc",
+              chapter: 15,
+              crossChapter: {
+                type: "crossChapterRange",
+                startChapter: 15,
+                startVerse: 11,
+                endChapter,
+                endVerse,
+              },
+            },
+          ])
+          bookService.findBook.mockReturnValue(luke)
+          apiService.getVerse.mockReturnValue(of({} as Verse))
+          component.onTyping(query)
+          const label = component.passageSuggestions[0]?.label
+          await component.onSearchSubmit(query)
+          return { label, toast }
+        }
+
+        // It marked the first verse, with no word of the rest.
+        it.each([
+          [16, 2, "16,1-2", { verseStart: 1, verseEnd: 2 }],
+          // And from there on, past the next chapter too.
+          [17, 2, "16,1-17,2", { verseStart: 1, verses: "1-17,2" }],
+        ])(
+          "says where it goes on: to %i,%i",
+          async (chapter, verse, rest, queryParams) => {
+            const { label, toast } = await submit(chapter, verse)
+            expect(label).toBe(`Abrir Lucas 15,11-${chapter},${verse}`)
+            expect(router.navigate).toHaveBeenCalledWith(["/", "luk", 15], {
+              queryParams: {
+                verseStart: 11,
+                verses: `11-${chapter},${verse}`,
+              },
+            })
+            const [message, options] = toast.mock.lastCall ?? []
+            expect(message).toBe(`Continua em Lucas ${rest}`)
+            options?.onAction?.()
+            expect(router.navigate).toHaveBeenLastCalledWith(["/", "luk", 16], {
+              queryParams,
+            })
+          },
+        )
+
+        // «Mt 28,16-29,5» went on «em Mateus 29», which there is none of.
+        it("goes on nowhere past the book's last chapter", async () => {
+          const { toast } = await submit(luke.chapterCount + 1, 5)
+          expect(router.navigate).toHaveBeenCalled()
+          expect(toast).not.toHaveBeenCalled()
+        })
+
+        // «Lc 15,11-15,20» marked 11 to 32, and went on «em Lucas 16,1-20».
+        it("goes on nowhere if it ends in the same chapter", async () => {
+          const { label, toast } = await submit(15, 20)
+          expect(label).toBe("Abrir Lucas 15,11-20")
+          expect(router.navigate).toHaveBeenCalledWith(["/", "luk", 15], {
+            queryParams: { verseStart: 11, verseEnd: 20 },
+          })
+          expect(toast).not.toHaveBeenCalled()
+        })
+      })
+
+      it("opens a list of ranges, naming its verses", async () => {
         await opens(
           "Lc 15, 1-3. 11-32",
           [
             { type: "range", start: 1, end: 3 },
             { type: "range", start: 11, end: 32 },
           ],
-          "Abrir Lucas 15,1-3",
-          { verseStart: 1, verseEnd: 3 },
-        )
-        await opens(
-          "Lc 15,11.23",
-          [
-            { type: "single", verse: 11 },
-            { type: "single", verse: 23 },
-          ],
-          "Abrir Lucas 15,11",
-          { verseStart: 11 },
+          "Abrir Lucas 15,1-3.11-32",
+          { verseStart: 1, verseEnd: 32, verses: "1-3.11-32" },
         )
       })
     })
@@ -4582,6 +4645,62 @@ describe("SearchComponent", () => {
       })
     })
 
+    // The liturgy's 113 is 115 here from verse 9 on: a list moves with it.
+    describe("with a list of verses", () => {
+      const submit = async (length: (chapter: number) => number) => {
+        apiService.getChapter.mockImplementation((_book, chapter) =>
+          of({
+            bookId: "psa",
+            number: chapter,
+            verses: Array.from({ length: length(chapter) }, (_, i) => ({
+              number: i + 1,
+            })),
+          } as Chapter),
+        )
+        referenceService.extract.mockReturnValue([
+          {
+            match: "Sl 113,9-10.12",
+            index: 0,
+            book: "Sl",
+            chapter: 113,
+            verses: [
+              { type: "range", start: 9, end: 10 },
+              { type: "single", verse: 12 },
+            ],
+          },
+        ])
+        await component.onSearchSubmit("Sl 113,9-10.12")
+        fixture.detectChanges()
+      }
+
+      it("numbers them on each choice as that psalm has them", async () => {
+        await submit(() => 19)
+
+        expect(component.psalmChoice).toEqual([
+          expect.objectContaining({ psalm: 113, verses: "9-10.12" }),
+          expect.objectContaining({ psalm: 115, verses: "1-2.4" }),
+        ])
+        const link = (
+          fixture.nativeElement as HTMLElement
+        ).querySelectorAll<HTMLAnchorElement>("a.result-card")[1]
+        expect(link.getAttribute("href")).toContain("verses=1-2.4")
+        link.click()
+        expect(router.navigate).toHaveBeenCalledWith(["/", "sl", "115"], {
+          queryParams: expect.objectContaining({ verses: "1-2.4" }),
+        })
+      })
+
+      it("renumbers them when only one psalm has the verses", async () => {
+        router.navigate.mockResolvedValue(true)
+        await submit((chapter) => (chapter === 113 ? 9 : 19))
+
+        expect(component.psalmChoice).toBeNull()
+        expect(router.navigate).toHaveBeenCalledWith(["/", "psa", 115], {
+          queryParams: expect.objectContaining({ verses: "1-2.4" }),
+        })
+      })
+    })
+
     it("opens directly when the leaflet gives both numbers", async () => {
       referenceService.extract.mockReturnValue([
         { match: "Sl 95,1-2", index: 0, book: "Sl", chapter: 95 },
@@ -5030,6 +5149,84 @@ describe("SearchComponent", () => {
           )
         })
 
+        // «Sl 113,20-114,3» was offered as «Salmo 115 (113),20-114,3».
+        it.each([
+          [
+            113,
+            20,
+            114,
+            3,
+            "115 (113),12-116,3",
+            115,
+            12,
+            { verses: "12-116,3" },
+          ],
+          [113, 5, 113, 8, "114 (113),5-8", 114, 5, { verseEnd: 8 }],
+          // Both of the liturgy's are this edition's 116.
+          [114, 3, 115, 12, "116 (114-115),3-12", 116, 3, { verseEnd: 12 }],
+        ])(
+          "numbers a passage into the next psalm: %i,%i-%i,%i",
+          async (chapter, start, endChapter, end, label, psalm, from, rest) => {
+            router.navigate.mockResolvedValue(true)
+            // Only the liturgy's has the verse.
+            apiService.getChapter.mockImplementation((_book, number) =>
+              of({
+                bookId: "psa",
+                number: number as number,
+                verses: [{ number: number === chapter ? 1 : 19 } as Verse],
+              }),
+            )
+            const query = `Sl ${chapter},${start}-${endChapter},${end}`
+            referenceService.extract.mockReturnValue([
+              {
+                match: query,
+                index: 0,
+                book: "Sl",
+                chapter,
+                crossChapter: {
+                  type: "crossChapterRange",
+                  startChapter: chapter,
+                  startVerse: start,
+                  endChapter,
+                  endVerse: end,
+                },
+              },
+            ])
+            component.onTyping(query)
+            await vi.waitFor(() =>
+              expect(component.passageSuggestions[0].label).toBe(
+                `Abrir Salmo ${label}`,
+              ),
+            )
+            await component.onSearchSubmit(query)
+            expect(router.navigate).toHaveBeenCalledWith(["/", "psa", psalm], {
+              queryParams: { verseStart: from, ...rest },
+            })
+
+            // Asked between the two, each has its own numbers.
+            router.navigate.mockClear()
+            apiService.getChapter.mockReturnValue(
+              throwError(() => ({ status: 0 })),
+            )
+            component.onTyping("")
+            await component.onSearchSubmit(query)
+            expect(component.psalmChoice?.[1]).toEqual(
+              expect.objectContaining({ psalm, verseStart: from, ...rest }),
+            )
+            expect(component.psalmChoice?.[1]).toHaveProperty(
+              Object.keys(rest)[0],
+            )
+            expect(component.psalmChoice?.[0]).toEqual(
+              expect.objectContaining({
+                psalm: chapter,
+                ...(chapter === endChapter
+                  ? { verseEnd: end }
+                  : { verses: `${start}-${endChapter},${end}` }),
+              }),
+            )
+          },
+        )
+
         it("asks between it and Psalm 113 where both have them", async () => {
           asks113(9, 9)
           await component.onSearchSubmit("Sl 113,9")
@@ -5336,6 +5533,86 @@ describe("SearchComponent in the iOS app", () => {
 
     expect(wayBack).toHaveBeenCalledTimes(times)
     if (ios) expect(wayBack).toHaveBeenCalledWith("misericórdia")
+  })
+
+  // «Is», searched at a pause, took «Continua em»'s place with a way back to it.
+  it("offers no way back to the start of the reference itself", async () => {
+    nativeChrome.ios = true
+    const wayBack = vi
+      .spyOn(TestBed.inject(ToastService), "showReturnToSearch")
+      .mockReturnValue(undefined)
+    apiService.search.mockReturnValue(
+      of({
+        verses: [
+          {
+            bookId: "mat",
+            chapterNumber: 5,
+            number: 7,
+            verseLabel: "7",
+            text: [{ type: "text", text: "Mt" }],
+          },
+        ],
+        total: 1,
+        currentPage: 1,
+        totalPages: 1,
+      }),
+    )
+    await fixture.componentInstance.onSearchSubmit("Mt ")
+    vi.mocked(TestBed.inject(BibleReferenceService).extract).mockReturnValue([
+      { match: "Mt 5,7", index: 0, book: "Mt", chapter: 5 },
+    ])
+    bookService.findTypedBook.mockReturnValue({
+      id: "mat",
+      abrv: "Mt",
+      chapterCount: 28,
+    } as Book)
+    apiService.getVerse.mockReturnValue(of({} as Verse))
+    await fixture.componentInstance.onSearchSubmit("Mt 5,7")
+
+    expect(wayBack).not.toHaveBeenCalled()
+
+    // A result tapped with more typed over it still has its way back.
+    fixture.componentInstance.onTyping("Mt 8")
+    fixture.detectChanges()
+    fixture.nativeElement.querySelector("a.result-card").click()
+    expect(wayBack).toHaveBeenCalledWith("Mt ")
+  })
+
+  // «misericórdia Mt 5,7» begins with the words searched, not with «Mt».
+  it("keeps the way back to words a reference is typed after", async () => {
+    nativeChrome.ios = true
+    const wayBack = vi
+      .spyOn(TestBed.inject(ToastService), "showReturnToSearch")
+      .mockReturnValue(undefined)
+    apiService.search.mockReturnValue(
+      of({
+        verses: [
+          {
+            bookId: "mat",
+            chapterNumber: 5,
+            number: 7,
+            verseLabel: "7",
+            text: [{ type: "text", text: "misericordiosos" }],
+          },
+        ],
+        total: 1,
+        currentPage: 1,
+        totalPages: 1,
+      }),
+    )
+    await fixture.componentInstance.onSearchSubmit("misericórdia")
+    vi.mocked(TestBed.inject(BibleReferenceService).extract).mockReturnValue([
+      { match: "Mt 5,7", index: 13, book: "Mt", chapter: 5 },
+    ])
+    bookService.findTypedBook.mockReturnValue({
+      id: "mat",
+      abrv: "Mt",
+      chapterCount: 28,
+    } as Book)
+    apiService.getVerse.mockReturnValue(of({} as Verse))
+    await fixture.componentInstance.onSearchSubmit("misericórdia Mt 5,7")
+
+    expect(wayBack).toHaveBeenCalledWith("misericórdia")
   })
 
   // The results stay under a reference typed over them: Back leads there.

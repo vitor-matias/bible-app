@@ -113,6 +113,18 @@ describe("ToastService", () => {
       expect(open).toHaveBeenCalled()
     })
 
+    it("replaces a button toast, which no longer counts as showing", () => {
+      vi.useFakeTimers()
+      const service = create(true)
+      service.show("Continua em Lucas 16", {
+        action: "Abrir",
+        onAction: vi.fn(),
+      })
+      expect(service.showing).toBe(true)
+      service.showOpen("+365 · Agora: Salmo 19", "Abrir", vi.fn())
+      expect(service.showing).toBe(false)
+    })
+
     it("is the glass toast's tap in the apps, gone after 8 s", async () => {
       vi.useFakeTimers()
       const open = vi.fn()
@@ -138,6 +150,62 @@ describe("ToastService", () => {
     expect(onAction).not.toHaveBeenCalled()
     action.next()
     expect(onAction).toHaveBeenCalledTimes(1)
+  })
+
+  // «Continua em Lucas 16,1-2» said it in the apps with no way to open it.
+  it("is a button for the caller's action in the apps, for as long", async () => {
+    vi.useFakeTimers()
+    const hide = vi.fn()
+    const onAction = vi.fn()
+    const service = create(true)
+    nativeChrome.toast.mockReturnValue(hide)
+    service.show("Continua", { action: "Abrir", duration: 5000, onAction })
+
+    expect(nativeChrome.toast).toHaveBeenCalledExactlyOnceWith("Continua", {
+      symbol: "arrow.forward",
+      onTap: expect.any(Function),
+    })
+    await vi.advanceTimersByTimeAsync(4999)
+    expect(hide).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(hide).toHaveBeenCalledTimes(1)
+  })
+
+  // «/lc/15?verseStart=11&verses=11-15,20» went on «em Lucas 16».
+  it("goes on nowhere for a range ending in its own chapter", () => {
+    const service = create(false)
+    const show = vi.spyOn(service, "show")
+    const book = { id: "luk", shortName: "Lucas", chapterCount: 24 }
+
+    service.showContinuation(book, 15, "11-15,20")
+    service.showContinuation(book, 15, "11-14,20")
+
+    expect(show).not.toHaveBeenCalled()
+  })
+
+  it("counts the apps' button toast as showing, while it is up", async () => {
+    vi.useFakeTimers()
+    const service = create(true)
+
+    service.show("Continua", { onAction: vi.fn(), duration: 1000 })
+    expect(service.showing).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(service.showing).toBe(false)
+  })
+
+  it("no longer counts it once replaced or tapped", () => {
+    vi.useFakeTimers()
+    const service = create(true)
+    const action = vi.fn()
+
+    service.show("Continua", { onAction: action })
+    service.show("Copiado")
+    expect(service.showing).toBe(false)
+
+    service.show("Continua", { onAction: action })
+    lastCall(vi.mocked(nativeChrome.toast))[1].onTap()
+    expect(service.showing).toBe(false)
+    expect(action).toHaveBeenCalled()
   })
 
   describe("over a sheet opened after it", () => {
@@ -260,11 +328,19 @@ describe("ToastService", () => {
       vi.useFakeTimers()
       const service = create(true)
       const undo = vi.fn()
-      service.showUndo("…", "Desfazer: o sublinhado volta a Gn 1,3", undo)
+      service.showUndo(
+        "Sublinhado tirado",
+        "Desfazer: o sublinhado volta a Gn 1,3",
+        undo,
+      )
 
       expect(nativeChrome.toast).toHaveBeenCalledWith(
         "Desfazer: o sublinhado volta a Gn 1,3",
-        { symbol: "arrow.uturn.backward", onTap: undo },
+        {
+          symbol: "arrow.uturn.backward",
+          undone: "Sublinhado tirado",
+          onTap: undo,
+        },
       )
       await vi.advanceTimersByTimeAsync(UNDO_MS)
       expect(hideToast).toHaveBeenCalled()

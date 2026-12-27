@@ -27,7 +27,7 @@ import { PwaInstallService } from "./services/pwa-install.service"
 import { ReadingStyleService } from "./services/reading-style.service"
 import { TextAlignService } from "./services/text-align.service"
 import { ThemeService } from "./services/theme.service"
-import { ToastService } from "./services/toast.service"
+import { OPENED_LINK, ToastService } from "./services/toast.service"
 import { UpdatePromptService } from "./services/update-prompt.service"
 import { APP_PLUGIN, PAGE_HOSTNAME } from "./tokens"
 import { isBrowser, isStandaloneApp } from "./utils/platform"
@@ -140,7 +140,7 @@ export class AppComponent implements OnInit, OnDestroy {
           ) {
             return
           }
-          this.router.navigateByUrl(path, { replaceUrl })
+          this.router.navigateByUrl(path, { replaceUrl, info: OPENED_LINK })
         })
       })
       .then((handle) => {
@@ -235,7 +235,10 @@ export class AppComponent implements OnInit, OnDestroy {
     for (const candidate of candidates) {
       const internalPath = candidate ? this.internalPath(candidate) : null
       if (internalPath) {
-        this.router.navigateByUrl(internalPath, { replaceUrl })
+        this.router.navigateByUrl(internalPath, {
+          replaceUrl,
+          info: OPENED_LINK,
+        })
         return true
       }
     }

@@ -1,3 +1,4 @@
+import { signal } from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import {
   MAT_BOTTOM_SHEET_DATA,
@@ -286,6 +287,44 @@ describe("NoteSheetComponent", () => {
     expect(save).not.toHaveBeenCalled()
     dismissed.next()
     expect(save).toHaveBeenCalledExactlyOnceWith("Antes")
+  })
+
+  // Two tabs on one note: the last to save silently replaced the other's text.
+  it("takes what another tab wrote, unless something is being typed", async () => {
+    const stored = signal<string | undefined>("Paz")
+    create({ text: "Paz", stored })
+    stored.set("Paz e bem")
+    await settle()
+    expect(field().value).toBe("Paz e bem")
+
+    type("Paz e bem!")
+    stored.set("Outra")
+    await settle()
+    expect(field().value).toBe("Paz e bem!")
+
+    // Its own save, not yet in the store: the older text stays out.
+    let finish = (_kept: boolean) => {}
+    save.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        finish = resolve
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+    expect(save).toHaveBeenLastCalledWith("Paz e bem!")
+    stored.set("Paz")
+    await settle()
+    expect(field().value).toBe("Paz e bem!")
+    finish(true)
+    stored.set("Paz e bem!")
+    await settle()
+    stored.set("De outro separador")
+    await settle()
+    expect(field().value).toBe("De outro separador")
+
+    // Deleted there: what is here is not lost with it.
+    stored.set(undefined)
+    await settle()
+    expect(field().value).toBe("De outro separador")
   })
 
   it("saves nothing when it closes as it opened", () => {

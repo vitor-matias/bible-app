@@ -30,8 +30,6 @@
         [disabled]="tile.label === null && !sheet.canMark"
         [attr.data-color]="tile.color"
         [style.--tone-theme]="ribbonColor(tile.color)"
-        [style.--tone-light]="ribbonColor(tile.color, 'light')"
-        [style.--tone-dark]="ribbonColor(tile.color, 'dark')"
         [matContextMenuTriggerFor]="ribbonMenu" [matContextMenuTriggerDisabled]="tile.label === null"
         [attr.aria-describedby]="tile.label !== null ? 'ribbon-remove-hint' : null"
         [attr.aria-label]="spoken(tile)" [attr.title]="tile.label"

@@ -196,6 +196,98 @@ describe("PagedNavigationDirective", () => {
     },
   )
 
+  describe("Tab over the pages", () => {
+    // Pages 300px wide, with a button on each of the first three.
+    let buttons: HTMLElement[]
+    const tab = (from: HTMLElement, held: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent("keydown", {
+        ...held,
+        key: "Tab",
+        bubbles: true,
+        cancelable: true,
+      })
+      from.dispatchEvent(event)
+      return event
+    }
+
+    beforeEach(async () => {
+      container.style.position = "relative"
+      buttons = [20, 320, 620].map((left) => {
+        const button = document.createElement("button")
+        button.style.cssText = `position: absolute; left: ${left}px; width: 40px`
+        return hostComponent.block.nativeElement.appendChild(button)
+      })
+      await new Promise(requestAnimationFrame)
+      container.scrollLeft = 300
+      await new Promise(requestAnimationFrame)
+      vi.mocked(container.scrollTo).mockClear()
+    })
+
+    it("goes on from the page turned to, not back to the one left", async () => {
+      buttons[0].focus({ preventScroll: true })
+      // At once, its page is only about to be shown.
+      expect(tab(buttons[0]).defaultPrevented).toBe(false)
+      await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+      container.scrollLeft = 300
+      expect(tab(buttons[0]).defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(buttons[1])
+      // From what is on screen, the browser's own.
+      expect(tab(buttons[1]).defaultPrevented).toBe(false)
+    })
+
+    // Option as well in Safari, where Tab alone passes links over.
+    it.each([{ shiftKey: true }, { shiftKey: true, altKey: true }])(
+      "goes back to the last on the page turned to: %o",
+      async (held) => {
+        const last = buttons[1].cloneNode() as HTMLElement
+        last.style.top = "60px"
+        buttons[1].after(last)
+        buttons[2].focus({ preventScroll: true })
+        await new Promise(requestAnimationFrame)
+        await new Promise(requestAnimationFrame)
+        container.scrollLeft = 300
+        expect(tab(buttons[2], held).defaultPrevented).toBe(true)
+        expect(document.activeElement).toBe(last)
+      },
+    )
+
+    // WebKit doesn't scroll the pages to what Tab focuses.
+    it("shows the page of what it focuses, though the browser didn't", async () => {
+      buttons[1].focus({ preventScroll: true })
+      tab(buttons[1])
+      // WebKit moves the focus a while after the key.
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      buttons[2].focus({ preventScroll: true })
+      await new Promise(requestAnimationFrame)
+      expect(container.scrollTo).toHaveBeenCalledWith({
+        left: Math.min(600, container.scrollWidth - container.clientWidth),
+        behavior: "instant",
+      })
+    })
+
+    it("stays on that page when the browser scrolls off it a frame late", async () => {
+      tab(buttons[1])
+      buttons[1].focus({ preventScroll: true })
+      await new Promise(requestAnimationFrame)
+      expect(container.scrollTo).not.toHaveBeenCalled()
+      container.scrollLeft = 0
+      // A Tab before the page is back goes on from the button, not page one.
+      expect(tab(buttons[1]).defaultPrevented).toBe(false)
+      await new Promise(requestAnimationFrame)
+      expect(container.scrollTo).toHaveBeenCalledWith({
+        left: 300,
+        behavior: "instant",
+      })
+    })
+
+    it("stays on the page when the app gives the focus back elsewhere", async () => {
+      buttons[2].focus({ preventScroll: true })
+      await new Promise(requestAnimationFrame)
+      expect(container.scrollTo).not.toHaveBeenCalled()
+    })
+  })
+
   describe("switching into paged mode", () => {
     it("measures after the class that creates the columns is applied", async () => {
       vi.useFakeTimers()

@@ -11,6 +11,7 @@ import { AnalyticsService } from "../../services/analytics.service"
 import { BibleReferenceService } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
 import { PodcastPlayerService } from "../../services/podcast-player.service"
+import { PreferencesService } from "../../services/preferences.service"
 import { ToastService } from "../../services/toast.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { FootnotesBottomSheetComponent } from "./footnotes-bottom-sheet.component"
@@ -240,6 +241,28 @@ describe("FootnotesBottomSheetComponent", () => {
     ).toBe("footnotes")
   })
 
+  // They stayed small under a text at 235%.
+  it("opens at the size of the reader's text until it has its own", () => {
+    bibleRefSpy.extract.mockReturnValue([])
+    const sizes: Record<string, number> = { reader: 200 }
+    vi.spyOn(
+      TestBed.inject(PreferencesService),
+      "getFontSize",
+    ).mockImplementation((context = "default") => sizes[context] ?? null)
+    const size = () => {
+      const sheet = TestBed.createComponent(FootnotesListComponent)
+      sheet.componentRef.setInput("footnotes", mockData.footnotes)
+      sheet.componentRef.setInput("verse", mockData.verse)
+      sheet.detectChanges()
+      return (
+        sheet.nativeElement.querySelector(".footnotes-container") as HTMLElement
+      ).style.fontSize
+    }
+    expect(size()).toBe("200%")
+    sizes["footnotes"] = 120
+    expect(size()).toBe("120%")
+  })
+
   it("should track footnotes_opened when component is initialized", () => {
     bibleRefSpy.extract.mockReturnValue([])
     fixture.detectChanges()
@@ -316,7 +339,10 @@ describe("FootnotesBottomSheetComponent", () => {
     const link = fixture.debugElement
       .query(By.directive(RouterLink))
       .injector.get(RouterLink)
-    expect(link.queryParams).toEqual({ verseStart: 5 })
+    expect(link.queryParams).toEqual({
+      verseStart: 5,
+      verses: "5-39,30",
+    })
   })
 
   describe("getVerseQueryParams", () => {

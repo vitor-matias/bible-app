@@ -148,6 +148,8 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   private readonly boundTouchEnd = this.onTouchEnd.bind(this)
   private readonly boundTouchCancel = this.onTouchCancel.bind(this)
   readonly fontSizeContext = input<string>()
+  /** The context whose size this text opens at until it has one of its own. */
+  readonly fontSizeFrom = input<string>()
   /**
    * `[unifiedGestures]="false"`: off, for text inside another element that
    * already has the directive (it would size it twice). Read once, at init.
@@ -168,7 +170,8 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
     this.zoom = textZoom(this.document)
     this.maxSize = maxFontSize(this.zoom)
     const size = startingFontSize(
-      this.preferencesService.getFontSize(this.getFontSizeContext()),
+      this.preferencesService.getFontSize(this.getFontSizeContext()) ??
+        this.inheritedFontSize(),
       () => this.systemTextSize.percent(),
       this.zoom,
     )
@@ -447,9 +450,17 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
 
   private defaultFontSize(): number {
     return (
-      startingFontSize(null, () => this.systemTextSize.percent(), this.zoom) ??
-      this.BASE_FONT_SIZE
+      startingFontSize(
+        this.inheritedFontSize(),
+        () => this.systemTextSize.percent(),
+        this.zoom,
+      ) ?? this.BASE_FONT_SIZE
     )
+  }
+
+  private inheritedFontSize(): number | null {
+    const from = this.fontSizeFrom()
+    return from ? this.preferencesService.getFontSize(from) : null
   }
 
   private emitTextSize(): void {

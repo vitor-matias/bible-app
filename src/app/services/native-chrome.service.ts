@@ -373,7 +373,7 @@ export class NativeChromeService {
    */
   toast(message: string, options: NativeToastOptions = {}): () => void {
     if (!this.enabled) return () => {}
-    const { onTap, symbol, returnToPage, onHidden } = options
+    const { onTap, symbol, undone, returnToPage, onHidden } = options
     // It replaces the toast before, and that one's action with it.
     this.toastAction = onTap
     this.toastClosed = onHidden
@@ -383,7 +383,12 @@ export class NativeChromeService {
     this.plugin
       .showToast(
         onTap
-          ? { message, button: true, ...(symbol && { symbol }) }
+          ? {
+              message,
+              button: true,
+              ...(symbol && { symbol }),
+              ...(undone && { undone }),
+            }
           : { message },
       )
       .catch(() => {})

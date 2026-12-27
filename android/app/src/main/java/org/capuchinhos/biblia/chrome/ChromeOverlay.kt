@@ -347,18 +347,35 @@ internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp 
                 contentColor = content,
                 shadowElevation = 6.dp,
             ) {
+                val undone = visuals.toast.undone
                 Row(Modifier.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Only «Desfazer» undoes: a tap on the words, meant for
+                    // the verse under them, took a highlight away.
+                    if (undone != null) {
+                        Text(
+                            undone,
+                            Modifier.padding(start = 8.dp).weight(1f, fill = false),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                     TextButton(
                         onClick = { data.performAction() },
                         colors = ButtonDefaults.textButtonColors(
                             contentColor = if (dark) colors.primary else colors.inversePrimary,
                         ),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        modifier = Modifier.heightIn(min = 48.dp).weight(1f, fill = false),
+                        modifier = if (undone != null) {
+                            Modifier.heightIn(min = 48.dp)
+                        } else {
+                            Modifier.heightIn(min = 48.dp).weight(1f, fill = false)
+                        },
                     ) {
-                        Icon(painterResource(R.drawable.ic_undo), contentDescription = null)
+                        Icon(
+                            painterResource(if (visuals.toast.forward) R.drawable.ic_chevron_right else R.drawable.ic_undo),
+                            contentDescription = null,
+                        )
                         Text(
-                            visuals.message,
+                            if (undone != null) "Desfazer" else visuals.message,
                             Modifier.padding(start = 12.dp),
                             // All of it: a long reference cut off "Toque para desfazer."
                             style = MaterialTheme.typography.labelLarge,

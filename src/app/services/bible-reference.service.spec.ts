@@ -18,6 +18,9 @@ describe("BibleReferenceService", () => {
         { abrv: "Gn", shortName: "Genesis", name: "Genesis", id: "gen" },
         { abrv: "Ex", shortName: "Exodus", name: "Exodus", id: "exo" },
         { abrv: "Mt", shortName: "Mateus", name: "Mateus", id: "mat" },
+        { abrv: "At", shortName: "Atos", name: "Atos", id: "act" },
+        { abrv: "Nm", shortName: "Números", name: "Números", id: "num" },
+        { abrv: "Os", shortName: "Oseias", name: "Oseias", id: "hos" },
         { abrv: "Jo", shortName: "John", name: "John", id: "joh" },
         { abrv: "1Jo", shortName: "1 John", name: "1 John", id: "1jo" },
         {
@@ -1241,5 +1244,76 @@ describe("BibleReferenceService", () => {
         { type: "single", verse: 5 },
       ])
     })
+  })
+
+  describe("the book of a bookless reference in the notes", () => {
+    const booksOf = (text: string, book?: string) =>
+      service
+        .extract(text, book, book ? 3 : undefined)
+        .map(({ book, match }) =>
+          match.startsWith(book) ? match : [book, match],
+        )
+
+    it("is the note's own once the text goes on: Jo 3,3's «1,12-13»", () => {
+      expect(
+        booksOf(
+          "ter acesso a (v.5; 8,51; At 2,27). O Reino de Deus, tornando-se filho de Deus (1,12-13; Mt 3,2.11 notas; 6,10 nota)",
+          "joh",
+        ),
+      ).toEqual([
+        ["joh", "v.5"],
+        ["joh", "8,51"],
+        "At 2,27",
+        ["joh", "1,12-13"],
+        "Mt 3,2.11",
+        ["Mt", "6,10"],
+      ])
+    })
+
+    it("is the note's own after «Ver», a bracket or a colon", () => {
+      for (const gap of [". Ver ", ") e (", "; seu povo: ", " (", "; ver "]) {
+        expect(booksOf(`At 2,27${gap}5,3`, "joh"), gap).toEqual([
+          "At 2,27",
+          ["joh", "5,3"],
+        ])
+      }
+    })
+
+    it("is the last one named along a list", () => {
+      for (const gap of ["; ", " nota; ", " (nota); ", " par.; ", " e "]) {
+        expect(booksOf(`(At 2,27${gap}5,3)`, "joh"), gap).toEqual([
+          "At 2,27",
+          ["At", "5,3"],
+        ])
+      }
+      expect(booksOf("At 1; 3", "joh")).toEqual(["At 1", ["At", "3"]])
+    })
+
+    it("is the last one named where there is no book being read", () => {
+      expect(booksOf("At 2,27. Ver 5,3")).toEqual(["At 2,27", ["At", "5,3"]])
+    })
+
+    it("takes no plain word of the text for a book: «os 12», «o número 70»", () => {
+      const text = "o 7.° dia, os 12 filhos e o número 70 (Os 6,6; Nm 1,46)"
+      expect(booksOf(text, "joh")).toEqual(["Os 6,6", "Nm 1,46"])
+      // Typed, it may be the book.
+      expect(booksOf("os 6")).toEqual(["os 6"])
+    })
+  })
+
+  describe("a blank for the comma, as typed: «joao 3 16»", () => {
+    it.each([
+      ["jo 3 16", "jo 3,16"],
+      ["Mateus 5 3-12", "Mateus 5,3-12"],
+      ["1 John 4 9-10.16", "1 John 4,9-10.16"],
+    ])("reads %s", (typed, known) => {
+      expect(service.asTyped(typed)).toBe(known)
+      expect(service.destinationOf(typed)?.verseStart).toBeGreaterThan(1)
+    })
+
+    it.each(["Jo 3", "Jo 3 pessoas 4", "as 3 16", "Jo 3; 4 5"])(
+      "leaves %s as typed",
+      (typed) => expect(service.asTyped(typed)).toBe(typed),
+    )
   })
 })

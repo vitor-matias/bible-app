@@ -237,7 +237,8 @@
   --mark-style: double;
 }
 
-.print-title {
+.print-title,
+.print-rights {
   display: none;
 }
 
@@ -288,9 +289,13 @@
   .warning,
   .backup,
   .filters,
-  .results,
-  .verses {
+  .results {
     display: none !important;
+  }
+
+  .print-rights {
+    display: block;
+    font-size: 9pt;
   }
 
   .book-index-container {
@@ -324,7 +329,8 @@
     text-decoration: none;
   }
 
-  .note {
+  .note,
+  .verses {
     display: block;
     line-clamp: unset;
     -webkit-line-clamp: unset;

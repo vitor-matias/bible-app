@@ -20,11 +20,18 @@ import {
   ribbonColor,
 } from "../../services/bookmark-ribbons.service"
 import { HapticsService } from "../../services/haptics.service"
+import { contrastRatio } from "../../testing/contrast"
 import {
   forceColors,
   moreContrast,
   systemColor,
 } from "../../testing/forced-colors"
+import {
+  accent,
+  cssColor,
+  expectSelected,
+  inLook,
+} from "../../testing/selected-state"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { BookmarkSelectorComponent } from "./bookmark-selector.component"
 
@@ -927,6 +934,36 @@ describe("BookmarkSelectorComponent", () => {
       expect(current[0].getAttribute("aria-label")).toBe(
         "Vermelho, Mc 1, este capítulo",
       )
+    })
+
+    // It was nearly black in the light theme, which has no dark buttons.
+    it("is filled as what is chosen elsewhere, its ribbon seen on it", () => {
+      document.body.append(fixture.nativeElement)
+      const tile = fixture.nativeElement.querySelector(
+        ".tile.current",
+      ) as HTMLElement
+      expectSelected(
+        tile,
+        "var(--card-background)",
+        tile.querySelector(".tile-label") as HTMLElement,
+      )
+      for (const dark of [false, true]) {
+        inLook({ dark }, () => {
+          for (const color of ["red", "orange", "teal", "green", "blue"]) {
+            expect(
+              contrastRatio(
+                cssColor(`var(--ribbon-${color})`),
+                accent(dark).fill,
+              ),
+              color,
+            ).toBeGreaterThanOrEqual(3)
+          }
+          const glyph = tile.querySelector(".glyph") as Element
+          expect(getComputedStyle(glyph).fill).toBe(
+            cssColor("var(--ribbon-red)"),
+          )
+        })
+      }
     })
 
     // More contrast painted every caption in the page's text colour, which on

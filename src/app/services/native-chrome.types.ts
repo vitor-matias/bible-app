@@ -625,6 +625,12 @@ export interface NativeToastOptions {
   /** Taken down by the app itself (Android, the reader read on): told, as no tap is. */
   onHidden?: () => void
   /**
+   * What was done, for an undo («Nota apagada»): the Android app shows it
+   * with a «Desfazer» button of its own, the rest of the toast being none, as
+   * a tap meant for the text under it undid the change.
+   */
+  undone?: string
+  /**
    * The way back to where the reader was ("Voltar para …"): in the Android
    * app it also goes once they have read on a screen's height, as a snackbar
    * would stay over a line of the text otherwise.
@@ -735,6 +741,7 @@ export interface NativeChromePlugin {
     message: string
     button?: boolean
     symbol?: string
+    undone?: string
   }): Promise<void>
   /** Takes the toast down, if one is showing. */
   hideToast(): Promise<void>
