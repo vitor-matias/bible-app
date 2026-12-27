@@ -732,6 +732,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
               queryParams["verseEnd"],
               queryParams["verses"],
               queryParams["verseStart"],
+              this.chapterNumber,
             )
 
             // Browser-only: while prerendering, this navigation would make
@@ -786,6 +787,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
           queryParams.get("verseEnd"),
           queryParams.get("verses"),
           queryParams.get("verseStart"),
+          chapterParam,
         )
 
         const highlight =

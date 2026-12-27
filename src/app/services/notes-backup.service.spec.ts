@@ -412,11 +412,28 @@ describe("NotesBackupService", () => {
       )
     })
 
+    // Dropped without a word: only «Cópia restaurada: 1 versículo».
+    it("says how many notes it could not read", async () => {
+      store.restore.mockResolvedValue(1)
+      await backup.restore(
+        picked(
+          JSON.stringify({
+            ...JSON.parse(backup.serialize()),
+            marks: [marks[0], { ...marks[0], chapter: -1 }],
+            bookmarks: [],
+          }),
+        ),
+      )
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Cópia restaurada: 1 versículo. 1 versículo não pôde ser restaurado",
+      )
+    })
+
     it("says so when the copy had nothing new", async () => {
       store.restore.mockResolvedValue(0)
       await backup.restore(picked(backup.serialize()))
       expect(toast.show).toHaveBeenCalledWith(
-        "Nada a restaurar: já tinha tudo desta cópia",
+        "Nada a restaurar: o que está aqui é igual ou mais recente",
       )
     })
 

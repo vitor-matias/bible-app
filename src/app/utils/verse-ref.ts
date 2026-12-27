@@ -68,16 +68,23 @@ export function linkedVerses(
 /**
  * The end of a link's passage: its `verseEnd`, unless its `verses` says more.
  * One that runs on into another chapter ends with this one, as the reader
- * shows a chapter at a time.
+ * shows a chapter at a time. One that names this `chapter` ("11-15,20" in 15)
+ * ends at its verse.
  */
 export function parseVerseEnd(
   verseEnd: unknown,
   verses: unknown,
   verseStart?: unknown,
+  chapter?: number,
 ): VerseEnd | undefined {
   const listed = linkedVerses(verses, verseStart)
   if (!listed) return parseVerseRef(verseEnd)
-  if (listed.includes(",")) return { number: Number.POSITIVE_INFINITY }
+  if (listed.includes(",")) {
+    const [endChapter, endVerse] = listed.split("-")[1].split(",").map(Number)
+    return {
+      number: endChapter === chapter ? endVerse : Number.POSITIVE_INFINITY,
+    }
+  }
   const runs = listed.split(".").map((run) => {
     const [start, end = start] = run.split("-").map(Number)
     return { start, end }

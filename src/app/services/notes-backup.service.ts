@@ -168,6 +168,8 @@ export class NotesBackupService {
       return
     }
     try {
+      // Left out as they didn't check out: said, not lost without a word.
+      const unreadNotes = file.marks.length - marks.length
       const changed = await this.marks.restore(marks)
       let added = 0
       let skipped = 0
@@ -189,11 +191,14 @@ export class NotesBackupService {
         back.length && `Cópia restaurada: ${back.join(" e ")}`,
         skipped &&
           `${skipped} ${skipped === 1 ? "marcador ficou" : "marcadores ficaram"} de fora: a cor ou o capítulo já estava em uso`,
+        unreadNotes &&
+          `${unreadNotes} ${unreadNotes === 1 ? "versículo não pôde ser restaurado" : "versículos não puderam ser restaurados"}`,
         unread &&
           `${unread} ${unread === 1 ? "marcador não pôde ser restaurado" : "marcadores não puderam ser restaurados"}`,
       ].filter(Boolean)
       this.toast.show(
-        said.join(". ") || "Nada a restaurar: já tinha tudo desta cópia",
+        said.join(". ") ||
+          "Nada a restaurar: o que está aqui é igual ou mais recente",
       )
     } catch (error) {
       console.error("Failed to restore the copy:", error)
