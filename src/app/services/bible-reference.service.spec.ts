@@ -1316,4 +1316,16 @@ describe("BibleReferenceService", () => {
       (typed) => expect(service.asTyped(typed)).toBe(typed),
     )
   })
+  // Jo 3,14's note: «2.19» led to João 2,19.
+  it("reads on a list past the word «nota»", () => {
+    const [first, ...rest] = service.extract("Jo 17,1 nota.2.19")
+
+    expect(rest).toEqual([])
+    expect(first).toMatchObject({
+      chapter: 17,
+      verses: [{ verse: 1 }, { verse: 2 }, { verse: 19 }].map(() =>
+        expect.anything(),
+      ),
+    })
+  })
 })

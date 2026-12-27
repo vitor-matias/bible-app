@@ -725,7 +725,7 @@ export class BibleReferenceService {
    * After a comma, ", 12" or ", 12-14" ("Mt 5,3,4,5"); after a dot, the lists of
    * the notes ("Lc 6,2.7") and of liturgical leaflets ("Sl 94,1-2.6-7.8-9",
    * "Sl 78,1-2. 3-5"). The Índice's mark for a verse with a note may come
-   * between them ("Mt 6,2 (n).5"). A range is taken whole or not at all: no
+   * between them ("Mt 6,2 (n).5"), and the notes' own word ("17,1 nota.2.19"). A range is taken whole or not at all: no
    * backing off "1-2" to "1".
    */
   private takeVerseList(
@@ -734,7 +734,7 @@ export class BibleReferenceService {
     verses: VerseReference[],
   ): string {
     const listRe =
-      /^(?:\s*\(n\))?(?:\s*,\s*|\.(?<spaced>\s)?)(?<v1>\d+(?:[a-c]{1,2})?)(?:\s*[-\u2010-\u2015\u2212]\s*(?<v2>\d+(?:[a-c]{1,2})?)|(?!\s*[-\u2010-\u2015\u2212]))(?!\d)/
+      /^(?:\s*\(n\)|\s+notas?(?=\.\d))?(?:\s*,\s*|\.(?<spaced>\s)?)(?<v1>\d+(?:[a-c]{1,2})?)(?:\s*[-\u2010-\u2015\u2212]\s*(?<v2>\d+(?:[a-c]{1,2})?)|(?!\s*[-\u2010-\u2015\u2212]))(?!\d)/
     // After a dot or a spaced comma, a number followed by ",5" or ":5" is a
     // new chapter ("Jo 3,16.4,5", "v.5, 6,1"); after a bare comma it is the
     // next verse ("Mt 5,3,4,5").
@@ -747,7 +747,7 @@ export class BibleReferenceService {
       if (!cm?.groups) break
       // A number that starts the next book's reference ("2 Cor 5,17").
       if (this.nextBookRe?.test(tail)) break
-      const sep = cm[0].replace("(n)", "").trimStart()
+      const sep = cm[0].replace(/\(n\)|^\s+notas?/, "").trimStart()
       const looseSep = sep.startsWith(".") || /^,\s/.test(sep)
       if (looseSep && newChapterRe.test(tail.slice(cm[0].length))) break
 

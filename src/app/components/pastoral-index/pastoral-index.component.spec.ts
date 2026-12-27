@@ -58,6 +58,9 @@ Rm 16,1 Cor 16,2 Cor 13,Gl 6,Ef 6,Fl 4,Cl 4,1 Ts 5,2 Ts 3,1 Tm 6,2 Tm 4,Tt 3,Flm
     })
 
 describe("PastoralIndexComponent", () => {
+  // The page keeps its filter with the history entry.
+  beforeEach(() => history.replaceState(null, ""))
+
   // Back from the search, or a citation, the list was at the letter A again.
   describe("Back to the list on the website", () => {
     const address = location.href
@@ -70,6 +73,16 @@ describe("PastoralIndexComponent", () => {
       (TestBed.inject(Router).events as Subject<unknown>).next(
         new NavigationStart(1, "/search", trigger),
       )
+
+    // It came back unfiltered, at A, the theme searched for far down.
+    it("keeps the filter with the entry", async () => {
+      const first = await open()
+      first.componentInstance.filter("amor")
+
+      TestBed.resetTestingModule()
+      const again = await open()
+      expect(again.componentInstance.query()).toBe("amor")
+    })
 
     it("notes where the page is left, and is there again", async () => {
       await open()

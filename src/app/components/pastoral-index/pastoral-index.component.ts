@@ -623,7 +623,11 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
    */
   private keepScroll(): void {
     // Only an entry come back to has it: a new one starts without.
-    const state = history.state as { appScroll?: number } | null
+    const state = history.state as {
+      appScroll?: number
+      indexFilter?: string
+    } | null
+    if (state?.indexFilter) this.query.set(state.indexFilter)
     // A new page at a depth used before has nothing kept from the old one.
     if (!this.cameBack()) scrollUnderPanels.delete(pageDepth(state))
     const appScroll =
@@ -744,6 +748,8 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
       return
     }
     this.query.set(query)
+    // With the entry: Back from a citation finds the list as it was filtered.
+    history.replaceState({ ...history.state, indexFilter: query }, "")
     if (!this.wide() && this.slug()) this.closeTheme()
     afterNextRender(
       () => {

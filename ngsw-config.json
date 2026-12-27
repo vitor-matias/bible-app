@@ -13,7 +13,8 @@
           "/index.csr.html",
           "/manifest.webmanifest",
           "/*.css",
-          "/*.js"
+          "/*.js",
+          "/media/material-symbols-*.woff2"
         ]
       }
     },

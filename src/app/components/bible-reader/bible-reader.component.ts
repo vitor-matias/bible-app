@@ -594,6 +594,15 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    // The chapter that wouldn't load offline, once the network is back.
+    this.networkService.isOffline$
+      ?.pipe(
+        filter((offline) => !offline),
+        takeUntil(this.destroy$),
+      )
+      .subscribe(() => {
+        if (this.chapterUnavailable) this.retryChapter()
+      })
     this.textSelection.watch(
       () => this.bookBlock?.nativeElement,
       this.destroyRef,

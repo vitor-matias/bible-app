@@ -815,6 +815,20 @@ describe("BibleReaderComponent", () => {
         navigationInFlight.set(null)
       })
 
+      it("loads the failed chapter again once the network is back", () => {
+        const offline = new BehaviorSubject(true)
+        Object.assign(networkServiceSpy, { isOffline$: offline })
+        const retry = vi
+          .spyOn(component, "retryChapter")
+          .mockReturnValue(undefined)
+        component.ngOnInit()
+        component.chapterUnavailable = true
+        expect(retry).not.toHaveBeenCalled()
+        offline.next(false)
+
+        expect(retry).toHaveBeenCalledTimes(1)
+      })
+
       // The query can come again in one navigation, as the reader reads it.
       it("says a link goes on once for its navigation", () => {
         const show = vi
