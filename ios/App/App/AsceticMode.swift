@@ -36,6 +36,9 @@ final class AsceticMode: ObservableObject {
         }
     }
 
+    /// Told as the reader turns it on or off, for the page's statistics.
+    var onToggle: ((Bool) -> Void)?
+
     private let defaults = UserDefaults.standard
     private let store = ManagedSettingsStore()
 
@@ -74,6 +77,7 @@ final class AsceticMode: ObservableObject {
         if on { try await AuthorizationCenter.shared.requestAuthorization(for: .individual) }
         enabled = on
         save()
+        onToggle?(on)
     }
 
     /// Adds to the day's reading; whether that is what unblocked the apps.
@@ -120,7 +124,9 @@ final class AsceticModePlugin: CAPPlugin, CAPBridgedPlugin {
 
     override func load() {
         // Blocks again at launch if the day has changed.
-        DispatchQueue.main.async { _ = AsceticMode.shared }
+        DispatchQueue.main.async {
+            AsceticMode.shared.onToggle = { [weak self] in self?.notifyListeners("toggle", data: ["enabled": $0]) }
+        }
     }
 
     /// Time under a sheet is not reading, but for the footnotes, a part of it: in
@@ -144,10 +150,11 @@ final class AsceticModePlugin: CAPPlugin, CAPBridgedPlugin {
         let seconds = max(call.getInt("seconds") ?? 0, 0)
         let chapter = call.getBool("chapter") ?? false
         DispatchQueue.main.async {
-            if AsceticMode.shared.read(seconds: seconds, chapter: chapter) {
+            let unlocked = AsceticMode.shared.read(seconds: seconds, chapter: chapter)
+            if unlocked {
                 self.chromePlugin?.chrome?.showToast("Leitura feita. Apps desbloqueadas até amanhã.", symbol: "lock.open")
             }
-            call.resolve()
+            call.resolve(["unlocked": unlocked, "minutes": AsceticMode.shared.minutes])
         }
     }
 }

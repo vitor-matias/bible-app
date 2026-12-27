@@ -1,7 +1,11 @@
 import { DOCUMENT } from "@angular/common"
 import { InjectionToken, inject } from "@angular/core"
 import { App } from "@capacitor/app"
-import { registerPlugin, SystemBars } from "@capacitor/core"
+import {
+  type PluginListenerHandle,
+  registerPlugin,
+  SystemBars,
+} from "@capacitor/core"
 import { Haptics } from "@capacitor/haptics"
 import { Network } from "@capacitor/network"
 import { SplashScreen } from "@capacitor/splash-screen"
@@ -76,10 +80,23 @@ export const NATIVE_CHROME_PLUGIN = new InjectionToken<NativeChromePlugin>(
   },
 )
 
+/** Whether that reading is what unblocked the apps, and the day's goal (0: a chapter). */
+export interface AsceticReadResult {
+  unlocked: boolean
+  minutes: number
+}
+
 /** The prototype's app blocking: AsceticMode.swift, and AsceticModePlugin.kt on Android. */
 export interface AsceticModePlugin {
   /** Seconds of reading to add to the day's, or a chapter read. */
-  read(reading: { seconds: number } | { chapter: true }): Promise<void>
+  read(
+    reading: { seconds: number } | { chapter: true },
+  ): Promise<AsceticReadResult>
+  /** The reader turned it on or off, in the app's own settings. */
+  addListener(
+    event: "toggle",
+    listener: (event: { enabled: boolean }) => void,
+  ): Promise<PluginListenerHandle>
   /** Whether a native sheet is over the text; footnotes are part of the reading. */
   covered(): Promise<{ covered: boolean }>
 }

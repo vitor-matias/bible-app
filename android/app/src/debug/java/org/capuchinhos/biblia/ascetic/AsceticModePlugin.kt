@@ -11,6 +11,15 @@ import org.capuchinhos.biblia.chrome.Sheet
 /** What the page reports as read (ascetic-mode.service.ts). */
 @CapacitorPlugin(name = "AsceticMode")
 class AsceticModePlugin : Plugin() {
+    override fun load() {
+        AsceticMode.onToggle = { notifyListeners("toggle", JSObject().put("enabled", it)) }
+    }
+
+    override fun handleOnDestroy() {
+        AsceticMode.onToggle = null
+        super.handleOnDestroy()
+    }
+
     /** Also brings the watching back if the system had stopped it. */
     override fun handleOnResume() {
         super.handleOnResume()
@@ -29,10 +38,12 @@ class AsceticModePlugin : Plugin() {
         val seconds = maxOf(call.getInt("seconds", 0)!!, 0)
         val chapter = call.getBoolean("chapter", false)!!
         activity.runOnUiThread {
-            if (AsceticMode(context).read(seconds, chapter)) {
+            val mode = AsceticMode(context)
+            val unlocked = mode.read(seconds, chapter)
+            if (unlocked) {
                 chrome?.toast("Leitura feita. Apps desbloqueadas até amanhã.")
             }
-            call.resolve()
+            call.resolve(JSObject().put("unlocked", unlocked).put("minutes", mode.minutes))
         }
     }
 }

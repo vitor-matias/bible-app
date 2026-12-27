@@ -43,7 +43,11 @@ class AsceticMode(private val context: Context) {
 
     var enabled: Boolean
         get() = prefs.getBoolean("enabled", false)
-        set(value) = prefs.edit { putBoolean("enabled", value) }
+        set(value) {
+            if (value == enabled) return
+            prefs.edit { putBoolean("enabled", value) }
+            onToggle?.invoke(value)
+        }
 
     /** The minutes to read each day; 0 for one chapter instead. */
     var minutes: Int
@@ -124,5 +128,10 @@ class AsceticMode(private val context: Context) {
             .filter { it.id !in kept }
             .sortedBy { it.name.lowercase() }
             .partition { it.id in SUGGESTED }
+    }
+
+    companion object {
+        /** Told as the reader turns it on or off, for the page's statistics. */
+        var onToggle: ((Boolean) -> Unit)? = null
     }
 }
