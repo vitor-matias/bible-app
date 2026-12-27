@@ -390,6 +390,14 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   }
 
   constructor() {
+    // With the entry, so that Back from a citation finds the list as filtered.
+    // The website's: the apps' field would be closed over a filtered list.
+    effect(() => {
+      const indexFilter = this.query()
+      if (!this.isBrowser || this.native) return
+      if ((history.state?.indexFilter ?? "") === indexFilter) return
+      history.replaceState({ ...history.state, indexFilter }, "")
+    })
     effect((onCleanup) => {
       const query = this.query().trim()
       const found = this.groups().reduce(
@@ -748,8 +756,6 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
       return
     }
     this.query.set(query)
-    // With the entry: Back from a citation finds the list as it was filtered.
-    history.replaceState({ ...history.state, indexFilter: query }, "")
     if (!this.wide() && this.slug()) this.closeTheme()
     afterNextRender(
       () => {

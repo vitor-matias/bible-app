@@ -176,11 +176,12 @@ export class ToastService {
   ): boolean {
     const [name, segment, ...rest] =
       this.router.parseUrl(url).root.children["primary"]?.segments ?? []
+    // As the reader reads it: "joao" is João, not «Cartas de João».
     return (
       segment !== undefined &&
       rest.length === 0 &&
-      this.bookService.findBook(name.path).id === book.id &&
-      this.bookService.parseChapterUrlSegment(segment.path) === chapter
+      this.bookService.parseChapterUrlSegment(segment.path) === chapter &&
+      this.bookService.findUrlBook(name.path, chapter).id === book.id
     )
   }
 

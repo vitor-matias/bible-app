@@ -73,6 +73,10 @@ describe("ToastService", () => {
                 : ["is", "isaias"].includes(id)
                   ? { id: "isa", shortName: "Isaías" }
                   : { id: "gen", shortName: "Gn" }) as Book,
+            findUrlBook: (name: string) =>
+              ({
+                id: ["is", "isaias"].includes(name) ? "isa" : "gen",
+              }) as Book,
             getUrlAbrv: () => "gn",
             parseChapterUrlSegment:
               BookService.prototype.parseChapterUrlSegment,

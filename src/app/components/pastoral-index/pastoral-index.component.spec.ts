@@ -78,6 +78,7 @@ describe("PastoralIndexComponent", () => {
     it("keeps the filter with the entry", async () => {
       const first = await open()
       first.componentInstance.filter("amor")
+      await first.whenStable()
 
       TestBed.resetTestingModule()
       const again = await open()

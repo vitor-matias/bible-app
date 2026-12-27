@@ -734,7 +734,7 @@ export class BibleReferenceService {
     verses: VerseReference[],
   ): string {
     const listRe =
-      /^(?:\s*\(n\)|\s+notas?(?=\.\d))?(?:\s*,\s*|\.(?<spaced>\s)?)(?<v1>\d+(?:[a-c]{1,2})?)(?:\s*[-\u2010-\u2015\u2212]\s*(?<v2>\d+(?:[a-c]{1,2})?)|(?!\s*[-\u2010-\u2015\u2212]))(?!\d)/
+      /^(?:\s*\(n\)|\s+notas?(?=\.\d+(?!\d|\s*\p{Lu})))?(?:\s*,\s*|\.(?<spaced>\s)?)(?<v1>\d+(?:[a-c]{1,2})?)(?:\s*[-\u2010-\u2015\u2212]\s*(?<v2>\d+(?:[a-c]{1,2})?)|(?!\s*[-\u2010-\u2015\u2212]))(?!\d)/u
     // After a dot or a spaced comma, a number followed by ",5" or ":5" is a
     // new chapter ("Jo 3,16.4,5", "v.5, 6,1"); after a bare comma it is the
     // next verse ("Mt 5,3,4,5").

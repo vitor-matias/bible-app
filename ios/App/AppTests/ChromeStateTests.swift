@@ -155,6 +155,9 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(PassagePickerData.sectionTitle(of: index, in: testament, showing: index.books,
                                                       taken: ["Novo Testamento", "Apocalipse"]),
                        "Índice Bíblico-Pastoral")
+        // Filtered to it alone, it is not the testament's.
+        XCTAssertEqual(PassagePickerData.sectionTitle(of: index, in: testament, showing: index.books, taken: []),
+                       "Índice Bíblico-Pastoral")
     }
 
     func testAToastOffersItsButtonOnlyWhileItIsOne() {

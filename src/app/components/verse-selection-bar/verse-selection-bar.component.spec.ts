@@ -447,15 +447,29 @@ describe("VerseSelectionBarComponent", () => {
       text.className = "mat-drawer-content"
       text.style.cssText = "position: fixed; inset: 0; overflow: auto"
       text.innerHTML = `<div style="height: 900px"></div>
-        <verse id="1" style="display: block; height: 50px"></verse>
+        <verse id="77" style="display: block; height: 50px"></verse>
         <div style="height: 900px"></div>`
       document.body.append(text)
-      selection.tap(verses[0])
+      // Its own number: components other specs left alive hear the resize too.
+      const own = { ...verses[0], number: 77 }
+      selection.setChapter(book, 1, [own])
+      selection.tap(own)
+      expect(selection.count()).toBe(1)
       fixture.detectChanges()
       await fixture.whenStable()
-      text.scrollTop = 1500
-
+      // The reader scrolled on: a resize leaves them there.
+      text.scrollTop = 1200
+      text.dispatchEvent(new Event("scroll"))
       window.dispatchEvent(new Event("resize"))
+      await new Promise((resolve) => setTimeout(resolve, 350))
+      expect(text.scrollTop).toBe(1200)
+
+      // In view as the screen turned, and out of it after.
+      text.scrollTop = 800
+      text.dispatchEvent(new Event("scroll"))
+      window.dispatchEvent(new Event("resize"))
+      text.scrollTop = 1200
+      text.dispatchEvent(new Event("scroll"))
       await new Promise((resolve) => setTimeout(resolve, 350))
 
       const { top, bottom } = (

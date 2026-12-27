@@ -10,8 +10,10 @@ import {
   inject,
   viewChild,
 } from "@angular/core"
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
+import { fromEvent } from "rxjs"
 import { AnalyticsService } from "../../services/analytics.service"
 import { MARK_COLORS } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
@@ -53,6 +55,13 @@ export class VerseSelectionBarComponent {
   private origin?: HTMLElement
 
   constructor() {
+    // Capture: the text scrolls in a box of its own, and scrolls don't bubble.
+    fromEvent(this.document, "scroll", { capture: true, passive: true })
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        // Not while a resize is being put right: its own scrolls come first.
+        if (this.resized === undefined) this.noteView()
+      })
     // The offsets that clear the bar (src/styles.css) read its height from
     // --selection-bar-height, whose CSS values are for the bar across the
     // page: in study mode's narrow column it wraps to more rows. Those values
@@ -143,6 +152,20 @@ export class VerseSelectionBarComponent {
   }
 
   private resized?: ReturnType<typeof setTimeout>
+  /** Whether the verse chosen was on screen: one scrolled away from stays so. */
+  private inView = false
+
+  private noteView(): void {
+    const [verse] = this.selection.verses()
+    const element =
+      verse &&
+      this.document.querySelector<HTMLElement>(`verse[id="${verse.number}"]`)
+    const rect = element?.getBoundingClientRect()
+    this.inView =
+      !!rect &&
+      rect.bottom > (this.native ? this.inset("top") : 0) &&
+      rect.top < (this.document.defaultView?.innerHeight ?? 0)
+  }
 
   /** A rotation or a fold lays the text out anew: the verse chosen stays on screen. */
   @HostListener("window:resize")
@@ -150,8 +173,9 @@ export class VerseSelectionBarComponent {
     clearTimeout(this.resized)
     // After the reader has put its own place back.
     this.resized = setTimeout(() => {
+      this.resized = undefined
       const [verse] = this.selection.verses()
-      if (verse) this.reveal(verse)
+      if (verse && this.inView) this.reveal(verse)
     }, 300)
   }
 
@@ -232,6 +256,7 @@ export class VerseSelectionBarComponent {
     const room = top - ceiling - 8
     const covered = Math.min(bottom - bar.top + 8, room)
     if (covered > 0) scroller.scrollBy({ top: covered })
+    this.noteView()
   }
 
   /** The apps' bar is the shell's: it covers the bottom inset. */
