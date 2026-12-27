@@ -64,6 +64,7 @@ export class ToastService {
   show(message: string, options: ToastOptions = {}): void {
     // It replaces the way back, if that is showing.
     this.returnWatch?.unsubscribe()
+    this.clearAction()
     if (this.nativeChrome.enabled) {
       const { onAction, duration = 3000 } = options
       if (!onAction) {
@@ -72,9 +73,11 @@ export class ToastService {
       }
       const hide = this.nativeChrome.toast(message, {
         symbol: "arrow.forward",
-        onTap: onAction,
+        onTap: () => {
+          this.clearAction()
+          onAction()
+        },
       })
-      clearTimeout(this.actionTimer)
       this.actionTimer = setTimeout(() => {
         this.actionTimer = undefined
         hide()
@@ -87,8 +90,18 @@ export class ToastService {
     if (options.onAction) snack.onAction().subscribe(options.onAction)
   }
 
-  /** Runs while the apps' toast with an action is up. */
+  /**
+   * Runs while the apps' toast with an action is up.
+   * shortcut: a ✕ or swipe in the app isn't heard here, so it runs its full
+   * time; have the plugin say so if waiting that out ever matters.
+   */
   private actionTimer?: ReturnType<typeof setTimeout>
+
+  /** The toast with an action is gone: tapped, or another in its place. */
+  private clearAction(): void {
+    clearTimeout(this.actionTimer)
+    this.actionTimer = undefined
+  }
 
   /**
    * Whether a snackbar is on screen, or a button toast of the apps, for what
@@ -111,6 +124,7 @@ export class ToastService {
    */
   showUndo(message: string, undoLabel: string, undo: () => void): () => void {
     this.returnWatch?.unsubscribe()
+    this.clearAction()
     if (this.nativeChrome.enabled) {
       const hide = this.nativeChrome.toast(undoLabel, {
         symbol: "arrow.uturn.backward",
@@ -268,6 +282,7 @@ export class ToastService {
     isOrigin: (url: string) => boolean,
   ): void {
     this.returnWatch?.unsubscribe()
+    this.clearAction()
     // Still on the page the reader leaves for the reference: its entry. Not a
     // sheet's on top of it (BackButtonService), which the reference's page
     // takes over (DepthLocationStrategy): the page's is the one beneath.

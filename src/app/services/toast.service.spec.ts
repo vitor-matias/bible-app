@@ -118,7 +118,7 @@ describe("ToastService", () => {
 
     expect(nativeChrome.toast).toHaveBeenCalledExactlyOnceWith("Continua", {
       symbol: "arrow.forward",
-      onTap: onAction,
+      onTap: expect.any(Function),
     })
     await vi.advanceTimersByTimeAsync(4999)
     expect(hide).not.toHaveBeenCalled()
@@ -146,6 +146,21 @@ describe("ToastService", () => {
     expect(service.showing).toBe(true)
     await vi.advanceTimersByTimeAsync(1000)
     expect(service.showing).toBe(false)
+  })
+
+  it("no longer counts it once replaced or tapped", () => {
+    vi.useFakeTimers()
+    const service = create(true)
+    const action = vi.fn()
+
+    service.show("Continua", { onAction: action })
+    service.show("Copiado")
+    expect(service.showing).toBe(false)
+
+    service.show("Continua", { onAction: action })
+    lastCall(vi.mocked(nativeChrome.toast))[1].onTap()
+    expect(service.showing).toBe(false)
+    expect(action).toHaveBeenCalled()
   })
 
   describe("over a sheet opened after it", () => {
