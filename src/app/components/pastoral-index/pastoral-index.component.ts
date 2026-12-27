@@ -62,6 +62,7 @@ import {
   BuildVersionService,
   type DisplayVersion,
 } from "../../services/build-version.service"
+import { isPanelEntry, pageDepth } from "../../services/depth-location-strategy"
 import { HapticsService } from "../../services/haptics.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
@@ -156,6 +157,12 @@ function notedVerses(ref: BibleReference, after?: string): string | null {
  * The Índice Bíblico-Pastoral: its themes at /indice, which expand in place. A
  * theme's address, /indice/:slug, is this page with that theme open.
  */
+/**
+ * Where the list was with a panel open over it, by the page's depth: the
+ * panel's entry is on top then, and goes to the next page opened.
+ */
+const scrollUnderPanels = new Map<number, number>()
+
 @Component({
   selector: "pastoral-index",
   imports: [
@@ -616,7 +623,11 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
    */
   private keepScroll(): void {
     // Only an entry come back to has it: a new one starts without.
-    const { appScroll } = (history.state ?? {}) as { appScroll?: number }
+    const state = history.state as { appScroll?: number } | null
+    const appScroll =
+      (this.router.currentNavigation()?.trigger === "popstate"
+        ? scrollUnderPanels.get(pageDepth(state))
+        : undefined) ?? state?.appScroll
     if (appScroll !== undefined) {
       afterNextRender(
         () => window.scrollTo({ top: appScroll, behavior: "instant" }),
@@ -637,6 +648,12 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
       .subscribe(() => {
         // Not in the entry of the page the reader is leaving for.
         if (!/^\/indice(?:\/|$)/.test(window.location.pathname)) return
+        const depth = pageDepth(history.state)
+        if (isPanelEntry(history.state)) {
+          scrollUnderPanels.set(depth, window.scrollY)
+          return
+        }
+        scrollUnderPanels.delete(depth)
         history.replaceState(
           { ...history.state, appScroll: window.scrollY },
           "",

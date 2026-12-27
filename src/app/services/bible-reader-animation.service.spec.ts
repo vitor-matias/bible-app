@@ -396,6 +396,30 @@ describe("BibleReaderAnimationService", () => {
       }
     })
 
+    // In page view, the next pages lie beside the one on screen.
+    it.each(["left: 5000px", "left: -5000px"])(
+      "keeps a verse marked on another page: %s",
+      async (left) => {
+        const block = document.createElement("div")
+        const verse = document.createElement("div")
+        verse.id = "7"
+        verse.textContent = "Versículo"
+        verse.style.cssText = `position: fixed; top: 0; width: 100px; ${left}`
+        block.appendChild(verse)
+        document.body.appendChild(block)
+        vi.spyOn(verse, "scrollIntoView").mockReturnValue(undefined)
+        try {
+          service.scrollToVerseElement(block, undefined, 7, 7)
+          await vi.advanceTimersByTimeAsync(100)
+          await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS * 2)
+          expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(true)
+        } finally {
+          service["highlightFades"].get(verse)?.()
+          block.remove()
+        }
+      },
+    )
+
     // Its fade cancelled but its entry kept, a verse that joined a range
     // stayed in the map after its chapter went.
     it("keeps no fade entry for a verse that joins a range", async () => {

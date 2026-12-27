@@ -300,7 +300,10 @@ internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp 
                             Modifier.heightIn(min = 48.dp).weight(1f, fill = false)
                         },
                     ) {
-                        Icon(painterResource(R.drawable.ic_undo), contentDescription = null)
+                        Icon(
+                            painterResource(if (visuals.toast.forward) R.drawable.ic_chevron_right else R.drawable.ic_undo),
+                            contentDescription = null,
+                        )
                         Text(
                             if (undone != null) "Desfazer" else visuals.message,
                             Modifier.padding(start = 12.dp),

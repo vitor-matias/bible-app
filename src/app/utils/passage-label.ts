@@ -39,8 +39,10 @@ export function sharedPassage(
   const start = parseVerseRef(params.get("verseStart"))?.number ?? 0
   const end = parseVerseRef(params.get("verseEnd"))?.number ?? 0
   const verses =
-    linkedVerses(params.get("verses")) ??
-    (start > 0 ? (end > start ? `${start}-${end}` : `${start}`) : undefined)
+    start > 0
+      ? (linkedVerses(params.get("verses")) ??
+        (end > start ? `${start}-${end}` : `${start}`))
+      : undefined
   return passageLabel(book, chapter, verses)
 }
 

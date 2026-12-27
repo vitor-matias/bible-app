@@ -159,7 +159,7 @@ export class NotesBackupService {
     const file = JSON.parse(text) as { marks: unknown[]; bookmarks?: unknown }
     const ribbons = this.ribbonsIn(file.bookmarks)
     // Ribbons that didn't check out (an older colour, a clock far ahead).
-    const unread = Array.isArray(file.bookmarks)
+    let unread = Array.isArray(file.bookmarks)
       ? file.bookmarks.length - ribbons.length
       : 0
     // Every one left out (a newer app's, a clock far ahead): not «já tinha».
@@ -169,7 +169,17 @@ export class NotesBackupService {
     }
     try {
       const changed = await this.marks.restore(marks)
-      const { added, skipped } = await this.bookmarks.restore(ribbons)
+      let added = 0
+      let skipped = 0
+      if (ribbons.length) {
+        try {
+          ;({ added, skipped } = await this.bookmarks.restore(ribbons))
+        } catch (error) {
+          // The notes are in already: said, with the ribbons as not.
+          console.error("Failed to restore the ribbons:", error)
+          unread += ribbons.length
+        }
+      }
       const back = [
         changed && `${changed} ${changed === 1 ? "versículo" : "versículos"}`,
         added && `${added} ${added === 1 ? "marcador" : "marcadores"}`,
@@ -194,13 +204,13 @@ export class NotesBackupService {
   /** The ribbons in a copy, checked as its marks are; an older one has none. */
   private ribbonsIn(raw: unknown): Bookmark[] {
     if (!Array.isArray(raw)) return []
-    const known = new Set(this.books.getBooks().map((b) => b.id))
+    const books = new Map(this.books.getBooks().map((b) => [b.id, b]))
     return raw.flatMap((v: unknown) => {
       if (!isObject(v)) return []
       const { bookId, chapter, color, timestamp } = v
       return typeof bookId === "string" &&
-        (known.has(bookId) || isIndexBookmark(bookId)) &&
-        whole(chapter, 200) &&
+        (books.has(bookId) || isIndexBookmark(bookId)) &&
+        whole(chapter, books.get(bookId)?.chapterCount ?? 200) &&
         typeof color === "string" &&
         isRibbonColor(color) &&
         time(timestamp)

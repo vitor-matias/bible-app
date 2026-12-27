@@ -3761,6 +3761,40 @@ describe("BibleReaderComponent", () => {
       expect(fromTop(20, pane)).toBeLessThan(40)
     })
 
+    it("leaves the verse for the top, gone back to before the columns come", async () => {
+      // Its scroll has not run yet.
+      animationServiceSpy.scrollToVerseElement.mockReturnValue(undefined)
+      await open(RESUME_READING)
+      const study = TestBed.inject(StudyModeService)
+      ;(study as unknown as { widthQuery: unknown }).widthQuery = {
+        matches: true,
+      }
+      study.refreshAvailability()
+      study.setEnabled(true)
+      const layout = await vi.waitFor(() => {
+        TestBed.tick()
+        fixture.detectChanges()
+        const shown = fixture.debugElement.query(By.directive(StubLayout))
+        expect(shown).not.toBeNull()
+        return shown
+      })
+      history.replaceState(
+        { appDepth: 2, appPlace: { bookId: "gen", chapter: 1, verse: null } },
+        "",
+      )
+      navigationInFlight.set({ extras: {}, trigger: "popstate" } as Navigation)
+      ;(
+        routeMock as { queryParamMap: BehaviorSubject<Map<string, string>> }
+      ).queryParamMap.next(new Map([["verseStart", "3"]]))
+      navigationInFlight.set(null)
+      history.replaceState(null, "")
+      layout.componentInstance.ready.emit()
+
+      expect((host.querySelector(".study-pane") as HTMLElement).scrollTop).toBe(
+        0,
+      )
+    })
+
     // A tab or a web view the system let go loads its own address again.
     it.each([
       ["reload", 1],
@@ -4079,6 +4113,25 @@ describe("BibleReaderComponent", () => {
         window.dispatchEvent(new Event("pagehide"))
         await back()
         expect(scrolledTo()).toEqual([25, 12])
+      })
+
+      // Back within a second of the last scroll: Forward was to the place
+      // noted before it.
+      it("is to where a step back left it, on Forward", async () => {
+        const entry = {
+          appDepth: 9,
+          appPlace: { bookId: "gen", chapter: 1, verse: 5 },
+        }
+        history.replaceState(entry, "")
+        await open()
+        verse(25).scrollIntoView({ block: "start" })
+        history.replaceState({ appDepth: 8 }, "")
+        routerEvents.next(new NavigationStart(7, "/ex/1", "popstate"))
+        expect(history.state).toEqual({ appDepth: 8 })
+
+        history.replaceState(entry, "")
+        await back()
+        expect(scrolledTo()).toEqual([25])
       })
 
       it("notes nothing in the entry a step back has come to", async () => {

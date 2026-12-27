@@ -91,6 +91,29 @@ describe("PastoralIndexComponent", () => {
       expect(window.scrollY).toBe(700)
     })
 
+    // The books opened within 300 ms of a scroll: the passage picked took the
+    // panel's entry, and the place noted there with it.
+    it("is where it was left with a panel open over it", async () => {
+      history.replaceState({ appDepth: 6, appPanel: true, appScroll: 400 }, "")
+      await open()
+      window.scrollTo({ top: 900, behavior: "instant" })
+      leave("imperative")
+
+      TestBed.resetTestingModule()
+      window.scrollTo({ top: 0, behavior: "instant" })
+      history.replaceState({ appDepth: 5, appScroll: 400 }, "")
+      const back = () => open(undefined, false, true)
+      await (await back()).whenStable()
+      expect(window.scrollY).toBe(900)
+
+      // The panel closed, the page's own entry says where.
+      window.scrollTo({ top: 600, behavior: "instant" })
+      leave("imperative")
+      TestBed.resetTestingModule()
+      await (await back()).whenStable()
+      expect(window.scrollY).toBe(600)
+    })
+
     it("notes nothing over another page's entry", async () => {
       await open()
 

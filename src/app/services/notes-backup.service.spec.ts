@@ -37,7 +37,7 @@ describe("NotesBackupService", () => {
   let native: { enabled: boolean; shareFile: ReturnType<typeof vi.fn> }
   let toast: { show: ReturnType<typeof vi.fn> }
   let backup: NotesBackupService
-  let books: { id: string }[]
+  let books: { id: string; chapterCount?: number }[]
   let loadBooks: ReturnType<typeof vi.fn>
   let analytics: { track: ReturnType<typeof vi.fn> }
   const ribbon = {
@@ -317,8 +317,30 @@ describe("NotesBackupService", () => {
     it("restores a copy from before the ribbons were in it", async () => {
       await backup.restoreText(file({ marks }))
       expect(store.restore).toHaveBeenCalledWith(marks)
-      expect(ribbons.restore).toHaveBeenCalledWith([])
+      expect(ribbons.restore).not.toHaveBeenCalled()
       expect(toast.show).toHaveBeenCalledWith("Cópia restaurada: 2 versículos")
+    })
+
+    // It said nothing was restored, with the notes in.
+    it("says what it restored when the ribbons can't be saved", async () => {
+      const said = vi.spyOn(console, "error").mockReturnValue(undefined)
+      const failure = new Error("QuotaExceededError")
+      ribbons.restore.mockRejectedValue(failure)
+      await backup.restore(picked(backup.serialize()))
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Cópia restaurada: 2 versículos. 1 marcador não pôde ser restaurado",
+      )
+      expect(said).toHaveBeenCalledWith(expect.any(String), failure)
+    })
+
+    // Kept, it showed nowhere, and held its colour against another copy's.
+    it("leaves out a ribbon past its book's last chapter", async () => {
+      books = [{ id: "mat", chapterCount: 28 }]
+      const at = (chapter: number) => ({ ...ribbon, chapter })
+      await backup.restoreText(
+        file({ marks: [], bookmarks: [at(29), at(28), at(0)] }),
+      )
+      expect(ribbons.restore).toHaveBeenCalledWith([at(28), at(0)])
     })
 
     // Every mark was of a book not known yet, and dropped: «já tinha tudo».

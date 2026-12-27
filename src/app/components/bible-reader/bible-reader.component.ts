@@ -36,6 +36,7 @@ import {
 } from "@angular/material/sidenav"
 import {
   ActivatedRoute,
+  NavigationEnd,
   NavigationStart,
   Router,
   RouterLink,
@@ -167,10 +168,11 @@ interface Place {
 }
 
 /**
- * Places noted with a panel open over the page, by the page's depth: the
- * panel's entry is on top then, and goes to the next page opened.
+ * Places the page's own history entry couldn't take, by the page's depth: with
+ * a panel open its entry is on top, and goes to the next page opened; after a
+ * step back the entry is already another page's.
  */
-const placesUnderPanels = new Map<number, Place>()
+const notedPlaces = new Map<number, Place>()
 
 @Component({
   selector: "bible-reader",
@@ -1719,7 +1721,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    */
   private resumeAt(verse: Place["verse"]): void {
     if (verse === null) {
-      this.resuming = undefined
+      this.resuming = this.studyReading = undefined
       this.animationService.cancelPendingRealign()
       // The scroll just cancelled was to fade the chapter in, too.
       const container = this.bookContainer?.nativeElement
@@ -1768,13 +1770,22 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private watchPlace(): void {
     if (!isPlatformBrowser(this.platformId)) return
     let rest: ReturnType<typeof setTimeout> | undefined
+    let depth = pageDepth(history.state)
     const note = (event?: unknown) => {
       clearTimeout(rest)
-      this.notePlace(
+      const stepped =
         event instanceof NavigationStart &&
-          event.navigationTrigger === "popstate",
-      )
+        event.navigationTrigger === "popstate"
+      this.notePlace(stepped ? depth : undefined)
     }
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntil(this.destroy$),
+      )
+      .subscribe(() => {
+        depth = pageDepth(history.state)
+      })
     const onScroll = () => {
       clearTimeout(rest)
       rest = setTimeout(note, PLACE_REST_MS)
@@ -1805,11 +1816,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private placeOfEntry(): Place | undefined {
     if (this.router.currentNavigation()?.trigger !== "popstate") return
     const state = history.state as { appPlace?: Place } | null
-    return placesUnderPanels.get(pageDepth(state)) ?? state?.appPlace
+    return notedPlaces.get(pageDepth(state)) ?? state?.appPlace
   }
 
-  /** `stepped`: on Back and Forward the entry is already another page's. */
-  private notePlace(stepped = false): void {
+  /** `steppedFrom`: on Back and Forward, the depth of the page being left. */
+  private notePlace(steppedFrom?: number): void {
     // Nor before the page has got to the verse it resumes at.
     if (this.atHome || !this.shown || this.isPage) return
     if (this.resuming !== undefined || this.studyReading) return
@@ -1846,13 +1857,16 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.preferencesService.setLastChapterNumber(place.chapter)
     this.preferencesService.setLastVerse(place.verse)
     // For Back to open the chapter here again; the entry's own state stays.
-    if (stepped) return
-    const state: unknown = history.state
-    if (isPanelEntry(state)) {
-      placesUnderPanels.set(pageDepth(state), place)
+    if (steppedFrom !== undefined) {
+      notedPlaces.set(steppedFrom, place)
       return
     }
-    placesUnderPanels.delete(pageDepth(state))
+    const state: unknown = history.state
+    if (isPanelEntry(state)) {
+      notedPlaces.set(pageDepth(state), place)
+      return
+    }
+    notedPlaces.delete(pageDepth(state))
     history.replaceState({ ...history.state, appPlace: place }, "")
   }
 

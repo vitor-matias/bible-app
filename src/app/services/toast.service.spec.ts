@@ -107,6 +107,26 @@ describe("ToastService", () => {
     expect(onAction).toHaveBeenCalledTimes(1)
   })
 
+  // «Continua em Lucas 16,1-2» said it in the apps with no way to open it.
+  it("is a button for the caller's action in the apps, for as long", async () => {
+    vi.useFakeTimers()
+    const hide = vi.fn()
+    nativeChrome.toast.mockReturnValue(hide)
+    const onAction = vi.fn()
+    const service = create(true)
+    nativeChrome.toast.mockReturnValue(hide)
+    service.show("Continua", { action: "Abrir", duration: 5000, onAction })
+
+    expect(nativeChrome.toast).toHaveBeenCalledExactlyOnceWith("Continua", {
+      symbol: "arrow.forward",
+      onTap: onAction,
+    })
+    await vi.advanceTimersByTimeAsync(4999)
+    expect(hide).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(hide).toHaveBeenCalledTimes(1)
+  })
+
   describe("over a sheet opened after it", () => {
     function popover(child: string, inner?: string): HTMLElement {
       const element = document.createElement("div")

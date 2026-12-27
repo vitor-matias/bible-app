@@ -296,8 +296,14 @@ export class BibleReaderAnimationService {
    * used that time up. The next navigation takes a mark never seen.
    */
   private fadeOnceSeen(element: HTMLElement): void {
-    const { top, bottom } = element.getBoundingClientRect()
-    if (!element.isConnected || (bottom >= 0 && top <= window.innerHeight)) {
+    const { top, bottom, left, right } = element.getBoundingClientRect()
+    const onScreen =
+      bottom >= 0 &&
+      top <= window.innerHeight &&
+      // Page view's other pages lie beside the one shown.
+      right >= 0 &&
+      left <= window.innerWidth
+    if (!element.isConnected || onScreen) {
       this.fadeHighlight(element)
       return
     }

@@ -144,8 +144,9 @@ class NativeChromePlugin : Plugin() {
         val message = call.getString("message", "")!!
         val button = call.getBoolean("button", false)!!
         val undone = call.getString("undone")
+        val forward = call.getString("symbol") == "arrow.forward"
         activity.runOnUiThread {
-            if (message.isNotEmpty()) chrome.showToast(message, button, undone)
+            if (message.isNotEmpty()) chrome.showToast(message, button, undone, forward)
             call.resolve()
         }
     }
