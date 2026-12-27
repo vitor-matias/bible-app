@@ -379,6 +379,8 @@ export interface NoteSheetState {
    * with footnotes; absent from the footnote marker (footnotes first).
    */
   noteFirst?: boolean
+  /** The verse's words, shown over the field: the sheet covers the text. */
+  quote?: string
 }
 
 /** A verse's footnotes as the note sheet shows them: those of FootnotesSheetState. */

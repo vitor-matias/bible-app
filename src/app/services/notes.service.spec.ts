@@ -725,6 +725,19 @@ describe("NotesService", () => {
       expect(lastCall(nativeChrome.showNote)[0]).not.toHaveProperty("noteFirst")
     })
 
+    it("sends the verse's words, which the sheet covers", async () => {
+      existing = { text: "Antes", cite, updated: 1 }
+      notes.openAt({
+        ...verse(3),
+        text: [{ type: "text", text: "Felizes os pobres" }],
+      } as Verse)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(nativeChrome.showNote).toHaveBeenCalledWith(
+        expect.objectContaining({ quote: "Felizes os pobres" }),
+      )
+    })
+
     it("sends no footnotes for a verse with none", async () => {
       existing = { text: "Antes", cite, updated: 1 }
       notes.openAt(verse(3))
