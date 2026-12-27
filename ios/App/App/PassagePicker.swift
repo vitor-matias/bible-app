@@ -400,7 +400,7 @@ private final class ChapterListViewController: UICollectionViewController {
                 detail: chapter.detail,
                 style: isIntro ? .body : .headline,
                 current: chapter.number == current,
-                ribbon: chapter.bookmark.flatMap(chapter.number == current ? ribbonColorOnSelection : ribbonColor),
+                ribbon: chapter.bookmark.flatMap(ribbonColor),
                 accessibilityLabel: Self.spokenLabel(for: chapter))
         }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { view, indexPath, chapter in
@@ -524,11 +524,23 @@ private final class TileCell: UICollectionViewCell {
         detailLabel.isHidden = detail == nil
         detailLabel.textColor = current ? ChromeViewController.onSelection.withAlphaComponent(0.7) : .secondaryLabel
         contentView.backgroundColor = current ? ChromeViewController.selectionFill : tileBackground
+        contentView.layer.borderWidth = current ? 1 : 0
+        resolveRing()
         ribbon.backgroundColor = color
         ribbon.isHidden = color == nil
         ribbonRing.isHidden = color == nil
         self.accessibilityLabel = accessibilityLabel
         accessibilityTraits = current ? [.button, .selected] : .button
+    }
+
+    /// A layer's colour is fixed: resolved again when the theme changes.
+    private func resolveRing() {
+        contentView.layer.borderColor = ChromeViewController.selectionRing.resolvedColor(with: traitCollection).cgColor
+    }
+
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        resolveRing()
     }
 
     override var isHighlighted: Bool {
