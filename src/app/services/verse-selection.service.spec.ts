@@ -204,6 +204,17 @@ describe("VerseSelectionService", () => {
       })
     })
 
+    it("waits for a toast that is up, such as «Continua em»", async () => {
+      Object.assign(toast, { showing: true })
+      selection.offerHint()
+      await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
+      expect(toast.show).not.toHaveBeenCalled()
+
+      Object.assign(toast, { showing: false })
+      await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
+      expect(toast.show).toHaveBeenCalledTimes(1)
+    })
+
     it("stays quiet once seen, or under the picker's own hint", async () => {
       preferences.getVerseHintSeen.mockReturnValue(true)
       selection.offerHint()

@@ -178,7 +178,9 @@ export class VerseSelectionBarComponent {
    * the text goes up past it, as far as the verse's start allows.
    */
   private uncover(verse: Verse): void {
-    const bar = this.bar()?.nativeElement.getBoundingClientRect()
+    const bar = this.native
+      ? this.nativeBar()
+      : this.bar()?.nativeElement.getBoundingClientRect()
     const element = this.document.querySelector<HTMLElement>(
       `verse[id="${verse.number}"]`,
     )
@@ -189,9 +191,30 @@ export class VerseSelectionBarComponent {
     const { top, bottom } = element.getBoundingClientRect()
     // Below the screen: chosen from elsewhere, not covered.
     if (top >= bar.bottom) return
-    const room = top - scroller.getBoundingClientRect().top - 8
+    // The apps' top bar lies over the scroller.
+    const ceiling = Math.max(
+      scroller.getBoundingClientRect().top,
+      this.native ? this.inset("top") : 0,
+    )
+    const room = top - ceiling - 8
     const covered = Math.min(bottom - bar.top + 8, room)
     if (covered > 0) scroller.scrollBy({ top: covered })
+  }
+
+  /** The apps' bar is the shell's: it covers the bottom inset. */
+  private nativeBar(): { top: number; bottom: number } | undefined {
+    const view = this.document.defaultView
+    if (!view) return
+    const bottom = view.innerHeight
+    return { top: bottom - this.inset("bottom"), bottom }
+  }
+
+  /** What the shell's bars cover (NativeChromeService.applyInsets). */
+  private inset(side: "top" | "bottom"): number {
+    const value = this.document.documentElement.style.getPropertyValue(
+      `--native-chrome-${side}`,
+    )
+    return Number.parseFloat(value) || 0
   }
 
   private numberOf(verse: Verse): HTMLElement | null {

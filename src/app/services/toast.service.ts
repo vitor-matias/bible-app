@@ -29,6 +29,9 @@ import { RETURN_TO_SEARCH } from "./search-memory.service"
  */
 export const CHAPTER_STEP = "chapter-step"
 
+/** Navigation `info` of a link opened from outside the app. */
+export const OPENED_LINK = "opened-link"
+
 export interface ToastOptions {
   /** The snackbar's button on the web ("" for none); the native toast has none. */
   action?: string
@@ -61,6 +64,7 @@ export class ToastService {
   show(message: string, options: ToastOptions = {}): void {
     // It replaces the way back, if that is showing.
     this.returnWatch?.unsubscribe()
+    this.clearAction()
     if (this.nativeChrome.enabled) {
       const { onAction, duration = 3000 } = options
       if (!onAction) {
@@ -69,9 +73,15 @@ export class ToastService {
       }
       const hide = this.nativeChrome.toast(message, {
         symbol: "arrow.forward",
-        onTap: onAction,
+        onTap: () => {
+          this.clearAction()
+          onAction()
+        },
       })
-      setTimeout(hide, duration)
+      this.actionTimer = setTimeout(() => {
+        this.actionTimer = undefined
+        hide()
+      }, duration)
       return
     }
     const snack = this.snackBar.open(message, options.action ?? "Fechar", {
@@ -80,9 +90,28 @@ export class ToastService {
     if (options.onAction) snack.onAction().subscribe(options.onAction)
   }
 
-  /** Whether a snackbar is on screen, for what must not cover another. */
+  /**
+   * Runs while the apps' toast with an action is up.
+   * shortcut: a ✕ or swipe in the app isn't heard here, so it runs its full
+   * time; have the plugin say so if waiting that out ever matters.
+   */
+  private actionTimer?: ReturnType<typeof setTimeout>
+
+  /** The toast with an action is gone: tapped, or another in its place. */
+  private clearAction(): void {
+    clearTimeout(this.actionTimer)
+    this.actionTimer = undefined
+  }
+
+  /**
+   * Whether a snackbar is on screen, or a button toast of the apps, for what
+   * must not cover another.
+   */
   get showing(): boolean {
-    return !!this.document.querySelector("mat-snack-bar-container")
+    return (
+      this.actionTimer !== undefined ||
+      !!this.document.querySelector("mat-snack-bar-container")
+    )
   }
 
   /**
@@ -95,6 +124,7 @@ export class ToastService {
    */
   showUndo(message: string, undoLabel: string, undo: () => void): () => void {
     this.returnWatch?.unsubscribe()
+    this.clearAction()
     if (this.nativeChrome.enabled) {
       const hide = this.nativeChrome.toast(undoLabel, {
         symbol: "arrow.uturn.backward",
@@ -198,6 +228,40 @@ export class ToastService {
     )
   }
 
+  /**
+   * The reader marks a passage in one chapter: of "Is 8,23-9,6", 8,23. The
+   * rest is said, and opened from there. `verses` is a link's ("23-9,6").
+   */
+  showContinuation(
+    book: Pick<Book, "id" | "shortName" | "chapterCount">,
+    chapter: number,
+    verses: string | undefined,
+  ): void {
+    const end = /-(\d+),(\d+)$/.exec(verses ?? "")
+    if (!end) return
+    const [endChapter, endVerse] = end.slice(1).map(Number)
+    // «Mt 28,16-29,5»: there is no chapter 29 to go on to.
+    if (endChapter <= chapter || endChapter > book.chapterCount) return
+    const next = chapter + 1
+    const rest = next < endChapter ? `1-${endChapter},${endVerse}` : undefined
+    const label = passageLabel(
+      book,
+      next,
+      rest ?? (endVerse > 1 ? `1-${endVerse}` : 1),
+    )
+    this.show(`Continua em ${label}`, {
+      action: "Abrir",
+      duration: UNDO_MS,
+      onAction: () =>
+        void this.router.navigate(["/", book.id, next], {
+          queryParams: {
+            verseStart: 1,
+            ...(rest ? { verses: rest } : { verseEnd: endVerse }),
+          },
+        }),
+    })
+  }
+
   /** The way back to a search's results, or its list of passages, after opening one. */
   showReturnToSearch(query: string): void {
     this.showWayBack(
@@ -218,6 +282,7 @@ export class ToastService {
     isOrigin: (url: string) => boolean,
   ): void {
     this.returnWatch?.unsubscribe()
+    this.clearAction()
     // Still on the page the reader leaves for the reference: its entry. Not a
     // sheet's on top of it (BackButtonService), which the reference's page
     // takes over (DepthLocationStrategy): the page's is the one beneath.

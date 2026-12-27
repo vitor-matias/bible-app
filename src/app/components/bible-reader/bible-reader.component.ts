@@ -36,8 +36,10 @@ import {
 } from "@angular/material/sidenav"
 import {
   ActivatedRoute,
+  type Navigation,
   NavigationEnd,
   NavigationStart,
+  type ParamMap,
   Router,
   RouterLink,
 } from "@angular/router"
@@ -96,6 +98,7 @@ import { StudyModeService } from "../../services/study-mode.service"
 import { TextSelectionService } from "../../services/text-selection.service"
 import {
   CHAPTER_STEP,
+  OPENED_LINK,
   ToastService,
   UNDO_MS,
 } from "../../services/toast.service"
@@ -105,6 +108,7 @@ import { introductionTitle, passageLabel } from "../../utils/passage-label"
 import { isStandaloneApp } from "../../utils/platform"
 import {
   isAddition,
+  linkedVerses,
   parseVerseEnd,
   parseVerseRef,
   printedNumber,
@@ -223,6 +227,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private readonly reopened =
     this.reloaded ||
     this.router.currentNavigation()?.extras.info === RESUME_READING
+  /** Built by a link's own navigation, to say where its passage goes on. */
+  private readonly openedByLink = this.isLink(this.router.currentNavigation())
   /** At "/", which only passes the reader on to the passage last read. */
   private atHome = false
   /** Where the reader was, for the first chapter to open at; none for its top. */
@@ -740,6 +746,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
                     ? queryParams
                     : {},
                   replaceUrl: true,
+                  // The link's own, in another spelling of the book.
+                  ...(this.openedByLink && { info: OPENED_LINK }),
                   ...(this.atHome && { info: RESUME_READING }),
                 },
               )
@@ -785,6 +793,15 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
             : queryParams.get("highlight") === "true"
 
         this.linkedNotes = queryParams.get("notes")
+        // A new query comes before its params, paired with the chapter left.
+        const now = this.route.snapshot?.paramMap
+        const paired =
+          !now ||
+          (now.get("book") === params.get("book") &&
+            now.get("chapter") === params.get("chapter"))
+        if (paired && !left) {
+          this.sayWhereLinkGoesOn(tempBook, chapterParam, queryParams)
+        }
 
         // A step on its way goes with a route to another chapter than its own
         // (Back, a ribbon, a link, a pick), its direction and links with it.
@@ -1600,7 +1617,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   /**
    * A first visit that came to a passage is offered the tour, once, a few
-   * seconds after the verse is in view; never over a selection or a toast.
+   * seconds after the verse is in view; never over a selection, and only once
+   * a toast that is up («Continua em») has gone.
    */
   private scheduleTourOffer(): void {
     if (!this.onboarding.firstVisitOfferOwed || this.tourOfferTimer) return
@@ -1608,7 +1626,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.tourOfferTimer = undefined
       // The tour opened (and settled the offer) during the delay.
       if (!this.onboarding.firstVisitOfferOwed || this.onboarding.isOpen) return
-      const free = !this.verseSelection.count() && !this.toast.showing
+      const free = !this.verseSelection.count()
+      if (free && this.toast.showing) {
+        this.scheduleTourOffer()
+        return
+      }
       this.onboarding.settleFirstVisitOffer(free)
       if (!free) return
       this.toast.show(TOUR_OFFER, {
@@ -2025,9 +2047,71 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     )
   }
 
+  /** The navigation whose link was last said to go on. */
+  private saidFor?: number
+
+  /**
+   * A link opened from outside, into a passage that runs on into another
+   * chapter. A search says so itself.
+   */
+  private sayWhereLinkGoesOn(
+    book: Book,
+    chapter: number,
+    query: ParamMap,
+  ): void {
+    const navigation =
+      this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation()
+    if (!navigation || navigation.id === this.saidFor) return
+    if (!this.isLink(navigation)) return
+    const { id } = navigation
+    const verses = linkedVerses(query.get("verses"), query.get("verseStart"))
+    if (!verses) return
+    this.saidFor = id
+    this.toast.showContinuation(book, chapter, verses)
+  }
+
+  /** The app's first address is a link, unless it is being loaded again. */
+  private isLink(navigation: Navigation | null): boolean {
+    if (!navigation || navigation.trigger === "popstate") return false
+    return (
+      navigation.extras.info === OPENED_LINK ||
+      (navigation.id === 1 && !this.reloaded)
+    )
+  }
+
+  /**
+   * PageDown and its like scroll the page a click or Tab has focused. Just
+   * loaded, the focus is on the body, and the text scrolls in a box of its own.
+   */
+  private scrollByKey(event: KeyboardEvent): void {
+    const host = this.scrollHost
+    if (event.target !== document.body || !host) return
+    if (host.scrollHeight <= host.clientHeight) return
+    // The apps' bars lie over the scroller, as its scroll padding.
+    const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(host)
+    const covered =
+      (Number.parseFloat(scrollPaddingTop) || 0) +
+      (Number.parseFloat(scrollPaddingBottom) || 0)
+    const page = (host.clientHeight - covered) * 0.875
+    const by: Record<string, number> = {
+      ArrowDown: 40,
+      ArrowUp: -40,
+      PageDown: page,
+      PageUp: -page,
+      " ": event.shiftKey ? -page : page,
+      End: host.scrollHeight,
+      Home: -host.scrollHeight,
+    }
+    const top = by[event.key]
+    if (top === undefined || !this.arrowsTurnPages(event)) return
+    event.preventDefault()
+    host.scrollBy({ top })
+  }
+
   @HostListener("window:keydown", ["$event"])
   onArrowPress(event: KeyboardEvent): void {
     const paged = this.effectiveViewMode === "paged"
+    if (!paged) this.scrollByKey(event)
     const step = keyStep(event, paged)
     if (!step || !this.arrowsTurnPages(event)) return
     // A held key repeats: it may turn pages, not chapters, or it raced

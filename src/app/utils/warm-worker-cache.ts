@@ -15,16 +15,28 @@ export function warmWorkerCache(
   worker.addEventListener(
     "controllerchange",
     () => {
-      const urls = performance
-        .getEntriesByType("resource")
-        .map(({ name }) => new URL(name))
-        .filter(
-          (url) =>
-            url.origin === location.origin &&
-            NEEDED_OFFLINE.test(url.pathname) &&
-            !url.searchParams.has("withChapters"),
-        )
-      for (const url of new Set(urls.map(String))) fetch(url).catch(() => {})
+      const taken = performance.now()
+      const asked = new Set<string>()
+      // Observed, not listed: the worker takes over while the book list may
+      // still be on its way, and only what has arrived is listed.
+      const observer = new PerformanceObserver((list) => {
+        for (const { name, startTime } of list.getEntries()) {
+          // Asked for since: the worker saw it.
+          if (startTime >= taken || asked.has(name)) continue
+          const url = new URL(name)
+          if (
+            url.origin !== location.origin ||
+            !NEEDED_OFFLINE.test(url.pathname) ||
+            url.searchParams.has("withChapters")
+          ) {
+            continue
+          }
+          asked.add(name)
+          fetch(name).catch(() => {})
+        }
+      })
+      observer.observe({ type: "resource", buffered: true })
+      setTimeout(() => observer.disconnect(), 60_000)
     },
     { once: true },
   )

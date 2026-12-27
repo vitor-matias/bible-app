@@ -60,7 +60,11 @@ import {
   StudyModeService,
 } from "../../services/study-mode.service"
 import { TextSelectionService } from "../../services/text-selection.service"
-import { CHAPTER_STEP, ToastService } from "../../services/toast.service"
+import {
+  CHAPTER_STEP,
+  OPENED_LINK,
+  ToastService,
+} from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import {
@@ -184,6 +188,9 @@ describe("BibleReaderComponent", () => {
         routerState: unknown
       }
     ).currentNavigation = navigationInFlight.asReadonly()
+    Object.assign(routerSpy, {
+      lastSuccessfulNavigation: signal<Navigation | null>(null),
+    })
     ;(
       routerSpy as unknown as {
         routerState: unknown
@@ -771,6 +778,83 @@ describe("BibleReaderComponent", () => {
         const named = call?.[7] as ((verse: number) => boolean) | undefined
         expect([call?.[2], named?.(4) ?? true]).toEqual([4, true])
       })
+
+      // A friend sent the passage: nothing said it went on.
+      it.each([
+        [{ id: 1 }, 1],
+        [{ id: 4, extras: { info: "opened-link" } }, 1],
+        [{ id: 4 }, 0],
+        [{ id: 1, trigger: "popstate" }, 0],
+        [{ id: 1, reloaded: true }, 0],
+        // The link's query, still beside the chapter being left.
+        [{ id: 4, extras: { info: "opened-link" }, stale: true }, 0],
+      ])("says where a link goes on: %j", (navigation, times) => {
+        Object.assign(component, { reloaded: "reloaded" in navigation })
+        if ("stale" in navigation) {
+          Object.assign(
+            (routeMock as unknown as { snapshot: object }).snapshot,
+            {
+              paramMap: new Map([
+                ["book", "gen"],
+                ["chapter", "9"],
+              ]),
+            },
+          )
+        }
+        const show = vi
+          .spyOn(TestBed.inject(ToastService), "showContinuation")
+          .mockReturnValue(undefined)
+        navigationInFlight.set({ extras: {}, ...navigation } as Navigation)
+
+        queryTo([
+          ["verseStart", "1"],
+          ["verses", "1-4,6"],
+        ])
+
+        expect(show).toHaveBeenCalledTimes(times)
+        navigationInFlight.set(null)
+      })
+
+      // The query can come again in one navigation, as the reader reads it.
+      it("says a link goes on once for its navigation", () => {
+        const show = vi
+          .spyOn(TestBed.inject(ToastService), "showContinuation")
+          .mockReturnValue(undefined)
+        navigationInFlight.set({ id: 1, extras: {} } as Navigation)
+
+        for (const verses of ["1-4,6", "1-4,7"]) {
+          queryTo([
+            ["verseStart", "1"],
+            ["verses", verses],
+          ])
+        }
+
+        expect(show).toHaveBeenCalledTimes(1)
+        navigationInFlight.set(null)
+      })
+
+      // «/lc/15?verseStart=11&verses=11-15,20» ends in its own chapter, and
+      // went on into the next.
+      it.each([
+        ["3-1,5", 0],
+        ["3-4,6", 1],
+      ])(
+        "goes on from a link only into a later chapter: %s",
+        (verses, times) => {
+          const show = vi
+            .spyOn(TestBed.inject(ToastService), "show")
+            .mockReturnValue(undefined)
+          navigationInFlight.set({ id: 1, extras: {} } as Navigation)
+
+          queryTo([
+            ["verseStart", "3"],
+            ["verses", verses],
+          ])
+
+          expect(show).toHaveBeenCalledTimes(times)
+          navigationInFlight.set(null)
+        },
+      )
 
       // The pass must still run: it ends the fade-in of a chapter opened from
       // a link, which would stay invisible otherwise.
@@ -2275,6 +2359,38 @@ describe("BibleReaderComponent", () => {
       expect(nav.prevPage).toHaveBeenCalledTimes(3)
     })
 
+    // Just loaded, PageDown did nothing: the text scrolls in a box of its own.
+    it("scrolls the text on the scroll keys while the page has no focus", () => {
+      component.viewMode = "scrolling"
+      const host = document.body.appendChild(document.createElement("div"))
+      host.style.cssText = "height: 200px; overflow: auto"
+      host.innerHTML = '<div style="height: 2000px"></div>'
+      component.drawerContent = { nativeElement: host } as never
+      const press = (key: string, shiftKey = false) =>
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key,
+            shiftKey,
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+
+      press("PageDown")
+      expect(host.scrollTop).toBe(175)
+      press(" ", true)
+      expect(host.scrollTop).toBe(0)
+      press("End")
+      expect(host.scrollTop).toBe(1800)
+      press("Home")
+      expect(host.scrollTop).toBe(0)
+      // The apps' bars lie over the text.
+      host.style.scrollPadding = "40px 0 40px"
+      press("PageDown")
+      expect(host.scrollTop).toBe(105)
+      host.remove()
+    })
+
     describe("arrow keys", () => {
       const press = (init: KeyboardEventInit, target: EventTarget = window) => {
         const event = new KeyboardEvent("keydown", {
@@ -3695,6 +3811,16 @@ describe("BibleReaderComponent", () => {
       )
     })
 
+    // «/isaias/8?…» is rewritten to «/is/8», which dropped what it was.
+    it("keeps a link a link when the address is rewritten", async () => {
+      await open(OPENED_LINK)
+
+      expect(routerSpy.navigate.mock.lastCall?.[1]).toMatchObject({
+        replaceUrl: true,
+        info: OPENED_LINK,
+      })
+    })
+
     it("opens at the verse, at the top and unmarked", async () => {
       await open(RESUME_READING)
 
@@ -4915,14 +5041,18 @@ describe("BibleReaderComponent", () => {
         expect(onboarding.settleFirstVisitOffer).not.toHaveBeenCalledWith(true)
       })
 
-      it("is let go, not shown, over another toast", async () => {
-        vi.spyOn(
-          TestBed.inject(ToastService),
-          "showing",
-          "get",
-        ).mockReturnValue(true)
+      // A link's «Continua em» took the new visitor's offer with it.
+      it("waits for another toast to go", async () => {
+        const showing = vi
+          .spyOn(TestBed.inject(ToastService), "showing", "get")
+          .mockReturnValue(true)
         await openChapter()
         expect(show).not.toHaveBeenCalled()
+        expect(onboarding.firstVisitOfferOwed).toBe(true)
+
+        showing.mockReturnValue(false)
+        await vi.advanceTimersByTimeAsync(3000)
+        expect(show).toHaveBeenCalledTimes(1)
         expect(onboarding.firstVisitOfferOwed).toBe(false)
       })
 

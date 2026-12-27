@@ -1172,7 +1172,7 @@ describe("StudyLayoutComponent", () => {
   // Scrolls the page makes for the reader (stepping to a verse) must not take
   // the panel off the verse chosen: only the reader's own do.
   describe("which scrolls are the reader's", () => {
-    const scroll = async (before?: string) => {
+    const scroll = async (before?: string | (() => void)) => {
       await render()
       const pane = fixture.nativeElement.querySelector(
         ".study-pane",
@@ -1184,7 +1184,8 @@ describe("StudyLayoutComponent", () => {
       pane.style.overflowY = "auto"
       pane.style.height = "300px"
       pane.style.flex = "none"
-      if (before) pane.dispatchEvent(new Event(before))
+      if (typeof before === "string") pane.dispatchEvent(new Event(before))
+      else before?.()
       pane.scrollTop = 1000
       pane.dispatchEvent(new Event("scroll"))
       await new Promise((resolve) => requestAnimationFrame(resolve))
@@ -1245,6 +1246,17 @@ describe("StudyLayoutComponent", () => {
       expect(layout()["lastReaderInput"]).toBe(Number.NEGATIVE_INFINITY)
       pane.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown" }))
       expect(layout()["lastReaderInput"]).toBeGreaterThan(0)
+    })
+
+    // The reader scrolls the pane for them, and the panel stayed where it was.
+    it("counts a scrolling key pressed with nothing focused", async () => {
+      await scroll(() =>
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }),
+        ),
+      )
+
+      expect(layout().readerScroll()).toBe(1)
     })
 
     // The panel unfolds for the footnotes a marker asked for, and the text

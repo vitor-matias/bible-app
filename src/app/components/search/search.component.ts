@@ -47,7 +47,7 @@ import {
 } from "../../services/search-memory.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
-import { ToastService, UNDO_MS } from "../../services/toast.service"
+import { ToastService } from "../../services/toast.service"
 import { pageReloaded } from "../../utils/page-reloaded"
 import { passageLabel } from "../../utils/passage-label"
 import { leftToTheBrowser } from "../../utils/platform"
@@ -1296,7 +1296,8 @@ export class SearchComponent {
         if (isStale()) return
         // Edited meanwhile: not opened over the newer text.
         const wanted = revision === this.inputRevision
-        const wayBack = wanted && this.keepWayBack(this.passageList)
+        const wayBack =
+          wanted && this.keepWayBack(this.passageList, this.fieldText)
         const navigated =
           wanted &&
           (await this.router.navigate(
@@ -1315,7 +1316,13 @@ export class SearchComponent {
                 }
               : {},
           ))
-        if (navigated && !wayBack) this.sayWhereItGoesOn(target)
+        if (navigated && !wayBack) {
+          this.toast.showContinuation(
+            target.book,
+            target.chapter,
+            target.verses,
+          )
+        }
         if (navigated || isStale()) return
       } catch (err) {
         if (isStale()) return
@@ -1895,46 +1902,27 @@ export class SearchComponent {
    * the results on screen. The iPhone and iPad have no Back in the reader, so
    * they get a button for it.
    */
-  private keepWayBack(list: string): boolean {
+  private keepWayBack(list: string, typed = ""): boolean {
     if (list) this.keepQueryInUrl(list, this.books)
+    // «Is», searched at a pause on the way to «Is 8,23», is no search to go
+    // back to.
+    const term = this.searchTerm.trim()
+    // Words with a reference typed after them were searched for themselves.
+    const [reference] = this.referenceService.extract(
+      this.referenceService.asTyped(typed),
+    )
+    const onTheWay =
+      typed !== term && typed.startsWith(term) && !reference?.index
     const query =
       list ||
-      (this.searchResults.length && !this.psalmChoice ? this.searchTerm : "")
+      (this.searchResults.length && !this.psalmChoice && !onTheWay
+        ? this.searchTerm
+        : "")
     // The way back returns to these words, which may not have answered yet.
     if (query) this.memory.origin = { term: query, from: this.cameFrom }
     const shown = !!query && this.nativeChrome.ios
     if (shown) this.toast.showReturnToSearch(query)
     return shown
-  }
-
-  /**
-   * The reader marks a passage in one chapter: of "Is 8,23-9,6", 8,23. The
-   * rest is said, and opened from there.
-   */
-  private sayWhereItGoesOn({ book, chapter, verses }: PassageTarget): void {
-    const end = /-(\d+),(\d+)$/.exec(verses ?? "")
-    if (!end) return
-    const [endChapter, endVerse] = end.slice(1).map(Number)
-    // «Mt 28,16-29,5»: there is no chapter 29 to go on to.
-    if (endChapter > book.chapterCount) return
-    const next = chapter + 1
-    const rest = next < endChapter ? `1-${endChapter},${endVerse}` : undefined
-    const label = passageLabel(
-      book,
-      next,
-      rest ?? (endVerse > 1 ? `1-${endVerse}` : 1),
-    )
-    this.toast.show(`Continua em ${label}`, {
-      action: "Abrir",
-      duration: UNDO_MS,
-      onAction: () =>
-        void this.router.navigate(["/", book.id, next], {
-          queryParams: {
-            verseStart: 1,
-            ...(rest ? { verses: rest } : { verseEnd: endVerse }),
-          },
-        }),
-    })
   }
 
   /**
