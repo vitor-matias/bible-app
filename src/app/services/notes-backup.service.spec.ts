@@ -398,6 +398,35 @@ describe("NotesBackupService", () => {
       )
     })
 
+    // A ribbon of an older colour was dropped, and «já tinha tudo» said.
+    it.each([
+      [0, 1, "Não foi possível restaurar a cópia"],
+      [0, 2, "1 marcador não pôde ser restaurado"],
+      [
+        2,
+        3,
+        "Cópia restaurada: 2 versículos. 2 marcadores não puderam ser restaurados",
+      ],
+    ])(
+      "says which ribbons it could not read: %i verses, %i ribbons",
+      async (verses, count, said) => {
+        const old = { ...ribbon, color: "gold" }
+        const bookmarks =
+          count === 1 ? [old] : count === 2 ? [ribbon, old] : [ribbon, old, old]
+        store.restore.mockResolvedValue(verses)
+        await backup.restore(
+          picked(
+            JSON.stringify({
+              ...JSON.parse(backup.serialize()),
+              marks: [],
+              bookmarks,
+            }),
+          ),
+        )
+        expect(toast.show).toHaveBeenCalledExactlyOnceWith(said)
+      },
+    )
+
     // «Já tinha tudo», though the copy's ribbon was nowhere here.
     it.each([
       [

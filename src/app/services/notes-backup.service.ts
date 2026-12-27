@@ -158,8 +158,12 @@ export class NotesBackupService {
     }
     const file = JSON.parse(text) as { marks: unknown[]; bookmarks?: unknown }
     const ribbons = this.ribbonsIn(file.bookmarks)
+    // Ribbons that didn't check out (an older colour, a clock far ahead).
+    const unread = Array.isArray(file.bookmarks)
+      ? file.bookmarks.length - ribbons.length
+      : 0
     // Every one left out (a newer app's, a clock far ahead): not «já tinha».
-    if (!marks.length && !ribbons.length && file.marks.length) {
+    if (!marks.length && !ribbons.length && (file.marks.length || unread)) {
       this.toast.show("Não foi possível restaurar a cópia")
       return
     }
@@ -175,6 +179,8 @@ export class NotesBackupService {
         back.length && `Cópia restaurada: ${back.join(" e ")}`,
         skipped &&
           `${skipped} ${skipped === 1 ? "marcador ficou" : "marcadores ficaram"} de fora: a cor ou o capítulo já estava em uso`,
+        unread &&
+          `${unread} ${unread === 1 ? "marcador não pôde ser restaurado" : "marcadores não puderam ser restaurados"}`,
       ].filter(Boolean)
       this.toast.show(
         said.join(". ") || "Nada a restaurar: já tinha tudo desta cópia",
