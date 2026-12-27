@@ -306,7 +306,7 @@ export class NativeChromeService {
    */
   toast(message: string, options: NativeToastOptions = {}): () => void {
     if (!this.enabled) return () => {}
-    const { onTap, symbol, undone, returnToPage } = options
+    const { onTap, symbol, undone, returnToPage, onReadOn } = options
     // It replaces the toast before, and that one's action with it.
     this.toastAction = onTap
     const shown = ++this.toastCount
@@ -331,7 +331,11 @@ export class NativeChromeService {
       this.plugin.hideToast().catch(() => {})
     }
     if (onTap && returnToPage) {
-      this.returnToastHide = hide
+      // Gone as the reader reads on: said, unlike a hide asked for.
+      this.returnToastHide = () => {
+        hide()
+        onReadOn?.()
+      }
       this.returnToastShownAt = performance.now()
       this.returnToastTouched = false
     }

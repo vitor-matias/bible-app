@@ -184,6 +184,11 @@ describe("SearchComponent", () => {
     })
     location = createSpyObj("Location", ["back", "replaceState", "getState"])
     snackBar = createSpyObj("MatSnackBar", ["open"])
+    snackBar.open.mockReturnValue({
+      onAction: () => new Subject<void>(),
+      afterDismissed: () => new Subject<void>(),
+      dismiss: () => {},
+    } as unknown as ReturnType<MatSnackBar["open"]>)
     router = createSpyObj("Router", ["navigate"])
     router.navigate.mockResolvedValue(true)
     Object.assign(router, { events: new Subject() })

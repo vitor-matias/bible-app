@@ -414,6 +414,8 @@ export interface NativeToastOptions {
    * would stay over a line of the text otherwise.
    */
   returnToPage?: boolean
+  /** The way back went by itself, the reader reading on (Android). */
+  onReadOn?: () => void
 }
 
 export interface SheetPresented {

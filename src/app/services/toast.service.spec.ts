@@ -207,6 +207,72 @@ describe("ToastService", () => {
     expect(snackBar.open.mock.calls[1][0]).toBe("Continua em Isaías 9,1-20")
   })
 
+  // «Copiado» took «Voltar para …» away for good.
+  describe("a short toast over the way back", () => {
+    const setUp = async (native: boolean) => {
+      const service = create(native)
+      const router = TestBed.inject(Router)
+      const gone = new Subject<void>()
+      const dismiss = vi.fn()
+      snackBar.open.mockReturnValue({
+        onAction: () => new Subject<void>(),
+        afterDismissed: () => gone,
+        dismiss: vi.fn(),
+      } as unknown as ReturnType<MatSnackBar["open"]>)
+      snackBar.openFromComponent.mockReturnValue({
+        afterDismissed: () => new Subject<void>(),
+        dismiss,
+      } as unknown as ReturnType<MatSnackBar["openFromComponent"]>)
+      await router.navigateByUrl("/is/8")
+      return { service, router, gone, dismiss }
+    }
+
+    it("brings it back once it is gone", async () => {
+      const { service, gone } = await setUp(false)
+      service.showReturnToIndex("fe")
+
+      service.show("Copiado")
+      expect(snackBar.openFromComponent).toHaveBeenCalledTimes(1)
+      gone.next()
+
+      expect(snackBar.openFromComponent).toHaveBeenCalledTimes(2)
+    })
+
+    it("doesn't, once the reader has moved on meanwhile", async () => {
+      const { service, router, gone, dismiss } = await setUp(false)
+      service.showReturnToIndex("fe")
+      // The reference's own page.
+      await router.navigateByUrl("/joao/3")
+
+      service.show("Copiado")
+      await router.navigateByUrl("/search")
+      gone.next()
+
+      expect(snackBar.openFromComponent).toHaveBeenCalledTimes(1)
+      // Covered, there was nothing of it to take down.
+      expect(dismiss).not.toHaveBeenCalled()
+    })
+
+    it("brings it back in the apps after the short toast's time", async () => {
+      vi.useFakeTimers()
+      const service = create(true)
+      const native = TestBed.inject(NativeChromeService)
+      const shown = () =>
+        vi
+          .mocked(native.toast)
+          .mock.calls.filter(([message]) => message === "Voltar para o Índice")
+          .length
+      service.showReturnToIndex("fe")
+
+      service.show("Copiado")
+      await vi.advanceTimersByTimeAsync(2999)
+      expect(shown()).toBe(1)
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(shown()).toBe(2)
+    })
+  })
+
   describe("over a sheet opened after it", () => {
     function popover(child: string, inner?: string): HTMLElement {
       const element = document.createElement("div")
@@ -466,6 +532,7 @@ describe("ToastService", () => {
         onTap: expect.any(Function),
         // Android takes the way back down once the reader reads on.
         returnToPage: true,
+        onReadOn: expect.any(Function),
       })
       lastCall(vi.mocked(nativeChrome.toast))[1].onTap()
       expect(navigate).toHaveBeenCalledWith(["gn", 3], {
@@ -601,6 +668,7 @@ describe("ToastService", () => {
         const dismiss = vi.fn()
         snackBar.open.mockReturnValue({
           onAction: () => new Subject<void>(),
+          afterDismissed: () => new Subject<void>(),
           dismiss,
         } as unknown as ReturnType<MatSnackBar["open"]>)
         toast.showUndo("Nota apagada", "…", () => {})
