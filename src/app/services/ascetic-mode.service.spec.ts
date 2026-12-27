@@ -77,6 +77,33 @@ describe("AsceticModeService", () => {
     expect(seconds()).toBe(30)
   })
 
+  it("counts the same chapter again the next day, with nothing left over", async () => {
+    vi.setSystemTime(new Date(2026, 11, 27, 12))
+    service.watch(5, () => true)
+    await vi.advanceTimersByTimeAsync(19_000)
+    expect(chapters()).toBe(1)
+    expect(seconds()).toBe(10)
+
+    vi.setSystemTime(new Date(2026, 11, 28, 12))
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(chapters()).toBe(1)
+    expect(seconds()).toBe(10)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(chapters()).toBe(2)
+    expect(seconds()).toBe(20)
+  })
+
+  it("drops yesterday's odd seconds when another chapter opens today", async () => {
+    vi.setSystemTime(new Date(2026, 11, 27, 12))
+    service.watch(5, () => false)
+    await vi.advanceTimersByTimeAsync(9000)
+    service.stop()
+    vi.setSystemTime(new Date(2026, 11, 28, 12))
+    service.watch(5, () => false)
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(seconds()).toBe(0)
+  })
+
   it("does nothing where the plugin is missing", async () => {
     available = false
     service.watch(5, () => true)

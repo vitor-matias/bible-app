@@ -3848,6 +3848,35 @@ describe("BibleReaderComponent", () => {
       expect(stop).toHaveBeenCalled()
     })
 
+    it("doesn't take the chapter's end for seen under the native bar", async () => {
+      const watch = vi.spyOn(AsceticModeService.prototype, "watch")
+      await open(RESUME_READING)
+      const endInView = watch.mock.lastCall?.[1]
+      drawer().scrollTop = drawer().scrollHeight
+      expect(endInView?.()).toBe(true)
+
+      drawer().style.scrollPaddingBottom = `${drawer().clientHeight}px`
+      expect(endInView?.()).toBe(false)
+    })
+
+    it("in page view, needs the last verse's last line on the page", async () => {
+      preferencesServiceSpy.getViewMode.mockReturnValue("paged")
+      const watch = vi.spyOn(AsceticModeService.prototype, "watch")
+      await open(RESUME_READING)
+      const endInView = watch.mock.lastCall?.[1]
+      const { left, right, top } = (
+        host.querySelector('[role="main"]') as HTMLElement
+      ).getBoundingClientRect()
+      const line = (x: number) => new DOMRect(x, top, 50, 20)
+      const lines = vi.spyOn(verse(40), "getClientRects")
+
+      // Split between this page and the next.
+      lines.mockReturnValue([line(left), line(right)] as never)
+      expect(endInView?.()).toBe(false)
+      lines.mockReturnValue([line(left), line(left)] as never)
+      expect(endInView?.()).toBe(true)
+    })
+
     it("opens at the verse's page in page view", async () => {
       preferencesServiceSpy.getViewMode.mockReturnValue("paged")
       const toPage = vi.spyOn(

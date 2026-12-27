@@ -102,14 +102,22 @@ class AsceticMode(private val context: Context) {
         }
     }
 
-    /** The apps to choose from, those suggested first. Not what a phone can't do without. */
-    fun choices(): Pair<List<InstalledApp>, List<InstalledApp>> {
-        val packages = context.packageManager
-        val home = packages.queryIntentActivities(
+    /** Asked at the time: an app chosen before can be the phone's dialler by now. */
+    fun blocks(app: String): Boolean = app in apps && app !in essential()
+
+    /** What a phone can't do without. */
+    private fun essential(): List<String> {
+        val home = context.packageManager.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_ALL,
         ).map { it.activityInfo.packageName }
         val phone = context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
-        val kept = home + listOfNotNull(context.packageName, phone, "com.android.settings")
+        return home + listOfNotNull(context.packageName, phone, "com.android.settings")
+    }
+
+    /** The apps to choose from, those suggested first. */
+    fun choices(): Pair<List<InstalledApp>, List<InstalledApp>> {
+        val packages = context.packageManager
+        val kept = essential()
         return packages.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .map { InstalledApp(it.activityInfo.packageName, it.loadLabel(packages).toString()) }
             .distinctBy { it.id }

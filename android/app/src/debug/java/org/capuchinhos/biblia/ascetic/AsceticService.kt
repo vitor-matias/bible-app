@@ -19,7 +19,8 @@ import androidx.core.app.ServiceCompat
 import org.capuchinhos.biblia.R
 
 private const val CHANNEL = "ascetic"
-private const val LOOK_BACK_MS = 60_000L
+/** How long an app may have been in front when the watching starts. */
+private const val LOOK_BACK_MS = 24 * 60 * 60_000L
 
 /** Watches which app is in front, and puts [BlockedActivity] over the blocked ones. */
 class AsceticService : Service() {
@@ -27,7 +28,7 @@ class AsceticService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val power by lazy { getSystemService(PowerManager::class.java) }
     private val usage by lazy { getSystemService(UsageStatsManager::class.java) }
-    private var seenUntil = 0L
+    private var seenUntil = System.currentTimeMillis() - LOOK_BACK_MS
     private var inFront: String? = null
 
     // shortcut: asks twice a second while the screen is on, measure the battery
@@ -69,8 +70,10 @@ class AsceticService : Service() {
 
     private fun check() {
         val now = System.currentTimeMillis()
-        // Overlapping the last look: events can be written a little late.
-        val events = usage.queryEvents(maxOf(seenUntil - 2_000, now - LOOK_BACK_MS), now)
+        // From the last look, hours ago if the apps were unblocked since: one
+        // opened then may still be in front. Overlapping it, as events can be
+        // written a little late.
+        val events = usage.queryEvents(seenUntil - 2_000, now)
         val event = UsageEvents.Event()
         while (events.getNextEvent(event)) {
             // ACTIVITY_RESUMED, by the name it had before Android 10.
@@ -79,7 +82,7 @@ class AsceticService : Service() {
         }
         seenUntil = now
         val app = inFront ?: return
-        if (app in mode.apps) startActivity(BlockedActivity.intent(this, app))
+        if (mode.blocks(app)) startActivity(BlockedActivity.intent(this, app))
     }
 }
 

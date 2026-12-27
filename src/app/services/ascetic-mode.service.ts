@@ -18,6 +18,8 @@ export class AsceticModeService implements OnDestroy {
   private timer?: ReturnType<typeof setInterval>
   /** Kept from chapter to chapter, or short ones would count for less. */
   private unreported = 0
+  /** What was read counts for its own day only, as it does natively. */
+  private day?: string
 
   /** Follows the chapter just shown, in place of the last one. */
   watch(verses: number, endInView: () => boolean): void {
@@ -29,6 +31,14 @@ export class AsceticModeService implements OnDestroy {
     // Polled, as a chapter that fits the screen never scrolls.
     this.timer = setInterval(() => {
       if (document.visibilityState !== "visible") return
+      const today = new Date().toDateString()
+      if (today !== this.day) {
+        this.day = today
+        this.unreported = 0
+        seconds = 0
+        reachedEnd = false
+        counted = false
+      }
       seconds++
       if (++this.unreported === REPORT_SECONDS) {
         this.unreported = 0
