@@ -2459,6 +2459,33 @@ describe("BibleReaderComponent", () => {
       expect(host.scrollTop).toBe(175)
       press("Home")
       header.remove()
+      // A click on the study panel's tab leaves it focused: the text still
+      // scrolls, and the tab keeps the keys it takes itself.
+      const panel = document.body.appendChild(document.createElement("div"))
+      panel.className = "study-panel"
+      panel.innerHTML = '<button role="tab">Notas</button>'
+      const tab = panel.firstElementChild as HTMLElement
+      for (const key of [" ", "PageDown", "ArrowDown"]) {
+        tab.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key,
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+      }
+      expect(host.scrollTop).toBe(390)
+      tab.addEventListener("keydown", (event) => event.preventDefault())
+      tab.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Home",
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+      expect(host.scrollTop).toBe(390)
+      press("Home")
+      panel.remove()
       // The apps' bars lie over the text.
       host.style.scrollPadding = "40px 0 40px"
       press("PageDown")
