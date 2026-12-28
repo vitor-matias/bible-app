@@ -223,7 +223,7 @@ extension ChromeViewController {
     }
 
     /// A message that can wait: a toast showing stays, as the way back must
-    /// until it is used or closed.
+    /// until it is used or closed, and so does a sheet.
     func showToastWhenFree(_ message: String, symbol: String) {
         waitingToast = (message, symbol)
         showWaitingToast()
@@ -236,7 +236,9 @@ extension ChromeViewController {
     }
 
     private func showWaitingToast() {
-        guard let waiting = waitingToast, !toastShowing, notesOnScreen == nil else { return }
+        guard let waiting = waitingToast, !toastShowing else { return }
+        // It would show under the sheet; the footnotes' count as reading.
+        guard presentedViewController == nil else { return showWaitingToastSoon() }
         waitingToast = nil
         showToast(waiting.message, symbol: waiting.symbol)
     }

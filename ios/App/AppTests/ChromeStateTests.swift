@@ -1640,6 +1640,21 @@ final class NotesSheetToastRoutingTests: XCTestCase {
         XCTAssertEqual(notes.toast.accessibilityLabel, "Cópia restaurada: 1 versículo")
     }
 
+    // Reached under the footnotes, it showed behind their sheet and was gone.
+    func testAMessageThatCanWaitIsSaidOnceTheSheetCloses() throws {
+        let (chrome, window) = try onScreen()
+        defer { window.isHidden = true }
+        chrome.present(UIViewController(), animated: false)
+        chrome.showToastWhenFree("Leitura feita.", symbol: "lock.open")
+        RunLoop.main.run(until: Date() + 0.7)
+        XCTAssertFalse(chrome.toastShowing)
+
+        chrome.dismiss(animated: false)
+        RunLoop.main.run(until: Date() + 0.7)
+        XCTAssertTrue(chrome.toastShowing)
+        XCTAssertEqual(chrome.toast.accessibilityLabel, "Leitura feita.")
+    }
+
     private func onScreen() throws -> (ChromeViewController, UIWindow) {
         let chrome = ChromeViewController()
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)

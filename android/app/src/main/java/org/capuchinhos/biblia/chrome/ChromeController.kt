@@ -174,15 +174,13 @@ class ChromeController(
         // Where the web app waits for it.
         when (gone) {
             is Sheet.Bookmarks -> send("bookmarks-closed")
-            is Sheet.Notes -> {
-                send("notes-closed")
-                showWaitingToastSoon()
-            }
+            is Sheet.Notes -> send("notes-closed")
             is Sheet.Footnotes -> send("footnotes-closed")
             is Sheet.Report -> send("report-closed")
             is Sheet.Note -> send("note-closed", JSObject().put("text", gone.text))
             else -> {}
         }
+        showWaitingToastSoon()
     }
 
     /** The sheet or dialog over the page. */
@@ -581,8 +579,11 @@ class ChromeController(
         toast = Toast(nextToastId++, message, button, undone, fromNotes = sheet is Sheet.Notes, forward = forward, seq = seq)
     }
 
-    /** A message that can wait, as the way back must stay until it is used or closed. */
-    private val waitingToast = WaitingToast({ toast == null && sheet !is Sheet.Notes }) { showToast(it, button = false) }
+    /**
+     * A message that can wait, as the way back must stay until it is used or
+     * closed. It would show under a sheet; the footnotes' count as reading.
+     */
+    private val waitingToast = WaitingToast({ toast == null && sheet == null }) { showToast(it, button = false) }
 
     fun showToastWhenFree(message: String) = waitingToast.say(message)
 
