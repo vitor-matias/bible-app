@@ -48,7 +48,7 @@ import {
 } from "../../services/search-memory.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
-import { ToastService } from "../../services/toast.service"
+import { type NextPassage, ToastService } from "../../services/toast.service"
 import { pageReloaded } from "../../utils/page-reloaded"
 import { passageLabel } from "../../utils/passage-label"
 import { leftToTheBrowser } from "../../utils/platform"
@@ -828,6 +828,30 @@ export class SearchComponent {
     return offers
   }
 
+  /** The passages of the typed list after the one `query` opened. */
+  private passagesAfter(query: string): NextPassage[] {
+    const offers = this.suggestPassages(this.passageList || query, [])
+    const opened = offers.findIndex((o) => o.query.trim() === query.trim())
+    if (opened < 0) return []
+    return offers.slice(opened + 1).flatMap(({ query: own, label }) => {
+      const { target } = this.resolvePassage(own)
+      if (!target) return []
+      const { book, chapter } = target
+      return {
+        label: label.replace(/^(Abrir|Escolher o) /, ""),
+        book,
+        chapter,
+        // Which of the two psalms: the search asks.
+        ...(isAmbiguousPsalm(target)
+          ? { commands: ["/search"], extras: { queryParams: { q: own } } }
+          : {
+              commands: ["/", book.id, chapter],
+              extras: verseExtras(target),
+            }),
+      }
+    })
+  }
+
   /**
    * "Abrir João 3,16", "Abrir Evangelho segundo São Lucas", or, for a psalm
    * the liturgy numbers otherwise, the choice between the two.
@@ -1282,8 +1306,6 @@ export class SearchComponent {
         book: targetBook,
         chapter: targetChapter,
         verseStart: targetVerseStart,
-        verseEnd: targetVerseEnd,
-        verses: targetVerses,
       } = target
       // A standalone introduction has no chapters: nothing to probe, and its
       // only page is /intro.
@@ -1333,22 +1355,19 @@ export class SearchComponent {
               targetBook.id,
               isIntro ? BookService.INTRO_URL_SEGMENT : targetChapter,
             ],
-            targetVerseStart !== undefined
-              ? {
-                  queryParams: {
-                    verseStart: targetVerseStart,
-                    ...(targetVerseEnd ? { verseEnd: targetVerseEnd } : {}),
-                    ...(targetVerses ? { verses: targetVerses } : {}),
-                  },
-                }
-              : {},
+            verseExtras(target),
           ))
         if (navigated && !wayBack) {
-          this.toast.showContinuation(
-            target.book,
-            target.chapter,
-            target.verses,
-          )
+          // Reading on gets to the rest of a range, not to the next of a list.
+          const next = this.passagesAfter(query)
+          if (next.length) this.toast.showNext(target, next)
+          else {
+            this.toast.showContinuation(
+              target.book,
+              target.chapter,
+              target.verses,
+            )
+          }
         }
         if (navigated || isStale()) return
       } catch (err) {
@@ -1976,8 +1995,10 @@ export class SearchComponent {
     if (leftToTheBrowser(event)) return
     event.preventDefault()
     // A psalm chosen for a typed list, or a word search's own result.
-    this.keepWayBack(this.psalmChoice ? this.passageList : "")
-    void this.router.navigate(
+    const list = this.psalmChoice ? this.passageList : ""
+    const wayBack = this.keepWayBack(list)
+    const next = list && !wayBack ? this.passagesAfter(this.fieldText) : []
+    const opening = this.router.navigate(
       ["/", ...this.passagePath(bookId, chapter)],
       verseStart
         ? {
@@ -1989,6 +2010,10 @@ export class SearchComponent {
           }
         : {},
     )
+    if (!next.length) return
+    void opening.then((opened) => {
+      if (opened) this.toast.showNext({ book: { id: bookId }, chapter }, next)
+    })
   }
 }
 
@@ -2006,6 +2031,19 @@ function citedVerses(verses?: VerseReference[]): string | undefined {
 }
 
 type CitedVerses = Pick<PassageTarget, "verseStart" | "verseEnd" | "verses">
+
+/** The verses of a passage, as the reader's address has them. */
+function verseExtras({ verseStart, verseEnd, verses }: CitedVerses) {
+  return verseStart === undefined
+    ? {}
+    : {
+        queryParams: {
+          verseStart,
+          ...(verseEnd ? { verseEnd } : {}),
+          ...(verses ? { verses } : {}),
+        },
+      }
+}
 
 /** Verses the liturgy cites, by the numbers of this edition's `psalm`. */
 function inPsalm(

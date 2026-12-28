@@ -14,7 +14,7 @@ import {
   type MatSnackBarRef,
 } from "@angular/material/snack-bar"
 import { provideRouter, Router } from "@angular/router"
-import { of, Subject } from "rxjs"
+import { of, Subject, take } from "rxjs"
 import type { Mock } from "vitest"
 import { TwoActionSnackComponent } from "../components/two-action-snackbar/two-action-snackbar.component"
 import { createSpyObj, lastCall, type SpyObj } from "../testing/spy-obj"
@@ -232,6 +232,41 @@ describe("ToastService", () => {
     )
     await vi.waitFor(() => expect(snackBar.open).toHaveBeenCalledTimes(2))
     expect(snackBar.open.mock.calls[1][0]).toBe("Continua em Isaías 9,1-20")
+  })
+
+  it("offers a typed list's passages one after the other", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    await router.navigateByUrl("/is/8")
+    const passage = (chapter: number) => ({
+      label: `Isaías ${chapter}`,
+      book: { id: "isa" as const },
+      chapter,
+      commands: ["/", "is", chapter],
+      extras: {},
+    })
+
+    service.showNext(passage(8), [passage(9), passage(10)])
+    expect(snackBar.open).toHaveBeenLastCalledWith(
+      "A seguir: Isaías 9",
+      "Abrir",
+      expect.anything(),
+    )
+    action.next()
+    await vi.waitFor(() =>
+      expect(snackBar.open.mock.lastCall?.[0]).toBe("A seguir: Isaías 10"),
+    )
+    expect(router.url).toBe("/is/9")
+
+    // Read elsewhere, the list is no longer what the reader is at.
+    snackRef.dismiss.mockClear()
+    await router.navigateByUrl("/genesis/1")
+    expect(snackRef.dismiss).toHaveBeenCalledTimes(1)
+    service.showNext(passage(8), [])
+    expect(snackBar.open).toHaveBeenCalledTimes(2)
   })
 
   // Read on a cold start, the chapter arrives after «Abrir».

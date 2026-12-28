@@ -2460,6 +2460,42 @@ describe("SearchComponent", () => {
       )
     })
 
+    // «Jo 3,16; 1 Jo 2,3» opened the first, with no word of the other.
+    it("offers the next passage of the list over the one opened", async () => {
+      const list = "Jo 3,16; Jo 4,1; Jo 2,1"
+      extracts({
+        [list]: [
+          reference("Jo", 3, 16),
+          { ...reference("Jo", 4, 1), index: 9 },
+          { ...reference("Jo", 2, 1), index: 17 },
+        ],
+        "Jo 4,1": [reference("Jo", 4, 1)],
+        "Jo 2,1": [reference("Jo", 2, 1)],
+      })
+      bookService.findBook.mockReturnValue(john)
+      apiService.getVerse.mockReturnValue(of({} as Verse))
+      const next = vi
+        .spyOn(TestBed.inject(ToastService), "showNext")
+        .mockReturnValue(undefined)
+
+      component.onTyping(list)
+      await component.onSearchSubmit(list)
+      expect(next.mock.calls[0][0]).toMatchObject({ book: john, chapter: 3 })
+      expect(next.mock.calls[0][1]).toMatchObject([
+        {
+          label: "João 4,1",
+          commands: ["/", "jhn", 4],
+          extras: { queryParams: { verseStart: 1 } },
+        },
+        { label: "João 2,1", commands: ["/", "jhn", 2] },
+      ])
+
+      // The last of them, tapped: none after it.
+      component.onTyping(list)
+      await component.onSearchSubmit("Jo 2,1")
+      expect(next).toHaveBeenCalledTimes(1)
+    })
+
     // Opened again, the first one would have sent the reader straight off.
     it("offers the list again on Back, opening none of it", async () => {
       extracts({

@@ -57,6 +57,15 @@ export const UNDO_MS = 10_000
  */
 const NATIVE_TOAST_MS = 5_000
 
+/** A passage of a typed list, and where it opens (ToastService.showNext). */
+export interface NextPassage {
+  label: string
+  book: Pick<Book, "id">
+  chapter: number
+  commands: (string | number)[]
+  extras: NavigationExtras
+}
+
 /** A toast that short ones only cover (ToastService.stand). */
 interface Standing {
   present: (gone: () => void) => () => void
@@ -395,7 +404,13 @@ export class ToastService {
     if (!said) return
     // It is about this chapter's text: gone with it, or «Abrir» led from
     // another book to this one's next chapter.
-    this.put(said.message, said.options, (end) =>
+    this.put(said.message, said.options, this.leaving(book, chapter))
+    this.cutToLastVerse(book, chapter, said.endChapter, said.endVerse)
+  }
+
+  /** Calls `end` once the reader leaves the chapter. */
+  private leaving(book: Pick<Book, "id">, chapter: number) {
+    return (end: () => void) =>
       this.router.events
         .pipe(
           filter(
@@ -405,9 +420,28 @@ export class ToastService {
           ),
           take(1),
         )
-        .subscribe(end),
-    )
-    this.cutToLastVerse(book, chapter, said.endChapter, said.endVerse)
+        .subscribe(end)
+  }
+
+  /**
+   * One of a typed list («Jo 3,16; 1 Jo 2,3») was opened: offers the next,
+   * and after it the one after, until the reader leaves the chapter.
+   */
+  showNext(
+    { book, chapter }: Pick<NextPassage, "book" | "chapter">,
+    [next, ...rest]: NextPassage[],
+  ): void {
+    if (!next) return
+    const options: ToastOptions = {
+      action: "Abrir",
+      duration: UNDO_MS,
+      onAction: async () => {
+        this.endStanding()
+        const opened = await this.router.navigate(next.commands, next.extras)
+        if (opened) this.showNext(next, rest)
+      },
+    }
+    this.put(`A seguir: ${next.label}`, options, this.leaving(book, chapter))
   }
 
   /** What «Continua em» says and opens; undefined for a range that ends here. */
