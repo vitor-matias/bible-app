@@ -698,7 +698,8 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     window.scrollTo({ top, behavior: "instant" })
     if (document.fonts.status !== "loading") return
     let moved = false
-    const inputs = ["wheel", "touchstart", "pointerdown", "keydown"]
+    // popstate: Back or Forward to another theme, which keeps the component.
+    const inputs = ["wheel", "touchstart", "pointerdown", "keydown", "popstate"]
     const onMove = () => {
       moved = true
     }

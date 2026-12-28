@@ -474,7 +474,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    */
   constructor() {
     // Scrolled or turned since, the reader is where the screen says.
-    const moved = () => {
+    // Not for a zoom, which can itself switch the layout.
+    const moved = (event: Event) => {
+      const { ctrlKey, metaKey, key } = event as KeyboardEvent
+      if (ctrlKey || metaKey || key === "Shift" || key === "Alt") return
       this.carried = undefined
     }
     const inputs = ["wheel", "touchstart", "pointerdown", "keydown"]
@@ -1793,6 +1796,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    * chapter's own top.
    */
   private resumeAt(verse: Place["verse"]): void {
+    // Back and Forward in one chapter send the page no input.
+    this.linkedVerse = this.carried = undefined
     if (verse === null) {
       this.resuming = this.studyReading = undefined
       this.animationService.cancelPendingRealign()

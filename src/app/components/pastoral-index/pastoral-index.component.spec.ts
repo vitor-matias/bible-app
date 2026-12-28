@@ -131,9 +131,10 @@ describe("PastoralIndexComponent", () => {
     it.each([
       { touched: false, top: 700 },
       { touched: true, top: 800 },
+      { touched: true, top: 800, event: "popstate" },
     ])(
       "goes back there once the typeface is in (touched: $touched)",
-      async ({ touched, top }) => {
+      async ({ touched, top, event = "pointerdown" }) => {
         let arrive!: () => void
         const ready = new Promise<void>((resolve) => {
           arrive = resolve
@@ -146,7 +147,7 @@ describe("PastoralIndexComponent", () => {
 
         // The list reflowed under it, or the reader scrolled.
         window.scrollTo({ top: 800, behavior: "instant" })
-        if (touched) window.dispatchEvent(new Event("pointerdown"))
+        if (touched) window.dispatchEvent(new Event(event))
         arrive()
         await ready
 

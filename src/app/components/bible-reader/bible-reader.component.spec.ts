@@ -3801,6 +3801,45 @@ describe("BibleReaderComponent", () => {
       expect(atTop(24, pane())).toBe(true)
     })
 
+    it.each([
+      new KeyboardEvent("keydown", { key: "-", ctrlKey: true }),
+      new KeyboardEvent("keydown", { key: "Shift" }),
+      new WheelEvent("wheel", { metaKey: true }),
+    ])("keeps the verse through a zoom's $type", async (event) => {
+      await turnStudyMode(true)
+      layoutReady()
+      verse(25).scrollIntoView({ block: "start" })
+      await turnStudyMode(false)
+      document.dispatchEvent(event)
+      verse(24).scrollIntoView({ block: "start" })
+
+      await turnStudyMode(true)
+      layoutReady()
+
+      expect(atTop(25, pane())).toBe(true)
+    })
+
+    it("forgets the verse as Back resumes elsewhere in the chapter", async () => {
+      await turnStudyMode(true)
+      layoutReady()
+      verse(25).scrollIntoView({ block: "start" })
+      await turnStudyMode(false)
+      const resumed = component as unknown as {
+        resumeAt(verse: number): void
+        resuming?: number
+      }
+      resumed.resumeAt(20)
+      await settle()
+      // Its scroll, stubbed here, has got there.
+      resumed.resuming = undefined
+      verse(24).scrollIntoView({ block: "start" })
+
+      await turnStudyMode(true)
+      layoutReady()
+
+      expect(atTop(24, pane())).toBe(true)
+    })
+
     it("comes back to where the reader moved to in between", async () => {
       await turnStudyMode(true)
       layoutReady()
