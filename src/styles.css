@@ -1008,6 +1008,59 @@ bible-reader .floating-nav-button.next-chapter {
   }
 }
 
+/* A short window (a page zoomed to 400%, 320x256) had no room for both: the
+   notice and the arrows lay over the text. The notice goes between the arrows,
+   as at the end of a scrolling chapter, and the page takes what it leaves. */
+@media (max-width: 767px) and (max-height: 320px) {
+  body:not(.native-chrome) bible-reader {
+    :has(> .paged-view-container) {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .paged-view-container {
+      flex: 1 1 0;
+      min-height: 0;
+      height: auto;
+      margin-top: 4px;
+    }
+
+    .paged-view {
+      height: 100%;
+      padding-bottom: 0;
+    }
+
+    .copyright-footer.fixed-footer {
+      position: static;
+      display: flex;
+      flex-direction: column;
+      flex: none;
+      justify-content: center;
+      min-height: 48px;
+      margin: 2px 72px 4px;
+      padding: 0;
+      font-size: 14px;
+      line-height: 1.25;
+
+      > span:first-child {
+        height: auto;
+        padding: 0;
+      }
+    }
+
+    .copyright-details {
+      font-size: 11px;
+    }
+  }
+
+  /* No stronger than it: the selection bar's own rule (below) wins. */
+  body:where(:not(.native-chrome))
+    bible-reader
+    button.floating-nav-button:is(.prev-chapter, .next-chapter) {
+    bottom: calc(4px + var(--app-inset-bottom));
+  }
+}
+
 /* On a small tablet the text makes room for them: they lay over its ends. */
 @media (min-width: 600px) and (max-width: 767px) {
   body:not(.native-chrome, .platform-ios, .platform-android) bible-reader {

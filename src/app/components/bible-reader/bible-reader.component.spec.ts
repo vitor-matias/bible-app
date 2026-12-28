@@ -2896,6 +2896,41 @@ describe("BibleReaderComponent", () => {
         await page.viewport(800, 600)
       }
 
+      // At 400% zoom the notice and the arrows covered the text.
+      it.each([
+        [320, 256],
+        [320, 200],
+        [568, 320],
+      ] as [number, number][])(
+        "clear the notice and the arrows in a short window, %ix%i",
+        async (w, h) => {
+          try {
+            const host = await readerAt([w, h], "paged")
+            const box = (selector: string) =>
+              (
+                host.querySelector(selector) as HTMLElement
+              ).getBoundingClientRect()
+            const text = box(".paged-view")
+            const notice = box(".fixed-footer")
+
+            // A line of text at least (1.6 of 105% of 120% of 16px).
+            expect(text.height).toBeGreaterThan(33)
+            expect(text.bottom).toBeLessThanOrEqual(notice.top)
+            expect(notice.bottom).toBeLessThanOrEqual(h)
+            for (const side of ["prev", "next"]) {
+              const arrow = box(`button.${side}-chapter`)
+              expect(arrow.top).toBeGreaterThanOrEqual(text.bottom)
+              expect(arrow.bottom).toBeLessThanOrEqual(h)
+              expect(
+                arrow.right <= notice.left || arrow.left >= notice.right,
+              ).toBe(true)
+            }
+          } finally {
+            await leaveReader()
+          }
+        },
+      )
+
       // One page came out, cut mid-chapter, with the arrows on it.
       it.each(["paged", "scrolling"] as const)(
         "print the whole chapter and the notice from the %s view",
