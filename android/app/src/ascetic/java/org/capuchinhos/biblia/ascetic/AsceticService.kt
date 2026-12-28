@@ -19,17 +19,17 @@ import androidx.core.app.ServiceCompat
 import org.capuchinhos.biblia.R
 
 private const val CHANNEL = "ascetic"
-/** How long an app may have been in front when the watching starts. */
+/** How long an app may have been on screen when the watching starts. */
 private const val LOOK_BACK_MS = 24 * 60 * 60_000L
 
-/** Watches which app is in front, and puts [BlockedActivity] over the blocked ones. */
+/** Watches which apps are on screen, and puts [BlockedActivity] over the blocked ones. */
 class AsceticService : Service() {
     private val mode by lazy { AsceticMode(this) }
     private val handler = Handler(Looper.getMainLooper())
     private val power by lazy { getSystemService(PowerManager::class.java) }
     private val usage by lazy { getSystemService(UsageStatsManager::class.java) }
     private var seenUntil = System.currentTimeMillis() - LOOK_BACK_MS
-    private var inFront: String? = null
+    private val onScreen = AppsOnScreen()
 
     // shortcut: asks twice a second while the screen is on, measure the battery
     // it takes before any release.
@@ -71,18 +71,16 @@ class AsceticService : Service() {
     private fun check() {
         val now = System.currentTimeMillis()
         // From the last look, hours ago if the apps were unblocked since: one
-        // opened then may still be in front. Overlapping it, as events can be
+        // opened then may still be on screen. Overlapping it, as events can be
         // written a little late.
         val events = usage.queryEvents(seenUntil - 2_000, now)
         val event = UsageEvents.Event()
         while (events.getNextEvent(event)) {
-            // ACTIVITY_RESUMED, by the name it had before Android 10.
-            @Suppress("DEPRECATION")
-            if (event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) inFront = event.packageName
+            onScreen.on(event.eventType, event.packageName, event.className, event.timeStamp)
         }
         seenUntil = now
-        val app = inFront ?: return
-        if (mode.blocks(app)) startActivity(BlockedActivity.intent(this, app))
+        val app = onScreen.packages.firstOrNull(mode::blocks) ?: return
+        startActivity(BlockedActivity.intent(this, app))
     }
 }
 
