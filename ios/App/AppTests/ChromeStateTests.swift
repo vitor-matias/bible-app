@@ -1616,7 +1616,7 @@ final class NotesSheetToastRoutingTests: XCTestCase {
         XCTAssertEqual(chrome.toast.activeButton?.message, "Voltar para Mateus 5,3")
 
         chrome.hideToast()
-        RunLoop.main.run(until: Date() + 0.7)
+        wait { chrome.toastShowing }
         XCTAssertEqual(chrome.toast.accessibilityLabel, "Leitura feita.")
         XCTAssertTrue(chrome.toastShowing)
         XCTAssertNil(chrome.waitingToast)
@@ -1657,7 +1657,7 @@ final class NotesSheetToastRoutingTests: XCTestCase {
         XCTAssertFalse(chrome.toastShowing)
 
         chrome.dismiss(animated: false)
-        RunLoop.main.run(until: Date() + 0.7)
+        wait { chrome.toastShowing }
         XCTAssertTrue(chrome.toastShowing)
         XCTAssertEqual(chrome.toast.accessibilityLabel, "Leitura feita.")
     }
