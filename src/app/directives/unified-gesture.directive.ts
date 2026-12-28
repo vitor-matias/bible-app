@@ -148,6 +148,10 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   private readonly boundTouchEnd = this.onTouchEnd.bind(this)
   private readonly boundTouchCancel = this.onTouchCancel.bind(this)
   private readonly boundTextZoom = this.applySize.bind(this)
+  /** Sized in another tab: A+ here would step from, and save over, the old size. */
+  private readonly boundStorage = ({ key }: StorageEvent) => {
+    if (key === null || key.startsWith("fontSize")) this.applySize()
+  }
   readonly fontSizeContext = input<string>()
   /** The context whose size this text opens at until it has one of its own. */
   readonly fontSizeFrom = input<string>()
@@ -173,6 +177,7 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
       "systemtextzoom",
       this.boundTextZoom,
     )
+    this.document.defaultView?.addEventListener("storage", this.boundStorage)
     // Let the element keep its own scroll behavior while we take ownership of
     // custom swipe and pinch gestures.
     element.style.touchAction = "pan-y pinch-zoom"
@@ -207,6 +212,10 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
     if (hasValidSize) {
       this.setFontSize(this.currentFontSize)
     } else {
+      // Sized before, and reset in another tab.
+      if (this.currentFontSize !== this.BASE_FONT_SIZE) {
+        this.setFontSize(this.BASE_FONT_SIZE)
+      }
       this.currentFontSize = this.BASE_FONT_SIZE
       // The system's zoom alone can make the standard size a large one.
       this.markLargeText(this.BASE_FONT_SIZE)
@@ -221,6 +230,7 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
       "systemtextzoom",
       this.boundTextZoom,
     )
+    this.document.defaultView?.removeEventListener("storage", this.boundStorage)
     const element = this.el.nativeElement
     element.removeEventListener("touchstart", this.boundTouchStart)
     element.removeEventListener("touchmove", this.boundTouchMove)
