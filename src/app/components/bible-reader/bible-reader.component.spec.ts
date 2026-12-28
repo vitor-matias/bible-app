@@ -3786,6 +3786,21 @@ describe("BibleReaderComponent", () => {
       expect(atTop(25, pane())).toBe(true)
     })
 
+    it("takes a small scroll back as where the reader is", async () => {
+      await turnStudyMode(true)
+      layoutReady()
+      verse(25).scrollIntoView({ block: "start" })
+      await turnStudyMode(false)
+      drawer().dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
+      // Verse 25 still on screen.
+      verse(24).scrollIntoView({ block: "start" })
+
+      await turnStudyMode(true)
+      layoutReady()
+
+      expect(atTop(24, pane())).toBe(true)
+    })
+
     it("comes back to where the reader moved to in between", async () => {
       await turnStudyMode(true)
       layoutReady()

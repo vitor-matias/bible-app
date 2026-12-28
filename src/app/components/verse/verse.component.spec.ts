@@ -1233,6 +1233,37 @@ describe("VerseComponent", () => {
       },
     )
 
+    // Under Android's text size its web view scales lh and not em: padding
+    // worked out between the two overlapped a wrapped line's bands.
+    it("keeps a poetry line's padding in step where lh outgrows em", () => {
+      const host = fixture.nativeElement as HTMLElement
+      const reader = document.createElement("div")
+      reader.className = "bookBlock"
+      host.before(reader)
+      reader.append(host)
+      setData(
+        fixture,
+        makeVerse({
+          number: 2,
+          text: [{ type: "quote", text: "a line of poetry", identLevel: 1 }],
+        }),
+      )
+      highlightHost()
+      const run = host.querySelector(
+        ".quoteLineWrapper .verseRun",
+      ) as HTMLElement
+      const padding = () => Number.parseFloat(getComputedStyle(run).paddingTop)
+
+      const usual = padding()
+      // Twice the line, the text's em as it was: a system size of 200%.
+      run.style.lineHeight = "3.2"
+      const zoomed = padding()
+      reader.replaceWith(host)
+
+      expect(usual).toBeGreaterThan(0)
+      expect(zoomed).toBeCloseTo(usual * 2, 1)
+    })
+
     function withFootnote(): HTMLElement {
       setData(
         fixture,

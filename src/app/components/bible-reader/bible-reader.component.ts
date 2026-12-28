@@ -7,6 +7,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  DOCUMENT,
   ElementRef,
   effect,
   HostListener,
@@ -459,9 +460,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   /** The verse being read when the layout switched, to put back at the top. */
   private studyReading?: string
   /**
-   * The verse noted at the last switch, kept while it is on screen: a page
-   * starts before the verse put on it, so noted anew at each switch the place
-   * walked back through the chapter.
+   * The verse noted at the last switch, kept while it is on screen and the
+   * reader has not touched the page: a page starts before the verse put on it,
+   * so noted anew at each switch the place walked back through the chapter.
    */
   private carried?: string
 
@@ -472,6 +473,20 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    * study mode (it comes up a moment after the swap), at once on the way out.
    */
   constructor() {
+    // Scrolled or turned since, the reader is where the screen says.
+    const moved = () => {
+      this.carried = undefined
+    }
+    const inputs = ["wheel", "touchstart", "pointerdown", "keydown"]
+    const doc = inject(DOCUMENT)
+    for (const type of inputs) {
+      doc.addEventListener(type, moved, { capture: true, passive: true })
+    }
+    this.destroyRef.onDestroy(() => {
+      for (const type of inputs) {
+        doc.removeEventListener(type, moved, { capture: true })
+      }
+    })
     let styled = false
     effect(() => {
       this.readingStyle.font()
