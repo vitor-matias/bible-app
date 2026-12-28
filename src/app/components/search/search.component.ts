@@ -297,6 +297,8 @@ export class SearchComponent {
    * as if nothing had been typed.
    */
   noSuchPassage = false
+  /** The search the address had before the notice took it. */
+  private urlBeforeNotice?: { query: string; books: string }
   /** What the status region said before the notice replaced it. */
   private statusBeforeNoSuchPassage = ""
   /** Advanced by each edit of the field: a late 404 may have been edited away. */
@@ -662,6 +664,7 @@ export class SearchComponent {
    * The router isn't asked, so the page isn't counted as a visit again.
    */
   private keepQueryInUrl(text: string, books = this.searchedBooks): void {
+    this.urlBeforeNotice = undefined
     this.urlQuery = text
     this.urlBooks = books
     this.writeUrl()
@@ -689,7 +692,7 @@ export class SearchComponent {
     }
     this.location.replaceState(
       "/search",
-      `q=${encodeURIComponent(this.urlQuery)}`,
+      this.urlQuery ? `q=${encodeURIComponent(this.urlQuery)}` : "",
       ...(Object.keys(state).length ? [state] : []),
     )
   }
@@ -730,6 +733,11 @@ export class SearchComponent {
     this.scopeSaid = ""
     if (this.noSuchPassage) this.statusMessage = this.statusBeforeNoSuchPassage
     this.noSuchPassage = false
+    // The earlier list is back, and Back from a result must find it.
+    if (this.urlBeforeNotice) {
+      const { query, books } = this.urlBeforeNotice
+      this.keepQueryInUrl(query, books)
+    }
     // Typing a reference submits nothing: the question would stay under it.
     if (this.psalmChoice && query !== this.searchTerm.trim()) {
       this.dropPsalmChoice()
@@ -1577,6 +1585,14 @@ export class SearchComponent {
     }
     this.noSuchPassage = true
     this.statusMessage = NO_SUCH_PASSAGE
+    // Reloaded, the page found the search before this one again.
+    if (this.urlQuery === this.fieldText) return
+    const before = this.urlBeforeNotice ?? {
+      query: this.urlQuery,
+      books: this.urlBooks,
+    }
+    this.keepQueryInUrl(this.fieldText, this.books)
+    this.urlBeforeNotice = before
   }
 
   private abandonSearch(): void {
@@ -1764,6 +1780,7 @@ export class SearchComponent {
     this.hasSearched = true
     this.statusMessage = "Qual salmo procura?"
     this.syncNativeChrome()
+    this.keepQueryInUrl(this.passageList || query)
     this.cdr.detectChanges()
 
     const choice = this.psalmChoice

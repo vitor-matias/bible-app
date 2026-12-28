@@ -1033,6 +1033,8 @@ describe("SearchComponent", () => {
       await choose("gen")
 
       await component.onSearchSubmit("Jo 99")
+      // The words' own list is back with their address, and no filter on it.
+      component.onTyping("luz")
 
       expect(location.replaceState.mock.calls.at(-1)).toEqual([
         "/search",
@@ -3015,6 +3017,61 @@ describe("SearchComponent", () => {
         "Este capítulo ou versículo não existe.",
       )
       expect(status()).toBe("12 resultados")
+    })
+
+    // The address kept the search before it: a reload showed its results.
+    it("puts a reference that opens nothing in the address, till it is edited", async () => {
+      apiService.search.mockReturnValue(
+        of({ verses: [], total: 0 } as unknown as VersePage),
+      )
+      referenceService.extract.mockReturnValue([])
+      await component.onSearchSubmit("pastor")
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        "q=pastor",
+      )
+
+      referenceService.extract.mockReturnValue([reference("Jo", 99)])
+      bookService.findBook.mockReturnValue(john)
+      await component.onSearchSubmit("Jo 99")
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        "q=Jo%2099",
+      )
+
+      // The list of «pastor» is back, to open a result from and come Back to.
+      referenceService.extract.mockReturnValue([])
+      component.onTyping("pastor")
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        "q=pastor",
+      )
+    })
+
+    it("leaves no reference that opens nothing in the address of a blank search", async () => {
+      referenceService.extract.mockReturnValue([reference("Jo", 99)])
+      bookService.findBook.mockReturnValue(john)
+      await component.onSearchSubmit("Jo 99")
+      component.onTyping("")
+
+      expect(location.replaceState).toHaveBeenLastCalledWith("/search", "")
+    })
+
+    it("puts a psalm with two numbers in the address", async () => {
+      referenceService.extract.mockReturnValue([reference("Sl", 22)])
+      bookService.findBook.mockReturnValue({
+        ...john,
+        id: "psa",
+        chapterCount: 150,
+      })
+      apiService.getVerse.mockReturnValue(of({ text: [] } as unknown as Verse))
+      await component.onSearchSubmit("Sl 22")
+
+      expect(component.psalmChoice).not.toBeNull()
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        "q=Sl%2022",
+      )
     })
 
     // Submitted twice, the notice was kept as the status to go back to.
