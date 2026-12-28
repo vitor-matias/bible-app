@@ -151,6 +151,8 @@ data class Toast(
     val undone: String? = null,
     val fromNotes: Boolean = false,
     val forward: Boolean = false,
+    /** The web app's number for it, sent back when its ✕ closes it. */
+    val seq: Int? = null,
 )
 
 /**
@@ -358,6 +360,9 @@ class ChromeController(
     /** The tip on the passage that it opens the books is up (PassageTitle plays it). */
     var passageHint by mutableStateOf(false)
         private set
+
+    /** The tip had its time on screen: not again until the next launch. */
+    var passageTipSpent = false
 
     /** For a reader who has never opened the picker: it stays until they tap the title. */
     /** The +365 page's speed: its player is the web's, the sheet is ours. */
@@ -639,8 +644,8 @@ class ChromeController(
     // MARK: Toast
 
     /** As a [button], tapping the snackbar's button sends toast-action. */
-    fun showToast(message: String, button: Boolean, undone: String? = null, forward: Boolean = false) {
-        toast = Toast(nextToastId++, message, button, undone, fromNotes = sheet is Sheet.Notes, forward = forward)
+    fun showToast(message: String, button: Boolean, undone: String? = null, forward: Boolean = false, seq: Int? = null) {
+        toast = Toast(nextToastId++, message, button, undone, fromNotes = sheet is Sheet.Notes, forward = forward, seq = seq)
     }
 
     /** The web app took it down: the way back it offered is gone. */
@@ -650,7 +655,10 @@ class ChromeController(
 
     /** The snackbar ended, or was cut short by the web hiding or replacing it. */
     fun toastDone(done: Toast, tapped: Boolean) {
-        toastEvent(toast, done, tapped)?.let(::send)
+        toastEvent(toast, done, tapped)?.let { event ->
+            // The web app's number: a late close isn't a newer toast's.
+            send(event, JSObject().apply { done.seq?.let { put("seq", it) } })
+        }
         if (toast == done) toast = null
     }
 }

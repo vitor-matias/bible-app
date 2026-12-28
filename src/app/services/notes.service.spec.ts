@@ -155,6 +155,17 @@ describe("NotesService", () => {
       )
     })
 
+    it("shows the verse's words on the sheet", () => {
+      existing = { text: "Antes", cite, updated: 1 }
+
+      notes.openAt({
+        ...verse(3),
+        text: [{ type: "text", text: "Felizes os pobres" }],
+      } as Verse)
+
+      expect(sheetData().quote).toBe("Felizes os pobres")
+    })
+
     // In study mode the notes are a tab beside the text: it edits the verses
     // chosen, which therefore stay chosen, and no sheet covers the page.
     it("asks study mode's notes tab for the verses chosen, and opens no sheet", () => {
@@ -729,6 +740,19 @@ describe("NotesService", () => {
 
       notes.openForFootnotes(v, v.text as _Footnote[])
       expect(lastCall(nativeChrome.showNote)[0]).not.toHaveProperty("noteFirst")
+    })
+
+    it("sends the verse's words, which the sheet covers", async () => {
+      existing = { text: "Antes", cite, updated: 1 }
+      notes.openAt({
+        ...verse(3),
+        text: [{ type: "text", text: "Felizes os pobres" }],
+      } as Verse)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(nativeChrome.showNote).toHaveBeenCalledWith(
+        expect.objectContaining({ quote: "Felizes os pobres" }),
+      )
     })
 
     it("sends no footnotes for a verse with none", async () => {

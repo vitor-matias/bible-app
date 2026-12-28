@@ -14,7 +14,7 @@
           "/manifest.webmanifest",
           "/*.css",
           "/*.js",
-          "/media/material-symbols-outlined-*.woff2",
+          "/media/material-symbols-*.woff2",
           "/media/literata-latin-wght-*.woff2",
           "/media/roboto-latin-*.woff2"
         ]

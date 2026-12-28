@@ -223,6 +223,64 @@ export function restoreMarks(
   return mergeMarks(mine, back)
 }
 
+/** Whether `text` has `part` in it as whole words: «café» does not hold «fé». */
+function holds(text: string, part: string): boolean {
+  const word = String.raw`\p{L}\p{N}\p{M}`
+  const literal = part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return (
+    !part ||
+    new RegExp(`(?:^|[^${word}])${literal}(?![${word}])`, "u").test(text)
+  )
+}
+
+/**
+ * A newer note in a copy would replace the one here without a word: both are
+ * kept, the newer first, or the one that holds the other. A different title
+ * here goes above its text; the same text with a new title is only renamed.
+ * Whatever keeps something the copy's note lacks is stamped past it, so a sync
+ * of that note doesn't take it away and restoring the same copy again changes
+ * nothing. Too long for one note, the one here stays, and the verse is added
+ * to `leftOut`.
+ */
+function keepBothNotes(
+  here: ReadonlyMap<string, Mark>,
+  copy: readonly Mark[],
+  at: number,
+  leftOut?: Set<string>,
+): Mark[] {
+  return copy.map((theirs) => {
+    const mine = here.get(markKey(theirs))?.note
+    const note = theirs.note
+    if (!mine || !note || note.updated <= mine.updated) return theirs
+    const title = note.title ?? mine.title
+    const renamed = note.text === mine.text
+    const own =
+      mine.title && mine.title !== title && !renamed
+        ? `${mine.title}\n${mine.text}`
+        : mine.text
+    const text = holds(note.text, own)
+      ? note.text
+      : holds(mine.text, note.text)
+        ? own
+        : `${note.text}\n\n${own}`
+    // Both start at the same verse: the range is the one that reaches further.
+    const wider =
+      (mine.to ?? theirs.verse) > (note.to ?? theirs.verse) ? mine : note
+    if (text === note.text && title === note.title && wider === note) {
+      return theirs
+    }
+    if (text.length > MAX_NOTE) {
+      leftOut?.add(markKey(theirs))
+      return { ...theirs, note: undefined }
+    }
+    const updated = Math.max(at, note.updated + 1)
+    return {
+      ...theirs,
+      note: { ...wider, ...(title && { title }), text, updated },
+    }
+  })
+}
+
 /** localStorage keys of the departure journal: one per page and verse. */
 const DRAFT_PREFIX = "offline-bible-note-draft:"
 
@@ -809,13 +867,16 @@ export class MarksService {
    * A copy's marks back into these (Restaurar), deleted ones too
    * (restoreMarks). Resolves to how many verses changed.
    */
-  restore(copy: readonly Mark[]): Promise<number> {
+  restore(copy: readonly Mark[], leftOut?: Set<string>): Promise<number> {
     const at = Date.now()
     return this.take(copy, (mine, theirs) => {
-      const next = restoreMarks(mine, theirs)
+      const here = new Map(mine.map((m) => [markKey(m), m]))
+      // One mark a verse first: two of a file's notes, each joined to the one
+      // here, would be stamped alike, and the older could stay.
+      const copy = restoreMarks([], theirs)
+      const next = restoreMarks(mine, keepBothNotes(here, copy, at, leftOut))
       // Only what the copy brought: an older one leaves what is here, which a
       // deletion elsewhere may still take.
-      const here = new Map(mine.map((m) => [markKey(m), m]))
       for (const mark of next) {
         const k = markKey(mark)
         const had = here.get(k)

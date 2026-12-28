@@ -12,9 +12,7 @@ describe("ngsw-config.json", () => {
   // first visit: icons showed as their names.
   it("fetches the UI's fonts with the code", () => {
     const app = config.assetGroups.find((group) => group.name === "app")
-    expect(app?.resources.files).toContain(
-      "/media/material-symbols-outlined-*.woff2",
-    )
+    expect(app?.resources.files).toContain("/media/material-symbols-*.woff2")
   })
 
   // What was searched would stay on disk; searches bypass the worker.

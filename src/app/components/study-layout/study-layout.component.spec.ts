@@ -1265,6 +1265,28 @@ describe("StudyLayoutComponent", () => {
       expect(layout().readerScroll()).toBe(1)
     })
 
+    it.each([
+      ["PageDown", false, 1],
+      ["Shift+PageDown, which the reader rejects", true, 0],
+    ])("on a header button: %s", async (_name, shiftKey, times) => {
+      const header = document.createElement("header")
+      const button = header.appendChild(document.createElement("button"))
+      document.body.append(header)
+
+      await scroll(() =>
+        button.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "PageDown",
+            shiftKey,
+            bubbles: true,
+          }),
+        ),
+      )
+
+      expect(layout().readerScroll()).toBe(times)
+      header.remove()
+    })
+
     // The panel unfolds for the footnotes a marker asked for, and the text
     // reflows under the reader's click.
     it("does not count the reflow of an unfolding panel as the reader's scroll", async () => {

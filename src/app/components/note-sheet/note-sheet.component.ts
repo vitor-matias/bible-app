@@ -44,6 +44,8 @@ export interface NoteSheetData {
   footnotes?: { footnotes: _Footnote[]; verse: Verse }
   /** Opened from the pencil: the note comes before the footnotes. */
   noteFirst?: boolean
+  /** The verse's words: the sheet covers the text. */
+  quote?: string
 }
 
 /** How long typing pauses before the note saves. */
@@ -70,6 +72,9 @@ export const NOTE_SAVE_MS = 600
         <mat-icon>close</mat-icon>
       </button>
     </div>
+    @if (data.quote) {
+    <p class="quote">{{ data.quote }}</p>
+    }
     <!-- What was tapped comes first: the pencil's note, else the footnotes. In
          the DOM, not by CSS order, which Tab and screen readers don't follow. -->
     @if (data.footnotes && data.noteFirst) {
@@ -129,6 +134,16 @@ export const NOTE_SAVE_MS = 600
       .title {
         margin: 0;
         font-size: 1.1rem;
+      }
+      /* Three lines at most: the field and the footnotes keep their room. */
+      .quote {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        overflow: hidden;
+        margin: 0 0 12px;
+        font-family: var(--font-reading);
+        color: color-mix(in srgb, var(--text-color) 70%, transparent);
       }
       /* The two parts' names, when the note comes first. */
       .part {

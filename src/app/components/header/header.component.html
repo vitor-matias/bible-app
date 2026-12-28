@@ -99,7 +99,7 @@
            menu lists the rest (see header-buttons.ts). -->
       <div class="header-actions">
         @if (shown().has('search')) {
-        <button routerLink="/search" class="bookSelectorButton searchButton" mat-flat-button matTooltip="Pesquisar"
+        <button routerLink="/search" [queryParams]="lastSearch" [info]="reopenSearch" class="bookSelectorButton searchButton" mat-flat-button matTooltip="Pesquisar"
           aria-label="Pesquisar" data-tour="search">
           <mat-icon class="search-icon" aria-hidden="true">search</mat-icon>
         </button>

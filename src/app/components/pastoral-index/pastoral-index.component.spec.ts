@@ -58,6 +58,9 @@ Rm 16,1 Cor 16,2 Cor 13,Gl 6,Ef 6,Fl 4,Cl 4,1 Ts 5,2 Ts 3,1 Tm 6,2 Tm 4,Tt 3,Flm
     })
 
 describe("PastoralIndexComponent", () => {
+  // The page keeps its filter with the history entry.
+  beforeEach(() => history.replaceState(null, ""))
+
   // Back from the search, or a citation, the list was at the letter A again.
   describe("Back to the list on the website", () => {
     const address = location.href
@@ -70,6 +73,45 @@ describe("PastoralIndexComponent", () => {
       (TestBed.inject(Router).events as Subject<unknown>).next(
         new NavigationStart(1, "/search", trigger),
       )
+
+    // It came back unfiltered, at A, the theme searched for far down.
+    it("keeps the filter with the entry", async () => {
+      const first = await open()
+      first.componentInstance.filter("amor")
+      await first.whenStable()
+
+      TestBed.resetTestingModule()
+      const again = await open()
+      expect(again.componentInstance.query()).toBe("amor")
+    })
+
+    // Back over a cross-reference keeps the component: nothing read the entry.
+    it("filters as the entry stepped to had it, and clears it too", async () => {
+      const page = (await open()).componentInstance
+      const step = (state: object) => {
+        history.replaceState(state, "")
+        window.dispatchEvent(new PopStateEvent("popstate"))
+      }
+
+      step({ appDepth: 1, indexFilter: "amor" })
+      expect(page.query()).toBe("amor")
+      step({ appDepth: 2 })
+      expect(page.query()).toBe("")
+
+      page.filter("amor")
+      TestBed.tick()
+      page.filter("")
+      TestBed.tick()
+      expect(history.state.indexFilter).toBe("")
+    })
+
+    // The apps' field would be closed over a filtered list.
+    it("keeps no filter with the entry in the apps", async () => {
+      const page = (await open(undefined, true)).componentInstance
+      page.filter("amor")
+      TestBed.tick()
+      expect(history.state?.indexFilter).toBeUndefined()
+    })
 
     it("notes where the page is left, and is there again", async () => {
       await open()
@@ -903,7 +945,7 @@ describe("PastoralIndexComponent", () => {
       '#tema-abba article a[href^="/mc/14"]',
     )?.click()
 
-    expect(toast.showReturnToIndex).toHaveBeenCalledWith("abba")
+    expect(toast.showReturnToIndex).toHaveBeenCalledWith("abba", "")
   })
 
   // Every theme is open on a wide screen: «Voltar» went to the citation's
@@ -917,7 +959,25 @@ describe("PastoralIndexComponent", () => {
       '#tema-abba article a[href^="/mc/14"]',
     )?.click()
 
-    expect(toast.showReturnToIndex).toHaveBeenCalledWith("amor")
+    expect(toast.showReturnToIndex).toHaveBeenCalledWith("amor", "")
+  })
+
+  it("takes the filter along on the way back", async () => {
+    const fixture = await open("abba")
+    fixture.componentInstance.query.set("amor")
+
+    fixture.componentInstance.followCitation(new MouseEvent("click"), "abba")
+
+    expect(toast.showReturnToIndex).toHaveBeenCalledWith("abba", "amor")
+  })
+
+  it("takes no filter along in the apps, whose field would be closed", async () => {
+    const fixture = await open("abba", true)
+    fixture.componentInstance.query.set("ab")
+
+    fixture.componentInstance.followCitation(new MouseEvent("click"), "abba")
+
+    expect(toast.showReturnToIndex).toHaveBeenCalledWith("abba", "")
   })
 
   for (const modifier of ["ctrlKey", "metaKey", "shiftKey", "altKey"]) {
@@ -969,7 +1029,8 @@ describe("PastoralIndexComponent", () => {
     expect(fixture.componentInstance.query()).toBe("ab")
     expect(scroll).toHaveBeenCalledWith({ top: 321, behavior: "instant" })
 
-    // Once: the next visit opens the theme afresh.
+    // Once: the next visit, a new history entry, opens the theme afresh.
+    history.replaceState(null, "")
     await again()
     expect(fixture.componentInstance.query()).toBe("")
 
@@ -977,6 +1038,7 @@ describe("PastoralIndexComponent", () => {
     fixture.componentInstance.filter("ab")
     fixture.componentInstance.followCitation(new MouseEvent("click"), "abba")
     arrival.mockReturnValue({ trigger: "imperative", extras: {} } as never)
+    history.replaceState(null, "")
     await again()
     expect(fixture.componentInstance.query()).toBe("")
   })

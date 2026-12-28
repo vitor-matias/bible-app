@@ -440,6 +440,105 @@ describe("VerseSelectionBarComponent", () => {
       fixture.nativeElement.remove()
     })
 
+    // Turned sideways, the text laid out anew left it off screen.
+    it("keeps the chosen verse on screen after a resize", async () => {
+      create()
+      const text = document.createElement("div")
+      text.className = "mat-drawer-content"
+      text.style.cssText = "position: fixed; inset: 0; overflow: auto"
+      text.innerHTML = `<div style="height: 900px"></div>
+        <verse id="77" style="display: block; height: 50px"></verse>
+        <div style="height: 900px"></div>`
+      document.body.append(text)
+      // Its own number: components other specs left alive hear the resize too.
+      const own = { ...verses[0], number: 77 }
+      selection.setChapter(book, 1, [own])
+      selection.tap(own)
+      expect(selection.count()).toBe(1)
+      fixture.detectChanges()
+      await fixture.whenStable()
+      // The reader scrolled on: a resize leaves them there.
+      text.scrollTop = 1200
+      text.dispatchEvent(new Event("scroll"))
+      window.dispatchEvent(new Event("resize"))
+      await new Promise((resolve) => setTimeout(resolve, 350))
+      expect(text.scrollTop).toBe(1200)
+
+      // In view as the screen turned, and out of it after.
+      text.scrollTop = 800
+      text.dispatchEvent(new Event("scroll"))
+      window.dispatchEvent(new Event("resize"))
+      text.scrollTop = 1200
+      text.dispatchEvent(new Event("scroll"))
+      await new Promise((resolve) => setTimeout(resolve, 350))
+
+      const { top, bottom } = (
+        text.querySelector("verse") as HTMLElement
+      ).getBoundingClientRect()
+      expect(top).toBeGreaterThanOrEqual(0)
+      expect(bottom).toBeLessThanOrEqual(innerHeight)
+      text.remove()
+    })
+
+    // A study note chooses its verse with no tap, and a verse under the
+    // header was taken for one on screen.
+    it.each([
+      ["keeps a verse chosen with no tap on screen", 800, 800],
+      ["leaves one scrolled up under the header", 960, 1200],
+    ])("%s after a resize", async (_name, at, then) => {
+      create()
+      const text = document.createElement("div")
+      text.className = "mat-drawer-content"
+      text.style.cssText = "position: fixed; inset: 64px 0 0; overflow: auto"
+      text.innerHTML = `<div style="height: 900px"></div>
+        <verse id="78" style="display: block; height: 50px"></verse>
+        <div style="height: 900px"></div>`
+      document.body.append(text)
+      const own = { ...verses[0], number: 78 }
+      selection.setChapter(book, 1, [own])
+      text.scrollTop = at
+      selection.choose([own.number])
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      window.dispatchEvent(new Event("resize"))
+      text.scrollTop = 1200
+      await new Promise((resolve) => setTimeout(resolve, 350))
+
+      if (at === then) expect(text.scrollTop).toBeLessThan(900)
+      else expect(text.scrollTop).toBe(then)
+      text.remove()
+    })
+
+    // The reader scrolled on within the 300 ms and was pulled back.
+    it.each(["wheel", "pointerdown", "keydown"])(
+      "leaves a reader who moves on as the resize settles (%s)",
+      async (type) => {
+        create()
+        const text = document.createElement("div")
+        text.className = "mat-drawer-content"
+        text.style.cssText = "position: fixed; inset: 0; overflow: auto"
+        text.innerHTML = `<div style="height: 900px"></div>
+          <verse id="79" style="display: block; height: 50px"></verse>
+          <div style="height: 900px"></div>`
+        document.body.append(text)
+        const own = { ...verses[0], number: 79 }
+        selection.setChapter(book, 1, [own])
+        text.scrollTop = 800
+        selection.choose([own.number])
+        fixture.detectChanges()
+        await fixture.whenStable()
+
+        window.dispatchEvent(new Event("resize"))
+        text.dispatchEvent(new Event(type, { bubbles: true }))
+        text.scrollTop = 1200
+        await new Promise((resolve) => setTimeout(resolve, 350))
+
+        expect(text.scrollTop).toBe(1200)
+        text.remove()
+      },
+    )
+
     // The apps draw their own bar, over the bottom inset: nothing scrolled.
     it("uncovers the verse from the apps' bar", async () => {
       create(true)

@@ -563,9 +563,10 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         let message = call.getString("message", "")
         let button = call.getBool("button", false)
         let symbol = call.getString("symbol")
+        let seq = call.getInt("seq")
         DispatchQueue.main.async {
             if !message.isEmpty {
-                self.chrome?.showToast(message, button: button, symbol: symbol)
+                self.chrome?.showToast(message, button: button, symbol: symbol, seq: seq)
             }
             call.resolve()
         }

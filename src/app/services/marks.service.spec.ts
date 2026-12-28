@@ -950,6 +950,22 @@ describe("MarksService", () => {
       expect(merged.color).toBe("orange")
     })
 
+    it("keeps both notes when the copy's is the newer, once", async () => {
+      const mine = note("A minha", 10)
+      stored = [{ bookId: "mat", chapter: 5, verse: 3, note: mine }]
+      TestBed.resetTestingModule()
+      TestBed.configureTestingModule({
+        providers: [{ provide: DatabaseService, useValue: db }],
+      })
+      const marks = TestBed.inject(MarksService)
+      const copy = [at({ note: note("A da cópia", 20) })]
+
+      expect(await marks.restore(copy)).toBe(1)
+      expect(stored[0].note?.text).toBe("A da cópia\n\nA minha")
+      expect(await marks.restore(copy)).toBe(0)
+      expect(stored[0].note?.text).toBe("A da cópia\n\nA minha")
+    })
+
     // A copy from another device, where the note had been deleted later.
     it("never takes anything away, whatever the copy had deleted", () => {
       const mine = [at({ note: note("Paz", 10), color: "blue", updated: 10 })]
@@ -1013,7 +1029,8 @@ describe("MarksService", () => {
           at({ verse: 4, noteCleared: 20, updated: 20 }),
         ])
 
-        expect(marks.noteOf(verse(3))?.text).toBe("Paz")
+        // Both notes, as one written now: the older deletion leaves it.
+        expect(marks.noteOf(verse(3))?.text).toBe("Paz\n\nDaqui")
         expect(marks.colorOf(verse(3))).toBeUndefined()
         expect(marks.noteOf(verse(4))).toBeUndefined()
         expect(marks.colorOf(verse(4))).toBe("yellow")
@@ -1057,6 +1074,213 @@ describe("MarksService", () => {
         expect(marks.colorOf(verse(3))).toBeUndefined()
       })
     })
+
+    type Written = { title?: string; text: string }
+    const long = "x".repeat(MAX_NOTE - 1)
+    // `want`: what is left here; `leftOut`: said as not restored.
+    const cases: {
+      name: string
+      mine: Written
+      copy: Written
+      want: Written
+      leftOut?: true
+    }[] = [
+      {
+        name: "joins two texts",
+        mine: { text: "Daqui" },
+        copy: { text: "De lá" },
+        want: { text: "De lá\n\nDaqui" },
+      },
+      {
+        name: "joins two texts under the title both have",
+        mine: { title: "Paz", text: "Daqui" },
+        copy: { title: "Paz", text: "De lá" },
+        want: { title: "Paz", text: "De lá\n\nDaqui" },
+      },
+      {
+        name: "keeps this title above its text, under the newer one",
+        mine: { title: "Paz", text: "Daqui" },
+        copy: { title: "Pobres", text: "De lá" },
+        want: { title: "Pobres", text: "De lá\n\nPaz\nDaqui" },
+      },
+      {
+        name: "keeps this title when the copy has none",
+        mine: { title: "Paz", text: "Daqui" },
+        copy: { text: "De lá" },
+        want: { title: "Paz", text: "De lá\n\nDaqui" },
+      },
+      {
+        name: "takes the copy's title when this one has none",
+        mine: { text: "Daqui" },
+        copy: { title: "Pobres", text: "De lá" },
+        want: { title: "Pobres", text: "De lá\n\nDaqui" },
+      },
+      {
+        name: "takes a new title for the same text",
+        mine: { title: "Paz", text: "Daqui" },
+        copy: { title: "Pobres", text: "Daqui" },
+        want: { title: "Pobres", text: "Daqui" },
+      },
+      {
+        name: "keeps this title for the same text with none",
+        mine: { title: "Paz", text: "Daqui" },
+        copy: { text: "Daqui" },
+        want: { title: "Paz", text: "Daqui" },
+      },
+      {
+        name: "keeps both when the copy has it only inside a word",
+        mine: { text: "fé" },
+        copy: { text: "Um café" },
+        want: { text: "Um café\n\nfé" },
+      },
+      {
+        name: "keeps both when this has the copy's only inside a word",
+        mine: { text: "Um café" },
+        copy: { text: "fé" },
+        want: { text: "fé\n\nUm café" },
+      },
+      {
+        name: "keeps a text that holds the copy's",
+        mine: { text: "Paz e bem" },
+        copy: { text: "Paz" },
+        want: { text: "Paz e bem" },
+      },
+      {
+        name: "keeps a title and text when the copy is part of the text",
+        mine: { title: "Paz", text: "Paz e bem" },
+        copy: { text: "Paz" },
+        want: { title: "Paz", text: "Paz e bem" },
+      },
+      {
+        name: "gives a text that holds the copy's the copy's title",
+        mine: { text: "Paz e bem" },
+        copy: { title: "Pobres", text: "Paz" },
+        want: { title: "Pobres", text: "Paz e bem" },
+      },
+      {
+        name: "keeps both titles when this text holds the copy's",
+        mine: { title: "Saudação", text: "Paz e bem" },
+        copy: { title: "Pobres", text: "Paz" },
+        want: { title: "Pobres", text: "Saudação\nPaz e bem" },
+      },
+      {
+        name: "takes a text that holds this one",
+        mine: { text: "Paz" },
+        copy: { title: "Pobres", text: "Paz e bem" },
+        want: { title: "Pobres", text: "Paz e bem" },
+      },
+      {
+        name: "keeps this title over an untitled text that holds this one",
+        mine: { title: "Paz", text: "Daqui" },
+        copy: { text: "Daqui e de lá" },
+        want: { title: "Paz", text: "Daqui e de lá" },
+      },
+      {
+        name: "keeps both titles when the copy's text holds this one",
+        mine: { title: "Paz", text: "Daqui" },
+        copy: { title: "Pobres", text: "Daqui e de lá" },
+        want: { title: "Pobres", text: "Daqui e de lá\n\nPaz\nDaqui" },
+      },
+      {
+        name: "leaves this one when they are too long to join",
+        mine: { title: "Paz", text: long },
+        copy: { title: "Pobres", text: "De lá" },
+        want: { title: "Paz", text: long },
+        leftOut: true,
+      },
+      {
+        name: "leaves this one when its title no longer fits above it",
+        mine: { title: "Paz", text: long },
+        copy: { title: "Pobres", text: "x" },
+        want: { title: "Paz", text: long },
+        leftOut: true,
+      },
+    ]
+
+    // The words about 3-7 ended up under «3».
+    it.each([
+      ["joined texts", { text: "A", to: 7 }, { text: "B" }, 7],
+      ["the copy reaching further", { text: "A" }, { text: "B", to: 7 }, 7],
+      [
+        "a new title only here",
+        { title: "T", text: "A" },
+        { text: "A", to: 5 },
+        5,
+      ],
+      [
+        "a text the copy's holds",
+        { text: "Paz", to: 7 },
+        { text: "Paz e bem" },
+        7,
+      ],
+    ])("keeps the wider range: %s", async (_name, mine, copy, to) => {
+      const before = Date.now() - 7_200_000
+      await marks.merge([at({ note: { ...note("", before), ...mine } })])
+
+      await marks.restore([
+        at({ note: { ...note("", before + 3_600_000), ...copy } }),
+      ])
+
+      expect(marks.noteOf(verse(3))?.to).toBe(to)
+    })
+
+    // A copy may be dated up to a day ahead of this clock.
+    describe.each([
+      ["dated before now", -3_600_000],
+      ["dated an hour ahead", 3_600_000],
+    ])("a newer note, %s", (_when, ahead) => {
+      it.each(cases)("$name", async ({ mine, copy, want, leftOut }) => {
+        const now = Date.now()
+        const dated = now + ahead
+        const before = now - 7_200_000
+        await marks.merge([at({ note: { ...note("", before), ...mine } })])
+        const theirs = [at({ note: { ...note("", dated), ...copy } })]
+        const written = () => {
+          const { title, text } = marks.noteOf(verse(3)) ?? {}
+          return { title, text }
+        }
+        const left = new Set<string>()
+
+        await marks.restore(theirs, left)
+
+        expect(written()).toEqual({ title: undefined, ...want })
+        expect(left.size).toBe(leftOut ? 1 : 0)
+        const updated = marks.noteOf(verse(3))?.updated
+        if (leftOut) expect(updated).toBe(before)
+        else if (want.text === copy.text && want.title === copy.title) {
+          // The copy's own note: an edit made since elsewhere still wins.
+          expect(updated).toBe(dated)
+        } else expect(updated).toBeGreaterThanOrEqual(Math.max(now, dated + 1))
+
+        expect(await marks.restore(theirs)).toBe(0)
+        if (leftOut) return
+        // iCloud then brings the note the copy was made of.
+        expect(await marks.merge(theirs)).toBe(0)
+        expect(written()).toEqual({ title: undefined, ...want })
+      })
+    })
+
+    it("keeps the range of a text that holds the copy's", async () => {
+      await marks.merge([at({ note: { ...note("Paz e bem", 10), to: 5 } })])
+      await marks.restore([at({ note: note("Paz", 20) })])
+      expect(marks.noteOf(verse(3))?.to).toBe(5)
+    })
+
+    // Each was joined to the note here and stamped alike: the older one stayed.
+    for (const order of ["older first", "newer first"]) {
+      it(`takes the newer of a file's two notes for a verse, ${order}`, async () => {
+        const now = Date.now()
+        await marks.merge([at({ note: note("Daqui", now - 3000) })])
+        const two = [
+          at({ note: note("Antiga", now - 2000) }),
+          at({ note: note("Nova", now - 1000) }),
+        ]
+
+        await marks.restore(order === "older first" ? two : two.reverse())
+
+        expect(marks.noteOf(verse(3))?.text).toBe("Nova\n\nDaqui")
+      })
+    }
 
     it("has nothing more to bring back the second time", async () => {
       const copy = [at({ note: note("Paz", 10) })]

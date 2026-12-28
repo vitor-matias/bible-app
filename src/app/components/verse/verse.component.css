@@ -67,13 +67,7 @@ h3:not(:first-child) {
   margin-left: 1em;
 }
 
-/* Room for the verse number hanging left of a line of poetry: with the side
-   margin, three digits and the note marker's space (1.9em). The side margin
-   doesn't grow with the text, so at large sizes 1em alone cut the number. */
-.quoteLineWrapper {
-  --number-room: max(1em, 1.9em - var(--reader-side-margin, 0px));
-}
-
+/* --number-room: styles.css (this file is at its size budget). */
 .quoteLineWrapper.indent {
   margin-left: var(--number-room);
 }

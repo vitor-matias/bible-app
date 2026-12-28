@@ -1264,6 +1264,17 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
                 } else {
                     SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
                 }
+                // Not on a phone on its side, where the field has the room.
+                if (!landscape) state.quote?.let {
+                    Text(
+                        it,
+                        modifier = Modifier.padding(end = 12.dp, bottom = 12.dp),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 // Opened from a footnote marker, as the footnotes sheet was: its way back with it.
                 SheetWayBack(chrome, closer, noteSheetWayBack(state, chrome.toast))
                 for (part in noteSheetParts(state)) {

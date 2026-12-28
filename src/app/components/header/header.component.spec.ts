@@ -37,6 +37,10 @@ import { NotesService } from "../../services/notes.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PICKER_HINT_DELAY_MS } from "../../services/passage-picker-hint.service"
 import { ReadingStyleService } from "../../services/reading-style.service"
+import {
+  SearchMemoryService,
+  type SearchSnapshot,
+} from "../../services/search-memory.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { ThemeService } from "../../services/theme.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
@@ -491,6 +495,21 @@ describe("HeaderComponent", () => {
     } finally {
       await page.viewport(800, 600)
     }
+  })
+
+  // Opened a result, there was no way back to the list but the browser's.
+  it("goes back to the last search from its button", () => {
+    const sought = () => fixture.componentInstance["lastSearch"]
+    expect(sought()).toBeNull()
+
+    TestBed.inject(SearchMemoryService).last = {
+      term: "luz",
+      cleared: true,
+    } as SearchSnapshot
+    expect(sought()).toBeNull()
+    TestBed.inject(SearchMemoryService).last = { term: "luz" } as SearchSnapshot
+
+    expect(sought()).toEqual({ q: "luz" })
   })
 
   // References open from the stored Bible offline, and words are searched in it.

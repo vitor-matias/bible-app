@@ -70,6 +70,10 @@ import {
   PICKER_HINT_DELAY_MS,
 } from "../../services/passage-picker-hint.service"
 import { ReadingStyleService } from "../../services/reading-style.service"
+import {
+  REOPEN_SEARCH,
+  SearchMemoryService,
+} from "../../services/search-memory.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
@@ -126,6 +130,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   readonly analyticsService = inject(AnalyticsService)
   private readonly onboardingService = inject(OnboardingService)
   private readonly pickerHint = inject(PassagePickerHintService)
+  private readonly searchMemory = inject(SearchMemoryService)
+  protected readonly reopenSearch = REOPEN_SEARCH
 
   readonly book = input.required<Book>()
   readonly chapterNumber = input.required<number>()
@@ -150,6 +156,12 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   labelFading = false
 
   /** The Índice Bíblico-Pastoral, or a theme of it: no chapters, no view mode. */
+  /** The website's search button goes back to the last search, if any. */
+  protected get lastSearch(): { q: string } | null {
+    const kept = this.searchMemory.last
+    return kept && !kept.cleared ? { q: kept.term } : null
+  }
+
   get isIndex(): boolean {
     return isIndexBookmark(this.book().id)
   }

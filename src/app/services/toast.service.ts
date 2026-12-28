@@ -9,18 +9,26 @@ import {
   NavigationStart,
   Router,
 } from "@angular/router"
-import { type Observable, type Subscription, timer } from "rxjs"
-import { debounceTime, filter, take, takeUntil } from "rxjs/operators"
+import { type Observable, of, Subject, Subscription, timer } from "rxjs"
+import {
+  debounceTime,
+  filter,
+  switchMap,
+  take,
+  takeUntil,
+} from "rxjs/operators"
 import { TwoActionSnackComponent } from "../components/two-action-snackbar/two-action-snackbar.component"
 import { passageLabel } from "../utils/passage-label"
 import {
   chapterFirstRef,
+  lastPrintedVerse,
   printedNumber,
   verseRefValue,
 } from "../utils/verse-ref"
 import { BookService } from "./book.service"
 import { isPanelEntry, pageDepth } from "./depth-location-strategy"
 import { NativeChromeService } from "./native-chrome.service"
+import { OfflineDataService } from "./offline-data.service"
 import { RETURN_TO_SEARCH } from "./search-memory.service"
 
 /**
@@ -64,8 +72,24 @@ interface WayBack {
 /** How long an undo is offered: the longest Material allows, for a slow hand. */
 export const UNDO_MS = 10_000
 
+/**
+ * The longest a shell keeps a plain toast up (iOS's Toast.swift).
+ * shortcut: the shells don't say when one goes; have them say it if the wait
+ * after a short one bothers.
+ */
+const NATIVE_TOAST_MS = 5_000
+
 /** The navigation «Voltar para o Índice» makes: the list comes back as left. */
 export const RETURN_TO_INDEX = "return-to-index"
+
+/** A toast that short ones only cover (ToastService.stand). */
+interface Standing {
+  present: (gone: () => void) => () => void
+  hide: () => void
+  watch?: Subscription
+  /** Set while covered: what brings it back. */
+  back?: Subscription
+}
 
 @Injectable({
   providedIn: "root",
@@ -77,43 +101,152 @@ export class ToastService {
   private readonly router = inject(Router)
   private readonly document = inject(DOCUMENT)
   private readonly location = inject(Location)
-  /** Takes down the "Voltar para …" showing, if any; see showReturn. */
-  private returnWatch?: Subscription
+  private readonly offlineData = inject(OfflineDataService)
+  /**
+   * The way back after a reference, or «Continua em»: what a short toast
+   * («Copiado», an undo) only covers for its own time.
+   */
+  private standing?: Standing
+
+  /** How many toasts have been put up: whether one is still the last. */
+  private puts = 0
 
   show(message: string, options: ToastOptions = {}): void {
-    // It replaces the way back, if that is showing.
-    this.returnWatch?.unsubscribe()
+    // One with a button of its own takes the place for good.
+    if (options.onAction) this.endStanding()
+    const covered = this.cover()
+    covered(this.open(message, options).gone)
+  }
+
+  /**
+   * Puts up what stays through short toasts. `present` shows it, calling
+   * `gone` when it leaves by itself; `watch` calls `end` when the reader
+   * moved on from what it is about. The trail of ways back is the caller's.
+   */
+  private stand(
+    present: Standing["present"],
+    watch: (end: () => void) => Subscription,
+  ): void {
+    this.dropStanding()
+    this.puts++
+    const standing: Standing = { present, hide: () => {} }
+    this.standing = standing
+    this.present(standing)
+    standing.watch = watch(() => {
+      // Covered, it isn't on screen to take down.
+      if (!standing.back) standing.hide()
+      this.endStanding(standing)
+    })
+  }
+
+  /** A toast with a button, standing (stand). */
+  private put(
+    message: string,
+    options: ToastOptions,
+    watch: (end: () => void) => Subscription,
+  ): void {
     this.forgetTrail()
+    this.stand((gone) => this.open(message, options, gone).hide, watch)
+  }
+
+  private present(standing: Standing): void {
+    standing.hide = standing.present(() => {
+      // Covered, not gone: it comes back.
+      if (!standing.back) this.endStanding(standing)
+    })
+  }
+
+  /** Gone for good, and unless a way back took it there, the ways back too. */
+  private endStanding(standing = this.standing): void {
+    if (!standing || standing !== this.standing) return
+    this.dropStanding()
+    if (!this.stepping) this.forgetTrail()
+  }
+
+  private dropStanding(): void {
+    const standing = this.standing
+    if (!standing) return
+    standing.watch?.unsubscribe()
+    standing.back?.unsubscribe()
+    this.standing = undefined
+  }
+
+  /**
+   * Before a short toast goes up. Given when that one is gone, the covered
+   * toast returns, unless another has gone up since.
+   */
+  private cover(): (gone: () => Observable<unknown>) => void {
+    const shown = ++this.puts
+    const standing = this.standing
+    standing?.back?.unsubscribe()
+    if (standing) standing.back = new Subscription()
+    return (gone) => {
+      if (!standing || standing !== this.standing) return
+      standing.back = gone()
+        .pipe(
+          take(1),
+          switchMap(() =>
+            this.nativeChrome.enabled
+              ? this.nativeChrome.afterNotes()
+              : of(null),
+          ),
+        )
+        .subscribe(() => {
+          if (this.puts !== shown) return
+          standing.back = undefined
+          this.present(standing)
+        })
+    }
+  }
+
+  /** A toast on screen: what takes it away, and when it has gone. */
+  private open(
+    message: string,
+    options: ToastOptions,
+    left?: () => void,
+  ): { hide: () => void; gone: () => Observable<unknown> } {
     this.clearAction()
     if (this.nativeChrome.enabled) {
       const { onAction, duration = 3000 } = options
-      if (!onAction) {
-        this.nativeChrome.toast(message)
-        return
-      }
+      // The shell doesn't say when one goes: the longest it may stay.
+      const gone = () => timer(Math.max(duration, NATIVE_TOAST_MS))
+      if (!onAction) return { hide: this.nativeChrome.toast(message), gone }
       const hide = this.nativeChrome.toast(message, {
         symbol: "arrow.forward",
+        onClose: () => {
+          this.clearAction()
+          left?.()
+        },
         onTap: () => {
           this.clearAction()
           onAction()
         },
       })
-      this.actionTimer = setTimeout(() => {
+      const up = setTimeout(() => {
         this.actionTimer = undefined
         hide()
+        left?.()
       }, duration)
-      return
+      this.actionTimer = up
+      return {
+        gone,
+        hide: () => {
+          // Not the timer of a toast that took its place.
+          if (this.actionTimer === up) this.clearAction()
+          hide()
+        },
+      }
     }
     const snack = this.snackBar.open(message, options.action ?? "Fechar", {
       duration: options.duration ?? 3000,
     })
     if (options.onAction) snack.onAction().subscribe(options.onAction)
+    if (left) snack.afterDismissed().subscribe(left)
+    return { hide: () => snack.dismiss(), gone: () => snack.afterDismissed() }
   }
 
   /**
    * Runs while the apps' toast with an action is up.
-   * shortcut: a ✕ or swipe in the app isn't heard here, so it runs its full
-   * time; have the plugin say so if waiting that out ever matters.
    */
   private actionTimer?: ReturnType<typeof setTimeout>
 
@@ -139,8 +272,7 @@ export class ToastService {
    * button on the web.
    */
   showOpen(message: string, action: string, open: () => void): void {
-    this.returnWatch?.unsubscribe()
-    this.forgetTrail()
+    this.endStanding()
     this.clearAction()
     if (this.nativeChrome.enabled) {
       const hide = this.nativeChrome.toast(message, {
@@ -167,40 +299,70 @@ export class ToastService {
    * sooner.
    */
   showUndo(message: string, undoLabel: string, undo: () => void): () => void {
-    this.returnWatch?.unsubscribe()
-    this.forgetTrail()
+    const covered = this.cover()
     this.clearAction()
     if (this.nativeChrome.enabled) {
+      // Closed, used or taken down, as the website's snackbar says itself.
+      const gone = new Subject<void>()
       const hide = this.nativeChrome.toast(undoLabel, {
         symbol: "arrow.uturn.backward",
         undone: message,
-        onTap: undo,
+        onTap: () => {
+          undo()
+          gone.next()
+        },
+        onClose: () => gone.next(),
       })
-      this.hideOffText(hide)
-      setTimeout(hide, UNDO_MS)
-      return hide
+      const dismiss = () => {
+        hide()
+        gone.next()
+      }
+      this.hideOn((url) => !this.isReader(url), dismiss)
+      setTimeout(dismiss, UNDO_MS)
+      covered(() => gone)
+      return dismiss
     }
     const snack = this.snackBar.open(message, "Desfazer", {
       duration: UNDO_MS,
     })
-    this.hideOffText(() => snack.dismiss())
+    this.hideOn(
+      (url) => !this.isReader(url),
+      () => snack.dismiss(),
+    )
     snack.onAction().subscribe(undo)
+    covered(() => snack.afterDismissed())
     return () => snack.dismiss()
   }
 
-  /** Hides once, on the first page within UNDO_MS that isn't the text. */
-  private hideOffText(hide: () => void): void {
+  /** Hides once, on the first page within UNDO_MS that `leaves`. */
+  private hideOn(leaves: (url: string) => boolean, hide: () => void): void {
     this.router.events
       .pipe(
         filter(
           (event) =>
-            event instanceof NavigationEnd &&
-            !this.isReader(event.urlAfterRedirects),
+            event instanceof NavigationEnd && leaves(event.urlAfterRedirects),
         ),
         take(1),
         takeUntil(timer(UNDO_MS)),
       )
       .subscribe(hide)
+  }
+
+  /** The chapter's page, by any of its book's names ("/is/8", "/isaias/8"). */
+  private isPassage(
+    url: string,
+    book: Pick<Book, "id">,
+    chapter: number,
+  ): boolean {
+    const [name, segment, ...rest] =
+      this.router.parseUrl(url).root.children["primary"]?.segments ?? []
+    // As the reader reads it: "joao" is João, not «Cartas de João».
+    return (
+      segment !== undefined &&
+      rest.length === 0 &&
+      this.bookService.parseChapterUrlSegment(segment.path) === chapter &&
+      this.bookService.findUrlBook(name.path, chapter).id === book.id
+    )
   }
 
   /**
@@ -263,14 +425,16 @@ export class ToastService {
   }
 
   /** The way back after following a citation in the Índice Bíblico-Pastoral. */
-  showReturnToIndex(slug: string): void {
+  showReturnToIndex(slug: string, indexFilter = ""): void {
     this.showWayBack(
       "Voltar para o Índice",
-      // `replaceUrl` after a step back to an /indice with every theme open.
+      // `replaceUrl` after a step back to an /indice with every theme open:
+      // that entry's state goes with it, so the filter is passed again.
       (extras: NavigationExtras = {}) =>
         this.router.navigate(["/indice", slug], {
           ...extras,
           info: RETURN_TO_INDEX,
+          ...(indexFilter && { state: { indexFilter } }),
         }),
       (url) => this.isIndex(url),
     )
@@ -297,30 +461,28 @@ export class ToastService {
    * (review: back from it, its timer and the day's end missed it).
    */
   private armPlanWayBack(): void {
-    this.planWayBack = this.wayBackHide
+    const shown = this.standing
+    this.planStanding = shown
     // Not for good: over the text or the copyright it stayed (owner: 15 s).
     clearTimeout(this.planTimer)
-    const shown = this.wayBackHide
     this.planTimer = setTimeout(() => {
-      if (this.wayBackHide === shown) this.dismissReturnToPlan()
+      if (this.standing === shown) this.dismissReturnToPlan()
     }, RETURN_TO_PLAN_MS)
   }
 
   private planTimer?: ReturnType<typeof setTimeout>
+  private planStanding?: Standing
 
   /** The way back to the plan, gone with its day (ended, or let go). */
   dismissReturnToPlan(): void {
-    if (!this.planWayBack || this.planWayBack !== this.wayBackHide) return
-    this.returnWatch?.unsubscribe()
-    this.planWayBack()
-    this.planWayBack = this.wayBackHide = undefined
+    const standing = this.planStanding
+    if (!standing || standing !== this.standing) return
+    this.planStanding = undefined
+    // Covered, it isn't on screen to take down.
+    if (!standing.back) standing.hide()
     // Gone: nothing showing, so the +365 offer may show again (review).
-    this.forgetTrail()
+    this.endStanding(standing)
   }
-
-  /** The way back showing, to take it down; the plan's, when that's it. */
-  private wayBackHide?: () => void
-  private planWayBack?: () => void
 
   /**
    * The ways back before the one showing: a reference followed from a
@@ -345,11 +507,37 @@ export class ToastService {
     chapter: number,
     verses: string | undefined,
   ): void {
+    const said = this.continuation(book, chapter, verses)
+    if (!said) return
+    // It is about this chapter's text: gone with it, or «Abrir» led from
+    // another book to this one's next chapter.
+    this.put(said.message, said.options, (end) =>
+      this.router.events
+        .pipe(
+          filter(
+            (event) =>
+              event instanceof NavigationEnd &&
+              !this.isPassage(event.urlAfterRedirects, book, chapter),
+          ),
+          take(1),
+        )
+        .subscribe(end),
+    )
+    this.cutToLastVerse(book, chapter, said.endChapter, said.endVerse)
+  }
+
+  /** What «Continua em» says and opens; undefined for a range that ends here. */
+  private continuation(
+    book: Pick<Book, "id" | "shortName" | "chapterCount">,
+    chapter: number,
+    verses: string | undefined,
+  ) {
     const end = /-(\d+),(\d+)$/.exec(verses ?? "")
-    if (!end) return
+    if (!end) return undefined
     const [endChapter, endVerse] = end.slice(1).map(Number)
     // «Mt 28,16-29,5»: there is no chapter 29 to go on to.
-    if (endChapter <= chapter || endChapter > book.chapterCount) return
+    if (endChapter <= chapter || endChapter > book.chapterCount)
+      return undefined
     const next = chapter + 1
     const rest = next < endChapter ? `1-${endChapter},${endVerse}` : undefined
     const label = passageLabel(
@@ -357,17 +545,52 @@ export class ToastService {
       next,
       rest ?? (endVerse > 1 ? `1-${endVerse}` : 1),
     )
-    this.show(`Continua em ${label}`, {
+    const options: ToastOptions = {
       action: "Abrir",
       duration: UNDO_MS,
-      onAction: () =>
+      onAction: () => {
+        this.endStanding()
         void this.router.navigate(["/", book.id, next], {
           queryParams: {
             verseStart: 1,
             ...(rest ? { verses: rest } : { verseEnd: endVerse }),
           },
-        }),
-    })
+        })
+      },
+    }
+    return { message: `Continua em ${label}`, options, endChapter, endVerse }
+  }
+
+  /**
+   * «Is 8,23-9,60», of a chapter of 20 verses: said again at its real last
+   * verse, when that chapter is stored (no request for a label).
+   */
+  private cutToLastVerse(
+    book: Pick<Book, "id" | "shortName" | "chapterCount">,
+    chapter: number,
+    endChapter: number,
+    endVerse: number,
+  ): void {
+    const standing = this.standing
+    void this.offlineData
+      .getCachedChapterAsync(book.id, endChapter)
+      .then((end) => {
+        const last = lastPrintedVerse(end?.verses ?? [])
+        // Used, closed or left behind while the chapter was read.
+        if (!standing || this.standing !== standing) return
+        if (!last || endVerse <= last) return
+        const verses = `1-${endChapter},${last}`
+        if (!standing.back) {
+          this.showContinuation(book, chapter, verses)
+          return
+        }
+        // Covered by a short toast: said so when it comes back.
+        const cut = this.continuation(book, chapter, verses)
+        if (!cut) return
+        standing.present = (gone) =>
+          this.open(cut.message, cut.options, gone).hide
+      })
+      .catch(() => {})
   }
 
   /** The way back to a search's results, or its list of passages, after opening one. */
@@ -392,11 +615,9 @@ export class ToastService {
     plan = resumed?.plan ?? false,
   ): void {
     // Followed from the page another way back leads from: that one waits.
-    if (!resumed && this.currentWayBack && this.wayBackHide) {
+    if (!resumed && this.currentWayBack) {
       this.trail.push(this.currentWayBack)
     }
-    this.returnWatch?.unsubscribe()
-    this.clearAction()
     // Still on the page the reader leaves for the reference: its entry. Not a
     // sheet's on top of it (BackButtonService), which the reference's page
     // takes over (DepthLocationStrategy): the page's is the one beneath.
@@ -436,34 +657,25 @@ export class ToastService {
     }
     // The way back is the button, as Books' "Back to Page" is: the iOS glass
     // toast, or the snackbar elsewhere.
-    if (this.nativeChrome.enabled) {
-      const hide = this.nativeChrome.toast(message, {
-        symbol: "arrow.uturn.backward",
-        onTap: goBack,
-        returnToPage: true,
-        // Read on past it (Android): gone, so nothing holds back the +365 offer (review).
-        onHidden: () => {
-          if (this.currentWayBack !== wayBack) return
-          this.returnWatch?.unsubscribe()
-          this.wayBackHide = undefined
-          this.forgetTrail()
-        },
+    const present: Standing["present"] = (gone) => {
+      this.clearAction()
+      if (this.nativeChrome.enabled) {
+        return this.nativeChrome.toast(message, {
+          symbol: "arrow.uturn.backward",
+          onTap: goBack,
+          returnToPage: true,
+          onReadOn: gone,
+          onClose: gone,
+        })
+      }
+      const snack = this.snackBar.openFromComponent(TwoActionSnackComponent, {
+        data: { message, returnUrl: goBack },
       })
-      this.returnWatch = this.hideOnReturn(isOrigin, hide, undefined, !!resumed)
-      this.wayBackHide = hide
-      if (plan) this.armPlanWayBack()
-      return
+      // Closed with its ✕, or used.
+      snack.afterDismissed().subscribe(gone)
+      return () => snack.dismiss()
     }
-    const snack = this.snackBar.openFromComponent(TwoActionSnackComponent, {
-      data: { message, returnUrl: goBack },
-    })
-    this.returnWatch = this.hideOnReturn(
-      isOrigin,
-      () => snack.dismiss(),
-      snack.afterDismissed(),
-      !!resumed,
-    )
-    this.wayBackHide = () => snack.dismiss()
+    this.stand(present, (end) => this.hideOnReturn(isOrigin, end, !!resumed))
     if (plan) this.armPlanWayBack()
   }
 
@@ -515,7 +727,6 @@ export class ToastService {
   private hideOnReturn(
     isOrigin: (url: string) => boolean,
     hide: () => void,
-    closed?: Observable<unknown>,
     resumed = false,
   ): Subscription {
     // A reference within the chapter doesn't leave it, so landing there
@@ -543,17 +754,7 @@ export class ToastService {
       if (!done) return
       watch.unsubscribe()
       hide()
-      // Gone some other way than taken: the ways back before it go too.
-      if (!this.stepping) this.forgetTrail()
     })
-    if (closed)
-      watch.add(
-        closed.subscribe(() => {
-          watch.unsubscribe()
-          // Closed by its ✕: the ways back before it go too.
-          if (!this.stepping) this.forgetTrail()
-        }),
-      )
     return watch
   }
 

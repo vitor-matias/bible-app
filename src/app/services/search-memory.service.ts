@@ -13,10 +13,15 @@ export interface SearchSnapshot {
   scrollTop: number
   /** The page's own scroll, under offers taller than it. */
   pageScrollTop: number
+  /** The field was emptied: kept for Back, not for the header's search button. */
+  cleared?: boolean
 }
 
 /** Marks the navigation of «Voltar à pesquisa» (ToastService). */
 export const RETURN_TO_SEARCH = "return-to-search"
+
+/** Marks the header's search button going back to the last search. */
+export const REOPEN_SEARCH = "reopen-search"
 
 /**
  * The last search, kept while the app runs: Back from a result returns to

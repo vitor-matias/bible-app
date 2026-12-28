@@ -320,7 +320,11 @@ internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp 
     val toast = chrome.toast
     LaunchedEffect(toast) {
         if (toast == null) return@LaunchedEffect
-        showToastOnce(toast, { host.showSnackbar(ToastVisuals(it)) == SnackbarResult.ActionPerformed }, chrome::toastDone)
+        showToastOnce(toast, {
+            val result = host.showSnackbar(ToastVisuals(it))
+            // A button toast only leaves by itself through its ✕ or a swipe: replaced or hidden, this is cancelled.
+            result == SnackbarResult.ActionPerformed
+        }, chrome::toastDone)
     }
     SnackbarHost(
         host,

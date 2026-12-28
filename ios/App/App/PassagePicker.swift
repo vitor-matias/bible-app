@@ -59,7 +59,9 @@ struct PassagePickerData {
     /// Apocalipse) goes by its own, or it would be taken for that section and lost.
     static func sectionTitle(of group: Group, in testament: Section, showing books: [Book], taken: [String]) -> String {
         if let title = group.title { return title }
-        if taken.contains(testament.title), let book = books.first { return book.name }
+        // Filtered to it alone, the index sat under «Novo Testamento».
+        let trails = group.books.first?.id != testament.groups.first?.books.first?.id
+        if trails || taken.contains(testament.title), let book = books.first { return book.name }
         return testament.title
     }
 
@@ -326,6 +328,12 @@ private final class BookListViewController: UICollectionViewController, UISearch
             }
         }
         dataSource.applySnapshotUsingReloadData(snapshot)
+        // Said, or a filter no book answers to left a blank sheet.
+        if #available(iOS 17, *) {
+            var none = UIContentUnavailableConfiguration.empty()
+            none.text = "Nenhum livro encontrado."
+            contentUnavailableConfiguration = snapshot.numberOfItems == 0 ? none : nil
+        }
     }
 
     override func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
@@ -392,7 +400,7 @@ private final class ChapterListViewController: UICollectionViewController {
                 detail: chapter.detail,
                 style: isIntro ? .body : .headline,
                 current: chapter.number == current,
-                ribbon: chapter.bookmark.flatMap(chapter.number == current ? ribbonColorOnSelection : ribbonColor),
+                ribbon: chapter.bookmark.flatMap(ribbonColor),
                 accessibilityLabel: Self.spokenLabel(for: chapter))
         }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { view, indexPath, chapter in
@@ -516,11 +524,23 @@ private final class TileCell: UICollectionViewCell {
         detailLabel.isHidden = detail == nil
         detailLabel.textColor = current ? ChromeViewController.onSelection.withAlphaComponent(0.7) : .secondaryLabel
         contentView.backgroundColor = current ? ChromeViewController.selectionFill : tileBackground
+        contentView.layer.borderWidth = current ? 1 : 0
+        resolveRing()
         ribbon.backgroundColor = color
         ribbon.isHidden = color == nil
         ribbonRing.isHidden = color == nil
         self.accessibilityLabel = accessibilityLabel
         accessibilityTraits = current ? [.button, .selected] : .button
+    }
+
+    /// A layer's colour is fixed: resolved again when the theme changes.
+    private func resolveRing() {
+        contentView.layer.borderColor = ChromeViewController.selectionRing.resolvedColor(with: traitCollection).cgColor
+    }
+
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        resolveRing()
     }
 
     override var isHighlighted: Bool {

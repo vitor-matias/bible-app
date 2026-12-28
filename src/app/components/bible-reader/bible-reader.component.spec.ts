@@ -1053,6 +1053,20 @@ describe("BibleReaderComponent", () => {
         navigationInFlight.set(null)
       })
 
+      it("loads the failed chapter again once the network is back", () => {
+        const offline = new BehaviorSubject(true)
+        Object.assign(networkServiceSpy, { isOffline$: offline })
+        const retry = vi
+          .spyOn(component, "retryChapter")
+          .mockReturnValue(undefined)
+        component.ngOnInit()
+        component.chapterUnavailable = true
+        expect(retry).not.toHaveBeenCalled()
+        offline.next(false)
+
+        expect(retry).toHaveBeenCalledTimes(1)
+      })
+
       // The query can come again in one navigation, as the reader reads it.
       it("says a link goes on once for its navigation", () => {
         const show = vi
@@ -1080,8 +1094,13 @@ describe("BibleReaderComponent", () => {
         "goes on from a link only into a later chapter: %s",
         (verses, times) => {
           const show = vi
-            .spyOn(TestBed.inject(ToastService), "show")
-            .mockReturnValue(undefined)
+            .spyOn(
+              TestBed.inject(ToastService) as unknown as {
+                put: () => () => void
+              },
+              "put",
+            )
+            .mockReturnValue(() => {})
           navigationInFlight.set({ id: 1, extras: {} } as Navigation)
 
           queryTo([
@@ -1307,10 +1326,6 @@ describe("BibleReaderComponent", () => {
       ).toContain("Não foi possível carregar o capítulo")
       // Blind test: a chapter's audio played on behind it, nothing to pause it.
       expect(pause).toHaveBeenCalled()
-      // Blind test: back online, tried again by itself.
-      const retry = vi.spyOn(component, "retryChapter")
-      window.dispatchEvent(new Event("online"))
-      expect(retry).toHaveBeenCalledTimes(1)
       expect(routerSpy.navigate).not.toHaveBeenCalledWith(
         expect.arrayContaining(["/"]),
         { replaceUrl: true },
@@ -1511,6 +1526,23 @@ describe("BibleReaderComponent", () => {
         3,
       )
       expect(failure()).toBeNull()
+    })
+
+    // Back online while the failed retry still showed «A tentar…».
+    it("retries again when the network returns during a retry's feedback", async () => {
+      const offline = new BehaviorSubject(true)
+      Object.assign(networkServiceSpy, { isOffline$: offline })
+      fixture.detectChanges()
+      await fixture.whenStable()
+      vi.useFakeTimers()
+      component.retryChapter()
+      await vi.advanceTimersByTimeAsync(0)
+
+      offline.next(false)
+      expect(apiServiceSpy.getChapter).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(RETRY_FEEDBACK_MS)
+
+      expect(apiServiceSpy.getChapter).toHaveBeenCalledTimes(3)
     })
 
     it("keeps the page up while a retry fails too", async () => {
@@ -2754,6 +2786,21 @@ describe("BibleReaderComponent", () => {
       expect(host.scrollTop).toBe(1800)
       press("Home")
       expect(host.scrollTop).toBe(0)
+      // A closed menu leaves focus on its button; Space is still the button's.
+      const header = document.body.appendChild(document.createElement("header"))
+      const button = header.appendChild(document.createElement("button"))
+      for (const key of [" ", "PageDown"]) {
+        button.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key,
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+      }
+      expect(host.scrollTop).toBe(175)
+      press("Home")
+      header.remove()
       // The apps' bars lie over the text.
       host.style.scrollPadding = "40px 0 40px"
       press("PageDown")

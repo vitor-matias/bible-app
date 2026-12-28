@@ -46,7 +46,7 @@ import {
 } from "../../services/search-memory.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
-import { ToastService } from "../../services/toast.service"
+import { type ToastOptions, ToastService } from "../../services/toast.service"
 import { contrastRatio } from "../../testing/contrast"
 import { cssColor } from "../../testing/selected-state"
 import { createSpyObj, lastCall, type SpyObj } from "../../testing/spy-obj"
@@ -186,8 +186,14 @@ describe("SearchComponent", () => {
     })
     location = createSpyObj("Location", ["back", "replaceState", "getState"])
     snackBar = createSpyObj("MatSnackBar", ["open"])
+    snackBar.open.mockReturnValue({
+      onAction: () => new Subject<void>(),
+      afterDismissed: () => new Subject<void>(),
+      dismiss: () => {},
+    } as unknown as ReturnType<MatSnackBar["open"]>)
     router = createSpyObj("Router", ["navigate"])
     router.navigate.mockResolvedValue(true)
+    Object.assign(router, { events: new Subject() })
     navigationTrigger = null
     ;(
       router as {
@@ -1252,6 +1258,38 @@ describe("SearchComponent", () => {
       expect(apiService.search).not.toHaveBeenCalled()
     })
 
+    // The header's search button: a new entry, not Back.
+    it("reopens the last search, filter and list, from the button", async () => {
+      apiService.search.mockReturnValue(page(1))
+      await choose("gen")
+      fixture.destroy()
+      Object.assign(router, {
+        currentNavigation: () => ({
+          extras: { info: "reopen-search" },
+        }),
+      })
+      apiService.search.mockClear()
+      location.replaceState.mockClear()
+      queryParamMapSubject.next(convertToParamMap({ q: "luz" }))
+      fixture = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      component = fixture.componentInstance
+      // As in the app, the navigation is over by ngOnInit.
+      Object.assign(router, { currentNavigation: () => null })
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      expect(component.books).toBe("gen")
+      expect(apiService.search).not.toHaveBeenCalled()
+      // On the new entry too, for Back from a result of it.
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        "q=luz",
+        expect.objectContaining({ books: "gen" }),
+      )
+    })
+
     it("keeps the filter on Back from a search still under way", async () => {
       apiService.search.mockReturnValue(new Subject())
       await choose("gen")
@@ -1296,6 +1334,44 @@ describe("SearchComponent", () => {
       expect(apiService.search).not.toHaveBeenCalled()
       fixture.destroy()
       expect(TestBed.inject(SearchMemoryService).last?.books).toBe("")
+    })
+
+    it("keeps what was remembered when left untouched", () => {
+      const memory = TestBed.inject(SearchMemoryService)
+      const kept = { term: "paz" } as NonNullable<typeof memory.last>
+      fixture.destroy()
+      fixture = TestBed.createComponent(SearchComponent, {
+        inferTagName: true,
+      })
+      fixture.detectChanges()
+      memory.last = kept
+
+      fixture.destroy()
+
+      expect(memory.last).toBe(kept)
+    })
+
+    // The list stays up once the field is emptied: a result opens from it.
+    it("finds the list on Back after the field was emptied, not for the header", async () => {
+      apiService.search.mockReturnValue(page(1))
+      await choose("jhn")
+      void component.onTyping("")
+
+      comeBack()
+      await fixture.whenStable()
+
+      expect(apiService.search).not.toHaveBeenCalled()
+      expect(component.books).toBe("jhn")
+      expect(TestBed.inject(SearchMemoryService).last?.term).toBe("luz")
+    })
+
+    it("marks the search as emptied, for the header", async () => {
+      await choose("jhn")
+      void component.onTyping("")
+
+      fixture.destroy()
+
+      expect(TestBed.inject(SearchMemoryService).last?.cleared).toBe(true)
     })
 
     it("is kept with the results for Back", async () => {
@@ -2930,8 +3006,13 @@ describe("SearchComponent", () => {
       describe("a passage past its chapter", () => {
         const submit = async (endChapter: number, endVerse: number) => {
           const toast = vi
-            .spyOn(TestBed.inject(ToastService), "show")
-            .mockReturnValue()
+            .spyOn(
+              TestBed.inject(ToastService) as unknown as {
+                put: (message: string, options: ToastOptions) => () => void
+              },
+              "put",
+            )
+            .mockReturnValue(() => {})
           router.navigate.mockResolvedValue(true)
           const query = `Lc 15,11-${endChapter},${endVerse}`
           referenceService.extract.mockReturnValue([
