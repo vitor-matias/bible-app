@@ -78,6 +78,12 @@ describe("NativeShellService", () => {
     expect(root.style.getPropertyValue("--text-zoom")).toBe("2")
     // The probe is gone.
     expect(page.children.length).toBe(0)
+
+    // MainActivity, as the system's size changes.
+    window.dispatchEvent(
+      Object.assign(new Event("systemtextzoom"), { zoom: 1.3 }),
+    )
+    expect(root.style.getPropertyValue("--text-zoom")).toBe("1.3")
     await vi.advanceTimersByTimeAsync(SPLASH_MAX_MS)
     page.remove()
   })
