@@ -15,6 +15,7 @@ import { forceColors, systemColor } from "../../testing/forced-colors"
 import { expectSelected, inLook } from "../../testing/selected-state"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { STORE_APPS } from "../../tokens"
+import { dropStrayDoubleTaps } from "../../utils/double-tap"
 import { OnboardingComponent } from "./onboarding.component"
 import {
   getInstallGuide,
@@ -429,6 +430,23 @@ describe("OnboardingComponent", () => {
     expect(button("Saltar")).toBeDefined()
     expect(button("Seguinte")).toBeDefined()
     expect(button("Anterior")).toBeUndefined()
+  })
+
+  // A double tap on «Seguinte», the same button at every step, skipped one.
+  it("moves a single step by a double tap", () => {
+    create()
+    const stop = dropStrayDoubleTaps(document)
+    document.body.append(element)
+    const tap = () =>
+      button("Seguinte")?.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, detail: 1 }),
+      )
+    tap()
+    fixture.detectChanges()
+    tap()
+    fixture.detectChanges()
+    stop()
+    expect(title()).toBe("Escolher um livro")
   })
 
   it("moves forwards and backwards through the steps", () => {
