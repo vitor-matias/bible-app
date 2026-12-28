@@ -40,6 +40,14 @@ function isPermanentFailure(error: unknown): boolean {
   return status >= 400 && status < 500 && status !== 408 && status !== 429
 }
 
+/** No connection: the request failed, or the service worker answered 504 for it. */
+function isOutOfReach(error: unknown): boolean {
+  return (
+    error instanceof HttpErrorResponse &&
+    (error.status === 0 || error.status === 504)
+  )
+}
+
 /**
  * Prerender-only timeout plus retry with backoff, so a hung connection or
  * transient rate limiting cannot hang the build or ship empty pages.
@@ -326,6 +334,10 @@ export class BibleApiService {
     ).pipe(requestTimeout())
   }
 
+  /**
+   * One verse. Out of reach, it comes from its chapter: the service worker
+   * keeps each chapter read, not its verses one by one.
+   */
   getVerse(book: string, chapter: number, verse: number): Observable<Verse> {
     return from(
       this.offlineDataService.getCachedVerseAsync(book, chapter, verse),
@@ -338,7 +350,20 @@ export class BibleApiService {
           this.http.get(
             `${this.api}/${book}/${chapter}/${verse}`,
           ) as Observable<Verse>
-        ).pipe(requestTimeout())
+        ).pipe(
+          requestTimeout(),
+          catchError((error) => {
+            if (!isOutOfReach(error)) throw error
+            return this.getChapter(book, chapter).pipe(
+              catchError(() => throwError(() => error)),
+              map(({ verses }) => {
+                const found = verses?.find(({ number }) => number === verse)
+                if (!found) throw new HttpErrorResponse({ status: 404 })
+                return found
+              }),
+            )
+          }),
+        )
       }),
     )
   }
