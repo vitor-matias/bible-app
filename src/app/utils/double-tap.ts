@@ -18,11 +18,16 @@ export function dropStrayDoubleTaps(document: Document): () => void {
     if (event.detail === 0) return
     const { target, clientX: x, clientY: y, timeStamp: at } = event
     const control = target instanceof Element ? target.closest(CONTROL) : null
+    // Still there, a neighbour of it was meant: a verse's number, its note.
+    const covered = () =>
+      !first?.control.contains(document.elementFromPoint(first.x, first.y))
     if (
       first &&
       at - first.at < DOUBLE_TAP_MS &&
       Math.hypot(x - first.x, y - first.y) < DOUBLE_TAP_PX &&
-      (control !== first.control || control.matches("[data-single-tap]"))
+      (control === first.control
+        ? control.matches("[data-single-tap]")
+        : covered())
     ) {
       event.preventDefault()
       event.stopImmediatePropagation()

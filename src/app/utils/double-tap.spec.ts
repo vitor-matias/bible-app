@@ -60,6 +60,15 @@ describe("dropStrayDoubleTaps", () => {
     expect(clicked).toEqual(["note", "note", "next", "next"])
   })
 
+  it("lets a neighbour be tapped right after a button that is still there", () => {
+    const note = host.querySelector("#note") as HTMLElement
+    note.style.cssText =
+      "position:fixed;left:90px;top:90px;width:20px;height:20px"
+    click("note", 1000)
+    click("behind", 1200, 112)
+    expect(clicked).toEqual(["note", "behind"])
+  })
+
   it("leaves alone a click elsewhere, after the text, or by the keyboard", () => {
     click("note", 1000)
     click("behind", 1100, 200)
