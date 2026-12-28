@@ -924,6 +924,27 @@ describe("BibleReferenceService", () => {
           name: "Livro de Ben Sira",
           chapterCount: 51,
         },
+        {
+          id: "oba",
+          abrv: "Abd",
+          shortName: "Abdias",
+          name: "Livro do Profeta Abdias",
+          chapterCount: 1,
+        },
+        {
+          id: "hab",
+          abrv: "Hab",
+          shortName: "Habacuc",
+          name: "Livro do Profeta Habacuc",
+          chapterCount: 3,
+        },
+        {
+          id: "bar",
+          abrv: "Br",
+          shortName: "Baruc",
+          name: "Livro do Profeta Baruc",
+          chapterCount: 6,
+        },
       ] as unknown as Book[])
     })
 
@@ -964,6 +985,18 @@ describe("BibleReferenceService", () => {
       ["João 3", "jhn", 3, undefined],
       ["1 Jo 4,8", "1jn", 4, 8],
       ["Atos dos Apóstolos 2", "act", 2, undefined],
+      // As Brazilian Bibles name them.
+      ["Cantares 2", "sng", 2, undefined],
+      ["Filemom 1", "phm", 1, 1],
+      ["Obadias 1", "oba", 1, 1],
+      ["Habacuque 2,4", "hab", 2, 4],
+      ["Baruque 3", "bar", 3, undefined],
+      // Alone, a name that is only a book's opens it, as «Lucas» does.
+      ["Eclesiástico", "sir", 1, undefined],
+      ["Cantares", "sng", 1, undefined],
+      ["Obadias", "oba", 1, undefined],
+      ["Filemom", "phm", 1, undefined],
+      ["habacuque", "hab", 1, undefined],
     ])("opens %s", (typed, id, chapter, verseStart) => {
       const destination = service.destinationOf(typed)
       expect(destination?.book.id).toBe(id)

@@ -481,6 +481,40 @@ describe("BookSelectorComponent", () => {
 
   // With a filter applied, ngOnChanges dropped a new book list on the floor
   // and the tree kept showing results built from the previous one.
+  // «Tobias», «I Coríntios» and «Sl» found nothing, though the search knows them.
+  it("finds a book by the names the search takes", () => {
+    const book = (id: string, abrv: string, shortName: string) => ({
+      id,
+      abrv,
+      shortName,
+      name: shortName,
+      chapterCount: 5,
+    })
+    fixture.componentRef.setInput("books", [
+      book("tob", "Tb ", "Tobite"),
+      book("psa", "Sl", "Salmos"),
+      book("sng", "Ct", "Cântico dos Cânticos"),
+      book("1co", "1 Cor", "1 Coríntios"),
+      book("2co", "2 Cor", "2 Coríntios"),
+      book("1th", "1 Ts", "1 Tessalonicenses"),
+    ] as Book[])
+    const found = (query: string) => {
+      component.filterBooks(query)
+      return [
+        ...component.otDataSource.data,
+        ...component.ntDataSource.data,
+      ].flatMap((group) => (group as CanonGroup).books)
+    }
+
+    expect(found("Tobias")).toEqual(["tob"])
+    expect(found("Sl")).toEqual(["psa"])
+    expect(found("cantar")).toEqual(["sng"])
+    expect(found("I Coríntios")).toEqual(["1co"])
+    expect(found("II Cor")).toEqual(["2co"])
+    expect(found("1cor")).toEqual(["1co"])
+    expect(found("Zzz")).toEqual([])
+  })
+
   it("re-applies the active filter when the book list changes", () => {
     fixture.componentRef.setInput("books", [
       {
