@@ -106,6 +106,7 @@ import { PreferencesService } from "../../services/preferences.service"
 import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
 import { StudyModeService } from "../../services/study-mode.service"
+import { TextAlignService } from "../../services/text-align.service"
 import { TextSelectionService } from "../../services/text-selection.service"
 import {
   CHAPTER_STEP,
@@ -228,6 +229,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private bookService = inject(BookService)
   private preferencesService = inject(PreferencesService)
   private readingStyle = inject(ReadingStyleService)
+  private readonly textAlign = inject(TextAlignService)
   private cdr = inject(ChangeDetectorRef)
   private router = inject(Router)
   // Read as the reader is built: the navigation is over before the books load.
@@ -510,6 +512,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     effect(() => {
       this.readingStyle.font()
       this.readingStyle.spacing()
+      this.textAlign.choice()
       // The first is the text as it opens: nothing has moved.
       if (!styled) {
         styled = true

@@ -62,6 +62,7 @@ import {
   STUDY_CHUNK,
   StudyModeService,
 } from "../../services/study-mode.service"
+import { TextAlignService } from "../../services/text-align.service"
 import { TextSelectionService } from "../../services/text-selection.service"
 import {
   CHAPTER_STEP,
@@ -162,6 +163,7 @@ describe("BibleReaderComponent", () => {
       "setLastVerse",
       // TextAlignService reads it, for the notes' alignment (NativeFootnotesService).
       "getRaggedText",
+      "setRaggedText",
       // ReadingStyleService: the typeface and spacing.
       "getReadingFont",
       "setReadingFont",
@@ -2235,6 +2237,24 @@ describe("BibleReaderComponent", () => {
       })
 
       expect(component.keepPlace?.restore).toHaveBeenCalledTimes(1)
+    })
+
+    // Unhyphenated text wraps elsewhere: a heading held to its page's top
+    // (PagedNavigationDirective) was left in the middle of one.
+    it("lays the pages out anew when the alignment changes", async () => {
+      const align = TestBed.inject(TextAlignService)
+      await fixture.whenStable()
+      const relayout = vi.fn()
+      component.pagedNav = { relayout } as unknown as PagedNavigationDirective
+      try {
+        align.toggle()
+        await vi.waitFor(() => expect(relayout).toHaveBeenCalled())
+      } finally {
+        document.documentElement.classList.remove(
+          "ragged-text",
+          "justified-text",
+        )
+      }
     })
 
     // The typeface comes after the choice, and wraps the text once more.

@@ -719,6 +719,13 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     const advanceWidth = this.getAdvanceWidth(block)
     if (advanceWidth <= 0) return
 
+    // Laid out without them, a last page they add is gone, and the scroll with it.
+    const { scrollLeft } = this.container
+    keepHeadingsWithText(block)
+    if (this.container.scrollLeft !== scrollLeft) {
+      this.container.scrollLeft = scrollLeft
+    }
+
     const scrollWidth = this.container.scrollWidth
     const clientWidth = this.container.clientWidth
     const maxScroll = scrollWidth - clientWidth
@@ -783,6 +790,49 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
       })
     }, MUTATION_DEBOUNCE_MS)
   }
+}
+
+/** What fills the rest of the column before a heading (styles.css). */
+const PAGE_REST = "--page-rest"
+
+/**
+ * Sends a section heading left alone at the foot of a column on to the text
+ * it heads. By hand: headings are inline boxes in the verses' text, for
+ * Safari's sake (verse.component.css), and `break-after` works on blocks.
+ */
+function keepHeadingsWithText(block: HTMLElement): void {
+  const parts = Array.from(
+    block.querySelectorAll<HTMLElement>(
+      "verse [data-section-heading], .verseRun:not(.verseText)",
+    ),
+  )
+  const isText = (part: HTMLElement) => part.classList.contains("verseRun")
+  // What draws the rest stands before the heading's own line break.
+  const holderOf = (heading: HTMLElement) =>
+    heading.closest<HTMLElement>("verse-section, .verseText")
+  for (const part of parts) {
+    if (!isText(part)) holderOf(part)?.style.removeProperty(PAGE_REST)
+  }
+
+  const padding = Number.parseFloat(getComputedStyle(block).paddingBottom) || 0
+  const foot = block.getBoundingClientRect().bottom - padding
+  parts.forEach((part, i) => {
+    if (isText(part)) return
+    const text = parts
+      .slice(i + 1)
+      .find((next) => isText(next) && next.textContent?.trim())
+    const holder = holderOf(part)
+    if (!text || !holder) return
+    const box = part.closest(".center") ?? part
+    // The text ends its first line above the heading: in the next column.
+    const alone = () =>
+      (text.getClientRects()[0]?.bottom ?? 0) <= box.getBoundingClientRect().top
+    if (!alone()) return
+    const rest = foot - box.getBoundingClientRect().top
+    holder.style.setProperty(PAGE_REST, `${Math.floor(rest)}px`)
+    // Taller than a page, it can't have its text beside it.
+    if (alone()) holder.style.removeProperty(PAGE_REST)
+  })
 }
 
 const reducedMotion = (): boolean =>

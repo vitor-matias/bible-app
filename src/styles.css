@@ -1008,6 +1008,18 @@ bible-reader .floating-nav-button.next-chapter {
   }
 }
 
+/* A heading alone at the foot of a page goes on to its text's: a line of its
+   own, as tall as what was left of the column (PagedNavigationDirective). */
+@media screen {
+  .paged-view [style*="--page-rest"]::before {
+    content: "";
+    display: inline-block;
+    width: 100%;
+    height: var(--page-rest);
+    vertical-align: top;
+  }
+}
+
 /* A short window (a page zoomed to 400%, 320x256) had no room for both: the
    notice and the arrows lay over the text. The notice goes between the arrows,
    as at the end of a scrolling chapter, and the page takes what it leaves. */
