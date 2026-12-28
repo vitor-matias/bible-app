@@ -17,7 +17,7 @@ import {
 } from "@angular/material/bottom-sheet"
 import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
-import { MAX_NOTE } from "../../services/marks.service"
+import { MAX_NOTE, NOTE_FULL } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { ToastService } from "../../services/toast.service"
 import { FootnotesListComponent } from "../footnotes-bottom-sheet/footnotes-list.component"
@@ -111,7 +111,7 @@ const DELETED_ELSEWHERE =
         [value]="text()"
         (input)="onInput($any($event.target).value)"
       ></textarea>
-      <p class="status" role="status">{{ status() }}</p>
+      <p class="status" role="status">{{ status() }}@if (text().length >= maxNote) { {{ full }}}</p>
       <div class="actions">
         @if (data.remove && data.text.trim()) {
         <button type="button" mat-stroked-button (click)="remove()">
@@ -203,6 +203,7 @@ export class NoteSheetComponent implements OnDestroy {
   readonly data = inject<NoteSheetData>(MAT_BOTTOM_SHEET_DATA)
   private readonly ref = inject(MatBottomSheetRef<NoteSheetComponent>)
   readonly maxNote = MAX_NOTE
+  readonly full = NOTE_FULL
   private readonly toast = inject(ToastService)
   readonly text = signal(this.data.text)
   private readonly saved = inject(NativeChromeService).enabled

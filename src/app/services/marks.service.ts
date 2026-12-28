@@ -81,6 +81,9 @@ export const MARK_COLORS: readonly {
 
 /** The longest note kept: a longer one is cut when written. */
 export const MAX_NOTE = 20_000
+/** Said by the editors once a note is that long: the field takes no more. */
+export const NOTE_FULL =
+  "Chegou ao limite de 20\u00a0000 caracteres: não cabe mais texto nesta nota."
 /** The longest title kept: a longer one is cut when written. */
 export const MAX_TITLE = 120
 

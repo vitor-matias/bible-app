@@ -232,6 +232,16 @@ describe("NoteSheetComponent", () => {
     expect(field().maxLength).toBe(MAX_NOTE)
   })
 
+  // It stopped taking letters and still said only that the note was saved.
+  it("says so when the note is as long as one can be", () => {
+    create({ text: "a".repeat(MAX_NOTE - 1) })
+    expect(status()).not.toContain("limite")
+
+    type("a".repeat(MAX_NOTE))
+    fixture.detectChanges()
+    expect(status()).toContain("Chegou ao limite de 20\u00a0000 caracteres")
+  })
+
   it("shows the passage and the note so far", () => {
     create({ text: "Antes" })
 

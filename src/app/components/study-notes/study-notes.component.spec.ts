@@ -457,6 +457,19 @@ describe("StudyNotesComponent", () => {
       expect(db.update).not.toHaveBeenCalled()
     })
 
+    // It stopped taking letters and still said only «Guardado».
+    it("says so when the note is as long as one can be", async () => {
+      await start([])
+      select(3)
+      await settle()
+      await type("a".repeat(20_000))
+
+      expect(el(".status")?.textContent).toContain("Chegou ao limite")
+      expect(el("[role=status]")?.textContent).toContain("Chegou ao limite")
+      await type("a")
+      expect(el(".status")?.textContent).not.toContain("Chegou ao limite")
+    })
+
     it("says «Guardado» quietly, and tells a screen reader once per note", async () => {
       await start([])
       select(3)
