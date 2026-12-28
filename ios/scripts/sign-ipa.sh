@@ -137,7 +137,7 @@ EOF
   echo "Modo ascético: on."
 fi
 
-# Capacitor 9 is linked into the app: there may be none.
+# Capacitor 9 is linked into the app: there may be no frameworks.
 for framework in "$WORK"/Payload/App.app/Frameworks/*.framework; do
   [ -e "$framework" ] || continue
   codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" --generate-entitlement-der "$framework"
