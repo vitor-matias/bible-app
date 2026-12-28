@@ -318,6 +318,28 @@ describe("NoteSheetComponent", () => {
     stored.set(undefined)
     await settle()
     expect(field().value).toBe("De outro separador")
+    // Said, or typing on brought the note back without a word.
+    expect(status()).toContain("Esta nota foi apagada noutro separador.")
+    // Desfazer there.
+    stored.set("De outro separador")
+    await settle()
+    expect(status()).toBe("Nota guardada neste navegador.")
+  })
+
+  it("says nothing of a deletion for a new note, or its own «Apagar nota»", async () => {
+    const stored = signal<string | undefined>(undefined)
+    create({ stored })
+    await settle()
+    expect(status()).toBe("A nota guarda-se sozinha.")
+    fixture.destroy()
+    TestBed.resetTestingModule()
+
+    stored.set("Antes")
+    create({ text: "Antes", stored })
+    button("Apagar nota")?.click()
+    stored.set(undefined)
+    await settle()
+    expect(status()).toBe("A nota guarda-se sozinha.")
   })
 
   it("saves nothing when it closes as it opened", () => {

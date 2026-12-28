@@ -51,6 +51,9 @@ export interface NoteSheetData {
 /** How long typing pauses before the note saves. */
 export const NOTE_SAVE_MS = 600
 
+const DELETED_ELSEWHERE =
+  "Esta nota foi apagada noutro separador. Se escrever aqui, volta a ser guardada."
+
 /**
  * The website's editor for the reader's own note on a verse or range: it
  * saves as it is typed and once more as it closes, however it closes, and
@@ -217,10 +220,19 @@ export class NoteSheetComponent implements OnDestroy {
   constructor() {
     // Another tab wrote on this note: the field takes its text, or the next
     // save here would silently replace it. What is being typed here stays.
+    // Deleted there, the text stays too, but not without a word: typing on
+    // would bring the note back.
+    let had = false
     effect(() => {
       const stored = this.data.stored?.()
       untracked(() => {
         if (stored && !this.dirty && !this.saving) this.text.set(stored)
+        if (had && !stored && !this.removed && !this.closed) {
+          this.status.set(DELETED_ELSEWHERE)
+        } else if (stored && this.status() === DELETED_ELSEWHERE) {
+          this.status.set(this.saved)
+        }
+        had = !!stored
       })
     })
     // Opened over a way back, which stays within reach for the footnotes'
