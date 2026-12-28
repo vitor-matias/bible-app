@@ -746,7 +746,7 @@ export class BibleReferenceService {
       const cm = listRe.exec(tail)
       if (!cm?.groups) break
       // A number that starts the next book's reference ("2 Cor 5,17").
-      if (this.nextBookRe?.test(tail)) break
+      if (this.nextBookRe?.test(tail.replace(/^\s+notas?/, ""))) break
       const sep = cm[0].replace(/\(n\)|^\s+notas?/, "").trimStart()
       const looseSep = sep.startsWith(".") || /^,\s/.test(sep)
       if (looseSep && newChapterRe.test(tail.slice(cm[0].length))) break

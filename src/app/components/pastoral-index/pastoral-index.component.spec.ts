@@ -85,6 +85,34 @@ describe("PastoralIndexComponent", () => {
       expect(again.componentInstance.query()).toBe("amor")
     })
 
+    // Back over a cross-reference keeps the component: nothing read the entry.
+    it("filters as the entry stepped to had it, and clears it too", async () => {
+      const page = (await open()).componentInstance
+      const step = (state: object) => {
+        history.replaceState(state, "")
+        window.dispatchEvent(new PopStateEvent("popstate"))
+      }
+
+      step({ appDepth: 1, indexFilter: "amor" })
+      expect(page.query()).toBe("amor")
+      step({ appDepth: 2 })
+      expect(page.query()).toBe("")
+
+      page.filter("amor")
+      TestBed.tick()
+      page.filter("")
+      TestBed.tick()
+      expect(history.state.indexFilter).toBe("")
+    })
+
+    // The apps' field would be closed over a filtered list.
+    it("keeps no filter with the entry in the apps", async () => {
+      const page = (await open(undefined, true)).componentInstance
+      page.filter("amor")
+      TestBed.tick()
+      expect(history.state?.indexFilter).toBeUndefined()
+    })
+
     it("notes where the page is left, and is there again", async () => {
       await open()
       window.scrollTo({ top: 900, behavior: "instant" })

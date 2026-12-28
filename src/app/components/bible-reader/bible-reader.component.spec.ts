@@ -1265,6 +1265,23 @@ describe("BibleReaderComponent", () => {
       expect(failure()).toBeNull()
     })
 
+    // Back online while the failed retry still showed «A tentar…».
+    it("retries again when the network returns during a retry's feedback", async () => {
+      const offline = new BehaviorSubject(true)
+      Object.assign(networkServiceSpy, { isOffline$: offline })
+      fixture.detectChanges()
+      await fixture.whenStable()
+      vi.useFakeTimers()
+      component.retryChapter()
+      await vi.advanceTimersByTimeAsync(0)
+
+      offline.next(false)
+      expect(apiServiceSpy.getChapter).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(RETRY_FEEDBACK_MS)
+
+      expect(apiServiceSpy.getChapter).toHaveBeenCalledTimes(3)
+    })
+
     it("keeps the page up while a retry fails too", async () => {
       fixture.detectChanges()
       await fixture.whenStable()

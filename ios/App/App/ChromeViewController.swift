@@ -533,6 +533,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     weak var notesSheet: NotesController?
     /// The page's toast is a Desfazer the notes sheet left as it closed.
     var undoFromNotes = false
+    /// The number of the Desfazer offered over the notes sheet.
+    var undoSeq: Int?
 
     weak var reportSheet: ReportController?
 

@@ -480,6 +480,36 @@ describe("VerseSelectionBarComponent", () => {
       text.remove()
     })
 
+    // A study note chooses its verse with no tap, and a verse under the
+    // header was taken for one on screen.
+    it.each([
+      ["keeps a verse chosen with no tap on screen", 800, 800],
+      ["leaves one scrolled up under the header", 960, 1200],
+    ])("%s after a resize", async (_name, at, then) => {
+      create()
+      const text = document.createElement("div")
+      text.className = "mat-drawer-content"
+      text.style.cssText = "position: fixed; inset: 64px 0 0; overflow: auto"
+      text.innerHTML = `<div style="height: 900px"></div>
+        <verse id="78" style="display: block; height: 50px"></verse>
+        <div style="height: 900px"></div>`
+      document.body.append(text)
+      const own = { ...verses[0], number: 78 }
+      selection.setChapter(book, 1, [own])
+      text.scrollTop = at
+      selection.choose([own.number])
+      fixture.detectChanges()
+      await fixture.whenStable()
+
+      window.dispatchEvent(new Event("resize"))
+      text.scrollTop = 1200
+      await new Promise((resolve) => setTimeout(resolve, 350))
+
+      if (at === then) expect(text.scrollTop).toBeLessThan(900)
+      else expect(text.scrollTop).toBe(then)
+      text.remove()
+    })
+
     // The apps draw their own bar, over the bottom inset: nothing scrolled.
     it("uncovers the verse from the apps' bar", async () => {
       create(true)

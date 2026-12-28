@@ -395,6 +395,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   retryingChapter = false
   /** Loads that chapter again, as it was asked for. */
   private retryChapterLoad?: () => void
+  private reconnected = false
   /** Until when a retry shows as under way, though it already failed. */
   private retryFeedbackUntil = 0
   private retryFeedbackTimer?: ReturnType<typeof setTimeout>
@@ -601,7 +602,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         takeUntil(this.destroy$),
       )
       .subscribe(() => {
-        if (this.chapterUnavailable) this.retryChapter()
+        if (!this.chapterUnavailable) return
+        // Mid-retry, or while its spinner stays up: again once that is over.
+        this.reconnected = this.retryingChapter
+        this.retryChapter()
       })
     this.textSelection.watch(
       () => this.bookBlock?.nativeElement,
@@ -1384,7 +1388,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     const feedbackLeft = this.retryFeedbackUntil - Date.now()
     if (feedbackLeft > 0) {
       this.retryFeedbackTimer = setTimeout(() => {
-        this.retryingChapter = false
+        this.endRetry()
         this.cdr.markForCheck()
       }, feedbackLeft)
     } else {
@@ -1424,6 +1428,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     // its verse and notes, for a retry or a reload to open.
     if (!this.shown) {
       console.error(error)
+      if (!this.retryingChapter) this.endRetry()
       return
     }
     // Or the next chapter to load would open notes meant for this one.
@@ -1445,6 +1450,13 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       )
     }
     console.error(error)
+  }
+
+  private endRetry(): void {
+    this.retryingChapter = false
+    const again = this.reconnected && this.chapterUnavailable
+    this.reconnected = false
+    if (again) this.retryChapter()
   }
 
   retryChapter(): void {
@@ -1574,6 +1586,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     }
     this.chapterUnavailable = false
     this.retryingChapter = false
+    this.reconnected = false
     this.retryChapterLoad = undefined
     // The step has landed: the links go around this chapter, not past it.
     const startAtBottom = this.isNavigatingBackwards

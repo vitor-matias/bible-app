@@ -1332,6 +1332,8 @@ describe("BibleReferenceService", () => {
   it.each([
     ["Jo 3,1 nota.4,2", ["Jo 3,1", "4,2"]],
     ["Jo 3,1 nota.1 Jo 2,3", ["Jo 3,1", "1 Jo 2,3"]],
+    ["Jo 3,16 nota.1 jo 2,3", ["Jo 3,16", "1 jo 2,3"]],
+    ["Jo 3,16 nota.1jo 2,3", ["Jo 3,16", "1jo 2,3"]],
   ])("starts anew after «nota.» in %s", (text, ends) => {
     const refs = service.extract(text)
 

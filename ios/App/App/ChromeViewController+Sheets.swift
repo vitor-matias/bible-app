@@ -192,7 +192,7 @@ extension ChromeViewController {
             // Closed with a Desfazer still offered: the page offers it on.
             if let undo = self?.notesSheet?.toast.activeButton {
                 self?.notesSheet = nil
-                self?.showToast(undo.message, button: true, symbol: undo.symbol)
+                self?.showToast(undo.message, button: true, symbol: undo.symbol, seq: self?.undoSeq)
                 self?.undoFromNotes = true
             }
         })

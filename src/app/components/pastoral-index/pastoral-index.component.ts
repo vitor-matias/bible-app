@@ -656,6 +656,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
           scrollUnderPanels.set(unsaved, window.scrollY)
           unsaved = undefined
         }
+        this.restoreFilter()
       })
     merge(
       fromEvent(window, "scroll", { passive: true }).pipe(
@@ -688,6 +689,26 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
           "",
         )
       })
+  }
+
+  /**
+   * A step between two entries of this page keeps the component: the list is
+   * filtered as that entry had it, and scrolled to where it was.
+   */
+  private restoreFilter(): void {
+    if (!/^\/indice(?:\/|$)/.test(window.location.pathname)) return
+    const state = history.state as {
+      appScroll?: number
+      indexFilter?: string
+    } | null
+    const filter = state?.indexFilter ?? ""
+    if (filter === this.query()) return
+    this.query.set(filter)
+    const top = scrollUnderPanels.get(pageDepth(state)) ?? state?.appScroll
+    if (top === undefined) return
+    afterNextRender(() => window.scrollTo({ top, behavior: "instant" }), {
+      injector: this.injector,
+    })
   }
 
   /**

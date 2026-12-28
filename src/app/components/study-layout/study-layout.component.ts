@@ -558,7 +558,17 @@ export class StudyLayoutComponent {
     }
     // With nothing focused the reader scrolls the text for them, and the
     // pane's own listener never hears the key.
-    if (SCROLL_KEYS.has(event.key) && scrollsTheText(target, event.key)) {
+    // On a control, only the keys the reader takes (arrowsTurnPages).
+    const modified =
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      (event.shiftKey && event.key !== " ")
+    if (
+      SCROLL_KEYS.has(event.key) &&
+      scrollsTheText(target, event.key) &&
+      (target === document.body || !modified)
+    ) {
       this.lastReaderInput = performance.now()
     }
     if (!this.studyMode.shortcutsEnabled() || !this.pressIsThePage(event)) {

@@ -139,14 +139,38 @@ describe("ToastService", () => {
   // «/lc/15?verseStart=11&verses=11-15,20» went on «em Lucas 16».
   it("goes on nowhere for a range ending in its own chapter", () => {
     const service = create(false)
-    const show = vi.spyOn(service, "show")
+    Object.assign(snackRef, { onAction: () => new Subject() })
+    snackBar.open.mockReturnValue(snackRef as never)
     const book = { id: "luk", shortName: "Lucas", chapterCount: 24 }
 
     service.showContinuation(book, 15, "11-15,20")
     service.showContinuation(book, 15, "11-14,20")
+    expect(snackBar.open).not.toHaveBeenCalled()
 
-    expect(show).not.toHaveBeenCalled()
+    service.showContinuation(book, 13, "11-14,20")
+    expect(snackBar.open).toHaveBeenCalledOnce()
   })
+
+  it.each([false, true])(
+    "takes the apps' «Continua em» down with its chapter (another toast since: %s)",
+    async (replaced) => {
+      const service = create(true)
+      const router = TestBed.inject(Router)
+      await router.navigateByUrl("/is/8")
+      service.showContinuation(
+        { id: "isa", shortName: "Isaías", chapterCount: 66 },
+        8,
+        "23-9,6",
+      )
+      if (replaced) service.show("Outro", { onAction: vi.fn() })
+
+      await router.navigateByUrl("/joao/3")
+
+      // The toast that took its place stays, and keeps its own time.
+      expect(hideToast).toHaveBeenCalledTimes(replaced ? 0 : 1)
+      expect(service.showing).toBe(replaced)
+    },
+  )
 
   it("counts the apps' button toast as showing, while it is up", async () => {
     vi.useFakeTimers()

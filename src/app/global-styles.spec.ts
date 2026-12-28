@@ -1059,6 +1059,20 @@ describe("global styles", () => {
     })
   })
 
+  // Android's text zoom grew the glyph past its box.
+  it("holds search's offer icon at its box under the text zoom", () => {
+    const host = document.createElement("app-search")
+    host.innerHTML = `<div class="passage-suggestion"><mat-icon>menu_book</mat-icon></div>`
+    document.body.append(host)
+    const icon = host.querySelector("mat-icon") as Element
+    expect(getComputedStyle(icon).fontSize).toBe("24px")
+
+    document.documentElement.style.setProperty("--text-zoom", "2")
+    expect(getComputedStyle(icon).fontSize).toBe("12px")
+    document.documentElement.style.removeProperty("--text-zoom")
+    host.remove()
+  })
+
   // On the iPhone, Salmo 117's notice sat in mid-screen, right after the text.
   it.each(["native-chrome", "platform-android native-chrome"])(
     "ends a short chapter with the copyright at the foot (%s)",
@@ -1074,8 +1088,12 @@ describe("global styles", () => {
       const scroller = host.querySelector(".mat-drawer-content") as Element
       const notice = host.querySelector(".copyright-footer") as Element
 
-      expect(notice.getBoundingClientRect().bottom).toBeGreaterThan(
-        scroller.getBoundingClientRect().bottom - 60,
+      const foot = scroller.getBoundingClientRect().bottom
+      expect(notice.getBoundingClientRect().bottom).toBeGreaterThan(foot - 60)
+      // Android's goes down into the arrows' row, under the scroller.
+      const row = classes.includes("android") ? 56 : 0
+      expect(notice.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        foot + row + 1,
       )
       document.body.classList.remove(...classes.split(" "))
       host.remove()

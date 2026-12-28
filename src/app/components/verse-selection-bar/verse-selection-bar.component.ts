@@ -92,11 +92,14 @@ export class VerseSelectionBarComponent {
       if (verses.length) {
         this.lastChosen = verses.at(-1)
         const tapped = this.selection.tapped()
-        if (tapped && verses.includes(tapped)) {
-          afterNextRender(() => this.uncover(tapped), {
-            injector: this.injector,
-          })
-        }
+        afterNextRender(
+          () => {
+            if (tapped && verses.includes(tapped)) this.uncover(tapped)
+            // Chosen with no tap (a study note), nothing else would look.
+            this.noteView()
+          },
+          { injector: this.injector },
+        )
         return
       }
       const was = this.lastChosen
@@ -161,9 +164,16 @@ export class VerseSelectionBarComponent {
       verse &&
       this.document.querySelector<HTMLElement>(`verse[id="${verse.number}"]`)
     const rect = element?.getBoundingClientRect()
+    const scroller = element?.closest<HTMLElement>(
+      ".mat-drawer-content, .study-pane",
+    )
     this.inView =
       !!rect &&
-      rect.bottom > (this.native ? this.inset("top") : 0) &&
+      rect.bottom >
+        Math.max(
+          scroller?.getBoundingClientRect().top ?? 0,
+          this.native ? this.inset("top") : 0,
+        ) &&
       rect.top < (this.document.defaultView?.innerHeight ?? 0)
   }
 
@@ -256,7 +266,6 @@ export class VerseSelectionBarComponent {
     const room = top - ceiling - 8
     const covered = Math.min(bottom - bar.top + 8, room)
     if (covered > 0) scroller.scrollBy({ top: covered })
-    this.noteView()
   }
 
   /** The apps' bar is the shell's: it covers the bottom inset. */

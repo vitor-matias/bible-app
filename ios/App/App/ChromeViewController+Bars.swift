@@ -192,6 +192,8 @@ extension ChromeViewController {
            presentedViewController === host, !host.isBeingDismissed {
             showToast(message, symbol: symbol, onTap: onTap, in: notes)
             notes.toast.onClose = onClose
+            // Raised again on the page if the sheet closes, under the same number.
+            if button { undoSeq = seq }
             return
         }
         // A closing sheet's Desfazer is replaced too, or `onClose` would bring it back over this toast.

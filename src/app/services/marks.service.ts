@@ -223,6 +223,16 @@ export function restoreMarks(
   return mergeMarks(mine, back)
 }
 
+/** Whether `text` has `part` in it as whole words: «café» does not hold «fé». */
+function holds(text: string, part: string): boolean {
+  const word = String.raw`\p{L}\p{N}\p{M}`
+  const literal = part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return (
+    !part ||
+    new RegExp(`(?:^|[^${word}])${literal}(?![${word}])`, "u").test(text)
+  )
+}
+
 /**
  * A newer note in a copy would replace the one here without a word: both are
  * kept, the newer first, or the one that holds the other. A different title
@@ -248,22 +258,25 @@ function keepBothNotes(
       mine.title && mine.title !== title && !renamed
         ? `${mine.title}\n${mine.text}`
         : mine.text
-    const text = note.text.includes(own)
+    const text = holds(note.text, own)
       ? note.text
-      : mine.text.includes(note.text)
+      : holds(mine.text, note.text)
         ? own
         : `${note.text}\n\n${own}`
-    if (text === note.text && title === note.title) return theirs
+    // Both start at the same verse: the range is the one that reaches further.
+    const wider =
+      (mine.to ?? theirs.verse) > (note.to ?? theirs.verse) ? mine : note
+    if (text === note.text && title === note.title && wider === note) {
+      return theirs
+    }
     if (text.length > MAX_NOTE) {
       leftOut?.add(markKey(theirs))
       return { ...theirs, note: undefined }
     }
-    // The range is that of the note whose text stays.
-    const base = text === own ? mine : note
     const updated = Math.max(at, note.updated + 1)
     return {
       ...theirs,
-      note: { ...base, ...(title && { title }), text, updated },
+      note: { ...wider, ...(title && { title }), text, updated },
     }
   })
 }

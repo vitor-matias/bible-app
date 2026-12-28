@@ -1128,6 +1128,18 @@ describe("MarksService", () => {
         want: { title: "Paz", text: "Daqui" },
       },
       {
+        name: "keeps both when the copy has it only inside a word",
+        mine: { text: "fé" },
+        copy: { text: "Um café" },
+        want: { text: "Um café\n\nfé" },
+      },
+      {
+        name: "keeps both when this has the copy's only inside a word",
+        mine: { text: "Um café" },
+        copy: { text: "fé" },
+        want: { text: "fé\n\nUm café" },
+      },
+      {
         name: "keeps a text that holds the copy's",
         mine: { text: "Paz e bem" },
         copy: { text: "Paz" },
@@ -1184,6 +1196,33 @@ describe("MarksService", () => {
         leftOut: true,
       },
     ]
+
+    // The words about 3-7 ended up under «3».
+    it.each([
+      ["joined texts", { text: "A", to: 7 }, { text: "B" }, 7],
+      ["the copy reaching further", { text: "A" }, { text: "B", to: 7 }, 7],
+      [
+        "a new title only here",
+        { title: "T", text: "A" },
+        { text: "A", to: 5 },
+        5,
+      ],
+      [
+        "a text the copy's holds",
+        { text: "Paz", to: 7 },
+        { text: "Paz e bem" },
+        7,
+      ],
+    ])("keeps the wider range: %s", async (_name, mine, copy, to) => {
+      const before = Date.now() - 7_200_000
+      await marks.merge([at({ note: { ...note("", before), ...mine } })])
+
+      await marks.restore([
+        at({ note: { ...note("", before + 3_600_000), ...copy } }),
+      ])
+
+      expect(marks.noteOf(verse(3))?.to).toBe(to)
+    })
 
     // A copy may be dated up to a day ahead of this clock.
     describe.each([
