@@ -102,6 +102,8 @@ export interface NativeSegment {
    * instead of over the schedule's whole length.
    */
   span?: number
+  /** A +365 day's part: ⏮ ⏭ on the lock screen step through them. */
+  tracks?: boolean
   /**
    * Seconds of silence before the segment starts, when the player goes on
    * to it by itself (continuous play's breath between chapters); paused

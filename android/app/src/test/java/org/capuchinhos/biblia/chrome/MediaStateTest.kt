@@ -78,4 +78,12 @@ class MediaStateTest {
         org.junit.Assert.assertEquals(MediaChange.All, mediaChange(playing, 0, playing.copy(title = "Génesis 2"), 1000))
         org.junit.Assert.assertEquals(MediaChange.All, mediaChange(null, 0, playing, 0))
     }
+
+    // Review: a plain chapter's card offers no ⏮ ⏭, so the keys are taken here.
+    @Test
+    fun aMediaKeyTurnsTheTrack() {
+        assertEquals("media-previous", mediaKeyAction(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS))
+        assertEquals("media-next", mediaKeyAction(android.view.KeyEvent.KEYCODE_MEDIA_NEXT))
+        assertEquals(null, mediaKeyAction(android.view.KeyEvent.KEYCODE_HEADSETHOOK))
+    }
 }

@@ -157,6 +157,8 @@ export const planScheduleOf = (day: PlanDay): NativeSchedule => {
     const reading = timed.find(({ episode }) => episode.start === each.start)
     const end = reading?.episode.end ?? each.end ?? day.duration
     each.span = Math.max(0, end - each.start)
+    // ⏮ ⏭ on the lock screen: a day's parts alone, not a queued chapter's.
+    each.tracks = true
   })
   return { segments, length: day.duration }
 }
@@ -1485,7 +1487,16 @@ export class Mais365Service {
     const next = this.next()
     if (day && !next) {
       const after = this.dayAfter()
-      if (after) void this.start(after, 0, "plan", true)
+      if (after) {
+        // The page's address says the day on: Back from its reflection reopened
+        // the one before (review). Not under a sheet, whose entry it isn't.
+        if (
+          this.router.url.split(/[?#]/)[0] === "/mais365" &&
+          !isPanelEntry(this.location.getState())
+        )
+          this.location.replaceState("/mais365", `dia=${after.day}`)
+        void this.start(after, 0, "plan", true)
+      }
       return
     }
     if (!day || !next) return

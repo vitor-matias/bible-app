@@ -1956,13 +1956,31 @@ describe("Mais365Service", () => {
     expect(player.mode()).toBe("scroll")
   })
 
+  it("marks every part of a day for the lock screen's ⏮ ⏭", () => {
+    const parts = planScheduleOf({
+      day: 1,
+      title: "No princípio",
+      url: "https://example.test/1.mp3",
+      reflection: 100,
+      duration: 200,
+      readings: [],
+    } as unknown as PlanDay).segments
+    expect(parts.every((part) => part.tracks)).toBe(true)
+  })
+
   // Owner: Dia 0 and the specials have no readings, and ⏭ was dead there.
   it("goes on to the next day from a day with no readings", async () => {
     const plan = await create()
     await start(plan, find(plan, 0))
     expect(plan.next()).toBeNull()
     expect(plan.dayAfter()?.day).toBe(1)
+    vi.spyOn(TestBed.inject(Router), "url", "get").mockReturnValue(
+      "/mais365?dia=0",
+    )
+    const replace = vi.spyOn(TestBed.inject(Location), "replaceState")
     plan.skip()
+    // Back from its reflection reopened Dia 0's card (review).
+    expect(replace).toHaveBeenCalledWith("/mais365", "dia=1")
     const one = find(plan, 1)
     http.expectOne(`${apiBaseUrl}/mais365/1`).flush(full(one))
     await vi.waitFor(() => expect(plan.active()?.day).toBe(1))

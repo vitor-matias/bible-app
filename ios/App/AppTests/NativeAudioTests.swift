@@ -206,7 +206,7 @@ final class NativeAudioTests: XCTestCase {
 
     /// Owner: a +365 day's stage on the lock screen as on the app's card.
     func testNowPlayingShowsASpannedSegmentOnItsOwn() throws {
-        let reading = try XCTUnwrap(AudioSegment(["url": "a", "start": 10, "offset": 100, "span": 8]))
+        let reading = try XCTUnwrap(AudioSegment(["url": "a", "start": 10, "offset": 100, "span": 8, "tracks": true]))
         let media = try XCTUnwrap(
             NowPlaying.segment(AudioSchedule(segments: [reading], length: 500), index: 0, time: 17.5, playing: true, rate: 1))
         XCTAssertEqual(media.info[MPMediaItemPropertyPlaybackDuration] as? Double, 8)
@@ -223,6 +223,10 @@ final class NativeAudioTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(media.info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double), 7.5, accuracy: 0.001)
         // A day's parts: ⏮ ⏭ on the lock screen (owner); a chapter's parts keep ±15 s.
         XCTAssertTrue(media.tracks)
+        // Review: a queued chapter has a span too, and is no day's part.
+        let queued = try XCTUnwrap(AudioSegment(["url": "a", "start": 0, "span": 8]))
+        XCTAssertFalse(try XCTUnwrap(
+            NowPlaying.segment(AudioSchedule(segments: [queued], length: 8), index: 0, time: 1, playing: true, rate: 1)).tracks)
         XCTAssertFalse(try XCTUnwrap(NowPlaying.segment(schedule, index: 1, time: 22.3, playing: true, rate: 1)).tracks)
         XCTAssertTrue(try XCTUnwrap(NowPlaying(["title": "t", "tracks": true])).tracks)
     }

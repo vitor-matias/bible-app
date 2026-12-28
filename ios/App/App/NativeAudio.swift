@@ -54,6 +54,8 @@ struct AudioSegment: Equatable {
     var art: CoverArt?
     /// Shown on its own (a +365 day's reading…): the lock screen counts from `start` over it, as the app's card.
     var span: Double?
+    /// A +365 day's part: ⏮ ⏭ step through them.
+    var tracks = false
     /// Seconds of silence before this segment when the player goes on to it by itself.
     var gap: Double?
 
@@ -79,6 +81,7 @@ struct AudioSegment: Equatable {
             offset: (object["offset"] as? NSNumber)?.doubleValue ?? 0, art: CoverArt(object["art"] as? [String: Any]))
         span = (object["span"] as? NSNumber)?.doubleValue
         gap = (object["gap"] as? NSNumber)?.doubleValue
+        tracks = object["tracks"] as? Bool ?? false
     }
 }
 
@@ -1341,7 +1344,7 @@ struct NowPlaying: Equatable {
                     : schedule.length > 0 ? schedule.length : media - segment.start),
             rate: rate, art: segment.art)
         // A day's parts each shown on their own: ⏮ ⏭ step through them.
-        media.tracks = segment.span != nil
+        media.tracks = segment.tracks
         return media
     }
 

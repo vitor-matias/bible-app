@@ -1181,8 +1181,11 @@ describe("Mais365Component", () => {
 
       const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
       button("Dia 5")?.click()
+      const replace = vi.spyOn(TestBed.inject(Location), "replaceState")
       pill()?.click()
       fixture.detectChanges()
+      // The address too, or Back from the reflection reopened Dia 5 (review).
+      expect(replace).toHaveBeenLastCalledWith("/mais365", "dia=3")
       // Up, all the way: its row is in sight at the page's top, and stopping
       // short left the title half under the bar.
       expect(scroll).toHaveBeenLastCalledWith(

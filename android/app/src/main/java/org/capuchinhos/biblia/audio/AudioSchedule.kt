@@ -19,6 +19,8 @@ internal data class Segment(
     val span: Double? = null,
     /** Seconds of silence before this segment when the player moves on to it by itself. */
     val gap: Double? = null,
+    /** A +365 day's part: ⏮ ⏭ step through them. */
+    val tracks: Boolean = false,
 )
 
 /** How long to wait, ms, before [seg] starts after the player went on to it by itself. */
@@ -42,6 +44,7 @@ internal data class Schedule(val segments: List<Segment>, val length: Double) {
                         offset = s.optDouble("offset", 0.0),
                         art = CoverArtSpec.from(s.optJSONObject("art")),
                         span = if (s.has("span") && !s.isNull("span")) s.getDouble("span") else null,
+                        tracks = s.optBoolean("tracks"),
                         gap = if (s.has("gap") && !s.isNull("gap")) s.getDouble("gap") else null,
                     )
                 },

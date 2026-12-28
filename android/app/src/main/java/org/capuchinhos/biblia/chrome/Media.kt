@@ -21,6 +21,7 @@ import android.os.SystemClock
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
+import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
@@ -348,6 +349,15 @@ internal class MediaSessionBridge(
                 override fun onSeekTo(pos: Long) = send("media-seek", (pos / 1000).toInt())
                 override fun onSkipToPrevious() = send("media-previous", null)
                 override fun onSkipToNext() = send("media-next", null)
+                // A car's or headset's ⏮ ⏭: Android drops them unless the
+                // actions above are offered, and a chapter's card has neither
+                // button (review).
+                override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
+                    val key = IntentCompat.getParcelableExtra(mediaButtonEvent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+                    val action = key?.let { mediaKeyAction(it.keyCode) } ?: return super.onMediaButtonEvent(mediaButtonEvent)
+                    if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) send(action, null)
+                    return true
+                }
                 override fun onCustomAction(action: String?, extras: Bundle?) {
                     when (action) {
                         BACK -> send("media-skip", mediaSkipSeconds(false))
@@ -494,4 +504,11 @@ internal class MediaCleanupService : Service() {
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID)
         stopSelf()
     }
+}
+
+/** What a ⏮ or ⏭ key asks of the page; null for any other. */
+internal fun mediaKeyAction(keyCode: Int): String? = when (keyCode) {
+    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "media-previous"
+    KeyEvent.KEYCODE_MEDIA_NEXT -> "media-next"
+    else -> null
 }

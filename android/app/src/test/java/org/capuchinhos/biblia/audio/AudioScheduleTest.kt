@@ -172,6 +172,10 @@ class AudioScheduleTest {
         assertEquals(390.0, sessionLength(last, Schedule(listOf(last), 100.0), media = 300.0), 1e-9)
         val parsed = Schedule.from(org.json.JSONObject("""{"segments":[{"url":"a","start":10,"span":8}],"length":500}"""))
         assertEquals(8.0, parsed.segments[0].span!!, 1e-9)
+        // A queued chapter has a span and no ⏮ ⏭; a day's part says it has them.
+        assertEquals(false, parsed.segments[0].tracks)
+        val part365 = Schedule.from(org.json.JSONObject("""{"segments":[{"url":"a","start":0,"tracks":true}],"length":9}"""))
+        assertEquals(true, part365.segments[0].tracks)
     }
 
     @Test

@@ -418,6 +418,8 @@ export class Mais365Component implements OnInit, OnDestroy {
     const next = this.plan.today()
     if (!next) return
     this.selected.set(next)
+    // Or Back from the reflection reopened the day picked before (review).
+    this.location.replaceState("/mais365", `dia=${next.day}`)
     const row = this.host.querySelector("[data-next]")
     const shown = this.shownArea(row)
     if (!row || !shown) return

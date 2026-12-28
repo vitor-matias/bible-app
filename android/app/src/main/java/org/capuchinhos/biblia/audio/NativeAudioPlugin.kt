@@ -376,7 +376,7 @@ class NativeAudioPlugin : Plugin() {
             val media = cur?.takeIf { it.prepared }?.let { msToSeconds(it.mp.duration) } ?: 0.0
             MediaHook.update?.invoke(
                 MediaState(g.title, g.artist, playing() || gapStart != null, sessionPosition(g, at), sessionLength(g, sched, media), rate.toDouble(), g.art,
-                    tracks = g.span != null),
+                    tracks = g.tracks),
             )
         }
 
