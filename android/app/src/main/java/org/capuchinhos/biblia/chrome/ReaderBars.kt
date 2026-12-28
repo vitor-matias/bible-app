@@ -470,6 +470,8 @@ private val AUTO_SCROLL_GAP = 12.dp
 
 /** How long between the ▾'s two bobs while the tip is up. */
 private const val PASSAGE_HINT_BOB_EVERY_MS = 8000L
+/** The tip lies over the text: then it goes, and the ▾ goes on bobbing. */
+private const val PASSAGE_TIP_MS = 8000L
 
 /**
  * "Mateus 5 ▾", the button to the book and chapter picker, with the heading
@@ -501,9 +503,14 @@ internal fun PassageTitle(chrome: ChromeController, state: ChromeState, enabled:
             if (!chrome.passageHint || titleAway) return@LaunchedEffect
             try {
                 coroutineScope {
+                    if (!chrome.passageTipSpent) launch {
+                        delay(PASSAGE_TIP_MS)
+                        chrome.passageTipSpent = true
+                        tooltip.dismiss()
+                    }
                     while (true) {
                         // Shown again if it was dismissed (a touch elsewhere).
-                        if (!tooltip.isVisible) launch { tooltip.show() }
+                        if (!chrome.passageTipSpent && !tooltip.isVisible) launch { tooltip.show() }
                         repeat(2) {
                             nudge.animateTo(5f, tween(200, easing = CubicBezierEasing(0.3f, 0f, 0f, 1f)))
                             nudge.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy))

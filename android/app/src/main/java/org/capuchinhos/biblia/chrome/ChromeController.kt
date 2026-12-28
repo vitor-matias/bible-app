@@ -151,6 +151,8 @@ data class Toast(
     val undone: String? = null,
     val fromNotes: Boolean = false,
     val forward: Boolean = false,
+    /** The web app's number for it, sent back when its ✕ closes it. */
+    val seq: Int? = null,
 )
 
 /**
@@ -174,7 +176,7 @@ class ChromeController(
             is Sheet.Bookmarks -> send("bookmarks-closed")
             is Sheet.Notes -> {
                 send("notes-closed")
-                waitingToast.next()
+                showWaitingToastSoon()
             }
             is Sheet.Footnotes -> send("footnotes-closed")
             is Sheet.Report -> send("report-closed")
@@ -341,6 +343,9 @@ class ChromeController(
     /** The tip on the passage that it opens the books is up (PassageTitle plays it). */
     var passageHint by mutableStateOf(false)
         private set
+
+    /** The tip had its time on screen: not again until the next launch. */
+    var passageTipSpent = false
 
     /** For a reader who has never opened the picker: it stays until they tap the title. */
     fun showPassageHint() {
@@ -572,8 +577,8 @@ class ChromeController(
     // MARK: Toast
 
     /** As a [button], tapping the snackbar's button sends toast-action. */
-    fun showToast(message: String, button: Boolean, undone: String? = null, forward: Boolean = false) {
-        toast = Toast(nextToastId++, message, button, undone, fromNotes = sheet is Sheet.Notes, forward = forward)
+    fun showToast(message: String, button: Boolean, undone: String? = null, forward: Boolean = false, seq: Int? = null) {
+        toast = Toast(nextToastId++, message, button, undone, fromNotes = sheet is Sheet.Notes, forward = forward, seq = seq)
     }
 
     /** A message that can wait, as the way back must stay until it is used or closed. */
@@ -581,16 +586,24 @@ class ChromeController(
 
     fun showToastWhenFree(message: String) = waitingToast.say(message)
 
+    /** Not at once: the web app may bring a covered way back up again. */
+    private fun showWaitingToastSoon() {
+        activity.window.decorView.postDelayed(waitingToast::next, 500)
+    }
+
     /** The web app took it down: the way back it offered is gone. */
     fun hideToast() {
         toast = null
-        waitingToast.next()
+        showWaitingToastSoon()
     }
+
+    /** The reader closed the button toast. */
+    fun toastClosed(closed: Toast) = send("toast-closed", JSObject().apply { closed.seq?.let { put("seq", it) } })
 
     fun toastDone(done: Toast, tapped: Boolean) {
         if (tapped) send("toast-action")
         if (toast == done) toast = null
-        waitingToast.next()
+        showWaitingToastSoon()
     }
 }
 

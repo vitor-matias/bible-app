@@ -390,6 +390,14 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   }
 
   constructor() {
+    // With the entry, so that Back from a citation finds the list as filtered.
+    // The website's: the apps' field would be closed over a filtered list.
+    effect(() => {
+      const indexFilter = this.query()
+      if (!this.isBrowser || this.native) return
+      if ((history.state?.indexFilter ?? "") === indexFilter) return
+      history.replaceState({ ...history.state, indexFilter }, "")
+    })
     effect((onCleanup) => {
       const query = this.query().trim()
       const found = this.groups().reduce(
@@ -623,7 +631,11 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
    */
   private keepScroll(): void {
     // Only an entry come back to has it: a new one starts without.
-    const state = history.state as { appScroll?: number } | null
+    const state = history.state as {
+      appScroll?: number
+      indexFilter?: string
+    } | null
+    if (state?.indexFilter) this.query.set(state.indexFilter)
     // A new page at a depth used before has nothing kept from the old one.
     if (!this.cameBack()) scrollUnderPanels.delete(pageDepth(state))
     const appScroll =
@@ -644,6 +656,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
           scrollUnderPanels.set(unsaved, window.scrollY)
           unsaved = undefined
         }
+        this.restoreFilter()
       })
     merge(
       fromEvent(window, "scroll", { passive: true }).pipe(
@@ -676,6 +689,26 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
           "",
         )
       })
+  }
+
+  /**
+   * A step between two entries of this page keeps the component: the list is
+   * filtered as that entry had it, and scrolled to where it was.
+   */
+  private restoreFilter(): void {
+    if (!/^\/indice(?:\/|$)/.test(window.location.pathname)) return
+    const state = history.state as {
+      appScroll?: number
+      indexFilter?: string
+    } | null
+    const filter = state?.indexFilter ?? ""
+    if (filter === this.query()) return
+    this.query.set(filter)
+    const top = scrollUnderPanels.get(pageDepth(state)) ?? state?.appScroll
+    if (top === undefined) return
+    afterNextRender(() => window.scrollTo({ top, behavior: "instant" }), {
+      injector: this.injector,
+    })
   }
 
   /**
@@ -714,7 +747,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     if (leftToTheBrowser(event)) return
     // Back to the address the reader was on: on a wide screen every theme is
     // open, and the citation may sit in another than the one there.
-    this.toast.showReturnToIndex(this.slug() ?? slug)
+    this.toast.showReturnToIndex(this.slug() ?? slug, this.query())
   }
 
   /** The phone's scroll bar measures itself, so never in a prerender. */

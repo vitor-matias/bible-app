@@ -189,6 +189,12 @@
   -webkit-hyphenate-limit-after: 4;
 }
 
+/* A chapter's title at the largest sizes on a narrow screen: a word too short
+   to hyphenate broke anywhere («Montanh/a»). Never under the text's size. */
+.large-text .bookBlock verse h3 {
+  font-size: min(125%, max(100%, 12vw / var(--text-zoom, 1)));
+}
+
 /* outlined.css only styles .material-symbols-outlined, but Angular Material
    tags icons with `material-icons`; both must resolve to the Symbols font. */
 .material-symbols-outlined, .material-icons {
@@ -575,6 +581,21 @@ body:not(.native-chrome, .platform-ios, .platform-android, #_) {
     &:not(.highlight):hover {
       background-color: var(--tint-color);
     }
+  }
+
+  /* The rail's second pinned row, under its head (46px). */
+  study-sidebar .sidebar-section .chapters-head {
+    position: sticky;
+    top: 46px;
+    z-index: 1;
+    /* The whole row, or what scrolls under shows beside the name. */
+    margin: 0;
+    padding: 4px 0 10px 6px;
+    background-color: var(--study-surface);
+  }
+
+  study-sidebar .chapter-cell {
+    scroll-margin-top: 34px;
   }
 
   :is(
@@ -1576,8 +1597,8 @@ body .mat-mdc-form-field {
 }
 
 /* The iOS app has no accent colour (ChromeViewController.selectionFill): the
-   web controls it still shows follow the same rule. Main buttons are the text
-   colour inverted, focus marks the text colour, highlights a neutral tint.
+   web controls it still shows follow the same rule. Main buttons are the
+   brand's cream (brown in the dark theme) with a ring, focus marks the text colour, highlights a neutral tint.
    Redeclared here, not through --cap-brown: :root resolves these once. The
    Android app's Material bars are the website's brown, so it keeps the brown. */
 .platform-ios.native-chrome {
@@ -1587,8 +1608,8 @@ body .mat-mdc-form-field {
   --mat-form-field-focus-color: var(--text-color);
   --mat-select-focused-arrow-color: var(--text-color);
   --mat-option-selected-state-label-text-color: var(--text-color);
-  --mat-button-filled-container-color: var(--text-color);
-  --mat-button-filled-label-text-color: var(--background-color);
+  --mat-button-filled-container-color: var(--accent);
+  --mat-button-filled-label-text-color: var(--on-accent);
   --mdc-dialog-subhead-color: var(--text-color);
   --mat-dialog-title-text-color: var(--text-color);
 
@@ -1608,6 +1629,10 @@ body .mat-mdc-form-field {
   --mat-option-hover-state-layer-color: color-mix(in srgb, var(--text-color) 6%, transparent);
   --mat-option-focus-state-layer-color: color-mix(in srgb, var(--text-color) 10%, transparent);
   --mat-snack-bar-button-color: var(--background-color);
+}
+
+.platform-ios.native-chrome bible-reader [mat-flat-button]:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
 }
 
 /* The iOS app draws its bars natively (NativeChromeService): Liquid Glass
@@ -1713,19 +1738,19 @@ html.dark-theme .platform-ios.native-chrome:has(app-search, pastoral-index) {
   flex-direction: column;
 }
 
-/* A chapter shorter than the screen: the copyright still ends the page, in
-   the arrows' row. */
-.platform-android.native-chrome bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
+/* A chapter shorter than the screen: the copyright still ends the page, at the
+   foot of it (both apps; Android's in the arrows' row). */
+.native-chrome bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
   display: flex;
   flex-direction: column;
 }
 
 /* The text scrolls: its blocks keep their size rather than shrink to fit. */
-.platform-android.native-chrome bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) > * {
+.native-chrome bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) > * {
   flex-shrink: 0;
 }
 
-.platform-android.native-chrome bible-reader .mat-drawer-content > .copyright-footer:not(.fixed-footer) {
+.native-chrome bible-reader .mat-drawer-content > .copyright-footer:not(.fixed-footer) {
   margin-top: auto;
 }
 
@@ -1876,7 +1901,7 @@ html.font-opendyslexic .copyright-footer.fixed-footer {
   }
 
   html.font-opendyslexic .quoteLineWrapper {
-    --number-room: max(1em, 2.2em - var(--reader-side-margin, 0px));
+    --number-room: max(1em, 2.2em * var(--text-zoom, 1) - var(--reader-side-margin, 0px));
   }
 }
 
@@ -2239,4 +2264,29 @@ verse:has(> .chapterAlone)
   > :is(.allCaps, .italic):first-child {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
+}
+
+/* Room for the verse number hanging left of a line of poetry: with the side
+   margin, three digits and the note marker's space (1.9em). The side margin
+   doesn't grow with the text, so at large sizes 1em alone cut the number; nor
+   do em lengths under Android's text zoom (--text-zoom: NativeShellService).
+   :where(), so the typefaces' own rules win. */
+:where(.quoteLineWrapper) {
+  --number-room: max(
+    1em,
+    1.9em * var(--text-zoom, 1) - var(--reader-side-margin, 0px)
+  );
+}
+
+/* A line of poetry with no indent too, once the text is large: «105» showed as
+   «05». Nothing at the standard size, where the side margin holds the number.
+   Here, not in verse.component.css, which is at its size budget. */
+.bookBlock .quoteLineWrapper:not(.indent, .indent2) {
+  margin-left: max(0px, 1.9em * var(--text-zoom, 1) - var(--reader-side-margin, 0px) - 16px);
+}
+
+/* Android's text zoom grew the glyph, not its 24px box: the icons of search's
+   one-tap offer showed as slivers. Held at the box's size. */
+app-search .passage-suggestion mat-icon {
+  font-size: calc(24px / var(--text-zoom, 1));
 }

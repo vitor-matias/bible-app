@@ -360,6 +360,18 @@ describe("MyNotesComponent", () => {
       )
     })
 
+    it("rings the backup button the keyboard is on", () => {
+      create(false, [
+        { bookId: "mat", chapter: 5, verse: 3, color: "blue", updated: 1 },
+      ])
+      const button = host().querySelector(".backup button") as HTMLElement
+      button.focus()
+
+      expect(button.matches(":focus-visible")).toBe(true)
+      expect(getComputedStyle(button).outlineStyle).toBe("solid")
+      expect(getComputedStyle(button).outlineOffset).toBe("2px")
+    })
+
     // «Guardar ou imprimir» holds the four buttons that were: the notes leave
     // the device only as a file the reader keeps, or on paper.
     it("saves a copy, and restores the file picked, from one menu", async () => {

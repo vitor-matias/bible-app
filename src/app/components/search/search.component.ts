@@ -42,6 +42,7 @@ import type { SearchFilter } from "../../services/native-chrome.types"
 import { NetworkService } from "../../services/network.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
 import {
+  REOPEN_SEARCH,
   RETURN_TO_SEARCH,
   SearchMemoryService,
 } from "../../services/search-memory.service"
@@ -388,6 +389,9 @@ export class SearchComponent {
   private cameBack =
     inject(Router).currentNavigation()?.trigger === "popstate" ||
     (!inject(Router).navigated && pageReloaded())
+  /** Read as cameBack is: by ngOnInit the navigation may be over. */
+  private reopened =
+    inject(Router).currentNavigation()?.extras?.info === REOPEN_SEARCH
   /** The book part of the page search was opened from: "gn" of /gn/3. */
   private cameFrom = this.originBook()
   /** Past the address the page opened with: a `q` from now on is another. */
@@ -521,9 +525,19 @@ export class SearchComponent {
         this.urlQuery = sharedQuery
         // A query shared into an open page is a new search: no old filter.
         // Back or Forward within the open page: the filter of that entry.
-        this.books = back ? this.entryBooks : (entry?.books ?? "")
+        // The search button's: the last search, as Back would find it.
+        const reopened = this.reopened
+        this.reopened = false
+        this.books = back
+          ? this.entryBooks
+          : reopened
+            ? (this.memory.last?.books ?? "")
+            : (entry?.books ?? "")
         this.urlBooks = this.books
-        if (back && this.restore(sharedQuery)) return
+        if ((back || reopened) && this.restore(sharedQuery)) {
+          if (reopened) this.keepQueryInUrl(sharedQuery, this.books)
+          return
+        }
         if (back) this.fieldValue = sharedQuery
         // In the native field from the start: Android raises the keyboard
         // over an empty one, and this search may wait for the book list.
@@ -573,6 +587,10 @@ export class SearchComponent {
    * still under way, nor the psalm choice or a failure: those search again.
    */
   private remember(): void {
+    // The field emptied: nothing for the header to reopen, but the list is
+    // still there to open a result from, and come Back to.
+    const cleared = !this.fieldText && this.inputRevision > 0
+    if (cleared && this.memory.last) this.memory.last.cleared = true
     if (
       !this.hasSearched ||
       this.searching ||
@@ -592,6 +610,7 @@ export class SearchComponent {
       storedMatches: this.storedMatches,
       scrollTop: this.scrolledTo,
       pageScrollTop: this.pageScrolledTo,
+      cleared,
     }
   }
 

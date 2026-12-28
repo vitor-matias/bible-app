@@ -845,6 +845,22 @@ describe("global styles", () => {
       document.documentElement.classList.toggle("dark-theme", wasDark)
     })
 
+    it("rings the reader's cream button in the iOS app, not a disabled one", () => {
+      document.body.classList.add("native-chrome", "platform-ios")
+      const reader = document.createElement("bible-reader")
+      reader.innerHTML =
+        "<button mat-flat-button>A</button><button mat-flat-button disabled>B</button>"
+      document.body.append(reader)
+      const [on, off] = Array.from(
+        reader.children,
+        (button) => getComputedStyle(button).boxShadow,
+      )
+      reader.remove()
+
+      expect(on).toContain("inset")
+      expect(off).not.toContain("inset")
+    })
+
     for (const ios of [false, true]) {
       for (const dark of [false, true]) {
         it(`fills with the accent and stays legible ${
@@ -871,10 +887,8 @@ describe("global styles", () => {
               button.querySelector(".mdc-button__label") as HTMLElement,
             ).color
 
-          // The accent on the web, the text colour in the iOS app.
-          expect(fill(retry)).toBe(
-            ios ? resolve("var(--text-color)") : accent(dark).fill,
-          )
+          // The accent on the website and in the iOS app alike.
+          expect(fill(retry)).toBe(accent(dark).fill)
           expect(fill(retrying)).toBe(resolve("var(--border-color)"))
           for (const button of [retry, retrying]) {
             expect(
@@ -937,6 +951,33 @@ describe("global styles", () => {
       expect(hyphens("h3")).toBe("manual")
       expect(hyphens("verse-section .section")).toBe("manual")
       container.remove()
+    })
+
+    // «Montanh/a» at 320px and 220%: eight letters, too few to hyphenate.
+    it("holds a chapter's title to the text's size on a narrow screen", () => {
+      const container = document.createElement("div")
+      container.className = "large-text"
+      container.innerHTML =
+        '<div class="bookBlock"><verse><h3>Montanha</h3></verse><h3 class="intro-title">Intro</h3></div>'
+      document.body.append(container)
+      const size = (text: string) => {
+        container.style.fontSize = text
+        return getComputedStyle(container.querySelector("h3") as HTMLElement)
+          .fontSize
+      }
+      try {
+        // Text so large that the screen is narrow for it, and one it is wide for.
+        expect(size("200px")).toBe("210px")
+        expect(size("20px")).toBe("26.25px")
+        // A book introduction's sub-heading keeps its own size.
+        const intro = container.querySelector(".intro-title") as HTMLElement
+        container.style.fontSize = "200px"
+        const held = getComputedStyle(intro).fontSize
+        container.classList.remove("large-text")
+        expect(getComputedStyle(intro).fontSize).toBe(held)
+      } finally {
+        container.remove()
+      }
     })
 
     // «O BOM PAS-/TOR»: iOS ignores hyphenate-limit-chars. Chromium drops the
@@ -1017,6 +1058,49 @@ describe("global styles", () => {
       expect(styleOf(".paged-view-container").marginTop).toBe("0px")
     })
   })
+
+  // Android's text zoom grew the glyph past its box.
+  it("holds search's offer icon at its box under the text zoom", () => {
+    const host = document.createElement("app-search")
+    host.innerHTML = `<div class="passage-suggestion"><mat-icon>menu_book</mat-icon></div>`
+    document.body.append(host)
+    const icon = host.querySelector("mat-icon") as Element
+    expect(getComputedStyle(icon).fontSize).toBe("24px")
+
+    document.documentElement.style.setProperty("--text-zoom", "2")
+    expect(getComputedStyle(icon).fontSize).toBe("12px")
+    document.documentElement.style.removeProperty("--text-zoom")
+    host.remove()
+  })
+
+  // On the iPhone, Salmo 117's notice sat in mid-screen, right after the text.
+  it.each(["native-chrome", "platform-android native-chrome"])(
+    "ends a short chapter with the copyright at the foot (%s)",
+    (classes) => {
+      document.body.classList.add(...classes.split(" "))
+      const host = document.createElement("div")
+      document.body.append(host)
+      host.innerHTML = `<bible-reader><div class="mat-drawer-content"
+        style="height: 500px; overflow: auto">
+          <div class="bookBlock">Louvai o Senhor</div>
+          <div class="copyright-footer">©</div>
+        </div></bible-reader>`
+      const scroller = host.querySelector(".mat-drawer-content") as Element
+      const notice = host.querySelector(".copyright-footer") as Element
+
+      const foot = scroller.getBoundingClientRect().bottom
+      // Android's goes down into the arrows' row, under the scroller.
+      const row = classes.includes("android") ? 56 : 0
+      expect(notice.getBoundingClientRect().bottom).toBeGreaterThan(
+        foot + row - 60,
+      )
+      expect(notice.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        foot + row + 1,
+      )
+      document.body.classList.remove(...classes.split(" "))
+      host.remove()
+    },
+  )
 
   // On a tablet, the pages ended above the copyright, which sat in a band of
   // its own above the corner arrows: most of a column's worth of white.

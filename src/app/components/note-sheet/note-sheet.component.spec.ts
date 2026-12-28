@@ -86,6 +86,14 @@ describe("NoteSheetComponent", () => {
     ).toBe(getComputedStyle(close).getPropertyValue("--text-color"))
   })
 
+  it("shows the verse being written about", () => {
+    create({ quote: "Felizes os pobres" })
+
+    expect(host().querySelector(".quote")?.textContent).toBe(
+      "Felizes os pobres",
+    )
+  })
+
   describe("with the verse's footnotes", () => {
     const verse = {
       bookId: "mat",

@@ -200,10 +200,10 @@ extension ChromeViewController {
             // Closed with a Desfazer still offered: the page offers it on.
             if let undo = self?.notesSheet?.toast.activeButton {
                 self?.notesSheet = nil
-                self?.showToast(undo.message, button: true, symbol: undo.symbol)
+                self?.showToast(undo.message, button: true, symbol: undo.symbol, seq: self?.undoSeq)
                 self?.undoFromNotes = true
             }
-            DispatchQueue.main.async { self?.showWaitingToast() }
+            self?.showWaitingToastSoon()
         })
         let sheet = UINavigationController(rootViewController: notes)
         sheet.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
@@ -212,7 +212,7 @@ extension ChromeViewController {
                 self.notesSheet = notes
                 // Back from «Editar nota» with a Desfazer still offered: over the list, not under it.
                 if self.undoFromNotes, let undo = self.toast.activeButton {
-                    self.showToast(undo.message, button: true, symbol: undo.symbol)
+                    self.showToast(undo.message, button: true, symbol: undo.symbol, seq: self.undoSeq)
                 }
             }
             done(presented)

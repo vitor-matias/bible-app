@@ -49,6 +49,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     var passageHintView: PassageHintView?
     /// The web app asked for it and the reader hasn't yet used the passage.
     var passageHintPending = false
+    /// The tip had its time on screen: not again until the next launch.
+    var passageHintSpent = false
     /// Bars meant to be on screen; a fade-out may still be running for others.
     var shownBars = Set<ObjectIdentifier>()
     var reportedInsets = ChromeInsets()
@@ -533,6 +535,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     weak var notesSheet: NotesController?
     /// The page's toast is a Desfazer the notes sheet left as it closed.
     var undoFromNotes = false
+    /// The number of the Desfazer offered over the notes sheet.
+    var undoSeq: Int?
 
     weak var reportSheet: ReportController?
 
@@ -586,20 +590,27 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         bridgeController.supportedInterfaceOrientations
     }
 
-    // The app has no accent colour: while reading, the only colour on screen
-    // is the text's red, so the native parts stay monochrome. The current item
-    // and the main buttons are the text colour, inverted, as in Calendar.
-    // Explicit colours: in glass sheets the system background colours resolve
-    // to clear.
+    // While reading, the only colour on screen is the text's red, so the bars
+    // stay monochrome. The current item and the main buttons are the brand's
+    // cream with brown, reversed in the dark theme, with a thin ring: the
+    // website's --accent. Explicit colours: in glass sheets the system
+    // background colours resolve to clear.
+    private static let cream = UIColor(red: 246 / 255, green: 223 / 255, blue: 187 / 255, alpha: 1)
+    private static let brown = UIColor(red: 84 / 255, green: 61 / 255, blue: 39 / 255, alpha: 1)
 
     /// Fill for the current item and the main buttons.
     static let selectionFill = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 0.96, alpha: 1) : UIColor(white: 0.1, alpha: 1)
+        traits.userInterfaceStyle == .dark ? brown : cream
     }
 
-    /// Text and symbols on `selectionFill`.
+    /// Text and symbols on `selectionFill`, and the onboarding's pointing ring.
     static let onSelection = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? .black : .white
+        traits.userInterfaceStyle == .dark ? UIColor(red: 250 / 255, green: 235 / 255, blue: 215 / 255, alpha: 1) : brown
+    }
+
+    /// The line around `selectionFill`.
+    static let selectionRing = UIColor { traits in
+        onSelection.resolvedColor(with: traits).withAlphaComponent(0.45)
     }
 
     /// A capsule main-action button: glass on iOS 26, filled before.
@@ -613,6 +624,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         }
         config.baseForegroundColor = onSelection
         config.cornerStyle = .capsule
+        config.background.strokeColor = selectionRing
+        config.background.strokeWidth = 1
         let button = UIButton(configuration: config)
         button.tintColor = selectionFill
         return button

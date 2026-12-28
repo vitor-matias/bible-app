@@ -85,6 +85,8 @@ export type NativeChromeAction =
   /** The text of the file picked; null when it was too big (BACKUP_MAX_BYTES) or couldn't be read. */
   | { id: "notes-restore"; text: string | null }
   | { id: "notes-closed" }
+  /** The ✕ of a button toast: `seq` is the one it was shown with. */
+  | { id: "toast-closed"; seq?: number }
   | { id: "footnote-link"; index: number }
   /** The note sheet's text, as it changes and when it closes; its delete. */
   | { id: "note-input" | "note-closed"; text: string }
@@ -379,6 +381,8 @@ export interface NoteSheetState {
    * with footnotes; absent from the footnote marker (footnotes first).
    */
   noteFirst?: boolean
+  /** The verse's words, shown over the field: the sheet covers the text. */
+  quote?: string
 }
 
 /** A verse's footnotes as the note sheet shows them: those of FootnotesSheetState. */
@@ -414,6 +418,10 @@ export interface NativeToastOptions {
    * would stay over a line of the text otherwise.
    */
   returnToPage?: boolean
+  /** The way back went by itself, the reader reading on (Android). */
+  onReadOn?: () => void
+  /** The reader closed it with its ✕. */
+  onClose?: () => void
 }
 
 export interface SheetPresented {
@@ -492,6 +500,7 @@ export interface NativeChromePlugin {
     button?: boolean
     symbol?: string
     undone?: string
+    seq?: number
   }): Promise<void>
   /** Takes the toast down, if one is showing. */
   hideToast(): Promise<void>

@@ -180,13 +180,19 @@ extension ChromeViewController {
 
     /// As a `button`, the toast is one (led by `symbol`), and tapping it
     /// sends toast-action.
-    func showToast(_ message: String, button: Bool = false, symbol: String? = nil) {
+    func showToast(_ message: String, button: Bool = false, symbol: String? = nil, seq: Int? = nil) {
         undoFromNotes = false
         // What the notes sheet's own actions say, while it stays open: over it,
         // as the page's would be under it.
         let onTap: (() -> Void)? = button ? { [weak self] in self?.plugin.send("toast-action") } : nil
+        let onClose: () -> Void = { [weak self] in
+            self?.plugin.send("toast-closed", seq.map { ["seq": $0] } ?? [:])
+        }
         if let notes = notesOnScreen {
             showToast(message, symbol: symbol, onTap: onTap, in: notes)
+            notes.toast.onClose = onClose
+            // Raised again on the page if the sheet closes, under the same number.
+            if button { undoSeq = seq }
             return
         }
         // A closing sheet's Desfazer is replaced too, or `onClose` would bring it back over this toast.
@@ -194,10 +200,10 @@ extension ChromeViewController {
         view.layoutIfNeeded()
         toast.onHide = { [weak self] in
             self?.setToastShowing(false)
-            // Next, as another toast may be what takes this one down.
-            DispatchQueue.main.async { self?.showWaitingToast() }
+            self?.showWaitingToastSoon()
         }
         placeToast()
+        toast.onClose = onClose
         toast.show(message, symbol: symbol, onTap: onTap)
         toast.layoutIfNeeded()
         setToastShowing(true)
@@ -223,8 +229,13 @@ extension ChromeViewController {
         showWaitingToast()
     }
 
-    /// To call as what was in its way goes.
-    func showWaitingToast() {
+    /// To call as what was in its way goes: not at once, as another may be
+    /// what takes it down, or the web app bring a covered way back up again.
+    func showWaitingToastSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.showWaitingToast() }
+    }
+
+    private func showWaitingToast() {
         guard let waiting = waitingToast, !toastShowing, notesOnScreen == nil else { return }
         waitingToast = nil
         showToast(waiting.message, symbol: waiting.symbol)

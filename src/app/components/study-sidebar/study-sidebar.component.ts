@@ -59,6 +59,11 @@ type SidebarGroup = {
 type RailSection =
   { kind: "group"; group: SidebarGroup } | { kind: "intro"; book: Book }
 
+/** The rail's lists, each one Tab stop (setTabStops). */
+const LISTS = ".group-list, .books > .book-list, .chapter-grid"
+const itemsOf = (list: Element) =>
+  Array.from(list.querySelectorAll<HTMLElement>("a, button"))
+
 /**
  * Study mode's permanent left rail: the books around the one being read, and
  * every chapter of it.
@@ -116,6 +121,67 @@ export class StudySidebarComponent implements OnChanges {
 
   private stopWatching?: () => void
 
+  ngAfterViewChecked(): void {
+    this.setTabStops()
+  }
+
+  /**
+   * Each list is one Tab stop, the arrows moving within it: the rail was over
+   * a hundred stops. It is the row focused, else the one being read.
+   */
+  setTabStops(): void {
+    const focused = this.host.nativeElement.ownerDocument.activeElement
+    for (const list of this.host.nativeElement.querySelectorAll(LISTS)) {
+      const items = itemsOf(list)
+      const stop =
+        items.find((item) => item === focused) ??
+        items.find((item) => item.classList.contains("current")) ??
+        items[0]
+      for (const item of items) item.tabIndex = item === stop ? 0 : -1
+    }
+  }
+
+  /** Up and down (by row in the chapters), Home and End, within a list. */
+  onRailKey(event: KeyboardEvent): void {
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    const target = event.target as HTMLElement
+    const list = target.closest(LISTS)
+    if (!list) return
+    const items = itemsOf(list)
+    const at = items.indexOf(target)
+    if (at === -1) return
+    const grid = list.classList.contains("chapter-grid")
+    const row = (by: 1 | -1) => {
+      const next = items
+        .slice()
+        .sort((a, b) => by * (a.offsetTop - b.offsetTop))
+        .find((item) => by * (item.offsetTop - target.offsetTop) > 0)
+      return items
+        .filter((item) => item.offsetTop === next?.offsetTop)
+        .sort(
+          (a, b) =>
+            Math.abs(a.offsetLeft - target.offsetLeft) -
+            Math.abs(b.offsetLeft - target.offsetLeft),
+        )[0]
+    }
+    const moves: Record<string, () => HTMLElement | undefined> = {
+      ArrowUp: () => (grid ? row(-1) : items[at - 1]),
+      ArrowDown: () => (grid ? row(1) : items[at + 1]),
+      Home: () => items[0],
+      End: () => items.at(-1),
+      ...(grid && {
+        ArrowLeft: () => items[at - 1],
+        ArrowRight: () => items[at + 1],
+      }),
+    }
+    const move = moves[event.key]
+    if (!move) return
+    // The rail's keys: not the text's to scroll, or the chapter's to turn.
+    event.preventDefault()
+    event.stopPropagation()
+    move()?.focus()
+  }
+
   groups: SidebarGroup[] = []
   /** The rail in order: groups, with the wider introductions among them. */
   sections: RailSection[] = []
@@ -164,10 +230,11 @@ export class StudySidebarComponent implements OnChanges {
     if (!rail || !cell) return
     const room = rail.getBoundingClientRect()
     const at = cell.getBoundingClientRect()
-    // Under the sticky head, not the rail's own top edge.
+    // Under the sticky heads, not the rail's own top edge.
     const top =
-      rail.querySelector(".rail-head")?.getBoundingClientRect().bottom ??
-      room.top
+      (rail.querySelector(".rail-head")?.getBoundingClientRect().bottom ??
+        room.top) +
+      (rail.querySelector<HTMLElement>(".chapters-head")?.offsetHeight ?? 0)
     if (at.top < top) rail.scrollTop -= top - at.top + 8
     else if (at.bottom > room.bottom)
       rail.scrollTop += at.bottom - room.bottom + 8
