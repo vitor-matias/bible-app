@@ -32,7 +32,6 @@ import type {
   PodcastChrome,
   ReportSheetState,
 } from "./native-chrome.types"
-import { TEXT_ZOOM_EVENT } from "./native-chrome.types"
 
 /** Backdrop of an open dialog or bottom sheet (menus use a transparent one). */
 const MODAL_BACKDROP = ".cdk-overlay-dark-backdrop.cdk-overlay-backdrop-showing"
@@ -178,15 +177,7 @@ export class NativeChromeService {
     this.document.body.classList.add("native-chrome")
     void this.plugin.addListener("action", (action) =>
       this.ngZone.run(() => {
-        if (action.id === "text-zoom") {
-          this.document.documentElement.style.setProperty(
-            "--text-zoom",
-            `${action.zoom}`,
-          )
-          this.document.documentElement.dispatchEvent(
-            new Event(TEXT_ZOOM_EVENT),
-          )
-        } else if (action.id === "scroll-top") {
+        if (action.id === "scroll-top") {
           this.scrollToTop()
         } else if (action.id === "show-bars") {
           this.setCollapsed(false)

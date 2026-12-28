@@ -126,6 +126,64 @@ describe("PastoralIndexComponent", () => {
       expect(window.scrollY).toBe(900)
     })
 
+    // A reload restored the place before the typeface came, which then moved
+    // the theme's title under the filter.
+    it.each([
+      { touched: false, top: 700 },
+      { touched: true, top: 800 },
+      { touched: true, top: 800, event: "popstate" },
+      { touched: true, top: 800, event: "click" },
+    ])(
+      "goes back there once the typeface is in (touched: $touched)",
+      async ({ touched, top, event = "pointerdown" }) => {
+        let arrive!: () => void
+        const ready = new Promise<void>((resolve) => {
+          arrive = resolve
+        })
+        const fonts = Object.getPrototypeOf(document.fonts)
+        vi.spyOn(fonts, "status", "get").mockReturnValue("loading")
+        vi.spyOn(fonts, "ready", "get").mockReturnValue(ready)
+        history.replaceState({ appScroll: 700 }, "", "/indice/amor")
+        await (await open("amor")).whenStable()
+
+        // The list reflowed under it, or the reader scrolled.
+        window.scrollTo({ top: 800, behavior: "instant" })
+        if (touched) window.dispatchEvent(new Event(event))
+        arrive()
+        await ready
+
+        expect(window.scrollY).toBe(top)
+      },
+    )
+
+    // A screen reader's tap on a letter is a click and nothing else.
+    it("stays at a letter gone to before the typeface is in", async () => {
+      let arrive!: () => void
+      const ready = new Promise<void>((resolve) => {
+        arrive = resolve
+      })
+      const fonts = Object.getPrototypeOf(document.fonts)
+      vi.spyOn(fonts, "status", "get").mockReturnValue("loading")
+      vi.spyOn(fonts, "ready", "get").mockReturnValue(ready)
+      history.replaceState({ appDepth: 1, appScroll: 700 }, "")
+      const fixture = await open(undefined, false, false, false, true)
+      await fixture.whenStable()
+      expect(window.scrollY).toBe(700)
+      vi.useFakeTimers()
+
+      const buttons = [
+        ...fixture.nativeElement.querySelectorAll(".letters button"),
+      ] as HTMLElement[]
+      buttons.find((b) => b.textContent?.trim() === "S")?.click()
+      await vi.advanceTimersByTimeAsync(1100)
+      const there = window.scrollY
+      expect(there).not.toBe(700)
+      arrive()
+      await ready
+
+      expect(window.scrollY).toBe(there)
+    })
+
     // The web builds the index after Back's navigation has ended.
     it("knows Back once its navigation is over", async () => {
       history.replaceState({ appDepth: 3, appPanel: true }, "")

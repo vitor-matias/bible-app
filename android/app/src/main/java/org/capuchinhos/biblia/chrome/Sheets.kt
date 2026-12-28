@@ -1,6 +1,7 @@
 package org.capuchinhos.biblia.chrome
 
 import android.content.ActivityNotFoundException
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
@@ -10,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.BorderStroke
@@ -1241,6 +1243,10 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
     // ✕, as the other sheets close: what was typed is kept either way.
     val close: @Composable () -> Unit = { BarButton(R.drawable.ic_close, "Fechar") { closer.close() } }
     ChromeSheet(chrome, sheet, sheetState, handle = !landscape) {
+        // While the keyboard is still on its way up it takes no Back, which
+        // then closed the sheet along with it.
+        val softKeyboard = LocalSoftwareKeyboardController.current
+        BackHandler(enabled = focused && keyboard) { softKeyboard?.hide() }
         if (short) {
             Row(
                 Modifier.imePadding().fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),

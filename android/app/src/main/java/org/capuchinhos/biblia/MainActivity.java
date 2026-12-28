@@ -2,6 +2,7 @@ package org.capuchinhos.biblia;
 
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.WebView;
@@ -24,6 +25,9 @@ public class MainActivity extends BridgeActivity {
     /** True while a recreated activity runs super.onCreate. */
     private boolean restoring;
 
+    /** The system font size the page was last told. */
+    private float fontScale;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // Only a fresh launch: a recreated activity would replay the share.
@@ -37,6 +41,24 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NativeAudioPlugin.class);
         super.onCreate(savedInstanceState);
         restoring = false;
+        fontScale = getResources().getConfiguration().fontScale;
+    }
+
+    /**
+     * A new system font size leaves the activity as it is (manifest), so the
+     * page stays where it was; the web view, which only reads the size when it
+     * is made, is told here.
+     */
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // Rotating and the like come here too.
+        if (bridge != null && newConfig.fontScale != fontScale) {
+            fontScale = newConfig.fontScale;
+            bridge.getWebView().getSettings().setTextZoom(Math.round(newConfig.fontScale * 100));
+            // The page read the size once, at launch.
+            bridge.triggerWindowJSEvent("systemtextzoom", "{\"zoom\":" + newConfig.fontScale + "}");
+        }
     }
 
     @Override

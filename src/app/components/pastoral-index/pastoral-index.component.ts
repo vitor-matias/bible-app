@@ -657,10 +657,9 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     const appScroll =
       scrollUnderPanels.get(pageDepth(state)) ?? state?.appScroll
     if (appScroll !== undefined) {
-      afterNextRender(
-        () => window.scrollTo({ top: appScroll, behavior: "instant" }),
-        { injector: this.injector },
-      )
+      afterNextRender(() => this.putBack(appScroll), {
+        injector: this.injector,
+      })
     }
     // The page's depth while a scroll waits to be saved. Back or Forward then
     // leaves before it is: popstate comes ahead of the browser's own scrolling.
@@ -705,6 +704,37 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
           "",
         )
       })
+  }
+
+  /**
+   * Scrolls to where the list was left, and again once a reload's typeface has
+   * arrived and reflowed the list above it, unless the reader has moved on.
+   */
+  private putBack(top: number): void {
+    window.scrollTo({ top, behavior: "instant" })
+    if (document.fonts.status !== "loading") return
+    let moved = false
+    // popstate: Back or Forward to another theme, which keeps the component.
+    // click: a screen reader's, which comes with no pointer or key.
+    const inputs = [
+      "wheel",
+      "touchstart",
+      "pointerdown",
+      "keydown",
+      "popstate",
+      "click",
+    ]
+    const onMove = () => {
+      moved = true
+    }
+    for (const type of inputs) {
+      window.addEventListener(type, onMove, { passive: true })
+    }
+    void document.fonts.ready.then(() => {
+      for (const type of inputs) window.removeEventListener(type, onMove)
+      if (moved || this.destroyRef.destroyed) return
+      window.scrollTo({ top, behavior: "instant" })
+    })
   }
 
   /**

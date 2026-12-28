@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
+import { page } from "vitest/browser"
 import { BookIntroComponent } from "./book-intro.component"
 
 describe("BookIntroComponent", () => {
@@ -141,6 +142,23 @@ describe("BookIntroComponent", () => {
       getComputedStyle(fixture.nativeElement.querySelector(".intro-container"))
         .fontSize,
     )
+  })
+
+  // Capitals at large text on a narrow phone: «EVANGEL/HO».
+  it("holds the main title to the width of a narrow phone", async () => {
+    fixture.nativeElement.style.fontSize = "30px"
+    setIntroduction([{ type: "introTitle", level: 1, text: "EVANGELHO" }])
+    const title = fixture.nativeElement.querySelector("h2.intro-title-1")
+    try {
+      await page.viewport(320, 640)
+      // 30px × 120% for the intro: 11vw (35px) would be under it.
+      expect(Number.parseFloat(getComputedStyle(title).fontSize)).toBeCloseTo(
+        36,
+        0,
+      )
+    } finally {
+      await page.viewport(800, 600)
+    }
   })
 
   it("should render the top-level intro title as h2, leaving h1 to the page", () => {

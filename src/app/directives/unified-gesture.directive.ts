@@ -10,7 +10,6 @@ import {
   output,
   Renderer2,
 } from "@angular/core"
-import { TEXT_ZOOM_EVENT } from "../services/native-chrome.types"
 import { PreferencesService } from "../services/preferences.service"
 import { SystemTextSizeService } from "../services/system-text-size.service"
 
@@ -144,11 +143,11 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   private zoom = 1
   /** A pinch changing the size by less than this leaves the percent as shown. */
   private readonly PINCH_MIN_CHANGE = 0.5
-  private readonly boundSizeText = () => this.sizeText()
   private readonly boundTouchStart = this.onTouchStart.bind(this)
   private readonly boundTouchMove = this.onTouchMove.bind(this)
   private readonly boundTouchEnd = this.onTouchEnd.bind(this)
   private readonly boundTouchCancel = this.onTouchCancel.bind(this)
+  private readonly boundTextZoom = this.applySize.bind(this)
   readonly fontSizeContext = input<string>()
   /** The context whose size this text opens at until it has one of its own. */
   readonly fontSizeFrom = input<string>()
@@ -168,12 +167,12 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   ngOnInit() {
     if (!this.enabled()) return
     const element = this.el.nativeElement
-    this.sizeText()
-    this.document.documentElement.addEventListener(
-      TEXT_ZOOM_EVENT,
-      this.boundSizeText,
+    this.applySize()
+    // Android's text size changed; NativeShellService has noted it by then.
+    this.document.defaultView?.addEventListener(
+      "systemtextzoom",
+      this.boundTextZoom,
     )
-
     // Let the element keep its own scroll behavior while we take ownership of
     // custom swipe and pinch gestures.
     element.style.touchAction = "pan-y pinch-zoom"
@@ -192,8 +191,8 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
     })
   }
 
-  /** At start, and again when the system's text size changes (Android). */
-  private sizeText(): void {
+  /** The size the text opens at, under the system's zoom as it is now. */
+  private applySize(): void {
     this.zoom = textZoom(this.document)
     this.maxSize = maxFontSize(this.zoom)
     const size = startingFontSize(
@@ -218,9 +217,9 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
-    this.document.documentElement.removeEventListener(
-      TEXT_ZOOM_EVENT,
-      this.boundSizeText,
+    this.document.defaultView?.removeEventListener(
+      "systemtextzoom",
+      this.boundTextZoom,
     )
     const element = this.el.nativeElement
     element.removeEventListener("touchstart", this.boundTouchStart)

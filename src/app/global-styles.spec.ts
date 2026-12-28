@@ -143,6 +143,28 @@ describe("global styles", () => {
     screen.remove()
   })
 
+  // At 180% on a 320px phone a long title broke between any two letters,
+  // below the large-text sizes too.
+  it("holds a chapter title to the width of a narrow phone", async () => {
+    const block = document.createElement("div")
+    block.className = "bookBlock"
+    block.style.cssText = "font-size: 30px; hyphens: manual"
+    block.innerHTML = "<verse><h3>PREPARAÇÃO</h3></verse>"
+    document.body.appendChild(block)
+    const heading = block.querySelector("h3") as HTMLElement
+    try {
+      await page.viewport(320, 640)
+      // 11vw is 35px: under 125% of the text, never under the text's size.
+      expect(Number.parseFloat(getComputedStyle(heading).fontSize)).toBeCloseTo(
+        35.2,
+        1,
+      )
+    } finally {
+      block.remove()
+      await page.viewport(800, 600)
+    }
+  })
+
   // Two rows on a phone and one wider, as one property for what clears it.
   describe("the selection bar's height", () => {
     afterEach(() => page.viewport(800, 600))

@@ -1662,6 +1662,12 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertFalse(ChromeState.keepsScreenAwake(podcast("reader", true), active: false))
     }
 
+    func testASearchComeBackToLeavesTheKeyboardDown() {
+        let reader = state(["mode": "reader"])
+        let results = state(["mode": "search", "query": "bom pastor"])
+        XCTAssertFalse(ChromeState.focusesSearchField(from: reader, to: results))
+    }
+
     func testAPageWithoutAFilterHasNoSearchField() throws {
         let state = try fixture("reader")
         XCTAssertNil(state.filterPlaceholder)
